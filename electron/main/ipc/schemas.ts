@@ -1615,3 +1615,4 @@ export {
 } from "../../../src/lib/repository-memory";
 
 export { WorkspaceCleanupListArgsSchema, WorkspaceCleanupActArgsSchema, WorkspaceCleanupPolicySchema, WorkspaceCleanupTrashArgsSchema } from "../../../src/lib/workspace-cleanup-contract";
+export const BrowseStatusArgsSchema = z.object({}).strict();

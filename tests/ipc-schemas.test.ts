@@ -1108,3 +1108,11 @@ test("task message pages accept the replay-text projection and reject the retire
   expect(LoadTaskMessagesArgsSchema.safeParse({ ...query, projection: "unknown" }).success).toBe(false);
   expect(LoadTaskMessagesArgsSchema.safeParse({ ...query, maxPayloadBytes: 65_536 }).success).toBe(false);
 });
+
+test("browser backend crosses IPC with a strict enum and status has no arguments", async () => {
+  const { BrowseStatusArgsSchema } = await import("../electron/main/ipc/schemas");
+  expect(BrowseStatusArgsSchema.safeParse({}).success).toBe(true);
+  expect(BrowseStatusArgsSchema.safeParse({ command: "install" }).success).toBe(false);
+  for (const backend of ["browse", "native"]) expect(StreamTurnArgsSchema.safeParse({ providerId: "codex", prompt: "@web", runtimeOptions: { providerBrowserBackend: backend } }).success).toBe(true);
+  expect(StreamTurnArgsSchema.safeParse({ providerId: "codex", prompt: "@web", runtimeOptions: { providerBrowserBackend: "other" } }).success).toBe(false);
+});

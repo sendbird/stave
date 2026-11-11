@@ -406,10 +406,25 @@ For a primary task resumed by a check-back or an Agent run event, **Always** bro
 | Long pasted text        | Paste at least five lines or 800 characters into the desktop task composer  The composer shows one numbered chip and sends the full text in the message. Backspace removes the block. In a workspace, open the chip and choose **Attach as file** to save the original as a `.txt` attachment. Choose **Keep as text** on the attachment to restore the chip. |
 | Other tasks             | `@` and part of a task title, or drag a task from the sidebar | Choose **Latest reply** or **Recent conversation**; up to 5 per message     |
 | Skills                  | Type `$` and pick one                                        | The skill's whole SKILL.md goes with the message                             |
-| `@web`                  | Write `@web` in the message                                  | Uses the provider's Chrome integration; scope in Settings > Browser > Mentions |
+| `@web`                  | Write `@web` in the message                                  | Uses the selected browser connection; scope in Settings > Browser > Mentions |
 | Information panel       | Keep notes, todos and links there                            | Jira and PR links pasted into a prompt are added to the panel automatically  |
 | Repository instructions | Settings > Projects > Repository > **Repository Instructions** | Included in every Claude and Codex turn in this repository                 |
 | Repository memory       | Information > **Memory**                                     | Collection is off by default; 280 characters per entry, up to 6 per turn. Forgetting asks nothing; **Undo** in the notice that follows restores the entry. Search and kind chips appear from 8 entries |
+
+In Settings > Browser > Mentions > Browser access, choose Provider Chrome connection (Claude Code, Codex)
+(default) or browse extension for Claude Code and Codex. Install the browse CLI
+(`@opencode/browse`), add its extension from the Chrome Web Store, then run
+`browse install` to pair. Check connection reads installation, relay, and
+connected browser status on demand without storing the result. The same browser
+mode applies to either connection; unattended automation and secondary read-only
+runs never receive a Stave-added browser connection. OpenCode, Cursor, and Kiro
+are excluded from this managed `@web` connection. A server in your provider's
+own configuration remains under that provider's control.
+
+For browse login, 2FA, or payment, the agent hands control to you. Finish in the
+browser and click Continue. Tool calls follow your normal permission mode.
+Missing browse tools are reported with a pointer to Settings > Browser; Lens
+is not substituted. Never share cookies, passwords, or tokens with the agent.
 
 When a repository already has 50 memory candidates, a new candidate replaces the
 one least recently confirmed. Promoted memories and records of forgotten
