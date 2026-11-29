@@ -70,8 +70,14 @@ export const gitGraphToolbarStyles = stylex.create({
     height: 12,
     color: vars["--aui-color-text-muted"],
   },
+  // The branch list is unbounded, and AUI menu popups carry no height clamp by
+  // default (`menu.popupClamp` is opt-in). Without one, a long branch list ran
+  // past the viewport with no way to scroll to its lower rows. Same shape as
+  // `menu.popupClamp`: never taller than the anchored space, scroll inside.
   branchMenu: {
     width: "18rem",
+    maxBlockSize: "min(420px, var(--available-height, calc(100vh - 32px)))",
+    overflowY: "auto",
   },
   limitLabel: {
     fontSize: vars["--aui-font-size-caption"],
