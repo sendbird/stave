@@ -176,6 +176,8 @@ Further host extensions:
   local re-approximation of it is the "fighting the reader" bug the file exists
   to prevent. Only `Thread.liveEdge.ts` was taken; `Thread` itself is not
   installed, because Stave owns its own transcript virtualization.
+  The host copy now lets `CappedViewport` stop observing when output settles
+  while preserving the scroll element and its content.
 
 - `ToolRun` and `ToolRun.Group` gained an optional `icon` here and upstream
   (`consumer-changes/2026-09-07-tool-run-object-glyph.json`). The transcript

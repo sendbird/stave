@@ -217,3 +217,45 @@ for (const [lang, theme, panelWidth, density] of [["en", "light", 420, "regular"
     expect(await frame.evaluate((node) => node.scrollWidth <= node.clientWidth + 1)).toBe(true);
   });
 }
+
+test("a completed background command keeps the open log focused and scrolled", async ({ page }) => {
+  await page.goto("/?stavePreview=task-panel&task=agent-run&background=1");
+  const frame = page.getByTestId("task-panel-frame");
+  await frame.getByTestId("task-section-background").click();
+  const row = frame.getByTestId("background-task-row").filter({ hasText: "Run the users integration tests" });
+  await row.getByRole("button", { name: "Recent output" }).click();
+  const log = row.getByRole("log", { name: "Recent output" });
+  await expect(log).toHaveAttribute("aria-busy", "true");
+  const text = await log.textContent();
+  await log.focus();
+  const scrollTop = await log.evaluate((node) => {
+    node.scrollTop = 45;
+    return node.scrollTop;
+  });
+  expect(scrollTop).toBeGreaterThan(0);
+  const original = await log.elementHandle();
+
+  await page.evaluate(async (text) => {
+    const { useAppStore } = await import("/src/store/app.store.ts");
+    const state = useAppStore.getState();
+    const taskId = state.activeTaskId!;
+    const snapshot = state.providerTurnActivityByTask[taskId]!;
+    useAppStore.setState({
+      providerTurnActivityByTask: {
+        ...state.providerTurnActivityByTask,
+        [taskId]: {
+          ...snapshot,
+          backgroundTasks: snapshot.backgroundTasks!.map((task) => task.status === "running"
+            ? { ...task, status: "completed", endedAt: Date.now(), finalOutput: { text: text + "\nCompleted", truncated: true } }
+            : task),
+        },
+      },
+    });
+  }, text!);
+
+  await expect(log).toContainText("Completed");
+  await expect(log).not.toHaveAttribute("aria-busy", "true");
+  await expect(log).toBeFocused();
+  expect(await log.evaluate((node, initialNode) => node === initialNode, original)).toBe(true);
+  expect(await log.evaluate((node) => node.scrollTop)).toBe(scrollTop);
+});
