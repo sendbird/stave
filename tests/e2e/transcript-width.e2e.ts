@@ -29,7 +29,7 @@ function capFor(surfaceWidth: number, width: Width) {
   return (surfaceWidth >= 90 * REM ? large : surfaceWidth >= 64 * REM ? regular : small) * REM;
 }
 
-async function seedTask(page: Page, options: { conversationWidth?: Width; lang?: "en" | "ko"; dark?: boolean } = {}) {
+async function seedTask(page: Page, options: { conversationWidth?: Width; lang?: "en" | "ko"; dark?: boolean; reply?: string } = {}) {
   await page.addInitScript(
     ({ reply, conversationWidth, lang, dark }) => {
       const taskId = "task-transcript-width";
@@ -72,7 +72,7 @@ async function seedTask(page: Page, options: { conversationWidth?: Width; lang?:
         }),
       );
     },
-    { reply: TRANSCRIPT_OVERFLOW_REPLY, conversationWidth: options.conversationWidth ?? "default", lang: options.lang ?? "en", dark: Boolean(options.dark) },
+    { reply: options.reply ?? TRANSCRIPT_OVERFLOW_REPLY, conversationWidth: options.conversationWidth ?? "default", lang: options.lang ?? "en", dark: Boolean(options.dark) },
   );
 }
 
@@ -192,6 +192,23 @@ test.describe("transcript width", () => {
       if (width >= 1280) expect(geometry.wide.some((block) => block.right - block.left > columnWidth + 2)).toBe(true);
     });
   }
+
+  test("a wide table's row filter sits on the table's own edge, inside the breakout", async ({ page }) => {
+    const header = "| Account | Currency | Invoices | Last written invoice | Duration | Result | Owner | Notes |";
+    const rows = Array.from({ length: 12 }, (_, index) =>
+      `| acct_${index}f3c9e2b1a4d | EUR | ${18_204 + index} | inv_2026_11_04_0000${18_204 + index} | 4m 58s | Complete | billing-platform | Resumed from the saved cursor after one retry |`);
+    await seedTask(page, { reply: ["A long wide table:", "", header, "| --- | --- | --- | --- | --- | --- | --- | --- |", ...rows].join("\n") });
+    await openTask(page, 1440);
+    const reply = page.locator('[data-message-id="a1"]');
+    const breakout = reply.locator("[data-transcript-wide] > *");
+    const filter = breakout.getByRole("searchbox", { name: "Filter table rows" });
+    await expect(filter).toBeVisible();
+    const table = (await breakout.locator("[data-slot=table-container]").boundingBox())!;
+    const column = (await reply.locator("[data-transcript-wide]").boundingBox())!;
+    // The table claims the wide measure, and the filter moves out with its edge.
+    expect(table.width).toBeGreaterThan(column.width + 2);
+    expect(Math.abs((await filter.boundingBox())!.x - table.x)).toBeLessThanOrEqual(1);
+  });
 
   test("the conversation width setting picks the scale, in Korean and dark too", async ({ page }) => {
     for (const conversationWidth of ["narrow", "wide"] as const) {

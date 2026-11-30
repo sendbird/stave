@@ -37,14 +37,25 @@ export const fileViewerStyles = stylex.create({
     fontSize: vars["--aui-font-size-caption"],
     color: vars["--aui-color-text-muted"],
   },
-  status: {
+  // A read that failed or found nothing, above the content it leaves in place.
+  notice: {
+    flexShrink: 0,
     paddingInline: vars["--aui-space-12"],
-    paddingBlock: vars["--aui-space-4"],
+    paddingBlock: vars["--aui-space-8"],
   },
   viewport: {
     flex: 1,
     minHeight: 0,
     overflow: "auto",
+  },
+  // The text editor's surface, so a log reads like the file it is in every theme.
+  logViewport: {
+    backgroundColor: "var(--editor)",
+    color: "var(--editor-foreground)",
+  },
+  // The wait or failure before a file's first page or document arrives.
+  firstRead: {
+    padding: vars["--aui-space-12"],
   },
   log: {
     margin: 0,

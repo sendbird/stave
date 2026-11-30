@@ -221,19 +221,22 @@ export function PromptInputAttachmentsRow(args: {
                 >
                   {i18n.t("composer:pastedText.keepInline")}
                 </Button>
-                <Button
-                  type="button"
-                  size="xs"
-                  iconOnly
-                  variant="ghost"
-                  disabled={interactionsDisabled || pastedTextBusy}
-                  aria-label={i18n.t("composer:pastedText.remove")}
-                  onClick={() => onAttachmentsChange?.({
-                    attachments: (current) => current.filter((candidate) => !isPastedTextAttachment(candidate) || candidate.filePath !== item.filePath),
-                  })}
-                >
-                  <X />
-                </Button>
+                <AuiTooltip content={i18n.t("composer:pastedText.remove")}>
+                  <Button
+                    type="button"
+                    size="xs"
+                    iconOnly
+                    variant="ghost"
+                    disabled={interactionsDisabled || pastedTextBusy}
+                    aria-label={i18n.t("composer:pastedText.remove")}
+                    onClick={() => onAttachmentsChange?.({
+                      attachments: (current) => current.filter((candidate) => !isPastedTextAttachment(candidate) || candidate.filePath !== item.filePath),
+                    })}
+                    xstyle={promptInputStyles.fileRemoveButton}
+                  >
+                    <X />
+                  </Button>
+                </AuiTooltip>
               </div>
               <pre className={sx(promptInputStyles.pastedTextPreview)}>{preview}</pre>
             </div>

@@ -6,7 +6,7 @@ import { SidebarPrimaryNav, SidebarPrimaryNavCollapsed } from "@/components/layo
 import { createAppStorePersistenceOptions } from "@/store/app-store-persistence";
 import { useAppStore } from "@/store/app.store";
 import type { AppState } from "@/store/app-store.types";
-import { resetExternalActivity } from "@/store/external-activity-store";
+import { resetExternalActivity, useExternalActivityStore } from "@/store/external-activity-store";
 import { i18n } from "@/i18n";
 import {
   groupExternalSessions,
@@ -192,6 +192,27 @@ describe("ActivityView", () => {
         resetExternalActivity();
       }
     } finally {
+      resetExternalActivity();
+      globalThis.window = originalWindow;
+    }
+  });
+
+  test("the collapsed rail marks running outside agents with its running dot, not a count", () => {
+    const originalWindow = globalThis.window;
+    globalThis.window = { api: {} } as Window & typeof globalThis;
+    // Server rendering reads a store's initial state, so the count is seeded there.
+    const initial = useExternalActivityStore.getInitialState();
+    const previous = initial.runningCount;
+    initial.runningCount = 3;
+    try {
+      const html = renderToStaticMarkup(createElement(SidebarPrimaryNavCollapsed, { showFleetView: false }));
+      const activity = html.slice(html.indexOf("data-external-activity-nav"));
+      expect(activity).toContain("data-external-activity-dot");
+      expect(activity).toContain(`aria-label="${i18n.t("shell:externalActivity.navRunning", { count: 3 })}"`);
+      // No count badge on the rail button; the number lives in its name.
+      expect(activity.slice(activity.indexOf(">"))).not.toContain(">3<");
+    } finally {
+      initial.runningCount = previous;
       resetExternalActivity();
       globalThis.window = originalWindow;
     }

@@ -22,6 +22,7 @@
     "unavailable": "이 파일을 읽을 수 없습니다.",
     "fitWidth": "너비 맞춤",
     "actualSize": "실제 크기",
+    "pdfZoom": "배율",
     "pageCount_other": "{{pages}}페이지",
     "pdfPage": "{{number}}페이지",
     "pdfContent": "PDF 내용",
