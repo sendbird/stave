@@ -1,4 +1,5 @@
 import { WorkspaceCreationPanel, useWorkspaceCreationDialogProgress } from "./WorkspaceCreationProgress";
+import { reportBackgroundedPreparationFailure } from "./workspace-creation-background";
 import { i18n, useTranslation } from "@/i18n";
 import { KickoffBriefEditor } from "./KickoffBriefEditor";
 import {
@@ -434,10 +435,10 @@ export function KickoffDialog(props: {
         : null;
   const preparation = useWorkspaceCreationDialogProgress(() => props.onOpenChange(false));
   const busy = resolving || creating || preparation.running;
-  // Workspaces whose preparation went on after the dialog closed, so their failure is reported
-  // through a notification. One per request: a later kickoff must not hide an earlier failure.
-  const backgroundedWorkspaceIds = useRef(new Set<string>());
-  const preparingWorkspaceId = useRef<string | null>(null);
+  // The preparation on screen. `canBackground` is false when the kickoff still has a first
+  // send or agent assignment to make: the store stages that work instead of making it once
+  // the user has moved to another workspace, so the dialog stays until it is done.
+  const preparingWorkspace = useRef<{ id: string; name: string; canBackground: boolean } | null>(null);
 
   useEffect(() => {
     if (!props.open || !kickoffRequest) {
@@ -726,7 +727,6 @@ export function KickoffDialog(props: {
     setCreating(true);
     setError(null);
     let preparing = false;
-    let preparedWorkspaceId: string | null = null;
     try {
       const result = await kickoffWorkspace({
         proposal: args.proposal,
@@ -739,8 +739,11 @@ export function KickoffDialog(props: {
         extraInstructions: args.extraInstructions,
         onWorkspacePreparing: (workspaceId) => {
           preparing = true;
-          preparedWorkspaceId = workspaceId;
-          preparingWorkspaceId.current = workspaceId;
+          preparingWorkspace.current = {
+            id: workspaceId,
+            name: args.proposal.branchName,
+            canBackground: !args.startFirstTask && !beforeFirstTurn,
+          };
           preparation.begin(workspaceId);
         },
         onWorkspaceReady: preparation.ready,
@@ -748,12 +751,8 @@ export function KickoffDialog(props: {
         ...(worksHere ? { target: { kind: "current-workspace" as const, workspaceId: activeWorkspaceId } } : {}),
       });
       if (!result.ok) {
-        // The failed step keeps its logs and retry on the workspace's own page.
-        if (preparing && preparedWorkspaceId && backgroundedWorkspaceIds.current.has(preparedWorkspaceId)) {
-          toast.error(i18n.t("workspace:creationProgress.backgroundFailed", { name: args.proposal.branchName }), {
-            description: result.message,
-          });
-        }
+        // The failed step keeps its logs and retry on the workspace's own page; a
+        // backgrounded preparation reports it through `reportBackgroundedPreparationFailure`.
         if (preparing) return;
         setError(result.message ?? i18n.t("kickoff:additionalCopy.message8"));
         return;
@@ -776,7 +775,6 @@ export function KickoffDialog(props: {
       );
     } finally {
       setCreating(false);
-      if (preparedWorkspaceId) backgroundedWorkspaceIds.current.delete(preparedWorkspaceId);
     }
   }
 
@@ -860,10 +858,11 @@ export function KickoffDialog(props: {
             <WorkspaceCreationPanel
               progress={preparation.progress}
               inDialog
-              onBackground={() => {
-                if (preparingWorkspaceId.current) backgroundedWorkspaceIds.current.add(preparingWorkspaceId.current);
+              onBackground={preparingWorkspace.current?.canBackground ? () => {
+                const workspace = preparingWorkspace.current;
+                if (workspace) reportBackgroundedPreparationFailure({ workspaceId: workspace.id, fallbackName: workspace.name });
                 closeDialog();
-              }}
+              } : undefined}
             />
           </div>
         ) : resolving ? (
