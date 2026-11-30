@@ -35,7 +35,7 @@ const entry = (isActive: boolean): SidebarWorkQueueEntry => ({
 
 function render(isActive: boolean) {
   return renderToStaticMarkup(
-    createElement(WorkQueueRow, { entry: entry(isActive), onOpen: () => {} }),
+    createElement(WorkQueueRow, { entry: entry(isActive), onOpen: () => {}, settlement: { state: "active" } }),
   );
 }
 
