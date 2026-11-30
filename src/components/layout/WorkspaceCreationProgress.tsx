@@ -1,6 +1,7 @@
 import * as stylex from "@stylexjs/stylex";
 import { sx } from "@/components/aui/utils/stylex";
 import { vars } from "@/components/aui/tokens/tokens.stylex";
+import { Progress } from "@/components/aui/components/Progress";
 import { StateMark } from "@/components/aui/components/StateMark";
 import { StepRail } from "@/components/aui/components/StepRail";
 import type { WorkState } from "@/components/aui/components/state-vocabulary";
@@ -92,6 +93,10 @@ export function WorkspaceCreationPanel({ progress, inDialog = false, onBackgroun
   const anyFailed = WORKSPACE_CREATION_STEPS.some((key) => progress.steps[key].status === "failed");
   const now = useNow(anyRunning);
   const position = step ? WORKSPACE_CREATION_STEPS.indexOf(step) + 1 : WORKSPACE_CREATION_STEPS.length;
+  const settled = WORKSPACE_CREATION_STEPS.filter((key) => {
+    const status = progress.steps[key].status;
+    return status === "complete" || status === "skipped";
+  }).length;
   const statusText = step
     // A failed step changes the words, so the status region announces the failure.
     ? t(progress.steps[step].status === "failed"
@@ -116,9 +121,19 @@ export function WorkspaceCreationPanel({ progress, inDialog = false, onBackgroun
         <div className={sx(styles.header)}>
           {!inDialog ? <h2 className={sx(styles.title)}>{t("creationProgress.title")}</h2> : null}
           {statusText ? <p role="status" className={sx(styles.position)}>{statusText}</p> : null}
+          {/* The status line already says which step runs; the bar only shows how far along it is. */}
+          <Progress
+            size="sm"
+            value={settled}
+            max={WORKSPACE_CREATION_STEPS.length}
+            label={t("creationProgress.title")}
+            hideLabel
+            hideValue
+            tone={anyFailed ? "danger" : "default"}
+          />
         </div>
         {/* Each step leads with its own state mark, so no rail is drawn (`StepRail` rail={false}). */}
-        <StepRail density="compact" rail={false} role="list">
+        <StepRail density="compact" rail={false} role="list" xstyle={styles.list}>
           {WORKSPACE_CREATION_STEPS.map((key) => {
             const state = progress.steps[key];
             const running = state.status === "running";
@@ -139,6 +154,7 @@ export function WorkspaceCreationPanel({ progress, inDialog = false, onBackgroun
                 role="listitem"
                 data-step={key}
                 data-status={state.status}
+                xstyle={[styles.step, (running || failed) && styles.stepCurrent]}
                 marker={(
                   <StateMark
                     state={STEP_WORK_STATE[state.status]}
@@ -210,11 +226,27 @@ export function WorkspaceCreationPanel({ progress, inDialog = false, onBackgroun
 
 const styles = stylex.create({
   failed: { color: vars["--aui-color-danger-text"] },
-  dialog: { minWidth: 0, overflowY: "auto", paddingBlock: vars["--aui-space-16"] },
+  // The host dialog owns the inset, so the checklist lines up with its title and fields.
+  dialog: { minWidth: 0 },
   dialogContent: { margin: 0, maxWidth: "none" },
   panel: { display: "flex", flexDirection: "column", height: "100%", overflowY: "auto", padding: vars["--aui-space-24"], boxSizing: "border-box" },
   content: { display: "grid", gap: vars["--aui-space-12"], width: "100%", maxWidth: "36rem", margin: "auto", fontSize: vars["--aui-font-size-body"] },
-  header: { display: "grid", gap: vars["--aui-space-4"], minWidth: 0 },
+  header: { display: "grid", gap: vars["--aui-space-8"], minWidth: 0 },
+  list: {
+    borderWidth: vars["--aui-border-width-hairline"], borderStyle: "solid", borderColor: vars["--aui-color-border"],
+    borderRadius: vars["--aui-radius-control"], backgroundColor: vars["--aui-color-surface"], overflow: "hidden",
+  },
+  // `StepRail` compact already pads each body's end by `space4`; the row adds the rest.
+  step: {
+    columnGap: vars["--aui-space-8"],
+    paddingInline: vars["--aui-space-12"],
+    paddingBlockStart: vars["--aui-space-8"],
+    paddingBlockEnd: vars["--aui-space-4"],
+    borderBlockEndWidth: { default: vars["--aui-border-width-hairline"], ":last-child": 0 },
+    borderBlockEndStyle: "solid",
+    borderBlockEndColor: vars["--aui-color-border"],
+  },
+  stepCurrent: { backgroundColor: vars["--aui-color-surface-tint"] },
   title: { margin: 0, fontSize: vars["--aui-font-size-lead"], fontWeight: vars["--aui-font-weight-semibold"] },
   position: { margin: 0, color: vars["--aui-color-text-muted"], fontSize: vars["--aui-font-size-caption"], lineHeight: vars["--aui-line-height-caption"], overflowWrap: "anywhere" },
   // The marker box is `controlHeightSm` tall; a first line of the same height centres the mark on it.
@@ -226,7 +258,7 @@ const styles = stylex.create({
   command: {
     display: "block", minWidth: 0, marginBlockStart: vars["--aui-space-4"],
     paddingBlock: vars["--aui-space-4"], paddingInline: vars["--aui-space-8"],
-    borderRadius: vars["--aui-radius-control"], backgroundColor: vars["--aui-color-surface-tint"],
+    borderRadius: vars["--aui-radius-control"], backgroundColor: vars["--aui-color-canvas"],
     color: vars["--aui-color-text-muted"], fontFamily: vars["--aui-font-mono"], fontSize: vars["--aui-font-size-caption"],
     overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap",
   },

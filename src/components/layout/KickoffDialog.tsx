@@ -10,7 +10,7 @@ import {
   Sparkles,
   Trash2,
 } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ThinkingOrb } from "thinking-orbs";
 import { useShallow } from "zustand/react/shallow";
 import {
@@ -434,6 +434,10 @@ export function KickoffDialog(props: {
         : null;
   const preparation = useWorkspaceCreationDialogProgress(() => props.onOpenChange(false));
   const busy = resolving || creating || preparation.running;
+  // Workspaces whose preparation went on after the dialog closed, so their failure is reported
+  // through a notification. One per request: a later kickoff must not hide an earlier failure.
+  const backgroundedWorkspaceIds = useRef(new Set<string>());
+  const preparingWorkspaceId = useRef<string | null>(null);
 
   useEffect(() => {
     if (!props.open || !kickoffRequest) {
@@ -722,6 +726,7 @@ export function KickoffDialog(props: {
     setCreating(true);
     setError(null);
     let preparing = false;
+    let preparedWorkspaceId: string | null = null;
     try {
       const result = await kickoffWorkspace({
         proposal: args.proposal,
@@ -734,6 +739,8 @@ export function KickoffDialog(props: {
         extraInstructions: args.extraInstructions,
         onWorkspacePreparing: (workspaceId) => {
           preparing = true;
+          preparedWorkspaceId = workspaceId;
+          preparingWorkspaceId.current = workspaceId;
           preparation.begin(workspaceId);
         },
         onWorkspaceReady: preparation.ready,
@@ -741,6 +748,12 @@ export function KickoffDialog(props: {
         ...(worksHere ? { target: { kind: "current-workspace" as const, workspaceId: activeWorkspaceId } } : {}),
       });
       if (!result.ok) {
+        // The failed step keeps its logs and retry on the workspace's own page.
+        if (preparing && preparedWorkspaceId && backgroundedWorkspaceIds.current.has(preparedWorkspaceId)) {
+          toast.error(i18n.t("workspace:creationProgress.backgroundFailed", { name: args.proposal.branchName }), {
+            description: result.message,
+          });
+        }
         if (preparing) return;
         setError(result.message ?? i18n.t("kickoff:additionalCopy.message8"));
         return;
@@ -763,6 +776,7 @@ export function KickoffDialog(props: {
       );
     } finally {
       setCreating(false);
+      if (preparedWorkspaceId) backgroundedWorkspaceIds.current.delete(preparedWorkspaceId);
     }
   }
 
@@ -842,7 +856,16 @@ export function KickoffDialog(props: {
         </DialogHeader>
 
         {preparation.progress ? (
-          <WorkspaceCreationPanel progress={preparation.progress} inDialog />
+          <div className={sx(kickoffStyles.scroll)}>
+            <WorkspaceCreationPanel
+              progress={preparation.progress}
+              inDialog
+              onBackground={() => {
+                if (preparingWorkspaceId.current) backgroundedWorkspaceIds.current.add(preparingWorkspaceId.current);
+                closeDialog();
+              }}
+            />
+          </div>
         ) : resolving ? (
           <>
             <KickoffBusyState

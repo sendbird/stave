@@ -145,3 +145,31 @@ test("a workspace created after another went to the background still reports the
   await expect(dialog.getByText("fixture: dependency install failed", { exact: false })).toBeVisible();
   await expect(title("feature/other")).toHaveCount(0);
 });
+
+test("kickoff insets the preparation checklist like its other content and can continue in the background", async ({ page }) => {
+  await page.setViewportSize({ width: 1200, height: 900 });
+  await page.goto("/?stavePreview=kickoff&preparing=1");
+  const dialog = page.getByRole("dialog", { name: "Kick off workspace" });
+  await dialog.getByRole("textbox", { name: "Work source" }).fill("Fix the padding of the settings sidebar.");
+  await dialog.getByRole("button", { name: "Skip AI" }).click();
+  await dialog.getByRole("button", { name: "Create and start" }).click();
+  const progress = dialog.getByRole("region", { name: "Preparing workspace" });
+  await expect(progress.getByRole("status")).toContainText("Step 3 of 4: Run setup");
+  const surface = (await dialog.boundingBox())!;
+  const status = (await progress.getByRole("status").boundingBox())!;
+  const list = (await progress.getByRole("list").boundingBox())!;
+  // The checklist sits on the dialog's 24px content inset (plus its 1px edge), evenly on both sides.
+  const start = list.x - surface.x;
+  const end = surface.x + surface.width - (list.x + list.width);
+  expect(start).toBeGreaterThanOrEqual(24);
+  expect(Math.abs(start - end)).toBeLessThanOrEqual(1);
+  expect(Math.abs(status.x - list.x)).toBeLessThanOrEqual(0.5);
+  // Each step row pads its mark away from the list's border.
+  const step = (await progress.locator('[data-step="worktree"] [data-state]').boundingBox())!;
+  expect(step.x - list.x).toBeGreaterThanOrEqual(12);
+  await expect(progress.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "2");
+  await page.evaluate(() => document.fonts.ready);
+  await dialog.screenshot({ path: "test-results/kickoff-preparation-checklist.png" });
+  await progress.getByRole("button", { name: "Continue in background" }).click();
+  await expect(dialog).toHaveCount(0);
+});
