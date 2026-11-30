@@ -344,10 +344,10 @@ export function WorkspaceCleanupDialog({ open, onOpenChange, focusWorkspaceId = 
   };
   const actionCount = (action: CleanupAction) => action === REMOVE_SUBAGENT_WORKTREES ? selectedSubAgentRows.length : actionRows(action).length;
   const shown = rows.length + subAgentRows.length;
-  // A failed read keeps the last list under a refresh notice. A cancelled first read has no
-  // list to keep, so it offers Retry too; a cancelled refresh keeps the list as it was.
-  const readError = readOutcome === "failed" ? t("cleanupDialog.progress.refreshFailed")
-    : readOutcome === "cancelled" && data === null ? t("cleanupDialog.progress.cancelled") : null;
+  // A failed read keeps the last list under a refresh notice; a cancelled one is not an error.
+  const readError = readOutcome === "failed" ? t("cleanupDialog.progress.refreshFailed") : null;
+  // A first read the user cancelled has no list to keep, so it says so and offers Retry.
+  const cancelledBeforeList = readOutcome === "cancelled" && data === null;
   return <><Dialog open={open} onOpenChange={close}>
     <DialogContent xstyle={styles.dialog}>
       <DialogHeader><DialogTitle>{t("cleanupCenter.title")}</DialogTitle><DialogDescription>{t("cleanupCenter.description")}</DialogDescription></DialogHeader>
@@ -366,8 +366,16 @@ export function WorkspaceCleanupDialog({ open, onOpenChange, focusWorkspaceId = 
       </div>}
       <div className={sx(styles.toolbar)}><Button size="sm" variant="ghost" disabled={selectionDisabled} onClick={() => { setSelected(new Set(rows.filter(ready).map(rowKey))); setSelectedSubAgents(new Set(subAgentRows.filter(subAgentRowReady).map(subAgentRowKey))); }}>{t("cleanupCenter.selectReady")}</Button><span className={sx(styles.muted)}>{t("cleanupDialog.selectionSummary", { selected: selectedRows.length + selectedSubAgentRows.length, shown })}</span></div>
       <div ref={listRef} aria-label={t("cleanupDialog.resultsAriaLabel")} aria-busy={busy} className={sx(styles.list)}>
-        {/* A failed read is an error with Retry, never "no workspaces". */}
-        <AsyncBoundary
+        {/* A failed or cancelled read offers Retry, never "no workspaces". */}
+        {cancelledBeforeList ? (
+          <EmptyState
+            variant="plain"
+            role="status"
+            title={t("cleanupDialog.progress.cancelled")}
+            description={t("cleanupDialog.progress.cancelledBeforeList")}
+            action={{ children: t("common:actions.retry"), onClick: () => void refresh() }}
+          />
+        ) : <AsyncBoundary
           // Before the first read finishes there is nothing yet: that is pending, not an empty list.
           state={panelLoadState({ data, loaded: data !== null, loading: progress === "checks" || progress === "disk" || (data === null && readOutcome === null), error: readError })}
           onRetry={() => void refresh()}
@@ -384,7 +392,7 @@ export function WorkspaceCleanupDialog({ open, onOpenChange, focusWorkspaceId = 
             {rows.length > 80 ? <GroupedVirtuoso initialTopMostItemIndex={focusIndex > 0 ? { index: focusIndex, align: "center" } : 0} groupCounts={groups.map((group) => group.rows.length)} groupContent={(index) => <div className={sx(styles.heading)}>{groups[index]?.name}</div>} itemContent={(index) => rows[index] ? renderRow(rows[index]) : null} /> : groups.map((group) => <section key={group.path}><div className={sx(styles.heading)}>{group.name}</div>{group.rows.map((row) => <div key={rowKey(row)}>{renderRow(row)}</div>)}</section>)}
             <SubAgentWorktreeSection rows={subAgentRows} selected={selectedSubAgents} busy={selectionDisabled} onToggle={toggleSubAgent} />
           </>}
-        </AsyncBoundary>
+        </AsyncBoundary>}
       </div>
       {/* Hide actions with nothing to act on, as the Fleet selection bar does. */}
       <div className={sx(styles.footer)} data-cleanup-footer="">

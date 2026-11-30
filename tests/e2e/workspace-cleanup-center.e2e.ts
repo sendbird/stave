@@ -54,12 +54,14 @@ test("a successful list retry cannot release a pending archive", async ({ page }
   const dialog = page.getByRole("dialog", { name: "Clean up workspaces" });
   const row = dialog.getByTestId("cleanup-row-cleanup-one");
   await expect(row).toBeVisible();
-  await page.evaluate(() => {
+  const reads = await page.evaluateHandle(() => {
     const api = window.api!.workspaceCleanup!;
     const { list, act } = api;
-    api.list = async () => {
-      api.list = list;
-      throw new Error("List temporarily unavailable");
+    const probe = { count: 0 };
+    api.list = async (args) => {
+      probe.count++;
+      if (probe.count === 1) throw new Error("List temporarily unavailable");
+      return list(args);
     };
     api.act = async (args) => {
       await new Promise<void>((resolve) => {
@@ -67,6 +69,7 @@ test("a successful list retry cannot release a pending archive", async ({ page }
       });
       return act(args);
     };
+    return probe;
   });
   await dialog.getByRole("button", { name: "Refresh checks" }).click();
   const retry = dialog.getByRole("button", { name: "Retry", exact: true });
@@ -75,12 +78,21 @@ test("a successful list retry cannot release a pending archive", async ({ page }
   const archive = dialog.getByRole("button", { name: "Archive (1)", exact: true });
   await archive.click();
   await page.getByRole("button", { name: "Confirm action" }).click();
-  // A read never runs while the archive is pending, so nothing can re-enable it early.
+  // A read never runs while the archive is pending, so nothing can re-enable it early,
+  // not even a cleanup change reported from elsewhere.
   await expect(retry).toHaveCount(0);
   await expect(archive).toBeDisabled();
   await expect(dialog.getByRole("button", { name: "Refresh checks" })).toBeDisabled();
+  const readsBeforeArchive = await reads.evaluate((probe) => probe.count);
+  await page.evaluate(async () => {
+    const { notifyWorkspaceCleanupChanged } = await import("/src/components/layout/workspace-cleanup-events.ts");
+    notifyWorkspaceCleanupChanged();
+  });
+  await page.waitForTimeout(200);
+  expect(await reads.evaluate((probe) => probe.count)).toBe(readsBeforeArchive);
   await page.evaluate(() => window.dispatchEvent(new Event("test-finish-archive")));
   await expect(row).toContainText("Archived");
+  await expect.poll(() => reads.evaluate((probe) => probe.count)).toBeGreaterThan(readsBeforeArchive);
   await expect(dialog.getByRole("button", { name: "Refresh checks" })).toBeEnabled();
   await page.keyboard.press("Escape");
   await expect(dialog).toHaveCount(0);
@@ -568,13 +580,14 @@ test("initial checks and disk scans show progress and can be cancelled", async (
     api.cancelList = async (requestId) => { cancelled.push(requestId); };
     return { requests, cancelled };
   });
+  // The list's loading placeholder is a status too; the progress line is the one that names the work.
+  const progressLine = () => page.getByRole("dialog", { name: "Clean up workspaces" }).getByRole("status").and(page.locator("[data-cleanup-progress]"));
   const open = () => page.evaluate(async () => {
     const { openWorkspaceCleanup } = await import("/src/components/layout/workspace-cleanup-events.ts");
     openWorkspaceCleanup();
   });
   await open();
-  // The list also shows its loading placeholder; the progress line names the work and offers Cancel.
-  await expect(page.getByRole("dialog", { name: "Clean up workspaces" }).locator("[data-cleanup-progress]")).toHaveText("Checking workspaces…");
+  await expect(progressLine()).toHaveText("Checking workspaces…");
   const latestId = () => delayed.evaluate(({ requests }) => requests.at(-1)!.requestId);
   const initialId = await latestId();
   await expect(page.getByRole("button", { name: "Close", exact: true })).toBeEnabled();
@@ -583,16 +596,24 @@ test("initial checks and disk scans show progress and can be cancelled", async (
   expect(initialId).toBeTruthy();
   await expect.poll(() => delayed.evaluate(({ cancelled }, id) => cancelled.includes(id!), initialId)).toBe(true);
   await open();
-  await expect(page.getByRole("dialog", { name: "Clean up workspaces" }).locator("[data-cleanup-progress]")).toHaveText("Checking workspaces…");
+  await expect(progressLine()).toHaveText("Checking workspaces…");
   await delayed.evaluate(({ requests }) => requests.slice(0, -1).forEach(request => request.finish()));
-  await expect(page.getByRole("dialog", { name: "Clean up workspaces" }).locator("[data-cleanup-progress]")).toHaveText("Checking workspaces…");
+  await expect(progressLine()).toHaveText("Checking workspaces…");
+  // Cancelling the first read is not a load failure: it says so and offers Retry.
+  await page.getByRole("button", { name: "Cancel checks" }).click();
+  const dialog = page.getByRole("dialog", { name: "Clean up workspaces" });
+  await expect(dialog.getByRole("alert")).toHaveCount(0);
+  const cancelled = dialog.getByRole("status").filter({ hasText: "The check stopped before any workspace was listed." });
+  await expect(cancelled).toContainText("Cancelled.");
+  await cancelled.getByRole("button", { name: "Retry" }).click();
+  await expect(progressLine()).toHaveText("Checking workspaces…");
   await delayed.evaluate(({ requests }) => requests.at(-1)!.finish());
   await expect(page.getByTestId("cleanup-row-cleanup-one")).toBeVisible();
 
   const scan = page.getByRole("button", { name: "Scan disk usage", exact: true });
   await scan.click();
   await expect(scan).toHaveAttribute("aria-busy", "true");
-  await expect(page.getByRole("dialog", { name: "Clean up workspaces" }).locator("[data-cleanup-progress]")).toHaveText("Checking workspaces and scanning disk usage…");
+  await expect(progressLine()).toHaveText("Checking workspaces and scanning disk usage…");
   const scanId = await latestId();
   await page.getByRole("button", { name: "Cancel scan" }).click();
   await expect(scan).toBeEnabled();
