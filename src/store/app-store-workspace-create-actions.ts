@@ -42,7 +42,12 @@ import {
 } from "@/store/repository.utils";
 import { archivedWorktreePaths } from "@/store/workspace-archive-cleanup";
 import { rememberCachedWorkspaceFiles } from "@/store/workspace-file-cache";
-import { beginWorkspaceCreation, runWorkspaceCreationSteps } from "@/store/workspace-creation-progress";
+import {
+  beginWorkspaceCreation,
+  isWorkspaceCreationActive,
+  runWorkspaceCreationSteps,
+  useWorkspaceCreationStore,
+} from "@/store/workspace-creation-progress";
 import { runWorkspaceKickoff, type KickoffWorkspaceResult } from "@/store/workspace-kickoff-actions";
 import {
   saveActiveWorkspaceRuntimeCacheWithLensCleanup,
@@ -233,6 +238,11 @@ export function createWorkspaceCreateActions(args: {
       if (!prepareInDialog) await current.flushActiveWorkspaceSnapshot();
       if (get().repositoryPath !== repositoryPath) {
         return { ok: false, message: i18n.t("workspace:creationProgress.repositoryChanged") };
+      }
+      // The workspace id follows the branch, so a second creation of a branch still being
+      // prepared would take over the first one's progress, retry and failure report.
+      if (isWorkspaceCreationActive(useWorkspaceCreationStore.getState().byId[workspaceId])) {
+        return { ok: false, message: i18n.t("workspace:creationProgress.alreadyPreparing", { name: workspaceDisplayName }) };
       }
       const progress = beginWorkspaceCreation(workspaceId, {
         taskTitle: seededTask.title,
@@ -518,7 +528,9 @@ export function createWorkspaceCreateActions(args: {
             });
             if (!startInitialTask) return { status: "skipped" };
             if (prepareInDialog && get().activeWorkspaceId !== workspaceId) {
-              taskStartup.result = { ok: true, startup: "staged" };
+              // The user moved to another workspace during preparation. This workspace's task is
+              // not loaded there, so a send could land in the open workspace instead.
+              taskStartup.result = await startInitialTask(target, { deferSend: true });
               return { status: "skipped" };
             }
             const startup = await startInitialTask(target);

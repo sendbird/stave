@@ -192,6 +192,64 @@ describe("a created workspace is registered before creation resolves", () => {
     }
   });
 
+  test("a first send waits for the user when they moved to another workspace during preparation", async () => {
+    install();
+    const store = await seedRepository();
+    let release!: () => void;
+    const checkout = new Promise<void>((resolve) => { release = resolve; });
+    window.api.sourceControl!.createWorktree = async () => { await checkout; return null; };
+    let workspaceId = "";
+    const starts: Array<{ deferSend?: boolean } | undefined> = [];
+    const creating = store.getState().createWorkspace({
+      name: "feature/deferred", mode: "clean",
+      onWorkspacePreparing: (id) => { workspaceId = id; },
+      startInitialTask: async (target, options) => {
+        starts.push(options);
+        return { ok: true, ...target, startup: "blocked", noticeLevel: "warning", message: "deferred" };
+      },
+    });
+    pendingCreation = creating.then(() => undefined, () => undefined);
+    try {
+      await waitUntil(() => !!workspaceId, "the pending workspace");
+      store.setState({ activeWorkspaceId: "elsewhere" });
+      release();
+      const result = await creating;
+      expect(starts).toEqual([{ deferSend: true }]);
+      expect(store.getState().activeWorkspaceId).toBe("elsewhere");
+      expect(result).toMatchObject({ noticeLevel: "warning", message: "deferred" });
+    } finally {
+      release();
+    }
+  });
+
+  test("a second creation of a branch still being prepared is refused and leaves the first intact", async () => {
+    install();
+    const store = await seedRepository();
+    let release!: () => void;
+    const checkout = new Promise<void>((resolve) => { release = resolve; });
+    window.api.sourceControl!.createWorktree = async () => { await checkout; return null; };
+    let workspaceId = "";
+    const first = store.getState().createWorkspace({
+      name: "feature/twice", mode: "clean",
+      onWorkspacePreparing: (id) => { workspaceId = id; },
+    });
+    pendingCreation = first.then(() => undefined, () => undefined);
+    try {
+      await waitUntil(() => !!workspaceId, "the first preparation");
+      const before = useWorkspaceCreationStore.getState().byId[workspaceId];
+      const second = await store.getState().createWorkspace({
+        name: "feature/twice", mode: "clean", onWorkspacePreparing: () => {},
+      });
+      expect(second.ok).toBe(false);
+      expect(second.message).toContain("still being prepared");
+      expect(useWorkspaceCreationStore.getState().byId[workspaceId]).toBe(before);
+      release();
+      expect(await first).toMatchObject({ ok: true, workspaceId });
+    } finally {
+      release();
+    }
+  });
+
   test("PR checkout runs as the worktree step and retries in the same workspace", async () => {
     const harness = install();
     const store = await seedRepository();

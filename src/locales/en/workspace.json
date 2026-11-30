@@ -1635,7 +1635,8 @@
     "backgroundFailed": "Preparing {{name}} failed",
     "commandUnavailable": "The terminal bridge is unavailable. Retry once it is connected.",
     "commandFailed": "The step failed without returning any output.",
-    "repositoryChanged": "You switched projects before creation started. Open the original project to try again."
+    "repositoryChanged": "You switched projects before creation started. Open the original project to try again.",
+    "alreadyPreparing": "{{name}} is still being prepared. Wait for it to finish or open it from the sidebar."
   },
   "workspaceScratchPanel": {
     "expand": "Expand preview",

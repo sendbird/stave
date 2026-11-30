@@ -28,7 +28,9 @@ export function reportBackgroundedPreparationFailure(args: {
     stop();
     toast.error(
       i18n.t("workspace:creationProgress.backgroundFailed", { name: progress.branch || args.fallbackName }),
-      { description: progress.steps[failed].detail?.split("\n")[0] },
+      // A command's own error usually ends its output, after progress lines such as
+      // "Resolving dependencies"; the full log stays on the workspace's page.
+      { description: progress.steps[failed].detail?.split("\n").filter((line) => line.trim()).slice(-3).join("\n") },
     );
   });
 }

@@ -62,6 +62,13 @@ export function isWorkspacePreparing(progress: WorkspaceCreationProgress | undef
   );
 }
 
+/** A preparation still under way: no step failed, or a failed step is being retried. */
+export function isWorkspaceCreationActive(progress: WorkspaceCreationProgress | undefined) {
+  if (!progress) return false;
+  const statuses = WORKSPACE_CREATION_STEPS.map((step) => progress.steps[step].status);
+  return statuses.includes("running") || !statuses.includes("failed");
+}
+
 export function isWorkspaceCheckoutPending(workspaceId: string) {
   const step = useWorkspaceCreationStore.getState().byId[workspaceId]?.steps.worktree;
   return !!step && step.status !== "complete";
