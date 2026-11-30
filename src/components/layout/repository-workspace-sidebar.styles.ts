@@ -83,7 +83,8 @@ const REPOSITORY_ACTIONS_OPACITY = "--staveProjectRowActionsOpacity";
 const REPOSITORY_ACTIONS_EVENTS = "--staveProjectRowActionsEvents";
 const REPOSITORY_ACTIONS_SIZE = "--staveProjectRowActionsSize";
 const REPOSITORY_ACTIONS_OVERFLOW = "--staveProjectRowActionsOverflow";
-const REPOSITORY_MENU_OPEN = ':has([aria-haspopup="menu"][aria-expanded="true"])';
+const REPOSITORY_MENU_OPEN =
+  ':is([data-slot="context-menu-trigger"][data-popup-open] > *, :has([aria-haspopup="menu"][aria-expanded="true"]))';
 
 export const repositorySidebarStyles = stylex.create({
   /* ---------------------------------------------------------------- labels */

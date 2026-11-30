@@ -9,6 +9,7 @@ import { dispatchOpenTaskHistory } from "@/components/panes/pane-surface-actions
 import {
   Button,
   DropdownMenu,
+  DropdownMenuCheckboxItem,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
@@ -17,6 +18,7 @@ import {
 } from "@/components/ui";
 import {
   ContextMenu,
+  ContextMenuCheckboxItem,
   ContextMenuContent,
   ContextMenuItem,
   ContextMenuSeparator,
@@ -30,15 +32,23 @@ import { WorkspaceSettingsDialog } from "./WorkspaceSettingsDialog";
  */
 export type SidebarRowMenuEntry =
   | { key: string; label: string; onSelect: () => void; disabled?: boolean; destructive?: boolean }
+  | { key: string; label: string; checked: boolean; onCheckedChange: (checked: boolean) => void }
   | "separator";
 
-function renderEntries(entries: readonly SidebarRowMenuEntry[], kind: "dropdown" | "context") {
+export function renderSidebarRowMenuEntries(entries: readonly SidebarRowMenuEntry[], kind: "dropdown" | "context") {
   const Item = kind === "dropdown" ? DropdownMenuItem : ContextMenuItem;
+  const CheckboxItem = kind === "dropdown" ? DropdownMenuCheckboxItem : ContextMenuCheckboxItem;
   const Separator = kind === "dropdown" ? DropdownMenuSeparator : ContextMenuSeparator;
-  return entries.map((entry, index) =>
-    entry === "separator" ? (
-      <Separator key={`separator-${index}`} />
-    ) : (
+  return entries.map((entry, index) => {
+    if (entry === "separator") return <Separator key={`separator-${index}`} />;
+    if ("checked" in entry) {
+      return (
+        <CheckboxItem key={entry.key} checked={entry.checked} onCheckedChange={entry.onCheckedChange}>
+          {entry.label}
+        </CheckboxItem>
+      );
+    }
+    return (
       <Item
         key={entry.key}
         disabled={entry.disabled}
@@ -47,8 +57,8 @@ function renderEntries(entries: readonly SidebarRowMenuEntry[], kind: "dropdown"
       >
         {entry.label}
       </Item>
-    ),
-  );
+    );
+  });
 }
 
 /**
@@ -65,7 +75,7 @@ export function SidebarRowContextMenu(args: {
   return (
     <ContextMenu disabled={args.disabled} onOpenChange={args.onOpenChange}>
       <ContextMenuTrigger render={args.row}>{args.children}</ContextMenuTrigger>
-      <ContextMenuContent>{renderEntries(args.entries, "context")}</ContextMenuContent>
+      <ContextMenuContent>{renderSidebarRowMenuEntries(args.entries, "context")}</ContextMenuContent>
     </ContextMenu>
   );
 }
@@ -93,7 +103,7 @@ export function ProjectRowMoreMenu(args: {
       >
         <MoreHorizontal className={sx(repositorySidebarStyles.iconSm)} />
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end">{renderEntries(args.entries, "dropdown")}</DropdownMenuContent>
+      <DropdownMenuContent align="end">{renderSidebarRowMenuEntries(args.entries, "dropdown")}</DropdownMenuContent>
     </DropdownMenu>
   );
 }
@@ -212,9 +222,8 @@ export function WorkspaceRowActions(args: {
             <MoreVertical className={sx(repositorySidebarStyles.rowActionsIcon)} />
           )}
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end">{renderEntries(scope.entries, "dropdown")}</DropdownMenuContent>
+        <DropdownMenuContent align="end">{renderSidebarRowMenuEntries(scope.entries, "dropdown")}</DropdownMenuContent>
       </DropdownMenu>
     </div>
   );
 }
-

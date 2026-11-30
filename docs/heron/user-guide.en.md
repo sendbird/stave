@@ -181,7 +181,7 @@ PR | Open it with Create PR in the top bar.
 
 ## 1. Create a workspace
 
-Hover a repository row in the sidebar to see **New workspace**, **Kick off workspace** (the sparkle icon) and **Repository settings**.
+Hover a repository row in the sidebar for **New workspace**, **Kick off workspace** and the **⋯** menu. Open **Repository settings** from **⋯** or from the row's right-click menu.
 In the **New workspace** dialog, enter the **Workspace Branch Name** and the optional **Workspace Label**, then pick how to create it.
 Screens: [New workspace](https://github.com/sendbird/stave/blob/main/docs/screenshots/guide/en/new-workspace.png)
 
@@ -1283,6 +1283,7 @@ stays the default.
 
 
 Fleet View collects tasks from every workspace in the order you should act on them. The sidebar's **Work queue** view uses the same order.
+In the Work queue, right-click a workspace row or open its **⋮** menu to settle, snooze, or bring the workspace back to the queue.
 
 ```pipeline "What to look at first"
 ! Action required | Things you must answer: questions, approvals, failures, stage sign-offs

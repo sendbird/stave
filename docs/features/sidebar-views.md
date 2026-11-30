@@ -60,6 +60,8 @@ Above either view, the sidebar's top navigation holds **Fleet View**,
 The repository → workspace tree: drag to reorder, rename in place, the
 `⋮` row menu for task history, workspace settings, and archive, and the row
 density menu (`Expanded` / `Compact`) in the header bar.
+To open **Repository settings**, hover a repository row and open its `⋯`
+menu, or right-click the row.
 The default workspace shows its label and branch on one line, separated by a
 middle dot (`Default · main`), in both densities. Long branches truncate; when
 no branch is available, only the label appears.
@@ -133,7 +135,7 @@ Every workspace, grouped into four lanes in fixed priority order:
   interleaves repositories, so it has to state in text what the tree states by
   position. On a shelf it says why the row is there instead (`PR merged`,
   `No recent activity`, `Settled`, or `Until` a time).
-- Hover a row for its `⋮` menu: **Settle**, **Snooze** for an hour, until
+- Right-click a row or hover it to open its `⋮` menu: **Settle**, **Snooze** for an hour, until
   tomorrow, or until next week, **Bring back to the queue** on a shelved row, and
   **Never settle automatically**.
 

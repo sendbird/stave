@@ -38,10 +38,18 @@ test("a project row shows Kickoff and New workspace, and keeps the rest in its m
 
 test("right-clicking a project row offers every project action", async ({ page }) => {
   const { row } = await seed(page);
+  const count = row.getByLabel(/\d+ workspaces/);
+  await expect(count).toBeVisible();
   await row.getByText("Repository 0", { exact: true }).click({ button: "right" });
   await expect.poll(() => menuItems(page)).toEqual([
     "Kick off workspace", "New workspace", "Refresh workspaces", "Clean up workspaces", "Repository settings",
   ]);
+  await page.mouse.move(900, 200);
+  const more = row.getByTestId(`project-actions-${REPOSITORY}`);
+  const actions = more.locator("..");
+  await expect(actions).toHaveCSS("opacity", "1");
+  await expect(actions).toHaveCSS("pointer-events", "auto");
+  await expect(count).toBeHidden();
   await captureMenu(page, "sidebar-project-context-menu");
   await page.getByRole("menuitem", { name: "New workspace" }).click();
   await expect(page.getByRole("dialog", { name: "New workspace" })).toBeVisible();
@@ -64,6 +72,53 @@ test("right-clicking a workspace row offers the same actions as its row menu", a
   await openButton.click({ button: "right" });
   await page.getByRole("menuitem", { name: "Settings" }).click();
   await expect(page.getByRole("dialog")).toBeVisible();
+});
+
+test("right-clicking an inline workspace name keeps the draft in the editor", async ({ page }) => {
+  const { sidebar } = await seed(page);
+  // Seed an open worktree after browser hydration, which only lists real worktrees.
+  await page.evaluate(async (repositoryPath) => {
+    const { useAppStore } = await import("/src/store/app.store.ts");
+    const workspace = { id: "editable-workspace", name: "Draft workspace", updatedAt: new Date().toISOString() };
+    useAppStore.setState((state) => ({
+      refreshWorkspaces: async () => {},
+      workspaces: [...state.workspaces, workspace],
+      activeWorkspaceId: workspace.id,
+      workspacePathById: { ...state.workspacePathById, [workspace.id]: `${repositoryPath}/worktree` },
+    }));
+  }, REPOSITORY);
+  const row = sidebar.locator('[data-workspace-item="editable-workspace"]');
+  const label = row.getByRole("button", { name: "Draft workspace", exact: true });
+  await label.click();
+  const input = row.getByTestId("edit-workspace-label-editable-workspace");
+  await input.fill("Uncommitted workspace name");
+  await input.click({ button: "right" });
+  await expect(input).toBeFocused();
+  await expect(input).toHaveValue("Uncommitted workspace name");
+  await expect(page.getByRole("menu")).toHaveCount(0);
+  await input.press("Escape");
+  await expect(label).toBeVisible();
+});
+
+test("a work queue row offers its settlement actions in both menus", async ({ page }) => {
+  const { sidebar } = await seed(page);
+  await sidebar.getByTestId("sidebar-view-work-queue").click();
+  const row = sidebar.getByTestId("active-workspace-scale-workspace-0");
+  await row.hover();
+  await sidebar.getByTestId("work-queue-actions-scale-workspace-0").click();
+  const expected = ["Settle", "Snooze for an hour", "Snooze until tomorrow", "Snooze until next week", "Never settle automatically"];
+  const actions = page.getByRole("menu").locator('[role^="menuitem"]');
+  await expect(actions).toHaveText(expected);
+  await page.keyboard.press("Escape");
+  await row.click({ button: "right" });
+  await expect(actions).toHaveText(expected);
+  const neverSettle = page.getByRole("menuitemcheckbox", { name: expected[4] });
+  await expect(neverSettle).not.toBeChecked();
+  await neverSettle.click();
+  await page.keyboard.press("Escape");
+  await row.hover();
+  await sidebar.getByTestId("work-queue-actions-scale-workspace-0").click();
+  await expect(neverSettle).toBeChecked();
 });
 
 test("a task tab's context menu closes every task tab with Close All", async ({ page }) => {

@@ -21,6 +21,8 @@ import { repositorySidebarStyles } from "@/components/layout/repository-workspac
 import { focusRing } from "@/components/aui/recipes/focus-ring";
 import { transition } from "@/components/aui/recipes/transition";
 import { sx } from "@/components/aui/utils/stylex";
+import type { WorkspaceSettlementView } from "@/lib/fleet/workspace-settlement";
+import { WorkQueueRowMenu } from "./WorkQueueRowActions";
 import {
   formatWorkQueueWorkspaceLabel,
   formatWorkspaceDisplayName,
@@ -536,8 +538,7 @@ export function WorkQueueRow(args: {
   onOpen: (target: { repositoryPath: string; workspaceId: string }) => void;
   /** Replaces the repository name, e.g. why a shelved row is shelved. */
   secondaryLabel?: string;
-  /** Revealed on hover over the row's trailing edge. */
-  actions?: ReactNode;
+  settlement: WorkspaceSettlementView;
 }) {
   const rowId = useId();
   const { entry } = args;
@@ -555,7 +556,12 @@ export function WorkQueueRow(args: {
         isCurrentPlace && repositorySidebarStyles.workspaceGroupActive,
       )}
     >
-      <div className={sx(repositorySidebarStyles.queueItem)}>
+      <WorkQueueRowMenu
+        workspaceId={entry.workspaceId}
+        workspaceName={entry.workspaceName}
+        view={args.settlement}
+        row={<div className={sx(repositorySidebarStyles.queueItem)} />}
+      >
         <WorkspaceHoverPreviewTooltip
           workspaceId={entry.workspaceId}
           workspaceName={entry.workspaceName}
@@ -606,7 +612,7 @@ export function WorkQueueRow(args: {
               className={sx(
                 repositorySidebarStyles.rowSecondary,
                 repositorySidebarStyles.rowSecondaryTrailing,
-                args.actions ? repositorySidebarStyles.rowCountYields : null,
+                repositorySidebarStyles.rowCountYields,
               )}
             >
               {args.secondaryLabel ?? entry.repositoryName}
@@ -614,11 +620,10 @@ export function WorkQueueRow(args: {
             <WorkspaceUnansweredCount workspaceId={entry.workspaceId} />
             <WorkspaceAccountLimitIcon workspaceId={entry.workspaceId} />
             {/* The revealed menu's room, so the counts step aside instead of sitting under it. */}
-            {args.actions ? <span aria-hidden className={sx(repositorySidebarStyles.rowActionReserve)} /> : null}
+            <span aria-hidden className={sx(repositorySidebarStyles.rowActionReserve)} />
           </AuiButton>
         </WorkspaceHoverPreviewTooltip>
-        {args.actions}
-      </div>
+      </WorkQueueRowMenu>
       <WorkspaceProgressTaskTree
         workspaceId={entry.workspaceId}
         repositoryPath={entry.repositoryPath}
@@ -797,6 +802,8 @@ export function InlineWorkspaceLabel(args: {
         disabled={saving}
         onChange={(event) => setDraft(event.target.value)}
         onClick={(event) => event.stopPropagation()}
+        onContextMenu={(event) => event.stopPropagation()}
+        onTouchStart={(event) => event.stopPropagation()}
         onKeyDown={(event) => {
           event.stopPropagation();
           if (event.key === "Enter") {
