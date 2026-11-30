@@ -54,6 +54,33 @@ test("loads logs on demand and refreshes the attempt after requesting a rerun", 
   await expect(page.getByRole("button", { name: "Re-run failed jobs" })).toHaveCount(0);
 });
 
+test("comment and reply drafts survive a failed refresh and recovery", async ({ page }) => {
+  await openPullRequest(page);
+  await page.getByRole("tab", { name: "Conversation" }).click();
+  const comment = page.getByRole("textbox", { name: "Add a PR comment" });
+  await comment.fill("Unposted comment");
+  await page.getByRole("button", { name: "Reply", exact: true }).click();
+  const reply = page.getByRole("textbox", { name: "Reply", exact: true });
+  await reply.fill("Unposted reply");
+  await page.evaluate(() => {
+    const api = window.api!.sourceControl!;
+    const request = api.gitHubPrActivity!;
+    api.gitHubPrActivity = async () => {
+      api.gitHubPrActivity = request;
+      return { ok: false, reason: "failed" };
+    };
+  });
+  await page.getByRole("button", { name: "Refresh", exact: true }).click();
+  await expect(page.getByRole("alert")).toContainText("Couldn't refresh");
+  await expect(comment).toHaveValue("Unposted comment");
+  await expect(reply).toHaveValue("Unposted reply");
+  await page.getByRole("button", { name: "Retry", exact: true }).click();
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  await expect(comment).toBeEnabled();
+  await expect(comment).toHaveValue("Unposted comment");
+  await expect(reply).toHaveValue("Unposted reply");
+});
+
 for (const { lang, theme, density, conversation, checks, logLabel, logControl } of [
   { lang: "en", theme: "light", density: "regular", conversation: "Conversation", checks: "Checks", logLabel: "Failed log tail", logControl: "Show failed log tail" },
   { lang: "ko", theme: "dark", density: "compact", conversation: "대화", checks: "검사", logLabel: "실패 로그 끝부분", logControl: "실패 로그 끝부분 보기" },
@@ -86,6 +113,7 @@ test("shows an actionable GitHub CLI sign-in state", async ({ page }) => {
   await openPullRequest(page, "&scenario=unauthenticated");
   await page.getByRole("tab", { name: "Conversation" }).click();
   await expect(page.getByRole("alert")).toContainText("gh auth login");
+  await expect(page.getByText("Ready for a second look.", { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Refresh", exact: true })).toBeEnabled();
 });
 

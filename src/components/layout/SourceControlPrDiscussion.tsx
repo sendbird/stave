@@ -163,13 +163,7 @@ export function SourceControlPrDiscussion({ prUrl, cwd, initialComments }: PrAct
         <AsyncBoundary
           state={panelLoadState({ data: value, loaded: value !== null, loading, error })}
           onRetry={() => void refresh()}
-          // The comments the pull request's own read returned stay readable while the discussion loads.
-          pending={(
-            <>
-              <Loader role="status" aria-label={t("sourceControlReviewsPanel.loadingReview")} size="xs" />
-              {initialComments.length ? <CommentList comments={initialComments} /> : null}
-            </>
-          )}
+          pending={<Loader role="status" aria-label={t("sourceControlReviewsPanel.loadingReview")} size="xs" />}
         >
           {(discussion) => discussion ? (
             <>
@@ -180,6 +174,7 @@ export function SourceControlPrDiscussion({ prUrl, cwd, initialComments }: PrAct
             </>
           ) : null}
         </AsyncBoundary>
+        {!value && initialComments.length > 0 ? <CommentList comments={initialComments} /> : null}
       </section>
       {value ? (
         <section className={sx(styles.conversationSection)}>

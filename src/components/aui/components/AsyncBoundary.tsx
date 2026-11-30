@@ -1,5 +1,5 @@
 import { TriangleAlert } from "lucide-react";
-import type * as React from "react";
+import * as React from "react";
 
 import type { AsyncState } from "../utils/async";
 import { Banner } from "./Banner";
@@ -87,11 +87,9 @@ export function AsyncBoundary<T>({
       ? emptyState
       : children(state.data);
 
-  if (!state.stale) return content;
-
   return (
     <>
-      <Banner
+      {state.stale ? <Banner
         action={
           onRetry ? (
             <Button onClick={onRetry} size="sm" variant="outlined">
@@ -105,8 +103,8 @@ export function AsyncBoundary<T>({
         {describeError(state.refreshError)}
         <br />
         {staleNotice}
-      </Banner>
-      {content}
+      </Banner> : null}
+      <React.Fragment key="content">{content}</React.Fragment>
     </>
   );
 }

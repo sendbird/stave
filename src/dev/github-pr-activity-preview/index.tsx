@@ -26,6 +26,7 @@ const cwd = "/tmp/widgets";
 const createdAt = "2026-11-20T05:00:00Z";
 const url = "https://github.com/example/widgets/pull/42";
 const sha = "89abcdef0123456789abcdef0123456789abcdef";
+const initialComment: PrReviewComment = { id: "initial", author: "alex", body: "Ready for a second look.", createdAt, url };
 const pr: GitHubPrInboxItem = {
   number: 42, title: "Keep the return path after sign-in", authorLogin: "alex",
   url, repositoryWithOwner: "example/widgets", isDraft: false,
@@ -39,6 +40,9 @@ const detail: GitHubPrReviewDetail = {
   timeline: [{
     id: "review", kind: "review", authorLogin: "sam", state: "CHANGES_REQUESTED",
     body: "Please add a test for an expired session.", createdAt, url,
+  }, {
+    id: initialComment.id, kind: "comment", authorLogin: "alex", state: "",
+    body: initialComment.body, createdAt, url,
   }],
   checks: [{ name: "Browser tests", status: "COMPLETED", conclusion: "FAILURE", detailsUrl: url }],
 };
@@ -54,7 +58,7 @@ async function unavailableTarsOperation(): Promise<never> {
 function installFixture(scenario: string | null) {
   let sequence = 0;
   let rerun = false;
-  const comments: PrReviewComment[] = [{ id: "initial", author: "alex", body: "Ready for a second look.", createdAt, url }];
+  const comments: PrReviewComment[] = [initialComment];
   let thread: PrReviewThread = {
     id: "review-thread", path: "src/auth/session/tests/redirect-with-an-expired-session-and-query-parameters.test.ts",
     line: null, originalLine: 38, isResolved: false, isOutdated: true,
