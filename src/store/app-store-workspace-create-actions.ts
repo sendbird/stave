@@ -1,6 +1,7 @@
 import { runWorkspaceCleanupAction } from "@/lib/workspace-cleanup-activity";
 import { continueWorkspaceOnNewBranch } from "@/store/workspace-continue-here";
 import { i18n } from "@/i18n/runtime";
+import { toast } from "@/lib/notifications/toast";
 import type { StoreApi } from "zustand";
 import { stampWorkspaceActive } from "@/lib/fleet/workspace-activity";
 import { describeWorktreeCreationFailure } from "@/lib/git-worktree-creation";
@@ -343,6 +344,16 @@ export function createWorkspaceCreateActions(args: {
       let linkedDependencies = false;
       const taskStartup: { result?: KickoffWorkspaceResult } = {};
       const target = { workspaceId, taskId: seededTask.id };
+      // Set once a failed step answered this request. A retry that later reaches the first
+      // task has no caller left to show its warning, such as a deferred send, so it shows it.
+      let answeredWithFailure = false;
+      const recordTaskStartup = (startup: KickoffWorkspaceResult) => {
+        taskStartup.result = startup;
+        if (answeredWithFailure && startup.noticeLevel === "warning" && startup.message) {
+          toast.warning(i18n.t("workspace:createDialog.toasts.createdWithWarning"), { description: startup.message });
+        }
+        return startup;
+      };
       try {
         await runWorkspaceCreationSteps(progress, {
           worktree: async () => {
@@ -495,7 +506,9 @@ export function createWorkspaceCreateActions(args: {
             const summarizedCommand = summarizeWorkspaceInitCommand({ command: workspaceInitCommand });
             if (!result.ok) throw new Error(i18n.t("workspace:appStoreWorkspaceCreateActions.thePostCreateCommandFailedValueValue", {
               summarizedCommand,
-              value1: [result.stderr, result.stdout].filter(Boolean).join("\n").trim().slice(-16_384)
+              // The error goes last, where the kept tail and the backgrounded failure's
+              // last-lines summary both read it, after progress lines on stdout.
+              value1: [result.stdout, result.stderr].filter(Boolean).join("\n").trim().slice(-16_384)
                 || i18n.t("workspace:creationProgress.commandFailed"),
             }));
             creationNotices.push({
@@ -530,16 +543,16 @@ export function createWorkspaceCreateActions(args: {
             if (prepareInDialog && get().activeWorkspaceId !== workspaceId) {
               // The user moved to another workspace during preparation. This workspace's task is
               // not loaded there, so a send could land in the open workspace instead.
-              taskStartup.result = await startInitialTask(target, { deferSend: true });
+              recordTaskStartup(await startInitialTask(target, { deferSend: true }));
               return { status: "skipped" };
             }
-            const startup = await startInitialTask(target);
-            taskStartup.result = startup;
+            const startup = recordTaskStartup(await startInitialTask(target));
             // Kickoff surfaces a failed or unconfirmed send through its warning.
             if (startup.startup !== "started" && startup.startup !== "queued") return { status: "skipped" };
           },
         });
       } catch (error) {
+        answeredWithFailure = true;
         return { ok: false, ...target, message: error instanceof Error ? error.message : String(error) };
       }
       const notice = buildWorkspaceCreationNotice({ notices: creationNotices });

@@ -1,4 +1,5 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, spyOn, test } from "bun:test";
+import { toast } from "../src/lib/notifications/toast";
 import { describeWorkspacePrCheckoutError, type WorkspacePrCheckoutArgs } from "../src/lib/workspace-pr-checkout";
 import { useWorkspaceCreationStore } from "../src/store/workspace-creation-progress";
 
@@ -219,6 +220,65 @@ describe("a created workspace is registered before creation resolves", () => {
       expect(result).toMatchObject({ noticeLevel: "warning", message: "deferred" });
     } finally {
       release();
+    }
+  });
+
+  test("a retried preparation shows its first task's warning, since the request already answered", async () => {
+    install();
+    const store = await seedRepository();
+    const runCommand = window.api.terminal!.runCommand;
+    let setupRuns = 0;
+    window.api.terminal!.runCommand = async (args) => {
+      if (args.command !== "bun install") return runCommand(args);
+      setupRuns += 1;
+      // Progress lines on stdout outnumber the summary's lines; the cause is on stderr.
+      return setupRuns === 1
+        ? { ok: false, code: 1, stdout: "Resolving\nFetching\nLinking\nBuilding", stderr: "EACCES: permission denied" }
+        : { ok: true, code: 0, stdout: "", stderr: "" };
+    };
+    const warning = spyOn(toast, "warning");
+    let workspaceId = "";
+    const starts: Array<{ deferSend?: boolean } | undefined> = [];
+    try {
+      const result = await store.getState().createWorkspace({
+        name: "feature/retried", mode: "clean", initCommand: "bun install",
+        onWorkspacePreparing: (id) => { workspaceId = id; },
+        startInitialTask: async (target, options) => {
+          starts.push(options);
+          return { ok: true, ...target, startup: "blocked", noticeLevel: "warning", message: "deferred" };
+        },
+      });
+      expect(result.ok).toBe(false);
+      const setup = useWorkspaceCreationStore.getState().byId[workspaceId]?.steps.setup;
+      expect(setup?.status).toBe("failed");
+      expect(setup?.detail?.trim().split("\n").at(-1)).toBe("EACCES: permission denied");
+      expect(warning).not.toHaveBeenCalled();
+
+      store.setState({ activeWorkspaceId: "elsewhere" });
+      await setup?.retry?.();
+      expect(starts).toEqual([{ deferSend: true }]);
+      expect(warning).toHaveBeenCalledTimes(1);
+      expect(warning.mock.calls[0]?.[1]).toMatchObject({ description: "deferred" });
+      expect(useWorkspaceCreationStore.getState().byId[workspaceId]).toBeUndefined();
+      expect(setupRuns).toBe(2);
+    } finally {
+      warning.mockRestore();
+    }
+  });
+
+  test("a first task's warning without a retry is left to the caller", async () => {
+    install();
+    const store = await seedRepository();
+    const warning = spyOn(toast, "warning");
+    try {
+      const result = await store.getState().createWorkspace({
+        name: "feature/direct", mode: "clean",
+        startInitialTask: async (target) => ({ ok: true, ...target, startup: "unknown", noticeLevel: "warning", message: "unconfirmed" }),
+      });
+      expect(result).toMatchObject({ noticeLevel: "warning", message: "unconfirmed" });
+      expect(warning).not.toHaveBeenCalled();
+    } finally {
+      warning.mockRestore();
     }
   });
 
