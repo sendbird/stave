@@ -14,25 +14,46 @@ export const scratchPanelStyles = stylex.create({
     height: "100%",
     minHeight: 0,
   },
-  summary: {
+  /** The file-type filter and the count beside it, on the panel's 12px inset like the rail header. */
+  toolbar: {
     alignItems: "center",
-    color: vars["--aui-color-text-muted"],
     display: "flex",
     flexShrink: 0,
-    fontSize: vars["--aui-font-size-caption"],
     gap: vars["--aui-space-8"],
-    lineHeight: vars["--aui-line-height-caption"],
     paddingBlock: vars["--aui-space-8"],
-    paddingInline: vars["--aui-space-16"],
+    paddingInline: vars["--aui-space-12"],
+  },
+  /** Sized by its label, so the count keeps the rest of the row. */
+  filterTrigger: {
+    flexShrink: 0,
+    inlineSize: "auto",
   },
   summaryText: {
+    color: vars["--aui-color-text-muted"],
     flex: 1,
+    fontSize: vars["--aui-font-size-caption"],
+    lineHeight: vars["--aui-line-height-caption"],
     minWidth: 0,
     overflow: "hidden",
     textOverflow: "ellipsis",
     whiteSpace: "nowrap",
   },
-  /** The list's scroll box: it holds the gutter so the `<ul>` stays a bare list. */
+  /** The notice over the last listing after a refresh failed, on the panel's inset. */
+  notice: {
+    flexShrink: 0,
+    paddingBlockStart: vars["--aui-space-8"],
+    paddingInline: vars["--aui-space-12"],
+  },
+  /** A filter with no files: the note takes the list's and the preview's place. */
+  noMatches: {
+    flex: 1,
+    minHeight: 0,
+    paddingInline: vars["--aui-space-12"],
+  },
+  /**
+   * The list's scroll box: it holds the gutter so the `<ul>` stays a bare list.
+   * Row fills start on the panel's 12px inset, like the other rail panels.
+   */
   listScroller: {
     borderBottomColor: vars["--aui-color-border"],
     borderBottomStyle: "solid",
@@ -41,7 +62,7 @@ export const scratchPanelStyles = stylex.create({
     maxHeight: "40%",
     overflowY: "auto",
     paddingBlock: vars["--aui-space-4"],
-    paddingInline: vars["--aui-space-8"],
+    paddingInline: vars["--aui-space-12"],
   },
   list: {
     display: "flex",
@@ -138,7 +159,7 @@ export const scratchPanelStyles = stylex.create({
     gap: vars["--aui-space-8"],
     paddingBlock: vars["--aui-space-4"],
     paddingInlineEnd: vars["--aui-space-8"],
-    paddingInlineStart: vars["--aui-space-16"],
+    paddingInlineStart: vars["--aui-space-12"],
   },
   previewTitle: {
     color: vars["--aui-color-text"],
@@ -159,7 +180,7 @@ export const scratchPanelStyles = stylex.create({
     lineHeight: vars["--aui-line-height-caption"],
     margin: 0,
     paddingBlockEnd: vars["--aui-space-4"],
-    paddingInline: vars["--aui-space-16"],
+    paddingInline: vars["--aui-space-12"],
   },
   /** The retention note under the preview. */
   footer: {
@@ -172,14 +193,27 @@ export const scratchPanelStyles = stylex.create({
     lineHeight: vars["--aui-line-height-caption"],
     margin: 0,
     paddingBlock: vars["--aui-space-8"],
-    paddingInline: vars["--aui-space-16"],
+    paddingInline: vars["--aui-space-12"],
   },
   previewBody: {
     flex: 1,
     minHeight: 0,
     overflow: "auto",
     paddingBlockEnd: vars["--aui-space-12"],
-    paddingInline: vars["--aui-space-16"],
+    paddingInline: vars["--aui-space-12"],
+  },
+  /** "Back to the beginning" and "Read the next section" under a long text preview. */
+  previewPager: {
+    borderTopColor: vars["--aui-color-border"],
+    borderTopStyle: "solid",
+    borderTopWidth: vars["--aui-border-width-hairline"],
+    display: "flex",
+    flexShrink: 0,
+    flexWrap: "wrap",
+    gap: vars["--aui-space-8"],
+    justifyContent: "flex-end",
+    paddingBlock: vars["--aui-space-8"],
+    paddingInline: vars["--aui-space-12"],
   },
   previewImage: {
     blockSize: "auto",
@@ -214,7 +248,7 @@ export const scratchPanelStyles = stylex.create({
     minHeight: 0,
     overflowY: "auto",
     paddingBlock: vars["--aui-space-24"],
-    paddingInline: vars["--aui-space-16"],
+    paddingInline: vars["--aui-space-12"],
   },
   emptyPath: {
     fontFamily: vars["--aui-font-mono"],

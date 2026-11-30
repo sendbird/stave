@@ -19,8 +19,9 @@ import "@/globals.css";
  * screenshot written just now, a test log and an API response
  * (`?empty=1` starts empty, `?agents=1` adds two sub-agents' folders and a
  * 3 MB build log, `?watch=0` refuses the folder watch so the panel polls,
- * `?worktree=1` opens a worktree instead of the main checkout,
- * `?theme=dark`, `?locale=ko`). `scratchFixture` appends to the log and adds
+ * `?worktree=1` opens a worktree instead of the main checkout, `?width=320`
+ * sets the rail width (360 by default), `?theme=dark`, `?locale=ko`).
+ * `scratchFixture` appends to the log and adds
  * files (sending the change notice main would send while watching) so a test
  * can watch the panel update.
  */
@@ -33,6 +34,8 @@ const ROOT = "/tmp/scratch-fixture-workspace";
 const WORKTREE = "/tmp/scratch-fixture-workspace-worktree";
 const ROOT_PATH = params.get("worktree") === "1" ? WORKTREE : ROOT;
 const WATCHING = params.get("watch") !== "0";
+/** `?fail=1` (or `scratchFixture.failListing(true)`) makes listing the folder fail. */
+let listingFails = params.get("fail") === "1";
 const NOW = Date.now();
 /** A page-shaped screenshot stand-in, drawn once. */
 function screenshotDataUrl() {
@@ -94,6 +97,7 @@ window.api = {
     listScratch: async ({ rootPath }: { rootPath: string }) => {
       listCalls += 1;
       if (rootPath !== ROOT_PATH) return { ok: false, stderr: "Not a known workspace folder." };
+      if (listingFails) return { ok: false, stderr: "EACCES: permission denied, scandir '.stave/scratch'" };
       const sorted = [...files].sort((left, right) => right.mtimeMs - left.mtimeMs);
       return {
         ok: true,
@@ -151,6 +155,10 @@ Object.assign(window, {
       notify();
     },
     listCalls: () => listCalls,
+    failListing: (fails: boolean) => {
+      listingFails = fails;
+      notify();
+    },
     attachCalls: () => attachCalls,
     attachedFilePaths: () => useAppStore.getState().promptDraftByTask["task-scratch"]?.attachedFilePaths ?? [],
   },
@@ -159,7 +167,7 @@ Object.assign(window, {
 createRoot(document.getElementById("root")!).render(
   <StaveDesignProvider>
     <main style={{ height: "100vh", display: "flex" }}>
-      <div data-testid="scratch-rail-panel" style={{ width: 360, height: "100%", borderInlineStart: "1px solid var(--border)" }}>
+      <div data-testid="scratch-rail-panel" style={{ width: Number(params.get("width") ?? 360), height: "100%", borderInlineStart: "1px solid var(--border)" }}>
         <RightRailPanelShell panelId="scratch">
           <WorkspaceScratchPanel visible />
         </RightRailPanelShell>

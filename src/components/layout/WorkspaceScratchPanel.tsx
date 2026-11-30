@@ -4,10 +4,14 @@ import { Bot, NotebookPen, Paperclip, SquareArrowOutUpRight } from "lucide-react
 import { useTranslation } from "@/i18n";
 import { formatAgeCompact, formatNumber } from "@/i18n/format";
 import { Badge } from "@/components/aui/components/Badge";
+import { Banner } from "@/components/aui/components/Banner";
 import { Button } from "@/components/aui/components/Button";
 import { EmptyState } from "@/components/aui/components/EmptyState";
 import { iconTileGlyphSizes } from "@/components/aui/components/IconTile";
+import { Skeleton } from "@/components/aui/components/Skeleton";
 import { sx } from "@/components/aui/utils/stylex";
+import { AsyncBoundary, panelLoadState } from "@/components/system/AsyncBoundary";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import {
   ContextMenu,
   ContextMenuContent,
@@ -20,6 +24,7 @@ import {
   WORKSPACE_SCRATCH_DIRECTORY,
   WORKSPACE_SCRATCH_RETENTION_DAYS,
   type WorkspaceScratchFile,
+  type WorkspaceScratchListing,
 } from "@/lib/workspace-scratch";
 import {
   groupScratchFiles,
@@ -49,6 +54,14 @@ function useNow(enabled: boolean, intervalMs: number) {
   }, [enabled, intervalMs]);
   return now;
 }
+
+/**
+ * What the panel lists: the agent's results (any of the three kinds), one
+ * kind, or every file. Five labels do not fit a 320px rail as segments, so
+ * the filter is a compact AUI Select beside the count.
+ */
+const SCRATCH_FILTERS = ["results", "html", "image", "markdown", "all"] as const;
+type ScratchFilter = (typeof SCRATCH_FILTERS)[number];
 
 /** One file row; right-click (or the context-menu key) offers its actions. */
 function ScratchFileRow(props: {
@@ -110,7 +123,7 @@ function ScratchFileRow(props: {
  * the folder cannot be watched).
  */
 export function WorkspaceScratchPanel(props: { visible: boolean }) {
-  const { t } = useTranslation(["workspace"]);
+  const { t } = useTranslation(["workspace", "common"]);
   const [workspaceId, rootPath, isMainCheckout, openFileFromTree] = useAppStore(
     useShallow((state) => {
       const workspacePath = state.workspacePathById[state.activeWorkspaceId];
@@ -144,7 +157,7 @@ export function WorkspaceScratchPanel(props: { visible: boolean }) {
     return () => document.removeEventListener("visibilitychange", markSeen);
   }, [props.visible, workspaceId, newestMtime]);
 
-  const [filter, setFilter] = useState("results");
+  const [filter, setFilter] = useState<ScratchFilter>("results");
   const files = useMemo(() => {
     if (!listing) return [];
     if (filter === "all") return listing.files;
@@ -175,25 +188,19 @@ export function WorkspaceScratchPanel(props: { visible: boolean }) {
 
   if (!rootPath) return null;
 
-  if (!listing || listing.fileCount === 0) {
-    return (
-      <div className={sx(styles.empty)} data-testid="workspace-scratch-empty" data-scratch-refresh={mode}>
-        <EmptyState.Root variant="plain">
-          <EmptyState.Media>
-            <NotebookPen size={iconTileGlyphSizes.xl} />
-          </EmptyState.Media>
-          <EmptyState.Header>
-            <EmptyState.Title>
-              {listing || error ? t("workspaceScratchPanel.emptyTitle") : t("workspaceScratchPanel.loading")}
-            </EmptyState.Title>
-            <EmptyState.Description>
-              {t("workspaceScratchPanel.emptyDescription", { folder: WORKSPACE_SCRATCH_DIRECTORY })} {retention}
-            </EmptyState.Description>
-          </EmptyState.Header>
-        </EmptyState.Root>
-      </div>
-    );
-  }
+  // A folder that has never been read is pending; one that cannot be read is
+  // an error, never "no files yet". After a good read the list stays on
+  // screen under a notice while the panel keeps retrying on its own. The
+  // boundary's own notice would span the rail edge to edge, so the panel
+  // draws it on its inset and hands the boundary the plain ready state.
+  const state = panelLoadState<WorkspaceScratchListing | undefined>({
+    data: listing,
+    loaded: Boolean(listing),
+    loading: !listing && !error,
+    error,
+  });
+  const refreshError = state.status === "ready" && state.stale ? state.refreshError : null;
+  const boundaryState: typeof state = state.status === "ready" ? { status: "ready", data: state.data } : state;
 
   const renderRow = (file: WorkspaceScratchFile, nested: boolean) => (
     <ScratchFileRow
@@ -208,63 +215,124 @@ export function WorkspaceScratchPanel(props: { visible: boolean }) {
     />
   );
 
+  const boundary = (
+    <AsyncBoundary
+      state={boundaryState}
+      isEmpty={(data) => !data || data.fileCount === 0}
+      pending={<Skeleton.Surface label={t("workspaceScratchPanel.loading")} size="sm" />}
+      emptyState={
+        <div className={sx(styles.empty)} data-testid="workspace-scratch-empty">
+          <EmptyState.Root variant="plain">
+            <EmptyState.Media>
+              <NotebookPen size={iconTileGlyphSizes.xl} />
+            </EmptyState.Media>
+            <EmptyState.Header>
+              <EmptyState.Title>{t("workspaceScratchPanel.emptyTitle")}</EmptyState.Title>
+              <EmptyState.Description>
+                {t("workspaceScratchPanel.emptyDescription", { folder: WORKSPACE_SCRATCH_DIRECTORY })} {retention}
+              </EmptyState.Description>
+            </EmptyState.Header>
+          </EmptyState.Root>
+        </div>
+      }
+    >
+      {(data) => (
+        <>
+          <div className={sx(styles.toolbar)}>
+            <Select value={filter} onValueChange={(value) => setFilter(value as ScratchFilter)}>
+              <SelectTrigger
+                size="sm"
+                aria-label={t("workspaceScratchPanel.filter")}
+                className={sx(styles.filterTrigger)}
+                data-testid="workspace-scratch-filter"
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {SCRATCH_FILTERS.map((value) => (
+                  <SelectItem key={value} value={value}>
+                    {t(`workspaceScratchPanel.${value}`)}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <span className={sx(styles.summaryText)}>
+              {t("workspaceScratchPanel.summary", {
+                count: shownCount,
+                formattedCount: formatNumber(shownCount),
+                size: formatFileSize(shownBytes),
+              })}
+              {filter === "all" && data?.truncated
+                ? ` · ${t("workspaceScratchPanel.showingNewest", { count: files.length, formattedCount: formatNumber(files.length) })}`
+                : null}
+            </span>
+          </div>
+          {files.length === 0 ? (
+            <div className={sx(styles.noMatches)} data-testid="workspace-scratch-no-matches">
+              <EmptyState.Root variant="plain">
+                <EmptyState.Header>
+                  <EmptyState.Title>{t("workspaceScratchPanel.noMatches")}</EmptyState.Title>
+                </EmptyState.Header>
+              </EmptyState.Root>
+            </div>
+          ) : (
+            <>
+              <div className={sx(styles.listScroller)}>
+                <ul className={sx(styles.list)} aria-label={t("workspaceScratchPanel.filesLabel")}>
+                  {items.map((item) =>
+                    item.kind === "file" ? (
+                      renderRow(item.file, false)
+                    ) : (
+                      <li key={`agent:${item.agentId}`} className={sx(styles.group)}>
+                        <div className={sx(styles.groupHeader)} title={item.agentId}>
+                          <Bot aria-hidden className={sx(styles.rowIcon)} />
+                          <span className={sx(styles.groupName)}>
+                            {t("workspaceScratchPanel.agentGroup", { id: item.agentId })}
+                          </span>
+                          <span className={sx(styles.rowMeta)}>{formatNumber(item.files.length)}</span>
+                        </div>
+                        <ul
+                          className={sx(styles.list)}
+                          aria-label={t("workspaceScratchPanel.agentGroupLabel", { id: item.agentId })}
+                        >
+                          {item.files.map((file) => renderRow(file, true))}
+                        </ul>
+                      </li>
+                    ),
+                  )}
+                </ul>
+              </div>
+              {props.visible && selected ? (
+                <ScratchFilePreview
+                  key={selected.path}
+                  rootPath={rootPath}
+                  file={selected}
+                  onOpenInEditor={openInEditor}
+                  onAttach={attach}
+                />
+              ) : null}
+            </>
+          )}
+          <p className={sx(styles.footer)} data-testid="workspace-scratch-footer">
+            {retention}
+          </p>
+        </>
+      )}
+    </AsyncBoundary>
+  );
+
   return (
     <div className={sx(styles.root)} data-testid="workspace-scratch-panel" data-scratch-refresh={mode}>
-      <select aria-label={t("workspaceScratchPanel.filter")} value={filter} onChange={(event) => setFilter(event.target.value)}>
-        {(["results", "html", "image", "markdown", "all"] as const).map((value) => (
-          <option key={value} value={value}>{t(`workspaceScratchPanel.${value}`)}</option>
-        ))}
-      </select>
-      {files.length === 0 && <p>{t("workspaceScratchPanel.noMatches")}</p>}
-      <div className={sx(styles.summary)}>
-        <span className={sx(styles.summaryText)}>
-          {t("workspaceScratchPanel.summary", {
-            count: shownCount,
-            formattedCount: formatNumber(shownCount),
-            size: formatFileSize(shownBytes),
-          })}
-          {filter === "all" && listing.truncated
-            ? ` · ${t("workspaceScratchPanel.showingNewest", { count: files.length, formattedCount: formatNumber(files.length) })}`
-            : null}
-        </span>
-      </div>
-      <div className={sx(styles.listScroller)}>
-        <ul className={sx(styles.list)} aria-label={t("workspaceScratchPanel.filesLabel")}>
-          {items.map((item) =>
-            item.kind === "file" ? (
-              renderRow(item.file, false)
-            ) : (
-              <li key={`agent:${item.agentId}`} className={sx(styles.group)}>
-                <div className={sx(styles.groupHeader)} title={item.agentId}>
-                  <Bot aria-hidden className={sx(styles.rowIcon)} />
-                  <span className={sx(styles.groupName)}>
-                    {t("workspaceScratchPanel.agentGroup", { id: item.agentId })}
-                  </span>
-                  <span className={sx(styles.rowMeta)}>{formatNumber(item.files.length)}</span>
-                </div>
-                <ul
-                  className={sx(styles.list)}
-                  aria-label={t("workspaceScratchPanel.agentGroupLabel", { id: item.agentId })}
-                >
-                  {item.files.map((file) => renderRow(file, true))}
-                </ul>
-              </li>
-            ),
-          )}
-        </ul>
-      </div>
-      {props.visible && selected ? (
-        <ScratchFilePreview
-          key={selected.path}
-          rootPath={rootPath}
-          file={selected}
-          onOpenInEditor={openInEditor}
-          onAttach={attach}
-        />
+      {refreshError ? (
+        <div className={sx(styles.notice)}>
+          <Banner tone="danger" title={t("common:asyncBoundary.refreshFailed")}>
+            {String(refreshError)}
+            <br />
+            {t("common:asyncBoundary.staleNotice")}
+          </Banner>
+        </div>
       ) : null}
-      <p className={sx(styles.footer)} data-testid="workspace-scratch-footer">
-        {retention}
-      </p>
+      {boundaryState.status === "ready" ? boundary : <div className={sx(styles.empty)}>{boundary}</div>}
     </div>
   );
 }
