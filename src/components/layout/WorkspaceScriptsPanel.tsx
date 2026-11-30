@@ -75,8 +75,10 @@ import {
 import {
   formatListeningAddress,
   listeningPortUrl,
+  type WorkspaceListeningPort,
   type WorkspaceListeningPortsResult,
 } from "@/lib/workspace-scripts/listening-ports";
+import { AsyncBoundary, panelLoadState } from "@/components/system/AsyncBoundary";
 import { useAppStore } from "@/store/app.store";
 import {
   openOrbitUrlWithLensPriority,
@@ -179,7 +181,9 @@ function ListeningPortsSection(props: {
 }) {
   const { workspaceId, listListeningPorts, lensAvailable, onOpenInLens } = props;
   const { t } = useTranslation(["scripts"]);
-  const [result, setResult] = useState<WorkspaceListeningPortsResult | null>(null);
+  // The last ports read and whether the latest read failed: a failed poll keeps
+  // the last list under a notice instead of reading as "no ports".
+  const [read, setRead] = useState<{ ports: WorkspaceListeningPort[] | null; failed: boolean }>({ ports: null, failed: false });
   useEffect(() => {
     let disposed = false;
     let pending = false;
@@ -191,9 +195,13 @@ function ListeningPortsSection(props: {
       pending = true;
       try {
         const next = await listListeningPorts({ workspaceId });
-        if (visible()) setResult(next);
+        if (visible()) {
+          setRead((previous) => next.status === "available"
+            ? { ports: next.ports, failed: false }
+            : { ports: previous.ports, failed: true });
+        }
       } catch {
-        if (visible()) setResult({ status: "unavailable" });
+        if (visible()) setRead((previous) => ({ ports: previous.ports, failed: true }));
       } finally {
         pending = false;
         if (visible()) timer = setTimeout(() => void poll(), 3_000);
@@ -213,46 +221,46 @@ function ListeningPortsSection(props: {
     };
   }, [workspaceId, listListeningPorts]);
 
-  const ports = result?.status === "available" ? result.ports : [];
+  const unavailable = t("scripts:workspaceScriptsPanel.portDiscoveryUnavailable");
   return (
-    <RuntimeSection title={t("scripts:workspaceScriptsPanel.listeningPorts")} count={result?.status === "available" ? ports.length : undefined}>
-      {ports.length === 0 ? (
-        <p role="status" className={sx(toolStyles.noResults)}>
-          {result === null
-            ? t("scripts:workspaceScriptsPanel.discoveringPorts")
-            : result.status === "unavailable"
-              ? t("scripts:workspaceScriptsPanel.portDiscoveryUnavailable")
-              : t("scripts:workspaceScriptsPanel.noListeningPorts")}
-        </p>
-      ) : ports.map((entry) => {
-        const address = formatListeningAddress(entry.host, entry.port);
-        const url = listeningPortUrl(entry);
-        return (
-          <div key={`${entry.pid}/${address}`} className={sx(toolStyles.entry, toolStyles.listeningPortRow)}>
-            <div className={sx(toolStyles.entryBody)}>
-              <code className={sx(toolStyles.title, toolStyles.truncated)} title={address}>{address}</code>
-              <div className={sx(toolStyles.entryTitleRow)}>
-                <span className={sx(toolStyles.truncatedHint)} title={entry.processName}>{entry.processName}</span>
-                <StatusBadge tone={entry.attribution === "owned" ? "accent" : "neutral"}>
-                  {entry.attribution === "owned"
-                    ? t("scripts:workspaceScriptsPanel.portOwned")
-                    : t("scripts:workspaceScriptsPanel.portInferred")}
-                </StatusBadge>
+    <RuntimeSection title={t("scripts:workspaceScriptsPanel.listeningPorts")} count={read.ports && !read.failed ? read.ports.length : undefined}>
+      <AsyncBoundary
+        state={panelLoadState({ data: read.ports ?? [], loaded: read.ports !== null, error: read.failed ? unavailable : null })}
+        describeError={() => unavailable}
+        pending={<p role="status" className={sx(toolStyles.noResults)}>{t("scripts:workspaceScriptsPanel.discoveringPorts")}</p>}
+        isEmpty={(ports) => ports.length === 0}
+        emptyState={<p role="status" className={sx(toolStyles.noResults)}>{t("scripts:workspaceScriptsPanel.noListeningPorts")}</p>}
+      >
+        {(ports) => ports.map((entry) => {
+          const address = formatListeningAddress(entry.host, entry.port);
+          const url = listeningPortUrl(entry);
+          return (
+            <div key={`${entry.pid}/${address}`} className={sx(toolStyles.entry, toolStyles.listeningPortRow)}>
+              <div className={sx(toolStyles.entryBody)}>
+                <code className={sx(toolStyles.title, toolStyles.truncated)} title={address}>{address}</code>
+                <div className={sx(toolStyles.entryTitleRow)}>
+                  <span className={sx(toolStyles.truncatedHint)} title={entry.processName}>{entry.processName}</span>
+                  <StatusBadge tone={entry.attribution === "owned" ? "accent" : "neutral"}>
+                    {entry.attribution === "owned"
+                      ? t("scripts:workspaceScriptsPanel.portOwned")
+                      : t("scripts:workspaceScriptsPanel.portInferred")}
+                  </StatusBadge>
+                </div>
               </div>
+              {lensAvailable && url ? (
+                <ActionButton
+                  size="xs"
+                  weight="quiet"
+                  onClick={() => void onOpenInLens(url)}
+                  aria-label={t("scripts:workspaceScriptsPanel.openPortInLens", { address })}
+                >
+                  {t("scripts:workspaceScriptsPanel.openInLens")}
+                </ActionButton>
+              ) : null}
             </div>
-            {lensAvailable && url ? (
-              <ActionButton
-                size="xs"
-                weight="quiet"
-                onClick={() => void onOpenInLens(url)}
-                aria-label={t("scripts:workspaceScriptsPanel.openPortInLens", { address })}
-              >
-                {t("scripts:workspaceScriptsPanel.openInLens")}
-              </ActionButton>
-            ) : null}
-          </div>
-        );
-      })}
+          );
+        })}
+      </AsyncBoundary>
     </RuntimeSection>
   );
 }

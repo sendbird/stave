@@ -1,11 +1,13 @@
 import { Badge, Button, Loader, Textarea } from "@/components/ui";
 import { sx } from "@/components/aui/utils/stylex";
+import { AsyncBoundary, panelLoadState } from "@/components/system/AsyncBoundary";
 import { useTranslation } from "@/i18n";
 import { formatDateTime, formatNumber } from "@/i18n/format";
 import { GITHUB_PR_REVIEW_LIMITS } from "@/lib/github-pr-review";
 import type { GitHubPrActivityArgs } from "@/lib/github-pr-activity";
 import type { PrReviewComment, PrReviewThread } from "@/lib/pr-context";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { PrActivityRefreshButton } from "./SourceControlPrChecks";
 import { reviewsStyles as styles } from "./source-control-reviews-panel.styles";
 import { prActivityError, requestPrActivity, usePrActivityRead, type PrActivityTarget } from "./use-github-pr-activity";
 
@@ -93,8 +95,9 @@ function ReviewThread(props: {
         <span className={sx(styles.threadPath)}>
           {thread.path || t("prContextDialog.noFile")}{line === null ? "" : `:${formatNumber(line)}`}
         </span>
+        {/* Open is the usual state, and Resolve says so; only the exceptions get a badge. */}
         {thread.isOutdated ? <Badge variant="outline">{t("prActivity.outdated")}</Badge> : null}
-        <Badge variant="outline">{thread.isResolved ? t("prActivity.resolved") : t("prActivity.unresolved")}</Badge>
+        {thread.isResolved ? <Badge variant="outline">{t("prActivity.resolved")}</Badge> : null}
       </div>
       {thread.truncatedComments > 0 ? <p className={sx(styles.mutedText)}>{t("prActivity.omittedComments", { count: thread.truncatedComments })}</p> : null}
       <CommentList comments={thread.comments} />
@@ -153,23 +156,30 @@ export function SourceControlPrDiscussion({ prUrl, cwd, initialComments }: PrAct
   return (
     <>
       <section className={sx(styles.conversationSection)}>
-        <div className={sx(styles.activityActions)}>
+        <div className={sx(styles.activityHeader)}>
           <h3 className={sx(styles.sectionLabel)}>{t("prActivity.comments")}</h3>
-          <Button type="button" variant="ghost" size="sm" disabled={loading || status.busy} onClick={() => void refresh()}>
-            {t("sourceControlReviewsPanel.refresh")}
-          </Button>
+          <PrActivityRefreshButton busy={loading || status.busy} onRefresh={() => void refresh()} />
         </div>
-        {loading ? <Loader role="status" aria-label={t("sourceControlReviewsPanel.loadingReview")} size="xs" /> : null}
-        {error ? <p role="alert" className={sx(styles.activityError)}>{error}</p> : null}
-        {!value && initialComments.length ? <CommentList comments={initialComments} /> : null}
-        {value ? (
-          <>
-            {value.omittedComments > 0 ? <p className={sx(styles.mutedText)}>{t("prActivity.omittedComments", { count: value.omittedComments })}</p> : null}
-            {value.comments.length ? <CommentList comments={value.comments} /> : <p className={sx(styles.mutedText)}>{t("prActivity.noComments")}</p>}
-            <WriteFeedback status={status.threadId ? undefined : status} />
-            <CommentForm disabled={disabled} onPost={(body) => write({ action: "comment", prUrl, cwd, body })} />
-          </>
-        ) : null}
+        <AsyncBoundary
+          state={panelLoadState({ data: value, loaded: value !== null, loading, error })}
+          onRetry={() => void refresh()}
+          // The comments the pull request's own read returned stay readable while the discussion loads.
+          pending={(
+            <>
+              <Loader role="status" aria-label={t("sourceControlReviewsPanel.loadingReview")} size="xs" />
+              {initialComments.length ? <CommentList comments={initialComments} /> : null}
+            </>
+          )}
+        >
+          {(discussion) => discussion ? (
+            <>
+              {discussion.omittedComments > 0 ? <p className={sx(styles.mutedText)}>{t("prActivity.omittedComments", { count: discussion.omittedComments })}</p> : null}
+              {discussion.comments.length ? <CommentList comments={discussion.comments} /> : <p className={sx(styles.mutedText)}>{t("prActivity.noComments")}</p>}
+              <WriteFeedback status={status.threadId ? undefined : status} />
+              <CommentForm disabled={disabled} onPost={(body) => write({ action: "comment", prUrl, cwd, body })} />
+            </>
+          ) : null}
+        </AsyncBoundary>
       </section>
       {value ? (
         <section className={sx(styles.conversationSection)}>

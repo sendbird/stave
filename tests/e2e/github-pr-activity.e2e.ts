@@ -26,7 +26,9 @@ test("posts a comment, replies to an outdated thread, and resolves and unresolve
   await page.getByRole("button", { name: "Resolve on GitHub", exact: true }).click();
   await expect(page.getByText("Resolved", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Unresolve on GitHub", exact: true }).click();
-  await expect(page.getByText("Unresolved", { exact: true })).toBeVisible();
+  // An open thread has no state badge; its Resolve action says it is open.
+  await expect(page.getByRole("button", { name: "Resolve on GitHub", exact: true })).toBeVisible();
+  await expect(page.getByText("Resolved", { exact: true })).toHaveCount(0);
 
   await page.getByRole("button", { name: "Attach evidence for the agent…" }).click();
   const dialog = page.getByRole("dialog", { name: "Attach PR context" });

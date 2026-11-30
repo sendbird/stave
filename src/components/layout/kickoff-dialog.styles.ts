@@ -130,6 +130,10 @@ export const kickoffStyles = stylex.create({
     paddingInline: vars["--aui-space-24"],
     paddingBlock: vars["--aui-space-20"],
   },
+  // The preparation checklist owns its scroll; it takes the same inline inset as the header and the other phases.
+  creationPanel: {
+    paddingInline: vars["--aui-space-24"],
+  },
   sourceStack: {
     display: "grid",
     gap: vars["--aui-space-20"],

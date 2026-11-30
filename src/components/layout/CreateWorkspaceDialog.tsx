@@ -108,6 +108,7 @@ export function CreateWorkspaceDialog({
   const [branchesFailed, setBranchesFailed] = useState(false);
   const [branchReloadNonce, setBranchReloadNonce] = useState(0);
   const titleId = useId();
+  const prReferenceId = useId();
 
   useEffect(() => {
     if (!open) {
@@ -590,11 +591,15 @@ export function CreateWorkspaceDialog({
               creationMode === "pr" ? createWorkspaceStyles.modeCardSelected : createWorkspaceStyles.modeCardIdle,
             )}>
               <AuiButton layout="host" type="button" onClick={() => setCreationMode("pr")} xstyle={createWorkspaceStyles.modeTrigger}>
-                <span className={sx(createWorkspaceStyles.modeTitlePlain)}>{t("prCheckout.method")}</span>
+                <p className={sx(createWorkspaceStyles.modeTitlePlain)}>{t("prCheckout.method")}</p>
+                <p className={sx(createWorkspaceStyles.modeDescription)}>{t("prCheckout.description")}</p>
               </AuiButton>
               {creationMode === "pr" ? (
                 <div className={sx(createWorkspaceStyles.subBlock)}>
-                  <Input aria-label={t("prCheckout.reference")} placeholder={t("prCheckout.placeholder")}
+                  <label htmlFor={prReferenceId} className={sx(createWorkspaceStyles.subLabel)}>
+                    {t("prCheckout.reference")}
+                  </label>
+                  <Input id={prReferenceId} placeholder={t("prCheckout.placeholder")}
                     value={prReference} onChange={(event) => setPrReference(event.target.value)} xstyle={createWorkspaceStyles.textInput} />
                   <p className={sx(createWorkspaceStyles.fieldHint)}>{t("prCheckout.forkPolicy")}</p>
                 </div>

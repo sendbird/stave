@@ -399,7 +399,7 @@ const styles = stylex.create({
     paddingInlineStart: vars["--aui-space-8"],
   },
   chipText: { fontSize: vars["--aui-font-size-caption"], minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
-  chipIcon: { blockSize: vars["--aui-space-12"], flexShrink: 0, inlineSize: vars["--aui-space-12"] },
+  chipIcon: { blockSize: vars["--aui-control-icon-size-xs"], flexShrink: 0, inlineSize: vars["--aui-control-icon-size-xs"] },
   candidates: {
     display: "flex",
     flexDirection: "column",

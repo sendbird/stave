@@ -5,10 +5,20 @@ const labels = {
   ko: { ports: "수신 대기 포트", owned: "Stave 관리", inferred: "소속 추정" },
 } as const;
 
-async function mountPanel(page: Page, locale: "en" | "ko", theme: "light" | "dark", density: "regular" | "compact") {
+const AVAILABLE = {
+  status: "available",
+  ports: [
+    { pid: 40, host: "0.0.0.0", port: 5173, processName: "node", attribution: "owned" },
+    { pid: 41, host: "::", port: 6006, processName: "very-long-development-server-process-name", attribution: "inferred" },
+  ],
+} as const;
+
+/** `reads` are the successive poll results; the last one repeats. */
+async function mountPanel(page: Page, locale: "en" | "ko", theme: "light" | "dark", density: "regular" | "compact",
+  reads: readonly unknown[] = [AVAILABLE]) {
   await page.goto(`/?stavePreview=aui-regressions&theme=${theme}`);
   await expect(page.locator("main svg").first()).toBeVisible();
-  await page.evaluate(async ({ locale, density }) => {
+  await page.evaluate(async ({ locale, density, reads }) => {
     const { React, createRoot } = await import("/tests/e2e/segmented-runtime.ts");
     const { WorkspaceScriptsPanel } = await import("/src/components/layout/WorkspaceScriptsPanel.tsx");
     const { StaveDesignProvider } = await import("/src/components/system/StaveDesignProvider.tsx");
@@ -31,13 +41,7 @@ async function mountPanel(page: Page, locale: "en" | "ko", theme: "light" | "dar
         getStatus: async () => ({ ok: true, statuses: [] }),
         listListeningPorts: async ({ workspaceId }) => {
           observed.polls.push(workspaceId);
-          return {
-            status: "available",
-            ports: [
-              { pid: 40, host: "0.0.0.0", port: 5173, processName: "node", attribution: "owned" },
-              { pid: 41, host: "::", port: 6006, processName: "very-long-development-server-process-name", attribution: "inferred" },
-            ],
-          };
+          return reads[Math.min(observed.polls.length, reads.length) - 1];
         },
       },
       lens: {
@@ -68,9 +72,9 @@ async function mountPanel(page: Page, locale: "en" | "ko", theme: "light" | "dar
 
     createRoot(host).render(React.createElement(StaveDesignProvider, null, React.createElement(Harness)));
     await document.fonts.ready;
-  }, { locale, density });
+  }, { locale, density, reads });
   const region = page.getByRole("region", { name: labels[locale].ports, exact: true });
-  await expect(region.getByText("[::]:6006", { exact: true })).toBeVisible();
+  if (reads[0] === AVAILABLE) await expect(region.getByText("[::]:6006", { exact: true })).toBeVisible();
   return region;
 }
 
@@ -172,3 +176,19 @@ for (const locale of ["en", "ko"] as const) {
     }
   }
 }
+
+test("a failed port read says so instead of reporting no ports", async ({ page }) => {
+  const region = await mountPanel(page, "en", "light", "regular", [{ status: "unavailable" }]);
+  await expect(region.getByRole("alert")).toContainText("Port discovery is unavailable on this host.");
+  await expect(region.getByText("No listening ports found in this workspace.")).toHaveCount(0);
+});
+
+test("a failed poll keeps the last ports under a refresh notice", async ({ page }) => {
+  await page.clock.install();
+  const region = await mountPanel(page, "en", "dark", "regular", [AVAILABLE, { status: "unavailable" }]);
+  await page.clock.runFor(3_100);
+  await expect(region.getByText("Couldn't refresh", { exact: true })).toBeVisible();
+  await expect(region.getByText("[::]:6006", { exact: true })).toBeVisible();
+  // A refresh failure is the notice over the list, not the first-read error.
+  await expect(region.getByText("Couldn't load this", { exact: true })).toHaveCount(0);
+});
