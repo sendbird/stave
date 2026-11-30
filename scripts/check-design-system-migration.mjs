@@ -95,6 +95,7 @@ for (const [path, contract] of Object.entries(manifest.files)) {
     failures.push(`${path}: obsolete token authority`);
 }
 const componentRoot = new URL("../src/components/", import.meta.url);
+const nativeControlCounts = new Map();
 for (const relative of readdirSync(componentRoot, { recursive: true })) {
   if (!relative.endsWith(".tsx") || /^(aui|ui)\//.test(relative)) continue;
   const path = `src/components/${relative}`;
@@ -107,17 +108,49 @@ for (const relative of readdirSync(componentRoot, { recursive: true })) {
     ts.ScriptKind.TSX,
   );
   let nativeButtons = 0;
+  let nativeControls = 0;
   function visit(node) {
-    if (
-      (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) &&
-      node.tagName.getText(tree) === "button"
-    )
-      nativeButtons++;
+    if (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) {
+      const tag = node.tagName.getText(tree);
+      if (tag === "button") nativeButtons++;
+      else if (isNativeFormControl(tag, node.attributes)) nativeControls++;
+    }
     ts.forEachChild(node, visit);
   }
   visit(tree);
   if (nativeButtons > (manifest.productButtons?.[path] ?? 0))
     failures.push(`${path}: product actions must compose canonical Button`);
+  nativeControlCounts.set(path, nativeControls);
+}
+/*
+ * Fields and pickers follow the same rule as actions: a visible `<select>`,
+ * `<textarea>` or `<input>` in a product file draws the browser's own control
+ * beside AUI's (the native scratch-panel filter was one). Use Select,
+ * SegmentedControl, TextField, Textarea or Checkbox instead. A hidden file
+ * picker (`type="file"`) is always fine; the visually hidden radios inside
+ * custom choice cards and the inline fields of question cards are recorded
+ * per file in `productNativeControls`, which may shrink but never grow.
+ */
+function isNativeFormControl(tag, attributes) {
+  if (tag === "select" || tag === "textarea") return true;
+  if (tag !== "input") return false;
+  const type = attributes.properties.find(
+    (attribute) => ts.isJsxAttribute(attribute) && attribute.name.getText() === "type",
+  );
+  return !(type?.initializer && ts.isStringLiteral(type.initializer) && type.initializer.text === "file");
+}
+const nativeControlAllowance = manifest.productNativeControls ?? {};
+for (const [path, count] of nativeControlCounts) {
+  const allowance = nativeControlAllowance[path] ?? 0;
+  if (count > allowance)
+    failures.push(
+      `${path}: ${count} native <select>/<textarea>/<input> exceed ${allowance}; use AUI Select, SegmentedControl, TextField, Textarea or Checkbox`,
+    );
+}
+for (const [path, allowance] of Object.entries(nativeControlAllowance)) {
+  const count = nativeControlCounts.get(path) ?? 0;
+  if (count < allowance)
+    failures.push(`${path}: lower stale productNativeControls allowance from ${allowance} to ${count} in config/design-system-migration.json`);
 }
 /*
  * StyleX `{ default: null }` UNSETS a property. On a paint property that is not
