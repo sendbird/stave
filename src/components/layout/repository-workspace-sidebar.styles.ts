@@ -82,7 +82,7 @@ const REPOSITORY_COUNT_DISPLAY = "--staveProjectRowCountDisplay";
 const REPOSITORY_ACTIONS_OPACITY = "--staveProjectRowActionsOpacity";
 const REPOSITORY_ACTIONS_EVENTS = "--staveProjectRowActionsEvents";
 const REPOSITORY_ACTIONS_SIZE = "--staveProjectRowActionsSize";
-const REPOSITORY_ACTIONS_CLIP = "--staveProjectRowActionsClip";
+const REPOSITORY_ACTIONS_OVERFLOW = "--staveProjectRowActionsOverflow";
 const REPOSITORY_MENU_OPEN = ':has([aria-haspopup="menu"][aria-expanded="true"])';
 
 export const repositorySidebarStyles = stylex.create({
@@ -771,11 +771,11 @@ export const repositorySidebarStyles = stylex.create({
       ":focus-within": "max-content",
       [REPOSITORY_MENU_OPEN]: "max-content",
     },
-    [REPOSITORY_ACTIONS_CLIP]: {
-      default: "inset(0)",
-      ":hover": "none",
-      ":focus-within": "none",
-      [REPOSITORY_MENU_OPEN]: "none",
+    [REPOSITORY_ACTIONS_OVERFLOW]: {
+      default: "hidden",
+      ":hover": "visible",
+      ":focus-within": "visible",
+      [REPOSITORY_MENU_OPEN]: "visible",
     },
     alignItems: "center",
     backgroundColor: {
@@ -882,12 +882,18 @@ export const repositorySidebarStyles = stylex.create({
   },
   repositoryActions: {
     alignItems: "center",
-    clipPath: `var(${REPOSITORY_ACTIONS_CLIP}, inset(0))`,
     display: "flex",
     gap: vars["--aui-space-2"],
     inlineSize: `var(${REPOSITORY_ACTIONS_SIZE}, 0px)`,
     minInlineSize: 0,
     opacity: `var(${REPOSITORY_ACTIONS_OPACITY}, 0)`,
+    // The collapsed group is 0px wide, but its buttons keep their own width
+    // and spill past it. `clip-path` only hid them; painted overflow still
+    // counts toward the sidebar scroller's scroll width, which gave the whole
+    // sidebar a horizontal scrollbar. `overflow: hidden` removes the spill
+    // from layout overflow while collapsed, and opens up once revealed so
+    // focus rings are not cut.
+    overflow: `var(${REPOSITORY_ACTIONS_OVERFLOW}, hidden)`,
     pointerEvents: `var(${REPOSITORY_ACTIONS_EVENTS}, none)`,
     ...revealMotion,
     transitionProperty: "opacity",

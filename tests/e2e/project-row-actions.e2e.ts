@@ -82,6 +82,14 @@ for (const [locale, theme, density] of [
       await checkLayout();
       await page.mouse.move(0, 0);
       await expect(actionGroup).toHaveCSS("opacity", "0");
+      // Collapsed actions must not spill into the scroller's layout overflow;
+      // that gave the whole sidebar a horizontal scrollbar.
+      const scroller = sidebar.locator("[data-sidebar-scroll]");
+      const { scrollWidth, clientWidth } = await scroller.evaluate((element) => ({
+        scrollWidth: element.scrollWidth,
+        clientWidth: element.clientWidth,
+      }));
+      expect(scrollWidth).toBeLessThanOrEqual(clientWidth);
       await toggle.focus();
       await checkLayout();
       await menu.press("Enter");
