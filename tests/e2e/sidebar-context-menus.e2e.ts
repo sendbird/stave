@@ -158,3 +158,23 @@ for (const command of ["Close All", "Close Others", "Close to the Right"]) {
     await expect(cliTabs).toHaveCount(0);
   });
 }
+
+test("the CLI panel header close button confirms and closes the active session", async ({ page }) => {
+  await seed(page);
+  await page.evaluate(async () => {
+    const { useAppStore } = await import("/src/store/app.store.ts");
+    useAppStore.getState().createCliSessionTab({ provider: "codex", contextMode: "workspace" });
+  });
+  const cliTabs = page.locator('[data-pane-tab-chip^="cli:"]');
+  const closeButton = page.getByTestId("cli-session-panel").getByRole("button", { name: "Close Session", exact: true });
+  const dialog = page.getByRole("dialog", { name: /Close CLI Session/ });
+  await expect(cliTabs).toHaveCount(1);
+  await cliTabs.first().click();
+  await closeButton.click();
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(cliTabs).toHaveCount(1);
+
+  await closeButton.click();
+  await dialog.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(cliTabs).toHaveCount(0);
+});
