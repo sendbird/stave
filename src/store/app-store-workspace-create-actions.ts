@@ -47,6 +47,7 @@ import {
   beginWorkspaceCreation,
   isWorkspaceCreationActive,
   runWorkspaceCreationSteps,
+  WorkspaceCreationStepError,
   useWorkspaceCreationStore,
 } from "@/store/workspace-creation-progress";
 import { runWorkspaceKickoff, type KickoffWorkspaceResult } from "@/store/workspace-kickoff-actions";
@@ -504,13 +505,18 @@ export function createWorkspaceCreateActions(args: {
             if (!workspaceInitCommand) return;
             const result = await runner({ cwd: workspacePath, command: workspaceInitCommand });
             const summarizedCommand = summarizeWorkspaceInitCommand({ command: workspaceInitCommand });
-            if (!result.ok) throw new Error(i18n.t("workspace:appStoreWorkspaceCreateActions.thePostCreateCommandFailedValueValue", {
-              summarizedCommand,
-              // The error goes last, where the kept tail and the backgrounded failure's
-              // last-lines summary both read it, after progress lines on stdout.
-              value1: [result.stdout, result.stderr].filter(Boolean).join("\n").trim().slice(-16_384)
-                || i18n.t("workspace:creationProgress.commandFailed"),
-            }));
+            if (!result.ok) {
+              const failure = (value1: string | undefined) => i18n.t("workspace:appStoreWorkspaceCreateActions.thePostCreateCommandFailedValueValue", {
+                summarizedCommand, value1: value1 || i18n.t("workspace:creationProgress.commandFailed"),
+              });
+              const firstLine = (output: string) => output.split("\n").find((line) => line.trim())?.trim();
+              // The log keeps output in order with the error last, so its kept tail holds the
+              // error. The reason names the error itself: stderr's first line, else stdout's last.
+              throw new WorkspaceCreationStepError(
+                failure([result.stdout, result.stderr].filter(Boolean).join("\n").trim().slice(-16_384)),
+                failure(firstLine(result.stderr) ?? result.stdout.split("\n").filter((line) => line.trim()).at(-1)?.trim()),
+              );
+            }
             creationNotices.push({
               level: "success",
               message: i18n.t("workspace:appStoreWorkspaceCreateActions.ranThePostCreateCommandValue", { summarizedCommand }),

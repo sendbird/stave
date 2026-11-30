@@ -2,6 +2,7 @@ import { toast } from "@/components/ui";
 import { i18n } from "@/i18n";
 import {
   WORKSPACE_CREATION_STEPS,
+  summarizeWorkspaceCreationFailure,
   useWorkspaceCreationStore,
 } from "@/store/workspace-creation-progress";
 
@@ -28,9 +29,9 @@ export function reportBackgroundedPreparationFailure(args: {
     stop();
     toast.error(
       i18n.t("workspace:creationProgress.backgroundFailed", { name: progress.branch || args.fallbackName }),
-      // A command's own error usually ends its output, after progress lines such as
-      // "Resolving dependencies"; the full log stays on the workspace's page.
-      { description: progress.steps[failed].detail?.split("\n").filter((line) => line.trim()).slice(-3).join("\n") },
+      // The same line the failed step shows while its log is closed; the full log stays
+      // on the workspace's page.
+      { description: summarizeWorkspaceCreationFailure(progress.steps[failed]) },
     );
   });
 }

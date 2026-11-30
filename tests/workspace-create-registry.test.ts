@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, spyOn, test } from "bun:test";
 import { toast } from "../src/lib/notifications/toast";
 import { describeWorkspacePrCheckoutError, type WorkspacePrCheckoutArgs } from "../src/lib/workspace-pr-checkout";
-import { useWorkspaceCreationStore } from "../src/store/workspace-creation-progress";
+import { summarizeWorkspaceCreationFailure, useWorkspaceCreationStore } from "../src/store/workspace-creation-progress";
 
 // The host finds a workspace only through the saved repository registry: an
 // agent run's lead-task check refuses "The lead task was not found." while the
@@ -252,6 +252,8 @@ describe("a created workspace is registered before creation resolves", () => {
       const setup = useWorkspaceCreationStore.getState().byId[workspaceId]?.steps.setup;
       expect(setup?.status).toBe("failed");
       expect(setup?.detail?.trim().split("\n").at(-1)).toBe("EACCES: permission denied");
+      // The collapsed row and the backgrounded failure name the error, not the first progress line.
+      expect(summarizeWorkspaceCreationFailure(setup!)).toBe("The post-create command failed: bun install. EACCES: permission denied");
       expect(warning).not.toHaveBeenCalled();
 
       store.setState({ activeWorkspaceId: "elsewhere" });
@@ -264,6 +266,12 @@ describe("a created workspace is registered before creation resolves", () => {
     } finally {
       warning.mockRestore();
     }
+  });
+
+  test("a failed step without a reason is summarized by its error line, else its first line", () => {
+    expect(summarizeWorkspaceCreationFailure({ detail: "\nconnection reset\nhint: retry" })).toBe("connection reset");
+    expect(summarizeWorkspaceCreationFailure({ detail: "Preparing worktree (new branch 'x')\nfatal: cannot lock ref" })).toBe("fatal: cannot lock ref");
+    expect(summarizeWorkspaceCreationFailure({ detail: "Resolving\nfailed", reason: "named" })).toBe("named");
   });
 
   test("a first task's warning without a retry is left to the caller", async () => {

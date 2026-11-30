@@ -11,6 +11,7 @@ import { useTranslation } from "@/i18n";
 import { formatDuration } from "@/i18n/format";
 import {
   WORKSPACE_CREATION_STEPS,
+  summarizeWorkspaceCreationFailure,
   useWorkspaceCreationStore,
   type WorkspaceCreationProgress,
   type WorkspaceCreationStep,
@@ -181,7 +182,7 @@ export function WorkspaceCreationPanel({ progress, inDialog = false, onBackgroun
                 {detail ? (
                   logsVisible
                     ? <pre className={sx(styles.log)}>{detail}</pre>
-                    : <p className={sx(styles.reason)}>{detail.split("\n")[0]}</p>
+                    : <p className={sx(styles.reason)}>{summarizeWorkspaceCreationFailure(state)}</p>
                 ) : null}
                 {failed && (state.retry || detail) ? (
                   <div className={sx(styles.actions)}>
