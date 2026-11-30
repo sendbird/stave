@@ -14,6 +14,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { requestCliSessionClose } from "@/components/panes/pane-surface-actions";
 import { useShallow } from "zustand/react/shallow";
 import { ModelIcon } from "@/components/ai-elements";
 import {
@@ -493,19 +494,8 @@ function CliSessionPanelImpl(props: CliSessionPanelProps) {
                           size="sm"
                           xstyle={styles.iconButton}
                           onClick={() => {
-                            if (activeTab) {
-                              window.dispatchEvent(
-                                new CustomEvent(
-                                  "stave:request-close-cli-session",
-                                  {
-                                    detail: {
-                                      id: activeTab.id,
-                                      title: activeTab.title,
-                                    },
-                                  },
-                                ),
-                              );
-                            }
+                            // The same request as a tab's own close, so one confirmation lists it.
+                            if (activeTab) requestCliSessionClose([activeTab.id]);
                           }}
                           disabled={!activeTab}
                           aria-label={t("cliSessionPanel.closeSession")}
