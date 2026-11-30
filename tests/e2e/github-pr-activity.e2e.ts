@@ -54,7 +54,11 @@ test("loads logs on demand and refreshes the attempt after requesting a rerun", 
   await expect(page.getByRole("button", { name: "Re-run failed jobs" })).toHaveCount(0);
 });
 
-test("comment and reply drafts survive a failed refresh and recovery", async ({ page }) => {
+// Only the comment form sits inside the discussion's AsyncBoundary, so the
+// comment draft is the regression check for the refresh banner remounting it.
+// The reply form belongs to the review thread list beside the boundary; its
+// draft is checked to keep that list mounted across the same failure.
+test("a failed refresh and its recovery keep the comment draft and the reply draft", async ({ page }) => {
   await openPullRequest(page);
   await page.getByRole("tab", { name: "Conversation" }).click();
   const comment = page.getByRole("textbox", { name: "Add a PR comment" });
