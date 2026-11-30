@@ -67,6 +67,9 @@ The dialog names the work in progress while it checks workspaces or scans disk
 usage. Choose **Cancel checks**, **Cancel scan**, or close the dialog to stop the
 read. During a batch action, **Stop after current item** or closing the dialog
 lets the current item finish and leaves the remaining items unprocessed.
+If you reopen before the current item finishes, the list refreshes after it
+finishes. If that refresh is cancelled or fails, the last checked list and
+recovery actions remain available. Run **Refresh checks** to select rows again.
 
 Manual archive removes a managed worktree and preserves its branch, including
 local-only commits, and all conversation history. It removes the workspace

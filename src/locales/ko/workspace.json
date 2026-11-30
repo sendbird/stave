@@ -121,6 +121,8 @@
       "stopAfterCurrent": "현재 항목까지만 처리",
       "stopping": "현재 항목을 마치고 중단합니다…",
       "cancelled": "취소했습니다.",
+      "refreshFailed": "정리 검사를 새로고침하지 못했습니다.",
+      "stale": "마지막으로 확인한 목록입니다. 항목을 다시 선택하려면 검사를 새로고침하세요.",
       "stopped": "중단했습니다. 완료 {{done}}개, 건너뜀 {{skipped}}개, 미처리 {{remaining}}개."
     },
     "search": {

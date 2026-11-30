@@ -557,21 +557,72 @@ for (const dismiss of ["stop", "close"] as const) {
     if (dismiss === "close") {
       await page.getByRole("button", { name: "Close", exact: true }).click();
       await expect(page.getByRole("heading", { name: "Clean up workspaces" })).toHaveCount(0);
+      await page.evaluate(async () => {
+        const { openWorkspaceCleanup } = await import("/src/components/layout/workspace-cleanup-events.ts");
+        openWorkspaceCleanup();
+      });
+      await expect(first).toBeVisible();
+      await expect(first).not.toContainText("Archived");
     } else {
       await page.getByRole("button", { name: "Stop after current item" }).click();
       await expect(page.getByRole("dialog", { name: "Clean up workspaces" }).getByRole("status")).toHaveText("Finishing the current item before stopping…");
     }
     await held.evaluate(({ release }) => release());
-    if (dismiss === "close") {
-      await page.evaluate(async () => {
-        const { openWorkspaceCleanup } = await import("/src/components/layout/workspace-cleanup-events.ts");
-        openWorkspaceCleanup();
-      });
-    } else {
+    if (dismiss === "stop") {
       await expect(page.getByRole("dialog", { name: "Clean up workspaces" }).getByRole("status")).toContainText("Stopped. Completed 1; skipped 0; left unprocessed 1.");
     }
     await expect(first).toContainText("Archived");
     await expect(next).not.toContainText("Archived");
     expect(await held.evaluate(({ calls }) => calls)).toEqual(["cleanup-one"]);
+  });
+}
+
+for (const outcome of ["cancel", "fail"] as const) {
+  test(`a ${outcome}ed post-archive refresh keeps rows and recovery controls`, async ({ page }) => {
+    await openCleanupFor(page, null, "&cleanupLeftoverPreview=1");
+    const archived = page.getByTestId("cleanup-row-cleanup-archived");
+    const active = page.getByTestId("cleanup-row-cleanup-one");
+    const trash = archived.getByRole("button", { name: "Move to Trash" });
+    await expect(trash).toBeVisible();
+    await page.evaluate((outcome) => {
+      const api = window.api!.workspaceCleanup!;
+      const list = api.list.bind(api);
+      const act = api.act.bind(api);
+      let blockNextRead = false;
+      api.act = async (args) => {
+        const result = await act(args);
+        blockNextRead = result.ok;
+        return result;
+      };
+      api.list = async (args) => {
+        if (!blockNextRead) return list(args);
+        blockNextRead = false;
+        if (outcome === "fail") throw new Error("Refresh failed");
+        return new Promise(() => {});
+      };
+    }, outcome);
+    await active.getByRole("checkbox").click();
+    await page.getByRole("button", { name: "Archive (1)", exact: true }).click();
+    await page.getByRole("button", { name: "Confirm action" }).click();
+    if (outcome === "cancel") {
+      await page.getByRole("button", { name: "Cancel checks" }).click();
+      await expect(page.getByText("Cancelled.", { exact: true })).toBeVisible();
+    } else {
+      await expect(page.getByRole("alert")).toHaveText("Could not refresh cleanup checks.");
+    }
+    await expect(page.getByText("Showing the last checked list. Refresh checks to select workspaces again.")).toBeVisible();
+    await expect(archived).toBeVisible();
+    await expect(trash).toBeEnabled();
+    await expect(active.getByRole("checkbox")).toBeDisabled();
+    await expect(page.getByRole("button", { name: "Select all ready" })).toBeDisabled();
+    if (outcome === "cancel") {
+      await page.getByRole("button", { name: "Refresh checks" }).click();
+      await expect(trash).toBeEnabled();
+    } else {
+      await trash.click();
+      await expect(trash).toHaveCount(0);
+    }
+    await expect(active).toContainText("Archived");
+    await expect(active.getByRole("checkbox")).toBeEnabled();
   });
 }

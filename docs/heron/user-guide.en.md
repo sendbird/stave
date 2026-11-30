@@ -1513,7 +1513,10 @@ blockers and optional disk sizes. The dialog shows when it is checking
 workspaces or scanning disk usage. Choose **Cancel checks**, **Cancel scan**,
 or close the dialog to stop the read. During a batch action, choose **Stop
 after current item** or close the dialog to leave the remaining items
-unprocessed. Select rows to archive, restore or delete.
+unprocessed. If you reopen before the current item finishes, the list refreshes
+after it finishes. If refreshing after a change is cancelled or fails, the
+last checked list and recovery actions remain visible. Run **Refresh checks**
+to select rows again. Select rows to archive, restore or delete.
 Manual archive removes a managed worktree while preserving its branch, local
 commits and history. Use Undo in the cleanup center or the Repositories view's
 Archived shelf to restore it. Without saved

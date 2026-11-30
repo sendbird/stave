@@ -121,6 +121,8 @@
       "stopAfterCurrent": "Stop after current item",
       "stopping": "Finishing the current item before stopping…",
       "cancelled": "Cancelled.",
+      "refreshFailed": "Could not refresh cleanup checks.",
+      "stale": "Showing the last checked list. Refresh checks to select workspaces again.",
       "stopped": "Stopped. Completed {{done}}; skipped {{skipped}}; left unprocessed {{remaining}}."
     },
     "search": {
