@@ -18,13 +18,14 @@ export const cleanupStyles = stylex.create({
   selected: { backgroundColor: vars["--aui-color-selection-fill"] },
   // The row the center was opened for. Drawn inside the row so the scrolling list cannot clip it.
   focused: { boxShadow: `inset 0 0 0 ${vars["--aui-focus-ring-width"]} ${vars["--aui-color-border-focus"]}` },
-  identity: { flex: 1, display: "grid", textAlign: "start", gap: vars["--aui-space-4"], minWidth: 0 },
+  identity: { flex: 1, display: "grid", paddingBlock: vars["--aui-space-4"], paddingInline: vars["--aui-space-8"], textAlign: "start", gap: vars["--aui-space-4"], minWidth: 0 },
   // What the host-layout quiet identity button computes to, for a blocked row that is not a control.
   identityStatic: { fontSize: vars["--aui-font-size-body"], fontWeight: vars["--aui-font-weight-regular"], lineHeight: "normal", color: vars["--aui-color-text-muted"] },
   srOnly: { position: "absolute", inlineSize: 1, blockSize: 1, padding: 0, overflow: "hidden", clip: "rect(0 0 0 0)", whiteSpace: "nowrap", borderWidth: 0 },
   truncate: { whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" },
   muted: { whiteSpace: "normal", overflowWrap: "anywhere", color: vars["--aui-color-text-muted"], fontSize: vars["--aui-font-size-caption"] },
   status: { overflowWrap: "anywhere", fontSize: vars["--aui-font-size-caption"] },
+  progressText: { margin: 0 },
   size: { whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums", fontSize: vars["--aui-font-size-caption"] },
   history: { whiteSpace: "pre-wrap", overflowWrap: "anywhere", padding: vars["--aui-space-8"], borderBottomWidth: 1, borderBottomStyle: "solid", borderBottomColor: vars["--aui-color-border"] },
   recent: { maxHeight: "14vh", overflowY: "auto" },

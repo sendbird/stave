@@ -47,10 +47,10 @@ test("blocked rows cannot be selected, zero-count actions are hidden and archive
   await expect(footer.getByRole("button", { name: /^Delete branches/ })).toHaveCount(0);
 });
 
-for (const width of [1440, 1024]) for (const [lang, theme] of [["en", "light"], ["ko", "dark"]]) {
-  test(`cleanup contains wrapping labels at ${width} ${lang} ${theme}`, async ({ page }) => {
+for (const width of [1440, 1024]) for (const [lang, theme, density] of [["en", "light", "regular"], ["ko", "dark", "compact"]]) {
+  test(`cleanup contains wrapping labels at ${width} ${lang} ${theme} ${density}`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
-    await page.goto(`/?stavePreview=command-palette&cleanupPreview=1&lang=${lang}&theme=${theme}`);
+    await page.goto(`/?stavePreview=command-palette&cleanupPreview=1&cleanupSubAgents=1&lang=${lang}&theme=${theme}&density=${density}`);
     const label = lang === "en" ? "Clean up workspaces" : "워크스페이스 정리";
     await page.locator("input[data-slot=command-input]").fill(label);
     await page.getByText(label, { exact: true }).click();
@@ -58,6 +58,33 @@ for (const width of [1440, 1024]) for (const [lang, theme] of [["en", "light"], 
     await expect(dialog).toContainText(lang === "en" ? "Clean up workspaces" : "워크스페이스 정리");
     await expect(page.getByTestId("cleanup-row-cleanup-one")).toBeVisible();
     await page.evaluate(() => document.fonts.ready);
+    for (const [selectable, blocked] of [
+      ["cleanup-row-cleanup-one", "cleanup-row-cleanup-dirty"],
+      ["cleanup-subagent-row-agent-a1b2c3", "cleanup-subagent-row-agent-d4e5f6"],
+    ]) {
+      const label = page.getByTestId(selectable).getByRole("button");
+      await label.hover();
+      const measured = await label.evaluate((node, blockedId) => {
+        const style = getComputedStyle(node);
+        const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
+        const box = node.getBoundingClientRect();
+        const text = node.firstElementChild!.getBoundingClientRect();
+        const blocked = document.querySelector(`[data-testid="${blockedId}"] > div`)!;
+        return {
+          hover: style.backgroundColor,
+          topInset: text.top - box.top,
+          startInset: text.left - box.left,
+          blockedInset: parseFloat(getComputedStyle(blocked).paddingInlineStart),
+          blockToken: parseFloat(style.getPropertyValue("--aui-space-4")) * rem,
+          inlineToken: parseFloat(style.getPropertyValue("--aui-space-8")) * rem,
+        };
+      }, blocked);
+      expect(measured.hover).not.toBe("rgba(0, 0, 0, 0)");
+      expect(measured.topInset).toBeCloseTo(measured.blockToken);
+      expect(measured.startInset).toBeCloseTo(measured.inlineToken);
+      expect(measured.blockedInset).toBeCloseTo(measured.inlineToken);
+    }
+    await page.getByTestId("cleanup-row-cleanup-one").scrollIntoViewIfNeeded();
     const geometry = await dialog.evaluate((element) => {
       const box = element.getBoundingClientRect();
       const row = element.querySelector('[data-testid="cleanup-row-cleanup-one"]')!;
@@ -72,13 +99,17 @@ for (const width of [1440, 1024]) for (const [lang, theme] of [["en", "light"], 
     expect(geometry.centerDifference).toBeLessThan(1);
     await page.getByTestId("cleanup-row-cleanup-one").getByRole("checkbox").click();
     await page.getByTestId("cleanup-row-cleanup-archived").getByRole("checkbox").click();
-    // Footer actions sit at the content's trailing edge: 8px inside a group, 16px between groups.
+    // Footer actions sit at the trailing edge, with token gaps within and between groups.
     const footer = await dialog.evaluate((element) => {
       const row = element.querySelector("[data-cleanup-footer]")!;
       const buttons = [...row.querySelectorAll("button")].map((button) => button.getBoundingClientRect());
-      return { contentRight: element.querySelector('[aria-busy]')!.getBoundingClientRect().right, right: buttons.at(-1)!.right, gaps: buttons.slice(1).map((box, index) => Math.round(box.left - buttons[index]!.right)), centers: new Set(buttons.map((box) => box.top + box.height / 2)).size };
+      const style = getComputedStyle(row);
+      const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
+      const gaps = buttons.slice(1).map((box, index) => Math.round(box.left - buttons[index]!.right));
+      const expectedGaps = ["--aui-space-8", "--aui-space-16"].map(token => parseFloat(style.getPropertyValue(token)) * rem);
+      return { contentRight: element.querySelector('[aria-busy]')!.getBoundingClientRect().right, right: buttons.at(-1)!.right, gaps, expectedGaps, centers: new Set(buttons.map((box) => box.top + box.height / 2)).size };
     });
-    expect(footer.gaps).toEqual([8, 16]);
+    expect(footer.gaps).toEqual(footer.expectedGaps);
     expect(Math.abs(footer.right - footer.contentRight)).toBeLessThan(0.5);
     expect(footer.centers).toBe(1);
     await page.getByTestId("cleanup-row-cleanup-one").getByRole("checkbox").click();
@@ -449,3 +480,98 @@ test("opening for a workspace scrolls a long list to its row", async ({ page }) 
   // The list stayed virtualized: the first rows are no longer rendered.
   await expect(page.getByTestId("cleanup-row-cleanup-one")).toHaveCount(0);
 });
+
+test("initial checks and disk scans show progress and can be cancelled", async ({ page }) => {
+  await page.goto("/?stavePreview=command-palette&cleanupPreview=1");
+  await page.waitForFunction(() => Boolean(window.api?.workspaceCleanup));
+  const delayed = await page.evaluateHandle(() => {
+    const api = window.api!.workspaceCleanup!;
+    const list = api.list.bind(api);
+    const original = list();
+    const requests: Array<{ requestId: string | undefined; finish: () => void }> = [];
+    const cancelled: string[] = [];
+    api.list = (args) => new Promise(resolve => requests.push({
+      requestId: args?.requestId,
+      finish: () => { void original.then(resolve); },
+    }));
+    api.cancelList = async (requestId) => { cancelled.push(requestId); };
+    return { requests, cancelled };
+  });
+  const open = () => page.evaluate(async () => {
+    const { openWorkspaceCleanup } = await import("/src/components/layout/workspace-cleanup-events.ts");
+    openWorkspaceCleanup();
+  });
+  await open();
+  await expect(page.getByRole("dialog", { name: "Clean up workspaces" }).getByRole("status")).toHaveText("Checking workspaces…");
+  const latestId = () => delayed.evaluate(({ requests }) => requests.at(-1)!.requestId);
+  const initialId = await latestId();
+  await expect(page.getByRole("button", { name: "Close", exact: true })).toBeEnabled();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("heading", { name: "Clean up workspaces" })).toHaveCount(0);
+  expect(initialId).toBeTruthy();
+  await expect.poll(() => delayed.evaluate(({ cancelled }, id) => cancelled.includes(id!), initialId)).toBe(true);
+  await open();
+  await expect(page.getByRole("dialog", { name: "Clean up workspaces" }).getByRole("status")).toHaveText("Checking workspaces…");
+  await delayed.evaluate(({ requests }) => requests.slice(0, -1).forEach(request => request.finish()));
+  await expect(page.getByRole("dialog", { name: "Clean up workspaces" }).getByRole("status")).toHaveText("Checking workspaces…");
+  await delayed.evaluate(({ requests }) => requests.at(-1)!.finish());
+  await expect(page.getByTestId("cleanup-row-cleanup-one")).toBeVisible();
+
+  const scan = page.getByRole("button", { name: "Scan disk usage", exact: true });
+  await scan.click();
+  await expect(scan).toHaveAttribute("aria-busy", "true");
+  await expect(page.getByRole("dialog", { name: "Clean up workspaces" }).getByRole("status")).toHaveText("Checking workspaces and scanning disk usage…");
+  const scanId = await latestId();
+  await page.getByRole("button", { name: "Cancel scan" }).click();
+  await expect(scan).toBeEnabled();
+  expect(scanId).toBeTruthy();
+  await expect.poll(() => delayed.evaluate(({ cancelled }, id) => cancelled.includes(id!), scanId)).toBe(true);
+  await scan.click();
+  await delayed.evaluate(({ requests }, id) => requests.find(request => request.requestId === id)!.finish(), scanId);
+  await expect(scan).toHaveAttribute("aria-busy", "true");
+  await delayed.evaluate(({ requests }) => requests.at(-1)!.finish());
+  await expect(scan).toBeEnabled();
+  await expect(page.getByTestId("cleanup-row-cleanup-one")).toBeVisible();
+});
+
+for (const dismiss of ["stop", "close"] as const) {
+  test(`a bulk archive can ${dismiss} while the current item finishes`, async ({ page }) => {
+    await openCleanupFor(page, null, "&cleanupSavePreview=1");
+    const first = page.getByTestId("cleanup-row-cleanup-one");
+    const next = page.getByTestId("cleanup-row-cleanup-dirty");
+    await first.getByRole("checkbox").click();
+    await next.getByRole("checkbox").click();
+    const held = await page.evaluateHandle(() => {
+      const api = window.api!.workspaceCleanup!;
+      const act = api.act.bind(api);
+      const calls: string[] = [];
+      let release!: () => void;
+      const pending = new Promise<void>(resolve => { release = resolve; });
+      api.act = async (args) => { calls.push(args.workspaceId); await pending; return act(args); };
+      return { calls, release };
+    });
+    await page.getByRole("button", { name: "Archive (2)", exact: true }).click();
+    await page.getByRole("checkbox", { name: "Save uncommitted changes and archive" }).click();
+    await page.getByRole("button", { name: "Confirm action" }).click();
+    await expect(page.getByRole("dialog", { name: "Clean up workspaces" }).getByRole("status")).toHaveText("Archiving workspaces…");
+    if (dismiss === "close") {
+      await page.getByRole("button", { name: "Close", exact: true }).click();
+      await expect(page.getByRole("heading", { name: "Clean up workspaces" })).toHaveCount(0);
+    } else {
+      await page.getByRole("button", { name: "Stop after current item" }).click();
+      await expect(page.getByRole("dialog", { name: "Clean up workspaces" }).getByRole("status")).toHaveText("Finishing the current item before stopping…");
+    }
+    await held.evaluate(({ release }) => release());
+    if (dismiss === "close") {
+      await page.evaluate(async () => {
+        const { openWorkspaceCleanup } = await import("/src/components/layout/workspace-cleanup-events.ts");
+        openWorkspaceCleanup();
+      });
+    } else {
+      await expect(page.getByRole("dialog", { name: "Clean up workspaces" }).getByRole("status")).toContainText("Stopped. Completed 1; skipped 0; left unprocessed 1.");
+    }
+    await expect(first).toContainText("Archived");
+    await expect(next).not.toContainText("Archived");
+    expect(await held.evaluate(({ calls }) => calls)).toEqual(["cleanup-one"]);
+  });
+}

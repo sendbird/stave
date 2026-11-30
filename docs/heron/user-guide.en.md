@@ -1509,7 +1509,11 @@ is a lower bound. The preview changes no worktrees, files or branches.
 
 Open **Clean up workspaces** from the command palette, a repository menu or
 the Fleet header. Review all repositories, suggested workspaces and branches,
-blockers and optional disk sizes. Select rows to archive, restore or delete.
+blockers and optional disk sizes. The dialog shows when it is checking
+workspaces or scanning disk usage. Choose **Cancel checks**, **Cancel scan**,
+or close the dialog to stop the read. During a batch action, choose **Stop
+after current item** or close the dialog to leave the remaining items
+unprocessed. Select rows to archive, restore or delete.
 Manual archive removes a managed worktree while preserving its branch, local
 commits and history. Use Undo in the cleanup center or the Repositories view's
 Archived shelf to restore it. Without saved

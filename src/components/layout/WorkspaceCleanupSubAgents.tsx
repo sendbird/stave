@@ -21,9 +21,10 @@ export const subAgentRowMatches = (row: SubAgentWorktreeRow, query: string) =>
 export interface SubAgentRemoval extends SubAgentWorktreeRemoveResult { name: string }
 
 /** Removes the confirmed worktrees one at a time; one refusal does not stop the rest. */
-export async function removeSubAgentWorktrees(api: WorkspaceCleanupApi | undefined, rows: readonly SubAgentWorktreeRow[]): Promise<SubAgentRemoval[]> {
+export async function removeSubAgentWorktrees(api: WorkspaceCleanupApi | undefined, rows: readonly SubAgentWorktreeRow[], signal?: AbortSignal): Promise<SubAgentRemoval[]> {
   const results: SubAgentRemoval[] = [];
   for (const row of rows) {
+    if (signal?.aborted) break;
     let result: SubAgentWorktreeRemoveResult;
     try {
       if (!api?.removeSubAgentWorktree) throw new Error();
@@ -58,7 +59,7 @@ export function SubAgentWorktreeSection(props: { rows: readonly SubAgentWorktree
           checked={checked} disabled={props.busy || blocked} onCheckedChange={() => props.onToggle(row)} />
         {blocked
           ? <div className={sx(styles.identity, styles.identityStatic)}>{identity}<span id={reasonId} className={sx(styles.srOnly)}>{t("cleanupDialog.row.blocked", { reasons: reasonLine })}</span></div>
-          : <Button variant="ghost" layout="host" xstyle={styles.identity} onClick={() => props.onToggle(row)} aria-pressed={checked}>{identity}</Button>}
+          : <Button variant="ghost" layout="host" xstyle={styles.identity} disabled={props.busy} onClick={() => props.onToggle(row)} aria-pressed={checked}>{identity}</Button>}
         <span className={sx(styles.size)}>{row.bytes === null ? t("cleanupDialog.row.notScanned") : formatResourceBytes(row.bytes)}</span>
       </div>;
     })}

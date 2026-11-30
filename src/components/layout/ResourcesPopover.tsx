@@ -1017,10 +1017,7 @@ export function MemoryUsagePopover({
           </div>
         </DialogContent>
       </Dialog>
-      <WorkspaceCleanupDialog
-        open={cleanupOpen}
-        onOpenChange={setCleanupOpen}
-      />
+      {cleanupOpen && <WorkspaceCleanupDialog open onOpenChange={setCleanupOpen} />}
     </>
   );
 }

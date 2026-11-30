@@ -2776,8 +2776,8 @@ export async function createScmPullRequest(args: {
 }
 
 /** Argument-only Git entry point for the host-owned workspace lifecycle. */
-export function runWorkspaceLifecycleGit(cwd: string, commandArgs: string[]) {
-  return runCommandArgs({ command: "git", commandArgs, cwd });
+export function runWorkspaceLifecycleGit(cwd: string, commandArgs: string[], signal?: AbortSignal) {
+  return runCommandArgs({ command: "git", commandArgs, cwd, signal });
 }
 
 /** Removes only the managed dependency link before Git's non-forced removal. */

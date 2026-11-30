@@ -5,6 +5,7 @@ import { WorkspaceArchivedHistory } from "./WorkspaceArchivedHistory";
 import { LeftoverWorktreeTrashButton, WorkspaceArchiveRecovery } from "./WorkspaceArchiveRecovery";
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import { GroupedVirtuoso } from "react-virtuoso";
+import { Button as AuiButton } from "@/components/aui/components/Button";
 import { Button, Input } from "@/components/ui";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Checkbox } from "@/components/aui/components/Checkbox";
@@ -33,6 +34,7 @@ const withoutWorktree = (row: WorkspaceCleanupRow) => row.archived && !row.keptW
 /** Removing a sub-agent worktree is not a workspace action; it shares the confirmation flow. */
 const REMOVE_SUBAGENT_WORKTREES = "removeSubAgentWorktree";
 type CleanupAction = WorkspaceCleanupActArgs["action"] | typeof REMOVE_SUBAGENT_WORKTREES;
+type CleanupProgress = "checks" | "disk" | "stopping" | "archive" | "restore" | "delete" | "deleteBranch" | typeof REMOVE_SUBAGENT_WORKTREES;
 const REVERSIBLE_ACTIONS = ["archive", "restore"] as const;
 const DESTRUCTIVE_ACTIONS = ["delete", "deleteBranch", REMOVE_SUBAGENT_WORKTREES] as const;
 const NO_SUBAGENT_ROWS: SubAgentWorktreeRow[] = [];
@@ -74,8 +76,10 @@ export function WorkspaceCleanupDialog({ open, onOpenChange, focusWorkspaceId = 
   const [data, setData] = useState<Snapshot | null>(null);
   const [selected, setSelected] = useState(new Set<string>());
   const [query, setQuery] = useState("");
-  const [busy, setBusy] = useState(false);
+  const [progress, setProgress] = useState<CleanupProgress | null>(null);
+  const busy = progress !== null;
   const [message, setMessage] = useState("");
+  const [readOutcome, setReadOutcome] = useState<"failed" | "cancelled" | null>(null);
   const [results, setResults] = useState<WorkspaceCleanupResult[]>([]);
   const [undo, setUndo] = useState<WorkspaceCleanupActArgs[]>([]);
   const [confirming, setConfirming] = useState<CleanupAction | null>(null);
@@ -88,19 +92,66 @@ export function WorkspaceCleanupDialog({ open, onOpenChange, focusWorkspaceId = 
   const knownNames = useRef(new Map<string, string>());
   const archiveRequests = useRef(new Map<string, WorkspaceCleanupActArgs>());
   const anchor = useRef<string | null>(null);
-  const generation = useRef(0);
+  const visible = useRef(false);
+  const readRequest = useRef<{ id: string; api: WorkspaceCleanupApi } | null>(null);
+  const mutation = useRef<AbortController | null>(null);
+  const stopRead = useCallback(() => {
+    const request = readRequest.current;
+    if (!request) return;
+    readRequest.current = null;
+    void request.api.cancelList?.(request.id).catch(() => {});
+  }, []);
   const refresh = useCallback(async (scanDisk = false) => {
-    const token = ++generation.current;
-    setBusy(true);
+    if (!visible.current || mutation.current) return;
+    stopRead();
+    setReadOutcome(null);
+    const api = window.api?.workspaceCleanup;
+    if (!api) {
+      setProgress(null);
+      setReadOutcome("failed");
+      return;
+    }
+    const request = { id: crypto.randomUUID(), api };
+    readRequest.current = request;
+    setProgress(scanDisk ? "disk" : "checks");
     try {
-      const api = window.api?.workspaceCleanup;
-      if (!api) throw new Error();
-      const next = await api.list({ scanDisk });
-      if (token === generation.current) { for (const row of next.rows) knownNames.current.set(row.id, row.name); setData(next); }
-    } catch { if (token === generation.current) setMessage(t("cleanupCenter.unavailable")); }
-    finally { if (token === generation.current) setBusy(false); }
-  }, [t]);
-  useEffect(() => { if (open) void refresh(); return () => { generation.current++; }; }, [open, refresh]);
+      const next = await api.list({ scanDisk, requestId: request.id });
+      if (readRequest.current !== request) return;
+      for (const row of next.rows) knownNames.current.set(row.id, row.name);
+      setData(next);
+    } catch {
+      if (readRequest.current === request) setReadOutcome("failed");
+    } finally {
+      if (readRequest.current === request) {
+        readRequest.current = null;
+        setProgress(null);
+      }
+    }
+  }, [stopRead]);
+  useEffect(() => {
+    if (!open) return;
+    visible.current = true;
+    void refresh();
+    return () => { visible.current = false; stopRead(); mutation.current?.abort(); };
+  }, [open, refresh, stopRead]);
+  const close = (next: boolean) => {
+    if (!next) {
+      visible.current = false;
+      stopRead();
+      mutation.current?.abort();
+    }
+    onOpenChange(next);
+  };
+  const stop = () => {
+    if (mutation.current) {
+      mutation.current.abort();
+      setProgress("stopping");
+    } else {
+      stopRead();
+      setProgress(null);
+      setReadOutcome("cancelled");
+    }
+  };
   // A row that became blocked since it was selected leaves the selection.
   useEffect(() => {
     const blocked = new Set((data?.rows ?? []).filter((row) => !selectable(row)).map(rowKey));
@@ -162,44 +213,68 @@ export function WorkspaceCleanupDialog({ open, onOpenChange, focusWorkspaceId = 
     if (action === "restore") return canRestore(row);
     return ready(row) && (action === "deleteBranch" ? row.branchOnly && row.branchDeletable : !row.branchOnly && !row.keptWorktree);
   });
+  const formatSummary = (finished: { ok: boolean }[], total: number) => {
+    const done = finished.filter((r) => r.ok).length;
+    const skipped = finished.length - done;
+    return finished.length < total
+      ? t("cleanupDialog.progress.stopped", { done, skipped, remaining: total - finished.length })
+      : t("cleanupCenter.summary", { done, skipped });
+  };
   /** Confirmed removal of sub-agent worktrees; each result says what happened to that worktree. */
   const removeSubAgents = async (targets: SubAgentWorktreeRow[]) => {
-    setBusy(true); setConfirming(null); setResults([]); setUndo([]);
-    const removed = await removeSubAgentWorktrees(window.api?.workspaceCleanup, targets);
+    if (mutation.current || readRequest.current) return;
+    const work = new AbortController();
+    mutation.current = work;
+    setReadOutcome(null);
+    setProgress(REMOVE_SUBAGENT_WORKTREES); setConfirming(null); setResults([]); setUndo([]);
+    const removed = await removeSubAgentWorktrees(window.api?.workspaceCleanup, targets, work.signal);
+    notifyWorkspaceCleanupChanged();
+    mutation.current = null;
+    if (!visible.current) return;
+    if (removed.some(result => result.ok)) setData(null);
     setSubAgentResults(removed);
     setSelectedSubAgents(new Set());
-    setMessage(t("cleanupCenter.summary", { done: removed.filter((r) => r.ok).length, skipped: removed.filter((r) => !r.ok).length }));
-    notifyWorkspaceCleanupChanged();
+    setMessage(formatSummary(removed, targets.length));
     await refresh();
   };
   const act = async (action: WorkspaceCleanupActArgs["action"], targets: WorkspaceCleanupActArgs[] = actionRows(action).map((row) => ({
     action, workspaceId: row.id, repositoryPath: row.repositoryPath,
     ...(action === "archive" ? { preserveLocalWork: true, saveChanges: canSaveChanges(row) && saveChanges } : { deleteBranch, forceDeleteBranch }),
   })), retry = false) => {
-    setBusy(true); setConfirming(null); setSubAgentResults([]);
+    if (mutation.current || readRequest.current) return;
+    const work = new AbortController();
+    mutation.current = work;
+    setReadOutcome(null);
+    setProgress(action === "removeWorktree" ? "archive" : action); setConfirming(null); setSubAgentResults([]);
     if (!retry) { setResults([]); archiveRequests.current.clear(); }
     const finished: WorkspaceCleanupResult[] = [];
     const archived: WorkspaceCleanupActArgs[] = [];
     for (const target of targets) {
+      if (work.signal.aborted) break;
       let result: WorkspaceCleanupResult;
       try { const api = window.api?.workspaceCleanup; if (!api) throw new Error(); result = await runWorkspaceCleanupAction(api, target); }
       catch { result = { ok: false, action: target.action, workspaceId: target.workspaceId, reason: "unavailable" }; }
       finished.push(result);
       if (target.action === "archive" && !result.ok) archiveRequests.current.set(result.workspaceId, target);
       else archiveRequests.current.delete(result.workspaceId);
-      if (result.ok && result.readOnly) setHistory({ workspaceId: target.workspaceId, repositoryPath: target.repositoryPath });
+      if (visible.current && result.ok && result.readOnly) setHistory({ workspaceId: target.workspaceId, repositoryPath: target.repositoryPath });
       // Restore refuses while a leftover folder occupies the path, so it gets no Undo.
       if (result.ok && !result.reason && target.action === "archive") archived.push({ action: "restore", workspaceId: target.workspaceId, repositoryPath: target.repositoryPath });
     }
+    let registryFailed = false;
+    try { await refreshWorkspaceCleanupRegistry(); } catch { registryFailed = true; }
+    notifyWorkspaceCleanupChanged();
+    mutation.current = null;
+    if (!visible.current) return;
+    if (finished.some(result => result.ok)) setData(null);
     setResults(previous => retry ? [...previous.filter(result => !finished.some(item => item.workspaceId === result.workspaceId)), ...finished] : finished);
     setUndo(previous => retry ? [...previous, ...archived] : archived);
     setSelected(new Set());
-    setMessage(t("cleanupCenter.summary", { done: finished.filter((r) => r.ok).length, skipped: finished.filter((r) => !r.ok).length }));
-    try { await refreshWorkspaceCleanupRegistry(); } catch { setMessage(t("cleanupCenter.unavailable")); }
-    notifyWorkspaceCleanupChanged();
+    setMessage(registryFailed ? t("cleanupCenter.unavailable") : formatSummary(finished, targets.length));
     await refresh();
   };
   const afterTrash = (workspaceId: string) => {
+    if (!visible.current) return;
     setResults(previous => previous.filter(result => result.workspaceId !== workspaceId));
     void refresh();
   };
@@ -234,24 +309,33 @@ export function WorkspaceCleanupDialog({ open, onOpenChange, focusWorkspaceId = 
       <Checkbox controlOnly xstyle={styles.checkbox} aria-label={t("cleanupDialog.row.select", { name: row.name })} aria-describedby={blocked ? reasonId : undefined} checked={selected.has(key)} disabled={busy || blocked} onCheckedChange={() => choose(row)} />
       {blocked
         ? <div className={sx(styles.identity, styles.identityStatic)}>{identity}<span id={reasonId} className={sx(styles.srOnly)}>{t("cleanupDialog.row.blocked", { reasons: reasonLine })}</span></div>
-        : <Button variant="ghost" layout="host" xstyle={styles.identity} onClick={(event) => choose(row, event)} aria-pressed={selected.has(key)}>{identity}</Button>}
+        : <Button variant="ghost" layout="host" xstyle={styles.identity} disabled={busy} onClick={(event) => choose(row, event)} aria-pressed={selected.has(key)}>{identity}</Button>}
       {row.leftoverFiles ? trashButton(row) : <span className={sx(withoutWorktree(row) && styles.muted, styles.size)}>{withoutWorktree(row) ? t("cleanupDialog.row.noWorktree") : row.bytes === null ? t("cleanupDialog.row.notScanned") : formatResourceBytes(row.bytes)}</span>}
     </div>;
   };
   const actionCount = (action: CleanupAction) => action === REMOVE_SUBAGENT_WORKTREES ? selectedSubAgentRows.length : actionRows(action).length;
   const shown = rows.length + subAgentRows.length;
-  return <><Dialog open={open} onOpenChange={(next) => { if (!busy) onOpenChange(next); }}>
+  return <><Dialog open={open} onOpenChange={close}>
     <DialogContent xstyle={styles.dialog}>
       <DialogHeader><DialogTitle>{t("cleanupCenter.title")}</DialogTitle><DialogDescription>{t("cleanupCenter.description")}</DialogDescription></DialogHeader>
       <div className={sx(styles.toolbar)}>
         <Input aria-label={t("cleanupDialog.search.ariaLabel")} placeholder={t("cleanupDialog.search.placeholder")} value={query} onChange={(event) => setQuery(event.target.value)} />
-        <div className={sx(styles.actions)}><Button size="sm" variant="secondary" disabled={busy} onClick={() => void refresh(true)}>{t("cleanupDialog.scanDiskUsage")}</Button><Button size="sm" variant="ghost" disabled={busy} onClick={() => void refresh()}>{t("cleanupDialog.refreshChecks")}</Button></div>
+        <div className={sx(styles.actions)}>
+          <AuiButton size="sm" variant="secondary" loading={progress === "disk"} disabled={busy} onClick={() => void refresh(true)}>{t("cleanupDialog.scanDiskUsage")}</AuiButton>
+          <AuiButton size="sm" variant="quiet" loading={progress === "checks"} disabled={busy} onClick={() => void refresh()}>{t("cleanupDialog.refreshChecks")}</AuiButton>
+        </div>
       </div>
+      {progress && <div className={sx(styles.actions)}>
+        <p role="status" className={sx(styles.status, styles.progressText)}>{t(`cleanupDialog.progress.${progress}`)}</p>
+        {progress !== "stopping" && <Button size="sm" variant="ghost" onClick={stop}>
+          {t(progress === "disk" ? "cleanupDialog.progress.cancelScan" : progress === "checks" ? "cleanupDialog.progress.cancelChecks" : "cleanupDialog.progress.stopAfterCurrent")}
+        </Button>}
+      </div>}
       <div className={sx(styles.toolbar)}><Button size="sm" variant="ghost" disabled={busy} onClick={() => { setSelected(new Set(rows.filter(ready).map(rowKey))); setSelectedSubAgents(new Set(subAgentRows.filter(subAgentRowReady).map(subAgentRowKey))); }}>{t("cleanupCenter.selectReady")}</Button><span className={sx(styles.muted)}>{t("cleanupDialog.selectionSummary", { selected: selectedRows.length + selectedSubAgentRows.length, shown })}</span></div>
       <div ref={listRef} aria-label={t("cleanupDialog.resultsAriaLabel")} aria-busy={busy} className={sx(styles.list)}>
         {rows.length > 80 ? <GroupedVirtuoso initialTopMostItemIndex={focusIndex > 0 ? { index: focusIndex, align: "center" } : 0} groupCounts={groups.map((group) => group.rows.length)} groupContent={(index) => <div className={sx(styles.heading)}>{groups[index]?.name}</div>} itemContent={(index) => rows[index] ? renderRow(rows[index]) : null} /> : groups.map((group) => <section key={group.path}><div className={sx(styles.heading)}>{group.name}</div>{group.rows.map((row) => <div key={rowKey(row)}>{renderRow(row)}</div>)}</section>)}
         <SubAgentWorktreeSection rows={subAgentRows} selected={selectedSubAgents} busy={busy} onToggle={toggleSubAgent} />
-        {!busy && !shown && <p>{t("cleanupDialog.empty")}</p>}
+        {!busy && data && !shown && <p>{t("cleanupDialog.empty")}</p>}
       </div>
       {/* Hide actions with nothing to act on, as the Fleet selection bar does. */}
       <div className={sx(styles.footer)} data-cleanup-footer="">
@@ -259,7 +343,9 @@ export function WorkspaceCleanupDialog({ open, onOpenChange, focusWorkspaceId = 
           {actions.filter((action) => actionCount(action) > 0).map((action) => <Button key={action} size="sm" variant={kind === "destructive" ? "destructive" : "secondary"} disabled={busy} onClick={() => { setSaveChanges(false); setDeleteBranch(false); setForceDeleteBranch(false); if (action === "restore") void act(action); else setConfirming(action); }}>{t(`cleanupCenter.actions.${action}`, { count: actionCount(action) })}</Button>)}
         </div> : null)}
       </div>
-      {message && <p role="status" className={sx(styles.status)}>{message}{undo.length > 0 && <Button variant="ghost" size="sm" disabled={busy} onClick={() => void act("restore", undo)}>{t("cleanupCenter.undo")}</Button>}</p>}
+      {readOutcome === "cancelled" && <p role="status" className={sx(styles.status)}>{t("cleanupDialog.progress.cancelled")}</p>}
+      {readOutcome === "failed" && <p role="alert" className={sx(styles.status)}>{t("cleanupCenter.unavailable")}</p>}
+      {message && <p role={progress || readOutcome === "cancelled" ? undefined : "status"} className={sx(styles.status)}>{message}{undo.length > 0 && <Button variant="ghost" size="sm" disabled={busy} onClick={() => void act("restore", undo)}>{t("cleanupCenter.undo")}</Button>}</p>}
       <SubAgentRemovalResults results={subAgentResults} />
       {results.some((result) => !result.ok || result.reason) && <div className={sx(styles.recent)}>{results.filter((r) => !r.ok || r.reason).map((result, index) => {
         const target = archiveRequests.current.get(result.workspaceId);

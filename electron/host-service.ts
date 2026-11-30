@@ -9,7 +9,7 @@ import { createQueuedTurnRecoveryHandlers } from "./host-service/turn-admission-
 import { TurnAdmissionWaitResultSchema } from "./host-service/turn-admission";
 import { createTarsBatchRuntime } from "./host-service/tars-batch";
 import { createWorkspaceCleanupRuntime } from "./host-service/workspace-cleanup-runtime";
-import { WorkspaceCleanupListArgsSchema, WorkspaceCleanupPreviewArgsSchema, WorkspaceCleanupActArgsSchema, WorkspaceCleanupPolicySchema, WorkspaceDiskUsageArgsSchema, SubAgentWorktreeRemoveArgsSchema, RunningAgentWorktreesSchema } from "../src/lib/workspace-cleanup-contract";
+import { WorkspaceCleanupListArgsSchema, WorkspaceCleanupRequestIdSchema, WorkspaceCleanupPreviewArgsSchema, WorkspaceCleanupActArgsSchema, WorkspaceCleanupPolicySchema, WorkspaceDiskUsageArgsSchema, SubAgentWorktreeRemoveArgsSchema, RunningAgentWorktreesSchema } from "../src/lib/workspace-cleanup-contract";
 import { z as cleanupZ } from "zod";
 import { undoTarsAction } from "./host-service/tars-action-undo";
 import { setRunQuestionAnswerer } from "./host-service/run-question-answer";
@@ -1724,6 +1724,7 @@ setProviderTurnAdmission(hostTurnAdmission.admission);
 const admissionRefreshTimer = setInterval(() => hostTurnAdmission.refresh(), 1000);
 admissionRefreshTimer.unref();
 
+const cleanupLists = new Map<string, AbortController>();
 const workspaceCleanupRuntime = createWorkspaceCleanupRuntime({ store: ensureHostServicePersistenceReady, hasTerminals: workspaceId => terminalRuntime.hasWorkspaceSessions(workspaceId), changed: event => emitEvent("workspace.cleanup-changed", event) });
 workspaceCleanupRuntime.start();
 const tarsBatchRuntime = createTarsBatchRuntime({
@@ -1815,9 +1816,23 @@ async function handleAccountRequest(request: AnyHostServiceRequestEnvelope) {
     }
     case "workspace.cleanup-list": {
       // Main adds the sub-agent worktrees Activity sees running; the renderer's own arguments stay strict.
-      const { runningAgentWorktrees, ...args } = WorkspaceCleanupListArgsSchema.extend({ runningAgentWorktrees: RunningAgentWorktreesSchema.optional() }).parse(request.params);
-      const [listed, subAgentWorktrees] = await Promise.all([workspaceCleanupRuntime.list(args.scanDisk), workspaceCleanupRuntime.listSubAgentWorktrees(runningAgentWorktrees, args.scanDisk)]);
-      await respond(request.id, { ...listed, rows: await workspaceCleanupRuntime.annotateDelegatedChildren(listed.rows), subAgentWorktrees }); return;
+      const { runningAgentWorktrees, scanDisk, requestId } = WorkspaceCleanupListArgsSchema.extend({ runningAgentWorktrees: RunningAgentWorktreesSchema.optional() }).parse(request.params);
+      const controller = new AbortController();
+      if (requestId) cleanupLists.set(requestId, controller);
+      try {
+        const listed = await workspaceCleanupRuntime.listForDialog(scanDisk, runningAgentWorktrees, requestId ? controller.signal : undefined);
+        await respond(request.id, listed);
+      } finally {
+        controller.abort();
+        if (requestId) cleanupLists.delete(requestId);
+      }
+      return;
+    }
+    case "workspace.cleanup-cancel-list": {
+      const { requestId } = cleanupZ.object({ requestId: WorkspaceCleanupRequestIdSchema }).strict().parse(request.params);
+      cleanupLists.get(requestId)?.abort();
+      await respond(request.id, { ok: true });
+      return;
     }
     // Main asks after a delegation changes phase; the sweep runs shortly and coalesces repeats.
     case "workspace.delegated-cleanup-sweep": {
