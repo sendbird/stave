@@ -50,7 +50,9 @@ Replace the legacy workspace/task shell with a three-part layout:
 - The top-left sidebar header should match the main top bar height.
 - Repository rows should show a dedicated repository icon on the far left.
 - Repository accordion chevrons should stay hidden until repository-row hover and appear over the repository icon to indicate expand/collapse state.
-- Repository-row hover actions should reveal `New workspace` and `Repository settings`, while repository removal lives under Settings > Projects > Repository.
+- Repository-row hover actions should reveal only `Kick off workspace` and `New workspace` as buttons; a `⋯` menu holds `Refresh workspaces`, `Clean up workspaces` and `Repository settings`. Repository removal lives under Settings > Projects > Repository.
+- Right-clicking a repository row opens every repository action, and right-clicking a workspace row opens the same actions as its `⋮` menu.
+- A task tab's context menu offers `Close All` next to `Close Others` and `Close to the Right`; pinned tabs stay open.
 
 ### State Model Change
 

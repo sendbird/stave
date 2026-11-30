@@ -3,7 +3,6 @@ import { Button as AuiButton } from "@/components/aui/components/Button";
 import {
   AlertTriangle,
   GitMerge,
-  MoreVertical,
 } from "lucide-react";
 import {
   memo,
@@ -27,7 +26,6 @@ import {
   formatWorkspaceDisplayName,
   resolveWorkspaceRowBranch,
   buildWorkspaceHoverPreview,
-  getWorkspaceHoverActionVisibilityStyle,
   getWorkspaceLeadingAttentionKind,
   getWorkspaceRespondingCountVisibilityStyle,
   workspaceRowLabelProps,
@@ -51,25 +49,17 @@ import { AgentRunMark } from "@/components/system/AgentRunMark";
 import { FLEET_ATTENTION_KIND_LABEL } from "@/lib/fleet/fleet-vocabulary";
 import { formatRunProgressLabel, formatRunProgressSummary } from "@/lib/fleet/run-progress";
 import { PR_STATUS_VISUAL } from "@/lib/pr-status";
-import { dispatchOpenTaskHistory } from "@/components/panes/pane-surface-actions";
 import {
   SortableDropIndicator,
   useSortableRow,
 } from "@/hooks/use-sortable-list";
 import {
-  Button,
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
   Tooltip,
   TooltipContent,
   TooltipTrigger,
   Loader,
   Input,
 } from "@/components/ui";
-import { WorkspaceSettingsDialog } from "./WorkspaceSettingsDialog";
 import {
   loadWorkspaceShellSummary,
   type WorkspaceShellSummary,
@@ -938,111 +928,5 @@ export function SortableSidebarItem(args: SortableSidebarItemProps) {
         <SortableDropIndicator edge={closestEdge} gap={args.indicatorGap} />
       ) : null}
     </div>
-  );
-}
-
-export function WorkspaceRowActions(args: {
-  workspaceId: string;
-  workspaceName: string;
-  isDefault: boolean;
-  branch?: string;
-  repositoryPath: string;
-  workspacePath: string;
-  canArchiveWorkspace: boolean;
-  closingWorkspaceId: string | null;
-  onArchive: () => void;
-  onRename: (args: {
-    repositoryPath: string;
-    workspaceId: string;
-    name: string;
-  }) => Promise<{ ok: boolean; message?: string }>;
-}) {
-  const { t: tI18n } = useTranslation(["workspace"]);
-  const [settingsOpen, setSettingsOpen] = useState(false);
-  const [dropdownOpen, setDropdownOpen] = useState(false);
-  const isClosing = args.closingWorkspaceId === args.workspaceId;
-  const forceVisible = dropdownOpen || settingsOpen || isClosing;
-
-  // Only the menu trigger: the row's hover preview already names the
-  // workspace's shortcut, and a chip here ran over the title.
-  return (
-    <>
-      <div
-        data-row-actions-pinned={forceVisible ? "" : undefined}
-        className={sx(
-          repositorySidebarStyles.rowActions,
-          transition.fade,
-          repositorySidebarStyles.rowActionsInline,
-          forceVisible
-            ? repositorySidebarStyles.rowActionsPinned
-            : getWorkspaceHoverActionVisibilityStyle({ isClosing }),
-        )}
-      >
-        <DropdownMenu open={dropdownOpen} onOpenChange={setDropdownOpen}>
-          <DropdownMenuTrigger
-            render={
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                xstyle={repositorySidebarStyles.rowActionsTrigger}
-                disabled={isClosing}
-                data-testid={`workspace-actions-${args.workspaceId}`}
-                aria-label={i18n.t("workspace:workspaceSidebarRows.accessibility.workspaceActions", { value1: args.workspaceName })}
-              />
-            }
-          >
-            {isClosing ? (
-              <Loader aria-hidden size="xs" variant="spinner" />
-            ) : (
-              <MoreVertical
-                className={sx(repositorySidebarStyles.rowActionsIcon)}
-              />
-            )}
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end">
-            <DropdownMenuItem
-              onSelect={() =>
-                dispatchOpenTaskHistory({
-                  workspaceId: args.workspaceId,
-                  repositoryPath: args.repositoryPath,
-                })
-              }
-            >
-              {tI18n("workspace:workspaceSidebarRows.taskHistory")}</DropdownMenuItem>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem onSelect={() => setSettingsOpen(true)}>
-              {tI18n("workspace:workspaceSidebarRows.settings")}</DropdownMenuItem>
-            {args.canArchiveWorkspace ? (
-              <>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem
-                  variant="destructive"
-                  onSelect={args.onArchive}
-                >
-                  {tI18n("workspace:workspaceSidebarRows.archive")}</DropdownMenuItem>
-              </>
-            ) : null}
-          </DropdownMenuContent>
-        </DropdownMenu>
-      </div>
-      <WorkspaceSettingsDialog
-        open={settingsOpen}
-        onOpenChange={setSettingsOpen}
-        workspaceId={args.workspaceId}
-        workspaceName={args.workspaceName}
-        isDefault={args.isDefault}
-        branch={args.branch}
-        repositoryPath={args.repositoryPath}
-        workspacePath={args.workspacePath}
-        onRename={({ workspaceId, name }) =>
-          args.onRename({
-            repositoryPath: args.repositoryPath,
-            workspaceId,
-            name,
-          })
-        }
-      />
-    </>
   );
 }

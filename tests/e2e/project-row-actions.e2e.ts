@@ -32,8 +32,8 @@ for (const [locale, theme, density] of [
     const toggle = sidebar.getByTestId("toggle-project-/tmp/fleet-scale/repository-0");
     const row = toggle.locator("..");
     const alert = row.getByTestId("project-attention-Repository 0");
-    const settings = row.getByTestId("project-settings-/tmp/fleet-scale/repository-0");
-    const actionGroup = settings.locator("..");
+    const more = row.getByTestId("project-actions-/tmp/fleet-scale/repository-0");
+    const actionGroup = more.locator("..");
     const actions = actionGroup.getByRole("button", { includeHidden: true });
     const menu = actionGroup.locator('button[aria-haspopup="menu"]');
     const projectName = row.getByText("Repository 0", { exact: true });

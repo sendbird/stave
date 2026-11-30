@@ -529,6 +529,7 @@
       "toggleProject": "Expand or collapse project {{value1}}",
       "newProjectWorkspace": "New workspace in {{value1}}",
       "refreshProjectWorkspaces": "Refresh workspaces in {{value1}}",
+      "projectActions": "Project actions: {{value1}}",
       "projectSettings": "Project settings: {{value1}}",
       "openSettings": "Open settings"
     },

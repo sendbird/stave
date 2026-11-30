@@ -519,6 +519,7 @@
       "toggleProject": "프로젝트 {{value1}} 펼치기 또는 접기",
       "newProjectWorkspace": "{{value1}}에 새 워크스페이스 만들기",
       "refreshProjectWorkspaces": "{{value1}}의 워크스페이스 새로 고침",
+      "projectActions": "프로젝트 작업: {{value1}}",
       "projectSettings": "프로젝트 설정: {{value1}}",
       "openSettings": "설정 열기"
     },
