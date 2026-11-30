@@ -47,6 +47,46 @@ test("blocked rows cannot be selected, zero-count actions are hidden and archive
   await expect(footer.getByRole("button", { name: /^Delete branches/ })).toHaveCount(0);
 });
 
+test("a successful list retry cannot release a pending archive", async ({ page }) => {
+  await page.goto("/?stavePreview=command-palette&cleanupPreview=1");
+  await page.getByPlaceholder("Find a command, task, workspace, or setting").fill("Clean up workspaces");
+  await page.getByText("Clean up workspaces", { exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Clean up workspaces" });
+  const row = dialog.getByTestId("cleanup-row-cleanup-one");
+  await expect(row).toBeVisible();
+  await page.evaluate(() => {
+    const api = window.api!.workspaceCleanup!;
+    const { list, act } = api;
+    api.list = async () => {
+      api.list = list;
+      throw new Error("List temporarily unavailable");
+    };
+    api.act = async (args) => {
+      await new Promise<void>((resolve) => {
+        window.addEventListener("test-finish-archive", () => resolve(), { once: true });
+      });
+      return act(args);
+    };
+  });
+  await dialog.getByRole("button", { name: "Refresh checks" }).click();
+  const retry = dialog.getByRole("button", { name: "Retry", exact: true });
+  await expect(retry).toBeVisible();
+  await row.getByRole("checkbox").click();
+  const archive = dialog.getByRole("button", { name: "Archive (1)", exact: true });
+  await archive.click();
+  await page.getByRole("button", { name: "Confirm action" }).click();
+  await retry.click();
+  await expect(retry).toHaveCount(0);
+  await expect(archive).toBeDisabled();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeVisible();
+  await page.evaluate(() => window.dispatchEvent(new Event("test-finish-archive")));
+  await expect(row).toContainText("Archived");
+  await expect(dialog.getByRole("button", { name: "Refresh checks" })).toBeEnabled();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+});
+
 for (const width of [1440, 1024]) for (const [lang, theme] of [["en", "light"], ["ko", "dark"]]) {
   test(`cleanup contains wrapping labels at ${width} ${lang} ${theme}`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });

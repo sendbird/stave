@@ -80,7 +80,9 @@ export function WorkspaceCleanupDialog({ open, onOpenChange, focusWorkspaceId = 
   const [data, setData] = useState<Snapshot | null>(null);
   const [selected, setSelected] = useState(new Set<string>());
   const [query, setQuery] = useState("");
-  const [busy, setBusy] = useState(false);
+  const [reading, setReading] = useState(false);
+  const [mutating, setMutating] = useState(false);
+  const busy = reading || mutating;
   const [message, setMessage] = useState("");
   const [results, setResults] = useState<WorkspaceCleanupResult[]>([]);
   const [undo, setUndo] = useState<WorkspaceCleanupActArgs[]>([]);
@@ -99,14 +101,14 @@ export function WorkspaceCleanupDialog({ open, onOpenChange, focusWorkspaceId = 
   const generation = useRef(0);
   const refresh = useCallback(async (scanDisk = false) => {
     const token = ++generation.current;
-    setBusy(true);
+    setReading(true);
     try {
       const api = window.api?.workspaceCleanup;
       if (!api) throw new Error();
       const next = await api.list({ scanDisk });
       if (token === generation.current) { for (const row of next.rows) knownNames.current.set(row.id, row.name); setData(next); setReadError(null); }
     } catch { if (token === generation.current) setReadError(t("cleanupCenter.unavailable")); }
-    finally { if (token === generation.current) setBusy(false); }
+    finally { if (token === generation.current) setReading(false); }
   }, [t]);
   useEffect(() => { if (open) void refresh(); return () => { generation.current++; }; }, [open, refresh]);
   // A row that became blocked since it was selected leaves the selection.
@@ -172,40 +174,50 @@ export function WorkspaceCleanupDialog({ open, onOpenChange, focusWorkspaceId = 
   });
   /** Confirmed removal of sub-agent worktrees; each result says what happened to that worktree. */
   const removeSubAgents = async (targets: SubAgentWorktreeRow[]) => {
-    setBusy(true); setConfirming(null); setResults([]); setUndo([]);
-    const removed = await removeSubAgentWorktrees(window.api?.workspaceCleanup, targets);
-    setSubAgentResults(removed);
-    setSelectedSubAgents(new Set());
-    setMessage(t("cleanupCenter.summary", { done: removed.filter((r) => r.ok).length, skipped: removed.filter((r) => !r.ok).length }));
-    notifyWorkspaceCleanupChanged();
-    await refresh();
+    setMutating(true);
+    try {
+      setConfirming(null); setResults([]); setUndo([]);
+      const removed = await removeSubAgentWorktrees(window.api?.workspaceCleanup, targets);
+      setSubAgentResults(removed);
+      setSelectedSubAgents(new Set());
+      setMessage(t("cleanupCenter.summary", { done: removed.filter((r) => r.ok).length, skipped: removed.filter((r) => !r.ok).length }));
+      notifyWorkspaceCleanupChanged();
+      await refresh();
+    } finally {
+      setMutating(false);
+    }
   };
   const act = async (action: WorkspaceCleanupActArgs["action"], targets: WorkspaceCleanupActArgs[] = actionRows(action).map((row) => ({
     action, workspaceId: row.id, repositoryPath: row.repositoryPath,
     ...(action === "archive" ? { preserveLocalWork: true, saveChanges: canSaveChanges(row) && saveChanges } : { deleteBranch, forceDeleteBranch }),
   })), retry = false) => {
-    setBusy(true); setConfirming(null); setSubAgentResults([]);
-    if (!retry) { setResults([]); archiveRequests.current.clear(); }
-    const finished: WorkspaceCleanupResult[] = [];
-    const archived: WorkspaceCleanupActArgs[] = [];
-    for (const target of targets) {
-      let result: WorkspaceCleanupResult;
-      try { const api = window.api?.workspaceCleanup; if (!api) throw new Error(); result = await runWorkspaceCleanupAction(api, target); }
-      catch { result = { ok: false, action: target.action, workspaceId: target.workspaceId, reason: "unavailable" }; }
-      finished.push(result);
-      if (target.action === "archive" && !result.ok) archiveRequests.current.set(result.workspaceId, target);
-      else archiveRequests.current.delete(result.workspaceId);
-      if (result.ok && result.readOnly) setHistory({ workspaceId: target.workspaceId, repositoryPath: target.repositoryPath });
-      // Restore refuses while a leftover folder occupies the path, so it gets no Undo.
-      if (result.ok && !result.reason && target.action === "archive") archived.push({ action: "restore", workspaceId: target.workspaceId, repositoryPath: target.repositoryPath });
+    setMutating(true);
+    try {
+      setConfirming(null); setSubAgentResults([]);
+      if (!retry) { setResults([]); archiveRequests.current.clear(); }
+      const finished: WorkspaceCleanupResult[] = [];
+      const archived: WorkspaceCleanupActArgs[] = [];
+      for (const target of targets) {
+        let result: WorkspaceCleanupResult;
+        try { const api = window.api?.workspaceCleanup; if (!api) throw new Error(); result = await runWorkspaceCleanupAction(api, target); }
+        catch { result = { ok: false, action: target.action, workspaceId: target.workspaceId, reason: "unavailable" }; }
+        finished.push(result);
+        if (target.action === "archive" && !result.ok) archiveRequests.current.set(result.workspaceId, target);
+        else archiveRequests.current.delete(result.workspaceId);
+        if (result.ok && result.readOnly) setHistory({ workspaceId: target.workspaceId, repositoryPath: target.repositoryPath });
+        // Restore refuses while a leftover folder occupies the path, so it gets no Undo.
+        if (result.ok && !result.reason && target.action === "archive") archived.push({ action: "restore", workspaceId: target.workspaceId, repositoryPath: target.repositoryPath });
+      }
+      setResults(previous => retry ? [...previous.filter(result => !finished.some(item => item.workspaceId === result.workspaceId)), ...finished] : finished);
+      setUndo(previous => retry ? [...previous, ...archived] : archived);
+      setSelected(new Set());
+      setMessage(t("cleanupCenter.summary", { done: finished.filter((r) => r.ok).length, skipped: finished.filter((r) => !r.ok).length }));
+      try { await refreshWorkspaceCleanupRegistry(); } catch { setMessage(t("cleanupCenter.unavailable")); }
+      notifyWorkspaceCleanupChanged();
+      await refresh();
+    } finally {
+      setMutating(false);
     }
-    setResults(previous => retry ? [...previous.filter(result => !finished.some(item => item.workspaceId === result.workspaceId)), ...finished] : finished);
-    setUndo(previous => retry ? [...previous, ...archived] : archived);
-    setSelected(new Set());
-    setMessage(t("cleanupCenter.summary", { done: finished.filter((r) => r.ok).length, skipped: finished.filter((r) => !r.ok).length }));
-    try { await refreshWorkspaceCleanupRegistry(); } catch { setMessage(t("cleanupCenter.unavailable")); }
-    notifyWorkspaceCleanupChanged();
-    await refresh();
   };
   const afterTrash = (workspaceId: string) => {
     setResults(previous => previous.filter(result => result.workspaceId !== workspaceId));
@@ -260,7 +272,7 @@ export function WorkspaceCleanupDialog({ open, onOpenChange, focusWorkspaceId = 
         {/* A failed read is an error with Retry, never "no workspaces". */}
         <AsyncBoundary
           // Before the first read starts there is nothing yet: that is pending, not an empty list.
-          state={panelLoadState({ data, loaded: data !== null, loading: busy || (data === null && !readError), error: readError })}
+          state={panelLoadState({ data, loaded: data !== null, loading: reading || (data === null && !readError), error: readError })}
           onRetry={() => void refresh()}
           isEmpty={() => shown === 0}
           emptyState={(
