@@ -138,6 +138,7 @@
     "close": "닫기",
     "closeOthers": "다른 탭 닫기",
     "closeToTheRight": "오른쪽 탭 닫기",
+    "closeAll": "모두 닫기",
     "closeSaved": "저장된 탭 닫기",
     "closeCLISession": "CLI 세션 닫기",
     "closeCLISessionTheUnderlyingProcess": "\"{{value1}}\" CLI 세션을 닫으시겠습니까? 프로세스가 종료됩니다.",

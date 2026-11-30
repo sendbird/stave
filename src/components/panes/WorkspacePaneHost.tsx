@@ -652,6 +652,11 @@ function buildTabContextMenuItems(
       disabled: panelIndex < 0 || panelIndex >= groupPanels.length - 1,
       action: () => closeSurfaces(groupPanels.slice(panelIndex + 1)),
     },
+    {
+      // Pinned tabs stay, as with Close Others; editor tabs ask before losing edits.
+      label: i18n.t("panes:workspacePaneHost.closeAll"),
+      action: () => closeSurfaces([...groupPanels]),
+    },
   );
 
   return items;
