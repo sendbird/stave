@@ -4,6 +4,7 @@ import { Brain } from "lucide-react";
 import { Button } from "@/components/aui/components/Button";
 import { InlineDisclosureIcon } from "@/components/aui/components/inline-disclosure-icon";
 import { controlHeights, controlIconSizes } from "@/components/aui/recipes/control-metrics";
+import { agentSurface } from "@/components/aui/recipes/agent-surface";
 import { focusRing } from "@/components/aui/recipes/focus-ring";
 import { inlineDisclosure } from "@/components/aui/recipes/inline-disclosure";
 import { vars } from "@/components/aui/tokens/tokens.stylex";
@@ -59,7 +60,9 @@ export function AssistantTraceHeader({
     </>
   );
   if (!history) {
-    return <div className={sx(styles.header, styles.static)} data-trace-anchor="header">{content}</div>;
+    // The trigger's box without its affordance: the glyph and label do not
+    // move when the first steps fold and this header becomes a button.
+    return <div className={sx(agentSurface.row, controlHeights.sm, styles.header, styles.static)} data-trace-anchor="header">{content}</div>;
   }
   return (
     <Button

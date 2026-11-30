@@ -137,7 +137,14 @@
     "selectChecked_other": "검사한 워크스페이스 {{count}}개 선택",
     "selectionSummary": "{{selected}}개 선택됨 · {{shown}}개 표시됨",
     "resultsAriaLabel": "워크스페이스 정리 결과",
-    "empty": "일치하는 워크스페이스가 없습니다.",
+    "emptyMatch": {
+      "title": "일치하는 워크스페이스 없음",
+      "description": "다른 이름, 브랜치 또는 경로로 검색하세요."
+    },
+    "emptyNone": {
+      "title": "정리할 항목 없음",
+      "description": "검토할 워크스페이스나 남은 worktree가 없습니다."
+    },
     "row": {
       "select": "{{name}} 선택",
       "noBranch": "브랜치 없음",
@@ -1557,6 +1564,7 @@
   },
   "prCheckout": {
     "method": "PR에서 열기",
+    "description": "PR의 헤드를 새 worktree로 가져와 검토하거나 이어서 작업합니다.",
     "optionalBranch": "워크스페이스 브랜치 이름 (선택 사항)",
     "reference": "PR URL 또는 번호",
     "placeholder": "GitHub URL 또는 #123",
@@ -1589,6 +1597,7 @@
     },
     "openLogs": "로그 열기",
     "hideLogs": "로그 닫기",
+    "logLabel": "{{step}} 로그",
     "position": "{{total}}단계 중 {{current}}단계: {{step}}",
     "positionWithBranch": "{{branch}} · {{total}}단계 중 {{current}}단계: {{step}}",
     "positionFailed": "{{total}}단계 중 {{current}}단계 실패: {{step}}",

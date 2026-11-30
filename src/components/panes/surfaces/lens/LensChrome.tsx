@@ -515,23 +515,32 @@ export function LensChrome(props: {
         </div>
 
         <DropdownMenu onOpenChange={setFloatingSurfaceOpen}>
-          <DropdownMenuTrigger
-            render={
-              <Button
-                type="button"
-                size="sm"
-                variant="ghost"
-                disabled={!hasLensApi || !hasPage || !onPreview}
-                aria-label={i18n.t("lens:lensChrome.viewportWidthControl", {
-                  width: viewportLabel(viewportWidth),
-                })}
-                data-testid="lens-viewport-width"
-              />
-            }
-          >
-            {viewportLabel(viewportWidth)}
-            <ChevronDown aria-hidden className={sx(chromeStyles.compactIcon)} />
-          </DropdownMenuTrigger>
+          {/* The sibling tools' ink and hover name; the wrapper keeps the tooltip on a disabled trigger. */}
+          <Tooltip>
+            <TooltipTrigger render={<span className={sx(layoutShellStyles.inlineFlex)} />}>
+              <DropdownMenuTrigger
+                render={
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    xstyle={chromeStyles.toolInactive}
+                    disabled={!hasLensApi || !hasPage || !onPreview}
+                    aria-label={i18n.t("lens:lensChrome.viewportWidthControl", {
+                      width: viewportLabel(viewportWidth),
+                    })}
+                    data-testid="lens-viewport-width"
+                  />
+                }
+              >
+                {viewportLabel(viewportWidth)}
+                <ChevronDown aria-hidden className={sx(chromeStyles.compactIcon)} />
+              </DropdownMenuTrigger>
+            </TooltipTrigger>
+            <TooltipContent>
+              {onPreview ? i18n.t("lens:lensChrome.viewportWidth") : previewOnlyTooltip}
+            </TooltipContent>
+          </Tooltip>
           <DropdownMenuContent align="end">
             <DropdownMenuRadioGroup
               aria-label={i18n.t("lens:lensChrome.viewportWidth")}

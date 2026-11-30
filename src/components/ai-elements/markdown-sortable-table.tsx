@@ -13,7 +13,7 @@ import * as stylex from "@stylexjs/stylex";
 import { i18n, useTranslation } from "@/i18n";
 import { vars } from "@/components/aui/tokens/tokens.stylex";
 import { sx } from "@/components/aui/utils/stylex";
-import { Input } from "@/components/ui/input";
+import { TextField } from "@/components/aui/components/TextField";
 import { TableCell, TableRow } from "@/components/ui/table";
 import {
   TABLE_FILTER_ROW_THRESHOLD,
@@ -60,7 +60,8 @@ function headerCellsOf(table: Element): Element[] {
 export function SortableMarkdownTable(props: {
   node: Element;
   table: PlainTable;
-  renderTable: (children: ReactNode) => ReactNode;
+  /** Draws the table; `toolbar` goes inside the same wide breakout, on the table's edges. */
+  renderTable: (children: ReactNode, toolbar?: ReactNode) => ReactNode;
   children?: ReactNode;
 }) {
   useTranslation();
@@ -85,30 +86,33 @@ export function SortableMarkdownTable(props: {
   );
   const filterable = table.rows.length > TABLE_FILTER_ROW_THRESHOLD;
 
+  const filter = filterable ? (
+    <div className={sx(styles.filterBar)}>
+      <TextField
+        controlOnly
+        size="sm"
+        id={filterId}
+        type="search"
+        aria-label={i18n.t("composer:richBlock.tableFilterLabel")}
+        placeholder={i18n.t("composer:richBlock.tableFilterPlaceholder")}
+        value={query}
+        onChange={(event) => setQuery(event.target.value)}
+        xstyle={styles.filterInput}
+      />
+      {query.trim() ? (
+        <span className={sx(styles.filterCount)} aria-live="polite">
+          {i18n.t("composer:richBlock.tableFilterCount", {
+            shown: visibleRows.length,
+            total: table.rows.length,
+          })}
+        </span>
+      ) : null}
+    </div>
+  ) : null;
+
   return (
     <MarkdownTableSortContext.Provider value={value}>
-      {filterable ? (
-        <div className={sx(styles.filterBar)}>
-          <Input
-            id={filterId}
-            type="search"
-            aria-label={i18n.t("composer:richBlock.tableFilterLabel")}
-            placeholder={i18n.t("composer:richBlock.tableFilterPlaceholder")}
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            xstyle={styles.filterInput}
-          />
-          {query.trim() ? (
-            <span className={sx(styles.filterCount)} aria-live="polite">
-              {i18n.t("composer:richBlock.tableFilterCount", {
-                shown: visibleRows.length,
-                total: table.rows.length,
-              })}
-            </span>
-          ) : null}
-        </div>
-      ) : null}
-      {props.renderTable(props.children)}
+      {props.renderTable(props.children, filter)}
     </MarkdownTableSortContext.Provider>
   );
 }

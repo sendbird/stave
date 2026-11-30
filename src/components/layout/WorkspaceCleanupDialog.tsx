@@ -8,8 +8,13 @@ import { GroupedVirtuoso } from "react-virtuoso";
 import { Button as AuiButton } from "@/components/aui/components/Button";
 import { Button, Input } from "@/components/ui";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { ChevronRight } from "lucide-react";
 import { Checkbox } from "@/components/aui/components/Checkbox";
+import { EmptyState } from "@/components/aui/components/EmptyState";
+import { CollapsiblePanel, CollapsibleRoot, CollapsibleTrigger } from "@/components/aui/headless/collapsible";
+import { disclosureChevron } from "@/components/aui/recipes/disclosure-chevron";
 import { sx } from "@/components/aui/utils/stylex";
+import { AsyncBoundary, panelLoadState } from "@/components/system/AsyncBoundary";
 import { formatResourceBytes } from "@/lib/performance/resource-manager";
 import type { SubAgentWorktreeRow, WorkspaceCleanupActArgs, WorkspaceCleanupApi, WorkspaceCleanupResult, WorkspaceCleanupRow } from "@/lib/workspace-cleanup-contract";
 import { useTranslation } from "@/i18n";
@@ -92,6 +97,7 @@ export function WorkspaceCleanupDialog({ open, onOpenChange, focusWorkspaceId = 
   const [saveChanges, setSaveChanges] = useState(false);
   const [deleteBranch, setDeleteBranch] = useState(false);
   const [forceDeleteBranch, setForceDeleteBranch] = useState(false);
+  const [recentOpen, setRecentOpen] = useState(false);
   const cancelRef = useRef<HTMLButtonElement>(null);
   const knownNames = useRef(new Map<string, string>());
   const archiveRequests = useRef(new Map<string, WorkspaceCleanupActArgs>());
@@ -338,6 +344,10 @@ export function WorkspaceCleanupDialog({ open, onOpenChange, focusWorkspaceId = 
   };
   const actionCount = (action: CleanupAction) => action === REMOVE_SUBAGENT_WORKTREES ? selectedSubAgentRows.length : actionRows(action).length;
   const shown = rows.length + subAgentRows.length;
+  // A failed read keeps the last list under a refresh notice. A cancelled first read has no
+  // list to keep, so it offers Retry too; a cancelled refresh keeps the list as it was.
+  const readError = readOutcome === "failed" ? t("cleanupDialog.progress.refreshFailed")
+    : readOutcome === "cancelled" && data === null ? t("cleanupDialog.progress.cancelled") : null;
   return <><Dialog open={open} onOpenChange={close}>
     <DialogContent xstyle={styles.dialog}>
       <DialogHeader><DialogTitle>{t("cleanupCenter.title")}</DialogTitle><DialogDescription>{t("cleanupCenter.description")}</DialogDescription></DialogHeader>
@@ -349,16 +359,32 @@ export function WorkspaceCleanupDialog({ open, onOpenChange, focusWorkspaceId = 
         </div>
       </div>
       {progress && <div className={sx(styles.actions)}>
-        <p role="status" className={sx(styles.status, styles.progressText)}>{t(`cleanupDialog.progress.${progress}`)}</p>
+        <p role="status" className={sx(styles.status, styles.progressText)} data-cleanup-progress="">{t(`cleanupDialog.progress.${progress}`)}</p>
         {progress !== "stopping" && <Button size="sm" variant="ghost" onClick={stop}>
           {t(progress === "disk" ? "cleanupDialog.progress.cancelScan" : progress === "checks" ? "cleanupDialog.progress.cancelChecks" : "cleanupDialog.progress.stopAfterCurrent")}
         </Button>}
       </div>}
       <div className={sx(styles.toolbar)}><Button size="sm" variant="ghost" disabled={selectionDisabled} onClick={() => { setSelected(new Set(rows.filter(ready).map(rowKey))); setSelectedSubAgents(new Set(subAgentRows.filter(subAgentRowReady).map(subAgentRowKey))); }}>{t("cleanupCenter.selectReady")}</Button><span className={sx(styles.muted)}>{t("cleanupDialog.selectionSummary", { selected: selectedRows.length + selectedSubAgentRows.length, shown })}</span></div>
       <div ref={listRef} aria-label={t("cleanupDialog.resultsAriaLabel")} aria-busy={busy} className={sx(styles.list)}>
-        {rows.length > 80 ? <GroupedVirtuoso initialTopMostItemIndex={focusIndex > 0 ? { index: focusIndex, align: "center" } : 0} groupCounts={groups.map((group) => group.rows.length)} groupContent={(index) => <div className={sx(styles.heading)}>{groups[index]?.name}</div>} itemContent={(index) => rows[index] ? renderRow(rows[index]) : null} /> : groups.map((group) => <section key={group.path}><div className={sx(styles.heading)}>{group.name}</div>{group.rows.map((row) => <div key={rowKey(row)}>{renderRow(row)}</div>)}</section>)}
-        <SubAgentWorktreeSection rows={subAgentRows} selected={selectedSubAgents} busy={selectionDisabled} onToggle={toggleSubAgent} />
-        {!busy && data && !shown && <p>{t("cleanupDialog.empty")}</p>}
+        {/* A failed read is an error with Retry, never "no workspaces". */}
+        <AsyncBoundary
+          // Before the first read finishes there is nothing yet: that is pending, not an empty list.
+          state={panelLoadState({ data, loaded: data !== null, loading: progress === "checks" || progress === "disk" || (data === null && readOutcome === null), error: readError })}
+          onRetry={() => void refresh()}
+          isEmpty={() => shown === 0}
+          emptyState={(
+            <EmptyState
+              variant="plain"
+              title={t(query.trim() ? "cleanupDialog.emptyMatch.title" : "cleanupDialog.emptyNone.title")}
+              description={t(query.trim() ? "cleanupDialog.emptyMatch.description" : "cleanupDialog.emptyNone.description")}
+            />
+          )}
+        >
+          {() => <>
+            {rows.length > 80 ? <GroupedVirtuoso initialTopMostItemIndex={focusIndex > 0 ? { index: focusIndex, align: "center" } : 0} groupCounts={groups.map((group) => group.rows.length)} groupContent={(index) => <div className={sx(styles.heading)}>{groups[index]?.name}</div>} itemContent={(index) => rows[index] ? renderRow(rows[index]) : null} /> : groups.map((group) => <section key={group.path}><div className={sx(styles.heading)}>{group.name}</div>{group.rows.map((row) => <div key={rowKey(row)}>{renderRow(row)}</div>)}</section>)}
+            <SubAgentWorktreeSection rows={subAgentRows} selected={selectedSubAgents} busy={selectionDisabled} onToggle={toggleSubAgent} />
+          </>}
+        </AsyncBoundary>
       </div>
       {/* Hide actions with nothing to act on, as the Fleet selection bar does. */}
       <div className={sx(styles.footer)} data-cleanup-footer="">
@@ -366,8 +392,7 @@ export function WorkspaceCleanupDialog({ open, onOpenChange, focusWorkspaceId = 
           {actions.filter((action) => actionCount(action) > 0).map((action) => <Button key={action} size="sm" variant={kind === "destructive" ? "destructive" : "secondary"} disabled={selectionDisabled} onClick={() => { setSaveChanges(false); setDeleteBranch(false); setForceDeleteBranch(false); if (action === "restore") void act(action); else setConfirming(action); }}>{t(`cleanupCenter.actions.${action}`, { count: actionCount(action) })}</Button>)}
         </div> : null)}
       </div>
-      {readOutcome === "cancelled" && <p role="status" className={sx(styles.status)}>{t("cleanupDialog.progress.cancelled")}</p>}
-      {readOutcome === "failed" && <p role="alert" className={sx(styles.status)}>{t("cleanupDialog.progress.refreshFailed")}</p>}
+      {readOutcome === "cancelled" && data && <p role="status" className={sx(styles.status)}>{t("cleanupDialog.progress.cancelled")}</p>}
       {checksStale && data && readOutcome && <p className={sx(styles.status)}>{t("cleanupDialog.progress.stale")}</p>}
       {message && <p role={progress || readOutcome === "cancelled" ? undefined : "status"} className={sx(styles.status)}>{message}{undo.length > 0 && <Button variant="ghost" size="sm" disabled={busy} onClick={() => void act("restore", undo)}>{t("cleanupCenter.undo")}</Button>}</p>}
       <SubAgentRemovalResults results={subAgentResults} />
@@ -393,7 +418,12 @@ export function WorkspaceCleanupDialog({ open, onOpenChange, focusWorkspaceId = 
           />
         </div>;
       })}</div>}
-      <details><summary className={sx(styles.disclosure)}>{t("cleanupCenter.recent")}</summary><div className={sx(styles.recent)}>
+      <CollapsibleRoot open={recentOpen} onOpenChange={setRecentOpen} data-cleanup-recent="">
+        <CollapsibleTrigger render={<AuiButton type="button" size="sm" variant="quiet" flushInline />} data-cleanup-recent-toggle="">
+          <ChevronRight aria-hidden className={sx(disclosureChevron.base, recentOpen && disclosureChevron.openQuarter)} />
+          {t("cleanupCenter.recent")}
+        </CollapsibleTrigger>
+        <CollapsiblePanel><div className={sx(styles.recent)}>
         {data?.recent.map((item, index) => {
           const row = data.rows.find(row => row.id === item.workspaceId && row.repositoryPath === item.repositoryPath);
           const reason = item.reason === "worktreeLeftoverFiles" && row && !row.leftoverFiles ? null : item.reason;
@@ -407,13 +437,23 @@ export function WorkspaceCleanupDialog({ open, onOpenChange, focusWorkspaceId = 
               <Button size="sm" variant="ghost" disabled={selectionDisabled} onClick={() => void act("restore", [{ action: "restore", workspaceId: item.workspaceId, repositoryPath: item.repositoryPath }])}>{t("cleanupCenter.restore")}</Button>}
           </div>;
         })}
-      </div></details>
+      </div></CollapsiblePanel>
+      </CollapsibleRoot>
     </DialogContent>
   </Dialog><Dialog open={confirming !== null} onOpenChange={(next) => { if (!next) setConfirming(null); }}>
     <DialogContent showCloseButton={false} initialFocus={() => cancelRef.current} onKeyDown={(event) => { if (event.key === "Enter" && (confirming === "delete" || confirming === REMOVE_SUBAGENT_WORKTREES)) { event.preventDefault(); event.stopPropagation(); } }}>
       <DialogHeader><DialogTitle>{t("cleanupCenter.confirm")}</DialogTitle><DialogDescription>{t(confirming === "archive" ? "cleanupCenter.archiveConfirm" : confirming === "delete" ? "cleanupCenter.deleteConfirm" : confirming === REMOVE_SUBAGENT_WORKTREES ? "cleanupCenter.subAgents.confirm" : "cleanupCenter.branchConfirm")}</DialogDescription></DialogHeader>
-      <ul>{confirming && actionRows(confirming).map((row) => <li key={rowKey(row)}>{row.name} · {row.path} · {row.branch}</li>)}
-        {confirming === REMOVE_SUBAGENT_WORKTREES && selectedSubAgentRows.map((row) => <li key={subAgentRowKey(row)}>{row.name} · {row.path} · {row.branch ?? t("cleanupCenter.subAgents.detached")}</li>)}</ul>
+      {/* The targets, named the way their rows are: the name, then the branch and path. */}
+      <ul className={sx(styles.confirmList)} data-cleanup-confirm-targets="">
+        {confirming && actionRows(confirming).map((row) => <li key={rowKey(row)} className={sx(styles.confirmItem)}>
+          <span className={sx(styles.confirmName)}>{row.name}</span>
+          <span className={sx(styles.muted)}>{row.branch} · {row.path}</span>
+        </li>)}
+        {confirming === REMOVE_SUBAGENT_WORKTREES && selectedSubAgentRows.map((row) => <li key={subAgentRowKey(row)} className={sx(styles.confirmItem)}>
+          <span className={sx(styles.confirmName)}>{row.name}</span>
+          <span className={sx(styles.muted)}>{row.branch ?? t("cleanupCenter.subAgents.detached")} · {row.path}</span>
+        </li>)}
+      </ul>
       {confirming === "archive" && actionRows("archive").some(canSaveChanges) && <Checkbox label={t("cleanupCenter.saveChanges")} description={t("cleanupCenter.saveChangesDescription")} checked={saveChanges} onCheckedChange={(value) => setSaveChanges(Boolean(value))} />}
       {confirming === "delete" && actionRows("delete").every((row) => row.branchDeletable) && <Checkbox label={t("cleanupCenter.alsoDeleteBranch")} checked={deleteBranch} onCheckedChange={(value) => setDeleteBranch(Boolean(value))} />}
       {confirming === "delete" && <Checkbox label={t("cleanupCenter.forceDeleteBranch")} checked={forceDeleteBranch} onCheckedChange={(value) => { setForceDeleteBranch(Boolean(value)); if (value) setDeleteBranch(true); }} />}

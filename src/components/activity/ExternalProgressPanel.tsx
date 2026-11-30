@@ -18,10 +18,15 @@ function toStep(entry: ExternalProgressEntry): AgentStep {
   return { id, kind: "tool", doing, done, status: entry.status, startedAt: entry.startedAt, durationMs: entry.durationMs };
 }
 
-export function ExternalProgressPanel({ session, agent, onClose }: {
+/**
+ * One external transcript inside the Activity page column. The page keeps its
+ * own header, so the view draws no rail bar and goes back to the list instead
+ * of closing.
+ */
+export function ExternalProgressPanel({ session, agent, onBack }: {
   session: ExternalSession;
   agent?: ExternalAgent;
-  onClose: () => void;
+  onBack: () => void;
 }) {
   useTranslation();
   const row = agent ?? session;
@@ -47,5 +52,11 @@ export function ExternalProgressPanel({ session, agent, onClose }: {
       contextTokens: row.contextTokens,
     },
   };
-  return <AgentProgressView progress={progress} onClose={onClose} />;
+  return (
+    <AgentProgressView
+      progress={progress}
+      placement="page"
+      back={{ label: i18n.t("shell:externalActivity.title"), onBack }}
+    />
+  );
 }

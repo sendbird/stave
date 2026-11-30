@@ -205,8 +205,9 @@ const local = stylex.create({
   compactTable: { minInlineSize: 0 },
   cardHead: { display: "flex", flexWrap: "wrap", alignItems: "start", justifyContent: "space-between", gap: vars["--aui-space-12"] },
   list: { display: "grid", margin: 0, padding: 0, listStyle: "none" },
+  /** The table cells' inline inset, so the list beside the disk table starts on the same text edge. */
   item: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: vars["--aui-space-12"], minInlineSize: 0,
-    paddingBlock: vars["--aui-space-8"], borderBlockEndWidth: vars["--aui-border-width-hairline"], borderBlockEndStyle: "solid", borderBlockEndColor: vars["--aui-color-border"] },
+    paddingBlock: vars["--aui-space-8"], paddingInline: vars["--aui-space-12"], borderBlockEndWidth: vars["--aui-border-width-hairline"], borderBlockEndStyle: "solid", borderBlockEndColor: vars["--aui-color-border"] },
   itemName: { display: "grid", gap: vars["--aui-space-4"], minInlineSize: 0 },
   itemTitle: { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
   /** A second line under the project name. */

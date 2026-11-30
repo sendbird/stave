@@ -13,8 +13,9 @@ import { DataTable } from "@/components/aui/components/DataTable";
 import type { DataTableColumn, DataTableSort } from "@/components/aui/components/DataTable.types";
 import { StatTile } from "@/components/aui/components/StatTile";
 import { vars } from "@/components/aui/tokens/tokens.stylex";
+import { TextField } from "@/components/aui/components/TextField";
 import { sx } from "@/components/aui/utils/stylex";
-import { Input } from "@/components/ui/input";
+import { TABLE_FILTER_ROW_THRESHOLD } from "@/lib/markdown/table-sort";
 import {
   structuredCellText,
   structuredColumnAlign,
@@ -172,6 +173,8 @@ function TableView({ view }: { view: StructuredTableView }) {
   const tableSort: DataTableSort | undefined = sort
     ? { columnId: sort.columnId, direction: sort.direction === "asc" ? "ascending" : "descending" }
     : undefined;
+  // The same threshold as a Markdown table: a short table is read whole.
+  const filterable = rows.length > TABLE_FILTER_ROW_THRESHOLD;
 
   return (
     <section className={sx(styles.section)}>
@@ -180,9 +183,11 @@ function TableView({ view }: { view: StructuredTableView }) {
         columns={columns}
         density="compact"
         exportable={{ fileName: view.title ?? "table" }}
-        filter={
+        filter={filterable ? (
           <div className={sx(styles.filterBar)}>
-            <Input
+            <TextField
+              controlOnly
+              size="sm"
               id={searchId}
               type="search"
               aria-label={i18n.t("composer:richBlock.tableFilterLabel")}
@@ -203,7 +208,7 @@ function TableView({ view }: { view: StructuredTableView }) {
               </span>
             ) : null}
           </div>
-        }
+        ) : undefined}
         onSortChange={(next) => {
           setSort({ columnId: next.columnId, direction: next.direction === "descending" ? "desc" : "asc" });
           setPage(1);

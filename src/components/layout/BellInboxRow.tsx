@@ -77,7 +77,8 @@ export function BellInboxRow(props: {
   const note = sending ? t("fleet:inlineAnswer.sending")
     : feedback === "delivered" ? t("shell:topBarNotifications.answerSent")
     : feedback === "deliveredEarlier" ? t("notifications:asyncQuestionAnswer.earlierAnswerDelivered")
-    : feedback === "skipped" ? t("shell:topBarNotifications.requestUnavailable")
+    // A request that can no longer be answered is a fact about the row, not an action: it reads as a note.
+    : feedback === "skipped" || feedback === "settling" || (stale && !feedback) ? t("shell:topBarNotifications.requestUnavailable")
     : null;
 
   return (
@@ -121,11 +122,6 @@ export function BellInboxRow(props: {
               {option.label}
             </Button>
           ))}
-          {(stale && !feedback) || feedback === "settling" ? (
-            <Button type="button" size="sm" variant="outline" disabled>
-              {t("shell:topBarNotifications.requestUnavailable")}
-            </Button>
-          ) : null}
           {showOpenTask ? (
             <Button type="button" size="sm" variant="outline" disabled={busy} onClick={props.onActivate}>
               {t("shell:topBarNotifications.openTask")}

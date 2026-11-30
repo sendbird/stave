@@ -812,12 +812,13 @@ export const promptInputStyles = stylex.create({
     borderColor: `color-mix(in oklch, ${vars["--aui-color-border"]} 80%, transparent)`,
     backgroundColor: `color-mix(in oklch, ${vars["--aui-color-surface-tint"]} 50%, transparent)`,
   },
+  // One inset on every side, so the preview line clears the chip's edge like its header does.
   pastedTextChip: {
     flexDirection: "column",
     alignItems: "stretch",
     minWidth: 0,
     gap: vars["--aui-space-2"],
-    paddingInline: vars["--aui-space-8"],
+    padding: vars["--aui-space-8"],
   },
   pastedTextHeader: {
     display: "flex",

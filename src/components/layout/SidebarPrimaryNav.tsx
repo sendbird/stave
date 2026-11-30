@@ -188,7 +188,7 @@ export function SidebarPrimaryNav(props: { showFleetView: boolean }) {
   );
 }
 
-/** The collapsed sidebar's rail: Fleet View, Agents, AI usage and Activity, with a dot when an agent needs you. */
+/** The collapsed sidebar's rail: Fleet View, Agents, AI usage and Activity, with a dot when an agent needs you or runs outside Stave. */
 export function SidebarPrimaryNavCollapsed(props: { showFleetView: boolean }) {
   useTranslation();
   const fleetShortcut = useShortcutHint("navigation.fleet-view");
@@ -262,9 +262,10 @@ export function SidebarPrimaryNavCollapsed(props: { showFleetView: boolean }) {
           <TooltipContent side="right">{i18n.t("shell:sidebarPrimaryNav.aIUsage")}{usageShortcut}</TooltipContent></Tooltip>
       ) : null}
       <Tooltip><TooltipTrigger render={<Button variant="ghost" size="sm" xstyle={railButton(surface === "activity")} data-external-activity-nav=""
-        onClick={openActivity} aria-label={activityNavLabel(externalRunning)} aria-current={surface === "activity" ? "page" : undefined}
-        indicator={externalRunning > 0 ? <CountBadge count={externalRunning} tone="neutral" /> : undefined} />}>
+        onClick={openActivity} aria-label={activityNavLabel(externalRunning)} aria-current={surface === "activity" ? "page" : undefined} />}>
         <Activity className={sx(repositorySidebarStyles.iconMd)} />
+        {/* The rail's one dot, like its siblings; the count is in the name and the tooltip. */}
+        {externalRunning > 0 ? <span aria-hidden className={sx(styles.railDot, styles.railDotRunning)} data-external-activity-dot="" /> : null}
       </TooltipTrigger><TooltipContent side="right">{activityNavLabel(externalRunning)}</TooltipContent></Tooltip>
     </>
   );

@@ -205,3 +205,62 @@ test("a retry that fails after the dialog went to the background is reported", a
   await release(page, "setup");
   await expect(page.locator('[data-aui-slot="title"]', { hasText: "Preparing feature/review failed" })).toBeVisible();
 });
+
+// Kickoff draws the same checklist in its own dialog, whose surface has no padding of its own.
+for (const theme of ["light", "dark"] as const) {
+  test(`kickoff preparation takes the dialog's inline inset (${theme})`, async ({ page }) => {
+    await page.setViewportSize({ width: 1200, height: 900 });
+    await page.goto("/?stavePreview=kickoff&agent=1");
+    const dialog = page.getByRole("dialog");
+    await expect(dialog.getByText("Kick off workspace")).toBeVisible();
+    await page.evaluate(async (dark) => {
+      const { useAppStore } = await import("/src/store/app.store.ts");
+      const { useWorkspaceCreationStore } = await import("/src/store/workspace-creation-progress.ts");
+      useAppStore.getState().updateSettings({ patch: { themeMode: dark ? "dark" : "light", customThemeId: null } });
+      useAppStore.setState({
+        kickoffWorkspace: (async (args: { onWorkspacePreparing?: (id: string) => void }) => {
+          const id = "kickoff-inset";
+          useWorkspaceCreationStore.setState({ byId: { [id]: {
+            taskTitle: "Tighten spacing", branch: "agent/ui-maintainer-spacing",
+            steps: {
+              worktree: { status: "complete", startedAt: 0, endedAt: 1_000 },
+              copy: { status: "complete", startedAt: 1_000, endedAt: 1_200 },
+              setup: { status: "failed", startedAt: 1_200, endedAt: 2_000, detail: "error: lockfile is frozen" },
+              task: { status: "waiting" },
+            },
+          } } });
+          args.onWorkspacePreparing?.(id);
+          return new Promise(() => {});
+        }) as never,
+      });
+    }, theme === "dark");
+    await dialog.getByRole("button", { name: "Assign", exact: true }).click();
+    const region = dialog.getByRole("region", { name: "Preparing workspace" });
+    await expect(region.getByRole("status")).toContainText("Step 3 of 4 failed: Run setup");
+    await region.getByRole("button", { name: "Open logs" }).click();
+    await page.evaluate(() => document.fonts.ready);
+    const geometry = await region.evaluate(async (element) => {
+      const { vars } = await import("/src/components/aui/tokens/tokens.stylex.ts");
+      const probe = document.createElement("div");
+      probe.style.width = vars["--aui-space-24"];
+      document.body.append(probe);
+      const inset = Number.parseFloat(getComputedStyle(probe).width);
+      probe.remove();
+      // Kickoff's scroll area carries the inset, inside the dialog's 1px edge.
+      const box = element.parentElement!.getBoundingClientRect();
+      const edge = (selector: string) => element.querySelector(selector)!.getBoundingClientRect();
+      return {
+        inset,
+        status: edge('[role="status"]').left - box.left,
+        steps: edge('[role="list"]').left - box.left,
+        logEnd: box.right - edge("pre").right,
+        overflow: element.scrollWidth - element.clientWidth,
+      };
+    });
+    // The status line, the step list and the log keep the header's 24px inline inset on both sides.
+    expect(Math.abs(geometry.status - geometry.inset)).toBeLessThanOrEqual(0.5);
+    expect(Math.abs(geometry.steps - geometry.inset)).toBeLessThanOrEqual(0.5);
+    expect(geometry.logEnd).toBeGreaterThanOrEqual(geometry.inset - 0.5);
+    expect(geometry.overflow).toBeLessThanOrEqual(0);
+  });
+}

@@ -1,12 +1,14 @@
+import { ChevronDown } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "@/i18n";
 import { formatNumber } from "@/i18n/format";
 import { Accordion } from "@/components/aui/components/Accordion";
 import { Button } from "@/components/aui/components/Button";
 import { Meter } from "@/components/aui/components/Meter";
-import { Select } from "@/components/aui/components/Select";
 import { TextField } from "@/components/aui/components/TextField";
-import { sx } from "@/components/aui/utils/stylex";
+import { transition } from "@/components/aui/recipes/transition";
+import { cx, sx } from "@/components/aui/utils/stylex";
+import { SegmentedControl } from "@/components/system/SegmentedControl";
 import { SettingsCard } from "@/components/layout/settings-dialog.shared";
 import { openDailyLimitSettings } from "@/lib/usage/daily-limit-navigation";
 import { USAGE_PROVIDER_NAMES } from "@/lib/providers/usage-statistics";
@@ -27,17 +29,16 @@ function DailyLimitEditor({ usage, busy, onSave }: { usage: DailyUsage; busy: bo
   const valid = unit === "off" || Number.isFinite(number) && number > 0;
   const changed = unit !== (usage.limit?.unit ?? "off") || (unit !== "off" && number !== usage.limit?.amount);
   const canSave = !busy && valid && changed;
-  const options = [{ value: "off", label: t("usage:dailyLimit.off") }, { value: "tokens", label: t("usage:dailyLimit.tokens") },
-    ...(usage.costAvailable || usage.limit?.unit === "usd" ? [{ value: "usd", label: t("usage:dailyLimit.usd") }] : [])];
+  const options: Array<{ value: "off" | DailyLimit["unit"]; label: string }> = [
+    { value: "off", label: t("usage:dailyLimit.off") }, { value: "tokens", label: t("usage:dailyLimit.tokens") },
+    ...(usage.costAvailable || usage.limit?.unit === "usd" ? [{ value: "usd" as const, label: t("usage:dailyLimit.usd") }] : [])];
   const provider = USAGE_PROVIDER_NAMES[usage.providerId];
   return <form className={sx(styles.dailyEditor)} onSubmit={(event) => {
     event.preventDefault();
     if (canSave) onSave(unit === "off" ? null : { unit, amount: number });
   }}>
-    <div className={sx(styles.dailyEditorField)}>
-      <Select aria-label={t("usage:dailyLimit.unit", { provider })} size="sm" value={unit} options={options}
-        disabled={busy} onValueChange={(value) => { if (value === "off" || value === "tokens" || value === "usd") setUnit(value); }} />
-    </div>
+    <SegmentedControl aria-label={t("usage:dailyLimit.unit", { provider })} value={unit} options={options}
+      disabled={busy} onValueChange={setUnit} />
     {unit !== "off" ? <div className={sx(styles.dailyEditorField)}>
       <TextField controlOnly aria-label={t("usage:dailyLimit.amount", { provider })} placeholder={t("usage:dailyLimit.amountPlaceholder")}
         size="sm" type="number" min="0" step="any" value={amount} disabled={busy} onChange={(event) => setAmount(event.target.value)} />
@@ -56,6 +57,7 @@ export function DailyLimits({ editable = false, collapsed = false, refreshKey, a
   const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [attempt, setAttempt] = useState(0);
+  const [disclosed, setDisclosed] = useState(false);
   const generation = useRef(0);
   const saving = useRef(false);
   const hasReport = report !== null;
@@ -110,7 +112,22 @@ export function DailyLimits({ editable = false, collapsed = false, refreshKey, a
     <DailyLimitSettingsLink beforeOpen={onOpenSettings} />
   </div>;
   if (collapsed) {
-    return <Accordion xstyle={styles.dailyDisclosure} defaultValue={[]} items={[{ value: "daily-limits", title, content }]} />;
+    // The compound parts, so the disclosure's title and panel keep the page column's edge
+    // instead of the convenience accordion's own inline inset.
+    return <Accordion.Root xstyle={styles.dailyDisclosure} value={disclosed ? ["daily-limits"] : []}
+      onValueChange={(next: unknown[]) => setDisclosed(next.includes("daily-limits"))}>
+      <Accordion.Item value="daily-limits">
+        <Accordion.Header>
+          <Accordion.Trigger xstyle={styles.dailyTrigger}>
+            <span className={sx(styles.dailyTitle)}>{title}</span>
+            <ChevronDown aria-hidden className={cx(sx(styles.dailyChevron, transition.transform, disclosed && styles.dailyChevronOpen), "atelier-accordion-chevron")} />
+          </Accordion.Trigger>
+        </Accordion.Header>
+        <Accordion.Panel>
+          <div className={cx(sx(styles.dailyPanel), "atelier-motion-panel-inner")}>{content}</div>
+        </Accordion.Panel>
+      </Accordion.Item>
+    </Accordion.Root>;
   }
   return <section className={sx(styles.section)} aria-label={title}>
     <h3 className={sx(styles.heading)}>{title}</h3>

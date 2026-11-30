@@ -91,3 +91,16 @@ describe("ActivityDetailDialog live child attribution", () => {
     }
   });
 });
+
+describe("ActivityDetailDialog status", () => {
+  test("says the call's state in the activity row's words, never the raw part state", async () => {
+    const { toolCallStatus } = await import("@/components/session/ActivityDetailDialog");
+    expect(toolCallStatus(undefined)).toBeNull();
+    expect(toolCallStatus({ state: "input-streaming" })).toBe("running");
+    expect(toolCallStatus({ state: "input-available" })).toBe("running");
+    expect(toolCallStatus({ state: "output-available" })).toBe("completed");
+    expect(toolCallStatus({ state: "output-error" })).toBe("failed");
+    const { i18n } = await import("@/i18n");
+    expect(i18n.t("session:activityDetailDialog.result")).toBe("Result");
+  });
+});

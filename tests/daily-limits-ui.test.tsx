@@ -28,7 +28,10 @@ test("off is explicit and a provider without reported cost cannot choose USD", (
   const html = renderToStaticMarkup(<DailyUsageRows report={{ ...report, providers: [{ ...report.providers[0]!, limit: null, reached: false }] }} editable />);
   expect(html).toContain("limit off");
   expect(html).not.toContain('role="meter"');
-  expect(html).not.toContain('value="usd"');
+  // The unit is one segmented choice: Off and Tokens, and no USD without a reported cost.
+  expect(html).toContain('role="radiogroup"');
+  expect(html.match(/role="radio"/g)).toHaveLength(2);
+  expect(html).not.toContain("USD");
   expect(html).toContain("Off");
 });
 

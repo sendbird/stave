@@ -1,14 +1,8 @@
 import * as stylex from "@stylexjs/stylex";
 import { i18n } from "@/i18n";
 import { sx } from "@/components/aui/utils/stylex";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-  Switch,
-} from "@/components/ui";
+import { Switch } from "@/components/ui";
+import { SegmentedControl } from "@/components/system/SegmentedControl";
 import type { ConcretePrMergeMethod, RepoMergeSettings } from "../TopBarOpenPR.utils";
 import { FIELD_LABEL_CLASS } from "./create-pr-dialog-panels";
 import { openPrStyles } from "../top-bar-open-pr.styles";
@@ -23,6 +17,12 @@ export interface MergeFields {
   onAutoMergeChange: (enabled: boolean) => void;
   onDraftChange: (draft: boolean) => void;
 }
+
+const METHODS = [
+  { value: "squash", label: "sourceControl:createPullRequestDialog.squash", allowed: "squashMergeAllowed" },
+  { value: "merge", label: "sourceControl:createPullRequestDialog.mergeCommit", allowed: "mergeCommitAllowed" },
+  { value: "rebase", label: "sourceControl:createPullRequestDialog.rebase", allowed: "rebaseMergeAllowed" },
+] as const satisfies readonly { value: ConcretePrMergeMethod; label: string; allowed: keyof RepoMergeSettings }[];
 
 /**
  * The Create PR dialog's merge settings: Draft, merge method and auto-merge.
@@ -64,65 +64,34 @@ export function CreatePullRequestMergeSettings(props: { merge: MergeFields; busy
 
       <div className={sx(openPrStyles.settingRow)}>
         <div className={sx(openPrStyles.minWidthZero)}>
-          <label
+          <span
+            id="create-pr-merge-method-label"
             className={sx(openPrStyles.settingLabel)}
-            htmlFor="create-pr-merge-method"
           >
             {i18n.t("sourceControl:createPullRequestDialog.mergeMethod")}
-          </label>
+          </span>
           <p className={sx(openPrStyles.settingHint)}>
             {i18n.t("sourceControl:createPullRequestDialog.usedWhenThePRIsMerged")}
           </p>
         </div>
-        <Select
+        {/* Three short choices: a segmented control, as Settings uses for the same shape. */}
+        <SegmentedControl<ConcretePrMergeMethod>
+          aria-labelledby="create-pr-merge-method-label"
+          density="regular"
+          xstyle={styles.methodControl}
           value={props.merge.method}
-          onValueChange={(value) =>
-            props.merge.onMethodChange(value as ConcretePrMergeMethod)
-          }
+          onValueChange={props.merge.onMethodChange}
           disabled={props.busy}
-        >
-          <SelectTrigger
-            id="create-pr-merge-method"
-            className={sx(openPrStyles.mergeMethodTrigger)}
-          >
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem
-              value="squash"
-              disabled={
-                props.merge.repoSettings?.squashMergeAllowed === false
-              }
-            >
-              {i18n.t("sourceControl:createPullRequestDialog.squash")}
-              {props.merge.repoSettings?.squashMergeAllowed === false
-                ? i18n.t("sourceControl:createPullRequestDialog.notAllowed")
-                : ""}
-            </SelectItem>
-            <SelectItem
-              value="merge"
-              disabled={
-                props.merge.repoSettings?.mergeCommitAllowed === false
-              }
-            >
-              {i18n.t("sourceControl:createPullRequestDialog.mergeCommit")}
-              {props.merge.repoSettings?.mergeCommitAllowed === false
-                ? i18n.t("sourceControl:createPullRequestDialog.notAllowed")
-                : ""}
-            </SelectItem>
-            <SelectItem
-              value="rebase"
-              disabled={
-                props.merge.repoSettings?.rebaseMergeAllowed === false
-              }
-            >
-              {i18n.t("sourceControl:createPullRequestDialog.rebase")}
-              {props.merge.repoSettings?.rebaseMergeAllowed === false
-                ? i18n.t("sourceControl:createPullRequestDialog.notAllowed")
-                : ""}
-            </SelectItem>
-          </SelectContent>
-        </Select>
+          options={METHODS.map((method) => {
+            const notAllowed = props.merge.repoSettings?.[method.allowed] === false;
+            return {
+              value: method.value,
+              label: i18n.t(method.label),
+              disabled: notAllowed,
+              title: notAllowed ? i18n.t("sourceControl:createPullRequestDialog.methodNotAllowed") : undefined,
+            };
+          })}
+        />
       </div>
 
       <div
@@ -162,3 +131,7 @@ export function CreatePullRequestMergeSettings(props: { merge: MergeFields; busy
     </div>
   );
 }
+
+const styles = stylex.create({
+  methodControl: { justifySelf: "end" },
+});

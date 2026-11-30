@@ -26,7 +26,9 @@ test("posts a comment, replies to an outdated thread, and resolves and unresolve
   await page.getByRole("button", { name: "Resolve on GitHub", exact: true }).click();
   await expect(page.getByText("Resolved", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Unresolve on GitHub", exact: true }).click();
-  await expect(page.getByText("Unresolved", { exact: true })).toBeVisible();
+  // An open thread has no state badge; its Resolve action says it is open.
+  await expect(page.getByRole("button", { name: "Resolve on GitHub", exact: true })).toBeVisible();
+  await expect(page.getByText("Resolved", { exact: true })).toHaveCount(0);
 
   await page.getByRole("button", { name: "Attach evidence for the agent…" }).click();
   const dialog = page.getByRole("dialog", { name: "Attach PR context" });
@@ -50,6 +52,37 @@ test("loads logs on demand and refreshes the attempt after requesting a rerun", 
   await expect(page.getByText("Attempt 2")).toBeVisible();
   await expect(page.getByText("Queued", { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Re-run failed jobs" })).toHaveCount(0);
+});
+
+// Only the comment form sits inside the discussion's AsyncBoundary, so the
+// comment draft is the regression check for the refresh banner remounting it.
+// The reply form belongs to the review thread list beside the boundary; its
+// draft is checked to keep that list mounted across the same failure.
+test("a failed refresh and its recovery keep the comment draft and the reply draft", async ({ page }) => {
+  await openPullRequest(page);
+  await page.getByRole("tab", { name: "Conversation" }).click();
+  const comment = page.getByRole("textbox", { name: "Add a PR comment" });
+  await comment.fill("Unposted comment");
+  await page.getByRole("button", { name: "Reply", exact: true }).click();
+  const reply = page.getByRole("textbox", { name: "Reply", exact: true });
+  await reply.fill("Unposted reply");
+  await page.evaluate(() => {
+    const api = window.api!.sourceControl!;
+    const request = api.gitHubPrActivity!;
+    api.gitHubPrActivity = async () => {
+      api.gitHubPrActivity = request;
+      return { ok: false, reason: "failed" };
+    };
+  });
+  await page.getByRole("button", { name: "Refresh", exact: true }).click();
+  await expect(page.getByRole("alert")).toContainText("Couldn't refresh");
+  await expect(comment).toHaveValue("Unposted comment");
+  await expect(reply).toHaveValue("Unposted reply");
+  await page.getByRole("button", { name: "Retry", exact: true }).click();
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  await expect(comment).toBeEnabled();
+  await expect(comment).toHaveValue("Unposted comment");
+  await expect(reply).toHaveValue("Unposted reply");
 });
 
 for (const { lang, theme, density, conversation, checks, logLabel, logControl } of [
@@ -84,6 +117,7 @@ test("shows an actionable GitHub CLI sign-in state", async ({ page }) => {
   await openPullRequest(page, "&scenario=unauthenticated");
   await page.getByRole("tab", { name: "Conversation" }).click();
   await expect(page.getByRole("alert")).toContainText("gh auth login");
+  await expect(page.getByText("Ready for a second look.", { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Refresh", exact: true })).toBeEnabled();
 });
 

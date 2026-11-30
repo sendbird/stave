@@ -42,6 +42,15 @@ Host modifications are intentional and retained when refreshing the bundle:
   and the display language's locale). It also takes `triggerXstyle`, host-owned
   geometry for the trigger button (the Tars message time's line box and 24px hit area).
 - AsyncBoundary, LoadingSurface and the feedback dismiss control carry no English copy: their titles, labels, pending surface and the stale-data note (`errorTitle`, `retryLabel`, `refreshErrorTitle`, `staleNotice`, `pending`, `label`) are required props the host fills from its translations (`src/components/system/AsyncBoundary.tsx`), and a Banner shows its dismiss control only with a `dismissLabel`. AsyncBoundary's retry button uses the installed Button's `outline` variant name (the bundle's newer Button calls it `outlined`).
+  Ready content keeps its React identity when the refresh error banner appears
+  or disappears, preserving state such as typed drafts.
+- CappedViewport renders one scroll element for live and settled content, so
+  output that settles keeps its scroll position, keyboard focus and the element
+  a caller's `ref` holds. It passes `live` to `useLiveEdgeFollow` as the hook's
+  `enabled` argument, a host addition to `Thread.liveEdge.ts`: the hook follows
+  and observes only while live, so content mounted settled still opens at its
+  first line. Settled children sit in the same unstyled content wrapper as live
+  ones.
 - Alert (added 2026-11-10 with `headless/alert`) uses the installed feedback dismiss control: like Banner it shows its dismiss control only with a host `dismissLabel` and calls `onDismiss` at once, because the installed `feedback-dismiss` predates the bundle's collapse-before-dismiss hook (`useCollapseDismiss`). The rest of the file is the bundle's.
 
 - Plan takes three optional props the host needs to draw every plan on it (the
@@ -168,12 +177,14 @@ Further host extensions:
   `2026-09-07-capped-viewport-bounded-payload.json` and
   `2026-09-07-file-change-summary-diff-header.json`.
 
-- `Thread.liveEdge.ts` was installed as a missing file, unmodified, because
+- `Thread.liveEdge.ts` was installed as a missing file because
   `CappedViewport` composes its `useLiveEdgeFollow`. It is the follow
   arithmetic — direction beats position, a shrink is not a scroll-up — and a
   local re-approximation of it is the "fighting the reader" bug the file exists
   to prevent. Only `Thread.liveEdge.ts` was taken; `Thread` itself is not
-  installed, because Stave owns its own transcript virtualization.
+  installed, because Stave owns its own transcript virtualization. Its one host
+  change is the optional `enabled` argument of `useLiveEdgeFollow`, listed with
+  the CappedViewport modification above; the follow arithmetic is the bundle's.
 
 - `ToolRun` and `ToolRun.Group` gained an optional `icon` here and upstream
   (`consumer-changes/2026-09-07-tool-run-object-glyph.json`). The transcript

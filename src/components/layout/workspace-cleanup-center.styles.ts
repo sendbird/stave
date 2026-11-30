@@ -29,7 +29,14 @@ export const cleanupStyles = stylex.create({
   size: { whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums", fontSize: vars["--aui-font-size-caption"] },
   history: { whiteSpace: "pre-wrap", overflowWrap: "anywhere", padding: vars["--aui-space-8"], borderBottomWidth: 1, borderBottomStyle: "solid", borderBottomColor: vars["--aui-color-border"] },
   recent: { maxHeight: "14vh", overflowY: "auto" },
-  disclosure: { minHeight: vars["--aui-control-height-2xs"], lineHeight: vars["--aui-control-height-2xs"], cursor: "pointer" },
+  /** The confirmation's targets: one tinted block that scrolls past a few rows, each row's name over its branch and path. */
+  confirmList: {
+    listStyle: "none", margin: 0, display: "grid", gap: vars["--aui-space-8"], maxHeight: "12rem", overflowY: "auto",
+    paddingBlock: vars["--aui-space-8"], paddingInline: vars["--aui-space-12"],
+    borderRadius: vars["--aui-radius-control"], backgroundColor: vars["--aui-color-surface-tint"],
+  },
+  confirmItem: { display: "grid", gap: vars["--aui-space-2"], minWidth: 0 },
+  confirmName: { fontSize: vars["--aui-font-size-body"], fontWeight: vars["--aui-font-weight-medium"], overflowWrap: "anywhere" },
   shelf: { display: "grid", gap: vars["--aui-space-4"], paddingInline: vars["--aui-space-8"], paddingBlock: vars["--aui-space-4"] },
   rule: { display: "flex", alignItems: "center", gap: vars["--aui-space-12"], flexWrap: "wrap" },
   number: { width: "6rem" },

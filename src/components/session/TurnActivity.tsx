@@ -1640,7 +1640,9 @@ export const TurnActivityRow = memo(function TurnActivityRow({
     </>
   );
   const body = item.iconKey === "subagent" ? (
-    <AgentLine stacked status={statusMark} title={heading} activity={description} facts={timing} />
+    // The facts slot is one inline run: its own gap keeps "+12s" and "4.1s" apart.
+    <AgentLine stacked status={statusMark} title={heading} activity={description}
+      facts={startOffsetLabel || item.elapsedSeconds != null ? <span className={sx(styles.rowTiming)}>{timing}</span> : null} />
   ) : (
     <>
       {statusMark}

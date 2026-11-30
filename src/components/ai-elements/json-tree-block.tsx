@@ -192,7 +192,8 @@ export function JsonTreeBlock(props: { code: string; document: JsonTreeDocument;
       <CodeBlockHeader>
         {props.title}
         <CodeBlockActions>
-          <Button size="xs" type="button" variant="quiet" onClick={() => setShowCode((value) => !value)}>
+          {/* `2xs`, the Copy control's 24px, so the header keeps the code block's height. */}
+          <Button size="2xs" type="button" variant="quiet" onClick={() => setShowCode((value) => !value)}>
             {showCode ? i18n.t("composer:richBlock.showTree") : i18n.t("composer:richBlock.showCode")}
           </Button>
           <CodeBlockCopyButton />
@@ -203,11 +204,12 @@ export function JsonTreeBlock(props: { code: string; document: JsonTreeDocument;
 }
 
 const styles = stylex.create({
+  // The highlighted code body's inset, so switching to the source keeps the text in place.
   tree: {
     margin: 0,
     overflowX: "auto",
-    paddingInline: vars["--aui-space-12"],
-    paddingBlock: vars["--aui-space-8"],
+    paddingInline: vars["--aui-space-16"],
+    paddingBlock: vars["--aui-space-12"],
     fontFamily: vars["--aui-font-mono"],
     lineHeight: chatType["--chat-type-secondary-leading"],
     // The plain-code surface: the tree's colors are the app's, not the editor's.

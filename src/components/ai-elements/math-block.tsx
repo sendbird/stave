@@ -119,7 +119,9 @@ export function MathBlock({ tex, source }: { tex: string; source: ReactNode }) {
   return (
     <div className={sx(styles.stack)}>
       {showSource ? (
-        source
+        // Its own box makes the code block the last child, so the block's
+        // trailing gap stays out of the stack and the toggle does not move.
+        <div className={sx(styles.source)}>{source}</div>
       ) : (
         <figure className={sx(styles.frame)} data-math="display">
           {result.status === "ready" ? (
@@ -157,6 +159,9 @@ const styles = stylex.create({
     gap: vars["--aui-space-4"],
     minInlineSize: 0,
     marginBottom: { default: vars["--aui-space-12"], ":last-child": 0 },
+  },
+  source: {
+    minInlineSize: 0,
   },
   frame: {
     margin: 0,

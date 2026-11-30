@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { getDocument, PDFWorker, type PDFDocumentProxy, type PDFPageProxy, type RenderTask } from "pdfjs-dist";
 import PdfWorker from "pdfjs-dist/build/pdf.worker.min.mjs?worker";
-import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/aui/components/Skeleton";
 import { sx } from "@/components/aui/utils/stylex";
+import { AsyncBoundary } from "@/components/system/AsyncBoundary";
+import { SegmentedControl } from "@/components/system/SegmentedControl";
 import { useTranslation } from "@/i18n";
 import { formatNumber } from "@/i18n/format";
 import { FilePreviewReadError, type FilePreviewReader } from "@/lib/fs/file-preview-reader";
@@ -32,6 +34,7 @@ class BundledPdfData {
 }
 
 type PageObserver = ReturnType<typeof createPdfPageObserver>;
+type PdfReadError = "fileViewer.pdfTooLarge" | "fileViewer.changed" | "fileViewer.unavailable" | "fileViewer.pdfInvalid";
 type PageSize = { width: number; height: number };
 const ACTUAL_SIZE = 96 / 72;
 const MAX_CANVAS_EDGE = 4096;
@@ -124,9 +127,7 @@ function PdfPage({
 export default function PdfFileViewer({ reader }: { reader: FilePreviewReader }) {
   const { t } = useTranslation("panes");
   const [state, setState] = useState<{ document: PDFDocumentProxy; placeholder: PageSize }>();
-  const [error, setError] = useState<
-    "fileViewer.pdfTooLarge" | "fileViewer.changed" | "fileViewer.unavailable" | "fileViewer.pdfInvalid"
-  >();
+  const [error, setError] = useState<PdfReadError>();
   const [reload, setReload] = useState(0);
   const [fit, setFit] = useState(true);
   const [width, setWidth] = useState(0);
@@ -201,26 +202,31 @@ export default function PdfFileViewer({ reader }: { reader: FilePreviewReader })
   return (
     <div className={sx(styles.root)} data-testid="pdf-file-viewer">
       <div className={sx(styles.toolbar)} data-testid="file-viewer-toolbar">
-        <div className={sx(styles.controls)}>
-          <Button size="sm" variant={fit ? "secondary" : "outline"} aria-pressed={fit} onClick={() => setFit(true)}>
-            {t("fileViewer.fitWidth")}
-          </Button>
-          <Button size="sm" variant={!fit ? "secondary" : "outline"} aria-pressed={!fit} onClick={() => setFit(false)}>
-            {t("fileViewer.actualSize")}
-          </Button>
-          {error ? <Button size="sm" variant="ghost" onClick={() => setReload((value) => value + 1)}>
-            {t("fileViewer.reload")}
-          </Button> : null}
-        </div>
+        <SegmentedControl<boolean>
+          aria-label={t("fileViewer.pdfZoom")}
+          value={fit}
+          onValueChange={setFit}
+          options={[
+            { value: true, label: t("fileViewer.fitWidth") },
+            { value: false, label: t("fileViewer.actualSize") },
+          ]}
+        />
         {state ? <span className={sx(styles.caption)}>
           {t("fileViewer.pageCount", { count: state.document.numPages, pages: formatNumber(state.document.numPages) })}
         </span> : null}
       </div>
       <div ref={setViewport} className={sx(styles.viewport, styles.pdfViewport)} tabIndex={0} role="region"
         aria-label={t("fileViewer.pdfContent")}>
-        {!state ? <div role="status" className={sx(styles.caption, styles.status)}>
-          {t(error ?? "fileViewer.loading")}
-        </div> : null}
+        {!state ? (
+          <div className={sx(styles.firstRead)}>
+            <AsyncBoundary state={error ? { status: "error", error } : { status: "pending" }}
+              onRetry={() => setReload((value) => value + 1)}
+              pending={<Skeleton.Surface label={t("fileViewer.loading")} size="sm" />}
+              describeError={(failure) => t(failure as PdfReadError)}>
+              {() => null}
+            </AsyncBoundary>
+          </div>
+        ) : null}
         <div ref={pages} className={sx(styles.pdfPages)}>
           {pageObserver && width && state ? Array.from({ length: state.document.numPages }, (_, index) =>
             <PdfPage key={index} document={state.document} number={index + 1} placeholder={state.placeholder}

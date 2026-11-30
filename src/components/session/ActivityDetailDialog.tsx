@@ -2,11 +2,13 @@ import { i18n, useTranslation } from "@/i18n";
 import { useMemo } from "react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import { StateMark } from "@/components/aui/components/StateMark";
 import { sx } from "@/components/aui/utils/stylex";
 import { useAppStore } from "@/store/app.store";
 import type { ChatMessage, ToolUsePart } from "@/types/chat";
 import { TraceOutput } from "./message/turn-event-rows";
 import { activityDetailStyles as s } from "./activity-detail.styles";
+import { getTurnActivityStatusLabel } from "./turn-activity-status-icon";
 
 /**
  * One plain tool call from the turn's activity list. Agents (subagents,
@@ -19,6 +21,20 @@ export interface ActivityDetailSelection {
 }
 
 const EMPTY: ChatMessage[] = [];
+
+/** The call's state as the activity row says it, drawn with the shared mark. */
+const TOOL_STATE = {
+  running: "working",
+  completed: "ready",
+  failed: "failed",
+} as const;
+
+/** The recorded call's state in the activity row's words; nothing when the call is not in the conversation. */
+export function toolCallStatus(tool: Pick<ToolUsePart, "state"> | undefined): keyof typeof TOOL_STATE | null {
+  if (!tool) return null;
+  if (tool.state === "input-streaming" || tool.state === "input-available") return "running";
+  return tool.state === "output-error" ? "failed" : "completed";
+}
 
 /** A tool call's recorded detail, input and result, over the conversation. */
 export function ActivityDetailDialog(props: {
@@ -40,7 +56,7 @@ export function ActivityDetailDialog(props: {
     }
     return undefined;
   }, [messages, toolUseId]);
-  const live = tool ? tool.state === "input-streaming" || tool.state === "input-available" : false;
+  const status = toolCallStatus(tool);
   return (
     <Dialog open onOpenChange={(open) => { if (!open) props.onClose(); }}>
       <DialogContent xstyle={s.dialog}>
@@ -56,9 +72,11 @@ export function ActivityDetailDialog(props: {
           </div>
         ) : null}
         <div className={sx(s.body)}>
-          <p role="status" className={sx(s.meta)}>
-            {live ? i18n.t("session:activityDetailDialog.statusLabel") : i18n.t("session:activityDetailDialog.statusLabel2")}
-          </p>
+          {status ? (
+            <p role="status" className={sx(s.meta)}>
+              <StateMark state={TOOL_STATE[status]} size="sm" showLabel label={getTurnActivityStatusLabel(status)} />
+            </p>
+          ) : null}
           {selection.detail ? (
             <section className={sx(s.section)}>
               <h3 className={sx(s.subheading)}>{i18n.t("session:activityDetailDialog.activityDetailDialog9")}</h3>
@@ -72,7 +90,7 @@ export function ActivityDetailDialog(props: {
                 <TraceOutput capped text={tool.input} />
               </section>
               <section className={sx(s.section)}>
-                <h3 className={sx(s.subheading)}>{i18n.t("session:activityDetailDialog.sentence37", { value1: tool.state })}</h3>
+                <h3 className={sx(s.subheading)}>{i18n.t("session:activityDetailDialog.result")}</h3>
                 <TraceOutput capped text={tool.output ?? i18n.t("session:activityDetailDialog.text")} />
               </section>
             </>

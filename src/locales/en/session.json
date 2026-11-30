@@ -3,7 +3,7 @@
     "title": "Background",
     "empty": "No background work was reported for this turn.",
     "untitled": "Background task",
-    "statusLine": "{{provider}} · {{status}} · {{confidence}}",
+    "sourceLine": "{{provider}} · {{confidence}}",
     "timing": "First seen {{time}} · {{elapsed}} elapsed",
     "confidence": {
       "confirmed": "Provider confirmed",
@@ -47,13 +47,11 @@
     "declinedAnswer": "Declined to answer"
   },
   "activityDetailDialog": {
-    "statusLabel": "Running",
-    "statusLabel2": "Recorded",
     "activityDetailDialog3": "Show in conversation",
     "activityDetailDialog9": "Recorded details",
     "activityDetailDialog11": "Original input",
     "text": "No result reported yet.",
-    "sentence37": "Result · {{value1}}",
+    "result": "Result",
     "toolDescription": "The call's recorded detail, its input and what it returned."
   },
   "agentAttachmentNotice": {

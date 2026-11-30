@@ -95,6 +95,8 @@ for (const [path, contract] of Object.entries(manifest.files)) {
     failures.push(`${path}: obsolete token authority`);
 }
 const componentRoot = new URL("../src/components/", import.meta.url);
+const nativeFormTags = ["select", "textarea", "input"];
+const nativeControlCounts = new Map();
 for (const relative of readdirSync(componentRoot, { recursive: true })) {
   if (!relative.endsWith(".tsx") || /^(aui|ui)\//.test(relative)) continue;
   const path = `src/components/${relative}`;
@@ -107,17 +109,51 @@ for (const relative of readdirSync(componentRoot, { recursive: true })) {
     ts.ScriptKind.TSX,
   );
   let nativeButtons = 0;
+  const nativeControls = { select: 0, textarea: 0, input: 0 };
   function visit(node) {
-    if (
-      (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) &&
-      node.tagName.getText(tree) === "button"
-    )
-      nativeButtons++;
+    if (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) {
+      const tag = node.tagName.getText(tree);
+      if (tag === "button") nativeButtons++;
+      else if (nativeFormTags.includes(tag) && !(tag === "input" && isHiddenFileInput(node.attributes)))
+        nativeControls[tag]++;
+    }
     ts.forEachChild(node, visit);
   }
   visit(tree);
   if (nativeButtons > (manifest.productButtons?.[path] ?? 0))
     failures.push(`${path}: product actions must compose canonical Button`);
+  nativeControlCounts.set(path, nativeControls);
+}
+/*
+ * Fields and pickers follow the same rule as actions: a visible `<select>`,
+ * `<textarea>` or `<input>` in a product file draws the browser's own control
+ * beside AUI's (the native scratch-panel filter was one). Use Select,
+ * SegmentedControl, TextField, Textarea or Checkbox instead. A file input
+ * with an explicit `hidden` attribute is exempt; the visually hidden radios inside
+ * custom choice cards and the inline fields of question cards are recorded
+ * per file and tag in `productNativeControls`, which may shrink but never grow.
+ */
+function isHiddenFileInput(attributes) {
+  // A later spread can override either attribute, so only use explicit values after it.
+  const properties = attributes.properties.slice(attributes.properties.findLastIndex(ts.isJsxSpreadAttribute) + 1);
+  const attribute = (name) => properties.findLast((item) => ts.isJsxAttribute(item) && item.name.getText() === name);
+  const type = attribute("type")?.initializer;
+  const typeValue = type && ts.isJsxExpression(type) ? type.expression : type;
+  const hidden = attribute("hidden");
+  const hiddenValue = hidden?.initializer;
+  return typeValue && ts.isStringLiteral(typeValue) && typeValue.text === "file"
+    && hidden && (!hiddenValue || (ts.isJsxExpression(hiddenValue) && hiddenValue.expression?.kind === ts.SyntaxKind.TrueKeyword));
+}
+const nativeControlAllowance = manifest.productNativeControls ?? {};
+for (const path of new Set([...nativeControlCounts.keys(), ...Object.keys(nativeControlAllowance)])) {
+  for (const tag of nativeFormTags) {
+    const count = nativeControlCounts.get(path)?.[tag] ?? 0;
+    const allowance = nativeControlAllowance[path]?.[tag] ?? 0;
+    if (count > allowance)
+      failures.push(`${path}: ${count} native <${tag}> exceed ${allowance}; use AUI Select, SegmentedControl, TextField, Textarea or Checkbox`);
+    if (count < allowance)
+      failures.push(`${path}: lower stale productNativeControls <${tag}> allowance from ${allowance} to ${count} in config/design-system-migration.json`);
+  }
 }
 /*
  * StyleX `{ default: null }` UNSETS a property. On a paint property that is not

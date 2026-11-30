@@ -1,8 +1,15 @@
 import * as stylex from "@stylexjs/stylex";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useId, useState } from "react";
+import { ScrollText } from "lucide-react";
 import { useNow } from "@/components/agent-runs/useAgentRun";
 import { Button } from "@/components/aui/components/Button";
+import { CappedViewport } from "@/components/aui/components/CappedViewport";
+import { InlineDisclosureIcon } from "@/components/aui/components/inline-disclosure-icon";
+import { StateMark } from "@/components/aui/components/StateMark";
+import type { WorkState } from "@/components/aui/components/state-vocabulary";
+import { controlIconSizes } from "@/components/aui/recipes/control-metrics";
 import { focusRing } from "@/components/aui/recipes/focus-ring";
+import { inlineDisclosure } from "@/components/aui/recipes/inline-disclosure";
 import { sx } from "@/components/aui/utils/stylex";
 import { useTranslation } from "@/i18n";
 import { formatDateTime, formatElapsed } from "@/i18n/format";
@@ -17,6 +24,16 @@ import { vars } from "@/components/aui/tokens/tokens.stylex";
 import { useAppStore } from "@/store/app.store";
 
 const EMPTY: readonly BackgroundTaskEvent[] = [];
+
+/** A background command's status as a work state, drawn with the shared mark. */
+const BACKGROUND_WORK_STATE = {
+  running: "working",
+  paused: "paused",
+  completed: "ready",
+  failed: "failed",
+  stopped: "stopped",
+  unknown: "unknown",
+} as const satisfies Record<BackgroundTaskEvent["status"], WorkState>;
 
 export function BackgroundTasksSection({ workspaceId, taskId }: { workspaceId: string; taskId: string }) {
   const { liveTurnId, turnId, rows } = useTaskBackground(taskId);
@@ -43,7 +60,7 @@ export function BackgroundTaskList({ workspaceId, taskId, liveTurnId, turnId, ro
   const now = useNow(Boolean(liveTurnId && rows.some((row) => row.endedAt === undefined)), 1000);
 
   if (!turnId || rows.length === 0) {
-    return <p className={sx(styles.note)}>{t("backgroundTasks.empty")}</p>;
+    return <p className={sx(styles.empty)}>{t("backgroundTasks.empty")}</p>;
   }
 
   return (
@@ -67,6 +84,7 @@ function BackgroundTaskRow({ row, live, workspaceId, taskId, turnId, now, readOn
 }) {
   const { t } = useTranslation("session");
   const request = window.api?.provider?.backgroundTask;
+  const logId = useId();
   const [tailOpen, setTailOpen] = useState(false);
   const [lastOutput, setLastOutput] = useState<BackgroundLogTail>();
   const [stopState, setStopState] = useState<"idle" | "pending" | "failed">("idle");
@@ -100,22 +118,19 @@ function BackgroundTaskRow({ row, live, workspaceId, taskId, turnId, now, readOn
   }
 
   const output = row.finalOutput ?? lastOutput;
-  const logRef = useRef<HTMLPreElement>(null);
-  const followEnd = useRef(true);
-  useLayoutEffect(() => {
-    const log = logRef.current;
-    if (tailOpen && followEnd.current && log) log.scrollTop = log.scrollHeight;
-  }, [output, tailOpen]);
 
   return (
     <li className={sx(styles.row)} data-testid="background-task-row">
       <p className={sx(styles.description)}>{row.description || t("backgroundTasks.untitled")}</p>
-      <p className={sx(styles.note)}>
-        {t("backgroundTasks.statusLine", {
-          provider: getProviderLabel({ providerId: row.providerId }),
-          status: t(`backgroundTasks.status.${row.status}`),
-          confidence: t(`backgroundTasks.confidence.${row.confidence}`),
-        })}
+      <p className={sx(styles.note, styles.facts)}>
+        <StateMark state={BACKGROUND_WORK_STATE[row.status]} size="xs" showLabel label={t(`backgroundTasks.status.${row.status}`)} />
+        <span aria-hidden className={sx(styles.separator)}>·</span>
+        <span>
+          {t("backgroundTasks.sourceLine", {
+            provider: getProviderLabel({ providerId: row.providerId }),
+            confidence: t(`backgroundTasks.confidence.${row.confidence}`),
+          })}
+        </span>
       </p>
       <p className={sx(styles.note)}>
         {t("backgroundTasks.timing", {
@@ -132,23 +147,30 @@ function BackgroundTaskRow({ row, live, workspaceId, taskId, turnId, now, readOn
         </div>
       ) : null}
       {output || (live && row.hasOutput && row.endedAt === undefined) ? (
-        <details onToggle={(event) => setTailOpen(event.currentTarget.open)}>
-          <summary className={sx(styles.summary, focusRing.ring)}>{t("backgroundTasks.log")}</summary>
-          {output?.text ? (
-            <>
-              {output.truncated ? <p className={sx(styles.note)}>{t("backgroundTasks.truncated")}</p> : null}
-              <pre
-                ref={logRef}
-                tabIndex={0}
-                aria-label={t("backgroundTasks.log")}
-                className={sx(styles.log, focusRing.ring)}
-                onScroll={({ currentTarget: log }) => {
-                  followEnd.current = log.scrollHeight - log.clientHeight - log.scrollTop <= 1;
-                }}
-              >{output.text}</pre>
-            </>
-          ) : <p className={sx(styles.note)}>{t("backgroundTasks.noOutput")}</p>}
-        </details>
+        <div className={sx(inlineDisclosure.root)}>
+          <Button
+            layout="host"
+            type="button"
+            xstyle={[inlineDisclosure.trigger, inlineDisclosure.triggerIntrinsic, tailOpen && inlineDisclosure.triggerOpen, focusRing.ringInset, styles.logTrigger]}
+            aria-expanded={tailOpen}
+            aria-controls={logId}
+            onClick={() => setTailOpen((open) => !open)}
+          >
+            <InlineDisclosureIcon open={tailOpen}><ScrollText aria-hidden size={controlIconSizes.sm} /></InlineDisclosureIcon>
+            {t("backgroundTasks.log")}
+          </Button>
+          <div id={logId} hidden={!tailOpen} className={sx(inlineDisclosure.panel)}>
+            {!tailOpen ? null : output?.text ? (
+              <div className={sx(inlineDisclosure.body)}>
+                {output.truncated ? <p className={sx(styles.note)}>{t("backgroundTasks.truncated")}</p> : null}
+                {/* Follows the end while the command still writes, until the reader scrolls up. */}
+                <CappedViewport label={t("backgroundTasks.log")} live={follow} tabIndex={0} xstyle={focusRing.ring}>
+                  <pre className={sx(styles.log)}>{output.text}</pre>
+                </CappedViewport>
+              </div>
+            ) : <p className={sx(inlineDisclosure.body, styles.note)}>{t("backgroundTasks.noOutput")}</p>}
+          </div>
+        </div>
       ) : null}
     </li>
   );
@@ -165,16 +187,25 @@ const styles = stylex.create({
     overflowWrap: "anywhere",
   },
   note: { margin: 0, color: vars["--aui-color-text-muted"], fontSize: vars["--aui-font-size-caption"], overflowWrap: "anywhere" },
-  summary: { cursor: "pointer", color: vars["--aui-color-text"], fontSize: vars["--aui-font-size-caption"] },
-  log: {
+  // The panel's empty notes are body size, like every other Task panel tab's.
+  empty: {
     margin: 0,
-    padding: vars["--aui-space-8"],
-    maxBlockSize: "12em",
-    overflow: "auto",
+    color: vars["--aui-color-text-muted"],
+    fontSize: vars["--aui-font-size-body"],
+    lineHeight: vars["--aui-line-height-normal"],
+  },
+  facts: { alignItems: "center", columnGap: vars["--aui-space-4"], display: "flex", flexWrap: "wrap" },
+  separator: { color: vars["--aui-color-text-faint"] },
+  // The row's text size; the trigger keeps the inline-disclosure geometry, like the Stop action beside it.
+  logTrigger: { fontSize: vars["--aui-font-size-caption"] },
+  log: {
+    color: vars["--aui-color-text"],
+    fontFamily: vars["--aui-font-mono"],
+    fontSize: vars["--aui-font-size-caption"],
+    lineHeight: vars["--aui-line-height-normal"],
+    margin: 0,
+    minInlineSize: 0,
     overflowWrap: "anywhere",
     whiteSpace: "pre-wrap",
-    fontSize: vars["--aui-font-size-caption"],
-    color: vars["--aui-color-text"],
-    backgroundColor: vars["--aui-color-surface-raised"],
   },
 });

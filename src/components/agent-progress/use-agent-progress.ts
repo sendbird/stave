@@ -39,6 +39,9 @@ export interface AgentProgressController {
   progress: AgentProgress | null;
   loading: boolean;
   notice: string | null;
+  /** The steps could not be read; the view shows it as an error, never as "No steps yet". */
+  readError?: string | null;
+  onRetry?: () => void;
   /** Where the agent's own steps were read, for opening the agents it started. */
   context: AgentStepContext;
   hasOlder: boolean;
@@ -89,7 +92,15 @@ export function useChildTaskSteps(args: {
     // Sentences are worded in the display language.
     [messages.messages, args.live, cwd, args.taskId, messages.workspaceId, args.providerId, i18n.language],
   );
-  return { ...read, loading: messages.loading, hasOlder: messages.hasOlder, loadOlder: messages.loadOlder, error: messages.error, workspaceId: messages.workspaceId };
+  return {
+    ...read,
+    loading: messages.loading,
+    hasOlder: messages.hasOlder,
+    loadOlder: messages.loadOlder,
+    error: messages.error,
+    retry: messages.retry,
+    workspaceId: messages.workspaceId,
+  };
 }
 
 /**
@@ -184,8 +195,14 @@ export function useSubagentProgress(target: Extract<AgentProgressTarget, { kind:
     void revealInConversation({ taskId, repositoryPath: target.repositoryPath, ...(messages.workspaceId ? { workspaceId: messages.workspaceId } : {}), ...(toolUseId ? { toolUseId } : {}) });
   }, [taskId, messages.workspaceId, toolUseId, target.repositoryPath]);
 
-  const notice = history.error && history.items.length === 0
+  // An unreadable transcript is an error only when the conversation recorded
+  // no steps either; otherwise those steps show under a notice saying why.
+  const historyFailed = Boolean(history.error) && history.items.length === 0;
+  const historyUnavailable = historyFailed
     ? i18n.t("session:agentProgress.panel.historyUnavailable", { detail: history.error })
+    : null;
+  const notice = historyFailed && read.steps.length > 0
+    ? historyUnavailable
     : !exchange && !messages.loading
       ? i18n.t("session:agentProgress.panel.notListed")
       : null;
@@ -195,6 +212,8 @@ export function useSubagentProgress(target: Extract<AgentProgressTarget, { kind:
       ...(owner?.turnId ? { turnIds: [owner.turnId] } : {}) },
     loading: messages.loading || history.loading,
     notice,
+    readError: read.steps.length === 0 ? historyUnavailable : null,
+    onRetry: history.refresh,
     context,
     hasOlder: history.hasMore,
     ...(history.hasMore ? { onLoadOlder: history.loadMore } : {}),
@@ -264,6 +283,8 @@ export function useDelegatedProgress(target: Extract<AgentProgressTarget, { kind
     progress,
     loading: steps.loading || listing.loading,
     notice,
+    readError: steps.error,
+    onRetry: steps.retry,
     context,
     hasOlder: steps.hasOlder,
     ...(steps.hasOlder ? { onLoadOlder: steps.loadOlder } : {}),

@@ -29,9 +29,15 @@ for (const theme of ["light", "dark"]) {
     // Codex-only work reports no cost: a dash, never $0.
     await expect(table.locator("tbody tr").filter({ hasText: "–" }).first()).toBeVisible();
 
-    await projects.getByRole("combobox", { name: "Sort by" }).click();
-    await page.getByRole("option", { name: "Recent" }).click();
+    const sort = projects.getByRole("radiogroup", { name: "Sort by" });
+    await expect(sort.getByRole("radio", { name: "Tokens" })).toBeChecked();
+    await sort.getByRole("radio", { name: "Recent" }).click();
+    await expect(sort.getByRole("radio", { name: "Recent" })).toBeChecked();
     await expect(projectRows.last()).toContainText("Removed projects and tasks");
+    // The sort control centres on the table heading it sits beside.
+    const center = (box: { y: number; height: number }) => box.y + box.height / 2;
+    const tableHeading = (await projects.getByRole("heading", { name: "By project", exact: true }).boundingBox())!;
+    expect(Math.abs(center((await sort.boundingBox())!) - center(tableHeading))).toBeLessThanOrEqual(1);
 
     const disk = projects.locator("[data-usage-disk]");
     await expect(disk.locator("[data-usage-disk-total]")).toHaveText(/^≥ \d/);
@@ -52,6 +58,13 @@ for (const theme of ["light", "dark"]) {
     await expect(dashboard.locator("[data-usage-disk-subagents]")).toHaveText("Includes 1 worktree left by sub-agents");
     await expect(dashboard.locator("td").nth(1)).toHaveText("3");
     await expect(free.getByRole("button", { name: "Review in cleanup" })).toBeEnabled();
+    // The reclaimable list starts on the disk table's text edge: both keep the cells' inline inset.
+    const textEdge = (element: Element) => element.getBoundingClientRect().left + parseFloat(getComputedStyle(element).paddingLeft);
+    const cellEdge = await disk.locator("[data-usage-disk-table] tbody td").first().evaluate(textEdge);
+    const rowEdge = await free.locator("[data-usage-reclaimable-row]").first().evaluate(textEdge);
+    const diskEdge = await disk.evaluate((element) => element.getBoundingClientRect().left);
+    const freeEdge = await free.evaluate((element) => element.getBoundingClientRect().left);
+    expect(Math.abs((rowEdge - freeEdge) - (cellEdge - diskEdge))).toBeLessThanOrEqual(1);
 
     await disk.getByRole("button", { name: "Measure again" }).click();
     await expect(disk.getByRole("status")).toHaveText("Measuring workspace folders…");

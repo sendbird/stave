@@ -22,6 +22,7 @@
     "unavailable": "Unable to read this file.",
     "fitWidth": "Fit width",
     "actualSize": "Actual size",
+    "pdfZoom": "Zoom",
     "pageCount_one": "{{pages}} page",
     "pageCount_other": "{{pages}} pages",
     "pdfPage": "Page {{number}}",

@@ -138,7 +138,14 @@
     "selectChecked_other": "Select {{count}} checked workspaces",
     "selectionSummary": "{{selected}} selected · {{shown}} shown",
     "resultsAriaLabel": "Workspace cleanup results",
-    "empty": "No matching workspaces.",
+    "emptyMatch": {
+      "title": "No matching workspaces",
+      "description": "Search by another name, branch or path."
+    },
+    "emptyNone": {
+      "title": "Nothing to clean up",
+      "description": "There are no workspaces or leftover worktrees to review."
+    },
     "row": {
       "select": "Select {{name}}",
       "noBranch": "No branch",
@@ -1594,6 +1601,7 @@
   },
   "prCheckout": {
     "method": "Open From Pull Request",
+    "description": "Check out a pull request’s head in a new worktree to review it or continue its work.",
     "optionalBranch": "Workspace branch name (optional)",
     "reference": "Pull request URL or number",
     "placeholder": "GitHub URL or #123",
@@ -1626,6 +1634,7 @@
     },
     "openLogs": "Open logs",
     "hideLogs": "Hide logs",
+    "logLabel": "{{step}} log",
     "position": "Step {{current}} of {{total}}: {{step}}",
     "positionWithBranch": "{{branch}} · Step {{current}} of {{total}}: {{step}}",
     "positionFailed": "Step {{current}} of {{total}} failed: {{step}}",

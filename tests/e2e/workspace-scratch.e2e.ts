@@ -1,12 +1,20 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 
 const FIXTURE = "/tests/e2e/fixtures/workspace-scratch.html";
+const FILTERS = ["results", "html", "image", "markdown", "all"] as const;
+
+/** Picks a file-type view from the panel's filter (options keep this order in every locale). */
+async function chooseFilter(page: Page, value: (typeof FILTERS)[number]) {
+  await page.getByTestId("workspace-scratch-filter").click();
+  await page.getByRole("option").nth(FILTERS.indexOf(value)).click();
+  await expect(page.getByRole("listbox")).toHaveCount(0);
+}
 
 test("lists scratch files newest first and previews the newest until one is picked", async ({ page }) => {
   await page.goto(FIXTURE);
-  await expect(page.getByRole("combobox")).toHaveValue("results");
+  await expect(page.getByTestId("workspace-scratch-filter")).toHaveText("Results");
   await expect(page.getByRole("button", { name: /tests\.log/ })).toHaveCount(0);
-  await page.getByRole("combobox").selectOption("all");
+  await chooseFilter(page, "all");
   const panel = page.getByTestId("workspace-scratch-panel");
   await expect(panel).toContainText("3 files");
   await expect(panel).toHaveAttribute("data-scratch-refresh", "watch");
@@ -32,7 +40,7 @@ test("lists scratch files newest first and previews the newest until one is pick
 
 test("while the folder is watched the panel lists only on change notices, and polls when it cannot watch", async ({ page }) => {
   await page.goto(FIXTURE);
-  await page.getByRole("combobox").selectOption("all");
+  await chooseFilter(page, "all");
   const panel = page.getByTestId("workspace-scratch-panel");
   await expect(panel).toHaveAttribute("data-scratch-refresh", "watch");
   const listCalls = () => page.evaluate(() => (window as any).scratchFixture.listCalls() as number);
@@ -44,7 +52,7 @@ test("while the folder is watched the panel lists only on change notices, and po
   await expect(page.getByRole("button", { name: /notice\.txt/ })).toBeVisible({ timeout: 1_000 });
 
   await page.goto(`${FIXTURE}?watch=0`);
-  await page.getByRole("combobox").selectOption("all");
+  await chooseFilter(page, "all");
   await expect(page.getByTestId("workspace-scratch-panel")).toHaveAttribute("data-scratch-refresh", "poll");
   const before = await listCalls();
   await page.waitForTimeout(3_500);
@@ -55,7 +63,7 @@ test("while the folder is watched the panel lists only on change notices, and po
 
 test("a log follows its end while the reader stays at the bottom", async ({ page }) => {
   await page.goto(FIXTURE);
-  await page.getByRole("combobox").selectOption("all");
+  await chooseFilter(page, "all");
   await page.getByRole("button", { name: /tests\.log/ }).click();
   const body = page.getByTestId("scratch-preview-body");
   await expect(body).toContainText("ok 80 - renders row 80");
@@ -79,7 +87,7 @@ test("a log follows its end while the reader stays at the bottom", async ({ page
 
 test("a large log previews only its end, with a note", async ({ page }) => {
   await page.goto(`${FIXTURE}?agents=1`);
-  await page.getByRole("combobox").selectOption("all");
+  await chooseFilter(page, "all");
   await page.getByRole("button", { name: /^build\.log/ }).click();
   await expect(page.getByTestId("scratch-preview-tail-note")).toHaveText("Showing the last 256 KB of 3.0 MB.");
   await expect(page.getByTestId("scratch-preview-body")).toContainText("[build] step 1000 of 1000 done");
@@ -87,14 +95,14 @@ test("a large log previews only its end, with a note", async ({ page }) => {
   await page.getByRole("button", { name: /tests\.log/ }).click();
   await expect(page.getByTestId("scratch-preview-tail-note")).toHaveCount(0);
   await page.goto(`${FIXTURE}?agents=1&locale=ko`);
-  await page.getByRole("combobox").selectOption("all");
+  await chooseFilter(page, "all");
   await page.getByRole("button", { name: /^build\.log/ }).click();
   await expect(page.getByTestId("scratch-preview-tail-note")).toHaveText("3.0 MB 중 마지막 256 KB만 표시합니다.");
 });
 
 test("sub-agents' files are grouped by agent", async ({ page }) => {
   await page.goto(`${FIXTURE}?agents=1`);
-  await page.getByRole("combobox").selectOption("all");
+  await chooseFilter(page, "all");
   const group = page.getByRole("list", { name: "Files from sub-agent run-ui-tests-1a2b3c" });
   await expect(group.getByRole("button")).toHaveCount(2);
   await expect(group.getByRole("button").nth(0)).toContainText("playwright.log");
@@ -111,7 +119,7 @@ test("sub-agents' files are grouped by agent", async ({ page }) => {
 
 test("attaches a scratch file to the task's message from the row menu or the preview", async ({ page }) => {
   await page.goto(FIXTURE);
-  await page.getByRole("combobox").selectOption("all");
+  await chooseFilter(page, "all");
   await page.getByRole("button", { name: /tests\.log/ }).click({ button: "right" });
   await page.getByRole("menuitem", { name: "Attach to message" }).click();
   await expect.poll(() => page.evaluate(() => (window as any).scratchFixture.attachedFilePaths())).toEqual([
@@ -132,13 +140,13 @@ test("attaches a scratch file to the task's message from the row menu or the pre
 
 test("explains retention: 30 days in the main checkout, archiving in a worktree", async ({ page }) => {
   await page.goto(FIXTURE);
-  await page.getByRole("combobox").selectOption("all");
+  await chooseFilter(page, "all");
   await expect(page.getByTestId("workspace-scratch-footer")).toHaveText("Files older than 30 days are removed automatically.");
   await page.goto(`${FIXTURE}?worktree=1`);
-  await page.getByRole("combobox").selectOption("all");
+  await chooseFilter(page, "all");
   await expect(page.getByTestId("workspace-scratch-footer")).toHaveText("The files are removed when this workspace is archived.");
   await page.goto(`${FIXTURE}?locale=ko`);
-  await page.getByRole("combobox").selectOption("all");
+  await chooseFilter(page, "all");
   await expect(page.getByTestId("workspace-scratch-footer")).toHaveText("30일이 지난 파일은 자동으로 삭제됩니다.");
 });
 
@@ -156,20 +164,24 @@ test("an empty folder explains what lands there, in both languages", async ({ pa
 test("rows keep their name, age and size on one line at rail width", async ({ page }) => {
   for (const query of ["", "?theme=dark&locale=ko"]) {
     await page.goto(`${FIXTURE}${query}`);
-    await page.getByRole("combobox").selectOption("all");
+    await chooseFilter(page, "all");
     await page.evaluate(() => document.fonts.ready);
     const row = page.getByRole("button", { name: /tests\.log/ });
     await expect(row).toBeVisible();
     const box = await row.boundingBox();
     const panel = await page.getByTestId("scratch-rail-panel").boundingBox();
     expect(box && panel && box.x + box.width <= panel.x + panel.width + 0.5).toBe(true);
-    // The list's 8px gutter on both sides (the left one also clears the fixture's 1px border).
+    // Row fills sit on the panel's 12px inset on both sides, like the other
+    // rail panels (the left one also clears the fixture's 1px border).
     const leftInset = box!.x - panel!.x;
     const rightInset = panel!.x + panel!.width - (box!.x + box!.width);
-    expect(leftInset).toBeGreaterThanOrEqual(8);
-    expect(leftInset).toBeLessThanOrEqual(9.5);
-    expect(rightInset).toBeGreaterThanOrEqual(7.5);
-    expect(rightInset).toBeLessThanOrEqual(8.5);
+    expect(leftInset).toBeGreaterThanOrEqual(12);
+    expect(leftInset).toBeLessThanOrEqual(13.5);
+    expect(rightInset).toBeGreaterThanOrEqual(11.5);
+    expect(rightInset).toBeLessThanOrEqual(12.5);
+    // The filter starts on the same inset as the rows.
+    const filter = await page.getByTestId("workspace-scratch-filter").boundingBox();
+    expect(Math.abs(filter!.x - box!.x)).toBeLessThanOrEqual(0.5);
     // One line: the row is no taller than its minimum control height plus padding.
     expect(box!.height).toBeLessThanOrEqual(40);
     if (process.env.SCRATCH_SCREENSHOT_DIR) {
@@ -183,7 +195,7 @@ test("rows keep their name, age and size on one line at rail width", async ({ pa
 test("a nested sub-agent row is indented, stays on one line and inside the rail", async ({ page }) => {
   for (const query of ["?agents=1", "?agents=1&theme=dark&locale=ko"]) {
     await page.goto(`${FIXTURE}${query}`);
-    await page.getByRole("combobox").selectOption("all");
+    await chooseFilter(page, "all");
     await page.evaluate(() => document.fonts.ready);
     const topLevel = await page.getByRole("button", { name: /tests\.log/ }).boundingBox();
     const nested = page.getByRole("button", { name: /playwright\.log/ });
@@ -213,9 +225,9 @@ test("filters and renders HTML and Markdown results", async ({ page }) => {
     fixture.addFile(".stave/scratch/design.html", "<h1>Design draft</h1>");
     fixture.addFile(".stave/scratch/notes.md", "# Review notes");
   });
-  await page.getByRole("combobox").selectOption("html");
+  await chooseFilter(page, "html");
   await expect(page.frameLocator("iframe").getByRole("heading", { name: "Design draft" })).toBeVisible();
-  await page.getByRole("combobox").selectOption("markdown");
+  await chooseFilter(page, "markdown");
   await expect(page.getByRole("heading", { name: "Review notes" })).toBeVisible();
 });
 
@@ -226,4 +238,63 @@ test("opens an image in the shared viewer and returns to the selected file", asy
   await page.keyboard.press("Escape");
   await expect(page.getByTestId("image-lightbox")).toHaveCount(0);
   await expect(page.getByTestId("scratch-preview-body").getByRole("img")).toBeVisible();
+});
+
+test("a folder that cannot be read shows the error, not an empty folder", async ({ page }) => {
+  await page.goto(`${FIXTURE}?fail=1&width=320`);
+  const alert = page.getByRole("alert");
+  await expect(alert).toContainText("EACCES: permission denied");
+  await expect(page.getByTestId("workspace-scratch-empty")).toHaveCount(0);
+  await expect(page.getByText("No scratch files yet")).toHaveCount(0);
+  // The error sits on the panel's inset instead of touching the rail edges.
+  const panel = (await page.getByTestId("scratch-rail-panel").boundingBox())!;
+  const box = (await alert.boundingBox())!;
+  expect(box.x - panel.x).toBeGreaterThanOrEqual(12);
+  expect(panel.x + panel.width - (box.x + box.width)).toBeGreaterThanOrEqual(11.5);
+  const readCount = await page.evaluate(() => {
+    const fixture = (window as any).scratchFixture;
+    fixture.failListing(false, false);
+    return fixture.listCalls();
+  });
+  await alert.getByRole("button", { name: "Retry" }).click();
+  await expect(page.getByRole("button", { name: /lens\/20261124-153012-1\.png/ })).toBeVisible();
+  await expect(alert).toHaveCount(0);
+  expect(await page.evaluate(() => (window as any).scratchFixture.listCalls())).toBe(readCount + 1);
+});
+
+test("a failed refresh keeps the last listing under a notice on the panel's inset", async ({ page }) => {
+  await page.goto(`${FIXTURE}?width=320`);
+  const row = page.getByRole("button", { name: /lens\/20261124-153012-1\.png/ });
+  await expect(row).toBeVisible();
+  await page.evaluate(() => (window as any).scratchFixture.failListing(true));
+  const notice = page.getByRole("alert");
+  await expect(notice).toContainText("Couldn't refresh");
+  await expect(notice).toContainText("Showing the last result that loaded.");
+  await expect(row).toBeVisible();
+  const [noticeBox, rowBox] = await Promise.all([notice.boundingBox(), row.boundingBox()]);
+  expect(Math.abs(noticeBox!.x - rowBox!.x)).toBeLessThanOrEqual(0.5);
+  expect(Math.abs(noticeBox!.width - rowBox!.width)).toBeLessThanOrEqual(1);
+  // Recovery without a watcher notice: Retry reads again at once.
+  const readCount = await page.evaluate(() => {
+    const fixture = (window as any).scratchFixture;
+    fixture.failListing(false, false);
+    return fixture.listCalls();
+  });
+  await notice.getByRole("button", { name: "Retry" }).click();
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  await expect(row).toBeVisible();
+  expect(await page.evaluate(() => (window as any).scratchFixture.listCalls())).toBe(readCount + 1);
+});
+
+test("a view with no files says so and drops the empty list and preview", async ({ page }) => {
+  for (const locale of ["en", "ko"] as const) {
+    await page.goto(`${FIXTURE}?width=320&locale=${locale}`);
+    await chooseFilter(page, "html");
+    await expect(page.getByTestId("workspace-scratch-no-matches")).toHaveText(
+      locale === "ko" ? "이 보기에 표시할 파일이 없습니다." : "No files match this view.",
+    );
+    await expect(page.getByRole("list", { name: locale === "ko" ? /스크래치/ : "Scratch files" })).toHaveCount(0);
+    await expect(page.getByTestId("scratch-preview-body")).toHaveCount(0);
+    await expect(page.getByTestId("workspace-scratch-footer")).toBeVisible();
+  }
 });
