@@ -16,6 +16,12 @@ export const usageStyles = stylex.create({
   viewTabs: { alignSelf: "start", maxInlineSize: "100%" },
   row: { display: "flex", alignItems: "center", gap: vars["--aui-space-8"], flexWrap: "wrap" },
   dailyDisclosure: { borderBlockStartWidth: vars["--aui-border-width-hairline"], borderBlockStartStyle: "solid", borderBlockStartColor: vars["--aui-color-border"] },
+  /** The accordion row without its inline inset: the title starts on the page column's edge. */
+  dailyTrigger: { paddingInline: 0 },
+  dailyTitle: { minInlineSize: 0, overflowWrap: "anywhere", fontSize: vars["--aui-font-size-body"], fontWeight: vars["--aui-font-weight-medium"], lineHeight: vars["--aui-line-height-normal"] },
+  dailyChevron: { flexShrink: 0, blockSize: vars["--aui-control-icon-size-md"], inlineSize: vars["--aui-control-icon-size-md"], color: vars["--aui-color-text-muted"] },
+  dailyChevronOpen: { transform: "rotate(180deg)" },
+  dailyPanel: { paddingBlockStart: vars["--aui-space-4"], paddingBlockEnd: vars["--aui-space-12"] },
   dailyEditors: { display: "grid", gap: vars["--aui-space-12"] },
   dailyEditorRow: { display: "flex", flexWrap: "wrap", alignItems: "center", columnGap: vars["--aui-space-16"], rowGap: vars["--aui-space-8"],
     paddingBlockStart: vars["--aui-space-12"], borderBlockStartWidth: vars["--aui-border-width-hairline"], borderBlockStartStyle: "solid", borderBlockStartColor: vars["--aui-color-border"] },

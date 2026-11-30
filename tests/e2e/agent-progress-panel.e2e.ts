@@ -177,7 +177,10 @@ test("Activity opens the selected external transcript and returns focus to its c
   await expect(panel).toHaveAttribute("data-agent-source", "external-subagent");
   await expect(panel).toContainText("Found the retry handler");
   await expect(panel.getByRole("button", { name: "Stop", exact: true })).toHaveCount(0);
-  await panel.getByRole("button", { name: /close/i }).click();
+  // A page, not the rail: the page column's header stays, with no rail bar inside it.
+  await expect(page.locator('main[aria-label="Activity"] [data-placement="column"]')).toHaveCount(1);
+  await expect(panel.getByRole("heading", { level: 2, name: "Agent" })).toHaveCount(0);
+  await panel.getByRole("button", { name: "Back to Activity" }).click();
   await expect(child).toBeFocused();
 });
 
@@ -240,6 +243,11 @@ test("a turn activity agent row keeps keyboard focus as it settles and opens tha
   await updateAgent("completed");
   await expect(row).toContainText("Checkout verified");
   await expect(row).toBeFocused();
+  // Its start offset and duration read as two facts, not one run of digits.
+  const timing = row.locator('[data-agent-summary="line"] > :last-child [aria-hidden="true"]');
+  await expect(timing).toHaveCount(2);
+  const [offset, duration] = await timing.evaluateAll((nodes) => nodes.map((node) => node.getBoundingClientRect()));
+  expect(duration!.left - offset!.right).toBeGreaterThanOrEqual(4);
   await row.press("Enter");
   await expect(page.getByTestId("agent-progress-panel")).toHaveAttribute("data-agent-source", "subagent");
   await expect(page.getByTestId("agent-progress-panel")).toContainText("Trace the checkout");
@@ -249,13 +257,25 @@ test("agent resources preview only the assigned folder and its own command outpu
   await page.goto("/tests/e2e/fixtures/agent-progress-panel.html?resources=1");
   await page.evaluate(() => window.agentPanelFixture.openSubagent());
   const panel = page.getByTestId("agent-progress-panel");
+  // A line strip whose first label starts on the header's text edge, like the Task panel's.
+  await page.evaluate(() => document.fonts.ready);
+  const [firstTab, facts] = await Promise.all([
+    panel.getByRole("tab", { name: "Progress", exact: true }).boundingBox(),
+    panel.getByTestId("agent-progress-facts").boundingBox(),
+  ]);
+  expect(Math.abs(firstTab!.x - facts!.x)).toBeLessThanOrEqual(1);
   await panel.getByRole("tab", { name: "Outputs" }).click();
   await expect(panel.getByTestId("scratch-preview-body")).toContainText("Expiry checked");
+  // The files are the Scratch panel's rows; the previewed one is the selected row.
+  await expect(panel.getByRole("list", { name: "Outputs" }).getByRole("button")).toHaveAttribute("aria-current", "true");
   await expect(panel).not.toContainText("private.log");
   await panel.getByRole("tab", { name: "Background" }).click();
   await expect(panel).toContainText("Verify session expiry");
   await expect(panel).not.toContainText("Sibling command");
-  await panel.locator("summary").click();
+  const log = panel.getByRole("button", { name: "Recent output" });
+  await expect(log).toHaveAttribute("aria-expanded", "false");
+  await log.click();
+  await expect(log).toHaveAttribute("aria-expanded", "true");
   await expect(panel).toContainText("Checks passed");
   await panel.getByRole("tab", { name: "Progress", exact: true }).click();
   await panel.getByRole("button", { name: "Open Check the cookie flags" }).click();

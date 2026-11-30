@@ -1,9 +1,9 @@
 import { formatDateRange, formatDateTime, formatNumber, formatTokenCount } from "@/i18n/format";
 import { I18N_NAMESPACES, i18n, useTranslation } from "@/i18n";
-import { Fragment, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useId, useMemo, useRef, useState } from "react";
 import * as stylex from "@stylexjs/stylex";
 import { EmptyState } from "@/components/aui/components/EmptyState";
-import { Select } from "@/components/aui/components/Select";
+import { SegmentedControl } from "@/components/system/SegmentedControl";
 import { vars } from "@/components/aui/tokens/tokens.stylex";
 import { sx } from "@/components/aui/utils/stylex";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui";
@@ -41,7 +41,7 @@ const SORT_OPTIONS = [
   { value: "tokens", get label() { return i18n.t("usage:projects.sortTokens"); } },
   { value: "cost", get label() { return i18n.t("usage:projects.sortCost"); } },
   { value: "recent", get label() { return i18n.t("usage:projects.sortRecent"); } },
-];
+] satisfies ReadonlyArray<{ value: UsageProjectSort; label: string }>;
 
 /** The open repositories, read field by field so each selector returns a stored reference. */
 function useOpenRepositories(override: UsageProjectsSources["repositories"]) {
@@ -179,13 +179,17 @@ function workspaceName(workspace: UsageProjectWorkspace) {
 
 function ProjectTable(props: { projects: readonly UsageProject[]; sort: UsageProjectSort; onSort: (sort: UsageProjectSort) => void; timeZone: string }) {
   const { t } = useTranslation(I18N_NAMESPACES);
+  const sortLabelId = useId();
   const when = (value: string) => formatDateTime(value, { timeZone: props.timeZone, dateStyle: "medium", timeStyle: "short" });
   const tokens = (row: { metrics: { measuredTurns: number; tokens: number } }) => row.metrics.measuredTurns ? <Tokens value={row.metrics.tokens} /> : <NotReported />;
   return <section className={sx(styles.section)} aria-label={t("usage:projects.tableTitle")}>
     <div className={sx(local.tableHead)}>
       <h2 className={sx(styles.heading)}>{t("usage:projects.tableTitle")}</h2>
-      <Select label={t("usage:projects.sortBy")} size="sm" value={props.sort} options={SORT_OPTIONS} xstyle={local.sort}
-        onValueChange={(value) => { if (value) props.onSort(value as UsageProjectSort); }} />
+      <div className={sx(local.sort)}>
+        <span id={sortLabelId} className={sx(styles.note)}>{t("usage:projects.sortBy")}</span>
+        <SegmentedControl<UsageProjectSort> aria-labelledby={sortLabelId} value={props.sort} onValueChange={props.onSort}
+          options={SORT_OPTIONS.map((option) => ({ value: option.value, label: option.label }))} />
+      </div>
     </div>
     <div className={sx(styles.tableScroll)}>
       <Table data-usage-project-table="">
@@ -234,8 +238,8 @@ const local = stylex.create({
   bar: { display: "flex", flexDirection: "column-reverse", flex: "1 0 12px", minInlineSize: 12, overflow: "hidden", borderRadius: vars["--aui-radius-mark"] },
   barEmpty: { backgroundColor: vars["--aui-color-border"] },
   segment: { flexBasis: 0, flexShrink: 0, minBlockSize: 0, inlineSize: "100%" },
-  tableHead: { display: "flex", flexWrap: "wrap", alignItems: "end", justifyContent: "space-between", gap: vars["--aui-space-12"] },
-  sort: { inlineSize: "auto", minInlineSize: "10rem" },
+  tableHead: { display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: vars["--aui-space-12"] },
+  sort: { display: "flex", flexWrap: "wrap", alignItems: "center", gap: vars["--aui-space-8"], minInlineSize: 0 },
   projectName: { fontWeight: vars["--aui-font-weight-medium"] },
   workspaceName: { paddingInlineStart: vars["--aui-space-24"], color: vars["--aui-color-text-muted"] },
 });

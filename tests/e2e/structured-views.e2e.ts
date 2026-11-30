@@ -64,3 +64,36 @@ test("the table view sorts, searches and pages its inline rows", async ({ page }
   await table.getByRole("button", { name: "Next" }).click();
   await expect(table).toContainText("Page 2 of 4");
 });
+
+test("a table view offers its filter past the Markdown table threshold, at the Export button's height", async ({ page }) => {
+  await openPreview(page, "light");
+  // The preview's table has 32 rows: its filter sits beside Export at one control height.
+  const table = page.locator('[data-structured-view="table"]');
+  const search = table.getByRole("searchbox");
+  const exportButton = table.getByRole("button", { name: /export/i });
+  const searchBox = (await search.boundingBox())!;
+  const exportBox = (await exportButton.boundingBox())!;
+  expect(Math.abs(searchBox.height - exportBox.height)).toBeLessThanOrEqual(1);
+  expect(Math.abs(searchBox.y + searchBox.height / 2 - (exportBox.y + exportBox.height / 2))).toBeLessThanOrEqual(1);
+
+  // A table at the threshold is read whole, without a filter.
+  const shown = await page.evaluate(async () => {
+    const { default: React } = await import("/node_modules/.vite/deps/react.js");
+    const { default: { createRoot } } = await import("/node_modules/.vite/deps/react-dom_client.js");
+    const { default: StructuredViewRenderer } = await import("/src/components/ai-elements/structured-view-renderer.tsx");
+    const { TABLE_FILTER_ROW_THRESHOLD } = await import("/src/lib/markdown/table-sort.ts");
+    const results: Record<string, boolean> = {};
+    for (const count of [TABLE_FILTER_ROW_THRESHOLD, TABLE_FILTER_ROW_THRESHOLD + 1]) {
+      const host = document.createElement("div");
+      document.body.append(host);
+      const spec = { type: "table", columns: [{ key: "suite", label: "Suite" }],
+        rows: Array.from({ length: count }, (_, index) => ({ suite: `suite-${index}` })) };
+      createRoot(host).render(React.createElement(StructuredViewRenderer, { spec }));
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      results[String(count)] = host.querySelector('input[type="search"]') !== null;
+      host.remove();
+    }
+    return results;
+  });
+  expect(shown).toEqual({ "10": false, "11": true });
+});

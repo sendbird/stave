@@ -223,5 +223,13 @@
     "src/components/session/chat-panel-file-blocks.tsx": 0,
     "src/components/session/message-usage-summary.tsx": 0
   },
+  "productNativeControls": {
+    "src/components/ai-elements/question-option-row.tsx": { "input": 1 },
+    "src/components/ai-elements/user-input-card.tsx": { "input": 1, "textarea": 1 },
+    "src/components/layout/RepositoryMemoryControls.tsx": { "input": 1 },
+    "src/components/layout/SourceControlReviewDialog.tsx": { "input": 1 },
+    "src/components/layout/settings-sections/settings-dialog-repositories-section.tsx": { "input": 2 },
+    "src/components/workflows/StageRow.tsx": { "input": 1 }
+  },
   "motionlessInteractive": []
 }

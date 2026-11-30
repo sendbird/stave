@@ -39,13 +39,18 @@ for (const scenario of [
     await disclosure.focus();
     await page.keyboard.press("Enter");
     await expect(disclosure).toHaveAttribute("aria-expanded", "true");
+    // The disclosure's title and its panel keep the page column's edge, like the quota above.
+    const columnEdge = (await quota.boundingBox())!.x;
+    const titleEdge = await disclosure.locator("span").first().evaluate((element) => element.getBoundingClientRect().left);
+    expect(Math.abs(titleEdge - columnEdge)).toBeLessThanOrEqual(1);
+    expect(Math.abs((await edit.boundingBox())!.x - columnEdge)).toBeLessThanOrEqual(1);
     await edit.press("Enter");
 
     const settings = page.getByRole("dialog");
     // Let the lazy-loaded Settings dialog mount before checking focus.
     await settings.waitFor({ state: "visible" });
     const section = settings.getByRole("region", { name: scenario.title, exact: true });
-    const unit = section.getByRole("combobox", { name: scenario.unit, exact: true });
+    const unit = section.getByRole("radiogroup", { name: scenario.unit, exact: true });
     await expect(section).toBeFocused();
     await expect(unit).toBeVisible();
     await expect(section).toBeInViewport({ ratio: 1 });
@@ -55,8 +60,7 @@ for (const scenario of [
 
     const save = unit.locator("xpath=ancestor::form").getByRole("button", { name: scenario.save, exact: true });
     await expect(save).toBeDisabled();
-    await unit.click();
-    await page.getByRole("option", { name: scenario.tokens, exact: true }).click();
+    await unit.getByRole("radio", { name: scenario.tokens, exact: true }).click();
     const amount = section.getByRole("spinbutton", { name: scenario.amount, exact: true });
     await amount.fill("8000000");
 

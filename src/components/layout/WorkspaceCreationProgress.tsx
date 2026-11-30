@@ -1,5 +1,5 @@
 import * as stylex from "@stylexjs/stylex";
-import { sx } from "@/components/aui/utils/stylex";
+import { sx, type XstyleProp } from "@/components/aui/utils/stylex";
 import { vars } from "@/components/aui/tokens/tokens.stylex";
 import { StateMark } from "@/components/aui/components/StateMark";
 import { StepRail } from "@/components/aui/components/StepRail";
@@ -75,12 +75,12 @@ export function useWorkspaceCreationDialogProgress(onClose: () => void) {
  * worktree exists (the workspace has a sidebar row to come back to), the
  * dialog can be closed and preparation continues.
  */
-export function WorkspaceCreationPanel({ progress, inDialog = false, onBackground }: {
+export function WorkspaceCreationPanel({ progress, inDialog = false, onBackground, xstyle }: {
   progress: WorkspaceCreationProgress;
   inDialog?: boolean;
   /** Closes the dialog while preparation continues. */
   onBackground?: () => void;
-}) {
+} & XstyleProp) {
   const { t } = useTranslation(["workspace", "common"]);
   const [openLogs, setOpenLogs] = useState<WorkspaceCreationStep | null>(null);
   const section = useRef<HTMLElement>(null);
@@ -108,7 +108,7 @@ export function WorkspaceCreationPanel({ progress, inDialog = false, onBackgroun
   return (
     <section
       aria-label={t("creationProgress.title")}
-      className={sx(inDialog ? styles.dialog : styles.panel)}
+      className={sx(inDialog ? styles.dialog : styles.panel, xstyle)}
       ref={section}
       tabIndex={inDialog ? -1 : undefined}
     >
@@ -164,7 +164,12 @@ export function WorkspaceCreationPanel({ progress, inDialog = false, onBackgroun
                 ) : null}
                 {detail ? (
                   logsVisible
-                    ? <pre className={sx(styles.log)}>{detail}</pre>
+                    ? (
+                      <pre className={sx(styles.log)} tabIndex={0}
+                        aria-label={t("creationProgress.logLabel", { step: t(`creationProgress.steps.${key}`) })}>
+                        {detail}
+                      </pre>
+                    )
                     : <p className={sx(styles.reason)}>{detail.split("\n")[0]}</p>
                 ) : null}
                 {failed && (state.retry || detail) ? (
@@ -233,8 +238,17 @@ const styles = stylex.create({
   actions: { display: "flex", flexWrap: "wrap", gap: vars["--aui-space-8"], marginBlockStart: vars["--aui-space-4"] },
   footer: { display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: vars["--aui-space-8"] },
   hint: { margin: 0, minWidth: 0, color: vars["--aui-color-text-muted"], fontSize: vars["--aui-font-size-caption"] },
-  draft: { display: "grid", gap: vars["--aui-space-4"], minWidth: 0, paddingBlockStart: vars["--aui-space-12"], borderBlockStart: `1px solid ${vars["--aui-color-border"]}` },
+  draft: {
+    display: "grid", gap: vars["--aui-space-4"], minWidth: 0, paddingBlockStart: vars["--aui-space-12"],
+    borderBlockStartColor: vars["--aui-color-border"], borderBlockStartStyle: "solid", borderBlockStartWidth: vars["--aui-border-width-hairline"],
+  },
   reason: { margin: 0, marginBlockStart: vars["--aui-space-4"], color: vars["--aui-color-text-muted"], overflowWrap: "anywhere" },
-  log: { maxHeight: "12em", overflow: "auto", whiteSpace: "pre-wrap", overflowWrap: "anywhere", margin: 0, marginBlockStart: vars["--aui-space-4"] },
+  // The failed step's output, drawn like the setup command above it: a tinted mono block that scrolls inside itself.
+  log: {
+    margin: 0, marginBlockStart: vars["--aui-space-4"], padding: vars["--aui-space-8"], maxHeight: "12rem", overflow: "auto",
+    borderRadius: vars["--aui-radius-control"], backgroundColor: vars["--aui-color-surface-tint"],
+    color: vars["--aui-color-text"], fontFamily: vars["--aui-font-mono"], fontSize: vars["--aui-font-size-caption"],
+    lineHeight: vars["--aui-line-height-caption"], whiteSpace: "pre-wrap", overflowWrap: "anywhere",
+  },
   prompt: { margin: 0, whiteSpace: "pre-wrap", overflowWrap: "anywhere" },
 });

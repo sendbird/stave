@@ -42,6 +42,26 @@ test("interim prose starts on the same text column as every other trace row", as
   expect(Math.abs(proseBox!.x - toolBox!.x)).toBeLessThanOrEqual(0.5);
 });
 
+test("a trace header without folded steps keeps the disclosure header's box", async ({ page }) => {
+  // A header turns into a disclosure once steps fold; its glyph and label must not move when it does.
+  await page.goto("/?stavePreview=turn-events");
+  const headers = page.locator('[data-trace-anchor="header"]');
+  await expect(headers.first()).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
+  const boxes = await headers.evaluateAll((nodes) => nodes.map((node) => {
+    const box = node.getBoundingClientRect();
+    const glyph = node.querySelector("[data-aui-inline-disclosure-icon]")!.getBoundingClientRect();
+    return { tag: node.tagName, height: box.height, glyphX: glyph.left - box.left, glyphY: glyph.top - box.top };
+  }));
+  const still = boxes.find((box) => box.tag === "DIV");
+  const button = boxes.find((box) => box.tag === "BUTTON");
+  expect(still, "the preview renders a header with nothing folded").toBeDefined();
+  expect(button, "the preview renders a folding header").toBeDefined();
+  expect(Math.abs(still!.height - button!.height)).toBeLessThanOrEqual(0.5);
+  expect(Math.abs(still!.glyphX - button!.glyphX)).toBeLessThanOrEqual(0.5);
+  expect(Math.abs(still!.glyphY - button!.glyphY)).toBeLessThanOrEqual(0.5);
+});
+
 for (const locale of ["en", "ko"]) {
   for (const theme of ["light", "dark"]) {
     test(`expanded file and JSON details stay inside the trace (${locale}, ${theme})`, async ({ page }) => {
@@ -55,11 +75,15 @@ for (const locale of ["en", "ko"]) {
       await expect(read).toContainText(locale === "en" ? "From line 42" : "42번째 줄부터");
       await expect(read).toContainText(locale === "en" ? "up to 2 lines" : "최대 2줄");
       await expect(grep.getByRole("button")).toHaveCount(2);
-      const records = json.locator("summary").filter({ hasText: '"records":' });
-      await expect(records).toBeVisible();
+      // The preview opens every collapsed control once on load, which reaches
+      // the first JSON level; the object inside the array stays folded.
+      const records = json.getByRole("button").filter({ hasText: '"records":' });
+      await expect(records).toHaveAttribute("aria-expanded", "true");
+      const entry = json.getByRole("button").filter({ hasText: "{…" });
+      await expect(entry).toHaveAttribute("aria-expanded", "false");
       await expect(json.getByText('"status": "ready",', { exact: true })).toHaveCount(0);
-      await records.click();
-      await json.locator("summary").filter({ hasText: "{…" }).click();
+      await entry.click();
+      await expect(json.getByRole("button", { expanded: true })).toHaveCount(3);
       await expect(json.getByText('"status": "ready",', { exact: true })).toBeVisible();
       await expect(page.locator("html")).toHaveClass(theme === "dark" ? /\bdark\b/ : /^(?!.*\bdark\b)/);
 

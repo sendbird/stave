@@ -47,6 +47,46 @@ test("blocked rows cannot be selected, zero-count actions are hidden and archive
   await expect(footer.getByRole("button", { name: /^Delete branches/ })).toHaveCount(0);
 });
 
+test("a successful list retry cannot release a pending archive", async ({ page }) => {
+  await page.goto("/?stavePreview=command-palette&cleanupPreview=1");
+  await page.getByPlaceholder("Find a command, task, workspace, or setting").fill("Clean up workspaces");
+  await page.getByText("Clean up workspaces", { exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Clean up workspaces" });
+  const row = dialog.getByTestId("cleanup-row-cleanup-one");
+  await expect(row).toBeVisible();
+  await page.evaluate(() => {
+    const api = window.api!.workspaceCleanup!;
+    const { list, act } = api;
+    api.list = async () => {
+      api.list = list;
+      throw new Error("List temporarily unavailable");
+    };
+    api.act = async (args) => {
+      await new Promise<void>((resolve) => {
+        window.addEventListener("test-finish-archive", () => resolve(), { once: true });
+      });
+      return act(args);
+    };
+  });
+  await dialog.getByRole("button", { name: "Refresh checks" }).click();
+  const retry = dialog.getByRole("button", { name: "Retry", exact: true });
+  await expect(retry).toBeVisible();
+  await row.getByRole("checkbox").click();
+  const archive = dialog.getByRole("button", { name: "Archive (1)", exact: true });
+  await archive.click();
+  await page.getByRole("button", { name: "Confirm action" }).click();
+  await retry.click();
+  await expect(retry).toHaveCount(0);
+  await expect(archive).toBeDisabled();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeVisible();
+  await page.evaluate(() => window.dispatchEvent(new Event("test-finish-archive")));
+  await expect(row).toContainText("Archived");
+  await expect(dialog.getByRole("button", { name: "Refresh checks" })).toBeEnabled();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+});
+
 for (const width of [1440, 1024]) for (const [lang, theme] of [["en", "light"], ["ko", "dark"]]) {
   test(`cleanup contains wrapping labels at ${width} ${lang} ${theme}`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
@@ -63,11 +103,14 @@ for (const width of [1440, 1024]) for (const [lang, theme] of [["en", "light"], 
       const row = element.querySelector('[data-testid="cleanup-row-cleanup-one"]')!;
       const checkbox = row.querySelector('[role="checkbox"]')!.getBoundingClientRect();
       const text = row.querySelector('button[aria-pressed]')!.getBoundingClientRect();
-      return { right: box.right, width: box.width, overflow: element.scrollWidth > element.clientWidth, summaryHeight: element.querySelector("summary")!.getBoundingClientRect().height, checkboxHeight: checkbox.height, centerDifference: Math.abs((checkbox.top + checkbox.bottom) / 2 - (text.top + text.bottom) / 2) };
+      return { right: box.right, width: box.width, overflow: element.scrollWidth > element.clientWidth, recentToggleHeight: element.querySelector("[data-cleanup-recent-toggle]")!.getBoundingClientRect().height,
+        recentToggleInset: element.querySelector("[data-cleanup-recent-toggle] svg")!.getBoundingClientRect().left - element.querySelector('[aria-busy]')!.getBoundingClientRect().left, checkboxHeight: checkbox.height, centerDifference: Math.abs((checkbox.top + checkbox.bottom) / 2 - (text.top + text.bottom) / 2) };
     });
     expect(geometry.right).toBeLessThanOrEqual(width);
     expect(geometry.overflow).toBe(false);
-    expect(geometry.summaryHeight).toBeGreaterThanOrEqual(24);
+    expect(geometry.recentToggleHeight).toBeGreaterThanOrEqual(24);
+    // The Recent cleanup disclosure starts on the list's content edge.
+    expect(Math.abs(geometry.recentToggleInset)).toBeLessThanOrEqual(1);
     expect(geometry.checkboxHeight).toBeGreaterThanOrEqual(24);
     expect(geometry.centerDifference).toBeLessThan(1);
     await page.getByTestId("cleanup-row-cleanup-one").getByRole("checkbox").click();
@@ -312,7 +355,7 @@ for (const [width, lang, theme] of [[520, "ko", "dark"], [1440, "en", "light"]] 
     expect(buttonBox.x + buttonBox.width).toBeLessThanOrEqual(rowBox.x + rowBox.width);
     expect(Math.abs(buttonBox.y + buttonBox.height / 2 - rowBox.y - rowBox.height / 2)).toBeLessThanOrEqual(1);
     await page.getByText(pick("Recent cleanup", "최근 정리"), { exact: true }).click();
-    await expect(page.locator("details").getByRole("button", { name: pick("Move to Trash", "휴지통으로 이동") })).toBeVisible();
+    await expect(page.locator("[data-cleanup-recent]").getByRole("button", { name: pick("Move to Trash", "휴지통으로 이동") })).toBeVisible();
     await trash.click();
     await expect(trash).toHaveCount(0);
     await expect(row.getByRole("checkbox")).toBeEnabled();
@@ -449,3 +492,36 @@ test("opening for a workspace scrolls a long list to its row", async ({ page }) 
   // The list stayed virtualized: the first rows are no longer rendered.
   await expect(page.getByTestId("cleanup-row-cleanup-one")).toHaveCount(0);
 });
+
+for (const [lang, theme] of [["en", "light"], ["ko", "dark"]] as const) {
+  test(`no match is an empty state and the confirmation lists its targets (${lang} ${theme})`, async ({ page }) => {
+    await page.setViewportSize({ width: 1024, height: 900 });
+    await page.goto(`/?stavePreview=command-palette&cleanupPreview=1&lang=${lang}&theme=${theme}`);
+    const pick = (en: string, ko: string) => lang === "en" ? en : ko;
+    const cleanup = pick("Clean up workspaces", "워크스페이스 정리");
+    await page.locator("input[data-slot=command-input]").fill(cleanup);
+    await page.getByText(cleanup, { exact: true }).click();
+    await expect(page.getByTestId("cleanup-row-cleanup-one")).toBeVisible();
+    const toggle = page.locator("[data-cleanup-recent-toggle]");
+    await expect(toggle).toHaveAttribute("aria-expanded", "false");
+    await toggle.click();
+    await expect(toggle).toHaveAttribute("aria-expanded", "true");
+    const search = page.getByRole("textbox", { name: pick("Search workspaces", "워크스페이스 검색") });
+    await search.fill("zz-no-such-workspace");
+    await expect(page.getByRole("heading", { name: pick("No matching workspaces", "일치하는 워크스페이스 없음") })).toBeVisible();
+    await search.fill("");
+    await page.getByTestId("cleanup-row-cleanup-one").getByRole("checkbox").click();
+    await page.getByRole("button", { name: pick("Archive (1)", "보관 (1)"), exact: true }).click();
+    const confirm = page.getByRole("dialog").last();
+    const targets = confirm.locator("[data-cleanup-confirm-targets] li");
+    await expect(targets).toHaveCount(1);
+    await expect(targets.first()).toContainText("/tmp/cleanup-preview/finished");
+    await page.evaluate(() => document.fonts.ready);
+    const overflow = await confirm.evaluate((element) => {
+      const box = element.getBoundingClientRect();
+      const list = element.querySelector("[data-cleanup-confirm-targets]")!.getBoundingClientRect();
+      return Math.max(box.left - list.left, list.right - box.right);
+    });
+    expect(overflow).toBeLessThanOrEqual(0);
+  });
+}

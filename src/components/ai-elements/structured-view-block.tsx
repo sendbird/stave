@@ -1,6 +1,7 @@
 import { Component, lazy, Suspense, useMemo, type ReactNode } from "react";
 import * as stylex from "@stylexjs/stylex";
 import { i18n, useTranslation } from "@/i18n";
+import { Skeleton } from "@/components/aui/components/Skeleton";
 import { vars } from "@/components/aui/tokens/tokens.stylex";
 import { sx, type StyleXValue } from "@/components/aui/utils/stylex";
 import {
@@ -18,9 +19,12 @@ const StructuredViewRenderer = lazy(() => import("./structured-view-renderer"));
 export function StructuredViewPlaceholder() {
   useTranslation();
   return (
-    <div className={sx(styles.placeholder)} data-structured-view-placeholder="">
-      {i18n.t("composer:structuredView.drawing")}
-    </div>
+    <Skeleton.Surface
+      data-structured-view-placeholder=""
+      label={i18n.t("composer:structuredView.drawing")}
+      showLabel
+      size="sm"
+    />
   );
 }
 
@@ -105,16 +109,6 @@ const styles = stylex.create({
     display: "grid",
     gap: vars["--aui-space-12"],
     minInlineSize: 0,
-  },
-  placeholder: {
-    borderColor: vars["--aui-color-border-subtle"],
-    borderRadius: vars["--aui-radius-panel"],
-    borderStyle: "dashed",
-    borderWidth: vars["--aui-border-width-hairline"],
-    color: vars["--aui-color-text-muted"],
-    fontSize: vars["--aui-font-size-caption"],
-    paddingBlock: vars["--aui-space-12"],
-    paddingInline: vars["--aui-space-16"],
   },
   note: {
     color: vars["--aui-color-text-muted"],

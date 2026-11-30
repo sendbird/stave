@@ -1,8 +1,9 @@
 import * as stylex from "@stylexjs/stylex";
-import { useMemo, useState } from "react";
+import { useId, useMemo, useState } from "react";
+import { ChevronRight } from "lucide-react";
 
 import { Button } from "@/components/aui/components/Button";
-import { focusRing } from "@/components/aui/recipes/focus-ring";
+import { transition } from "@/components/aui/recipes/transition";
 import { vars } from "@/components/aui/tokens/tokens.stylex";
 import { sx } from "@/components/aui/utils/stylex";
 import { i18n, useTranslation } from "@/i18n";
@@ -31,12 +32,14 @@ function ToolLocation({ location, taskId }: { location: ToolFileLocation; taskId
   const { line, path } = location;
   const text = line === undefined ? path : `${path}:${line}`;
   if (!filePath) return <span>{text}</span>;
+  // A link-styled action: it opens the file in the editor rather than navigating.
+  // The text is its own element, so a long path wraps instead of truncating.
   return (
     <Button
       flushInline
-      layout="host"
       press="none"
-      variant="quiet"
+      size="xs"
+      variant="link"
       xstyle={styles.location}
       onClick={() => {
         const state = useAppStore.getState();
@@ -47,7 +50,7 @@ function ToolLocation({ location, taskId }: { location: ToolFileLocation; taskId
       title={i18n.t("session:toolDetail.openFile", { location: text })}
       type="button"
     >
-      {text}
+      <span className={sx(styles.locationText)}>{text}</span>
     </Button>
   );
 }
@@ -92,20 +95,30 @@ function JsonBranch({ node, prefix, depth, comma }: {
   comma: boolean;
 }) {
   useTranslation();
+  const childrenId = useId();
   const [open, setOpen] = useState(depth === 0);
   const left = node.array ? "[" : "{";
   const right = node.array ? "]" : "}";
   const close = right + (comma ? "," : "");
   if (node.children.length === 0 && node.omitted === 0) return <div>{prefix}{left}{close}</div>;
 
+  // The same toggle as the JSON block in messages: a chevron and the key line.
   return (
-    <details open={open} onToggle={(event) => setOpen(event.currentTarget.open)}>
-      <summary className={sx(styles.jsonToggle, focusRing.ring)}>
-        {prefix}{left}{open ? "" : `…${close}`}
-      </summary>
+    <div data-json-branch="">
+      <Button
+        layout="host"
+        type="button"
+        xstyle={styles.jsonToggle}
+        aria-expanded={open}
+        aria-controls={childrenId}
+        onClick={() => setOpen((value) => !value)}
+      >
+        <ChevronRight aria-hidden className={sx(styles.jsonChevron, transition.transform, open && styles.jsonChevronOpen)} />
+        <span>{prefix}{left}{open ? "" : `…${close}`}</span>
+      </Button>
       {open ? (
         <>
-          <div className={sx(styles.jsonChildren)}>
+          <div id={childrenId} className={sx(styles.jsonChildren)}>
             {node.children.map((child, index) => (
               <JsonLine key={index} node={child} depth={depth + 1} comma={index + 1 < node.children.length || node.omitted > 0} />
             ))}
@@ -118,7 +131,7 @@ function JsonBranch({ node, prefix, depth, comma }: {
           <div>{close}</div>
         </>
       ) : null}
-    </details>
+    </div>
   );
 }
 
@@ -189,18 +202,23 @@ const styles = stylex.create({
     minInlineSize: 0,
   },
   remainingInput: { marginBlockStart: vars["--aui-space-4"] },
+  // Inline in the detail's own type: the link variant keeps its ink, hover
+  // underline and focus ring; the control's height and nowrap clamp do not apply.
   location: {
-    color: vars["--aui-color-info-text"],
+    blockSize: "auto",
     fontFamily: "inherit",
     fontSize: "inherit",
     fontWeight: "inherit",
+    justifyContent: "flex-start",
     lineHeight: "inherit",
     maxInlineSize: "100%",
-    overflowWrap: "anywhere",
+    minBlockSize: 0,
+    overflow: "visible",
+    paddingBlock: 0,
     textAlign: "start",
-    textDecoration: "underline",
     whiteSpace: "normal",
   },
+  locationText: { minInlineSize: 0, overflowWrap: "anywhere" },
   matches: {
     display: "grid",
     gap: vars["--aui-space-8"],
@@ -212,8 +230,23 @@ const styles = stylex.create({
     color: vars["--aui-color-text-muted"],
   },
   jsonToggle: {
-    cursor: "pointer",
+    alignItems: "baseline",
+    borderRadius: vars["--aui-radius-mark"],
+    color: "inherit",
+    display: "flex",
+    font: "inherit",
+    lineHeight: "inherit",
+    textAlign: "start",
   },
+  jsonChevron: {
+    alignSelf: "center",
+    blockSize: "1em",
+    color: vars["--aui-color-text-muted"],
+    flexShrink: 0,
+    inlineSize: "1em",
+    marginInlineEnd: vars["--aui-space-4"],
+  },
+  jsonChevronOpen: { transform: "rotate(90deg)" },
   jsonChildren: {
     paddingInlineStart: vars["--aui-space-12"],
   },

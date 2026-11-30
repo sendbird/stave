@@ -121,6 +121,8 @@ export const createWorkspaceStyles = stylex.create({
     marginBlockStart: vars["--aui-space-12"],
   },
   subLabel: {
+    // Block, so a `<label>` keeps the bottom margin a `<p>` label has.
+    display: "block",
     marginBlock: 0,
     marginBlockEnd: vars["--aui-space-8"],
     fontSize: vars["--aui-font-size-caption"],

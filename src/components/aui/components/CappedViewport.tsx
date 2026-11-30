@@ -74,28 +74,43 @@ export type CappedViewportProps = React.ComponentProps<"div"> & {
  * should pass their own `role`.
  */
 export function CappedViewport({
+  children,
+  className,
   edge,
+  follow = true,
   label,
   live = false,
+  maxBlockSize = DEFAULT_MAX_BLOCK_SIZE,
+  style,
+  xstyle,
   ...props
 }: CappedViewportProps) {
-  // Two components behind one name, remounted across the transition. The
-  // follow hook scrolls to the newest content on mount, which is right for a
-  // live payload and wrong for a settled one — a finished thought must open at
-  // its first line. Branching on `live` inside one component cannot express
-  // that, and a settled payload has no reason to hold a ResizeObserver.
   const resolvedEdge = edge ?? (live ? "top" : "both");
+  const { contentRef, handleScroll, releaseFollow, viewportRef } =
+    useLiveEdgeFollow(undefined, live);
 
-  if (!live) {
-    return <CappedBox {...props} edge={resolvedEdge} label={label} />;
-  }
+  React.useEffect(() => {
+    if (live && !follow) releaseFollow();
+  }, [live, follow, releaseFollow]);
 
-  return <LiveCappedBox {...props} edge={resolvedEdge} label={label} />;
+  return (
+    <div
+      aria-busy={live ? true : undefined}
+      aria-label={label}
+      aria-live={live ? "polite" : undefined}
+      role="log"
+      {...props}
+      className={cx(sx(styles.root, edgeStyles[resolvedEdge], xstyle), className)}
+      onScroll={live ? handleScroll : props.onScroll}
+      ref={live ? viewportRef as React.Ref<HTMLDivElement> : props.ref}
+      style={capStyle(maxBlockSize, style)}
+    >
+      <div className={sx(styles.content)} ref={contentRef}>
+        {children}
+      </div>
+    </div>
+  );
 }
-
-type CappedBoxProps = Omit<CappedViewportProps, "live"> & {
-  edge: CappedViewportEdge;
-};
 
 /**
  * The cap reaches CSS twice — once as the box's own `max-block-size`, once as a
@@ -113,70 +128,6 @@ function capStyle(
       typeof maxBlockSize === "number" ? `${maxBlockSize}px` : maxBlockSize,
     ...style,
   } as React.CSSProperties;
-}
-
-function CappedBox({
-  children,
-  className,
-  edge,
-  follow: _follow,
-  label,
-  maxBlockSize = DEFAULT_MAX_BLOCK_SIZE,
-  style,
-  xstyle,
-  ...props
-}: CappedBoxProps) {
-  return (
-    <div
-      aria-label={label}
-      role="log"
-      {...props}
-      className={cx(sx(styles.root, edgeStyles[edge], xstyle), className)}
-      style={capStyle(maxBlockSize, style)}
-    >
-      {children}
-    </div>
-  );
-}
-
-function LiveCappedBox({
-  children,
-  className,
-  edge,
-  follow = true,
-  label,
-  maxBlockSize = DEFAULT_MAX_BLOCK_SIZE,
-  style,
-  xstyle,
-  ...props
-}: CappedBoxProps) {
-  const { contentRef, handleScroll, releaseFollow, viewportRef } =
-    useLiveEdgeFollow();
-
-  // `follow={false}` is a caller saying "the reader owns this box now" — the
-  // same release the scroll listener performs, so it goes through the same
-  // path rather than a second flag the arithmetic would have to consult.
-  React.useEffect(() => {
-    if (!follow) releaseFollow();
-  }, [follow, releaseFollow]);
-
-  return (
-    <div
-      aria-busy="true"
-      aria-label={label}
-      aria-live="polite"
-      role="log"
-      {...props}
-      className={cx(sx(styles.root, edgeStyles[edge], xstyle), className)}
-      onScroll={handleScroll}
-      ref={viewportRef as React.Ref<HTMLDivElement>}
-      style={capStyle(maxBlockSize, style)}
-    >
-      <div className={sx(styles.content)} ref={contentRef}>
-        {children}
-      </div>
-    </div>
-  );
 }
 
 const DEFAULT_MAX_BLOCK_SIZE = 220;

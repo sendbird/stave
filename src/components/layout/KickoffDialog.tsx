@@ -842,7 +842,7 @@ export function KickoffDialog(props: {
         </DialogHeader>
 
         {preparation.progress ? (
-          <WorkspaceCreationPanel progress={preparation.progress} inDialog />
+          <WorkspaceCreationPanel progress={preparation.progress} inDialog xstyle={kickoffStyles.creationPanel} />
         ) : resolving ? (
           <>
             <KickoffBusyState

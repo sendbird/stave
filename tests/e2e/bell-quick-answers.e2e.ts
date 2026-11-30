@@ -33,11 +33,13 @@ for (const lang of ["en", "ko"] as const) {
       const stale = panel.getByRole("listitem").filter({ hasText: labels.stale });
       const choice = short.getByRole("button", { name: "JSON", exact: true });
       const openTask = long.getByRole("button", { name: labels.openTask, exact: true });
-      const unavailable = stale.getByRole("button", { name: labels.unavailable, exact: true });
+      // A request that can no longer be answered is a note on its row, not a disabled control.
+      const unavailable = stale.getByRole("status");
       const allowOnce = panel.getByRole("button", { name: labels.allowOnce, exact: true });
 
       await expect(choice).toBeEnabled();
-      await expect(unavailable).toBeDisabled();
+      await expect(unavailable).toHaveText(labels.unavailable);
+      await expect(stale.getByRole("button", { name: labels.unavailable, exact: true })).toHaveCount(0);
       await expect(stale.getByRole("button", { name: /allow|허용/i })).toHaveCount(0);
       await expect(openTask).toBeEnabled();
       await expect(long.getByRole("button", { name: "JSON", exact: true })).toHaveCount(0);
@@ -48,7 +50,7 @@ for (const lang of ["en", "ko"] as const) {
       await expect(risky.getByText(labels.deny, { exact: true })).toBeVisible();
 
       await page.evaluate(() => document.fonts.ready);
-      for (const control of [choice, openTask, unavailable, allowOnce]) {
+      for (const control of [choice, openTask, allowOnce]) {
         const bounds = await control.evaluate((button) => {
           const control = button.getBoundingClientRect();
           const row = button.closest("li")!.getBoundingClientRect();
@@ -61,6 +63,13 @@ for (const lang of ["en", "ko"] as const) {
         expect(bounds.width).toBeGreaterThanOrEqual(bounds.minimum);
         expect(bounds.overflow).toBeLessThanOrEqual(1);
       }
+      // The note wraps inside its row at the narrow width instead of running past it.
+      const noteOverflow = await unavailable.evaluate((note) => {
+        const box = note.getBoundingClientRect();
+        const row = note.closest("li")!.getBoundingClientRect();
+        return Math.max(row.left - box.left, box.right - row.right);
+      });
+      expect(noteOverflow).toBeLessThanOrEqual(1);
 
       const screenshots = process.env.STAVE_BELL_SCREENSHOTS;
       if (screenshots) {

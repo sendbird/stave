@@ -297,6 +297,17 @@ export const reviewsStyles = stylex.create({
     gap: vars["--aui-space-4"],
     alignItems: "center",
   },
+  // A section title or an item name with its trailing control or state: the
+  // trailing part keeps the row's end edge instead of following the words.
+  activityHeader: {
+    alignItems: "center",
+    display: "flex",
+    gap: vars["--aui-space-8"],
+    justifyContent: "space-between",
+    minInlineSize: 0,
+  },
+  // The state at a header's end keeps its width; the name before it wraps.
+  activityState: { display: "inline-flex", flexShrink: 0 },
   activityList: {
     display: "flex",
     flexDirection: "column",
@@ -317,9 +328,12 @@ export const reviewsStyles = stylex.create({
     fontSize: vars["--aui-font-size-caption"],
     fontWeight: vars["--aui-font-weight-medium"],
   },
+  // A run's disclosure: flush with the card's content edge so the chevron and
+  // the job rows under it share one column.
   runButton: {
     blockSize: "auto",
-    minBlockSize: vars["--aui-control-height-md"],
+    justifyContent: "flex-start",
+    minBlockSize: vars["--aui-control-height-sm"],
     maxInlineSize: "100%",
     whiteSpace: "normal",
     overflowWrap: "anywhere",
@@ -329,7 +343,7 @@ export const reviewsStyles = stylex.create({
     backgroundColor: vars["--aui-color-canvas-subtle"],
     borderRadius: vars["--aui-radius-control"],
     color: vars["--aui-color-text"],
-    fontFamily: "monospace",
+    fontFamily: vars["--aui-font-mono"],
     fontSize: vars["--aui-font-size-caption"],
     maxBlockSize: "20rem",
     margin: 0,
@@ -424,7 +438,7 @@ export const reviewsStyles = stylex.create({
   },
   iconMd: { blockSize: vars["--aui-control-icon-size-md"], inlineSize: vars["--aui-control-icon-size-md"] },
   iconSm: { blockSize: vars["--aui-control-icon-size-sm"], inlineSize: vars["--aui-control-icon-size-sm"] },
-  iconXs: { blockSize: vars["--aui-space-12"], inlineSize: vars["--aui-space-12"] },
+  iconXs: { blockSize: vars["--aui-control-icon-size-xs"], inlineSize: vars["--aui-control-icon-size-xs"] },
   spinning: { animationDuration: "1s", animationIterationCount: "infinite", animationName: { default: spin, "@media (prefers-reduced-motion: reduce)": "none" }, animationTimingFunction: "linear" },
   summaryStrip: {
     borderBlockEndColor: vars["--aui-color-border"],

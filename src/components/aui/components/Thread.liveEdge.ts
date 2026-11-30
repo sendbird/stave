@@ -193,7 +193,7 @@ export function resolveLiveEdge({
  * Keeping those two jobs apart is what makes "hands control back the moment
  * the reader scrolls away" true rather than approximately true.
  */
-export function useLiveEdgeFollow(initialPosition?: ThreadPosition) {
+export function useLiveEdgeFollow(initialPosition?: ThreadPosition, enabled = true) {
   const viewportRef = React.useRef<HTMLElement | null>(null);
   const contentRef = React.useRef<HTMLDivElement | null>(null);
   // The decision lives in a ref as well as in state: scroll fires per frame,
@@ -316,6 +316,7 @@ export function useLiveEdgeFollow(initialPosition?: ThreadPosition) {
   // Layout effect, not effect: a transcript that paints from the top and then
   // jumps to the bottom shows the reader a frame of the wrong end.
   React.useLayoutEffect(() => {
+    if (!enabled) return;
     const node = viewportRef.current;
 
     if (!node) {
@@ -378,7 +379,7 @@ export function useLiveEdgeFollow(initialPosition?: ThreadPosition) {
     observer.observe(content);
 
     return () => observer.disconnect();
-  }, [commit, scrollToLatest]);
+  }, [commit, enabled, scrollToLatest]);
 
   return {
     contentRef,

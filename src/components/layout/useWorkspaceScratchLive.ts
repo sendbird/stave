@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { SCRATCH_PANEL_POLL_MS, SCRATCH_PANEL_SAFETY_POLL_MS } from "@/lib/workspace-scratch-view";
 import { pollWorkspaceScratch } from "./useWorkspaceScratchPolling";
 
@@ -25,6 +25,8 @@ export function useWorkspaceScratchLive(args: {
   const { workspaceId, rootPath, enabled } = args;
   const [error, setError] = useState<string | null>(null);
   const [mode, setMode] = useState<ScratchRefreshMode>("poll");
+  const listNow = useRef<(() => void) | null>(null);
+  const retry = useCallback(() => listNow.current?.(), []);
 
   useEffect(() => {
     if (!workspaceId || !rootPath || !enabled) return;
@@ -65,6 +67,10 @@ export function useWorkspaceScratchLive(args: {
       timer = window.setInterval(() => void list(), intervalMs);
     };
 
+    listNow.current = () => {
+      setError(null);
+      void list();
+    };
     void list();
     setTimer(SCRATCH_PANEL_POLL_MS);
     setMode("poll");
@@ -83,11 +89,12 @@ export function useWorkspaceScratchLive(args: {
     document.addEventListener("visibilitychange", onVisibilityChange);
     return () => {
       cancelled = true;
+      listNow.current = null;
       unsubscribe?.();
       if (timer !== null) window.clearInterval(timer);
       document.removeEventListener("visibilitychange", onVisibilityChange);
     };
   }, [workspaceId, rootPath, enabled]);
 
-  return { error, mode };
+  return { error, mode, retry };
 }

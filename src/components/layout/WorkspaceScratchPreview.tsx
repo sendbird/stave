@@ -223,7 +223,11 @@ export function ScratchFilePreview(props: {
         ) : state.status === "text" ? (
           <pre className={sx(styles.previewText)}>{state.content}</pre>
         ) : state.status === "deferred" ? (
-          <Button onClick={() => setLoadHtml(true)}>{t("workspaceScratchPanel.loadHtml", { size: formatFileSize(file.sizeBytes) })}</Button>
+          <div className={sx(styles.previewNotice)}>
+            <Button size="sm" variant="outlined" onClick={() => setLoadHtml(true)}>
+              {t("workspaceScratchPanel.loadHtml", { size: formatFileSize(file.sizeBytes) })}
+            </Button>
+          </div>
         ) : state.status === "loading" ? null : (
           <div className={sx(styles.previewNotice)}>
             <span>
@@ -239,12 +243,24 @@ export function ScratchFilePreview(props: {
           </div>
         )}
       </div>
-      {state.status === "text" && state.nextOffset !== undefined && (
-        <Button onClick={() => { setOffset(state.nextOffset!); scrollRef.current?.scrollTo(0, 0); }}>
-          {t("workspaceScratchPanel.nextPage")}
-        </Button>
-      )}
-      {offset > 0 && <Button onClick={() => setOffset(0)}>{t("workspaceScratchPanel.firstPage")}</Button>}
+      {(state.status === "text" && state.nextOffset !== undefined) || offset > 0 ? (
+        <div className={sx(styles.previewPager)}>
+          {offset > 0 ? (
+            <Button size="sm" variant="outlined" onClick={() => setOffset(0)}>
+              {t("workspaceScratchPanel.firstPage")}
+            </Button>
+          ) : null}
+          {state.status === "text" && state.nextOffset !== undefined ? (
+            <Button
+              size="sm"
+              variant="outlined"
+              onClick={() => { setOffset(state.nextOffset!); scrollRef.current?.scrollTo(0, 0); }}
+            >
+              {t("workspaceScratchPanel.nextPage")}
+            </Button>
+          ) : null}
+        </div>
+      ) : null}
     </section>
   );
 }

@@ -1,3 +1,4 @@
+import * as stylex from "@stylexjs/stylex";
 import { i18n, useTranslation } from "@/i18n";
 import { AgentCard } from "@/components/aui/components/AgentSummary";
 import { StateMark } from "@/components/aui/components/StateMark";
@@ -9,6 +10,8 @@ import type { DelegatedTaskSummary } from "@/lib/runs/delegated-task";
 import { DelegatedTaskRowActions, type DelegatedTaskRowActionHandlers } from "@/components/session/DelegatedTaskRows";
 import { delegatedTaskRowsStyles as styles } from "@/components/session/delegated-task-rows.styles";
 import { Button } from "@/components/ui";
+import { typeRoles } from "@/components/aui/recipes/type-roles";
+import { vars } from "@/components/aui/tokens/tokens.stylex";
 import { sx, cx } from "@/components/aui/utils/stylex";
 import { openAgentProgress } from "@/store/agent-progress-panel-store";
 
@@ -73,7 +76,7 @@ export function FleetDelegationCards(props: FleetDelegationCardsProps) {
                   repositoryPath: props.repositoryPath, snapshot: exchange,
                 })}>{i18n.t("session:agentProgress.panel.viewProgress")}</Button>}
               />
-              {phase.blocked && blocked && child.reason ? <p>{child.reason}</p> : null}
+              {phase.blocked && blocked && child.reason ? <p className={sx(typeRoles.caption, cardStyles.reason)}>{child.reason}</p> : null}
               {props.errorByDelegationKey?.[key] ? <p className={sx(styles.errorText)} role="alert">{props.errorByDelegationKey[key]}</p> : null}
               <DelegatedTaskRowActions child={child} busy={props.busyDelegationKey === key}
                 onOpen={props.onOpen} onFollowUp={props.onFollowUp} onRetry={props.onRetry} onStop={props.onStop} onDetach={props.onDetach} />
@@ -84,3 +87,12 @@ export function FleetDelegationCards(props: FleetDelegationCardsProps) {
     </section>
   );
 }
+
+const cardStyles = stylex.create({
+  // The child's own words under the blocked hint: the card's caption size, muted, wrapping long paths.
+  reason: {
+    color: vars["--aui-color-text-muted"],
+    marginBlockStart: vars["--aui-space-4"],
+    overflowWrap: "anywhere",
+  },
+});

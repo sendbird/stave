@@ -23,7 +23,7 @@ test("quota opens first and leads with the limit that stops work first", async (
   const tabs = page.getByRole("tab");
   await expect(tabs.first()).toHaveText("Quota");
   await expect(tabs.first()).toHaveAttribute("aria-selected", "true");
-  await expect(page.getByRole("combobox", { name: "Group by" })).toHaveCount(0);
+  await expect(page.getByRole("radiogroup", { name: "Group by" })).toHaveCount(0);
   const headline = page.getByRole("region", { name: "Limit you reach first", exact: true });
   await expect(headline).toContainText("Claude · System default · 5-hour limit");
   await expect(headline).toContainText("12% remaining");
@@ -44,7 +44,14 @@ test("quota opens first and leads with the limit that stops work first", async (
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await page.getByRole("tab", { name: "Tokens & cost", exact: true }).click();
-  await expect(page.getByRole("combobox", { name: "Group by" })).toHaveCount(1);
+  await expect(page.getByRole("radiogroup", { name: "Group by" })).toHaveCount(1);
+  // The two-choice filters sit in the filter row at the selects' line and height.
+  const provider = (await page.getByRole("combobox", { name: "Provider", exact: true }).boundingBox())!;
+  for (const name of ["Group by", "Timezone"]) {
+    const box = (await page.getByRole("radiogroup", { name }).boundingBox())!;
+    expect(Math.abs(box.y - provider.y)).toBeLessThanOrEqual(1);
+    expect(Math.abs(box.height - provider.height)).toBeLessThanOrEqual(1);
+  }
   await expect(page.getByText(/filters only change this report/)).toBeVisible();
   await expect(page.getByText(/Token totals exclude cache reads/)).toHaveCount(0);
   await page.getByRole("button", { name: "How tokens are counted", exact: true }).click();

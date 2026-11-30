@@ -1,9 +1,11 @@
 import { useMemo } from "react";
 import * as stylex from "@stylexjs/stylex";
 import { useShallow } from "zustand/react/shallow";
-import { Badge, type BadgeTone } from "@/components/aui/components/Badge";
 import { Button } from "@/components/aui/components/Button";
+import { StateMark } from "@/components/aui/components/StateMark";
+import type { WorkState } from "@/components/aui/components/state-vocabulary";
 import { vars } from "@/components/aui/tokens/tokens.stylex";
+import { sx } from "@/components/aui/utils/stylex";
 import { useTranslation } from "@/i18n";
 import { deriveTaskHeaderAttention } from "@/lib/attention/task-header-attention";
 import type { TaskAttentionState } from "@/lib/attention/derive-task-attention";
@@ -13,13 +15,14 @@ import { useAppStore } from "@/store/app.store";
 import { useFleetAttention } from "@/store/fleet-attention-store";
 import { useTaskAgentRun } from "@/store/agent-runs-store";
 
+/** Each attention state as a work state, drawn with the shared mark and its word. */
 const presentation = {
-  "needs-you": { key: "taskAttention.needsYou", tone: "warning" },
-  problem: { key: "taskAttention.problem", tone: "danger" },
-  working: { key: "taskAttention.working", tone: "info" },
-  "done-unseen": { key: "taskAttention.doneUnseen", tone: "success" },
-  idle: { key: "taskAttention.idle", tone: "neutral" },
-} as const satisfies Record<TaskAttentionState, { key: string; tone: BadgeTone }>;
+  "needs-you": { key: "taskAttention.needsYou", state: "needs-you" },
+  problem: { key: "taskAttention.problem", state: "failed" },
+  working: { key: "taskAttention.working", state: "working" },
+  "done-unseen": { key: "taskAttention.doneUnseen", state: "ready" },
+  idle: { key: "taskAttention.idle", state: "idle" },
+} as const satisfies Record<TaskAttentionState, { key: string; state: WorkState }>;
 
 export function TaskHeaderAttention({ taskId }: { taskId: string }) {
   const { t } = useTranslation("panes");
@@ -42,33 +45,41 @@ export function TaskHeaderAttention({ taskId }: { taskId: string }) {
     taskId, workspaceId, activeTurnId, liveItems, fleetItems, notifications,
     agentRunWorking: agentRun?.agentRun.state === "running" && !activeAgentRunAttentionKind(agentRun),
   }), [taskId, workspaceId, activeTurnId, liveItems, fleetItems, notifications, agentRun]);
-  const { key, tone } = presentation[attention.state];
+  const { key, state } = presentation[attention.state];
   const label = t(key);
   if (!task) return null;
+  const mark = <StateMark state={state} size="xs" showLabel label={label} />;
+  // A state with something to answer opens it; the others only say how the task stands.
   return target ? (
     <Button
       type="button"
       size="2xs"
-      variant="soft"
-      tone={attention.state === "problem" ? "danger" : "warning"}
+      variant="quiet"
       xstyle={styles.indicator}
       data-testid="task-header-attention"
       onClick={() => void useAppStore.getState().focusTaskAttention({ taskId, workspaceId, target })}
     >
-      {label}
+      {mark}
     </Button>
   ) : (
-    <Badge size="sm" tone={tone} xstyle={styles.indicator} data-testid="task-header-attention">
-      {label}
-    </Badge>
+    <span className={sx(styles.indicator, styles.status)} data-testid="task-header-attention">
+      {mark}
+    </span>
   );
 }
 
 const styles = stylex.create({
   indicator: {
     flexShrink: 0,
+    fontSize: vars["--aui-font-size-caption"],
     minWidth: 0,
     paddingInline: vars["--aui-space-4"],
     whiteSpace: "nowrap",
+  },
+  // The same box as the 2xs button, so the header does not move when a state gains a target.
+  status: {
+    alignItems: "center",
+    display: "inline-flex",
+    minBlockSize: vars["--aui-control-height-2xs"],
   },
 });

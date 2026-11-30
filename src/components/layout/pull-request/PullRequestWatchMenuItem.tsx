@@ -1,7 +1,12 @@
+import * as stylex from "@stylexjs/stylex";
 import { useState } from "react";
 import { DropdownMenuCheckboxItem } from "@/components/ui/dropdown-menu";
 import { toast } from "@/components/ui";
+import { typeRoles } from "@/components/aui/recipes/type-roles";
+import { vars } from "@/components/aui/tokens/tokens.stylex";
+import { sx } from "@/components/aui/utils/stylex";
 import { useTranslation } from "@/i18n";
+import { formatList } from "@/i18n/format";
 import { useAppStore } from "@/store/app.store";
 import { useTaskWakeUp } from "@/store/wake-ups-store";
 import { isTaskManaged } from "@/lib/tasks";
@@ -29,6 +34,12 @@ export function PullRequestWatchMenuItem({ prUrl }: { prUrl: string }) {
     !watch && isTaskManaged(task) ? t("prFix.managed") :
     !watch && readOnly ? t("prFix.readOnly") :
     !watch && task.provider !== "claude-code" && task.provider !== "codex" ? t("prFix.unsupported") : undefined;
+  // Why the watch cannot change, or what it reacts to and how many of its runs are used, on its own line.
+  const detail = reason ?? (watch ? t(watch.state === "paused" ? "prFix.watchSummaryPaused" : "prFix.watchSummary", {
+    events: formatList(events.map(event => t(eventLabels[event]))),
+    used: watch.occurrenceCount,
+    max: watch.maxOccurrences,
+  }) : undefined);
   async function change(editEvents: boolean) {
     if (busy || !task || reason) return;
     setBusy(true);
@@ -51,12 +62,18 @@ export function PullRequestWatchMenuItem({ prUrl }: { prUrl: string }) {
   }
   return <>
     <DropdownMenuCheckboxItem checked={!!watch} disabled={busy || !!reason} onCheckedChange={() => void change(false)}>
-      {t("prFix.watch", { task: task?.title ?? "—" })}
-      {reason && ` · ${reason}`}
-      {watch && ` · ${events.map(event => t(eventLabels[event])).join(", ")} · ${watch.occurrenceCount}/${watch.maxOccurrences}`}
-      {watch?.state === "paused" && ` · ${t("prFix.paused")}`}
+      <span className={sx(styles.content)}>
+        <span className={sx(styles.label)}>{t("prFix.watch", { task: task?.title ?? "—" })}</span>
+        {detail ? <span className={sx(typeRoles.caption, styles.detail)}>{detail}</span> : null}
+      </span>
     </DropdownMenuCheckboxItem>
     {watch && <DropdownMenuCheckboxItem checked={comments} disabled={busy || watch.state === "paused" || (comments && events.length === 1)}
       onCheckedChange={() => void change(true)}>{t("prFix.comments")}</DropdownMenuCheckboxItem>}
   </>;
 }
+
+const styles = stylex.create({
+  content: { display: "grid", flex: 1, gap: vars["--aui-space-2"], minInlineSize: 0 },
+  label: { minInlineSize: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
+  detail: { color: vars["--aui-color-text-muted"], overflowWrap: "anywhere" },
+});

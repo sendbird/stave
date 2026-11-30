@@ -706,20 +706,25 @@ export function CompareRunPanel(props: CompareRunPanelProps) {
               >
                 <div className={sx(styles.variantHeader)}>
                   <div className={sx(styles.variantHeaderRow)}>
-                    <div className={sx(styles.headerMain)}>
-                      <div className={sx(styles.variantTitleRow)}>
-                        <span className={sx(styles.variantIndex)}>{String(index + 1).padStart(2, "0")}</span>
-                        <AgentCard
-                          title={<span className={sx(styles.variantTitle)} role="heading" aria-level={3}>{title}</span>}
-                          facts={<CompareVariantProgressMeta variant={variant} />}
-                          status={<StateMark state={COMPARE_VARIANT_WORK_STATE[variant.status]} showLabel label={getVariantStatusLabel(variant.status)} xstyle={styles.variantState} />}
-                        />
-                        {recommended ? (
+                    <div className={sx(styles.headerMain, styles.variantHeaderMain)}>
+                      {/* The card owns the whole title row: the number reads with the
+                          title, the recommendation sits at its end, and the time
+                          and spend take the line below. */}
+                      <AgentCard
+                        title={
+                          <span className={sx(styles.variantTitleLine)}>
+                            <span className={sx(styles.variantIndex)}>{String(index + 1).padStart(2, "0")}</span>
+                            <span className={sx(styles.variantTitle)} role="heading" aria-level={3}>{title}</span>
+                          </span>
+                        }
+                        facts={<CompareVariantProgressMeta variant={variant} />}
+                        status={<StateMark state={COMPARE_VARIANT_WORK_STATE[variant.status]} showLabel label={getVariantStatusLabel(variant.status)} xstyle={styles.variantState} />}
+                        actions={recommended ? (
                           <span className={sx(styles.recommendedTag)}>
                             <Trophy className={sx(styles.icon12)} />
                             {i18n.t("settings:commandPaletteSection.modelShortcuts.recommended")}</span>
-                        ) : null}
-                      </div>
+                        ) : undefined}
+                      />
                       <div className={sx(styles.variantModelRow)}>
                         <p className={sx(styles.variantModelText)}>
                           {getProviderLabel({ providerId: variant.provider })}

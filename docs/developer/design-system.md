@@ -294,6 +294,11 @@ Text inputs, textareas, native select fields, and visible checkboxes use canonic
 controls. Hidden native file inputs and the input semantics inside custom radio
 or mixed-choice cards remain intentional host integrations: their invisible DOM
 provides form and accessibility behavior, not a separate visual component system.
+`check:design-system` counts JSX `<select>`, `<textarea>` and `<input>` separately
+in product files. An input with `type="file"` or `type={"file"}` and an explicit
+`hidden` attribute is exempt. Existing controls are recorded per file and tag
+in `productNativeControls` in `config/design-system-migration.json`. Lower or
+remove an allowance when its count shrinks.
 Editor, dock, PTY, virtualized history, and guest-page engines remain product
 infrastructure; replacing them with visual previews would remove functionality.
 

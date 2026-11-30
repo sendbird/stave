@@ -2,14 +2,16 @@ import { GlobalPageHeader } from "@/components/system/GlobalPageHeader";
 import { DailyLimits } from "./DailyLimits";
 import { formatDateTime } from "@/i18n/format";
 import { I18N_NAMESPACES, i18n, useTranslation } from "@/i18n";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { RefreshCw, X } from "lucide-react";
 import { Button } from "@/components/aui/components/Button";
 import { Tooltip } from "@/components/aui/components/Tooltip";
 import { Select } from "@/components/aui/components/Select";
 import { Tabs } from "@/components/aui/components/Tabs";
 import { EmptyState } from "@/components/aui/components/EmptyState";
+import { fieldAnatomy, FieldGroupLabelRow } from "@/components/aui/components/field-anatomy";
 import { sx } from "@/components/aui/utils/stylex";
+import { SegmentedControl } from "@/components/system/SegmentedControl";
 import { SYSTEM_ACCOUNT_PROFILE_ID, type ProviderAccountProfile } from "@/lib/providers/provider-accounts";
 import { useLoadProviderAccounts, useProviderAccounts } from "@/lib/providers/use-provider-accounts";
 import { UNATTRIBUTED_ACCOUNT_ID, USAGE_PROVIDER_NAMES, type UsageStatisticsArgs, type UsageStatisticsReport } from "@/lib/providers/usage-statistics";
@@ -37,6 +39,8 @@ type ReadState = { status: "loading" | "unavailable" } | { status: "failed"; mes
 export function UsageView(props: { load?: UsageStatisticsLoader; readQuota?: QuotaReader; profiles?: ProviderAccountProfile[];
   initialProvider?: ProviderId; initialAccount?: string; initialView?: UsageViewTab; now?: number; onClose?: () => void; projects?: UsageProjectsSources } = {}) {
   const { t } = useTranslation(I18N_NAMESPACES);
+  const groupById = useId();
+  const zoneId = useId();
   const storeClose = useAppStore((state) => state.closeUsage);
   const close = props.onClose ?? storeClose;
   useLoadProviderAccounts();
@@ -172,8 +176,8 @@ export function UsageView(props: { load?: UsageStatisticsLoader; readQuota?: Quo
     </>;
   };
   return <div className={sx(styles.scroll)}><main className={sx(styles.page)} aria-label={t("usage:usageView.aiUsageStatistics")}><Tabs.Root value={view} onValueChange={(value) => { if (typeof value === "string") setView(value); }} xstyle={styles.section}>
-    <GlobalPageHeader placement="column" title={t("usage:usageView.aiUsage")} description={t("usage:usageView.accountLimitsTokenUsageAndWhen")} actions={      <div className={sx(styles.row)}><Tooltip content={t("usage:usageView.refreshUsageHistory")}><Button variant="quiet" size="sm" aria-label={t("usage:usageView.refreshUsageHistory")} disabled={pending} onClick={() => setAttempt((value) => value + 1)}><RefreshCw /></Button></Tooltip>
-        <Tooltip content={t("usage:usageView.closeUsage")}><Button variant="quiet" size="sm" aria-label={t("usage:usageView.closeUsage")} onClick={close}><X /></Button></Tooltip></div>} />
+    <GlobalPageHeader placement="column" title={t("usage:usageView.aiUsage")} description={t("usage:usageView.accountLimitsTokenUsageAndWhen")} actions={      <div className={sx(styles.row)}><Tooltip content={t("usage:usageView.refreshUsageHistory")}><Button variant="quiet" size="sm" iconOnly aria-label={t("usage:usageView.refreshUsageHistory")} disabled={pending} onClick={() => setAttempt((value) => value + 1)}><RefreshCw /></Button></Tooltip>
+        <Tooltip content={t("usage:usageView.closeUsage")}><Button variant="quiet" size="sm" iconOnly aria-label={t("usage:usageView.closeUsage")} onClick={close}><X /></Button></Tooltip></div>} />
     <Tabs.List aria-label={t("usage:usageView.usageViews")} xstyle={styles.viewTabs}>
       <Tabs.Tab value="quota">{t("usage:usageView.quota")}</Tabs.Tab><Tabs.Tab value="tokens">{t("usage:usageView.tokensCost")}</Tabs.Tab><Tabs.Tab value="projects">{t("usage:projects.tab")}</Tabs.Tab><Tabs.Tab value="history">{t("usage:usageView.history")}</Tabs.Tab><Tabs.Indicator />
     </Tabs.List>
@@ -187,8 +191,17 @@ export function UsageView(props: { load?: UsageStatisticsLoader; readQuota?: Quo
         if (value === "custom" && period !== "custom" && range) { setStart(dateInputValue(new Date(range.from), utc)); setEnd(dateInputValue(new Date(Date.parse(range.to) - 1), utc)); }
         setPeriod(value as UsagePeriod); setOffset(0);
       }} />
-      {view === "tokens" ? <Select label={t("usage:usageView.groupBy")} size="sm" value={granularity} options={[{ value: "day", label: t("usage:usageView.day") }, { value: "hour", label: t("usage:usageView.hour") }]} onValueChange={(value) => { if (value) setGranularity(value as "day" | "hour"); }} /> : null}
-      <Select label={t("usage:usageView.timezone")} size="sm" value={zone} options={localTimeZone() === "UTC" ? [{ value: "UTC", label: "UTC" }] : [{ value: localTimeZone(), label: localTimeZone() }, { value: "UTC", label: "UTC" }]} onValueChange={(value) => { if (typeof value === "string") { setZone(value); setOffset(0); } }} />
+      {/* Two short choices each: segmented, under a field label like the selects beside them. */}
+      {view === "tokens" ? <div className={sx(fieldAnatomy.field)}>
+        <FieldGroupLabelRow id={groupById}>{t("usage:usageView.groupBy")}</FieldGroupLabelRow>
+        <SegmentedControl<"day" | "hour"> aria-labelledby={groupById} fullWidth value={granularity} onValueChange={setGranularity}
+          options={[{ value: "day", label: t("usage:usageView.day") }, { value: "hour", label: t("usage:usageView.hour") }]} />
+      </div> : null}
+      <div className={sx(fieldAnatomy.field)}>
+        <FieldGroupLabelRow id={zoneId}>{t("usage:usageView.timezone")}</FieldGroupLabelRow>
+        <SegmentedControl aria-labelledby={zoneId} fullWidth value={zone} onValueChange={(value) => { setZone(value); setOffset(0); }}
+          options={(localTimeZone() === "UTC" ? ["UTC"] : [localTimeZone(), "UTC"]).map((value) => ({ value, label: value, title: value }))} />
+      </div>
       {period === "custom" ? <UsageDateRangeField start={start} end={end} timeZone={zone} utc={utc} now={now}
         onApply={(next) => { setStart(next.start); setEnd(next.end); setOffset(0); }} /> : null}
     </div>

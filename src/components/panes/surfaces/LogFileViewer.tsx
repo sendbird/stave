@@ -7,8 +7,11 @@ import {
   type LogLocation,
 } from "@/lib/fs/log-preview";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { Alert, type AlertTone } from "@/components/aui/components/Alert";
+import { Skeleton } from "@/components/aui/components/Skeleton";
+import { TextField } from "@/components/aui/components/TextField";
 import { sx } from "@/components/aui/utils/stylex";
+import { AsyncBoundary, type AsyncState } from "@/components/system/AsyncBoundary";
 import { fileViewerStyles as styles } from "./read-only-file.styles";
 
 const TAIL_POLL_MS = 1000;
@@ -17,6 +20,11 @@ type Message =
   | "fileViewer.binary"
   | "fileViewer.unavailable"
   | "fileViewer.noMatch";
+/** A failed read keeps the last page on screen; only a missed search is not a failure. */
+function messageTone(message: Message): AlertTone {
+  if (message === "fileViewer.noMatch") return "info";
+  return message === "fileViewer.changed" ? "warning" : "danger";
+}
 function logReadMessage(error: unknown): Message {
   if (error instanceof FilePreviewReadError) {
     if (error.reason === "changed") return "fileViewer.changed";
@@ -174,7 +182,12 @@ export function LogFileViewer({
   const page = location?.page;
   const text = (location?.prefix ?? "") + (page?.text ?? "");
   const highlight = location?.highlight;
-  const notice = message ? t(message) : busy ? t("fileViewer.loading") : null;
+  const failed = message !== null && message !== "fileViewer.noMatch";
+  // Before the first page arrives the viewport holds the wait or the failure;
+  // after it, the page stays and a notice above it says what went wrong.
+  const firstRead: AsyncState<null> | null = page ? null
+    : failed ? { status: "error", error: message }
+    : busy ? { status: "pending" } : null;
 
   return (
     <div className={sx(styles.root)} data-testid="log-file-viewer">
@@ -192,7 +205,7 @@ export function LogFileViewer({
           <Button size="sm" variant="ghost" onClick={openStart}>{t("fileViewer.reload")}</Button>
         </div>
         <form className={sx(styles.controls)} onSubmit={(event) => { event.preventDefault(); search(); }}>
-          <Input type="search" xstyle={styles.search} value={query} maxLength={LOG_SEARCH_MAX_LENGTH}
+          <TextField controlOnly size="sm" type="search" xstyle={styles.search} value={query} maxLength={LOG_SEARCH_MAX_LENGTH}
             aria-label={t("fileViewer.findInFile")} placeholder={t("fileViewer.findInFile")}
             onChange={(event) => setQuery(event.currentTarget.value)}
           />
@@ -200,8 +213,22 @@ export function LogFileViewer({
         </form>
         {page ? <span className={sx(styles.caption)}>{t("fileViewer.logSize", { size: formatFileSize(page.size) })}</span> : null}
       </div>
-      <div role="status" className={sx(styles.caption, notice ? styles.status : null)}>{notice}</div>
-      <div ref={viewport} className={sx(styles.viewport)} tabIndex={0} role="region" aria-label={t("fileViewer.logContent")}>
+      {message && (page || !failed) ? (
+        <div className={sx(styles.notice)}>
+          <Alert tone={messageTone(message)} title={t(message)} />
+        </div>
+      ) : null}
+      <div ref={viewport} className={sx(styles.viewport, styles.logViewport)} tabIndex={0} role="region"
+        aria-label={t("fileViewer.logContent")} aria-busy={busy}>
+        {firstRead ? (
+          <div className={sx(styles.firstRead)}>
+            <AsyncBoundary state={firstRead} onRetry={openStart}
+              pending={<Skeleton.Surface label={t("fileViewer.loading")} size="sm" />}
+              describeError={(error) => t(error as Message)}>
+              {() => null}
+            </AsyncBoundary>
+          </div>
+        ) : null}
         {page ? <pre className={sx(styles.log)}>
           {highlight ? <>
             {text.slice(0, highlight[0])}

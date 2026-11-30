@@ -55,7 +55,7 @@ here; they stay in their own tasks.
 - Each sub-agent card shows its agent type, status, description, current
   action, elapsed time, steps and context.
 
-Select **View progress** on a session or sub-agent to read its latest 32 message and tool summaries. New entries appear while Activity is open. Escape or Close returns to the cards.
+Select **View progress** on a session or sub-agent to read its latest 32 message and tool summaries. New entries appear while Activity is open. Select **Back to Activity** or press Esc to return to the cards. The **Close Activity** button at the top closes the Activity page.
 
 Statuses:
 

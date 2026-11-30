@@ -156,7 +156,8 @@ function ChildRow(props: { step: AgentStep; onOpen?: (step: AgentStep) => void }
     </>
   );
   if (!props.onOpen) {
-    return <div className={sx(s.child)} data-step-id={step.id} data-step-status={step.status}>{body}</div>;
+    // Nothing to open: the same box, so it lines up with the rows that open, but no outline.
+    return <div className={sx(s.child, s.childStatic)} data-step-id={step.id} data-step-status={step.status}>{body}</div>;
   }
   return (
     <Button
