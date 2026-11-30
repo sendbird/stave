@@ -326,7 +326,11 @@ export function WorkspaceScratchPanel(props: { visible: boolean }) {
     <div className={sx(styles.root)} data-testid="workspace-scratch-panel" data-scratch-refresh={mode}>
       {refreshError ? (
         <div className={sx(styles.notice)}>
-          <Banner tone="danger" title={t("common:asyncBoundary.refreshFailed")}>
+          <Banner
+            tone="danger"
+            title={t("common:asyncBoundary.refreshFailed")}
+            action={<Button onClick={retry} size="sm" variant="outlined">{t("common:actions.retry")}</Button>}
+          >
             {String(refreshError)}
             <br />
             {t("common:asyncBoundary.staleNotice")}

@@ -274,8 +274,16 @@ test("a failed refresh keeps the last listing under a notice on the panel's inse
   const [noticeBox, rowBox] = await Promise.all([notice.boundingBox(), row.boundingBox()]);
   expect(Math.abs(noticeBox!.x - rowBox!.x)).toBeLessThanOrEqual(0.5);
   expect(Math.abs(noticeBox!.width - rowBox!.width)).toBeLessThanOrEqual(1);
-  await page.evaluate(() => (window as any).scratchFixture.failListing(false));
+  // Recovery without a watcher notice: Retry reads again at once.
+  const readCount = await page.evaluate(() => {
+    const fixture = (window as any).scratchFixture;
+    fixture.failListing(false, false);
+    return fixture.listCalls();
+  });
+  await notice.getByRole("button", { name: "Retry" }).click();
   await expect(page.getByRole("alert")).toHaveCount(0);
+  await expect(row).toBeVisible();
+  expect(await page.evaluate(() => (window as any).scratchFixture.listCalls())).toBe(readCount + 1);
 });
 
 test("a view with no files says so and drops the empty list and preview", async ({ page }) => {
