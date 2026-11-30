@@ -40,7 +40,9 @@ import {
   closePaneSurface,
   copyTaskDebugInfo,
   dispatchPaneRenameRequest,
+  requestCliSessionClose,
   requestEditorBulkClose,
+  type CliSessionCloseRequest,
   type EditorTabsCloseRequest,
 } from "@/components/panes/pane-surface-actions";
 import {
@@ -436,6 +438,7 @@ function buildTabContextMenuItems(
   const panelIndex = groupPanels.findIndex((panel) => panel.id === panelId);
   const closeSurfaces = (panels: IDockviewPanel[]) => {
     const editorTabIds: string[] = [];
+    const cliSessionTabIds: string[] = [];
     for (const panel of panels) {
       const panelSurface = parsePanePanelId(panel.id);
       if (!panelSurface) {
@@ -448,8 +451,13 @@ function buildTabContextMenuItems(
         editorTabIds.push(panelSurface.editorTabId);
         continue;
       }
+      if (panelSurface.kind === "cli-session") {
+        cliSessionTabIds.push(panelSurface.cliSessionTabId);
+        continue;
+      }
       closePaneSurface(panelSurface);
     }
+    requestCliSessionClose(cliSessionTabIds);
     if (editorTabIds.length > 0) {
       const current = useAppStore.getState();
       const targetTabs = current.editorTabs.filter((tab) =>
@@ -685,10 +693,7 @@ function WorkspacePaneDock() {
   /** Focus history for the terminal toggle (⌘J-style focus round-trip). */
   const lastTerminalPanelIdRef = useRef<string | null>(null);
   const lastNonTerminalPanelIdRef = useRef<string | null>(null);
-  const [cliSessionToClose, setCliSessionToClose] = useState<{
-    id: string;
-    title: string;
-  } | null>(null);
+  const [cliSessionsToClose, setCliSessionsToClose] = useState<CliSessionCloseRequest>([]);
   const [taskHistoryOpen, setTaskHistoryOpen] = useState(false);
   const [taskHistoryWorkspaceId, setTaskHistoryWorkspaceId] = useState<
     string | null
@@ -1095,10 +1100,9 @@ function WorkspacePaneDock() {
   // Chrome events: destructive close confirmations + task history drawer.
   useEffect(() => {
     function handleRequestCloseCliSession(event: Event) {
-      const detail = (event as CustomEvent<{ id: string; title: string }>)
-        .detail;
-      if (detail?.id) {
-        setCliSessionToClose(detail);
+      const detail = (event as CustomEvent<CliSessionCloseRequest>).detail;
+      if (detail?.length) {
+        setCliSessionsToClose(detail);
       }
     }
     function handleOpenTaskHistory(event: Event) {
@@ -1167,27 +1171,29 @@ function WorkspacePaneDock() {
         onReady={handleReady}
       />
       <ConfirmDialog
-        open={Boolean(cliSessionToClose)}
-        title={i18n.t("panes:workspacePaneHost.closeCLISession")}
+        open={cliSessionsToClose.length > 0}
+        title={
+          cliSessionsToClose.length > 1
+            ? i18n.t("panes:workspacePaneHost.closeCLISessions")
+            : i18n.t("panes:workspacePaneHost.closeCLISession")
+        }
         description={
-          cliSessionToClose
-            ? i18n.t("panes:workspacePaneHost.closeCLISessionTheUnderlyingProcess", { value1: cliSessionToClose.title })
-            : ""
+          cliSessionsToClose.length > 1
+            ? i18n.t("panes:workspacePaneHost.closeCLISessionsTheUnderlyingProcesses", { value1: cliSessionsToClose.length })
+            : i18n.t("panes:workspacePaneHost.closeCLISessionTheUnderlyingProcess", { value1: cliSessionsToClose[0]?.title ?? "" })
         }
         confirmLabel={i18n.t("panes:workspacePaneHost.close")}
-        onCancel={() => setCliSessionToClose(null)}
+        onCancel={() => setCliSessionsToClose([])}
         onConfirm={() => {
-          if (!cliSessionToClose) {
-            return;
+          const { closeCliSessionTab } = useAppStore.getState();
+          for (const { id } of cliSessionsToClose) {
+            closeCliSessionTab({ tabId: id });
           }
-          useAppStore
-            .getState()
-            .closeCliSessionTab({ tabId: cliSessionToClose.id });
-          setCliSessionToClose(null);
+          setCliSessionsToClose([]);
         }}
       />
       <ConfirmDialog
-        open={Boolean(editorTabsToClose)}
+        open={Boolean(editorTabsToClose) && cliSessionsToClose.length === 0}
         title={editorTabsToClose?.title ?? i18n.t("panes:workspacePaneHost.closeEditorTabs")}
         description={editorTabsToClose?.description ?? ""}
         confirmLabel={i18n.t("panes:workspacePaneHost.close")}

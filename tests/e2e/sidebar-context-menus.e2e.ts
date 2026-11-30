@@ -74,3 +74,32 @@ test("a task tab's context menu closes every task tab with Close All", async ({ 
   await page.locator(".dv-context-menu-item").filter({ hasText: /^Close All$/ }).click();
   await expect(tabs).toHaveCount(0);
 });
+
+for (const command of ["Close All", "Close Others", "Close to the Right"]) {
+  test(`${command} confirms and closes every targeted CLI session`, async ({ page }) => {
+    await seed(page);
+    await page.evaluate(async () => {
+      const { useAppStore } = await import("/src/store/app.store.ts");
+      const { createCliSessionTab } = useAppStore.getState();
+      for (let index = 0; index < 2; index++) {
+        createCliSessionTab({ provider: "codex", contextMode: "workspace" });
+      }
+    });
+    const cliTabs = page.locator('[data-pane-tab-chip^="cli:"]');
+    const taskTab = page.locator('[data-pane-tab-chip^="task:"]').first();
+    const dialog = page.getByRole("dialog", { name: /Close CLI Session/ });
+    const menuAction = page.locator(".dv-context-menu-item").filter({ hasText: new RegExp(`^${command}$`) });
+    await expect(cliTabs).toHaveCount(2);
+    await taskTab.click({ button: "right" });
+    await menuAction.click();
+    await dialog.getByRole("button", { name: "Cancel" }).click();
+    await expect(cliTabs).toHaveCount(2);
+
+    // Close All and Close Others can remove the task used to open the menu.
+    const remainingTab = command === "Close All" ? cliTabs.first() : taskTab;
+    await remainingTab.click({ button: "right" });
+    await menuAction.click();
+    await dialog.getByRole("button", { name: "Close", exact: true }).click();
+    await expect(cliTabs).toHaveCount(0);
+  });
+}

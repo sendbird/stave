@@ -23,6 +23,21 @@ export const REQUEST_CLOSE_CLI_SESSION_EVENT =
 export const REQUEST_CLOSE_EDITOR_TABS_EVENT =
   "stave:request-close-editor-tabs";
 
+export type CliSessionCloseRequest = readonly { id: string; title: string }[];
+
+export function requestCliSessionClose(tabIds: readonly string[]) {
+  const tabs = useAppStore.getState().cliSessionTabs
+    .filter((tab) => tabIds.includes(tab.id))
+    .map(({ id, title }) => ({ id, title }));
+  if (tabs.length > 0) {
+    window.dispatchEvent(
+      new CustomEvent<CliSessionCloseRequest>(REQUEST_CLOSE_CLI_SESSION_EVENT, {
+        detail: tabs,
+      }),
+    );
+  }
+}
+
 export interface EditorTabsCloseRequest {
   tabIds: string[];
   title: string;
@@ -119,19 +134,9 @@ export function closePaneSurface(surface: PaneSurfaceDescriptor) {
       recordClosedPaneTab(surface);
       store.closeTaskTab({ taskId: surface.taskId });
       return;
-    case "cli-session": {
-      const tab = store.cliSessionTabs.find(
-        (item) => item.id === surface.cliSessionTabId,
-      );
-      if (tab) {
-        window.dispatchEvent(
-          new CustomEvent(REQUEST_CLOSE_CLI_SESSION_EVENT, {
-            detail: { id: tab.id, title: tab.title },
-          }),
-        );
-      }
+    case "cli-session":
+      requestCliSessionClose([surface.cliSessionTabId]);
       return;
-    }
     case "terminal":
       store.closeTerminalTab({ tabId: surface.terminalTabId });
       return;
