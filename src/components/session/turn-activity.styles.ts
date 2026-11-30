@@ -480,6 +480,11 @@ export const turnActivityStyles = stylex.create({
     lineHeight: "1rem",
     paddingTop: "0.125rem",
   },
+  // An agent row's timing facts, held apart like the row's own children.
+  rowTiming: {
+    display: "inline-flex",
+    gap: vars["--aui-space-8"],
+  },
   rowElapsed: {
     color: vars["--aui-color-text-muted"],
     flexShrink: 0,

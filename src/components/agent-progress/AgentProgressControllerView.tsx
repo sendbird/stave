@@ -35,6 +35,8 @@ export function AgentProgressControllerView(props: {
       progress={controller.progress ?? placeholderProgress(props.target)}
       loading={controller.loading}
       notice={controller.notice}
+      readError={controller.readError}
+      onRetry={controller.onRetry}
       back={chrome.back}
       onClose={chrome.onClose}
       onOpenParent={controller.onOpenParent}

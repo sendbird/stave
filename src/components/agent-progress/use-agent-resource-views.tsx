@@ -1,12 +1,14 @@
 import { useEffect, useMemo, useState } from "react";
 import { Button } from "@/components/aui/components/Button";
 import { sx } from "@/components/aui/utils/stylex";
-import { ScratchFilePreview } from "@/components/layout/WorkspaceScratchPreview";
+import { SCRATCH_PREVIEW_ICONS, ScratchFilePreview } from "@/components/layout/WorkspaceScratchPreview";
 import { useWorkspaceScratchLive } from "@/components/layout/useWorkspaceScratchLive";
+import { scratchPanelStyles as scratch } from "@/components/layout/workspace-scratch-panel.styles";
 import { BackgroundTaskList, useTaskBackground } from "@/components/session/BackgroundTasksSection";
 import { useTranslation } from "@/i18n";
+import { formatFileSize } from "@/lib/fs/file-preview-limits";
 import { formatClaudeScratchFolder, type WorkspaceScratchFile, type WorkspaceScratchListing } from "@/lib/workspace-scratch";
-import { scratchAgentId, scratchDisplayName } from "@/lib/workspace-scratch-view";
+import { scratchAgentId, scratchDisplayName, scratchPreviewKind } from "@/lib/workspace-scratch-view";
 import { useAppStore } from "@/store/app.store";
 import { useWorkspaceScratchStore } from "@/store/workspace-scratch-store";
 import { agentProgressStyles as s } from "./agent-progress.styles";
@@ -33,14 +35,29 @@ export function agentOutputFiles(listing: WorkspaceScratchListing | undefined, f
     (folder !== undefined && scratchAgentId(file.path) === folder) || cited.has(file.path));
 }
 
-function Outputs({ files, root }: { files: WorkspaceScratchFile[]; root: string }) {
+/** The agent's files as the Scratch panel lists them: one row each, the shown one selected, its preview below. */
+function Outputs({ files, root, label }: { files: WorkspaceScratchFile[]; root: string; label: string }) {
   const [path, setPath] = useState<string>();
   const file = files.find(item => item.path === path) ?? files[0];
-  return <div className={sx(s.content)}>
-    {files.map(item => <Button key={item.path} size="xs" variant="quiet" aria-pressed={item === file}
-      title={item.path} onClick={() => setPath(item.path)}>{scratchDisplayName(item.path)}</Button>)}
+  return <>
+    <div className={sx(scratch.listScroller)}>
+      <ul className={sx(scratch.list)} aria-label={label}>
+        {files.map(item => {
+          const Icon = SCRATCH_PREVIEW_ICONS[scratchPreviewKind(item.path)];
+          const selected = item === file;
+          return <li key={item.path}>
+            <Button layout="host" type="button" xstyle={[scratch.row, selected && scratch.rowSelected]}
+              aria-current={selected ? "true" : undefined} title={item.path} onClick={() => setPath(item.path)}>
+              <Icon aria-hidden className={sx(scratch.rowIcon)} />
+              <span className={sx(scratch.rowName)}>{scratchDisplayName(item.path)}</span>
+              <span className={sx(scratch.rowMeta)}>{formatFileSize(item.sizeBytes)}</span>
+            </Button>
+          </li>;
+        })}
+      </ul>
+    </div>
     {file && <ScratchFilePreview key={file.path} rootPath={root} file={file} />}
-  </div>;
+  </>;
 }
 
 export function useAgentResourceViews(controller: AgentProgressController, readOnly: boolean) {
@@ -67,11 +84,14 @@ export function useAgentResourceViews(controller: AgentProgressController, readO
   const files = useMemo(() => agentOutputFiles(listing, folder, result), [listing, folder, result]);
   const { rows, turnId, liveTurnId } = useTaskBackground(taskId);
   const views: AgentProgressExtraView[] = [];
-  if (files.length && root) views.push({ value: "outputs", label: t("agentProgress.panel.tabOutputs"), content: <Outputs files={files} root={root} /> });
+  const outputsLabel = t("agentProgress.panel.tabOutputs");
+  if (files.length && root) views.push({ value: "outputs", label: outputsLabel, content: <Outputs files={files} root={root} label={outputsLabel} /> });
   const commands = agent ? rows.filter(row => agent.toolUseId && row.parentToolUseId === agent.toolUseId) : rows.filter(row => !row.parentToolUseId);
   if (taskId && workspaceId && turnId && commands.length && (!scope?.turnIds || scope.turnIds.includes(turnId))) {
-    views.push({ value: "background", label: t("agentProgress.panel.tabBackground"), content: <div className={sx(s.content)}>
-      <BackgroundTaskList workspaceId={workspaceId} taskId={taskId} turnId={turnId} liveTurnId={liveTurnId} rows={commands} readOnly={readOnly} />
+    views.push({ value: "background", label: t("agentProgress.panel.tabBackground"), content: <div className={sx(s.viewport)}>
+      <div className={sx(s.content)}>
+        <BackgroundTaskList workspaceId={workspaceId} taskId={taskId} turnId={turnId} liveTurnId={liveTurnId} rows={commands} readOnly={readOnly} />
+      </div>
     </div> });
   }
   return views;

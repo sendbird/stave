@@ -433,13 +433,18 @@ export const compareRunPanelStyles = stylex.create({
     gap: vars["--aui-space-12"],
     justifyContent: "space-between",
   },
-  variantTitleRow: {
-    alignItems: "center",
+  /** The candidate's card spans the header, so its recommendation ends on the column edge. */
+  variantHeaderMain: { flex: "1 1 auto" },
+  /** The candidate's number and title on one baseline; the title gives way first. */
+  variantTitleLine: {
+    alignItems: "baseline",
     display: "flex",
     gap: vars["--aui-space-8"],
+    minWidth: 0,
   },
   variantIndex: {
     color: vars["--aui-color-text-muted"],
+    flexShrink: 0,
     fontFamily: vars["--aui-font-mono"],
     fontSize: vars["--aui-font-size-micro"],
   },
@@ -447,6 +452,7 @@ export const compareRunPanelStyles = stylex.create({
     color: vars["--aui-color-text"],
     fontSize: vars["--aui-font-size-body"],
     fontWeight: vars["--aui-font-weight-semibold"],
+    minWidth: 0,
     overflow: "hidden",
     textOverflow: "ellipsis",
     whiteSpace: "nowrap",

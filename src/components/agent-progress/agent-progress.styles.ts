@@ -26,6 +26,11 @@ export const agentProgressStyles = stylex.create({
     paddingBlock: vars["--aui-space-12"],
     paddingInline: vars["--aui-space-12"],
   },
+  // On a page the column owns the inset and the gap under the page header,
+  // so the agent's header starts on the column's edge.
+  headPage: { paddingBlockStart: 0, paddingInline: 0 },
+  // The tab strip's baseline under it is the divider.
+  headTabbed: { borderBottomWidth: 0, paddingBlockEnd: 0 },
   parentLink: {
     alignSelf: "flex-start",
     maxWidth: "100%",
@@ -108,8 +113,23 @@ export const agentProgressStyles = stylex.create({
     fontSize: vars["--aui-font-size-caption"],
     margin: 0,
   },
-  tabRoot: { flex: "1 1 0", minHeight: 0, gridTemplateRows: "auto minmax(0, 1fr)" },
-  progressPane: { display: "flex", flexDirection: "column", minHeight: 0, overflow: "hidden" },
+  tabRoot: { flex: "1 1 0", gap: 0, gridTemplateRows: "auto minmax(0, 1fr)", minHeight: 0 },
+  // The Task panel's strip: air above it, none below, labels on the 12 inset.
+  // A rail narrower than the labels scrolls the strip instead of clipping it.
+  tabList: {
+    gap: vars["--aui-space-16"],
+    minWidth: 0,
+    overflowX: "auto",
+    overflowY: "hidden",
+    paddingBlockStart: vars["--aui-space-8"],
+    paddingInline: vars["--aui-space-12"],
+    scrollbarWidth: "none",
+  },
+  tabListPage: { paddingInline: 0 },
+  stepViewList: { justifySelf: "start" },
+  tab: { flex: "none", paddingInline: 0 },
+  // Each view owns its scrolling: Progress its step column, Outputs its list and preview.
+  pane: { display: "flex", flexDirection: "column", minHeight: 0, overflow: "hidden" },
   viewport: {
     flex: "1 1 0",
     minHeight: 0,
@@ -124,6 +144,7 @@ export const agentProgressStyles = stylex.create({
     paddingBlock: vars["--aui-space-12"],
     paddingInline: vars["--aui-space-12"],
   },
+  contentPage: { paddingInline: 0 },
   section: {
     display: "flex",
     flexDirection: "column",
@@ -211,6 +232,8 @@ export const agentProgressStyles = stylex.create({
     textAlign: "start",
     width: "100%",
   },
+  // A row that opens nothing keeps the geometry and drops the outline a button would draw.
+  childStatic: { borderColor: "transparent" },
   childBody: {
     display: "flex",
     flex: "1 1 auto",

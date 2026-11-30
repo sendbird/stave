@@ -4,8 +4,10 @@ import { Activity, X } from "lucide-react";
 import { Badge } from "@/components/aui/components/Badge";
 import { Button } from "@/components/aui/components/Button";
 import { EmptyState } from "@/components/aui/components/EmptyState";
-import { StatusDot } from "@/components/aui/components/StatusDot";
+import { StateMark } from "@/components/aui/components/StateMark";
 import { Tooltip } from "@/components/aui/components/Tooltip";
+import type { WorkState } from "@/components/aui/components/state-vocabulary";
+import { agentSurface } from "@/components/aui/recipes/agent-surface";
 import { vars } from "@/components/aui/tokens/tokens.stylex";
 import { sx } from "@/components/aui/utils/stylex";
 import { AgentCard } from "@/components/aui/components/AgentSummary";
@@ -75,26 +77,27 @@ export function describeExternalAction(action: ExternalAction): string {
   return action.target ? i18n.t(withTarget, values) : i18n.t(withoutTarget, values);
 }
 
-function SessionStatusDot({ status }: { status: ExternalSessionStatus }) {
-  const label = i18n.t(SESSION_STATUS_KEYS[status]);
-  if (status === "working") return <StatusDot status="running" label={label} size="sm" />;
-  return <StatusDot tone={status === "waiting" ? "warning" : "muted"} label={label} size="sm" />;
+const SESSION_WORK_STATE = {
+  working: "working",
+  waiting: "needs-you",
+  idle: "idle",
+} as const satisfies Record<ExternalSessionStatus, WorkState>;
+
+const AGENT_WORK_STATE = {
+  running: "working",
+  finished: "ready",
+  failed: "failed",
+  stopped: "stopped",
+  idle: "idle",
+} as const satisfies Record<ExternalAgentStatus, WorkState>;
+
+// The state word sits at caption size beside the badges, as on Subagents rows.
+function SessionStatusMark({ status }: { status: ExternalSessionStatus }) {
+  return <StateMark state={SESSION_WORK_STATE[status]} size="xs" showLabel label={i18n.t(SESSION_STATUS_KEYS[status])} xstyle={styles.stateMark} />;
 }
 
-function AgentStatusDot({ status }: { status: ExternalAgentStatus }) {
-  const label = i18n.t(AGENT_STATUS_KEYS[status]);
-  switch (status) {
-    case "running":
-      return <StatusDot status="running" label={label} size="sm" />;
-    case "finished":
-      return <StatusDot status="ready" label={label} size="sm" />;
-    case "failed":
-      return <StatusDot status="error" label={label} size="sm" />;
-    case "stopped":
-      return <StatusDot status="canceled" label={label} size="sm" />;
-    default:
-      return <StatusDot tone="muted" label={label} size="sm" />;
-  }
+function AgentStatusMark({ status }: { status: ExternalAgentStatus }) {
+  return <StateMark state={AGENT_WORK_STATE[status]} size="xs" showLabel label={i18n.t(AGENT_STATUS_KEYS[status])} xstyle={styles.stateMark} />;
 }
 
 /** The page's clock: elapsed times advance with it even while no transcript is written. */
@@ -125,12 +128,13 @@ function ProgressButton({ selection }: { selection: ProgressSelection }) {
   </Button>;
 }
 
+/** A sub-agent under its session: a row on the session card, divided from the one above. */
 function ExternalAgentCard({ agent, selection }: { agent: ExternalAgent; selection: ProgressSelection }) {
   return (
-    <li className={sx(styles.agent)} data-external-agent={agent.id}>
+    <li className={sx(styles.agent, agentSurface.rowGroupItem)} data-external-agent={agent.id}>
       <AgentCard
         title={agent.description}
-        status={<><Badge size="sm" variant="outlined">{agent.agentType}</Badge><AgentStatusDot status={agent.status} /></>}
+        status={<><Badge size="sm" variant="outlined">{agent.agentType}</Badge><AgentStatusMark status={agent.status} /></>}
         activity={agent.action && describeExternalAction(agent.action)}
         facts={<Stats row={agent} />}
         actions={<ProgressButton selection={selection} />}
@@ -151,7 +155,7 @@ function SessionCard({ row }: { row: ExternalSessionRow}) {
           <>
             <Badge size="sm">{i18n.t(SOURCE_KEYS[session.source])}</Badge>
             {session.subagent ? <span title={i18n.t("shell:externalActivity.subagentHint")}><Badge size="sm" variant="outlined">{i18n.t("shell:externalActivity.subagent")}</Badge></span> : null}
-            <SessionStatusDot status={session.status} />
+            <SessionStatusMark status={session.status} />
           </>
         }
         activity={session.action && describeExternalAction(session.action)}
@@ -173,7 +177,7 @@ function SessionCard({ row }: { row: ExternalSessionRow}) {
         actions={<ProgressButton selection={{ source: session.source, sessionId: session.id }} />}
       />
       {session.agents.length > 0 ? (
-        <ul className={sx(styles.agents)} aria-label={i18n.t("shell:externalActivity.agentsLabel", { name: title })}>
+        <ul className={sx(styles.agents, agentSurface.rowGroup)} aria-label={i18n.t("shell:externalActivity.agentsLabel", { name: title })}>
           {session.agents.map((agent) => <ExternalAgentCard key={agent.id} agent={agent} selection={{ source: session.source, sessionId: session.id, agentId: agent.id }} />)}
         </ul>
       ) : null}
@@ -296,39 +300,47 @@ export function ActivityView(props: { snapshot?: ExternalSessionsSnapshot; enabl
 
   return (
     <div className={sx(styles.scroll)}>
-      {showingDetail && session ? (
-        <div ref={detailRegion} role="region" aria-label={agent?.description || session.title || t("shell:externalActivity.untitled")} tabIndex={-1} className={sx(styles.detail)}>
-          <ExternalProgressPanel session={session} agent={agent} onClose={() => setSelection(null)} />
-        </div>
-      ) : null}
-      <div hidden={showingDetail}>
-        <main className={sx(styles.page)} aria-label={t("shell:externalActivity.title")} data-external-activity="">
-          <GlobalPageHeader
-            placement="column"
-            title={t("shell:externalActivity.title")}
-            description={t("shell:externalActivity.description")}
-            actions={
-              <Tooltip content={t("shell:externalActivity.close")}>
-                <Button variant="quiet" size="sm" aria-label={t("shell:externalActivity.close")} onClick={close}><X /></Button>
-              </Tooltip>
-            }
-          />
+      {/* One page column for the list and for a selected transcript: the
+          header stays the page's, and the transcript fills the rest of the
+          column so its steps scroll and follow on their own. */}
+      <main className={sx(styles.page, showingDetail && styles.pageDetail)} aria-label={t("shell:externalActivity.title")} data-external-activity="">
+        <GlobalPageHeader
+          placement="column"
+          title={t("shell:externalActivity.title")}
+          description={t("shell:externalActivity.description")}
+          actions={
+            <Tooltip content={t("shell:externalActivity.close")}>
+              <Button variant="quiet" size="sm" iconOnly aria-label={t("shell:externalActivity.close")} onClick={close}><X aria-hidden /></Button>
+            </Tooltip>
+          }
+        />
+        {showingDetail && session ? (
+          <div ref={detailRegion} role="region" aria-label={agent?.description || session.title || t("shell:externalActivity.untitled")} tabIndex={-1} className={sx(styles.detail)}>
+            <ExternalProgressPanel session={session} agent={agent} onBack={() => setSelection(null)} />
+          </div>
+        ) : null}
+        {/* Kept mounted while a transcript shows, so Back returns focus to its card. */}
+        <div hidden={showingDetail} className={sx(!showingDetail && styles.list)}>
           <OpenProgress.Provider value={(next, button) => { trigger.current = button; setSelection(next); }}>
             <NowContext.Provider value={now}>{content()}</NowContext.Provider>
           </OpenProgress.Provider>
-        </main>
-      </div>
+        </div>
+      </main>
     </div>
   );
 }
 
 const styles = stylex.create({
-  detail: { height: "100%" },
+  // The transcript takes the column's remaining height and scrolls inside it.
+  detail: { display: "flex", flex: "1 1 0", flexDirection: "column", minBlockSize: 0 },
   scroll: { flex: "1 1 auto", blockSize: "100%", minBlockSize: 0, minInlineSize: 0, overflowY: "auto", backgroundColor: vars["--aui-color-canvas"] },
   page: {
     display: "flex", flexDirection: "column", gap: vars["--aui-space-24"], maxInlineSize: "76rem", marginInline: "auto",
     paddingBlock: vars["--aui-space-24"], paddingInline: { default: vars["--aui-space-24"], "@media (max-width: 700px)": vars["--aui-space-12"] },
   },
+  pageDetail: { blockSize: "100%", boxSizing: "border-box", minBlockSize: 0 },
+  stateMark: { fontSize: vars["--aui-font-size-caption"], lineHeight: vars["--aui-line-height-caption"] },
+  list: { display: "flex", flexDirection: "column", gap: vars["--aui-space-24"], minInlineSize: 0 },
   note: { margin: 0, color: vars["--aui-color-text-muted"], fontSize: vars["--aui-font-size-caption"], lineHeight: vars["--aui-line-height-normal"] },
   summary: { display: "flex", flexDirection: "column", gap: vars["--aui-space-4"] },
   summaryTitle: { margin: 0, fontSize: vars["--aui-font-size-lead"], fontWeight: vars["--aui-font-weight-semibold"], color: vars["--aui-color-text"] },
@@ -359,12 +371,8 @@ const styles = stylex.create({
     display: "flex", flexWrap: "wrap", alignItems: "center", columnGap: vars["--aui-space-12"], rowGap: vars["--aui-space-4"], margin: 0,
     color: vars["--aui-color-text-muted"], fontSize: vars["--aui-font-size-caption"], fontVariantNumeric: "tabular-nums",
   },
-  agents: {
-    listStyle: "none", margin: 0, padding: 0, display: "grid", gap: vars["--aui-space-8"],
-    gridTemplateColumns: "repeat(auto-fill, minmax(min(100%, 16rem), 1fr))",
-  },
-  agent: {
-    display: "flex", flexDirection: "column", gap: vars["--aui-space-4"], minInlineSize: 0, padding: vars["--aui-space-12"],
-    borderRadius: vars["--aui-radius-panel"], backgroundColor: vars["--aui-color-surface-tint"],
-  },
+  // Sub-agents are rows inside the session card, not cards of their own.
+  agents: { listStyle: "none", margin: 0, padding: 0 },
+  // Titles at the session title's body size, so a sub-agent never reads larger than its session.
+  agent: { minInlineSize: 0, paddingBlock: vars["--aui-space-8"], fontSize: vars["--aui-font-size-body"] },
 });

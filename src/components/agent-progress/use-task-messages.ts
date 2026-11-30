@@ -74,6 +74,7 @@ export function useTaskMessages(args: {
   const [hasOlder, setHasOlder] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
   const key = `${ownerWorkspaceId ?? ""}:${args.taskId ?? ""}`;
 
   useEffect(() => {
@@ -116,9 +117,10 @@ export function useTaskMessages(args: {
     return () => {
       cancelled = true;
     };
-  }, [enabled, args.taskId, ownerWorkspaceId, pages, args.refreshKey]);
+  }, [enabled, args.taskId, ownerWorkspaceId, pages, args.refreshKey, attempt]);
 
   const messages = useMemo(() => mergeTaskMessages(saved, live), [saved, live]);
   const loadOlder = useCallback(() => setPages((count) => count + 1), []);
-  return { messages, loading, error, hasOlder, loadOlder, workspaceId: ownerWorkspaceId };
+  const retry = useCallback(() => setAttempt((count) => count + 1), []);
+  return { messages, loading, error, hasOlder, loadOlder, retry, workspaceId: ownerWorkspaceId };
 }

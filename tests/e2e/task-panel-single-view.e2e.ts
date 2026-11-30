@@ -201,8 +201,12 @@ for (const [lang, theme, panelWidth, density] of [["en", "light", 420, "regular"
     await expect(rows.nth(1).getByRole("button", { name: stop, exact: true })).toHaveCount(0);
     await expect(rows.nth(2).getByRole("button", { name: stop, exact: true })).toHaveCount(0);
     const log = lang === "en" ? "Recent output" : "최근 출력";
-    await rows.nth(0).getByText(log, { exact: true }).click();
-    const tail = rows.nth(0).locator("pre");
+    const toggle = rows.nth(0).getByRole("button", { name: log, exact: true });
+    await expect(toggle).toHaveAttribute("aria-expanded", "false");
+    await toggle.click();
+    await expect(toggle).toHaveAttribute("aria-expanded", "true");
+    // The capped log box scrolls and follows the end; the text inside it only wraps.
+    const tail = rows.nth(0).getByRole("log", { name: log });
     await expect(tail).toContainText(/Batch [1-9]/);
     const initialTail = await tail.textContent();
     await expect(tail).not.toHaveText(initialTail!);

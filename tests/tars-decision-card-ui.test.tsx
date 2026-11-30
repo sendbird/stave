@@ -358,3 +358,21 @@ describe("dismissing a decision card", () => {
     expect(rendered(ask(), () => {}, { onDismissDecision: () => {} }).html).toContain("닫기");
   });
 });
+
+describe("Tars question preview", () => {
+  test("names the recommended choice with the answer rows' chip and no bold markup", async () => {
+    const { TarsQuestionPreview } = await import("../src/components/tars/TarsQuestionPreview");
+    const html = renderToStaticMarkup(createElement(TarsQuestionPreview, { question: {
+      question: "What should happen to the release?",
+      options: [{ label: "Wait for staging", rationale: "The release check queries the deployment." },
+        { label: "Keep working", rationale: "Documentation can proceed now." }],
+      recommended: 0,
+      priorEvidence: "The deployment log shows staging is still running.",
+    } }));
+    expect(html).not.toContain("<strong");
+    expect(html).not.toContain("· Recommended");
+    expect(html).toMatch(/data-slot="badge"[^>]*>Recommended<|>Recommended</);
+    expect(html.match(/Recommended/g)).toHaveLength(1);
+    expect(tarsRecordText(html)).toContain("Prior evidence The deployment log shows staging is still running.");
+  });
+});

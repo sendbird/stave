@@ -10,6 +10,7 @@ import { sx } from "@/components/aui/utils/stylex";
 import { CollapsibleResponse } from "@/components/ai-elements/collapsible-response";
 import { useNow } from "@/components/agent-runs/useAgentRun";
 import { RightRailPanelHeader, RightRailPanelTitle } from "@/components/layout/RightRailPanelShell";
+import { AsyncBoundary, panelLoadState } from "@/components/system/AsyncBoundary";
 import {
   formatAgentFacts,
   isAgentStateLive,
@@ -33,9 +34,21 @@ export type AgentProgressExtraView = {
 
 export interface AgentProgressViewProps {
   progress: AgentProgress;
+  /**
+   * `rail` (default) draws the right rail's panel bar with Close. `page` sits
+   * inside a page column that owns the inset and the page header, so it draws
+   * no bar and adds no inline inset of its own.
+   */
+  placement?: "rail" | "page";
   loading?: boolean;
-  /** A notice above the steps: the history could not be read, the agent is gone. */
+  /** A notice above the steps: the agent is gone, the steps come from another source. */
   notice?: string | null;
+  /**
+   * The steps could not be read. With no step to show it replaces the list
+   * (never "No steps yet"); with steps it marks them as the last ones read.
+   */
+  readError?: string | null;
+  onRetry?: () => void;
   /** Set while a nested agent is open: the way back to the agent that started it. */
   back?: { label: string; onBack: () => void };
   onOpenParent?: () => void;
@@ -77,7 +90,16 @@ function FactRow(props: { progress: AgentProgress; nowMs: number; live: boolean;
 function ProgressBody(props: AgentProgressViewProps & { live: boolean; nowMs: number }) {
   useTranslation();
   const { progress } = props;
+  const page = props.placement === "page";
   const follow = useFollowBottom({ steps: progress.steps, live: props.live, resetKey: progress.id });
+  // A failed read with nothing to show is an error, not an empty list; steps
+  // already on screen stay under the failure.
+  const steps = panelLoadState({
+    data: progress.steps,
+    loaded: progress.steps.length > 0,
+    loading: props.loading ?? false,
+    error: props.readError,
+  });
   return (
     <>
       <div
@@ -87,7 +109,7 @@ function ProgressBody(props: AgentProgressViewProps & { live: boolean; nowMs: nu
         data-testid="agent-progress-scroll"
         data-following={follow.following ? "true" : "false"}
       >
-        <div ref={follow.contentRef} className={sx(s.content)}>
+        <div ref={follow.contentRef} className={sx(s.content, page && s.contentPage)}>
           {props.lead}
           {progress.ask?.trim() ? (
             <section className={sx(s.section)} aria-label={i18n.t("session:agentProgress.panel.ask")}>
@@ -103,20 +125,29 @@ function ProgressBody(props: AgentProgressViewProps & { live: boolean; nowMs: nu
               </Button>
             ) : null}
             {props.notice ? <p role="status" className={sx(s.muted)}>{props.notice}</p> : null}
-            {progress.steps.length > 0 ? (
-              <Tabs
-                key={progress.id}
-                aria-label={i18n.t("session:agentProgress.panel.steps")}
-                options={[
-                  { value: "list", label: i18n.t("session:agentProgress.panel.list"), content: <AgentStepList steps={progress.steps} onOpenChild={props.onOpenChild} /> },
-                  { value: "timeline", label: i18n.t("session:agentProgress.panel.timeline"), content: <AgentProgressTimeline progress={progress} nowMs={props.nowMs} onOpenChild={props.onOpenChild} /> },
-                ]}
-              />
-            ) : (
-              <p role="status" className={sx(s.muted)}>
-                {props.loading ? i18n.t("session:agentProgress.panel.loading") : i18n.t("session:agentProgress.panel.noSteps")}
-              </p>
-            )}
+            <AsyncBoundary
+              state={steps}
+              onRetry={props.onRetry}
+              pending={<p role="status" className={sx(s.muted)}>{i18n.t("session:agentProgress.panel.loading")}</p>}
+            >
+              {(list) => list.length > 0 ? (
+                <Tabs.Root key={progress.id} defaultValue="list" aria-label={i18n.t("session:agentProgress.panel.steps")}>
+                  {/* Sized to its two labels, so a page-wide column does not stretch the track. */}
+                  <Tabs.List xstyle={s.stepViewList}>
+                    <Tabs.Tab value="list">{i18n.t("session:agentProgress.panel.list")}</Tabs.Tab>
+                    <Tabs.Tab value="timeline">{i18n.t("session:agentProgress.panel.timeline")}</Tabs.Tab>
+                    <Tabs.Indicator />
+                  </Tabs.List>
+                  <Tabs.Panel value="list"><AgentStepList steps={list} onOpenChild={props.onOpenChild} /></Tabs.Panel>
+                  <Tabs.Panel value="timeline">
+                    <AgentProgressTimeline progress={progress} nowMs={props.nowMs} onOpenChild={props.onOpenChild} />
+                  </Tabs.Panel>
+                </Tabs.Root>
+              ) : props.notice ? null : (
+                // The notice above already says why there is nothing to list.
+                <p role="status" className={sx(s.muted)}>{i18n.t("session:agentProgress.panel.noSteps")}</p>
+              )}
+            </AsyncBoundary>
           </section>
           {progress.result?.trim() ? (
             <section className={sx(s.section)} aria-label={i18n.t("session:agentProgress.panel.answer")} data-testid="agent-progress-answer">
@@ -157,21 +188,25 @@ export function AgentProgressView(props: AgentProgressViewProps) {
   const nowStep = live ? progress.now : undefined;
   const [selected, setSelected] = useState("progress");
   const selectedView = props.extraViews?.find(view => view.value === selected);
+  const page = props.placement === "page";
+  const tabbed = Boolean(props.extraViews && props.extraViews.length > 0);
   const body = <ProgressBody {...props} live={live} nowMs={nowMs} />;
   return (
     <div className={sx(s.root)} data-testid="agent-progress-panel" data-agent-state={progress.state} data-agent-source={progress.source}>
-      <RightRailPanelHeader
-        actions={props.onClose ? (
-          <Tooltip content={i18n.t("session:agentProgress.panel.close")}>
-            <Button size="xs" variant="quiet" iconOnly aria-label={i18n.t("session:agentProgress.panel.close")} onClick={props.onClose}>
-              <X aria-hidden />
-            </Button>
-          </Tooltip>
-        ) : undefined}
-      >
-        <RightRailPanelTitle panelId="agent" />
-      </RightRailPanelHeader>
-      <header className={sx(s.head)}>
+      {page ? null : (
+        <RightRailPanelHeader
+          actions={props.onClose ? (
+            <Tooltip content={i18n.t("session:agentProgress.panel.close")}>
+              <Button size="xs" variant="quiet" iconOnly aria-label={i18n.t("session:agentProgress.panel.close")} onClick={props.onClose}>
+                <X aria-hidden />
+              </Button>
+            </Tooltip>
+          ) : undefined}
+        >
+          <RightRailPanelTitle panelId="agent" />
+        </RightRailPanelHeader>
+      )}
+      <header className={sx(s.head, page && s.headPage, tabbed && s.headTabbed)}>
         {props.back ? (
           <Button size="2xs" variant="quiet" onClick={props.back.onBack} xstyle={s.parentLink} data-testid="agent-progress-back">
             <ChevronLeft aria-hidden />
@@ -228,15 +263,23 @@ export function AgentProgressView(props: AgentProgressViewProps) {
         ) : null}
         {props.actionError ? <p role="alert" className={sx(s.actionError)}>{props.actionError}</p> : null}
       </header>
-      {props.extraViews && props.extraViews.length > 0 ? (
-        <Tabs.Root value={selectedView?.value ?? "progress"} onValueChange={value => setSelected(String(value))} xstyle={s.tabRoot}>
-          <Tabs.List aria-label={i18n.t("session:agentProgress.panel.tabsLabel")}>
-            <Tabs.Tab value="progress">{i18n.t("session:agentProgress.panel.tabProgress")}</Tabs.Tab>
-            {props.extraViews.map(view => <Tabs.Tab key={view.value} value={view.value}>{view.label}</Tabs.Tab>)}
+      {props.extraViews && tabbed ? (
+        // A line strip like the Task panel's: its baseline is the divider
+        // under the header, and its labels start on the header's edge.
+        <Tabs.Root
+          variant="line"
+          size="xs"
+          value={selectedView?.value ?? "progress"}
+          onValueChange={value => setSelected(String(value))}
+          xstyle={s.tabRoot}
+        >
+          <Tabs.List aria-label={i18n.t("session:agentProgress.panel.tabsLabel")} xstyle={[s.tabList, page && s.tabListPage]}>
+            <Tabs.Tab value="progress" xstyle={s.tab}>{i18n.t("session:agentProgress.panel.tabProgress")}</Tabs.Tab>
+            {props.extraViews.map(view => <Tabs.Tab key={view.value} value={view.value} xstyle={s.tab}>{view.label}</Tabs.Tab>)}
             <Tabs.Indicator />
           </Tabs.List>
-          <Tabs.Panel value="progress" xstyle={s.progressPane}>{body}</Tabs.Panel>
-          {props.extraViews.map(view => <Tabs.Panel key={view.value} value={view.value} xstyle={s.viewport}>{view.content}</Tabs.Panel>)}
+          <Tabs.Panel value="progress" xstyle={s.pane}>{body}</Tabs.Panel>
+          {props.extraViews.map(view => <Tabs.Panel key={view.value} value={view.value} xstyle={s.pane}>{view.content}</Tabs.Panel>)}
         </Tabs.Root>
       ) : body}
     </div>

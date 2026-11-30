@@ -3,7 +3,7 @@
     "title": "백그라운드",
     "empty": "이 턴에서 보고된 백그라운드 작업이 없습니다.",
     "untitled": "백그라운드 작업",
-    "statusLine": "{{provider}} · {{status}} · {{confidence}}",
+    "sourceLine": "{{provider}} · {{confidence}}",
     "timing": "{{time}}에 처음 감지 · {{elapsed}} 경과",
     "confidence": {
       "confirmed": "프로바이더 확인",
@@ -44,13 +44,11 @@
     "declinedAnswer": "답변 거절"
   },
   "activityDetailDialog": {
-    "statusLabel": "실행 중",
-    "statusLabel2": "기록됨",
     "activityDetailDialog3": "대화에서 표시",
     "activityDetailDialog9": "기록된 세부 사항",
     "activityDetailDialog11": "원래 입력",
     "text": "아직 결과가 보고되지 않았습니다.",
-    "sentence37": "결과 · {{value1}}",
+    "result": "결과",
     "toolDescription": "호출에 기록된 세부 정보, 입력과 반환된 결과입니다."
   },
   "agentAttachmentNotice": {

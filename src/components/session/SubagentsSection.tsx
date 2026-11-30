@@ -174,9 +174,10 @@ function whoLabel(
 }
 
 const styles = stylex.create({
+  // Body size, like the empty note on every other Task panel tab.
   muted: {
     margin: 0,
-    fontSize: vars["--aui-font-size-caption"],
+    fontSize: vars["--aui-font-size-body"],
     lineHeight: vars["--aui-line-height-normal"],
     color: vars["--aui-color-text-muted"],
   },

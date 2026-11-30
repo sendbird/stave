@@ -109,6 +109,42 @@ describe("agent progress view", () => {
     expect(html).toContain('aria-label="Open Run the tests"');
   });
 
+  test("a failed read with no step is an error with Retry, never 'No steps yet'", () => {
+    const html = render({ progress: progress({ steps: [] }), readError: "Transcript unreadable", onRetry: () => {} });
+    expect(html).toContain('role="alert"');
+    expect(html).toContain("Transcript unreadable");
+    expect(html).toContain(">Retry<");
+    expect(html).not.toContain("No steps yet.");
+  });
+
+  test("steps already read stay under a failed read, and a notice replaces the empty line", () => {
+    const stale = render({ progress: progress(), readError: "Transcript unreadable", onRetry: () => {} });
+    expect(stale).toContain("Transcript unreadable");
+    expect(stale).toContain('data-testid="agent-step-list"');
+    const gone = render({ progress: progress({ steps: [] }), notice: "This agent is no longer listed." });
+    expect(gone).toContain("This agent is no longer listed.");
+    expect(gone).not.toContain("No steps yet.");
+    expect(render({ progress: progress({ steps: [] }) })).toContain("No steps yet.");
+    expect(render({ progress: progress({ steps: [] }), loading: true })).toContain("Reading the agent&#x27;s progress…");
+  });
+
+  test("on a page the view draws no rail bar and starts on the column edge", () => {
+    const rail = render({ progress: progress(), onClose: () => {} });
+    const page = render({ progress: progress(), placement: "page", back: { label: "Activity", onBack: () => {} } });
+    expect(rail).toContain('aria-label="Close"');
+    expect(page).not.toContain('aria-label="Close"');
+    expect(page).not.toContain("<h2");
+    expect(page).toContain("Back to Activity");
+  });
+
+  test("Outputs and Background sit on a line tab strip", () => {
+    const html = render({
+      progress: progress(),
+      extraViews: [{ value: "outputs", label: "Outputs", content: null }],
+    });
+    expect(html).toMatch(/role="tablist"[^>]*data-variant="line"|data-variant="line"[^>]*role="tablist"/);
+  });
+
   test("Korean copy", () => {
     applyAppLocale("ko");
     const html = render({ progress: progress(), onOpenParent: () => {} });
