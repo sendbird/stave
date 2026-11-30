@@ -251,6 +251,15 @@ test("a folder that cannot be read shows the error, not an empty folder", async 
   const box = (await alert.boundingBox())!;
   expect(box.x - panel.x).toBeGreaterThanOrEqual(12);
   expect(panel.x + panel.width - (box.x + box.width)).toBeGreaterThanOrEqual(11.5);
+  const readCount = await page.evaluate(() => {
+    const fixture = (window as any).scratchFixture;
+    fixture.failListing(false, false);
+    return fixture.listCalls();
+  });
+  await alert.getByRole("button", { name: "Retry" }).click();
+  await expect(page.getByRole("button", { name: /lens\/20261124-153012-1\.png/ })).toBeVisible();
+  await expect(alert).toHaveCount(0);
+  expect(await page.evaluate(() => (window as any).scratchFixture.listCalls())).toBe(readCount + 1);
 });
 
 test("a failed refresh keeps the last listing under a notice on the panel's inset", async ({ page }) => {

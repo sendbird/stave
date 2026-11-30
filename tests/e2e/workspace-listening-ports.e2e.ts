@@ -177,10 +177,16 @@ for (const locale of ["en", "ko"] as const) {
   }
 }
 
-test("a failed port read says so instead of reporting no ports", async ({ page }) => {
-  const region = await mountPanel(page, "en", "light", "regular", [{ status: "unavailable" }]);
+test("a failed first port read can retry immediately", async ({ page }) => {
+  await page.clock.install();
+  const region = await mountPanel(page, "en", "light", "regular", [{ status: "unavailable" }, AVAILABLE]);
   await expect(region.getByRole("alert")).toContainText("Port discovery is unavailable on this host.");
   await expect(region.getByText("No listening ports found in this workspace.")).toHaveCount(0);
+  await region.getByRole("button", { name: "Retry" }).click();
+  await expect(region.getByText("[::]:6006", { exact: true })).toBeVisible({ timeout: 1_500 });
+  expect((await observed(page)).polls).toHaveLength(2);
+  await page.clock.runFor(3_000);
+  expect((await observed(page)).polls).toHaveLength(3);
 });
 
 test("a failed poll keeps the last ports under a refresh notice", async ({ page }) => {

@@ -140,7 +140,7 @@ export function WorkspaceScratchPanel(props: { visible: boolean }) {
   );
   const listing = useWorkspaceScratchStore((state) => state.listingByWorkspace[workspaceId]);
   const newestMtime = useWorkspaceScratchStore((state) => selectScratchNewestMtime(state, workspaceId));
-  const { error, mode } = useWorkspaceScratchLive({ workspaceId, rootPath, enabled: props.visible });
+  const { error, mode, retry } = useWorkspaceScratchLive({ workspaceId, rootPath, enabled: props.visible });
   const now = useNow(props.visible, SCRATCH_FRESH_MS / 3);
   const [selection, setSelection] = useState<{ workspaceId: string; path: string } | null>(null);
 
@@ -218,6 +218,7 @@ export function WorkspaceScratchPanel(props: { visible: boolean }) {
   const boundary = (
     <AsyncBoundary
       state={boundaryState}
+      onRetry={retry}
       isEmpty={(data) => !data || data.fileCount === 0}
       pending={<Skeleton.Surface label={t("workspaceScratchPanel.loading")} size="sm" />}
       emptyState={

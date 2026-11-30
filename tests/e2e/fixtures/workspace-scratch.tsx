@@ -155,9 +155,9 @@ Object.assign(window, {
       notify();
     },
     listCalls: () => listCalls,
-    failListing: (fails: boolean) => {
+    failListing: (fails: boolean, notifyWatchers = true) => {
       listingFails = fails;
-      notify();
+      if (notifyWatchers) notify();
     },
     attachCalls: () => attachCalls,
     attachedFilePaths: () => useAppStore.getState().promptDraftByTask["task-scratch"]?.attachedFilePaths ?? [],

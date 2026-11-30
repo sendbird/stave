@@ -12,6 +12,7 @@ import {
   useCallback,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from "react";
@@ -184,6 +185,7 @@ function ListeningPortsSection(props: {
   // The last ports read and whether the latest read failed: a failed poll keeps
   // the last list under a notice instead of reading as "no ports".
   const [read, setRead] = useState<{ ports: WorkspaceListeningPort[] | null; failed: boolean }>({ ports: null, failed: false });
+  const pollNow = useRef<(() => void) | null>(null);
   useEffect(() => {
     let disposed = false;
     let pending = false;
@@ -208,16 +210,18 @@ function ListeningPortsSection(props: {
       }
     }
 
-    function onVisibilityChange() {
+    function restartPoll() {
       clearTimeout(timer);
       void poll();
     }
-    document.addEventListener("visibilitychange", onVisibilityChange);
+    pollNow.current = restartPoll;
+    document.addEventListener("visibilitychange", restartPoll);
     void poll();
     return () => {
       disposed = true;
+      pollNow.current = null;
       clearTimeout(timer);
-      document.removeEventListener("visibilitychange", onVisibilityChange);
+      document.removeEventListener("visibilitychange", restartPoll);
     };
   }, [workspaceId, listListeningPorts]);
 
@@ -226,6 +230,10 @@ function ListeningPortsSection(props: {
     <RuntimeSection title={t("scripts:workspaceScriptsPanel.listeningPorts")} count={read.ports && !read.failed ? read.ports.length : undefined}>
       <AsyncBoundary
         state={panelLoadState({ data: read.ports ?? [], loaded: read.ports !== null, error: read.failed ? unavailable : null })}
+        onRetry={() => {
+          setRead((previous) => previous.ports === null ? { ports: null, failed: false } : previous);
+          pollNow.current?.();
+        }}
         describeError={() => unavailable}
         pending={<p role="status" className={sx(toolStyles.noResults)}>{t("scripts:workspaceScriptsPanel.discoveringPorts")}</p>}
         isEmpty={(ports) => ports.length === 0}
