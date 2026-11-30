@@ -500,6 +500,34 @@ describe("kickoff records the task's agent before its first turn", () => {
     expect(result.startup).toBe("staged");
     expect(order).toEqual(["create", "record"]);
   });
+  test("a first task deferred because the user moved away records the agent, never sends and warns", async () => {
+    const order: string[] = [];
+    const result = await runWorkspaceKickoff({
+      input: {
+        proposal: proposal(),
+        startFirstTask: true,
+        firstTaskProvider: "claude-code",
+        beforeFirstTurn: async () => {
+          order.push("record");
+        },
+      },
+      getState: () => ({
+        // Preparation finished after the user opened another workspace.
+        createWorkspace: async (args: any) => {
+          order.push("create");
+          return args.startInitialTask({ workspaceId: "w1", taskId: "t1" }, { deferSend: true });
+        },
+        updatePromptDraft: () => {},
+        sendUserMessage: async () => {
+          order.push("send");
+          return { status: "started" as const };
+        },
+      }),
+    });
+    expect(order).toEqual(["create", "record"]);
+    expect(result).toMatchObject({ ok: true, startup: "blocked", noticeLevel: "warning", workspaceId: "w1", taskId: "t1" });
+    expect(result.message).toContain("first task was not sent");
+  });
 });
 
 describe("kickoff for an agent that works in the current workspace", () => {

@@ -3,7 +3,6 @@ import { Button as AuiButton } from "@/components/aui/components/Button";
 import {
   AlertTriangle,
   GitMerge,
-  MoreVertical,
 } from "lucide-react";
 import {
   memo,
@@ -22,12 +21,13 @@ import { repositorySidebarStyles } from "@/components/layout/repository-workspac
 import { focusRing } from "@/components/aui/recipes/focus-ring";
 import { transition } from "@/components/aui/recipes/transition";
 import { sx } from "@/components/aui/utils/stylex";
+import type { WorkspaceSettlementView } from "@/lib/fleet/workspace-settlement";
+import { WorkQueueRowMenu } from "./WorkQueueRowActions";
 import {
   formatWorkQueueWorkspaceLabel,
   formatWorkspaceDisplayName,
   resolveWorkspaceRowBranch,
   buildWorkspaceHoverPreview,
-  getWorkspaceHoverActionVisibilityStyle,
   getWorkspaceLeadingAttentionKind,
   getWorkspaceRespondingCountVisibilityStyle,
   workspaceRowLabelProps,
@@ -51,25 +51,17 @@ import { AgentRunMark } from "@/components/system/AgentRunMark";
 import { FLEET_ATTENTION_KIND_LABEL } from "@/lib/fleet/fleet-vocabulary";
 import { formatRunProgressLabel, formatRunProgressSummary } from "@/lib/fleet/run-progress";
 import { PR_STATUS_VISUAL } from "@/lib/pr-status";
-import { dispatchOpenTaskHistory } from "@/components/panes/pane-surface-actions";
 import {
   SortableDropIndicator,
   useSortableRow,
 } from "@/hooks/use-sortable-list";
 import {
-  Button,
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
   Tooltip,
   TooltipContent,
   TooltipTrigger,
   Loader,
   Input,
 } from "@/components/ui";
-import { WorkspaceSettingsDialog } from "./WorkspaceSettingsDialog";
 import {
   loadWorkspaceShellSummary,
   type WorkspaceShellSummary,
@@ -546,8 +538,7 @@ export function WorkQueueRow(args: {
   onOpen: (target: { repositoryPath: string; workspaceId: string }) => void;
   /** Replaces the repository name, e.g. why a shelved row is shelved. */
   secondaryLabel?: string;
-  /** Revealed on hover over the row's trailing edge. */
-  actions?: ReactNode;
+  settlement: WorkspaceSettlementView;
 }) {
   const rowId = useId();
   const { entry } = args;
@@ -565,7 +556,12 @@ export function WorkQueueRow(args: {
         isCurrentPlace && repositorySidebarStyles.workspaceGroupActive,
       )}
     >
-      <div className={sx(repositorySidebarStyles.queueItem)}>
+      <WorkQueueRowMenu
+        workspaceId={entry.workspaceId}
+        workspaceName={entry.workspaceName}
+        view={args.settlement}
+        row={<div className={sx(repositorySidebarStyles.queueItem)} />}
+      >
         <WorkspaceHoverPreviewTooltip
           workspaceId={entry.workspaceId}
           workspaceName={entry.workspaceName}
@@ -616,7 +612,7 @@ export function WorkQueueRow(args: {
               className={sx(
                 repositorySidebarStyles.rowSecondary,
                 repositorySidebarStyles.rowSecondaryTrailing,
-                args.actions ? repositorySidebarStyles.rowCountYields : null,
+                repositorySidebarStyles.rowCountYields,
               )}
             >
               {args.secondaryLabel ?? entry.repositoryName}
@@ -624,11 +620,10 @@ export function WorkQueueRow(args: {
             <WorkspaceUnansweredCount workspaceId={entry.workspaceId} />
             <WorkspaceAccountLimitIcon workspaceId={entry.workspaceId} />
             {/* The revealed menu's room, so the counts step aside instead of sitting under it. */}
-            {args.actions ? <span aria-hidden className={sx(repositorySidebarStyles.rowActionReserve)} /> : null}
+            <span aria-hidden className={sx(repositorySidebarStyles.rowActionReserve)} />
           </AuiButton>
         </WorkspaceHoverPreviewTooltip>
-        {args.actions}
-      </div>
+      </WorkQueueRowMenu>
       <WorkspaceProgressTaskTree
         workspaceId={entry.workspaceId}
         repositoryPath={entry.repositoryPath}
@@ -807,6 +802,8 @@ export function InlineWorkspaceLabel(args: {
         disabled={saving}
         onChange={(event) => setDraft(event.target.value)}
         onClick={(event) => event.stopPropagation()}
+        onContextMenu={(event) => event.stopPropagation()}
+        onTouchStart={(event) => event.stopPropagation()}
         onKeyDown={(event) => {
           event.stopPropagation();
           if (event.key === "Enter") {
@@ -938,111 +935,5 @@ export function SortableSidebarItem(args: SortableSidebarItemProps) {
         <SortableDropIndicator edge={closestEdge} gap={args.indicatorGap} />
       ) : null}
     </div>
-  );
-}
-
-export function WorkspaceRowActions(args: {
-  workspaceId: string;
-  workspaceName: string;
-  isDefault: boolean;
-  branch?: string;
-  repositoryPath: string;
-  workspacePath: string;
-  canArchiveWorkspace: boolean;
-  closingWorkspaceId: string | null;
-  onArchive: () => void;
-  onRename: (args: {
-    repositoryPath: string;
-    workspaceId: string;
-    name: string;
-  }) => Promise<{ ok: boolean; message?: string }>;
-}) {
-  const { t: tI18n } = useTranslation(["workspace"]);
-  const [settingsOpen, setSettingsOpen] = useState(false);
-  const [dropdownOpen, setDropdownOpen] = useState(false);
-  const isClosing = args.closingWorkspaceId === args.workspaceId;
-  const forceVisible = dropdownOpen || settingsOpen || isClosing;
-
-  // Only the menu trigger: the row's hover preview already names the
-  // workspace's shortcut, and a chip here ran over the title.
-  return (
-    <>
-      <div
-        data-row-actions-pinned={forceVisible ? "" : undefined}
-        className={sx(
-          repositorySidebarStyles.rowActions,
-          transition.fade,
-          repositorySidebarStyles.rowActionsInline,
-          forceVisible
-            ? repositorySidebarStyles.rowActionsPinned
-            : getWorkspaceHoverActionVisibilityStyle({ isClosing }),
-        )}
-      >
-        <DropdownMenu open={dropdownOpen} onOpenChange={setDropdownOpen}>
-          <DropdownMenuTrigger
-            render={
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                xstyle={repositorySidebarStyles.rowActionsTrigger}
-                disabled={isClosing}
-                data-testid={`workspace-actions-${args.workspaceId}`}
-                aria-label={i18n.t("workspace:workspaceSidebarRows.accessibility.workspaceActions", { value1: args.workspaceName })}
-              />
-            }
-          >
-            {isClosing ? (
-              <Loader aria-hidden size="xs" variant="spinner" />
-            ) : (
-              <MoreVertical
-                className={sx(repositorySidebarStyles.rowActionsIcon)}
-              />
-            )}
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end">
-            <DropdownMenuItem
-              onSelect={() =>
-                dispatchOpenTaskHistory({
-                  workspaceId: args.workspaceId,
-                  repositoryPath: args.repositoryPath,
-                })
-              }
-            >
-              {tI18n("workspace:workspaceSidebarRows.taskHistory")}</DropdownMenuItem>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem onSelect={() => setSettingsOpen(true)}>
-              {tI18n("workspace:workspaceSidebarRows.settings")}</DropdownMenuItem>
-            {args.canArchiveWorkspace ? (
-              <>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem
-                  variant="destructive"
-                  onSelect={args.onArchive}
-                >
-                  {tI18n("workspace:workspaceSidebarRows.archive")}</DropdownMenuItem>
-              </>
-            ) : null}
-          </DropdownMenuContent>
-        </DropdownMenu>
-      </div>
-      <WorkspaceSettingsDialog
-        open={settingsOpen}
-        onOpenChange={setSettingsOpen}
-        workspaceId={args.workspaceId}
-        workspaceName={args.workspaceName}
-        isDefault={args.isDefault}
-        branch={args.branch}
-        repositoryPath={args.repositoryPath}
-        workspacePath={args.workspacePath}
-        onRename={({ workspaceId, name }) =>
-          args.onRename({
-            repositoryPath: args.repositoryPath,
-            workspaceId,
-            name,
-          })
-        }
-      />
-    </>
   );
 }

@@ -144,8 +144,11 @@
     "close": "Close",
     "closeOthers": "Close Others",
     "closeToTheRight": "Close to the Right",
+    "closeAll": "Close All",
     "closeSaved": "Close Saved",
     "closeCLISession": "Close CLI Session",
+    "closeCLISessions": "Close CLI Sessions",
+    "closeCLISessionsTheUnderlyingProcesses": "Close {{value1}} CLI sessions? Their underlying processes will be terminated.",
     "closeCLISessionTheUnderlyingProcess": "Close CLI session \"{{value1}}\"? The underlying process will be terminated.",
     "openTaskPanel": "Open Task panel"
   },

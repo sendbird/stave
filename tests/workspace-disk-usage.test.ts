@@ -184,3 +184,30 @@ describe("workspace folders", () => {
     expect(calls).toBe(4);
   });
 });
+
+test("cancelling a dialog measurement skips queued folders and preserves other readers", async () => {
+  const started: string[] = [];
+  let signalInMeasurement: AbortSignal | undefined;
+  const disk = createWorkspaceDiskUsage({
+    measure: async (path, signal) => {
+      started.push(path);
+      if (path === "/active") {
+        signalInMeasurement = signal;
+        await new Promise<void>(resolve => signal!.addEventListener("abort", () => resolve(), { once: true }));
+      }
+      return { bytes: 1024, method: "du", partial: false };
+    },
+  });
+  const controller = new AbortController();
+  const active = disk.read("active", "/active", 0, controller.signal);
+  const queued = disk.read("queued", "/queued", 0, controller.signal);
+  const status = Promise.allSettled([active, queued]);
+  const independent = disk.read("queued", "/queued");
+  await Promise.resolve();
+  expect(signalInMeasurement).toBe(controller.signal);
+  controller.abort();
+  expect((await status).map(item => item.status)).toEqual(["rejected", "rejected"]);
+  expect(disk.peek("active", "/active")).toBeNull();
+  expect(await independent).toMatchObject({ bytes: 1024 });
+  expect(started).toEqual(["/active", "/queued"]);
+});

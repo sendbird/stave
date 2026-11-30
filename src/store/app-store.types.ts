@@ -382,7 +382,15 @@ export interface AppState
     initialPromptDraft?: PromptDraft;
     onWorkspacePreparing?: (workspaceId: string) => void;
     onWorkspaceReady?: (workspaceId: string) => void;
-    startInitialTask?: (target: { workspaceId: string; taskId: string }) => Promise<KickoffWorkspaceResult>;
+    /**
+     * Sends the first task once preparation finishes. `deferSend` when the user has moved to
+     * another workspace: the task is not loaded there, so it records the task's agent and
+     * leaves the saved prompt to send instead of sending.
+     */
+    startInitialTask?: (
+      target: { workspaceId: string; taskId: string },
+      options?: { deferSend?: boolean },
+    ) => Promise<KickoffWorkspaceResult>;
     workspaceInformation?: WorkspaceInformationState;
   }) => Promise<KickoffWorkspaceResult>;
   importWorkspaceFromWorktree: (args: {

@@ -108,6 +108,24 @@
     "scanHint": "디스크 사용량은 요청할 때만 폴더를 하나씩, 폴더마다 최대 30초 동안 스캔합니다. 심볼릭 링크는 따라가지 않습니다.",
     "scanDiskUsage": "디스크 사용량 스캔",
     "refreshChecks": "검사 새로고침",
+    "progress": {
+      "checks": "워크스페이스를 확인하는 중…",
+      "disk": "워크스페이스와 디스크 사용량을 확인하는 중…",
+      "archive": "워크스페이스를 보관하는 중…",
+      "restore": "워크스페이스를 복원하는 중…",
+      "delete": "보관된 워크스페이스를 삭제하는 중…",
+      "deleteBranch": "브랜치를 삭제하는 중…",
+      "removeSubAgentWorktree": "하위 에이전트 워크트리를 제거하는 중…",
+      "cancelChecks": "확인 취소",
+      "cancelScan": "스캔 취소",
+      "stopAfterCurrent": "현재 항목까지만 처리",
+      "stopping": "현재 항목을 마치고 중단합니다…",
+      "cancelled": "취소했습니다.",
+      "cancelledBeforeList": "워크스페이스를 불러오기 전에 확인을 멈췄습니다.",
+      "refreshFailed": "정리 검사를 새로고침하지 못했습니다.",
+      "stale": "마지막으로 확인한 목록입니다. 항목을 다시 선택하려면 검사를 새로고침하세요.",
+      "stopped": "중단했습니다. 완료 {{done}}개, 건너뜀 {{skipped}}개, 미처리 {{remaining}}개."
+    },
     "search": {
       "ariaLabel": "워크스페이스 검색",
       "placeholder": "이름, 브랜치 또는 경로 검색"
@@ -509,6 +527,7 @@
       "toggleProject": "프로젝트 {{value1}} 펼치기 또는 접기",
       "newProjectWorkspace": "{{value1}}에 새 워크스페이스 만들기",
       "refreshProjectWorkspaces": "{{value1}}의 워크스페이스 새로 고침",
+      "projectActions": "프로젝트 작업: {{value1}}",
       "projectSettings": "프로젝트 설정: {{value1}}",
       "openSettings": "설정 열기"
     },
@@ -1590,7 +1609,8 @@
     "backgroundFailed": "{{name}} 준비에 실패했습니다",
     "commandUnavailable": "터미널에 연결할 수 없습니다. 연결한 다음 다시 시도하세요.",
     "commandFailed": "단계가 실패했으며 출력이 없습니다.",
-    "repositoryChanged": "생성을 시작하기 전에 프로젝트가 바뀌었습니다. 원래 프로젝트에서 다시 시도하세요."
+    "repositoryChanged": "생성을 시작하기 전에 프로젝트가 바뀌었습니다. 원래 프로젝트에서 다시 시도하세요.",
+    "alreadyPreparing": "{{name}} 워크스페이스를 아직 준비하고 있습니다. 끝날 때까지 기다리거나 사이드바에서 여세요."
   },
   "workspaceScratchPanel": {
     "expand": "크게 보기",

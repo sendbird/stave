@@ -108,6 +108,7 @@ export function CommandPalettePreview() {
     // Shared overlays also read settings; keep their locale and theme consistent.
     useAppStore.getState().updateSettings({ patch: {
       language: normalizeAppLocale(params.get("lang")),
+      uiDensity: params.get("density") === "compact" ? "compact" : "regular",
       themeMode: theme === "dark" || builtinTheme?.baseMode === "dark" ? "dark" : "light",
       customThemeId: builtinTheme?.id ?? null,
     } });

@@ -21,7 +21,7 @@ export const SUBAGENT_WORKTREE_QUIET_MS = 30 * 60_000;
 export const SUBAGENT_WORKTREE_TOP_LEVEL_LIMIT = 2_000;
 const AGENT_FOLDER = /^agent-[A-Za-z0-9_-]{1,120}$/;
 
-export type SubAgentGit = (cwd: string, args: string[]) => Promise<{ ok: boolean; stdout: string }>;
+export type SubAgentGit = (cwd: string, args: string[], signal?: AbortSignal) => Promise<{ ok: boolean; stdout: string }>;
 
 export interface SubAgentWorktreeStore {
   loadRepositoryRegistry(): Array<{
@@ -119,12 +119,13 @@ export function createSubAgentWorktrees(ports: { store: () => SubAgentWorktreeSt
   }
 
   /** One project's sub-agent worktrees, Stave workspaces included and marked. Null when Git cannot list them. */
-  async function discoverRepository(repository: { repositoryPath: string; repositoryName: string }, stave: ReadonlySet<string>) {
-    const listed = await ports.git(repository.repositoryPath, ["worktree", "list", "--porcelain", "-z"]);
+  async function discoverRepository(repository: { repositoryPath: string; repositoryName: string }, stave: ReadonlySet<string>, signal?: AbortSignal) {
+    const listed = await ports.git(repository.repositoryPath, ["worktree", "list", "--porcelain", "-z"], signal);
     if (!listed.ok) return null;
     const real = canonical(repository.repositoryPath);
     const folders: Array<SubAgentWorktreeFolder & { staveWorkspace: boolean }> = [];
     for (const entry of parseWorktreePorcelain(listed.stdout)) {
+      signal?.throwIfAborted();
       const path = await verifySubAgentWorktreePath(real, entry.path);
       if (!path) continue;
       folders.push({ ...entry, path, gitPath: entry.path, name: basename(path), repositoryPath: repository.repositoryPath,
@@ -134,12 +135,13 @@ export function createSubAgentWorktrees(ports: { store: () => SubAgentWorktreeSt
   }
 
   /** Sub-agent worktrees of every registered project, without Stave's own workspaces. */
-  async function discover(repositoryPath?: string): Promise<SubAgentWorktreeFolder[]> {
+  async function discover(repositoryPath?: string, signal?: AbortSignal): Promise<SubAgentWorktreeFolder[]> {
     const stave = staveWorkspacePaths();
     const folders: SubAgentWorktreeFolder[] = [];
     for (const repository of ports.store().loadRepositoryRegistry()) {
+      signal?.throwIfAborted();
       if (repositoryPath && canonical(repositoryPath) !== canonical(repository.repositoryPath)) continue;
-      for (const { staveWorkspace, ...folder } of await discoverRepository(repository, stave) ?? []) if (!staveWorkspace) folders.push(folder);
+      for (const { staveWorkspace, ...folder } of await discoverRepository(repository, stave, signal) ?? []) if (!staveWorkspace) folders.push(folder);
     }
     return folders;
   }
@@ -149,21 +151,21 @@ export function createSubAgentWorktrees(ports: { store: () => SubAgentWorktreeSt
    * Git runs, and Git runs without optional locks, so the check itself
    * neither changes the index nor waits on an agent's Git command.
    */
-  async function inspect(folder: SubAgentWorktreeFolder, running: ReadonlySet<string>, staveWorkspace = false) {
+  async function inspect(folder: SubAgentWorktreeFolder, running: ReadonlySet<string>, staveWorkspace = false, signal?: AbortSignal) {
     const blockers: string[] = [];
     if (staveWorkspace) blockers.push("staveWorkspace");
     if (folder.locked) blockers.push("worktreeLocked");
     if (running.has(folder.path)) blockers.push("agentRunning");
-    const admin = await ports.git(folder.path, ["rev-parse", "--absolute-git-dir"]);
+    const admin = await ports.git(folder.path, ["rev-parse", "--absolute-git-dir"], signal);
     const modified = await worktreeLastModified(folder.path, admin.ok ? admin.stdout.trim() : null);
     if (!admin.ok || modified === null) blockers.push("checksUnavailable");
     else if (now() - modified < SUBAGENT_WORKTREE_QUIET_MS) blockers.push("recentlyModified");
-    const status = await ports.git(folder.path, ["--no-optional-locks", "status", "--porcelain", "--untracked-files=normal"]);
+    const status = await ports.git(folder.path, ["--no-optional-locks", "status", "--porcelain", "--untracked-files=normal"], signal);
     if (!status.ok) blockers.push("checksUnavailable");
     else if (status.stdout.trim()) blockers.push("changedFiles");
     if (folder.detached) {
       // Commits reachable only from this detached HEAD would be lost with the worktree.
-      const loose = folder.head ? await ports.git(folder.path, ["rev-list", "--count", folder.head, "--not", "--branches"]) : null;
+      const loose = folder.head ? await ports.git(folder.path, ["rev-list", "--count", folder.head, "--not", "--branches"], signal) : null;
       const count = loose?.ok ? loose.stdout.trim() : "";
       if (!/^\d+$/.test(count)) blockers.push("checksUnavailable");
       else if (Number(count) > 0) blockers.push("unreachableCommits");
@@ -174,16 +176,17 @@ export function createSubAgentWorktrees(ports: { store: () => SubAgentWorktreeSt
   const runningSet = (paths: readonly string[]) => new Set(paths.map(canonical));
 
   /** Rows for the cleanup dialog, four worktrees checked at a time. */
-  async function list(runningAgentWorktrees: readonly string[], measure: (folder: SubAgentWorktreeFolder, blockers: string[]) => Promise<number | WorkspaceCleanupPreview | null> | number | null, repositoryPath?: string): Promise<SubAgentWorktreeRow[]> {
-    const folders = await discover(repositoryPath);
+  async function list(runningAgentWorktrees: readonly string[], measure: (folder: SubAgentWorktreeFolder, blockers: string[]) => Promise<number | WorkspaceCleanupPreview | null> | number | null, repositoryPath?: string, signal?: AbortSignal): Promise<SubAgentWorktreeRow[]> {
+    const folders = await discover(repositoryPath, signal);
     const running = runningSet(runningAgentWorktrees);
     const rows = new Array<SubAgentWorktreeRow>(folders.length);
     let cursor = 0;
     await Promise.all(Array.from({ length: Math.min(4, folders.length) }, async () => {
-      while (cursor < folders.length) {
+      while (!signal?.aborted && cursor < folders.length) {
         const index = cursor++;
         const folder = folders[index]!;
-        const checked = await inspect(folder, running).catch(() => ({ blockers: ["checksUnavailable"], lastModified: null }));
+        const checked = await inspect(folder, running, false, signal).catch(() => ({ blockers: ["checksUnavailable"], lastModified: null }));
+        signal?.throwIfAborted();
         const measurement = await Promise.resolve(measure(folder, checked.blockers)).catch(() => null);
         const preview = measurement && typeof measurement === "object" ? measurement : null;
         rows[index] = { repositoryPath: folder.repositoryPath, repositoryName: folder.repositoryName, path: folder.path, name: folder.name,
@@ -191,6 +194,7 @@ export function createSubAgentWorktrees(ports: { store: () => SubAgentWorktreeSt
           bytes: typeof measurement === "number" ? measurement : preview?.disk?.bytes ?? null, ...(preview ? { preview } : {}) };
       }
     }));
+    signal?.throwIfAborted();
     return rows;
   }
 

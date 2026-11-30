@@ -205,6 +205,7 @@
     "reviewSavedPrompt": "Open its task to review the saved prompt before starting.",
     "agentNotRecorded": "The task's agent could not be recorded, so its prompt is ready in the composer instead of starting.",
     "firstTaskNotStarted": "The first task could not start; review its saved prompt before retrying.",
+    "firstTaskDeferred": "You switched to another workspace while it was being prepared, so the first task was not sent. Open its task to send the saved prompt.",
     "startupUnconfirmed": "Check the task's messages before sending again; startup could not be confirmed.",
     "startupUnconfirmedCheckPrompt": "Check the task's messages and saved prompt before sending again; startup could not be confirmed."
   },

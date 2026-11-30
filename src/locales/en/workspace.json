@@ -108,6 +108,24 @@
     "scanHint": "Disk usage is scanned on request, one folder at a time for up to 30 seconds each. Symlinks are not followed.",
     "scanDiskUsage": "Scan disk usage",
     "refreshChecks": "Refresh checks",
+    "progress": {
+      "checks": "Checking workspaces…",
+      "disk": "Checking workspaces and scanning disk usage…",
+      "archive": "Archiving workspaces…",
+      "restore": "Restoring workspaces…",
+      "delete": "Deleting archived workspaces…",
+      "deleteBranch": "Deleting branches…",
+      "removeSubAgentWorktree": "Removing sub-agent worktrees…",
+      "cancelChecks": "Cancel checks",
+      "cancelScan": "Cancel scan",
+      "stopAfterCurrent": "Stop after current item",
+      "stopping": "Finishing the current item before stopping…",
+      "cancelled": "Cancelled.",
+      "cancelledBeforeList": "The check stopped before any workspace was listed.",
+      "refreshFailed": "Could not refresh cleanup checks.",
+      "stale": "Showing the last checked list. Refresh checks to select workspaces again.",
+      "stopped": "Stopped. Completed {{done}}; skipped {{skipped}}; left unprocessed {{remaining}}."
+    },
     "search": {
       "ariaLabel": "Search workspaces",
       "placeholder": "Search name, branch or path"
@@ -519,6 +537,7 @@
       "toggleProject": "Expand or collapse project {{value1}}",
       "newProjectWorkspace": "New workspace in {{value1}}",
       "refreshProjectWorkspaces": "Refresh workspaces in {{value1}}",
+      "projectActions": "Project actions: {{value1}}",
       "projectSettings": "Project settings: {{value1}}",
       "openSettings": "Open settings"
     },
@@ -1627,7 +1646,8 @@
     "backgroundFailed": "Preparing {{name}} failed",
     "commandUnavailable": "The terminal bridge is unavailable. Retry once it is connected.",
     "commandFailed": "The step failed without returning any output.",
-    "repositoryChanged": "You switched projects before creation started. Open the original project to try again."
+    "repositoryChanged": "You switched projects before creation started. Open the original project to try again.",
+    "alreadyPreparing": "{{name}} is still being prepared. Wait for it to finish or open it from the sidebar."
   },
   "workspaceScratchPanel": {
     "expand": "Expand preview",

@@ -1,9 +1,10 @@
+import { randomUUID } from "node:crypto";
 import { hasWorkspaceArchiveLeftover, trashWorkspaceArchiveLeftover } from "../../host-service/workspace-archive-leftovers";
 import { runWorkspaceLifecycleGit } from "../../host-service/scm-runtime";
 import { ensurePersistenceReady } from "../state";
 import { runningExternalAgentWorktrees } from "./external-sessions";
 import { z } from "zod";
-import { WorkspaceCleanupRowSchema, WorkspaceCleanupListArgsSchema, WorkspaceCleanupActArgsSchema, WorkspaceCleanupPolicySchema, WorkspaceCleanupListResultSchema, WorkspaceCleanupResultSchema, WorkspaceCleanupRunResultSchema, WorkspaceCleanupChangedSchema, WorkspaceCleanupStateSchema, WorkspaceCleanupTrashResultSchema, WorkspaceDiskUsageArgsSchema, WorkspaceDiskUsageReportSchema, SubAgentWorktreeRemoveArgsSchema, SubAgentWorktreeRemoveResultSchema } from "../../../src/lib/workspace-cleanup-contract";
+import { WorkspaceCleanupRowSchema, WorkspaceCleanupListArgsSchema, WorkspaceCleanupRequestIdSchema, WorkspaceCleanupActArgsSchema, WorkspaceCleanupPolicySchema, WorkspaceCleanupListResultSchema, WorkspaceCleanupResultSchema, WorkspaceCleanupRunResultSchema, WorkspaceCleanupChangedSchema, WorkspaceCleanupStateSchema, WorkspaceCleanupTrashResultSchema, WorkspaceDiskUsageArgsSchema, WorkspaceDiskUsageReportSchema, SubAgentWorktreeRemoveArgsSchema, SubAgentWorktreeRemoveResultSchema } from "../../../src/lib/workspace-cleanup-contract";
 import { WorkspaceExecutionArgsSchema, WorkspaceCleanupTrashArgsSchema } from "./schemas";
 import { ipcMain, shell, webContents } from "electron";
 import {
@@ -139,7 +140,36 @@ export function registerTerminalHandlers() {
     })));
   });
   // Activity's unfinished sub-agents are read here in main and never taken from the renderer.
-  ipcMain.handle("workspace:cleanup-list", async (_event, input: unknown) => WorkspaceCleanupListResultSchema.parse(await invokeHostService("workspace.cleanup-list", { ...WorkspaceCleanupListArgsSchema.parse(input ?? {}), runningAgentWorktrees: runningExternalAgentWorktrees() })));
+  const cleanupLists = new Map<string, () => Promise<void>>();
+  ipcMain.handle("workspace:cleanup-list", async ({ sender }, input: unknown) => {
+    const { requestId, ...args } = WorkspaceCleanupListArgsSchema.parse(input ?? {});
+    const runningAgentWorktrees = runningExternalAgentWorktrees();
+    if (!requestId) return WorkspaceCleanupListResultSchema.parse(await invokeHostService("workspace.cleanup-list", { ...args, runningAgentWorktrees }));
+
+    const key = `${sender.id}:${requestId}`;
+    if (cleanupLists.has(key)) throw new Error("Workspace cleanup request is already running.");
+    // The host ID is main-owned. A renderer can only cancel its own request.
+    const hostId = randomUUID();
+    let cancelling: Promise<void> | undefined;
+    const cancel = () => cancelling ??= invokeHostService("workspace.cleanup-cancel-list", { requestId: hostId }).then(() => {});
+    const onDestroyed = () => { void cancel().catch(() => {}); };
+    cleanupLists.set(key, cancel);
+    sender.once("destroyed", onDestroyed);
+    try {
+      return WorkspaceCleanupListResultSchema.parse(await invokeHostService("workspace.cleanup-list", { ...args, requestId: hostId, runningAgentWorktrees }));
+    } catch (error) {
+      // Release host work if main stopped waiting for the reply.
+      void cancel().catch(() => {});
+      throw error;
+    } finally {
+      cleanupLists.delete(key);
+      sender.removeListener("destroyed", onDestroyed);
+    }
+  });
+  ipcMain.handle("workspace:cleanup-cancel-list", async ({ sender }, input: unknown) => {
+    const requestId = WorkspaceCleanupRequestIdSchema.parse(input);
+    await cleanupLists.get(`${sender.id}:${requestId}`)?.();
+  });
   ipcMain.handle("workspace:subagent-worktree-remove", async (_event, input: unknown) => SubAgentWorktreeRemoveResultSchema.parse(await invokeHostService("workspace.subagent-worktree-remove", { ...SubAgentWorktreeRemoveArgsSchema.parse(input), runningAgentWorktrees: runningExternalAgentWorktrees() })));
   ipcMain.handle("workspace:disk-usage", async (_event, input: unknown) => WorkspaceDiskUsageReportSchema.parse(await invokeHostService("workspace.disk-usage", WorkspaceDiskUsageArgsSchema.parse(input ?? {}))));
   ipcMain.handle("workspace:cleanup-act", async (_event, input: unknown) => WorkspaceCleanupResultSchema.parse(await invokeHostService("workspace.cleanup-act", WorkspaceCleanupActArgsSchema.parse(input))));

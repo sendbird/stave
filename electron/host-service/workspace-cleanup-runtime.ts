@@ -9,6 +9,7 @@ import { createDelegatedWorkspaceCleanup } from "./delegated-workspace-cleanup";
 import { lstat, symlink } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import type { SqliteStore } from "../persistence/sqlite-store";
+import { runCommandArgs } from "../main/utils/command";
 import { runWorkspaceLifecycleGit, removeWorkspaceLifecycleWorktree, fetchGitHubPrStatus } from "./scm-runtime";
 import { listWorkspaceShelfLinks, removeWorkspaceShelfLinks, restoreWorkspaceShelfLinks } from "./workspace-linked-shelf";
 import { runWorkspacePreparation } from "./workspace-preparation";
@@ -144,18 +145,27 @@ export function createWorkspaceCleanupRuntime(ports: {
    * GitHub keeps the PR head, which is enough when the local tip is that head
    * or one of its ancestors. Confirmed tips are remembered; a moved tip re-checks.
    */
-  async function savedByPullRequest(repositoryPath: string, branch: string, branchRef: string) {
-    const tip = await git(repositoryPath, ["rev-parse", "--verify", "--quiet", `${branchRef}^{commit}`]);
+  async function savedByPullRequest(repositoryPath: string, branch: string, branchRef: string, signal?: AbortSignal) {
+    const tip = await git(repositoryPath, ["rev-parse", "--verify", "--quiet", `${branchRef}^{commit}`], signal);
     if (!tip.ok) return false;
     const key = JSON.stringify([canonical(repositoryPath), branch, tip.stdout.trim()]);
     if (prSavedTips.has(key)) return true;
-    const status = await pr({ cwd: repositoryPath, target: branch });
+    const status = await readPr({ cwd: repositoryPath, target: branch }, signal);
     const head = status.ok ? status.pr?.headRefOid?.trim() : undefined;
     if (!head || !/^[0-9a-f]{40,64}$/i.test(head)) return false;
     const saved = head.toLowerCase() === tip.stdout.trim().toLowerCase()
-      || (await git(repositoryPath, ["merge-base", "--is-ancestor", tip.stdout.trim(), head])).ok;
+      || (await git(repositoryPath, ["merge-base", "--is-ancestor", tip.stdout.trim(), head], signal)).ok;
     if (saved) prSavedTips.add(key);
     return saved;
+  }
+  function readPr(args: Parameters<typeof fetchGitHubPrStatus>[0], signal?: AbortSignal) {
+    signal?.throwIfAborted();
+    return pr(signal ? { ...args, runCommand: async (command) => {
+      const result = await runCommandArgs({ ...command, signal });
+      // Do not cache a cancelled auth check as a GitHub authentication failure.
+      signal.throwIfAborted();
+      return result;
+    } } : args);
   }
   /** A linked worktree's own record under `<common>/worktrees/<id>`; the main checkout has no `gitdir`. */
   const worktreeRecordIntact = (adminDir: string) => existsSync(join(adminDir, "HEAD")) && existsSync(join(adminDir, "gitdir"));
@@ -166,7 +176,9 @@ export function createWorkspaceCleanupRuntime(ports: {
   }
   const initialPreview = (): WorkspaceCleanupPreview => ({ disk: null, branchMerge: "unknown", pullRequest: "unknown", dirty: null });
 
-  async function inspect(row: WorkspaceCleanupRow, scanDisk = false, checkPr = false, action?: WorkspaceCleanupActArgs["action"], preview?: WorkspaceCleanupPreview): Promise<WorkspaceCleanupRow> {
+  async function inspect(row: WorkspaceCleanupRow, scanDisk = false, checkPr = false, action?: WorkspaceCleanupActArgs["action"], preview?: WorkspaceCleanupPreview, signal?: AbortSignal): Promise<WorkspaceCleanupRow> {
+    signal?.throwIfAborted();
+    const checkGit: typeof git = (cwd, args) => git(cwd, args, signal);
     if (row.leftoverFiles && !preview) return { ...row, blockers: ["worktreeLeftoverFiles"] };
     const blockers = hostBlockers(row, action);
     const reasons: string[] = [...row.reasons];
@@ -176,31 +188,31 @@ export function createWorkspaceCleanupRuntime(ports: {
     const linked = Boolean(repository?.linkedWorkspacePaths?.some(path => canonical(path) === canonical(row.path)) ||
       ports.store().listArchivedWorkspacesPersistence().find(record => record.workspaceId === row.id)?.creationOptions?.linkedWorktree);
     const branchRef = `refs/heads/${row.branch}`;
-    const exists = !linked && row.branch && (await git(row.repositoryPath, ["show-ref", "--verify", "--quiet", branchRef])).ok;
+    const exists = !linked && row.branch && (await checkGit(row.repositoryPath, ["show-ref", "--verify", "--quiet", branchRef])).ok;
     if (exists) {
       const base = repository?.defaultBranch || "main";
       if (preview) preview.branchMerge = await branchMergePreview(row.repositoryPath, branchRef, base);
-      const merged = preview ? preview.branchMerge === "merged" : (await git(row.repositoryPath, ["merge-base", "--is-ancestor", branchRef, `refs/heads/${base}`])).ok;
-      const unpushed = await git(row.repositoryPath, ["rev-list", "--count", branchRef, "--not", "--remotes"]);
+      const merged = preview ? preview.branchMerge === "merged" : (await checkGit(row.repositoryPath, ["merge-base", "--is-ancestor", branchRef, `refs/heads/${base}`])).ok;
+      const unpushed = await checkGit(row.repositoryPath, ["rev-list", "--count", branchRef, "--not", "--remotes"]);
       const onRemote = unpushed.ok && unpushed.stdout.trim() === "0";
       // A PR head keeps the commits, but `git branch -d` still refuses a squash-merged branch.
-      const pushed = onRemote || (unpushed.ok && !row.branchOnly && await savedByPullRequest(row.repositoryPath, row.branch, branchRef));
+      const pushed = onRemote || (unpushed.ok && !row.branchOnly && await savedByPullRequest(row.repositoryPath, row.branch, branchRef, signal));
       branchDeletable = merged || onRemote;
       if (merged) reasons.push("branchMerged");
       if (!pushed) blockers.push("unpushedCommits");
     }
     if (!row.branchOnly && existsSync(row.path)) {
-      const top = preview ? await git(row.path, ["rev-parse", "--show-toplevel"]) : null;
+      const top = preview ? await checkGit(row.path, ["rev-parse", "--show-toplevel"]) : null;
       const checkoutMatches = !top || (top.ok && canonical(top.stdout.trim()) === canonical(row.path));
       if (!checkoutMatches) blockers.push("ownershipChanged");
-      const head = await git(row.path, ["symbolic-ref", "--quiet", "--short", "HEAD"]);
+      const head = await checkGit(row.path, ["symbolic-ref", "--quiet", "--short", "HEAD"]);
       if (!head.ok || head.stdout.trim() !== row.branch) blockers.push("ownershipChanged");
       if (!linked) {
-        const [common, repositoryCommon] = await Promise.all([git(row.path, ["rev-parse", "--path-format=absolute", "--git-common-dir"]), git(row.repositoryPath, ["rev-parse", "--path-format=absolute", "--git-common-dir"])]);
+        const [common, repositoryCommon] = await Promise.all([checkGit(row.path, ["rev-parse", "--path-format=absolute", "--git-common-dir"]), checkGit(row.repositoryPath, ["rev-parse", "--path-format=absolute", "--git-common-dir"])]);
         if (!common.ok || !repositoryCommon.ok || canonical(common.stdout.trim()) !== canonical(repositoryCommon.stdout.trim())) blockers.push("ownershipChanged");
       }
       const status = checkoutMatches
-        ? await git(row.path, [...(preview ? ["--no-optional-locks"] : []), "status", "--porcelain", "--untracked-files=all"])
+        ? await checkGit(row.path, [...(preview || signal ? ["--no-optional-locks"] : []), "status", "--porcelain", "--untracked-files=all"])
         : null;
       if (status && !status.ok) blockers.push("checksUnavailable");
       else if (status) {
@@ -215,7 +227,8 @@ export function createWorkspaceCleanupRuntime(ports: {
     if (responsibilities.length && !responsibilityCleanupBlocker(responsibilities, row.id)) reasons.push("responsibilityEnded");
     // Publishing work is protected until the host reads the current PR state.
     if ((preview && row.branch && !blockers.includes("defaultWorkspace")) || checkPr || responsibilities.some(work => work.publication?.state === "opened")) {
-      const status = await pr({ cwd: linked ? row.path : row.repositoryPath, target: row.branch, requireMatchingBranchTip: true });
+      const status = await readPr({ cwd: linked ? row.path : row.repositoryPath, target: row.branch, requireMatchingBranchTip: true }, signal);
+      signal?.throwIfAborted();
       if (preview) {
         if (status.ok) {
           const state = status.pr?.state;
@@ -229,20 +242,23 @@ export function createWorkspaceCleanupRuntime(ports: {
       }
       if (responsibilities.some(work => work.publication?.state === "opened") && (!status.ok || !status.pr || !["MERGED", "CLOSED"].includes(status.pr.state))) blockers.push("publicationPending");
     }
-    let bytes: number | null = null;
+    signal?.throwIfAborted();
+    const hasWorktree = row.path && existsSync(row.path);
+    let bytes = signal && hasWorktree ? disk.peek(row.id, row.path)?.bytes ?? null : null;
     // An explicit scan measures again; folders are measured one at a time with a time limit each.
-    if (scanDisk && row.path && existsSync(row.path) && (!preview || !blockers.includes("defaultWorkspace"))) {
-      const measurement = await disk.read(row.id, row.path, 0);
+    if (scanDisk && hasWorktree && (!preview || !blockers.includes("defaultWorkspace"))) {
+      const measurement = await disk.read(row.id, row.path, 0, signal);
       bytes = measurement.bytes;
       if (preview) preview.disk = measurement;
     }
     return { ...row, canSaveChanges: !linked && !row.archived && !row.branchOnly && blockers.includes("changedFiles") && blockers.every(blocker => blocker === "changedFiles" || blocker === "unpushedCommits"), blockers: [...new Set(blockers)], reasons, bytes, branchDeletable, ...(preview ? { preview } : {}) };
   }
-  async function list(scanDisk = false, checkPr = false, target?: { id: string; repositoryPath: string }, preview?: { repositoryPath?: string | undefined; includeArchived?: boolean | undefined }) {
+  async function list(scanDisk = false, checkPr = false, target?: { id: string; repositoryPath: string }, preview?: { repositoryPath?: string | undefined; includeArchived?: boolean | undefined }, signal?: AbortSignal) {
     const store = ports.store();
     const rows: WorkspaceCleanupRow[] = [];
     const state = saved();
     for (const repository of store.loadRepositoryRegistry()) {
+      signal?.throwIfAborted();
       if (target && repository.repositoryPath !== target.repositoryPath) continue;
       if (preview?.repositoryPath && canonical(repository.repositoryPath) !== canonical(preview.repositoryPath)) continue;
       const owned = new Set(Object.values(repository.workspaceBranchById));
@@ -254,8 +270,8 @@ export function createWorkspaceCleanupRuntime(ports: {
       }
       if (preview) continue;
       const [branches, mergedBranches] = await Promise.all([
-        git(repository.repositoryPath, ["for-each-ref", "--format=%(refname:short)%09%(upstream:track)", "refs/heads"]),
-        git(repository.repositoryPath, ["for-each-ref", `--merged=refs/heads/${repository.defaultBranch}`, "--format=%(refname:short)", "refs/heads"]),
+        git(repository.repositoryPath, ["for-each-ref", "--format=%(refname:short)%09%(upstream:track)", "refs/heads"], signal),
+        git(repository.repositoryPath, ["for-each-ref", `--merged=refs/heads/${repository.defaultBranch}`, "--format=%(refname:short)", "refs/heads"], signal),
       ]);
       const mergedNames = new Set(mergedBranches.ok ? mergedBranches.stdout.trim().split("\n") : []);
       if (branches.ok) for (const line of branches.stdout.trim().split("\n")) {
@@ -269,16 +285,17 @@ export function createWorkspaceCleanupRuntime(ports: {
     const inspected = new Array<WorkspaceCleanupRow>(candidates.length);
     let cursor = 0;
     await Promise.all(Array.from({ length: Math.min(4, candidates.length) }, async () => {
-      while (cursor < candidates.length) {
+      while (!signal?.aborted && cursor < candidates.length) {
         const index = cursor++;
         const row = candidates[index]!;
         const activity = [row.lastActive, ...store.listWorkspaceTasks({ workspaceId: row.id }).map(task => task.updatedAt)]
           .filter((value): value is string => Boolean(value) && Number.isFinite(Date.parse(value!))).sort((a, b) => Date.parse(b) - Date.parse(a));
         const details = preview ? initialPreview() : undefined;
-        try { inspected[index] = await inspect({ ...row, lastActive: row.archived ? row.lastActive : activity[0] ?? null }, scanDisk, checkPr, undefined, details); }
+        try { inspected[index] = await inspect({ ...row, lastActive: row.archived ? row.lastActive : activity[0] ?? null }, scanDisk, checkPr, undefined, details, signal); }
         catch { inspected[index] = { ...row, blockers: ["checksUnavailable"], ...(details ? { preview: details } : {}) }; }
       }
     }));
+    signal?.throwIfAborted();
     return { rows: inspected, policy: state.policy, recent: state.recent };
   }
   /**
@@ -590,8 +607,16 @@ export function createWorkspaceCleanupRuntime(ports: {
     return () => { clearInterval(timer); clearTimeout(first); clearInterval(children); };
   }
   /** Worktrees Claude Code sub-agents left (`subagent-worktrees.ts`); `runningAgentWorktrees` comes from Activity in main. */
-  const listSubAgentWorktrees = (runningAgentWorktrees: readonly string[] = [], scanDisk = false) => subAgents.list(runningAgentWorktrees, async folder =>
-    (scanDisk ? await disk.read(subAgentWorktreeDiskId(folder.path), folder.path, 0) : disk.peek(subAgentWorktreeDiskId(folder.path), folder.path))?.bytes ?? null);
+  const listSubAgentWorktrees = (runningAgentWorktrees: readonly string[] = [], scanDisk = false, signal?: AbortSignal) => subAgents.list(runningAgentWorktrees, async folder =>
+    (scanDisk ? await disk.read(subAgentWorktreeDiskId(folder.path), folder.path, 0, signal) : disk.peek(subAgentWorktreeDiskId(folder.path), folder.path))?.bytes ?? null, undefined, signal);
+  async function listForDialog(scanDisk = false, runningAgentWorktrees: readonly string[] = [], signal?: AbortSignal) {
+    const [listed, subAgentWorktrees] = await Promise.all([
+      list(scanDisk, false, undefined, undefined, signal),
+      listSubAgentWorktrees(runningAgentWorktrees, scanDisk, signal),
+    ]);
+    signal?.throwIfAborted();
+    return { ...listed, rows: await delegated.annotate(listed.rows, signal), subAgentWorktrees };
+  }
   async function preview(options: { repositoryPath?: string | undefined; includeArchived?: boolean | undefined }, runningAgentWorktrees: readonly string[] = []) {
     const defaults = new Map(ports.store().loadRepositoryRegistry().map(repo => [repo.repositoryPath, repo.defaultBranch || "main"]));
     const [listed, subAgentWorktrees] = await Promise.all([
@@ -624,7 +649,7 @@ export function createWorkspaceCleanupRuntime(ports: {
     return readWorkspaceDiskUsage([...workspaceDiskFolders(ports.store()), ...leftByAgents.map(folder => ({ workspaceId: subAgentWorktreeDiskId(folder.path),
       name: folder.name, repositoryPath: folder.repositoryPath, repositoryName: folder.repositoryName, archived: false, subAgentWorktree: true as const, path: folder.path }))], disk, refresh);
   };
-  return { list, preview, act, configure, runNow, runScheduled, start, diskUsage, listSubAgentWorktrees, removeSubAgentWorktree,
+  return { list, preview, act, configure, runNow, runScheduled, start, diskUsage, listSubAgentWorktrees, listForDialog, removeSubAgentWorktree,
     /** Marks delegated children in Clean up workspaces with their parent and what keeps them. */
     annotateDelegatedChildren: delegated.annotate,
     /** Sweeps delegated children shortly; triggers coalesce. */

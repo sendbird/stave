@@ -11,6 +11,8 @@ import { useAppStore } from "@/store/app.store";
 const query = new URLSearchParams(window.location.search);
 const ko = query.get("lang") === "ko";
 const copyFallback = query.get("copy") === "fallback";
+// `&setup=fail` fails every setup run, and each run waits for its own Run setup click.
+const setupAlwaysFails = query.get("setup") === "fail";
 const repositoryPath = "/tmp/stave-preview-repository";
 const prompt = ko ? "변경 내용을 확인하고 테스트를 추가하세요." : "Review the changes and add a test.";
 const title = ko ? "변경 검토" : "Review changes";
@@ -25,8 +27,13 @@ function deferred() {
 
 const checkout = deferred();
 const copy = deferred();
-const setup = deferred();
-// Each workspace's first setup run fails; a retry succeeds.
+let setup = deferred();
+const releaseSetup = () => {
+  const gate = setup;
+  if (setupAlwaysFails) setup = deferred();
+  gate.release();
+};
+// Each workspace's first setup run fails; a retry succeeds unless `setup=fail`.
 const setupAttemptsByPath = new Map<string, number>();
 window.api = {
   sourceControl: {
@@ -38,7 +45,7 @@ window.api = {
       const attempt = (setupAttemptsByPath.get(cwd ?? "") ?? 0) + 1;
       setupAttemptsByPath.set(cwd ?? "", attempt);
       await setup.promise;
-      return attempt === 1
+      return attempt === 1 || setupAlwaysFails
         ? { ok: false, code: 1, stdout: "", stderr: "fixture: dependency install failed" }
         : { ok: true, code: 0, stdout: "", stderr: "" };
     },
@@ -71,7 +78,7 @@ export function WorkspaceCreationPreview() {
         <button type="button" data-testid="preview-start" onClick={() => setOpen(true)}>{ko ? "만들기" : "Create"}</button>
         <button type="button" data-testid="preview-checkout" onClick={checkout.release}>{ko ? "체크아웃 완료" : "Finish checkout"}</button>
         <button type="button" data-testid="preview-copy" onClick={copy.release}>{ko ? "복사 완료" : "Finish copy"}</button>
-        <button type="button" data-testid="preview-setup" onClick={setup.release}>{ko ? "설정 실행" : "Run setup"}</button>
+        <button type="button" data-testid="preview-setup" onClick={releaseSetup}>{ko ? "설정 실행" : "Run setup"}</button>
       </nav>
       <aside data-testid="preview-active-workspace" data-workspace-id={workspaceId} />
       <WorkspacePaneHost />

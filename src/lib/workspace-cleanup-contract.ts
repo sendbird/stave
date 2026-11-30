@@ -15,7 +15,8 @@ export const DEFAULT_WORKSPACE_CLEANUP_POLICY: WorkspaceCleanupPolicy = {
 };
 export const WorkspaceCleanupPreviewArgsSchema = z.object({ repositoryPath: Id.optional(), includeArchived: z.boolean().optional() }).strict();
 export type WorkspaceCleanupPreviewArgs = z.infer<typeof WorkspaceCleanupPreviewArgsSchema>;
-export const WorkspaceCleanupListArgsSchema = z.object({ scanDisk: z.boolean().optional() }).strict();
+export const WorkspaceCleanupRequestIdSchema = z.uuid();
+export const WorkspaceCleanupListArgsSchema = z.object({ scanDisk: z.boolean().optional(), requestId: WorkspaceCleanupRequestIdSchema.optional() }).strict();
 export const WorkspaceCleanupTrashArgsSchema = z.object({ workspaceId: Id, repositoryPath: Id }).strict();
 export const WorkspaceCleanupTrashResultSchema = z.object({ ok: z.boolean(), reason: z.string().nullable() }).strict();
 export type WorkspaceCleanupTrashArgs = z.infer<typeof WorkspaceCleanupTrashArgsSchema>;
@@ -119,7 +120,9 @@ export const WorkspaceCleanupChangedSchema = z.object({ workspaceId: Id, reposit
 export interface WorkspaceCleanupApi {
   onChanged(listener: (event: z.infer<typeof WorkspaceCleanupChangedSchema>) => void): () => void;
   list(args?: z.infer<typeof WorkspaceCleanupListArgsSchema>): Promise<z.infer<typeof WorkspaceCleanupListResultSchema>>;
+  cancelList?(requestId: string): Promise<void>;
   listArchived(): Promise<WorkspaceCleanupRow[]>;
+  /** A successful move is broadcast through onChanged before the call returns. */
   trashLeftover?(args: WorkspaceCleanupTrashArgs): Promise<z.infer<typeof WorkspaceCleanupTrashResultSchema>>;
   act(args: WorkspaceCleanupActArgs): Promise<WorkspaceCleanupResult>;
   /** Removes one listed sub-agent worktree after checking it again; never forced, the branch is kept. */

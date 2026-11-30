@@ -84,6 +84,16 @@ test("archive and restore preserve history across restart, missing branches stay
     execFileSync(require("electron"), [fixtureBundle], { env: { ...process.env, ELECTRON_RUN_AS_NODE: "1", NODE_PATH: path.dirname(path.dirname(require.resolve("better-sqlite3/package.json"))) }, stdio: "pipe" });
     stave = await launchStave({ userDataDir: profile });
     await workspaceShellReady(stave.page);
+    // Send cancel over the real preload/main/host boundary and verify that a
+    // fresh request can still read the repository immediately afterwards.
+    expect(await stave.page.evaluate(async () => {
+      const api = window.api.workspaceCleanup!;
+      const requestId = crypto.randomUUID();
+      const listed = api.list({ requestId, scanDisk: true }).then(() => "finished", () => "cancelled");
+      await api.cancelList!(requestId);
+      const result = await listed;
+      return { result, retried: (await api.list({ requestId: crypto.randomUUID() })).rows.length };
+    })).toEqual({ result: "cancelled", retried: 5 });
     expect((await stave.page.evaluate(() => window.api.workspaceCleanup!.list())).rows.filter(row => ids.includes(row.id)).map(row => row.id).sort()).toEqual([...ids].sort());
     // Hold the real refresh after it captures renderer state and before Git
     // observes the checkout removed by archive. Only scheduling is controlled.

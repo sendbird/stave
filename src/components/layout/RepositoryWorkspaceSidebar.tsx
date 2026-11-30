@@ -16,7 +16,6 @@ import {
   ListChecks,
   PanelLeft,
   Plus,
-  RefreshCw,
   Rocket,
   Rows2,
   Rows3,
@@ -104,8 +103,14 @@ import {
   WorkspaceRowSecondary,
   IS_MAC,
   SortableSidebarItem,
-  WorkspaceRowActions,
 } from "./workspace-sidebar-rows";
+import {
+  ProjectRowMoreMenu,
+  SidebarRowContextMenu,
+  WorkspaceRowActions,
+  WorkspaceRowMenuScope,
+  type SidebarRowMenuEntry,
+} from "./sidebar-row-menus";
 type RepositorySidebarView = RepositorySidebarCollapsedRepositoryView;
 /**
  * The two sidebar views, in toggle order. Both list the same workspaces, so
@@ -1063,6 +1068,40 @@ export function RepositoryWorkspaceSidebar(args: {
                         busyRepositoryPath === repository.repositoryPath;
                       const repositoryReorderingDisabled =
                         repositoryBusy || repositories.length < 2;
+                      // Kickoff and New workspace stay as hover buttons; the `⋯` menu holds the
+                      // rest, and a right-click on the row offers all of them.
+                      const projectMoreEntries: SidebarRowMenuEntry[] = [
+                        {
+                          key: "refresh",
+                          label: tI18n("workspace:repositoryWorkspaceSidebar.refreshWorkspaces"),
+                          disabled: repositoryBusy,
+                          onSelect: () => void hydrateWorkspaces(),
+                        },
+                        { key: "cleanup", label: tI18n("workspace:cleanupCenter.title"), onSelect: openWorkspaceCleanup },
+                        "separator",
+                        {
+                          key: "settings",
+                          label: tI18n("workspace:repositoryWorkspaceSidebar.repositorySettings"),
+                          disabled: repositoryBusy,
+                          onSelect: () => args.onOpenSettings({ section: "projects", repositoryPath: repository.repositoryPath }),
+                        },
+                      ];
+                      const projectContextEntries: SidebarRowMenuEntry[] = [
+                        {
+                          key: "kickoff",
+                          label: tI18n("workspace:repositoryWorkspaceSidebar.kickOffWorkspace"),
+                          disabled: repositoryBusy,
+                          onSelect: () => void args.onKickoffWorkspace(repository.repositoryPath),
+                        },
+                        {
+                          key: "new-workspace",
+                          label: tI18n("workspace:repositoryWorkspaceSidebar.newWorkspace"),
+                          disabled: repositoryBusy,
+                          onSelect: () => void handleCreateWorkspaceRequest(repository.repositoryPath),
+                        },
+                        "separator",
+                        ...projectMoreEntries,
+                      ];
                       const repositoryAttentionAlert =
                         attentionAlertByRepositoryPath[repository.repositoryPath];
                       // Only a blocking alert earns a reserved slot through
@@ -1102,10 +1141,12 @@ export function RepositoryWorkspaceSidebar(args: {
                                   repositorySidebarStyles.repositorySectionDragging,
                               )}
                             >
-                              <div
-                                className={sx(
-                                  repositorySidebarStyles.repositoryHeaderRow,
-                                )}
+                              <SidebarRowContextMenu
+                                entries={projectContextEntries}
+                                row={<div className={sx(repositorySidebarStyles.repositoryHeaderRow)} />}
+                                onOpenChange={(open) => {
+                                  if (open) args.onPreloadSettings();
+                                }}
                               >
                                 <div
                                   ref={handleRef ?? undefined}
@@ -1341,93 +1382,18 @@ export function RepositoryWorkspaceSidebar(args: {
                                         <TooltipContent side="top">
                                           {tI18n("workspace:repositoryWorkspaceSidebar.newWorkspace")}</TooltipContent>
                                       </Tooltip>
-                                      <Tooltip>
-                                        <TooltipTrigger
-                                          render={
-                                            <Button
-                                              type="button"
-                                              variant="ghost"
-                                              size="sm"
-                                              xstyle={
-                                                repositorySidebarStyles.repositoryActionButton
-                                              }
-                                              disabled={repositoryBusy}
-                                              onClick={() =>
-                                                void hydrateWorkspaces()
-                                              }
-                                              data-testid={`refresh-workspaces-${repository.repositoryPath}`}
-                                              aria-label={i18n.t("workspace:repositoryWorkspaceSidebar.accessibility.refreshProjectWorkspaces", { value1: repository.repositoryName })}
-                                            />
-                                          }
-                                        >
-                                          <RefreshCw
-                                            className={sx(
-                                              repositorySidebarStyles.iconSm,
-                                            )}
-                                          />
-                                        </TooltipTrigger>
-                                        <TooltipContent side="top">
-                                          {tI18n("workspace:repositoryWorkspaceSidebar.refreshWorkspaces")}</TooltipContent>
-                                      </Tooltip>
-                                      <DropdownMenu>
-                                        <DropdownMenuTrigger
-                                          render={
-                                            <Button
-                                              size="sm"
-                                              variant="ghost"
-                                              xstyle={repositorySidebarStyles.repositoryActionButton}
-                                              aria-label={tI18n("workspace:cleanupCenter.title")}
-                                            />
-                                          }
-                                        >
-                                          ⋯
-                                        </DropdownMenuTrigger>
-                                        <DropdownMenuContent>
-                                          <DropdownMenuItem onSelect={openWorkspaceCleanup}>
-                                            {tI18n("workspace:cleanupCenter.title")}
-                                          </DropdownMenuItem>
-                                        </DropdownMenuContent>
-                                      </DropdownMenu>
-                                      <Tooltip>
-                                        <TooltipTrigger
-                                          render={
-                                            <Button
-                                              type="button"
-                                              variant="ghost"
-                                              size="sm"
-                                              xstyle={
-                                                repositorySidebarStyles.repositoryActionButton
-                                              }
-                                              disabled={repositoryBusy}
-                                              onMouseEnter={
-                                                args.onPreloadSettings
-                                              }
-                                              onFocus={args.onPreloadSettings}
-                                              onClick={() =>
-                                                args.onOpenSettings({
-                                                  section: "projects",
-                                                  repositoryPath:
-                                                    repository.repositoryPath,
-                                                })
-                                              }
-                                              data-testid={`project-settings-${repository.repositoryPath}`}
-                                              aria-label={i18n.t("workspace:repositoryWorkspaceSidebar.accessibility.projectSettings", { value1: repository.repositoryName })}
-                                            />
-                                          }
-                                        >
-                                          <Settings
-                                            className={sx(
-                                              repositorySidebarStyles.iconSm,
-                                            )}
-                                          />
-                                        </TooltipTrigger>
-                                        <TooltipContent side="top">
-                                          {tI18n("workspace:repositoryWorkspaceSidebar.repositorySettings")}</TooltipContent>
-                                      </Tooltip>
+                                      <ProjectRowMoreMenu
+                                        repositoryPath={repository.repositoryPath}
+                                        repositoryName={repository.repositoryName}
+                                        entries={projectMoreEntries}
+                                        onOpenChange={(open) => {
+                                          if (open) args.onPreloadSettings();
+                                        }}
+                                      />
                                     </div>
                                   </div>
                                 </div>
-                              </div>
+                              </SidebarRowContextMenu>
                               {!collapsed ? (
                                 <div
                                   className={sx(
@@ -1511,25 +1477,46 @@ export function RepositoryWorkspaceSidebar(args: {
                                                   repositorySidebarStyles.workspaceGroupActive,
                                               )}
                                             >
-                                                <div
-                                                  ref={(element) => {
-                                                    if (element) {
-                                                      workspaceRowElementsRef.current.set(workspace.id, element);
-                                                    } else {
-                                                      workspaceRowElementsRef.current.delete(workspace.id);
-                                                    }
+                                                <WorkspaceRowMenuScope
+                                                  workspaceId={workspace.id}
+                                                  workspaceName={workspace.name}
+                                                  isDefault={workspace.isDefault}
+                                                  branch={workspaceBranchById[workspace.id]}
+                                                  repositoryPath={repository.repositoryPath}
+                                                  workspacePath={
+                                                    repository.workspacePathById[workspace.id] ??
+                                                    repository.repositoryPath
+                                                  }
+                                                  canArchiveWorkspace={canArchiveWorkspace}
+                                                  isClosing={isClosingWorkspace}
+                                                  onArchive={() => {
+                                                    setArchiveError(null);
+                                                    setNestedArchive({ include: true, failure: null });
+                                                    setWorkspaceToClose({ id: workspace.id, name: workspace.name, path: workspacePathById[workspace.id], nested: nesting.descendantsOf(repository, workspace.id) });
                                                   }}
-                                                  className={sx(
-                                                    repositorySidebarStyles.workspaceRow,
-                                                    repositorySidebarStyles.row,
-                                                    isCurrentPlace
-                                                      ? repositorySidebarStyles.workspaceRowActive
-                                                      : isActive
-                                                        ? repositorySidebarStyles.workspaceRowLastOpened
-                                                        : repositorySidebarStyles.workspaceRowIdle,
-                                                    isDragging &&
-                                                      repositorySidebarStyles.workspaceRowDragging,
-                                                  )}
+                                                  onRename={renameWorkspace}
+                                                  row={
+                                                    <div
+                                                      ref={(element) => {
+                                                        if (element) {
+                                                          workspaceRowElementsRef.current.set(workspace.id, element);
+                                                        } else {
+                                                          workspaceRowElementsRef.current.delete(workspace.id);
+                                                        }
+                                                      }}
+                                                      className={sx(
+                                                        repositorySidebarStyles.workspaceRow,
+                                                        repositorySidebarStyles.row,
+                                                        isCurrentPlace
+                                                          ? repositorySidebarStyles.workspaceRowActive
+                                                          : isActive
+                                                            ? repositorySidebarStyles.workspaceRowLastOpened
+                                                            : repositorySidebarStyles.workspaceRowIdle,
+                                                        isDragging &&
+                                                          repositorySidebarStyles.workspaceRowDragging,
+                                                      )}
+                                                    />
+                                                  }
                                                 >
                                                   <WorkspaceHoverPreviewTooltip
                                                     workspaceId={workspace.id}
@@ -1722,23 +1709,9 @@ export function RepositoryWorkspaceSidebar(args: {
                                                   <WorkspaceRowActions
                                                     workspaceId={workspace.id}
                                                     workspaceName={workspace.name}
-                                                    isDefault={workspace.isDefault}
-                                                    branch={workspaceBranchById[workspace.id]}
-                                                    repositoryPath={repository.repositoryPath}
-                                                    workspacePath={
-                                                      repository.workspacePathById[workspace.id] ??
-                                                      repository.repositoryPath
-                                                    }
-                                                    canArchiveWorkspace={canArchiveWorkspace}
-                                                    closingWorkspaceId={closingWorkspaceId}
-                                                    onArchive={() => {
-                                                      setArchiveError(null);
-                                                      setNestedArchive({ include: true, failure: null });
-                                                      setWorkspaceToClose({ id: workspace.id, name: workspace.name, path: workspacePathById[workspace.id], nested: nesting.descendantsOf(repository, workspace.id) });
-                                                    }}
-                                                    onRename={renameWorkspace}
+                                                    isClosing={isClosingWorkspace}
                                                   />
-                                                </div>
+                                                </WorkspaceRowMenuScope>
                                               <WorkspaceProgressTaskTree
                                                 workspaceId={workspace.id}
                                                 repositoryPath={

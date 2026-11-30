@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactElement, type ReactNode } from "react";
 import { MoreVertical } from "lucide-react";
 import { i18n, useTranslation } from "@/i18n";
 import { sx } from "@/components/aui/utils/stylex";
@@ -8,10 +8,7 @@ import { repositorySidebarStyles } from "@/components/layout/repository-workspac
 import {
   Button,
   DropdownMenu,
-  DropdownMenuCheckboxItem,
   DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui";
 import { transition } from "@/components/aui/recipes/transition";
@@ -24,6 +21,7 @@ import {
 } from "@/lib/fleet/workspace-settlement";
 import { offerUndoToast } from "@/lib/notifications/pending-undo";
 import { useAppStore } from "@/store/app.store";
+import { renderSidebarRowMenuEntries, SidebarRowContextMenu, type SidebarRowMenuEntry } from "./sidebar-row-menus";
 
 const SNOOZE_LABEL_KEYS = {
   hour: "workspace:workQueueSettlement.snoozeHour",
@@ -36,13 +34,16 @@ const SNOOZE_LABEL_KEYS = {
  * out of automatic settling. Every change offers an undo, so none of them asks
  * for confirmation.
  */
-export function WorkQueueRowActions(props: {
+export function WorkQueueRowMenu(props: {
   workspaceId: string;
   workspaceName: string;
   view: WorkspaceSettlementView;
+  row: ReactElement;
+  children: ReactNode;
 }) {
   useTranslation();
   const [open, setOpen] = useState(false);
+  const [contextOpen, setContextOpen] = useState(false);
   const autoSettleDisabled = useAppStore(
     (state) => state.workspaceSettlementById[props.workspaceId]?.autoSettleDisabled === true,
   );
@@ -81,64 +82,63 @@ export function WorkQueueRowActions(props: {
   const bringBack = () => {
     unsettleWorkspace({ workspaceId: props.workspaceId });
   };
+  const pinned = open || contextOpen;
+  const entries: SidebarRowMenuEntry[] = [
+    ...(props.view.state === "active"
+      ? [
+          { key: "settle", label: i18n.t("workspace:workQueueSettlement.settle"), onSelect: settle },
+          ...WORKSPACE_SNOOZE_PRESETS.map((preset) => ({
+            key: preset,
+            label: i18n.t(SNOOZE_LABEL_KEYS[preset]),
+            onSelect: () => snooze(preset),
+          })),
+        ]
+      : [{ key: "bring-back", label: i18n.t("workspace:workQueueSettlement.bringBack"), onSelect: bringBack }]),
+    "separator",
+    {
+      key: "never-auto",
+      label: i18n.t("workspace:workQueueSettlement.neverAuto"),
+      checked: autoSettleDisabled,
+      onCheckedChange: (checked) => setWorkspaceAutoSettle({ workspaceId: props.workspaceId, enabled: !checked }),
+    },
+  ];
 
   return (
-    <div
-      data-row-actions-pinned={open ? "" : undefined}
-      className={sx(
-        repositorySidebarStyles.rowActions,
-        repositorySidebarStyles.rowActionsInline,
-        transition.fade,
-        open ? repositorySidebarStyles.rowActionsPinned : repositorySidebarStyles.rowActionsReveal,
-      )}
-    >
-      <DropdownMenu open={open} onOpenChange={setOpen}>
-        <Tooltip content={i18n.t("workspace:workQueueSettlement.actions", { name: props.workspaceName })}>
-          <span className={sx(layoutShellStyles.inlineFlex)}>
-            <DropdownMenuTrigger
-              render={
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  xstyle={repositorySidebarStyles.rowActionsTrigger}
-                  data-testid={`work-queue-actions-${props.workspaceId}`}
-                  aria-label={i18n.t("workspace:workQueueSettlement.actions", { name: props.workspaceName })}
-                />
-              }
-            >
-              <MoreVertical className={sx(repositorySidebarStyles.rowActionsIcon)} />
-            </DropdownMenuTrigger>
-          </span>
-        </Tooltip>
-        <DropdownMenuContent align="end">
-          {props.view.state === "active" ? (
-            <>
-              <DropdownMenuItem onSelect={settle}>
-                {i18n.t("workspace:workQueueSettlement.settle")}
-              </DropdownMenuItem>
-              {WORKSPACE_SNOOZE_PRESETS.map((preset) => (
-                <DropdownMenuItem key={preset} onSelect={() => snooze(preset)}>
-                  {i18n.t(SNOOZE_LABEL_KEYS[preset])}
-                </DropdownMenuItem>
-              ))}
-            </>
-          ) : (
-            <DropdownMenuItem onSelect={bringBack}>
-              {i18n.t("workspace:workQueueSettlement.bringBack")}
-            </DropdownMenuItem>
-          )}
-          <DropdownMenuSeparator />
-          <DropdownMenuCheckboxItem
-            checked={autoSettleDisabled}
-            onCheckedChange={(checked) =>
-              setWorkspaceAutoSettle({ workspaceId: props.workspaceId, enabled: !checked })
-            }
-          >
-            {i18n.t("workspace:workQueueSettlement.neverAuto")}
-          </DropdownMenuCheckboxItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
-    </div>
+    <SidebarRowContextMenu entries={entries} row={props.row} onOpenChange={setContextOpen}>
+      {props.children}
+      <div
+        data-row-actions-pinned={pinned ? "" : undefined}
+        className={sx(
+          repositorySidebarStyles.rowActions,
+          repositorySidebarStyles.rowActionsInline,
+          transition.fade,
+          pinned ? repositorySidebarStyles.rowActionsPinned : repositorySidebarStyles.rowActionsReveal,
+        )}
+      >
+        <DropdownMenu open={open} onOpenChange={setOpen}>
+          <Tooltip content={i18n.t("workspace:workQueueSettlement.actions", { name: props.workspaceName })}>
+            <span className={sx(layoutShellStyles.inlineFlex)}>
+              <DropdownMenuTrigger
+                render={
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    xstyle={repositorySidebarStyles.rowActionsTrigger}
+                    data-testid={`work-queue-actions-${props.workspaceId}`}
+                    aria-label={i18n.t("workspace:workQueueSettlement.actions", { name: props.workspaceName })}
+                  />
+                }
+              >
+                <MoreVertical className={sx(repositorySidebarStyles.rowActionsIcon)} />
+              </DropdownMenuTrigger>
+            </span>
+          </Tooltip>
+          <DropdownMenuContent align="end">
+            {renderSidebarRowMenuEntries(entries, "dropdown")}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </div>
+    </SidebarRowContextMenu>
   );
 }

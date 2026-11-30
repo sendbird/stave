@@ -146,6 +146,66 @@ test("a workspace created after another went to the background still reports the
   await expect(title("feature/other")).toHaveCount(0);
 });
 
+async function kickoffToPreparation(page: Page, startNow: boolean) {
+  await page.setViewportSize({ width: 1200, height: 900 });
+  await page.goto("/?stavePreview=kickoff&preparing=1");
+  const dialog = page.getByRole("dialog", { name: "Kick off workspace" });
+  await dialog.getByRole("textbox", { name: "Work source" }).fill("Fix the padding of the settings sidebar.");
+  await dialog.getByRole("button", { name: "Skip AI" }).click();
+  if (!startNow) await dialog.getByRole("switch", { name: "Start now" }).click();
+  await dialog.getByRole("button", { name: startNow ? "Create and start" : "Create workspace" }).click();
+  const progress = dialog.getByRole("region", { name: "Preparing workspace" });
+  await expect(progress.getByRole("status")).toContainText("Step 3 of 4: Run setup");
+  return { dialog, progress };
+}
+
+test("kickoff insets the preparation checklist like its other content", async ({ page }) => {
+  const { dialog, progress } = await kickoffToPreparation(page, true);
+  const surface = (await dialog.boundingBox())!;
+  const status = (await progress.getByRole("status").boundingBox())!;
+  const list = (await progress.getByRole("list").boundingBox())!;
+  // The checklist sits on the dialog's 24px content inset (plus its 1px edge), evenly on both sides.
+  const start = list.x - surface.x;
+  const end = surface.x + surface.width - (list.x + list.width);
+  expect(start).toBeGreaterThanOrEqual(24);
+  expect(Math.abs(start - end)).toBeLessThanOrEqual(1);
+  expect(Math.abs(status.x - list.x)).toBeLessThanOrEqual(0.5);
+  // Each step row pads its mark away from the list's border.
+  const step = (await progress.locator('[data-step="worktree"] [data-state]').boundingBox())!;
+  expect(step.x - list.x).toBeGreaterThanOrEqual(12);
+  await expect(progress.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "2");
+  await page.evaluate(() => document.fonts.ready);
+  await dialog.screenshot({ path: "test-results/kickoff-preparation-checklist.png" });
+});
+
+test("kickoff keeps the dialog while a first task still has to be sent", async ({ page }) => {
+  // Leaving for another workspace would stage the first send instead of making it.
+  const { progress } = await kickoffToPreparation(page, true);
+  await expect(progress.getByRole("button", { name: "Continue in background" })).toHaveCount(0);
+});
+
+test("kickoff without a first send can continue in the background", async ({ page }) => {
+  const { dialog, progress } = await kickoffToPreparation(page, false);
+  await progress.getByRole("button", { name: "Continue in background" }).click();
+  await expect(dialog).toHaveCount(0);
+});
+
+test("a retry that fails after the dialog went to the background is reported", async ({ page }) => {
+  await page.goto("/?stavePreview=workspace-creation&lang=en&theme=light&setup=fail");
+  const dialog = await createWorkspace(page, "en");
+  await release(page, "checkout");
+  await release(page, "copy");
+  await release(page, "setup");
+  const progress = dialog.getByRole("region", { name: "Preparing workspace" });
+  await expect(progress.getByRole("status")).toContainText("Step 3 of 4 failed: Run setup");
+  await progress.getByRole("button", { name: "Retry" }).click();
+  await expect(progress.locator('[data-step="setup"]')).toHaveAttribute("data-status", "running");
+  await progress.getByRole("button", { name: "Continue in background" }).click();
+  await expect(dialog).toHaveCount(0);
+  await release(page, "setup");
+  await expect(page.locator('[data-aui-slot="title"]', { hasText: "Preparing feature/review failed" })).toBeVisible();
+});
+
 // Kickoff draws the same checklist in its own dialog, whose surface has no padding of its own.
 for (const theme of ["light", "dark"] as const) {
   test(`kickoff preparation takes the dialog's inline inset (${theme})`, async ({ page }) => {
@@ -186,19 +246,20 @@ for (const theme of ["light", "dark"] as const) {
       document.body.append(probe);
       const inset = Number.parseFloat(getComputedStyle(probe).width);
       probe.remove();
-      const box = element.getBoundingClientRect();
+      // Kickoff's scroll area carries the inset, inside the dialog's 1px edge.
+      const box = element.parentElement!.getBoundingClientRect();
       const edge = (selector: string) => element.querySelector(selector)!.getBoundingClientRect();
       return {
         inset,
         status: edge('[role="status"]').left - box.left,
-        step: edge('[role="listitem"]').left - box.left,
+        steps: edge('[role="list"]').left - box.left,
         logEnd: box.right - edge("pre").right,
         overflow: element.scrollWidth - element.clientWidth,
       };
     });
-    // The status line, the step rows and the log keep the header's 24px inline inset on both sides.
+    // The status line, the step list and the log keep the header's 24px inline inset on both sides.
     expect(Math.abs(geometry.status - geometry.inset)).toBeLessThanOrEqual(0.5);
-    expect(Math.abs(geometry.step - geometry.inset)).toBeLessThanOrEqual(0.5);
+    expect(Math.abs(geometry.steps - geometry.inset)).toBeLessThanOrEqual(0.5);
     expect(geometry.logEnd).toBeGreaterThanOrEqual(geometry.inset - 0.5);
     expect(geometry.overflow).toBeLessThanOrEqual(0);
   });

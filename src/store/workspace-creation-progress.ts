@@ -7,6 +7,8 @@ type StepStatus = "waiting" | "running" | "complete" | "skipped" | "failed";
 type StepState = {
   status: StepStatus;
   detail?: string;
+  /** The one line that names a failure, shown while its full `detail` log is closed. */
+  reason?: string;
   retry?: () => Promise<void>;
   /** When the step last started and ended (`Date.now()`), for its elapsed time. */
   startedAt?: number;
@@ -62,9 +64,36 @@ export function isWorkspacePreparing(progress: WorkspaceCreationProgress | undef
   );
 }
 
+/** A preparation still under way: no step failed, or a failed step is being retried. */
+export function isWorkspaceCreationActive(progress: WorkspaceCreationProgress | undefined) {
+  if (!progress) return false;
+  const statuses = WORKSPACE_CREATION_STEPS.map((step) => progress.steps[step].status);
+  return statuses.includes("running") || !statuses.includes("failed");
+}
+
 export function isWorkspaceCheckoutPending(workspaceId: string) {
   const step = useWorkspaceCreationStore.getState().byId[workspaceId]?.steps.worktree;
   return !!step && step.status !== "complete";
+}
+
+/**
+ * A step failure whose log does not lead with its cause, such as a command whose progress
+ * output precedes its error. `reason` names the cause; the message stays the full log.
+ */
+export class WorkspaceCreationStepError extends Error {
+  constructor(message: string, readonly reason: string) {
+    super(message);
+  }
+}
+
+/**
+ * The line that names a failed step: its reason, else the log's first error line (Git
+ * prints "Preparing worktree" before its "fatal:"), else the log's first line.
+ */
+export function summarizeWorkspaceCreationFailure(state: Pick<StepState, "detail" | "reason">) {
+  if (state.reason) return state.reason;
+  const lines = state.detail?.split("\n").map((line) => line.trim()).filter(Boolean) ?? [];
+  return lines.find((line) => /^(?:fatal|error)\b/i.test(line)) ?? lines[0];
 }
 
 type CreationStepResult = Omit<StepState, "retry" | "status"> & { status: "complete" | "skipped" | "failed" };
@@ -89,6 +118,7 @@ export function runWorkspaceCreationSteps(
           const detail = (error instanceof Error ? error.message : String(error)).slice(-16_384);
           progress.update(step, {
             status: "failed", detail, startedAt, endedAt: Date.now(),
+            reason: error instanceof WorkspaceCreationStepError ? error.reason : undefined,
             // A first send with an unknown outcome must never be replayed.
             retry: step === "task" ? undefined : async () => {
               if (progress.current()?.steps[step].status !== "failed") return;

@@ -153,7 +153,7 @@ interface DelegatedChildCandidate {
 
 export function createDelegatedWorkspaceCleanup(ports: {
   store: () => DelegatedCleanupStore;
-  git: DelegatedChildGit;
+  git: (cwd: string, args: string[], signal?: AbortSignal) => ReturnType<DelegatedChildGit>;
   /** The archive's own blockers for one workspace (`list` with a target). */
   blockers: (target: { id: string; repositoryPath: string }) => Promise<string[] | null>;
   /** The ordinary archive, run automatically; `verify` is called again with the workspace's execution stopped. */
@@ -197,18 +197,20 @@ export function createDelegatedWorkspaceCleanup(ports: {
   }
 
   /** Marks the cleanup rows that are delegated children with their parent and what keeps them. */
-  async function annotate(rows: WorkspaceCleanupRow[]): Promise<WorkspaceCleanupRow[]> {
+  async function annotate(rows: WorkspaceCleanupRow[], signal?: AbortSignal): Promise<WorkspaceCleanupRow[]> {
     let found: DelegatedChildCandidate[];
     try { found = candidates(); } catch { return rows; }
     if (found.length === 0) return rows;
     const byKey = new Map(found.map((candidate) => [`${candidate.repositoryPath}\n${candidate.link.childWorkspaceId}`, candidate]));
-    return Promise.all(rows.map(async (row) => {
+    const annotated = await Promise.all(rows.map(async (row) => {
       const candidate = !row.archived && !row.branchOnly ? byKey.get(`${row.repositoryPath}\n${row.id}`) : undefined;
       if (!candidate) return row;
-      const decision = await evaluateDelegatedChildCleanup(ports.git, candidate.input)
+      const decision = await evaluateDelegatedChildCleanup((cwd, args) => ports.git(cwd, args, signal), candidate.input)
         .catch((): DelegatedChildCleanupDecision => ({ eligible: false, kept: ["subagentChecksUnavailable"] }));
       return { ...row, subagent: { parentWorkspaceId: candidate.link.parentWorkspaceId, parentName: candidate.parentName, kept: decision.kept } };
     }));
+    signal?.throwIfAborted();
+    return annotated;
   }
 
   /** The same rules for one child, read fresh; a reason code when it no longer qualifies. */

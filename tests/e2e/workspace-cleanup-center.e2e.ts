@@ -54,12 +54,14 @@ test("a successful list retry cannot release a pending archive", async ({ page }
   const dialog = page.getByRole("dialog", { name: "Clean up workspaces" });
   const row = dialog.getByTestId("cleanup-row-cleanup-one");
   await expect(row).toBeVisible();
-  await page.evaluate(() => {
+  const reads = await page.evaluateHandle(() => {
     const api = window.api!.workspaceCleanup!;
     const { list, act } = api;
-    api.list = async () => {
-      api.list = list;
-      throw new Error("List temporarily unavailable");
+    const probe = { count: 0 };
+    api.list = async (args) => {
+      probe.count++;
+      if (probe.count === 1) throw new Error("List temporarily unavailable");
+      return list(args);
     };
     api.act = async (args) => {
       await new Promise<void>((resolve) => {
@@ -67,6 +69,7 @@ test("a successful list retry cannot release a pending archive", async ({ page }
       });
       return act(args);
     };
+    return probe;
   });
   await dialog.getByRole("button", { name: "Refresh checks" }).click();
   const retry = dialog.getByRole("button", { name: "Retry", exact: true });
@@ -75,22 +78,30 @@ test("a successful list retry cannot release a pending archive", async ({ page }
   const archive = dialog.getByRole("button", { name: "Archive (1)", exact: true });
   await archive.click();
   await page.getByRole("button", { name: "Confirm action" }).click();
-  await retry.click();
+  // A read never runs while the archive is pending, so nothing can re-enable it early,
+  // not even a cleanup change reported from elsewhere.
   await expect(retry).toHaveCount(0);
   await expect(archive).toBeDisabled();
-  await page.keyboard.press("Escape");
-  await expect(dialog).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Refresh checks" })).toBeDisabled();
+  const readsBeforeArchive = await reads.evaluate((probe) => probe.count);
+  await page.evaluate(async () => {
+    const { notifyWorkspaceCleanupChanged } = await import("/src/components/layout/workspace-cleanup-events.ts");
+    notifyWorkspaceCleanupChanged();
+  });
+  await page.waitForTimeout(200);
+  expect(await reads.evaluate((probe) => probe.count)).toBe(readsBeforeArchive);
   await page.evaluate(() => window.dispatchEvent(new Event("test-finish-archive")));
   await expect(row).toContainText("Archived");
+  await expect.poll(() => reads.evaluate((probe) => probe.count)).toBeGreaterThan(readsBeforeArchive);
   await expect(dialog.getByRole("button", { name: "Refresh checks" })).toBeEnabled();
   await page.keyboard.press("Escape");
   await expect(dialog).toHaveCount(0);
 });
 
-for (const width of [1440, 1024]) for (const [lang, theme] of [["en", "light"], ["ko", "dark"]]) {
-  test(`cleanup contains wrapping labels at ${width} ${lang} ${theme}`, async ({ page }) => {
+for (const width of [1440, 1024]) for (const [lang, theme, density] of [["en", "light", "regular"], ["ko", "dark", "compact"]]) {
+  test(`cleanup contains wrapping labels at ${width} ${lang} ${theme} ${density}`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
-    await page.goto(`/?stavePreview=command-palette&cleanupPreview=1&lang=${lang}&theme=${theme}`);
+    await page.goto(`/?stavePreview=command-palette&cleanupPreview=1&cleanupSubAgents=1&lang=${lang}&theme=${theme}&density=${density}`);
     const label = lang === "en" ? "Clean up workspaces" : "워크스페이스 정리";
     await page.locator("input[data-slot=command-input]").fill(label);
     await page.getByText(label, { exact: true }).click();
@@ -98,6 +109,33 @@ for (const width of [1440, 1024]) for (const [lang, theme] of [["en", "light"], 
     await expect(dialog).toContainText(lang === "en" ? "Clean up workspaces" : "워크스페이스 정리");
     await expect(page.getByTestId("cleanup-row-cleanup-one")).toBeVisible();
     await page.evaluate(() => document.fonts.ready);
+    for (const [selectable, blocked] of [
+      ["cleanup-row-cleanup-one", "cleanup-row-cleanup-dirty"],
+      ["cleanup-subagent-row-agent-a1b2c3", "cleanup-subagent-row-agent-d4e5f6"],
+    ]) {
+      const label = page.getByTestId(selectable).getByRole("button");
+      await label.hover();
+      const measured = await label.evaluate((node, blockedId) => {
+        const style = getComputedStyle(node);
+        const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
+        const box = node.getBoundingClientRect();
+        const text = node.firstElementChild!.getBoundingClientRect();
+        const blocked = document.querySelector(`[data-testid="${blockedId}"] > div`)!;
+        return {
+          hover: style.backgroundColor,
+          topInset: text.top - box.top,
+          startInset: text.left - box.left,
+          blockedInset: parseFloat(getComputedStyle(blocked).paddingInlineStart),
+          blockToken: parseFloat(style.getPropertyValue("--aui-space-4")) * rem,
+          inlineToken: parseFloat(style.getPropertyValue("--aui-space-8")) * rem,
+        };
+      }, blocked);
+      expect(measured.hover).not.toBe("rgba(0, 0, 0, 0)");
+      expect(measured.topInset).toBeCloseTo(measured.blockToken);
+      expect(measured.startInset).toBeCloseTo(measured.inlineToken);
+      expect(measured.blockedInset).toBeCloseTo(measured.inlineToken);
+    }
+    await page.getByTestId("cleanup-row-cleanup-one").scrollIntoViewIfNeeded();
     const geometry = await dialog.evaluate((element) => {
       const box = element.getBoundingClientRect();
       const row = element.querySelector('[data-testid="cleanup-row-cleanup-one"]')!;
@@ -115,13 +153,17 @@ for (const width of [1440, 1024]) for (const [lang, theme] of [["en", "light"], 
     expect(geometry.centerDifference).toBeLessThan(1);
     await page.getByTestId("cleanup-row-cleanup-one").getByRole("checkbox").click();
     await page.getByTestId("cleanup-row-cleanup-archived").getByRole("checkbox").click();
-    // Footer actions sit at the content's trailing edge: 8px inside a group, 16px between groups.
+    // Footer actions sit at the trailing edge, with token gaps within and between groups.
     const footer = await dialog.evaluate((element) => {
       const row = element.querySelector("[data-cleanup-footer]")!;
       const buttons = [...row.querySelectorAll("button")].map((button) => button.getBoundingClientRect());
-      return { contentRight: element.querySelector('[aria-busy]')!.getBoundingClientRect().right, right: buttons.at(-1)!.right, gaps: buttons.slice(1).map((box, index) => Math.round(box.left - buttons[index]!.right)), centers: new Set(buttons.map((box) => box.top + box.height / 2)).size };
+      const style = getComputedStyle(row);
+      const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
+      const gaps = buttons.slice(1).map((box, index) => Math.round(box.left - buttons[index]!.right));
+      const expectedGaps = ["--aui-space-8", "--aui-space-16"].map(token => parseFloat(style.getPropertyValue(token)) * rem);
+      return { contentRight: element.querySelector('[aria-busy]')!.getBoundingClientRect().right, right: buttons.at(-1)!.right, gaps, expectedGaps, centers: new Set(buttons.map((box) => box.top + box.height / 2)).size };
     });
-    expect(footer.gaps).toEqual([8, 16]);
+    expect(footer.gaps).toEqual(footer.expectedGaps);
     expect(Math.abs(footer.right - footer.contentRight)).toBeLessThan(0.5);
     expect(footer.centers).toBe(1);
     await page.getByTestId("cleanup-row-cleanup-one").getByRole("checkbox").click();
@@ -356,9 +398,38 @@ for (const [width, lang, theme] of [[520, "ko", "dark"], [1440, "en", "light"]] 
     expect(Math.abs(buttonBox.y + buttonBox.height / 2 - rowBox.y - rowBox.height / 2)).toBeLessThanOrEqual(1);
     await page.getByText(pick("Recent cleanup", "최근 정리"), { exact: true }).click();
     await expect(page.locator("[data-cleanup-recent]").getByRole("button", { name: pick("Move to Trash", "휴지통으로 이동") })).toBeVisible();
+    const refresh = await page.evaluateHandle((failRegistry) => {
+      const api = window.api!.workspaceCleanup!;
+      const persistence = window.api!.persistence!;
+      // The command palette fixture only supplies search. Enable the
+      // persistence bridge so the test can hold the registry reconciliation.
+      Object.assign(persistence, {
+        listWorkspaces: async () => ({ ok: true, workspaces: [] }),
+        loadWorkspace: async () => ({ ok: true, workspace: null }),
+        upsertWorkspace: async () => ({ ok: true }),
+      });
+      const list = api.list.bind(api);
+      let release!: () => void;
+      const pending = new Promise<void>(resolve => { release = resolve; });
+      const probe = { checks: 0, registryReads: 0, release };
+      api.list = async args => { probe.checks++; return list(args); };
+      persistence.loadRepositoryRegistry = async () => {
+        probe.registryReads++;
+        await pending;
+        if (failRegistry) throw new Error("Registry unavailable");
+        return { ok: true, repositories: [], activeRepositoryPath: null };
+      };
+      return probe;
+    }, lang === "ko");
     await trash.click();
     await expect(trash).toHaveCount(0);
+    await expect.poll(() => refresh.evaluate(probe => probe.registryReads)).toBe(1);
+    // The button has received the result, but the bridge has not yet relayed
+    // the authoritative event. The button must not start a check on its own.
+    expect(await refresh.evaluate(probe => probe.checks)).toBe(0);
+    await refresh.evaluate(probe => probe.release());
     await expect(row.getByRole("checkbox")).toBeEnabled();
+    expect(await refresh.evaluate(probe => probe.checks)).toBe(1);
     await row.getByRole("checkbox").click();
     await page.getByRole("button", { name: pick("Restore (1)", "복원 (1)"), exact: true }).click();
     await expect(row).not.toContainText(pick("Archived", "보관됨"));
@@ -492,6 +563,162 @@ test("opening for a workspace scrolls a long list to its row", async ({ page }) 
   // The list stayed virtualized: the first rows are no longer rendered.
   await expect(page.getByTestId("cleanup-row-cleanup-one")).toHaveCount(0);
 });
+
+test("initial checks and disk scans show progress and can be cancelled", async ({ page }) => {
+  await page.goto("/?stavePreview=command-palette&cleanupPreview=1");
+  await page.waitForFunction(() => Boolean(window.api?.workspaceCleanup));
+  const delayed = await page.evaluateHandle(() => {
+    const api = window.api!.workspaceCleanup!;
+    const list = api.list.bind(api);
+    const original = list();
+    const requests: Array<{ requestId: string | undefined; finish: () => void }> = [];
+    const cancelled: string[] = [];
+    api.list = (args) => new Promise(resolve => requests.push({
+      requestId: args?.requestId,
+      finish: () => { void original.then(resolve); },
+    }));
+    api.cancelList = async (requestId) => { cancelled.push(requestId); };
+    return { requests, cancelled };
+  });
+  // The list's loading placeholder is a status too; the progress line is the one that names the work.
+  const progressLine = () => page.getByRole("dialog", { name: "Clean up workspaces" }).getByRole("status").and(page.locator("[data-cleanup-progress]"));
+  const open = () => page.evaluate(async () => {
+    const { openWorkspaceCleanup } = await import("/src/components/layout/workspace-cleanup-events.ts");
+    openWorkspaceCleanup();
+  });
+  await open();
+  await expect(progressLine()).toHaveText("Checking workspaces…");
+  const latestId = () => delayed.evaluate(({ requests }) => requests.at(-1)!.requestId);
+  const initialId = await latestId();
+  await expect(page.getByRole("button", { name: "Close", exact: true })).toBeEnabled();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("heading", { name: "Clean up workspaces" })).toHaveCount(0);
+  expect(initialId).toBeTruthy();
+  await expect.poll(() => delayed.evaluate(({ cancelled }, id) => cancelled.includes(id!), initialId)).toBe(true);
+  await open();
+  await expect(progressLine()).toHaveText("Checking workspaces…");
+  await delayed.evaluate(({ requests }) => requests.slice(0, -1).forEach(request => request.finish()));
+  await expect(progressLine()).toHaveText("Checking workspaces…");
+  // Cancelling the first read is not a load failure: it says so and offers Retry.
+  await page.getByRole("button", { name: "Cancel checks" }).click();
+  const dialog = page.getByRole("dialog", { name: "Clean up workspaces" });
+  await expect(dialog.getByRole("alert")).toHaveCount(0);
+  const cancelled = dialog.getByRole("status").filter({ hasText: "The check stopped before any workspace was listed." });
+  await expect(cancelled).toContainText("Cancelled.");
+  await cancelled.getByRole("button", { name: "Retry" }).click();
+  await expect(progressLine()).toHaveText("Checking workspaces…");
+  await delayed.evaluate(({ requests }) => requests.at(-1)!.finish());
+  await expect(page.getByTestId("cleanup-row-cleanup-one")).toBeVisible();
+
+  const scan = page.getByRole("button", { name: "Scan disk usage", exact: true });
+  await scan.click();
+  await expect(scan).toHaveAttribute("aria-busy", "true");
+  await expect(progressLine()).toHaveText("Checking workspaces and scanning disk usage…");
+  const scanId = await latestId();
+  await page.getByRole("button", { name: "Cancel scan" }).click();
+  await expect(scan).toBeEnabled();
+  expect(scanId).toBeTruthy();
+  await expect.poll(() => delayed.evaluate(({ cancelled }, id) => cancelled.includes(id!), scanId)).toBe(true);
+  await scan.click();
+  await delayed.evaluate(({ requests }, id) => requests.find(request => request.requestId === id)!.finish(), scanId);
+  await expect(scan).toHaveAttribute("aria-busy", "true");
+  await delayed.evaluate(({ requests }) => requests.at(-1)!.finish());
+  await expect(scan).toBeEnabled();
+  await expect(page.getByTestId("cleanup-row-cleanup-one")).toBeVisible();
+});
+
+for (const dismiss of ["stop", "close"] as const) {
+  test(`a bulk archive can ${dismiss} while the current item finishes`, async ({ page }) => {
+    await openCleanupFor(page, null, "&cleanupSavePreview=1");
+    const first = page.getByTestId("cleanup-row-cleanup-one");
+    const next = page.getByTestId("cleanup-row-cleanup-dirty");
+    await first.getByRole("checkbox").click();
+    await next.getByRole("checkbox").click();
+    const held = await page.evaluateHandle(() => {
+      const api = window.api!.workspaceCleanup!;
+      const act = api.act.bind(api);
+      const calls: string[] = [];
+      let release!: () => void;
+      const pending = new Promise<void>(resolve => { release = resolve; });
+      api.act = async (args) => { calls.push(args.workspaceId); await pending; return act(args); };
+      return { calls, release };
+    });
+    await page.getByRole("button", { name: "Archive (2)", exact: true }).click();
+    await page.getByRole("checkbox", { name: "Save uncommitted changes and archive" }).click();
+    await page.getByRole("button", { name: "Confirm action" }).click();
+    await expect(page.getByRole("dialog", { name: "Clean up workspaces" }).getByRole("status")).toHaveText("Archiving workspaces…");
+    if (dismiss === "close") {
+      await page.getByRole("button", { name: "Close", exact: true }).click();
+      await expect(page.getByRole("heading", { name: "Clean up workspaces" })).toHaveCount(0);
+      await page.evaluate(async () => {
+        const { openWorkspaceCleanup } = await import("/src/components/layout/workspace-cleanup-events.ts");
+        openWorkspaceCleanup();
+      });
+      await expect(first).toBeVisible();
+      await expect(first).not.toContainText("Archived");
+    } else {
+      await page.getByRole("button", { name: "Stop after current item" }).click();
+      await expect(page.getByRole("dialog", { name: "Clean up workspaces" }).getByRole("status")).toHaveText("Finishing the current item before stopping…");
+    }
+    await held.evaluate(({ release }) => release());
+    if (dismiss === "stop") {
+      await expect(page.getByRole("dialog", { name: "Clean up workspaces" }).getByRole("status")).toContainText("Stopped. Completed 1; skipped 0; left unprocessed 1.");
+    }
+    await expect(first).toContainText("Archived");
+    await expect(next).not.toContainText("Archived");
+    expect(await held.evaluate(({ calls }) => calls)).toEqual(["cleanup-one"]);
+  });
+}
+
+for (const outcome of ["cancel", "fail"] as const) {
+  test(`a ${outcome}ed post-archive refresh keeps rows and recovery controls`, async ({ page }) => {
+    await openCleanupFor(page, null, "&cleanupLeftoverPreview=1");
+    const archived = page.getByTestId("cleanup-row-cleanup-archived");
+    const active = page.getByTestId("cleanup-row-cleanup-one");
+    const trash = archived.getByRole("button", { name: "Move to Trash" });
+    await expect(trash).toBeVisible();
+    await page.evaluate((outcome) => {
+      const api = window.api!.workspaceCleanup!;
+      const list = api.list.bind(api);
+      const act = api.act.bind(api);
+      let blockNextRead = false;
+      api.act = async (args) => {
+        const result = await act(args);
+        blockNextRead = result.ok;
+        return result;
+      };
+      api.list = async (args) => {
+        if (!blockNextRead) return list(args);
+        blockNextRead = false;
+        if (outcome === "fail") throw new Error("Refresh failed");
+        return new Promise(() => {});
+      };
+    }, outcome);
+    await active.getByRole("checkbox").click();
+    await page.getByRole("button", { name: "Archive (1)", exact: true }).click();
+    await page.getByRole("button", { name: "Confirm action" }).click();
+    if (outcome === "cancel") {
+      await page.getByRole("button", { name: "Cancel checks" }).click();
+      await expect(page.getByText("Cancelled.", { exact: true })).toBeVisible();
+    } else {
+      await expect(page.getByRole("alert")).toContainText("Could not refresh cleanup checks.");
+    }
+    await expect(page.getByText("Showing the last checked list. Refresh checks to select workspaces again.")).toBeVisible();
+    await expect(archived).toBeVisible();
+    await expect(trash).toBeEnabled();
+    await expect(active.getByRole("checkbox")).toBeDisabled();
+    await expect(page.getByRole("button", { name: "Select all ready" })).toBeDisabled();
+    if (outcome === "cancel") {
+      await page.getByRole("button", { name: "Refresh checks" }).click();
+      await expect(trash).toBeEnabled();
+    } else {
+      await trash.click();
+      await expect(trash).toHaveCount(0);
+    }
+    await expect(active).toContainText("Archived");
+    await expect(active.getByRole("checkbox")).toBeEnabled();
+  });
+}
 
 for (const [lang, theme] of [["en", "light"], ["ko", "dark"]] as const) {
   test(`no match is an empty state and the confirmation lists its targets (${lang} ${theme})`, async ({ page }) => {

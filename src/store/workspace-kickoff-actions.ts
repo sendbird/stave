@@ -416,7 +416,8 @@ export async function runWorkspaceKickoff(args: {
     workspaceInformation: buildWorkspaceInformationSeed(proposal),
     onWorkspacePreparing: args.input.onWorkspacePreparing,
     onWorkspaceReady: args.input.onWorkspaceReady,
-    startInitialTask: (target) => finishKickoff({ ...args, prompt, result: { ok: true, ...target } }),
+    startInitialTask: (target, options) =>
+      finishKickoff({ ...args, prompt, result: { ok: true, ...target }, deferSend: options?.deferSend }),
   });
   return created.startup ? created : finishKickoff({ ...args, prompt, result: created });
 }
@@ -426,6 +427,8 @@ async function finishKickoff(args: {
   getState: () => KickoffWorkspaceState;
   prompt: string;
   result: KickoffWorkspaceResult;
+  /** Record the task's agent but leave the prompt unsent (see `startInitialTask`). */
+  deferSend?: boolean;
 }): Promise<KickoffWorkspaceResult> {
   const { result: createResult, prompt } = args;
   const { firstTaskRuntimeOverrides: runtimeOverrides, target } = args.input;
@@ -476,6 +479,9 @@ async function finishKickoff(args: {
   }
 
   if (!args.input.startFirstTask) return { ...createResult, startup: "staged" };
+  if (args.deferSend) {
+    return warning(`${made} ${i18n.t("kickoff:workspaceKickoffActions.firstTaskDeferred")}`, "blocked");
+  }
 
   try {
     const result = await args.getState().sendUserMessage({

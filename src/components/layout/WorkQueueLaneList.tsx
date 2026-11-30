@@ -18,7 +18,6 @@ import type { WorkspaceSettlementView } from "@/lib/fleet/workspace-settlement";
 import type { SidebarWorkQueueEntry } from "./RepositoryWorkspaceSidebar.utils";
 import { useWorkQueueSettlement } from "./useWorkQueueSettlement";
 import { WorkQueueRow } from "./workspace-sidebar-rows";
-import { WorkQueueRowActions } from "./WorkQueueRowActions";
 
 const SETTLED_REASON_KEYS = {
   manual: "workspace:workQueueSettlement.reasonManual",
@@ -104,13 +103,7 @@ export function WorkQueueLaneList(props: {
                         attentionKind={props.highestAttentionByWorkspaceId[entry.workspaceId]?.kind}
                         onOpen={props.onOpen}
                         secondaryLabel={describeShelf(view)}
-                        actions={
-                          <WorkQueueRowActions
-                            workspaceId={entry.workspaceId}
-                            workspaceName={entry.workspaceName}
-                            view={view}
-                          />
-                        }
+                        settlement={view}
                       />
                     );
                   }} />}

@@ -21,8 +21,12 @@ export function installCleanupFixture() {
   let subAgentWorktrees: SubAgentWorktreeRow[] = params.has("cleanupSubAgents")
     ? [agent("a1b2c3"), agent("d4e5f6", { blockers: ["changedFiles", "recentlyModified"], bytes: 96 * 1024 * 1024 }), agent("0789ab", { branch: null, bytes: null })] : [];
   let policy = DEFAULT_WORKSPACE_CLEANUP_POLICY;
+  const changeListeners = new Set<Parameters<WorkspaceCleanupApi["onChanged"]>[0]>();
   const api: WorkspaceCleanupApi = {
-    onChanged: () => () => {},
+    onChanged: (listener) => {
+      changeListeners.add(listener);
+      return () => { changeListeners.delete(listener); };
+    },
     listArchived: async () => structuredClone(rows.filter(row => row.archived)),
     list: async () => structuredClone({ rows, policy, recent, subAgentWorktrees }),
     removeSubAgentWorktree: async (args) => {
@@ -39,6 +43,8 @@ export function installCleanupFixture() {
       if (!row?.leftoverFiles) return { ok: false, reason: "leftoverTrashUnavailable" };
       row.leftoverFiles = false;
       row.blockers = [];
+      // Main broadcasts the change before replying to the invoking window.
+      for (const listener of changeListeners) listener(args);
       return { ok: true, reason: null };
     },
     act: async (args) => {

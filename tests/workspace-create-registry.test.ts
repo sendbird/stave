@@ -1,6 +1,7 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, spyOn, test } from "bun:test";
+import { toast } from "../src/lib/notifications/toast";
 import { describeWorkspacePrCheckoutError, type WorkspacePrCheckoutArgs } from "../src/lib/workspace-pr-checkout";
-import { useWorkspaceCreationStore } from "../src/store/workspace-creation-progress";
+import { summarizeWorkspaceCreationFailure, useWorkspaceCreationStore } from "../src/store/workspace-creation-progress";
 
 // The host finds a workspace only through the saved repository registry: an
 // agent run's lead-task check refuses "The lead task was not found." while the
@@ -187,6 +188,131 @@ describe("a created workspace is registered before creation resolves", () => {
       expect(result).toMatchObject({ ok: true, workspaceId, taskId: currentTaskId });
       expect(store.getState().promptDraftByTask[currentTaskId]?.text).toBe("Check changes");
       expect(registryHas(harness.registrySaves.at(-1), workspaceId)).toBe(true);
+    } finally {
+      release();
+    }
+  });
+
+  test("a first send waits for the user when they moved to another workspace during preparation", async () => {
+    install();
+    const store = await seedRepository();
+    let release!: () => void;
+    const checkout = new Promise<void>((resolve) => { release = resolve; });
+    window.api.sourceControl!.createWorktree = async () => { await checkout; return null; };
+    let workspaceId = "";
+    const starts: Array<{ deferSend?: boolean } | undefined> = [];
+    const creating = store.getState().createWorkspace({
+      name: "feature/deferred", mode: "clean",
+      onWorkspacePreparing: (id) => { workspaceId = id; },
+      startInitialTask: async (target, options) => {
+        starts.push(options);
+        return { ok: true, ...target, startup: "blocked", noticeLevel: "warning", message: "deferred" };
+      },
+    });
+    pendingCreation = creating.then(() => undefined, () => undefined);
+    try {
+      await waitUntil(() => !!workspaceId, "the pending workspace");
+      store.setState({ activeWorkspaceId: "elsewhere" });
+      release();
+      const result = await creating;
+      expect(starts).toEqual([{ deferSend: true }]);
+      expect(store.getState().activeWorkspaceId).toBe("elsewhere");
+      expect(result).toMatchObject({ noticeLevel: "warning", message: "deferred" });
+    } finally {
+      release();
+    }
+  });
+
+  test("a retried preparation shows its first task's warning, since the request already answered", async () => {
+    install();
+    const store = await seedRepository();
+    const runCommand = window.api.terminal!.runCommand;
+    let setupRuns = 0;
+    window.api.terminal!.runCommand = async (args) => {
+      if (args.command !== "bun install") return runCommand(args);
+      setupRuns += 1;
+      // Progress lines on stdout outnumber the summary's lines; the cause is on stderr.
+      return setupRuns === 1
+        ? { ok: false, code: 1, stdout: "Resolving\nFetching\nLinking\nBuilding", stderr: "EACCES: permission denied" }
+        : { ok: true, code: 0, stdout: "", stderr: "" };
+    };
+    const warning = spyOn(toast, "warning");
+    let workspaceId = "";
+    const starts: Array<{ deferSend?: boolean } | undefined> = [];
+    try {
+      const result = await store.getState().createWorkspace({
+        name: "feature/retried", mode: "clean", initCommand: "bun install",
+        onWorkspacePreparing: (id) => { workspaceId = id; },
+        startInitialTask: async (target, options) => {
+          starts.push(options);
+          return { ok: true, ...target, startup: "blocked", noticeLevel: "warning", message: "deferred" };
+        },
+      });
+      expect(result.ok).toBe(false);
+      const setup = useWorkspaceCreationStore.getState().byId[workspaceId]?.steps.setup;
+      expect(setup?.status).toBe("failed");
+      expect(setup?.detail?.trim().split("\n").at(-1)).toBe("EACCES: permission denied");
+      // The collapsed row and the backgrounded failure name the error, not the first progress line.
+      expect(summarizeWorkspaceCreationFailure(setup!)).toBe("The post-create command failed: bun install. EACCES: permission denied");
+      expect(warning).not.toHaveBeenCalled();
+
+      store.setState({ activeWorkspaceId: "elsewhere" });
+      await setup?.retry?.();
+      expect(starts).toEqual([{ deferSend: true }]);
+      expect(warning).toHaveBeenCalledTimes(1);
+      expect(warning.mock.calls[0]?.[1]).toMatchObject({ description: "deferred" });
+      expect(useWorkspaceCreationStore.getState().byId[workspaceId]).toBeUndefined();
+      expect(setupRuns).toBe(2);
+    } finally {
+      warning.mockRestore();
+    }
+  });
+
+  test("a failed step without a reason is summarized by its error line, else its first line", () => {
+    expect(summarizeWorkspaceCreationFailure({ detail: "\nconnection reset\nhint: retry" })).toBe("connection reset");
+    expect(summarizeWorkspaceCreationFailure({ detail: "Preparing worktree (new branch 'x')\nfatal: cannot lock ref" })).toBe("fatal: cannot lock ref");
+    expect(summarizeWorkspaceCreationFailure({ detail: "Resolving\nfailed", reason: "named" })).toBe("named");
+  });
+
+  test("a first task's warning without a retry is left to the caller", async () => {
+    install();
+    const store = await seedRepository();
+    const warning = spyOn(toast, "warning");
+    try {
+      const result = await store.getState().createWorkspace({
+        name: "feature/direct", mode: "clean",
+        startInitialTask: async (target) => ({ ok: true, ...target, startup: "unknown", noticeLevel: "warning", message: "unconfirmed" }),
+      });
+      expect(result).toMatchObject({ noticeLevel: "warning", message: "unconfirmed" });
+      expect(warning).not.toHaveBeenCalled();
+    } finally {
+      warning.mockRestore();
+    }
+  });
+
+  test("a second creation of a branch still being prepared is refused and leaves the first intact", async () => {
+    install();
+    const store = await seedRepository();
+    let release!: () => void;
+    const checkout = new Promise<void>((resolve) => { release = resolve; });
+    window.api.sourceControl!.createWorktree = async () => { await checkout; return null; };
+    let workspaceId = "";
+    const first = store.getState().createWorkspace({
+      name: "feature/twice", mode: "clean",
+      onWorkspacePreparing: (id) => { workspaceId = id; },
+    });
+    pendingCreation = first.then(() => undefined, () => undefined);
+    try {
+      await waitUntil(() => !!workspaceId, "the first preparation");
+      const before = useWorkspaceCreationStore.getState().byId[workspaceId];
+      const second = await store.getState().createWorkspace({
+        name: "feature/twice", mode: "clean", onWorkspacePreparing: () => {},
+      });
+      expect(second.ok).toBe(false);
+      expect(second.message).toContain("still being prepared");
+      expect(useWorkspaceCreationStore.getState().byId[workspaceId]).toBe(before);
+      release();
+      expect(await first).toMatchObject({ ok: true, workspaceId });
     } finally {
       release();
     }

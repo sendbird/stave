@@ -181,7 +181,7 @@ PR | Open it with Create PR in the top bar.
 
 ## 1. Create a workspace
 
-Hover a repository row in the sidebar to see **New workspace**, **Kick off workspace** (the sparkle icon) and **Repository settings**.
+Hover a repository row in the sidebar for **New workspace**, **Kick off workspace** and the **⋯** menu. Open **Repository settings** from **⋯** or from the row's right-click menu.
 In the **New workspace** dialog, enter the **Workspace Branch Name** and the optional **Workspace Label**, then pick how to create it.
 Screens: [New workspace](https://github.com/sendbird/stave/blob/main/docs/screenshots/guide/en/new-workspace.png)
 
@@ -1283,6 +1283,7 @@ stays the default.
 
 
 Fleet View collects tasks from every workspace in the order you should act on them. The sidebar's **Work queue** view uses the same order.
+In the Work queue, right-click a workspace row or open its **⋮** menu to settle, snooze, or bring the workspace back to the queue.
 
 ```pipeline "What to look at first"
 ! Action required | Things you must answer: questions, approvals, failures, stage sign-offs
@@ -1509,7 +1510,14 @@ is a lower bound. The preview changes no worktrees, files or branches.
 
 Open **Clean up workspaces** from the command palette, a repository menu or
 the Fleet header. Review all repositories, suggested workspaces and branches,
-blockers and optional disk sizes. Select rows to archive, restore or delete.
+blockers and optional disk sizes. The dialog shows when it is checking
+workspaces or scanning disk usage. Choose **Cancel checks**, **Cancel scan**,
+or close the dialog to stop the read. During a batch action, choose **Stop
+after current item** or close the dialog to leave the remaining items
+unprocessed. If you reopen before the current item finishes, the list refreshes
+after it finishes. If refreshing after a change is cancelled or fails, the
+last checked list and recovery actions remain visible. Run **Refresh checks**
+to select rows again. Select rows to archive, restore or delete.
 Manual archive removes a managed worktree while preserving its branch, local
 commits and history. Use Undo in the cleanup center or the Repositories view's
 Archived shelf to restore it. Without saved

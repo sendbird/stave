@@ -11,12 +11,14 @@ import { getBuiltinAgent } from "@/lib/agents/starters";
 import type { AgentAssignment } from "@/lib/agents/assign";
 import { useAgentsUiStore } from "@/store/agents-ui-store";
 import { useAppStore } from "@/store/app.store";
+import { beginWorkspaceCreation } from "@/store/workspace-creation-progress";
 
 // `?stavePreview=kickoff` renders the real dialog with local fixture state and
 // no worktree or provider writes. `&agent=1` preselects a saved agent as the
 // worker (Who = Agent) in both phases, for screenshots, with the agents bridge
 // stubbed so no IPC is made. `&auto=1` turns Stave Auto on, so the first task
-// offers Auto and an Auto-routing agent routes each turn.
+// offers Auto and an Auto-routing agent routes each turn. `&preparing=1` makes
+// Create show the preparation checklist with checkout done and setup running.
 const params = new URLSearchParams(window.location.search);
 const PREVIEW_AGENT = {
   ...duplicateAgent(getBuiltinAgent("implementer")!, []),
@@ -73,11 +75,24 @@ useAppStore.setState({
     }),
   }),
   cancelKickoffResolution: () => {},
-  kickoffWorkspace: async () => ({
-    ok: true,
-    noticeLevel: "warning",
-    message: "Preview only. No workspace was created.",
-  }),
+  kickoffWorkspace: async ({ onWorkspacePreparing }) => {
+    if (params.get("preparing") !== "1") {
+      return { ok: true, noticeLevel: "warning", message: "Preview only. No workspace was created." };
+    }
+    const workspaceId = "preview-preparing";
+    const steps = beginWorkspaceCreation(workspaceId, {
+      taskTitle: "Preview task",
+      branch: "feat/preview-kickoff",
+      setupCommand: "bun install",
+    });
+    const startedAt = Date.now() - 4_000;
+    steps.update("worktree", { status: "complete", startedAt, endedAt: startedAt + 1_200 });
+    steps.update("copy", { status: "complete", startedAt: startedAt + 1_200, endedAt: startedAt + 1_900 });
+    steps.update("setup", { status: "running", startedAt: startedAt + 1_900 });
+    onWorkspacePreparing?.(workspaceId);
+    // Preparation never finishes in the preview.
+    return new Promise(() => {});
+  },
 });
 if (withAgent) {
   useAppStore.getState().updateSettings({ patch: { customAgents: [PREVIEW_AGENT] } });
