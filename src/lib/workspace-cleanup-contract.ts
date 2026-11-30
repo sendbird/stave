@@ -122,6 +122,7 @@ export interface WorkspaceCleanupApi {
   list(args?: z.infer<typeof WorkspaceCleanupListArgsSchema>): Promise<z.infer<typeof WorkspaceCleanupListResultSchema>>;
   cancelList?(requestId: string): Promise<void>;
   listArchived(): Promise<WorkspaceCleanupRow[]>;
+  /** A successful move is broadcast through onChanged before the call returns. */
   trashLeftover?(args: WorkspaceCleanupTrashArgs): Promise<z.infer<typeof WorkspaceCleanupTrashResultSchema>>;
   act(args: WorkspaceCleanupActArgs): Promise<WorkspaceCleanupResult>;
   /** Removes one listed sub-agent worktree after checking it again; never forced, the branch is kept. */

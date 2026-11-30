@@ -58,8 +58,10 @@ export function WorkspaceCleanupHost() {
       try {
         while (live && pending) {
           pending = false;
-          try { await refreshWorkspaceCleanupRegistry(); if (live) notifyWorkspaceCleanupChanged(); }
+          try { await refreshWorkspaceCleanupRegistry(); }
           catch (error) { console.warn("[workspace-cleanup] registry refresh failed", error); }
+          // The host has already applied the change, even if the registry mirror failed.
+          if (live) notifyWorkspaceCleanupChanged();
         }
       } finally { running = false; }
     };

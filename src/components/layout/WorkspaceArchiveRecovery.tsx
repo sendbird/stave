@@ -1,7 +1,6 @@
 import { useState } from "react";
 import { toast } from "@/lib/notifications/toast";
 import type { WorkspaceCleanupTrashArgs } from "@/lib/workspace-cleanup-contract";
-import { notifyWorkspaceCleanupChanged } from "./workspace-cleanup-events";
 import { Button as AuiButton } from "@/components/aui/components/Button";
 import { Button } from "@/components/ui";
 import { sx } from "@/components/aui/utils/stylex";
@@ -76,7 +75,6 @@ export function LeftoverWorktreeTrashButton({ target, disabled, onTrashed }: {
         return;
       }
       toast.success(t("cleanupCenter.leftoverTrashed"));
-      notifyWorkspaceCleanupChanged();
       onTrashed?.();
     } catch { toast.error(workspaceCleanupReasonText("leftoverTrashFailed")); }
     finally { setMoving(false); }

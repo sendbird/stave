@@ -344,9 +344,38 @@ for (const [width, lang, theme] of [[520, "ko", "dark"], [1440, "en", "light"]] 
     expect(Math.abs(buttonBox.y + buttonBox.height / 2 - rowBox.y - rowBox.height / 2)).toBeLessThanOrEqual(1);
     await page.getByText(pick("Recent cleanup", "최근 정리"), { exact: true }).click();
     await expect(page.locator("details").getByRole("button", { name: pick("Move to Trash", "휴지통으로 이동") })).toBeVisible();
+    const refresh = await page.evaluateHandle((failRegistry) => {
+      const api = window.api!.workspaceCleanup!;
+      const persistence = window.api!.persistence!;
+      // The command palette fixture only supplies search. Enable the
+      // persistence bridge so the test can hold the registry reconciliation.
+      Object.assign(persistence, {
+        listWorkspaces: async () => ({ ok: true, workspaces: [] }),
+        loadWorkspace: async () => ({ ok: true, workspace: null }),
+        upsertWorkspace: async () => ({ ok: true }),
+      });
+      const list = api.list.bind(api);
+      let release!: () => void;
+      const pending = new Promise<void>(resolve => { release = resolve; });
+      const probe = { checks: 0, registryReads: 0, release };
+      api.list = async args => { probe.checks++; return list(args); };
+      persistence.loadRepositoryRegistry = async () => {
+        probe.registryReads++;
+        await pending;
+        if (failRegistry) throw new Error("Registry unavailable");
+        return { ok: true, repositories: [], activeRepositoryPath: null };
+      };
+      return probe;
+    }, lang === "ko");
     await trash.click();
     await expect(trash).toHaveCount(0);
+    await expect.poll(() => refresh.evaluate(probe => probe.registryReads)).toBe(1);
+    // The button has received the result, but the bridge has not yet relayed
+    // the authoritative event. The button must not start a check on its own.
+    expect(await refresh.evaluate(probe => probe.checks)).toBe(0);
+    await refresh.evaluate(probe => probe.release());
     await expect(row.getByRole("checkbox")).toBeEnabled();
+    expect(await refresh.evaluate(probe => probe.checks)).toBe(1);
     await row.getByRole("checkbox").click();
     await page.getByRole("button", { name: pick("Restore (1)", "복원 (1)"), exact: true }).click();
     await expect(row).not.toContainText(pick("Archived", "보관됨"));
