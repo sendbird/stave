@@ -573,6 +573,12 @@ turns a run starts, as it does to the turns you type.
 
 ### Agent run report
 
+On a turn that can be the run's last AI turn, Stave asks the agent to leave a
+final reply covering the original assignment, what was delivered, what was
+verified, and anything still open. This also applies when an independent review
+passes and Stave can skip the repair stage. The reply calls out pending steps
+when Stave still has checks, actions, or approvals to handle.
+
 When a run completes, the result card at the end of its task conversation
 shows the recorded summaries for the stages that ran, including the original
 work, any repair and the latest review outcome. Checks that Stave confirmed on

@@ -747,6 +747,7 @@ describe("run runtime: stage reports", () => {
     const agentRunId = await startedAgentRun(harness);
     const receipt = await harness.runtime.reportStage({ agentRunKey: "key-turn-1", report: COMPLETE });
     expect(receipt).toMatchObject({ recorded: true, stage: "Draft", revision: 1 });
+    expect(receipt.note).not.toContain("Write a final reply");
 
     await harness.tick();
     expect(harness.current(agentRunId).stageId).toBe("draft");
@@ -759,6 +760,13 @@ describe("run runtime: stage reports", () => {
     expect(harness.runCalls).toHaveLength(2);
     expect(harness.runCalls[1]!.agentRunStage.stageId).toBe("polish");
     expect(harness.runCalls[1]!.prompt).toContain("**Draft:** Drafted the export.");
+
+    const finalReceipt = await harness.runtime.reportStage({ agentRunKey: "key-turn-2", report: COMPLETE });
+    expect(finalReceipt.note).toContain("Write a final reply to the user about the whole assignment");
+    expect(harness.aggregate(agentRunId).agentRun.state).toBe("running");
+    harness.endTurn("turn-2");
+    await harness.tick();
+    expect(harness.aggregate(agentRunId).agentRun.state).toBe("completed");
   });
 
   test("an ended turn without a report is nudged once, then the stage is stuck", async () => {

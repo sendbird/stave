@@ -59,7 +59,7 @@ export const STAGE_BLOCK_GUIDANCE = "Continue any implementation or verification
 
 // i18n-ignore: model-facing stage reporting contract
 const REPORTING_CONTRACT = [
-  "On completion, call `stave_report_stage` with a summary, decisions and reasons, evidence, and criterion statuses.",
+  "On completion, call `stave_report_stage` with a summary of the concrete outcome, decisions and reasons, evidence, and criterion statuses.",
   STAGE_BLOCK_GUIDANCE,
   "Never report unverified work as complete. Mark a criterion you could not check as unverified, and cite the commands and tool calls you ran. When this stage requires final checks, run them yourself as lead in the same turn you report, through `stave_run_workspace_script` for script IDs bound to this run. Rerun helper checks: their results are not this lead turn's verification. Skip only checks you already ran on this revision in this reporting turn in a way Stave recorded. Provider results may lack an exit code or a workspace revision; use a successful Stave script check of unchanged work for current verification.",
   "Copy each reported criterion's exact text. Put evidence and caveats in `evidence`.",

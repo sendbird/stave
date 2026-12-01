@@ -482,6 +482,8 @@ planning stage defines acceptance criteria that a test, command, rendered
 page or real run can check. Reviewer traces a changed value to its caller. For design rationale, Researcher looks for the decision in the original commit or discussion.
 The stage report distinguishes the scripts that passed on the reported revision from the last independent review. After a second review requests changes, the final repair ends the automatic review cycle.
 
+On a turn that can finish the run, including a review that passes, Stave asks the agent to summarize the original request's outcome, what was verified, and anything still open in its final reply. The result card shows the recorded stage summaries once the run completes.
+
 Lead and Supervisor match helper results to each completion criterion. If a helper checked only the web app, desktop stays unverified. When a criterion comes back twice for the same reason, Supervisor first tests what the two fixes assumed, within the run's retry limits.
 
 For a code flow, Researcher can show the normal and failure paths with sources and tests in **Outputs**. For a lifecycle failure, Debugger can link the log and regression check from a state diagram, and can map an attached CPU profile to the relevant source. For recurring bugs, ask Implementer or Debugger for a check that fails on the old defect and passes on the valid change. A performance comparison should show successful work, errors and timing variation before and after.

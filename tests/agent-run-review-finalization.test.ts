@@ -2,7 +2,7 @@ import { describeStageReportReceipt } from "../src/lib/agent-runs/review-finaliz
 import { expect, test } from "bun:test";
 import { buildAgentRunWorkflow } from "../src/lib/agent-runs/agent-run";
 import { buildAgentRunBriefing, compileAgentRunStagePrompt, describeAgentRunExecutionContext } from "../src/lib/agent-runs/briefing";
-import { createStageRecord, EMPTY_STAGE_FACTS } from "../src/lib/agent-runs/domain";
+import { AGENT_RUN_LIMITS, AgentRunStageRecordSchema, createStageRecord, EMPTY_STAGE_FACTS } from "../src/lib/agent-runs/domain";
 import { decideAgentRunAction, applyAgentRunDecision } from "../src/lib/agent-runs/policy";
 import { agentRunChangesStage, describeAgentRunResult } from "../src/lib/agent-runs/agent-run-status";
 import { projectTarsResult } from "../src/lib/tars/result-model";
@@ -28,6 +28,11 @@ const decide = (aggregate: ReturnType<typeof reviewed>) => decideAgentRunAction(
 
 test("a successful independent review skips only its empty final repair and records why", () => {
   const aggregate = reviewed();
+  const receipt = describeStageReportReceipt(aggregate);
+  expect(receipt).toContain("Write a final reply to the user about the whole assignment");
+  expect(receipt).toContain("what was verified");
+  expect(receipt).toContain("what remains open or unverified");
+  expect(receipt).toContain("No transition is scheduled by this receipt.");
   const decision = decide(aggregate);
   expect(decision).toEqual({ action: "complete-stage", next: "finish", skipReviewFix: true });
   const change = applyAgentRunDecision({ aggregate, decision, now: AGENT_RUN_NOW });
@@ -61,6 +66,7 @@ test("a legacy pinned review report without delegation proof keeps its summary a
   if (record.report?.outcome !== "complete") throw new Error("Expected report");
   delete record.report.independentReview;
   expect(describeStageReportReceipt(aggregate)).not.toContain("Latest independent review report");
+  expect(describeStageReportReceipt(aggregate)).not.toContain("Write a final reply");
   expect(decide(aggregate)).toEqual({ action: "complete-stage", next: "start" });
   record.status = "completed";
   const summary = describeAgentRunResult(agentRunDetail(aggregate), AGENT_RUN_NOW.getTime()).summaries.find(({ stageId }) => stageId === "review");
@@ -159,6 +165,7 @@ test("a host-started re-review is introduced as a re-review in the prompt and br
 test("a repair that changed the reviewed work returns to the Reviewer once, which then finishes the run on the fixed revision", () => {
   // Recorded failure: work, review (changes requested), fix ended on a revision no Reviewer saw, so Tars blocked it as unverified.
   const aggregate = repaired();
+  aggregate.stages[0]!.report = { ...COMPLETE_REPORT, summary: "Fixed sorting when rows are added.", acceptanceCriteria: [] };
   aggregate.stages[0]!.facts = { ...EMPTY_STAGE_FACTS, changedPaths: ["src/table.ts"], diff: { filesChanged: 1, insertions: 10, deletions: 1 } };
   aggregate.stages[2]!.startHeadSha = "b".repeat(40);
   const decision = decide(aggregate);
@@ -168,9 +175,11 @@ test("a repair that changed the reviewed work returns to the Reviewer once, whic
   expect(change.upserts.map(({ stageId, status, attempt }) => ({ stageId, status, attempt }))).toEqual([
     { stageId: "fix-review", status: "completed", attempt: 1 }, { stageId: "review", status: "pending", attempt: 2 },
   ]);
-  expect(change.upserts[1]).toMatchObject({ feedback: null, attemptContext: {
-    kind: "review-follow-up", scope: expect.stringContaining(`after ${"b".repeat(40)}`),
-  } });
+  const reviewAttempt = change.upserts[1]!;
+  expect(reviewAttempt.feedback).toBeNull();
+  expect(reviewAttempt.attemptContext?.kind).toBe("review-follow-up");
+  if (reviewAttempt.attemptContext?.kind !== "review-follow-up") throw new Error("Expected re-review context");
+  expect(reviewAttempt.attemptContext.scope).toContain(`after ${"b".repeat(40)}`);
   expect(change.events.map((event) => [event.kind, event.detail.reason ?? null])).toEqual([["stage-completed", null], ["stage-retried", "fix-re-review"]]);
 
   // The re-review passes on the fixed revision: the run finishes and skips the second, empty repair.
@@ -178,6 +187,10 @@ test("a repair that changed the reviewed work returns to the Reviewer once, whic
     report: { ...COMPLETE_REPORT, reviewVerdict: "passed" as const, workspaceRevision: fixedRevision, independentReview: reviewProof(fixedRevision), acceptanceCriteria: [] },
     facts: { ...EMPTY_STAGE_FACTS, workspaceRevision: fixedRevision } }];
   const atReReview = { agentRun: change.agentRun, stages };
+  const prompt = compileAgentRunStagePrompt(atReReview);
+  expect(prompt).toContain("Fixed sorting when rows are added.");
+  expect(prompt).toContain("Added the unmount guard.");
+  expect(describeStageReportReceipt(atReReview)).toContain("Write a final reply to the user about the whole assignment");
   const decisionAfterReReview = decide(atReReview);
   expect(decisionAfterReReview).toEqual({ action: "complete-stage", next: "finish", skipReviewFix: true });
   const finished = applyChange(atReReview, applyAgentRunDecision({
@@ -186,7 +199,7 @@ test("a repair that changed the reviewed work returns to the Reviewer once, whic
   const detail = agentRunDetail(finished);
   const result = describeAgentRunResult(detail, AGENT_RUN_NOW.getTime() + 1_000);
   expect(result.summaries).toEqual([
-    expect.objectContaining({ stageId: "work", text: COMPLETE_REPORT.summary }),
+    expect.objectContaining({ stageId: "work", text: "Fixed sorting when rows are added." }),
     expect.objectContaining({ stageId: "fix-review", text: "Added the unmount guard." }),
     expect.objectContaining({ stageId: "review", reviewVerdict: "passed" }),
   ]);
@@ -211,15 +224,37 @@ test("a repair without a matching first review sends the whole assignment back t
   expect(prompt).toContain("Unmount guard missing.");
 });
 
+test("the re-review keeps both reports within the persisted scope limit", () => {
+  const aggregate = repaired();
+  const review = aggregate.stages[1]!, repair = aggregate.stages[2]!;
+  if (review.report?.outcome !== "complete" || repair.report?.outcome !== "complete") throw new Error("Expected reports");
+  review.report = { ...review.report, summary: "R".repeat(1_500) };
+  repair.report = { ...repair.report, summary: "F".repeat(1_500) };
+  const change = applyAgentRunDecision({ aggregate, decision: decide(aggregate), now: AGENT_RUN_NOW });
+  const context = AgentRunStageRecordSchema.parse(change.upserts[1]).attemptContext;
+  if (context?.kind !== "review-follow-up") throw new Error("Expected re-review context");
+  expect(context.scope).toContain("R".repeat(600));
+  expect(context.scope).toContain("F".repeat(600));
+  expect(context.scope.length).toBeLessThanOrEqual(AGENT_RUN_LIMITS.maxFeedbackChars);
+});
+
 test("a re-review that still asks changes gets one more repair, and the run then finishes without a third review", () => {
   const aggregate = repaired();
   const firstReview = aggregate.stages[1]!;
   if (firstReview.report?.outcome !== "complete") throw new Error("Expected report");
   aggregate.stages.splice(2, 0, { ...firstReview, attempt: 2, startHeadSha: fixedRevision.cleanCommit,
-    report: { ...firstReview.report, workspaceRevision: fixedRevision, independentReview: reviewProof(fixedRevision, "changes-requested") } });
+    report: { ...firstReview.report, summary: "Add coverage when the table unmounts.", workspaceRevision: fixedRevision, independentReview: reviewProof(fixedRevision, "changes-requested") } });
+  const earlierRepair = aggregate.stages[3]!;
+  aggregate.stages[3] = { ...earlierRepair, status: "completed" };
+  aggregate.stages.push({ ...earlierRepair, attempt: 2, report: { ...COMPLETE_REPORT, summary: "Added the unmount test.", acceptanceCriteria: [] } });
+  const prompt = compileAgentRunStagePrompt(aggregate);
+  expect(prompt).toContain("Add coverage when the table unmounts.");
+  expect(prompt).toContain("**Fix review findings:** Added the unmount guard.");
   expect(decide(aggregate)).toEqual({ action: "complete-stage", next: "finish" });
   const receipt = describeStageReportReceipt(aggregate);
   expect(receipt).toContain("No further independent review is scheduled");
+  expect(receipt).toContain("Write a final reply to the user about the whole assignment");
+  expect(receipt).toContain("Distinguish the last independent review from checks on later changes");
   expect(receipt).toContain(`changes-requested; pinned commit: ${"c".repeat(40)}`);
 });
 
@@ -246,6 +281,9 @@ function answered(mode: "behavior-changes" | "always" = "behavior-changes") {
 
 test("work that changed no files finishes without its review and repair, and records why for both", () => {
   const aggregate = answered();
+  const receipt = describeStageReportReceipt(aggregate);
+  expect(receipt).toContain("Write a final reply to the user about the whole assignment");
+  expect(receipt).toContain("give the answer and its sources");
   const decision = decide(aggregate);
   expect(decision).toEqual({ action: "complete-stage", next: "finish", skipWorkReview: "work-assessment" });
   const change = applyAgentRunDecision({ aggregate, decision, now: AGENT_RUN_NOW });
@@ -257,6 +295,25 @@ test("work that changed no files finishes without its review and repair, and rec
   expect(change.upserts[2]!.detail).toContain("Verified the answer against the source.");
   expect(change.events.map((event) => event.kind)).toEqual(["stage-completed", "stage-skipped", "stage-skipped", "agent-run-ended"]);
   expect(change.events.filter((event) => event.kind === "stage-skipped").map((event) => event.detail.reason)).toEqual(["work-assessment", "work-assessment"]);
+});
+
+test("single-stage runs also ask for a complete final reply", () => {
+  const workflow = buildAgentRunWorkflow({
+    agent: { name: "Researcher", permission: "read-only" }, now: AGENT_RUN_NOW,
+  });
+  const aggregate = agentRunFixture({ workflow });
+  aggregate.stages[0]!.report = COMPLETE_REPORT;
+  expect(describeStageReportReceipt(aggregate)).toContain("Write a final reply to the user about the whole assignment");
+});
+
+test("Work's receipt follows the review recommendation before the host observes the final revision", () => {
+  const aggregate = answered();
+  const record = aggregate.stages[0]!;
+  if (record.report?.outcome !== "complete") throw new Error("Expected report");
+  record.facts = null;
+  expect(describeStageReportReceipt(aggregate)).toContain("Write a final reply");
+  record.report = { ...record.report, reviewAssessment: { recommendation: "review", reason: "Behavior changed." } };
+  expect(describeStageReportReceipt(aggregate)).not.toContain("Write a final reply");
 });
 
 test.each(["truncated-paths", "unread-paths", "no-start-commit", "changed-after-report", "unknown-workspace", "unmet-goal", "always", "review-sign-off", "repair-sign-off", "explicit-check"])(
