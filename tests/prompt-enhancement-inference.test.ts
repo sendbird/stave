@@ -52,6 +52,8 @@ describe("buildPromptEnhancementInferencePrompt", () => {
 
     expect(prompt).toContain("deeper, not bigger");
     expect(prompt).toContain("Name the problem precisely");
+    expect(prompt).toContain("what observation would distinguish the plausible interpretations");
+    expect(prompt).toContain("대시보드의 성능 문제를 개선하세요.");
     expect(prompt).toContain("first-hand material");
     expect(prompt).toContain("besides the agent's own judgment");
     expect(prompt).toContain("settle by experiment");
