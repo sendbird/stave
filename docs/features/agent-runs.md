@@ -574,6 +574,10 @@ When a run completes, the result card at the end of its task conversation
 shows the recorded summaries for the stages that ran, including the original
 work, any repair and the latest review outcome. Checks that Stave confirmed on
 the final revision appear with the completion criteria.
+For a recorded independent review of a pinned commit, the card shows which
+commit was reviewed and whether that review covers the final workspace
+revision. If the last repair changed the revision after the review limit was
+reached, the final change is outside that review.
 
 When an agent run ends, its report is shown in the Task panel, under
 the run's steps in **Steps** and under **Agent run report and actions** in **Outputs**. The Outputs disclosure

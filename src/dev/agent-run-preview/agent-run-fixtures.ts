@@ -1,7 +1,7 @@
 import { LEGACY_DEBUGGER_STAGES } from "@/dev/fixtures/legacy-workflow-starters";
 import { buildAgentRunStartInput, buildAgentRunWorkflow } from "@/lib/agent-runs/agent-run";
 import type { AgentRunDetail } from "@/lib/agent-runs/api";
-import { createAgentRun, createStageRecord, EMPTY_STAGE_FACTS, type AgentRunStageRecord } from "@/lib/agent-runs/domain";
+import { createAgentRun, createStageRecord, EMPTY_STAGE_FACTS, type AgentRunStageRecord, type CompleteStageReport } from "@/lib/agent-runs/domain";
 import { buildAgentRunReport } from "@/lib/agent-runs/report";
 
 /**
@@ -133,7 +133,7 @@ export function buildAgentRunFixtures(start: Date) {
     agent: { name: "Supervisor", permission: "auto", reviewBeforeDone: "always" },
     now: start,
   });
-  const reviewRecord: AgentRunStageRecord = {
+  const reviewRecord: AgentRunStageRecord & { report: CompleteStageReport } = {
     ...createStageRecord({ agentRunId: ready.agentRun.id, stageId: "review", attempt: 1 }),
     status: "completed",
     startHeadSha: revision.cleanCommit,
@@ -163,6 +163,40 @@ export function buildAgentRunFixtures(start: Date) {
       { ...createStageRecord({ agentRunId: ready.agentRun.id, stageId: "fix-review", attempt: 1 }), status: "skipped", endedAt: at(25) },
     ],
   }, at(25));
+  const finalRevision = { status: "known" as const, revision: "rev-2", cleanCommit: "b".repeat(40) };
+  const repairedAfterReview = ended({
+    ...reviewed,
+    agentRun: { ...reviewed.agentRun, updatedAt: at(28) },
+    stages: [
+      ready.stages[0]!,
+      {
+        ...reviewRecord,
+        attempt: 2,
+        report: {
+          ...reviewRecord.report,
+          summary: "Keyboard focus can still escape the scroll container.",
+          reviewVerdict: "changes-requested",
+          independentReview: { delegationId: "layout-review-2", executionId: "layout-review-attempt-2", revision, verdict: "changes-requested" },
+        },
+      },
+      {
+        ...createStageRecord({ agentRunId: ready.agentRun.id, stageId: "fix-review", attempt: 2 }),
+        status: "completed",
+        startedAt: at(25),
+        endedAt: at(28),
+        facts: { ...EMPTY_STAGE_FACTS, workspaceRevision: finalRevision },
+        report: {
+          outcome: "complete",
+          summary: "Fixed keyboard focus after the last review.",
+          decisions: [],
+          evidence: [],
+          artifacts: [],
+          reportedAt: at(28),
+          turnId: "repair-turn",
+        },
+      },
+    ],
+  }, at(28));
   const failed = detail(
     {
       state: "stopped",
@@ -228,6 +262,7 @@ export function buildAgentRunFixtures(start: Date) {
     stuck,
     ready,
     reviewed,
+    repairedAfterReview,
     failed: ended(failed, at(41)),
     stopped,
     workflow,

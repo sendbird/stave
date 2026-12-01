@@ -1,4 +1,4 @@
-import { stageReviewVerdict } from "./review-finalization";
+import { isPinnedReviewerStage, matchingIndependentReview, stageReviewVerdict } from "./review-finalization";
 import { describeAgentRunUsageLimit } from "./usage-limit";
 import { activeEventWait, describeEventWaitDetail, describeEventWaitLabel, eventWaitTargetLabel, type AgentRunEventWait } from "./event-wait";
 import { getStageDisplayTitle } from "@/lib/agent-runs/stage-display";
@@ -529,6 +529,7 @@ export interface AgentRunResult {
   changes: AgentRunChanges | null;
   pullRequest: AgentRunPullRequestLink | null;
   summaries: Array<{ stageId: string; title: string; text: string; reviewVerdict?: "passed" | "changes-requested" }>;
+  independentReview: { reviewedCommit: string; finalCommit?: string; coverage: "matches" | "changed" | "unknown" } | null;
   spent: string | null;
 }
 
@@ -552,6 +553,22 @@ function describeStageSummaries(detail: AgentRunDetail): AgentRunResult["summari
   });
 }
 
+function describeIndependentReview(detail: AgentRunDetail): AgentRunResult["independentReview"] {
+  if (detail.agentRun.state !== "completed") return null;
+  const completed = completedStages(detail);
+  const reviewStage = completed.findLast(({ stage }) => isPinnedReviewerStage(stage));
+  const report = reviewStage?.record.report;
+  const review = matchingIndependentReview(report?.outcome === "complete" ? report : undefined);
+  if (!review?.revision.cleanCommit) return null;
+  const reviewedCommit = review.revision.cleanCommit;
+  const final = completed.at(-1)?.record.facts?.workspaceRevision;
+  if (final?.status !== "known") return { reviewedCommit, coverage: "unknown" };
+  if (final.cleanCommit === reviewedCommit) {
+    return { reviewedCommit, coverage: revisionsMatch(review.revision, final) ? "matches" : "unknown" };
+  }
+  return { reviewedCommit, finalCommit: final.cleanCommit, coverage: "changed" };
+}
+
 /** Everything the Result card and the panel's Result section show. */
 export function describeAgentRunResult(detail: AgentRunDetail, now: number, decision: AgentRunDecision | null = null): AgentRunResult {
   return {
@@ -562,6 +579,7 @@ export function describeAgentRunResult(detail: AgentRunDetail, now: number, deci
     changes: describeAgentRunChanges(detail),
     pullRequest: findAgentRunPullRequest(detail),
     summaries: describeStageSummaries(detail),
+    independentReview: describeIndependentReview(detail),
     spent: describeUsageShort(detail.usage),
   };
 }

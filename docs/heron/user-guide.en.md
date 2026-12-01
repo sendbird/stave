@@ -487,6 +487,8 @@ Each stage still reports its result and meets its own configured requirements.
 The result card at the end of the task conversation shows what the run did,
 including the original work, any repair, the latest review outcome and the
 checks Stave confirmed on the final revision.
+When Stave records an independent review of a pinned commit, the card shows the
+reviewed commit and whether the review covers the final workspace revision.
 
 You can define stages for a custom agent. A stage is either an AI stage (an instruction plus done-when) or a Stave action: Open draft PR, Watch checks, Ready for review, or Run script.
 

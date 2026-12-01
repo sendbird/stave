@@ -323,7 +323,18 @@ for (const [width, lang, theme] of [[420, "ko", "dark"], [1200, "en", "light"]] 
     await expect(work).toBeVisible();
     await expect(review).toBeVisible();
     await expect(result.getByText(lang === "ko" ? "리뷰 통과" : "Review passed", { exact: true })).toBeVisible();
+    const reviewedCommit = result.getByTestId("agent-run-review-coverage");
+    await expect(reviewedCommit).toHaveText(lang === "ko"
+      ? "최종 커밋 aaaaaaaaaaaa의 독립 리뷰가 기록됐습니다."
+      : "Final commit aaaaaaaaaaaa received an independent review.");
+
+    const repaired = page.locator('[data-preview-case="Agent run result after final repair"]').getByTestId("agent-run-result");
+    const reviewGap = repaired.getByTestId("agent-run-review-coverage");
+    await expect(reviewGap).toHaveText(lang === "ko"
+      ? "마지막 독립 리뷰 커밋은 aaaaaaaaaaaa입니다. 최종 커밋 bbbbbbbbbbbb은 이 리뷰 범위에 포함되지 않습니다."
+      : "Last independent review: aaaaaaaaaaaa. Final commit bbbbbbbbbbbb is outside that review.");
     await page.evaluate(() => document.fonts.ready);
+    expect(await reviewGap.evaluate((node) => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(1);
     const [bounds, workBox, reviewBox] = await Promise.all([result.boundingBox(), work.boundingBox(), review.boundingBox()]);
     expect(bounds).not.toBeNull();
     expect(workBox).not.toBeNull();

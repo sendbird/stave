@@ -159,7 +159,11 @@
     "agentRunResultCardView2": "Retry",
     "agentRunResultCardView3": "Take control",
     "reviewPassed": "Review passed",
-    "reviewChangesRequested": "Review requested changes"
+    "reviewChangesRequested": "Review requested changes",
+    "reviewedFinalCommit": "Final commit {{reviewed}} received an independent review.",
+    "finalCommitUnreviewed": "Last independent review: {{reviewed}}. Final commit {{final}} is outside that review.",
+    "finalChangesUnreviewed": "Last independent review: {{reviewed}}. Later workspace changes are outside that review.",
+    "finalReviewUnknown": "Last independent review: {{reviewed}}. Review coverage of the final workspace is unknown."
   },
   "agentRunSubagents": {
     "ariaLabel": "Subagents",
