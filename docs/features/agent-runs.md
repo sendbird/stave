@@ -549,6 +549,23 @@ its own **Stave's follow-up to the agent** row. Open any of these to read the
 Markdown prompt or copy it; the row says when the prompt is still being
 prepared.
 
+### Reply language
+
+An agent run answers in your language: the one your instructions name,
+otherwise the language of your own latest message. The stage instructions, wake
+notices and tool output Stave writes are in English and do not change that, on
+any turn of the run or in your replies inside a stage. The summary, decisions
+and reasons of a stage report follow the same rule, because the stage card
+shows them as written. Commit messages, pull request text and repository files
+follow the repository's conventions instead.
+
+When the lead hands work to another agent, it passes your language along
+(`userLanguage` on `stave_delegate_task`), so a reviewer's answer comes back in
+it too. See [Delegated tasks](./delegated-tasks.md).
+
+The **Response style** you set under **Settings → Prompts** applies to the
+turns a run starts, as it does to the turns you type.
+
 ### Agent run report
 
 When a run completes, the result card at the end of its task conversation
