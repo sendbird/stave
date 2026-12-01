@@ -2,6 +2,7 @@ import { createClaudeBackgroundTaskObserver } from "./claude-background-tasks";
 import { runQuestionRequestId, RUN_QUESTION_WAIT_STOP_REASON } from "../../src/lib/agent-runs/persistent-question";
 import { currentProviderAccountId, providerAccountKey, providerAccountKeyMatchesTask } from "../provider-accounts/runtime-scope";
 import { currentClaudeGateway, validateClaudeGatewayModel } from "../provider-accounts/gateway-runtime";
+import { normalizeMcpName } from "../provider-accounts/mcp-delegation";
 import { createClaudeModelResolutionTracker } from "./claude-model-resolution";
 import { CLAUDE_TOOLLESS_QUERY_OPTIONS, isToolsDisabledTurn } from "./toolless-turn";
 import {
@@ -47,7 +48,7 @@ import {
 import { consumeClaudeReadOnlyPromptStream, type ClaudeReadOnlyPromptProgress, type ClaudeReadOnlyPromptResult } from "./claude-read-only-prompt-stream";
 import { createClaudeCompactionTracker } from "./claude-compaction";
 import { claudeNativePlanEnv } from "./native-plan-options";
-import { readSettledClaudeMcpStatus, observeClaudeMcpReadiness } from "./claude-mcp-readiness-summary";
+import { CLAUDE_MCP_DISCOVERY_GRACE_MS, readSettledClaudeMcpStatus, observeClaudeMcpReadiness, summarizeClaudeMcpReadiness } from "./claude-mcp-readiness-summary";
 import { buildClaudeSystemPrompt } from "./claude-system-prompt";
 import { createClaudeSubagentPreToolUseHook, createClaudeSubagentStartHook } from "./claude-subagent-hooks";
 export { resolveClaudeForegroundSubagentInput } from "./claude-subagent-hooks";
@@ -2409,6 +2410,7 @@ export interface ClaudeMcpReadinessResult {
   pending: string[];
   /** Servers that reached a terminal state without becoming usable. */
   unavailable: Array<{ name: string; status: string; error?: string }>;
+  missingExpectedServer?: string;
   waitedMs: number;
   timedOut: boolean;
 }
@@ -2437,6 +2439,7 @@ export function buildClaudeMcpReadinessNotice(
   readiness: ClaudeMcpReadinessResult,
 ): string | undefined {
   const parts: string[] = [];
+  if (readiness.missingExpectedServer) parts.push(`not discovered: ${JSON.stringify(readiness.missingExpectedServer)}`);
   if (readiness.timedOut && readiness.pending.length > 0) {
     parts.push(
       `still connecting after ${Math.round(readiness.waitedMs / 1000)}s: ${formatClaudeMcpReadinessNames(readiness.pending)}`,
@@ -2468,6 +2471,7 @@ export function buildClaudeMcpReadinessNotice(
 export async function waitForClaudeMcpReadiness(args: {
   stream: Pick<Query, "mcpServerStatus">;
   timeoutMs: number;
+  expectedServer?: string;
   signal?: AbortSignal;
   now?: () => number;
   sleep?: (ms: number) => Promise<void>;
@@ -2491,10 +2495,12 @@ export async function waitForClaudeMcpReadiness(args: {
       new Promise<null>((resolve) => setTimeout(() => resolve(null), ms)));
   const startedAt = now();
   const deadline = startedAt + args.timeoutMs;
+  const discoveryDeadline = startedAt + CLAUDE_MCP_DISCOVERY_GRACE_MS;
+  const expectedName = args.expectedServer && normalizeMcpName(args.expectedServer);
 
   let summary: Pick<
     ClaudeMcpReadinessResult,
-    "pending" | "unavailable"
+    "pending" | "unavailable" | "missingExpectedServer"
   > | null = null;
   for (;;) {
     if (args.signal?.aborted) {
@@ -2520,15 +2526,20 @@ export async function waitForClaudeMcpReadiness(args: {
     if (!servers) {
       break;
     }
-    summary = observeClaudeMcpReadiness(servers);
-    if (summary.pending.length === 0) {
+    // A settled snapshot of unrelated servers can precede remote discovery.
+    const target = expectedName ? servers.find((server) => normalizeMcpName(server.name) === expectedName) : undefined;
+    const missing = Boolean(expectedName && !target);
+    summary = missing ? { ...summarizeClaudeMcpReadiness(servers), missingExpectedServer: args.expectedServer } : observeClaudeMcpReadiness(servers);
+    if (expectedName ? target && target.status !== "pending" : summary.pending.length === 0) {
       return { ...summary, waitedMs: now() - startedAt, timedOut: false };
     }
     const remaining = deadline - now();
     if (remaining <= 0) {
       break;
     }
-    await sleep(Math.min(CLAUDE_MCP_READINESS_POLL_MS, remaining));
+    const discoveryRemaining = missing ? discoveryDeadline - now() : remaining;
+    if (missing && discoveryRemaining <= 0) return { ...summary, waitedMs: now() - startedAt, timedOut: false };
+    await sleep(Math.min(CLAUDE_MCP_READINESS_POLL_MS, remaining, discoveryRemaining));
   }
 
   return summary
@@ -3634,6 +3645,7 @@ export async function streamClaudeWithSdk(
       const readiness = await waitForClaudeMcpReadiness({
         stream: queryResult,
         timeoutMs: CLAUDE_MCP_READINESS_TIMEOUT_MS,
+        expectedServer: args.runtimeOptions?.delegatedMcpServer,
         signal: gateAbort.signal,
       });
       // Surfaced as a turn event rather than folded into the prompt: the user

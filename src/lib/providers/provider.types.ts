@@ -1245,6 +1245,8 @@ export interface ProviderRuntimeOptions {
   claudeSystemPrompt?: string;
   /** System instructions for an account-delegated Claude task. */
   delegationBrief?: string;
+  /** Readiness hint for the target server in an account-delegated Claude turn. */
+  delegatedMcpServer?: string;
   claudeMaxTurns?: number;
   claudeMaxBudgetUsd?: number;
   claudeTaskBudgetTokens?: number;

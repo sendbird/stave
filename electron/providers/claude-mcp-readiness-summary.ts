@@ -5,6 +5,8 @@ import type { McpServerStatus } from "@anthropic-ai/claude-agent-sdk";
 import { recordClaudeAccountMcpStatus, removeClaudeAccountMcpStatus } from "../provider-accounts/mcp-status-cache";
 import { currentProviderAccountId } from "../provider-accounts/runtime-scope";
 
+export const CLAUDE_MCP_DISCOVERY_GRACE_MS = 1_500;
+
 /**
  * What a turn's MCP readiness probe makes of the CLI's server statuses.
  *
@@ -71,7 +73,7 @@ export async function readSettledClaudeMcpStatus(
   read: () => Promise<McpServerStatus[]>,
   signal: AbortSignal,
 ) {
-  await delay(1_500, undefined, { signal });
+  await delay(CLAUDE_MCP_DISCOVERY_GRACE_MS, undefined, { signal });
   let servers = await read();
   while (servers.some((server) => server.status === "pending")) {
     try {

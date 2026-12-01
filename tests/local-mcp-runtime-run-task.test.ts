@@ -826,7 +826,7 @@ describe("local MCP runtime runTask", () => {
     const nativeSessionId = "account-subagent-session";
     const taskId = "child-account-mcp";
     const previousWrites = persistedDeltaSelections.length;
-    const runtimeOptions = { claudeAccountProfileId: "system-default", delegationBrief: "Use the pinned Claude account." };
+    const runtimeOptions = { claudeAccountProfileId: "system-default", delegationBrief: "Use the pinned Claude account.", delegatedMcpServer: "Reports" };
     const run = (prompt: string) => runtime.runTask({
       workspaceId: WORKSPACE_ID, taskId, parentTaskId: "parent-account-mcp", prompt,
       provider: "claude-code", runtimeOptions,

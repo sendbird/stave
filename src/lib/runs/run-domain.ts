@@ -170,6 +170,10 @@ export const RunReceiptDetailSchema = z
     model: z.string().max(200).optional(),
     targetAccountProfileId: ProviderAccountProfileIdSchema.optional(),
     targetAccountLabel: z.string().min(1).max(100).optional(),
+    mcpSource: z.discriminatedUnion("providerId", [
+      z.strictObject({ providerId: z.literal("codex") }),
+      z.strictObject({ providerId: z.literal("claude-code"), accountProfileId: ProviderAccountProfileIdSchema }),
+    ]).optional(),
     server: z.string().min(1).max(200).optional(),
     routingDecision: RoutingDecisionObservationSchema.optional(),
     attempt: z.number().int().min(0).max(10).optional(),
@@ -290,6 +294,7 @@ export function sanitizeRunReceiptDetail(
   const model = normalizeDiagnosticText(candidate.model, 200);
   const targetAccountProfileId = ProviderAccountProfileIdSchema.safeParse(candidate.targetAccountProfileId);
   const targetAccountLabel = normalizeDiagnosticText(candidate.targetAccountLabel, 100);
+  const mcpSource = RunReceiptDetailSchema.shape.mcpSource.safeParse(candidate.mcpSource);
   const server = normalizeDiagnosticText(candidate.server, 200);
   const providerId =
     candidate.providerId === "claude-code" || candidate.providerId === "codex"
@@ -346,6 +351,7 @@ export function sanitizeRunReceiptDetail(
     ...(model ? { model } : {}),
     ...(targetAccountProfileId.success ? { targetAccountProfileId: targetAccountProfileId.data } : {}),
     ...(targetAccountLabel ? { targetAccountLabel } : {}),
+    ...(mcpSource.success && mcpSource.data ? { mcpSource: mcpSource.data } : {}),
     ...(server ? { server } : {}),
     ...(attempt !== undefined ? { attempt } : {}),
     ...(permissionProfile ? { permissionProfile } : {}),

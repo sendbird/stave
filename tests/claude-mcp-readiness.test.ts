@@ -70,6 +70,61 @@ describe("summarizeClaudeMcpReadiness", () => {
 });
 
 describe("waitForClaudeMcpReadiness", () => {
+  test("a named delegated connector may appear after the first settled probe", async () => {
+    const timers = createFakeTimers();
+    const statuses = [[server("unrelated", "connected")], [server("claude.ai Company - MCP Gateway", "connected")]];
+    const readiness = await waitForClaudeMcpReadiness({
+      stream: { mcpServerStatus: async () => statuses.shift() ?? [] },
+      expectedServer: "Company_MCP_Gateway",
+      timeoutMs: 1_000,
+      now: timers.now,
+      sleep: timers.sleep,
+      probeDeadline: timers.probeDeadline,
+    });
+    expect(statuses).toHaveLength(0);
+    expect(readiness).toMatchObject({ timedOut: false, pending: [] });
+  });
+
+  test("a named connector wait is bounded when discovery never shows it", async () => {
+    const timers = createFakeTimers();
+    const readiness = await waitForClaudeMcpReadiness({
+      stream: { mcpServerStatus: async () => [server("unrelated", "connected")] },
+      expectedServer: "Reports",
+      timeoutMs: 1_000,
+      now: timers.now,
+      sleep: timers.sleep,
+      probeDeadline: timers.probeDeadline,
+    });
+    expect(readiness).toMatchObject({ timedOut: true, waitedMs: 1_000 });
+  });
+
+  test("reports an undiscovered connector without waiting out the handshake budget", async () => {
+    const timers = createFakeTimers();
+    const readiness = await waitForClaudeMcpReadiness({
+      stream: { mcpServerStatus: async () => [server("unrelated", "connected")] },
+      expectedServer: "Reports",
+      timeoutMs: 8_000,
+      now: timers.now,
+      sleep: timers.sleep,
+      probeDeadline: timers.probeDeadline,
+    });
+    expect(readiness).toMatchObject({ missingExpectedServer: "Reports", waitedMs: 1_500, timedOut: false });
+    expect(buildClaudeMcpReadinessNotice(readiness!)).toContain('not discovered: "Reports"');
+  });
+
+  test("a discovered connector can finish its handshake after the discovery grace", async () => {
+    const timers = createFakeTimers();
+    const readiness = await waitForClaudeMcpReadiness({
+      stream: { mcpServerStatus: async () => [server("Reports", timers.now() < 2_000 ? "pending" : "connected")] },
+      expectedServer: "Reports",
+      timeoutMs: 8_000,
+      now: timers.now,
+      sleep: timers.sleep,
+      probeDeadline: timers.probeDeadline,
+    });
+    expect(readiness).toEqual({ pending: [], unavailable: [], waitedMs: 2_000, timedOut: false });
+  });
+
   test("returns on the first probe when nothing is pending", async () => {
     let calls = 0;
     const timers = createFakeTimers();
