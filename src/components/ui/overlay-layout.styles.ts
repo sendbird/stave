@@ -77,7 +77,6 @@ export const overlayLayout = stylex.create({
   submenuArrow: { marginInlineStart: "auto" },
   menuIndicator: { pointerEvents: "none", position: "absolute", right: vars["--aui-space-8"] },
   menuLabel: { minWidth: 0, flex: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
-  selectArrow: { pointerEvents: "none", width: vars["--aui-space-16"], height: vars["--aui-space-16"], color: vars["--aui-color-text-muted"] },
   selectList: { width: "100%", minWidth: 0, padding: vars["--aui-space-4"] },
   selectLabel: { display: "flex", minWidth: 0, flex: 1, gap: vars["--aui-space-8"], overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
   selectIndicator: { pointerEvents: "none", position: "absolute", right: vars["--aui-space-8"], display: "flex", width: vars["--aui-space-16"], height: vars["--aui-space-16"], alignItems: "center", justifyContent: "center" },

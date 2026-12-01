@@ -28,4 +28,23 @@ describe("Select value labels", () => {
     expect(html).toContain(">Workspace root</span>");
     expect(html).not.toContain(">workspace</span>");
   });
+
+  test("the trigger draws one chevron, not an svg nested in another", () => {
+    const html = renderToStaticMarkup(
+      createElement(
+        Select,
+        { value: "results" },
+        createElement(SelectTrigger, null, createElement(SelectValue, null)),
+        createElement(
+          SelectContent,
+          null,
+          createElement(SelectItem, { value: "results" }, "Results"),
+        ),
+      ),
+    );
+    const trigger = html.slice(html.indexOf("<button"), html.indexOf("</button>"));
+
+    expect(trigger.match(/<svg/g)?.length).toBe(1);
+    expect(trigger).not.toMatch(/<svg[^>]*>(?:(?!<\/svg>).)*<svg/s);
+  });
 });
