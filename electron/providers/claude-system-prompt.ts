@@ -12,6 +12,7 @@ import {
   CLAUDE_STAVE_LENS_INSTRUCTIONS,
   CLAUDE_STAVE_NATIVE_BROWSER_INSTRUCTIONS,
 } from "./claude-browser-instructions";
+import { REPLY_LANGUAGE_RULE } from "../../src/lib/supervision/reply-language";
 import { WORKSPACE_SCRATCH_INSTRUCTION } from "../../src/lib/workspace-scratch";
 
 /**
@@ -77,6 +78,11 @@ export function buildClaudeSystemPrompt(args: {
 
   // Static prefix — eligible for cross-session prompt caching.
   const staticParts: string[] = [STAVE_TURN_BEHAVIOR_DIRECTIVE];
+  // A secondary read-only run (a judge, a planner) answers under its own
+  // prompt's output contract, which says what language its fields are in.
+  if (!args.secondaryReadOnly) {
+    staticParts.push(REPLY_LANGUAGE_RULE);
+  }
   const baseSystemPrompt = args.baseSystemPrompt?.trim();
   if (baseSystemPrompt) {
     staticParts.push(baseSystemPrompt);

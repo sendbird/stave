@@ -27,6 +27,20 @@ export function userSettingsPermissionOptions(
   return normalizedPermissionOptions(providerId, settings?.[providerId] ?? {});
 }
 
+/**
+ * The user's response style for a turn the host starts in a task the user
+ * owns, as a turn they typed carries it (`provider-runtime-options.ts`).
+ * Without it an agent run, a wake, a scheduled run and a reply inside a stage
+ * answered without the style the user set. Nothing when it was never synced
+ * or is empty.
+ */
+export function hostTurnResponseStyle(
+  responseStyle: string | null | undefined,
+): Pick<ProviderRuntimeOptions, "responseStylePrompt"> {
+  const trimmed = responseStyle?.trim();
+  return trimmed ? { responseStylePrompt: trimmed } : {};
+}
+
 /** Managed ownership changes who controls a task, never its permissions. */
 export function resolveManagedTaskRuntimeOptions(args: {
   providerId: ProviderId;

@@ -132,10 +132,12 @@ import {
   reconcileTasksWithPersistedTitles,
 } from "../../src/lib/tasks";
 import {
+  hostTurnResponseStyle,
   MANAGED_TASK_APPROVAL_TIMEOUT_MS,
   resolveManagedTaskRuntimeOptions,
   userSettingsPermissionOptions,
 } from "../../src/lib/providers/managed-task-runtime";
+import { REPLY_LANGUAGE_CONTEXT_SOURCE_ID, REPLY_LANGUAGE_RULE, statesReplyLanguage } from "../../src/lib/supervision/reply-language";
 import { withManagedApprovalDeadline } from "./managed-approval-deadline";
 import { ensureHostServicePersistenceReady } from "./persistence";
 import { upsertRegisteredRepository, withCreatedWorkspace, withDefaultWorkspace } from "./repository-registry-update";
@@ -1885,6 +1887,13 @@ async function runTaskImpl(args: {
     history: existingHistory,
     prompt: args.prompt,
   });
+  // Whatever starts a turn here (a schedule, a tracker, another agent, the
+  // supervisor), its prompt is not text the user just typed. The owner's own
+  // part carries the rule when it has one (an agent run stage, a wake-up).
+  const callerParts = [...(args.retrievedContextParts ?? []), ...(args.initialContext?.retrievedContextParts ?? [])];
+  const replyLanguagePart: CanonicalRetrievedContextPart | null = statesReplyLanguage(callerParts)
+    ? null
+    : { type: "retrieved_context", sourceId: REPLY_LANGUAGE_CONTEXT_SOURCE_ID, title: "Reply language", content: REPLY_LANGUAGE_RULE }; // i18n-ignore: model-facing turn context
   const conversation = buildCanonicalConversationRequest({
     turnId,
     taskId: task.id,
@@ -1916,6 +1925,7 @@ async function runTaskImpl(args: {
       ...(delegationRules ? [{ type: "retrieved_context" as const, sourceId: "stave:delegation-rules", title: "Delegation rules", content: delegationRules }] : []), // i18n-ignore: model-facing rules
       ...(delegatedTaskReceiptsPart ? [delegatedTaskReceiptsPart] : []),
       ...(informationReferencesPart ? [informationReferencesPart] : []),
+      ...(replyLanguagePart ? [replyLanguagePart] : []),
       ...(args.retrievedContextParts ?? []),
       ...(args.initialContext?.retrievedContextParts ?? []),
     ],
@@ -2030,7 +2040,9 @@ async function runTaskImpl(args: {
                 value: store.loadAutomationProviderTimeoutMs(),
               }),
             })
-          : args.runtimeOptions),
+          // A task the user owns answers them in the style they set; a
+          // caller's own value wins. An externally managed task answers its controller.
+          : { ...hostTurnResponseStyle(store.delegationPolicies?.loadResponseStyle()), ...args.runtimeOptions }),
         model,
       } }),
     },

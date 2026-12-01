@@ -59,6 +59,7 @@ import {
   type DelegatedTaskRejectionReason,
   type DelegatedTaskSummary,
 } from "../../../src/lib/runs/delegated-task";
+import { withUserLanguage } from "../../../src/lib/supervision/reply-language";
 import {
   createPendingRun,
   createPendingRunStep,
@@ -1794,7 +1795,9 @@ export function createDelegatedTaskCoordinator(
         providerResolution.message,
       );
     const providerId = providerResolution.providerId;
-    const prompt = input.prompt.trim();
+    // The caller names the user's language; the brief carries it to the child,
+    // where it stays in the history its follow-up turns read.
+    const prompt = withUserLanguage(input.prompt.trim(), input.userLanguage);
     const model = input.model?.trim() || undefined;
     const legacyProfile = input.permissionProfile;
     if (input.delegationKey && isReservedDelegationKey(input.delegationKey))

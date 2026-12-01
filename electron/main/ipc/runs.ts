@@ -1,4 +1,4 @@
-import { DelegationPermissionSettingsSchema } from "../../../src/lib/runs/delegation-policy";
+import { DelegationSettingsSyncSchema } from "../../../src/lib/runs/delegation-policy";
 import { ReviewRevisionArgsSchema } from "../../../src/lib/reviews/review-revision";
 import { DelegatedTaskAnswersArgsSchema, withoutUnrecordableAnswers } from "../../../src/lib/runs/delegated-task-answers";
 import { ipcMain } from "electron";
@@ -123,7 +123,7 @@ export function registerRunHandlers() {
   // parent driven from the UI sees its children's lifecycle without having to
   // ask for it.
   ipcMain.handle("delegations:sync-permission-settings", async (_event, rawArgs: unknown) => {
-    const args = DelegationPermissionSettingsSchema.safeParse(rawArgs);
+    const args = DelegationSettingsSyncSchema.safeParse(rawArgs);
     if (!args.success) return { ok: false };
     return invokeHostService("local-mcp.invoke", { action: "sync-delegation-permission-settings", args: args.data });
   });

@@ -248,6 +248,23 @@ export class TarsConversationStore {
       ORDER BY rowid DESC LIMIT ?`).all(messageId, at, at, at, JSON.stringify(after?.keep ?? []), limit) as ViewRow[]).reverse();
   }
 
+  /**
+   * The text of the latest message the user typed before this one, for the
+   * language an automatic follow-up answers in. A message with an `origin`
+   * (a chosen option, an automatic follow-up) was not typed. The history
+   * window (`listBefore`) can hold only automatic messages, so this is read
+   * on its own. `after` applies as in `listBefore`; null when none remains.
+   */
+  latestTypedTextBefore(messageId: string, after: { at: string; keep: readonly string[] } | null = null): string | null {
+    const at = after?.at ?? null;
+    const row = this.db.prepare(`SELECT json_extract(body_json, '$.text') AS text FROM tars_messages
+      WHERE rowid < (SELECT rowid FROM tars_messages WHERE id = ?)
+        AND json_extract(body_json, '$.origin') IS NULL
+        AND (? IS NULL OR created_at > ? OR json_extract(body_json, '$.updatedAt') > ? OR id IN (SELECT value FROM json_each(?)))
+      ORDER BY rowid DESC LIMIT 1`).get(messageId, at, at, at, JSON.stringify(after?.keep ?? [])) as { text: unknown } | undefined;
+    return typeof row?.text === "string" ? row.text : null;
+  }
+
   /** Messages still queued or being answered: what a conversation clear saved now keeps in view whenever their replies land. */
   listInProgressIds(): string[] {
     return (this.db.prepare("SELECT id FROM tars_messages WHERE state IN ('queued', 'reasoning') ORDER BY rowid").all() as Array<{ id: string }>).map((row) => row.id);

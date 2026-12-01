@@ -989,6 +989,10 @@ describe("compare run store actions", () => {
     expect(prompt).toContain('"candidateId": "A"');
     expect(prompt).toContain('"candidateId": "B"');
     expect(prompt).toContain('"rubricVersion": "1"');
+    // The user reads the judgment as written: it follows their brief's language, with no language fixed.
+    expect(prompt).toContain("in the language of sharedBrief, the user's own request");
+    expect(prompt).toContain('"sharedBrief": "Choose the safer implementation"');
+    expect(prompt).not.toMatch(/\b(in|use) (Korean|English)\b/);
     expect(prompt).not.toContain("private-variant");
     expect(prompt).not.toContain("claude-code");
     expect(prompt).not.toContain("claude-sonnet-5");

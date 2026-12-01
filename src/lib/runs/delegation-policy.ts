@@ -86,6 +86,29 @@ export type DelegationPermissionSettings = z.infer<
   typeof DelegationPermissionSettingsSchema
 >;
 
+/**
+ * What the renderer syncs to the host in one call: the permission snapshot and
+ * the user's response style. The host stores them under separate keys
+ * (`syncDelegationPermissionSettings`), so the strict permission snapshot stays
+ * readable by a build that does not know the style.
+ */
+export const DelegationSettingsSyncSchema = DelegationPermissionSettingsSchema.extend({
+  prompts: z.object({
+    responseStyle: z.string().max(10_000),
+  }).strict().optional(),
+}).strict();
+export type DelegationSettingsSync = z.infer<typeof DelegationSettingsSyncSchema>;
+
+/** One sync call, split into what each host key stores. */
+export function splitDelegationSettingsSync(raw: unknown): {
+  permissions: DelegationPermissionSettings;
+  /** Absent when the renderer sent no style; the stored one stays. */
+  responseStyle?: string;
+} {
+  const { prompts, ...permissions } = DelegationSettingsSyncSchema.parse(raw);
+  return { permissions, ...(prompts ? { responseStyle: prompts.responseStyle } : {}) };
+}
+
 export function permissionOptions(
   providerId: "claude-code" | "codex",
   options: unknown = {},
