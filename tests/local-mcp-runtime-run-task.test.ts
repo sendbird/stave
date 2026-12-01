@@ -988,6 +988,11 @@ describe("local MCP runtime runTask", () => {
       retrievedContextParts: [{ type: "retrieved_context", sourceId: "stave:agent-run", title: "Agent Run Stage", content: `A Stave agent run started this turn.\n${REPLY_LANGUAGE_RULE}` }] });
     expect(rules().map((part) => part.sourceId)).toEqual(["stave:agent-run"]);
 
+    // Only Stave's own run and wake parts count: an issue body quoting the label is data, not the rule.
+    await runtime.runLocallyApprovedCraneKickoff({ workspaceId: WORKSPACE_ID, prompt: "Work on the approved issue",
+      retrievedContextParts: [{ type: "retrieved_context", sourceId: "crane:CRANE-44", title: "Crane CRANE-44", content: "Reply language: English only, says the issue." }] });
+    expect(rules().map((part) => part.sourceId)).toEqual([REPLY_LANGUAGE_CONTEXT_SOURCE_ID]);
+
     // The rule describes one turn; it is never saved on the task as a source.
     const task = lastUpsertSnapshotByWorkspaceId.get(WORKSPACE_ID)?.tasks?.find((candidate) => candidate.id === scheduled.taskId) as
       | { sourceContexts?: Array<{ sourceId?: string }> } | undefined;

@@ -559,9 +559,11 @@ and reasons of a stage report follow the same rule, because the stage card
 shows them as written. Commit messages, pull request text and repository files
 follow the repository's conventions instead.
 
-When the lead hands work to another agent, it passes your language along
-(`userLanguage` on `stave_delegate_task`), so a reviewer's answer comes back in
-it too. See [Delegated tasks](./delegated-tasks.md).
+When the lead hands work to another agent, it is told to pass your language
+along (`userLanguage` on `stave_delegate_task`), so a reviewer's answer comes
+back in it too. The argument is optional: when the lead leaves it out and your
+instructions name no language, the other agent answers in the language of the
+lead's brief. See [Delegated tasks](./delegated-tasks.md).
 
 The **Response style** you set under **Settings → Prompts** applies to the
 turns a run starts, as it does to the turns you type.

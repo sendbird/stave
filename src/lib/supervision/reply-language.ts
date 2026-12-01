@@ -42,6 +42,20 @@ export const STAGE_REPORT_LANGUAGE_NOTE =
 /** The context part that carries the rule on a turn whose own parts do not. */
 export const REPLY_LANGUAGE_CONTEXT_SOURCE_ID = "stave:reply-language";
 
+/**
+ * The Stave-written parts that state the rule themselves: an agent run turn
+ * (`AGENT_RUN_CONTEXT_SOURCE_ID`) and a wake-up. Only these count, so a
+ * ticket, an issue body or an Information panel entry that happens to contain
+ * the label never stops a turn from getting the rule.
+ */
+export const REPLY_LANGUAGE_OWNER_SOURCE_IDS: ReadonlySet<string> = new Set(["stave:agent-run", "stave:wake-up"]);
+
+/** Whether a turn's own parts already state the rule, so the host adds none. */
+export function statesReplyLanguage(parts: readonly { type: string; sourceId?: string; content?: string }[]): boolean {
+  return parts.some((part) => part.type === "retrieved_context" && REPLY_LANGUAGE_OWNER_SOURCE_IDS.has(part.sourceId ?? "")
+    && (part.content ?? "").includes(REPLY_LANGUAGE_LABEL));
+}
+
 /** What a helper is told when the agent that delegated to it named the user's language. */
 // i18n-ignore: model-facing delegation brief
 export function withUserLanguage(prompt: string, userLanguage: string | undefined): string {
