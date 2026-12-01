@@ -1,3 +1,23 @@
+## [0.36.4](https://github.com/sendbird/stave/compare/v0.36.3...v0.36.4) (2026-12-01)
+
+### Changes
+
+- Workspace cleanup shows its active checks and disk scans, can be cancelled, and keeps results current after archive or Trash. Kickoff reports deferred sends when preparation overlaps a workspace change, refuses branch creation during preparation, and surfaces setup errors.
+- Project, workspace and task rows share context menus; project hover actions are reduced, and closing multiple task tabs confirms affected CLI sessions together.
+- The Git graph branch filter scrolls within the available screen height, and collapsed project actions no longer widen the sidebar's scroll area.
+- Updated workspace, agent progress, Activity, pull request, file viewer and rich content surfaces to use consistent design system controls and states.
+- Agents answer in the user's language, without fixing one, on turns Stave starts: agent run stage turns, wake-ups, scheduled runs, tracker kickoffs and delegated helpers. The Tars pull request check summary and the compare judge follow the language of the user's request, and the response style setting now also applies to these host-started turns.
+
+### Features
+
+* **workspace:** make cleanup cancellable and streamline sidebar row actions ([#1112](https://github.com/sendbird/stave/issues/1112)) ([1d8f476](https://github.com/sendbird/stave/commit/1d8f476da0df5e74555b79c401993732dbdbe1b7))
+
+### Bug Fixes
+
+* **agent-runs:** keep replies in the user's language on turns stave starts ([#1115](https://github.com/sendbird/stave/issues/1115)) ([7342e31](https://github.com/sendbird/stave/commit/7342e31c1e74acd29e83fde702c09c75996ea795))
+* **git-graph:** scroll the branch filter menu when it overflows ([#1110](https://github.com/sendbird/stave/issues/1110)) ([67f34ba](https://github.com/sendbird/stave/commit/67f34baa7dd19e64447f571b32053b5aed5759a8))
+* **sidebar:** stop hidden project row actions from scrolling the sidebar ([#1111](https://github.com/sendbird/stave/issues/1111)) ([d985ac6](https://github.com/sendbird/stave/commit/d985ac618b556e66a0956b9076d23af296fde7f7))
+* **ui:** align v0.36 surfaces with the design system ([#1113](https://github.com/sendbird/stave/issues/1113)) ([283ee46](https://github.com/sendbird/stave/commit/283ee46bcdb232332cceddff7abd67740bda67b9))
 ## [0.36.3](https://github.com/sendbird/stave/compare/v0.36.2...v0.36.3) (2026-11-26)
 
 ### Changes
