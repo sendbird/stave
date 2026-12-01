@@ -13,6 +13,7 @@ export function useDelegationPermissionSync() {
       providerBrowserAutoArm: settings.providerBrowserAutoArm,
       providerBrowserAutoFallbackDomains: settings.providerBrowserAutoFallbackDomains,
     },
+    prompts: { responseStyle: settings.promptResponseStyle.slice(0, 10_000) },
     "claude-code": permissionOptions("claude-code", {
       ...settings,
       claudeSandboxCredentialFiles: settings.claudeSandboxCredentialFiles

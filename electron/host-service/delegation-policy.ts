@@ -1,5 +1,5 @@
 import {
-  DelegationPermissionSettingsSchema,
+  splitDelegationSettingsSync,
   permissionOptions,
   resolveDelegationPermissionPolicy,
   type DelegationAccess,
@@ -27,9 +27,10 @@ export function registerDelegationPolicyObserver() {
   });
 }
 export function syncDelegationPermissionSettings(raw: unknown) {
-  ensureHostServicePersistenceReady().delegationPolicies.saveSettings(
-    DelegationPermissionSettingsSchema.parse(raw),
-  );
+  const { permissions, responseStyle } = splitDelegationSettingsSync(raw);
+  const store = ensureHostServicePersistenceReady().delegationPolicies;
+  store.saveSettings(permissions);
+  if (responseStyle !== undefined) store.saveResponseStyle(responseStyle);
   return { ok: true };
 }
 export function resolveHostDelegationPolicy(args: {

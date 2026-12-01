@@ -11,7 +11,9 @@
  * `electron/host-service/wake-up-runtime.ts`, the per-turn repository
  * memory block (`STAVE_REPOSITORY_MEMORY_SOURCE_ID`, `stave:project-memory`),
  * and inline page state (`INLINE_RENDER_MODEL_CONTEXT_SOURCE_ID`,
- * `stave:inline-render-context`), rebuilt from the page store every turn.
+ * `stave:inline-render-context`), rebuilt from the page store every turn,
+ * and the reply-language rule of a host-started turn
+ * (`REPLY_LANGUAGE_CONTEXT_SOURCE_ID`, `stave:reply-language`).
  *
  * `stave:project-coordinator` was attached by the retired project coordinator,
  * and `stave:mission` is the agent run part's id from before agent runs were
@@ -25,6 +27,7 @@ export const TURN_SCOPED_RETRIEVED_CONTEXT_SOURCE_IDS: ReadonlySet<string> = new
   "stave:project-coordinator",
   "stave:project-memory",
   "stave:inline-render-context",
+  "stave:reply-language",
 ]);
 
 export function isTurnScopedRetrievedContext(part: { sourceId: string }): boolean {

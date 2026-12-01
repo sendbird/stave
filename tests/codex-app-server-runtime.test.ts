@@ -1,3 +1,4 @@
+import { REPLY_LANGUAGE_RULE } from "../src/lib/supervision/reply-language";
 import { describe, expect, test } from "bun:test";
 import {
   applyCodexRuntimeCapabilityDowngrades,
@@ -808,10 +809,16 @@ describe("Codex bundled plugin and browser tooling overrides", () => {
     });
   });
 
+  test("a primary turn's instructions say whose language to answer in; a secondary run's do not", () => {
+    // Same rule and same exclusion as the Claude adapter.
+    expect(buildCodexDeveloperInstructions({ runtimeOptions: { responseStylePrompt: "Be brief." } })).toContain(REPLY_LANGUAGE_RULE);
+    expect(buildCodexDeveloperInstructions({ secondaryReadOnly: true })).not.toContain(REPLY_LANGUAGE_RULE);
+  });
+
   test("always appends native browser guidance to developer instructions", () => {
     const withoutBasePrompt = buildCodexDeveloperInstructions({});
     expect(withoutBasePrompt).toBe(
-      `${CODEX_STAVE_NATIVE_BROWSER_INSTRUCTIONS}\n\n${SCRATCH_WITH_SUBAGENT_LINE}`,
+      `${REPLY_LANGUAGE_RULE}\n\n${CODEX_STAVE_NATIVE_BROWSER_INSTRUCTIONS}\n\n${SCRATCH_WITH_SUBAGENT_LINE}`,
     );
 
     const withBasePrompt = buildCodexDeveloperInstructions({
@@ -820,7 +827,7 @@ describe("Codex bundled plugin and browser tooling overrides", () => {
       },
     });
     expect(withBasePrompt).toBe(
-      `Base system prompt.\n\n${CODEX_STAVE_NATIVE_BROWSER_INSTRUCTIONS}\n\n${SCRATCH_WITH_SUBAGENT_LINE}`,
+      `${REPLY_LANGUAGE_RULE}\n\nBase system prompt.\n\n${CODEX_STAVE_NATIVE_BROWSER_INSTRUCTIONS}\n\n${SCRATCH_WITH_SUBAGENT_LINE}`,
     );
     expect(withBasePrompt).toContain(
       "Use the runtime's web-search tool for general web research",
@@ -867,7 +874,7 @@ describe("Codex bundled plugin and browser tooling overrides", () => {
       hasStaveLocalMcp: true,
     });
     expect(withLens).toBe(
-      `${CODEX_STAVE_NATIVE_BROWSER_INSTRUCTIONS}\n\n${CODEX_STAVE_LENS_INSTRUCTIONS}\n\n${SCRATCH_WITH_SUBAGENT_LINE}`,
+      `${REPLY_LANGUAGE_RULE}\n\n${CODEX_STAVE_NATIVE_BROWSER_INSTRUCTIONS}\n\n${CODEX_STAVE_LENS_INSTRUCTIONS}\n\n${SCRATCH_WITH_SUBAGENT_LINE}`,
     );
     expect(withLens).toContain(
       "only when a change to the current project requires visual inspection",

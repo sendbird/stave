@@ -1,3 +1,4 @@
+import { withUserLanguage } from "../src/lib/supervision/reply-language";
 import { MCP_DELEGATION_FOLLOW_UP_WINDOW_MS, isDelegatedTaskWorking } from "../src/lib/runs/delegated-task";
 import { taskCompletionSignalOf } from "../src/lib/supervision/task-completion-signal";
 import { describe, expect, test } from "bun:test";
@@ -562,6 +563,26 @@ describe("accounts a subagent runs on", () => {
     };
     expect((await start({ taskId: PARENT_TASK, workspaceId: PARENT_WORKSPACE, accounts })).accounts).toEqual(accounts);
     expect("accounts" in (await start({ taskId: PARENT_TASK, workspaceId: PARENT_WORKSPACE }))).toBe(false);
+  });
+
+  test("a tool call that names the user's language carries it in the child's brief", async () => {
+    const start = async (input: { userLanguage?: string }) => {
+      const harness = createHarness({ parentDefaults: { providerId: "codex" }, runTask: () => new Promise(() => {}) });
+      const response = await harness.coordinator.delegateFromTool({ prompt: "Review the parser.", access: "read-only", wait: false, ...input }, { taskId: PARENT_TASK, workspaceId: PARENT_WORKSPACE });
+      expect(response.accepted).toBe(true);
+      return { prompt: harness.runTaskCalls[0]!.prompt, key: response.child!.delegationKey };
+    };
+    // An English brief from the lead no longer decides the language the user reads the answer in.
+    const named = await start({ userLanguage: "Korean" });
+    expect(named.prompt).toBe(withUserLanguage("Review the parser.", "Korean"));
+    expect(named.prompt).toContain("User language: Korean.");
+    // The same call is the same subagent; a different language is a different brief.
+    expect((await start({ userLanguage: "Korean" })).key).toBe(named.key);
+    const bare = await start({});
+    expect(bare.prompt).toBe("Review the parser.");
+    expect(bare.key).not.toBe(named.key);
+    expect(DelegateTaskToolInputSchema.shape.userLanguage.isOptional()).toBe(true);
+    expect(DelegateTaskToolInputSchema.safeParse({ prompt: "x", userLanguage: "x".repeat(61) }).success).toBe(false);
   });
 
   test("a follow-up runs on the accounts its request carries, not the first turn's", async () => {

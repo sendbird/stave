@@ -273,6 +273,7 @@ is optional:
 | `wait` | `true` waits up to 120 seconds for the answer and returns it as `child.result`; a number waits that many seconds (max 180); `false` returns at once. Defaults to `true` for read-only and `false` otherwise. The subagent keeps running when the wait ends. |
 | `delegationKey` | Idempotency key, unique within the parent task. The same key always names the same child. Omitted, it is derived from the parent task, the resolved provider, model, prompt and agent, so sending the same call again returns the same child. |
 | `retry` | Start a new attempt on a delegation that already ended without succeeding. |
+| `userLanguage` | The language you write in, as the calling agent names it. Stave adds it to the subagent's brief, so an answer you may read comes back in your language whatever language the brief is in. Omitted, a subagent with no other signal answers in the language of its brief. |
 | `usageOverride` | `user-request`, only when you asked for this provider or model. It starts the subagent even where the account usage check below would refuse it. |
 
 `permissionProfile` is no longer offered to agents. A call from an older client

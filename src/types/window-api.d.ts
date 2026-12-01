@@ -268,7 +268,7 @@ interface WindowRunsApi {
   listReceipts?: (
     args: SecondaryRunReceiptListArgs,
   ) => Promise<SecondaryRunReceiptList>;
-  syncDelegationPermissionSettings?: (args: import("@/lib/runs/delegation-policy").DelegationPermissionSettings) => Promise<{ ok: boolean }>;
+  syncDelegationPermissionSettings?: (args: import("@/lib/runs/delegation-policy").DelegationSettingsSync) => Promise<{ ok: boolean }>;
   /** `context` carries the accounts selected now; see `DelegatedTaskRequestContext`. */
   delegateTask?: (
     args: DelegateTaskInput,

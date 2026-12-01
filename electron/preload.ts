@@ -1180,7 +1180,7 @@ contextBridge.exposeInMainWorld("api", {
       args: SecondaryRunReceiptListArgs,
     ): Promise<SecondaryRunReceiptList> =>
       ipcRenderer.invoke("runs:list-receipts", args),
-    syncDelegationPermissionSettings: (args: import("../src/lib/runs/delegation-policy").DelegationPermissionSettings): Promise<{ ok: boolean }> => ipcRenderer.invoke("delegations:sync-permission-settings", args),
+    syncDelegationPermissionSettings: (args: import("../src/lib/runs/delegation-policy").DelegationSettingsSync): Promise<{ ok: boolean }> => ipcRenderer.invoke("delegations:sync-permission-settings", args),
     delegateTask: (
       args: DelegateTaskInput,
       context?: import("../src/lib/runs/delegated-task").DelegatedTaskRequestContext,

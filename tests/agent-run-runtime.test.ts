@@ -1,3 +1,4 @@
+import { AGENT_RUN_REPLY_LANGUAGE_REMINDER } from "../src/lib/supervision/reply-language";
 import { resolveScriptsForWorkspace } from "../electron/main/workspace-scripts/config-loader";
 import { workspaceScriptDefinitionHash } from "../electron/host-service/supervision/workspace-script-definition";
 import { currentProviderAccountId, withProviderAccountScope } from "../electron/provider-accounts/runtime-scope";
@@ -1846,6 +1847,8 @@ test("user replies attach to the active agent stage without repeating the assign
   expect(reply?.agentRunStage).toMatchObject({ agentRunId: id, stageId: "draft", attempt: 1 });
   expect(reply?.context.content).toContain("Choose a storage policy");
   expect(reply?.context.content).toContain("Do not restart or repeat");
+  // A reply inside a stage is still followed by English run instructions.
+  expect(reply?.context.content).toContain(AGENT_RUN_REPLY_LANGUAGE_REMINDER);
   h.grants.set("reply-key", { ...reply!.agentRunStage, taskId: "task-1", turnId: "reply-1" });
   await h.runtime.blockStage({ agentRunKey: "reply-key", block: { missing: "Clarified choices; still awaiting selection", kind: "input" } });
   h.endTurn("reply-1");

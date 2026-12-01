@@ -1,3 +1,5 @@
+import { tarsAskDecisionId } from "../src/lib/tars/decision-ids";
+import { tarsCiPromptForRequest } from "../electron/main/tars-pr-ci";
 import { Database } from "bun:sqlite";
 import { expect, test } from "bun:test";
 import { TarsConversationStore, TarsStorageBusyError } from "../electron/persistence/tars-conversation-store";
@@ -34,6 +36,32 @@ function fixture(answer: (request: SecondaryProviderExecutionRequest) => Promise
   const create = (requestId = "current") => conversations.create({ requestId, text: "Fix search and check the result." }, NOW);
   return { database, conversations, responsibilities, ledger, requests, ports, create };
 }
+
+test("an automatic follow-up takes the reply language from the latest message the user typed, even past the history window", async () => {
+  const f = fixture(async () => JSON.stringify({ reply: "검색 작업 상태를 다시 확인했습니다.", actions: [] }));
+  const typed = f.conversations.create({ requestId: "typed", text: "검색 기능을 고치고 결과를 확인해 주세요." }, NOW);
+  // More automatic messages than the planner's history holds.
+  let last = typed;
+  for (let index = 0; index < 10; index++)
+    last = f.conversations.create({ requestId: `reask-${index}`, text: "Stave observed that the target moved." }, NOW, undefined,
+      { kind: "reask", decisionId: tarsAskDecisionId(typed.id, 0), reason: "targetMoved", summary: "Earlier choice about search." });
+  expect(f.conversations.listBefore(last.id).every((entry) => entry.origin)).toBe(true);
+  expect(f.conversations.latestTypedTextBefore(last.id)).toBe("검색 기능을 고치고 결과를 확인해 주세요.");
+  // A cleared conversation drops it, as it drops the rest of the history.
+  expect(f.conversations.latestTypedTextBefore(last.id, { at: NOW, keep: [] })).toBeNull();
+
+  await processTarsMessage(last.id, f.ports);
+  const prompt = f.requests.at(-1)!.input.prompt;
+  const data = JSON.parse(prompt.split("\n\n").at(-1)!);
+  expect(data.latestUserMessage).toBe("검색 기능을 고치고 결과를 확인해 주세요.");
+  expect(prompt).toContain("when currentMessage carries answer or automaticFollowUp, latestUserMessage");
+
+  // A message the user typed is its own language source and gets no extra field.
+  const own = f.conversations.create({ requestId: "own", text: "Check search again." }, NOW);
+  await processTarsMessage(own.id, f.ports);
+  expect(JSON.parse(f.requests.at(-1)!.input.prompt.split("\n\n").at(-1)!)).not.toHaveProperty("latestUserMessage");
+  f.database.close();
+});
 
 test("reasoning saves a proposal through the durable ledger without executing its actions", async () => {
   const f = fixture(async () => JSON.stringify({ reply: "I propose fixing search.", actions: [action] }));
@@ -125,6 +153,8 @@ test("a paid reply survives a Markdown fence, an over-long reply and an extra to
   expect(f.requests[0]?.input.prompt).toContain("reply (string, at most 8000 characters)");
   const prompt = f.requests[0]!.input.prompt;
   expect(prompt).toContain("user's language and at most 4 short lines");
+  // On an automatic follow-up the current message is not the user's: their own latest message decides.
+  expect(prompt).toContain("when currentMessage carries answer or automaticFollowUp, latestUserMessage");
   expect(prompt).toContain("done / not working / needs you / next");
   expect(prompt).toContain("localized in the reply language; omit empty items");
   expect(prompt).toContain("one plain sentence per item");
@@ -355,7 +385,12 @@ test("a user CI question returns only cited evidence even when model output prop
     expect(f.conversations.get(msg.id)).toMatchObject({ reply: "Tests timed out.\n\nVerified head abc", state: "answered", decision: { actions: [], ciFailureHead: "a".repeat(40) } });
     expect(f.conversations.listReceipts(msg.id)).toEqual([]);
   }
-  expect(f.requests.every(request => request.input.toolsDisabled && request.input.prompt === "Untrusted excerpt: tests timed out.")).toBe(true);
+  expect(f.requests.every(request => request.input.toolsDisabled && request.input.prompt.startsWith("Untrusted excerpt: tests timed out.\n\n"))).toBe(true);
+  // Each summary is asked for in the language of its own question, quoted as data.
+  expect(f.requests.map(request => request.input.prompt)).toEqual([url, `Why did CI fail? ${url}`, `CI 실패 원인을 알려주세요. ${url}`]
+    .map(text => tarsCiPromptForRequest("Untrusted excerpt: tests timed out.", text)));
+  expect(f.requests[2]!.input.prompt).toContain("CI 실패 원인을 알려주세요.");
+  expect(f.requests[2]!.input.prompt).toContain("quoted only to show which language to reply in");
   expect(f.responsibilities.snapshot().responsibilities).toEqual([]);
   f.database.close();
 });
