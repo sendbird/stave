@@ -283,6 +283,7 @@ export function createDelegatedTaskHostPort(
       parentTaskId,
       accounts,
       delegationBrief,
+      delegatedMcpServer,
       onStarted,
     }) {
       const started = await dependencies.startTaskTurn({
@@ -303,6 +304,7 @@ export function createDelegatedTaskHostPort(
           }),
           // In runtime options, so main attaches an API connection's key too.
           ...accounts,
+          ...(delegatedMcpServer ? { delegatedMcpServer } : {}),
         },
       });
       onStarted?.(started.turnId);

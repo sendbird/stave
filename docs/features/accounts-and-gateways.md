@@ -112,11 +112,13 @@ A Claude account that Stave created has two MCP choices of its own. Both are kep
 - **Hand MCP work to another account when this one cannot do it** covers servers that follow the sign-in and cannot be shared as configuration: connectors a company installs on its claude.ai organization, and servers whose OAuth sign-in was done on one account only. A session on this account is told which servers its other Claude accounts can use and it cannot. When a step needs one, it starts a subagent on that account for that step only (for example the upload of a document it finished writing here), waits for the answer and continues with it.
   - Settings lists under the option which account can do this for which servers, before you turn it on.
   - A skill or instruction that says to call a tool of such a server is carried out the same way, so a skill written for the company account also works here.
-  - The subagent runs in the same workspace on Sonnet, so it can read files the task wrote. Its answer ends with a status (`ok`, `partial`, `needs_auth`, `missing_connector` or `failed`) and the links, ids or short excerpts the task needs.
+  - The subagent runs in the same workspace and uses Sonnet by default. You can request a specific Claude model for the step. Its answer ends with a status (`ok`, `partial`, `needs_auth`, `missing_connector` or `failed`) and the links, ids or short excerpts the task needs.
   - A retry or a follow-up of that subagent runs on the same account again, whichever account is selected by then. The subagent list shows the account it ran on.
   - It does not start while the other account's usage is critical or used up. Low usage is allowed.
   - What the subagent reads on the other account comes back into this account's conversation. Leave the option off if the two accounts must not exchange content.
   - Stave compares server names only. Recent connection checks and turn observations take precedence for 12 hours. Without a recent observation, Stave uses the configured server and connector names and omits servers that the account's saved configuration marks as needing sign-in.
+
+With **Local MCP Server** enabled, ask the Personal task to use the named MCP server through **System default** for one step. You can name the destination even if its server has not appeared in the connection list yet. For Codex, enable **Cross-account MCP for Codex** under **Settings > Accounts** and select the Claude account to use. Codex can try that account when its own configured server is unavailable. Each subagent connects using the selected Claude account's sign-in and uses that account's model routing. If a connector needs sign-in, check connections on that account and sign in there.
 
 ### Switch Accounts
 

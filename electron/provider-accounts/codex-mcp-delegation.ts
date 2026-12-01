@@ -1,9 +1,5 @@
 import type { CodexMcpDelegationSettings } from "../../src/lib/providers/codex-mcp-delegation-settings";
-import { buildMcpDelegationPrompt, claudeSignInAccounts, currentMcpDelegationDirectory, usableServersOf, type McpDelegationDirectory, type McpDelegationTarget } from "./mcp-delegation";
-
-function normalizeMcpName(name: string) {
-  return name.normalize("NFKC").trim().toLowerCase().replace(/^claude\.ai\s+/, "").replace(/[^\p{L}\p{N}]/gu, "");
-}
+import { buildMcpDelegationPrompt, claudeSignInAccounts, currentMcpDelegationDirectory, normalizeMcpName, usableServersOf, type McpDelegationDirectory, type McpDelegationTarget } from "./mcp-delegation";
 
 function selectedClaudeAccount(settings: CodexMcpDelegationSettings, directory: McpDelegationDirectory) {
   return claudeSignInAccounts(directory).find((profile) => profile.id === settings.claudeAccountProfileId);
@@ -28,10 +24,14 @@ export function resolveCodexMcpDelegationTarget(settings: CodexMcpDelegationSett
   return { ok: true, accountProfileId: profile.id, label: profile.label };
 }
 
-export function buildCodexMcpDelegationPrompt(settings: CodexMcpDelegationSettings, codexMcpNames: readonly string[], directory: McpDelegationDirectory) {
+export function buildCodexMcpDelegationPrompt(settings: CodexMcpDelegationSettings, codexMcpNames: readonly string[] | null, directory: McpDelegationDirectory) {
   if (!settings.enabled) return null;
+  if (!codexMcpNames) {
+    const selected = selectedClaudeAccount(settings, directory);
+    return selected ? buildMcpDelegationPrompt([{ id: selected.id, label: selected.label, servers: [] }], "codex") : null;
+  }
   const account = codexMcpDelegationCandidates(settings, codexMcpNames, directory);
-  return account?.servers.length ? buildMcpDelegationPrompt([account], "codex") : null;
+  return account ? buildMcpDelegationPrompt([account], "codex") : null;
 }
 
 /** Primary turns with a Stave tool grant share this source with Settings and admission. */
@@ -41,7 +41,7 @@ export async function currentCodexMcpDelegationPrompt(readCodexNames: () => Prom
     const settings = ensureHostServicePersistenceReady().delegationPolicies.loadCodexMcpDelegation();
     if (!settings.enabled) return null;
     const directory = currentMcpDelegationDirectory();
-    return directory ? buildCodexMcpDelegationPrompt(settings, await readCodexNames(), directory) : null;
+    return directory ? buildCodexMcpDelegationPrompt(settings, await readCodexNames().catch(() => null), directory) : null;
   } catch {
     return null;
   }

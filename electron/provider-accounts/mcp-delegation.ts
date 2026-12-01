@@ -36,6 +36,10 @@ export const MCP_DELEGATION_MODEL = DEFAULT_CLAUDE_SONNET_MODEL;
 const NEEDS_AUTH_CACHE_NAME = "mcp-needs-auth-cache.json";
 const MAX_SERVERS_PER_ACCOUNT = 40;
 
+export function normalizeMcpName(name: string) {
+  return name.normalize("NFKC").trim().toLowerCase().replace(/^claude[._ ]ai[._ ]+/, "").replace(/[^\p{L}\p{N}]/gu, "");
+}
+
 export interface McpDelegationAccount {
   id: string;
   label: string;
@@ -147,7 +151,9 @@ export function listMcpDelegationAccounts(
   if (!parties) return [];
   const own = usableServersOf(parties.caller, directory) ?? new Set<string>();
   return parties.others.flatMap((profile) => {
-    const servers = [...(usableServersOf(profile, directory) ?? [])].filter((name) => !own.has(name)).sort();
+    const usable = usableServersOf(profile, directory);
+    if (!usable) return [];
+    const servers = [...usable].filter((name) => !own.has(name)).sort();
     return servers.length > 0 || options.includeEmpty ? [{ id: profile.id, label: profile.label, servers: servers.slice(0, MAX_SERVERS_PER_ACCOUNT) }] : [];
   });
 }
@@ -169,8 +175,11 @@ export function buildMcpDelegationPrompt(accounts: readonly McpDelegationAccount
   return [
     caller === "codex" ? "MCP servers available through a Claude account:" : "MCP servers on your other Claude accounts:",
     "The user enabled delegating individual MCP steps to the signed-in Claude accounts listed below.",
-    ...accounts.map((account) => `- account ${JSON.stringify(account.id)}${caller === "codex" ? "" : ` (${account.label})`}: ${account.servers.slice(0, MAX_SERVERS_PER_ACCOUNT).join(", ")}`),
-    "How: call `stave_delegate_task` with `account` (an account id above), `server` (the server the step needs, as named above) and a self-contained `prompt`: the goal, the exact inputs, the file paths it needs, and what to return. Omit `model`, `provider` and `workspace`. The call waits for the answer and returns it in `child.result`.",
+    ...accounts.map((account) => `- account ${JSON.stringify(account.id)}${caller === "codex" ? "" : ` (${account.label})`}: ${account.servers.slice(0, MAX_SERVERS_PER_ACCOUNT).join(", ") || "no additional servers observed"}`),
+    caller === "codex"
+      ? "If the requested server is unavailable in this session, you can try the selected Claude account even if the server is not listed. Server names are discovery hints and can be incomplete."
+      : "If the requested server is unavailable in this session and the user names a target account above, you can delegate to it even if the server is not listed. Server names are discovery hints and can be incomplete.",
+    "How: call `stave_delegate_task` with `account` (an account id above), `server` (the server the step needs) and a self-contained `prompt`: the goal, the exact inputs, the file paths it needs, and what to return. Omit `provider` and `workspace`. Set `model` only when a specific Claude model is needed. The call waits for the answer and returns it in `child.result`.",
     "When:",
     "- Finish local work first (write, check and save files here), then delegate only the step that needs the server, for example the upload of a finished document.",
     "- A lookup you need in the middle of a task (an issue, a thread, a company document) can be delegated as soon as you need the answer; continue with the result.",
@@ -178,7 +187,7 @@ export function buildMcpDelegationPrompt(accounts: readonly McpDelegationAccount
     "- When a skill, command or instruction tells you to call a tool of one of these servers, delegate that step and pass along its exact steps and arguments. Do not report the tool as missing.",
     "For a follow-up on the same item, continue the same subagent with `stave_follow_up_delegated_task`.",
     "Never hand over the whole task, and do not ask the user before delegating.",
-    `The subagent runs in this workspace on ${MCP_DELEGATION_MODEL}, so it can read files you wrote. Its answer ends in this form:`,
+    `The subagent runs in this workspace on ${MCP_DELEGATION_MODEL} by default, so it can read files you wrote. Its answer ends in this form:`,
     MCP_DELEGATION_RESULT_FORM,
     "On `needs_auth` or `missing_connector`, tell the user which account and server to fix and do not retry. Stave refuses the call while that account's usage is critical or exhausted; then tell the user which step is still open.",
   ].join("\n");
@@ -249,7 +258,7 @@ export function currentMcpDelegationPrompt(accountProfileId: string): string | n
   const directory = currentMcpDelegationDirectory();
   if (!directory) return null;
   try {
-    return buildMcpDelegationPrompt(listMcpDelegationAccounts(accountProfileId, directory));
+    return buildMcpDelegationPrompt(listMcpDelegationAccounts(accountProfileId, directory, { includeEmpty: true }));
   } catch {
     return null;
   }

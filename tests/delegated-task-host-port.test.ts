@@ -238,11 +238,12 @@ describe("delegated task host port", () => {
     const harness = createHarness();
     const prompt = "Upload the report.";
     expect((await harness.coordinator.delegate(delegateArgs({ providerId: "claude-code", prompt }), {
-      mcpTarget: { targetAccountProfileId: "system-default", targetAccountLabel: "System default" },
+      mcpTarget: { targetAccountProfileId: "system-default", targetAccountLabel: "System default", server: "Reports" },
     })).accepted).toBe(true);
     const turn = await harness.backend.waitForTurnStart(1);
     expect(turn.prompt).toBe(prompt);
     const runtimeOptions = RuntimeOptionsSchema.parse(turn.runtimeOptions);
+    expect(runtimeOptions).toMatchObject({ claudeAccountProfileId: "system-default", delegatedMcpServer: "Reports" });
     const [, , dynamic] = buildClaudeSystemPrompt({ cwd: REPOSITORY_PATH, delegationBrief: runtimeOptions?.delegationBrief });
     expect(dynamic).toContain("Use the selected account for this MCP step.");
     expect(dynamic).not.toContain(prompt);

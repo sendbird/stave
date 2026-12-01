@@ -121,6 +121,8 @@ In **Settings > Accounts**, a Claude account's **Check connections for [account]
 
 **Cross-account MCP for Codex** is an app-wide option and starts off. Turn on **Let Codex tasks use MCP servers from a Claude account**, then choose the Claude account (initially **System default**). The list shows the additional servers Codex can use through that account. After an account subagent answers, it stays open for follow-up for up to 24 hours.
 
+For a Personal Claude task, turn on **Hand MCP work to another account when this one cannot do it** on that account. With **Local MCP Server** on, ask for a specific MCP step through **System default** or another signed-in Claude account. Codex uses the Claude account selected in its settings. You can name a server that has not appeared in the list and request a specific Claude model for the step. The child uses Sonnet by default and returns the result to the parent task.
+
 @page concepts | Concepts | Core concepts | concept
 @lead Everything in Stave nests as repository → workspace → task → turn. Once these four words are clear, you can see where every other feature attaches.
 

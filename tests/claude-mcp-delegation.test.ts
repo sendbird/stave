@@ -224,7 +224,24 @@ test("Codex authorization checks the global option and only its selected Claude 
   expect(buildCodexMcpDelegationPrompt(enabled, ["company-mcp-gateway", "Slack"], renamedDirectory)).toBe(note);
 });
 
+test("Codex can use its selected Claude account if a configured connector fails at runtime", () => {
+  const { directory } = layout();
+  for (const codexNames of [["Slack", "Company_MCP_Gateway", "ads", "reports"], null]) {
+    const note = buildCodexMcpDelegationPrompt({ ...DEFAULT_CODEX_MCP_DELEGATION_SETTINGS, enabled: true }, codexNames, directory);
+    expect(note).toContain('account "system-default"');
+    expect(note).toContain("unavailable in this session");
+  }
+});
+
 describe("what the session reads", () => {
+  test("an enabled Claude account can route to a named destination before connector discovery", () => {
+    const { directory } = layout();
+    const cold = { ...directory, connectedServers: () => [] };
+    const note = buildMcpDelegationPrompt(listMcpDelegationAccounts(PERSONAL, cold, { includeEmpty: true }));
+    expect(note).toContain('account "system-default" (System default): no additional servers observed');
+    expect(note).toContain("the user names a target account above");
+  });
+
   test("names the accounts, the servers and how to delegate one step", () => {
     const { directory } = layout();
     const note = buildMcpDelegationPrompt(listMcpDelegationAccounts(PERSONAL, directory))!;

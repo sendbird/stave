@@ -172,6 +172,7 @@ export const PROVIDER_RUNTIME_OPTION_KEYS = [
   "codexAgentTurn",
   "claudeSystemPrompt",
   "delegationBrief",
+  "delegatedMcpServer",
   "claudeMaxTurns",
   "claudeMaxBudgetUsd",
   "claudeTaskBudgetTokens",

@@ -85,6 +85,7 @@ import type { DelegatedAgentRunStart, DelegatedAgentRunRead } from "../../../src
 import { readDelegatedAgentCompletion } from "../../../src/lib/agent-runs/delegated-completion";
 import { buildDelegatedTaskRuntimeOptions } from "../../../src/lib/runs/delegated-task-runtime";
 import { selectedProviderAccount, type ProviderAccountSelection } from "../../../src/lib/providers/provider-account-selection";
+import { getModelCapability } from "../../../src/lib/providers/model-catalog";
 import { admitDelegationUsage, type ProviderUsageSummary, type TeamProviderId } from "../../../src/lib/agent-runs/provider-usage";
 import { formatAgentRunReportMarkdown } from "../../../src/lib/agent-runs/report-markdown";
 import { currentStageRecord } from "../../../src/lib/agent-runs/domain";
@@ -242,6 +243,7 @@ export interface DelegatedTaskHostPort {
     /** The accounts of the request that asked for this turn. */
     accounts?: ProviderAccountSelection;
     delegationBrief?: string;
+    delegatedMcpServer?: string;
     /** Persist the exact execution identity before waiting for completion. */
     onStarted?: (turnId: string) => void;
   }): Promise<{ turnId: string; responseText?: string }>;
@@ -915,6 +917,7 @@ export function createDelegatedTaskCoordinator(
           title: args.turn.title,
           prompt: args.turn.prompt,
           delegationBrief,
+          ...(targetAccountProfileId && server ? { delegatedMcpServer: server } : {}),
           providerId: args.target.providerId,
           model,
           effort,
@@ -1737,11 +1740,14 @@ export function createDelegatedTaskCoordinator(
         account: input.account,
       });
       if (!target.ok) return rejected("invalid-request", null, target.message.slice(0, 500));
+      const model = input.model?.trim() || target.model;
+      if (getModelCapability({ model })?.providerId !== "claude-code")
+        return rejected("invalid-request", null, "Choose a Claude model for account MCP delegation, or omit `model` to use Sonnet.");
       mcpTarget = { targetAccountProfileId: target.accountProfileId, targetAccountLabel: target.label, server: input.server };
       input = {
         ...input,
         provider: "claude-code",
-        model: target.model,
+        model,
         effort: input.effort ?? "medium",
         workspace: input.workspace ?? { mode: "same-workspace" },
       };

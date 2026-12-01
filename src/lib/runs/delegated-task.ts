@@ -243,10 +243,10 @@ export const DelegateTaskToolInputSchema = z.object({
     .max(200)
     .optional()
     .describe(
-      "Only for MCP work this account cannot do: the id of another Claude account named in the \"MCP servers on your other Claude accounts\" note. The subagent runs that one step on that account, in this workspace. Omit `provider`, `model` and `agentConfigId` with it, and omit it for all other work.",
+      "Only for an unavailable MCP step: the id of a Claude account in the turn's MCP delegation instructions. The child runs that step on that account, in this workspace by default. Omit `provider` and `agentConfigId`. `model`, if set, must be a Claude model. Sonnet is the default.",
     ),
   server: z.string().trim().min(1).max(200).optional().describe(
-    "The MCP server this step needs, as named in the \"MCP servers on your other Claude accounts\" note. Only use with `account`.",
+    "The MCP server this step needs. Use its name from the MCP delegation instructions or the user's request. Only use with `account`.",
   ),
   effort: DelegatedTaskEffortSchema.optional().describe(
     "Optional reasoning-effort tier. Defaults to this task's effort when the child runs on the same provider, otherwise the automation default (`medium`). Clamped to what the child's provider and model accept (`ultra` is Codex-only; Claude steps it down to `max`).",

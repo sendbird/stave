@@ -2,6 +2,7 @@ import { createClaudeBackgroundTaskObserver } from "./claude-background-tasks";
 import { runQuestionRequestId, RUN_QUESTION_WAIT_STOP_REASON } from "../../src/lib/agent-runs/persistent-question";
 import { currentProviderAccountId, providerAccountKey, providerAccountKeyMatchesTask } from "../provider-accounts/runtime-scope";
 import { currentClaudeGateway, validateClaudeGatewayModel } from "../provider-accounts/gateway-runtime";
+import { normalizeMcpName } from "../provider-accounts/mcp-delegation";
 import { createClaudeModelResolutionTracker } from "./claude-model-resolution";
 import { CLAUDE_TOOLLESS_QUERY_OPTIONS, isToolsDisabledTurn } from "./toolless-turn";
 import {
@@ -47,7 +48,7 @@ import {
 import { consumeClaudeReadOnlyPromptStream, type ClaudeReadOnlyPromptProgress, type ClaudeReadOnlyPromptResult } from "./claude-read-only-prompt-stream";
 import { createClaudeCompactionTracker } from "./claude-compaction";
 import { claudeNativePlanEnv } from "./native-plan-options";
-import { readSettledClaudeMcpStatus, observeClaudeMcpReadiness } from "./claude-mcp-readiness-summary";
+import { readSettledClaudeMcpStatus, observeClaudeMcpReadiness, summarizeClaudeMcpReadiness } from "./claude-mcp-readiness-summary";
 import { buildClaudeSystemPrompt } from "./claude-system-prompt";
 import { createClaudeSubagentPreToolUseHook, createClaudeSubagentStartHook } from "./claude-subagent-hooks";
 export { resolveClaudeForegroundSubagentInput } from "./claude-subagent-hooks";
@@ -2468,6 +2469,7 @@ export function buildClaudeMcpReadinessNotice(
 export async function waitForClaudeMcpReadiness(args: {
   stream: Pick<Query, "mcpServerStatus">;
   timeoutMs: number;
+  expectedServer?: string;
   signal?: AbortSignal;
   now?: () => number;
   sleep?: (ms: number) => Promise<void>;
@@ -2491,6 +2493,7 @@ export async function waitForClaudeMcpReadiness(args: {
       new Promise<null>((resolve) => setTimeout(() => resolve(null), ms)));
   const startedAt = now();
   const deadline = startedAt + args.timeoutMs;
+  const expectedName = args.expectedServer && normalizeMcpName(args.expectedServer);
 
   let summary: Pick<
     ClaudeMcpReadinessResult,
@@ -2520,8 +2523,10 @@ export async function waitForClaudeMcpReadiness(args: {
     if (!servers) {
       break;
     }
-    summary = observeClaudeMcpReadiness(servers);
-    if (summary.pending.length === 0) {
+    // A settled snapshot of unrelated servers can precede remote discovery.
+    const target = expectedName ? servers.find((server) => normalizeMcpName(server.name) === expectedName) : undefined;
+    summary = expectedName && !target ? summarizeClaudeMcpReadiness(servers) : observeClaudeMcpReadiness(servers);
+    if (expectedName ? target && target.status !== "pending" : summary.pending.length === 0) {
       return { ...summary, waitedMs: now() - startedAt, timedOut: false };
     }
     const remaining = deadline - now();
@@ -3634,6 +3639,7 @@ export async function streamClaudeWithSdk(
       const readiness = await waitForClaudeMcpReadiness({
         stream: queryResult,
         timeoutMs: CLAUDE_MCP_READINESS_TIMEOUT_MS,
+        expectedServer: args.runtimeOptions?.delegatedMcpServer,
         signal: gateAbort.signal,
       });
       // Surfaced as a turn event rather than folded into the prompt: the user

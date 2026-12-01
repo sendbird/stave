@@ -46,6 +46,7 @@ export const RuntimeOptionsObjectSchema = z
     claudeAgentTurn: z.boolean().optional(),
     codexAgentTurn: z.boolean().optional(),
     delegationBrief: z.string().max(12_000).optional(),
+    delegatedMcpServer: z.string().trim().min(1).max(200).optional(),
     claudeSystemPrompt: z.string().max(20_000).optional(),
     claudeMaxTurns: z.number().int().min(1).max(200).optional(),
     claudeMaxBudgetUsd: z.number().min(0).max(10_000).optional(),

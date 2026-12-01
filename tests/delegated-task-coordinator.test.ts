@@ -7,6 +7,8 @@ import { RunLedgerStore } from "../electron/persistence/run-ledger-store";
 import { DelegatedAnswerStore } from "../electron/persistence/delegated-answer-store";
 import { recordDelegatedTaskAnswersDelivered } from "../src/lib/runs/delegated-task-answers";
 import { createTurnAdmission } from "../electron/host-service/turn-admission";
+import { createConstrainedHostRouter } from "../electron/host-service/supervision/constrained-route-host";
+import { freezeAdaptivePolicy } from "../electron/host-service/supervision/adaptive-policy";
 import {
   createDelegatedTaskCoordinator,
   deriveDelegationKey,
@@ -265,7 +267,7 @@ describe("MCP work handed to another Claude account", () => {
   test("the step runs on the named account, in this workspace, on the delegation model", async () => {
     const usageCalls: unknown[] = [];
     const harness = harnessFor("low", usageCalls);
-    const response = await harness.coordinator.delegateFromTool({ prompt: "Upload report.html with the gateway.", account: "system-default", model: "claude-opus-5-5", wait: false }, { ...caller, providerId: "codex" });
+    const response = await harness.coordinator.delegateFromTool({ prompt: "Upload report.html with the gateway.", account: "system-default", wait: false }, { ...caller, providerId: "codex" });
     expect(response.accepted).toBe(true);
     expect(resolveCalls.at(-1)).toEqual({ callerProviderId: "codex", callerAccountProfileId: PERSONAL, account: "system-default" });
     await Bun.sleep(0);
@@ -281,6 +283,25 @@ describe("MCP work handed to another Claude account", () => {
     expect(usageCalls[0]).toEqual({ claudeAccountProfileId: "system-default", codexAccountProfileId: "system-default" });
     expect(harness.createWorkspaceCalls).toHaveLength(0);
   });
+
+  for (const providerId of ["claude-code", "codex"] as const) {
+    test(`${providerId} routes account MCP work to the target model and returns its answer`, async () => {
+      const parent = freezeAdaptivePolicy({ providerId, model: providerId === "codex" ? "gpt-6-luna" : "claude-haiku-4-5", agent: null, settings: null, accounts: caller.accounts });
+      const router = createConstrainedHostRouter({
+        assignment: () => null, settings: () => null, profiles: () => [],
+        parentPolicy: () => ({ ...parent, allowedModels: [parent.allowedModels[0]!] }),
+        history: () => [], cwd: async () => null, classify: async () => ({ ok: false }),
+      });
+      const harness = createHarness({ resolveMcpDelegationAccount: accountResolver, resolveTurnRoute: router,
+        runTask: async () => ({ turnId: "mcp-turn", responseText: "status: ok\nresults: report-123" }) });
+      const response = await harness.coordinator.delegateFromTool({ account: "system-default", server: "Reports",
+        model: "claude-opus-5-5", prompt: "Read the report ID." }, { ...caller, providerId });
+      expect(response.child).toMatchObject({ providerId: "claude-code", accountLabel: "System default", result: "status: ok\nresults: report-123" });
+      expect(harness.runTaskCalls).toEqual([expect.objectContaining({ providerId: "claude-code", model: "claude-opus-5-5",
+        delegatedMcpServer: "Reports",
+        accounts: { claudeAccountProfileId: "system-default", codexAccountProfileId: "system-default" } })]);
+    });
+  }
 
   test("nothing starts while that account's usage is critical or exhausted, unless the user asked", async () => {
     for (const status of ["critical", "exhausted"] as const) {
@@ -303,6 +324,7 @@ describe("MCP work handed to another Claude account", () => {
     };
     expect(await refused({ account: "work" })).toContain("must be one of");
     expect(await refused({ account: "system-default", provider: "codex" })).toContain("Omit `provider`");
+    expect(await refused({ account: "system-default", model: "gpt-6-luna" })).toContain("Choose a Claude model");
     expect(await refused({ account: "system-default", agentConfigId: "reviewer" })).toContain("Omit `provider`");
     expect(await refused({ account: "system-default", parentTaskId: PARENT_TASK, parentWorkspaceId: PARENT_WORKSPACE, repositoryPath: REPOSITORY_PATH }, null)).toContain("inside a Stave turn");
     expect(harness.runTaskCalls).toHaveLength(0);
