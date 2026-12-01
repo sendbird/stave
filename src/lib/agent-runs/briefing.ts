@@ -36,6 +36,7 @@ import { currentEventWait, type AgentRunEventWait } from "./event-wait";
 import { admittedWorkspaceScripts, inheritedWorkspaceChecks, inheritedWorkspaceCheckRevision, workspaceCheckInstruction, workspaceCheckMet, workspaceCheckMode, workspaceCheckRevision, workspaceCheckRevisionMatches, type WorkspaceCheckCriterion } from "./workspace-check";
 import type { EventWaitWake } from "./event-wait-observe";
 import type { StageTurnReason } from "./policy";
+import { AUTOMATIC_TURN_REPLY_LANGUAGE_RULE, STAGE_REPORT_REPLY_LANGUAGE_RULE } from "@/lib/supervision/reply-language";
 import { revisionsMatch } from "./verification-contract";
 
 export const AGENT_RUN_TOOL_NAMES = Object.freeze({
@@ -205,6 +206,12 @@ function describeAdmittedChecks(aggregate: AgentRunAggregate): string[] {
   ];
 }
 
+/**
+ * Whose language a run turn answers in. Stage, reminder, wake and repair turns
+ * carry it in their context part, a user's reply inside a stage in its own.
+ */
+export const AGENT_RUN_REPLY_LANGUAGE_RULE = `${AUTOMATIC_TURN_REPLY_LANGUAGE_RULE} ${STAGE_REPORT_REPLY_LANGUAGE_RULE}`;
+
 /** Execution feedback shared by every role, for routing and strategy decisions. */
 export function describeAgentRunExecutionContext(aggregate: AgentRunAggregate): string {
   const { agentRun } = aggregate;
@@ -303,6 +310,7 @@ export function buildAgentRunTurnContextPart(args: {
     title: "Agent Run Stage",
     content: [
       "A Stave agent run started this turn. The user did not type this message and may not be watching.",
+      AGENT_RUN_REPLY_LANGUAGE_RULE,
       // Put the stable reporting/authority contract before this turn's state.
       args.reason === "repair-checks" ? checksRepairClosing(args.aggregate) : STAGE_TURN_CLOSING,
       // Stage prompts already include the implicit workflow's plan instruction.

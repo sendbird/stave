@@ -27,6 +27,19 @@ export function userSettingsPermissionOptions(
   return normalizedPermissionOptions(providerId, settings?.[providerId] ?? {});
 }
 
+/**
+ * The user's response style for a primary supervised turn, as a turn they typed
+ * carries it (`provider-runtime-options.ts`). Without it an agent run, a reply
+ * inside a stage and a wake answered without the style the user set. Nothing
+ * when it was never synced or is empty; a delegate's caller passes no settings.
+ */
+export function supervisedTurnResponseStyle(
+  settings: { prompts?: { responseStyle: string } } | null | undefined,
+): Pick<ProviderRuntimeOptions, "responseStylePrompt"> {
+  const responseStyle = settings?.prompts?.responseStyle.trim();
+  return responseStyle ? { responseStylePrompt: responseStyle } : {};
+}
+
 /** Managed ownership changes who controls a task, never its permissions. */
 export function resolveManagedTaskRuntimeOptions(args: {
   providerId: ProviderId;

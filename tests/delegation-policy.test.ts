@@ -9,6 +9,7 @@ import {
   normalizedPermissionOptions,
 } from "@/lib/runs/delegation-policy";
 import { buildDelegatedTaskRuntimeOptions } from "@/lib/runs/delegated-task-runtime";
+import { supervisedTurnResponseStyle, userSettingsPermissionOptions } from "@/lib/providers/managed-task-runtime";
 
 const auto = {
   claudePermissionMode: "auto" as const,
@@ -429,6 +430,25 @@ test("delegations inherit native auto-review only within the parent permission",
     .toMatchObject({ codexApprovalsReviewer: "user", codexApprovalPolicy: "untrusted" });
 });
 
+
+test("the response style reaches a primary supervised turn and stays out of permissions", () => {
+  const db = new Database(":memory:");
+  db.exec("CREATE TABLE app_state (key TEXT PRIMARY KEY, value_json TEXT NOT NULL, updated_at TEXT NOT NULL)");
+  const store = new DelegationPolicyStore(db as never);
+  // Settings synced before the style existed still load.
+  store.saveSettings({ "claude-code": {}, codex: {} });
+  expect(supervisedTurnResponseStyle(store.loadSettings())).toEqual({});
+  store.saveSettings({ "claude-code": {}, codex: {}, prompts: { responseStyle: "  Answer in two sentences.  " } });
+  expect(supervisedTurnResponseStyle(new DelegationPolicyStore(db as never).loadSettings()))
+    .toEqual({ responseStylePrompt: "Answer in two sentences." });
+  store.saveSettings({ "claude-code": {}, codex: {}, prompts: { responseStyle: "  " } });
+  expect(supervisedTurnResponseStyle(store.loadSettings())).toEqual({});
+  expect(supervisedTurnResponseStyle(undefined)).toEqual({});
+  expect(DelegationPermissionSettingsSchema.safeParse({ "claude-code": {}, codex: {}, prompts: { responseStyle: 1 } }).success).toBe(false);
+  for (const providerId of ["claude-code", "codex"] as const)
+    expect(JSON.stringify(userSettingsPermissionOptions(providerId, store.loadSettings()))).not.toContain("responseStyle");
+  db.close();
+});
 
 test("browser preferences survive storage separately from inheritable permissions", () => {
   const db = new Database(":memory:");

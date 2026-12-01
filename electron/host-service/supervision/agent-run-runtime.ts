@@ -79,6 +79,7 @@ import {
 import { TaskCompletionSignalSchema, type TaskCompletionSignal } from "../../../src/lib/supervision/wake-up-policy";
 import {
   AGENT_RUN_CONTEXT_SOURCE_ID,
+  AGENT_RUN_REPLY_LANGUAGE_RULE,
   buildAgentRunBriefing,
   buildAgentRunTurnContextPart,
   buildEventWakePrompt,
@@ -2440,7 +2441,7 @@ export function createAgentRunRuntime(deps: AgentRunRuntimeDependencies): AgentR
         ...(browserRequested ? { providerBrowserAlwaysOn: true } : {}),
         ...(adaptive ? { model: adaptive.model, ...adaptive.runtimeOptions } : {}) } }), context: {
         type: "retrieved_context", sourceId: AGENT_RUN_CONTEXT_SOURCE_ID, title: "Agent stage reply",
-        content: `${describeAgentRunExecutionContext(aggregate)}\n${endedWait ? `Your wait for ${endedWait.kind}${endedWait.target ? ` on ${endedWait.target}` : ""} ended without the event, and the user's reply continues the run.\n` : ""}This is the user's reply in the current stage. Handle it once and report the stage using the reporting tools. If it is only a clarification, answer it and keep the stage blocked on the missing decision. Do not restart or repeat the original assignment.`,
+        content: `${AGENT_RUN_REPLY_LANGUAGE_RULE}\n${describeAgentRunExecutionContext(aggregate)}\n${endedWait ? `Your wait for ${endedWait.kind}${endedWait.target ? ` on ${endedWait.target}` : ""} ended without the event, and the user's reply continues the run.\n` : ""}This is the user's reply in the current stage. Handle it once and report the stage using the reporting tools. If it is only a clarification, answer it and keep the stage blocked on the missing decision. Do not restart or repeat the original assignment.`,
       } };
     },
     resourceRootForTask: (taskId) => {

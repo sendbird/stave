@@ -1,3 +1,4 @@
+import { AUTOMATIC_TURN_REPLY_LANGUAGE_RULE } from "../src/lib/supervision/reply-language";
 import { describe, expect, test } from "bun:test";
 import { Database } from "bun:sqlite";
 import { randomUUID } from "node:crypto";
@@ -272,6 +273,8 @@ describe("supervisor runtime", () => {
     expect(JSON.stringify(calls[0]?.retrievedContextParts)).toContain(
       "stave:wake-up",
     );
+    // Its English notice is not the user's language.
+    expect(JSON.stringify(calls[0]?.retrievedContextParts)).toContain(AUTOMATIC_TURN_REPLY_LANGUAGE_RULE);
 
     const stored = harness.store.get(wakeUp.id);
     expect(stored?.occurrenceCount).toBe(1);
@@ -1298,6 +1301,7 @@ describe("supervisor runtime — completion trigger", () => {
     };
     expect(context.content).toContain("task-child-fresh");
     expect(context.content).not.toContain("task-child-1");
+    expect(context.content).toContain(AUTOMATIC_TURN_REPLY_LANGUAGE_RULE);
   });
 
   test("a stopped wake-up refuses an update instead of resurrecting", async () => {

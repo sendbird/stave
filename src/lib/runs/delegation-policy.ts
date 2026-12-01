@@ -80,6 +80,11 @@ export const DelegationPermissionSettingsSchema = z
       providerBrowserAutoArm: z.boolean(),
       providerBrowserAutoFallbackDomains: z.string(),
     }).strict().optional(),
+    // The user's response style, for primary supervised turns: a turn Stave
+    // starts answers the same user as one they typed.
+    prompts: z.object({
+      responseStyle: z.string().max(10_000),
+    }).strict().optional(),
   })
   .strict();
 export type DelegationPermissionSettings = z.infer<

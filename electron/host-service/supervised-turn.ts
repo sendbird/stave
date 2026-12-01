@@ -11,7 +11,7 @@ import type { AgentRunInitialContext } from "../../src/lib/agent-runs/initial-co
  * `electron/host-service.ts`).
  */
 import type { AgentRunStageIdentity } from "../../src/lib/agent-runs/domain";
-import { userSettingsPermissionOptions } from "../../src/lib/providers/managed-task-runtime";
+import { supervisedTurnResponseStyle, userSettingsPermissionOptions } from "../../src/lib/providers/managed-task-runtime";
 import type {
   CanonicalRetrievedContextPart,
   ProviderId,
@@ -78,11 +78,12 @@ export async function runSupervisedTurn(args: {
   // Wakes and event continuations are still the user's primary task. Read
   // current preferences rather than losing Always when the composer is absent.
   // A supervised delegate must not acquire its parent's browser access.
-  const browserOptions = !args.parentTaskId &&
-    (args.fingerprint?.providerId === "claude-code" || args.fingerprint?.providerId === "codex")
-      ? store.delegationPolicies.loadSettings()?.browser
+  const userSettings = args.parentTaskId ? undefined : store.delegationPolicies.loadSettings();
+  const browserOptions =
+    args.fingerprint?.providerId === "claude-code" || args.fingerprint?.providerId === "codex"
+      ? userSettings?.browser
       : undefined;
-  const runtimeOptions = { ...browserOptions, ...args.runtimeOptions };
+  const runtimeOptions = { ...browserOptions, ...supervisedTurnResponseStyle(userSettings), ...args.runtimeOptions };
   const credentials = args.gatewayCredentials ?? (await requestHostGatewayCredentials(accounts))?.credentials;
   return withGatewayCredential(credentials, () => withProviderAccountScope(accounts, () => runTask({
     workspaceId: args.workspaceId,
