@@ -303,6 +303,69 @@ describe("MCP work handed to another Claude account", () => {
     });
   }
 
+  test("a legacy receipt uses the parent's provider and current account to reauthorize", async () => {
+    const checked: unknown[] = [];
+    const harness = createHarness({ parentDefaults: { providerId: "claude-code" },
+      resolveMcpDelegationAccount: (input) => { checked.push(input); return accountResolver(input); },
+      runTask: async () => ({ turnId: "done" }),
+    });
+    const { child } = await harness.coordinator.delegate(delegateArgs({ providerId: "claude-code", lifecycle: "detached" }), {
+      mcpTarget: { targetAccountProfileId: "system-default", targetAccountLabel: "System default" },
+    });
+    await harness.coordinator.waitForInFlight();
+    const result = await harness.restart().followUp({
+      parentTaskId: PARENT_TASK, delegationKey: child!.delegationKey, prompt: "Read again.",
+      expected: { delegatedTaskId: child!.delegatedTaskId, delegatedWorkspaceId: child!.delegatedWorkspaceId, attempt: child!.attempt },
+    }, { accounts: caller.accounts });
+    expect(result.accepted).toBe(true);
+    expect(checked).toEqual([{ callerProviderId: "claude-code", callerAccountProfileId: PERSONAL, account: "system-default" }]);
+  });
+
+  test("an ordinary helper on a pooled account keeps the parent's frozen model list", async () => {
+    const parent = freezeAdaptivePolicy({ providerId: "claude-code", model: "claude-sonnet-5-5", agent: null, settings: null, accounts: caller.accounts });
+    const router = createConstrainedHostRouter({
+      assignment: () => null, settings: () => null, profiles: () => [],
+      parentPolicy: () => ({ ...parent, allowedModels: ["claude-sonnet-5-5"] }),
+      history: () => [], cwd: async () => null, classify: async () => ({ ok: false }),
+    });
+    const harness = createHarness({ resolveTurnRoute: router });
+    const response = await harness.coordinator.delegateFromTool({ provider: "claude-code", model: "claude-opus-5-5",
+      prompt: "Read the report ID.", wait: true }, { ...caller, providerId: "claude-code", accounts: { claudeAccountProfileId: WORK } });
+    expect(response.child).toMatchObject({ phase: "failed", reason: "The model is outside the frozen routing catalog." });
+    expect(harness.runTaskCalls).toHaveLength(0);
+  });
+
+  for (const providerId of ["claude-code", "codex"] as const) {
+    test(`${providerId} refuses to resume a saved MCP delegation after opting out`, async () => {
+      let enabled = true;
+      const harness = createHarness({
+        resolveMcpDelegationAccount: ({ account, callerProviderId, callerAccountProfileId }) =>
+          enabled && callerProviderId === providerId && (providerId === "codex" || callerAccountProfileId === PERSONAL)
+            ? accountResolver({ account }) : { ok: false, message: "MCP delegation is off." },
+        runTask: async ({ prompt }) => {
+          if (prompt === "First MCP step.") throw new Error("Turn failed");
+          return { turnId: "done" };
+        },
+      });
+      const request = { account: "system-default", lifecycle: "detached", wait: true };
+      const { child: failed } = await harness.coordinator.delegateFromTool({ ...request, prompt: "First MCP step." }, { ...caller, providerId });
+      const { child: waiting } = await harness.coordinator.delegateFromTool({ ...request, prompt: "Second MCP step." }, { ...caller, providerId });
+      const action = (child: NonNullable<typeof failed>) => ({
+        parentTaskId: PARENT_TASK, delegationKey: child.delegationKey, prompt: "Try again.",
+        expected: { delegatedTaskId: child.delegatedTaskId, delegatedWorkspaceId: child.delegatedWorkspaceId, attempt: child.attempt },
+      });
+      expect(failed?.phase).toBe("failed");
+      expect(waiting?.phase).toBe("waiting");
+      enabled = false;
+      const restarted = harness.restart();
+      expect(await restarted.retry({ ...action(failed!), parentWorkspaceId: PARENT_WORKSPACE, repositoryPath: REPOSITORY_PATH }, { accounts: { claudeAccountProfileId: WORK } }))
+        .toMatchObject({ accepted: false, message: "MCP delegation is off." });
+      expect(await restarted.followUp(action(waiting!), { ...caller, callerProviderId: providerId }))
+        .toMatchObject({ accepted: false, message: "MCP delegation is off." });
+      expect(harness.runTaskCalls).toHaveLength(2);
+    });
+  }
+
   test("nothing starts while that account's usage is critical or exhausted, unless the user asked", async () => {
     for (const status of ["critical", "exhausted"] as const) {
       const harness = harnessFor(status);
@@ -383,7 +446,7 @@ describe("MCP work handed to another Claude account", () => {
     const claims = harness.store.listReceipts({ runId: child.runId }).filter((receipt) => receipt.type === "accepted");
     expect(claims).toHaveLength(2);
     for (const claim of claims) {
-      expect(claim.detail).toMatchObject({ targetAccountProfileId: "system-default", targetAccountLabel: "System default", server: "Artifact library" });
+      expect(claim.detail).toMatchObject({ targetAccountProfileId: "system-default", targetAccountLabel: "System default", server: "Artifact library", mcpSource: { providerId: "codex" } });
     }
   });
 

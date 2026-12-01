@@ -113,7 +113,7 @@ A Claude account that Stave created has two MCP choices of its own. Both are kep
   - Settings lists under the option which account can do this for which servers, before you turn it on.
   - A skill or instruction that says to call a tool of such a server is carried out the same way, so a skill written for the company account also works here.
   - The subagent runs in the same workspace and uses Sonnet by default. You can request a specific Claude model for the step. Its answer ends with a status (`ok`, `partial`, `needs_auth`, `missing_connector` or `failed`) and the links, ids or short excerpts the task needs.
-  - A retry or a follow-up of that subagent runs on the same account again, whichever account is selected by then. The subagent list shows the account it ran on.
+  - A retry or a follow-up uses the original target account while delegation to it is still allowed. The subagent list shows the account it ran on.
   - It does not start while the other account's usage is critical or used up. Low usage is allowed.
   - What the subagent reads on the other account comes back into this account's conversation. Leave the option off if the two accounts must not exchange content.
   - Stave compares server names only. Recent connection checks and turn observations take precedence for 12 hours. Without a recent observation, Stave uses the configured server and connector names and omits servers that the account's saved configuration marks as needing sign-in.

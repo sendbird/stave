@@ -274,7 +274,13 @@ export interface DelegateCaller {
 
 type McpDelegationAccountResolution = { ok: true; accountProfileId: string; label: string; model: string } | { ok: false; message: string };
 
-type McpDelegationTarget = Pick<RunReceiptDetail, "targetAccountProfileId" | "targetAccountLabel" | "server">;
+type McpDelegationTarget = Pick<RunReceiptDetail, "targetAccountProfileId" | "targetAccountLabel" | "server" | "mcpSource">;
+
+function mcpSourceFor(providerId: ProviderId | undefined, accounts?: ProviderAccountSelection): RunReceiptDetail["mcpSource"] {
+  if (providerId === "codex") return { providerId };
+  if (providerId === "claude-code") return { providerId, accountProfileId: selectedProviderAccount(providerId, accounts) };
+  return undefined;
+}
 
 interface DelegationDefaults {
   parentTurnId?: string;
@@ -876,7 +882,8 @@ export function createDelegatedTaskCoordinator(
         if (dependencies.resolveTurnRoute) routingRequests.set(args.executionId, requestId);
         const routed = await dependencies.resolveTurnRoute?.({ requestId, workspaceId: args.target.workspaceId, taskId: args.target.taskId, parentTaskId: args.parentTaskId,
           providerId: args.target.providerId, prompt: args.turn.prompt, model: args.turn.model, effort: args.turn.effort,
-          modelPinned: Boolean(args.turn.model), effortPinned: args.turn.effortPinned, accounts: args.turn.accounts }).finally(() => { routingRequests.delete(args.executionId); });
+          modelPinned: Boolean(args.turn.model), effortPinned: args.turn.effortPinned, accounts: args.turn.accounts,
+          mcpTargetAccountProfileId: args.turn.mcpTarget?.targetAccountProfileId }).finally(() => { routingRequests.delete(args.executionId); });
         routingDecision = routed?.decision?.routing;
         const current = args.ledger.getRunAggregate({ runId: args.runId, stepId: args.stepId });
         if (!current || current.step.executionId !== args.executionId || (!isActiveDelegatedTaskPhase(current.step.status) && current.step.error !== DELEGATED_TASK_DETACHED_REASON)) return;
@@ -1445,6 +1452,11 @@ export function createDelegatedTaskCoordinator(
     }
     const mcpTarget = existing ? existingDetail : defaults.mcpTarget;
     const { targetAccountProfileId, targetAccountLabel, server } = mcpTarget ?? {};
+    const mcpSource = mcpTarget?.mcpSource ?? defaults.mcpTarget?.mcpSource;
+    if (existing && args.retry && targetAccountProfileId) {
+      const refusal = await mcpContinuationRefusal({ targetAccountProfileId, mcpSource }, args.parentTaskId, { accounts: defaults.accounts });
+      if (refusal) return rejected("invalid-request", existingSummary, refusal);
+    }
     const accounts = accountsForDelegatedTurn(defaults.accounts, targetAccountProfileId);
 
     // ── Concurrency ─────────────────────────────────────────────────────
@@ -1579,7 +1591,7 @@ export function createDelegatedTaskCoordinator(
       detail: {
         providerId: args.providerId,
         ...(args.model ? { model: args.model } : {}),
-        ...(targetAccountProfileId ? { targetAccountProfileId, targetAccountLabel, server } : {}),
+        ...(targetAccountProfileId ? { targetAccountProfileId, targetAccountLabel, server, mcpSource } : {}),
         ...(effort ? { effort } : {}),
         permissionProfile: args.permissionProfile,
         ...(args.access ? { access: args.access } : {}),
@@ -1734,6 +1746,9 @@ export function createDelegatedTaskCoordinator(
         return rejected("invalid-request", null, "`account` works only inside a Stave turn.");
       if (input.provider === "codex" || input.agentConfigId)
         return rejected("invalid-request", null, "`account` names a Claude account for MCP work. Omit `provider` and `agentConfigId`.");
+      const mcpSource = mcpSourceFor(caller.providerId ?? "claude-code", caller.accounts);
+      if (!mcpSource)
+        return rejected("invalid-request", null, "Account MCP delegation is available to Claude and Codex turns.");
       const target = await dependencies.resolveMcpDelegationAccount({
         callerProviderId: caller.providerId,
         callerAccountProfileId: selectedProviderAccount("claude-code", caller.accounts),
@@ -1743,7 +1758,7 @@ export function createDelegatedTaskCoordinator(
       const model = input.model?.trim() || target.model;
       if (getModelCapability({ model })?.providerId !== "claude-code")
         return rejected("invalid-request", null, "Choose a Claude model for account MCP delegation, or omit `model` to use Sonnet.");
-      mcpTarget = { targetAccountProfileId: target.accountProfileId, targetAccountLabel: target.label, server: input.server };
+      mcpTarget = { targetAccountProfileId: target.accountProfileId, targetAccountLabel: target.label, server: input.server, mcpSource };
       input = {
         ...input,
         provider: "claude-code",
@@ -1911,6 +1926,31 @@ export function createDelegatedTaskCoordinator(
         : "The subagent is still working. Its answer arrives with this task's next turn under Subagent results.",
     });
   };
+
+  async function mcpContinuationRefusal(target: McpDelegationTarget | null | undefined, parentTaskId: string, context: DelegatedTaskRequestContext) {
+    const account = target?.targetAccountProfileId;
+    if (!account) return null;
+    const caller = mcpSourceFor(context.callerProviderId, context.accounts);
+    // Older receipts have only the target. Recheck the current caller, or
+    // resolve the parent's provider for a user-initiated continuation.
+    const source = target?.mcpSource ?? caller ?? mcpSourceFor(
+      (await dependencies.resolveParentDefaults?.({ parentTaskId }).catch(() => null))?.providerId, context.accounts,
+    );
+    if (!source) return "Stave could not identify the source for this MCP delegation. Start a new delegation from the parent task.";
+    const check = async (origin: NonNullable<RunReceiptDetail["mcpSource"]>) => {
+      const access = await dependencies.resolveMcpDelegationAccount?.({
+        callerProviderId: origin.providerId,
+        callerAccountProfileId: origin.providerId === "claude-code" ? origin.accountProfileId : selectedProviderAccount("claude-code", context.accounts),
+        account,
+      });
+      return access?.ok && access.accountProfileId === account ? null
+        : access?.ok === false ? access.message : "The saved MCP delegation account is unavailable.";
+    };
+    const refusal = await check(source);
+    if (refusal || !caller || (source.providerId === caller.providerId &&
+      (source.providerId === "codex" || (caller.providerId === "claude-code" && source.accountProfileId === caller.accountProfileId)))) return refusal;
+    return check(caller);
+  }
 
   const stopChild = async (rawArgs: unknown): Promise<DelegatedTaskActionResponse> => {
       const parsed = DelegatedTaskStopArgsSchema.safeParse(rawArgs);
@@ -2120,13 +2160,8 @@ export function createDelegatedTaskCoordinator(
         return rejected("already-active", resolved.child);
       }
       const originalClaim = acceptedReceiptForRun(resolved.ledger, resolved.runId, resolved.step.attempt);
-      if (context.callerProviderId === "codex" && originalClaim?.detail?.targetAccountProfileId) {
-        const access = await dependencies.resolveMcpDelegationAccount?.({
-          callerProviderId: "codex", callerAccountProfileId: selectedProviderAccount("claude-code", context.accounts),
-          account: originalClaim.detail.targetAccountProfileId,
-        });
-        if (!access?.ok) return rejected("invalid-request", resolved.child, access?.message);
-      }
+      const mcpRefusal = await mcpContinuationRefusal(originalClaim?.detail, args.parentTaskId, context);
+      if (mcpRefusal) return rejected("invalid-request", resolved.child, mcpRefusal);
       const permissionPolicy = await dependencies.resolvePermissionPolicy?.({ parentTaskId: args.parentTaskId, delegatedTaskId: target.taskId, providerId: target.providerId, permissionProfile: args.permissionProfile, agentConfigId: originalClaim?.detail?.agentConfigId });
       // Before the checks below, which stay synchronous with the target update.
       await revalidateSameWorkspaceWriters(resolved.ledger, { workspaceId: target.workspaceId, runId: resolved.runId, policy: permissionPolicy, providerId: target.providerId });

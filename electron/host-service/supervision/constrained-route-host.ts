@@ -48,8 +48,10 @@ export function createConstrainedHostRouter(deps: {
       const parent = input.parentTaskId ? deps.parentPolicy?.(input.parentTaskId) : undefined;
       if (parent && parent.providerId !== providerId && helperKeepsParentProvider(parent)) throw new Error("The helper must keep the parent's provider.");
       const autoRouting = input.autoRouting ?? parent?.autoRouting ?? settings?.routing.autoRoutingEnabled ?? false;
-      const sharesParentCatalog = parent?.providerId === providerId &&
-        (!parent.accountProfileId || parent.accountProfileId === selectedProviderAccount(providerId, input.accounts));
+      const mcpTarget = input.mcpTargetAccountProfileId;
+      const usesSeparateMcpAccount = providerId === "claude-code" && mcpTarget !== undefined &&
+        mcpTarget === selectedProviderAccount(providerId, input.accounts) && mcpTarget !== parent?.accountProfileId;
+      const sharesParentCatalog = parent?.providerId === providerId && !usesSeparateMcpAccount;
       const frozen = input.allowedModels ?? (sharesParentCatalog ? parent.allowedModels : undefined);
       const pool = (frozen ?? pins ?? getSdkModelOptions({ providerId })).filter((id) => !pins || Boolean(resolveApiConnectionModel({ runtime: providerId, models: pins, model: id })));
       let allowedModels = autoRouting ? listEligibleRouteModels({ profile, providerId, exclusiveModels: pool }) : [...pool];

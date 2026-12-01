@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { ProviderAccountSelectionSchema } from "../providers/provider-accounts";
+import { ProviderAccountProfileIdSchema, ProviderAccountSelectionSchema } from "../providers/provider-accounts";
 import type { AgentRunTurnRoute } from "../../../electron/host-service/supervision/agent-run-runtime";
 import type { RoutingDecisionConfig } from "../providers/routing-decision";
 
@@ -14,6 +14,8 @@ export const ConstrainedRouteInputSchema = z.object({
   /** An execution's explicit Auto choice, independent of the app-wide toggle. */
   autoRouting: z.boolean().optional(),
   accounts: ProviderAccountSelectionSchema.optional(),
+  /** Explicit MCP target approved by the delegation coordinator. */
+  mcpTargetAccountProfileId: ProviderAccountProfileIdSchema.optional(),
   allowedModels: z.array(z.string().min(1).max(200)).min(1).max(64).optional(),
 }).strict();
 export type ConstrainedRouteInput = z.infer<typeof ConstrainedRouteInputSchema>;

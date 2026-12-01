@@ -803,7 +803,7 @@ function createToolServer(options?: {
           ...input,
           parentTaskId: callerTaskId(caller, input.parentTaskId),
         }), caller.kind === "turn" ? { accounts: caller.grant.accounts, waitForAccountAnswer: true,
-          callerProviderId: caller.grant.providerId === "codex" ? "codex" : undefined } : {}),
+          callerProviderId: caller.grant.providerId === "codex" || caller.grant.providerId === "claude-code" ? caller.grant.providerId : undefined } : {}),
       });
     },
   );
