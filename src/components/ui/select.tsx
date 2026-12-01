@@ -115,11 +115,14 @@ function SelectTrigger({
     >
       {children}
       {/*
-       * AUI's Icon draws its own chevron as children. Rendering the Icon AS a
-       * second chevron (`render={<ChevronDownIcon />}`) nested one svg inside
-       * the other, so two chevrons of different sizes overlapped like a check.
+       * The chevron goes in as children. AUI's Icon draws its own 16px chevron
+       * only when it has none, so rendering the Icon AS a chevron
+       * (`render={<ChevronDownIcon />}`) nested one svg inside the other and two
+       * chevrons overlapped like a check. Children keep the density-scaled size.
        */}
-      <AuiSelect.Icon />
+      <AuiSelect.Icon>
+        <ChevronDownIcon aria-hidden className={sx(overlayLayout.selectArrow)} />
+      </AuiSelect.Icon>
     </AuiSelect.Trigger>
   );
 }
