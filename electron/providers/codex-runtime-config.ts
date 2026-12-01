@@ -1,4 +1,5 @@
 import { currentProviderAccountId } from "../provider-accounts/runtime-scope";
+import { REPLY_LANGUAGE_RULE } from "../../src/lib/supervision/reply-language";
 import { REPLY_SCREENSHOT_INSTRUCTION } from "../../src/lib/tool-images/tool-images";
 import { WORKSPACE_SCRATCH_INSTRUCTION, WORKSPACE_SCRATCH_SUBAGENT_DELEGATION_INSTRUCTION } from "../../src/lib/workspace-scratch";
 import { createHash } from "node:crypto";
@@ -178,6 +179,11 @@ export function buildCodexDeveloperInstructions(args: {
   hasStaveLocalMcp?: boolean;
 }) {
   const parts: string[] = [];
+  // A secondary read-only run answers under its own prompt's output contract,
+  // matching the Claude adapter.
+  if (!args.secondaryReadOnly) {
+    parts.push(REPLY_LANGUAGE_RULE);
+  }
   const baseSystemPrompt = args.runtimeOptions?.claudeSystemPrompt?.trim();
   if (baseSystemPrompt) {
     parts.push(baseSystemPrompt);

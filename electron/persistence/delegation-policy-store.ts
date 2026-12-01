@@ -58,6 +58,17 @@ export class DelegationPolicyStore {
       DelegationPermissionSettingsSchema.parse(settings),
     );
   }
+  /**
+   * The user's response style setting, for the turns the host starts. Kept
+   * under its own key, outside the strict permission snapshot above.
+   */
+  loadResponseStyle(): string | null {
+    const value = this.read("prompts.response-style");
+    return typeof value === "string" ? value : null;
+  }
+  saveResponseStyle(responseStyle: string) {
+    this.write("prompts.response-style", responseStyle);
+  }
   /** The user's Stave Auto settings, for the turns the host routes (`agent-run-route.ts`). */
   loadRouteSettings(): AgentRouteSettings | null {
     const parsed = AgentRouteSettingsSchema.safeParse(this.read("routing.agent-route-settings"));

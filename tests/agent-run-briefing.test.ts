@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { createLocalMcpReachabilityProbe } from "../electron/host-service/supervision/local-mcp-reachability";
 import {
   AGENT_RUN_REPLY_LANGUAGE_RULE,
+  AGENT_RUN_TURN_REASONS,
   buildAgentRunBriefing,
   describeAgentRunExecutionContext,
   buildAgentRunTurnContextPart,
@@ -9,7 +10,7 @@ import {
   compileAgentRunStagePrompt,
   agentRunPermissionRuntimeOptions,
 } from "../src/lib/agent-runs/briefing";
-import { STAGE_REPORT_LANGUAGE_NOTE } from "../src/lib/supervision/reply-language";
+import { REPLY_LANGUAGE_LABEL, REPLY_LANGUAGE_RULE, STAGE_REPORT_LANGUAGE_NOTE, withUserLanguage } from "../src/lib/supervision/reply-language";
 import { extractStageFacts, parseDiffShortStat } from "../src/lib/agent-runs/facts";
 import { AGENT_RUN_LIMITS, createStageRecord } from "../src/lib/agent-runs/domain";
 import { buildAgentRunWorkflow } from "../src/lib/agent-runs/agent-run";
@@ -128,24 +129,43 @@ describe("run briefing", () => {
     expect(JSON.stringify({ briefing, part })).not.toContain(aggregate.agentRun.id);
   });
 
-  test("every turn Stave starts says whose language to answer in, and names no language", () => {
+  test("every run turn says whose language to answer in, and names no language", () => {
     const aggregate = atBuild();
-    const reasons = [
-      "stage-start", "continue-after-user", "reporting-restored", "resume-after-usage-limit",
-      "resume-after-account-switch", "resume-after-restart", "resume-after-event",
-      "resume-after-wait-expired", "retry-after-provider-error", "nudge", "repair-checks",
-    ] as const;
-    for (const reason of reasons) {
+    // The record behind this list is typed by reason, so a new reason is covered here without an edit.
+    expect(AGENT_RUN_TURN_REASONS.length).toBeGreaterThanOrEqual(11);
+    for (const reason of AGENT_RUN_TURN_REASONS) {
       const { content } = buildAgentRunTurnContextPart({ aggregate, reason });
       expect(content).toContain(AGENT_RUN_REPLY_LANGUAGE_RULE);
-      // The rule comes before the turn's own English state, not after it.
+      // The reminder comes before the turn's own English state, not after it.
       expect(content.indexOf(AGENT_RUN_REPLY_LANGUAGE_RULE)).toBeLessThan(content.indexOf("Current stage:"));
+      // One form of the rule per turn: the host adds the full rule only where none is present.
+      expect(content.split(REPLY_LANGUAGE_LABEL)).toHaveLength(2);
     }
     expect(AGENT_RUN_REPLY_LANGUAGE_RULE).toContain("in the user's language");
-    expect(AGENT_RUN_REPLY_LANGUAGE_RULE).toContain("summary, decisions, reasons");
-    // The user's language is whatever they write in: no language is fixed here.
-    expect(AGENT_RUN_REPLY_LANGUAGE_RULE).not.toMatch(/Korean|English|한국어/);
-    expect(STAGE_REPORT_LANGUAGE_NOTE).not.toMatch(/Korean|English|한국어/);
+    expect(AGENT_RUN_REPLY_LANGUAGE_RULE).toContain("stage reports and blocks");
+    // The user's language is whatever they write in: no language is fixed anywhere.
+    for (const text of [AGENT_RUN_REPLY_LANGUAGE_RULE, REPLY_LANGUAGE_RULE, STAGE_REPORT_LANGUAGE_NOTE, withUserLanguage("Review the change.", undefined)])
+      expect(text).not.toMatch(/Korean|English|한국어/);
+  });
+
+  test("the full rule orders its sources and leaves repository text alone", () => {
+    // What the user's instructions name wins over the language they last wrote in, and both over another agent's brief.
+    const order = ["the user's instructions name", "the user's own latest message", "an assignment another agent wrote"].map((phrase) => REPLY_LANGUAGE_RULE.indexOf(phrase));
+    expect(order.every((index) => index > 0)).toBe(true);
+    expect([...order].sort((a, b) => a - b)).toEqual(order);
+    expect(REPLY_LANGUAGE_RULE).toContain("its main language when it mixes several");
+    expect(REPLY_LANGUAGE_RULE).toContain("commit messages, pull request text and repository files follow their project's conventions");
+    // It never claims who wrote the turn's message: a user's own reply carries it too.
+    expect(REPLY_LANGUAGE_RULE).not.toContain("this message");
+    expect(AGENT_RUN_REPLY_LANGUAGE_RULE).not.toContain("this message");
+  });
+
+  test("a brief carries the user's language only when the delegating agent names it", () => {
+    expect(withUserLanguage("Review the change.", undefined)).toBe("Review the change.");
+    expect(withUserLanguage("Review the change.", "   ")).toBe("Review the change.");
+    const brief = withUserLanguage("Review the change.", " 한국어\n(Korean) ");
+    expect(brief.startsWith("Review the change.\n\nUser language: 한국어 (Korean). ")).toBe(true);
+    expect(brief).toContain("write your answer and any report text in that language");
   });
 
   test("the context part names an agent run's agent and a legacy run's workflow", () => {

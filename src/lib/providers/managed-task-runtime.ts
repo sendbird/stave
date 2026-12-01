@@ -28,16 +28,17 @@ export function userSettingsPermissionOptions(
 }
 
 /**
- * The user's response style for a primary supervised turn, as a turn they typed
- * carries it (`provider-runtime-options.ts`). Without it an agent run, a reply
- * inside a stage and a wake answered without the style the user set. Nothing
- * when it was never synced or is empty; a delegate's caller passes no settings.
+ * The user's response style for a turn the host starts in a task the user
+ * owns, as a turn they typed carries it (`provider-runtime-options.ts`).
+ * Without it an agent run, a wake, a scheduled run and a reply inside a stage
+ * answered without the style the user set. Nothing when it was never synced
+ * or is empty.
  */
-export function supervisedTurnResponseStyle(
-  settings: { prompts?: { responseStyle: string } } | null | undefined,
+export function hostTurnResponseStyle(
+  responseStyle: string | null | undefined,
 ): Pick<ProviderRuntimeOptions, "responseStylePrompt"> {
-  const responseStyle = settings?.prompts?.responseStyle.trim();
-  return responseStyle ? { responseStylePrompt: responseStyle } : {};
+  const trimmed = responseStyle?.trim();
+  return trimmed ? { responseStylePrompt: trimmed } : {};
 }
 
 /** Managed ownership changes who controls a task, never its permissions. */

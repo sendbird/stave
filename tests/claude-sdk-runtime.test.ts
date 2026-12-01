@@ -1,3 +1,4 @@
+import { REPLY_LANGUAGE_RULE } from "../src/lib/supervision/reply-language";
 import { consumeClaudeReadOnlyPromptStream } from "../electron/providers/claude-read-only-prompt-stream";
 import { describe, expect, setSystemTime, test } from "bun:test";
 import path from "node:path";
@@ -1366,6 +1367,7 @@ describe("buildClaudeSystemPrompt", () => {
     expect(parts[0]).toBe(
       [
         parts[0].split("\n\n")[0],
+        REPLY_LANGUAGE_RULE,
         CLAUDE_STAVE_NATIVE_BROWSER_INSTRUCTIONS,
         WORKSPACE_SCRATCH_INSTRUCTION,
       ].join("\n\n"),
@@ -1373,6 +1375,17 @@ describe("buildClaudeSystemPrompt", () => {
     // The current Claude tool contract, not Codex's cua_repl.
     expect(parts[0]).toContain("mcp__claude-in-chrome__*");
     expect(parts[0]).not.toContain("cua_repl");
+  });
+
+  test("a primary turn's cached prefix says whose language to answer in; a secondary run's does not", () => {
+    const primary = buildClaudeSystemPrompt({ cwd: workspaceRoot, responseStylePrompt: "Be brief." });
+    // In the static prefix, so it is byte-stable across turns and tasks.
+    expect(primary[0]).toContain(REPLY_LANGUAGE_RULE);
+    expect(primary.slice(1).join("\n")).not.toContain(REPLY_LANGUAGE_RULE);
+    // A judge or planner answers under its own prompt's output contract.
+    expect(buildClaudeSystemPrompt({ cwd: workspaceRoot, secondaryReadOnly: true }).join("\n")).not.toContain(REPLY_LANGUAGE_RULE);
+    // The user's language is whatever they write in: no language is fixed here.
+    expect(REPLY_LANGUAGE_RULE).not.toMatch(/Korean|English|한국어/);
   });
 
   test("names the restricted execution modes that never get Chrome", () => {

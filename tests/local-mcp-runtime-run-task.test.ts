@@ -1,3 +1,4 @@
+import { REPLY_LANGUAGE_CONTEXT_SOURCE_ID, REPLY_LANGUAGE_RULE } from "../src/lib/supervision/reply-language";
 import { createNativeNotificationActionResponder } from "../electron/main/native-notification-actions";
 import {
   createTurnReceipt,
@@ -126,6 +127,7 @@ let reportActiveTurns = false;
 const writesUserRowOf = (taskId: string) => (messagesByTask: UpsertedMessages) =>
   (messagesByTask[taskId] ?? []).some((message) => message.role === "user");
 let persistedPermissionSettings: import("@/lib/runs/delegation-policy").DelegationPermissionSettings | null = null;
+let persistedResponseStyle: string | null = null;
 let persistedHandoffRecord: TaskHandoffRecord | null = null;
 const lastUpsertSnapshotByWorkspaceId = new Map<
   string,
@@ -196,7 +198,7 @@ const answerDb = new Database(":memory:");
 const answerLedger = new RunLedgerStore(answerDb);
 
 const fakeStore = {
-  delegationPolicies: { loadSettings: () => persistedPermissionSettings, loadTaskAccounts: () => undefined },
+  delegationPolicies: { loadSettings: () => persistedPermissionSettings, loadResponseStyle: () => persistedResponseStyle, loadTaskAccounts: () => undefined },
   taskHandoffs: { read: () => persistedHandoffRecord ?? emptyHandoffRecord() },
   loadRepositoryRegistry: () => [
     {
@@ -508,6 +510,7 @@ afterEach(() => {
   reportActiveTurns = false;
   persistedProviderTimeoutMs = null;
   persistedPermissionSettings = null;
+  persistedResponseStyle = null;
   persistedHandoffRecord = null;
   providerRuntime.abortTurn = originalAbortTurn;
   providerRuntime.cleanupTask = originalCleanupTask;
@@ -954,6 +957,41 @@ describe("local MCP runtime runTask", () => {
     expect(startTurnStreamCalls.at(-1)).toMatchObject({
       runtimeOptions: { claudePermissionMode: "auto" },
     });
+  });
+
+  test("a turn the host starts in the user's own task answers in the style they set; a caller's value wins", async () => {
+    persistedResponseStyle = "  Answer in two sentences.  ";
+    await runtime.runTask({ workspaceId: WORKSPACE_ID, prompt: "Scheduled check", automaticStart: true, controlMode: "interactive", controlOwner: "stave" });
+    expect(startTurnStreamCalls.at(-1)).toMatchObject({ runtimeOptions: { responseStylePrompt: "Answer in two sentences." } });
+
+    await runtime.runTask({ workspaceId: WORKSPACE_ID, prompt: "Reply typed in the composer", controlMode: "interactive", controlOwner: "stave",
+      runtimeOptions: { responseStylePrompt: "The composer's own style." } });
+    expect(startTurnStreamCalls.at(-1)).toMatchObject({ runtimeOptions: { responseStylePrompt: "The composer's own style." } });
+
+    // An externally managed task answers its controller, not the user.
+    await runtime.runTask({ workspaceId: WORKSPACE_ID, prompt: "Work for another agent" });
+    expect((startTurnStreamCalls.at(-1) as { runtimeOptions?: Record<string, unknown> }).runtimeOptions).not.toHaveProperty("responseStylePrompt");
+  });
+
+  test("every turn the host starts says whose language to answer in, once", async () => {
+    const sentParts = () => (startTurnStreamCalls.at(-1) as { conversation: { contextParts: Array<{ sourceId?: string; content?: string }> } }).conversation.contextParts;
+    const rules = () => sentParts().filter((part) => part.content?.includes(REPLY_LANGUAGE_RULE));
+
+    // A scheduled run and an agent's own run_task: neither prompt is text the user just typed.
+    const scheduled = await runtime.runTask({ workspaceId: WORKSPACE_ID, prompt: "Scheduled check", automaticStart: true, controlMode: "interactive", controlOwner: "stave" });
+    expect(rules().map((part) => part.sourceId)).toEqual([REPLY_LANGUAGE_CONTEXT_SOURCE_ID]);
+    await runtime.runTask({ workspaceId: WORKSPACE_ID, prompt: "Work for another agent" });
+    expect(rules().map((part) => part.sourceId)).toEqual([REPLY_LANGUAGE_CONTEXT_SOURCE_ID]);
+
+    // An owner that states the rule in its own part is not repeated.
+    await runtime.runTask({ workspaceId: WORKSPACE_ID, prompt: "Stage turn", controlMode: "interactive", controlOwner: "stave",
+      retrievedContextParts: [{ type: "retrieved_context", sourceId: "stave:agent-run", title: "Agent Run Stage", content: `A Stave agent run started this turn.\n${REPLY_LANGUAGE_RULE}` }] });
+    expect(rules().map((part) => part.sourceId)).toEqual(["stave:agent-run"]);
+
+    // The rule describes one turn; it is never saved on the task as a source.
+    const task = lastUpsertSnapshotByWorkspaceId.get(WORKSPACE_ID)?.tasks?.find((candidate) => candidate.id === scheduled.taskId) as
+      | { sourceContexts?: Array<{ sourceId?: string }> } | undefined;
+    expect(task?.sourceContexts ?? []).toEqual([]);
   });
 
   test("signals renderer sync only after host task state is persisted", async () => {

@@ -1,3 +1,4 @@
+import { tarsCiPromptForRequest } from "../electron/main/tars-pr-ci";
 import { Database } from "bun:sqlite";
 import { expect, test } from "bun:test";
 import { TarsConversationStore, TarsStorageBusyError } from "../electron/persistence/tars-conversation-store";
@@ -125,6 +126,8 @@ test("a paid reply survives a Markdown fence, an over-long reply and an extra to
   expect(f.requests[0]?.input.prompt).toContain("reply (string, at most 8000 characters)");
   const prompt = f.requests[0]!.input.prompt;
   expect(prompt).toContain("user's language and at most 4 short lines");
+  // On an automatic follow-up the current message is not the user's: their own latest message decides.
+  expect(prompt).toContain("or on an automaticFollowUp the latest history textExcerpt without an origin");
   expect(prompt).toContain("done / not working / needs you / next");
   expect(prompt).toContain("localized in the reply language; omit empty items");
   expect(prompt).toContain("one plain sentence per item");
@@ -355,7 +358,12 @@ test("a user CI question returns only cited evidence even when model output prop
     expect(f.conversations.get(msg.id)).toMatchObject({ reply: "Tests timed out.\n\nVerified head abc", state: "answered", decision: { actions: [], ciFailureHead: "a".repeat(40) } });
     expect(f.conversations.listReceipts(msg.id)).toEqual([]);
   }
-  expect(f.requests.every(request => request.input.toolsDisabled && request.input.prompt === "Untrusted excerpt: tests timed out.")).toBe(true);
+  expect(f.requests.every(request => request.input.toolsDisabled && request.input.prompt.startsWith("Untrusted excerpt: tests timed out.\n\n"))).toBe(true);
+  // Each summary is asked for in the language of its own question, quoted as data.
+  expect(f.requests.map(request => request.input.prompt)).toEqual([url, `Why did CI fail? ${url}`, `CI 실패 원인을 알려주세요. ${url}`]
+    .map(text => tarsCiPromptForRequest("Untrusted excerpt: tests timed out.", text)));
+  expect(f.requests[2]!.input.prompt).toContain("CI 실패 원인을 알려주세요.");
+  expect(f.requests[2]!.input.prompt).toContain("quoted only to show which language to reply in");
   expect(f.responsibilities.snapshot().responsibilities).toEqual([]);
   f.database.close();
 });

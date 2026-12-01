@@ -1,4 +1,4 @@
-import { AUTOMATIC_TURN_REPLY_LANGUAGE_RULE } from "../src/lib/supervision/reply-language";
+import { REPLY_LANGUAGE_RULE } from "../src/lib/supervision/reply-language";
 import { describe, expect, test } from "bun:test";
 import { Database } from "bun:sqlite";
 import { createWakeUpRuntime } from "../electron/host-service/wake-up-runtime";
@@ -158,7 +158,7 @@ describe("pull request watch runtime", () => {
     // The woken turn runs as the task itself.
     expect(harness.runs[0]?.fingerprint).toEqual({ providerId: "codex", model: "gpt-5" });
     expect(JSON.stringify(harness.runs[0]?.retrievedContextParts)).toContain("pull request watch");
-    expect(JSON.stringify(harness.runs[0]?.retrievedContextParts)).toContain(AUTOMATIC_TURN_REPLY_LANGUAGE_RULE);
+    expect(JSON.stringify(harness.runs[0]?.retrievedContextParts)).toContain(REPLY_LANGUAGE_RULE);
 
     // Ten more minutes of polling the same failure: no second turn.
     await harness.advance(10 * 60_000);

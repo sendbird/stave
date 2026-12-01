@@ -4,12 +4,14 @@ import { DelegationPolicyStore } from "../electron/persistence/delegation-policy
 import {
   resolveDelegationPermissionPolicy,
   DelegationPermissionSettingsSchema,
+  DelegationSettingsSyncSchema,
+  splitDelegationSettingsSync,
   permissionOptions,
   restrictPermissionOptions,
   normalizedPermissionOptions,
 } from "@/lib/runs/delegation-policy";
 import { buildDelegatedTaskRuntimeOptions } from "@/lib/runs/delegated-task-runtime";
-import { supervisedTurnResponseStyle, userSettingsPermissionOptions } from "@/lib/providers/managed-task-runtime";
+import { hostTurnResponseStyle, userSettingsPermissionOptions } from "@/lib/providers/managed-task-runtime";
 
 const auto = {
   claudePermissionMode: "auto" as const,
@@ -431,20 +433,34 @@ test("delegations inherit native auto-review only within the parent permission",
 });
 
 
-test("the response style reaches a primary supervised turn and stays out of permissions", () => {
+test("the response style is synced with the permissions but stored under its own key", () => {
   const db = new Database(":memory:");
   db.exec("CREATE TABLE app_state (key TEXT PRIMARY KEY, value_json TEXT NOT NULL, updated_at TEXT NOT NULL)");
   const store = new DelegationPolicyStore(db as never);
-  // Settings synced before the style existed still load.
-  store.saveSettings({ "claude-code": {}, codex: {} });
-  expect(supervisedTurnResponseStyle(store.loadSettings())).toEqual({});
-  store.saveSettings({ "claude-code": {}, codex: {}, prompts: { responseStyle: "  Answer in two sentences.  " } });
-  expect(supervisedTurnResponseStyle(new DelegationPolicyStore(db as never).loadSettings()))
-    .toEqual({ responseStylePrompt: "Answer in two sentences." });
-  store.saveSettings({ "claude-code": {}, codex: {}, prompts: { responseStyle: "  " } });
-  expect(supervisedTurnResponseStyle(store.loadSettings())).toEqual({});
-  expect(supervisedTurnResponseStyle(undefined)).toEqual({});
-  expect(DelegationPermissionSettingsSchema.safeParse({ "claude-code": {}, codex: {}, prompts: { responseStyle: 1 } }).success).toBe(false);
+  expect(store.loadResponseStyle()).toBeNull();
+  expect(hostTurnResponseStyle(store.loadResponseStyle())).toEqual({});
+
+  const synced = splitDelegationSettingsSync({ "claude-code": {}, codex: {}, prompts: { responseStyle: "  Answer in two sentences.  " } });
+  store.saveSettings(synced.permissions);
+  store.saveResponseStyle(synced.responseStyle!);
+  expect(hostTurnResponseStyle(new DelegationPolicyStore(db as never).loadResponseStyle())).toEqual({ responseStylePrompt: "Answer in two sentences." });
+
+  // The permission snapshot is exactly what a build without the style writes
+  // and reads: its strict schema refuses any key it does not know.
+  const stored = JSON.parse((db.query("SELECT value_json FROM app_state WHERE key = 'delegation.permission-settings'").get() as { value_json: string }).value_json);
+  expect(Object.keys(stored).sort()).toEqual(["claude-code", "codex"]);
+  expect(DelegationPermissionSettingsSchema.safeParse(stored).success).toBe(true);
+  expect(DelegationPermissionSettingsSchema.safeParse({ ...stored, prompts: { responseStyle: "x" } }).success).toBe(false);
+
+  // A sync without a style keeps the stored one; an empty one clears it.
+  expect(splitDelegationSettingsSync({ "claude-code": {}, codex: {} })).toEqual({ permissions: { "claude-code": {}, codex: {} } });
+  store.saveResponseStyle("  ");
+  expect(hostTurnResponseStyle(store.loadResponseStyle())).toEqual({});
+
+  // The transport is as strict as the snapshot.
+  expect(DelegationSettingsSyncSchema.safeParse({ "claude-code": {}, codex: {}, prompts: { responseStyle: 1 } }).success).toBe(false);
+  expect(DelegationSettingsSyncSchema.safeParse({ "claude-code": {}, codex: {}, prompts: { responseStyle: "x".repeat(10_001) } }).success).toBe(false);
+  expect(DelegationSettingsSyncSchema.safeParse({ "claude-code": {}, codex: {}, unknown: true }).success).toBe(false);
   for (const providerId of ["claude-code", "codex"] as const)
     expect(JSON.stringify(userSettingsPermissionOptions(providerId, store.loadSettings()))).not.toContain("responseStyle");
   db.close();

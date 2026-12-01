@@ -75,7 +75,7 @@ import {
 } from "../../src/lib/supervision/pull-request-watch";
 import { validateFleetQueueAction } from "../../src/lib/fleet/control-plane";
 import { refuseWakeUpForAgentRun } from "../../src/lib/supervision/automatic-turn-owner";
-import { AUTOMATIC_TURN_REPLY_LANGUAGE_RULE } from "../../src/lib/supervision/reply-language";
+import { REPLY_LANGUAGE_RULE } from "../../src/lib/supervision/reply-language";
 import type {
   CanonicalRetrievedContextPart,
   ProviderRuntimeOptions,
@@ -265,7 +265,7 @@ function buildWakeUpContextPart(args: {
     title: "Scheduled Wake",
     content: [
       "A Stave schedule started this turn. The user did not type this message and may not be watching.",
-      AUTOMATIC_TURN_REPLY_LANGUAGE_RULE,
+      REPLY_LANGUAGE_RULE,
       `This is occurrence ${args.occurrenceNumber}${cap}, scheduled for ${args.dueAt}.`,
       "Report material changes only. Do not ask a question you cannot get answered — if you are blocked, say what is blocking you and stop.",
     ].join("\n"),
@@ -298,7 +298,7 @@ function buildCompletionContextPart(args: {
     title: "Delegated Work Finished",
     content: [
       "A Stave schedule started this turn because this task's subagents finished. The user did not type this message and may not be watching.",
-      AUTOMATIC_TURN_REPLY_LANGUAGE_RULE,
+      REPLY_LANGUAGE_RULE,
       `This is occurrence ${args.occurrenceNumber}${cap}.`,
       args.completions.length === 1
         ? "One delegated run finished:"
@@ -328,7 +328,7 @@ function buildPullRequestContextPart(args: {
     title: "Pull Request Needs Fixing",
     content: [
       "A Stave pull request watch started this turn because this task's pull request needs fixing. The user did not type this message and may not be watching.",
-      AUTOMATIC_TURN_REPLY_LANGUAGE_RULE,
+      REPLY_LANGUAGE_RULE,
       `This is wake ${args.occurrenceNumber}${cap} for pull request #${args.pullRequest.number}. The watch keeps reading it and wakes this task again only for a new failure.`,
       "Report what you changed and whether you pushed. Do not ask a question you cannot get answered — if you are blocked, say what is blocking you and stop.",
     ].join("\n"),

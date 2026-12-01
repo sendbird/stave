@@ -219,6 +219,15 @@ export const DelegateTaskToolInputSchema = z.object({
     .optional()
     .describe("Omit inside a Stave turn: the calling task is used, and any other id is refused."),
   prompt: z.string().min(1).describe("Prompt to run in the delegated task."),
+  userLanguage: z
+    .string()
+    .trim()
+    .min(1)
+    .max(60)
+    .optional()
+    .describe(
+      "The language the user of this task writes in, named as you would say it. Pass it whenever the user may read the subagent's answer: Stave tells the subagent to answer in it, whatever language your prompt is in. Omitted, a subagent with no other signal answers in the language of your prompt.",
+    ),
   access: DelegatedTaskAccessSchema.optional().describe(
     "Use `read-only` for second opinions, reviews and research: the child cannot change files, runs in parallel with other work in this workspace, and needs no approvals. `inherit` (default) runs with this task's own permissions for the same provider, otherwise the target provider's user settings.",
   ),

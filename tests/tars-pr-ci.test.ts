@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { tarsCiPullRequest } from "../src/lib/tars/pr-ci";
-import { readTarsCi } from "../electron/main/tars-pr-ci";
+import { readTarsCi, tarsCiPromptForRequest } from "../electron/main/tars-pr-ci";
+import { applyRuntimeLocale } from "../src/i18n/runtime";
 import type { invokeHostService } from "../electron/main/host-service-client";
 
 const url = "https://github.com/team/project/pull/12";
@@ -45,6 +46,14 @@ test("reads sanitized log excerpts at the observed commit and verifies the head 
   ]);
   expect(result.prompt).toContain("expected 42, received 0");
   expect(result.prompt).not.toContain("synthetic-example");
+  // The reply language comes from the user's request, never from the display language.
+  expect(result.prompt).toContain("in the language of the user's request quoted at the end");
+  for (const locale of ["en", "ko"] as const) {
+    applyRuntimeLocale(locale);
+    expect((await reader().read()).prompt).toBe(result.prompt);
+  }
+  applyRuntimeLocale("en");
+  expect(tarsCiPromptForRequest(result.prompt!, "CI 실패 원인을 요약해 주세요.").endsWith(JSON.stringify("CI 실패 원인을 요약해 주세요."))).toBe(true);
   expect(result.evidence).toContain(head);
   expect(result.evidence).toContain(url + "/checks?check_run_id=42");
 });
