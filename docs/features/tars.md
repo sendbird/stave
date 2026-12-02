@@ -334,8 +334,10 @@ reports on the work.
   blocked or stuck stage, skip the current stage, sign off a stage waiting for
   your approval, or resume a run paused by a usage limit. Resume and retry
   apply at once at Balanced or Hands-off; skip and sign-off always need
-  confirmation. Runs have no turn limit to extend; an extend proposal saved by
-  an earlier version shows as closed, with Resume as the way to continue.
+  confirmation. A run's turn ceiling cannot be extended, and a run that reached
+  it has stopped rather than paused. An extend proposal saved by an earlier
+  version shows as closed, with Resume as the way to continue a run that
+  version paused at its turn limit.
 - Answer what waits in the work's task from your words: approve or deny a
   tool approval, answer a question the run asked, send your words to the run
   as your reply ("tell it to use the existing index"), or request changes on a
