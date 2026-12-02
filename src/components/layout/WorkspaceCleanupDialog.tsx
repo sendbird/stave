@@ -30,8 +30,9 @@ const canArchive = (row: WorkspaceCleanupRow) => !row.archived && !row.branchOnl
   blocker => blocker === "unpushedCommits" || (blocker === "changedFiles" && row.canSaveChanges),
 );
 const canSaveChanges = (row: WorkspaceCleanupRow) => canArchive(row) && row.canSaveChanges === true && row.blockers.includes("changedFiles");
+// A kept detached checkout with commits on no branch is restorable; only removing it is blocked.
 const canRestore = (row: WorkspaceCleanupRow) => row.archived && row.blockers.every(
-  blocker => blocker === "unpushedCommits" || blocker === "externalWorktree",
+  blocker => blocker === "unpushedCommits" || blocker === "unreachableCommits" || blocker === "externalWorktree",
 );
 const selectable = (row: WorkspaceCleanupRow) => ready(row) || canArchive(row) || canRestore(row);
 /** Archived rows whose checkout was removed have no disk usage to report. */

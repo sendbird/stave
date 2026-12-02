@@ -9,7 +9,7 @@ import { cleanupStyles } from "./workspace-cleanup-center.styles";
 import { workspaceCleanupReasonText } from "./workspace-cleanup-reasons";
 
 const worktreeReasons = new Set([
-  "changedFiles", "hiddenChanges", "gitOperationInProgress",
+  "changedFiles", "hiddenChanges", "gitOperationInProgress", "unreachableCommits",
   "worktreeRemoveFailed", "savedChangesGitFailed", "savedChangesVerificationFailed",
   "sensitiveFilesBackupFailed", "sensitiveFilesBackupConflict",
   "savedChangesChangedDuringSave", "savedChangesSubmoduleUnsupported",

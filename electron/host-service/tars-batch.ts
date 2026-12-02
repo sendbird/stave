@@ -8,6 +8,7 @@ import type { TarsActInput, TarsActResult } from "../../src/lib/tars/conversatio
 import type { TarsResponsibility } from "../../src/lib/tars/types";
 import type { createWorkspaceCleanupRuntime } from "./workspace-cleanup-runtime";
 import { fetchGitHubPrStatus } from "./scm-runtime";
+import { isDetachedHead } from "../../src/lib/detached-head";
 
 /** The most items one batch lists, counted after leaving out what its operation cannot act on. */
 const MAX_ITEMS = 1000;
@@ -68,7 +69,8 @@ export function createTarsBatchRuntime(ports: {
     (await ports.cleanup.list(scanDisk, false, { id: workspaceId, repositoryPath })).rows.find(row => row.id === workspaceId && row.repositoryPath === repositoryPath) ?? null;
   /** One pull request lookup for the branch; a merge the inspection already saw needs none. */
   const publicationBlocker = async (workspace: { repositoryPath: string; branch: string; reasons: string[] }) => {
-    if (workspace.reasons.includes("prMerged")) return null;
+    // A detached checkout has no branch to look up; inspection already read its opened publications.
+    if (workspace.reasons.includes("prMerged") || isDetachedHead(workspace.branch)) return null;
     const pr = await (ports.pr ?? fetchGitHubPrStatus)({ cwd: workspace.repositoryPath, target: workspace.branch });
     return !pr.ok ? "prStatusUnavailable" : pr.pr?.state === "OPEN" ? "publicationPending" : null;
   };
@@ -97,7 +99,8 @@ export function createTarsBatchRuntime(ports: {
         else if (seen.has(workspace.id)) reason = "duplicateWorkspace";
         else if (workspace.blockers.length) reason = workspace.blockers.join(",");
         else if (workspace.archived && !action.permanentlyDeleteArchived) reason = "alreadyArchived";
-        else if (action.deleteBranches && !workspace.branchDeletable) reason = "unmergedBranch";
+        // A detached checkout has no branch to delete; the archive skips that step.
+        else if (action.deleteBranches && !workspace.branchDeletable && !isDetachedHead(workspace.branch)) reason = "unmergedBranch";
         if (!reason && workspace) reason = await publicationBlocker(workspace);
         if (workspace) seen.add(workspace.id);
       } else if (action.operation === "cancel" && row.state === "takenOver") {

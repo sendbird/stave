@@ -12,7 +12,7 @@ export interface ArchivedWorkspaceRecord {
   readOnly: boolean;
   savedChangesRef?: string;
   leftoverWorktree?: { dev: number; ino: number } | "cleared";
-  creationOptions?: { useRootNodeModulesSymlink: boolean; initCommand?: string; linkedWorktree?: boolean; linkedSymlinkNames?: string[]; keepWorktree?: boolean };
+  creationOptions?: { useRootNodeModulesSymlink: boolean; initCommand?: string; linkedWorktree?: boolean; linkedSymlinkNames?: string[]; keepWorktree?: boolean; /** Commit a detached-HEAD checkout was on, used to re-create it on restore. */ detachedHead?: string };
 }
 
 /** Archive identity is separate from history; an absent marker means active. */

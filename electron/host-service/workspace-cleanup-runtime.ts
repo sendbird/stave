@@ -2,6 +2,7 @@ import { archiveSensitiveFilesPath, saveArchiveSensitiveFiles, restoreArchiveSen
 import { hasWorkspaceArchiveLeftover } from "./workspace-archive-leftovers";
 import { saveWorkspaceChanges, clearSavedWorkspaceChanges, applySavedWorkspaceChanges, assertWorkspaceArchiveFilesSafe, deleteSavedWorkspaceChanges, discardPartialSavedWorkspaceChanges, listWorkspaceArchiveIgnoredFiles } from "./workspace-archive-snapshot";
 import { existsSync, realpathSync } from "node:fs";
+import { createHash } from "node:crypto";
 import { workspaceRunningCleanupBlockers } from "./workspace-cleanup-running";
 import { createWorkspaceDiskUsage, readWorkspaceDiskUsage, workspaceDiskFolders, type WorkspaceDiskUsage } from "./workspace-disk-usage";
 import { createSubAgentWorktrees } from "./subagent-worktrees";
@@ -18,9 +19,16 @@ import { getScriptStatuses } from "../main/workspace-scripts";
 import { isTarsTrayPinned } from "../../src/lib/tars/clearing";
 import { isNotificationPendingAttention } from "../../src/lib/notifications/notification.types";
 import { worktreeStatusHasMeaningfulChanges } from "../../src/lib/workspace-archive-status";
+import { isDetachedHead } from "../../src/lib/detached-head";
 import { DEFAULT_WORKSPACE_CLEANUP_POLICY, WorkspaceCleanupStateSchema, WorkspaceCleanupPolicySchema, WorkspaceCleanupActArgsSchema, SubAgentWorktreeRemoveArgsSchema, subAgentWorktreeDiskId, type SubAgentWorktreeRemoveArgs, type WorkspaceCleanupActArgs, type WorkspaceCleanupPolicy, type WorkspaceCleanupPreview, type WorkspaceCleanupResult, type WorkspaceCleanupRow } from "../../src/lib/workspace-cleanup-contract";
 
 const DAY = 86400_000;
+/**
+ * Keeps an archived detached-HEAD commit reachable after its checkout is removed,
+ * so Git garbage collection cannot drop it before Restore checks it out again.
+ * Workspace ids contain characters a ref name refuses, so the name is a hash.
+ */
+export const detachedArchivePinRef = (workspaceId: string) => `refs/stave/detached/${createHash("sha256").update(workspaceId).digest("hex").slice(0, 40)}`;
 const canonical = (path: string) => { try { return realpathSync(path); } catch { return resolve(path); } };
 
 export function responsibilityCleanupBlocker(responsibilities: Array<{ executionWorkspaceId: string | null; state: string; publication?: { state: string; watch?: unknown; checks?: unknown } }>, workspaceId: string): string | null {
@@ -68,6 +76,24 @@ export function createWorkspaceCleanupRuntime(ports: {
     console.warn("[workspace-cleanup] saved changes ref could not be deleted after restore; retrying once", { ref });
     const timer = setTimeout(() => {
       void deleteSavedWorkspaceChanges(repositoryPath, ref).catch(() => console.warn("[workspace-cleanup] saved changes ref was left in place", { ref }));
+    }, 60_000);
+    timer.unref();
+  }
+  /**
+   * Drops a detached archive pin once nothing archived needs it. Call it only after
+   * the archive record is gone; a failure is retried once later, never while a
+   * newer archive of the same workspace owns the pin again.
+   */
+  async function dropDetachedPin(repositoryPath: string, workspaceId: string) {
+    const ref = detachedArchivePinRef(workspaceId);
+    const drop = async () => {
+      if (ports.store().listArchivedWorkspacesPersistence().some(record => record.workspaceId === workspaceId)) return true;
+      return (await git(repositoryPath, ["update-ref", "-d", ref]).catch(() => null))?.ok === true;
+    };
+    if (await drop().catch(() => false)) return;
+    console.warn("[workspace-cleanup] detached archive pin could not be deleted; retrying once", { ref });
+    const timer = setTimeout(() => {
+      void drop().catch(() => false).then(dropped => { if (!dropped) console.warn("[workspace-cleanup] detached archive pin was left in place", { ref }); });
     }, 60_000);
     timer.unref();
   }
@@ -169,6 +195,15 @@ export function createWorkspaceCleanupRuntime(ports: {
   }
   /** A linked worktree's own record under `<common>/worktrees/<id>`; the main checkout has no `gitdir`. */
   const worktreeRecordIntact = (adminDir: string) => existsSync(join(adminDir, "HEAD")) && existsSync(join(adminDir, "gitdir"));
+  /**
+   * Whether the checkout at `path` is still on the branch the workspace recorded.
+   * A detached workspace records `HEAD`; its checkout must still be detached on a commit.
+   */
+  async function checkoutOnRecordedBranch(path: string, branch: string, run: typeof git = git) {
+    const head = await run(path, ["symbolic-ref", "--quiet", "--short", "HEAD"]);
+    if (!isDetachedHead(branch)) return head.ok && head.stdout.trim() === branch;
+    return !head.ok && (await run(path, ["rev-parse", "--verify", "--quiet", "HEAD^{commit}"])).ok;
+  }
   async function branchMergePreview(repositoryPath: string, head: string, base: string): Promise<WorkspaceCleanupPreview["branchMerge"]> {
     const count = await git(repositoryPath, ["rev-list", "--count", head, "--not", `refs/heads/${base}`]);
     const value = count.stdout.trim();
@@ -187,8 +222,9 @@ export function createWorkspaceCleanupRuntime(ports: {
     const repository = ports.store().loadRepositoryRegistry().find(repo => repo.repositoryPath === row.repositoryPath);
     const linked = Boolean(repository?.linkedWorkspacePaths?.some(path => canonical(path) === canonical(row.path)) ||
       ports.store().listArchivedWorkspacesPersistence().find(record => record.workspaceId === row.id)?.creationOptions?.linkedWorktree);
+    const detached = !row.branchOnly && isDetachedHead(row.branch);
     const branchRef = `refs/heads/${row.branch}`;
-    const exists = !linked && row.branch && (await checkGit(row.repositoryPath, ["show-ref", "--verify", "--quiet", branchRef])).ok;
+    const exists = !linked && !detached && row.branch && (await checkGit(row.repositoryPath, ["show-ref", "--verify", "--quiet", branchRef])).ok;
     if (exists) {
       const base = repository?.defaultBranch || "main";
       if (preview) preview.branchMerge = await branchMergePreview(row.repositoryPath, branchRef, base);
@@ -205,8 +241,13 @@ export function createWorkspaceCleanupRuntime(ports: {
       const top = preview ? await checkGit(row.path, ["rev-parse", "--show-toplevel"]) : null;
       const checkoutMatches = !top || (top.ok && canonical(top.stdout.trim()) === canonical(row.path));
       if (!checkoutMatches) blockers.push("ownershipChanged");
-      const head = await checkGit(row.path, ["symbolic-ref", "--quiet", "--short", "HEAD"]);
-      if (!head.ok || head.stdout.trim() !== row.branch) blockers.push("ownershipChanged");
+      if (!await checkoutOnRecordedBranch(row.path, row.branch, checkGit)) blockers.push("ownershipChanged");
+      else if (detached && !linked) {
+        // Removing the checkout drops commits that only this detached HEAD reaches.
+        const loose = await checkGit(row.path, ["rev-list", "--count", "HEAD", "--not", "--branches", "--tags", "--remotes"]);
+        if (!loose.ok || !/^\d+$/.test(loose.stdout.trim())) blockers.push("checksUnavailable");
+        else if (loose.stdout.trim() !== "0") blockers.push("unreachableCommits");
+      }
       if (!linked) {
         const [common, repositoryCommon] = await Promise.all([checkGit(row.path, ["rev-parse", "--path-format=absolute", "--git-common-dir"]), checkGit(row.repositoryPath, ["rev-parse", "--path-format=absolute", "--git-common-dir"])]);
         if (!common.ok || !repositoryCommon.ok || canonical(common.stdout.trim()) !== canonical(repositoryCommon.stdout.trim())) blockers.push("ownershipChanged");
@@ -226,7 +267,17 @@ export function createWorkspaceCleanupRuntime(ports: {
     const responsibilities = ports.store().tars.snapshot().responsibilities.filter(work => work.executionWorkspaceId === row.id);
     if (responsibilities.length && !responsibilityCleanupBlocker(responsibilities, row.id)) reasons.push("responsibilityEnded");
     // Publishing work is protected until the host reads the current PR state.
-    if ((preview && row.branch && !blockers.includes("defaultWorkspace")) || checkPr || responsibilities.some(work => work.publication?.state === "opened")) {
+    // A detached checkout has no branch of its own, so each opened publication reads
+    // its own pull request. Only a merge is final; a closed pull request can reopen.
+    if (detached) {
+      for (const { publication } of responsibilities) {
+        if (publication?.state !== "opened" || publication.watch?.stopped === "merged") continue;
+        const status = await readPr({ cwd: row.repositoryPath, target: publication.url ?? publication.branch }, signal);
+        signal?.throwIfAborted();
+        const samePullRequest = publication.number === null || status.pr?.number === publication.number;
+        if (!status.ok || !status.pr || !samePullRequest || !["MERGED", "CLOSED"].includes(status.pr.state)) { blockers.push("publicationPending"); break; }
+      }
+    } else if ((preview && row.branch && !blockers.includes("defaultWorkspace")) || checkPr || responsibilities.some(work => work.publication?.state === "opened")) {
       const status = await readPr({ cwd: linked ? row.path : row.repositoryPath, target: row.branch, requireMatchingBranchTip: true }, signal);
       signal?.throwIfAborted();
       if (preview) {
@@ -251,7 +302,7 @@ export function createWorkspaceCleanupRuntime(ports: {
       bytes = measurement.bytes;
       if (preview) preview.disk = measurement;
     }
-    return { ...row, canSaveChanges: !linked && !row.archived && !row.branchOnly && blockers.includes("changedFiles") && blockers.every(blocker => blocker === "changedFiles" || blocker === "unpushedCommits"), blockers: [...new Set(blockers)], reasons, bytes, branchDeletable, ...(preview ? { preview } : {}) };
+    return { ...row, canSaveChanges: !linked && !detached && !row.archived && !row.branchOnly && blockers.includes("changedFiles") && blockers.every(blocker => blocker === "changedFiles" || blocker === "unpushedCommits"), blockers: [...new Set(blockers)], reasons, bytes, branchDeletable, ...(preview ? { preview } : {}) };
   }
   async function list(scanDisk = false, checkPr = false, target?: { id: string; repositoryPath: string }, preview?: { repositoryPath?: string | undefined; includeArchived?: boolean | undefined }, signal?: AbortSignal) {
     const store = ports.store();
@@ -327,16 +378,24 @@ export function createWorkspaceCleanupRuntime(ports: {
         const savedRef = archive?.savedChangesRef;
         if (savedRef && existsSync(row.path)) throw new Error("savedChangesRestoreFilesExist");
         const linked = Boolean(options?.linkedWorktree);
-        const externalHead = linked && existsSync(row.path) ? await git(row.path, ["symbolic-ref", "--quiet", "--short", "HEAD"]) : null;
-        let branchExists = linked
-          ? externalHead?.ok && externalHead.stdout.trim() === row.branch
-          : row.branch && (await git(row.repositoryPath, ["show-ref", "--verify", "--quiet", `refs/heads/${row.branch}`])).ok;
+        const detached = isDetachedHead(row.branch);
+        // A detached archive re-creates its checkout from the commit it recorded.
+        const detachedCommit = detached && !linked && options?.detachedHead && /^[0-9a-f]{40,64}$/i.test(options.detachedHead) ? options.detachedHead : null;
+        // An existing checkout of a removed detached archive must be on the recorded commit;
+        // a kept checkout may have moved on with new commits.
+        const onRecordedCommit = async () => row.keptWorktree || (detachedCommit !== null &&
+          (await git(row.path, ["rev-parse", "--verify", "--quiet", "HEAD^{commit}"])).stdout.trim().toLowerCase() === detachedCommit.toLowerCase());
+        let branchExists = linked || (detached && existsSync(row.path))
+          ? existsSync(row.path) && await checkoutOnRecordedBranch(row.path, row.branch) && (linked || !detached || await onRecordedCommit())
+          : detached
+            ? detachedCommit !== null && (await git(row.repositoryPath, ["cat-file", "-e", `${detachedCommit}^{commit}`])).ok
+            : row.branch && (await git(row.repositoryPath, ["show-ref", "--verify", "--quiet", `refs/heads/${row.branch}`])).ok;
         if (existsSync(row.path)) {
           const current = await inspect(row);
           const preparation = ports.store().listArchivedWorkspacesPersistence().find(record => record.workspaceId === row.id)?.creationOptions;
           // A failed preparation may leave generated files. The branch/common-dir
           // checks still prove ownership before an explicit retry runs its command.
-          const blocking = current.blockers.filter(reason => reason !== "unpushedCommits" && reason !== "externalWorktree" &&
+          const blocking = current.blockers.filter(reason => reason !== "unpushedCommits" && reason !== "unreachableCommits" && reason !== "externalWorktree" &&
             !(reason === "changedFiles" && preparation?.initCommand && !preparation.linkedWorktree));
           if (blocking.length) throw new Error(blocking.join(","));
           if (!branchExists) throw new Error("restorePathOccupied");
@@ -369,7 +428,9 @@ export function createWorkspaceCleanupRuntime(ports: {
         }
         try {
           if (!linked && branchExists && !existsSync(row.path)) {
-            const added = await git(row.repositoryPath, ["worktree", "add", "--", row.path, row.branch]);
+            const added = await git(row.repositoryPath, detachedCommit
+              ? ["worktree", "add", "--detach", "--", row.path, detachedCommit]
+              : ["worktree", "add", "--", row.path, row.branch]);
             if (!added.ok) throw new Error("worktreeRestoreFailed");
             createdWorktree = Boolean(savedRef);
           }
@@ -397,6 +458,8 @@ export function createWorkspaceCleanupRuntime(ports: {
           throw error;
         }
         ports.store().restoreWorkspacePersistence({ workspaceId: row.id, readOnly: !branchExists });
+        // Only a restored checkout holds the commit again; a read-only restore keeps the pin.
+        if (detached && branchExists) await dropDetachedPin(row.repositoryPath, row.id);
         try {
           // The restore is durable now; a leftover ref only costs disk space.
           if (savedRef && branchExists) await deleteSavedWorkspaceChanges(row.repositoryPath, savedRef).catch(() => deferSavedChangesDeletion(row.repositoryPath, savedRef));
@@ -417,14 +480,18 @@ export function createWorkspaceCleanupRuntime(ports: {
         const keepWorktree = args.keepWorktree === true;
         if (keepWorktree && (!preserveLocalWork || args.saveChanges)) throw new Error("notActiveWorkspace");
         const willSave = (current: WorkspaceCleanupRow) => args.action === "archive" && args.saveChanges === true && current.canSaveChanges === true;
+        // A detached checkout has no branch, so a branch deletion request has nothing to delete.
+        const deleteBranch = !isDetachedHead(row.branch) && (args.action === "deleteBranch" || args.deleteBranch === true);
         if (args.saveChanges && !willSave(row) && !preserveLocalWork) throw new Error("savedChangesUnavailable");
         const remainingBlockers = (current: WorkspaceCleanupRow, blockers: string[]) => blockers.filter(blocker =>
           !(blocker === "unpushedCommits" && (preserveLocalWork || verified || (args.forceDeleteBranch && args.action === "delete"))) &&
+          // Only a kept checkout still holds commits that no ref reaches.
+          !(blocker === "unreachableCommits" && keepWorktree) &&
           !(blocker === "changedFiles" && (keepWorktree || willSave(current))));
         const blockers = remainingBlockers(row, [...new Set([...row.blockers, ...hostBlockers(row, args.action)])]);
         if (blockers.length) throw new Error(blockers.join(","));
         if (args.action === "deleteBranch" && !row.branchOnly) throw new Error("branchHasWorkspace");
-        if (args.action === "deleteBranch" || args.deleteBranch) {
+        if (deleteBranch) {
           if (!row.branchDeletable && !args.forceDeleteBranch) throw new Error("unmergedBranch");
           if (args.forceDeleteBranch && args.action !== "delete") throw new Error("forceRequiresPermanentDelete");
         }
@@ -448,15 +515,27 @@ export function createWorkspaceCleanupRuntime(ports: {
           const saved = willSave(fresh) ? await saveWorkspaceChanges(row.path) : undefined;
           const savedRef = saved?.ref;
           let archive = ports.store().listArchivedWorkspacesPersistence().find(record => record.workspaceId === row.id);
+          let pinnedRef: string | null = null;
+          const unpin = async () => { if (pinnedRef) await dropDetachedPin(row.repositoryPath, row.id); };
           try {
             if (createArchive) {
               const original = ports.store().readWorkspaceCreationOptions({ workspaceId: row.id });
               let dependencyLink = false;
               try { dependencyLink = (await lstat(join(row.path, "node_modules"))).isSymbolicLink(); } catch { /* No dependency link. */ }
+              const detachedHead = isDetachedHead(row.branch) && !linked && existsSync(row.path) ? await git(row.path, ["rev-parse", "--verify", "--quiet", "HEAD^{commit}"]) : null;
+              if (detachedHead?.ok) {
+                const pinned = await git(row.repositoryPath, ["update-ref", detachedArchivePinRef(row.id), detachedHead.stdout.trim()]);
+                if (!pinned.ok) {
+                  if (savedRef) await deleteSavedWorkspaceChanges(row.repositoryPath, savedRef);
+                  throw new Error("detachedCommitPinFailed");
+                }
+                pinnedRef = detachedArchivePinRef(row.id);
+              }
               try { archive = ports.store().archiveWorkspacePersistence({ workspaceId: row.id, repositoryPath: row.repositoryPath, path: row.path, branch: row.branch, name: row.name, savedChangesRef: savedRef,
-                creationOptions: { ...(original ?? { useRootNodeModulesSymlink: dependencyLink, initCommand: repository.newWorkspaceInitCommand }), linkedWorktree: Boolean(linked), ...(linked ? { linkedSymlinkNames } : {}), ...(keepWorktree ? { keepWorktree: true } : {}) } }); }
+                creationOptions: { ...(original ?? { useRootNodeModulesSymlink: dependencyLink, initCommand: repository.newWorkspaceInitCommand }), linkedWorktree: Boolean(linked), ...(linked ? { linkedSymlinkNames } : {}), ...(keepWorktree ? { keepWorktree: true } : {}), ...(detachedHead?.ok ? { detachedHead: detachedHead.stdout.trim() } : {}) } }); }
               catch (error) {
                 if (savedRef) await deleteSavedWorkspaceChanges(row.repositoryPath, savedRef);
+                await unpin();
                 throw error;
               }
               workspaceExecutionGate.invalidateArchives();
@@ -501,6 +580,7 @@ export function createWorkspaceCleanupRuntime(ports: {
                     if (linked) await restoreWorkspaceShelfLinks(row.repositoryPath, row.path, linkedSymlinkNames);
                     ports.store().restoreWorkspacePersistence({ workspaceId: row.id });
                     if (savedRef) await deleteSavedWorkspaceChanges(row.repositoryPath, savedRef);
+                    await unpin();
                   } catch { /* Keep the archive recoverable. */ }
                 }
                 throw error;
@@ -514,7 +594,7 @@ export function createWorkspaceCleanupRuntime(ports: {
           } finally { await saved?.dispose(); }
           // A partial removal leaves an archive the user can restore or delete after moving the folder.
           if (leftoverFiles && args.action === "delete") return;
-          if (args.action === "deleteBranch" || args.deleteBranch) {
+          if (deleteBranch) {
             const deleted = await git(row.repositoryPath, ["branch", args.forceDeleteBranch ? "-D" : "-d", "--", row.branch]);
             if (!deleted.ok) throw new Error("branchDeleteFailed");
           }
@@ -523,6 +603,8 @@ export function createWorkspaceCleanupRuntime(ports: {
             await deleteArchiveSensitiveFiles(sensitiveFilesPath()).catch(() => { throw new Error("sensitiveFilesCleanupFailed"); });
             if (ref) await deleteSavedWorkspaceChanges(row.repositoryPath, ref);
             ports.store().permanentDeleteWorkspace({ workspaceId: row.id });
+            // The pin outlives a failed deletion so the archived commit stays protected.
+            if (isDetachedHead(row.branch)) await dropDetachedPin(row.repositoryPath, row.id);
             delete result.sensitiveFilesSkipped;
           }
         };
