@@ -27,7 +27,7 @@ export function describeProviderSwitch(preview: ProviderSwitchPreview, handoffSe
   if (preview.command) {
     lines.push(i18n.t("composer:providerSwitch.commandAsTyped"));
     // A command meant for the saved session can meet a new one: most commands
-    // then run there, while `/compact` is refused before it is sent.
+    // then go to it, while `/compact` is refused before it is sent.
     if (preview.session === "resume") {
       const refused = isConversationCompactCommand(preview.command) && compactRequiresResumeSession(preview.toProviderId);
       lines.push(refused

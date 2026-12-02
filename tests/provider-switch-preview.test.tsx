@@ -115,7 +115,7 @@ describe("provider switch preview", () => {
     const resumeOf = (history: typeof messages) => ({ nativeSessionId: "saved", syncedThroughMessageId: history.at(-1)!.id });
     const asTyped = "A provider command goes as typed: it receives no part of this task's conversation and no handoff record.";
     const compactRefused = "The session is chosen when you send. If the saved one cannot be resumed, for example after an MCP configuration change, /compact is not sent: a new session has no conversation to compact.";
-    const runsInNewSession = "The session is chosen when you send. If a new one starts instead, for example after an MCP configuration change, the command runs there, without this task's conversation.";
+    const runsInNewSession = "The session is chosen when you send. If a new one starts instead, for example after an MCP configuration change, the command goes to that session.";
     const resumed = buildProviderSwitchPreview({ messages, toProviderId: "claude-code", userInput: input, resume: resumeOf(messages) })!;
     expect(resumed).toMatchObject({ command: "/compact", session: "resume" });
     expect(describeProviderSwitch(resumed, 2)).toEqual(["It resumes the session it had for this task.", asTyped, compactRefused]);
@@ -123,7 +123,7 @@ describe("provider switch preview", () => {
     const claudeLast = messages.slice(0, -2);
     const toCodex = buildProviderSwitchPreview({ messages: claudeLast, toProviderId: "codex", userInput: input, resume: resumeOf(claudeLast) })!;
     expect(describeProviderSwitch(toCodex, 2).at(-1)).toBe(compactRefused);
-    // Another command does run in the new session, and so does `/compact` on a provider without that guard.
+    // Another command goes to the new session, and so does `/compact` on a provider without that guard.
     const otherCommand = buildProviderSwitchPreview({ messages, toProviderId: "claude-code", userInput: "/review the diff", resume: resumeOf(messages) })!;
     expect(describeProviderSwitch(otherCommand, 2)).toEqual(["It resumes the session it had for this task.", asTyped, runsInNewSession]);
     const toCursor = buildProviderSwitchPreview({ messages, toProviderId: "cursor", userInput: input, resume: resumeOf(messages) })!;
