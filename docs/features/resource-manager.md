@@ -86,8 +86,11 @@ repository inspections.
 
 A workspace checked out on a commit rather than a branch (detached HEAD) can be
 archived when that commit is on a local branch, a tag or a remote branch.
-Archive records the commit, and Restore checks the worktree out on that commit
-again, still detached. If the detached HEAD has commits that are on no branch,
+Archive records the commit and keeps it on a hidden Git reference
+(`refs/stave/detached/…`) so garbage collection cannot remove it; Restore
+checks the worktree out on that commit again, still detached, and removes the
+reference. A folder found at the archived path restores only when it is a
+detached checkout of the recorded commit, unless the archive kept its files. If the detached HEAD has commits that are on no branch,
 tag or remote branch, archive is blocked because removing the worktree would
 lose them; choose **Archive and keep files on disk**, or create a branch first.
 A detached workspace has no branch to delete or pull request to check, and its

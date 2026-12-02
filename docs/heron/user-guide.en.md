@@ -1525,6 +1525,13 @@ commits and history. Use Undo in the cleanup center or the Repositories view's
 Archived shelf to restore it. Without saved
 changes, a missing branch opens history read-only and can seed a new workspace draft.
 
+A workspace checked out on a commit rather than a branch (detached HEAD) keeps
+that commit on a hidden Git reference, and Restore checks the same commit out
+again. If the detached HEAD has commits that are on no branch, tag or remote
+branch, archive is blocked: choose **Archive and keep files on disk** or create
+a branch first. Such a workspace cannot save uncommitted changes on archive and
+has no branch to delete.
+
 You can also choose **Archive** from a workspace's sidebar menu. Confirming
 there saves any uncommitted changes before removing the worktree. In the cleanup
 center, turn on **Save uncommitted changes and archive** in the confirmation.
