@@ -128,6 +128,17 @@ describe("provider switch preview", () => {
     expect(describeProviderSwitch(otherCommand, 2)).toEqual(["It resumes the session it had for this task.", asTyped, runsInNewSession]);
     const toCursor = buildProviderSwitchPreview({ messages, toProviderId: "cursor", userInput: input, resume: resumeOf(messages) })!;
     expect(describeProviderSwitch(toCursor, 2).at(-1)).toBe(runsInNewSession);
+    // The ACP runtime puts undelivered agent instructions in front of the input, so the command is then not the
+    // whole input and an excerpt can go with it: the notice for those providers must not promise it goes alone.
+    const unlessAgent = "A provider command goes as typed, with no part of this task's conversation and no handoff record, unless Stave has agent instructions to deliver to the session first. Then they are sent first, the command goes as part of a normal message, and an excerpt of the conversation can go with it.";
+    for (const providerId of ["cursor", "kiro", "opencode"] as const) {
+      const acp = buildProviderSwitchPreview({ messages, toProviderId: providerId, userInput: input, resume: null })!;
+      expect(describeProviderSwitch(acp, 2)).toEqual(["It starts its own session: it has not worked on this task before.", unlessAgent]);
+      const acpHtml = renderToStaticMarkup(createElement(ShelfProviderSwitch, { preview: acp, workspaceId: "ws", taskId: "task" }));
+      expect(acpHtml).toContain("/compact goes as typed unless agent instructions go first");
+      expect(acpHtml).not.toContain("without this task");
+    }
+    expect(describeProviderSwitch(toCodex, 2)[1]).toBe(asTyped);
     const html = renderToStaticMarkup(createElement(ShelfProviderSwitch, { preview, workspaceId: "ws", taskId: "task" }));
     expect(html).toContain("/compact goes as typed, without this task&#x27;s conversation");
     expect(html).not.toContain("excerpt");

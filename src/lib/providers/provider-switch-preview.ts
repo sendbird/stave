@@ -116,3 +116,14 @@ export function buildProviderSwitchPreview(args: {
     summarizedMessages,
   };
 }
+
+/**
+ * Whether a provider's runtime delivers agent instructions as a preamble of
+ * the prompt. The ACP runtime does (`prepareTaskAgentPrompt`): when a session
+ * has not received them yet, they are put in front of the input, so a provider
+ * command is no longer the whole input and the usual replay rules apply.
+ * Claude and Codex carry agent instructions outside the prompt.
+ */
+export function agentInstructionsTravelInPrompt(providerId: ProviderId): boolean {
+  return providerId !== "claude-code" && providerId !== "codex";
+}
