@@ -39,6 +39,8 @@ async function completeResumeHistory(args: {
     let replayChars = args.replayChars;
     let found = false;
     let oldestOffset = offset;
+    // A stored row that is already in the window must not be replayed twice.
+    const residentIds = new Set(args.history.map((message) => message.id));
     const prefix: ChatMessage[] = [];
     for (let scanned = 0; scanned < MAX_RESUME_HISTORY_PREFIX_MESSAGES; scanned += RESUME_HISTORY_PAGE_SIZE) {
       const page = await read({ offset, limit: RESUME_HISTORY_PAGE_SIZE + 1 });
@@ -50,6 +52,7 @@ async function completeResumeHistory(args: {
       for (let index = 0; index < older.length; index++) {
         const message = older[index]!;
         oldestOffset = offset + index + 1;
+        if (residentIds.has(message.id)) continue;
         if (message.id !== args.cursor && eligible && !eligible.has(message)) continue;
         found = message.id === args.cursor;
         const text = found ? "" : message.content;
