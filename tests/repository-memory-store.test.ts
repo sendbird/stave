@@ -372,11 +372,52 @@ describe("curated memory lifecycle", () => {
     expect(no.memory.id).not.toBe(yes.memory.id);
   });
 
-  test("candidate accumulation is bounded without deleting existing knowledge", () => {
+  test("a 51st candidate replaces the least recently confirmed live candidate", () => {
     const { store } = setup();
-    for (let i = 0; i < 60; i++) store.remember({ repositoryPath: REPOSITORY_P, kind: "fact", content: `Candidate ${i}.`, confidence: 0.6, now: NOW });
-    expect(store.list({ repositoryPath: REPOSITORY_P })).toHaveLength(50);
+    const args = { repositoryPath: REPOSITORY_P, kind: "fact" as const, confidence: 0.6 };
+    const forgotten = store.remember({ ...args, content: "Cleared by the user.", now: NOW - 20 })!.memory;
+    expect(store.settings.clear({ repositoryPath: REPOSITORY_P, scope: "candidates", now: NOW - 10 })).toBe(1);
+    store.purgeForgotten({ now: NOW + REPOSITORY_MEMORY_RESTORE_WINDOW_MS });
+    const fingerprint = store.get(forgotten.id);
+    expect(fingerprint?.content).toMatch(/^stave-forgotten:sha256:/);
+    const pendingUndo = store.remember({ ...args, content: "Recently forgotten.", now: NOW - 8, collectionRevision: 1, sourceCreatedAt: NOW - 9 })!.memory;
+    store.softDelete({ id: pendingUndo.id, now: NOW - 6 });
+    const tombstone = store.get(pendingUndo.id);
+    const promoted = store.remember({ ...args, content: "Promoted knowledge.", confidence: 0.9, now: NOW - 12 })!.memory;
+    const otherRepository = store.remember({ ...args, repositoryPath: REPOSITORY_Q, content: "Other repository.", now: NOW - 15 })!.memory;
+    const current = { ...args, collectionRevision: 1, sourceCreatedAt: NOW };
+    const candidates = Array.from({ length: 50 }, (_, index) => store.remember({
+      ...current, content: `Candidate ${index}.`, now: NOW + index,
+    })!.memory);
+    const reconfirmed = store.remember({ ...current, content: candidates[0]!.content, now: NOW + 50 })!.memory;
+    const newest = store.remember({ ...current, content: "Candidate 51.", now: NOW + 51 });
+
+    expect(newest?.outcome).toBe("inserted");
+    expect(store.get(candidates[1]!.id)).toBeNull();
+    expect(store.get(reconfirmed.id)).toEqual(reconfirmed);
+    expect(store.get(promoted.id)).toEqual(promoted);
+    expect(store.get(otherRepository.id)).toEqual(otherRepository);
+    expect(store.get(forgotten.id)).toEqual(fingerprint);
+    expect(store.get(pendingUndo.id)).toEqual(tombstone);
+    expect(store.remember({ ...current, content: forgotten.content, now: NOW + 52 })).toBeNull();
+    expect(store.remember({ ...current, content: pendingUndo.content, now: NOW + 52 })).toBeNull();
+    expect(store.list({ repositoryPath: REPOSITORY_P }).filter((row) => row.recallMode === "candidate")).toHaveLength(50);
     expect(store.recall({ repositoryPath: REPOSITORY_P, query: "candidate", now: NOW })).toEqual([]);
+  });
+
+  test("a failed eviction rolls back the incoming candidate", () => {
+    const { database, store } = setup();
+    const args = { repositoryPath: REPOSITORY_P, kind: "fact" as const, confidence: 0.6, now: NOW };
+    for (let index = 0; index < 50; index++) {
+      store.remember({ ...args, content: `Candidate ${index}.` });
+    }
+    const before = store.list({ repositoryPath: REPOSITORY_P });
+    database.exec(`CREATE TRIGGER reject_eviction BEFORE DELETE ON repository_memories
+      BEGIN SELECT RAISE(ABORT, 'Test eviction failure'); END;`);
+
+    expect(() => store.remember({ ...args, content: "Incoming candidate." })).toThrow("Test eviction failure");
+    expect(database.inTransaction).toBe(false);
+    expect(store.list({ repositoryPath: REPOSITORY_P })).toEqual(before);
   });
 
   test("search pages are bounded, filterable and project-scoped", () => {
@@ -403,6 +444,7 @@ describe("curated memory lifecycle", () => {
   test("two-character Korean terms and literal underscores work without FTS", () => {
     const { database } = setup();
     const store = new RepositoryMemoryStore({
+      get inTransaction() { return database.inTransaction; },
       exec(sql: string) { if (sql.includes("CREATE VIRTUAL TABLE")) throw new Error("FTS unavailable"); return database.exec(sql); },
       prepare(sql: string) { return database.prepare(sql); },
     });

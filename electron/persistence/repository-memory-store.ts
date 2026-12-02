@@ -12,6 +12,7 @@
  */
 import { createHash, randomUUID } from "node:crypto";
 import { RepositoryMemorySettingsStore } from "./repository-memory-settings-store";
+import { inWriteSavepoint, type WriteSavepointDatabase } from "./write-savepoint";
 import {
   REPOSITORY_MEMORY_CONTENT_MAX_CHARS,
   REPOSITORY_MEMORY_INJECTION_MAX_ITEMS,
@@ -40,8 +41,7 @@ interface RepositoryMemoryStatement {
   run: (...params: unknown[]) => { changes?: number | bigint };
 }
 
-interface RepositoryMemoryDatabase {
-  exec: (sql: string) => unknown;
+interface RepositoryMemoryDatabase extends WriteSavepointDatabase {
   prepare: (sql: string) => RepositoryMemoryStatement;
 }
 
@@ -314,6 +314,13 @@ export class RepositoryMemoryStore {
     const content = assertContent(args.content);
     const kind = RepositoryMemoryKindSchema.parse(args.kind);
     const confidence = clampConfidence(args.confidence);
+    return inWriteSavepoint(this.db, "remember_repository_memory", () =>
+      this.rememberInTransaction({ ...args, content, kind, confidence }),
+    );
+  }
+
+  private rememberInTransaction(args: Parameters<RepositoryMemoryStore["remember"]>[0]): RepositoryMemoryRememberResult | null {
+    const { content, kind, confidence } = args;
     const policy = this.settings.get(args.repositoryPath);
     // Agent tool writes and summary extraction share the user's opt-in.
     if (!policy.collectAutomatically) return null;
@@ -371,12 +378,6 @@ export class RepositoryMemoryStore {
     }
 
     this.assertCoreCapacity(args.repositoryPath, recallMode);
-    if (recallMode === "candidate") {
-      const count = this.db.prepare(`SELECT count(*) AS count FROM repository_memories
-        WHERE project_path = ? AND deleted_at IS NULL AND recall_mode = 'candidate'`).get(args.repositoryPath) as { count: number };
-      if (count.count >= REPOSITORY_MEMORY_CANDIDATE_MAX_ITEMS) return null;
-    }
-
     const memory: RepositoryMemory = {
       id: randomUUID(),
       repositoryPath: args.repositoryPath,
@@ -395,9 +396,7 @@ export class RepositoryMemoryStore {
       .prepare(
         `INSERT INTO repository_memories (${COLUMNS})
          SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL
-         WHERE (? != 'candidate' OR (SELECT count(*) FROM repository_memories
-           WHERE project_path = ? AND deleted_at IS NULL AND recall_mode = 'candidate') < ${REPOSITORY_MEMORY_CANDIDATE_MAX_ITEMS})
-         AND NOT EXISTS (SELECT 1 FROM repository_memories WHERE project_path = ? AND kind = ? AND content IN (?, ?))
+         WHERE NOT EXISTS (SELECT 1 FROM repository_memories WHERE project_path = ? AND kind = ? AND content IN (?, ?))
          AND (? = 0 OR COALESCE((SELECT revision FROM repository_memory_settings WHERE project_path = ?), 0) = ?)`,
       )
       .run(
@@ -412,8 +411,6 @@ export class RepositoryMemoryStore {
         memory.createdAt,
         memory.lastConfirmedAt,
         memory.updatedAt,
-        memory.recallMode,
-        memory.repositoryPath,
         memory.repositoryPath,
         memory.kind,
         memory.content,
@@ -423,6 +420,17 @@ export class RepositoryMemoryStore {
         policy.revision,
       );
     if (Number(inserted.changes ?? 0) === 0) return null;
+    if (recallMode === "candidate") {
+      // Evict only after an accepted insert and keep the new row even if its
+      // timestamp ties with an existing candidate's.
+      this.db.prepare(`DELETE FROM repository_memories WHERE id = (
+        SELECT id FROM repository_memories
+        WHERE project_path = ? AND deleted_at IS NULL AND recall_mode = 'candidate' AND id != ?
+        ORDER BY last_confirmed_at ASC, id ASC LIMIT 1
+      ) AND (SELECT count(*) FROM repository_memories
+        WHERE project_path = ? AND deleted_at IS NULL AND recall_mode = 'candidate') > ?`)
+        .run(memory.repositoryPath, memory.id, memory.repositoryPath, REPOSITORY_MEMORY_CANDIDATE_MAX_ITEMS);
+    }
     return { memory, outcome: "inserted" };
   }
 

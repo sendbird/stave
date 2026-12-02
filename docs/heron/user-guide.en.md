@@ -368,6 +368,10 @@ For a primary task resumed by a check-back or an Agent run event, **Always** bro
 | Repository instructions | Settings > Projects > Repository > **Repository Instructions** | Included in every Claude and Codex turn in this repository                 |
 | Repository memory       | Information > **Memory**                                     | Collection is off by default; 280 characters per entry, up to 6 per turn. Forgetting asks nothing; **Undo** in the notice that follows restores the entry. Search and kind chips appear from 8 entries |
 
+When a repository already has 50 memory candidates, a new candidate replaces the
+one least recently confirmed. Promoted memories and records of forgotten
+memories are preserved.
+
 ```callout note "For the Information panel to reach the AI"
 The Information panel, task context and the latest turn summary are attached to a turn only while **Settings > MCP > Local MCP Server** is on. If the AI seems unaware of your notes or links, check this first.
 ```
