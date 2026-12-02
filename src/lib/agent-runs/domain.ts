@@ -527,6 +527,26 @@ export const STAGE_BLOCK_REASONS = [
 ] as const;
 export type StageBlockReason = (typeof STAGE_BLOCK_REASONS)[number];
 
+const StageAttemptContextSchema = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("user-request") }).strict(),
+  z.object({ kind: z.literal("review-follow-up"), scope: z.string().max(AGENT_RUN_LIMITS.maxFeedbackChars) }).strict(),
+  z.object({ kind: z.literal("reentry"), previousStatus: z.enum(STAGE_STATUSES) }).strict(),
+  z.object({
+    kind: z.literal("retry"),
+    previousStatus: z.enum(["blocked", "stuck"]),
+    blockReason: z.enum(STAGE_BLOCK_REASONS).nullable(),
+    blockKind: z.enum(STAGE_BLOCK_KINDS).optional(),
+    reason: z.string().max(limits.missing).nullable(),
+    evidence: z.string().max(limits.missing).optional(),
+    failedChecks: z.array(z.object({
+      scriptId: z.string().min(1).max(120),
+      exitCode: z.number().int(),
+      outputTail: z.string().max(2_000),
+    }).strict()).max(AGENT_RUN_LIMITS.facts.checks),
+  }).strict(),
+]);
+type StageAttemptContext = z.infer<typeof StageAttemptContextSchema>;
+
 /** One attempt at one stage. `(agentRunId, stageId, attempt)` is its identity. */
 export const AgentRunStageRecordSchema = z
   .object({
@@ -541,6 +561,8 @@ export const AgentRunStageRecordSchema = z
     detail: ReasonSchema.nullable(),
     /** The user's "Ask for changes" feedback that started this attempt. */
     feedback: z.string().max(AGENT_RUN_LIMITS.maxFeedbackChars).nullable(),
+    /** Why this attempt started. Legacy records have only feedback and attempt. */
+    attemptContext: StageAttemptContextSchema.optional(),
     startedAt: TimestampSchema.nullable(),
     endedAt: TimestampSchema.nullable(),
     startHeadSha: z.string().trim().min(1).max(64).nullable(),
@@ -572,6 +594,7 @@ export function createStageRecord(args: {
   stageId: string;
   attempt: number;
   feedback?: string | null;
+  attemptContext?: StageAttemptContext;
 }): AgentRunStageRecord {
   return {
     agentRunId: args.agentRunId,
@@ -582,6 +605,7 @@ export function createStageRecord(args: {
     blockReason: null,
     detail: null,
     feedback: args.feedback ?? null,
+    ...(args.attemptContext ? { attemptContext: args.attemptContext } : {}),
     startedAt: null,
     endedAt: null,
     startHeadSha: null,
@@ -923,6 +947,7 @@ export function enterStage(args: {
   aggregate: AgentRunAggregate;
   index: number;
   feedback?: string | null;
+  attemptContext?: StageAttemptContext;
 }): AgentRunStageRecord {
   const stage = workflowStageAt(args.aggregate.agentRun, args.index);
   const latest = latestStageRecord(args.aggregate.stages, stage.id);
@@ -931,6 +956,7 @@ export function enterStage(args: {
       ...latest,
       status: "pending",
       feedback: args.feedback ?? latest.feedback,
+      ...(args.attemptContext ? { attemptContext: args.attemptContext } : {}),
     };
   }
   const attempt = (latest?.attempt ?? 0) + 1;
@@ -945,6 +971,7 @@ export function enterStage(args: {
     stageId: stage.id,
     attempt,
     feedback: args.feedback ?? null,
+    attemptContext: args.attemptContext ?? (latest ? { kind: "reentry", previousStatus: latest.status } : undefined),
   });
 }
 

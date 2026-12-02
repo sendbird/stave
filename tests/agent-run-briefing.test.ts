@@ -12,7 +12,7 @@ import {
 } from "../src/lib/agent-runs/briefing";
 import { REPLY_LANGUAGE_LABEL, REPLY_LANGUAGE_RULE, STAGE_REPORT_LANGUAGE_NOTE, withUserLanguage } from "../src/lib/supervision/reply-language";
 import { extractStageFacts, parseDiffShortStat } from "../src/lib/agent-runs/facts";
-import { AGENT_RUN_LIMITS, createStageRecord } from "../src/lib/agent-runs/domain";
+import { AGENT_RUN_LIMITS, AgentRunStageRecordSchema, createStageRecord, enterStage, replaceStageRecord } from "../src/lib/agent-runs/domain";
 import { buildAgentRunWorkflow } from "../src/lib/agent-runs/agent-run";
 import { AgentRunInitialContextSchema } from "../src/lib/agent-runs/initial-context";
 import { MAX_PROVIDER_TEXT_FIELD_CHARS } from "../src/lib/file-context-sanitization";
@@ -98,9 +98,37 @@ describe("run briefing", () => {
       feedback: "Export only the visible columns.",
       now: new Date("2026-09-26T11:00:00.000Z"),
     });
-    const prompt = compileAgentRunStagePrompt(applyChange(signOff, change));
+    const rerun = applyChange(signOff, change);
+    const prompt = compileAgentRunStagePrompt(rerun);
     expect(prompt).toContain("## Attempt 2");
     expect(prompt).toContain("Export only the visible columns.");
+    expect(prompt).toContain("The user asked for changes to the previous attempt");
+    expect(buildAgentRunBriefing(rerun).currentStage.attemptContext).toContain("The user asked for changes");
+  });
+
+  test("re-entering a downstream stage after changes acknowledges its previous completion", () => {
+    const aggregate = atBuild();
+    aggregate.stages[1] = { ...aggregate.stages[1]!, status: "completed", report: COMPLETE_REPORT };
+    const entered = enterStage({ aggregate, index: 1 });
+    aggregate.stages = replaceStageRecord(aggregate.stages, entered);
+    const prompt = compileAgentRunStagePrompt(aggregate);
+    expect(prompt).toContain("The previous attempt completed this stage. Run it again");
+    expect(prompt).not.toContain("The previous attempt did not finish");
+    expect(buildAgentRunBriefing(aggregate).currentStage.attemptContext).toContain("The previous attempt completed");
+  });
+
+  test.each(["Use the existing helper.", null])("a persisted attempt without a source keeps its legacy wording for %s", (feedback) => {
+    const aggregate = atBuild();
+    aggregate.stages[1] = AgentRunStageRecordSchema.parse({ ...aggregate.stages[1], attempt: 2, feedback });
+    expect(compileAgentRunStagePrompt(aggregate)).toContain(feedback
+      ? `The user asked for changes to the previous attempt:\n\n${feedback}`
+      : "The previous attempt did not finish this stage. Pick up from the current state of the workspace.");
+    const context = describeAgentRunExecutionContext(aggregate);
+    if (feedback) expect(context).toContain(`Requested changes: ${feedback}`);
+    expect(buildAgentRunBriefing(aggregate).currentStage).toEqual({
+      position: 2, title: "Build", instruction: expect.any(String), doneWhen: expect.any(String),
+      workspaceChecks: expect.any(Array), attempt: 2, feedback,
+    });
   });
 
   test("the briefing an agent re-reads mid-run carries the full request, not the bounded history copy", () => {

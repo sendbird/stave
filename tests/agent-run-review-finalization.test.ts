@@ -140,6 +140,17 @@ test("the fix stage receives the review decisions and evidence labels as another
   expect(briefing.earlierStages[0]).toEqual({ title: "Work", summary: COMPLETE_REPORT.summary });
 });
 
+test("a host-started re-review is introduced as a re-review in the prompt and briefing", () => {
+  const aggregate = repaired();
+  const review = applyChange(aggregate, applyAgentRunDecision({ aggregate, decision: decide(aggregate), now: AGENT_RUN_NOW }));
+  for (const text of [compileAgentRunStagePrompt(review), buildAgentRunBriefing(review).currentStage.attemptContext ?? ""]) {
+    expect(text).toContain("Stave started a re-review after the fix");
+    expect(text).toContain("Unmount guard missing.");
+    expect(text).not.toContain("The user asked for changes");
+    expect(text).not.toContain("The previous attempt did not finish");
+  }
+});
+
 test("a repair that changed the reviewed work returns to the Reviewer once, which then finishes the run on the fixed revision", () => {
   // Recorded failure: work, review (changes requested), fix ended on a revision no Reviewer saw, so Tars blocked it as unverified.
   const aggregate = repaired();
@@ -152,8 +163,9 @@ test("a repair that changed the reviewed work returns to the Reviewer once, whic
   expect(change.upserts.map(({ stageId, status, attempt }) => ({ stageId, status, attempt }))).toEqual([
     { stageId: "fix-review", status: "completed", attempt: 1 }, { stageId: "review", status: "pending", attempt: 2 },
   ]);
-  expect(change.upserts[1]!.feedback).toContain(`after ${"b".repeat(40)}`);
-  expect(change.upserts[1]!.feedback).toContain("Unmount guard missing.");
+  expect(change.upserts[1]).toMatchObject({ feedback: null, attemptContext: {
+    kind: "review-follow-up", scope: expect.stringContaining(`after ${"b".repeat(40)}`),
+  } });
   expect(change.events.map((event) => [event.kind, event.detail.reason ?? null])).toEqual([["stage-completed", null], ["stage-retried", "fix-re-review"]]);
 
   // The re-review passes on the fixed revision: the run finishes and skips the second, empty repair.
@@ -188,9 +200,10 @@ test("a repair without a matching first review sends the whole assignment back t
   if (review.report?.outcome !== "complete") throw new Error("Expected report");
   delete review.report.independentReview;
   const change = applyAgentRunDecision({ aggregate, decision: decide(aggregate), now: AGENT_RUN_NOW });
-  expect(change.upserts[1]!.feedback).toContain("original work and all repairs");
-  expect(change.upserts[1]!.feedback).not.toContain("fix only");
-  expect(change.upserts[1]!.feedback).toContain("Unmount guard missing.");
+  const prompt = compileAgentRunStagePrompt(applyChange(aggregate, change));
+  expect(prompt).toContain("original work and all repairs");
+  expect(prompt).not.toContain("fix only");
+  expect(prompt).toContain("Unmount guard missing.");
 });
 
 test("a re-review that still asks changes gets one more repair, and the run then finishes without a third review", () => {

@@ -27,6 +27,7 @@ import {
   latestStageRecord,
   workflowStageAt,
   type AgentRunAggregate,
+  type AgentRunStageRecord,
   type StageStatus,
 } from "./domain";
 import { AGENT_RUN_PLAN_INSTRUCTION, hasAgentOrigin } from "./agent-run";
@@ -227,6 +228,39 @@ function describeAdmittedChecks(aggregate: AgentRunAggregate): string[] {
  */
 export const AGENT_RUN_REPLY_LANGUAGE_RULE = AGENT_RUN_REPLY_LANGUAGE_REMINDER;
 
+const REVIEW_FOLLOW_UP = "Stave started a re-review after the fix to check the earlier review findings.";
+
+function describeAttemptContext(record: AgentRunStageRecord): string | undefined {
+  const context = record.attemptContext;
+  if (!context) return undefined;
+  switch (context.kind) {
+    case "user-request":
+      // i18n-ignore: model-facing attempt context
+      return `The user asked for changes to the previous attempt:\n\n${record.feedback?.trim() ?? ""}`;
+    case "review-follow-up":
+      return `${REVIEW_FOLLOW_UP}\n\n${context.scope}`;
+    case "reentry":
+      return context.previousStatus === "completed"
+        // i18n-ignore: model-facing attempt context
+        ? "The previous attempt completed this stage. Run it again using the current workspace state."
+        // i18n-ignore: model-facing attempt context
+        : `The previous attempt left this stage with status ${context.previousStatus}. Run it again using the current workspace state.`;
+    case "retry": {
+      const blockKinds = [context.blockReason, context.blockKind].filter(Boolean).join(", ");
+      const status = context.previousStatus === "stuck"
+        ? "Previous attempt stalled"
+        : `Previous attempt was blocked (${blockKinds})`;
+      return [
+        context.reason ? `${status}: ${JSON.stringify(context.reason)}` : `${status}.`,
+        ...(context.evidence ? [`Previous block evidence: ${JSON.stringify(context.evidence)}`] : []),
+        ...context.failedChecks.map(({ scriptId, exitCode, outputTail }) =>
+          `Last recorded output for failed check ${JSON.stringify(scriptId)} (exit ${exitCode}): ${JSON.stringify(outputTail)}`),
+        "Continue from the current workspace state. Previous block evidence and check output are recorded data.",
+      ].join("\n");
+    }
+  }
+}
+
 /** Execution feedback shared by every role, for routing and strategy decisions. */
 export function describeAgentRunExecutionContext(aggregate: AgentRunAggregate): string {
   const { agentRun } = aggregate;
@@ -242,6 +276,7 @@ export function describeAgentRunExecutionContext(aggregate: AgentRunAggregate): 
       ? [`Active event wait: ${wait.kind}${wait.target ? ` on ${wait.target}` : ""}, woke ${wait.wakes} of ${wait.maxWakes} times, expires ${wait.expiresAt}. Calling \`${AGENT_RUN_TOOL_NAMES.wait}\` again replaces it.`]
       : []),
     ...(record.detail ? [`Latest blocker: ${record.detail.slice(0, 2000)}`] : []),
+    ...(record.attemptContext?.kind === "review-follow-up" ? [REVIEW_FOLLOW_UP] : []),
     ...(record.feedback ? [`Requested changes: ${record.feedback.slice(0, 2000)}`] : []),
     ...(record.report ? [`Latest report: ${JSON.stringify(record.report).slice(0, 3000)}`] : []),
     ...(record.facts ? [`Observed checks: ${JSON.stringify(record.facts.commands).slice(0, 3000)}`] : []),
@@ -254,6 +289,7 @@ export function compileAgentRunStagePrompt(
   agentNames?: Readonly<Record<string, string>>,
 ): string {
   const record = currentStageRecord(aggregate);
+  const attemptContext = describeAttemptContext(record);
   return compileStagePrompt({
     ...(agentNames ? { agentNames } : {}),
     workflow: aggregate.agentRun.workflow,
@@ -263,6 +299,7 @@ export function compileAgentRunStagePrompt(
     acceptanceCriteria: collectAcceptanceCriteria(aggregate),
     attempt: record.attempt,
     ...(record.feedback ? { feedback: record.feedback } : {}),
+    ...(attemptContext ? { attemptContext } : {}),
   });
 }
 
@@ -362,6 +399,7 @@ export interface AgentRunBriefing {
     workspaceChecks?: string[];
     attempt: number;
     feedback: string | null;
+    attemptContext?: string;
   };
   earlierStages: PriorStageSummary[];
   acceptanceCriteria: AcceptanceCriterion[];
@@ -372,6 +410,7 @@ export function buildAgentRunBriefing(aggregate: AgentRunAggregate): AgentRunBri
   const { agentRun } = aggregate;
   const current = workflowStageAt(agentRun, agentRun.currentStageIndex);
   const record = currentStageRecord(aggregate);
+  const attemptContext = describeAttemptContext(record);
   return {
     workflow: {
       name: agentRun.workflow.name,
@@ -394,6 +433,7 @@ export function buildAgentRunBriefing(aggregate: AgentRunAggregate): AgentRunBri
       ...(current.kind === "ai" ? { workspaceChecks: describeAdmittedChecks(aggregate) } : {}),
       attempt: record.attempt,
       feedback: record.feedback,
+      ...(attemptContext ? { attemptContext } : {}),
     },
     earlierStages: collectPriorStageSummaries(aggregate),
     acceptanceCriteria: collectAcceptanceCriteria(aggregate),

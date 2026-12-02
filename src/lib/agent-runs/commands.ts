@@ -31,6 +31,7 @@ import {
   type StageStatus,
 } from "./domain";
 import { advanceAgentRun, eventWaitExpiredEvent } from "./policy";
+import { latestWorkspaceScriptResults } from "./workspace-check";
 
 /** The stage attempt a control was rendered against. */
 export interface StageIdentity {
@@ -131,6 +132,7 @@ export function requestStageChanges(args: {
     aggregate: { agentRun, stages: aggregate.stages },
     index: targetIndex,
     feedback,
+    attemptContext: { kind: "user-request" },
   });
   return {
     agentRun,
@@ -198,6 +200,17 @@ export function retryStage(args: {
 }): AgentRunChange {
   const { aggregate, now } = args;
   const record = requireCurrentStage(aggregate, args.expected, ["blocked", "stuck"]);
+  const block = record.blockReason === "agent-blocked" && record.report?.outcome === "blocked" ? record.report : undefined;
+  const action = record.facts?.action;
+  const checks = action?.type === "run-script" ? [action] : latestWorkspaceScriptResults(record);
+  const failed = checks.filter((check) => check.exitCode !== 0);
+  // Share the existing script output allowance across the failed checks.
+  const outputChars = Math.floor(2_000 / Math.max(1, failed.length));
+  const failedChecks = failed.map(({ scriptId, exitCode, outputTail }) => ({
+    scriptId,
+    exitCode,
+    outputTail: outputTail.slice(-outputChars),
+  }));
   const ended: AgentRunStageRecord = {
     ...record,
     status: "cancelled",
@@ -208,6 +221,14 @@ export function retryStage(args: {
   const retried = enterStage({
     aggregate: { agentRun: aggregate.agentRun, stages: replaceStageRecord(aggregate.stages, ended) },
     index: aggregate.agentRun.currentStageIndex,
+    attemptContext: {
+      kind: "retry",
+      previousStatus: record.status === "stuck" ? "stuck" : "blocked",
+      blockReason: record.blockReason,
+      reason: block?.missing ?? record.detail,
+      ...(block ? { blockKind: block.kind, ...(block.evidence ? { evidence: block.evidence } : {}) } : {}),
+      failedChecks,
+    },
   });
   if (record.facts?.workspaceCheckNotice) retried.facts = { ...EMPTY_STAGE_FACTS, workspaceCheckNotice: record.facts.workspaceCheckNotice };
   return {

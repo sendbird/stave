@@ -44,10 +44,12 @@ export interface StagePromptInput {
   assignment: string;
   priorStages: PriorStageSummary[];
   acceptanceCriteria: AcceptanceCriterion[];
-  /** 1 for the first run of a stage; higher after "Ask for changes". */
+  /** 1 for the first run of a stage; higher for later attempts. */
   attempt: number;
   /** The user's feedback when they asked for changes. */
   feedback?: string;
+  /** Host-rendered context for a new attempt. Absent for legacy records. */
+  attemptContext?: string;
   /** Names of the agents stages run as, by id, for the delegation rule. */
   agentNames?: Readonly<Record<string, string>>;
 }
@@ -145,9 +147,9 @@ export function compileStagePrompt(input: StagePromptInput): string {
     input.attempt > 1
       ? section(
           `Attempt ${input.attempt}`,
-          feedback
+          input.attemptContext ?? (feedback
             ? `The user asked for changes to the previous attempt:\n\n${feedback}`
-            : "The previous attempt did not finish this stage. Pick up from the current state of the workspace.",
+            : "The previous attempt did not finish this stage. Pick up from the current state of the workspace."),
         )
       : null;
 

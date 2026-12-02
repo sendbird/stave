@@ -1,7 +1,8 @@
 import { Database } from "bun:sqlite";
 import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { AgentRunStore } from "../electron/persistence/agent-run-store";
-import { cancelAgentRun } from "../src/lib/agent-runs/commands";
+import { compileAgentRunStagePrompt } from "../src/lib/agent-runs/briefing";
+import { cancelAgentRun, retryStage } from "../src/lib/agent-runs/commands";
 import {
   AGENT_RUN_LIMITS,
   buildAgentRunActionKey,
@@ -54,6 +55,22 @@ describe("run store", () => {
     const restored = new AgentRunStore(database);
     expect(restored.getLatestAgentRunForTask("tars-task")?.id).toBe("finished-before-acknowledgement");
     expect(restored.getLatestAgentRunForTask("missing-task")).toBeNull();
+  });
+
+  test("old stage rows still read and new retry context survives a store restart", () => {
+    const start = startChange();
+    store.create(start, AGENT_RUN_NOW);
+    database.exec("ALTER TABLE agent_run_stages DROP COLUMN attempt_context_json");
+    const upgraded = new AgentRunStore(database);
+    const legacy = upgraded.getAggregate(start.agentRun.id)!;
+    expect(legacy.stages).toEqual(start.upserts);
+    const stage = { ...legacy.stages[0]!, status: "stuck" as const, detail: "Provider stopped before reporting." };
+    upgraded.apply({ agentRun: legacy.agentRun, upserts: [stage], events: [] }, AGENT_RUN_NOW);
+    upgraded.apply(retryStage({
+      aggregate: upgraded.getAggregate(start.agentRun.id)!, expected: stage, now: AGENT_RUN_NOW,
+    }), AGENT_RUN_NOW);
+    const reopened = new AgentRunStore(database).getAggregate(start.agentRun.id)!;
+    expect(compileAgentRunStagePrompt(reopened)).toContain('Previous attempt stalled: "Provider stopped before reporting."');
   });
 
   test("pending expired runs survive bounded history and exclude superseded outcomes", () => {
