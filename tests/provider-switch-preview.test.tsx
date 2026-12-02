@@ -107,6 +107,19 @@ describe("provider switch preview", () => {
     expect(lines).toContain("A provider command goes as typed: it receives no part of this task's conversation and no handoff record.");
     expect(lines).not.toContain("excerpt");
     expect(lines).not.toContain("handoff record first");
+    // No saved session, so there is no other session the command could have been meant for.
+    expect(lines).not.toContain("The session is chosen when you send.");
+    // With a saved session the runtime can still start a new one, and the command then runs there.
+    const resumed = buildProviderSwitchPreview({
+      messages, toProviderId: "claude-code", userInput: input,
+      resume: { nativeSessionId: "saved", syncedThroughMessageId: messages.at(-1)!.id },
+    })!;
+    expect(resumed).toMatchObject({ command: "/compact", session: "resume" });
+    expect(describeProviderSwitch(resumed, 2)).toEqual([
+      "It resumes the session it had for this task.",
+      "A provider command goes as typed: it receives no part of this task's conversation and no handoff record.",
+      "The session is chosen when you send. If a new one starts instead, for example after an MCP configuration change, the command runs there, without this task's conversation.",
+    ]);
     const html = renderToStaticMarkup(createElement(ShelfProviderSwitch, { preview, workspaceId: "ws", taskId: "task" }));
     expect(html).toContain("/compact goes as typed, without this task&#x27;s conversation");
     expect(html).not.toContain("excerpt");

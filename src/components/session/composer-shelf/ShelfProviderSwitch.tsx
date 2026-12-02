@@ -25,6 +25,8 @@ export function describeProviderSwitch(preview: ProviderSwitchPreview, handoffSe
   ];
   if (preview.command) {
     lines.push(i18n.t("composer:providerSwitch.commandAsTyped"));
+    // A command meant for the saved session can land in a new one.
+    if (preview.session === "resume") lines.push(i18n.t("composer:providerSwitch.commandSessionChosenAtSend"));
     return lines;
   }
   const sendsHistory = preview.session === "fresh" || preview.totalMessages > 0;
