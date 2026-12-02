@@ -225,10 +225,11 @@ the selected saved session's cursor can trigger storage reads. When that cursor
 is outside the loaded window and the window contains less than 12,000 replay
 characters, the request builder reads backwards in pages of 24 older messages,
 with one overlap row to verify each join. It stops at the cursor, the replay
-budget, 72 older rows or the first row that cannot fit within a 64 KiB page
-payload. Including the two possible single-row lookups, at most 320 KiB of
-stored message payload can leave SQLite. The prefix contains only replay text
-and message identifiers and metadata. If the cursor cannot be confirmed, a
+budget, or 72 older rows. The pages and both single-row anchor lookups read
+only message identifiers, role, model, provider, and stored content. Content is
+trimmed and capped at 12,000 characters per row. A blank content field supplies
+no replay text. SQLite leaves tool output and other message parts on disk, and
+large rows still participate in the page and cursor checks. If the cursor cannot be confirmed, a
 read fails, or a page fails to join, replay falls back to the loaded window.
 Transport gives the current input and attachments priority over the prefix.
 A fresh runtime session also uses the loaded window.

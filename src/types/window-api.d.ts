@@ -1,3 +1,4 @@
+import type { ReplayTextMessage, TaskMessagePage, TaskMessagePageQuery } from "../lib/db/task-message-page";
 import type { FilesystemSearchRequest, FilesystemSearchResponse, FilesystemSearchScope } from "../lib/fs/content-search";
 import type { BackgroundTaskRequest, BackgroundTaskResponse } from "@/lib/providers/background-tasks";
 import type {
@@ -1944,43 +1945,42 @@ interface WindowPersistenceApi {
       workspaceInformation?: WorkspaceInformationState;
     } | null;
   }>;
-  loadTaskMessages?: (args: {
-    workspaceId: string;
-    taskId: string;
-    limit?: number;
-    offset?: number;
-    messageId?: string;
-    maxPayloadBytes?: number;
-  }) => Promise<{
-    ok: boolean;
-    page: {
-      messages: Array<{
-        id: string;
-        role: "user" | "assistant";
-        model: string;
-        providerId: string;
-        content: string;
-        startedAt?: string;
-        completedAt?: string;
-        isStreaming?: boolean;
-        usage?: {
-          inputTokens: number;
-          outputTokens: number;
-          cacheReadTokens?: number;
-          cacheCreationTokens?: number;
-          totalCostUsd?: number;
-          ttftMs?: number;
-        };
-        delegatedUsage?: DelegatedExecutionUsage[];
-        promptSuggestions?: string[];
-        parts: unknown[];
-      }>;
-      totalCount: number;
-      limit: number;
-      offset: number;
-      hasMoreOlder: boolean;
-    } | null;
-  }>;
+  loadTaskMessages?: {
+    (args: TaskMessagePageQuery & { projection: "replay-text" }): Promise<{
+      ok: boolean;
+      page: TaskMessagePage<ReplayTextMessage<string>> | null;
+    }>;
+    (args: TaskMessagePageQuery & { projection?: undefined }): Promise<{
+      ok: boolean;
+      page: {
+        messages: Array<{
+          id: string;
+          role: "user" | "assistant";
+          model: string;
+          providerId: string;
+          content: string;
+          startedAt?: string;
+          completedAt?: string;
+          isStreaming?: boolean;
+          usage?: {
+            inputTokens: number;
+            outputTokens: number;
+            cacheReadTokens?: number;
+            cacheCreationTokens?: number;
+            totalCostUsd?: number;
+            ttftMs?: number;
+          };
+          delegatedUsage?: DelegatedExecutionUsage[];
+          promptSuggestions?: string[];
+          parts: unknown[];
+        }>;
+        totalCount: number;
+        limit: number;
+        offset: number;
+        hasMoreOlder: boolean;
+      } | null;
+    }>;
+  };
   truncateTaskMessagesAfter?: (args: {
     before?: true;
     workspaceId: string;

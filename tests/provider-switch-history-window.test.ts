@@ -4,7 +4,10 @@ import { buildMessageId } from "@/lib/session/message-id";
 import type { ProviderTurnRequest } from "@/lib/providers/provider.types";
 import { compactProviderTurnRequestForTransport, HOST_SERVICE_PROVIDER_REQUEST_SOFT_MAX_BYTES } from "@/lib/providers/transport-bounds";
 import { setMcpAppModelContext, takeMcpAppModelContextParts } from "@/lib/mcp-app/mcp-app-model-context";
-import { boundTaskMessagePagePayload } from "@/lib/db/task-message-page-budget";
+import { projectReplayTextMessage, type TaskMessagePageQuery } from "@/lib/db/task-message-page";
+import { loadResumeHistory } from "@/lib/providers/resume-history";
+import { loadTaskMessagesPage } from "@/lib/db/workspaces.db";
+import { buildCanonicalConversationRequest } from "@/lib/providers/canonical-request";
 import type { ChatMessage } from "@/types/chat";
 
 
@@ -18,6 +21,9 @@ type Scenario = {
   previousSession?: boolean;
   padding?: number;
   large?: boolean;
+  toolOutputSize?: number;
+  loaderOnly?: boolean;
+  emptyContent?: boolean;
   failure?: "throw" | "disjoint" | "deleted";
   refresh?: boolean;
   concurrentTurn?: boolean;
@@ -29,14 +35,17 @@ test.each<Scenario>([
   { label: "skips reads for a previous cursor outside the window", count: 50, cursorIndex: 49, previousSession: true, rows: 0, prefix: 0 },
   { label: "skips reads when the window fills the replay budget", count: 50, padding: 800, rows: 0, prefix: 0 },
   { label: "replays a small gap exactly once", count: 50, rows: 26, prefix: 23 },
+  { label: "replays a 22-message gap with large tool outputs", count: 50, loaderOnly: true, toolOutputSize: 200_000, rows: 26, prefix: 23 },
+  { label: "scans through an empty-content row with large tool output", count: 50, loaderOnly: true, toolOutputSize: 200_000, emptyContent: true, rows: 26, prefix: 23 },
   { label: "bounds a large gap and preserves the input and file attachment", count: 600, large: true, rows: 77, prefix: 72 },
+  { label: "preserves the input and file attachment across a gap with large tool outputs", count: 600, large: true, toolOutputSize: 200_000, rows: 77, prefix: 72 },
   { label: "uses the window if the cursor was deleted", count: 50, failure: "deleted", rows: 29, prefix: 0 },
   { label: "uses the window after a failed read", count: 50, failure: "throw", rows: 0, prefix: 0 },
   { label: "uses the window after a nonjoining page", count: 50, failure: "disjoint", rows: 26, prefix: 0 },
   { label: "keeps one-shot context after an equivalent state refresh", count: 50, refresh: true, rows: 26, prefix: 23 },
   { label: "keeps one-shot context when a concurrent turn takes the task", count: 50, concurrentTurn: true, rows: 26, prefix: 23 },
 ])("sending after a task opens $label", async ({
-  count, padding = 0, cursorIndex = 3, previousSession, large, failure, refresh, concurrentTurn, rows, prefix,
+  count, padding = 0, cursorIndex = 3, previousSession, large, toolOutputSize = large ? 3_000 : 0, loaderOnly, emptyContent, failure, refresh, concurrentTurn, rows, prefix,
 }) => {
   const workspaceId = "history-window-workspace";
   const taskId = "history-window-task";
@@ -45,9 +54,13 @@ test.each<Scenario>([
     role: index % 2 ? "assistant" : "user",
     model: "test",
     providerId: index < 4 ? (index % 2 ? "codex" : "user") : (index % 2 ? "claude-code" : "user"),
-    content: `Transcript message [${index}].${"x".repeat(padding)}`,
-    parts: large && index % 2
-      ? [{ type: "tool_use", toolName: "read", input: "{}", output: "t".repeat(3_000), state: "output-available" }]
+    content: emptyContent && index === 15 ? "" : `Transcript message [${index}].${"x".repeat(padding)}`,
+    parts: toolOutputSize && index % 2
+      ? [{
+          type: "tool_use", toolName: "read", input: "{}", state: "output-available",
+          // The transport fixture targets large outputs in the unloaded gap.
+          output: "t".repeat(large && index >= count - 24 ? 3_000 : toolOutputSize),
+        }]
       : [],
   }));
   const cursor = failure === "deleted" ? "deleted-message" : durable[cursorIndex]!.id;
@@ -56,6 +69,7 @@ test.each<Scenario>([
   const file = large ? "f".repeat(150_000) : "";
   let reads = 0;
   let rowsRead = 0;
+  let storageBytes = 0;
   let requestedRows = 0;
   let onBackfillStart: (() => void) | undefined;
   globalThis.window = {
@@ -68,9 +82,7 @@ test.each<Scenario>([
         listWorkspaces: async () => [],
         loadWorkspace: async () => null,
         upsertWorkspace: async () => ({ ok: true }),
-        loadTaskMessages: async ({ limit, offset = 0, messageId, maxPayloadBytes }: {
-          limit: number; offset?: number; messageId?: string; maxPayloadBytes?: number;
-        }) => {
+        loadTaskMessages: async ({ limit = 120, offset = 0, messageId, projection }: TaskMessagePageQuery) => {
           const isBackfill = Boolean(messageId || offset);
           if (isBackfill) {
             reads++;
@@ -81,8 +93,13 @@ test.each<Scenario>([
           const anchor = durable.findIndex((message) => message.id === messageId);
           const resolvedOffset = anchor < 0 ? offset : Math.max(0, durable.length - anchor - 1 - Math.floor(limit / 2));
           const end = Math.max(0, durable.length - resolvedOffset);
-          const messages = boundTaskMessagePagePayload(durable.slice(Math.max(0, end - limit), end), maxPayloadBytes);
-          if (isBackfill) rowsRead += messages.length;
+          const page = durable.slice(Math.max(0, end - limit), end);
+          const messages = projection === "replay-text" ? page.map(projectReplayTextMessage) : page;
+          expect(projection).toBe(isBackfill ? "replay-text" : undefined);
+          if (isBackfill) {
+            rowsRead += messages.length;
+            storageBytes += new TextEncoder().encode(JSON.stringify({ messages, limit, offset: resolvedOffset, totalCount: durable.length, hasMoreOlder: end > messages.length })).length;
+          }
           if (failure === "disjoint" && offset) messages[messages.length - 1] = durable.at(-1)!;
           return {
             ok: true,
@@ -150,6 +167,38 @@ test.each<Scenario>([
       });
     };
   }
+  if (loaderOnly) {
+    const nativeSessionId = "stored-codex-thread";
+    const history = useAppStore.getState().messagesByTask[taskId]!;
+    const resumed = await loadResumeHistory({
+      history,
+      messageCount: count,
+      session: { nativeSessionId, syncedThroughMessageId: cursor },
+      readPage: (query) => loadTaskMessagesPage({ ...query, workspaceId, taskId }),
+    });
+    const { prompt, historyReplay } = buildProviderTurnPromptWithHistoryReplay({
+      providerId: "codex", prompt: input, activeResumeSessionId: nativeSessionId,
+      conversation: buildCanonicalConversationRequest({
+        ...resumed, history: resumed?.history ?? history,
+        providerId: "codex", userInput: input, nativeSessionId, syncedThroughMessageId: cursor,
+      }),
+    });
+    expect(rowsRead).toBe(rows);
+    expect(storageBytes).toBeLessThan(4_000);
+    expect(resumed?.historyPrefixLength).toBe(prefix);
+    expect(historyReplay.replayedHistoryChars).toBe(emptyContent ? 1510 : 1534);
+    expect(resumed?.history.map((message) => message.id)).toEqual(durable.slice(3).map((message) => message.id));
+    for (const message of durable.slice(4)) {
+      if (message.content) expect(prompt.split(message.content)).toHaveLength(2);
+    }
+    expect(prompt).not.toContain(durable[3]!.content);
+    if (emptyContent) {
+      expect(resumed?.history.find((message) => message.id === durable[15]!.id)).toMatchObject({ content: "", parts: [] });
+      expect(prompt).not.toContain("tttttttttt");
+    }
+    return;
+  }
+
   const result = await useAppStore.getState().sendUserMessage({
     taskId, providerOverride: "codex", content: input, turnOrigin: "conversation", queuedTurnId,
     ...(large ? { fileContexts: [{ filePath: "notes.txt", content: file, language: "text" }] } : {}),
@@ -188,7 +237,9 @@ test.each<Scenario>([
     expect(historyReplay.replayedHistoryChars).toBe(0);
     expect(replay(request, "earlier-codex-thread").historyReplay).toEqual(replay(originalWindow, null).historyReplay);
   } else if (large) {
+    expect(storageBytes).toBeLessThan(12_000);
     expect(requestBytes).toBeLessThan(HOST_SERVICE_PROVIDER_REQUEST_SOFT_MAX_BYTES);
+    expect(measure(compacted)).toBeLessThan(HOST_SERVICE_PROVIDER_REQUEST_SOFT_MAX_BYTES);
     expect(compacted.conversation?.input.content).toBe(input);
     expect(attachment?.content).toBe(file);
     const withoutPrefix = { ...sent, conversation: originalWindow };

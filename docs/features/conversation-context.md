@@ -123,8 +123,9 @@ session has nothing to compact.
 
 The notice estimates the excerpt from the loaded conversation. When the saved
 session's last synchronized message is outside that window, Stave can fetch up
-to 72 older messages in small, byte-limited pages while the 12,000-character
-replay budget has room. If the read fails or the request needs the space for
+to 72 older messages while the 12,000-character replay budget has room. It
+reads the saved message text for these older messages and skips tool output and
+other message parts. A message with blank saved text contributes no text. If the read fails or the request needs the space for
 the current input or attachments, replay uses the loaded conversation. When
 the runtime returns to a different known session, it uses that session's
 cursor within the loaded conversation. The actual excerpt and omission count

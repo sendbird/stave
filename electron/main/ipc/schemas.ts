@@ -1,4 +1,3 @@
-import { MAX_TASK_MESSAGE_PAGE_PAYLOAD_BYTES } from "../../../src/lib/db/task-message-page-budget";
 export { BackgroundTaskRequestSchema } from "../../../src/lib/providers/background-tasks";
 export { GitHubPrActivityArgsSchema } from "../../../src/lib/github-pr-activity";
 export { GitHubPrManageArgsSchema } from "../../../src/lib/github-pr-manage";
@@ -1237,7 +1236,7 @@ export const LoadTaskMessagesArgsSchema = z
     limit: z.number().int().min(1).max(500).optional(),
     messageId: z.string().min(1).max(200).optional(),
     offset: z.number().int().min(0).max(1_000_000).optional(),
-    maxPayloadBytes: z.number().int().min(1).max(MAX_TASK_MESSAGE_PAGE_PAYLOAD_BYTES).optional(),
+    projection: z.literal("replay-text").optional(),
   })
   .strict();
 

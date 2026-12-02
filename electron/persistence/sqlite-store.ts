@@ -30,8 +30,8 @@ import { upsertTaskMessages } from "./task-message-upsert";
 import { randomUUID } from "node:crypto";
 import path from "node:path";
 import { mkdirSync, rmSync, statfsSync } from "node:fs";
-import { boundTaskMessagePagePayload, type TaskMessagePageQuery } from "../../src/lib/db/task-message-page-budget";
-import { readTaskMessageRows, type WorkspaceMessageRow } from "./task-message-page";
+import { boundReplayText, projectReplayTextMessage, type ReplayTextMessage, type TaskMessagePage, type TaskMessagePageQuery } from "../../src/lib/db/task-message-page";
+import { readTaskMessageRows, readTaskReplayTextRows, type WorkspaceMessageRow } from "./task-message-page";
 import Database from "better-sqlite3";
 import { WorkspaceInformationStore } from "./workspace-information-store";
 import {
@@ -237,6 +237,9 @@ export class SqliteStore {
     this.dbPath = dbPath;
     mkdirSync(path.dirname(dbPath), { recursive: true });
     this.db = new Database(dbPath);
+    this.db.function("stave_bound_replay_text", { deterministic: true }, (content) =>
+      typeof content === "string" ? boundReplayText(content) : "",
+    );
     this.artifactRootDir = path.join(path.dirname(dbPath), "artifacts");
     this.onBootstrapStatusChange = args.onBootstrapStatusChange;
     this.runMaintenance = args.runMaintenance !== false;
@@ -1573,10 +1576,10 @@ export class SqliteStore {
 
   searchTaskContent(args: SearchTaskContentArgs) { return this.contentSearch?.search(args) ?? {ok:true as const,results:[],nextOffset:null,indexing:{indexed:0,total:0,complete:false}}; }
 
-  loadTaskMessagesPage(args: TaskMessagePageQuery & {
-    workspaceId: string;
-    taskId: string;
-  }): PersistenceTaskMessagesPage | null {
+  loadTaskMessagesPage(args: TaskMessagePageQuery & { projection: "replay-text" }): TaskMessagePage<ReplayTextMessage<string>> | null;
+  loadTaskMessagesPage(args: TaskMessagePageQuery & { projection?: undefined }): PersistenceTaskMessagesPage | null;
+  loadTaskMessagesPage(args: TaskMessagePageQuery): TaskMessagePage<ReplayTextMessage<string>> | null;
+  loadTaskMessagesPage(args: TaskMessagePageQuery): TaskMessagePage<ReplayTextMessage<string>> | null {
     const payloadEntry = this.readWorkspacePayload({
       workspaceId: args.workspaceId,
     });
@@ -1602,9 +1605,9 @@ export class SqliteStore {
       }
       const start = Math.max(allMessages.length - offset - limit, 0);
       const end = Math.max(allMessages.length - offset, 0);
-      const messages = boundTaskMessagePagePayload(allMessages.slice(start, end), args.maxPayloadBytes);
+      const messages = allMessages.slice(start, end);
       return {
-        messages,
+        messages: args.projection === "replay-text" ? messages.map(projectReplayTextMessage) : messages,
         totalCount: allMessages.length,
         limit,
         offset,
@@ -1628,22 +1631,13 @@ export class SqliteStore {
           .get(args.workspaceId, args.taskId) as { count: number };
         return row.count;
       })();
-    const rows = readTaskMessageRows(this.db, { ...args, limit, offset });
-
-    return {
-      messages: rows.reverse().map((row) =>
-        this.mapTaskMessageRow({
-          workspaceId: args.workspaceId,
-          taskId: args.taskId,
-          row,
-        }),
-      ),
-      totalCount,
-      limit,
-      offset,
-      hasMoreOlder: offset + rows.length < totalCount,
-    };
+    const query = { ...args, limit, offset };
+    const messages = args.projection === "replay-text"
+      ? readTaskReplayTextRows(this.db, query).reverse()
+      : readTaskMessageRows(this.db, query).reverse().map((row) => this.mapTaskMessageRow({ ...args, row }));
+    return { messages, totalCount, limit, offset, hasMoreOlder: offset + messages.length < totalCount };
   }
+
   loadWorkspaceSnapshot(args: {
     workspaceId: string;
   }): PersistenceWorkspaceSnapshot | null {

@@ -1900,7 +1900,7 @@ async function runTaskImpl(args: {
     history: existingHistory, messageCount: messageCountBeforeTurn, session: providerSessionCursor,
     readPage: (query) => {
       const page = ensureHostServicePersistenceReady().loadTaskMessagesPage({ ...query, workspaceId: args.workspaceId, taskId: historyTaskId });
-      return page && { ...page, messages: decodeTaskMessages(page.messages) };
+      return page && { ...page, messages: decodeTaskMessages(page.messages.map((message) => ({ ...message, parts: [] }))) };
     },
   });
   const requestHistory = pendingHistory ? await pendingHistory : { history: existingHistory };
