@@ -1,6 +1,6 @@
 import { i18n } from "@/i18n/runtime";
 import { z } from "zod";
-import type { ProviderId, RateLimitsSnapshotResponse } from "./provider.types";
+import type { ProviderId, RateLimitsSnapshotResponse, TurnRequestMeasurement } from "./provider.types";
 import { ProviderAccountProfileIdSchema } from "./provider-accounts";
 
 export const UNATTRIBUTED_ACCOUNT_ID = "unattributed";
@@ -74,6 +74,11 @@ export interface UsageTurn extends UsageMetrics {
   modelId: string | null;
   createdAt: string;
   completedAt: string;
+  /**
+   * How the turn's request started and how much history it re-sent; null
+   * (unknown) for turns recorded before Stave measured it or that reported no usage.
+   */
+  turnRequest: TurnRequestMeasurement | null;
 }
 export interface QuotaObservation {
   providerId: ProviderId;

@@ -42,7 +42,7 @@
   },
   "delegatedReply": {
     "label": "위임 Agent에 답변",
-    "hint": "대기 중인 단계에 답변하세요. task 제어권을 가져오지 않고 기존 위임 권한과 턴 한도로 이어서 실행합니다.",
+    "hint": "대기 중인 단계에 답변하세요. task 제어권을 가져오지 않고 기존 위임 권한으로 이어서 실행합니다.",
     "send": "답변하고 계속 실행"
   },
   "agentRunBar": {
@@ -159,7 +159,11 @@
     "agentRunResultCardView2": "다시 시도",
     "agentRunResultCardView3": "직접 제어",
     "reviewPassed": "리뷰 통과",
-    "reviewChangesRequested": "리뷰에서 수정 요청"
+    "reviewChangesRequested": "리뷰에서 수정 요청",
+    "reviewedFinalCommit": "최종 커밋 {{reviewed}}의 독립 리뷰가 기록됐습니다.",
+    "finalCommitUnreviewed": "마지막 독립 리뷰 커밋은 {{reviewed}}입니다. 최종 커밋 {{final}}은 이 리뷰 범위에 포함되지 않습니다.",
+    "finalChangesUnreviewed": "마지막 독립 리뷰 커밋은 {{reviewed}}입니다. 이후 워크스페이스 변경은 이 리뷰 범위에 포함되지 않습니다.",
+    "finalReviewUnknown": "마지막 독립 리뷰 커밋은 {{reviewed}}입니다. 최종 워크스페이스가 이 리뷰 범위에 포함되는지 확인할 수 없습니다."
   },
   "agentRunSubagents": {
     "ariaLabel": "하위 에이전트",
@@ -600,7 +604,7 @@
     "extraCopy309": "주 작업이 이제 {{value2}} 대신 {{value1}} 모델로 실행합니다.",
     "providerRetriesSpent": "제공사 오류가 계속됐습니다. {{count}}번 다시 시도했지만 “{{message}}”로 끝났습니다. 제공사가 복구되면 다시 시도하세요.",
     "teamDetail": "이 실행과 보조 Agent가 끝내지 못한 채 함께 {{value1}}턴을 진행해, 반복에 빠진 것으로 보고 Stave가 멈췄습니다.",
-    "helperTeamDetail": "팀이 반복 의심으로 보는 턴 수에 도달해 이 보조 Agent가 멈췄습니다.",
+    "helperTeamDetail": "상위 실행이 결과를 통합할 턴을 남겨 두기 위해 Stave가 이 보조 Agent를 멈췄습니다.",
     "reviewPassed": "독립 리뷰를 통과했고 작업 내용이 바뀌지 않았으며 남은 필수 검증이 없어 생략했습니다.",
     "workUnchanged": "작업이 파일을 바꾸지 않아 독립 리뷰가 확인할 변경이 없고 남은 필수 검증도 없어 생략했습니다.",
     "publicationNeedsCurrentCheck": "필수 워크스페이스 검사가 현재 파일을 검증하지 못해 다음 원격 변경 전에 멈췄습니다. 검사한 상태로 복원한 뒤 다시 시도하거나 새 실행에서 변경 사항을 검증하세요.",
@@ -787,7 +791,8 @@
     "extraCopy20": "데스크톱 앱에서 공유할 수 있습니다.",
     "extraCopy21": "보고서를 공유하지 못했습니다.",
     "extraCopy22": "작업이 스레드에 보고서를 게시하고 있습니다. 답변은 작업에 표시됩니다.",
-    "extraCopy19_other": "{{value1}} 개 결정 사항을 메모리 후보로 저장했습니다. 메모리에서 리뷰하세요."
+    "extraCopy19_other": "결정 사항 {{count}}개를 저장했습니다. 메모리에서 검토하세요.",
+    "decisionsPartiallySaved": "결정 사항 {{total}}개 중 {{count}}개를 저장했습니다. 나머지는 저장하지 못했습니다."
   },
   "acceptance": {
     "extraCopy212": "미해결 완료 기준: {{value1}}",

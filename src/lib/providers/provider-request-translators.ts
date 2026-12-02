@@ -1,4 +1,8 @@
-import { buildLegacyPromptFromCanonicalRequest } from "./canonical-request";
+import {
+  buildLegacyPromptWithHistoryReplay,
+  NO_PROVIDER_HISTORY_REPLAY,
+  type ProviderHistoryReplay,
+} from "./canonical-request";
 import type { CanonicalConversationRequest, ProviderId } from "./provider.types";
 
 function getStoredResumeSessionId(conversation?: CanonicalConversationRequest) {
@@ -88,17 +92,22 @@ export function filterPromptRetrievedContext(args: {
       };
 }
 
-export function buildClaudePromptFromConversation(args: {
+type ConversationPromptArgs = {
   conversation: CanonicalConversationRequest;
   fallbackPrompt: string;
   activeResumeSessionId?: string | null;
   includeImageData?: boolean;
-}) {
+};
+
+/** One prompt rule for every provider: the prompt and the history it re-sent. */
+function composeConversationPrompt(
+  args: ConversationPromptArgs,
+): { prompt: string; historyReplay: ProviderHistoryReplay } {
   const slashCommandInput = getProviderNativeSlashCommandInput(
     args.conversation,
   );
   if (slashCommandInput) {
-    return slashCommandInput;
+    return { prompt: slashCommandInput, historyReplay: NO_PROVIDER_HISTORY_REPLAY };
   }
 
   // Stave-managed `$skill` activations are prompt-context based, not native
@@ -108,7 +117,7 @@ export function buildClaudePromptFromConversation(args: {
     activeResumeSessionId: args.activeResumeSessionId,
   });
   const activeResumeSessionId = resolveActiveResumeSessionId(args);
-  return buildLegacyPromptFromCanonicalRequest({
+  const built = buildLegacyPromptWithHistoryReplay({
     request: {
       ...args.conversation,
       history: selectedHistory,
@@ -116,80 +125,48 @@ export function buildClaudePromptFromConversation(args: {
     includeHistory: !activeResumeSessionId || selectedHistory.length > 0,
     includeSkillContext: true,
     includeImageData: args.includeImageData,
-  }) || args.fallbackPrompt;
-}
-
-function buildCanonicalProviderPromptFromConversation(args: {
-  conversation: CanonicalConversationRequest;
-  fallbackPrompt: string;
-  activeResumeSessionId?: string | null;
-  includeImageData?: boolean;
-}) {
-  const slashCommandInput = getProviderNativeSlashCommandInput(
-    args.conversation,
-  );
-  if (slashCommandInput) {
-    return slashCommandInput;
-  }
-
-  const selectedHistory = selectHistoryForProviderPrompt({
-    conversation: args.conversation,
-    activeResumeSessionId: args.activeResumeSessionId,
   });
-  const activeResumeSessionId = resolveActiveResumeSessionId(args);
-  return buildLegacyPromptFromCanonicalRequest({
-    request: {
-      ...args.conversation,
-      history: selectedHistory,
-    },
-    includeHistory: !activeResumeSessionId || selectedHistory.length > 0,
-    includeSkillContext: true,
-    includeImageData: args.includeImageData,
-  }) || args.fallbackPrompt;
+  return built.prompt
+    ? built
+    : { prompt: args.fallbackPrompt, historyReplay: NO_PROVIDER_HISTORY_REPLAY };
 }
 
-export function buildCodexPromptFromConversation(
-  args: Parameters<typeof buildCanonicalProviderPromptFromConversation>[0],
-) {
-  return buildCanonicalProviderPromptFromConversation(args);
+export function buildClaudePromptFromConversation(args: ConversationPromptArgs) {
+  return composeConversationPrompt(args).prompt;
 }
 
-export function buildAcpPromptFromConversation(
-  args: Parameters<typeof buildCanonicalProviderPromptFromConversation>[0],
-) {
-  return buildCanonicalProviderPromptFromConversation(args);
+export function buildCodexPromptFromConversation(args: ConversationPromptArgs) {
+  return composeConversationPrompt(args).prompt;
 }
 
-export function buildProviderTurnPrompt(args: {
+export function buildAcpPromptFromConversation(args: ConversationPromptArgs) {
+  return composeConversationPrompt(args).prompt;
+}
+
+type ProviderTurnPromptArgs = {
   providerId: ProviderId;
   prompt: string;
   conversation?: CanonicalConversationRequest;
   activeResumeSessionId?: string | null;
   includeImageData?: boolean;
-}) {
+};
+
+export function buildProviderTurnPrompt(args: ProviderTurnPromptArgs) {
+  return buildProviderTurnPromptWithHistoryReplay(args).prompt;
+}
+
+/**
+ * The prompt `buildProviderTurnPrompt` returns, plus how much earlier
+ * conversation it re-sent, for the turn's usage record. Claude, Codex and the
+ * ACP providers share the same prompt rule.
+ */
+export function buildProviderTurnPromptWithHistoryReplay(
+  args: ProviderTurnPromptArgs,
+): { prompt: string; historyReplay: ProviderHistoryReplay } {
   if (!args.conversation) {
-    return args.prompt;
+    return { prompt: args.prompt, historyReplay: NO_PROVIDER_HISTORY_REPLAY };
   }
-
-  if (args.providerId === "claude-code") {
-    return buildClaudePromptFromConversation({
-      conversation: args.conversation,
-      fallbackPrompt: args.prompt,
-      activeResumeSessionId: args.activeResumeSessionId,
-      includeImageData: args.includeImageData,
-    });
-  }
-
-  if (args.providerId === "codex") {
-    return buildCodexPromptFromConversation({
-      conversation: args.conversation,
-      fallbackPrompt: args.prompt,
-      activeResumeSessionId: args.activeResumeSessionId,
-      includeImageData: args.includeImageData,
-    });
-  }
-
-  return buildAcpPromptFromConversation({
+  return composeConversationPrompt({
     conversation: args.conversation,
     fallbackPrompt: args.prompt,
     activeResumeSessionId: args.activeResumeSessionId,

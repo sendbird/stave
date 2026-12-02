@@ -948,7 +948,7 @@ export function applyAgentRunDecision(args: {
           const reviewIndex = reReviewStageIndex(aggregate)!;
           const atReview = withAgentRun(withoutEventWait(agentRun, now), { currentStageIndex: reviewIndex }, now);
           const review = enterStage({ aggregate: { agentRun: atReview, stages: replaceStageRecord(aggregate.stages, completed) }, index: reviewIndex,
-            feedback: reReviewFeedback(aggregate) });
+            attemptContext: { kind: "review-follow-up", scope: reReviewFeedback(aggregate) } });
           return { agentRun: atReview, upserts: [completed, review], events: [
             { kind: "stage-completed", idempotencyKey: null, detail: { stageId: record.stageId, attempt: record.attempt } },
             { kind: "stage-retried", idempotencyKey: null, detail: { stageId: review.stageId, attempt: review.attempt, reason: "fix-re-review" } },

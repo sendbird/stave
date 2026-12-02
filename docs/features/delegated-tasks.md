@@ -60,12 +60,11 @@ the work should recur rather than be handed off once.
 Assigning work to a saved Agent without naming a lifecycle starts its existing
 Run supervisor. The first response ending does not complete the assignment:
 the Run requires stage reports and its acceptance checks, and continues until
-it is accepted, on Claude and Codex alike. A turn count does not end it: like a
-primary run it is bounded by time and provider usage, and it stops only if it
-loops (200 turns without finishing, shared with a parent's team, which keeps
-one turn free for the parent to integrate). It then ends and its parent reads
-what it finished. Prompts are limited to the existing
-Run's 8,000-character assignment size. Missing reporting tools or unsupported
+it is accepted, on Claude and Codex alike. Like a primary run, it can end at
+its deadline or at the 200-turn ceiling. On a team it shares that ceiling with
+the parent, and it stops when the only available turn is reserved for the
+parent to integrate results. The parent can then read what it finished. Prompts
+are limited to the existing Run's 8,000-character assignment size. Missing reporting tools or unsupported
 supervision is reported as a failure; it never silently becomes a single turn.
 
 The delegated Agent keeps the frozen definition and host-resolved permissions
@@ -270,7 +269,7 @@ is optional:
 | `provider` | `claude-code` or `codex`. Defaults, in order, to the named agent's Fixed provider, its preferred provider (`The other provider` is the one the parent is not on), the [Provider switching](auto-routing.md#provider-switching) strength-table choice for the agent's task class when that table is on, then the parent task's provider; a parent on another provider must name one. A preferred or strength provider whose CLI Stave cannot find falls back to the parent's provider; a provider that is installed but not signed in still fails on its own. A `provider` that contradicts a Fixed agent is refused rather than silently running the agent without its model. |
 | `account`, `server` | Delegate an unavailable MCP step from Claude or Codex to a signed-in Claude account with [MCP delegation enabled](accounts-and-gateways.md#mcp-options-for-a-claude-account). Name the account and optionally the server. The child uses the target account. Omit `provider` and `agentConfigId`. |
 | `model` | Optional child model override. When `account` is set, choose a Claude model. Sonnet is the default for account MCP delegation. |
-| `lifecycle` | A saved Agent (`agentConfigId`) defaults to `supervised`: its existing Run continues to accepted completion, bounded by time and provider usage rather than a turn count. Model-only work defaults to `one-turn`. Explicit `one-turn` ends after the first turn; `detached` stays open for parent follow-ups until stopped. |
+| `lifecycle` | A saved Agent (`agentConfigId`) defaults to `supervised`: its existing Run continues toward accepted completion and can stop at its deadline or the loop ceiling. Model-only work defaults to `one-turn`. Explicit `one-turn` ends after the first turn; `detached` stays open for parent follow-ups until stopped. |
 | `workspace` | `new-worktree` (default for a writer) with a name and optional base branch, or `same-workspace` (default for a read-only subagent or work pinned with `expectedHead`). A writer in the same workspace is refused while another writing subagent is live there. |
 | `wait` | `true` waits up to 120 seconds for the answer and returns it as `child.result`; a number waits that many seconds (max 180); `false` returns at once. Defaults to `true` for read-only and `false` otherwise. The subagent keeps running when the wait ends. |
 | `delegationKey` | Idempotency key, unique within the parent task. The same key always names the same child. Omitted, it is derived from the parent task, the resolved provider, model, prompt and agent, so sending the same call again returns the same child. |

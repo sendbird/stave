@@ -522,15 +522,15 @@ export function isTarsHoldableAction(action: { kind: string; operation?: string 
 }
 
 /**
- * An `extend` (more turns) that 0.35.x held for the user's click. Runs have no
- * turn limit now and nothing can confirm it, so it reads as closed with the
- * Resume guidance instead of a proposal that waits forever.
+ * An `extend` (more turns) that 0.35.x held for the user's click. The current
+ * ceiling cannot be extended, so the proposal reads as closed with Resume
+ * guidance.
  */
 function closeRetiredExtend(value: unknown): unknown {
   const receipt = value as { status?: unknown; action?: { kind?: unknown; operation?: unknown } } | null;
   if (receipt?.status !== "proposed" || receipt.action?.kind !== "control" || receipt.action.operation !== "extend") return value;
   // i18n-ignore: persisted diagnostic beside the coded reason, which the interface translates
-  return { ...receipt, status: "rejected", reason: "noTurnLimit", responsibilityId: null, error: "Runs no longer stop at a turn limit. Resume paused work instead." };
+  return { ...receipt, status: "rejected", reason: "noTurnLimit", responsibilityId: null, error: "Run turn limits cannot be extended. Resume paused work to continue." };
 }
 
 export const TarsActionReceiptSchema = z.preprocess(closeRetiredExtend, z.object({

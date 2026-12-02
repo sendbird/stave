@@ -153,7 +153,7 @@ import {
 import { sumTurnUsage, type AgentRunUsage, type TurnUsageSample } from "../../../src/lib/agent-runs/usage";
 import { AgentRunRouteSelectionSchema, projectAgentRunRoutes, type AgentRunRouteSelection, type AgentRunRouteTurnFacts } from "../../../src/lib/agent-runs/route-observation";
 import { AGENT_RUN_CLOCK_EVENT_KINDS, projectAgentRunActiveTime, type AgentRunUserWaitReason } from "../../../src/lib/agent-runs/active-time";
-import { aggregateAgentRunInsights, countRunEvents, type AgentRunInsights } from "../../../src/lib/agent-runs/insights";
+import { aggregateAgentRunInsights, countReviewChangesRequested, countRunEvents, type AgentRunInsights } from "../../../src/lib/agent-runs/insights";
 import { agentRunEndCause, extractRunAssignment, hasAgentOrigin } from "../../../src/lib/agent-runs/agent-run";
 import { agentRunTurnAssignment } from "../../../src/lib/agent-runs/initial-context";
 import type { CanonicalRetrievedContextPart, ProviderRuntimeOptions, RateLimitsSnapshotResponse } from "../../../src/lib/providers/provider.types";
@@ -2600,6 +2600,10 @@ export function createAgentRunRuntime(deps: AgentRunRuntimeDependencies): AgentR
     get: getDetail,
     getInsights: async ({ days = 30 } = {}) => {
       const since = now().getTime() - days * 24 * 60 * 60_000;
+      // A run whose stage records cannot be read keeps its event-based result; it must not fail the whole view.
+      const reviewChangesRequestedOf = (agentRunId: string) => {
+        try { return countReviewChangesRequested(store.getAggregate(agentRunId)?.stages ?? []); } catch { return 0; }
+      };
       const samples = store
         .listRecentAgentRuns(200)
         .filter((agentRun) => !isActiveAgentRunState(agentRun.state) && Date.parse(agentRun.updatedAt) >= since)
@@ -2614,7 +2618,10 @@ export function createAgentRunRuntime(deps: AgentRunRuntimeDependencies): AgentR
           stopReason: agentRun.stopReason,
           startedAt: agentRun.createdAt,
           endedAt: agentRun.updatedAt,
-          counts: countRunEvents(store.listRecentEvents(agentRun.id, AGENT_RUN_LIMITS.maxRetainedEvents)),
+          counts: {
+            ...countRunEvents(store.listRecentEvents(agentRun.id, AGENT_RUN_LIMITS.maxRetainedEvents)),
+            reviewChangesRequested: reviewChangesRequestedOf(agentRun.id),
+          },
           usage: usageOf(agentRun).usage ?? null,
         }));
       return aggregateAgentRunInsights(samples, days);

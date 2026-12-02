@@ -34,7 +34,7 @@ function fixture() {
     return { message: answered, rows: receipts.map((receipt) => tars.get(receipt.responsibilityId!)!) };
   };
   const observe = (withConversation = true) => observeTarsContext({ tars, loadRepositoryRegistry: () => REGISTRY, loadWorkspaceShellSummary: () => null,
-    agentRuns: { getLatestAgentRunForTask: () => null }, ...(withConversation ? { tarsConversations: conversations } : {}) }, "2026-11-09T12:00:00.000Z");
+    agentRuns: { getAggregate: () => null, latestEventKind: () => null, getLatestAgentRunForTask: () => null }, ...(withConversation ? { tarsConversations: conversations } : {}) }, "2026-11-09T12:00:00.000Z");
   return { tars, conversations, send, observe };
 }
 

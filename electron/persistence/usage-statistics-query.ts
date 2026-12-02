@@ -48,3 +48,6 @@ export const METRIC_SUMS = `COUNT(*) AS turns, SUM(measured) AS measuredTurns,
 export const TURN_METRICS = `1 AS turns, measured AS measuredTurns, input AS inputTokens,
   output AS outputTokens, cache_read AS cacheReadTokens, cache_write AS cacheCreationTokens,
   thought AS thoughtTokens, tokens, cost AS costUsd, (cost IS NOT NULL) AS costReportedTurns`;
+
+/** The turn's request measurement as JSON text, or NULL when the row has none. */
+export const TURN_REQUEST_JSON = `json_extract(CASE WHEN json_valid(usage_json) THEN usage_json ELSE '{}' END, '$.turnRequest')`;

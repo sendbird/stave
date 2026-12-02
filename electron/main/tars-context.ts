@@ -1,4 +1,5 @@
 import type { SqliteStore } from "../persistence/sqlite-store";
+import { countReviewChangesRequested } from "../../src/lib/agent-runs/insights";
 import { TARS_DEFAULT_BRANCH_NAMING_RULE } from "../../src/lib/tars/branch-name";
 import { TARS_PLANNER_MAX_REPOSITORIES } from "../../src/lib/tars/knowledge";
 import { resolveTarsWorkRequest, type TarsWorkRequestSource } from "../../src/lib/tars/brief";
@@ -25,7 +26,7 @@ const MAX_WORKS_PER_REQUEST = 4;
 /** Local observations carry their source and freshness; they are not execution or adoption grants. */
 interface ObservationPorts extends Pick<SqliteStore, "loadRepositoryRegistry" | "loadWorkspaceShellSummary"> {
   tars: Pick<SqliteStore["tars"], "snapshot">;
-  agentRuns: Pick<SqliteStore["agentRuns"], "getLatestAgentRunForTask">;
+  agentRuns: Pick<SqliteStore["agentRuns"], "getLatestAgentRunForTask" | "getAggregate" | "latestEventKind">;
   /** Reads older work's admitting message back (`resolveTarsWorkRequest`); absent, such work shows `request: "notStored"`. */
   tarsConversations?: Pick<SqliteStore["tarsConversations"], "workRequestOf" | "listOpenDeliveries"> &
     Partial<Pick<SqliteStore["tarsConversations"], "getAction">>;
@@ -124,6 +125,25 @@ function observeRequests(rows: readonly TarsResponsibility[], read: ((messageId:
   };
 }
 
+function observeWorkOutcome(row: TarsResponsibility, runs: ObservationPorts["agentRuns"]) {
+  if (!row.agentRunId || !row.taskId) return {};
+  try {
+    const execution = runs.getAggregate(row.agentRunId);
+    if (!execution || execution.agentRun.leadTaskId !== row.taskId ||
+      execution.agentRun.workspaceId !== row.executionWorkspaceId || execution.agentRun.repositoryPath !== row.repositoryPath) return {};
+    const agentId = execution.agentRun.workflow.id === tarsWorkflowId(row.id) ? row.agentId : null;
+    const reviewChangesRequested = countReviewChangesRequested(execution.stages);
+    // The attempt survives event pruning; older runs may only have the event.
+    const userRequestedChanges = execution.stages.some((stage) => stage.attemptContext?.kind === "user-request") ||
+      runs.latestEventKind(row.agentRunId, ["changes-requested"]) === "changes-requested";
+    return {
+      ...(agentId ? { agentId } : {}),
+      ...(reviewChangesRequested ? { reviewChangesRequested } : {}),
+      ...(userRequestedChanges ? { userRequestedChanges: true } : {}),
+    };
+  } catch { return {}; /* Run outcomes are optional context. */ }
+}
+
 export function observeTarsContext(store: ObservationPorts,
   observedAt: string, focus?: TarsContextFocus) {
   const snapshot = store.tars.snapshot();
@@ -169,6 +189,7 @@ export function observeTarsContext(store: ObservationPorts,
     const followUpScope = observedFollowUpScope(row, store);
     return { id: row.id, revision: row.revision, title: row.title, workspaceId: row.workspaceId, repositoryPath: row.repositoryPath,
       state: row.state, completionGoal: row.completionGoal ?? "unspecified", detail: row.detail, taskId: row.taskId, executionWorkspaceId: row.executionWorkspaceId, agentRunId: row.agentRunId, resultVerifiedRunId: row.resultVerifiedRunId ?? null, resultUnverifiedRunId: row.resultUnverifiedRunId ?? null,
+      ...observeWorkOutcome(row, store.agentRuns),
       previousRunIds: row.previousRunIds ?? [],
       ...(followUpScope ? { followUpScope: excerpt(followUpScope, 500).text } : {}), priority: row.priority, createdAt: row.createdAt, updatedAt: row.updatedAt,
       // The user's message that admitted it, in `requests`; "notStored" when Stave has no copy of it.

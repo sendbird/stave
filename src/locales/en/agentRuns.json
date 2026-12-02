@@ -42,7 +42,7 @@
   },
   "delegatedReply": {
     "label": "Reply to the delegated Agent",
-    "hint": "Answer the blocked stage here. The Agent continues with its admitted permissions and turn limit, without taking over the task.",
+    "hint": "Answer the blocked stage here. The Agent continues with its admitted permissions, without taking over the task.",
     "send": "Send reply and continue"
   },
   "agentRunBar": {
@@ -159,7 +159,11 @@
     "agentRunResultCardView2": "Retry",
     "agentRunResultCardView3": "Take control",
     "reviewPassed": "Review passed",
-    "reviewChangesRequested": "Review requested changes"
+    "reviewChangesRequested": "Review requested changes",
+    "reviewedFinalCommit": "Final commit {{reviewed}} received an independent review.",
+    "finalCommitUnreviewed": "Last independent review: {{reviewed}}. Final commit {{final}} is outside that review.",
+    "finalChangesUnreviewed": "Last independent review: {{reviewed}}. Later workspace changes are outside that review.",
+    "finalReviewUnknown": "Last independent review: {{reviewed}}. Review coverage of the final workspace is unknown."
   },
   "agentRunSubagents": {
     "ariaLabel": "Subagents",
@@ -607,7 +611,7 @@
     "extraCopy309": "The lead task now runs on {{value1}}, not {{value2}}.",
     "providerRetriesSpent": "The provider kept failing: {{count}} retries ended with “{{message}}”. Retry when the provider is back.",
     "teamDetail": "This run and its helper Agents took {{value1}} turns together without finishing, so Stave stopped it as a likely loop.",
-    "helperTeamDetail": "This helper stopped because its team reached the turns at which Stave ends a likely loop.",
+    "helperTeamDetail": "Stave stopped this helper to keep a turn for the parent run to integrate results.",
     "reviewPassed": "Skipped: the independent review passed, the workspace is unchanged, and no required verification remains.",
     "workUnchanged": "Skipped: the work changed no files, so there was no change for the independent review to check, and no required verification remains.",
     "publicationNeedsCurrentCheck": "Required workspace checks no longer verify the current files. Stave stopped before the next remote update. Restore the checked work before retrying, or start a new run to verify the changed work.",
@@ -805,8 +809,9 @@
     "extraCopy20": "Sharing is available in the desktop app.",
     "extraCopy21": "The report was not shared.",
     "extraCopy22": "The task is posting the report to the thread. Its reply shows in the task.",
-    "extraCopy19_one": "Saved {{value1}} decision as memory candidates. Review them in Memory.",
-    "extraCopy19_other": "Saved {{value1}} decisions as memory candidates. Review them in Memory."
+    "extraCopy19_one": "Saved {{count}} decision. Review it in Memory.",
+    "extraCopy19_other": "Saved {{count}} decisions. Review them in Memory.",
+    "decisionsPartiallySaved": "Saved {{count}} of {{total}} decisions. The remaining decisions were not saved."
   },
   "acceptance": {
     "extraCopy212": "Acceptance criterion remains unresolved: {{value1}}",

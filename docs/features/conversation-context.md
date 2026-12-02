@@ -110,11 +110,23 @@ a one-line summary. Choose `What it receives` for the details:
   by name), and the notice says how many do.
 
 When the draft starts with a provider command such as `/compact`, the command
-goes to the provider as typed, with no excerpt and no handoff record, and the
-notice says so instead.
+goes to the provider as typed, with no excerpt and no handoff record, only when
+it is the whole input, and the notice says so instead. When Stave has agent
+instructions to deliver to the session first, they are sent ahead of the
+command. On Cursor, Kiro and OpenCode the command then travels as part of a
+normal message, so the handoff record and an excerpt of the conversation can go
+with it. On Codex this happens on a resumed thread whose instructions need
+refreshing, for example after the app restarts. For a saved session the notice
+also says that the session is chosen when you send. If a new session starts instead, the command goes to that
+session, except `/compact` on Claude and Codex, which is not sent because a new
+session has nothing to compact.
 
 The notice uses the same rules that build the prompt, so the numbers are what
-the provider receives. It changes nothing about the message; there is no
+the provider receives when the session it names is the one used. The session
+is chosen when the message is sent: if a new session starts instead of the
+saved one, for example after an MCP configuration change, the provider receives
+an excerpt of the loaded conversation up to the budget, and the notice for a
+saved session says so. It changes nothing about the message; there is no
 setting to choose. It is not shown while a turn runs or when Stave Auto picks
 the provider at send time.
 

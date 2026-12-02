@@ -6,7 +6,7 @@ import { sx } from "@/components/aui/utils/stylex";
 import { ActionButton } from "@/components/system/ActionButton";
 import { ResultsView } from "@/components/results/ResultsView";
 import { buildAgentRunFixtures } from "@/dev/agent-run-preview/agent-run-fixtures";
-import { aggregateAgentRunInsights, type ResultSample, type RunEventCounts } from "@/lib/agent-runs/insights";
+import { aggregateAgentRunInsights, type ResultCounts, type ResultSample } from "@/lib/agent-runs/insights";
 import { applyCustomTheme, applyThemeClass } from "@/lib/themes/apply";
 import { BUILTIN_CUSTOM_THEMES } from "@/lib/themes/builtin-themes";
 
@@ -19,12 +19,12 @@ import { BUILTIN_CUSTOM_THEMES } from "@/lib/themes/builtin-themes";
 const params = new URLSearchParams(window.location.search);
 
 const NOW = new Date("2026-10-02T12:00:00.000Z").getTime();
-const NONE: RunEventCounts = { userReplies: 0, changesRequested: 0, nudges: 0, stuckStages: 0, turnFailures: 0 };
+const NONE: ResultCounts = { userReplies: 0, changesRequested: 0, reviewChangesRequested: 0, nudges: 0, stuckStages: 0, turnFailures: 0 };
 
 type Kind = "ready" | "rework" | "failed" | "stopped";
 
 /** One ended run, `daysAgo` before the preview clock. */
-function run(name: string, kind: "agent" | "workflow", outcome: Kind, daysAgo: number, minutes: number, cost: number | null, patch: Partial<RunEventCounts> = {}, stopReason: ResultSample["stopReason"] = null): ResultSample {
+function run(name: string, kind: "agent" | "workflow", outcome: Kind, daysAgo: number, minutes: number, cost: number | null, patch: Partial<ResultCounts> = {}, stopReason: ResultSample["stopReason"] = null): ResultSample {
   const endedAt = new Date(NOW - daysAgo * 86_400_000).toISOString();
   const id = `${name}-${daysAgo}-${minutes}-${outcome}`;
   return {

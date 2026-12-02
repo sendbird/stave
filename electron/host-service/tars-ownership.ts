@@ -196,8 +196,8 @@ export async function controlTarsRun(
     const agentRunId = row.agentRunId!;
     // The run's own command checks the stage state, exactly as when the user gives it in the task,
     // and the guard rechecks ownership inside the run's command queue.
-    // Admission refuses a stored `extend`: runs no longer stop at a turn limit.
-    if (operation === "extend") throw new TarsRunRefusedError("Runs no longer stop at a turn limit. Resume paused work instead.");
+    // Admission refuses a stored `extend`: the current ceiling cannot be extended.
+    if (operation === "extend") throw new TarsRunRefusedError("Run turn limits cannot be extended. Resume paused work to continue.");
     // Only the attempt Tars observed at the revision the user confirmed: a later stage is never retried, skipped or signed off by it.
     const record = currentStageRecord(detail);
     if (!row.activeStage || row.activeStage !== `${record.stageId}#${record.attempt}`) throw new TarsStageChangedError();

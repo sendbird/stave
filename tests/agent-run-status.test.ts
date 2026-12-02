@@ -190,6 +190,38 @@ describe("agent run result", () => {
     expect(result.staveChecks).not.toContain("bun run typecheck");
   });
 
+  test("ties independent review coverage to the last completed workspace revision", () => {
+    expect(describeAgentRunResult(runs.repairedAfterReview, NOW).independentReview).toEqual({
+      reviewedCommit: "a".repeat(40), finalCommit: "b".repeat(40), coverage: "changed",
+    });
+    expect(describeAgentRunResult(runs.reviewed, NOW).independentReview).toEqual({
+      reviewedCommit: "a".repeat(40), coverage: "matches",
+    });
+    expect(describeAgentRunResult(runs.ready, NOW).independentReview).toBeNull();
+    const missingFinal = {
+      ...runs.repairedAfterReview,
+      stages: runs.repairedAfterReview.stages.map((stage) => stage.stageId === "fix-review"
+        ? { ...stage, facts: null } : stage),
+    };
+    expect(describeAgentRunResult(missingFinal, NOW).independentReview).toEqual({
+      reviewedCommit: "a".repeat(40), coverage: "unknown",
+    });
+    const dirtyFinal = {
+      ...runs.repairedAfterReview,
+      stages: runs.repairedAfterReview.stages.map((stage) => stage.stageId === "fix-review" && stage.facts
+        ? { ...stage, facts: { ...stage.facts, workspaceRevision: { status: "known" as const, revision: "dirty" } } } : stage),
+    };
+    expect(describeAgentRunResult(dirtyFinal, NOW).independentReview).toEqual({
+      reviewedCommit: "a".repeat(40), coverage: "changed",
+    });
+    const unconfirmed = {
+      ...runs.reviewed,
+      stages: runs.reviewed.stages.map((stage) => stage.report?.outcome === "complete"
+        ? { ...stage, report: { ...stage.report, independentReview: undefined } } : stage),
+    };
+    expect(describeAgentRunResult(unconfirmed, NOW).independentReview).toBeNull();
+  });
+
   test("a run with no diff or pull request reports neither", () => {
     const result = describeAgentRunResult(runs.failed, NOW);
     expect(result.changes).toBeNull();

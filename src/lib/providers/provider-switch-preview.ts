@@ -36,8 +36,10 @@ export interface ProviderSwitchPreview {
    */
   summarizedMessages?: number;
   /**
-   * The provider command the draft starts with (`/compact`), when it is one:
-   * it goes as typed, with no excerpt and no handoff record.
+   * The provider command the draft starts with (`/compact`), when it is one.
+   * As the whole input it goes as typed, with no excerpt and no handoff record;
+   * a runtime that must deliver agent instructions first puts them ahead of it,
+   * which this preview cannot see.
    */
   command?: string;
 }

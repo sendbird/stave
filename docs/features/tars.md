@@ -112,7 +112,10 @@ HTML nor a second execution engine.
    holds (20 pieces), it keeps the work your message names by title or id
    first, then work that has not ended (running, waiting on you, blocked,
    paused, queued), then the most recently updated ended work, and says how
-   many it left out.
+   many it left out. When recorded, the summary includes the assigned agent,
+   how many times a run's reviewers requested changes and whether you requested
+   changes. Review feedback can help Tars adjust the agent, instructions or
+   work split in its next proposal.
 3. **The host admits or refuses.** Before anything runs, Stave's host checks
    every unit: the workspace is registered and its repository resolves, a
    named agent exists, is allowed and is suitable, and the units fit the turn
@@ -331,8 +334,10 @@ reports on the work.
   blocked or stuck stage, skip the current stage, sign off a stage waiting for
   your approval, or resume a run paused by a usage limit. Resume and retry
   apply at once at Balanced or Hands-off; skip and sign-off always need
-  confirmation. Runs have no turn limit to extend; an extend proposal saved by
-  an earlier version shows as closed, with Resume as the way to continue.
+  confirmation. A run's turn ceiling cannot be extended, and a run that reached
+  it has stopped rather than paused. An extend proposal saved by an earlier
+  version shows as closed, with Resume as the way to continue a run that
+  version paused at its turn limit.
 - Answer what waits in the work's task from your words: approve or deny a
   tool approval, answer a question the run asked, send your words to the run
   as your reply ("tell it to use the existing index"), or request changes on a
@@ -427,9 +432,9 @@ reports on the work.
   Cursor, Kiro and OpenCode are not supported.
 - **Agent allowlist.** Saved agents are usable only after you allow them in
   settings (none at first). The host still refuses an unsuitable one.
-- **No turn limit.** A work unit's run is bounded by time and provider usage,
-  not by a turn count; it stops only if it loops (200 turns without
-  finishing, shared with its helpers). One message proposes at most 8 work
+- **Run limits.** A work unit's run can end at its deadline and waits when
+  provider usage is exhausted and has a reset time. Stave stops an unfinished
+  run at 200 turns, shared with its supervised helpers. One message proposes at most 8 work
   units.
 - **Follow-up timing.** One follow-up per change. A running run whose stage
   stops to ask you is followed up at once; a plain wait (a paused run, a usage

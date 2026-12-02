@@ -1,4 +1,4 @@
-import { buildBoundedHistory } from "./bounded-history";
+import { planBoundedHistory } from "./bounded-history";
 import type {
   ChatMessage,
   FileContextPart,
@@ -361,13 +361,46 @@ export const FIRST_TURN_ONLY_RETRIEVED_CONTEXT_SOURCE_IDS: ReadonlySet<string> =
     "tars:portfolio",
   ]);
 
-export function buildLegacyPromptFromCanonicalRequest(args: {
+/** The earlier conversation one provider request re-sent. */
+export interface ProviderHistoryReplay {
+  /** Characters of the history block in the request; 0 when it carried no earlier message. */
+  replayedHistoryChars: number;
+  /** Earlier messages the history budget left out of the request. */
+  omittedHistoryMessages: number;
+}
+
+export const NO_PROVIDER_HISTORY_REPLAY: ProviderHistoryReplay = Object.freeze({
+  replayedHistoryChars: 0,
+  omittedHistoryMessages: 0,
+});
+
+export function buildLegacyPromptFromCanonicalRequest(
+  args: Parameters<typeof buildLegacyPromptWithHistoryReplay>[0],
+) {
+  return buildLegacyPromptWithHistoryReplay(args).prompt;
+}
+
+/**
+ * The provider prompt, plus how much earlier conversation it re-sent. The
+ * measurement reads the same bounded-history plan the prompt is built from,
+ * so it describes the request exactly and never changes it.
+ */
+export function buildLegacyPromptWithHistoryReplay(args: {
   request: CanonicalConversationRequest;
   includeHistory?: boolean;
   includeSkillContext?: boolean;
   includeImageData?: boolean;
-}) {
+}): { prompt: string; historyReplay: ProviderHistoryReplay } {
   const includeWorkspaceGuidance = args.includeHistory !== false;
+  const historyPlan =
+    args.includeHistory !== false
+      ? planBoundedHistory({
+          messages: args.request.history.map((message) => ({
+            role: message.role,
+            text: toHistoryText({ message }),
+          })),
+        })
+      : null;
   const handoffRecordPart = args.request.contextParts.find(
     (part): part is CanonicalRetrievedContextPart =>
       part.type === "retrieved_context" &&
@@ -415,17 +448,7 @@ export function buildLegacyPromptFromCanonicalRequest(args: {
     ...(sendsHandoffRecord && handoffRecordPart
       ? ["[Task Handoff Record]", handoffRecordPart.content]
       : []),
-    ...(args.includeHistory !== false
-      ? [
-          "[Task Shared Context]",
-          buildBoundedHistory({
-            messages: args.request.history.map((message) => ({
-              role: message.role,
-              text: toHistoryText({ message }),
-            })),
-          }),
-        ]
-      : []),
+    ...(historyPlan ? ["[Task Shared Context]", historyPlan.text] : []),
   ];
 
   args.request.contextParts.forEach((part) => {
@@ -508,5 +531,15 @@ export function buildLegacyPromptFromCanonicalRequest(args: {
     );
   }
 
-  return sections.join("\n\n");
+  return {
+    prompt: sections.join("\n\n"),
+    // An empty history still sends a placeholder line; it is not conversation.
+    historyReplay:
+      historyPlan && historyPlan.totalMessages > 0
+        ? {
+            replayedHistoryChars: historyPlan.text.length,
+            omittedHistoryMessages: historyPlan.omittedMessages,
+          }
+        : NO_PROVIDER_HISTORY_REPLAY,
+  };
 }

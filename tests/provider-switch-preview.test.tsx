@@ -8,6 +8,7 @@ import {
 import { selectComposerShelfRows } from "@/components/session/composer-shelf/composer-shelf.utils";
 import { buildBoundedHistory, planBoundedHistory } from "@/lib/providers/bounded-history";
 import { buildCanonicalConversationRequest } from "@/lib/providers/canonical-request";
+import { requireCompactResumeSession } from "@/lib/providers/native-compaction";
 import { buildProviderTurnPrompt } from "@/lib/providers/provider-request-translators";
 import { buildProviderSwitchPreview, resolveLatestReplyProvider } from "@/lib/providers/provider-switch-preview";
 import type { ProviderId } from "@/lib/providers/provider.types";
@@ -104,12 +105,42 @@ describe("provider switch preview", () => {
       }),
     })).toBe(input);
     const lines = describeProviderSwitch(preview, 2).join(" ");
-    expect(lines).toContain("A provider command goes as typed: it receives no part of this task's conversation and no handoff record.");
-    expect(lines).not.toContain("excerpt");
+    expect(lines).toContain("A provider command goes as typed, with no part of this task's conversation and no handoff record, only when it is the whole input. When Stave has agent instructions to deliver to the session first, they are sent ahead of it, and the command can then travel as a normal message together with the handoff record and an excerpt of the conversation.");
     expect(lines).not.toContain("handoff record first");
+    // No saved session, so there is no other session the command could have been meant for.
+    expect(lines).not.toContain("The session is chosen when you send.");
+    // With a saved session the runtime can still fail to resume it. Claude and Codex then refuse
+    // `/compact` before sending it (`requireCompactResumeSession`), so the notice must not say it runs.
+    const resumeOf = (history: typeof messages) => ({ nativeSessionId: "saved", syncedThroughMessageId: history.at(-1)!.id });
+    const asTyped = "A provider command goes as typed, with no part of this task's conversation and no handoff record, only when it is the whole input. When Stave has agent instructions to deliver to the session first, they are sent ahead of it, and the command can then travel as a normal message together with the handoff record and an excerpt of the conversation.";
+    const compactRefused = "The session is chosen when you send. If the saved one cannot be resumed, for example after an MCP configuration change, /compact is not sent: a new session has no conversation to compact.";
+    const runsInNewSession = "The session is chosen when you send. If a new one starts instead, for example after an MCP configuration change, the command goes to that session.";
+    const resumed = buildProviderSwitchPreview({ messages, toProviderId: "claude-code", userInput: input, resume: resumeOf(messages) })!;
+    expect(resumed).toMatchObject({ command: "/compact", session: "resume" });
+    expect(describeProviderSwitch(resumed, 2)).toEqual(["It resumes the session it had for this task.", asTyped, compactRefused]);
+    expect(() => requireCompactResumeSession(input, null)).toThrow();
+    const claudeLast = messages.slice(0, -2);
+    const toCodex = buildProviderSwitchPreview({ messages: claudeLast, toProviderId: "codex", userInput: input, resume: resumeOf(claudeLast) })!;
+    expect(describeProviderSwitch(toCodex, 2).at(-1)).toBe(compactRefused);
+    // Another command goes to the new session, and so does `/compact` on a provider without that guard.
+    const otherCommand = buildProviderSwitchPreview({ messages, toProviderId: "claude-code", userInput: "/review the diff", resume: resumeOf(messages) })!;
+    expect(describeProviderSwitch(otherCommand, 2)).toEqual(["It resumes the session it had for this task.", asTyped, runsInNewSession]);
+    const toCursor = buildProviderSwitchPreview({ messages, toProviderId: "cursor", userInput: input, resume: resumeOf(messages) })!;
+    expect(describeProviderSwitch(toCursor, 2).at(-1)).toBe(runsInNewSession);
+    // Every runtime has its own way of putting instructions ahead of the input (the ACP runtime prefixes
+    // undelivered agent instructions, Codex prefixes a refresh block on a resumed thread), and the preview
+    // cannot see whether one applies. So every provider gets the same conditional statement, never a promise
+    // that the command goes alone.
+    for (const providerId of ["claude-code", "codex", "cursor", "kiro", "opencode"] as const) {
+      const history = providerId === "codex" ? claudeLast : messages;
+      const target = buildProviderSwitchPreview({ messages: history, toProviderId: providerId, userInput: "/review the diff", resume: null })!;
+      expect(describeProviderSwitch(target, 2)).toEqual(["It starts its own session: it has not worked on this task before.", asTyped]);
+      const targetHtml = renderToStaticMarkup(createElement(ShelfProviderSwitch, { preview: target, workspaceId: "ws", taskId: "task" }));
+      expect(targetHtml).toContain("/review goes as typed unless agent instructions go first");
+      expect(targetHtml).not.toContain("without this task");
+    }
     const html = renderToStaticMarkup(createElement(ShelfProviderSwitch, { preview, workspaceId: "ws", taskId: "task" }));
-    expect(html).toContain("/compact goes as typed, without this task&#x27;s conversation");
-    expect(html).not.toContain("excerpt");
+    expect(html).toContain("/compact goes as typed unless agent instructions go first");
     // Ordinary text still carries the excerpt.
     const text = buildProviderSwitchPreview({ messages, toProviderId: "claude-code", resume: null, userInput: "Please continue" })!;
     expect(text.command).toBeUndefined();
@@ -160,6 +191,14 @@ describe("provider switch preview", () => {
     });
     expect(resumed).toContain("It receives the 2 messages since it last worked here, 180 characters.");
     expect(resumed).toContain("Nothing is left out.");
+    // A saved session is not a guarantee: the runtime can start a new one, and then more is sent.
+    const chosenAtSend = "The session is chosen when you send. If a new one starts instead, for example after an MCP configuration change, it receives an excerpt of the loaded conversation.";
+    expect(resumed.at(-1)).toBe(chosenAtSend);
+    expect(fresh).not.toContain(chosenAtSend);
+    expect(describeProviderSwitch({
+      fromProviderId: "codex", toProviderId: "claude-code", session: "resume",
+      totalMessages: 0, keptMessages: 0, shortenedMessages: 0, omittedMessages: 0, chars: 0, maxChars: 12_000, overflowed: false,
+    })).toEqual(["It resumes the session it had for this task.", "It has nothing new to receive.", chosenAtSend]);
     // The handoff record goes with the excerpt, ahead of it, whenever the excerpt is sent.
     const withRecord = describeProviderSwitch({
       fromProviderId: "codex", toProviderId: "claude-code", session: "fresh",

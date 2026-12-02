@@ -64,7 +64,7 @@ function fixture() {
     validate: (fn?: () => Promise<void>) => { validate = fn; },
     patch: (value: Parameters<TarsStore["patch"]>[2]) => current.store.patch(created.id, row().revision, value, NOW),
     restart: () => { current.close(); current = open(); },
-    observe: () => observeTarsContext({ tars: current.store, tarsConversations: current.messages, agentRuns: { getLatestAgentRunForTask: () => null },
+    observe: () => observeTarsContext({ tars: current.store, tarsConversations: current.messages, agentRuns: { getAggregate: () => null, latestEventKind: () => null, getLatestAgentRunForTask: () => null },
       loadRepositoryRegistry: () => [], loadWorkspaceShellSummary: () => null }, NOW).observation.responsibilities[0],
     withdraw: (requestId: string) => undoTarsAction({ requestId, expectedRevision: current.messages.getAction(requestId)!.revision }, { conversations: current.messages,
       responsibilities: current.store, readRegistry: () => [], serialize: current.runtime.serializeUndo, withdrawDelivery: current.runtime.withdrawDelivery }),

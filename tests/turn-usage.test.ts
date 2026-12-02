@@ -77,3 +77,32 @@ describe("parsePersistedTurnUsage", () => {
     expect(parsePersistedTurnUsage('{"inputTokens":1000}')).toBeNull();
   });
 });
+
+describe("turn request measurement", () => {
+  const turnRequest = { nativeSession: "new", replayedHistoryChars: 0, omittedHistoryMessages: 0 } as const;
+
+  test("is stored with its zeros, because there zero is a measurement", () => {
+    expect(toPersistenceTurnUsage({ type: "usage", inputTokens: 10, outputTokens: 5, turnRequest }))
+      .toEqual({ inputTokens: 10, outputTokens: 5, turnRequest });
+    const stored = toPersistenceTurnUsage({ type: "usage", inputTokens: 10, outputTokens: 5, turnRequest });
+    expect(parsePersistedTurnUsage(JSON.stringify(stored))).toEqual(stored);
+  });
+
+  test("a row written before the measurement reads as unknown, not zero or new", () => {
+    const legacy = parsePersistedTurnUsage('{"inputTokens":1000,"outputTokens":50,"cacheReadTokens":900}');
+    expect(legacy).toEqual({ inputTokens: 1000, outputTokens: 50, cacheReadTokens: 900 });
+    expect(legacy?.turnRequest).toBeUndefined();
+  });
+
+  test("a malformed measurement reads as unknown and keeps the counters", () => {
+    for (const malformed of [
+      { nativeSession: "fresh", replayedHistoryChars: 0, omittedHistoryMessages: 0 },
+      { nativeSession: "resumed", replayedHistoryChars: -1, omittedHistoryMessages: 0 },
+      { nativeSession: "resumed", replayedHistoryChars: 10 },
+      "resumed",
+    ]) {
+      expect(parsePersistedTurnUsage(JSON.stringify({ inputTokens: 1, outputTokens: 2, turnRequest: malformed })))
+        .toEqual({ inputTokens: 1, outputTokens: 2 });
+    }
+  });
+});

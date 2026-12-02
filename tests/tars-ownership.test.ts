@@ -253,7 +253,7 @@ describe("Tars takeover and hand-back use the run's own takeover semantics", () 
   });
 });
 
-test("a stored extend control is refused: runs no longer stop at a turn limit", async () => {
+test("a stored extend control is refused because the loop ceiling is fixed", async () => {
   const f = fixture();
   try {
     const run = { ...f.change.agentRun, state: "paused" as const, pauseReason: "limit-reached" as const };

@@ -80,6 +80,7 @@ interface AgentRunStageRow {
   block_reason: string | null;
   detail: string | null;
   feedback: string | null;
+  attempt_context_json: string | null;
   started_at: string | null;
   ended_at: string | null;
   start_head_sha: string | null;
@@ -148,6 +149,7 @@ function parseStageRow(row: AgentRunStageRow): AgentRunStageRecord {
     blockReason: row.block_reason,
     detail: row.detail,
     feedback: row.feedback,
+    ...(row.attempt_context_json ? { attemptContext: parseJson(row.attempt_context_json) } : {}),
     startedAt: row.started_at,
     endedAt: row.ended_at,
     startHeadSha: row.start_head_sha,
@@ -237,6 +239,7 @@ export class AgentRunStore {
         block_reason TEXT,
         detail TEXT,
         feedback TEXT,
+        attempt_context_json TEXT,
         started_at TEXT,
         ended_at TEXT,
         start_head_sha TEXT,
@@ -275,6 +278,10 @@ export class AgentRunStore {
     }
     if (!columns.some((column) => column.name === "daily_usage_limit")) {
       this.db.exec("ALTER TABLE agent_runs ADD COLUMN daily_usage_limit INTEGER NOT NULL DEFAULT 0");
+    }
+    const stageColumns = this.db.prepare("PRAGMA table_info(agent_run_stages)").all() as { name: string }[];
+    if (!stageColumns.some((column) => column.name === "attempt_context_json")) {
+      this.db.exec("ALTER TABLE agent_run_stages ADD COLUMN attempt_context_json TEXT");
     }
   }
 
@@ -346,8 +353,8 @@ export class AgentRunStore {
         `INSERT INTO agent_run_stages (
            agent_run_id, stage_id, attempt, status, nudged, block_reason, detail,
            feedback, started_at, ended_at, start_head_sha, report_json,
-           report_revision, facts_json
-         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+           report_revision, facts_json, attempt_context_json
+         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT (agent_run_id, stage_id, attempt) DO UPDATE SET
            status = excluded.status,
            nudged = excluded.nudged,
@@ -359,7 +366,8 @@ export class AgentRunStore {
            start_head_sha = excluded.start_head_sha,
            report_json = excluded.report_json,
            report_revision = excluded.report_revision,
-           facts_json = excluded.facts_json`,
+           facts_json = excluded.facts_json,
+           attempt_context_json = excluded.attempt_context_json`,
       )
       .run(
         record.agentRunId,
@@ -376,6 +384,7 @@ export class AgentRunStore {
         record.report ? JSON.stringify(record.report) : null,
         record.reportRevision,
         record.facts ? JSON.stringify(record.facts) : null,
+        record.attemptContext ? JSON.stringify(record.attemptContext) : null,
       );
   }
 

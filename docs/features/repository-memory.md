@@ -119,8 +119,9 @@ user message. The lookup is lexical (FTS where available, literal substring
 fallback), so translated or semantically related wording may require an explicit
 tool search. No embeddings or full transcript retrieval are involved.
 
-New automatic candidates stop accumulating at 50 live candidates per repository.
-Existing rows are preserved. Curating or forgetting candidates makes room.
+When a repository already has 50 live candidates, a new candidate replaces the
+live candidate with the oldest confirmation time. Promoted memories and deletion
+markers for forgotten candidates are preserved.
 Candidate writes never refresh the confirmation date of curated knowledge.
 
 ## Upgrade and boundaries

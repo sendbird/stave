@@ -115,6 +115,19 @@ describe("account usage query", () => {
     expect(report.knownAccounts).toContainEqual({ providerId: "codex", accountProfileId: UNATTRIBUTED_ACCOUNT_ID });
   });
 
+  test("each turn reads its request measurement; rows without one read as unknown", () => {
+    const resumed = { nativeSession: "resumed", replayedHistoryChars: 0, omittedHistoryMessages: 0 };
+    const switched = { nativeSession: "new", replayedHistoryChars: 11_870, omittedHistoryMessages: 27 };
+    turn("resumed", "claude-code", ACCOUNT_A, { inputTokens: 10, outputTokens: 2, cacheReadTokens: 9_000, turnRequest: resumed }, "2026-10-01T01:00:00.000Z");
+    turn("switched", "codex", ACCOUNT_A, { inputTokens: 40, outputTokens: 2, turnRequest: switched }, "2026-10-01T02:00:00.000Z");
+    turn("legacy", "codex", ACCOUNT_A, { inputTokens: 10, outputTokens: 2 }, "2026-10-01T03:00:00.000Z");
+    turn("no-usage", "codex", ACCOUNT_A, null, "2026-10-01T04:00:00.000Z");
+    turn("malformed", "codex", ACCOUNT_A, { inputTokens: 1, outputTokens: 1, turnRequest: { nativeSession: "resumed" } }, "2026-10-01T05:00:00.000Z");
+    turn("invalid-json", "codex", ACCOUNT_A, "{invalid", "2026-10-01T06:00:00.000Z");
+    const byId = Object.fromEntries(store.read(filters()).turns.map((row) => [row.id, row.turnRequest]));
+    expect(byId).toEqual({ resumed, switched, legacy: null, "no-usage": null, malformed: null, "invalid-json": null });
+  });
+
   test("last cumulative usage replaces earlier usage, and a missing late completion cannot erase it", () => {
     turn("one", "codex", ACCOUNT_A, { inputTokens: 10, outputTokens: 2 });
     store.completeTurn("one", TO, JSON.stringify({ inputTokens: 20, outputTokens: 4 }));

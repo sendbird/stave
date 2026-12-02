@@ -25,8 +25,11 @@ The overview shows:
 
 - **Completion rate**: completed runs divided by all ended runs in the sample.
   Both **Completed without change request** and **Completed after change
-  request** count as completed. A workflow change request is a recorded event;
-  neither outcome proves that the answer is correct or has passed code review.
+  request** count as completed. A run counts as completed after a change request
+  when you asked for changes or when a review stage reported that it needed
+  changes, even if the fix then passed. Your requests are recorded events; review
+  verdicts are read from the stage reports. Neither outcome proves that the
+  answer is correct or has passed code review.
 - **Median completion time**: the median elapsed time from creation to end for
   both completed outcomes. It includes waiting time, rather than measuring only
   model execution time. Failed and cancelled runs do not enter this median.

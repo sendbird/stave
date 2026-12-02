@@ -83,7 +83,7 @@ describe("Tars work attachments", () => {
       { kind: "image", name: "screen.png", type: "image/png", size: Buffer.byteLength("screen-capture-bytes") },
     ]);
     // The planner learns that the work carries them, by name only.
-    const observed = observeTarsContext({ tars: responsibilities, agentRuns: { getLatestAgentRunForTask: () => null },
+    const observed = observeTarsContext({ tars: responsibilities, agentRuns: { getAggregate: () => null, latestEventKind: () => null, getLatestAgentRunForTask: () => null },
       loadRepositoryRegistry: () => [], loadWorkspaceShellSummary: () => null }, NOW).observation;
     expect(observed.responsibilities[0]).toMatchObject({ attachments: ["notes.txt", "screen.png"] });
     expect(JSON.stringify(observed)).not.toContain(SCREEN_BASE64);

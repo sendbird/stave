@@ -1,12 +1,14 @@
 import { Database } from "bun:sqlite";
 import { describe, expect, test } from "bun:test";
 import { TarsStore } from "../electron/persistence/tars-store";
+import { AgentRunStore } from "../electron/persistence/agent-run-store";
 import { observeTarsContext } from "../electron/main/tars-context";
 import { buildTarsPlannerPrompt } from "../electron/main/tars-planner";
+import { tarsWorkflow } from "../electron/host-service/tars-execution";
 import { TarsConversationStore } from "../electron/persistence/tars-conversation-store";
 import { BUILTIN_PLANNER_AGENTS, REGISTRY, SETTINGS } from "./tars-test-context";
 import type { PersistenceRepositoryRegistryEntry } from "../electron/persistence/types";
-import type { AgentRun } from "../src/lib/agent-runs/domain";
+import { createAgentRun, createStageRecord, type AgentRun } from "../src/lib/agent-runs/domain";
 import { TARS_DEFAULT_BRANCH_NAMING_RULE } from "../src/lib/tars/branch-name";
 import type { TarsResponsibility } from "../src/lib/tars/types";
 import type { TarsMessage } from "../src/lib/tars/conversation";
@@ -22,7 +24,7 @@ test("planner observes bounded persisted registry and shell summaries without re
     read.push(workspaceId);
     return { activeTaskId: "manual", tasks: Array.from({ length: 5 }, (_, i) => ({ id: `task-${i}`, title: `Manual task ${i}`,
       provider: "codex" as const, updatedAt: NOW, unread: false, controlOwner: "external" as const })) };
-  }, agentRuns: { getLatestAgentRunForTask: () => { throw new Error("No owned execution"); } } }, NOW);
+  }, agentRuns: { getAggregate: () => null, latestEventKind: () => null, getLatestAgentRunForTask: () => { throw new Error("No owned execution"); } } }, NOW);
   expect(context.observation.source).toBe("local-persisted-snapshot"); expect(context.observation.observedAt).toBe(NOW);
   expect(context.observation.repositories).toHaveLength(12); expect(read).toHaveLength(24);
   expect(context.observation.omittedRepositories).toBe(3); expect(context.observation.omittedWorkspaces).toBe(126);
@@ -47,7 +49,7 @@ test("owned responsibility and Run status are source/timestamp observations and 
     pauseReason: "limit-reached", turnCount: 30, maxTurns: 30, currentStageIndex: 1, assignment: "Fix search",
     workflow: { id: `tars-${initial.id}`, stages: [{ title: "Work" }, { title: "Review" }] } } as unknown as AgentRun;
   const ports = { tars, loadRepositoryRegistry: () => REGISTRY, loadWorkspaceShellSummary: () => { throw new Error("Unavailable"); },
-    agentRuns: { getLatestAgentRunForTask: () => run } };
+    agentRuns: { getAggregate: () => null, latestEventKind: () => null, getLatestAgentRunForTask: () => run } };
   const observed = observeTarsContext(ports, NOW).observation;
   expect(observed.repositories[0]?.workspaces[0]?.available).toBe(false);
   expect(observed.responsibilities[0]).toMatchObject({ source: "persisted-personal-responsibility", state: "running", updatedAt: NOW,
@@ -65,6 +67,70 @@ test("owned responsibility and Run status are source/timestamp observations and 
   expect(tars.listActivity()).toHaveLength(2); db.close();
 });
 
+test("work summaries carry only recorded review and user change requests for the saved run", () => {
+  const db = new Database(":memory:");
+  const tars = new TarsStore(db);
+  const agentRuns = new AgentRunStore(db);
+  const now = new Date(NOW);
+  function add(key: string, agentId?: string) {
+    const work = tars.create({ requestId: key, title: key, instruction: "Fix search", acceptanceCriteria: ["Verified"],
+      workspaceId: "source", repositoryPath: "/tmp/project", providerId: "codex", ...(agentId ? { agentId } : {}) }, NOW);
+    if (key === "no-run") return work;
+    const started = tars.patch(work.id, work.revision, { taskId: key, executionWorkspaceId: "execution", agentRunId: key, state: "running" }, NOW);
+    return tars.patch(started.id, started.revision, { state: "resultReady", resultVerifiedRunId: key === "review" ? key : null,
+      resultUnverifiedRunId: key === "neither" ? key : null }, NOW);
+  }
+  function save(work: TarsResponsibility, id = work.agentRunId!) {
+    const change = createAgentRun({ id, input: { workspaceId: work.executionWorkspaceId!, leadTaskId: work.taskId!,
+      workflow: tarsWorkflow(work, NOW), assignment: work.instruction,
+      consent: { checkIns: "when-stuck", permissionMode: "auto", authorizedEffectStageIds: [] } },
+    repositoryPath: work.repositoryPath, fingerprint: { providerId: "codex", model: "test-model" }, now });
+    if (id === "review") {
+      const stageId = change.agentRun.workflow.stages[1]!.id;
+      change.upserts.push({
+        ...createStageRecord({ agentRunId: id, stageId, attempt: 1 }),
+        status: "completed",
+        report: { outcome: "complete", reviewVerdict: "changes-requested", summary: "Cover the empty state.",
+          reportedAt: NOW, turnId: null, decisions: [], evidence: [], artifacts: [] },
+      });
+    }
+    if (id === "user") {
+      change.upserts.push(createStageRecord({ agentRunId: id, stageId: "work", attempt: 2, attemptContext: { kind: "user-request" } }));
+    }
+    expect(agentRuns.create({ ...change, agentRun: { ...change.agentRun, state: "completed" } }, now).ok).toBe(true);
+    if (id === "neither") agentRuns.recordEvent(id, { kind: "stage-retried", idempotencyKey: null, detail: {} }, now);
+    if (id === "user-legacy") agentRuns.recordEvent(id, { kind: "changes-requested", idempotencyKey: null, detail: {} }, now);
+  }
+  const reviewed = add("review", "implementer");
+  save(reviewed);
+  save(reviewed, "newer-run");
+  save(add("user"));
+  save(add("user-legacy"));
+  save(add("neither"));
+  save(add("unreadable", "implementer"));
+  db.run("UPDATE agent_runs SET workflow_json = 'invalid' WHERE id = 'unreadable'");
+  add("missing", "implementer");
+  add("no-run", "implementer");
+
+  const context = observeTarsContext({ tars, agentRuns, loadRepositoryRegistry: () => [], loadWorkspaceShellSummary: () => null }, NOW);
+  const byTitle = new Map(context.observation.responsibilities.map((row) => [row.title, row]));
+  expect(byTitle.get("review")).toMatchObject({ agentId: "implementer", reviewChangesRequested: 1,
+    execution: null, resultVerifiedRunId: "review", resultUnverifiedRunId: null });
+  expect(byTitle.get("review")).not.toHaveProperty("userRequestedChanges");
+  for (const title of ["user", "user-legacy"]) {
+    expect(byTitle.get(title)).toHaveProperty("userRequestedChanges", true);
+    expect(byTitle.get(title)).not.toHaveProperty("reviewChangesRequested");
+  }
+  expect(byTitle.get("neither")).toMatchObject({ resultVerifiedRunId: null, resultUnverifiedRunId: "neither" });
+  for (const title of ["neither", "missing", "unreadable", "no-run"]) {
+    expect(byTitle.get(title)).toBeDefined();
+    for (const field of ["agentId", "reviewChangesRequested", "userRequestedChanges"]) {
+      expect(byTitle.get(title)).not.toHaveProperty(field);
+    }
+  }
+  db.close();
+});
+
 test("escaped observations remain within the secondary input limit with explicit omissions and the complete current mandate", () => {
   const db = new Database(":memory:"); const tars = new TarsStore(db); const conversations = new TarsConversationStore(db);
   conversations.configure(SETTINGS);
@@ -72,10 +138,13 @@ test("escaped observations remain within the secondary input limit with explicit
   for (let i = 0; i < 25; i++) tars.create({ requestId: `long-${i}`, title: "Search", instruction: "Fix search",
     acceptanceCriteria: ["a".repeat(500), "b".repeat(500), "c".repeat(500)], workspaceId: "source", repositoryPath: path, providerId: "codex" }, NOW);
   const context = observeTarsContext({ tars, loadRepositoryRegistry: () => Array.from({ length: 12 }, () => ({ ...REGISTRY[0]!, repositoryPath: path })),
-    loadWorkspaceShellSummary: () => null, agentRuns: { getLatestAgentRunForTask: () => null } }, NOW);
+    loadWorkspaceShellSummary: () => null, agentRuns: { getAggregate: () => null, latestEventKind: () => null, getLatestAgentRunForTask: () => null } }, NOW);
   const message = conversations.create({ requestId: "long-context", text: "\u0000".repeat(8_000) }, NOW);
-  const prompt = buildTarsPlannerPrompt(message, { ...context, cwd: "/tmp/profile/representative", agents: BUILTIN_PLANNER_AGENTS }, []);
-  expect(prompt.length).toBeLessThan(100_000);
+  const observation = { ...context.observation, responsibilities: context.observation.responsibilities.map((row) => ({
+    ...row, agentId: "a".repeat(80), reviewChangesRequested: 240, userRequestedChanges: true,
+  })) };
+  const prompt = buildTarsPlannerPrompt(message, { ...context, observation, cwd: "/tmp/profile/representative", agents: BUILTIN_PLANNER_AGENTS }, []);
+  expect(prompt.length).toBeLessThanOrEqual(95_002);
   const supplied = JSON.parse(prompt.split("\n\n").at(-1)!);
   expect(supplied.currentMessage.text).toBe(message.text);
   expect(supplied.observation.omittedResponsibilities).toBeGreaterThan(5);
@@ -92,7 +161,7 @@ test("each repository carries its saved branch naming rule, bounded, or the kick
     { repositoryName: "None", repositoryPath: "/tmp/none", workspaces: [] },
   ] as unknown as PersistenceRepositoryRegistryEntry[];
   const observed = observeTarsContext({ tars, loadRepositoryRegistry: () => registry, loadWorkspaceShellSummary: () => null,
-    agentRuns: { getLatestAgentRunForTask: () => null } }, NOW).observation;
+    agentRuns: { getAggregate: () => null, latestEventKind: () => null, getLatestAgentRunForTask: () => null } }, NOW).observation;
   expect(observed.repositories.map((repository) => repository.branchNamingRule)).toEqual([
     "Use <JIRA-KEY>/<kebab-description>.", "x".repeat(1_000), TARS_DEFAULT_BRANCH_NAMING_RULE]);
   db.close();
@@ -102,7 +171,7 @@ describe("planner work selection keeps new and live work ahead of old ended work
   const OLD = "2026-01-01T00:00:00.000Z";
   const at = (minute: number) => new Date(Date.parse(NOW) + minute * 60_000).toISOString();
   const ports = (tars: TarsStore) => ({ tars, loadRepositoryRegistry: () => REGISTRY, loadWorkspaceShellSummary: () => null,
-    agentRuns: { getLatestAgentRunForTask: () => null } });
+    agentRuns: { getAggregate: () => null, latestEventKind: () => null, getLatestAgentRunForTask: () => null } });
   function add(tars: TarsStore, key: string, state: TarsResponsibility["state"], options: { priority?: number; createdAt?: string; updatedAt?: string } = {}) {
     const created = tars.create({ requestId: key, title: `Work ${key}`, instruction: `Do ${key}`, acceptanceCriteria: ["Verified"], completionGoal: "implementation",
       workspaceId: "source", repositoryPath: "/tmp/project", providerId: "codex", priority: options.priority ?? 50 }, options.createdAt ?? NOW);

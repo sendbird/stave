@@ -759,6 +759,49 @@ Rules:
 Claude's system prompt keeps its own cache boundary
 (`SYSTEM_PROMPT_DYNAMIC_BOUNDARY`); nothing here changes that.
 
+### Request measurement per turn
+
+Each turn's stored usage also records how its request started, so the cache
+read and cache creation tokens of a turn can be compared by what caused them,
+for example before and after a change to provider, account or model switching.
+The measurement only reads the request; it never changes what is sent or when
+a session restarts.
+
+| Field (`turnRequest` on the usage record) | Meaning |
+| --- | --- |
+| `nativeSession` | `resumed`: the runtime asked the provider to continue a stored native session or thread. `new`: it started one (first turn, account switch, `freshSession`, MCP config change, a resume the runtime refused or the provider could not load). |
+| `replayedHistoryChars` | Characters of the `[Task Shared Context]` block in the request (the bounded replay, including its omission notice). `0` when the request carried no earlier message; the `(no prior messages)` placeholder and a native slash command count as `0`. |
+| `omittedHistoryMessages` | Earlier messages the history budget (`BOUNDED_HISTORY_MAX_CHARS`) left out of that block (`BoundedHistoryPlan.omittedMessages`). |
+
+- One prompt rule produces both the request and the measurement:
+  `buildProviderTurnPromptWithHistoryReplay`
+  (`src/lib/providers/provider-request-translators.ts`) returns the prompt
+  `buildProviderTurnPrompt` returns plus the replay counts, read from the same
+  `planBoundedHistory` result. The resume decision is each runtime's own: the
+  Claude `existingSessionId`, the Codex `resumedThreadId` from
+  `ensureCodexThread`, and the ACP `session.resumed` (Cursor, Kiro, OpenCode,
+  after a failed `session/load` falls back to `session/new`).
+- The runtime attaches it to the turn's `usage` events
+  (`electron/providers/turn-request-measurement.ts`); the host stores it in
+  `turns.usage_json` and `usage_turns.usage_json` with the counters. A turn
+  that reported no usage (failed before the provider answered, interrupted
+  Claude turn) records nothing, so it reads as unknown. A failed or interrupted
+  turn that did report usage (Codex reports running totals) records the request
+  it actually sent. When an ACP turn sends a
+  transport-drop continuation, its usage belongs to the continuation, so the
+  measurement is left off.
+- Rows written before the measurement, and malformed values, read as unknown
+  (`null`), never as `0` or `new` (`readTurnRequestMeasurement`). The typed read
+  path is `UsageTurn.turnRequest` in the `persistence:usage-statistics` report
+  and `PersistenceTurnUsage.turnRequest` on turn summaries. No screen shows it
+  yet; the Usage view's turn history (`UsageTurnHistory` in
+  `src/components/usage/UsageParts.tsx`) already lists each turn's cache read
+  and creation tokens and is where it would go.
+- The standalone read-only and utility prompt helpers
+  (`claude-read-only-prompt-stream.ts`, `codex-read-only-prompt.ts`,
+  `utility-inference.ts`) build their own prompts outside this rule and are
+  not measured.
+
 ## Turn autonomy and hard guardrails
 
 `runProviderTurn` (`electron/providers/runtime.ts`) resolves one turn policy

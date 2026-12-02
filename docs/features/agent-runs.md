@@ -39,7 +39,7 @@ send.
 | Situation | What the run does |
 |---|---|
 | The agent edits files or runs commands | The provider's classifier allows safe actions (Claude auto mode, Codex auto-review); only what it cannot decide asks you |
-| The run takes many turns | It keeps going; a turn count never pauses it. Only a run that loops (200 turns without finishing) is stopped, with the reason |
+| The run takes many turns | Stave stops an unfinished run at the 200-turn ceiling and gives the reason |
 | The agent asks a question | The card stays until you answer, across app restarts; your answer continues the run once |
 | The agent says it is done | With a workspace check, done only when Stave's own check passes on the final work (**Met · checked by Stave**) |
 | The next step waits for pull request checks, a review or a time | The run waits without using turns and continues when it happens |
@@ -574,6 +574,10 @@ When a run completes, the result card at the end of its task conversation
 shows the recorded summaries for the stages that ran, including the original
 work, any repair and the latest review outcome. Checks that Stave confirmed on
 the final revision appear with the completion criteria.
+For a recorded independent review of a pinned commit, the card shows which
+commit was reviewed and whether that review covers the final workspace
+revision. If the last repair changed the revision after the review limit was
+reached, the final change is outside that review.
 
 When an agent run ends, its report is shown in the Task panel, under
 the run's steps in **Steps** and under **Agent run report and actions** in **Outputs**. The Outputs disclosure
@@ -584,7 +588,9 @@ every event wait (when it began, each wake, how it ended), and how much the
 agent run needed you. **Copy Markdown** and **Add to PR description** act on it, and
 **More** holds the rest:
 
-- **Save decisions to memory**, as memory candidates you review.
+- **Save decisions to memory** saves up to eight decisions to the run's repository
+  for review in **Memory**. Enable collection for that repository first. The
+  report shows how many decisions were saved and tells you if any were skipped.
 - **Share to Slack…**: paste a thread link (the one in the assignment is
   filled in) and the agent run's task posts the report there once, as a reply,
   with your Slack tools. It changes no files and waits while the task is in a
@@ -677,9 +683,7 @@ sample limits and examples of when each screen helps.
   third retry fails too, the stage is **Stuck** with the provider's error;
   **Retry stage** once the provider is back. A usage limit is not a provider
   failure: it waits for the reset instead.
-- What ends or pauses a run that works on its own is time and provider usage,
-  not how many turns it took. A single turn can last hours, so a turn count
-  says little about progress. A run ends at its deadline when it has one
+- A run ends at its deadline when it has one
   (**Stopped**, reason: deadline passed), and at a usage limit it waits for the
   reset and continues. The agent's `tools.maxTurns` no longer bounds a run.
 - What still stops a run that makes no progress: a stage gets one reminder,

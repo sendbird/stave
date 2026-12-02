@@ -120,7 +120,7 @@ export function admitTarsControl(row: TarsResponsibility | null, request: TarsCo
     }
     case "extend":
       // A stored proposal from when runs paused at a turn limit: nothing is left to extend.
-      return refuse("runRefused", "Runs no longer stop at a turn limit. Resume paused work instead.");
+      return refuse("runRefused", "Run turn limits cannot be extended. Resume paused work to continue.");
     case "retryStage": case "skipStage": case "signOff":
       // The same commands the user gives the run in its task, on Tars's own run only.
       if (userOwned) refuse("takenOver", "You took over this work. Continue it in its task, or hand it back first.");

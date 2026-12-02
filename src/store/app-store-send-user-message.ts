@@ -1558,6 +1558,7 @@ export function createSendUserMessageAction(args: {
             });
             generateWorkspaceTurnSummaryInBackground({
               workspaceId: taskWorkspaceId,
+              repositoryPath: taskWorkspace.repositoryPath,
               taskId: resolvedTaskId,
               turnId,
             });

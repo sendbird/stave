@@ -21,6 +21,15 @@ function pluralFiles(count: number) {
   return i18n.t("agentRuns:counts.files", { count });
 }
 
+function reviewCoverageText(review: NonNullable<AgentRunResult["independentReview"]>) {
+  const reviewed = review.reviewedCommit.slice(0, 12);
+  if (review.coverage === "matches") return i18n.t("agentRuns:agentRunResultCard.reviewedFinalCommit", { reviewed });
+  if (review.coverage === "unknown") return i18n.t("agentRuns:agentRunResultCard.finalReviewUnknown", { reviewed });
+  return review.finalCommit
+    ? i18n.t("agentRuns:agentRunResultCard.finalCommitUnreviewed", { reviewed, final: review.finalCommit.slice(0, 12) })
+    : i18n.t("agentRuns:agentRunResultCard.finalChangesUnreviewed", { reviewed });
+}
+
 /** What a ready run produced: the changes, the pull request, the summary, and what to do next. */
 export function AgentRunOutcome(props: { result: AgentRunResult; actions?: AgentRunActions }) {
   useTranslation();
@@ -37,6 +46,11 @@ export function AgentRunOutcome(props: { result: AgentRunResult; actions?: Agent
             </span>
           ) : null}
           {result.pullRequest ? <span>{i18n.t("agentRuns:agentRunResultCard.agentRunOutcome")}{result.pullRequest.number}</span> : null}
+        </p>
+      ) : null}
+      {result.independentReview ? (
+        <p className={sx(styles.facts)} data-testid="agent-run-review-coverage">
+          {reviewCoverageText(result.independentReview)}
         </p>
       ) : null}
       {result.summaries.map(({ stageId, title, text, reviewVerdict }) => (

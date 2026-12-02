@@ -291,6 +291,7 @@ describe("Cursor ACP runtime", () => {
       thoughtTokens: 7,
       cacheReadTokens: 13,
       cacheCreationTokens: 5,
+      turnRequest: { nativeSession: "new", replayedHistoryChars: 0, omittedHistoryMessages: 0 },
     });
     expect(events).toContainEqual({
       type: "context_usage",
@@ -621,6 +622,53 @@ describe("Cursor ACP runtime", () => {
       resolvedProviderId: "cursor",
       resolvedModel: "fixture-model",
     });
+    // The turn's usage records that the stored session was resumed.
+    expect(events.find((event) => event.type === "usage")).toMatchObject({
+      turnRequest: { nativeSession: "resumed", replayedHistoryChars: 0, omittedHistoryMessages: 0 },
+    });
+  });
+
+  test("records a new session and the history it re-sent when the stored session cannot be resumed", async () => {
+    const history: CanonicalConversationRequest["history"] = Array.from({ length: 40 }, (_, index) => {
+      const text = `message ${index} ${"x".repeat(900)}`;
+      return {
+        role: index % 2 ? "assistant" : "user",
+        providerId: index % 2 ? "claude-code" : "user",
+        messageId: `message-${index}`,
+        content: text,
+        parts: [{ type: "text", text }],
+      };
+    });
+    const events = await streamCursorWithAcp(
+      createTurnArgs("echo-session-resume-failure", {
+        runtimeOptions: {
+          model: "auto",
+          cursorMode: "agent",
+          cursorBinaryPath: process.execPath,
+          cursorResumeSessionId: "missing-session",
+        },
+        conversation: {
+          target: { providerId: "cursor", model: "auto" },
+          mode: "chat",
+          history,
+          resume: { nativeSessionId: "missing-session", syncedThroughMessageId: "message-39" },
+          contextParts: [],
+          input: { role: "user", providerId: "user", content: "Continue.", parts: [{ type: "text", text: "Continue." }] },
+        } satisfies CanonicalConversationRequest,
+      }),
+    );
+    const echoed = events
+      .filter((event) => event.type === "text")
+      .map((event) => event.text)
+      .join("");
+    const sentPrompt = (JSON.parse(echoed.slice("echo-session:".length)) as { prompt: string }).prompt;
+    const block = sentPrompt.split("[Task Shared Context]\n\n")[1]!.split("\n\n[Current User Input]")[0]!;
+    const usage = events.find((event) => event.type === "usage");
+    expect(usage).toMatchObject({
+      turnRequest: { nativeSession: "new", replayedHistoryChars: block.length },
+    });
+    if (usage?.type !== "usage") throw new Error("Expected usage.");
+    expect(usage.turnRequest!.omittedHistoryMessages).toBeGreaterThan(0);
   });
 
   test("does not attach session/load history replay to the follow-up turn", async () => {
@@ -762,6 +810,10 @@ describe("Cursor ACP runtime", () => {
     expect(events.filter((event) => event.type === "done")).toEqual([
       { type: "done", stop_reason: "end_turn" },
     ]);
+    // The reported usage belongs to the continuation, not the measured request.
+    const usage = events.find((event) => event.type === "usage");
+    expect(usage).toBeDefined();
+    expect(usage).not.toHaveProperty("turnRequest");
   });
 
   test("continues the same session after an NGHTTP2 stream close in assistant text", async () => {

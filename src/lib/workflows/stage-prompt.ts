@@ -30,6 +30,11 @@ export function stageCarriesCriteriaForward(workflow: Pick<Workflow, "stages">, 
 export interface PriorStageSummary {
   title: string;
   summary: string;
+  review?: {
+    note: string;
+    decisions: { decision: string; reason: string }[];
+    evidenceLabels: string[];
+  };
 }
 
 export interface StagePromptInput {
@@ -39,10 +44,12 @@ export interface StagePromptInput {
   assignment: string;
   priorStages: PriorStageSummary[];
   acceptanceCriteria: AcceptanceCriterion[];
-  /** 1 for the first run of a stage; higher after "Ask for changes". */
+  /** 1 for the first run of a stage; higher for later attempts. */
   attempt: number;
   /** The user's feedback when they asked for changes. */
   feedback?: string;
+  /** Host-rendered context for a new attempt. Absent for legacy records. */
+  attemptContext?: string;
   /** Names of the agents stages run as, by id, for the delegation rule. */
   agentNames?: Readonly<Record<string, string>>;
 }
@@ -140,9 +147,9 @@ export function compileStagePrompt(input: StagePromptInput): string {
     input.attempt > 1
       ? section(
           `Attempt ${input.attempt}`,
-          feedback
+          input.attemptContext ?? (feedback
             ? `The user asked for changes to the previous attempt:\n\n${feedback}`
-            : "The previous attempt did not finish this stage. Pick up from the current state of the workspace.",
+            : "The previous attempt did not finish this stage. Pick up from the current state of the workspace."),
         )
       : null;
 
@@ -150,7 +157,14 @@ export function compileStagePrompt(input: StagePromptInput): string {
     ? section(
         "Earlier stages",
         input.priorStages
-          .map((prior) => `- **${prior.title}:** ${prior.summary}`)
+          .map((prior) => prior.review
+            ? [
+                `- **${prior.title}:** ${prior.review.note}`,
+                `  Summary: ${JSON.stringify(prior.summary)}`,
+                ...prior.review.decisions.map(({ decision, reason }) => `  Decision: ${JSON.stringify(decision)}. Reason: ${JSON.stringify(reason)}`),
+                ...prior.review.evidenceLabels.map((label) => `  Evidence: ${JSON.stringify(label)}`),
+              ].join("\n")
+            : `- **${prior.title}:** ${prior.summary}`)
           .join("\n"),
       )
     : null;

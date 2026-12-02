@@ -4,6 +4,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { SqliteStore } from "../electron/persistence/sqlite-store";
+import { RepositoryMemoryStore } from "../electron/persistence/repository-memory-store";
 import { inWriteSavepoint } from "../electron/persistence/write-savepoint";
 import type { PersistenceWorkspaceSnapshot } from "../electron/persistence/types";
 
@@ -108,6 +109,50 @@ function sharedFile() {
 }
 
 describe("writes shared by main and the host-service", () => {
+  test("both connections can add candidates at capacity using the same write lock", () => {
+    directory = mkdtempSync(path.join(tmpdir(), "stave-memory-writes-"));
+    const file = path.join(directory, "stave.sqlite");
+    const host = open(file, 5_000);
+    const main = open(file, 0);
+    try {
+      const hostStore = new RepositoryMemoryStore(host);
+      const mainStore = new RepositoryMemoryStore(main);
+      const repositoryPath = "/tmp/repository";
+      const settings = hostStore.settings.save({
+        repositoryPath,
+        patch: { collectAutomatically: true },
+        expectedRevision: 0,
+      });
+      const remember = (store: RepositoryMemoryStore, index: number) => store.remember({
+        repositoryPath,
+        kind: "fact",
+        content: `Candidate ${index}.`,
+        confidence: 0.6,
+        collectionRevision: settings.revision,
+        now: index,
+      });
+      const originals = Array.from({ length: 50 }, (_, index) => remember(hostStore, index)!.memory);
+      const mainWrite = interleaveAfterFirstRead(host, "SELECT * FROM repository_memory_settings", () => {
+        remember(mainStore, 51);
+      });
+      const hostResult = remember(hostStore, 50);
+      mainWrite.settle();
+
+      expect(mainWrite.outcome()).toBe("waited");
+      expect(hostResult?.outcome).toBe("inserted");
+      expect(mainStore.get(originals[0]!.id)).toBeNull();
+      expect(mainStore.get(originals[1]!.id)).toBeNull();
+      expect(hostStore.list({ repositoryPath })).toHaveLength(50);
+      expect(hostStore.list({ repositoryPath }).slice(0, 2).map((row) => row.content)).toEqual([
+        "Candidate 51.",
+        "Candidate 50.",
+      ]);
+    } finally {
+      main.close();
+      host.close();
+    }
+  });
+
   test("a host turn's first write survives a commit from the other process after its first read", () => {
     const { host, store, main } = sharedFile();
     const mainWrite = interleaveAfterFirstRead(host, "SELECT archived_at FROM tasks", () => {

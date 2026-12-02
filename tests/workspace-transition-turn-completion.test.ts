@@ -1,5 +1,8 @@
 import { afterEach, describe, expect, test } from "bun:test";
+import { Database } from "bun:sqlite";
+import { RepositoryMemoryStore } from "../electron/persistence/repository-memory-store";
 import { applyPendingProviderEventsToStoreState } from "../src/store/workspace-runtime-state";
+import { resolveRepositoryMemoryConfidence, type RepositoryMemoryRememberArgs } from "../src/lib/repository-memory";
 import {
   buildWorkspaceSessionState,
   type WorkspaceSessionState,
@@ -21,6 +24,7 @@ let appStore: AppStore | undefined;
 let originalStoreState: ReturnType<AppStore["getState"]> | undefined;
 let releaseHeld: (() => void) | undefined;
 let pending: Promise<unknown> | undefined;
+let memoryDatabase: Database | undefined;
 
 const TURN_ID = "turn-1";
 const UPDATED_AT = "2026-10-26T00:00:00.000Z";
@@ -214,6 +218,8 @@ afterEach(async () => {
   if (appStore && originalStoreState) {
     appStore.setState(originalStoreState, true);
   }
+  memoryDatabase?.close();
+  memoryDatabase = undefined;
   (globalThis as { window?: unknown }).window = originalWindow;
 });
 
@@ -398,5 +404,100 @@ describe("a turn that finishes during a workspace transition stays finished", ()
     const state = store.getState();
     expect(state.repositoryPath).toBe("/tmp/other-project");
     expectFinished(state.workspaceRuntimeCacheById["ws-main"], "task-main");
+  });
+
+  test("a turn finishing after a project switch collects memory for its own repository", async () => {
+    const otherPath = "/tmp/other-project";
+    memoryDatabase = new Database(":memory:");
+    const memory = new RepositoryMemoryStore(memoryDatabase);
+    const policy = memory.settings.save({
+      repositoryPath: REPOSITORY.repositoryPath,
+      patch: { collectAutomatically: true, collectionTemplate: "Collect only cache recovery pitfalls." },
+      expectedRevision: 0,
+    });
+    const summaryStarted = Promise.withResolvers<void>();
+    const settingsReads: string[] = [];
+    const prompts: string[] = [];
+    let listener: ((payload: { streamId: string; event: unknown; done: boolean }) => void) | undefined;
+    const remembered = Promise.withResolvers<RepositoryMemoryRememberArgs>();
+    const fact = { kind: "gotcha", content: "Validate the cache epoch before restoring." } as const;
+    installWindow({
+      provider: {
+        startPushTurn: async () => ({ ok: true, streamId: "stream-1" }),
+        subscribeStreamEvents: (next: typeof listener) => {
+          listener = next;
+          return () => {};
+        },
+        streamTurn: ({ prompt }: { prompt: string }) => {
+          prompts.push(prompt);
+          summaryStarted.resolve();
+          return [{ type: "text", text: JSON.stringify({
+            requestSummary: "Fix recovery",
+            workSummary: "Validated epochs",
+            durableFacts: [fact],
+          }) }];
+        },
+      },
+      persistence: {
+        listWorkspaces: async () => ({ ok: true, rows: [] }),
+        loadWorkspace: async () => ({ ok: true, snapshot: null }),
+        upsertWorkspace: async () => ({ ok: true }),
+      },
+      repositoryMemory: {
+        getSettings: async ({ repositoryPath }: { repositoryPath: string }) => {
+          settingsReads.push(repositoryPath);
+          return { ok: true, settings: memory.settings.get(repositoryPath) };
+        },
+        remember: async (args: RepositoryMemoryRememberArgs) => {
+          const results = args.facts.map((fact) => memory.remember({
+            ...fact,
+            repositoryPath: args.repositoryPath,
+            confidence: resolveRepositoryMemoryConfidence(args.source),
+            collectionRevision: args.collectionRevision,
+            sourceTaskId: args.sourceTaskId,
+            sourceTurnId: args.sourceTurnId,
+          }));
+          remembered.resolve(args);
+          return { ok: true, results: results.filter(Boolean) };
+        },
+      },
+    });
+    const store = await loadStore();
+    store.setState({
+      ...store.getInitialState(),
+      ...repositoryState(["ws-main"]),
+      ...turnState("task-main", true),
+      messagesByTask: { "task-main": [] },
+      workspaceRuntimeCacheById: {},
+    });
+    const started = await store.getState().sendUserMessage({ taskId: "task-main", content: "Fix recovery." });
+    expect(started.status).toBe("started");
+    const turnId = store.getState().activeTurnIdsByTask["task-main"];
+    expect(turnId).toBeString();
+    expect(listener).toBeFunction();
+
+    await within(store.getState().openRepository({ repositoryPath: otherPath }), "opening the second project");
+    expect(store.getState().repositoryPath).toBe(otherPath);
+    expect(store.getState().workspaceRuntimeCacheById["ws-main"]?.activeTurnIdsByTask["task-main"]).toBe(turnId);
+    settingsReads.length = 0;
+    listener!({ streamId: "stream-1", event: { type: "text", text: "Validated cache epochs." }, done: false });
+    listener!({ streamId: "stream-1", event: { type: "done" }, done: true });
+
+    await within(summaryStarted.promise, "the background turn summary to start");
+    expect(store.getState().workspaceRuntimeCacheById["ws-main"]?.activeTurnIdsByTask["task-main"]).toBeUndefined();
+    expect(settingsReads).toEqual([REPOSITORY.repositoryPath]);
+    expect(prompts[0]).toContain("Collect only cache recovery pitfalls.");
+    expect(await within(remembered.promise, "the summary memory write")).toMatchObject({
+      repositoryPath: REPOSITORY.repositoryPath,
+      source: "auto",
+      sourceTaskId: "task-main",
+      sourceTurnId: turnId,
+      collectionRevision: policy.revision,
+      facts: [fact],
+    });
+    expect(memory.list({ repositoryPath: REPOSITORY.repositoryPath })).toMatchObject([
+      { ...fact, sourceTurnId: turnId, recallMode: "candidate" },
+    ]);
+    expect(memory.list({ repositoryPath: otherPath })).toEqual([]);
   });
 });

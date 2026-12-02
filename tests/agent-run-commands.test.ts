@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { buildAgentRunBriefing, compileAgentRunStagePrompt } from "../src/lib/agent-runs/briefing";
 import {
   acceptAgentRunRuntime,
   cancelAgentRun,
@@ -14,6 +15,7 @@ import {
   AGENT_RUN_LIMITS,
   AgentRunCommandError,
   currentStageRecord,
+  EMPTY_STAGE_FACTS,
   enterStage,
   type AgentRunAggregate,
 } from "../src/lib/agent-runs/domain";
@@ -187,9 +189,46 @@ describe("stage controls", () => {
       [1, "cancelled"],
       [2, "pending"],
     ]);
+    expect(compileAgentRunStagePrompt(retried)).toContain('Previous attempt stalled: "No report."');
     expect(refusal(() => retryStage({ aggregate: agentRunFixture(), expected: { stageId: "understand", attempt: 1 }, now: AGENT_RUN_NOW }))).toMatchObject({
       code: "invalid-state",
     });
+  });
+
+  test("Retry carries the block and the latest failed check outputs into the next attempt", () => {
+    const revision = { status: "known" as const, revision: "test-revision" };
+    const check = (scriptId: string, exitCode: number, outputTail: string) => ({
+      source: "stave" as const, type: "run-script" as const, scriptId, exitCode, outputTail, durationMs: 1,
+      verification: { sourceRevision: revision, completedRevision: revision },
+    });
+    const blocked = patchCurrent(agentRunFixture(), {
+      status: "blocked",
+      blockReason: "agent-blocked",
+      detail: "Cannot connect to the database.",
+      report: {
+        outcome: "blocked", kind: "environment", missing: "Cannot connect to the database.",
+        evidence: "The test database refused the connection.", reportedAt: AGENT_RUN_NOW.toISOString(), turnId: null,
+      },
+      facts: { ...EMPTY_STAGE_FACTS, workspaceScripts: [
+        check("test", 1, "outdated test output"),
+        check("lint", 1, "outdated lint output"),
+        check("test", 2, "ECONNREFUSED: export fixture"),
+        check("lint", 0, "Lint passed."),
+      ] },
+    });
+    const retried = applyChange(blocked, retryStage({ aggregate: blocked, expected: identity(blocked), now: AGENT_RUN_NOW }));
+    const prompt = compileAgentRunStagePrompt(retried);
+    expect(currentStageRecord(retried)).toMatchObject({ feedback: null, facts: null, report: null });
+    for (const text of [prompt, buildAgentRunBriefing(retried).currentStage.attemptContext ?? ""]) {
+      expect(text).toContain("agent-blocked");
+      expect(text).toContain("environment");
+      expect(text).toContain("Cannot connect to the database.");
+      expect(text).toContain("The test database refused the connection.");
+      expect(text).toContain("ECONNREFUSED: export fixture");
+      expect(text).not.toContain("outdated");
+      expect(text).not.toContain("Lint passed.");
+      expect(text).not.toContain("The user asked for changes");
+    }
   });
 
   test("a stage stops taking new attempts at its limit", () => {

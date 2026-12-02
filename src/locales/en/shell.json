@@ -1280,7 +1280,7 @@
       "runRefused": "The work cannot do this right now. Open its task to see what it is waiting for.",
       "resumeFirst": "This work is paused. Resume it first, then try this again.",
       "requestUnavailable": "That request is no longer waiting in the task. Check the task, or ask Tars again.",
-      "noTurnLimit": "Runs no longer stop at a turn limit, so there is nothing to extend. If this work is paused, resume it.",
+      "noTurnLimit": "Run turn limits cannot be extended. If this work is paused, resume it.",
       "taskBusy": "The task is busy right now. Say it in the task directly, or ask again when it finishes."
     },
     "close": "Close Tars",

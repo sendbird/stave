@@ -219,7 +219,7 @@ export function seedShelfCase(args: {
     providerSessionByTask: (caseId === "switch-back"
       ? { [PREVIEW_TASK_ID]: { codex: { nativeSessionId: "preview-codex-session", syncedThroughMessageId: "switch-a2" } } }
       : {}) as typeof state.providerSessionByTask,
-    // Switch with a command: the draft is a provider command, which goes as typed.
+    // Switch with a command: the draft is a provider command.
     promptDraftByTask: caseId === "switch-command"
       ? { ...state.promptDraftByTask, [PREVIEW_TASK_ID]: { text: "/compact", attachedFilePaths: [], attachments: [] } }
       : state.promptDraftByTask,

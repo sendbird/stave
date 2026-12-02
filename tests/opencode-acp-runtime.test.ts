@@ -333,6 +333,7 @@ describe("OpenCode ACP runtime", () => {
         outputTokens: 13,
         thoughtTokens: 5,
         cacheReadTokens: 8,
+        turnRequest: { nativeSession: "new", replayedHistoryChars: 0, omittedHistoryMessages: 0 },
       });
       expect(events.filter((event) => event.type === "done")).toEqual([
         { type: "done", stop_reason: "end_turn" },

@@ -27,7 +27,7 @@ function planner(id: string, text: string, allowedActions: string[], requiredAct
   const snapshot = TarsSnapshotSchema.parse({ identity: { id: "personal", name: "Tars", instructions: "", updatedAt: NOW }, responsibilities: [], runtime: "desktop" });
   const observed = observeTarsContext({ tars: { snapshot: () => snapshot },
     loadRepositoryRegistry: () => [{ repositoryPath: "/tmp/eval-project", repositoryName: "Eval project", lastOpenedAt: NOW, defaultBranch: "main", activeWorkspaceId: "eval-workspace", workspaceBranchById: {}, workspacePathById: {}, workspaceDefaultById: {}, workspaces: [{ id: "eval-workspace", name: "Evaluation", updatedAt: NOW }] }],
-    loadWorkspaceShellSummary: () => null, agentRuns: { getLatestAgentRunForTask: () => null } }, NOW);
+    loadWorkspaceShellSummary: () => null, agentRuns: { getAggregate: () => null, latestEventKind: () => null, getLatestAgentRunForTask: () => null } }, NOW);
   const message = TarsMessageSchema.parse({ id, requestId: id, text, state: "queued", revision: 1,
     providerId: "codex", model: "eval-model", maxTurns: 6, reply: null, error: null, decision: null, createdAt: NOW, updatedAt: NOW });
   return { id, suite: "planner", allowedActions, requiredActions,

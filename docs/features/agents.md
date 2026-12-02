@@ -133,7 +133,8 @@ the way:
   and an optional preferred provider, or a **Fixed** provider, pinned model
   and effort), the permission, and where it works.
 - **Advanced** (collapsed): **Don't use when**, skills, allowed and denied
-  tools, max turns, concurrency, what it is usable as, and its report sections.
+  tools, max turns for in-turn subagents, concurrency, what it is usable as,
+  and its report sections.
 
 A field that fails a rule shows the reason inline (for example, a read-only
 agent cannot take a new worktree, and a tool cannot be both allowed and denied).
@@ -453,15 +454,15 @@ Fleet's search finds its tasks.
 Every Agent run on a Claude or Codex task starts with team limits; there is
 nothing to turn on. The Run panel's **Team limits** section shows them.
 
-- **No turn budget.** Time and provider usage bound the team, as they bound
-  the run. The run and its helpers share one guard against loops: when their
+- **Shared turn ceiling.** The run and its supervised helpers share one guard
+  against loops: when their
   turns together reach 200 without the run finishing, Stave stops it as a
   likely loop. The run's own turns and its helpers' turns count, and a turn
   that fails to start still counts. Your replies in the run's stages do not;
   replies you send to a helper Agent's task do. Neither the Agent's max turns
   nor a helper's own max turns stop a run; the Agent's max turns still apply
   when Claude runs it as a native subagent inside one turn.
-- **Helpers draw as they work.** A helper holds its first two turns when it
+- **Helpers draw as they work.** A helper reserves up to two turns when it
   starts and takes each later turn from the shared guard as it starts, so
   helpers work side by side instead of the first one holding the rest. One
   turn always stays free so the run can integrate their results; a helper that

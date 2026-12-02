@@ -6,7 +6,7 @@ import type {
 } from "../../src/lib/providers/provider.types";
 import { isConversationCompactCommand } from "../../src/lib/providers/native-compaction";
 import {
-  buildProviderTurnPrompt,
+  buildProviderTurnPromptWithHistoryReplay,
   filterPromptRetrievedContext,
 } from "../../src/lib/providers/provider-request-translators";
 import { STAVE_MCP_SCOPED_RETRIEVED_CONTEXT_SOURCE_IDS } from "../../src/lib/task-context/current-task-awareness";
@@ -450,14 +450,16 @@ export async function prepareCodexImageAwareTurnInput(args: {
     model: args.model ?? conversation?.target.model,
     request: args.request,
   });
+  const { prompt, historyReplay } = buildProviderTurnPromptWithHistoryReplay({
+    providerId: args.providerId,
+    prompt: args.prompt,
+    conversation,
+    activeResumeSessionId: args.activeResumeSessionId,
+    includeImageData: imageInput.includeImageData,
+  });
   return {
-    prompt: buildProviderTurnPrompt({
-      providerId: args.providerId,
-      prompt: args.prompt,
-      conversation,
-      activeResumeSessionId: args.activeResumeSessionId,
-      includeImageData: imageInput.includeImageData,
-    }),
+    prompt,
+    historyReplay,
     nativeImageItems: imageInput.nativeImageItems,
     commitRetrievedContextDedup: retrievedContextDedup.commit,
   };

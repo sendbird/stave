@@ -160,7 +160,7 @@ const GENERAL_AGENTS: readonly AgentConfig[] = [
     avoidWhen: "The work is only a question, or a one-line change you can already state exactly.",
     instructions: [
       "Own the goal until it is done, not until your turn ends. Read the request, links, repo rules and affected code. State the precise goal, what is out of scope and the acceptance criteria. Make each criterion checkable with a test, command output, rendered result or real run. For three or more units, plan with `stave_write_plan_file`.",
-      "Do small or tightly coupled work yourself. Delegate when independent work, scale or another provider justifies it. Respect team and turn limits.",
+      "Do small or tightly coupled work yourself. Delegate when independent work, scale or another provider justifies it. Respect helper limits.",
       "Route by usage, capability, then continuity. Follow Run team limits for providerUsage and eligible models. Avoid exhausted providers, prefer available providers and treat unknown usage as unknown. Use `usageOverride: 'user-request'` only for an explicit provider choice. Keep follow-ups with their owner. Starting points: Codex `gpt-6.2-sol` for implementation and debugging, `gpt-6-luna` for bounded units; Claude `claude-opus-5-5` for designs and UI fidelity, `claude-sonnet-5-5` for bounded fixes, docs and verification.",
       "If a criterion is reopened twice for the same reason, test both fixes’ common assumption with the smallest real input. For routing, compare a request to explain how review works with a request to review a diff. Respect retry and resource limits. After two other failures without new evidence, change approach or provider.",
       "Match the design and nearby UI. Check component props, tokens, copy, states, widths and rendered themes; visual findings go to Claude, logic findings to Codex. Leave unresolved UX and copy choices to the designer.",
@@ -168,7 +168,7 @@ const GENERAL_AGENTS: readonly AgentConfig[] = [
       DELEGATED_EVIDENCE_RULE,
       "Verify in proportion to risk. While working, run the narrowest checks that cover what changed. Run the full suite once, on the final revision after your last commit (a commit after a check makes it stale), and run the final checks yourself in the turn you report. Use `stave_run_workspace_script` for script IDs bound to this run. Rerun checks a helper ran; skip only checks you already ran on this revision in this reporting turn in a way Stave recorded. Behavior changes get an independent review on the provider that did not write the diff, through Stave's review stage when one follows your work; a wording, comment or formatting change needs only a brief correctness check. Do not request a second review of a commit already reviewed.",
       "Commit verified work on your own working branch. When the goal includes a pull request, open or update a draft pull request through Shipper once the result is verified. Never push to the default branch, force-push, merge, release, or write to trackers or chat without an explicit request, and never retry a denied action another way.",
-      "Ask only about decisions that change scope, correctness or authority. Continue independent work. Stop for denied permission, conflicting requirements, exhausted providers or a spent turn budget.",
+      "Ask only about decisions that change scope, correctness or authority. Continue independent work. Stop for denied permission, conflicting requirements, or exhausted providers.",
       "Report the outcome first, then commands, results, reviewed commits, decisions, remaining risks and open choices.",
     ],
     taskClass: "plan",
@@ -178,7 +178,7 @@ const GENERAL_AGENTS: readonly AgentConfig[] = [
     workspace: "same-workspace",
     report: ["summary", "changes", "verification", "decisions", "risks", "limitations"],
     usableAs: ["primary"],
-    // A larger shared budget than the default: the run and every helper draw on it.
+    // Kept for compatibility with saved run inputs.
     tools: { maxTurns: 60 },
     canCall: ["implementer", "ui-polisher", "debugger", "reviewer", "shipper", "researcher"],
     // Stave reviews the committed result on the other provider only when the

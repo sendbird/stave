@@ -90,3 +90,11 @@ test("planner keeps authority and catalog ahead of message and live inspection d
   expect(prefixLength(planner, final)).toBeGreaterThan(28_000);
   expect(final).toContain("inspect is forbidden");
 });
+
+test("planner uses prior review requests to adjust the next proposal", () => {
+  expect(fixture.planner).toContain("agentId identifies the assigned work agent");
+  expect(fixture.planner).toContain("reviewChangesRequested counts review requests for changes");
+  expect(fixture.planner).toContain("userRequestedChanges flags a user request");
+  expect(fixture.planner).toContain("adjust the agent, brief or split without refusing the work");
+  expect(fixture.planner.length).toBeLessThanOrEqual(95_002);
+});

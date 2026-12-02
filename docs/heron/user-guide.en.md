@@ -368,6 +368,10 @@ For a primary task resumed by a check-back or an Agent run event, **Always** bro
 | Repository instructions | Settings > Projects > Repository > **Repository Instructions** | Included in every Claude and Codex turn in this repository                 |
 | Repository memory       | Information > **Memory**                                     | Collection is off by default; 280 characters per entry, up to 6 per turn. Forgetting asks nothing; **Undo** in the notice that follows restores the entry. Search and kind chips appear from 8 entries |
 
+When a repository already has 50 memory candidates, a new candidate replaces the
+one least recently confirmed. Promoted memories and records of forgotten
+memories are preserved.
+
 ```callout note "For the Information panel to reach the AI"
 The Information panel, task context and the latest turn summary are attached to a turn only while **Settings > MCP > Local MCP Server** is on. If the AI seems unaware of your notes or links, check this first.
 ```
@@ -378,7 +382,7 @@ The Information panel, task context and the latest turn summary are attached to 
 - **Conversation width**: **Settings > Chat > Layout > Conversation width** picks **Narrow**, **Default** or **Wide** for the messages and the message box in tasks and Tars. Each choice widens in steps as the conversation area gets wider, and a narrow area uses its full width. Code blocks keep to the message column and scroll sideways inside it; only a table whose columns need more room grows past the column, centred on it.
 - **Welcome back**: after you have been away for more than 15 minutes, a card in the conversation, right after the last message you had seen, lists what waits on you, each turn that finished and the last decision, one action each. **Got it** folds it into a one-line divider at the same place; click the divider to open it again.
 - **Handoff**: the Task panel no longer has a Handoff tab. A handoff record saved earlier is kept, and a provider still receives it first when it starts on or returns to the task. For a resume, it states the last verified source state and the first check needed. If files changed during the interruption, it reruns their affected checks before relying on the recorded results. It acts on remaining work only when your current request calls for it.
-- **Enhance prompt**: the wand icon in the composer rewrites your request. In **Settings > Models > Background AI > Prompt enhancement > Rewrite depth**, **Clarify** (the default) improves wording and structure. **Sharpen** keeps the same scope and adds how to investigate and verify the work. The **Prompt enhanced** toast offers **Undo** and **View changes**, which shows removed words struck through and added words underlined, with **Keep** and **Revert to original**. Before sending, check that the rewrite keeps your language and scope, and preserves paths and `$skill` tokens exactly.
+- **Enhance prompt**: the wand icon in the composer rewrites your request. In **Settings > Models > Background AI > Prompt enhancement > Rewrite depth**, **Clarify** (the default) improves wording and structure. **Sharpen** keeps the same scope and adds how to investigate and verify the work. When a vague symptom could mean different things, it asks the agent what to check before choosing a target. The **Prompt enhanced** toast offers **Undo** and **View changes**, which shows removed words struck through and added words underlined, with **Keep** and **Revert to original**. Before sending, check that the rewrite keeps your language and scope, and preserves paths and `$skill` tokens exactly.
 - **Context meter**: in the composer, shows how full the conversation is and the tokens left. For Claude, **Composition** lists what fills it (system prompt, tools, MCP tools, memory files, skills and an estimated conversation); other providers report only the total. **Compact context** shortens a long conversation. Wide composers show used / limit tokens; narrow composers show the percentage. During compaction, the notice shows elapsed time when known; inactive restored messages stop counting.
 - **Macros**: in the composer toolbar, opens your saved macros with a search over name, `!slug` and description.
 
@@ -487,6 +491,8 @@ Each stage still reports its result and meets its own configured requirements.
 The result card at the end of the task conversation shows what the run did,
 including the original work, any repair, the latest review outcome and the
 checks Stave confirmed on the final revision.
+When Stave records an independent review of a pinned commit, the card shows the
+reviewed commit and whether the review covers the final workspace revision.
 
 You can define stages for a custom agent. A stage is either an AI stage (an instruction plus done-when) or a Stave action: Open draft PR, Watch checks, Ready for review, or Run script.
 
@@ -538,6 +544,11 @@ Screens: [Run in the Task panel](https://github.com/sendbird/stave/blob/main/doc
 7. Come back when Fleet View's **Action required** or a notification points at the run, then answer the card or continue with the run line buttons.
 8. At the end, add the run report from Outputs to the PR description or share it to Slack.
 
+In the run report, choose **More** > **Save decisions to memory** to save up to
+eight decisions for review in **Memory**. Enable memory collection for the run's
+repository first. The report shows how many decisions were saved and tells you
+if any were skipped.
+
 ## Keep responsibilities with Tars
 
 From a pull request's menu, choose **Summarize CI failures in Tars**, or paste its GitHub PR link into Tars and send it. The reply identifies the checked commit and failed checks. If GitHub provides logs, use the linked checks to inspect the evidence. If access is missing or the commit changes during the read, the reply explains what to do next. Reading CI leaves the branch and checks untouched. When a check failed, choose **Draft a fix request** under that reply to prepare a follow-up for the same PR. Review the request before sending it.
@@ -563,7 +574,9 @@ In a Markdown editor's **More** menu, **Ask Tars** attaches the current document
 
 Tars keeps status replies to four short lines: Done, Not working, Needs you and Next, omitting empty items. Results show a one-line headline; open Full summary for the original text, criteria, evidence and diagnostics. Long record lines show their full text on hover.
 
-While Stave has work it continues without you (a turn in progress, a running agent run or Tars execution, or a run waiting for a usage reset or an outside event such as pull request checks), it keeps the Mac from idle sleep. Once everything left waits for you (an approval, a question, a secret request, a sign-off or a pause only you can lift), the Mac may sleep again. The screen may turn off; a closed lid can still put a Mac to sleep. Unattended work ends on time and provider usage, not a turn count: a run, a delegated helper or Tars work keeps going through long turns and waits for a usage reset on its own. Stave stops a run only if it loops (200 turns without finishing, shared with its helpers). The lead integrates changes, commits them and runs final checks itself in the reporting turn, using Stave workspace check scripts when configured. Helpers must not push or open pull requests.
+While Stave has work it continues without you (a turn in progress, a running agent run or Tars execution, or a run waiting for a usage reset or an outside event such as pull request checks), it keeps the Mac from idle sleep. Once everything left waits for you (an approval, a question, a secret request, a sign-off or a pause only you can lift), the Mac may sleep again. The screen may turn off; a closed lid can still put a Mac to sleep. Unattended work can continue through long turns and wait for a provider usage reset on its own. A run can end at its deadline or at the 200-turn ceiling it shares with its supervised helpers. The lead integrates changes, commits them and runs final checks itself in the reporting turn, using Stave workspace check scripts when configured. Helpers must not push or open pull requests.
+
+When Tars proposes work, its summary of recent work can include the assigned agent, how many times reviewers requested changes during a run and whether you requested changes. Review feedback can help Tars adjust the agent, instructions or work split in its next proposal.
 
 Tars can read a responsibility’s report, changes, recent execution conversation, recorded checks and pull request state before answering about it. A status line names what it is reading. It can make up to two additional reading rounds per message; large results are excerpts, and missing evidence stays unknown. Opening a view for you remains separate from reading it. If Stave closes before an answer is saved, the message is marked interrupted and does not automatically run again.
 
@@ -651,9 +664,9 @@ outside this action.
 asks first, always asks and never does at the level you picked.
 **Careful** keeps confirmations for starting, reordering and continuing work.
 **Balanced** (default) and **Hands-off** immediately resume, retry, instruct
-Tars's own run and request changes, including in automatic follow-ups. Runs
-have no turn limit to extend; a run paused at the turn limit of an earlier
-version resumes only when you confirm. Each action leaves a visible record. Resume and
+Tars's own run and request changes, including in automatic follow-ups. A run's
+turn ceiling cannot be extended, and a run that reached it has stopped; a run
+paused at the turn limit of an earlier version resumes only when you confirm. Each action leaves a visible record. Resume and
 retry offer **Undo** to pause that execution; already sent instructions and
 consumed turns cannot be undone.
 Work that changes repository files ends at a draft PR unless you named another

@@ -27,7 +27,8 @@ export function usagePreviewTurns(): UsageTurn[] {
       cacheReadTokens: measured ? cacheReadTokens : 0, cacheCreationTokens: 0,
       tokens: measured ? inputTokens + outputTokens - (profile.providerId === "codex" ? cacheReadTokens : 0) : 0,
       costUsd: profile.providerId === "claude-code" && measured ? (index + 1) / 60 : null,
-      costReportedTurns: profile.providerId === "claude-code" && measured ? 1 : 0 };
+      costReportedTurns: profile.providerId === "claude-code" && measured ? 1 : 0,
+      turnRequest: null };
   });
 }
 
