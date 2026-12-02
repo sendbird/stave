@@ -1,4 +1,7 @@
 import { afterAll, describe, expect, mock, test } from "bun:test";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import type { BridgeEvent } from "../electron/providers/types";
 import type { CanonicalConversationRequest } from "../src/lib/providers/provider.types";
 
@@ -41,7 +44,7 @@ mock.module("@anthropic-ai/claude-agent-sdk", () => ({
     mcpServerStatus: async () => [],
   }),
 }));
-mock.module("../electron/providers/cli-path-env", () => ({ ...actualCliPathEnv, buildClaudeCliEnv: () => ({ PATH: "/tmp/bin" }) }));
+mock.module("../electron/providers/cli-path-env", () => ({ ...actualCliPathEnv, buildClaudeCliEnv: ({ cwd }: { cwd?: string } = {}) => ({ PATH: "/tmp/bin", ...(cwd ? { CLAUDE_CONFIG_DIR: join(cwd, ".claude-test") } : {}) }), refreshMcpLoginShellEnv: async () => [] }));
 mock.module("../electron/main/stave-local-mcp-manifest", () => ({ ...actualStaveLocalMcpManifest, readStaveLocalMcpManifest: async () => null }));
 
 const { streamClaudeWithSdk } = await import("../electron/providers/claude-sdk-runtime");
@@ -72,17 +75,17 @@ function conversation(args: { history: CanonicalConversationRequest["history"]; 
   };
 }
 
-async function runTurn(args: { taskId: string; conversation: CanonicalConversationRequest; freshSession?: boolean }) {
+async function runTurn(args: { taskId: string; conversation: CanonicalConversationRequest; freshSession?: boolean; cwd?: string }) {
   const events: BridgeEvent[] = [];
   await streamClaudeWithSdk({
-    providerId: "claude-code", cwd: process.cwd(), taskId: args.taskId, prompt: "Continue.",
+    providerId: "claude-code", cwd: args.cwd ?? process.cwd(), taskId: args.taskId, prompt: "Continue.",
     conversation: args.conversation,
     ...(args.freshSession ? { freshSession: true } : {}),
     onEvent: (event) => events.push(event),
   });
   const usage = events.filter((event): event is Extract<BridgeEvent, { type: "usage" }> => event.type === "usage");
   expect(usage).toHaveLength(1);
-  return { usage: usage[0]!, sent: sent.at(-1)! };
+  return { usage: usage[0]!, sent: sent.at(-1)!, sessionId: events.find((event) => event.type === "provider_session")?.nativeSessionId };
 }
 
 describe("Claude turn request measurement", () => {
@@ -141,4 +144,28 @@ describe("Claude turn request measurement", () => {
     expect(usage.turnRequest).toMatchObject({ nativeSession: "resumed", omittedHistoryMessages: 0 });
     expect(usage.turnRequest!.replayedHistoryChars).toBeGreaterThan(0);
   });
+});
+
+test("an MCP change starts a fresh Claude session despite the saved cursor", async () => {
+  const cwd = mkdtempSync(join(tmpdir(), "stave-switch-claude-"));
+  const taskId = "switch-claude-mcp";
+  const config = join(cwd, ".mcp.json");
+  try {
+    writeFileSync(config, '{"mcpServers":{}}');
+    const first = await runTurn({ cwd, taskId, conversation: conversation({ history: [] }) });
+    const resume = { nativeSessionId: first.sessionId!, syncedThroughMessageId: "message-37" };
+    expect(resume.nativeSessionId).toBeTruthy();
+    const switchedBack = conversation({ history: codexHistory, resume });
+
+    writeFileSync(config, '{"mcpServers":{},"testRevision":2}');
+    const refreshed = await runTurn({ cwd, taskId, conversation: switchedBack });
+    expect(refreshed.sent.resume).toBeUndefined();
+    expect(refreshed.sent.prompt).toContain("message 37 ");
+    expect(refreshed.sent.prompt).toContain("message 39 ");
+    expect(refreshed.usage.turnRequest).toMatchObject({ nativeSession: "new" });
+    expect(refreshed.usage.turnRequest!.omittedHistoryMessages).toBeGreaterThan(0);
+
+  } finally {
+    rmSync(cwd, { recursive: true, force: true });
+  }
 });

@@ -1,5 +1,5 @@
-import { afterEach, describe, expect, test } from "bun:test";
-import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { disposeAllCodexAppServerClients, streamCodexWithAppServer } from "../electron/providers/codex-app-server-runtime";
@@ -14,7 +14,15 @@ import type { CanonicalConversationRequest } from "../src/lib/providers/provider
  */
 
 const directories: string[] = [];
+let originalMcpOwner: string | undefined;
+beforeEach(() => {
+  originalMcpOwner = process.env.STAVE_LOCAL_MCP_OWNER_PID;
+  // The fake server must not pick up the running desktop app's MCP manifest.
+  process.env.STAVE_LOCAL_MCP_OWNER_PID = String(process.pid);
+});
 afterEach(() => {
+  if (originalMcpOwner === undefined) delete process.env.STAVE_LOCAL_MCP_OWNER_PID;
+  else process.env.STAVE_LOCAL_MCP_OWNER_PID = originalMcpOwner;
   disposeAllCodexAppServerClients();
   for (const directory of directories.splice(0)) rmSync(directory, { recursive: true, force: true });
 });
@@ -147,3 +155,20 @@ describe("Codex turn request measurement", () => {
     }));
   }, 20_000);
 });
+
+test("an MCP change starts a fresh Codex thread despite the saved cursor", async () => {
+  const server = fakeServer();
+  const taskId = "switch-codex-mcp";
+  const config = join(server.cwd, ".codex", "config.toml");
+  mkdirSync(join(server.cwd, ".codex"));
+  writeFileSync(config, '[mcp_servers.example]\ncommand = "first"\n');
+  const first = await runTurn(server, { taskId, conversation: conversation({ history: [] }) });
+  const resume = { nativeSessionId: first.thread.threadId, syncedThroughMessageId: "message-37" };
+
+  writeFileSync(config, '[mcp_servers.example]\ncommand = "second"\n');
+  const refreshed = await runTurn(server, { taskId, conversation: conversation({ history: claudeHistory, resume }) });
+  expect(refreshed.thread.method).toBe("thread/start");
+  expect(refreshed.sent).toContain("message 37 ");
+  expect(refreshed.usage.turnRequest).toMatchObject({ nativeSession: "new" });
+  expect(refreshed.usage.turnRequest!.omittedHistoryMessages).toBeGreaterThan(0);
+}, 20_000);

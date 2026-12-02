@@ -449,6 +449,38 @@ describe("history replay measurement", () => {
     expect(slash.historyReplay).toEqual({ replayedHistoryChars: 0, omittedHistoryMessages: 0 });
   });
 
+  test.each(["claude-code", "codex"] as const)("unchanged replay branches send the exact prompt for %s", (providerId) => {
+    const other = providerId === "codex" ? "claude-code" : "codex";
+    const history: CanonicalConversationRequest["history"] = [
+      { messageId: "old", role: "user", providerId: "user", model: "user", content: "Original request.", parts: [] },
+      { messageId: "cursor", role: "assistant", providerId, model: "test", content: "Original reply.", parts: [] },
+      { messageId: "new", role: "assistant", providerId: other, model: "test", content: "Intervening reply.", parts: [] },
+    ];
+    const input = "Continue.";
+    const request = (args: {
+      syncedThroughMessageId?: string;
+      activeResumeSessionId?: string | null;
+      history?: CanonicalConversationRequest["history"];
+      input?: string;
+    }) => buildProviderTurnPrompt({
+      providerId, prompt: input, activeResumeSessionId: args.activeResumeSessionId === undefined ? "saved" : args.activeResumeSessionId,
+      conversation: createConversation({
+        target: { providerId }, history: args.history ?? history,
+        input: { role: "user", providerId: "user", model: "user", content: args.input ?? input, parts: [] },
+        resume: { nativeSessionId: "saved", syncedThroughMessageId: args.syncedThroughMessageId },
+      }),
+    });
+    const current = "[Current User Input]\n\nContinue.";
+    const replay = (body: string) => `[Task Shared Context]\n\n${body}\n\n${current}`;
+    const all = replay("user: Original request.\nassistant: Original reply.\nassistant: Intervening reply.");
+    expect(request({ syncedThroughMessageId: "cursor" })).toBe(replay("assistant: Intervening reply."));
+    expect(request({ history: history.slice(0, 2) })).toBe(current);
+    expect(request({})).toBe(all);
+    expect(request({ syncedThroughMessageId: "deleted-by-rewind" })).toBe(all);
+    expect(request({ syncedThroughMessageId: "cursor", activeResumeSessionId: null })).toBe(all);
+    expect(request({ syncedThroughMessageId: "cursor", input: "/compact keep the schema" })).toBe("/compact keep the schema");
+  });
+
   test("measuring never changes the outgoing request", () => {
     const conversations = [
       createConversation(),
