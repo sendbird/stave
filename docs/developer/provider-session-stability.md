@@ -209,6 +209,9 @@ That is the correct behavior: a fresh session genuinely needs that context
 again. Because those blocks are now gated on the runtime's real resume decision
 rather than on in-memory history length, the re-priming cost is bounded to
 exactly the turns that need it.
+Each such turn's usage record says `nativeSession: "new"` with the history it
+re-sent, so its cache creation cost can be told apart from a resumed turn's
+(see [Request measurement per turn](../providers/provider-runtimes.md#request-measurement-per-turn)).
 
 Do not "optimize" this by resuming across a config change. A model answering
 from a stale tool list reports connectors as disconnected that are connected.
