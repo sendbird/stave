@@ -1715,6 +1715,7 @@ contextBridge.exposeInMainWorld("api", {
       limit?: number;
       offset?: number;
       messageId?: string;
+      maxPayloadBytes?: number;
     }) => ipcRenderer.invoke("persistence:load-task-messages", args),
     truncateTaskMessagesAfter: async (args: {
       before?: true;

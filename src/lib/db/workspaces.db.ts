@@ -1,3 +1,4 @@
+import { boundTaskMessagePagePayload, type TaskMessagePageQuery } from "./task-message-page-budget";
 import { TruncateTaskMessagesAfterArgsSchema, TruncateTaskMessagesResultSchema } from "@/lib/task-context/conversation-truncation";
 import type { ChatMessage, EditorTab, PromptDraft, Task } from "@/types/chat";
 import type { ReviewComment } from "@/types/review";
@@ -161,12 +162,9 @@ interface RequiredPersistenceApi {
     ok: boolean;
     snapshot: WorkspaceSnapshot | null;
   }>;
-  loadTaskMessages?: (args: {
+  loadTaskMessages?: (args: TaskMessagePageQuery & {
     workspaceId: string;
     taskId: string;
-    limit?: number;
-    offset?: number;
-    messageId?: string;
   }) => Promise<{
     ok: boolean;
     page: TaskMessagesPage | null;
@@ -582,12 +580,9 @@ function hydrateLoadedTaskMessages(args: {
     : normalizeMessagesForSnapshot({ messagesByTask: args.messagesByTask });
 }
 
-export async function loadTaskMessagesPage(args: {
+export async function loadTaskMessagesPage(args: TaskMessagePageQuery & {
   workspaceId: string;
   taskId: string;
-  limit?: number;
-  offset?: number;
-  messageId?: string;
   /**
    * Keep persisted streaming flags. Host-owned turns reload this page while the
    * turn is still running; snapshot sealing would render finished interim
@@ -617,13 +612,13 @@ export async function loadTaskMessagesPage(args: {
         : offset;
     const start = Math.max(messages.length - resolvedOffset - limit, 0);
     const end = Math.max(messages.length - resolvedOffset, 0);
-    const pageMessages = messages.slice(start, end);
+    const pageMessages = boundTaskMessagePagePayload(messages.slice(start, end), args.maxPayloadBytes);
     return {
       messages: pageMessages,
       totalCount: messages.length,
       limit,
       offset: resolvedOffset,
-      hasMoreOlder: start > 0,
+      hasMoreOlder: end > pageMessages.length,
     };
   }
 
@@ -647,13 +642,13 @@ export async function loadTaskMessagesPage(args: {
         : offset;
     const start = Math.max(messages.length - resolvedOffset - limit, 0);
     const end = Math.max(messages.length - resolvedOffset, 0);
-    const pageMessages = messages.slice(start, end);
+    const pageMessages = boundTaskMessagePagePayload(messages.slice(start, end), args.maxPayloadBytes);
     return {
       messages: pageMessages,
       totalCount: messages.length,
       limit,
       offset: resolvedOffset,
-      hasMoreOlder: start > 0,
+      hasMoreOlder: end > pageMessages.length,
     };
   }
 
@@ -663,6 +658,7 @@ export async function loadTaskMessagesPage(args: {
     limit,
     offset,
     messageId: args.messageId,
+    maxPayloadBytes: args.maxPayloadBytes,
   });
   if (!response.ok || !response.page) {
     throw new Error(

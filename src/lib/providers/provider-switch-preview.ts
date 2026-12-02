@@ -12,9 +12,9 @@ import {
  * What the next message's provider receives when it is not the provider that
  * answered last. Each provider keeps its own session per task: one new to the
  * task starts fresh and gets a bounded excerpt of the conversation, one that
- * worked here before resumes its session and gets what happened since. Both
- * are computed by the functions that build the real prompt, so the composer's
- * notice and the request cannot disagree.
+ * worked here before may resume and receive an excerpt of what it missed.
+ * The composer shares the prompt selection rules over the loaded window.
+ * Send-time backfill, transport bounds and runtime session selection can change the result.
  */
 export interface ProviderSwitchPreview {
   fromProviderId: ProviderId;

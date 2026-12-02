@@ -23,7 +23,6 @@ import { guardTypedTextDuringSend, parkFailedOutgoingSend } from "@/store/app-st
 import { createSubmittedPromptDraftLifecycle } from "@/store/submitted-prompt-draft-lifecycle";
 import { buildCanonicalConversationRequest } from "@/lib/providers/canonical-request";
 import { loadTaskProviderRequestHistory } from "@/store/task-provider-request-history";
-import { getProviderSessionCursor } from "@/lib/providers/provider-sessions";
 import { applyModelRuntimePreference } from "@/lib/providers/model-runtime-preferences";
 import { resolveTurnModelInfo } from "@/lib/providers/turn-model-info";
 import { buildAutoRoutingDecisionRecord } from "@/lib/routing/auto-routing";
@@ -919,18 +918,22 @@ export function createSendUserMessageAction(args: {
       });
       const normalizedPrompt = skillSelection.normalizedText;
 
-      suggestTitle(latestWorkspaceSession, latestHistory, activeModel);
-
-      const providerSession =
-        latestWorkspaceSession.providerSessionByTask[resolvedTaskId];
-      const providerSessionCursor = getProviderSessionCursor({
-        sessions: providerSession,
-        providerId: provider,
-        accountProfileId: selectedProviderAccount(provider, turnAccounts),
+      const pendingHistory = loadTaskProviderRequestHistory({
+        workspaceId: taskWorkspaceId, taskId: resolvedTaskId, fallbackHistory: latestHistory,
+        readSession: () => getWorkspaceSessionForState({ state: get(), workspaceId: taskWorkspaceId }),
+        providerId: provider, accountProfileId: selectedProviderAccount(provider, turnAccounts),
+        filterMessages: withoutPriorAttempt,
       });
-      const taskWorkspaceTasks = latestWorkspaceSession.tasks;
-      let taskWorkspaceInformation =
-        latestWorkspaceSession.workspaceInformation;
+      const preparedHistory = pendingHistory instanceof Promise ? await pendingHistory : pendingHistory;
+      if (!preparedHistory || (usageLimitResume && !usageLimitResume.isCurrent())) {
+        submittedPromptDraft.restore();
+        return { status: "blocked" } satisfies SendUserMessageResult;
+      }
+      const { session: sendSession, cursor: providerSessionCursor, window: sendHistory, requestHistory } = preparedHistory;
+      suggestTitle(sendSession, sendHistory, activeModel);
+      const providerSession = sendSession.providerSessionByTask[resolvedTaskId];
+      const taskWorkspaceTasks = sendSession.tasks;
+      let taskWorkspaceInformation = sendSession.workspaceInformation;
 
       // ── Information panel auto-fill ───────────────────────────────────────
       // Detect registerable resources (Jira/PR/Confluence/Figma/Slack/
@@ -1002,7 +1005,7 @@ export function createSendUserMessageAction(args: {
           workspaceId: taskWorkspaceId, turnId, providerSession: providerSessionCursor,
           repositoryPath: taskWorkspace.repositoryPath,
           parentTaskId: resolvedTaskId,
-          history: latestHistory, deliveredAnswers,
+          history: sendHistory, deliveredAnswers,
           prompt: normalizedPrompt || promptContent,
           promptDraft,
         })),
@@ -1034,7 +1037,7 @@ export function createSendUserMessageAction(args: {
       retrievedContextParts.push(...(await collectTaskReferenceContextParts({
         getState: get, prompt: normalizedPrompt || promptContent, promptDraft,
         currentTaskId: resolvedTaskId, tasks: taskWorkspaceTasks,
-        messagesByTask: latestWorkspaceSession.messagesByTask,
+        messagesByTask: sendSession.messagesByTask,
       })));
       // Documents attached from other workspaces travel as their pinned revision.
       retrievedContextParts.push(...(await collectAttachedDocumentContextParts({ promptDraft })));
@@ -1084,24 +1087,6 @@ export function createSendUserMessageAction(args: {
         providerId: provider,
         runtimeOptions: providerRuntimeOptions,
       });
-      const pendingHistory = loadTaskProviderRequestHistory({
-        workspaceId: taskWorkspaceId, taskId: resolvedTaskId,
-        history: latestHistory, messageCount: latestWorkspaceSession.messageCountByTask[resolvedTaskId],
-        session: providerSessionCursor, filterMessages: withoutPriorAttempt,
-      });
-      const requestHistory = pendingHistory ? await pendingHistory : { history: latestHistory };
-      if (pendingHistory) {
-        const latest = getWorkspaceSessionForState({ state: get(), workspaceId: taskWorkspaceId });
-        if (
-          !latest?.tasks.some((entry) => entry.id === resolvedTaskId && !entry.archivedAt && !isTaskManaged(entry)) ||
-          latest.activeTurnIdsByTask[resolvedTaskId] ||
-          latest.providerSessionByTask[resolvedTaskId] !== providerSession ||
-          latest.messagesByTask[resolvedTaskId]?.at(-1) !== latestWorkspaceSession.messagesByTask[resolvedTaskId]?.at(-1)
-        ) {
-          submittedPromptDraft.restore();
-          return { status: "blocked" } satisfies SendUserMessageResult;
-        }
-      }
       const conversation = buildCanonicalConversationRequest({
         turnId,
         taskId: resolvedTaskId,

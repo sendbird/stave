@@ -1121,8 +1121,8 @@ test("a known cursor trimmed by transport can still replay the remaining prefix"
   const conversation: CanonicalConversationRequest = {
     target: { providerId: "codex" }, mode: "chat", history,
     resume: {
-      nativeSessionId: "thread-b", syncedThroughMessageId: "message-30", historyPrefixLength: 28,
-      syncedThroughMessageIdBySession: { "thread-a": "message-0", "thread-deleted": "missing" },
+      nativeSessionId: "thread-b", syncedThroughMessageId: "message-0", historyPrefixLength: 28,
+      syncedThroughMessageIdBySession: { "thread-a": "message-1", "thread-deleted": "missing" },
     },
     input: { role: "user", content: "Continue.", parts: [] }, contextParts: [],
   };
@@ -1130,6 +1130,7 @@ test("a known cursor trimmed by transport can still replay the remaining prefix"
     method: "provider.start-push-turn", request: { providerId: "codex", prompt: "Continue.", conversation }, maxBytes: 4_096,
   }).conversation!;
   expect(compacted.history.length).toBeLessThan(history.length);
-  expect(selectHistoryForProviderPrompt({ conversation: compacted, activeResumeSessionId: "thread-a" })).toEqual(compacted.history);
+  expect(selectHistoryForProviderPrompt({ conversation: compacted, activeResumeSessionId: "thread-b" })).toEqual(compacted.history);
+  expect(selectHistoryForProviderPrompt({ conversation: compacted, activeResumeSessionId: "thread-a" })).toEqual(compacted.history.slice(-4));
   expect(selectHistoryForProviderPrompt({ conversation: compacted, activeResumeSessionId: "thread-deleted" })).toEqual(compacted.history.slice(-4));
 });

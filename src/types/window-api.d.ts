@@ -1950,6 +1950,7 @@ interface WindowPersistenceApi {
     limit?: number;
     offset?: number;
     messageId?: string;
+    maxPayloadBytes?: number;
   }) => Promise<{
     ok: boolean;
     page: {

@@ -220,17 +220,23 @@ from a stale tool list reports connectors as disconnected that are connected.
 
 ## Returning to an existing provider conversation
 
-Renderer sends and host-started turns share the history selection rules. When
-a saved session cursor predates the resident transcript, the request builder
-reads older message pages without changing the resident window. The request
-includes the cursor and later messages, up to 500 messages total. If a cursor
-still exists farther back, the request carries the latest 500. If the cursor
-was deleted, replay still uses the original resident window. A runtime that
-starts a fresh session also uses the original window.
+Renderer sends and host-started turns share the history selection rules. Only
+the selected saved session's cursor can trigger storage reads. When that cursor
+is outside the loaded window and the window contains less than 12,000 replay
+characters, the request builder reads backwards in pages of 24 older messages,
+with one overlap row to verify each join. It stops at the cursor, the replay
+budget, 72 older rows or the first row that cannot fit within a 64 KiB page
+payload. Including the two possible single-row lookups, at most 320 KiB of
+stored message payload can leave SQLite. The prefix contains only replay text
+and message identifiers and metadata. If the cursor cannot be confirmed, a
+read fails, or a page fails to join, replay falls back to the loaded window.
+Transport gives the current input and attachments priority over the prefix.
+A fresh runtime session also uses the loaded window.
 
-The renderer and host also carry the last successful message for up to eight
-previous native sessions per task, provider and account. When the runtime
-chooses a cached session, it selects the cursor for that exact native ID.
+The renderer and host carry the last successful message for up to eight
+previous native sessions per task, provider and account. A runtime-selected
+previous session uses its own cursor when it is in the loaded window and
+otherwise receives the bounded loaded window. Its cursor does not trigger storage reads.
 Returning to a known session after an error or interruption retains its
 previous successful cursor, so the next normal turn can replay the unsynced
 messages. Rewind replaces the task's session state and clears all prior

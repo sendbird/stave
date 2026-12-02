@@ -4,7 +4,7 @@ const OMITTED_HISTORY_NOTICE =
 /** The characters of task history a fresh or switched-back session receives. */
 export const BOUNDED_HISTORY_MAX_CHARS = 12_000;
 
-function shorten(text: string, limit: number): string {
+export function shortenHistoryText(text: string, limit: number): string {
   if (text.length <= limit) return text;
   const marker = "\n[message excerpt omitted]\n";
   const head = Math.floor((limit - marker.length) / 2);
@@ -31,6 +31,10 @@ export interface BoundedHistoryPlan {
   keptIndexes: number[];
 }
 
+export function formatHistoryReplayLine(message: { role: string; text: string }) {
+  return `${message.role}: ${message.text}`;
+}
+
 /**
  * Bound replay without silently discarding the earliest available request or
  * role labels, and say what was kept. The provider prompt uses only the text;
@@ -41,9 +45,7 @@ export function planBoundedHistory(args: {
   maxChars?: number;
 }): BoundedHistoryPlan {
   const maxChars = args.maxChars ?? BOUNDED_HISTORY_MAX_CHARS;
-  const lines = args.messages.map(
-    (message) => `${message.role}: ${message.text}`,
-  );
+  const lines = args.messages.map(formatHistoryReplayLine);
   const full = lines.join("\n");
   if (full.length <= maxChars) {
     return {
@@ -63,7 +65,7 @@ export function planBoundedHistory(args: {
   );
   const anchor =
     anchorIndex >= 0
-      ? shorten(lines[anchorIndex]!, Math.floor(maxChars / 4))
+      ? shortenHistoryText(lines[anchorIndex]!, Math.floor(maxChars / 4))
       : "";
   let shortenedMessages = anchor && anchor !== lines[anchorIndex] ? 1 : 0;
   let remaining = maxChars - OMITTED_HISTORY_NOTICE.length - anchor.length - 2;
@@ -75,7 +77,7 @@ export function planBoundedHistory(args: {
     index -= 1
   ) {
     if (anchorIndex >= 0 && index <= anchorIndex) break;
-    const line = shorten(lines[index]!, Math.min(4_000, remaining - 1));
+    const line = shortenHistoryText(lines[index]!, Math.min(4_000, remaining - 1));
     if (line !== lines[index]) shortenedMessages += 1;
     tail.unshift(line);
     tailIndexes.unshift(index);

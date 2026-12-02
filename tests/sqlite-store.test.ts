@@ -98,6 +98,30 @@ describe("SqliteStore", () => {
     rmSync(rootDir, { recursive: true, force: true });
   });
 
+  nativeSqliteTest("returns the one-row message anchor and its offset and bounds page payloads", async () => {
+    const SqliteStore = await loadSqliteStore();
+    const store = new SqliteStore({ dbPath });
+    try {
+      const snapshot = createSnapshot();
+      const first = snapshot.messagesByTask["task-1"]![0]!;
+      snapshot.messagesByTask["task-1"]!.push(
+        { ...first, id: "m-2", content: "é".repeat(40_000), parts: [] },
+        { ...first, id: "m-3", content: "recent", parts: [] },
+      );
+      store.upsertWorkspace({ id: "ws-1", name: "Workspace", snapshot });
+
+      const key = { workspaceId: "ws-1", taskId: "task-1" };
+      const anchor = store.loadTaskMessagesPage({ ...key, messageId: "m-2", limit: 1 });
+      expect(anchor?.offset).toBe(1);
+      expect(anchor?.messages.map((message) => message.id)).toEqual(["m-2"]);
+      const bounded = store.loadTaskMessagesPage({ ...key, limit: 3, maxPayloadBytes: 64 * 1024 });
+      expect(bounded?.messages.map((message) => message.id)).toEqual(["m-3"]);
+      expect(bounded?.hasMoreOlder).toBe(true);
+    } finally {
+      store.close();
+    }
+  });
+
   nativeSqliteTest("inclusive conversation truncation clears a first turn without deleting its task", async () => {
     const SqliteStore = await loadSqliteStore();
     const store = new SqliteStore({ dbPath });

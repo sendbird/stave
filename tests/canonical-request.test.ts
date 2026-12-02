@@ -591,7 +591,8 @@ test("provider IPC forwards prior cursors and validates the bounds on resume his
   for (const invalid of [
     { syncedThroughMessageIdBySession: Object.fromEntries(Array.from({ length: 9 }, (_, index) => [`thread-${index}`, "user-1"])) },
     { syncedThroughMessageIdBySession: { "thread-a": "" } },
-    { historyPrefixLength: 501 },
+    { historyPrefixLength: 73 },
+    { historyCappedCursorIds: ["cursor-one", "cursor-two"] },
     { historyCappedCursorIds: Array.from({ length: 10 }, (_, index) => `cursor-${index}`) },
   ]) {
     expect(StreamTurnArgsSchema.safeParse({

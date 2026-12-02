@@ -184,43 +184,13 @@ function compactHistoryTail(args: {
   return kept;
 }
 
-function compactConversationHistory(
-  conversation: CanonicalConversationRequest,
-  limits: Omit<Parameters<typeof compactHistoryTail>[0], "history">,
-) {
-  const history = compactHistoryTail({ ...limits, history: conversation.history });
-  const resume = conversation.resume;
-  if (!resume?.historyPrefixLength) return { history };
-
-  // Transport keeps a tail. Preserve the boundary between the replay-only
-  // prefix and the original window a fresh session can receive.
-  const droppedCount = conversation.history.length - history.length;
-  const historyPrefixLength = Math.max(0, resume.historyPrefixLength - droppedCount);
-  const historyCappedCursorIds = new Set(resume.historyCappedCursorIds);
-  if (historyPrefixLength > 0 && droppedCount > 0) {
-    const droppedIds = new Set(conversation.history.slice(0, droppedCount).map((message) => message.messageId));
-    const cursors = Object.values(resume.syncedThroughMessageIdBySession ?? {});
-    if (resume.syncedThroughMessageId) cursors.push(resume.syncedThroughMessageId);
-    for (const cursor of cursors) {
-      if (droppedIds.has(cursor)) historyCappedCursorIds.add(cursor);
-    }
-  }
-  return {
-    history,
-    resume: {
-      ...resume,
-      historyPrefixLength,
-      ...(historyCappedCursorIds.size ? { historyCappedCursorIds: [...historyCappedCursorIds] } : {}),
-    },
-  };
-}
-
 function compactConversationPrimary(
   conversation: CanonicalConversationRequest,
 ): CanonicalConversationRequest {
   return {
     ...conversation,
-    ...compactConversationHistory(conversation, {
+    history: compactHistoryTail({
+      history: conversation.history,
       maxTotalBytes: 18 * 1024,
       maxPerMessageBytes: 8 * 1024,
       maxMessages: 24,
@@ -260,7 +230,8 @@ function compactConversationAggressively(
 ): CanonicalConversationRequest {
   return {
     ...conversation,
-    ...compactConversationHistory(conversation, {
+    history: compactHistoryTail({
+      history: conversation.history,
       maxTotalBytes: 8 * 1024,
       maxPerMessageBytes: 3 * 1024,
       maxMessages: 8,
@@ -300,7 +271,8 @@ function buildMinimalConversation(
 ): CanonicalConversationRequest {
   return {
     ...conversation,
-    ...compactConversationHistory(conversation, {
+    history: compactHistoryTail({
+      history: conversation.history,
       maxTotalBytes: 4 * 1024,
       maxPerMessageBytes: 2 * 1024,
       maxMessages: 2,
@@ -543,6 +515,49 @@ export function compactProviderTurnRequestForTransport(args: {
     }) <= maxBytes
   ) {
     return nextRequest;
+  }
+
+  const conversation = nextRequest.conversation;
+  if (conversation?.resume?.historyPrefixLength) {
+    const { historyPrefixLength, historyCappedCursorIds, ...resume } = conversation.resume;
+    const original = { ...conversation, history: conversation.history.slice(historyPrefixLength), resume };
+    const prefix = conversation.history.slice(0, historyPrefixLength);
+    const cursor = resume.syncedThroughMessageId;
+    const prefixContainsCursor = cursor && prefix.some((message) => message.messageId === cursor);
+    const candidateResume = {
+      ...resume, historyPrefixLength,
+      historyCappedCursorIds: prefixContainsCursor ? [cursor] : historyCappedCursorIds,
+    };
+    // Reserve space for the intact request and replay metadata first. Only the
+    // optional prefix competes for the remaining bytes.
+    let remaining = maxBytes - measureProviderTurnRequestEnvelopeBytes({
+      method: args.method, request: { ...nextRequest, conversation: { ...original, resume: candidateResume } },
+    });
+    if (remaining > 0) {
+      const compactedPrefix = compactHistoryTail({
+        history: prefix, maxTotalBytes: 18 * 1024, maxPerMessageBytes: 8 * 1024, maxMessages: 24,
+      });
+      const kept: CanonicalConversationMessage[] = [];
+      for (const message of compactedPrefix.reverse()) {
+        remaining -= utf8ByteLength(JSON.stringify(message)) + 1;
+        if (remaining < 0) break;
+        kept.unshift(message);
+      }
+      if (kept.length) return {
+        ...nextRequest,
+        conversation: {
+          ...original, history: [...kept, ...original.history],
+          resume: {
+            ...candidateResume, historyPrefixLength: kept.length,
+            historyCappedCursorIds: kept.some((message) => message.messageId === cursor)
+              ? undefined : candidateResume.historyCappedCursorIds,
+          },
+        },
+      };
+    }
+    return compactProviderTurnRequestForTransport({
+      ...args, request: { ...nextRequest, conversation: original },
+    });
   }
 
   if (nextRequest.conversation) {

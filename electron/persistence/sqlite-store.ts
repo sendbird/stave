@@ -30,6 +30,8 @@ import { upsertTaskMessages } from "./task-message-upsert";
 import { randomUUID } from "node:crypto";
 import path from "node:path";
 import { mkdirSync, rmSync, statfsSync } from "node:fs";
+import { boundTaskMessagePagePayload, type TaskMessagePageQuery } from "../../src/lib/db/task-message-page-budget";
+import { readTaskMessageRows, type WorkspaceMessageRow } from "./task-message-page";
 import Database from "better-sqlite3";
 import { WorkspaceInformationStore } from "./workspace-information-store";
 import {
@@ -119,17 +121,6 @@ interface WorkspaceMetaRow {
 }
 interface WorkspaceSnapshotRow {
   snapshot_json: string;
-}
-interface WorkspaceMessageRow {
-  id: string;
-  task_id: string;
-  role: "user" | "assistant";
-  model: string;
-  provider_id: string;
-  content: string;
-  is_streaming: number;
-  parts_json: string;
-  message_json: string | null;
 }
 interface WorkspaceTaskRow {
   id: string;
@@ -1582,12 +1573,9 @@ export class SqliteStore {
 
   searchTaskContent(args: SearchTaskContentArgs) { return this.contentSearch?.search(args) ?? {ok:true as const,results:[],nextOffset:null,indexing:{indexed:0,total:0,complete:false}}; }
 
-  loadTaskMessagesPage(args: {
-    messageId?: string;
+  loadTaskMessagesPage(args: TaskMessagePageQuery & {
     workspaceId: string;
     taskId: string;
-    limit?: number;
-    offset?: number;
   }): PersistenceTaskMessagesPage | null {
     const payloadEntry = this.readWorkspacePayload({
       workspaceId: args.workspaceId,
@@ -1614,12 +1602,13 @@ export class SqliteStore {
       }
       const start = Math.max(allMessages.length - offset - limit, 0);
       const end = Math.max(allMessages.length - offset, 0);
+      const messages = boundTaskMessagePagePayload(allMessages.slice(start, end), args.maxPayloadBytes);
       return {
-        messages: allMessages.slice(start, end),
+        messages,
         totalCount: allMessages.length,
         limit,
         offset,
-        hasMoreOlder: start > 0,
+        hasMoreOlder: end > messages.length,
       };
     }
 
@@ -1639,23 +1628,7 @@ export class SqliteStore {
           .get(args.workspaceId, args.taskId) as { count: number };
         return row.count;
       })();
-    const rows = this.db
-      .prepare(
-        `
-      SELECT id, task_id, role, model, provider_id, content, is_streaming, parts_json, message_json
-      FROM messages
-      WHERE workspace_id = ? AND task_id = ?
-      ORDER BY rowid DESC
-      LIMIT ?
-      OFFSET ?
-    `,
-      )
-      .all(
-        args.workspaceId,
-        args.taskId,
-        limit,
-        offset,
-      ) as WorkspaceMessageRow[];
+    const rows = readTaskMessageRows(this.db, { ...args, limit, offset });
 
     return {
       messages: rows.reverse().map((row) =>

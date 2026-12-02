@@ -60,11 +60,12 @@ export function selectHistoryForProviderPrompt(args: {
     return hasOtherProviderTurns ? originalHistory : [];
   }
 
-  const cursorIndex = args.conversation.history.findIndex(
+  const availableHistory = isStoredSession ? args.conversation.history : originalHistory;
+  const cursorIndex = availableHistory.findIndex(
     (message) => message.messageId === cursor,
   );
-  if (cursorIndex !== -1) return args.conversation.history.slice(cursorIndex + 1);
-  return resume?.historyCappedCursorIds?.includes(cursor)
+  if (cursorIndex !== -1) return availableHistory.slice(cursorIndex + 1);
+  return isStoredSession && resume?.historyCappedCursorIds?.includes(cursor)
     ? args.conversation.history
     : originalHistory;
 }

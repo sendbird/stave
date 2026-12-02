@@ -122,11 +122,13 @@ session, except `/compact` on Claude and Codex, which is not sent because a new
 session has nothing to compact.
 
 The notice estimates the excerpt from the loaded conversation. When the saved
-session resumes and its last synchronized message is outside the loaded
-window, Stave reads earlier messages for the request, up to 500 total.
-When the runtime returns to another known session for the task, such as an
-earlier model's session, it uses that session's last synchronized message. The
-actual excerpt and omission count can then differ from the estimate. The
+session's last synchronized message is outside that window, Stave can fetch up
+to 72 older messages in small, byte-limited pages while the 12,000-character
+replay budget has room. If the read fails or the request needs the space for
+the current input or attachments, replay uses the loaded conversation. When
+the runtime returns to a different known session, it uses that session's
+cursor within the loaded conversation. The actual excerpt and omission count
+can differ from the estimate. The
 session is chosen at send time. If a new session starts, for example after an
 MCP configuration change, it receives an excerpt of the loaded conversation
 up to the budget. It changes nothing about the message; there is no

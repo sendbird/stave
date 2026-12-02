@@ -2377,21 +2377,23 @@ describe("supervised primary browser settings", () => {
   });
 });
 
-test("host-started turns backfill history to the saved cursor and replay the gap once", async () => {
-  const taskId = "host-history-task";
-  const threadId = "host-history-thread";
+test.each(["gap", "previous-session", "read-failure"] as const)(
+  "host-started turns handle bounded history replay (%s)", async (scenario) => {
+  const taskId = `host-history-task-${scenario}`;
+  const threadId = `host-history-thread-${scenario}`;
   const workspaceId = HISTORY_WORKSPACE_ID;
   const history = Array.from({ length: 405 }, (_, index) => ({
     id: `${taskId}-m-${index}`,
     role: index % 2 ? "assistant" : "user",
     providerId: index % 2 ? "claude-code" : "user",
     model: "test-model",
-    content: `Host history message [${index}].`,
+    content: `History [${index}].`,
     parts: [],
   }));
   const originalShell = fakeStore.loadWorkspaceShell;
   const originalPage = fakeStore.loadTaskMessagesPage;
   let seedHistory = true;
+  let supplementaryReads = 0;
   fakeStore.loadWorkspaceShell = (query) => {
     const shell = originalShell(query);
     if (query.workspaceId !== workspaceId || !seedHistory) return shell;
@@ -2399,12 +2401,20 @@ test("host-started turns backfill history to the saved cursor and replay the gap
       ...shell,
       activeTaskId: taskId,
       tasks: [{ id: taskId, title: "Existing task", provider: "claude-code", updatedAt: "2026-01-01", unread: false, archivedAt: null }],
-      providerSessionByTask: { [taskId]: { codex: { nativeSessionId: threadId, syncedThroughMessageId: history[1]!.id } } },
+      providerSessionByTask: { [taskId]: { codex: {
+        nativeSessionId: threadId,
+        syncedThroughMessageId: history[scenario === "previous-session" ? 404 : 1]!.id,
+        ...(scenario === "previous-session" ? { syncedThroughMessageIdBySession: { previous: history[1]!.id } } : {}),
+      } } },
       messageCountByTask: { [taskId]: history.length },
     };
   };
   fakeStore.loadTaskMessagesPage = (query: Parameters<typeof originalPage>[0] & { limit?: number; offset?: number; messageId?: string }) => {
     if (query.workspaceId !== workspaceId || !seedHistory) return originalPage(query);
+    if (query.messageId || query.offset) {
+      supplementaryReads++;
+      if (scenario === "read-failure") throw new Error("Supplementary read failed");
+    }
     const limit = query.limit ?? 120;
     const index = history.findIndex((message) => message.id === query.messageId);
     const offset = index === -1 ? query.offset ?? 0 : Math.max(0, history.length - index - 1 - Math.floor(limit / 2));
@@ -2419,9 +2429,18 @@ test("host-started turns backfill history to the saved cursor and replay the gap
   try {
     const started = await runtime.runTask({ workspaceId, taskId, provider: "codex", prompt: "Continue the task." });
     const prompt = readPrompt();
-    expect(prompt.split(history[2]!.content)).toHaveLength(2);
-    expect(prompt).not.toContain(history[1]!.content);
-    expect(prompt).toContain(history.at(-1)!.content);
+    if (scenario === "gap") {
+      expect(prompt.split(history[2]!.content)).toHaveLength(2);
+      expect(prompt).not.toContain(history[1]!.content);
+      expect(prompt).toContain(history.at(-1)!.content);
+    } else if (scenario === "previous-session") {
+      expect(supplementaryReads).toBe(0);
+      expect(prompt).not.toContain("[Task Shared Context]");
+    } else {
+      expect(supplementaryReads).toBe(1);
+      expect(prompt).not.toContain(history[4]!.content);
+      expect(prompt).toContain(history[5]!.content);
+    }
     seedHistory = false;
 
     const emit = startTurnStreamHandlers.at(-1)?.onEvent;
@@ -2430,8 +2449,10 @@ test("host-started turns backfill history to the saved cursor and replay the gap
     emit?.({ type: "done", stop_reason: "end_turn" });
     for (let i = 0; i < 20 && !persistedTurnsById.get(started.turnId)?.completedAt; i += 1) await Bun.sleep(0);
     expect(persistedTurnsById.get(started.turnId)?.completedAt).toBeTruthy();
-    await runtime.runTask({ workspaceId, taskId, provider: "codex", prompt: "Continue again." });
-    expect(readPrompt()).not.toContain("[Task Shared Context]");
+    if (scenario === "gap") {
+      await runtime.runTask({ workspaceId, taskId, provider: "codex", prompt: "Continue again." });
+      expect(readPrompt()).not.toContain("[Task Shared Context]");
+    }
   } finally {
     fakeStore.loadWorkspaceShell = originalShell;
     fakeStore.loadTaskMessagesPage = originalPage;
