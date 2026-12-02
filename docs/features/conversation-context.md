@@ -121,12 +121,18 @@ also says that the session is chosen when you send. If a new session starts inst
 session, except `/compact` on Claude and Codex, which is not sent because a new
 session has nothing to compact.
 
-The notice uses the same rules that build the prompt, so the numbers are what
-the provider receives when the session it names is the one used. The session
-is chosen when the message is sent: if a new session starts instead of the
-saved one, for example after an MCP configuration change, the provider receives
-an excerpt of the loaded conversation up to the budget, and the notice for a
-saved session says so. It changes nothing about the message; there is no
+The notice estimates the excerpt from the loaded conversation. When the saved
+session's last synchronized message is outside that window, Stave can fetch up
+to 72 older messages while the 12,000-character replay budget has room. It
+reads the saved message text for these older messages and skips tool output and
+other message parts. A message with blank saved text contributes no text. If the read fails or the request needs the space for
+the current input or attachments, replay uses the loaded conversation. When
+the runtime returns to a different known session, it uses that session's
+cursor within the loaded conversation. The actual excerpt and omission count
+can differ from the estimate. The
+session is chosen at send time. If a new session starts, for example after an
+MCP configuration change, it receives an excerpt of the loaded conversation
+up to the budget. It changes nothing about the message; there is no
 setting to choose. It is not shown while a turn runs or when Stave Auto picks
 the provider at send time.
 

@@ -11,6 +11,7 @@ import {
   JiraConnectorConfigureArgsSchema,
   JiraConnectorSetCredentialArgsSchema,
   JiraConnectorTestConnectionArgsSchema,
+  LoadTaskMessagesArgsSchema,
   LocalMcpApprovalResponseArgsSchema,
   LocalMcpConfigUpdateArgsSchema,
   McpServerConfigMutationApplyArgsSchema,
@@ -1098,4 +1099,12 @@ describe("repository memory restore IPC schema", () => {
       }).success,
     ).toBe(false);
   });
+});
+
+test("task message pages accept the replay-text projection and reject the retired byte cap", () => {
+  const query = { workspaceId: "workspace", taskId: "task", messageId: "anchor", limit: 1 };
+  expect(LoadTaskMessagesArgsSchema.parse(query)).toEqual(query);
+  expect(LoadTaskMessagesArgsSchema.parse({ ...query, projection: "replay-text" }).projection).toBe("replay-text");
+  expect(LoadTaskMessagesArgsSchema.safeParse({ ...query, projection: "unknown" }).success).toBe(false);
+  expect(LoadTaskMessagesArgsSchema.safeParse({ ...query, maxPayloadBytes: 65_536 }).success).toBe(false);
 });

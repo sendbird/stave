@@ -4,6 +4,7 @@ import path from "node:path";
 import { tmpdir } from "node:os";
 import Database from "better-sqlite3";
 import type { PersistenceWorkspaceSnapshot } from "../electron/persistence/types";
+import { createLargeToolMessages, expectedReplayTextMessages } from "./task-message-replay-fixture";
 
 const canRunNativeSqlite = typeof Bun === "undefined";
 const nativeSqliteTest = canRunNativeSqlite ? test : test.skip;
@@ -96,6 +97,72 @@ describe("SqliteStore", () => {
 
   afterEach(() => {
     rmSync(rootDir, { recursive: true, force: true });
+  });
+
+  nativeSqliteTest("projects large message rows and finds their anchors", async () => {
+    const SqliteStore = await loadSqliteStore();
+    const store = new SqliteStore({ dbPath });
+    try {
+      const snapshot = createSnapshot();
+      const messages = createLargeToolMessages();
+      snapshot.messagesByTask["task-1"] = messages;
+      store.upsertWorkspace({ id: "ws-1", name: "Workspace", snapshot });
+      const db = new Database(dbPath);
+      // Exercise both representations even though new writes put parts in message_json.
+      try {
+        db.prepare("UPDATE messages SET parts_json = ? WHERE task_id = ?")
+          .run(JSON.stringify(messages[0]!.parts), "task-1");
+      } finally {
+        db.close();
+      }
+
+      const key = { workspaceId: "ws-1", taskId: "task-1" };
+      const page = store.loadTaskMessagesPage({ ...key, limit: 3, projection: "replay-text" });
+      const anchor = store.loadTaskMessagesPage({ ...key, messageId: "m-2", limit: 1, projection: "replay-text" });
+      const full = store.loadTaskMessagesPage({ ...key, limit: 3 });
+      expect(full?.messages).toEqual(messages);
+      expect(page?.messages).toEqual(expectedReplayTextMessages);
+      expect(Buffer.byteLength(JSON.stringify(page))).toBeLessThan(512);
+      expect(anchor).toMatchObject({ offset: 1, messages: [expectedReplayTextMessages[1]] });
+
+      // Older workspaces store messages in the snapshot rather than the table.
+      const legacyDb = new Database(dbPath);
+      try {
+        legacyDb.prepare("UPDATE workspaces SET snapshot_json = ? WHERE id = ?")
+          .run(JSON.stringify(snapshot), key.workspaceId);
+        expect(store.loadTaskMessagesPage({ ...key, limit: 3, projection: "replay-text" })).toEqual(page);
+        expect(store.loadTaskMessagesPage({ ...key, messageId: "m-2", limit: 1, projection: "replay-text" })).toEqual(anchor);
+      } finally {
+        legacyDb.close();
+      }
+    } finally {
+      store.close();
+    }
+  });
+
+  nativeSqliteTest("caps replay text per row without clipping adjacent rows", async () => {
+    const SqliteStore = await loadSqliteStore();
+    const store = new SqliteStore({ dbPath });
+    try {
+      const snapshot = createSnapshot();
+      const messages = createLargeToolMessages();
+      messages[0]!.content = "   ";
+      messages[1]!.content = `  first ${"한🙂".repeat(10_000)} last  `;
+      snapshot.messagesByTask["task-1"] = messages;
+      store.upsertWorkspace({ id: "ws-1", name: "Workspace", snapshot });
+
+      const page = store.loadTaskMessagesPage({ workspaceId: "ws-1", taskId: "task-1", limit: 3, projection: "replay-text" });
+      expect(page?.messages.map(({ id }) => id)).toEqual(["m-1", "m-2", "m-3"]);
+      expect(page?.messages[0]?.content).toBe("");
+      const excerpt = page?.messages[1]?.content ?? "";
+      expect(excerpt.length).toBe(12_000);
+      expect(excerpt.startsWith("first ")).toBe(true);
+      expect(excerpt).toContain("[message excerpt omitted]");
+      expect(excerpt.endsWith(" last")).toBe(true);
+      expect(page?.messages[2]?.content).toBe("latest");
+    } finally {
+      store.close();
+    }
   });
 
   nativeSqliteTest("inclusive conversation truncation clears a first turn without deleting its task", async () => {

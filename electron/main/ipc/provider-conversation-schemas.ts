@@ -1,3 +1,4 @@
+import { CanonicalConversationResumeSchema } from "../../../src/lib/providers/provider-session-history-schema";
 import { z } from "zod";
 import { MAX_PROVIDER_MESSAGE_PARTS } from "../../../src/lib/file-context-sanitization";
 import { DelegatedTaskAnswerRefsSchema } from "../../../src/lib/runs/delegated-task-answers";
@@ -255,13 +256,7 @@ const CanonicalConversationRequestSchema = z
       role: z.literal("user"),
     }),
     contextParts: z.array(CanonicalContextPartSchema).max(200),
-    resume: z
-      .object({
-        nativeSessionId: z.string().max(200).optional(),
-        syncedThroughMessageId: z.string().max(200).optional(),
-      })
-      .strict()
-      .optional(),
+    resume: CanonicalConversationResumeSchema.optional(),
   })
   .strict();
 

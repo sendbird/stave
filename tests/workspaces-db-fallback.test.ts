@@ -7,6 +7,7 @@ import {
 } from "@/lib/db/workspaces.db";
 import { createEmptyWorkspaceInformation } from "@/lib/workspace-information";
 import type { ChatMessage, Task } from "@/types/chat";
+import { createLargeToolMessages, expectedReplayTextMessages } from "./task-message-replay-fixture";
 
 const originalWindow = globalThis.window;
 
@@ -201,3 +202,40 @@ test("content Find in browser dev searches persisted inline messages without a n
   const response=await searchTaskContent({query:"devneedle",workspaceId:"dev-find",taskId:"t"});
   expect(response.ok && response.results.map(hit=>hit.messageId)).toEqual(["devneedle"]);
 });
+
+
+test.each(["local storage", "inline IPC snapshot"] as const)(
+  "projects large messages using the %s fallback",
+  async (fallback) => {
+    const workspaceId = "ws-replay";
+    const task = buildTask("task-1");
+    const messages = createLargeToolMessages();
+    const snapshot = buildSnapshot({ tasks: [task], messagesByTask: { [task.id]: messages } });
+    const localStorage = createMemoryStorage();
+    if (fallback === "local storage") {
+      localStorage.setItem("stave:workspace-fallback:v1", JSON.stringify([
+        { id: workspaceId, name: workspaceId, updatedAt: task.updatedAt, snapshot },
+      ]));
+      (globalThis as { window: unknown }).window = { localStorage };
+    } else {
+      (globalThis as { window: unknown }).window = {
+        localStorage,
+        api: { persistence: {
+          listWorkspaces: async () => ({ ok: true, rows: [] }),
+          loadWorkspace: async () => ({ ok: true, snapshot }),
+          upsertWorkspace: async () => ({ ok: true }),
+        } },
+      };
+    }
+
+    const query = { workspaceId, taskId: task.id };
+    expect(await loadTaskMessagesPage({ ...query, limit: 3, projection: "replay-text" })).toEqual({
+      messages: expectedReplayTextMessages, totalCount: 3, limit: 3, offset: 0, hasMoreOlder: false,
+    });
+    expect(await loadTaskMessagesPage({ ...query, messageId: "m-2", limit: 1, projection: "replay-text" })).toEqual({
+      messages: [expectedReplayTextMessages[1]], totalCount: 3, limit: 1, offset: 1, hasMoreOlder: true,
+    });
+    expect((await loadTaskMessagesPage({ ...query, limit: 3 })).messages)
+      .toEqual(messages.map((message) => ({ ...message, isStreaming: false })));
+  },
+);

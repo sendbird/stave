@@ -220,6 +220,9 @@ export function buildCanonicalConversationRequest(args: {
   skillContexts?: SkillPromptContext[];
   nativeSessionId?: string | null;
   syncedThroughMessageId?: string | null;
+  syncedThroughMessageIdBySession?: Record<string, string>;
+  historyCappedCursorIds?: string[];
+  historyPrefixLength?: number;
   retrievedContextParts?: CanonicalRetrievedContextPart[];
 }): CanonicalConversationRequest {
   const contextParts: CanonicalConversationRequest["contextParts"] = [];
@@ -282,6 +285,15 @@ export function buildCanonicalConversationRequest(args: {
     resume: args.nativeSessionId?.trim()
       ? {
           nativeSessionId: args.nativeSessionId.trim(),
+          ...(args.syncedThroughMessageIdBySession
+            ? { syncedThroughMessageIdBySession: args.syncedThroughMessageIdBySession }
+            : {}),
+          ...(args.historyCappedCursorIds?.length
+            ? { historyCappedCursorIds: args.historyCappedCursorIds }
+            : {}),
+          ...(args.historyPrefixLength
+            ? { historyPrefixLength: args.historyPrefixLength }
+            : {}),
           ...(args.syncedThroughMessageId?.trim()
             ? {
                 syncedThroughMessageId: args.syncedThroughMessageId.trim(),

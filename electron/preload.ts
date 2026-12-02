@@ -1,3 +1,4 @@
+import type { TaskMessagePageQuery } from "../src/lib/db/task-message-page";
 import type { FilesystemSearchRequest, FilesystemSearchResponse, FilesystemSearchScope } from "../src/lib/fs/content-search";
 import type { BackgroundTaskRequest, BackgroundTaskResponse } from "../src/lib/providers/background-tasks";
 import { ListTaskReadStatesArgsSchema, SetTaskReadStatesArgsSchema, SetTaskReadStatesResponseSchema, TaskReadStatesResponseSchema, type ListTaskReadStatesArgs, type SetTaskReadStatesArgs } from "../src/lib/task-read-state";
@@ -1709,13 +1710,7 @@ contextBridge.exposeInMainWorld("api", {
       ipcRenderer.invoke("persistence:load-workspace-shell-summary", args),
     loadWorkspace: (args: { workspaceId: string }) =>
       ipcRenderer.invoke("persistence:load-workspace", args),
-    loadTaskMessages: (args: {
-      workspaceId: string;
-      taskId: string;
-      limit?: number;
-      offset?: number;
-      messageId?: string;
-    }) => ipcRenderer.invoke("persistence:load-task-messages", args),
+    loadTaskMessages: (args: TaskMessagePageQuery) => ipcRenderer.invoke("persistence:load-task-messages", args),
     truncateTaskMessagesAfter: async (args: {
       before?: true;
       workspaceId: string;

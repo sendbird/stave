@@ -573,3 +573,30 @@ test("inline image labels are never presented as local file references", () => {
   expect(prompt).toContain("if unavailable, report that instead of substituting a local file");
   expect(prompt).not.toContain("data:image/");
 });
+
+test("provider IPC forwards prior cursors and validates the bounds on resume history", () => {
+  const request = buildCanonicalConversationRequest({
+    providerId: "codex", history, userInput: "Continue.", nativeSessionId: "thread-b",
+    syncedThroughMessageId: "assistant-1", syncedThroughMessageIdBySession: { "thread-a": "user-1" },
+    historyPrefixLength: 1, historyCappedCursorIds: ["user-1"],
+  });
+  const ipcInput = { providerId: "codex", prompt: "Continue.", conversation: request, runtimeOptions: {} };
+  expect(StreamTurnArgsSchema.parse(ipcInput).conversation?.resume).toEqual({
+    nativeSessionId: "thread-b",
+    syncedThroughMessageId: "assistant-1",
+    syncedThroughMessageIdBySession: { "thread-a": "user-1" },
+    historyPrefixLength: 1,
+    historyCappedCursorIds: ["user-1"],
+  });
+  for (const invalid of [
+    { syncedThroughMessageIdBySession: Object.fromEntries(Array.from({ length: 9 }, (_, index) => [`thread-${index}`, "user-1"])) },
+    { syncedThroughMessageIdBySession: { "thread-a": "" } },
+    { historyPrefixLength: 73 },
+    { historyCappedCursorIds: ["cursor-one", "cursor-two"] },
+    { historyCappedCursorIds: Array.from({ length: 10 }, (_, index) => `cursor-${index}`) },
+  ]) {
+    expect(StreamTurnArgsSchema.safeParse({
+      ...ipcInput, conversation: { ...request, resume: { ...request.resume, ...invalid } },
+    }).success).toBe(false);
+  }
+});

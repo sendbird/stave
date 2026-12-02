@@ -22,7 +22,7 @@ import {
 import { guardTypedTextDuringSend, parkFailedOutgoingSend } from "@/store/app-store-failed-send-actions";
 import { createSubmittedPromptDraftLifecycle } from "@/store/submitted-prompt-draft-lifecycle";
 import { buildCanonicalConversationRequest } from "@/lib/providers/canonical-request";
-import { getProviderSessionCursor } from "@/lib/providers/provider-sessions";
+import { loadTaskProviderRequestHistory } from "@/store/task-provider-request-history";
 import { applyModelRuntimePreference } from "@/lib/providers/model-runtime-preferences";
 import { resolveTurnModelInfo } from "@/lib/providers/turn-model-info";
 import { buildAutoRoutingDecisionRecord } from "@/lib/routing/auto-routing";
@@ -918,18 +918,22 @@ export function createSendUserMessageAction(args: {
       });
       const normalizedPrompt = skillSelection.normalizedText;
 
-      suggestTitle(latestWorkspaceSession, latestHistory, activeModel);
-
-      const providerSession =
-        latestWorkspaceSession.providerSessionByTask[resolvedTaskId];
-      const providerSessionCursor = getProviderSessionCursor({
-        sessions: providerSession,
-        providerId: provider,
-        accountProfileId: selectedProviderAccount(provider, turnAccounts),
+      const pendingHistory = loadTaskProviderRequestHistory({
+        workspaceId: taskWorkspaceId, taskId: resolvedTaskId, fallbackHistory: latestHistory,
+        readSession: () => getWorkspaceSessionForState({ state: get(), workspaceId: taskWorkspaceId }),
+        providerId: provider, accountProfileId: selectedProviderAccount(provider, turnAccounts),
+        filterMessages: withoutPriorAttempt,
       });
-      const taskWorkspaceTasks = latestWorkspaceSession.tasks;
-      let taskWorkspaceInformation =
-        latestWorkspaceSession.workspaceInformation;
+      const preparedHistory = pendingHistory instanceof Promise ? await pendingHistory : pendingHistory;
+      if (!preparedHistory || (usageLimitResume && !usageLimitResume.isCurrent())) {
+        submittedPromptDraft.restore();
+        return { status: "blocked" } satisfies SendUserMessageResult;
+      }
+      const { session: sendSession, cursor: providerSessionCursor, window: sendHistory, requestHistory } = preparedHistory;
+      suggestTitle(sendSession, sendHistory, activeModel);
+      const providerSession = sendSession.providerSessionByTask[resolvedTaskId];
+      const taskWorkspaceTasks = sendSession.tasks;
+      let taskWorkspaceInformation = sendSession.workspaceInformation;
 
       // ── Information panel auto-fill ───────────────────────────────────────
       // Detect registerable resources (Jira/PR/Confluence/Figma/Slack/
@@ -1001,7 +1005,7 @@ export function createSendUserMessageAction(args: {
           workspaceId: taskWorkspaceId, turnId, providerSession: providerSessionCursor,
           repositoryPath: taskWorkspace.repositoryPath,
           parentTaskId: resolvedTaskId,
-          history: latestHistory, deliveredAnswers,
+          history: sendHistory, deliveredAnswers,
           prompt: normalizedPrompt || promptContent,
           promptDraft,
         })),
@@ -1033,7 +1037,7 @@ export function createSendUserMessageAction(args: {
       retrievedContextParts.push(...(await collectTaskReferenceContextParts({
         getState: get, prompt: normalizedPrompt || promptContent, promptDraft,
         currentTaskId: resolvedTaskId, tasks: taskWorkspaceTasks,
-        messagesByTask: latestWorkspaceSession.messagesByTask,
+        messagesByTask: sendSession.messagesByTask,
       })));
       // Documents attached from other workspaces travel as their pinned revision.
       retrievedContextParts.push(...(await collectAttachedDocumentContextParts({ promptDraft })));
@@ -1089,7 +1093,7 @@ export function createSendUserMessageAction(args: {
         workspaceId: taskWorkspaceId,
         providerId: provider,
         model: activeModel,
-        history: latestHistory,
+        ...requestHistory,
         userInput: normalizedPrompt,
         mode: "chat",
         fileContexts:
@@ -1098,8 +1102,8 @@ export function createSendUserMessageAction(args: {
           resolvedImageContexts.length > 0 ? resolvedImageContexts : undefined,
         skillContexts: skillSelection.selectedSkills,
         nativeSessionId: providerSessionCursor?.nativeSessionId ?? null,
-        syncedThroughMessageId:
-          providerSessionCursor?.syncedThroughMessageId ?? null,
+        syncedThroughMessageId: providerSessionCursor?.syncedThroughMessageId ?? null,
+        syncedThroughMessageIdBySession: providerSessionCursor?.syncedThroughMessageIdBySession,
         retrievedContextParts,
       });
       const prompt = normalizedPrompt;

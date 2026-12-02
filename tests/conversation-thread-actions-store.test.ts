@@ -366,7 +366,7 @@ describe("conversation thread store actions", () => {
       },
       messageCountByTask: { "task-1": 3 },
       providerSessionByTask: {
-        "task-1": setProviderSessionEntry({ sessions: { "claude-code": { nativeSessionId: "session-later" } }, providerId: "codex", accountProfileId, entry: { nativeSessionId: "thread-1" } }),
+        "task-1": setProviderSessionEntry({ sessions: { "claude-code": { nativeSessionId: "session-later" } }, providerId: "codex", accountProfileId, entry: { nativeSessionId: "thread-1", syncedThroughMessageIdBySession: { "discarded-thread": "m-3" } } }),
       },
       taskWorkspaceIdById: { "task-1": "ws-1" },
       flushActiveWorkspaceSnapshot: async () => {},

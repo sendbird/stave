@@ -150,6 +150,8 @@ edge provider -> turn dashed : runs
 | Task       | One conversation inside a workspace     | Closing its tab does not archive it; archive with **Archive** in the tab menu. You can switch providers mid-task          |
 | Turn       | One response to one request             | Tool calls, approval requests and questions happen inside a turn. Messages sent while a turn runs wait in the queue       |
 
+When you switch back, Stave can send the returning session an excerpt of the messages it missed, up to 12,000 characters. For the saved session, Stave can look up the text of up to 72 earlier messages when there is room in that budget. This lookup skips tool output and other message parts. A different known session uses the currently loaded conversation.
+
 The default workspace label and branch share one line in the sidebar (`Default · main`); long branches truncate, and the dot is hidden when there is no branch. Hover the leading status mark to read its meaning. Screen readers announce that status with the workspace name.
 
 ## Why split work into workspaces

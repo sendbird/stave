@@ -1,3 +1,4 @@
+import { projectReplayTextMessage, type ReplayTextMessage, type TaskMessagePage, type TaskMessagePageQuery } from "./task-message-page";
 import { TruncateTaskMessagesAfterArgsSchema, TruncateTaskMessagesResultSchema } from "@/lib/task-context/conversation-truncation";
 import type { ChatMessage, EditorTab, PromptDraft, Task } from "@/types/chat";
 import type { ReviewComment } from "@/types/review";
@@ -30,6 +31,8 @@ export interface WorkspaceSummary {
 export interface ProviderSessionCursor {
   nativeSessionId: string;
   syncedThroughMessageId?: string;
+  /** Last successful message for previously selected native sessions in this provider/account. */
+  syncedThroughMessageIdBySession?: Record<string, string>;
   /** The task's handoff record revision this session had when its last turn completed. */
   handoffRevision?: number;
 }
@@ -126,13 +129,7 @@ export interface WorkspaceShellSummary {
   openTaskTabIds?: string[];
 }
 
-export interface TaskMessagesPage {
-  messages: ChatMessage[];
-  totalCount: number;
-  limit: number;
-  offset: number;
-  hasMoreOlder: boolean;
-}
+export type TaskMessagesPage = TaskMessagePage<ChatMessage>;
 
 interface RequiredPersistenceApi {
   listWorkspaces: () => Promise<{
@@ -159,16 +156,16 @@ interface RequiredPersistenceApi {
     ok: boolean;
     snapshot: WorkspaceSnapshot | null;
   }>;
-  loadTaskMessages?: (args: {
-    workspaceId: string;
-    taskId: string;
-    limit?: number;
-    offset?: number;
-    messageId?: string;
-  }) => Promise<{
-    ok: boolean;
-    page: TaskMessagesPage | null;
-  }>;
+  loadTaskMessages?: {
+    (args: TaskMessagePageQuery & { projection: "replay-text" }): Promise<{
+      ok: boolean;
+      page: TaskMessagePage<ReplayTextMessage> | null;
+    }>;
+    (args: TaskMessagePageQuery & { projection?: undefined }): Promise<{
+      ok: boolean;
+      page: TaskMessagesPage | null;
+    }>;
+  };
   truncateTaskMessagesAfter?: (args: {
     before?: true;
     workspaceId: string;
@@ -386,25 +383,24 @@ export async function loadWorkspaceSnapshot(args: {
       }),
     };
   }
-  const response = await persistence.loadWorkspace({
-    workspaceId: args.workspaceId,
-  });
-  if (!response.ok) {
-    throw new Error(`Failed to load workspace snapshot: ${args.workspaceId}`);
-  }
-  if (!response.snapshot) {
-    return null;
-  }
-  const parsed = parseWorkspaceSnapshot({ payload: response.snapshot });
-  if (!parsed) {
-    return null;
-  }
-  return {
+  const parsed = await readPersistenceWorkspaceSnapshot(persistence, args.workspaceId);
+  return parsed && {
     ...parsed,
     messagesByTask: normalizeMessagesForSnapshot({
       messagesByTask: parsed.messagesByTask,
     }),
   };
+}
+
+async function readPersistenceWorkspaceSnapshot(
+  persistence: RequiredPersistenceApi,
+  workspaceId: string,
+): Promise<WorkspaceSnapshot | null> {
+  const response = await persistence.loadWorkspace({ workspaceId });
+  if (!response.ok) {
+    throw new Error(`Failed to load workspace snapshot: ${workspaceId}`);
+  }
+  return response.snapshot ? parseWorkspaceSnapshot({ payload: response.snapshot }) : null;
 }
 
 export async function loadWorkspaceShell(args: {
@@ -580,103 +576,71 @@ function hydrateLoadedTaskMessages(args: {
     : normalizeMessagesForSnapshot({ messagesByTask: args.messagesByTask });
 }
 
-export async function loadTaskMessagesPage(args: {
-  workspaceId: string;
-  taskId: string;
-  limit?: number;
-  offset?: number;
-  messageId?: string;
+type LoadTaskMessagesPageArgs = TaskMessagePageQuery & {
   /**
    * Keep persisted streaming flags. Host-owned turns reload this page while the
    * turn is still running; snapshot sealing would render finished interim
    * below an open turn.
    */
   preserveStreaming?: boolean;
-}): Promise<TaskMessagesPage> {
+};
+
+export function loadTaskMessagesPage(args: LoadTaskMessagesPageArgs & { projection: "replay-text" }): Promise<TaskMessagePage<ReplayTextMessage>>;
+export function loadTaskMessagesPage(args: LoadTaskMessagesPageArgs & { projection?: undefined }): Promise<TaskMessagesPage>;
+export async function loadTaskMessagesPage(args: LoadTaskMessagesPageArgs): Promise<TaskMessagePage<ReplayTextMessage>> {
+  const { workspaceId, taskId, messageId, projection, preserveStreaming } = args;
   const limit = Math.max(1, Math.min(500, args.limit ?? 120));
   const offset = Math.max(0, args.offset ?? 0);
   const persistence = getPersistenceApi();
-  if (!persistence) {
-    const row = loadFallbackRows().find((item) => item.id === args.workspaceId);
-    const snapshot = row?.snapshot
-      ? parseWorkspaceSnapshot({ payload: row.snapshot })
-      : null;
-    const messages =
-      hydrateLoadedTaskMessages({
-        messagesByTask: snapshot?.messagesByTask ?? {},
-        preserveStreaming: args.preserveStreaming,
-      })[args.taskId] ?? [];
-    const anchorIndex = args.messageId
-      ? messages.findIndex((message) => message.id === args.messageId)
-      : -1;
-    const resolvedOffset =
-      anchorIndex >= 0
-        ? Math.max(0, messages.length - anchorIndex - Math.ceil(limit / 2))
-        : offset;
+  if (!persistence?.loadTaskMessages) {
+    let snapshot: WorkspaceSnapshot | null;
+    if (persistence) {
+      snapshot = projection === "replay-text"
+        ? await readPersistenceWorkspaceSnapshot(persistence, workspaceId)
+        : await loadWorkspaceSnapshot({ workspaceId });
+    } else {
+      const row = loadFallbackRows().find((item) => item.id === workspaceId);
+      snapshot = row?.snapshot ? parseWorkspaceSnapshot({ payload: row.snapshot }) : null;
+    }
+    const messages = snapshot?.messagesByTask[taskId] ?? [];
+    const anchorIndex = messageId ? messages.findIndex((message) => message.id === messageId) : -1;
+    const resolvedOffset = anchorIndex >= 0
+      ? Math.max(0, messages.length - anchorIndex - Math.ceil(limit / 2))
+      : offset;
     const start = Math.max(messages.length - resolvedOffset - limit, 0);
     const end = Math.max(messages.length - resolvedOffset, 0);
     const pageMessages = messages.slice(start, end);
     return {
-      messages: pageMessages,
+      messages: projection === "replay-text"
+        ? pageMessages.map(projectReplayTextMessage)
+        : hydrateLoadedTaskMessages({
+            messagesByTask: { [taskId]: pageMessages },
+            preserveStreaming,
+          })[taskId] ?? [],
       totalCount: messages.length,
       limit,
       offset: resolvedOffset,
-      hasMoreOlder: start > 0,
+      hasMoreOlder: end > pageMessages.length,
     };
   }
 
-  if (!persistence.loadTaskMessages) {
-    const snapshot = await loadWorkspaceSnapshot({
-      workspaceId: args.workspaceId,
-    });
-    const messages =
-      hydrateLoadedTaskMessages({
-        messagesByTask: snapshot
-          ? { [args.taskId]: snapshot.messagesByTask[args.taskId] ?? [] }
-          : {},
-        preserveStreaming: args.preserveStreaming,
-      })[args.taskId] ?? [];
-    const anchorIndex = args.messageId
-      ? messages.findIndex((message) => message.id === args.messageId)
-      : -1;
-    const resolvedOffset =
-      anchorIndex >= 0
-        ? Math.max(0, messages.length - anchorIndex - Math.ceil(limit / 2))
-        : offset;
-    const start = Math.max(messages.length - resolvedOffset - limit, 0);
-    const end = Math.max(messages.length - resolvedOffset, 0);
-    const pageMessages = messages.slice(start, end);
-    return {
-      messages: pageMessages,
-      totalCount: messages.length,
-      limit,
-      offset: resolvedOffset,
-      hasMoreOlder: start > 0,
-    };
+  const query = { workspaceId, taskId, limit, offset, messageId };
+  function requirePage<Message>(response: { ok: boolean; page: TaskMessagePage<Message> | null }) {
+    if (!response.ok || !response.page) {
+      throw new Error(`Failed to load task messages: ${workspaceId}/${taskId}`);
+    }
+    return response.page;
   }
-
-  const response = await persistence.loadTaskMessages({
-    workspaceId: args.workspaceId,
-    taskId: args.taskId,
-    limit,
-    offset,
-    messageId: args.messageId,
-  });
-  if (!response.ok || !response.page) {
-    throw new Error(
-      `Failed to load task messages: ${args.workspaceId}/${args.taskId}`,
-    );
+  if (projection === "replay-text") {
+    return requirePage(await persistence.loadTaskMessages({ ...query, projection }));
   }
+  const page = requirePage(await persistence.loadTaskMessages(query));
   return {
-    messages:
-      hydrateLoadedTaskMessages({
-        messagesByTask: { [args.taskId]: response.page.messages },
-        preserveStreaming: args.preserveStreaming,
-      })[args.taskId] ?? [],
-    totalCount: response.page.totalCount,
-    limit: response.page.limit,
-    offset: response.page.offset,
-    hasMoreOlder: response.page.hasMoreOlder,
+    ...page,
+    messages: hydrateLoadedTaskMessages({
+      messagesByTask: { [taskId]: page.messages },
+      preserveStreaming,
+    })[taskId] ?? [],
   };
 }
 

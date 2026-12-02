@@ -1236,6 +1236,7 @@ export const LoadTaskMessagesArgsSchema = z
     limit: z.number().int().min(1).max(500).optional(),
     messageId: z.string().min(1).max(200).optional(),
     offset: z.number().int().min(0).max(1_000_000).optional(),
+    projection: z.literal("replay-text").optional(),
   })
   .strict();
 

@@ -517,6 +517,49 @@ export function compactProviderTurnRequestForTransport(args: {
     return nextRequest;
   }
 
+  const conversation = nextRequest.conversation;
+  if (conversation?.resume?.historyPrefixLength) {
+    const { historyPrefixLength, historyCappedCursorIds, ...resume } = conversation.resume;
+    const original = { ...conversation, history: conversation.history.slice(historyPrefixLength), resume };
+    const prefix = conversation.history.slice(0, historyPrefixLength);
+    const cursor = resume.syncedThroughMessageId;
+    const prefixContainsCursor = cursor && prefix.some((message) => message.messageId === cursor);
+    const candidateResume = {
+      ...resume, historyPrefixLength,
+      historyCappedCursorIds: prefixContainsCursor ? [cursor] : historyCappedCursorIds,
+    };
+    // Reserve space for the intact request and replay metadata first. Only the
+    // optional prefix competes for the remaining bytes.
+    let remaining = maxBytes - measureProviderTurnRequestEnvelopeBytes({
+      method: args.method, request: { ...nextRequest, conversation: { ...original, resume: candidateResume } },
+    });
+    if (remaining > 0) {
+      const compactedPrefix = compactHistoryTail({
+        history: prefix, maxTotalBytes: 18 * 1024, maxPerMessageBytes: 8 * 1024, maxMessages: 24,
+      });
+      const kept: CanonicalConversationMessage[] = [];
+      for (const message of compactedPrefix.reverse()) {
+        remaining -= utf8ByteLength(JSON.stringify(message)) + 1;
+        if (remaining < 0) break;
+        kept.unshift(message);
+      }
+      if (kept.length) return {
+        ...nextRequest,
+        conversation: {
+          ...original, history: [...kept, ...original.history],
+          resume: {
+            ...candidateResume, historyPrefixLength: kept.length,
+            historyCappedCursorIds: kept.some((message) => message.messageId === cursor)
+              ? undefined : candidateResume.historyCappedCursorIds,
+          },
+        },
+      };
+    }
+    return compactProviderTurnRequestForTransport({
+      ...args, request: { ...nextRequest, conversation: original },
+    });
+  }
+
   if (nextRequest.conversation) {
     nextRequest = {
       ...nextRequest,

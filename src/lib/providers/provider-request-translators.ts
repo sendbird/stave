@@ -26,37 +26,48 @@ export function selectHistoryForProviderPrompt(args: {
   const storedResumeSessionId = getStoredResumeSessionId(args.conversation);
   const activeResumeSessionId = resolveActiveResumeSessionId(args);
 
+  const historyPrefixLength = args.conversation.resume?.historyPrefixLength;
+  const originalHistory = historyPrefixLength
+    ? args.conversation.history.slice(historyPrefixLength)
+    : args.conversation.history;
+
   // The runtime is starting a fresh native session. It must receive all
   // available history even when the renderer supplied a now-stale resume id.
   if (!activeResumeSessionId) {
-    return args.conversation.history;
+    return originalHistory;
   }
 
-  // A runtime-local session that differs from the renderer snapshot is already
-  // authoritative for this task. Without a matching cursor, preserve the
-  // legacy resume behavior and avoid replaying duplicate history.
-  if (activeResumeSessionId !== storedResumeSessionId) {
-    return [];
-  }
+  const resume = args.conversation.resume;
+  const isStoredSession = activeResumeSessionId === storedResumeSessionId;
+  const savedCursors = resume?.syncedThroughMessageIdBySession;
+  const cursor = isStoredSession
+    ? resume?.syncedThroughMessageId?.trim()
+    : savedCursors && Object.hasOwn(savedCursors, activeResumeSessionId)
+      ? savedCursors[activeResumeSessionId]?.trim()
+      : undefined;
+  // Preserve legacy replay when the runtime picked a different session and
+  // we have no proof of what it already received.
+  if (!cursor && !isStoredSession) return [];
 
-  const cursor = args.conversation.resume?.syncedThroughMessageId?.trim();
   if (!cursor) {
     // Legacy sessions have no proof that turns from another provider reached
     // this session. Replay conservatively until a normal turn establishes one.
-    const hasOtherProviderTurns = args.conversation.history.some((message) =>
+    const hasOtherProviderTurns = originalHistory.some((message) =>
       message.role === "assistant" &&
       message.providerId &&
       message.providerId !== args.conversation.target.providerId,
     );
-    return hasOtherProviderTurns ? args.conversation.history : [];
+    return hasOtherProviderTurns ? originalHistory : [];
   }
 
-  const cursorIndex = args.conversation.history.findIndex(
+  const availableHistory = isStoredSession ? args.conversation.history : originalHistory;
+  const cursorIndex = availableHistory.findIndex(
     (message) => message.messageId === cursor,
   );
-  return cursorIndex === -1
+  if (cursorIndex !== -1) return availableHistory.slice(cursorIndex + 1);
+  return isStoredSession && resume?.historyCappedCursorIds?.includes(cursor)
     ? args.conversation.history
-    : args.conversation.history.slice(cursorIndex + 1);
+    : originalHistory;
 }
 
 const PROVIDER_NATIVE_SLASH_COMMAND_PATTERN = /^\/[A-Za-z0-9:._-]+(?:\s|$)/;

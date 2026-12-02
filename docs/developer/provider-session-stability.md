@@ -218,6 +218,45 @@ from a stale tool list reports connectors as disconnected that are connected.
 
 ---
 
+## Returning to an existing provider conversation
+
+Renderer sends and host-started turns share the history selection rules. Only
+the selected saved session's cursor can trigger storage reads. When that cursor
+is outside the loaded window and the window contains less than 12,000 replay
+characters, the request builder reads backwards in pages of 24 older messages,
+with one overlap row to verify each join. It stops at the cursor, the replay
+budget, or 72 older rows. The pages and both single-row anchor lookups read
+only message identifiers, role, model, provider, and stored content. Content is
+trimmed and capped at 12,000 characters per row. A blank content field supplies
+no replay text. SQLite leaves tool output and other message parts on disk, and
+large rows still participate in the page and cursor checks. If the cursor cannot be confirmed, a
+read fails, or a page fails to join, replay falls back to the loaded window.
+Transport gives the current input and attachments priority over the prefix.
+A fresh runtime session also uses the loaded window.
+
+The renderer and host carry the last successful message for up to eight
+previous native sessions per task, provider and account. A runtime-selected
+previous session uses its own cursor when it is in the loaded window and
+otherwise receives the bounded loaded window. Its cursor does not trigger storage reads.
+Returning to a known session after an error or interruption retains its
+previous successful cursor, so the next normal turn can replay the unsynced
+messages. Rewind replaces the task's session state and clears all prior
+cursors. Session and account selection, including fresh starts after MCP
+changes, still follow the runtime's existing rules.
+
+A runtime-selected ID without a known cursor keeps the existing replay
+behavior. An ID different from the saved one receives no excerpt. This can
+happen with older saved state, an evicted cursor, or a session that has never
+completed a normal turn. ACP loads the explicitly selected native ID or
+starts a fresh session, so it shares the history selection rules without a
+separate cache lookup.
+
+The 12,000-character prompt budget still applies to the selected messages.
+`omittedHistoryMessages` counts budget omissions within the request. Messages
+outside the page limit or removed by transport size limits are excluded. Composer estimates use the loaded
+transcript and can differ from runtime measurements even when the saved
+session is resumed.
+
 ## Idle replay retention and failed host retirement
 
 A running stream has no inactivity eviction deadline. Approval waits and long

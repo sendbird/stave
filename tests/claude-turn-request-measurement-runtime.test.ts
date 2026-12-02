@@ -165,6 +165,30 @@ test("an MCP change starts a fresh Claude session despite the saved cursor", asy
     expect(refreshed.usage.turnRequest).toMatchObject({ nativeSession: "new" });
     expect(refreshed.usage.turnRequest!.omittedHistoryMessages).toBeGreaterThan(0);
 
+    // A stale caller still sends the saved ID. The runtime prefers the new
+    // session, which got the last Codex messages during the refresh.
+    const staleReplay = await runTurn({ cwd, taskId, conversation: switchedBack });
+    expect(staleReplay.sent.resume).toBe(refreshed.sessionId);
+    expect(staleReplay.usage.turnRequest).toEqual({ nativeSession: "resumed", replayedHistoryChars: 0, omittedHistoryMessages: 0 });
+
+    const laterReply = { ...codexHistory[39]!, messageId: "later-reply", content: "Use the new schema." };
+    const afterAnotherSwitch = await runTurn({
+      cwd, taskId, conversation: conversation({ history: [...codexHistory, laterReply], resume: { ...resume, syncedThroughMessageIdBySession: { [refreshed.sessionId!]: "message-39" } } }),
+    });
+    expect(afterAnotherSwitch.sent.resume).toBe(refreshed.sessionId);
+    expect(afterAnotherSwitch.sent.prompt.split(laterReply.content)).toHaveLength(2);
+    expect(afterAnotherSwitch.sent.prompt).not.toContain(codexHistory[39]!.content);
+    expect(afterAnotherSwitch.usage.turnRequest).toMatchObject({ nativeSession: "resumed", omittedHistoryMessages: 0 });
+    expect(afterAnotherSwitch.usage.turnRequest!.replayedHistoryChars).toBeGreaterThan(0);
+
+    const caughtUp = await runTurn({
+      cwd, taskId, conversation: conversation({
+        history: [...codexHistory, laterReply],
+        resume: { nativeSessionId: refreshed.sessionId, syncedThroughMessageId: laterReply.messageId },
+      }),
+    });
+    expect(caughtUp.sent.prompt).not.toContain(laterReply.content);
+    expect(caughtUp.usage.turnRequest).toMatchObject({ replayedHistoryChars: 0, omittedHistoryMessages: 0 });
   } finally {
     rmSync(cwd, { recursive: true, force: true });
   }
