@@ -240,11 +240,16 @@ function describeAttemptContext(record: AgentRunStageRecord): string | undefined
     case "review-follow-up":
       return `${REVIEW_FOLLOW_UP}\n\n${context.scope}`;
     case "reentry":
-      return context.previousStatus === "completed"
+      if (context.previousStatus === "completed") {
         // i18n-ignore: model-facing attempt context
-        ? "The previous attempt completed this stage. Run it again using the current workspace state."
+        return "The previous attempt completed this stage. Run it again using the current workspace state.";
+      }
+      if (context.previousStatus === "skipped") {
         // i18n-ignore: model-facing attempt context
-        : `The previous attempt left this stage with status ${context.previousStatus}. Run it again using the current workspace state.`;
+        return "This stage was skipped earlier in the run and no attempt ran. Run it now using the current workspace state.";
+      }
+      // i18n-ignore: model-facing attempt context
+      return `The previous attempt left this stage with status ${context.previousStatus}. Run it again using the current workspace state.`;
     case "retry": {
       const blockKinds = [context.blockReason, context.blockKind].filter(Boolean).join(", ");
       const status = context.previousStatus === "stuck"
@@ -276,7 +281,9 @@ export function describeAgentRunExecutionContext(aggregate: AgentRunAggregate): 
       ? [`Active event wait: ${wait.kind}${wait.target ? ` on ${wait.target}` : ""}, woke ${wait.wakes} of ${wait.maxWakes} times, expires ${wait.expiresAt}. Calling \`${AGENT_RUN_TOOL_NAMES.wait}\` again replaces it.`]
       : []),
     ...(record.detail ? [`Latest blocker: ${record.detail.slice(0, 2000)}`] : []),
-    ...(record.attemptContext?.kind === "review-follow-up" ? [REVIEW_FOLLOW_UP] : []),
+    ...(record.attemptContext?.kind === "review-follow-up"
+      ? [`${REVIEW_FOLLOW_UP} ${record.attemptContext.scope.slice(0, 2000)}`]
+      : []),
     ...(record.feedback ? [`Requested changes: ${record.feedback.slice(0, 2000)}`] : []),
     ...(record.report ? [`Latest report: ${JSON.stringify(record.report).slice(0, 3000)}`] : []),
     ...(record.facts ? [`Observed checks: ${JSON.stringify(record.facts.commands).slice(0, 3000)}`] : []),

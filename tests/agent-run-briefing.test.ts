@@ -117,6 +117,16 @@ describe("run briefing", () => {
     expect(buildAgentRunBriefing(aggregate).currentStage.attemptContext).toContain("The previous attempt completed");
   });
 
+  test("entering a stage that was skipped earlier does not claim an attempt ran", () => {
+    const aggregate = atBuild();
+    aggregate.stages[1] = { ...aggregate.stages[1]!, status: "skipped" };
+    const entered = enterStage({ aggregate, index: 1 });
+    aggregate.stages = replaceStageRecord(aggregate.stages, entered);
+    const prompt = compileAgentRunStagePrompt(aggregate);
+    expect(prompt).toContain("This stage was skipped earlier in the run and no attempt ran.");
+    expect(prompt).not.toContain("The previous attempt");
+  });
+
   test.each(["Use the existing helper.", null])("a persisted attempt without a source keeps its legacy wording for %s", (feedback) => {
     const aggregate = atBuild();
     aggregate.stages[1] = AgentRunStageRecordSchema.parse({ ...aggregate.stages[1], attempt: 2, feedback });

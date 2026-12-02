@@ -1,7 +1,7 @@
 import { describeStageReportReceipt } from "../src/lib/agent-runs/review-finalization";
 import { expect, test } from "bun:test";
 import { buildAgentRunWorkflow } from "../src/lib/agent-runs/agent-run";
-import { buildAgentRunBriefing, compileAgentRunStagePrompt } from "../src/lib/agent-runs/briefing";
+import { buildAgentRunBriefing, compileAgentRunStagePrompt, describeAgentRunExecutionContext } from "../src/lib/agent-runs/briefing";
 import { createStageRecord, EMPTY_STAGE_FACTS } from "../src/lib/agent-runs/domain";
 import { decideAgentRunAction, applyAgentRunDecision } from "../src/lib/agent-runs/policy";
 import { agentRunChangesStage, describeAgentRunResult } from "../src/lib/agent-runs/agent-run-status";
@@ -149,6 +149,11 @@ test("a host-started re-review is introduced as a re-review in the prompt and br
     expect(text).not.toContain("The user asked for changes");
     expect(text).not.toContain("The previous attempt did not finish");
   }
+  // Wake and reminder turns carry only this block, so it names the re-review scope too.
+  const context = describeAgentRunExecutionContext(review);
+  expect(context).toContain("Stave started a re-review after the fix");
+  expect(context).toContain("up to the pinned commit");
+  expect(context).not.toContain("Requested changes:");
 });
 
 test("a repair that changed the reviewed work returns to the Reviewer once, which then finishes the run on the fixed revision", () => {
