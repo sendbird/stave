@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { SqliteStore } from "../../electron/persistence/sqlite-store";
 import { createWorkspaceCleanupRuntime, detachedArchivePinRef } from "../../electron/host-service/workspace-cleanup-runtime";
 import { createTarsBatchRuntime } from "../../electron/host-service/tars-batch";
+import { runWorkspaceLifecycleGit } from "../../electron/host-service/scm-runtime";
 import { workspaceExecutionGate } from "../../electron/shared/workspace-execution-gate";
 
 // A workspace checked out on a commit (detached HEAD) is recorded with the branch `HEAD`.
@@ -24,23 +25,26 @@ async function main() {
     git(repo, "push", "-u", "origin", "main");
     const path = join(root, "detached");
     const tarsPath = join(root, "tars-detached");
+    const faultyPath = join(root, "faulty-detached");
     git(repo, "worktree", "add", "--detach", path, "main");
     git(repo, "worktree", "add", "--detach", tarsPath, "main");
+    git(repo, "worktree", "add", "--detach", faultyPath, "main");
     const workspaceId = "detached";
     const tarsWorkspaceId = "tars-detached";
+    const faultyWorkspaceId = "faulty-detached";
     store.saveRepositoryRegistry({ repositories: [{ repositoryPath: repo, repositoryName: "Repository", lastOpenedAt: "2026-01-01", defaultBranch: "main",
-      workspaces: [{ id: "base", name: "Default", updatedAt: "2026-01-01" }, { id: workspaceId, name: "Detached", updatedAt: "2026-01-01" }, { id: tarsWorkspaceId, name: "Tars detached", updatedAt: "2026-01-01" }], activeWorkspaceId: "base",
-      workspacePathById: { base: repo, [workspaceId]: path, [tarsWorkspaceId]: tarsPath }, workspaceBranchById: { base: "main", [workspaceId]: "HEAD", [tarsWorkspaceId]: "HEAD" },
-      workspaceDefaultById: { base: true, [workspaceId]: false, [tarsWorkspaceId]: false } }] });
-    for (const id of [workspaceId, tarsWorkspaceId]) store.upsertWorkspace({ id, name: id, snapshot: { activeTaskId: null, tasks: [], messagesByTask: {} } });
-    // Pull requests are read only by a real branch name, never by the detached sentinel.
-    const prStates = new Map<string, "OPEN" | "MERGED" | "CLOSED">();
+      workspaces: [{ id: "base", name: "Default", updatedAt: "2026-01-01" }, { id: workspaceId, name: "Detached", updatedAt: "2026-01-01" }, { id: tarsWorkspaceId, name: "Tars detached", updatedAt: "2026-01-01" }, { id: faultyWorkspaceId, name: "Faulty detached", updatedAt: "2026-01-01" }], activeWorkspaceId: "base",
+      workspacePathById: { base: repo, [workspaceId]: path, [tarsWorkspaceId]: tarsPath, [faultyWorkspaceId]: faultyPath }, workspaceBranchById: { base: "main", [workspaceId]: "HEAD", [tarsWorkspaceId]: "HEAD", [faultyWorkspaceId]: "HEAD" },
+      workspaceDefaultById: { base: true, [workspaceId]: false, [tarsWorkspaceId]: false, [faultyWorkspaceId]: false } }] });
+    for (const id of [workspaceId, tarsWorkspaceId, faultyWorkspaceId]) store.upsertWorkspace({ id, name: id, snapshot: { activeTaskId: null, tasks: [], messagesByTask: {} } });
+    // Pull requests are read by URL, number or a real branch name, never by the detached sentinel.
+    const prStates = new Map<string, { state: "OPEN" | "MERGED" | "CLOSED"; number: number }>();
     const prReads: string[] = [];
     const pr = async ({ target }: { target?: string }) => {
       assert.notEqual(target, "HEAD", "A detached checkout has no pull request to read");
       prReads.push(target ?? "");
-      const state = target ? prStates.get(target) : undefined;
-      return { ok: true, pr: state ? { state, number: 1, headRefName: target, headRefOid: null, mergedAt: null } as never : null, stderr: "" } as never;
+      const found = target ? prStates.get(target) : undefined;
+      return { ok: true, pr: found ? { ...found, headRefName: "tars-pub", headRefOid: null, mergedAt: null } as never : null, stderr: "" } as never;
     };
     const runtime = createWorkspaceCleanupRuntime({ store: () => store, hasTerminals: () => false, pr });
     const act = (action: "archive" | "restore" | "delete", extra = {}) => runtime.act({ action, workspaceId, repositoryPath: repo, ...extra });
@@ -127,20 +131,47 @@ async function main() {
     assert.equal(pinned(), null, "Permanent deletion drops the pin");
     assert.equal(store.listArchivedWorkspacesPersistence().some(entry => entry.workspaceId === workspaceId), false);
 
-    // An opened publication on a detached workspace is read by the branch it pushed.
+    // A failed permanent deletion and a read-only restore keep the pin with the archived commit.
+    const faultyPin = detachedArchivePinRef(faultyWorkspaceId);
+    const faultyPinned = () => { try { return git(repo, "rev-parse", "--verify", "--quiet", faultyPin); } catch { return null; } };
+    const faultyAct = (target: typeof runtime, action: "archive" | "restore" | "delete", extra = {}) => target.act({ action, workspaceId: faultyWorkspaceId, repositoryPath: repo, ...extra });
+    assert.equal((await faultyAct(runtime, "archive")).ok, true);
+    const mainCommit = git(repo, "rev-parse", "main");
+    assert.equal(faultyPinned(), mainCommit);
+    const permanentDelete = store.permanentDeleteWorkspace.bind(store);
+    store.permanentDeleteWorkspace = () => { throw new Error("fixtureDeleteWriteFailed"); };
+    const failedDelete = await faultyAct(runtime, "delete", { archivedOnly: true });
+    store.permanentDeleteWorkspace = permanentDelete;
+    assert.deepEqual([failedDelete.ok, failedDelete.reason], [false, "fixtureDeleteWriteFailed"]);
+    assert.ok(store.listArchivedWorkspacesPersistence().some(entry => entry.workspaceId === faultyWorkspaceId));
+    assert.equal(faultyPinned(), mainCommit, "A failed deletion keeps the pin");
+    // Only the commit lookup fails; every other Git call is real.
+    const lookupFails = createWorkspaceCleanupRuntime({ store: () => store, hasTerminals: () => false, pr,
+      git: (cwd, args, signal) => args[0] === "cat-file" ? Promise.resolve({ ok: false, code: 128, stdout: "", stderr: "fixture lookup failure" }) : runWorkspaceLifecycleGit(cwd, args, signal) });
+    const readOnly = await faultyAct(lookupFails, "restore");
+    assert.deepEqual([readOnly.ok, readOnly.readOnly], [true, true], `read-only restore: ${readOnly.reason}`);
+    assert.equal(faultyPinned(), mainCommit, "A read-only restore keeps the pin");
+
+    // An opened publication on a detached workspace reads its own pull request.
     const now = "2026-11-16T00:00:00.000Z";
     const created = store.tars.create({ requestId: "detached-work", title: "Detached work", instruction: "Verify", acceptanceCriteria: ["Verified"], workspaceId: "base", repositoryPath: repo, providerId: "codex" }, now);
     const completed = store.tars.patch(created.id, created.revision, { state: "completed", executionWorkspaceId: tarsWorkspaceId, completionConfirmedAt: now }, now);
     const publication = { state: "opened" as const, failedStep: null, commit: "0000000000000000000000000000000000000000", branch: "tars-pub", base: "main", commitMessage: "feat: detached", title: "feat: detached", url: "https://example.test/pull/1", number: 1, error: null, reason: null, updatedAt: now };
     let current = store.tars.patch(completed.id, completed.revision, { publication }, now);
     const tarsBlockers = async () => (await runtime.list(false, false, { id: tarsWorkspaceId, repositoryPath: repo })).rows.find(row => row.id === tarsWorkspaceId)!.blockers;
-    prStates.set("tars-pub", "OPEN");
+    const published = publication.url;
+    prStates.set(published, { state: "OPEN", number: 1 });
     assert.ok((await tarsBlockers()).includes("publicationPending"), "An open pull request keeps the workspace");
-    prStates.set("tars-pub", "MERGED");
+    assert.deepEqual(prReads.slice(-1), [published], "The published pull request itself is read");
+    prStates.set(published, { state: "MERGED", number: 2 });
+    assert.ok((await tarsBlockers()).includes("publicationPending"), "Another pull request's merge does not release the workspace");
+    prStates.set(published, { state: "MERGED", number: 1 });
     assert.deepEqual(await tarsBlockers(), [], "A merged pull request releases the workspace");
-    prStates.set("tars-pub", "OPEN");
-    const watch = { startedAt: now, nextAt: now, polls: 3, stopped: "merged" as const, fixRounds: 0 };
+    const watch = { startedAt: now, nextAt: now, polls: 3, stopped: "closed" as const, fixRounds: 0 };
     current = store.tars.patch(current.id, current.revision, { publication: { ...publication, watch } }, now);
+    prStates.set(published, { state: "OPEN", number: 1 });
+    assert.ok((await tarsBlockers()).includes("publicationPending"), "A reopened pull request keeps the workspace although the watch saw it closed");
+    current = store.tars.patch(current.id, current.revision, { publication: { ...publication, watch: { ...watch, stopped: "merged" as const } } }, now);
     prReads.length = 0;
     assert.deepEqual(await tarsBlockers(), [], "A watch that saw the merge needs no lookup");
     assert.deepEqual(prReads, []);
@@ -160,6 +191,7 @@ async function main() {
     workspaceExecutionGate.setArchiveReader(() => []);
     workspaceExecutionGate.resume("detached");
     workspaceExecutionGate.resume("tars-detached");
+    workspaceExecutionGate.resume("faulty-detached");
     rmSync(root, { recursive: true, force: true });
   }
 }

@@ -79,6 +79,24 @@ export function createWorkspaceCleanupRuntime(ports: {
     }, 60_000);
     timer.unref();
   }
+  /**
+   * Drops a detached archive pin once nothing archived needs it. Call it only after
+   * the archive record is gone; a failure is retried once later, never while a
+   * newer archive of the same workspace owns the pin again.
+   */
+  async function dropDetachedPin(repositoryPath: string, workspaceId: string) {
+    const ref = detachedArchivePinRef(workspaceId);
+    const drop = async () => {
+      if (ports.store().listArchivedWorkspacesPersistence().some(record => record.workspaceId === workspaceId)) return true;
+      return (await git(repositoryPath, ["update-ref", "-d", ref]).catch(() => null))?.ok === true;
+    };
+    if (await drop().catch(() => false)) return;
+    console.warn("[workspace-cleanup] detached archive pin could not be deleted; retrying once", { ref });
+    const timer = setTimeout(() => {
+      void drop().catch(() => false).then(dropped => { if (!dropped) console.warn("[workspace-cleanup] detached archive pin was left in place", { ref }); });
+    }, 60_000);
+    timer.unref();
+  }
   function saved() {
     try {
       const raw = ports.store().readWorkspaceCleanupState();
@@ -249,13 +267,15 @@ export function createWorkspaceCleanupRuntime(ports: {
     const responsibilities = ports.store().tars.snapshot().responsibilities.filter(work => work.executionWorkspaceId === row.id);
     if (responsibilities.length && !responsibilityCleanupBlocker(responsibilities, row.id)) reasons.push("responsibilityEnded");
     // Publishing work is protected until the host reads the current PR state.
-    // A detached checkout has no branch of its own, so each opened publication is read by the branch it pushed.
+    // A detached checkout has no branch of its own, so each opened publication reads
+    // its own pull request. Only a merge is final; a closed pull request can reopen.
     if (detached) {
       for (const { publication } of responsibilities) {
-        if (publication?.state !== "opened" || publication.watch?.stopped === "merged" || publication.watch?.stopped === "closed") continue;
-        const status = await readPr({ cwd: row.repositoryPath, target: publication.branch }, signal);
+        if (publication?.state !== "opened" || publication.watch?.stopped === "merged") continue;
+        const status = await readPr({ cwd: row.repositoryPath, target: publication.url ?? publication.branch }, signal);
         signal?.throwIfAborted();
-        if (!status.ok || !status.pr || !["MERGED", "CLOSED"].includes(status.pr.state)) { blockers.push("publicationPending"); break; }
+        const samePullRequest = publication.number === null || status.pr?.number === publication.number;
+        if (!status.ok || !status.pr || !samePullRequest || !["MERGED", "CLOSED"].includes(status.pr.state)) { blockers.push("publicationPending"); break; }
       }
     } else if ((preview && row.branch && !blockers.includes("defaultWorkspace")) || checkPr || responsibilities.some(work => work.publication?.state === "opened")) {
       const status = await readPr({ cwd: linked ? row.path : row.repositoryPath, target: row.branch, requireMatchingBranchTip: true }, signal);
@@ -438,8 +458,8 @@ export function createWorkspaceCleanupRuntime(ports: {
           throw error;
         }
         ports.store().restoreWorkspacePersistence({ workspaceId: row.id, readOnly: !branchExists });
-        // The restored checkout holds the commit again; the pin only costs a ref if this fails.
-        if (detached) await git(row.repositoryPath, ["update-ref", "-d", detachedArchivePinRef(row.id)]).catch(() => undefined);
+        // Only a restored checkout holds the commit again; a read-only restore keeps the pin.
+        if (detached && branchExists) await dropDetachedPin(row.repositoryPath, row.id);
         try {
           // The restore is durable now; a leftover ref only costs disk space.
           if (savedRef && branchExists) await deleteSavedWorkspaceChanges(row.repositoryPath, savedRef).catch(() => deferSavedChangesDeletion(row.repositoryPath, savedRef));
@@ -496,7 +516,7 @@ export function createWorkspaceCleanupRuntime(ports: {
           const savedRef = saved?.ref;
           let archive = ports.store().listArchivedWorkspacesPersistence().find(record => record.workspaceId === row.id);
           let pinnedRef: string | null = null;
-          const unpin = async () => { if (pinnedRef) await git(row.repositoryPath, ["update-ref", "-d", pinnedRef]); };
+          const unpin = async () => { if (pinnedRef) await dropDetachedPin(row.repositoryPath, row.id); };
           try {
             if (createArchive) {
               const original = ports.store().readWorkspaceCreationOptions({ workspaceId: row.id });
@@ -582,8 +602,9 @@ export function createWorkspaceCleanupRuntime(ports: {
             const ref = ports.store().listArchivedWorkspacesPersistence().find(record => record.workspaceId === row.id)?.savedChangesRef;
             await deleteArchiveSensitiveFiles(sensitiveFilesPath()).catch(() => { throw new Error("sensitiveFilesCleanupFailed"); });
             if (ref) await deleteSavedWorkspaceChanges(row.repositoryPath, ref);
-            if (isDetachedHead(row.branch)) await git(row.repositoryPath, ["update-ref", "-d", detachedArchivePinRef(row.id)]);
             ports.store().permanentDeleteWorkspace({ workspaceId: row.id });
+            // The pin outlives a failed deletion so the archived commit stays protected.
+            if (isDetachedHead(row.branch)) await dropDetachedPin(row.repositoryPath, row.id);
             delete result.sensitiveFilesSkipped;
           }
         };
