@@ -30,6 +30,11 @@ export function stageCarriesCriteriaForward(workflow: Pick<Workflow, "stages">, 
 export interface PriorStageSummary {
   title: string;
   summary: string;
+  review?: {
+    note: string;
+    decisions: { decision: string; reason: string }[];
+    evidenceLabels: string[];
+  };
 }
 
 export interface StagePromptInput {
@@ -150,7 +155,14 @@ export function compileStagePrompt(input: StagePromptInput): string {
     ? section(
         "Earlier stages",
         input.priorStages
-          .map((prior) => `- **${prior.title}:** ${prior.summary}`)
+          .map((prior) => prior.review
+            ? [
+                `- **${prior.title}:** ${prior.review.note}`,
+                `  Summary: ${JSON.stringify(prior.summary)}`,
+                ...prior.review.decisions.map(({ decision, reason }) => `  Decision: ${JSON.stringify(decision)}. Reason: ${JSON.stringify(reason)}`),
+                ...prior.review.evidenceLabels.map((label) => `  Evidence: ${JSON.stringify(label)}`),
+              ].join("\n")
+            : `- **${prior.title}:** ${prior.summary}`)
           .join("\n"),
       )
     : null;
