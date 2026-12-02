@@ -114,7 +114,11 @@ goes to the provider as typed, with no excerpt and no handoff record, and the
 notice says so instead.
 
 The notice uses the same rules that build the prompt, so the numbers are what
-the provider receives. It changes nothing about the message; there is no
+the provider receives when the session it names is the one used. The session
+is chosen when the message is sent: if a new session starts instead of the
+saved one, for example after an MCP configuration change, the provider receives
+an excerpt of the loaded conversation up to the budget, and the notice for a
+saved session says so. It changes nothing about the message; there is no
 setting to choose. It is not shown while a turn runs or when Stave Auto picks
 the provider at send time.
 

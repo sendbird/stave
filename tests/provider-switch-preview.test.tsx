@@ -160,6 +160,14 @@ describe("provider switch preview", () => {
     });
     expect(resumed).toContain("It receives the 2 messages since it last worked here, 180 characters.");
     expect(resumed).toContain("Nothing is left out.");
+    // A saved session is not a guarantee: the runtime can start a new one, and then more is sent.
+    const chosenAtSend = "The session is chosen when you send. If a new one starts instead, for example after an MCP configuration change, it receives an excerpt of the loaded conversation.";
+    expect(resumed.at(-1)).toBe(chosenAtSend);
+    expect(fresh).not.toContain(chosenAtSend);
+    expect(describeProviderSwitch({
+      fromProviderId: "codex", toProviderId: "claude-code", session: "resume",
+      totalMessages: 0, keptMessages: 0, shortenedMessages: 0, omittedMessages: 0, chars: 0, maxChars: 12_000, overflowed: false,
+    })).toEqual(["It resumes the session it had for this task.", "It has nothing new to receive.", chosenAtSend]);
     // The handoff record goes with the excerpt, ahead of it, whenever the excerpt is sent.
     const withRecord = describeProviderSwitch({
       fromProviderId: "codex", toProviderId: "claude-code", session: "fresh",

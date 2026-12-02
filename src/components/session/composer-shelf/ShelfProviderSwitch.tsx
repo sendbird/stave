@@ -35,8 +35,10 @@ export function describeProviderSwitch(preview: ProviderSwitchPreview, handoffSe
         : i18n.t("composer:providerSwitch.recordNone"),
     );
   }
+  // The runtime picks the session when the message is sent; a saved one is not a guarantee.
+  const sessionChosenAtSend = preview.session === "resume" ? [i18n.t("composer:providerSwitch.sessionChosenAtSend")] : [];
   if (preview.totalMessages === 0) {
-    lines.push(i18n.t("composer:providerSwitch.receivesNothing"));
+    lines.push(i18n.t("composer:providerSwitch.receivesNothing"), ...sessionChosenAtSend);
     return lines;
   }
   lines.push(
@@ -62,6 +64,7 @@ export function describeProviderSwitch(preview: ProviderSwitchPreview, handoffSe
       ? i18n.t("composer:providerSwitch.textAndParts", { count: preview.summarizedMessages })
       : i18n.t("composer:providerSwitch.textOnly"),
   );
+  lines.push(...sessionChosenAtSend);
   return lines;
 }
 
