@@ -3,7 +3,7 @@ import type { ChatMessage, EditorTabContentState, PromptDraft } from "../../src/
 import type { AppNotificationKind } from "../../src/lib/notifications/notification.types";
 import type { ReviewComment } from "../../src/types/review";
 import type { TaskProviderSessionState } from "../../src/lib/db/workspaces.db";
-import type { ProviderId } from "../../src/lib/providers/provider.types";
+import type { ProviderId, TurnRequestMeasurement } from "../../src/lib/providers/provider.types";
 import type {
   PaneDockLayout,
   PaneTabMeta,
@@ -226,6 +226,8 @@ export interface PersistenceTurnUsage {
   cacheCreationTokens?: number;
   thoughtTokens?: number;
   totalCostUsd?: number;
+  /** Absent (unknown) on rows written before Stave measured the request. */
+  turnRequest?: TurnRequestMeasurement;
 }
 
 export interface PersistenceTurnSummary {

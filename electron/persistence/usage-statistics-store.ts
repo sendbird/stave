@@ -5,7 +5,8 @@ import {
   type QuotaObservation, type UsageAccountTotal, type UsageMetrics, type UsageModelTotal,
   type UsageSeriesPoint, type UsageStatisticsArgs, type UsageStatisticsReport, type UsageTurn,
 } from "../../src/lib/providers/usage-statistics";
-import { METRIC_SUMS, TURN_METRICS, USAGE_CTE } from "./usage-statistics-query";
+import { readTurnRequestMeasurement } from "../../src/lib/providers/turn-request-measurement";
+import { METRIC_SUMS, TURN_METRICS, TURN_REQUEST_JSON, USAGE_CTE } from "./usage-statistics-query";
 import { readTaskTurnUsage } from "./task-turn-usage";
 import { WorkspaceUsageStore } from "./workspace-usage-store";
 import type { BridgeEvent } from "../providers/types";
@@ -189,10 +190,13 @@ export class UsageStatisticsStore {
       addUsageMetrics(share, metrics);
       point.providers[providerId] = share;
     }
-    const turns = this.db.prepare(`${USAGE_CTE} SELECT id, provider_id AS providerId,
+    const turns = (this.db.prepare(`${USAGE_CTE} SELECT id, provider_id AS providerId,
       account_profile_id AS accountProfileId, model_id AS modelId, created_at AS createdAt,
-      completed_at AS completedAt, ${TURN_METRICS} FROM usage ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?`)
-      .all(...turnParams, args.limit, args.offset) as UsageTurn[];
+      completed_at AS completedAt, ${TURN_METRICS}, ${TURN_REQUEST_JSON} AS turnRequest
+      FROM usage ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?`)
+      .all(...turnParams, args.limit, args.offset) as Array<Omit<UsageTurn, "turnRequest"> & { turnRequest: unknown }>)
+      // Rows without a measurement (older builds, no usage reported) read as unknown.
+      .map((turn) => ({ ...turn, turnRequest: readTurnRequestMeasurement(turn.turnRequest) }));
     const knownAccounts = this.db.prepare(`SELECT DISTINCT provider_id AS providerId, account_profile_id AS accountProfileId
       FROM usage_turns UNION SELECT DISTINCT provider_id, account_profile_id FROM usage_quota_observations`)
       .all() as UsageStatisticsReport["knownAccounts"];
