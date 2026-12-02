@@ -2600,6 +2600,10 @@ export function createAgentRunRuntime(deps: AgentRunRuntimeDependencies): AgentR
     get: getDetail,
     getInsights: async ({ days = 30 } = {}) => {
       const since = now().getTime() - days * 24 * 60 * 60_000;
+      // A run whose stage records cannot be read keeps its event-based result; it must not fail the whole view.
+      const reviewChangesRequestedOf = (agentRunId: string) => {
+        try { return countReviewChangesRequested(store.getAggregate(agentRunId)?.stages ?? []); } catch { return 0; }
+      };
       const samples = store
         .listRecentAgentRuns(200)
         .filter((agentRun) => !isActiveAgentRunState(agentRun.state) && Date.parse(agentRun.updatedAt) >= since)
@@ -2616,7 +2620,7 @@ export function createAgentRunRuntime(deps: AgentRunRuntimeDependencies): AgentR
           endedAt: agentRun.updatedAt,
           counts: {
             ...countRunEvents(store.listRecentEvents(agentRun.id, AGENT_RUN_LIMITS.maxRetainedEvents)),
-            reviewChangesRequested: countReviewChangesRequested(store.getAggregate(agentRun.id)?.stages ?? []),
+            reviewChangesRequested: reviewChangesRequestedOf(agentRun.id),
           },
           usage: usageOf(agentRun).usage ?? null,
         }));

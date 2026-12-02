@@ -430,6 +430,30 @@ test.each(["changes-requested", "passed"] as const)("results classify a run by i
   expect(summary.readyRate).toBe(verdict === "changes-requested" ? 0 : 1);
 });
 
+test("results still load when one run's stage records cannot be read", async () => {
+  const database = new Database(":memory:");
+  const h = createHarness({ store: new AgentRunStore(database) });
+  const workflow = buildAgentRunWorkflow({ agent: { name: "Supervisor", permission: "auto" }, now: new Date(START) });
+  const readable = await startedAgentRun(h, startInput({ workflow }));
+  await h.runtime.reportStage({ agentRunKey: "key-turn-1", report: COMPLETE });
+  h.endTurn("turn-1"); await h.tick();
+  await h.runtime.reportStage({ agentRunKey: "key-turn-2", report: { ...COMPLETE, reviewVerdict: "changes-requested" } });
+  h.setFacts({ ...EMPTY_STAGE_FACTS });
+  h.endTurn("turn-2"); await h.tick();
+  await h.runtime.reportStage({ agentRunKey: "key-turn-3", report: COMPLETE });
+  h.endTurn("turn-3"); await h.tick();
+  expect(h.aggregate(readable).agentRun.state).toBe("completed");
+  expect((await h.runtime.getInsights({ days: 3650 })).runs[0]).toMatchObject({ outcome: "rework" });
+
+  // One stored report no longer parses, as after damage or a row written by another version.
+  database.prepare("UPDATE agent_run_stages SET report_json = '{' WHERE agent_run_id = ? AND stage_id = 'review'").run(readable);
+  expect(() => h.store.getAggregate(readable)).toThrow();
+  const { runs } = await h.runtime.getInsights({ days: 3650 });
+  expect(runs).toHaveLength(1);
+  // Its review verdict is unknown now, so it falls back to what its events say.
+  expect(runs[0]).toMatchObject({ agentRunId: readable, outcome: "ready" });
+});
+
 test("a work report with no review to skip reads no revision", async () => {
   let reads = 0;
   const h = createHarness({ extra: { readWorkspaceRevision: async () => { reads++; return { status: "known", revision: "tree" }; } } });
