@@ -30,6 +30,8 @@ export interface WorkspaceSummary {
 export interface ProviderSessionCursor {
   nativeSessionId: string;
   syncedThroughMessageId?: string;
+  /** Last successful message for previously selected native sessions in this provider/account. */
+  syncedThroughMessageIdBySession?: Record<string, string>;
   /** The task's handoff record revision this session had when its last turn completed. */
   handoffRevision?: number;
 }

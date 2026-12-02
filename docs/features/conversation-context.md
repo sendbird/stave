@@ -123,7 +123,9 @@ session has nothing to compact.
 
 The notice estimates the excerpt from the loaded conversation. When the saved
 session resumes and its last synchronized message is outside the loaded
-window, Stave reads earlier messages for the request, up to 500 total. The
+window, Stave reads earlier messages for the request, up to 500 total.
+When the runtime returns to another known session for the task, such as an
+earlier model's session, it uses that session's last synchronized message. The
 actual excerpt and omission count can then differ from the estimate. The
 session is chosen at send time. If a new session starts, for example after an
 MCP configuration change, it receives an excerpt of the loaded conversation

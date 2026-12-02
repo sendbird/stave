@@ -196,7 +196,23 @@ function compactConversationHistory(
   // prefix and the original window a fresh session can receive.
   const droppedCount = conversation.history.length - history.length;
   const historyPrefixLength = Math.max(0, resume.historyPrefixLength - droppedCount);
-  return { history, resume: { ...resume, historyPrefixLength } };
+  const historyCappedCursorIds = new Set(resume.historyCappedCursorIds);
+  if (historyPrefixLength > 0 && droppedCount > 0) {
+    const droppedIds = new Set(conversation.history.slice(0, droppedCount).map((message) => message.messageId));
+    const cursors = Object.values(resume.syncedThroughMessageIdBySession ?? {});
+    if (resume.syncedThroughMessageId) cursors.push(resume.syncedThroughMessageId);
+    for (const cursor of cursors) {
+      if (droppedIds.has(cursor)) historyCappedCursorIds.add(cursor);
+    }
+  }
+  return {
+    history,
+    resume: {
+      ...resume,
+      historyPrefixLength,
+      ...(historyCappedCursorIds.size ? { historyCappedCursorIds: [...historyCappedCursorIds] } : {}),
+    },
+  };
 }
 
 function compactConversationPrimary(

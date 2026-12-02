@@ -228,6 +228,22 @@ still exists farther back, the request carries the latest 500. If the cursor
 was deleted, replay still uses the original resident window. A runtime that
 starts a fresh session also uses the original window.
 
+The renderer and host also carry the last successful message for up to eight
+previous native sessions per task, provider and account. When the runtime
+chooses a cached session, it selects the cursor for that exact native ID.
+Returning to a known session after an error or interruption retains its
+previous successful cursor, so the next normal turn can replay the unsynced
+messages. Rewind replaces the task's session state and clears all prior
+cursors. Session and account selection, including fresh starts after MCP
+changes, still follow the runtime's existing rules.
+
+A runtime-selected ID without a known cursor keeps the existing replay
+behavior. An ID different from the saved one receives no excerpt. This can
+happen with older saved state, an evicted cursor, or a session that has never
+completed a normal turn. ACP loads the explicitly selected native ID or
+starts a fresh session, so it shares the history selection rules without a
+separate cache lookup.
+
 The 12,000-character prompt budget still applies to the selected messages.
 `omittedHistoryMessages` counts budget omissions within the request. Messages
 outside the page limit or removed by transport size limits are excluded. Composer estimates use the loaded

@@ -6,26 +6,39 @@ const MAX_RESUME_HISTORY_MESSAGES = 500;
 
 type MessagePage = Pick<TaskMessagesPage, "messages" | "offset" | "hasMoreOlder">;
 type PageQuery = { limit: number; offset?: number; messageId?: string };
+type ReadMessagePage = (query: PageQuery) => MessagePage | null | Promise<MessagePage | null>;
 
-function needsResumeHistory(args: {
+type ResumeHistory = {
+  history: ChatMessage[];
+  historyPrefixLength?: number;
+  historyCappedCursorIds?: string[];
+};
+
+function getUnloadedResumeCursors(args: {
   history: ChatMessage[];
   messageCount?: number;
-  cursor?: string;
-}) {
-  return Boolean(
-    args.cursor &&
-    args.history.length < MAX_RESUME_HISTORY_MESSAGES &&
-    (args.messageCount ?? args.history.length) > args.history.length &&
-    !args.history.some((message) => message.id === args.cursor),
-  );
+  session?: ProviderSessionCursor | null;
+}): string[] {
+  if (
+    !args.session ||
+    args.history.length >= MAX_RESUME_HISTORY_MESSAGES ||
+    (args.messageCount ?? args.history.length) <= args.history.length
+  ) return [];
+
+  const storedCursors = Object.values(args.session.syncedThroughMessageIdBySession ?? {});
+  if (args.session.syncedThroughMessageId) storedCursors.push(args.session.syncedThroughMessageId);
+  if (!storedCursors.length) return [];
+
+  const residentIds = new Set(args.history.map((message) => message.id));
+  return [...new Set(storedCursors)].filter((cursor) => !residentIds.has(cursor));
 }
 
 /** Extend the request alone. The original window remains the fresh-session fallback. */
 async function completeResumeHistory(args: {
   history: ChatMessage[];
-  cursor: string;
-  readPage: (query: PageQuery) => MessagePage | null | Promise<MessagePage | null>;
-}) {
+  unloadedCursors: string[];
+  readPage: ReadMessagePage;
+}): Promise<ResumeHistory> {
   const original = { history: args.history };
   const first = args.history[0];
   const anchor = first ? await args.readPage({ messageId: first.id, limit: 1 }) : null;
@@ -38,18 +51,33 @@ async function completeResumeHistory(args: {
   if (!page || (first && page.messages.at(-1)?.id !== first.id)) return original;
 
   const olderMessages = first ? page.messages.slice(0, -1) : page.messages;
-  const cursorIndex = olderMessages.findIndex((message) => message.id === args.cursor);
-  if (cursorIndex === -1) {
-    if (!page.hasMoreOlder) return original;
-    const cursor = await args.readPage({ messageId: args.cursor, limit: 1 });
-    if (cursor?.messages[0]?.id !== args.cursor || cursor.offset < offset + limit) return original;
+  let prefixStart = olderMessages.length;
+  const cappedCursorIds: string[] = [];
+  const missingCursors: string[] = [];
+  for (const cursor of args.unloadedCursors) {
+    const cursorIndex = olderMessages.findIndex((message) => message.id === cursor);
+    if (cursorIndex >= 0) prefixStart = Math.min(prefixStart, cursorIndex);
+    else missingCursors.push(cursor);
+  }
+  if (page.hasMoreOlder) {
+    const anchors = await Promise.all(
+      missingCursors.map((messageId) => args.readPage({ messageId, limit: 1 })),
+    );
+    for (const [index, cursor] of missingCursors.entries()) {
+      const cursorAnchor = anchors[index];
+      if (cursorAnchor?.messages[0]?.id === cursor && cursorAnchor.offset >= offset + limit) {
+        cappedCursorIds.push(cursor);
+      }
+    }
+    if (cappedCursorIds.length) prefixStart = 0;
   }
 
   const residentIds = new Set(args.history.map((message) => message.id));
-  const prefix = olderMessages.slice(Math.max(0, cursorIndex)).filter((message) => !residentIds.has(message.id));
+  const prefix = olderMessages.slice(prefixStart).filter((message) => !residentIds.has(message.id));
   return {
     history: [...prefix, ...args.history],
     historyPrefixLength: prefix.length,
+    historyCappedCursorIds: cappedCursorIds,
   };
 }
 
@@ -57,8 +85,8 @@ export function loadResumeHistory(args: {
   history: ChatMessage[];
   messageCount?: number;
   session?: ProviderSessionCursor | null;
-  readPage: Parameters<typeof completeResumeHistory>[0]["readPage"];
-}) {
-  const cursor = args.session?.syncedThroughMessageId;
-  return cursor && needsResumeHistory({ ...args, cursor }) ? completeResumeHistory({ ...args, cursor }) : null;
+  readPage: ReadMessagePage;
+}): Promise<ResumeHistory> | null {
+  const unloadedCursors = getUnloadedResumeCursors(args);
+  return unloadedCursors.length ? completeResumeHistory({ ...args, unloadedCursors }) : null;
 }

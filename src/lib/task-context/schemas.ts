@@ -1,3 +1,4 @@
+import { ProviderSessionHistoryCursorsSchema } from "@/lib/providers/provider-session-history-schema";
 import { PASTED_TEXT_PREVIEW_MAX_LENGTH } from "@/lib/fs/pasted-text";
 import { QuestionReplySchema } from "@/lib/question-reply";
 import { APPROVAL_RISKS, ApprovalResolutionSchema } from "@/lib/approvals/approval-resolution";
@@ -601,6 +602,7 @@ const TaskSchema = z.object({
 const ProviderSessionCursorSchema = z.object({
   nativeSessionId: z.string(),
   syncedThroughMessageId: z.string().optional(),
+  syncedThroughMessageIdBySession: ProviderSessionHistoryCursorsSchema.optional().catch(undefined),
   // Expand-only; a malformed revision is dropped, so the record goes again once.
   handoffRevision: z.number().int().min(0).optional().catch(undefined),
 });

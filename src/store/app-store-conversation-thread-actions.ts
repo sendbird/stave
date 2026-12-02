@@ -473,6 +473,7 @@ export function createConversationThreadActions(args: {
         },
         providerSessionByTask: {
           ...state.providerSessionByTask,
+          // Rewind replaces the task's sessions, including every prior native cursor.
           [taskId]: setProviderSessionEntry({ providerId: "codex", accountProfileId,
             entry: { nativeSessionId: sessionCursor.nativeSessionId, syncedThroughMessageId: messageId },
           }),

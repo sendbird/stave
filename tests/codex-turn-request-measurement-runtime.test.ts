@@ -97,13 +97,14 @@ function conversation(args: { history: CanonicalConversationRequest["history"]; 
   };
 }
 
-async function runTurn(server: ReturnType<typeof fakeServer>, args: { taskId: string; conversation: CanonicalConversationRequest; freshSession?: boolean }) {
+async function runTurn(server: ReturnType<typeof fakeServer>, args: { taskId: string; conversation: CanonicalConversationRequest; freshSession?: boolean; model?: string; agentRunKey?: string }) {
   const events: BridgeEvent[] = [];
   await streamCodexWithAppServer({
     providerId: "codex", turnId: `stave-${args.taskId}-${Date.now()}`, cwd: server.cwd, taskId: args.taskId, prompt: "Continue.",
     conversation: args.conversation,
     ...(args.freshSession ? { freshSession: true } : {}),
-    runtimeOptions: { codexBinaryPath: server.executable },
+    runtimeOptions: { codexBinaryPath: server.executable, model: args.model },
+    ...(args.agentRunKey ? { staveTurnGrants: { agentRunKey: args.agentRunKey } } : {}),
     onEvent: (event) => events.push(event),
   });
   const usage = events.filter((event): event is Extract<BridgeEvent, { type: "usage" }> => event.type === "usage");
@@ -155,6 +156,45 @@ describe("Codex turn request measurement", () => {
     }));
   }, 20_000);
 });
+
+test("returning to a cached Codex model can select a thread that missed intervening turns", async () => {
+  const server = fakeServer();
+  const taskId = "switch-codex-cached-model";
+  const first = await runTurn(server, { taskId, model: "model-a", conversation: conversation({ history: [] }) });
+  const threadA = first.thread.threadId;
+  const history = claudeHistory.slice(0, 8).map((message, index) =>
+    index === 1 || index === 5 ? { ...message, providerId: "codex" as const } : message,
+  );
+  const threadBRequest = conversation({
+    history: history.slice(0, 4),
+    resume: { nativeSessionId: threadA, syncedThroughMessageId: "message-1" },
+  });
+  // Grant isolation on a different model key rotates the thread and leaves
+  // model A's cache entry intact.
+  const granted = await runTurn(server, { taskId, model: "model-b", agentRunKey: "switch-run", conversation: threadBRequest });
+  const threadB = granted.thread.threadId;
+  expect(threadB).not.toBe(threadA);
+  expect(granted.usage.turnRequest).toMatchObject({ nativeSession: "new", omittedHistoryMessages: 0 });
+  expect(granted.sent).toContain("message 3 ");
+
+  const returned = await runTurn(server, {
+    taskId, model: "model-a",
+    conversation: conversation({ history, resume: { nativeSessionId: threadB, syncedThroughMessageId: "message-5", syncedThroughMessageIdBySession: { [threadA]: "message-1" } } }),
+  });
+  expect(returned.thread).toEqual({ method: "thread/resume", threadId: threadA });
+  expect(returned.usage.turnRequest!.replayedHistoryChars).toBeGreaterThan(0);
+  expect(returned.sent.split("message 3 ")).toHaveLength(2);
+  expect(returned.sent.split("message 7 ")).toHaveLength(2);
+  expect(returned.sent).not.toContain("message 1 ");
+
+  const caughtUp = await runTurn(server, {
+    taskId, model: "model-a",
+    conversation: conversation({ history, resume: { nativeSessionId: threadA, syncedThroughMessageId: "message-7" } }),
+  });
+  expect(caughtUp.thread).toEqual({ method: "thread/resume", threadId: threadA });
+  expect(caughtUp.sent).not.toContain("message 7 ");
+  expect(caughtUp.usage.turnRequest).toEqual({ nativeSession: "resumed", replayedHistoryChars: 0, omittedHistoryMessages: 0 });
+}, 20_000);
 
 test("an MCP change starts a fresh Codex thread despite the saved cursor", async () => {
   const server = fakeServer();

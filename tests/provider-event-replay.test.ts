@@ -8,6 +8,10 @@ import {
   PROVIDER_OUTPUT_OVERFLOW_TRUNCATION_NOTICE,
 } from "@/lib/truncation-visibility";
 import { NormalizedProviderEventSchema } from "@/lib/providers/schemas";
+import { buildCanonicalConversationRequest } from "@/lib/providers/canonical-request";
+import { selectHistoryForProviderPrompt } from "@/lib/providers/provider-request-translators";
+import { getProviderSessionCursor, rememberProviderSession } from "@/lib/providers/provider-sessions";
+import type { NormalizedProviderEvent } from "@/lib/providers/provider.types";
 import { ChatMessageSchema } from "@/lib/task-context/schemas";
 import type { ChatMessage, TextPart } from "@/types/chat";
 
@@ -660,7 +664,7 @@ describe("provider session cursor replay", () => {
     });
   });
 
-  test("clears a stale cursor when the provider reports a new native session", () => {
+  test("moves the previous cursor out of the current slot when a new session starts", () => {
     const replayed = replayProviderEventsToTaskState({
       taskId: "task-1",
       messages: [],
@@ -684,7 +688,67 @@ describe("provider session cursor replay", () => {
 
     expect(replayed.providerSession?.["claude-code"]).toEqual({
       nativeSessionId: "session-new",
+      syncedThroughMessageIdBySession: { "session-old": "task-1-m-8" },
     });
+  });
+
+  test.each([
+    { label: "failed", terminal: [{ type: "error", message: "Request failed.", recoverable: false }, { type: "done" }] },
+    { label: "interrupted", terminal: [{ type: "done", stop_reason: "user_abort" }] },
+  ] satisfies Array<{ label: string; terminal: NormalizedProviderEvent[] }>)(
+    "re-sends unseen messages after a $label turn on a returning session",
+    ({ terminal }) => {
+      const messages = [
+        createMessage({ id: "earlier", content: "Already received.", isStreaming: false }),
+        createMessage({ id: "intervening", providerId: "claude-code", content: "Intervening reply.", isStreaming: false }),
+        createMessage({ id: "attempt", role: "user", content: "The failed request.", isStreaming: false }),
+      ];
+      const run = (events: NormalizedProviderEvent[], history = messages, providerSession = {
+        codex: { nativeSessionId: "thread-b", syncedThroughMessageId: "intervening", syncedThroughMessageIdBySession: { "thread-a": "earlier" } },
+      } as import("@/lib/db/workspaces.db").TaskProviderSessionState) => replayProviderEventsToTaskState({
+        taskId: "task-1", messages: history, events, providerSession, provider: "codex", model: "test", turnId: "return-turn",
+      });
+      const failed = run([
+        { type: "provider_session", providerId: "codex", nativeSessionId: "thread-a" },
+        ...terminal,
+      ]);
+      const cursor = getProviderSessionCursor({ sessions: failed.providerSession, providerId: "codex" });
+      expect(cursor).toEqual({
+        nativeSessionId: "thread-a", syncedThroughMessageId: "earlier",
+        syncedThroughMessageIdBySession: { "thread-b": "intervening" },
+      });
+
+      const retryHistory = (state: ReturnType<typeof run>) => {
+        const cursor = getProviderSessionCursor({ sessions: state.providerSession, providerId: "codex" })!;
+        const conversation = buildCanonicalConversationRequest({
+          providerId: "codex", history: state.messages, userInput: "Try again.", ...cursor,
+        });
+        return selectHistoryForProviderPrompt({ conversation, activeResumeSessionId: "thread-a" }).map((message) => message.messageId);
+      };
+      expect(retryHistory(failed)).toEqual(expect.arrayContaining(["intervening", "attempt"]));
+      expect(retryHistory(failed)).not.toContain("earlier");
+
+      const completed = run(
+        [{ type: "text", text: "Done." }, { type: "done", stop_reason: "end_turn" }],
+        messages,
+        failed.providerSession,
+      );
+      expect(retryHistory(completed)).toEqual([]);
+    },
+  );
+
+  test("keeps at most eight prior native sessions, evicting the oldest", () => {
+    let cursor = { nativeSessionId: "session-0", syncedThroughMessageId: "message-0" };
+    for (let index = 1; index <= 9; index += 1) {
+      cursor = {
+        ...rememberProviderSession({ current: cursor, nativeSessionId: `session-${index}` }),
+        syncedThroughMessageId: `message-${index}`,
+      };
+    }
+    const previous = rememberProviderSession({ current: cursor, nativeSessionId: "oldest-evicted" });
+    expect(previous.syncedThroughMessageId).toBeUndefined();
+    expect(Object.keys(previous.syncedThroughMessageIdBySession ?? {})).toHaveLength(8);
+    expect(previous.syncedThroughMessageIdBySession).not.toHaveProperty("session-0");
   });
 
   test("keeps the previous cursor when a turn has not completed", () => {

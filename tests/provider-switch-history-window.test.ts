@@ -13,7 +13,8 @@ test.each([
   { label: "counts budget omissions across the unloaded and loaded messages", count: 50, padding: 800, first: 3, deleted: false },
   { label: "uses only the original window if the cursor was deleted", count: 50, padding: 0, first: 26, deleted: true },
   { label: "caps backfill at the latest 500 messages when the cursor is older", count: 550, padding: 0, first: 50, deleted: false },
-])("sending after a task opens $label", async ({ count, padding, first, deleted }) => {
+  { label: "backfills a previously used session's cursor", count: 50, padding: 0, first: 3, deleted: true, alternate: true },
+])("sending after a task opens $label", async ({ count, padding, first, deleted, alternate }) => {
   const workspaceId = "history-window-workspace";
   const taskId = "history-window-task";
   const durable: ChatMessage[] = Array.from({ length: count }, (_, index) => ({
@@ -71,7 +72,11 @@ test.each([
     taskWorkspaceIdById: { [taskId]: workspaceId },
     tasks: [{ id: taskId, title: "Existing task", provider: "claude-code", updatedAt: "2026-04-09T00:00:00.000Z", unread: false, archivedAt: null }],
     providerSessionByTask: {
-      [taskId]: { codex: { nativeSessionId: "earlier-codex-thread", syncedThroughMessageId: cursor } },
+      [taskId]: { codex: {
+        nativeSessionId: alternate ? "latest-codex-thread" : "earlier-codex-thread",
+        syncedThroughMessageId: cursor,
+        ...(alternate ? { syncedThroughMessageIdBySession: { "earlier-codex-thread": durable[3]!.id } } : {}),
+      } },
     },
   });
 
@@ -101,11 +106,19 @@ test.each([
     });
     expect(prompt).toContain("Transcript message [4].");
   } else if (count === 50) {
-    const start = deleted ? 26 : 4;
+    const start = deleted && !alternate ? 26 : 4;
     for (const message of durable.slice(start)) expect(prompt.split(message.content)).toHaveLength(2);
     expect(historyReplay.omittedHistoryMessages).toBe(0);
   }
   expect(prompt).toContain(`Transcript message [${count - 1}].`);
+
+  if (alternate) {
+    const originalSession = buildProviderTurnPromptWithHistoryReplay({
+      providerId: "codex", conversation: request, prompt: "Continue.", activeResumeSessionId: "latest-codex-thread",
+    });
+    expect(originalSession.prompt).toContain(durable[26]!.content);
+    expect(originalSession.prompt).not.toContain(durable[4]!.content);
+  }
 
   const fresh = buildProviderTurnPromptWithHistoryReplay({
     providerId: "codex", conversation: request, prompt: "Continue.", activeResumeSessionId: null,

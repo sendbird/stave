@@ -9,6 +9,7 @@ import {
 } from "@/lib/providers/model-catalog";
 import type { ProviderId } from "@/lib/providers/provider.types";
 import { SYSTEM_ACCOUNT_PROFILE_ID } from "./provider-accounts";
+import { MAX_PREVIOUS_PROVIDER_SESSIONS, ProviderHistoryIdSchema } from "./provider-session-history-schema";
 
 export function getProviderSessionEntry(args: { sessions?: TaskProviderSessionState; providerId: ProviderId; accountProfileId?: string }) {
   if (args.accountProfileId && args.accountProfileId !== SYSTEM_ACCOUNT_PROFILE_ID && (args.providerId === "codex" || args.providerId === "claude-code")) {
@@ -38,10 +39,12 @@ export function normalizeProviderSessionEntry(
     return null;
   }
   const syncedThroughMessageId = entry?.syncedThroughMessageId?.trim();
+  const syncedThroughMessageIdBySession = entry?.syncedThroughMessageIdBySession;
   const handoffRevision = entry?.handoffRevision;
   return {
     nativeSessionId,
     ...(syncedThroughMessageId ? { syncedThroughMessageId } : {}),
+    ...(syncedThroughMessageIdBySession ? { syncedThroughMessageIdBySession } : {}),
     ...(isHandoffRevision(handoffRevision) ? { handoffRevision } : {}),
   };
 }
@@ -91,9 +94,28 @@ export function rememberProviderSession(args: {
 }): ProviderSessionCursor {
   const current = normalizeProviderSessionEntry(args.current);
   const nativeSessionId = args.nativeSessionId.trim();
-  return current?.nativeSessionId === nativeSessionId
-    ? current
-    : { nativeSessionId };
+  if (current?.nativeSessionId === nativeSessionId) return current;
+
+  const previous = new Map(Object.entries(current?.syncedThroughMessageIdBySession ?? {}));
+  const syncedThroughMessageId = previous.get(nativeSessionId);
+  previous.delete(nativeSessionId);
+  if (
+    current?.syncedThroughMessageId &&
+    ProviderHistoryIdSchema.safeParse(current.nativeSessionId).success &&
+    ProviderHistoryIdSchema.safeParse(current.syncedThroughMessageId).success
+  ) {
+    previous.delete(current.nativeSessionId);
+    previous.set(current.nativeSessionId, current.syncedThroughMessageId);
+  }
+  return {
+    nativeSessionId,
+    ...(syncedThroughMessageId ? { syncedThroughMessageId } : {}),
+    ...(previous.size ? {
+      syncedThroughMessageIdBySession: Object.fromEntries(
+        [...previous].slice(-MAX_PREVIOUS_PROVIDER_SESSIONS),
+      ),
+    } : {}),
+  };
 }
 
 /**

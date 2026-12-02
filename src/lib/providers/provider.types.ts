@@ -893,6 +893,9 @@ export interface CanonicalConversationRequest {
   resume?: {
     nativeSessionId?: string;
     syncedThroughMessageId?: string;
+    syncedThroughMessageIdBySession?: Record<string, string>;
+    /** Cursors confirmed to exist on disk before the bounded request history. */
+    historyCappedCursorIds?: string[];
     /** Messages prepended for replay on a known session only. */
     historyPrefixLength?: number;
   };

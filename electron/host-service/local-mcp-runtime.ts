@@ -1919,6 +1919,7 @@ async function runTaskImpl(args: {
     nativeSessionId: providerSessionCursor?.nativeSessionId ?? null,
     syncedThroughMessageId:
       providerSessionCursor?.syncedThroughMessageId ?? null,
+    syncedThroughMessageIdBySession: providerSessionCursor?.syncedThroughMessageIdBySession,
     retrievedContextParts: [
       ...buildCurrentTaskAwarenessRetrievedContextParts({
         workspaceId: args.workspaceId,

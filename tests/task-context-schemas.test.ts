@@ -885,3 +885,23 @@ test("workspace snapshots round-trip task pinning and explicit order", () => {
   expect(parsed.tasks[0]?.historyOrderKey).toBe(1763337600000.5);
   expect(parseWorkspaceSnapshot({ payload: JSON.parse(JSON.stringify(parsed)) }).tasks).toEqual(parsed.tasks);
 });
+
+test("workspace shells and snapshots retain bounded provider history cursors and tolerate legacy entries", () => {
+  const current = {
+    nativeSessionId: "thread-b",
+    syncedThroughMessageId: "message-b",
+    syncedThroughMessageIdBySession: { "thread-a": "message-a" },
+  };
+  const sessions = { codex: current, "claude-code": "legacy-session" };
+  for (const parse of [parseWorkspaceShell, parseWorkspaceSnapshot]) {
+    const payload = { ...createWorkspaceBase(), messagesByTask: {}, messageCountByTask: {} };
+    expect(parse({ payload: { ...payload, providerSessionByTask: { task: sessions } } })?.providerSessionByTask.task).toEqual(sessions);
+
+    const oversized = { ...current, syncedThroughMessageIdBySession: Object.fromEntries(
+      Array.from({ length: 9 }, (_, index) => [`thread-${index}`, "message"]),
+    ) };
+    expect(parse({ payload: { ...payload, providerSessionByTask: { task: { codex: oversized } } } })?.providerSessionByTask.task?.codex).toEqual({
+      nativeSessionId: "thread-b", syncedThroughMessageId: "message-b",
+    });
+  }
+});

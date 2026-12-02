@@ -37,14 +37,18 @@ export function selectHistoryForProviderPrompt(args: {
     return originalHistory;
   }
 
-  // A runtime-local session that differs from the renderer snapshot is already
-  // authoritative for this task. Without a matching cursor, preserve the
-  // legacy resume behavior and avoid replaying duplicate history.
-  if (activeResumeSessionId !== storedResumeSessionId) {
-    return [];
-  }
+  const resume = args.conversation.resume;
+  const isStoredSession = activeResumeSessionId === storedResumeSessionId;
+  const savedCursors = resume?.syncedThroughMessageIdBySession;
+  const cursor = isStoredSession
+    ? resume?.syncedThroughMessageId?.trim()
+    : savedCursors && Object.hasOwn(savedCursors, activeResumeSessionId)
+      ? savedCursors[activeResumeSessionId]?.trim()
+      : undefined;
+  // Preserve legacy replay when the runtime picked a different session and
+  // we have no proof of what it already received.
+  if (!cursor && !isStoredSession) return [];
 
-  const cursor = args.conversation.resume?.syncedThroughMessageId?.trim();
   if (!cursor) {
     // Legacy sessions have no proof that turns from another provider reached
     // this session. Replay conservatively until a normal turn establishes one.
@@ -59,9 +63,10 @@ export function selectHistoryForProviderPrompt(args: {
   const cursorIndex = args.conversation.history.findIndex(
     (message) => message.messageId === cursor,
   );
-  return cursorIndex === -1
+  if (cursorIndex !== -1) return args.conversation.history.slice(cursorIndex + 1);
+  return resume?.historyCappedCursorIds?.includes(cursor)
     ? args.conversation.history
-    : args.conversation.history.slice(cursorIndex + 1);
+    : originalHistory;
 }
 
 const PROVIDER_NATIVE_SLASH_COMMAND_PATTERN = /^\/[A-Za-z0-9:._-]+(?:\s|$)/;

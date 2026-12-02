@@ -1118,6 +1118,7 @@ export function createSendUserMessageAction(args: {
         skillContexts: skillSelection.selectedSkills,
         nativeSessionId: providerSessionCursor?.nativeSessionId ?? null,
         syncedThroughMessageId: providerSessionCursor?.syncedThroughMessageId ?? null,
+        syncedThroughMessageIdBySession: providerSessionCursor?.syncedThroughMessageIdBySession,
         retrievedContextParts,
       });
       const prompt = normalizedPrompt;
