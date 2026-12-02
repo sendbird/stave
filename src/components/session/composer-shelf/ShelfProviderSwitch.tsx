@@ -6,7 +6,7 @@ import { Button } from "@/components/aui/components/Button";
 import { sx } from "@/components/aui/utils/stylex";
 import { getProviderLabel } from "@/lib/providers/model-catalog";
 import { compactRequiresResumeSession, isConversationCompactCommand } from "@/lib/providers/native-compaction";
-import { agentInstructionsTravelInPrompt, type ProviderSwitchPreview } from "@/lib/providers/provider-switch-preview";
+import type { ProviderSwitchPreview } from "@/lib/providers/provider-switch-preview";
 import { HANDOFF_SECTION_IDS } from "@/lib/task-context/handoff-record";
 import { taskHandoffKey, useTaskHandoffStore } from "@/store/task-handoff-store";
 import { shelfStyles as styles } from "./composer-shelf.styles";
@@ -25,10 +25,9 @@ export function describeProviderSwitch(preview: ProviderSwitchPreview, handoffSe
       : i18n.t("composer:providerSwitch.sessionResume"),
   ];
   if (preview.command) {
-    // Where agent instructions travel in the prompt, a command is not always the whole input.
-    lines.push(agentInstructionsTravelInPrompt(preview.toProviderId)
-      ? i18n.t("composer:providerSwitch.commandAsTypedUnlessAgent")
-      : i18n.t("composer:providerSwitch.commandAsTyped"));
+    // One conditional statement for every provider: each runtime has its own way of putting
+    // instructions ahead of the input, and the preview cannot see whether one applies to this send.
+    lines.push(i18n.t("composer:providerSwitch.commandAsTyped"));
     // A command meant for the saved session can meet a new one: most commands
     // then go to it, while `/compact` is refused before it is sent.
     if (preview.session === "resume") {
@@ -97,9 +96,7 @@ export const ShelfProviderSwitch = memo(function ShelfProviderSwitch(props: {
   const detailsId = useId();
   const to = getProviderLabel({ providerId: preview.toProviderId });
   const summary = preview.command
-    ? agentInstructionsTravelInPrompt(preview.toProviderId)
-      ? i18n.t("composer:providerSwitch.summaryCommandUnlessAgent", { command: preview.command })
-      : i18n.t("composer:providerSwitch.summaryCommand", { command: preview.command })
+    ? i18n.t("composer:providerSwitch.summaryCommand", { command: preview.command })
     : preview.session === "fresh"
       ? i18n.t("composer:providerSwitch.summaryFresh", { chars: formatNumber(preview.chars) })
       : i18n.t("composer:providerSwitch.summaryResume", { count: preview.totalMessages });

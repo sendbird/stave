@@ -36,8 +36,10 @@ export interface ProviderSwitchPreview {
    */
   summarizedMessages?: number;
   /**
-   * The provider command the draft starts with (`/compact`), when it is one:
-   * it goes as typed, with no excerpt and no handoff record.
+   * The provider command the draft starts with (`/compact`), when it is one.
+   * As the whole input it goes as typed, with no excerpt and no handoff record;
+   * a runtime that must deliver agent instructions first puts them ahead of it,
+   * which this preview cannot see.
    */
   command?: string;
 }
@@ -115,15 +117,4 @@ export function buildProviderSwitchPreview(args: {
     overflowed: plan.overflowed,
     summarizedMessages,
   };
-}
-
-/**
- * Whether a provider's runtime delivers agent instructions as a preamble of
- * the prompt. The ACP runtime does (`prepareTaskAgentPrompt`): when a session
- * has not received them yet, they are put in front of the input, so a provider
- * command is no longer the whole input and the usual replay rules apply.
- * Claude and Codex carry agent instructions outside the prompt.
- */
-export function agentInstructionsTravelInPrompt(providerId: ProviderId): boolean {
-  return providerId !== "claude-code" && providerId !== "codex";
 }
