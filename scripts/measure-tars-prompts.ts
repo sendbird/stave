@@ -43,7 +43,7 @@ export function tarsPromptFixture() {
       loadRepositoryRegistry: () => [
         { repositoryPath: "/tmp/project", repositoryName: "Project", workspaces: [{ id: "source", name: "Main", updatedAt: NOW }] },
         { repositoryPath: "/tmp/docs", repositoryName: "Docs", workspaces: [{ id: "docs-source", name: "Docs main", updatedAt: NOW }] },
-      ], loadWorkspaceShellSummary: () => null, agentRuns: { getLatestAgentRunForTask: () => null } }, NOW),
+      ], loadWorkspaceShellSummary: () => null, agentRuns: { getAggregate: () => null, latestEventKind: () => null, getLatestAgentRunForTask: () => null } }, NOW),
       cwd: "/tmp/profile/representative",
       agents: tarsPlannerAgents({ agents: BUILTIN_AGENTS, allowedAgentIds: [], executionProviderId: "codex", executionModel: null }) };
     const message = (id: string, text: string): TarsMessage => ({ id, requestId: id, text, providerId: "codex", model: "gpt-6.1-sol", maxTurns: 16,

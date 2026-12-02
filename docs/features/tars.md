@@ -112,7 +112,10 @@ HTML nor a second execution engine.
    holds (20 pieces), it keeps the work your message names by title or id
    first, then work that has not ended (running, waiting on you, blocked,
    paused, queued), then the most recently updated ended work, and says how
-   many it left out.
+   many it left out. When recorded, the summary includes the assigned agent,
+   how many times a run's reviewers requested changes and whether you requested
+   changes. Review feedback can help Tars adjust the agent, instructions or
+   work split in its next proposal.
 3. **The host admits or refuses.** Before anything runs, Stave's host checks
    every unit: the workspace is registered and its repository resolves, a
    named agent exists, is allowed and is suitable, and the units fit the turn

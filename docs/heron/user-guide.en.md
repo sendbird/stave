@@ -576,6 +576,8 @@ Tars keeps status replies to four short lines: Done, Not working, Needs you and 
 
 While Stave has work it continues without you (a turn in progress, a running agent run or Tars execution, or a run waiting for a usage reset or an outside event such as pull request checks), it keeps the Mac from idle sleep. Once everything left waits for you (an approval, a question, a secret request, a sign-off or a pause only you can lift), the Mac may sleep again. The screen may turn off; a closed lid can still put a Mac to sleep. Unattended work can continue through long turns and wait for a provider usage reset on its own. A run can end at its deadline or at the 200-turn ceiling it shares with its supervised helpers. The lead integrates changes, commits them and runs final checks itself in the reporting turn, using Stave workspace check scripts when configured. Helpers must not push or open pull requests.
 
+When Tars proposes work, its summary of recent work can include the assigned agent, how many times reviewers requested changes during a run and whether you requested changes. Review feedback can help Tars adjust the agent, instructions or work split in its next proposal.
+
 Tars can read a responsibility’s report, changes, recent execution conversation, recorded checks and pull request state before answering about it. A status line names what it is reading. It can make up to two additional reading rounds per message; large results are excerpts, and missing evidence stays unknown. Opening a view for you remains separate from reading it. If Stave closes before an answer is saved, the message is marked interrupted and does not automatically run again.
 
 When you check earlier work and ask for a correction or addition, Tars proposes

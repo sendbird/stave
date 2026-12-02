@@ -195,7 +195,7 @@ test("unusable completed execution surfaces a failed delivery and preserves the 
 test("observations distinguish registered source from actual execution and retain follow-up scope", async () => {
   const f = fixture(); await f.complete(); const next = await f.propose("이 작업에 오류 표시도 추가해줘"); await next.confirm(); await f.tick();
   const observed = observeTarsContext({ tars: f.current.store, loadRepositoryRegistry: () => [], loadWorkspaceShellSummary: () => null,
-    agentRuns: { getLatestAgentRunForTask: () => null }, tarsConversations: f.current.conversations }, NOW).observation.responsibilities[0];
+    agentRuns: { getAggregate: () => null, latestEventKind: () => null, getLatestAgentRunForTask: () => null }, tarsConversations: f.current.conversations }, NOW).observation.responsibilities[0];
   expect(observed).toMatchObject({ workspaceId: "registered-source", executionWorkspaceId: "actual-workspace", taskId: "actual-task",
     previousRunIds: ["original-run"], followUpScope: next.action.input.text });
 });

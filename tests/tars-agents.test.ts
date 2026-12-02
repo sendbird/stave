@@ -207,7 +207,7 @@ describe("Tars planner agent context", () => {
     conversations.configure({ providerId: "claude-code", model: "chosen", maxTurns: 5, allowedAgentIds: allowed });
     const message = conversations.create({ requestId: "agents", text: "Write the release notes." }, NOW);
     const context = { ...observeTarsContext({ tars, loadRepositoryRegistry: () => REGISTRY, loadWorkspaceShellSummary: () => null,
-      agentRuns: { getLatestAgentRunForTask: () => null } }, NOW), cwd: "/tmp/profile/representative", agents: bounded };
+      agentRuns: { getAggregate: () => null, latestEventKind: () => null, getLatestAgentRunForTask: () => null } }, NOW), cwd: "/tmp/profile/representative", agents: bounded };
     const prompt = buildTarsPlannerPrompt(message, context, []);
     // One named agent does the whole unit; a lead with helpers is the exception.
     expect(prompt).toContain("that one agent does the whole unit itself, in one context");

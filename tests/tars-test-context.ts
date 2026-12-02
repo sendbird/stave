@@ -10,6 +10,6 @@ export const REGISTRY = [{ repositoryPath: "/tmp/project", repositoryName: "Proj
 export const BUILTIN_PLANNER_AGENTS = tarsPlannerAgents({ agents: BUILTIN_AGENTS, allowedAgentIds: [], executionProviderId: "codex", executionModel: null });
 export function testContext(tars: TarsStore, registry = REGISTRY) {
   return { ...observeTarsContext({ tars, loadRepositoryRegistry: () => registry,
-    loadWorkspaceShellSummary: () => null, agentRuns: { getLatestAgentRunForTask: () => null } }, "2026-11-05T00:00:00.000Z"),
+    loadWorkspaceShellSummary: () => null, agentRuns: { getAggregate: () => null, latestEventKind: () => null, getLatestAgentRunForTask: () => null } }, "2026-11-05T00:00:00.000Z"),
     cwd: "/tmp/profile/representative", agents: BUILTIN_PLANNER_AGENTS };
 }
