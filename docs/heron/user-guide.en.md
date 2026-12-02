@@ -540,6 +540,11 @@ Screens: [Run in the Task panel](https://github.com/sendbird/stave/blob/main/doc
 7. Come back when Fleet View's **Action required** or a notification points at the run, then answer the card or continue with the run line buttons.
 8. At the end, add the run report from Outputs to the PR description or share it to Slack.
 
+In the run report, choose **More** > **Save decisions to memory** to save up to
+eight decisions for review in **Memory**. Enable memory collection for the run's
+repository first. The report shows how many decisions were saved and tells you
+if any were skipped.
+
 ## Keep responsibilities with Tars
 
 From a pull request's menu, choose **Summarize CI failures in Tars**, or paste its GitHub PR link into Tars and send it. The reply identifies the checked commit and failed checks. If GitHub provides logs, use the linked checks to inspect the evidence. If access is missing or the commit changes during the read, the reply explains what to do next. Reading CI leaves the branch and checks untouched. When a check failed, choose **Draft a fix request** under that reply to prepare a follow-up for the same PR. Review the request before sending it.

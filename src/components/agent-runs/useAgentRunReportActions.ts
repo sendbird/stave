@@ -3,7 +3,7 @@ import { useMemo } from "react";
 import type { AgentRunDetail } from "@/lib/agent-runs/api";
 import type { AgentRunReport } from "@/lib/agent-runs/report";
 import { findSlackThreadUrl } from "@/lib/agent-runs/report-markdown";
-import { REPOSITORY_MEMORY_CONTENT_MAX_CHARS } from "@/lib/repository-memory";
+import { normalizeRepositoryMemoryContent, REPOSITORY_MEMORY_CONTENT_MAX_CHARS } from "@/lib/repository-memory";
 
 /**
  * The Agent run report's actions. Each resolves to the sentence to show, or
@@ -29,19 +29,18 @@ export function reportMentionsPullRequest(report: AgentRunReport) {
 
 /** Decisions as memory facts: one short sentence each, within the store's limit. */
 export function decisionsAsMemoryFacts(report: AgentRunReport) {
-  return report.stages
+  const contents = report.stages
     .flatMap((stage) => stage.decisions)
     .slice(0, MAX_DECISIONS_PER_SAVE)
     .map((item) => {
       const content = `${item.decision} — ${item.reason}`;
-      return {
-        kind: "decision" as const,
-        content:
-          content.length > REPOSITORY_MEMORY_CONTENT_MAX_CHARS
-            ? `${content.slice(0, REPOSITORY_MEMORY_CONTENT_MAX_CHARS - 1)}…`
-            : content,
-      };
+      return normalizeRepositoryMemoryContent(
+        content.length > REPOSITORY_MEMORY_CONTENT_MAX_CHARS
+          ? `${content.slice(0, REPOSITORY_MEMORY_CONTENT_MAX_CHARS - 1)}…`
+          : content,
+      );
     });
+  return Array.from(new Set(contents), (content) => ({ kind: "decision" as const, content }));
 }
 
 export function useAgentRunReportActions(detail: AgentRunDetail | undefined): AgentRunReportActions {
@@ -68,11 +67,18 @@ export function useAgentRunReportActions(detail: AgentRunDetail | undefined): Ag
         const result = await remember({
           repositoryPath: agentRun.repositoryPath,
           facts,
-          source: "auto",
+          source: "explicit",
+          recallMode: "candidate",
           sourceTaskId: agentRun.leadTaskId,
         });
-        if (!result.ok) throw new Error(result.message ?? i18n.t("agentRuns:useAgentRunReportActions.extraCopy18"));
-        return i18n.t("agentRuns:useAgentRunReportActions.extraCopy19", { value1: facts.length, count: facts.length });
+        const count = result.results.length;
+        if (count === 0) {
+          throw new Error(result.message ?? i18n.t("agentRuns:useAgentRunReportActions.extraCopy18"));
+        }
+        if (count < facts.length) {
+          throw new Error(i18n.t("agentRuns:useAgentRunReportActions.decisionsPartiallySaved", { count, total: facts.length }));
+        }
+        return i18n.t("agentRuns:useAgentRunReportActions.extraCopy19", { count });
       };
     }
     actions.suggestedSlackThread = findSlackThreadUrl(agentRun.assignment);

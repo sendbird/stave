@@ -120,16 +120,17 @@ export function registerRepositoryMemoryHandlers() {
         message: "Invalid project memory remember request.",
       };
     }
+    const results: RepositoryMemoryRememberResult[] = [];
     try {
       const store = await ensurePersistenceReady();
       const confidence = resolveRepositoryMemoryConfidence(parsed.data.source);
-      const results: RepositoryMemoryRememberResult[] = [];
       for (const fact of parsed.data.facts) {
         const result = store.rememberRepositoryMemory({
           repositoryPath: parsed.data.repositoryPath,
           kind: fact.kind,
           content: fact.content,
           confidence,
+          recallMode: parsed.data.recallMode,
           collectionRevision: parsed.data.collectionRevision,
           sourceTaskId: parsed.data.sourceTaskId ?? null,
           sourceTurnId: parsed.data.sourceTurnId ?? null,
@@ -140,7 +141,7 @@ export function registerRepositoryMemoryHandlers() {
       }
       return { ok: true, results };
     } catch (error) {
-      return { ok: false, results: [], message: failureMessage(error) };
+      return { ok: false, results, message: failureMessage(error) };
     }
   });
 

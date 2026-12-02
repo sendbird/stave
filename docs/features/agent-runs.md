@@ -588,7 +588,9 @@ every event wait (when it began, each wake, how it ended), and how much the
 agent run needed you. **Copy Markdown** and **Add to PR description** act on it, and
 **More** holds the rest:
 
-- **Save decisions to memory**, as memory candidates you review.
+- **Save decisions to memory** saves up to eight decisions to the run's repository
+  for review in **Memory**. Enable collection for that repository first. The
+  report shows how many decisions were saved and tells you if any were skipped.
 - **Share to Slack…**: paste a thread link (the one in the assignment is
   filled in) and the agent run's task posts the report there once, as a reply,
   with your Slack tools. It changes no files and waits while the task is in a

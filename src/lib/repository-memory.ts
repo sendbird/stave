@@ -136,6 +136,7 @@ export const RepositoryMemoryRememberArgsSchema = z
     repositoryPath: RepositoryPathSchema,
     facts: z.array(RepositoryMemoryFactInputSchema).min(1).max(8),
     source: z.enum(["explicit", "auto"]),
+    recallMode: z.literal("candidate").optional(),
     collectionRevision: z.number().int().nonnegative().optional(),
     sourceTaskId: z.string().min(1).optional(),
     sourceTurnId: z.string().min(1).optional(),

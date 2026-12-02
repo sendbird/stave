@@ -791,7 +791,8 @@
     "extraCopy20": "데스크톱 앱에서 공유할 수 있습니다.",
     "extraCopy21": "보고서를 공유하지 못했습니다.",
     "extraCopy22": "작업이 스레드에 보고서를 게시하고 있습니다. 답변은 작업에 표시됩니다.",
-    "extraCopy19_other": "{{value1}} 개 결정 사항을 메모리 후보로 저장했습니다. 메모리에서 리뷰하세요."
+    "extraCopy19_other": "결정 사항 {{count}}개를 저장했습니다. 메모리에서 검토하세요.",
+    "decisionsPartiallySaved": "결정 사항 {{total}}개 중 {{count}}개를 저장했습니다. 나머지는 저장하지 못했습니다."
   },
   "acceptance": {
     "extraCopy212": "미해결 완료 기준: {{value1}}",

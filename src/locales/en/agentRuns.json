@@ -809,8 +809,9 @@
     "extraCopy20": "Sharing is available in the desktop app.",
     "extraCopy21": "The report was not shared.",
     "extraCopy22": "The task is posting the report to the thread. Its reply shows in the task.",
-    "extraCopy19_one": "Saved {{value1}} decision as memory candidates. Review them in Memory.",
-    "extraCopy19_other": "Saved {{value1}} decisions as memory candidates. Review them in Memory."
+    "extraCopy19_one": "Saved {{count}} decision. Review it in Memory.",
+    "extraCopy19_other": "Saved {{count}} decisions. Review them in Memory.",
+    "decisionsPartiallySaved": "Saved {{count}} of {{total}} decisions. The remaining decisions were not saved."
   },
   "acceptance": {
     "extraCopy212": "Acceptance criterion remains unresolved: {{value1}}",
