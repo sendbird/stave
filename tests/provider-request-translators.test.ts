@@ -1,11 +1,13 @@
 import { describe, expect, test } from "bun:test";
 import {
   buildProviderTurnPrompt,
+  buildProviderTurnPromptWithHistoryReplay,
   filterPromptRetrievedContext,
   resolveProviderResumeSessionId,
   selectHistoryForProviderPrompt,
 } from "@/lib/providers/provider-request-translators";
-import type { CanonicalConversationRequest } from "@/lib/providers/provider.types";
+import { BOUNDED_HISTORY_MAX_CHARS, planBoundedHistory } from "@/lib/providers/bounded-history";
+import type { CanonicalConversationRequest, ProviderId } from "@/lib/providers/provider.types";
 
 function createConversation(
   overrides: Partial<CanonicalConversationRequest> = {},
@@ -363,5 +365,106 @@ describe("provider request translators", () => {
 
     expect(prompt).not.toContain("MCP-scoped task context");
     expect(prompt).toContain("Repo map context");
+  });
+});
+
+describe("history replay measurement", () => {
+  // Forty Claude-era messages of ~900 characters: far over the replay budget.
+  const claudeHistory: CanonicalConversationRequest["history"] = Array.from({ length: 40 }, (_, index) => {
+    const text = `message ${index} ${"x".repeat(900)}`;
+    return {
+      role: index % 2 ? "assistant" : "user",
+      providerId: index % 2 ? "claude-code" : "user",
+      model: index % 2 ? "claude" : "user",
+      messageId: `message-${index}`,
+      content: text,
+      parts: [{ type: "text", text }],
+    };
+  });
+  const sharedContextBlock = (prompt: string) => {
+    const start = prompt.indexOf("[Task Shared Context]\n\n");
+    if (start === -1) return null;
+    const body = prompt.slice(start + "[Task Shared Context]\n\n".length);
+    return body.slice(0, body.indexOf("\n\n[Current User Input]"));
+  };
+
+  test("a switched-to provider starting fresh records exactly the history its request re-sent", () => {
+    const conversation = createConversation({ history: claudeHistory });
+    const { prompt, historyReplay } = buildProviderTurnPromptWithHistoryReplay({
+      providerId: "codex",
+      prompt: "fallback prompt",
+      conversation,
+      activeResumeSessionId: null,
+    });
+    const block = sharedContextBlock(prompt);
+    const plan = planBoundedHistory({
+      messages: claudeHistory.map((message) => ({ role: message.role, text: message.content })),
+    });
+
+    expect(plan.overflowed).toBe(true);
+    expect(block).toBe(plan.text);
+    expect(historyReplay.replayedHistoryChars).toBe(block!.length);
+    expect(historyReplay.replayedHistoryChars).toBeLessThanOrEqual(BOUNDED_HISTORY_MAX_CHARS);
+    expect(historyReplay.omittedHistoryMessages).toBe(plan.omittedMessages);
+    expect(historyReplay.omittedHistoryMessages).toBeGreaterThan(0);
+    // Every message the request carries is one the plan kept; the rest were omitted.
+    const carried = claudeHistory.filter((message) => block!.includes(`message ${message.content.split(" ")[1]} `));
+    expect(carried.length).toBe(claudeHistory.length - historyReplay.omittedHistoryMessages);
+  });
+
+  test("a resumed session that is already in sync re-sends nothing and records zero for both", () => {
+    const conversation = createConversation({
+      history: claudeHistory,
+      resume: { nativeSessionId: "thread-1", syncedThroughMessageId: "message-39" },
+    });
+    const { prompt, historyReplay } = buildProviderTurnPromptWithHistoryReplay({
+      providerId: "codex",
+      prompt: "fallback prompt",
+      conversation,
+      activeResumeSessionId: "thread-1",
+    });
+
+    expect(sharedContextBlock(prompt)).toBeNull();
+    expect(historyReplay).toEqual({ replayedHistoryChars: 0, omittedHistoryMessages: 0 });
+  });
+
+  test("an empty history placeholder and a native slash command are not counted as re-sent history", () => {
+    const empty = buildProviderTurnPromptWithHistoryReplay({
+      providerId: "claude-code",
+      prompt: "fallback prompt",
+      conversation: createConversation({ history: [] }),
+    });
+    expect(sharedContextBlock(empty.prompt)).toBe("(no prior messages)");
+    expect(empty.historyReplay).toEqual({ replayedHistoryChars: 0, omittedHistoryMessages: 0 });
+
+    const slash = buildProviderTurnPromptWithHistoryReplay({
+      providerId: "claude-code",
+      prompt: "/compact",
+      conversation: createConversation({
+        history: claudeHistory,
+        input: { role: "user", providerId: "user", model: "user", content: "/compact", parts: [{ type: "text", text: "/compact" }] },
+      }),
+    });
+    expect(slash.prompt).toBe("/compact");
+    expect(slash.historyReplay).toEqual({ replayedHistoryChars: 0, omittedHistoryMessages: 0 });
+  });
+
+  test("measuring never changes the outgoing request", () => {
+    const conversations = [
+      createConversation(),
+      createConversation({ history: claudeHistory }),
+      createConversation({ history: claudeHistory, resume: { nativeSessionId: "s1" } }),
+      createConversation({ history: claudeHistory, resume: { nativeSessionId: "s1", syncedThroughMessageId: "message-20" } }),
+      createConversation({ history: [] }),
+    ];
+    const providers: ProviderId[] = ["claude-code", "codex", "cursor", "kiro", "opencode"];
+    for (const conversation of conversations) {
+      for (const providerId of providers) {
+        for (const activeResumeSessionId of [undefined, null, "s1", "other"]) {
+          const args = { providerId, prompt: "fallback prompt", conversation, activeResumeSessionId };
+          expect(buildProviderTurnPromptWithHistoryReplay(args).prompt).toBe(buildProviderTurnPrompt(args));
+        }
+      }
+    }
   });
 });
