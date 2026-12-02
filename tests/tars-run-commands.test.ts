@@ -106,7 +106,7 @@ test("a run paused at the old turn limit resumes through Tars without new turns,
   f.apply(pauseAgentRun({ aggregate: f.run, reason: "limit-reached" as never, now: f.now() }));
   await f.tick();
   expect(f.current().state).toBe("waiting");
-  // Nothing is left to extend: runs no longer stop at a turn limit.
+  // The loop ceiling is fixed. Resume continues the legacy paused run.
   expect(await f.act("extend")).toMatchObject({ status: "rejected", reason: "runRefused" });
   expect(f.run.agentRun.state).toBe("paused");
   const before = f.run.agentRun.maxTurns;

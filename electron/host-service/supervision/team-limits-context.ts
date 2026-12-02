@@ -9,7 +9,7 @@ export function teamLimitsContextPart(policy: AdaptiveRunPolicy, budget: AgentRe
   const helpersCrossProviders = !helperKeepsParentProvider(policy);
   return { type: "retrieved_context" as const, sourceId: "stave:team-limits", title: "Run team limits",
     content: JSON.stringify({
-      instruction: "Complete and verify this stage within the shared turn budget. A supervised saved-Agent helper holds its first turns and draws later turns from it as it works, up to its own max turns, always leaving one turn for the parent run to integrate; one-turn and detached helpers and the user's replies in the parent run do not draw on it, while replies to a helper do. "
+      instruction: "Stave stops unfinished runs at the shared turn ceiling. Supervised saved-Agent helpers spend held turns first, then shared turns. When only the parent's integration turn is free, new helpers are refused and helpers without held turns stop. One-turn and detached helpers and user replies in the parent run do not count. Replies to supervised helpers count. "
         + (helpersCrossProviders ? "A helper Agent may run on its own provider. " : "Helpers stay on this run's provider. ")
         + (providerUsage
           ? "providerUsage is each provider's account usage at Stave's last reading; the user's other tasks share these accounts. Unknown means no recent reading, not headroom. "

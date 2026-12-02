@@ -39,7 +39,7 @@ send.
 | Situation | What the run does |
 |---|---|
 | The agent edits files or runs commands | The provider's classifier allows safe actions (Claude auto mode, Codex auto-review); only what it cannot decide asks you |
-| The run takes many turns | It keeps going; a turn count never pauses it. Only a run that loops (200 turns without finishing) is stopped, with the reason |
+| The run takes many turns | Stave stops an unfinished run at the 200-turn ceiling and gives the reason |
 | The agent asks a question | The card stays until you answer, across app restarts; your answer continues the run once |
 | The agent says it is done | With a workspace check, done only when Stave's own check passes on the final work (**Met · checked by Stave**) |
 | The next step waits for pull request checks, a review or a time | The run waits without using turns and continues when it happens |
@@ -683,9 +683,7 @@ sample limits and examples of when each screen helps.
   third retry fails too, the stage is **Stuck** with the provider's error;
   **Retry stage** once the provider is back. A usage limit is not a provider
   failure: it waits for the reset instead.
-- What ends or pauses a run that works on its own is time and provider usage,
-  not how many turns it took. A single turn can last hours, so a turn count
-  says little about progress. A run ends at its deadline when it has one
+- A run ends at its deadline when it has one
   (**Stopped**, reason: deadline passed), and at a usage limit it waits for the
   reset and continues. The agent's `tools.maxTurns` no longer bounds a run.
 - What still stops a run that makes no progress: a stage gets one reminder,

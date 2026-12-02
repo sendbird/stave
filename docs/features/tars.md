@@ -427,9 +427,9 @@ reports on the work.
   Cursor, Kiro and OpenCode are not supported.
 - **Agent allowlist.** Saved agents are usable only after you allow them in
   settings (none at first). The host still refuses an unsuitable one.
-- **No turn limit.** A work unit's run is bounded by time and provider usage,
-  not by a turn count; it stops only if it loops (200 turns without
-  finishing, shared with its helpers). One message proposes at most 8 work
+- **Run limits.** A work unit's run can end at its deadline and waits when
+  provider usage is exhausted and has a reset time. Stave stops an unfinished
+  run at 200 turns, shared with its supervised helpers. One message proposes at most 8 work
   units.
 - **Follow-up timing.** One follow-up per change. A running run whose stage
   stops to ask you is followed up at once; a plain wait (a paused run, a usage

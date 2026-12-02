@@ -98,7 +98,7 @@ describe("Supervisor", () => {
     expect(supervisor().workflow).toBeUndefined();
   });
 
-  test("has a larger shared turn budget than Lead and ends with Stave's review only on behavior changes", () => {
+  test("keeps its saved maxTurns and ends with Stave's review only on behavior changes", () => {
     expect(supervisor().tools.maxTurns).toBe(60);
     expect(getBuiltinAgent("lead")!.tools.maxTurns).toBeUndefined();
     // The skip flags apply: no review of unchanged work, no fix stage after a passed review.
@@ -109,6 +109,8 @@ describe("Supervisor", () => {
     const instructions = supervisor().instructions;
     expect(instructions).toContain("not until your turn ends");
     expect(instructions).toContain("Do small or tightly coupled work yourself");
+    expect(instructions).toContain("Respect helper limits.");
+    expect(instructions).not.toContain("spent turn budget");
     expect(instructions).toContain("check it against the real diff and the real check output");
     expect(instructions).toContain("narrowest checks that cover what changed");
     expect(instructions).toContain("Run the full suite once, on the final revision");

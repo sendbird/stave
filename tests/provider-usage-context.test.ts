@@ -123,9 +123,12 @@ describe("Run team limits context", () => {
     expect(context.instruction).not.toContain("send new parallel work to the other one");
   });
 
-  test("without usage the context is unchanged", () => {
+  test("without usage the context explains the shared ceiling and integration reservation", () => {
     const context = read(teamLimitsContextPart(policy(false), null, "turn-1"));
     expect(context.providerUsage).toBeUndefined();
     expect(context.instruction).not.toContain("providerUsage");
+    expect(context.instruction).toContain("Stave stops unfinished runs at the shared turn ceiling.");
+    expect(context.instruction).toContain("new helpers are refused and helpers without held turns stop.");
+    expect(context.instruction).not.toContain("its own max turns");
   });
 });
