@@ -90,7 +90,7 @@ async function generate(
       },
     ],
   });
-  run({ workspaceId: "workspace", taskId: "task", turnId: "turn" });
+  run({ workspaceId: "workspace", repositoryPath: "/tmp/memory-summary", taskId: "task", turnId: "turn" });
   await done.promise;
   return { prompts, models, writes, summaries, toolless };
 }

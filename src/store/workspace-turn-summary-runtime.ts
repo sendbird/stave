@@ -55,6 +55,7 @@ export function createWorkspaceTurnSummaryGenerator(deps: {
 
   return (args: {
     workspaceId: string;
+    repositoryPath: string | null;
     taskId: string;
     turnId: string;
   }) => {
@@ -148,8 +149,8 @@ export function createWorkspaceTurnSummaryGenerator(deps: {
     );
 
     void (async () => {
-      const memorySettings = state.repositoryPath && window.api?.repositoryMemory?.getSettings
-        ? await window.api.repositoryMemory.getSettings({ repositoryPath: state.repositoryPath }).catch(() => null)
+      const memorySettings = args.repositoryPath && window.api?.repositoryMemory?.getSettings
+        ? await window.api.repositoryMemory.getSettings({ repositoryPath: args.repositoryPath }).catch(() => null)
         : null;
       const policy = memorySettings?.ok ? memorySettings.settings ?? null : null;
       const prompt = buildWorkspaceTurnSummaryPrompt({
@@ -279,7 +280,7 @@ export function createWorkspaceTurnSummaryGenerator(deps: {
           });
           if (policy?.collectAutomatically && parsedSummary.durableFacts.length > 0) {
             rememberDurableFacts?.({
-              repositoryPath: state.repositoryPath,
+              repositoryPath: args.repositoryPath,
               taskId: args.taskId,
               turnId: args.turnId,
               facts: parsedSummary.durableFacts,
