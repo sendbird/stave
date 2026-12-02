@@ -247,7 +247,7 @@
     "openReport": "Open {{name}} report: {{outcome}}, {{date}}",
     "dataScope": "Data scope and definitions",
     "sampleLimit": "This sample starts with the 200 most recently created agent runs across all workspaces, then includes those that ended in the selected period. It includes saved workflow runs and excludes ordinary chat turns and active runs.",
-    "eventLimit": "Change-request outcomes and follow-ups use retained events, up to 2,000 per run. A completed run without a recorded change request does not prove the work passed review.",
+    "eventLimit": "Your change requests and follow-ups use retained events, up to 2,000 per run; a review stage's change request is read from its stage report. A completed run without a recorded change request does not prove the work passed review.",
     "costLimit": "Reported spend includes failed and cancelled runs with known costs. Missing costs are excluded, so this is not a complete bill or a fair provider price comparison.",
     "emptyTitle": "No ended agent runs in this sample",
     "emptyDescription": "Assign work to an agent from the composer or Agents, or try a different period. Ordinary chat answers are saved under Outputs in the Task panel’s Details.",

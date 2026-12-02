@@ -37,6 +37,21 @@ export interface RunEventCounts {
   turnFailures: number;
 }
 
+/** What the results read about a run: its events plus the verdicts its review stages recorded. */
+export interface ResultCounts extends RunEventCounts {
+  /** Review-stage attempts whose report asked for changes; kept apart from the user's `changesRequested`. */
+  reviewChangesRequested: number;
+}
+
+/**
+ * Review attempts that asked for changes, read from the persisted stage records:
+ * every attempt keeps its own row, unlike events, which are pruned and are not
+ * written for every re-review.
+ */
+export function countReviewChangesRequested(stages: readonly { report?: { outcome?: string; reviewVerdict?: string } | null }[]): number {
+  return stages.filter((stage) => stage.report?.outcome === "complete" && stage.report.reviewVerdict === "changes-requested").length;
+}
+
 /** A turn a pause or takeover stopped was held on purpose; it did not fail. */
 const isHeldInterruption = (event: Pick<AgentRunEvent, "kind"> & { detail?: AgentRunEvent["detail"] }) =>
   event.kind === "turn-interrupted" && (event.detail?.reason === "paused-by-user" || event.detail?.reason === "taken-over");
@@ -65,7 +80,7 @@ export interface ResultSample {
   stopReason: AgentRunStopReason | null;
   startedAt: string;
   endedAt: string;
-  counts: RunEventCounts;
+  counts: ResultCounts;
   usage: AgentRunUsage | null;
 }
 
@@ -130,7 +145,7 @@ export interface AgentRunInsights {
 const LAST_CELLS = 10;
 
 export function classifyRun(sample: Pick<ResultSample, "state" | "counts">): RunOutcome {
-  if (sample.state === "completed") return sample.counts.changesRequested > 0 ? "rework" : "ready";
+  if (sample.state === "completed") return sample.counts.changesRequested > 0 || sample.counts.reviewChangesRequested > 0 ? "rework" : "ready";
   return sample.state === "stopped" ? "failed" : "stopped";
 }
 

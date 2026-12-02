@@ -410,6 +410,26 @@ test.each(["unchanged", "edited", "edited-after-report"])("work reported through
   expect(h.runCalls).toHaveLength(skipped ? 1 : 2);
 });
 
+test.each(["changes-requested", "passed"] as const)("results classify a run by its review stage's verdict (%s) with no re-review event", async (verdict) => {
+  const h = createHarness();
+  const workflow = buildAgentRunWorkflow({ agent: { name: "Supervisor", permission: "auto" }, now: new Date(START) });
+  const id = await startedAgentRun(h, startInput({ workflow }));
+  await h.runtime.reportStage({ agentRunKey: "key-turn-1", report: COMPLETE });
+  h.endTurn("turn-1"); await h.tick();
+  await h.runtime.reportStage({ agentRunKey: "key-turn-2", report: { ...COMPLETE, reviewVerdict: verdict } });
+  h.setFacts({ ...EMPTY_STAGE_FACTS });
+  h.endTurn("turn-2"); await h.tick();
+  // The fix stage changed no files, so the run ends without a re-review event.
+  await h.runtime.reportStage({ agentRunKey: "key-turn-3", report: COMPLETE });
+  h.endTurn("turn-3"); await h.tick();
+  expect(h.aggregate(id).agentRun.state).toBe("completed");
+  expect(h.store.listEventsByKind(id, ["changes-requested"])).toHaveLength(0);
+  const { summary, runs } = await h.runtime.getInsights({ days: 3650 });
+  expect(runs).toHaveLength(1);
+  expect(runs[0]).toMatchObject({ outcome: verdict === "changes-requested" ? "rework" : "ready", corrections: 0 });
+  expect(summary.readyRate).toBe(verdict === "changes-requested" ? 0 : 1);
+});
+
 test("a work report with no review to skip reads no revision", async () => {
   let reads = 0;
   const h = createHarness({ extra: { readWorkspaceRevision: async () => { reads++; return { status: "known", revision: "tree" }; } } });

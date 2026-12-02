@@ -153,7 +153,7 @@ import {
 import { sumTurnUsage, type AgentRunUsage, type TurnUsageSample } from "../../../src/lib/agent-runs/usage";
 import { AgentRunRouteSelectionSchema, projectAgentRunRoutes, type AgentRunRouteSelection, type AgentRunRouteTurnFacts } from "../../../src/lib/agent-runs/route-observation";
 import { AGENT_RUN_CLOCK_EVENT_KINDS, projectAgentRunActiveTime, type AgentRunUserWaitReason } from "../../../src/lib/agent-runs/active-time";
-import { aggregateAgentRunInsights, countRunEvents, type AgentRunInsights } from "../../../src/lib/agent-runs/insights";
+import { aggregateAgentRunInsights, countReviewChangesRequested, countRunEvents, type AgentRunInsights } from "../../../src/lib/agent-runs/insights";
 import { agentRunEndCause, extractRunAssignment, hasAgentOrigin } from "../../../src/lib/agent-runs/agent-run";
 import { agentRunTurnAssignment } from "../../../src/lib/agent-runs/initial-context";
 import type { CanonicalRetrievedContextPart, ProviderRuntimeOptions, RateLimitsSnapshotResponse } from "../../../src/lib/providers/provider.types";
@@ -2614,7 +2614,10 @@ export function createAgentRunRuntime(deps: AgentRunRuntimeDependencies): AgentR
           stopReason: agentRun.stopReason,
           startedAt: agentRun.createdAt,
           endedAt: agentRun.updatedAt,
-          counts: countRunEvents(store.listRecentEvents(agentRun.id, AGENT_RUN_LIMITS.maxRetainedEvents)),
+          counts: {
+            ...countRunEvents(store.listRecentEvents(agentRun.id, AGENT_RUN_LIMITS.maxRetainedEvents)),
+            reviewChangesRequested: countReviewChangesRequested(store.getAggregate(agentRun.id)?.stages ?? []),
+          },
           usage: usageOf(agentRun).usage ?? null,
         }));
       return aggregateAgentRunInsights(samples, days);

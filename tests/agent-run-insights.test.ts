@@ -2,17 +2,18 @@ import { expect, test } from "bun:test";
 import {
   aggregateAgentRunInsights,
   classifyRun,
+  countReviewChangesRequested,
   countRunEvents,
   formatReadyRate,
   type ResultSample,
-  type RunEventCounts,
+  type ResultCounts,
 } from "../src/lib/agent-runs/insights";
 
-const NO_COUNTS: RunEventCounts = { userReplies: 0, changesRequested: 0, nudges: 0, stuckStages: 0, turnFailures: 0 };
+const NO_COUNTS: ResultCounts = { userReplies: 0, changesRequested: 0, reviewChangesRequested: 0, nudges: 0, stuckStages: 0, turnFailures: 0 };
 let serial = 0;
 
 function sample(
-  patch: Partial<Omit<ResultSample, "counts">> & { counts?: Partial<RunEventCounts>; cost?: number | null; minutes?: number } = {},
+  patch: Partial<Omit<ResultSample, "counts">> & { counts?: Partial<ResultCounts>; cost?: number | null; minutes?: number } = {},
 ): ResultSample {
   serial += 1;
   const { counts, cost, minutes, ...rest } = patch;
@@ -44,6 +45,36 @@ test("a run is ready, rework, failed or stopped", () => {
   expect(classifyRun(sample({ counts: { changesRequested: 1 } }))).toBe("rework");
   expect(classifyRun(sample({ state: "stopped", stopReason: "expired" }))).toBe("failed");
   expect(classifyRun(sample({ state: "cancelled" }))).toBe("stopped");
+});
+
+test("a completed run is rework when a review stage asked for changes, even if the user did not", () => {
+  expect(classifyRun(sample({ counts: { reviewChangesRequested: 1 } }))).toBe("rework");
+  expect(classifyRun(sample({ counts: { reviewChangesRequested: 0 } }))).toBe("ready");
+  // Both together stay one rework run.
+  expect(classifyRun(sample({ counts: { changesRequested: 1, reviewChangesRequested: 2 } }))).toBe("rework");
+  // A stopped run keeps its classification.
+  expect(classifyRun(sample({ state: "stopped", stopReason: "expired", counts: { reviewChangesRequested: 1 } }))).toBe("failed");
+  expect(classifyRun(sample({ state: "cancelled", counts: { reviewChangesRequested: 1 } }))).toBe("stopped");
+});
+
+test("a reviewer's change request lowers readyRate and does not count as a user correction", () => {
+  const insights = aggregateAgentRunInsights([
+    sample(), sample(), sample({ counts: { reviewChangesRequested: 1 } }), sample({ counts: { changesRequested: 1 } }),
+  ], 30);
+  expect(insights.summary).toMatchObject({ ended: 4, ready: 2, rework: 2, readyRate: 0.5 });
+  expect(insights.runs.find((run) => run.outcome === "rework" && run.corrections === 0)).toBeDefined();
+});
+
+test("review change requests are read from every attempt's stage record", () => {
+  const record = (stageId: string, attempt: number, report: { outcome: string; reviewVerdict?: string } | null) => ({ stageId, attempt, report });
+  expect(countReviewChangesRequested([
+    record("work", 1, { outcome: "complete" }),
+    record("review", 1, { outcome: "complete", reviewVerdict: "changes-requested" }),
+    record("fix", 1, { outcome: "complete" }),
+    record("review", 2, { outcome: "complete", reviewVerdict: "passed" }),
+    record("review", 3, null),
+  ])).toBe(1);
+  expect(countReviewChangesRequested([record("review", 1, { outcome: "complete", reviewVerdict: "passed" })])).toBe(0);
 });
 
 test("event counts read replies, requested changes, reminders, stuck stages and failed turns", () => {

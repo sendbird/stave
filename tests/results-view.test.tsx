@@ -18,7 +18,7 @@ function sample(id: string, patch: Partial<ResultSample> = {}): ResultSample {
     stopReason: null,
     startedAt: new Date(NOW - 3_600_000 - 600_000).toISOString(),
     endedAt: new Date(NOW - 3_600_000).toISOString(),
-    counts: { userReplies: 0, changesRequested: 0, nudges: 0, stuckStages: 0, turnFailures: 0 },
+    counts: { userReplies: 0, changesRequested: 0, reviewChangesRequested: 0, nudges: 0, stuckStages: 0, turnFailures: 0 },
     usage: { turns: 2, measuredTurns: 2, inputTokens: 1, outputTokens: 1, costUsd: 0.5 },
     ...patch,
   };
