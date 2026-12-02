@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { MAX_FILE_CONTEXT_CONTENT_CHARS } from "@/lib/file-context-sanitization";
 import { createBridgeProviderSource } from "@/lib/providers/bridge.source";
+import { selectHistoryForProviderPrompt } from "@/lib/providers/provider-request-translators";
+import type { CanonicalConversationRequest } from "@/lib/providers/provider.types";
 import {
   HOST_SERVICE_PROVIDER_REQUEST_SOFT_MAX_BYTES,
   compactProviderTurnRequestForTransport,
@@ -1090,4 +1092,23 @@ describe("provider request sanitization", () => {
       { type: "done" },
     ]);
   });
+});
+
+test("transport compaction preserves the original window for a fresh session", () => {
+  const history: CanonicalConversationRequest["history"] = Array.from({ length: 32 }, (_, index) => ({
+    messageId: `message-${index}`, role: "user", providerId: "user",
+    content: `History [${index}].`, parts: [{ type: "text", text: "x".repeat(500) }],
+  }));
+  const resume = { nativeSessionId: "thread-b", syncedThroughMessageId: "message-30", historyPrefixLength: 28 };
+  const conversation: CanonicalConversationRequest = {
+    target: { providerId: "codex" }, mode: "chat", history, resume,
+    input: { role: "user", content: "Continue.", parts: [] }, contextParts: [],
+  };
+  const compacted = compactProviderTurnRequestForTransport({
+    method: "provider.start-push-turn", request: { providerId: "codex", prompt: "Continue.", conversation }, maxBytes: 4_096,
+  }).conversation!;
+  expect(compacted.history.length).toBeLessThan(history.length);
+  expect(compacted.history.length).toBeGreaterThan(4);
+  expect(selectHistoryForProviderPrompt({ conversation: compacted, activeResumeSessionId: null }).map((message) => message.messageId))
+    .toEqual(history.slice(-4).map((message) => message.messageId));
 });

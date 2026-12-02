@@ -893,6 +893,8 @@ export interface CanonicalConversationRequest {
   resume?: {
     nativeSessionId?: string;
     syncedThroughMessageId?: string;
+    /** Messages prepended for replay on a known session only. */
+    historyPrefixLength?: number;
   };
 }
 

@@ -26,10 +26,15 @@ export function selectHistoryForProviderPrompt(args: {
   const storedResumeSessionId = getStoredResumeSessionId(args.conversation);
   const activeResumeSessionId = resolveActiveResumeSessionId(args);
 
+  const historyPrefixLength = args.conversation.resume?.historyPrefixLength;
+  const originalHistory = historyPrefixLength
+    ? args.conversation.history.slice(historyPrefixLength)
+    : args.conversation.history;
+
   // The runtime is starting a fresh native session. It must receive all
   // available history even when the renderer supplied a now-stale resume id.
   if (!activeResumeSessionId) {
-    return args.conversation.history;
+    return originalHistory;
   }
 
   // A runtime-local session that differs from the renderer snapshot is already
@@ -43,12 +48,12 @@ export function selectHistoryForProviderPrompt(args: {
   if (!cursor) {
     // Legacy sessions have no proof that turns from another provider reached
     // this session. Replay conservatively until a normal turn establishes one.
-    const hasOtherProviderTurns = args.conversation.history.some((message) =>
+    const hasOtherProviderTurns = originalHistory.some((message) =>
       message.role === "assistant" &&
       message.providerId &&
       message.providerId !== args.conversation.target.providerId,
     );
-    return hasOtherProviderTurns ? args.conversation.history : [];
+    return hasOtherProviderTurns ? originalHistory : [];
   }
 
   const cursorIndex = args.conversation.history.findIndex(

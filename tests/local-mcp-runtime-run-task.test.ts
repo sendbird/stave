@@ -60,6 +60,7 @@ const RELEASE_TASK_ID = "task-runtask-release";
 // A renderer-owned task whose transcript the host has never loaded.
 const ASYNC_WORKSPACE_ID = "ws-runtask-async";
 const ASYNC_TASK_ID = "task-runtask-async";
+const HISTORY_WORKSPACE_ID = "ws-runtask-history";
 const ASYNC_REQUEST_ID = "codex-async:call_async_1";
 const ASYNC_WORKSPACE_PATH = "/tmp/stave-runtask-regression/async";
 const REPOSITORY_PATH = "/tmp/stave-runtask-regression/project";
@@ -228,6 +229,11 @@ const fakeStore = {
           updatedAt: "2026-01-01T00:00:00.000Z",
         },
         {
+          id: HISTORY_WORKSPACE_ID,
+          name: "history",
+          updatedAt: "2026-01-01T00:00:00.000Z",
+        },
+        {
           id: ASYNC_WORKSPACE_ID,
           name: "async",
           updatedAt: "2026-01-01T00:00:00.000Z",
@@ -245,6 +251,7 @@ const fakeStore = {
         [WORKSPACE_ID]: WORKSPACE_PATH,
         [RECONCILE_WORKSPACE_ID]: RECONCILE_WORKSPACE_PATH,
         [RELEASE_WORKSPACE_ID]: RELEASE_WORKSPACE_PATH,
+        [HISTORY_WORKSPACE_ID]: "/tmp/stave-runtask-regression/history",
         [ASYNC_WORKSPACE_ID]: ASYNC_WORKSPACE_PATH,
       },
       workspaceDefaultById: { [DEFAULT_WORKSPACE_ID]: true },
@@ -2368,4 +2375,65 @@ describe("supervised primary browser settings", () => {
       persistedPermissionSettings = { "claude-code": {}, codex: {}, browser };
     }
   });
+});
+
+test("host-started turns backfill history to the saved cursor and replay the gap once", async () => {
+  const taskId = "host-history-task";
+  const threadId = "host-history-thread";
+  const workspaceId = HISTORY_WORKSPACE_ID;
+  const history = Array.from({ length: 405 }, (_, index) => ({
+    id: `${taskId}-m-${index}`,
+    role: index % 2 ? "assistant" : "user",
+    providerId: index % 2 ? "claude-code" : "user",
+    model: "test-model",
+    content: `Host history message [${index}].`,
+    parts: [],
+  }));
+  const originalShell = fakeStore.loadWorkspaceShell;
+  const originalPage = fakeStore.loadTaskMessagesPage;
+  let seedHistory = true;
+  fakeStore.loadWorkspaceShell = (query) => {
+    const shell = originalShell(query);
+    if (query.workspaceId !== workspaceId || !seedHistory) return shell;
+    return {
+      ...shell,
+      activeTaskId: taskId,
+      tasks: [{ id: taskId, title: "Existing task", provider: "claude-code", updatedAt: "2026-01-01", unread: false, archivedAt: null }],
+      providerSessionByTask: { [taskId]: { codex: { nativeSessionId: threadId, syncedThroughMessageId: history[1]!.id } } },
+      messageCountByTask: { [taskId]: history.length },
+    };
+  };
+  fakeStore.loadTaskMessagesPage = (query: Parameters<typeof originalPage>[0] & { limit?: number; offset?: number; messageId?: string }) => {
+    if (query.workspaceId !== workspaceId || !seedHistory) return originalPage(query);
+    const limit = query.limit ?? 120;
+    const index = history.findIndex((message) => message.id === query.messageId);
+    const offset = index === -1 ? query.offset ?? 0 : Math.max(0, history.length - index - 1 - Math.floor(limit / 2));
+    const end = history.length - offset;
+    return { messages: history.slice(Math.max(0, end - limit), end), totalCount: history.length, limit, offset, hasMoreOlder: end > limit };
+  };
+
+  const readPrompt = () => {
+    const { conversation } = startTurnStreamCalls.at(-1) as { conversation: import("@/lib/providers/provider.types").CanonicalConversationRequest };
+    return buildProviderTurnPrompt({ providerId: "codex", prompt: "", conversation });
+  };
+  try {
+    const started = await runtime.runTask({ workspaceId, taskId, provider: "codex", prompt: "Continue the task." });
+    const prompt = readPrompt();
+    expect(prompt.split(history[2]!.content)).toHaveLength(2);
+    expect(prompt).not.toContain(history[1]!.content);
+    expect(prompt).toContain(history.at(-1)!.content);
+    seedHistory = false;
+
+    const emit = startTurnStreamHandlers.at(-1)?.onEvent;
+    emit?.({ type: "provider_session", providerId: "codex", nativeSessionId: threadId });
+    emit?.({ type: "text", text: "Resumed." });
+    emit?.({ type: "done", stop_reason: "end_turn" });
+    for (let i = 0; i < 20 && !persistedTurnsById.get(started.turnId)?.completedAt; i += 1) await Bun.sleep(0);
+    expect(persistedTurnsById.get(started.turnId)?.completedAt).toBeTruthy();
+    await runtime.runTask({ workspaceId, taskId, provider: "codex", prompt: "Continue again." });
+    expect(readPrompt()).not.toContain("[Task Shared Context]");
+  } finally {
+    fakeStore.loadWorkspaceShell = originalShell;
+    fakeStore.loadTaskMessagesPage = originalPage;
+  }
 });

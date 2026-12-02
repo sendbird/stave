@@ -218,6 +218,22 @@ from a stale tool list reports connectors as disconnected that are connected.
 
 ---
 
+## Returning to an existing provider conversation
+
+Renderer sends and host-started turns share the history selection rules. When
+a saved session cursor predates the resident transcript, the request builder
+reads older message pages without changing the resident window. The request
+includes the cursor and later messages, up to 500 messages total. If a cursor
+still exists farther back, the request carries the latest 500. If the cursor
+was deleted, replay still uses the original resident window. A runtime that
+starts a fresh session also uses the original window.
+
+The 12,000-character prompt budget still applies to the selected messages.
+`omittedHistoryMessages` counts budget omissions within the request. Messages
+outside the page limit or removed by transport size limits are excluded. Composer estimates use the loaded
+transcript and can differ from runtime measurements even when the saved
+session is resumed.
+
 ## Idle replay retention and failed host retirement
 
 A running stream has no inactivity eviction deadline. Approval waits and long

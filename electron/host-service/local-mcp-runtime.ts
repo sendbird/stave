@@ -22,6 +22,7 @@ import { randomUUID } from "node:crypto";
 import { promises as fs } from "node:fs";
 import path from "node:path";
 import { buildCanonicalConversationRequest } from "../../src/lib/providers/canonical-request";
+import { loadResumeHistory } from "../../src/lib/providers/resume-history";
 import { getDefaultModelForProvider } from "../../src/lib/providers/model-catalog";
 import { addIdleTask, resolveTaskModel } from "./idle-task";
 import { resolveTurnModelInfo } from "../../src/lib/providers/turn-model-info";
@@ -1894,13 +1895,23 @@ async function runTaskImpl(args: {
   const replyLanguagePart: CanonicalRetrievedContextPart | null = statesReplyLanguage(callerParts)
     ? null
     : { type: "retrieved_context", sourceId: REPLY_LANGUAGE_CONTEXT_SOURCE_ID, title: "Reply language", content: REPLY_LANGUAGE_RULE }; // i18n-ignore: model-facing turn context
+  const historyTaskId = task.id;
+  const pendingHistory = loadResumeHistory({
+    history: existingHistory, messageCount: messageCountBeforeTurn, session: providerSessionCursor,
+    readPage: (query) => {
+      const page = ensureHostServicePersistenceReady().loadTaskMessagesPage({ ...query, workspaceId: args.workspaceId, taskId: historyTaskId });
+      return page && { ...page, messages: decodeTaskMessages(page.messages) };
+    },
+  });
+  const requestHistory = pendingHistory ? await pendingHistory : { history: existingHistory };
+  if (pendingHistory) taskControlGate.assertCurrent(task.id, controlGeneration);
   const conversation = buildCanonicalConversationRequest({
     turnId,
     taskId: task.id,
     workspaceId: args.workspaceId,
     providerId: provider,
     model,
-    history: existingHistory,
+    ...requestHistory,
     userInput: args.prompt,
     fileContexts: args.initialContext?.fileContexts,
     imageContexts: args.initialContext?.imageContexts,

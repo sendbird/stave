@@ -184,13 +184,27 @@ function compactHistoryTail(args: {
   return kept;
 }
 
+function compactConversationHistory(
+  conversation: CanonicalConversationRequest,
+  limits: Omit<Parameters<typeof compactHistoryTail>[0], "history">,
+) {
+  const history = compactHistoryTail({ ...limits, history: conversation.history });
+  const resume = conversation.resume;
+  if (!resume?.historyPrefixLength) return { history };
+
+  // Transport keeps a tail. Preserve the boundary between the replay-only
+  // prefix and the original window a fresh session can receive.
+  const droppedCount = conversation.history.length - history.length;
+  const historyPrefixLength = Math.max(0, resume.historyPrefixLength - droppedCount);
+  return { history, resume: { ...resume, historyPrefixLength } };
+}
+
 function compactConversationPrimary(
   conversation: CanonicalConversationRequest,
 ): CanonicalConversationRequest {
   return {
     ...conversation,
-    history: compactHistoryTail({
-      history: conversation.history,
+    ...compactConversationHistory(conversation, {
       maxTotalBytes: 18 * 1024,
       maxPerMessageBytes: 8 * 1024,
       maxMessages: 24,
@@ -230,8 +244,7 @@ function compactConversationAggressively(
 ): CanonicalConversationRequest {
   return {
     ...conversation,
-    history: compactHistoryTail({
-      history: conversation.history,
+    ...compactConversationHistory(conversation, {
       maxTotalBytes: 8 * 1024,
       maxPerMessageBytes: 3 * 1024,
       maxMessages: 8,
@@ -271,8 +284,7 @@ function buildMinimalConversation(
 ): CanonicalConversationRequest {
   return {
     ...conversation,
-    history: compactHistoryTail({
-      history: conversation.history,
+    ...compactConversationHistory(conversation, {
       maxTotalBytes: 4 * 1024,
       maxPerMessageBytes: 2 * 1024,
       maxMessages: 2,

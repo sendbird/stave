@@ -22,6 +22,7 @@ import {
 import { guardTypedTextDuringSend, parkFailedOutgoingSend } from "@/store/app-store-failed-send-actions";
 import { createSubmittedPromptDraftLifecycle } from "@/store/submitted-prompt-draft-lifecycle";
 import { buildCanonicalConversationRequest } from "@/lib/providers/canonical-request";
+import { loadTaskProviderRequestHistory } from "@/store/task-provider-request-history";
 import { getProviderSessionCursor } from "@/lib/providers/provider-sessions";
 import { applyModelRuntimePreference } from "@/lib/providers/model-runtime-preferences";
 import { resolveTurnModelInfo } from "@/lib/providers/turn-model-info";
@@ -1083,13 +1084,31 @@ export function createSendUserMessageAction(args: {
         providerId: provider,
         runtimeOptions: providerRuntimeOptions,
       });
+      const pendingHistory = loadTaskProviderRequestHistory({
+        workspaceId: taskWorkspaceId, taskId: resolvedTaskId,
+        history: latestHistory, messageCount: latestWorkspaceSession.messageCountByTask[resolvedTaskId],
+        session: providerSessionCursor, filterMessages: withoutPriorAttempt,
+      });
+      const requestHistory = pendingHistory ? await pendingHistory : { history: latestHistory };
+      if (pendingHistory) {
+        const latest = getWorkspaceSessionForState({ state: get(), workspaceId: taskWorkspaceId });
+        if (
+          !latest?.tasks.some((entry) => entry.id === resolvedTaskId && !entry.archivedAt && !isTaskManaged(entry)) ||
+          latest.activeTurnIdsByTask[resolvedTaskId] ||
+          latest.providerSessionByTask[resolvedTaskId] !== providerSession ||
+          latest.messagesByTask[resolvedTaskId]?.at(-1) !== latestWorkspaceSession.messagesByTask[resolvedTaskId]?.at(-1)
+        ) {
+          submittedPromptDraft.restore();
+          return { status: "blocked" } satisfies SendUserMessageResult;
+        }
+      }
       const conversation = buildCanonicalConversationRequest({
         turnId,
         taskId: resolvedTaskId,
         workspaceId: taskWorkspaceId,
         providerId: provider,
         model: activeModel,
-        history: latestHistory,
+        ...requestHistory,
         userInput: normalizedPrompt,
         mode: "chat",
         fileContexts:
@@ -1098,8 +1117,7 @@ export function createSendUserMessageAction(args: {
           resolvedImageContexts.length > 0 ? resolvedImageContexts : undefined,
         skillContexts: skillSelection.selectedSkills,
         nativeSessionId: providerSessionCursor?.nativeSessionId ?? null,
-        syncedThroughMessageId:
-          providerSessionCursor?.syncedThroughMessageId ?? null,
+        syncedThroughMessageId: providerSessionCursor?.syncedThroughMessageId ?? null,
         retrievedContextParts,
       });
       const prompt = normalizedPrompt;
