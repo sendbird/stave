@@ -1,0 +1,149 @@
+import { afterEach, describe, expect, test } from "bun:test";
+import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { disposeAllCodexAppServerClients, streamCodexWithAppServer } from "../electron/providers/codex-app-server-runtime";
+import { buildProviderTurnPrompt } from "../src/lib/providers/provider-request-translators";
+import type { BridgeEvent } from "../electron/providers/types";
+import type { CanonicalConversationRequest } from "../src/lib/providers/provider.types";
+
+/**
+ * The Codex runtime records, on the turn's usage, whether it resumed the
+ * stored thread and how much history its request re-sent. The Claude side is
+ * covered in `claude-turn-request-measurement-runtime.test.ts`.
+ */
+
+const directories: string[] = [];
+afterEach(() => {
+  disposeAllCodexAppServerClients();
+  for (const directory of directories.splice(0)) rmSync(directory, { recursive: true, force: true });
+});
+
+// A real child process exercises the JSON-RPC transport. It never calls a
+// model: each turn reports fixed token usage and completes.
+function fakeServer() {
+  const cwd = mkdtempSync(join(tmpdir(), "stave-turn-request-test-"));
+  directories.push(cwd);
+  const executable = join(cwd, "codex");
+  const receipts = join(cwd, "receipts.jsonl");
+  writeFileSync(executable, `#!${process.execPath}
+import { createInterface } from "node:readline";
+import { appendFileSync } from "node:fs";
+if (process.argv.includes("--version")) { console.log("codex-cli 0.162.1"); process.exit(0); }
+const send = (message) => console.log(JSON.stringify({ jsonrpc: "2.0", ...message }));
+const record = (entry) => appendFileSync(${JSON.stringify(receipts)}, JSON.stringify(entry) + "\\n");
+let threads = 0, turns = 0;
+createInterface({ input: process.stdin }).on("line", (line) => {
+  const m = JSON.parse(line);
+  if (!m.method || m.id == null) return;
+  let result = {};
+  if (m.method === "config/read") result = { config: {}, layers: [] };
+  if (m.method === "configRequirements/read") result = { requirements: null };
+  if (m.method === "account/read") result = { account: null, requiresOpenaiAuth: false };
+  if (m.method === "thread/start") result = { thread: { id: "thread-" + (++threads) } };
+  if (m.method === "thread/resume") result = { thread: { id: m.params.threadId } };
+  if (m.method === "thread/start" || m.method === "thread/resume") record({ method: m.method, threadId: result.thread.id });
+  let turnId;
+  if (m.method === "turn/start") {
+    turnId = "turn-" + (++turns);
+    result = { turn: { id: turnId } };
+    record({ method: m.method, threadId: m.params.threadId, text: m.params.input.filter((item) => item.type === "text").map((item) => item.text).join("") });
+  }
+  send({ id: m.id, result });
+  if (turnId) setTimeout(() => {
+    const threadId = m.params.threadId;
+    const usage = { inputTokens: 12000, outputTokens: 40, cachedInputTokens: 9000, cacheWriteInputTokens: 0, reasoningOutputTokens: 0 };
+    send({ method: "thread/tokenUsage/updated", params: { threadId, turnId, tokenUsage: { total: usage, last: usage } } });
+    send({ method: "turn/completed", params: { threadId, turn: { id: turnId, status: "completed" } } });
+  }, 10);
+});
+`);
+  chmodSync(executable, 0o755);
+  const read = () => existsSync(receipts)
+    ? readFileSync(receipts, "utf8").trim().split("\n").map((line) => JSON.parse(line) as { method: string; threadId: string; text?: string })
+    : [];
+  return { cwd, executable, read };
+}
+
+// Forty messages from a Claude-era conversation: far over the replay budget.
+const claudeHistory: CanonicalConversationRequest["history"] = Array.from({ length: 40 }, (_, index) => {
+  const text = `message ${index} ${"x".repeat(900)}`;
+  return {
+    role: index % 2 ? "assistant" : "user",
+    providerId: index % 2 ? "claude-code" : "user",
+    model: index % 2 ? "claude" : "user",
+    messageId: `message-${index}`,
+    content: text,
+    parts: [{ type: "text", text }],
+  };
+});
+
+function conversation(args: { history: CanonicalConversationRequest["history"]; resume?: CanonicalConversationRequest["resume"] }): CanonicalConversationRequest {
+  return {
+    target: { providerId: "codex", model: "gpt" },
+    mode: "chat",
+    history: args.history,
+    ...(args.resume ? { resume: args.resume } : {}),
+    input: { role: "user", providerId: "user", model: "user", content: "Continue.", parts: [{ type: "text", text: "Continue." }] },
+    contextParts: [],
+  };
+}
+
+async function runTurn(server: ReturnType<typeof fakeServer>, args: { taskId: string; conversation: CanonicalConversationRequest; freshSession?: boolean }) {
+  const events: BridgeEvent[] = [];
+  await streamCodexWithAppServer({
+    providerId: "codex", turnId: `stave-${args.taskId}-${Date.now()}`, cwd: server.cwd, taskId: args.taskId, prompt: "Continue.",
+    conversation: args.conversation,
+    ...(args.freshSession ? { freshSession: true } : {}),
+    runtimeOptions: { codexBinaryPath: server.executable },
+    onEvent: (event) => events.push(event),
+  });
+  const usage = events.filter((event): event is Extract<BridgeEvent, { type: "usage" }> => event.type === "usage");
+  expect(usage.length).toBeGreaterThan(0);
+  const receipts = server.read();
+  return {
+    usage: usage.at(-1)!,
+    thread: receipts.filter((entry) => entry.method !== "turn/start").at(-1)!,
+    sent: receipts.filter((entry) => entry.method === "turn/start").at(-1)!.text!,
+  };
+}
+
+describe("Codex turn request measurement", () => {
+  test("a resumed stored thread records resumed; a new thread records new and its replay", async () => {
+    const server = fakeServer();
+    const taskId = "codex-turn-request-measurement";
+    const first = await runTurn(server, { taskId, conversation: conversation({ history: [] }) });
+    expect(first.thread).toEqual({ method: "thread/start", threadId: "thread-1" });
+    expect(first.usage.turnRequest).toEqual({ nativeSession: "new", replayedHistoryChars: 0, omittedHistoryMessages: 0 });
+
+    // The same task again: the runtime resumes the thread it stored, and the
+    // conversation is already synced through its last message.
+    const resumed = await runTurn(server, {
+      taskId,
+      conversation: conversation({ history: claudeHistory, resume: { nativeSessionId: "thread-1", syncedThroughMessageId: "message-39" } }),
+    });
+    expect(resumed.thread).toEqual({ method: "thread/resume", threadId: "thread-1" });
+    expect(resumed.sent).not.toContain("[Task Shared Context]");
+    expect(resumed.usage.turnRequest).toEqual({ nativeSession: "resumed", replayedHistoryChars: 0, omittedHistoryMessages: 0 });
+
+    // A new thread (an Agent run's account switch): nothing resumed, the
+    // over-budget history re-sent within the replay budget.
+    const fresh = conversation({ history: claudeHistory, resume: { nativeSessionId: "thread-1", syncedThroughMessageId: "message-39" } });
+    const switched = await runTurn(server, { taskId, freshSession: true, conversation: fresh });
+    expect(switched.thread).toEqual({ method: "thread/start", threadId: "thread-2" });
+    const block = switched.sent.split("[Task Shared Context]\n\n")[1]!.split("\n\n[Current User Input]")[0]!;
+    expect(switched.usage.turnRequest).toEqual({
+      nativeSession: "new",
+      replayedHistoryChars: block.length,
+      omittedHistoryMessages: expect.any(Number),
+    });
+    const omitted = switched.usage.turnRequest!.omittedHistoryMessages;
+    expect(omitted).toBeGreaterThan(0);
+    expect(claudeHistory.filter((message) => block.includes(`message ${message.messageId!.slice("message-".length)} `)))
+      .toHaveLength(claudeHistory.length - omitted);
+    // The request Codex received is the one built without the measurement.
+    expect(switched.sent).toBe(buildProviderTurnPrompt({
+      providerId: "codex", prompt: "Continue.", conversation: fresh, activeResumeSessionId: null,
+    }));
+  }, 20_000);
+});

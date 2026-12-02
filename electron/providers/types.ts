@@ -17,6 +17,7 @@ import type {
   ProviderRuntimeOptions,
   ProviderSteerTurnRequest,
   ProviderSteerTurnResponse,
+  TurnRequestMeasurement,
 } from "../../src/lib/providers/provider.types";
 import type { TurnModelInfo, UserInputQuestion } from "../../src/types/chat";
 import type {
@@ -159,6 +160,7 @@ export type BridgeEvent =
       thoughtTokens?: number;
       totalCostUsd?: number;
       ttftMs?: number;
+      turnRequest?: TurnRequestMeasurement;
     }
   | {
       type: "context_usage";

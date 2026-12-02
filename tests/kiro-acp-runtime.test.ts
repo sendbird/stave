@@ -172,6 +172,7 @@ describe("Kiro ACP runtime", () => {
       thoughtTokens: 5,
       cacheReadTokens: 8,
       cacheCreationTokens: 3,
+      turnRequest: { nativeSession: "new", replayedHistoryChars: 0, omittedHistoryMessages: 0 },
     });
     expect(events).toContainEqual({
       type: "context_usage",

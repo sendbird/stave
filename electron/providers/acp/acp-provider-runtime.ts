@@ -1,8 +1,8 @@
-import type { ProviderId } from "../../../src/lib/providers/provider.types";
+import type { ProviderId, TurnRequestMeasurement } from "../../../src/lib/providers/provider.types";
 import { STAVE_MCP_SCOPED_RETRIEVED_CONTEXT_SOURCE_IDS } from "../../../src/lib/task-context/current-task-awareness";
 import { dedupeRetrievedContextForSession } from "../retrieved-context-dedup";
 import {
-  buildProviderTurnPrompt,
+  buildProviderTurnPromptWithHistoryReplay,
   filterPromptRetrievedContext,
   resolveProviderResumeSessionId,
 } from "../../../src/lib/providers/provider-request-translators";
@@ -23,6 +23,7 @@ import type {
   ProviderPromptAcceptance,
   StreamTurnArgs,
 } from "../types";
+import { measureTurnRequest, withTurnRequestMeasurement } from "../turn-request-measurement";
 import { AcpEventMapper } from "./acp-event-mapper";
 import {
   AcpProtocolClient,
@@ -870,7 +871,7 @@ export async function streamAcpProviderTurn(args: {
         parts: [{ type: "text" as const, text: `${agentPrefix}\n\n---` }, ...conversation.input.parts],
       },
     } : conversation;
-    const prompt = buildProviderTurnPrompt({
+    const { prompt, historyReplay } = buildProviderTurnPromptWithHistoryReplay({
       providerId: profile.providerId,
       prompt: agentPrefix ? `${agentPrefix}\n\n---\n\n${turn.prompt}` : turn.prompt,
       conversation: promptConversation,
@@ -879,6 +880,11 @@ export async function streamAcpProviderTurn(args: {
         !supportsNativeImages ||
         nativeImageCollection.unresolvedInlineImageCount > 0 ||
         nativeImages.skippedOversizedImageCount > 0,
+    });
+    // Recorded on this turn's usage; it reads the request, never changes it.
+    let turnRequest: TurnRequestMeasurement | undefined = measureTurnRequest({
+      resumed: Boolean(session.resumed),
+      historyReplay,
     });
     let promptInFlight = false;
     if (profile.supportsMidTurnSteering) {
@@ -925,6 +931,8 @@ export async function streamAcpProviderTurn(args: {
       ) {
         const continuation = buildProviderFailureContinuationPrompt();
         agentTextTransportFailureState = null;
+        // The usage below then belongs to the continuation, not the measured request.
+        turnRequest = undefined;
         result = await client.prompt({
           sessionId: session.sessionId,
           prompt: [{ type: "text", text: continuation }],
@@ -942,7 +950,7 @@ export async function streamAcpProviderTurn(args: {
       normalizeAcpPromptUsage(result.usage) ??
       normalizeAcpPromptUsage(result._meta?.usage);
     if (promptUsage) {
-      emit({ type: "usage", ...promptUsage });
+      emit(withTurnRequestMeasurement({ type: "usage", ...promptUsage }, turnRequest));
     }
     if (cancelFallback) {
       clearTimeout(cancelFallback);

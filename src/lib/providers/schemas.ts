@@ -75,6 +75,12 @@ const GoalStatusEventSchema = z.object({
   goal: ProviderGoalSnapshotSchema.nullable(),
 });
 
+const TurnRequestMeasurementSchema = z.object({
+  nativeSession: z.union([z.literal("new"), z.literal("resumed")]),
+  replayedHistoryChars: z.number().int().nonnegative(),
+  omittedHistoryMessages: z.number().int().nonnegative(),
+});
+
 const UsageEventSchema = z.object({
   type: z.literal("usage"),
   inputTokens: z.number(),
@@ -84,6 +90,7 @@ const UsageEventSchema = z.object({
   thoughtTokens: z.number().optional(),
   totalCostUsd: z.number().optional(),
   ttftMs: z.number().optional(),
+  turnRequest: TurnRequestMeasurementSchema.optional(),
 });
 
 const ContextUsageEventSchema = z.object({

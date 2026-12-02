@@ -63,11 +63,12 @@ import type {
   StreamTurnArgs,
 } from "./types";
 import {
-  buildProviderTurnPrompt,
+  buildProviderTurnPromptWithHistoryReplay,
   isProviderNativeSlashCommandInput,
   filterPromptRetrievedContext,
   resolveProviderResumeSessionId,
 } from "../../src/lib/providers/provider-request-translators";
+import { measureTurnRequest, withTurnRequestMeasurement } from "./turn-request-measurement";
 import {
   MAX_PROVIDER_APPROVAL_DESCRIPTION_CHARS,
   sanitizeTextField,
@@ -3206,13 +3207,15 @@ export async function streamClaudeWithSdk(
         },
       );
     }
-    const providerPrompt = buildProviderTurnPrompt({
+    const { prompt: providerPrompt, historyReplay } = buildProviderTurnPromptWithHistoryReplay({
       providerId: args.providerId,
       prompt: args.prompt,
       conversation: promptConversation,
       activeResumeSessionId: existingSessionId ?? null,
       includeImageData: nativeImageCollection.unresolvedInlineImageCount > 0,
     });
+    // Recorded on this turn's usage; it reads the request, never changes it.
+    const turnRequest = measureTurnRequest({ resumed: Boolean(existingSessionId), historyReplay });
     const activatedSkillSlugs = collectClaudeActivatedSkillSlugs({
       conversation: args.conversation,
     });
@@ -3868,6 +3871,7 @@ export async function streamClaudeWithSdk(
             : {}),
         }),
       ];
+      normalizedEvents = normalizedEvents.map((event) => withTurnRequestMeasurement(event, turnRequest));
       const contextUsage = trackContextUsage(message);
       if (contextUsage) normalizedEvents.push(contextUsage);
       compactTracker.observe(normalizedEvents);

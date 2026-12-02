@@ -916,6 +916,20 @@ export interface ProviderGoalSnapshot {
   updatedAt: number;
 }
 
+/**
+ * How Stave composed one provider request, measured when it was sent. It
+ * rides on the turn's `usage` event so the stored cache read and creation
+ * counters can be compared by how the turn started.
+ */
+export interface TurnRequestMeasurement {
+  /** `new`: no stored native session or thread was resumed for the request. */
+  nativeSession: "new" | "resumed";
+  /** Characters of the earlier-conversation replay Stave put in the request; 0 when none. */
+  replayedHistoryChars: number;
+  /** Earlier messages the history budget left out of the request. */
+  omittedHistoryMessages: number;
+}
+
 export type NormalizedProviderEvent =
   | BackgroundTaskEvent
   | { type: "agent_provenance"; provenance: AgentTurnProvenance }
@@ -948,6 +962,7 @@ export type NormalizedProviderEvent =
       thoughtTokens?: number;
       totalCostUsd?: number;
       ttftMs?: number;
+      turnRequest?: TurnRequestMeasurement;
     }
   | {
       type: "context_usage";

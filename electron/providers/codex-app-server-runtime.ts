@@ -38,7 +38,9 @@ import type {
   CodexReviewStartResponse,
   CodexThreadForkResponse,
   CodexThreadReadResponse,
+  TurnRequestMeasurement,
 } from "../../src/lib/providers/provider.types";
+import { measureTurnRequest, withTurnRequestMeasurement } from "./turn-request-measurement";
 import { buildCodexCliEnv, hasStaleLoginShellEnv, noteLoginShellEnvSpawn, refreshMcpLoginShellEnv, resolveCodexCliExecutablePath } from "./cli-path-env";
 import {
   resolveCodexChatgptAuthTokensRefreshResponse,
@@ -1991,8 +1993,10 @@ export async function streamCodexWithAppServer(
       const events: BridgeEvent[] = eventCollector.events;
       let hasEmittedDone = false, awaitingQuestion = false;
       const toolTiming = createToolTimingRecorder(); // Observed tool start/end; every emitted event passes through it.
+      // Set once the prompt is built; usage events from then on carry it.
+      let turnRequest: TurnRequestMeasurement | undefined;
       const emitBridgeEvent = (rawEvent: BridgeEvent) => {
-        let event = toolTiming.stamp(rawEvent);
+        let event = withTurnRequestMeasurement(toolTiming.stamp(rawEvent), turnRequest);
         if (event.type === "done") {
           if (awaitingQuestion) event = { ...event, stop_reason: RUN_QUESTION_WAIT_STOP_REASON };
           hasEmittedDone = true;
@@ -2058,6 +2062,7 @@ export async function streamCodexWithAppServer(
         request: (method, params) => client.request(method, params),
       });
       const providerPrompt = turnInput.prompt;
+      turnRequest = measureTurnRequest({ resumed: Boolean(resumedThreadId), historyReplay: turnInput.historyReplay });
 
       const goalCommandEvents = await runCodexGoalSlashCommand({
         client,
