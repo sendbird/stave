@@ -405,6 +405,31 @@ describe("curated memory lifecycle", () => {
     expect(store.recall({ repositoryPath: REPOSITORY_P, query: "candidate", now: NOW })).toEqual([]);
   });
 
+  test("candidates over the limit after an undone forget are trimmed back to it", () => {
+    const { store } = setup();
+    const args = { repositoryPath: REPOSITORY_P, kind: "fact" as const, confidence: 0.6 };
+    for (let index = 0; index < 50; index++) {
+      store.remember({ ...args, content: `Candidate ${index}.`, now: NOW + index });
+    }
+    const live = () => store.list({ repositoryPath: REPOSITORY_P }).filter((row) => row.recallMode === "candidate");
+    const has = (content: string) => live().some((row) => row.content === content);
+    const forgotten = live().find((row) => row.content === "Candidate 10.")!;
+    store.softDelete({ id: forgotten.id, now: NOW + 60 });
+    expect(store.remember({ ...args, content: "Candidate 50.", now: NOW + 61 })?.outcome).toBe("inserted");
+    expect(live()).toHaveLength(50);
+    // Undo brings the forgotten row back beside the one stored meanwhile.
+    expect(store.restore({ id: forgotten.id, repositoryPath: REPOSITORY_P, now: NOW + 62 })).not.toBeNull();
+    expect(live()).toHaveLength(51);
+
+    expect(store.remember({ ...args, content: "Candidate 51.", now: NOW + 63 })?.outcome).toBe("inserted");
+    expect(live()).toHaveLength(50);
+    expect(has("Candidate 0.")).toBe(false);
+    expect(has("Candidate 1.")).toBe(false);
+    expect(has("Candidate 2.")).toBe(true);
+    expect(has("Candidate 10.")).toBe(true);
+    expect(has("Candidate 51.")).toBe(true);
+  });
+
   test("a failed eviction rolls back the incoming candidate", () => {
     const { database, store } = setup();
     const args = { repositoryPath: REPOSITORY_P, kind: "fact" as const, confidence: 0.6, now: NOW };

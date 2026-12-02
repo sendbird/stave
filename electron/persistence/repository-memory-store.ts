@@ -422,14 +422,18 @@ export class RepositoryMemoryStore {
     if (Number(inserted.changes ?? 0) === 0) return null;
     if (recallMode === "candidate") {
       // Evict only after an accepted insert and keep the new row even if its
-      // timestamp ties with an existing candidate's.
-      this.db.prepare(`DELETE FROM repository_memories WHERE id = (
-        SELECT id FROM repository_memories
-        WHERE project_path = ? AND deleted_at IS NULL AND recall_mode = 'candidate' AND id != ?
-        ORDER BY last_confirmed_at ASC, id ASC LIMIT 1
-      ) AND (SELECT count(*) FROM repository_memories
-        WHERE project_path = ? AND deleted_at IS NULL AND recall_mode = 'candidate') > ?`)
-        .run(memory.repositoryPath, memory.id, memory.repositoryPath, REPOSITORY_MEMORY_CANDIDATE_MAX_ITEMS);
+      // timestamp ties with an existing candidate's. Undoing a forget can leave
+      // more than one row over the limit, so trim down to it, oldest first.
+      const live = this.db.prepare(`SELECT count(*) AS count FROM repository_memories
+        WHERE project_path = ? AND deleted_at IS NULL AND recall_mode = 'candidate'`).get(memory.repositoryPath) as { count: number };
+      const excess = Number(live.count) - REPOSITORY_MEMORY_CANDIDATE_MAX_ITEMS;
+      if (excess > 0) {
+        this.db.prepare(`DELETE FROM repository_memories WHERE id IN (
+          SELECT id FROM repository_memories
+          WHERE project_path = ? AND deleted_at IS NULL AND recall_mode = 'candidate' AND id != ?
+          ORDER BY last_confirmed_at ASC, id ASC LIMIT ?
+        )`).run(memory.repositoryPath, memory.id, excess);
+      }
     }
     return { memory, outcome: "inserted" };
   }
