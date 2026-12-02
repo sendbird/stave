@@ -5,6 +5,7 @@ import { ArrowRightLeft } from "lucide-react";
 import { Button } from "@/components/aui/components/Button";
 import { sx } from "@/components/aui/utils/stylex";
 import { getProviderLabel } from "@/lib/providers/model-catalog";
+import { compactRequiresResumeSession, isConversationCompactCommand } from "@/lib/providers/native-compaction";
 import type { ProviderSwitchPreview } from "@/lib/providers/provider-switch-preview";
 import { HANDOFF_SECTION_IDS } from "@/lib/task-context/handoff-record";
 import { taskHandoffKey, useTaskHandoffStore } from "@/store/task-handoff-store";
@@ -25,8 +26,14 @@ export function describeProviderSwitch(preview: ProviderSwitchPreview, handoffSe
   ];
   if (preview.command) {
     lines.push(i18n.t("composer:providerSwitch.commandAsTyped"));
-    // A command meant for the saved session can land in a new one.
-    if (preview.session === "resume") lines.push(i18n.t("composer:providerSwitch.commandSessionChosenAtSend"));
+    // A command meant for the saved session can meet a new one: most commands
+    // then run there, while `/compact` is refused before it is sent.
+    if (preview.session === "resume") {
+      const refused = isConversationCompactCommand(preview.command) && compactRequiresResumeSession(preview.toProviderId);
+      lines.push(refused
+        ? i18n.t("composer:providerSwitch.compactSessionChosenAtSend")
+        : i18n.t("composer:providerSwitch.commandSessionChosenAtSend"));
+    }
     return lines;
   }
   const sendsHistory = preview.session === "fresh" || preview.totalMessages > 0;

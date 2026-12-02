@@ -817,6 +817,7 @@
     "shortened_one": "{{count}} long message is shortened in the middle.",
     "shortened_other": "{{count}} long messages are shortened in the middle.",
     "nothingLeftOut": "Nothing is left out.",
+    "compactSessionChosenAtSend": "The session is chosen when you send. If the saved one cannot be resumed, for example after an MCP configuration change, /compact is not sent: a new session has no conversation to compact.",
     "commandSessionChosenAtSend": "The session is chosen when you send. If a new one starts instead, for example after an MCP configuration change, the command runs there, without this task's conversation.",
     "sessionChosenAtSend": "The session is chosen when you send. If a new one starts instead, for example after an MCP configuration change, it receives an excerpt of the loaded conversation.",
     "textOnly": "Messages travel as their text: their tool calls, images and attached files stay behind.",

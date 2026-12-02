@@ -111,7 +111,10 @@ a one-line summary. Choose `What it receives` for the details:
 
 When the draft starts with a provider command such as `/compact`, the command
 goes to the provider as typed, with no excerpt and no handoff record, and the
-notice says so instead.
+notice says so instead. For a saved session it also says what happens if that
+session cannot be resumed when you send: the command runs in the new session
+without the task's conversation, except `/compact` on Claude and Codex, which
+is not sent because a new session has nothing to compact.
 
 The notice uses the same rules that build the prompt, so the numbers are what
 the provider receives when the session it names is the one used. The session
