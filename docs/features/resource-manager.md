@@ -84,6 +84,15 @@ it uses the observed dependency link and the current repository initialization
 command. The Archived shelf reads saved records without running
 repository inspections.
 
+A workspace checked out on a commit rather than a branch (detached HEAD) can be
+archived when that commit is on a local branch, a tag or a remote branch.
+Archive records the commit, and Restore checks the worktree out on that commit
+again, still detached. If the detached HEAD has commits that are on no branch,
+tag or remote branch, archive is blocked because removing the worktree would
+lose them; choose **Archive and keep files on disk**, or create a branch first.
+A detached workspace has no branch to delete or pull request to check, and its
+uncommitted changes cannot be saved on archive.
+
 The sidebar's **Archive** confirmation includes saving uncommitted changes.
 In the cleanup center, select the workspace and turn on **Save uncommitted
 changes and archive** in the confirmation. This preserves staged changes,
