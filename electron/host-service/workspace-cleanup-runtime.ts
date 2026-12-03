@@ -448,7 +448,9 @@ export function createWorkspaceCleanupRuntime(ports: {
    * non-null result refuses the action.
    * `unattended` is an archive nobody confirms: every automatic one, and Tidy's.
    * `keepIgnored` (Tidy) also keeps a copy of ignored files that look like
-   * someone's own (`workspace-archive-keep-files.ts`).
+   * someone's own (`workspace-archive-keep-files.ts`) and refuses the archive
+   * when a file it should copy cannot be copied. The cleanup rules' automatic
+   * archive keeps what fits and reports how many it skipped, as before.
    */
   async function perform(input: WorkspaceCleanupActArgs, automatic = false, verify?: () => Promise<string | null>, guard?: (current: WorkspaceCleanupRow) => Promise<string | null>, unattended = automatic, keepIgnored = false): Promise<WorkspaceCleanupResult> {
     const args = WorkspaceCleanupActArgsSchema.parse(input);
@@ -646,10 +648,11 @@ export function createWorkspaceCleanupRuntime(ports: {
               if (removeCheckout && args.action !== "delete") {
                 try {
                   const ignored = await listWorkspaceArchiveIgnoredFiles(row.path);
-                  // Nobody confirms an unattended archive: it must keep a copy of every file it should,
-                  // or leave the checkout. Tidy also keeps the ignored files that look like someone's own.
-                  const skipped = await saveArchiveSensitiveFiles(row.path, sensitiveFilesPath(), ignored, {
-                    keep: keepIgnored ? await ignoredFilesToKeep(row.path, ignored) : [], requireAll: unattended && args.action === "archive" });
+                  // Nobody confirms a Tidy archive: it also keeps the ignored files that look like someone's
+                  // own, and it must keep a copy of every file it should or leave the checkout. The plan's
+                  // check can be stale or miss copies an earlier attempt left; this is the one that counts.
+                  const skipped = await saveArchiveSensitiveFiles(row.path, sensitiveFilesPath(), ignored, keepIgnored
+                    ? { keep: await ignoredFilesToKeep(row.path, ignored), requireAll: true } : {});
                   if (skipped) result.sensitiveFilesSkipped = skipped;
                 } catch (error) {
                   const reason = error instanceof Error ? error.message : "";

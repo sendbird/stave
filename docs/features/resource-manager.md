@@ -244,9 +244,9 @@ which ignored paths are whole folders and which are single files:
 The copies are limited to 50 files of at most 1 MB each. A file over that
 size, or more files than that, keeps the workspace: the notice counts it under
 uncommitted changes and **Clean up workspaces** names the reason. Archive it
-yourself there once you have moved the files. An automatic archive by the
-[cleanup rules](#automatic-cleanup) likewise stops when a secret-like file
-cannot be copied.
+yourself there once you have moved the files. The
+[cleanup rules](#automatic-cleanup) are unchanged: their archive copies the
+secret-like files that fit and reports how many it skipped.
 
 Each action is checked again right before it runs, for the workspace as it is
 then. A workspace that was moved to another branch since Tidy started, a

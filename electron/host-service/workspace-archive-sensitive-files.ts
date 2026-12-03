@@ -108,8 +108,8 @@ export interface ArchiveCopyOptions {
   /** More ignored files to keep a copy of, besides the secret-like ones (`workspace-archive-keep-files.ts`). */
   keep?: readonly string[];
   /**
-   * For an archive nobody confirms: refuse with `ignoredFilesNotSaved`, keeping no new copy,
-   * when a file that should be copied is over the size limit or past the file limit.
+   * For a Tidy archive: refuse with `ignoredFilesNotSaved`, keeping no new copy, when a
+   * file that should be copied is over the size limit or past the file limit.
    */
   requireAll?: boolean;
 }
