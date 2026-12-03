@@ -132,9 +132,26 @@ Automatic cleanup never enables this option.
 Permanent deletion confirms removal of history and the clean worktree in a
 separate dialog. Cancel receives initial focus, Escape closes only that dialog,
 and Enter never confirms permanent deletion. Branch
-deletion is a separate choice, offered for merged or pushed branches. It uses
-safe deletion; force deletion of an unmerged branch requires explicit opt-in,
-off by default. Local remote-tracking evidence is used without fetching.
+deletion is a separate choice, offered for merged or pushed branches. Force
+deletion of an unmerged branch requires explicit opt-in, off by default. Local
+remote-tracking evidence is used without fetching.
+
+A squash or rebase merge puts a branch's changes in the default branch under
+new commit ids, so Git itself still calls the branch unmerged. Stave counts
+such a branch as merged, and its commits as kept, on either of these:
+
+- **Its changes are already in the default branch.** Merging the branch into
+  the default branch, or into the default branch's upstream as last fetched,
+  would change nothing. This recognizes a recent squash merge. It stops
+  working once the default branch rewrites the same lines, and it never
+  applies to commits that add up to no change.
+- **Its pull request merged** while the local branch is on that pull request's
+  head commit or behind it.
+
+Stave reads this evidence for workspaces that have a checkout whenever it
+lists them. For an archived workspace or a leftover branch it reads it when
+you act on that row, because the check merges each branch once. Deleting a
+branch on this evidence checks first that the branch has not moved.
 
 ### Worktrees left by sub-agents
 
@@ -186,7 +203,8 @@ removing or changing worktrees, branches, files or cleanup history.
 Each row shows blockers such as uncommitted changes, a running turn or an
 open terminal. `preview.dirty` reports changes Git sees, excluding Stave's
 managed dependency link for registered workspaces. `preview.branchMerge` uses
-the local default branch. Pull request status is reported separately for
+the local default branch and, for a workspace with a checkout, the squash-merge
+evidence above. Pull request status is reported separately for
 registered branches that can be checked. A merged PR counts as merge evidence
 only when its head commit matches the current local branch tip. A missing or
 failed check may show `null` or `unknown`. A partial disk measurement is a

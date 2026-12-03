@@ -550,10 +550,13 @@ action, only when all of these hold:
    ignore, no tracked file Git hides from status (`assume-unchanged` or
    `skip-worktree`) with an edit, and no unfinished merge, rebase, cherry-pick,
    revert or bisect.
-5. Its HEAD and branch have no commit unreachable from both the parent
-   workspace's HEAD and the default branch. This replaces the ordinary
-   automatic archive's unpushed-commit check, since those commits are kept by
-   the parent's branch or the default branch.
+5. Its HEAD and branch have no commit of their own. A commit is not its own
+   when the parent workspace's HEAD or the default branch reaches it, or holds
+   the same change under another commit id (the parent cherry-picked it).
+   The child also has none when its whole branch is already in one of them by
+   content, as after a squash merge. This replaces the ordinary automatic
+   archive's unpushed-commit check, since that work is kept by the parent's
+   branch or the default branch.
 6. The archive's other blockers allow it (current workspace, running turn,
    open terminal, pending attention, ownership and the rest).
 7. The user did not restore it from **Clean up workspaces** since it was last

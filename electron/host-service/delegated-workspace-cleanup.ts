@@ -12,8 +12,10 @@
  * - no other delegated workspace still nests under it;
  * - its worktree has no uncommitted or untracked files that Git does not
  *   ignore;
- * - its HEAD and branch have no commit that is unreachable from the parent
- *   workspace's HEAD and from the default branch;
+ * - its HEAD and branch have no commit of their own: each one is reachable
+ *   from the parent workspace's HEAD or the default branch, or is the same
+ *   change as a commit there (the parent cherry-picked it), or the whole
+ *   branch is already in one of them by content (a squash merge);
  * - the user did not restore it from Clean up workspaces after an archive;
  *   a restored child stays until the user archives it again;
  * - the archive's own blockers allow it (current workspace, running turn,
@@ -36,6 +38,7 @@ import { existsSync } from "node:fs";
 import { worktreeStatusHasMeaningfulChanges } from "../../src/lib/workspace-archive-status";
 import type { DelegatedWorkspaceLink } from "../../src/lib/workspace-delegation-tree";
 import type { WorkspaceCleanupResult, WorkspaceCleanupRow } from "../../src/lib/workspace-cleanup-contract";
+import { commitsNotPickedInto, contentMergedInto } from "./workspace-branch-merge";
 
 export type DelegatedChildGit = (cwd: string, args: string[]) => Promise<{ ok: boolean; stdout: string }>;
 
@@ -79,8 +82,12 @@ async function resolveCommit(git: DelegatedChildGit, cwd: string, ref: string) {
 }
 
 /**
- * Commits reachable from the child's HEAD or branch and from neither the
- * parent workspace's HEAD nor the default branch (local, else `origin/`).
+ * Commits of the child's HEAD or branch that are its own: reachable from
+ * neither the parent workspace's HEAD nor the default branch (local, else
+ * `origin/`), and not the same change as a commit one of them has. Picking or
+ * squashing the child's work gives it new commit ids, so reachability alone
+ * would keep a child whose work the parent already took. Zero as well when a
+ * whole tip is already in one of them by content (`workspace-branch-merge.ts`).
  * Null when a needed ref cannot be read or there is nothing to compare with.
  */
 export async function countDelegatedChildUniqueCommits(git: DelegatedChildGit, input: Pick<DelegatedChildCleanupInput, "childPath" | "childBranch" | "parentPath" | "defaultBranch">): Promise<number | null> {
@@ -103,9 +110,28 @@ export async function countDelegatedChildUniqueCommits(git: DelegatedChildGit, i
     if (base) reachable.push(base);
   }
   if (reachable.length === 0) return null;
-  const count = await git(input.childPath, ["rev-list", "--count", ...tips, "--not", ...reachable]);
-  const value = Number(count.stdout.trim());
-  return count.ok && Number.isInteger(value) && value >= 0 ? value : null;
+  const listed = await git(input.childPath, ["rev-list", ...tips, "--not", ...reachable]);
+  if (!listed.ok) return null;
+  let own = new Set(listed.stdout.split("\n").map((line) => line.trim()).filter((line) => SHA.test(line)));
+  if (own.size === 0) return 0;
+  // A commit stays the child's own only while no compared commit carries the same patch.
+  for (const base of reachable) {
+    const unpicked = new Set<string>();
+    let readable = true;
+    for (const tip of tips) {
+      const commits = await commitsNotPickedInto(git, input.childPath, base, tip);
+      if (!commits) { readable = false; break; }
+      for (const commit of commits) unpicked.add(commit);
+    }
+    if (readable) own = new Set([...own].filter((commit) => unpicked.has(commit)));
+    if (own.size === 0) return 0;
+  }
+  for (const base of reachable) {
+    let merged = true;
+    for (const tip of tips) merged = merged && await contentMergedInto(git, input.childPath, base, tip);
+    if (merged) return 0;
+  }
+  return own.size;
 }
 
 /** Applies the rules above; Git is read only when the delegation itself allows cleanup. */

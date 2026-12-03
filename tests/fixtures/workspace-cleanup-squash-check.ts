@@ -1,0 +1,164 @@
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { SqliteStore } from "../../electron/persistence/sqlite-store";
+import { createWorkspaceCleanupRuntime } from "../../electron/host-service/workspace-cleanup-runtime";
+import { workspaceExecutionGate } from "../../electron/shared/workspace-execution-gate";
+
+// A squash merge puts a branch's changes in the default branch under a new commit id.
+// Real Git and SQLite; only the pull request service is faked.
+async function main() {
+  const root = mkdtempSync(join(tmpdir(), "workspace-cleanup-squash-"));
+  const env = { ...process.env, GIT_AUTHOR_NAME: "Test", GIT_AUTHOR_EMAIL: "test@example.com", GIT_COMMITTER_NAME: "Test", GIT_COMMITTER_EMAIL: "test@example.com" };
+  const git = (cwd: string, ...args: string[]) => execFileSync("git", ["-c", "commit.gpgsign=false", ...args], { cwd, env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+  const store = new SqliteStore({ dbPath: join(root, "state.sqlite"), runMaintenance: false });
+  const ids = ["squashed", "behind", "rewritten", "open-pr", "unmerged", "reverted"];
+  try {
+    const repo = join(root, "repository");
+    git(root, "init", "-b", "main", repo);
+    writeFileSync(join(repo, "shared.txt"), "one\n");
+    git(repo, "add", "shared.txt");
+    git(repo, "commit", "-m", "test: initial");
+    const remote = join(root, "remote.git");
+    git(root, "init", "--bare", remote);
+    git(repo, "remote", "add", "origin", remote);
+    git(repo, "push", "-u", "origin", "main");
+
+    const paths = Object.fromEntries(ids.map(id => [id, join(root, id)]));
+    for (const id of ids) git(repo, "worktree", "add", "-b", id, paths[id]!, "main");
+    store.saveRepositoryRegistry({ repositories: [{ repositoryPath: repo, repositoryName: "Repository", lastOpenedAt: "2026-01-01", defaultBranch: "main",
+      workspaces: [{ id: "base", name: "Default", updatedAt: "2026-01-01" }, ...ids.map(id => ({ id, name: id, updatedAt: "2026-01-01" }))], activeWorkspaceId: "base",
+      workspacePathById: { base: repo, ...paths }, workspaceBranchById: { base: "main", ...Object.fromEntries(ids.map(id => [id, id])) },
+      workspaceDefaultById: { base: true, ...Object.fromEntries(ids.map(id => [id, false])) } }] });
+    for (const id of ids) store.upsertWorkspace({ id, name: id, snapshot: { activeTaskId: null, tasks: [], messagesByTask: {} } });
+
+    const prs = new Map<string, { state: "OPEN" | "MERGED" | "CLOSED"; headRefOid: string }>();
+    const pr = async ({ target }: { target?: string }) => {
+      const found = target ? prs.get(target) : undefined;
+      return { ok: true, pr: found ? { ...found, number: 1, headRefName: target, mergedAt: null } as never : null, stderr: "" } as never;
+    };
+    const runtime = createWorkspaceCleanupRuntime({ store: () => store, hasTerminals: () => false, pr });
+    const row = async (id: string) => (await runtime.list()).rows.find(item => item.id === id)!;
+    const archive = (id: string, deleteBranch = true) => runtime.act({ action: "archive", workspaceId: id, repositoryPath: repo, ...(deleteBranch ? { deleteBranch: true } : {}) });
+    const branchExists = (name: string) => git(repo, "for-each-ref", "--format=%(refname:short)", `refs/heads/${name}`) === name;
+    const commitFile = (cwd: string, name: string, content: string, message: string) => {
+      writeFileSync(join(cwd, name), content);
+      git(cwd, "add", name);
+      git(cwd, "commit", "-m", message);
+    };
+    const squashIntoMain = (branch: string) => {
+      git(repo, "merge", "--squash", branch);
+      git(repo, "commit", "-m", `squash ${branch}`);
+    };
+
+    // Every workspace gets work of its own that no remote has.
+    commitFile(paths.squashed!, "squashed.txt", "squashed", "feat: squashed");
+    commitFile(paths.squashed!, "squashed-2.txt", "second", "feat: squashed again");
+    commitFile(paths.behind!, "behind.txt", "behind", "feat: behind");
+    commitFile(paths.rewritten!, "shared.txt", "two\n", "feat: rewritten");
+    commitFile(paths["open-pr"]!, "open.txt", "open", "feat: open");
+    commitFile(paths.unmerged!, "unmerged.txt", "unmerged", "feat: unmerged");
+    commitFile(paths.reverted!, "reverted.txt", "reverted", "feat: reverted");
+    for (const id of ids) {
+      const before = await row(id);
+      assert.deepEqual(before.blockers, ["unpushedCommits"], `${id} starts with work only it has`);
+      assert.equal(before.branchDeletable, false, id);
+      assert.equal(before.reasons.includes("branchMerged"), false, id);
+    }
+
+    // The default branch's upstream has the squash while the local default branch is behind.
+    squashIntoMain("behind");
+    git(repo, "push", "origin", "main");
+    git(repo, "reset", "--hard", "HEAD~1");
+    const refsBefore = git(repo, "show-ref");
+    const behind = await row("behind");
+    assert.deepEqual(behind.blockers, [], "A squash on the upstream default branch is merge evidence");
+    assert.ok(behind.reasons.includes("branchMerged"));
+    assert.equal(behind.branchDeletable, true);
+    const previewed = (await runtime.preview({ repositoryPath: repo })).rows.find(item => item.id === "behind")!;
+    assert.equal(previewed.preview?.branchMerge, "merged");
+    assert.equal(git(repo, "show-ref"), refsBefore, "Reading merge evidence changes no ref");
+    git(repo, "reset", "--hard", "origin/main");
+
+    // Squash-merged into the local default branch and never pushed.
+    squashIntoMain("squashed");
+    const squashed = await row("squashed");
+    assert.deepEqual(squashed.blockers, []);
+    assert.ok(squashed.reasons.includes("branchMerged"));
+    assert.equal(squashed.branchDeletable, true);
+    const archived = await archive("squashed");
+    assert.equal(archived.ok, true, archived.reason ?? "");
+    assert.equal(existsSync(paths.squashed!), false);
+    assert.equal(branchExists("squashed"), false, "Git's safe deletion refuses a squash-merged branch; Stave deletes it on its own evidence");
+
+    // The default branch rewrote the same line afterwards, so content no longer proves the merge.
+    squashIntoMain("rewritten");
+    commitFile(repo, "shared.txt", "three\n", "feat: later change");
+    const unproven = await row("rewritten");
+    assert.deepEqual(unproven.blockers, ["unpushedCommits"], "A rewritten squash is not provable by content");
+    // Its merged pull request is: GitHub keeps the head the local branch is on.
+    prs.set("rewritten", { state: "MERGED", headRefOid: git(repo, "rev-parse", "refs/heads/rewritten") });
+    const rewritten = await row("rewritten");
+    assert.deepEqual(rewritten.blockers, []);
+    assert.equal(rewritten.branchDeletable, true);
+    assert.equal((await archive("rewritten")).ok, true);
+    assert.equal(branchExists("rewritten"), false);
+
+    // An open pull request keeps the commits but does not make the branch deletable.
+    prs.set("open-pr", { state: "OPEN", headRefOid: git(repo, "rev-parse", "refs/heads/open-pr") });
+    const open = await row("open-pr");
+    assert.deepEqual(open.blockers, []);
+    assert.equal(open.branchDeletable, false);
+    const refused = await archive("open-pr");
+    assert.equal(refused.ok, false);
+    assert.equal(refused.reason, "unmergedBranch");
+    assert.equal(existsSync(paths["open-pr"]!), true);
+    assert.equal(branchExists("open-pr"), true);
+    // Once it merges, the action reads the pull request again instead of trusting the earlier answer.
+    prs.set("open-pr", { ...prs.get("open-pr")!, state: "MERGED" });
+    assert.equal((await archive("open-pr")).ok, true);
+    assert.equal(branchExists("open-pr"), false);
+
+    // A pull request whose head is another commit says nothing about this branch.
+    prs.set("unmerged", { state: "MERGED", headRefOid: git(repo, "rev-parse", "refs/heads/main") });
+    const unmerged = await row("unmerged");
+    assert.deepEqual(unmerged.blockers, ["unpushedCommits"]);
+    assert.equal(unmerged.branchDeletable, false);
+    const kept = await archive("unmerged");
+    assert.equal(kept.ok, false);
+    assert.equal(kept.reason, "unpushedCommits");
+    assert.equal(existsSync(paths.unmerged!), true);
+    assert.equal(branchExists("unmerged"), true);
+
+    // A squash the default branch reverted is not in it anymore.
+    squashIntoMain("reverted");
+    git(repo, "revert", "--no-edit", "HEAD");
+    const reverted = await row("reverted");
+    assert.deepEqual(reverted.blockers, ["unpushedCommits"]);
+    assert.equal(reverted.branchDeletable, false);
+
+    // A leftover branch is checked for squash evidence when it is acted on, not in every list.
+    git(repo, "branch", "leftover", "main~3");
+    commitFile(repo, "filler.txt", "filler", "chore: filler");
+    git(repo, "checkout", "-q", "leftover");
+    commitFile(repo, "leftover.txt", "leftover", "feat: leftover");
+    git(repo, "push", "-u", "origin", "leftover");
+    git(repo, "checkout", "-q", "main");
+    squashIntoMain("leftover");
+    git(repo, "push", "origin", "--delete", "leftover");
+    const leftover = (await runtime.list()).rows.find(item => item.id === "branch:leftover")!;
+    assert.ok(leftover.reasons.includes("remoteBranchGone"));
+    assert.equal(leftover.branchDeletable, false, "A whole list does not merge every leftover branch");
+    const deleted = await runtime.act({ action: "deleteBranch", workspaceId: "branch:leftover", repositoryPath: repo });
+    assert.equal(deleted.ok, true, deleted.reason ?? "");
+    assert.equal(branchExists("leftover"), false);
+  } finally {
+    store.close();
+    workspaceExecutionGate.setArchiveReader(() => []);
+    for (const id of ids) workspaceExecutionGate.resume(id);
+    rmSync(root, { recursive: true, force: true });
+  }
+}
+main().catch(error => { console.error(error); process.exitCode = 1; });

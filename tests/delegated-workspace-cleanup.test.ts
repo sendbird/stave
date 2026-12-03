@@ -82,6 +82,49 @@ describe("delegated child cleanup rules", () => {
     expect((await evaluateDelegatedChildCleanup(runner, input())).eligible).toBe(true);
   });
 
+  test("a child commit the parent cherry-picked no longer keeps it", async () => {
+    commitInChild("result.txt");
+    // The parent moved on first, so the pick gets a new commit id.
+    writeFileSync(join(parent, "later.txt"), "later");
+    git(parent, "add", "later.txt");
+    git(parent, "commit", "-m", "parent moves on");
+    git(parent, "cherry-pick", "subagent-key");
+    expect(await evaluateDelegatedChildCleanup(runner, input())).toEqual({ eligible: true, kept: [] });
+  });
+
+  test("picking one of two child commits still keeps it for the other", async () => {
+    commitInChild("first.txt");
+    commitInChild("second.txt");
+    writeFileSync(join(parent, "later.txt"), "later");
+    git(parent, "add", "later.txt");
+    git(parent, "commit", "-m", "parent moves on");
+    git(parent, "cherry-pick", "subagent-key~1");
+    expect((await evaluateDelegatedChildCleanup(runner, input())).kept).toEqual(["subagentUniqueCommits"]);
+  });
+
+  test("child commits squash-merged into the default branch no longer keep it", async () => {
+    commitInChild("first.txt");
+    commitInChild("second.txt");
+    git(repo, "merge", "--squash", "subagent-key");
+    git(repo, "commit", "-m", "squash child and parent work");
+    expect(await evaluateDelegatedChildCleanup(runner, input())).toEqual({ eligible: true, kept: [] });
+  });
+
+  test("child commits that add up to no change still keep it", async () => {
+    commitInChild("attempt.txt");
+    git(child, "rm", "-q", "attempt.txt");
+    git(child, "commit", "-m", "child drops the attempt");
+    expect((await evaluateDelegatedChildCleanup(runner, input())).kept).toEqual(["subagentUniqueCommits"]);
+  });
+
+  test("a squash the default branch reverted keeps the child", async () => {
+    commitInChild("result.txt");
+    git(repo, "merge", "--squash", "subagent-key");
+    git(repo, "commit", "-m", "squash child and parent work");
+    git(repo, "revert", "--no-edit", "HEAD");
+    expect((await evaluateDelegatedChildCleanup(runner, input())).kept).toEqual(["subagentUniqueCommits"]);
+  });
+
   test("a commit on the child's HEAD that its branch lacks still counts", async () => {
     commitInChild("result.txt");
     git(parent, "merge", "--ff-only", "subagent-key");

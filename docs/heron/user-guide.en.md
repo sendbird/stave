@@ -1579,7 +1579,9 @@ links and the configured initialization command, with progress and failure shown
 Older workspaces without saved creation options use the observed dependency link
 and the current repository initialization command.
 Branch deletion is optional, safe by default; forcing an
-unmerged branch requires an unchecked-by-default confirmation.
+unmerged branch requires an unchecked-by-default confirmation. A squash-merged
+branch counts as merged when its changes are already in the default branch or
+its pull request merged, so it needs no forcing.
 
 **Settings > Workspaces** provides independent, disabled-by-default cleanup
 rules for merged PRs, inactivity, archived worktrees and a per-repository

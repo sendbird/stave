@@ -7,6 +7,7 @@ import { workspaceRunningCleanupBlockers } from "./workspace-cleanup-running";
 import { createWorkspaceDiskUsage, readWorkspaceDiskUsage, workspaceDiskFolders, type WorkspaceDiskUsage } from "./workspace-disk-usage";
 import { createSubAgentWorktrees } from "./subagent-worktrees";
 import { createDelegatedWorkspaceCleanup } from "./delegated-workspace-cleanup";
+import { contentMergedInto, defaultBranchCommits } from "./workspace-branch-merge";
 import { lstat, symlink } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import type { SqliteStore } from "../persistence/sqlite-store";
@@ -66,7 +67,8 @@ export function createWorkspaceCleanupRuntime(ports: {
     restoredByUser: (repositoryPath, workspaceId) => saved().userRestoredAt?.[failureKey(repositoryPath, workspaceId)] !== undefined,
   });
   const mergedAtByWorkspace = new Map<string, number>();
-  const prSavedTips = new Set<string>();
+  const prSavedTips = new Map<string, "merged" | "saved">();
+  const contentMergedTips = new Map<string, boolean>();
   let running = false;
   let actionChain = Promise.resolve();
   let lastGoodState = { policy: DEFAULT_WORKSPACE_CLEANUP_POLICY, recent: [], lastRun: 0 } as import("zod").infer<typeof WorkspaceCleanupStateSchema>;
@@ -169,20 +171,45 @@ export function createWorkspaceCleanupRuntime(ports: {
    * A squash-merged PR whose head branch was deleted leaves no remote-tracking
    * ref after a pruning fetch, so `--not --remotes` counts every pushed commit.
    * GitHub keeps the PR head, which is enough when the local tip is that head
-   * or one of its ancestors. Confirmed tips are remembered; a moved tip re-checks.
+   * or one of its ancestors: `saved` then, and `merged` once the PR merged.
+   * Confirmed tips are remembered; a moved tip re-checks, and `recheck` reads a
+   * saved one again to see whether it merged since.
    */
-  async function savedByPullRequest(repositoryPath: string, branch: string, branchRef: string, signal?: AbortSignal) {
-    const tip = await git(repositoryPath, ["rev-parse", "--verify", "--quiet", `${branchRef}^{commit}`], signal);
-    if (!tip.ok) return false;
-    const key = JSON.stringify([canonical(repositoryPath), branch, tip.stdout.trim()]);
-    if (prSavedTips.has(key)) return true;
+  async function pullRequestEvidence(repositoryPath: string, branch: string, tip: string, recheck: boolean, signal?: AbortSignal): Promise<"merged" | "saved" | null> {
+    if (!tip) return null;
+    const key = JSON.stringify([canonical(repositoryPath), branch, tip]);
+    const known = prSavedTips.get(key);
+    if (known === "merged" || (known && !recheck)) return known;
     const status = await readPr({ cwd: repositoryPath, target: branch }, signal);
     const head = status.ok ? status.pr?.headRefOid?.trim() : undefined;
-    if (!head || !/^[0-9a-f]{40,64}$/i.test(head)) return false;
-    const saved = head.toLowerCase() === tip.stdout.trim().toLowerCase()
-      || (await git(repositoryPath, ["merge-base", "--is-ancestor", tip.stdout.trim(), head], signal)).ok;
-    if (saved) prSavedTips.add(key);
-    return saved;
+    if (!head || !/^[0-9a-f]{40,64}$/i.test(head)) return known ?? null;
+    const saved = head.toLowerCase() === tip.toLowerCase()
+      || (await git(repositoryPath, ["merge-base", "--is-ancestor", tip, head], signal)).ok;
+    if (!saved) return null;
+    const evidence = status.pr?.state === "MERGED" ? "merged" : "saved";
+    prSavedTips.set(key, evidence);
+    return evidence;
+  }
+  /**
+   * A squash or rebase merge leaves the branch outside the default branch's
+   * history although its changes are in it (`workspace-branch-merge.ts`). The
+   * answer for one tip and one default-branch commit never changes.
+   */
+  async function mergedByContent(repositoryPath: string, tip: string, defaultBranch: string, signal?: AbortSignal) {
+    if (!tip) return false;
+    for (const base of await defaultBranchCommits(git, repositoryPath, defaultBranch, signal)) {
+      const key = JSON.stringify([canonical(repositoryPath), tip, base]);
+      let merged = contentMergedTips.get(key);
+      if (merged === undefined) {
+        merged = await contentMergedInto(git, repositoryPath, base, tip, signal);
+        // A cancelled command reads as "not merged"; do not remember it.
+        signal?.throwIfAborted();
+        if (contentMergedTips.size >= 4000) contentMergedTips.clear();
+        contentMergedTips.set(key, merged);
+      }
+      if (merged) return true;
+    }
+    return false;
   }
   function readPr(args: Parameters<typeof fetchGitHubPrStatus>[0], signal?: AbortSignal) {
     signal?.throwIfAborted();
@@ -211,7 +238,12 @@ export function createWorkspaceCleanupRuntime(ports: {
   }
   const initialPreview = (): WorkspaceCleanupPreview => ({ disk: null, branchMerge: "unknown", pullRequest: "unknown", dirty: null });
 
-  async function inspect(row: WorkspaceCleanupRow, scanDisk = false, checkPr = false, action?: WorkspaceCleanupActArgs["action"], preview?: WorkspaceCleanupPreview, signal?: AbortSignal): Promise<WorkspaceCleanupRow> {
+  /**
+   * `thorough` also reads squash-merge evidence for an archived workspace or a
+   * leftover branch. That costs a merge per branch and a pull request read, so a
+   * whole list asks it only for checkouts; one targeted row and an action do.
+   */
+  async function inspect(row: WorkspaceCleanupRow, scanDisk = false, checkPr = false, action?: WorkspaceCleanupActArgs["action"], preview?: WorkspaceCleanupPreview, signal?: AbortSignal, thorough = false): Promise<WorkspaceCleanupRow> {
     signal?.throwIfAborted();
     const checkGit: typeof git = (cwd, args) => git(cwd, args, signal);
     if (row.leftoverFiles && !preview) return { ...row, blockers: ["worktreeLeftoverFiles"] };
@@ -228,14 +260,23 @@ export function createWorkspaceCleanupRuntime(ports: {
     if (exists) {
       const base = repository?.defaultBranch || "main";
       if (preview) preview.branchMerge = await branchMergePreview(row.repositoryPath, branchRef, base);
-      const merged = preview ? preview.branchMerge === "merged" : (await checkGit(row.repositoryPath, ["merge-base", "--is-ancestor", branchRef, `refs/heads/${base}`])).ok;
+      let merged = preview ? preview.branchMerge === "merged" : (await checkGit(row.repositoryPath, ["merge-base", "--is-ancestor", branchRef, `refs/heads/${base}`])).ok;
+      const deep = thorough || action !== undefined || (!row.archived && !row.branchOnly);
+      const resolved = await checkGit(row.repositoryPath, ["rev-parse", "--verify", "--quiet", `${branchRef}^{commit}`]);
+      const tip = resolved.ok ? resolved.stdout.trim() : "";
+      if (!merged && deep && await mergedByContent(row.repositoryPath, tip, base, signal)) {
+        merged = true;
+        if (preview) preview.branchMerge = "merged";
+      }
       const unpushed = await checkGit(row.repositoryPath, ["rev-list", "--count", branchRef, "--not", "--remotes"]);
       const onRemote = unpushed.ok && unpushed.stdout.trim() === "0";
-      // A PR head keeps the commits, but `git branch -d` still refuses a squash-merged branch.
-      const pushed = onRemote || (unpushed.ok && !row.branchOnly && await savedByPullRequest(row.repositoryPath, row.branch, branchRef, signal));
-      branchDeletable = merged || onRemote;
+      // The PR head keeps the commits on GitHub; a merged one also makes the branch safe to delete.
+      const pullRequest = !merged && !onRemote && unpushed.ok && (deep || !row.branchOnly)
+        ? await pullRequestEvidence(row.repositoryPath, row.branch, tip, thorough || action !== undefined, signal) : null;
+      branchDeletable = merged || onRemote || pullRequest === "merged";
       if (merged) reasons.push("branchMerged");
-      if (!pushed) blockers.push("unpushedCommits");
+      // Commits already in the default branch are not lost with this branch.
+      if (!merged && !onRemote && !pullRequest) blockers.push("unpushedCommits");
     }
     if (!row.branchOnly && existsSync(row.path)) {
       const top = preview ? await checkGit(row.path, ["rev-parse", "--show-toplevel"]) : null;
@@ -342,7 +383,7 @@ export function createWorkspaceCleanupRuntime(ports: {
         const activity = [row.lastActive, ...store.listWorkspaceTasks({ workspaceId: row.id }).map(task => task.updatedAt)]
           .filter((value): value is string => Boolean(value) && Number.isFinite(Date.parse(value!))).sort((a, b) => Date.parse(b) - Date.parse(a));
         const details = preview ? initialPreview() : undefined;
-        try { inspected[index] = await inspect({ ...row, lastActive: row.archived ? row.lastActive : activity[0] ?? null }, scanDisk, checkPr, undefined, details, signal); }
+        try { inspected[index] = await inspect({ ...row, lastActive: row.archived ? row.lastActive : activity[0] ?? null }, scanDisk, checkPr, undefined, details, signal, Boolean(target)); }
         catch { inspected[index] = { ...row, blockers: ["checksUnavailable"], ...(details ? { preview: details } : {}) }; }
       }
     }));
@@ -496,6 +537,9 @@ export function createWorkspaceCleanupRuntime(ports: {
           if (args.forceDeleteBranch && args.action !== "delete") throw new Error("forceRequiresPermanentDelete");
         }
         const apply = async () => {
+          const branchRef = `refs/heads/${row.branch}`;
+          // The tip the checks below prove; a branch that moves afterwards is not deleted on their word.
+          const provenTip = deleteBranch ? (await git(row.repositoryPath, ["rev-parse", "--verify", "--quiet", `${branchRef}^{commit}`])).stdout.trim() : "";
           const fresh = await inspect(row, false, false, args.action);
           if (!preserveLocalWork && willSave(row) && !willSave(fresh)) throw new Error("savedChangesUnavailable");
           const freshBlockers = remainingBlockers(fresh, fresh.blockers);
@@ -595,7 +639,13 @@ export function createWorkspaceCleanupRuntime(ports: {
           // A partial removal leaves an archive the user can restore or delete after moving the folder.
           if (leftoverFiles && args.action === "delete") return;
           if (deleteBranch) {
-            const deleted = await git(row.repositoryPath, ["branch", args.forceDeleteBranch ? "-D" : "-d", "--", row.branch]);
+            let deleted = await git(row.repositoryPath, ["branch", args.forceDeleteBranch ? "-D" : "-d", "--", row.branch]);
+            // Git's safe deletion trusts ancestry only. A squash-merged branch was proven by
+            // its content or its merged pull request, so it is deleted while it is still on that tip.
+            if (!deleted.ok && !args.forceDeleteBranch && fresh.branchDeletable && provenTip) {
+              const current = await git(row.repositoryPath, ["rev-parse", "--verify", "--quiet", `${branchRef}^{commit}`]);
+              if (current.ok && current.stdout.trim() === provenTip) deleted = await git(row.repositoryPath, ["branch", "-D", "--", row.branch]);
+            }
             if (!deleted.ok) throw new Error("branchDeleteFailed");
           }
           if (args.action === "delete") {
