@@ -21,7 +21,7 @@ async function main() {
   const git = (cwd: string, ...args: string[]) => execFileSync("git", args, { cwd, env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
   const store = new SqliteStore({ dbPath: join(root, "state.sqlite"), runMaintenance: false });
   const NOW = "2026-11-25T00:00:00.000Z";
-  const ids = ["pr-merged", "squashed", "merged", "never", "abandoned", "unmerged", "open-pr", "dirty", "hidden", "running", "current", "parent", "held-child"];
+  const ids = ["pr-merged", "squashed", "merged", "never", "abandoned", "unmerged", "open-pr", "dirty", "hidden", "running", "current", "parent", "held-child", "stacked", "reused", "secrets"];
   const otherIds = ["o-ok", "o-fail", "o-also", "o-pr"];
   try {
     const commitFile = (cwd: string, name: string, content: string, message: string) => {
@@ -36,6 +36,8 @@ async function main() {
     const createRepository = (name: string) => {
       const path = join(root, name);
       git(root, "init", "-b", "main", path);
+      writeFileSync(join(path, ".gitignore"), ".env\n");
+      git(path, "add", ".gitignore");
       commitFile(path, "shared.txt", "one\n", "test: initial");
       return path;
     };
@@ -50,11 +52,11 @@ async function main() {
     git(repo, "push", "-u", "origin", "main");
     const paths = Object.fromEntries(ids.map(id => [id, join(root, "workspaces", id)]));
     for (const id of ids) git(repo, "worktree", "add", "-b", id, paths[id]!, "main");
-    for (const id of ids) if (id !== "never") commitFile(paths[id]!, `${id}.txt`, id, `feat: ${id}`);
-    for (const id of ["squashed", "dirty", "hidden", "running", "current", "held-child"]) squashInto(repo, id);
+    for (const id of ids) if (id !== "never" && id !== "reused") commitFile(paths[id]!, `${id}.txt`, id, `feat: ${id}`);
+    for (const id of ["squashed", "dirty", "hidden", "running", "current", "held-child", "secrets"]) squashInto(repo, id);
     git(repo, "merge", "--no-ff", "-m", "merge merged", "merged");
 
-    const leftovers = ["left-pr-a", "left-pr-b", "left-unmerged", "left-squashed", "left-merged"];
+    const leftovers = ["left-pr-a", "left-pr-b", "left-unmerged", "left-squashed", "left-merged", "left-checked-out", "left-other-base"];
     for (const name of leftovers) {
       git(repo, "checkout", "-q", "-b", name, "main");
       commitFile(repo, `${name}.txt`, name, `feat: ${name}`);
@@ -63,6 +65,7 @@ async function main() {
       git(repo, "checkout", "-q", "main");
     }
     squashInto(repo, "left-squashed");
+    squashInto(repo, "left-checked-out");
     git(repo, "merge", "--no-ff", "-m", "merge left-merged", "left-merged");
     // The pull request of `left-pr-b` merged one commit ahead of the local branch.
     const leftPrBHead = tip(repo, "left-pr-b");
@@ -74,6 +77,11 @@ async function main() {
     git(paths.never!, "merge", "-q", "--ff-only", "main");
     // Committed to, then reset onto the default branch: the commit was discarded, not shipped.
     git(paths.abandoned!, "reset", "-q", "--hard", "main");
+    // A finished leftover branch that another worktree has checked out: Git would refuse to delete it.
+    git(repo, "worktree", "add", "-q", join(root, "external"), "left-checked-out");
+    // A secret-like ignored file too large for the archive to keep a copy of.
+    writeFileSync(join(paths.secrets!, ".env"), "x".repeat(1024 * 1024 + 1));
+    assert.equal(git(paths.secrets!, "status", "--porcelain"), "");
     writeFileSync(join(paths.dirty!, "notes.md"), "draft");
     // An edit Git hides from status: nobody confirms a tidy, so it must not be lost.
     git(paths.hidden!, "update-index", "--assume-unchanged", "hidden.txt");
@@ -115,10 +123,14 @@ async function main() {
       detail: { code: "child-turn-completed", responseText: "Done." }, now: NOW });
 
     let githubAvailable = true;
-    const prs = new Map<string, { state: "OPEN" | "MERGED" | "CLOSED"; headRefOid: string }>([
-      ["pr-merged", { state: "MERGED", headRefOid: tip(repo, "pr-merged") }],
-      ["open-pr", { state: "OPEN", headRefOid: tip(repo, "open-pr") }],
-      ["o-pr", { state: "MERGED", headRefOid: tip(other, "o-pr") }],
+    const prs = new Map<string, { state: "OPEN" | "MERGED" | "CLOSED"; headRefOid: string; baseRefName: string }>([
+      ["pr-merged", { state: "MERGED", headRefOid: tip(repo, "pr-merged"), baseRefName: "main" }],
+      ["open-pr", { state: "OPEN", headRefOid: tip(repo, "open-pr"), baseRefName: "main" }],
+      ["o-pr", { state: "MERGED", headRefOid: tip(other, "o-pr"), baseRefName: "main" }],
+      // A stacked pull request merged into its parent branch, not into the default branch.
+      ["stacked", { state: "MERGED", headRefOid: tip(repo, "stacked"), baseRefName: "parent" }],
+      // An older pull request of a branch with this name. The new branch never got a commit, so it is behind that head.
+      ["reused", { state: "MERGED", headRefOid: tip(repo, "unmerged"), baseRefName: "main" }],
     ]);
     const prReads: string[] = [];
     const pr = async ({ target }: { target?: string }) => {
@@ -132,16 +144,20 @@ async function main() {
       batchReads.push({ cwd, limit });
       if (!githubAvailable) return null;
       return [
-        { headRefName: "left-pr-a", headRefOid: tip(repo, "left-pr-a"), number: 11 },
-        { headRefName: "left-pr-b", headRefOid: leftPrBHead, number: 12 },
+        { headRefName: "left-pr-a", headRefOid: tip(repo, "left-pr-a"), baseRefName: "main", number: 11 },
+        { headRefName: "left-pr-b", headRefOid: leftPrBHead, baseRefName: "main", number: 12 },
         // Same branch name, another commit: says nothing about the local branch.
-        { headRefName: "left-unmerged", headRefOid: git(repo, "rev-list", "--max-parents=0", "main"), number: 13 },
+        { headRefName: "left-unmerged", headRefOid: git(repo, "rev-list", "--max-parents=0", "main"), baseRefName: "main", number: 13 },
+        // Merged, but into a release branch: the default branch does not have it.
+        { headRefName: "left-other-base", headRefOid: tip(repo, "left-other-base"), baseRefName: "release", number: 14 },
       ];
     };
     let failRemoval: string | null = null;
+    const statusCalls: string[][] = [];
     let clock = Date.parse("2027-01-01T00:00:00.000Z");
     const runtime = createWorkspaceCleanupRuntime({ store: () => store, hasTerminals: () => false, pr, mergedPullRequests, now: () => clock,
       git: async (cwd, args) => {
+        if (args.includes("status")) statusCalls.push(args);
         if (failRemoval && args[0] === "worktree" && args[1] === "remove" && args.includes(failRemoval)) return { ok: false, code: 1, stdout: "", stderr: "refused" };
         try { return { ok: true, code: 0, stdout: execFileSync("git", args, { cwd, env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }), stderr: "" }; }
         catch (error) { return { ok: false, code: 1, stdout: "", stderr: String(error) }; }
@@ -216,12 +232,19 @@ async function main() {
       current: ["inUse", "currentWorkspace"],
       parent: ["notMerged", "unpushedCommits"],
       "held-child": ["inUse", "subagentResultPending"],
+      stacked: ["notMerged", null],
+      reused: ["noWorkOfItsOwn", null],
+      secrets: ["uncommittedChanges", "sensitiveFilesNotSaved"],
       "branch:left-empty": ["noWorkOfItsOwn", null],
       "branch:left-unmerged": ["notMerged", null],
+      "branch:left-checked-out": ["inUse", "branchCheckedOut"],
+      "branch:left-other-base": ["notMerged", null],
     });
+    // A dry run does not even refresh a checkout's index.
+    assert.equal(statusCalls.length > 0 && statusCalls.every(args => args[0] === "--no-optional-locks"), true, "A dry run reads status without touching the index");
     assert.deepEqual(batchReads, [{ cwd: repo, limit: 100 }], "Leftover branches share one merged pull request read");
 
-    const leftBranches = ["never", "abandoned", "unmerged", "open-pr", "dirty", "hidden", "running", "current", "parent", "held-child", "left-empty", "left-unmerged"];
+    const leftBranches = ["never", "abandoned", "unmerged", "open-pr", "dirty", "hidden", "running", "current", "parent", "held-child", "stacked", "reused", "secrets", "left-empty", "left-unmerged", "left-checked-out", "left-other-base"];
     const leftRefs = () => leftBranches.map(branch => `${branch} ${tip(repo, branch)}`);
     const leftRefsBefore = leftRefs();
     const otherBefore = snapshot(other);
@@ -239,7 +262,7 @@ async function main() {
     for (const branch of ["left-merged", "left-pr-a", "left-pr-b", "left-squashed"]) assert.equal(branchExists(repo, branch), false, branch);
     // Everything else is exactly where it was.
     assert.deepEqual(leftRefs(), leftRefsBefore);
-    for (const id of ["never", "abandoned", "unmerged", "open-pr", "dirty", "hidden", "running", "current", "parent", "held-child"]) {
+    for (const id of ["never", "abandoned", "unmerged", "open-pr", "dirty", "hidden", "running", "current", "parent", "held-child", "stacked", "reused", "secrets"]) {
       assert.equal(existsSync(paths[id]!), true, id);
       assert.equal(store.listArchivedWorkspacesPersistence().some(record => record.workspaceId === id), false, id);
     }

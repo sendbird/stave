@@ -1598,10 +1598,13 @@ whose work is finished and deletes that workspace's local branch, deletes
 leftover local branches whose work is finished, and leaves everything else as
 it is. Finished means that nothing stands in the way (no running work, nothing
 waiting for you, no uncommitted files, not the default or selected workspace)
-and that Stave found evidence the work merged: a merged pull request, the same
-changes already in the default branch, or a branch with commits of its own that
-the default branch contains. A branch you never committed to, an open pull
-request and a workspace you have not used for a long time are left alone. A
+and that Stave found evidence the work merged: a pull request merged into the
+default branch, the same changes already in the default branch, or a branch
+whose last own commit the default branch contains. A branch you never committed
+to, an open pull request, a pull request merged into another branch and a
+workspace you have not used for a long time are left alone. Archiving removes
+the checkout, including files Git ignores. Stave keeps a copy of secret-like
+files such as `.env`, and leaves a workspace alone when it cannot. A
 notice reports how many workspaces were archived, how many branches were
 deleted and how many rows were left; **See why** opens **Clean up workspaces**.
 Turn on **Tidy automatically** in the same menu or in **Settings > Workspaces**

@@ -102,9 +102,11 @@ describe("a branch's own commits in its reflog", () => {
 
 describe("the batched merged pull request read", () => {
   const head = "a".repeat(40);
-  test("keeps entries that name a branch and a full head commit", () => {
-    expect(parseMergedPullRequests(JSON.stringify([{ headRefName: "feat/a", headRefOid: head, number: 7 }, { headRefName: "feat/b", headRefOid: "abc", number: 8 },
-      { headRefName: "", headRefOid: head, number: 9 }, { headRefOid: head, number: 10 }, null]))).toEqual([{ headRefName: "feat/a", headRefOid: head, number: 7 }]);
+  test("keeps entries that name a branch, a full head commit and the branch they merged into", () => {
+    expect(parseMergedPullRequests(JSON.stringify([{ headRefName: "feat/a", headRefOid: head, baseRefName: "main", number: 7 }, { headRefName: "feat/b", headRefOid: "abc", baseRefName: "main", number: 8 },
+      { headRefName: "", headRefOid: head, baseRefName: "main", number: 9 }, { headRefOid: head, baseRefName: "main", number: 10 },
+      // Without the branch it merged into, a pull request cannot prove the work reached the default branch.
+      { headRefName: "feat/c", headRefOid: head, number: 11 }, null]))).toEqual([{ headRefName: "feat/a", headRefOid: head, baseRefName: "main", number: 7 }]);
     expect(parseMergedPullRequests("not json")).toBeNull();
     expect(parseMergedPullRequests("{}")).toBeNull();
   });
@@ -115,9 +117,9 @@ describe("the batched merged pull request read", () => {
       calls.push([args.command, ...args.commandArgs]);
       return args.commandArgs[0] === "auth" ? { ok: auth, code: auth ? 0 : 1, stdout: "", stderr: "" } : { ...list, code: list.ok ? 0 : 1, stderr: "" };
     }) as never;
-    expect(await readMergedPullRequests("/tmp/tidy-batch-ok", 120, runner(true, { ok: true, stdout: JSON.stringify([{ headRefName: "feat/a", headRefOid: head, number: 7 }]) })))
-      .toEqual([{ headRefName: "feat/a", headRefOid: head, number: 7 }]);
-    expect(calls.at(-1)).toEqual(["gh", "pr", "list", "--state", "merged", "--json", "headRefName,headRefOid,number", "--limit", "120"]);
+    expect(await readMergedPullRequests("/tmp/tidy-batch-ok", 120, runner(true, { ok: true, stdout: JSON.stringify([{ headRefName: "feat/a", headRefOid: head, baseRefName: "main", number: 7 }]) })))
+      .toEqual([{ headRefName: "feat/a", headRefOid: head, baseRefName: "main", number: 7 }]);
+    expect(calls.at(-1)).toEqual(["gh", "pr", "list", "--state", "merged", "--json", "headRefName,headRefOid,baseRefName,number", "--limit", "120"]);
     expect(await readMergedPullRequests("/tmp/tidy-batch-signed-out", 100, runner(false, { ok: true, stdout: "[]" }))).toBeNull();
     expect(await readMergedPullRequests("/tmp/tidy-batch-failed", 100, runner(true, { ok: false, stdout: "" }))).toBeNull();
   });
@@ -131,6 +133,8 @@ describe("the tidy run", () => {
   /** Fake Git: every branch has a tip, none is reached by the default branch. */
   function setup(rows: WorkspaceCleanupRow[], patch: Partial<WorkspaceTidyPorts> = {}) {
     const acts: Array<{ args: WorkspaceCleanupActArgs; automatic: boolean }> = [];
+    /** The row as the action reads it again. */
+    const current = (id: string) => rows.find((item) => item.id === id)!;
     const prReads: string[] = [];
     const batchLimits: number[] = [];
     let automatic: string[] = [];
@@ -140,11 +144,11 @@ describe("the tidy run", () => {
       rows: async () => rows,
       act: async (args, isAutomatic, guard) => {
         acts.push({ args, automatic: isAutomatic });
-        const refused = await guard();
+        const refused = await guard(current(args.workspaceId));
         return { ok: refused === null, workspaceId: args.workspaceId, action: args.action, reason: refused };
       },
       held: () => null,
-      pullRequestEvidence: async (_repo, branch) => { prReads.push(branch); return null; },
+      mergedPullRequest: async (_repo, branch) => { prReads.push(branch); return null; },
       mergedByContent: async () => true,
       mergedPullRequests: async (_repo, limit) => { batchLimits.push(limit); return []; },
       rememberMergedPullRequest: () => {},
@@ -153,7 +157,7 @@ describe("the tidy run", () => {
       automatic: { read: () => automatic, write: (paths) => { automatic = paths; } },
       ...patch,
     };
-    return { tidy: createWorkspaceTidy(ports), acts, prReads, batchLimits };
+    return { tidy: createWorkspaceTidy(ports), acts, prReads, batchLimits, current };
   }
 
   test("a dry run plans the same report and calls no action", async () => {
@@ -203,16 +207,16 @@ describe("the tidy run", () => {
       act: async (args, _automatic, guard) => {
         // The plan saw evidence; by the time the action runs it is gone.
         merged = false;
-        const refused = await guard();
+        const refused = await guard(row({}));
         return { ok: refused === null, workspaceId: args.workspaceId, action: args.action, reason: refused };
       } });
     expect((await tidy.tidy({ repositoryPath: REPO })).left.map((item) => [item.reason, item.detail])).toEqual([["notMerged", "notMerged"]]);
     merged = true;
-    const second = setup([row({})], { held: () => held, act: async (args, _automatic, guard) => { held = "subagentActive"; const refused = await guard(); return { ok: refused === null, workspaceId: args.workspaceId, action: args.action, reason: refused }; } });
+    const second = setup([row({})], { held: () => held, act: async (args, _automatic, guard) => { held = "subagentActive"; const refused = await guard(row({})); return { ok: refused === null, workspaceId: args.workspaceId, action: args.action, reason: refused }; } });
     expect((await second.tidy.tidy({ repositoryPath: REPO })).left.map((item) => [item.reason, item.detail])).toEqual([["inUse", "subagentActive"]]);
   });
 
-  test("a branch the default branch reaches is finished only when a commit made on it is in the default branch", async () => {
+  test("a branch the default branch reaches is finished only when the last commit made on it is in the default branch", async () => {
     const tip = "b".repeat(40), kept = "c".repeat(40), discarded = "d".repeat(40);
     const reached = (reflog: string, contained: string[]) => setup([row({})], {
       mergedByContent: async () => { throw new Error("content is not read for a reached branch"); },
@@ -229,6 +233,81 @@ describe("the tidy run", () => {
     expect(await outcome(`${tip}\treset: moving to main\n${discarded}\tcommit: feat: work\n${tip}\tbranch: Created from main`, [])).toBe("noWorkOfItsOwn");
     expect(await outcome(`${tip}\tmerge main: Fast-forward\n${tip}\tbranch: Created from main`, [kept])).toBe("noWorkOfItsOwn");
     expect(await outcome("", [kept])).toBe("noWorkOfItsOwn");
+    // An older commit shipped, a later one was made and reset away: the latest work is not in the default branch.
+    expect(await outcome(`${tip}\treset: moving to main\n${discarded}\tcommit: feat: more\n${kept}\tcommit: feat: work\n${tip}\tbranch: Created from main`, [kept])).toBe("noWorkOfItsOwn");
+  });
+
+  test("a pull request counts only when it merged into the default branch", async () => {
+    const tip = "b".repeat(40);
+    const outcome = async (base: string) => {
+      const report = await setup([row({})], { mergedByContent: async () => false, mergedPullRequest: async () => ({ base, head: tip }) }).tidy.tidy({ repositoryPath: REPO, dryRun: true });
+      return report.archived[0]?.evidence ?? report.left[0]?.reason;
+    };
+    expect(await outcome("main")).toBe("pullRequest");
+    // A stacked pull request merged into its parent branch: the work is not in the default branch yet.
+    expect(await outcome("feat/parent")).toBe("notMerged");
+    expect(await outcome("")).toBe("notMerged");
+    const batch = async (baseRefName: string) => {
+      const rows = Array.from({ length: TIDY_PULL_REQUEST_BATCH_MIN }, (_, index) => branchRow(`old-${index}`));
+      const report = await setup(rows, { mergedByContent: async () => false,
+        mergedPullRequests: async () => [{ headRefName: "old-0", headRefOid: tip, baseRefName, number: 1 }] }).tidy.tidy({ repositoryPath: REPO, dryRun: true });
+      return report.deletedBranches.map((item) => item.branch);
+    };
+    expect(await batch("main")).toEqual(["old-0"]);
+    expect(await batch("release")).toEqual([]);
+  });
+
+  test("a branch the default branch reaches is not proven by an older pull request it is merely behind", async () => {
+    const tip = "b".repeat(40), olderHead = "e".repeat(40);
+    // A new branch that reuses the name of a merged one: every commit of the default branch is behind that head.
+    const reached = (head: string) => setup([row({})], {
+      mergedPullRequest: async () => ({ base: "main", head }),
+      mergedByContent: async () => { throw new Error("content is not read for a reached branch"); },
+      git: async (_cwd, args) => args[0] === "rev-parse" ? { ok: true, stdout: `${tip}\n` } : args[0] === "for-each-ref" ? { ok: true, stdout: "\n" }
+        : args[0] === "reflog" ? { ok: true, stdout: `${tip}\tbranch: Created from main` } : args[0] === "merge-base" ? { ok: args[2] === tip, stdout: "" } : { ok: false, stdout: "" },
+    }).tidy.tidy({ repositoryPath: REPO, dryRun: true });
+    expect((await reached(olderHead)).left.map((item) => item.reason)).toEqual(["noWorkOfItsOwn"]);
+    // The pull request merged this very commit, for example by a fast-forward of a branch fetched from elsewhere.
+    expect((await reached(tip)).archived.map((item) => item.evidence)).toEqual(["pullRequest"]);
+  });
+
+  test("the guard refuses a workspace that was moved to another branch after the plan", async () => {
+    const { tidy } = setup([row({})], {
+      act: async (args, _automatic, guard) => {
+        // "Continue here" put the workspace on a new branch; the evidence was read for the old one.
+        const refused = await guard(row({ branch: "feat/next" }));
+        return { ok: refused === null, workspaceId: args.workspaceId, action: args.action, reason: refused };
+      } });
+    expect((await tidy.tidy({ repositoryPath: REPO })).left.map((item) => [item.reason, item.detail])).toEqual([["checkFailed", "ownershipChanged"]]);
+  });
+
+  test("the guard reads again what an archive would lose", async () => {
+    let unsafe: string | null = null;
+    const { tidy } = setup([row({ path: "/tmp/tidy-unit-project/w1" })], { archiveFilesUnsafe: async () => unsafe,
+      act: async (args, _automatic, guard) => {
+        // A large ignored secret file appeared after the plan.
+        unsafe = "sensitiveFilesNotSaved";
+        const refused = await guard(row({ path: "/tmp/tidy-unit-project/w1" }));
+        return { ok: refused === null, workspaceId: args.workspaceId, action: args.action, reason: refused };
+      } });
+    expect((await tidy.tidy({ repositoryPath: REPO })).left.map((item) => [item.reason, item.detail])).toEqual([["uncommittedChanges", "sensitiveFilesNotSaved"]]);
+  });
+
+  test("a leftover branch that a worktree has checked out is left as in use", async () => {
+    const { tidy, acts } = setup([branchRow("old"), branchRow("held")], {
+      git: async (_cwd, args) => args[0] === "rev-parse" ? { ok: true, stdout: `${"b".repeat(40)}\n` }
+        : args[0] === "for-each-ref" ? { ok: true, stdout: args.some((arg) => arg.includes("worktreepath")) ? "old\t\nheld\t/tmp/elsewhere\n" : "\n" } : { ok: false, stdout: "" } });
+    const report = await tidy.tidy({ repositoryPath: REPO });
+    expect(report.deletedBranches.map((item) => item.branch)).toEqual(["old"]);
+    expect(report.left.map((item) => [item.id, item.reason, item.detail])).toEqual([["branch:held", "inUse", "branchCheckedOut"]]);
+    expect(acts.map((act) => act.args.workspaceId)).toEqual(["branch:old"]);
+  });
+
+  test("an archive whose branch could not be deleted is reported as archived with the branch kept", async () => {
+    const { tidy } = setup([row({})], { act: async (args) => ({ ok: false, workspaceId: args.workspaceId, action: "archive", reason: "branchDeleteFailed" }) });
+    const report = await tidy.tidy({ repositoryPath: REPO });
+    expect(WorkspaceTidyReportSchema.parse(report).archived).toEqual([{ workspaceId: "w1", name: "Work", branch: "feat/work", evidence: "content", branchKept: true }]);
+    expect(report.left).toEqual([]);
   });
 
   test("a delegation that cannot be read keeps the workspace", async () => {
@@ -264,6 +343,34 @@ describe("the tidy run", () => {
     expect(() => tidy.automaticTidy({ repositoryPath: "/tmp/tidy-unit-unregistered", enabled: true })).toThrow("repositoryNotRegistered");
   });
 
+  test("turning automatic tidying off stops a sweep that is already under way", async () => {
+    // Off while the first row is being archived: the rows after it are not acted on.
+    const between = setup([row({}), row({ id: "w2", name: "Second" })], {
+      act: async (args) => {
+        between.acts.push({ args, automatic: true });
+        between.tidy.automaticTidy({ repositoryPath: REPO, enabled: false });
+        return { ok: true, workspaceId: args.workspaceId, action: args.action, reason: null };
+      } });
+    between.tidy.automaticTidy({ repositoryPath: REPO, enabled: true });
+    const [swept] = await between.tidy.runAutomatic();
+    expect(between.acts.map((act) => act.args.workspaceId)).toEqual(["w1"]);
+    expect(swept!.left.map((item) => [item.id, item.reason, item.detail])).toEqual([["w2", "checkFailed", "automaticTidyOff"]]);
+    // Off while a row waits its turn in the action queue: the action's own check refuses it.
+    const queued = setup([row({})], {
+      act: async (args, _automatic, guard) => {
+        queued.tidy.automaticTidy({ repositoryPath: REPO, enabled: false });
+        const refused = await guard(row({}));
+        return { ok: refused === null, workspaceId: args.workspaceId, action: args.action, reason: refused };
+      } });
+    queued.tidy.automaticTidy({ repositoryPath: REPO, enabled: true });
+    const [refusedSweep] = await queued.tidy.runAutomatic();
+    expect(refusedSweep!.archived).toEqual([]);
+    expect(refusedSweep!.left.map((item) => item.detail)).toEqual(["automaticTidyOff"]);
+    // A tidy the user asked for does not depend on the automatic setting.
+    const manual = setup([row({})]);
+    expect((await manual.tidy.tidy({ repositoryPath: REPO })).archived.map((item) => item.workspaceId)).toEqual(["w1"]);
+  });
+
   test("an unregistered project is refused before anything is read", async () => {
     const { tidy } = setup([row({})]);
     await expect(tidy.tidy({ repositoryPath: "/tmp/tidy-unit-unregistered" })).rejects.toThrow("repositoryNotRegistered");
@@ -295,6 +402,9 @@ describe("the tidy toast", () => {
       expect(describeWorkspaceTidyReport(report({ left: [left("d", "uncommittedChanges")] })))
         .toEqual({ tidied: false, left: 1, title: "Nothing is finished yet. Nothing was changed.", description: "Uncommitted changes: 1" });
       expect(describeWorkspaceTidyReport(report({}))).toEqual({ tidied: false, left: 0, title: "Nothing is finished yet. Nothing was changed." });
+      // An archived workspace whose branch Git would not delete is said so.
+      expect(describeWorkspaceTidyReport(report({ archived: [{ workspaceId: "a", name: "a", branch: "a", evidence: "content", branchKept: true }] })))
+        .toEqual({ tidied: true, left: 0, title: "Workspaces archived: 1 · Branches deleted: 0 · Left: 0", description: "Branches that could not be deleted: 1" });
       await i18n.changeLanguage("ko");
       expect(describeWorkspaceTidyReport(report({ archived: [{ workspaceId: "a", name: "a", branch: "a", evidence: "content" }], left: [left("d", "needsYou")] })))
         .toEqual({ tidied: true, left: 1, title: "보관한 워크스페이스 1개 · 삭제한 브랜치 0개 · 남겨 둔 항목 1개", description: "확인 대기 1개" });

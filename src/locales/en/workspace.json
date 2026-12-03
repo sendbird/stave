@@ -1576,7 +1576,10 @@
       "subagentRestored": "Restored by you; archive it yourself when done",
       "subagentChecksUnavailable": "Could not check the worktree",
       "notMerged": "Not confirmed as merged",
-      "noWorkOfItsOwn": "No commits of its own"
+      "noWorkOfItsOwn": "No commits of its own",
+      "sensitiveFilesNotSaved": "Ignored secret files that an archive would not keep a copy of",
+      "branchCheckedOut": "Checked out in a worktree",
+      "automaticTidyOff": "Automatic tidying was turned off"
     },
     "tidy": {
       "action": "Tidy finished workspaces",
@@ -1590,6 +1593,7 @@
       "nothingFinished": "Nothing is finished yet. Nothing was changed.",
       "failed": "Could not tidy workspaces. Check Clean up workspaces for what changed.",
       "seeWhy": "See why",
+      "branchKept": "Branches that could not be deleted: {{value}}",
       "left": {
         "inUse": "In use: {{value}}",
         "needsYou": "Waiting for you: {{value}}",

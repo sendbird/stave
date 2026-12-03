@@ -1,4 +1,4 @@
-import { archiveSensitiveFilesPath, saveArchiveSensitiveFiles, restoreArchiveSensitiveFiles, deleteArchiveSensitiveFiles } from "./workspace-archive-sensitive-files";
+import { archiveSensitiveFilesPath, saveArchiveSensitiveFiles, countUnsavedArchiveSensitiveFiles, restoreArchiveSensitiveFiles, deleteArchiveSensitiveFiles } from "./workspace-archive-sensitive-files";
 import { hasWorkspaceArchiveLeftover } from "./workspace-archive-leftovers";
 import { saveWorkspaceChanges, clearSavedWorkspaceChanges, applySavedWorkspaceChanges, assertWorkspaceArchiveFilesSafe, deleteSavedWorkspaceChanges, discardPartialSavedWorkspaceChanges, listWorkspaceArchiveIgnoredFiles } from "./workspace-archive-snapshot";
 import { existsSync, realpathSync } from "node:fs";
@@ -71,6 +71,8 @@ export function createWorkspaceCleanupRuntime(ports: {
   });
   const mergedAtByWorkspace = new Map<string, number>();
   const prSavedTips = new Map<string, "merged" | "saved">();
+  /** For a tip whose pull request merged: the branch it merged into and the pull request's head commit. */
+  const prMergedInto = new Map<string, { base: string; head: string }>();
   const contentMergedTips = new Map<string, boolean>();
   let running = false;
   let actionChain = Promise.resolve();
@@ -191,6 +193,7 @@ export function createWorkspaceCleanupRuntime(ports: {
     if (!saved) return null;
     const evidence = status.pr?.state === "MERGED" ? "merged" : "saved";
     prSavedTips.set(key, evidence);
+    if (evidence === "merged") prMergedInto.set(key, { base: status.pr?.baseRefName ?? "", head });
     return evidence;
   }
   /**
@@ -403,10 +406,11 @@ export function createWorkspaceCleanupRuntime(ports: {
    * blocker with the caller's own rule and runs again once the workspace's
    * execution is stopped (`delegated-workspace-cleanup.ts`); a non-null result
    * refuses the archive with that reason. `guard` runs at the same point
-   * without replacing any blocker; a non-null result refuses the action.
+   * without replacing any blocker, with the row as it was just read again; a
+   * non-null result refuses the action.
    * `unattended` is an archive nobody confirms: every automatic one, and Tidy's.
    */
-  async function perform(input: WorkspaceCleanupActArgs, automatic = false, verify?: () => Promise<string | null>, guard?: () => Promise<string | null>, unattended = automatic): Promise<WorkspaceCleanupResult> {
+  async function perform(input: WorkspaceCleanupActArgs, automatic = false, verify?: () => Promise<string | null>, guard?: (current: WorkspaceCleanupRow) => Promise<string | null>, unattended = automatic): Promise<WorkspaceCleanupResult> {
     const args = WorkspaceCleanupActArgsSchema.parse(input);
     const verified = automatic && args.action === "archive" && verify !== undefined;
     let result: WorkspaceCleanupResult = { ok: false, workspaceId: args.workspaceId, action: args.action, reason: null };
@@ -553,7 +557,7 @@ export function createWorkspaceCleanupRuntime(ports: {
           if (!preserveLocalWork && willSave(row) && !willSave(fresh)) throw new Error("savedChangesUnavailable");
           const freshBlockers = remainingBlockers(fresh, fresh.blockers);
           if (freshBlockers.length) throw new Error(freshBlockers.join(","));
-          const refused = verified ? await verify!() : guard ? await guard() : null;
+          const refused = verified ? await verify!() : guard ? await guard(fresh) : null;
           if (refused) throw new Error(refused);
           const repository = ports.store().loadRepositoryRegistry().find(repo => repo.repositoryPath === row.repositoryPath)!;
           const linked = repository.linkedWorkspacePaths?.some(path => canonical(path) === canonical(row.path)) || ports.store().listArchivedWorkspacesPersistence().find(record => record.workspaceId === row.id)?.creationOptions?.linkedWorktree;
@@ -698,7 +702,7 @@ export function createWorkspaceCleanupRuntime(ports: {
     }
     return result;
   }
-  function act(args: WorkspaceCleanupActArgs, automatic = false, verify?: () => Promise<string | null>, guard?: () => Promise<string | null>, unattended = automatic) {
+  function act(args: WorkspaceCleanupActArgs, automatic = false, verify?: () => Promise<string | null>, guard?: (current: WorkspaceCleanupRow) => Promise<string | null>, unattended = automatic) {
     const pending = actionChain.then(() => perform(args, automatic, verify, guard, unattended));
     actionChain = pending.then(() => {}, () => {});
     return pending;
@@ -706,15 +710,28 @@ export function createWorkspaceCleanupRuntime(ports: {
   // Tidy finished workspaces (`workspace-tidy.ts`): every action is the ordinary one above.
   const tidying = createWorkspaceTidy({
     store: ports.store, git,
-    rows: async repositoryPath => (await list(false, false, { repositoryPath })).rows,
+    // A signal that never fires makes the list read `git status` without refreshing the index, as a preview does.
+    rows: async repositoryPath => (await list(false, false, { repositoryPath }, undefined, new AbortController().signal)).rows,
     act: (args, automatic, guard) => act(args, automatic, undefined, guard, true),
     held: (workspaceId, repositoryPath) => delegated.held(workspaceId, repositoryPath),
-    pullRequestEvidence: (repositoryPath, branch, tip) => pullRequestEvidence(repositoryPath, branch, tip, true),
+    mergedPullRequest: async (repositoryPath, branch, tip) => await pullRequestEvidence(repositoryPath, branch, tip, true) === "merged"
+      ? prMergedInto.get(JSON.stringify([canonical(repositoryPath), branch, tip])) ?? null : null,
     mergedByContent,
     mergedPullRequests: ports.mergedPullRequests ?? readMergedPullRequests,
-    rememberMergedPullRequest: (repositoryPath, branch, tip) => { prSavedTips.set(JSON.stringify([canonical(repositoryPath), branch, tip]), "merged"); },
-    archiveFilesUnsafe: async path => !path || !existsSync(path) ? null
-      : assertWorkspaceArchiveFilesSafe(path).then(() => null, error => error instanceof Error ? error.message : "checksUnavailable"),
+    rememberMergedPullRequest: (repositoryPath, branch, tip, pullRequest) => {
+      const key = JSON.stringify([canonical(repositoryPath), branch, tip]);
+      prSavedTips.set(key, "merged");
+      prMergedInto.set(key, pullRequest);
+    },
+    // Nobody confirms a Tidy archive, so it also leaves a workspace whose secret-like ignored
+    // files the archive would remove without keeping a copy.
+    archiveFilesUnsafe: async path => {
+      if (!path || !existsSync(path)) return null;
+      try {
+        await assertWorkspaceArchiveFilesSafe(path);
+        return await countUnsavedArchiveSensitiveFiles(path, await listWorkspaceArchiveIgnoredFiles(path)) ? "sensitiveFilesNotSaved" : null;
+      } catch (error) { return error instanceof Error && error.message ? error.message : "checksUnavailable"; }
+    },
     recentlyFailed: (repositoryPath, rowId) => saved().automaticFailureAt?.[failureKey(repositoryPath, rowId)] !== undefined,
     automatic: {
       read: () => saved().automaticTidy ?? [],

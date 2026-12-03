@@ -1539,7 +1539,10 @@
       "subagentRestored": "직접 복원했습니다. 다 쓰면 직접 보관해 주세요",
       "subagentChecksUnavailable": "워크트리를 확인하지 못했습니다",
       "notMerged": "병합이 확인되지 않음",
-      "noWorkOfItsOwn": "자체 커밋 없음"
+      "noWorkOfItsOwn": "자체 커밋 없음",
+      "sensitiveFilesNotSaved": "보관할 때 사본이 남지 않는 무시된 비밀 파일이 있음",
+      "branchCheckedOut": "워크트리에서 체크아웃 중",
+      "automaticTidyOff": "자동 정리가 꺼졌음"
     },
     "tidy": {
       "action": "끝난 워크스페이스 정리",
@@ -1553,6 +1556,7 @@
       "nothingFinished": "아직 끝난 작업이 없습니다. 아무것도 바꾸지 않았습니다.",
       "failed": "워크스페이스를 정리하지 못했습니다. 워크스페이스 정리에서 바뀐 내용을 확인하세요.",
       "seeWhy": "이유 보기",
+      "branchKept": "삭제하지 못한 브랜치 {{value}}개",
       "left": {
         "inUse": "사용 중 {{value}}개",
         "needsYou": "확인 대기 {{value}}개",

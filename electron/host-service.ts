@@ -1856,9 +1856,9 @@ async function handleAccountRequest(request: AnyHostServiceRequestEnvelope) {
     case "workspace.cleanup-tidy":
       await respond(request.id, await workspaceCleanupRuntime.tidy(WorkspaceTidyArgsSchema.parse(request.params))); return;
     case "workspace.cleanup-tidy-automatic": {
-      // No fields reads the setting; anything else must be a complete change.
-      const change = Object.keys(request.params ?? {}).length ? WorkspaceAutomaticTidyArgsSchema.parse(request.params) : undefined;
-      await respond(request.id, workspaceCleanupRuntime.automaticTidy(change)); return;
+      // An empty object reads the setting; anything else must be a complete change.
+      const read = cleanupZ.object({}).strict().safeParse(request.params).success;
+      await respond(request.id, workspaceCleanupRuntime.automaticTidy(read ? undefined : WorkspaceAutomaticTidyArgsSchema.parse(request.params))); return;
     }
     case "workspace.execution-status":
       await respond(request.id, workspaceExecutionGate.snapshot());

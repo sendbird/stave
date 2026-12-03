@@ -178,27 +178,51 @@ is finished only when both hold:
 1. **Nothing stands in the way.** It is not the default or selected workspace,
    has no running turn, run or script, no open terminal, nothing waiting on
    you, no pending publication or unfinished Tars work, no uncommitted files,
-   its ownership is intact, and no delegation still holds it.
+   its ownership is intact, and no delegation still holds it. A leftover
+   branch must not be checked out in any worktree.
 2. **There is evidence that its own work shipped.** One of:
-   - its pull request merged while the local branch is on that pull request's
-     head commit or behind it;
+   - its pull request merged into the default branch while the local branch
+     is on that pull request's head commit or behind it;
    - its changes are already in the default branch or its upstream (a squash
      merge, as described above);
-   - the default branch contains the branch and a commit that was made on it.
+   - the default branch contains the branch and the last commit that was made
+     on it.
 
 A branch that was created and never committed to is also contained in the
 default branch, so being contained is not enough: Stave looks in the branch's
-reflog for a commit that was made on it and that the default branch contains.
-Creating a branch, fast-forwarding it, resetting it or rebasing it is not work
-of its own, and a commit that a later reset discarded is not in the default
-branch. A reflog that expired or was turned off reads as no evidence. Without evidence the row is left, whatever its age:
+reflog for the last commit that was made on it and checks that the default
+branch contains that commit. Creating a branch, fast-forwarding it, resetting
+it or rebasing it is not work of its own, and a commit that a later reset
+discarded is not in the default branch. When an earlier commit shipped but the
+last one did not, the branch is left. A reflog that expired or was turned off
+reads as no evidence.
+
+A pull request counts only when it merged into the default branch. A stacked
+pull request merged into its parent branch has not put the work in the default
+branch yet, so its workspace is left until the changes arrive there. For a
+branch the default branch already contains, the pull request must have merged
+exactly the branch's commit: every commit of the default branch is behind some
+older pull request's head, so a new branch that reuses a merged branch's name
+would otherwise qualify. Without evidence the row is left, whatever its age:
 inactivity, an open or closed pull request, and a branch that was only pushed
 are not evidence.
 
 Tidy never deletes an archived workspace or its history, never deletes a remote
 branch, never fetches and never forces a branch deletion. A branch is deleted
 only while it is still on the commit the evidence proved. External worktrees
-linked into a project are left alone. A tidied workspace appears under
+linked into a project are left alone.
+
+Archiving removes the workspace's checkout, as every archive does, including
+files Git ignores such as build output and local notes. Stave keeps a copy of
+ignored secret-like files (`.env` and similar) within its limits of 50 files
+and 1 MB each. Because nobody confirms a Tidy archive, Tidy leaves a workspace
+when one of those files would not be copied, and when a tracked file Git hides
+from status was edited. Other ignored files are not checked: move anything you
+want to keep out of the checkout, or commit it.
+
+Each action is checked again right before it runs, for the workspace as it is
+then. A workspace that was moved to another branch since Tidy started, a
+branch that moved to another commit and work that started meanwhile are left. A tidied workspace appears under
 **Archived** and in **Recent cleanup**; because its branch is gone, restoring
 it brings back its history as read-only.
 
@@ -208,7 +232,8 @@ use, waiting for you, uncommitted changes, not merged, no commits of its own,
 or could not be checked. **See why** opens **Clean up workspaces**, which lists
 each row's blockers. When nothing was finished, the notice says so. A row whose
 action fails is counted as left with its reason and the remaining rows still
-run. Every action is checked again by the host with the workspace's execution
+run. When a workspace was archived but Git would not delete its branch, the
+notice says how many branches stayed. Every action is checked again by the host with the workspace's execution
 stopped, exactly as an archive from the cleanup center.
 
 Pull request evidence needs the GitHub CLI (`gh`) to be installed and signed
@@ -217,7 +242,9 @@ what only a pull request could prove. For a project with many leftover
 branches, Stave reads the repository's latest merged pull requests in one
 request (up to 500) instead of one request per branch; a branch whose pull
 request is older than that list is left unless Git evidence proves it. Open
-**Clean up workspaces** to act on such a branch.
+**Clean up workspaces** to act on such a branch. A dry run changes no ref,
+worktree, index, project list or cleanup state; the merge check can leave
+unreferenced Git objects that Git's garbage collection removes.
 
 **Tidy automatically** runs the same thing in the background for one project.
 It is off by default. Turn it on with the checkable item in the project's
@@ -225,7 +252,8 @@ sidebar menu or with the project's checkbox in **Settings > Workspaces**. Stave
 then tidies that project about once an hour and shortly after it starts, with
 exactly the two conditions above and no inactivity rule. Each automatic action
 is recorded in **Recent cleanup** as automatic, and a row whose automatic
-action failed is not tried again for a day.
+action failed is not tried again for a day. Turning it off also stops a run
+that is already under way: no further workspace is archived.
 
 ### Worktrees left by sub-agents
 

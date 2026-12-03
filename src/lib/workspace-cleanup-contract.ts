@@ -125,7 +125,7 @@ export const WorkspaceCleanupRunResultSchema =z.object({ results: z.array(Worksp
  */
 export const WorkspaceTidyArgsSchema = z.object({ repositoryPath: Id, dryRun: z.boolean().optional() }).strict();
 export type WorkspaceTidyArgs = z.infer<typeof WorkspaceTidyArgsSchema>;
-/** What proved the work shipped: a merged pull request, the changes in the default branch, or the branch's own commits reached by it. */
+/** What proved the work shipped: a pull request merged into the default branch, the changes in the default branch, or the branch's last own commit reached by it. */
 export const WorkspaceTidyEvidenceSchema = z.enum(["pullRequest", "content", "ancestry"]);
 export type WorkspaceTidyEvidence = z.infer<typeof WorkspaceTidyEvidenceSchema>;
 /** Why a row was left, as the small fixed set the UI counts. */
@@ -135,7 +135,8 @@ export type WorkspaceTidyLeftReason = z.infer<typeof WorkspaceTidyLeftReasonSche
 /** A dry run returns the same report with nothing done: `archived` and `deletedBranches` are then what would be. */
 export const WorkspaceTidyReportSchema = z.object({
   repositoryPath: Id,
-  archived: z.array(z.object({ workspaceId: Id, name: z.string(), branch: z.string(), evidence: WorkspaceTidyEvidenceSchema }).strict()),
+  /** `branchKept`: the workspace was archived but its local branch could not be deleted. */
+  archived: z.array(z.object({ workspaceId: Id, name: z.string(), branch: z.string(), evidence: WorkspaceTidyEvidenceSchema, branchKept: z.boolean().optional() }).strict()),
   deletedBranches: z.array(z.object({ branch: z.string(), evidence: WorkspaceTidyEvidenceSchema }).strict()),
   /** `detail` holds the host's comma-separated blocker or failure codes when there are any. */
   left: z.array(z.object({ id: Id, name: z.string(), branch: z.string(), branchOnly: z.boolean(), reason: WorkspaceTidyLeftReasonSchema, detail: z.string().nullable() }).strict()),

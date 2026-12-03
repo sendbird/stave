@@ -22,13 +22,16 @@ const LEFT_REASON_KEY = {
   checkFailed: "workspace:cleanupCenter.tidy.left.checkFailed",
 } as const satisfies Record<WorkspaceTidyLeftReason, I18nKey>;
 
-/** The toast for a finished tidy: the three counts, or that nothing was finished, and what was left by reason. */
+/** The toast for a finished tidy: the three counts, or that nothing was finished, what was left by reason, and branches that stayed. */
 export function describeWorkspaceTidyReport(report: WorkspaceTidyReport): { tidied: boolean; title: string; description?: string; left: number } {
   const tidied = report.archived.length + report.deletedBranches.length > 0;
   const reasons = WORKSPACE_TIDY_LEFT_REASONS.flatMap((reason) => {
     const value = report.left.filter((row) => row.reason === reason).length;
     return value ? [i18n.t(LEFT_REASON_KEY[reason], { value })] : [];
   });
+  // An archived workspace whose local branch Git would not delete: the branch is still there.
+  const branchesKept = report.archived.filter((row) => row.branchKept).length;
+  if (branchesKept) reasons.push(i18n.t("workspace:cleanupCenter.tidy.branchKept", { value: branchesKept }));
   return {
     tidied,
     title: tidied

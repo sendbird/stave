@@ -94,11 +94,30 @@ async function checkStore(path: string, create: boolean) {
   return true;
 }
 
+/** The ignored files an archive keeps a copy of: secret-like names outside dependency trees. */
+const sensitiveCandidates = (ignored: string[]) => ignored.filter(file => {
+  const parts = file.split("/");
+  return !parts.some(part => part.toLowerCase() === "node_modules") && parts.some(sensitive);
+});
+
+/**
+ * How many of those files an archive would remove without keeping a copy: files
+ * past the count limit and files over the size limit. An archive nobody
+ * confirms uses this to leave the workspace alone instead. A link is not
+ * counted: what it points to outside the checkout stays.
+ */
+export async function countUnsavedArchiveSensitiveFiles(cwd: string, ignored: string[]) {
+  const candidates = sensitiveCandidates(ignored);
+  let unsaved = Math.max(0, candidates.length - MAX_FILES);
+  for (const file of candidates.slice(0, MAX_FILES)) {
+    const stat = await lstat(join(cwd, file)).catch(error => { if (missing(error)) return null; throw error; });
+    if (stat?.isFile() && stat.size > MAX_BYTES) unsaved++;
+  }
+  return unsaved;
+}
+
 export async function saveArchiveSensitiveFiles(cwd: string, store: string, ignored: string[]) {
-  const candidates = ignored.filter(file => {
-    const parts = file.split("/");
-    return !parts.some(part => part.toLowerCase() === "node_modules") && parts.some(sensitive);
-  });
+  const candidates = sensitiveCandidates(ignored);
   if (!candidates.length) return 0;
   const root = await realpath(cwd);
   let skipped = 0;
