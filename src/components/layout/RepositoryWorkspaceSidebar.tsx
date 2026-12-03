@@ -928,10 +928,12 @@ export function RepositoryWorkspaceSidebar(args: {
                 className={sx(repositorySidebarStyles.viewBar, panelBarStyles.bar)}
               >
                 {/* The toggle replaces the old static "Projects" heading: it
-                    names the view you are in *and* is the control that leaves
-                    it, so the bar never claims one thing while showing another. */}
+                    marks the view you are in *and* is the control that leaves
+                    it. Two distinct icons tell the views apart; each names its
+                    view in a tooltip and as its accessible name. */}
                 <SegmentedControl value={sidebarNavView} onValueChange={(value) => updateSettings({ patch: { sidebarNavView: value } })} aria-label={tI18n("workspace:repositoryWorkspaceSidebar.view")}
-                  options={SIDEBAR_NAV_VIEW_OPTIONS.map((option) => ({ value: option.value, label: tI18n(option.value === "projects" ? "workspace:repositoryWorkspaceSidebar.shortRepos" : "workspace:repositoryWorkspaceSidebar.shortQueue"), title: option.label, icon: <option.Icon />, testId: `sidebar-view-${option.value}` }))} />
+                  iconOnly
+                  options={SIDEBAR_NAV_VIEW_OPTIONS.map((option) => ({ value: option.value, label: option.label, icon: <option.Icon />, testId: `sidebar-view-${option.value}` }))} />
                 <div className={sx(repositorySidebarStyles.viewBarActions)}>
                   <Tooltip>
                     <TooltipTrigger
