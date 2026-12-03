@@ -14,7 +14,7 @@ async function main() {
   const env = { ...process.env, GIT_AUTHOR_NAME: "Test", GIT_AUTHOR_EMAIL: "test@example.com", GIT_COMMITTER_NAME: "Test", GIT_COMMITTER_EMAIL: "test@example.com" };
   const git = (cwd: string, ...args: string[]) => execFileSync("git", ["-c", "commit.gpgsign=false", ...args], { cwd, env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
   const store = new SqliteStore({ dbPath: join(root, "state.sqlite"), runMaintenance: false });
-  const ids = ["squashed", "behind", "rewritten", "open-pr", "unmerged", "reverted", "driven", "default-driven", "moved", "taken", "pushed"];
+  const ids = ["squashed", "behind", "rewritten", "open-pr", "unmerged", "reverted", "driven", "default-driven", "text-driven", "moved", "taken", "pushed"];
   try {
     const repo = join(root, "repository");
     git(root, "init", "-b", "main", repo);
@@ -22,9 +22,10 @@ async function main() {
     // A merge driver that resolves every conflict in `driven.txt` by keeping the base's side.
     writeFileSync(join(repo, "driven.txt"), "one\n");
     writeFileSync(join(repo, "default-driven.txt"), "one\n");
+    writeFileSync(join(repo, "text-driven.txt"), "one\n");
     writeFileSync(join(repo, ".gitattributes"), "driven.txt merge=keepbase\n");
     git(repo, "config", "merge.keepbase.driver", "true");
-    git(repo, "add", "shared.txt", "driven.txt", "default-driven.txt", ".gitattributes");
+    git(repo, "add", "shared.txt", "driven.txt", "default-driven.txt", "text-driven.txt", ".gitattributes");
     git(repo, "commit", "-m", "test: initial");
     const remote = join(root, "remote.git");
     git(root, "init", "--bare", remote);
@@ -68,6 +69,7 @@ async function main() {
     commitFile(paths.reverted!, "reverted.txt", "reverted", "feat: reverted");
     commitFile(paths.driven!, "driven.txt", "branch\n", "feat: driven");
     commitFile(paths["default-driven"]!, "default-driven.txt", "branch\n", "feat: default driven");
+    commitFile(paths["text-driven"]!, "text-driven.txt", "branch\n", "feat: text driven");
     commitFile(paths.moved!, "moved.txt", "moved", "feat: moved");
     commitFile(paths.taken!, "taken.txt", "taken", "feat: taken");
     commitFile(paths.pushed!, "pushed.txt", "pushed", "feat: pushed");
@@ -166,6 +168,15 @@ async function main() {
     assert.equal(defaultDriven.branchDeletable, false);
     git(repo, "config", "--unset", "merge.default");
 
+    // A user-defined driver named `text`: Git picks it over its built-in text merge.
+    commitFile(repo, "text-driven.txt", "main\n", "feat: main changes the text-driven file");
+    git(repo, "config", "merge.text.driver", "true");
+    assert.equal(git(repo, "-c", "merge.default=text", "merge-tree", "--write-tree", "main", "text-driven").split("\n")[0], git(repo, "rev-parse", "main^{tree}"), "The user's `text` driver does drop the branch's change");
+    const textDriven = await row("text-driven");
+    assert.deepEqual(textDriven.blockers, ["unpushedCommits"], "A change a user-defined `text` driver dropped is not merged");
+    assert.equal(textDriven.branchDeletable, false);
+    git(repo, "config", "--remove-section", "merge.text");
+
     // The branch moves to another commit between the check and the deletion: it is kept.
     squashIntoMain("moved");
     const later = git(repo, "commit-tree", "moved^{tree}", "-p", "moved", "-m", "later work only this branch has");
@@ -200,6 +211,25 @@ async function main() {
     const pushedArchive = await archive("pushed");
     assert.equal(pushedArchive.reason, "branchDeleteFailed");
     assert.equal(branchExists("pushed"), true, "A pushed, unmerged branch is never force-deleted");
+
+    // A leftover branch another worktree is bisecting: its HEAD is detached, but the bisect returns to the branch.
+    git(repo, "checkout", "-q", "-b", "bisected", "main");
+    commitFile(repo, "bisected-1.txt", "one", "feat: bisected one");
+    commitFile(repo, "bisected-2.txt", "two", "feat: bisected two");
+    commitFile(repo, "bisected-3.txt", "three", "feat: bisected three");
+    git(repo, "push", "-q", "-u", "origin", "bisected");
+    git(repo, "checkout", "-q", "main");
+    squashIntoMain("bisected");
+    git(repo, "push", "-q", "origin", "--delete", "bisected");
+    const bisectTree = join(root, "bisecting");
+    git(repo, "worktree", "add", "-q", bisectTree, "bisected");
+    git(bisectTree, "bisect", "start", "bisected", "bisected~3");
+    assert.equal(git(bisectTree, "rev-parse", "--abbrev-ref", "HEAD"), "HEAD", "The bisecting worktree is on a detached HEAD");
+    const bisected = await runtime.act({ action: "deleteBranch", workspaceId: "branch:bisected", repositoryPath: repo });
+    assert.equal(bisected.reason, "branchDeleteFailed", "A branch a bisect will return to is in use");
+    assert.equal(branchExists("bisected"), true);
+    git(bisectTree, "bisect", "reset");
+    assert.equal(git(bisectTree, "symbolic-ref", "--short", "HEAD"), "bisected");
 
     // A leftover branch is checked for squash evidence when it is acted on, not in every list.
     git(repo, "branch", "leftover", "main~3");

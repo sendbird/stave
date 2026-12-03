@@ -149,8 +149,9 @@ such a branch as merged, and its commits as kept, on either of these:
   (set by an attribute or as `merge.default`) or `merge=union` that would
   resolve a conflict by keeping the default branch's side cannot make an
   unmerged change look merged. This needs Git 2.41 or newer; with an older
-  Git, or with a merge rule in `.git/info/attributes` or the system
-  attributes file, only a merged pull request proves a squash merge.
+  Git, with a merge rule in `.git/info/attributes` or the system attributes
+  file, or with a user-defined merge driver named `text`, only a merged pull
+  request proves a squash merge.
 - **Its pull request merged** while the local branch is on that pull request's
   head commit or behind it.
 
@@ -164,8 +165,9 @@ proven. It first proves that commit: it is merged into the branch's upstream
 `git branch -d` accepts, or it is squash-merged by the evidence above. It then
 deletes the ref together with a comparison against that commit, so a branch
 that another Git process moved in between is kept. A branch that a worktree
-has checked out is not deleted, and one that gets checked out during the
-deletion is put back. A branch that is only pushed, with no upstream, is not
+uses is not deleted: one that is checked out, or that a rebase or a bisect in
+progress will return to. One that a worktree begins to use during the deletion
+is put back. A branch that is only pushed, with no upstream, is not
 merged and stays.
 
 ### Worktrees left by sub-agents
