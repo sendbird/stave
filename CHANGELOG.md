@@ -1,3 +1,22 @@
+## [0.36.6](https://github.com/sendbird/stave/compare/v0.36.5...v0.36.6) (2026-12-03)
+
+### Changes
+
+- **Tidy finished workspaces** archives every finished workspace of one project in a single step, without a confirmation: in the project menu of the sidebar, the sidebar header menu and the command palette, and as `stave_tidy_workspaces` for agents. A workspace is finished only when nothing stands in the way (no running work, nothing waiting for you, no uncommitted files, not the default or selected workspace) and its work is confirmed as merged: its pull request merged into the default branch, the same changes are already in the default branch, or the default branch contains the last commit made on the branch. It deletes no branch, so an archived workspace keeps its history and can be restored. One notice reports what was archived and what was left, by reason.
+- **Tidy automatically** is a per-project switch in the project menu and **Settings > Workspaces**, off by default. It runs the same rules about once an hour and shortly after start, records each archive in **Recent cleanup** as automatic, and waits a day after a failure.
+- Workspace cleanup counts a squash-merged, rebase-merged or cherry-picked branch as merged. It no longer refuses to archive such a workspace for unpushed commits or to delete its branch as unmerged: a branch counts as merged when its changes are already in the default branch, and a branch whose pull request merged can be deleted without forcing while the local branch is on that pull request's head commit or behind it. Commits already in the local default branch no longer raise unpushed commits for the branch that also holds them.
+- Deleting a branch without forcing first proves the commit and then deletes the branch only if it is still on that commit. A branch a worktree uses is left: one that is checked out, or that a rebase or a bisect in progress will return to. Branch names are read exactly as Git prints them, so a name that ends in a space character is still recognized.
+- Restoring an archived workspace puts a saved ignored file such as `.env` back when the workspace's setup command rewrote it, and deletes the saved copies only when every file is back. Before, a setup command such as `cp .env.example .env` replaced the file and the copy was deleted. A Tidy archive also keeps a copy of ignored files that look like your own, such as a local note or a small ignored folder, and leaves the workspace alone when one of them cannot be copied.
+- A delegated subagent's workspace is no longer kept for a commit its parent cherry-picked, or for a branch already squashed into the parent or the default branch.
+
+### Features
+
+* **workspace:** tidy finished workspaces in one action ([#1126](https://github.com/sendbird/stave/issues/1126)) ([87b08c7](https://github.com/sendbird/stave/commit/87b08c7519473989b391c82faef29227a930c3e4))
+
+### Bug Fixes
+
+* **workspace:** count squash-merged branches as merged in cleanup ([#1125](https://github.com/sendbird/stave/issues/1125)) ([9f1324e](https://github.com/sendbird/stave/commit/9f1324eaed29a48d3b38c35b26f2de3ca9c81405))
+
 ## [0.36.5](https://github.com/sendbird/stave/compare/v0.36.4...v0.36.5) (2026-12-03)
 
 ### Changes
