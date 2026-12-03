@@ -1,8 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import { registerWorkspaceCleanupTools, selectWorkspaceCleanupRows, WORKSPACE_CLEANUP_TOOL_NAMES } from "../electron/main/stave-workspace-cleanup-tools";
-import { isAlwaysAllowedStaveLocalMcpTool } from "../electron/providers/stave-local-mcp-approval";
+import { isAlwaysAllowedStaveLocalMcpTool, isPromptFreeStaveLocalMcpTool } from "../electron/providers/stave-local-mcp-approval";
 import { DENIED_READ_ONLY_DELEGATION_STAVE_TOOLS, READ_ONLY_DELEGATION_STAVE_TOOLS } from "../src/lib/runs/read-only-delegation";
-import type { SubAgentWorktreeRow, WorkspaceCleanupActArgs, WorkspaceCleanupRow } from "../src/lib/workspace-cleanup-contract";
+import type { SubAgentWorktreeRow, WorkspaceCleanupActArgs, WorkspaceCleanupRow, WorkspaceTidyArgs, WorkspaceTidyReport } from "../src/lib/workspace-cleanup-contract";
 
 const REPO = "/tmp/project";
 const row = (patch: Partial<WorkspaceCleanupRow>): WorkspaceCleanupRow => ({ id: "w1", repositoryPath: REPO, repositoryName: "project", name: "Fix search",
@@ -15,17 +15,23 @@ function fakeServer() {
   return { tools, registerTool: (name: string, config: { description: string }, handler: Handler) => { tools.set(name, { description: config.description, handler }); } };
 }
 
-function setup(rows: WorkspaceCleanupRow[], result: { ok: boolean; reason: string | null } = { ok: true, reason: null }, subAgentWorktrees: SubAgentWorktreeRow[] = []) {
+const TIDY_REPORT: WorkspaceTidyReport = { repositoryPath: REPO,
+  archived: [{ workspaceId: "w1", name: "Fix search", branch: "fix/search", evidence: "pullRequest" }],
+  left: [{ id: "w2", name: "Draft", branch: "draft", reason: "uncommittedChanges", detail: "changedFiles" }] };
+
+function setup(rows: WorkspaceCleanupRow[], result: { ok: boolean; reason: string | null } = { ok: true, reason: null }, subAgentWorktrees: SubAgentWorktreeRow[] = [], tidyReport: unknown = TIDY_REPORT) {
   const server = fakeServer();
   const acts: WorkspaceCleanupActArgs[] = [];
+  const tidies: WorkspaceTidyArgs[] = [];
   const previewRequests: unknown[] = [];
   const list = async () => ({ rows, subAgentWorktrees, policy: { merged: { enabled: false, value: 1 }, inactive: { enabled: false, value: 30 }, archived: { enabled: false, value: 30 }, maximum: { enabled: false, value: 10 } }, recent: [] });
   registerWorkspaceCleanupTools(server as never, {
     list,
     preview: async (args) => { previewRequests.push(args); return list(); },
     act: async (args) => { acts.push(args); return { ...result, workspaceId: args.workspaceId, action: args.action, workspaceName: "Fix search" }; },
+    tidy: async (args) => { tidies.push(args); return tidyReport; },
   });
-  return { tools: server.tools, acts, previewRequests };
+  return { tools: server.tools, acts, previewRequests, tidies };
 }
 
 describe("workspace cleanup MCP tools", () => {
@@ -67,12 +73,46 @@ describe("workspace cleanup MCP tools", () => {
       .toEqual({ archived: false, workspaceId: "w1", workspaceName: "Fix search", reason: "changedFiles,unpushedCommits" });
   });
 
-  test("reading is allowed everywhere; archiving asks for approval and is denied to read-only runs", () => {
-    expect([...WORKSPACE_CLEANUP_TOOL_NAMES]).toEqual(["stave_list_workspace_cleanup", "stave_archive_workspace"]);
+  test("reading is allowed everywhere; archiving and tidying ask for approval and are denied to read-only runs", () => {
+    expect([...WORKSPACE_CLEANUP_TOOL_NAMES]).toEqual(["stave_list_workspace_cleanup", "stave_archive_workspace", "stave_tidy_workspaces"]);
     expect(isAlwaysAllowedStaveLocalMcpTool("stave_list_workspace_cleanup")).toBe(true);
-    expect(isAlwaysAllowedStaveLocalMcpTool("stave_archive_workspace")).toBe(false);
     expect(READ_ONLY_DELEGATION_STAVE_TOOLS).toContain("stave_list_workspace_cleanup");
-    expect(DENIED_READ_ONLY_DELEGATION_STAVE_TOOLS).toContain("stave_archive_workspace");
+    for (const tool of ["stave_archive_workspace", "stave_tidy_workspaces"]) {
+      expect(isAlwaysAllowedStaveLocalMcpTool(tool)).toBe(false);
+      // Tidy follows archive in every permission mode, including the read-only one that denies both.
+      for (const mode of ["auto", "dontAsk"] as const) expect(isPromptFreeStaveLocalMcpTool(tool, mode)).toBe(isPromptFreeStaveLocalMcpTool("stave_archive_workspace", mode));
+      expect(isPromptFreeStaveLocalMcpTool(tool, "dontAsk")).toBe(false);
+      expect(DENIED_READ_ONLY_DELEGATION_STAVE_TOOLS).toContain(tool);
+      expect(READ_ONLY_DELEGATION_STAVE_TOOLS as readonly string[]).not.toContain(tool);
+    }
+  });
+
+  test("tidy asks the host once for the whole project and returns its report", async () => {
+    const { tools, tidies, acts } = setup([row({})]);
+    const tidied = await tools.get("stave_tidy_workspaces")!.handler({ repositoryPath: REPO });
+    expect(tidies).toEqual([{ repositoryPath: REPO }]);
+    expect(tidied.structuredContent).toEqual({ dryRun: false, ...TIDY_REPORT });
+    // The tool decides nothing itself: no list, no per-workspace action.
+    expect(acts).toEqual([]);
+    expect(tools.get("stave_tidy_workspaces")!.description).toContain("dryRun");
+    expect(tools.get("stave_tidy_workspaces")!.description).toContain("deletes no branch");
+  });
+
+  test("tidy refuses a host answer that claims to have deleted a branch", async () => {
+    const { tools } = setup([row({})], undefined, [], { ...TIDY_REPORT, deletedBranches: [{ branch: "old/branch", evidence: "content" }] });
+    await expect(tools.get("stave_tidy_workspaces")!.handler({ repositoryPath: REPO })).rejects.toThrow();
+  });
+
+  test("a tidy dry run is passed to the host and marked in the result", async () => {
+    const { tools, tidies } = setup([row({})]);
+    const planned = await tools.get("stave_tidy_workspaces")!.handler({ repositoryPath: REPO, dryRun: true });
+    expect(tidies).toEqual([{ repositoryPath: REPO, dryRun: true }]);
+    expect(planned.structuredContent).toEqual({ dryRun: true, ...TIDY_REPORT });
+  });
+
+  test("tidy refuses a host answer that is not a tidy report", async () => {
+    const { tools } = setup([row({})], undefined, [], { ...TIDY_REPORT, left: [{ ...TIDY_REPORT.left[0], reason: "tooOld" }] });
+    await expect(tools.get("stave_tidy_workspaces")!.handler({ repositoryPath: REPO })).rejects.toThrow();
   });
 
   test("lists sub-agent worktrees read-only and offers no tool that removes them", async () => {

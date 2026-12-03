@@ -8,13 +8,16 @@ import { SectionStack, SettingsCard } from "./settings-dialog.shared";
 import { cleanupStyles as styles } from "./workspace-cleanup-center.styles";
 import { notifyWorkspaceCleanupChanged, openWorkspaceCleanup } from "./workspace-cleanup-events";
 import { refreshWorkspaceCleanupRegistry } from "@/store/workspace-cleanup-sync";
+import { setAutomaticTidy, useAutomaticTidyRepositories } from "./workspace-tidy";
 
-export function WorkspaceCleanupSettings() {
+/** `repositories`: the registered projects, each with its own "Tidy automatically" checkbox. */
+export function WorkspaceCleanupSettings({ repositories }: { repositories: ReadonlyArray<{ repositoryPath: string; repositoryName: string }> }) {
   const { t } = useTranslation("workspace");
   const [policy, setPolicy] = useState<WorkspaceCleanupPolicy>(DEFAULT_WORKSPACE_CLEANUP_POLICY);
   const [ready, setReady] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
+  const automaticTidy = useAutomaticTidyRepositories();
   useEffect(() => {
     let live = true;
     const api = window.api?.workspaceCleanup;
@@ -32,5 +35,10 @@ export function WorkspaceCleanupSettings() {
       <Button variant="secondary" disabled={!ready || busy} onClick={async () => { setBusy(true); try { const api = window.api?.workspaceCleanup; if (!api) throw new Error(); const { results } = await api.runNow(); setMessage(t("cleanupCenter.summary", { done: results.filter((r) => r.ok).length, skipped: results.filter((r) => !r.ok).length })); await refreshWorkspaceCleanupRegistry(); notifyWorkspaceCleanupChanged(); } catch { setMessage(t("cleanupCenter.unavailable")); } finally { setBusy(false); } }}>{t("cleanupCenter.runNow")}</Button>
       <Button variant="ghost" onClick={openWorkspaceCleanup}>{t("cleanupCenter.openCenter")}</Button>
     </div>{message && <p role="status">{message}</p>}
+  </SettingsCard>
+  <SettingsCard title={t("cleanupCenter.tidy.automatic")} description={t("cleanupCenter.tidy.automaticDescription")}>
+    {repositories.length === 0 ? <p>{t("cleanupCenter.tidy.noProjects")}</p> : repositories.map((repository) => <div key={repository.repositoryPath} className={sx(styles.rule)}>
+      <Checkbox label={repository.repositoryName} checked={automaticTidy.includes(repository.repositoryPath)} onCheckedChange={(enabled) => void setAutomaticTidy(repository.repositoryPath, Boolean(enabled))} />
+    </div>)}
   </SettingsCard></SectionStack>;
 }

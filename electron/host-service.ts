@@ -9,7 +9,7 @@ import { createQueuedTurnRecoveryHandlers } from "./host-service/turn-admission-
 import { TurnAdmissionWaitResultSchema } from "./host-service/turn-admission";
 import { createTarsBatchRuntime } from "./host-service/tars-batch";
 import { createWorkspaceCleanupRuntime } from "./host-service/workspace-cleanup-runtime";
-import { WorkspaceCleanupListArgsSchema, WorkspaceCleanupRequestIdSchema, WorkspaceCleanupPreviewArgsSchema, WorkspaceCleanupActArgsSchema, WorkspaceCleanupPolicySchema, WorkspaceDiskUsageArgsSchema, SubAgentWorktreeRemoveArgsSchema, RunningAgentWorktreesSchema } from "../src/lib/workspace-cleanup-contract";
+import { WorkspaceCleanupListArgsSchema, WorkspaceCleanupRequestIdSchema, WorkspaceCleanupPreviewArgsSchema, WorkspaceCleanupActArgsSchema, WorkspaceCleanupPolicySchema, WorkspaceDiskUsageArgsSchema, SubAgentWorktreeRemoveArgsSchema, RunningAgentWorktreesSchema, WorkspaceTidyArgsSchema, WorkspaceAutomaticTidyArgsSchema } from "../src/lib/workspace-cleanup-contract";
 import { z as cleanupZ } from "zod";
 import { undoTarsAction } from "./host-service/tars-action-undo";
 import { setRunQuestionAnswerer } from "./host-service/run-question-answer";
@@ -1853,6 +1853,13 @@ async function handleAccountRequest(request: AnyHostServiceRequestEnvelope) {
     case "workspace.cleanup-run":
       cleanupZ.object({}).strict().parse(request.params);
       await respond(request.id, await workspaceCleanupRuntime.runNow()); return;
+    case "workspace.cleanup-tidy":
+      await respond(request.id, await workspaceCleanupRuntime.tidy(WorkspaceTidyArgsSchema.parse(request.params))); return;
+    case "workspace.cleanup-tidy-automatic": {
+      // An empty object reads the setting; anything else must be a complete change.
+      const read = cleanupZ.object({}).strict().safeParse(request.params).success;
+      await respond(request.id, workspaceCleanupRuntime.automaticTidy(read ? undefined : WorkspaceAutomaticTidyArgsSchema.parse(request.params))); return;
+    }
     case "workspace.execution-status":
       await respond(request.id, workspaceExecutionGate.snapshot());
       return;

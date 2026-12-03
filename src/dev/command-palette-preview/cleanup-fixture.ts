@@ -21,6 +21,7 @@ export function installCleanupFixture() {
   let subAgentWorktrees: SubAgentWorktreeRow[] = params.has("cleanupSubAgents")
     ? [agent("a1b2c3"), agent("d4e5f6", { blockers: ["changedFiles", "recentlyModified"], bytes: 96 * 1024 * 1024 }), agent("0789ab", { branch: null, bytes: null })] : [];
   let policy = DEFAULT_WORKSPACE_CLEANUP_POLICY;
+  let automaticTidy: string[] = [];
   const changeListeners = new Set<Parameters<WorkspaceCleanupApi["onChanged"]>[0]>();
   const api: WorkspaceCleanupApi = {
     onChanged: (listener) => {
@@ -38,6 +39,20 @@ export function installCleanupFixture() {
     },
     configure: async (next) => { policy = next; return next; },
     runNow: async () => ({ results: [] }),
+    // The host decides what is finished; here every unblocked active row is, and a blocked one is left.
+    tidy: async (args) => {
+      const active = rows.filter(row => !row.archived && !row.branchOnly);
+      const finished = active.filter(row => row.blockers.length === 0);
+      for (const row of finished) { row.archived = true; row.archivedAt = new Date().toISOString(); }
+      return { repositoryPath: args.repositoryPath,
+        archived: finished.map(row => ({ workspaceId: row.id, name: row.name, branch: row.branch, evidence: "pullRequest" as const })),
+        left: active.filter(row => row.blockers.length > 0).map(row => ({ id: row.id, name: row.name, branch: row.branch,
+          reason: row.blockers.includes("changedFiles") ? "uncommittedChanges" as const : "checkFailed" as const, detail: row.blockers.join(",") })) };
+    },
+    automaticTidy: async (change) => {
+      if (change) automaticTidy = change.enabled ? [...new Set([...automaticTidy, change.repositoryPath])] : automaticTidy.filter(path => path !== change.repositoryPath);
+      return { repositories: automaticTidy };
+    },
     trashLeftover: async (args) => {
       const row = rows.find(item => item.id === args.workspaceId && item.repositoryPath === args.repositoryPath);
       if (!row?.leftoverFiles) return { ok: false, reason: "leftoverTrashUnavailable" };

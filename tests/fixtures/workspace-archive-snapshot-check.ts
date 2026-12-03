@@ -62,6 +62,31 @@ async function main() {
     assert.equal(existsSync(join(path, "ignored")), false);
     assert.equal(existsSync(secretStore), false);
 
+    // A restore runs the workspace's setup command after the copies are back, so the command can read
+    // them. One that rewrites a copied file must not cost the file: the copy is put back, and only then
+    // is it deleted from the store.
+    const withSetup = (initCommand?: string) => store!.upsertWorkspace({ id: "feature", name: "Feature", snapshot: store!.loadWorkspaceSnapshot({ workspaceId: "feature" })!,
+      creationOptions: { useRootNodeModulesSymlink: false, ...(initCommand ? { initCommand } : {}) } });
+    withSetup("grep -q 'local-only fixture' .env && printf from-setup > .env");
+    assert.equal((await act("archive")).ok, true);
+    assert.equal(readFileSync(join(secretStore, ".env"), "utf8"), "local-only fixture");
+    const afterSetup = await act("restore");
+    assert.equal(afterSetup.ok, true, JSON.stringify(afterSetup));
+    assert.equal(afterSetup.reason, null, "Nothing is left to report");
+    assert.equal(readFileSync(join(path, ".env"), "utf8"), "local-only fixture", "The setup command read the file and rewrote it; the restore put the user's file back");
+    assert.equal(existsSync(secretStore), false, "The copy is deleted once the file is back");
+    // A setup command that leaves something else at the path keeps the copy and says so.
+    withSetup("rm .env && mkdir .env");
+    assert.equal((await act("archive")).ok, true);
+    const blockedBySetup = await act("restore");
+    assert.equal(blockedBySetup.ok, true, JSON.stringify(blockedBySetup));
+    assert.equal(blockedBySetup.reason, "sensitiveFilesRestoreConflict");
+    assert.equal(readFileSync(join(secretStore, ".env"), "utf8"), "local-only fixture", "The copy stays while the file is not back");
+    rmSync(join(path, ".env"), { recursive: true });
+    writeFileSync(join(path, ".env"), "local-only fixture");
+    rmSync(secretStore, { recursive: true });
+    withSetup();
+
     rmSync(join(root, "workspace-archive-sensitive-files"), { recursive: true });
     writeFileSync(join(root, "workspace-archive-sensitive-files"), "blocked backup directory");
     const refusedBackup = await manualArchive();

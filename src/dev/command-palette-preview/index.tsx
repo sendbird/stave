@@ -4,6 +4,7 @@ import { installCleanupFixture } from "./cleanup-fixture";
 import { normalizeAppLocale } from "@/i18n";
 import { useLayoutEffect, useMemo, useState } from "react";
 import { GlobalCommandPalette } from "@/components/layout/GlobalCommandPalette";
+import { Toaster } from "@/components/ui";
 import type {
   CommandPaletteCommandHandlers,
   CommandPaletteRuntimeContext,
@@ -17,6 +18,7 @@ import type { SearchTasksArgs, SearchTasksResponse, TaskSearchResult } from "@/l
  * The global command palette on the dev preview (`?stavePreview=command-palette`),
  * open, with a small workspace and a stubbed search across repositories.
  * Choose **All repositories** to see tasks from workspaces never opened.
+ * `toasts=1` mounts the toast host for commands that report through one.
  * `theme=` and `lang=` as in the other previews. `searchDelay=<ms>` holds each
  * search response that long, so a test can type while an older result list
  * is still on screen. What the palette runs is recorded on
@@ -133,5 +135,5 @@ export function CommandPalettePreview() {
     setReady(true);
   }, [theme, builtinTheme]);
   if (ready && params.has("turnCapPreview")) return <TurnAdmissionPreview />;
-  return ready ? <><GlobalCommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} runtimeContext={context} /><WorkspaceCleanupHost /></> : null;
+  return ready ? <><GlobalCommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} runtimeContext={context} /><WorkspaceCleanupHost />{params.has("toasts") ? <Toaster /> : null}</> : null;
 }

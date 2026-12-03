@@ -32,7 +32,9 @@ test("a project row shows Kickoff and New workspace, and keeps the rest in its m
   await expect(actions.nth(1)).toHaveAccessibleName("New workspace in Repository 0");
   await expect(more).toHaveAccessibleName("Project actions: Repository 0");
   await more.click();
-  await expect.poll(() => menuItems(page)).toEqual(["Refresh workspaces", "Clean up workspaces", "Repository settings"]);
+  await expect.poll(() => menuItems(page)).toEqual(["Refresh workspaces", "Clean up workspaces", "Tidy finished workspaces", "Repository settings"]);
+  // The per-project switch is a checkable item of the same menu, off by default.
+  await expect(page.getByRole("menuitemcheckbox", { name: "Tidy automatically" })).toHaveAttribute("aria-checked", "false");
   await captureMenu(page, "sidebar-project-more-menu");
 });
 
@@ -42,8 +44,9 @@ test("right-clicking a project row offers every project action", async ({ page }
   await expect(count).toBeVisible();
   await row.getByText("Repository 0", { exact: true }).click({ button: "right" });
   await expect.poll(() => menuItems(page)).toEqual([
-    "Kick off workspace", "New workspace", "Refresh workspaces", "Clean up workspaces", "Repository settings",
+    "Kick off workspace", "New workspace", "Refresh workspaces", "Clean up workspaces", "Tidy finished workspaces", "Repository settings",
   ]);
+  await expect(page.getByRole("menuitemcheckbox", { name: "Tidy automatically" })).toBeVisible();
   await page.mouse.move(900, 200);
   const more = row.getByTestId(`project-actions-${REPOSITORY}`);
   const actions = more.locator("..");

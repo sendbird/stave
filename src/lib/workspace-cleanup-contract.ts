@@ -70,6 +70,8 @@ export const WorkspaceCleanupStateSchema = z.object({
   automaticFailureAt: z.record(z.string(), z.number()).optional(),
   /** Workspaces the user restored since their last archive; the delegated-child sweep leaves them alone. */
   userRestoredAt: z.record(z.string(), z.number()).optional(),
+  /** Canonical paths of the repositories that tidy finished workspaces automatically. */
+  automaticTidy: z.array(Id).max(1000).optional(),
   policy: WorkspaceCleanupPolicySchema.strip().extend({ merged: CleanupRuleSchema.strip(), inactive: CleanupRuleSchema.strip(), archived: CleanupRuleSchema.strip(), maximum: CleanupRuleSchema.strip() }), recent: z.array(WorkspaceCleanupRecentSchema.strip()).max(200), lastRun: z.number(),
 }).strip();
 /**
@@ -116,6 +118,36 @@ export const WorkspaceDiskUsageReportSchema = z.object({
 }).strict();
 export type WorkspaceDiskUsageReport = z.infer<typeof WorkspaceDiskUsageReportSchema>;
 export const WorkspaceCleanupRunResultSchema =z.object({ results: z.array(WorkspaceCleanupResultSchema) }).strict();
+/**
+ * Tidy finished workspaces: one repository, no confirmation. The host decides
+ * what is finished (`electron/host-service/workspace-tidy.ts`); the renderer
+ * only counts the report.
+ */
+export const WorkspaceTidyArgsSchema = z.object({ repositoryPath: Id, dryRun: z.boolean().optional() }).strict();
+export type WorkspaceTidyArgs = z.infer<typeof WorkspaceTidyArgsSchema>;
+/** What proved the work shipped: a pull request merged into the default branch, the changes in the default branch, or the branch's last own commit reached by it. */
+export const WorkspaceTidyEvidenceSchema = z.enum(["pullRequest", "content", "ancestry"]);
+export type WorkspaceTidyEvidence = z.infer<typeof WorkspaceTidyEvidenceSchema>;
+/** Why a row was left, as the small fixed set the UI counts. */
+export const WORKSPACE_TIDY_LEFT_REASONS = ["inUse", "needsYou", "uncommittedChanges", "notMerged", "noWorkOfItsOwn", "checkFailed"] as const;
+export const WorkspaceTidyLeftReasonSchema = z.enum(WORKSPACE_TIDY_LEFT_REASONS);
+export type WorkspaceTidyLeftReason = z.infer<typeof WorkspaceTidyLeftReasonSchema>;
+/**
+ * Tidy archives workspaces and deletes no branch: every entry of `archived` keeps its branch and
+ * can be restored. A dry run returns the same report with nothing done: `archived` is then what would be.
+ */
+export const WorkspaceTidyReportSchema = z.object({
+  repositoryPath: Id,
+  archived: z.array(z.object({ workspaceId: Id, name: z.string(), branch: z.string(), evidence: WorkspaceTidyEvidenceSchema }).strict()),
+  /** `detail` holds the host's comma-separated blocker or failure codes when there are any. */
+  left: z.array(z.object({ id: Id, name: z.string(), branch: z.string(), reason: WorkspaceTidyLeftReasonSchema, detail: z.string().nullable() }).strict()),
+}).strict();
+export type WorkspaceTidyReport = z.infer<typeof WorkspaceTidyReportSchema>;
+export const WorkspaceAutomaticTidyArgsSchema = z.object({ repositoryPath: Id, enabled: z.boolean() }).strict();
+export type WorkspaceAutomaticTidyArgs = z.infer<typeof WorkspaceAutomaticTidyArgsSchema>;
+/** Registered repository paths, as the registry spells them, that tidy automatically. */
+export const WorkspaceAutomaticTidyResultSchema = z.object({ repositories: z.array(Id) }).strict();
+export type WorkspaceAutomaticTidyResult = z.infer<typeof WorkspaceAutomaticTidyResultSchema>;
 export const WorkspaceCleanupChangedSchema = z.object({ workspaceId: Id, repositoryPath: Id, stage: z.enum(["preparing", "prepared", "preparationFailed"]).optional(), command: z.string().optional() }).strict();
 export interface WorkspaceCleanupApi {
   onChanged(listener: (event: z.infer<typeof WorkspaceCleanupChangedSchema>) => void): () => void;
@@ -129,6 +161,10 @@ export interface WorkspaceCleanupApi {
   removeSubAgentWorktree?(args: SubAgentWorktreeRemoveArgs): Promise<SubAgentWorktreeRemoveResult>;
   configure(policy: WorkspaceCleanupPolicy): Promise<WorkspaceCleanupPolicy>;
   runNow(): Promise<z.infer<typeof WorkspaceCleanupRunResultSchema>>;
+  /** Archives one repository's finished workspaces, keeping their branches; every other workspace is left and reported. */
+  tidy?(args: WorkspaceTidyArgs): Promise<WorkspaceTidyReport>;
+  /** Reads which repositories tidy automatically; with a change, turns one on or off first. */
+  automaticTidy?(change?: WorkspaceAutomaticTidyArgs): Promise<WorkspaceAutomaticTidyResult>;
   /** Disk used by each workspace folder and sub-agent worktree (not the project's own checkout), measured in the background. */
   diskUsage?(args?: z.infer<typeof WorkspaceDiskUsageArgsSchema>): Promise<WorkspaceDiskUsageReport>;
 }

@@ -65,7 +65,7 @@ const STAVE_LOCAL_MCP_ALWAYS_ALLOWED_TOOL_NAMES = new Set([
   // approval path alongside `stave_run_task`.
   "stave_list_delegated_tasks",
   // Reading cleanup state is local and read-only. Archiving removes a checkout,
-  // so `stave_archive_workspace` stays on the approval path.
+  // so `stave_archive_workspace` and `stave_tidy_workspaces` stay on the approval path.
   "stave_list_workspace_cleanup",
   // Same line the automation tools sit on: defining or pausing scheduled work only
   // edits a definition, so it belongs here, while anything that starts a turn

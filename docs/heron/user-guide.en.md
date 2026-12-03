@@ -1555,7 +1555,9 @@ Manual and automatic archive save up to 50 sensitive Git-ignored files such as
 `.env` files, credentials and keys, up to 1 MiB each. Stave reports files it
 skips and keeps the checkout if copying fails. Other ignored files, including
 dependencies, build output and caches, are deleted. Restore copies the saved
-files back and reports any conflicts while preserving the existing files.
+files back and reports any conflicts while preserving the existing files. When
+the initialization command then rewrites one of them (`cp .env.example .env`),
+Stave puts your saved copy back.
 Conflicting copies stay in Stave app data until you recover them or permanently
 delete the workspace. Unfinished Git operations prevent worktree removal.
 When removal is blocked, you can show the worktree folder and retry or choose
@@ -1590,6 +1592,31 @@ evaluates them immediately. Current/default workspaces, uncommitted files,
 unpushed commits and running work remain protected. Recent cleanup records
 results and offers Restore for preserved history. Closing a tab with
 Cmd/Ctrl+W does not archive its task or workspace.
+
+**Tidy finished workspaces** archives the finished workspaces of one project
+in a single step, without a confirmation. Choose it in a project's menu in the
+workspace sidebar or in the command palette, which tidies the open project. It
+archives every workspace whose work is finished and leaves everything else as
+it is. It deletes no branch: an archived workspace keeps its branch and its
+history, and **Restore** brings it back. To delete local branches, use **Clean
+up workspaces**. Finished means that nothing stands in the way (no running
+work, nothing waiting for you, no uncommitted files, not the default or
+selected workspace) and that Stave found evidence the work merged: a pull
+request merged into the default branch, the same changes already in the
+default branch, or a branch whose last own commit the default branch contains.
+A branch you never committed to, an open pull request, a pull request merged
+into another branch and a workspace you have not used for a long time are left
+alone. Archiving removes the checkout, including files Git ignores. Stave keeps
+a copy of secret-like files such as `.env`, of files ignored on their own (a
+local note) and of small ignored folders, and puts them back when you restore
+the workspace; an ignored folder with many files (`dist/`) is taken for build
+output and is not copied. When a file cannot be copied (over 1 MB, or more
+than 50 files), the workspace is left alone. A notice reports how many
+workspaces were archived and how many were left; **See why** opens **Clean up
+workspaces**. Turn on **Tidy automatically** in the same menu or in **Settings
+> Workspaces** to run it for that project about once an hour. It is off by
+default. Pull request evidence needs the GitHub CLI; without it, Tidy uses Git
+evidence only.
 
 Archived workspace history remains available in message search. Archived hits open read-only; Restore restores the workspace before editing. Bulk task archive skips archived workspaces until restored. Cleanup refuses work with unfinished turns, running children or active runs.
 

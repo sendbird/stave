@@ -107,10 +107,15 @@ because a link cannot be safely followed. Other ignored files, including
 dependencies, build output and caches, are deleted with the worktree. If a
 sensitive file cannot be copied, Stave keeps the checkout and reports the error.
 
-Restore copies the saved files back before running workspace setup. If a path is
-already occupied, Stave reports the conflict and leaves the saved copies in
+Restore copies the saved files back before running workspace setup, so that the
+setup command can read them. When the setup command rewrites or removes one of
+them (`cp .env.example .env`), Stave puts your saved copy back afterwards: what
+replaced it was generated a moment ago, and your file was not. If a path is
+already occupied before the copies are written, holds a link or a folder
+after setup, or the workspace folder itself was replaced by a link during
+setup, Stave reports the conflict and leaves the saved copies in
 `workspace-archive-sensitive-files/<workspace-id-hash>` under its app data
-directory. Copies are stored as plaintext with owner-only permissions on POSIX
+directory. The saved copies are deleted only when every file is back. Copies are stored as plaintext with owner-only permissions on POSIX
 systems. Permanent deletion removes them.
 
 Unfinished Git operations and
@@ -169,6 +174,121 @@ uses is not deleted: one that is checked out, or that a rebase or a bisect in
 progress will return to. One that a worktree begins to use during the deletion
 is put back. A branch that is only pushed, with no upstream, is not
 merged and stays.
+
+### Tidy finished workspaces
+
+**Tidy finished workspaces** archives the finished workspaces of one project in
+a single step, without a confirmation and without options. Choose it in a
+project's menu in the workspace sidebar (the `⋯` button or a right-click on the
+project row), in the sidebar header's menu next to **Clean up workspaces** (it
+tidies the open project), or in the command palette (also for the open
+project). Agents use `stave_tidy_workspaces`.
+
+It archives every workspace whose work is finished and leaves everything else
+untouched. Tidy deletes nothing that cannot be brought back: an archived
+workspace keeps its branch, its history and its place under **Archived**, and
+**Restore** brings its checkout back. It deletes no branch, touches no leftover
+branch, never deletes an archived workspace, never fetches and never changes a
+remote. To delete local branches, use **Clean up workspaces**, where you
+confirm each deletion; with the squash-merge evidence above it accepts
+branches that were squash-merged.
+
+A workspace is finished only when both hold:
+
+1. **Nothing stands in the way.** It is not the default or selected workspace,
+   has no running turn, run or script, no open terminal, nothing waiting on
+   you, no pending publication or unfinished Tars work, no uncommitted files,
+   its ownership is intact, and no delegation still holds it.
+2. **There is evidence that its own work shipped.** One of:
+   - its pull request merged into the default branch while the local branch
+     is on that pull request's head commit or behind it;
+   - its changes are already in the default branch or its upstream (a squash
+     merge, as described above);
+   - the default branch contains the branch and the last commit that was made
+     on it.
+
+A branch that was created and never committed to is also contained in the
+default branch, so being contained is not enough: Stave looks in the branch's
+reflog for the last commit that was made on it and checks that the default
+branch contains that commit. Creating a branch, fast-forwarding it, resetting
+it or rebasing it is not work of its own, and a commit that a later reset
+discarded is not in the default branch. A reflog that expired or was turned
+off reads as no evidence. A branch that you rebased and then merged into the
+default branch locally, with no pull request, is therefore left as having no
+commits of its own: the commit you made is not the one that merged. Archive
+it in **Clean up workspaces**.
+
+A pull request counts only when it merged into the default branch. A stacked
+pull request merged into its parent branch has not put the work in the default
+branch yet, so its workspace is left until the changes arrive there. For a
+branch the default branch already contains, the pull request must have merged
+exactly the branch's commit: every commit of the default branch is behind some
+older pull request's head, so a new branch that reuses a merged branch's name
+would otherwise qualify. Without evidence the workspace is left, whatever its
+age: inactivity, an open or closed pull request, and a branch that was only
+pushed are not evidence.
+
+The evidence decides whether a workspace is archived, not whether anything is
+deleted. A commit that you made and then reset away, for example, is not part
+of what merged; it stays in the branch's reflog, and the branch stays.
+
+Archiving removes the workspace's checkout, including files Git ignores.
+Because nobody confirms a Tidy archive, Tidy keeps a copy of the ignored files
+that look like your own and puts them back when you restore the workspace. It
+leaves the workspace alone when one of them cannot be copied, and when a
+tracked file Git hides from status was edited. Git tells Stave which ignored
+paths are folders an ignore rule names and which are single files:
+
+- a file ignored on its own (a local note, a local config file) is copied,
+  however many such files share a folder: twenty-one notes that a file
+  pattern ignores one by one are twenty-one files, not a folder;
+- a folder an ignore rule names (`notes/`) with at most 20 files, none over
+  1 MB, is copied;
+- a folder an ignore rule names with more files or a larger file is taken for
+  build output or a cache (`dist/`, `.cache/`) and goes with the checkout;
+- ignored secret-like files (`.env` and similar) are copied wherever they are,
+  as in every archive;
+- `node_modules` is never copied, and of Stave's own `.stave/` folder only the
+  documents under `.stave/context/` are.
+
+The copies are limited to 50 files of at most 1 MB each. A file over that
+size, or more files than that, keeps the workspace: the notice counts it under
+uncommitted changes and **Clean up workspaces** names the reason. Archive it
+yourself there once you have moved the files. The
+[cleanup rules](#automatic-cleanup) are unchanged: their archive copies the
+secret-like files that fit and reports how many it skipped.
+
+Each archive is checked again right before it runs, by the host and with the
+workspace's execution stopped, exactly as an archive from the cleanup center.
+A workspace that was moved to another branch since Tidy started and work that
+started meanwhile are left. A branch that moved to another commit is judged
+again for that commit: Git is read again, and its pull request too when Git's
+history alone does not prove the new commit. It is archived only when the new
+commit has evidence of its own.
+
+When it finishes, one notice reports how many workspaces were archived and how
+many were left, grouped by reason: in use, waiting for you, uncommitted
+changes, not merged, no commits of its own, or could not be checked. **See
+why** opens **Clean up workspaces**, which lists each workspace's blockers.
+When nothing was finished, the notice says so. A workspace whose archive fails
+is counted as left with its reason and the remaining ones still run.
+
+Pull request evidence needs the GitHub CLI (`gh`) to be installed and signed
+in. Without it, Tidy still works from the two kinds of Git evidence and leaves
+what only a pull request could prove. A dry run (`stave_tidy_workspaces` with
+`dryRun`) changes no ref, worktree, index, project list or cleanup state; the
+merge check can leave unreferenced Git objects that Git's garbage collection
+removes.
+
+**Tidy automatically** runs the same thing in the background for one project.
+It is off by default. Turn it on with the checkable item in the project's
+sidebar menu or with the project's checkbox in **Settings > Workspaces**. Stave
+then tidies that project about once an hour and shortly after it starts, with
+exactly the two conditions above and no inactivity rule. Each automatic archive
+is recorded in **Recent cleanup** as automatic, and a workspace whose automatic
+archive failed is not tried again for a day. Turning it off also stops a run
+that is already under way: no further workspace is archived. When Stave cannot
+read the setting, it does not tidy.
 
 ### Worktrees left by sub-agents
 
@@ -241,6 +361,10 @@ created for a responsibility is eligible only after that responsibility ends
 and no publication is waiting. **Recent cleanup** records automatic actions
 and provides Restore for retained history. A failed automatic action is retried
 at most once per day for the same workspace and action.
+
+These rules are separate from **Tidy automatically**
+([Tidy finished workspaces](#tidy-finished-workspaces)), which acts only on
+evidence that the work merged and has no inactivity rule.
 
 ## Limits
 

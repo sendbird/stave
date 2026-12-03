@@ -1,6 +1,7 @@
-import { archiveSensitiveFilesPath, saveArchiveSensitiveFiles, restoreArchiveSensitiveFiles, deleteArchiveSensitiveFiles } from "./workspace-archive-sensitive-files";
+import { archiveSensitiveFilesPath, saveArchiveSensitiveFiles, countUnsavedArchiveFiles, restoreArchiveSensitiveFiles, putBackArchiveSensitiveFiles, deleteArchiveSensitiveFiles } from "./workspace-archive-sensitive-files";
 import { hasWorkspaceArchiveLeftover } from "./workspace-archive-leftovers";
-import { saveWorkspaceChanges, clearSavedWorkspaceChanges, applySavedWorkspaceChanges, assertWorkspaceArchiveFilesSafe, deleteSavedWorkspaceChanges, discardPartialSavedWorkspaceChanges, listWorkspaceArchiveIgnoredFiles } from "./workspace-archive-snapshot";
+import { saveWorkspaceChanges, clearSavedWorkspaceChanges, applySavedWorkspaceChanges, assertWorkspaceArchiveFilesSafe, deleteSavedWorkspaceChanges, discardPartialSavedWorkspaceChanges, listWorkspaceArchiveIgnoredFiles, listWorkspaceArchiveIgnoredDirectories } from "./workspace-archive-snapshot";
+import { listArchiveKeepFiles } from "./workspace-archive-keep-files";
 import { existsSync, readdirSync, readFileSync, realpathSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { workspaceRunningCleanupBlockers } from "./workspace-cleanup-running";
@@ -8,6 +9,7 @@ import { createWorkspaceDiskUsage, readWorkspaceDiskUsage, workspaceDiskFolders,
 import { createSubAgentWorktrees } from "./subagent-worktrees";
 import { createDelegatedWorkspaceCleanup } from "./delegated-workspace-cleanup";
 import { contentMergedInto, defaultBranchCommits } from "./workspace-branch-merge";
+import { createWorkspaceTidy } from "./workspace-tidy-runtime";
 import { lstat, symlink } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import type { SqliteStore } from "../persistence/sqlite-store";
@@ -21,7 +23,7 @@ import { isTarsTrayPinned } from "../../src/lib/tars/clearing";
 import { isNotificationPendingAttention } from "../../src/lib/notifications/notification.types";
 import { worktreeStatusHasMeaningfulChanges } from "../../src/lib/workspace-archive-status";
 import { isDetachedHead } from "../../src/lib/detached-head";
-import { DEFAULT_WORKSPACE_CLEANUP_POLICY, WorkspaceCleanupStateSchema, WorkspaceCleanupPolicySchema, WorkspaceCleanupActArgsSchema, SubAgentWorktreeRemoveArgsSchema, subAgentWorktreeDiskId, type SubAgentWorktreeRemoveArgs, type WorkspaceCleanupActArgs, type WorkspaceCleanupPolicy, type WorkspaceCleanupPreview, type WorkspaceCleanupResult, type WorkspaceCleanupRow } from "../../src/lib/workspace-cleanup-contract";
+import { DEFAULT_WORKSPACE_CLEANUP_POLICY, WorkspaceCleanupStateSchema, WorkspaceCleanupPolicySchema, WorkspaceCleanupActArgsSchema, SubAgentWorktreeRemoveArgsSchema, subAgentWorktreeDiskId, type SubAgentWorktreeRemoveArgs, type WorkspaceCleanupActArgs, type WorkspaceCleanupPolicy, type WorkspaceCleanupPreview, type WorkspaceCleanupResult, type WorkspaceCleanupRow, type WorkspaceTidyArgs } from "../../src/lib/workspace-cleanup-contract";
 
 const DAY = 86400_000;
 /**
@@ -73,6 +75,8 @@ export function createWorkspaceCleanupRuntime(ports: {
   });
   const mergedAtByWorkspace = new Map<string, number>();
   const prSavedTips = new Map<string, "merged" | "saved">();
+  /** For a tip whose pull request merged: the branch it merged into and the pull request's head commit. */
+  const prMergedInto = new Map<string, { base: string; head: string }>();
   const contentMergedTips = new Map<string, boolean>();
   let running = false;
   let actionChain = Promise.resolve();
@@ -193,6 +197,7 @@ export function createWorkspaceCleanupRuntime(ports: {
     if (!saved) return null;
     const evidence = status.pr?.state === "MERGED" ? "merged" : "saved";
     prSavedTips.set(key, evidence);
+    if (evidence === "merged") prMergedInto.set(key, { base: status.pr?.baseRefName ?? "", head });
     return evidence;
   }
   /**
@@ -220,6 +225,8 @@ export function createWorkspaceCleanupRuntime(ports: {
   async function squashMergeProven(repositoryPath: string, branch: string, tip: string, defaultBranch: string) {
     return prSavedTips.get(JSON.stringify([canonical(repositoryPath), branch, tip])) === "merged" || mergedByContent(repositoryPath, tip, defaultBranch);
   }
+  /** The ignored files a Tidy archive keeps a copy of besides the secret-like ones. */
+  const ignoredFilesToKeep = async (path: string, ignored: string[]) => listArchiveKeepFiles(path, ignored, await listWorkspaceArchiveIgnoredDirectories(path));
   /**
    * Whether a worktree uses the branch, as `git branch -d` checks before it
    * deletes: checked out, or the branch a rebase or a bisect in progress will
@@ -415,7 +422,8 @@ export function createWorkspaceCleanupRuntime(ports: {
     }
     return { ...row, canSaveChanges: !linked && !detached && !row.archived && !row.branchOnly && blockers.includes("changedFiles") && blockers.every(blocker => blocker === "changedFiles" || blocker === "unpushedCommits"), blockers: [...new Set(blockers)], reasons, bytes, branchDeletable, ...(preview ? { preview } : {}) };
   }
-  async function list(scanDisk = false, checkPr = false, target?: { id: string; repositoryPath: string }, preview?: { repositoryPath?: string | undefined; includeArchived?: boolean | undefined }, signal?: AbortSignal) {
+  /** A `target` without an id lists that one repository's active workspaces, for Tidy. */
+  async function list(scanDisk = false, checkPr = false, target?: { id?: string; repositoryPath: string }, preview?: { repositoryPath?: string | undefined; includeArchived?: boolean | undefined }, signal?: AbortSignal) {
     const store = ports.store();
     const rows: WorkspaceCleanupRow[] = [];
     const state = saved();
@@ -443,7 +451,8 @@ export function createWorkspaceCleanupRuntime(ports: {
         rows.push({ ...base, id: `branch:${branch}`, name: branch, path: "", branch, reasons: tracking === "[gone]" ? ["remoteBranchGone"] : [], archived: false, readOnly: false, branchOnly: true, archivedAt: null, lastActive: null });
       }
     }
-    const candidates = target ? rows.filter(row => row.id === target.id) : preview && !preview.includeArchived ? rows.filter(row => !row.archived) : rows;
+    const candidates = target?.id !== undefined ? rows.filter(row => row.id === target.id) : target ? rows.filter(row => !row.archived && !row.branchOnly)
+      : preview && !preview.includeArchived ? rows.filter(row => !row.archived) : rows;
     const inspected = new Array<WorkspaceCleanupRow>(candidates.length);
     let cursor = 0;
     await Promise.all(Array.from({ length: Math.min(4, candidates.length) }, async () => {
@@ -453,7 +462,7 @@ export function createWorkspaceCleanupRuntime(ports: {
         const activity = [row.lastActive, ...store.listWorkspaceTasks({ workspaceId: row.id }).map(task => task.updatedAt)]
           .filter((value): value is string => Boolean(value) && Number.isFinite(Date.parse(value!))).sort((a, b) => Date.parse(b) - Date.parse(a));
         const details = preview ? initialPreview() : undefined;
-        try { inspected[index] = await inspect({ ...row, lastActive: row.archived ? row.lastActive : activity[0] ?? null }, scanDisk, checkPr, undefined, details, signal, Boolean(target)); }
+        try { inspected[index] = await inspect({ ...row, lastActive: row.archived ? row.lastActive : activity[0] ?? null }, scanDisk, checkPr, undefined, details, signal, target?.id !== undefined); }
         catch { inspected[index] = { ...row, blockers: ["checksUnavailable"], ...(details ? { preview: details } : {}) }; }
       }
     }));
@@ -465,9 +474,15 @@ export function createWorkspaceCleanupRuntime(ports: {
    * blocker with the caller's own rule and runs again once the workspace's
    * execution is stopped (`delegated-workspace-cleanup.ts`); a non-null result
    * refuses the archive with that reason. `guard` runs at the same point
-   * without replacing any blocker; a non-null result refuses the action.
+   * without replacing any blocker, with the row as it was just read again; a
+   * non-null result refuses the action.
+   * `unattended` is an archive nobody confirms: every automatic one, and Tidy's.
+   * `keepIgnored` (Tidy) also keeps a copy of ignored files that look like
+   * someone's own (`workspace-archive-keep-files.ts`) and refuses the archive
+   * when a file it should copy cannot be copied. The cleanup rules' automatic
+   * archive keeps what fits and reports how many it skipped, as before.
    */
-  async function perform(input: WorkspaceCleanupActArgs, automatic = false, verify?: () => Promise<string | null>, guard?: () => Promise<string | null>): Promise<WorkspaceCleanupResult> {
+  async function perform(input: WorkspaceCleanupActArgs, automatic = false, verify?: () => Promise<string | null>, guard?: (current: WorkspaceCleanupRow) => Promise<string | null>, unattended = automatic, keepIgnored = false): Promise<WorkspaceCleanupResult> {
     const args = WorkspaceCleanupActArgsSchema.parse(input);
     const verified = automatic && args.action === "archive" && verify !== undefined;
     let result: WorkspaceCleanupResult = { ok: false, workspaceId: args.workspaceId, action: args.action, reason: null };
@@ -549,7 +564,7 @@ export function createWorkspaceCleanupRuntime(ports: {
             if (savedRef) await applySavedWorkspaceChanges(row.path, savedRef);
             if (!linked && !options?.keepWorktree) {
               sensitiveRestore = await restoreArchiveSensitiveFiles(row.path, sensitiveFilesPath())
-                .catch(() => ({ conflict: false, failed: true }));
+                .catch(() => ({ conflict: false, failed: true, restored: [], root: null }));
             }
             if (options?.linkedWorktree) await restoreWorkspaceShelfLinks(row.repositoryPath, row.path, options.linkedSymlinkNames ?? []);
             if (!row.keptWorktree && !options?.linkedWorktree && options?.useRootNodeModulesSymlink) {
@@ -561,6 +576,12 @@ export function createWorkspaceCleanupRuntime(ports: {
               try { await runWorkspacePreparation({ command: options.initCommand, cwd: row.path }); }
               catch { ports.changed?.({ workspaceId: row.id, repositoryPath: row.repositoryPath, stage: "preparationFailed", command: options.initCommand }); throw new Error("workspacePreparationFailed"); }
               ports.changed?.({ workspaceId: row.id, repositoryPath: row.repositoryPath, stage: "prepared", command: options.initCommand });
+              // The command ran with the copies in place and may have rewritten one (`cp .env.example .env`).
+              // The copies are deleted below only when every file is back, so they are put back first.
+              if (sensitiveRestore?.restored.length) {
+                const putBack = await putBackArchiveSensitiveFiles(row.path, sensitiveFilesPath(), sensitiveRestore.restored, sensitiveRestore.root).catch(() => ({ conflict: false, failed: true }));
+                sensitiveRestore = { ...sensitiveRestore, conflict: sensitiveRestore.conflict || putBack.conflict, failed: sensitiveRestore.failed || putBack.failed };
+              }
             }
           }
         } catch (error) {
@@ -614,15 +635,15 @@ export function createWorkspaceCleanupRuntime(ports: {
           if (!preserveLocalWork && willSave(row) && !willSave(fresh)) throw new Error("savedChangesUnavailable");
           const freshBlockers = remainingBlockers(fresh, fresh.blockers);
           if (freshBlockers.length) throw new Error(freshBlockers.join(","));
-          const refused = verified ? await verify!() : guard ? await guard() : null;
+          const refused = verified ? await verify!() : guard ? await guard(fresh) : null;
           if (refused) throw new Error(refused);
           const repository = ports.store().loadRepositoryRegistry().find(repo => repo.repositoryPath === row.repositoryPath)!;
           const linked = repository.linkedWorkspacePaths?.some(path => canonical(path) === canonical(row.path)) || ports.store().listArchivedWorkspacesPersistence().find(record => record.workspaceId === row.id)?.creationOptions?.linkedWorktree;
           const linkedSymlinkNames = linked ? await listWorkspaceShelfLinks(row.repositoryPath, row.path) : [];
           const createArchive = (args.action === "archive" || args.action === "delete") && !row.archived;
-          // An automatic archive has no one to confirm a loss, so it also refuses
+          // An unattended archive has no one to confirm a loss, so it also refuses
           // changes Git hides from status and an unfinished merge or rebase.
-          const checkArchiveFiles = (preserveLocalWork || (automatic && args.action === "archive")) && !keepWorktree && !linked && existsSync(row.path);
+          const checkArchiveFiles = (preserveLocalWork || (unattended && args.action === "archive")) && !keepWorktree && !linked && existsSync(row.path);
           if (checkArchiveFiles) await assertWorkspaceArchiveFilesSafe(row.path);
           // Persist recoverable ownership before removing its checkout. A failed
           // write must never leave active history pointing at a missing path.
@@ -662,11 +683,16 @@ export function createWorkspaceCleanupRuntime(ports: {
               const removeCheckout = !keepWorktree && !linked && !row.branchOnly && existsSync(row.path);
               if (removeCheckout && args.action !== "delete") {
                 try {
-                  const skipped = await saveArchiveSensitiveFiles(row.path, sensitiveFilesPath(), await listWorkspaceArchiveIgnoredFiles(row.path));
+                  const ignored = await listWorkspaceArchiveIgnoredFiles(row.path);
+                  // Nobody confirms a Tidy archive: it also keeps the ignored files that look like someone's
+                  // own, and it must keep a copy of every file it should or leave the checkout. The plan's
+                  // check can be stale or miss copies an earlier attempt left; this is the one that counts.
+                  const skipped = await saveArchiveSensitiveFiles(row.path, sensitiveFilesPath(), ignored, keepIgnored
+                    ? { keep: await ignoredFilesToKeep(row.path, ignored), requireAll: true } : {});
                   if (skipped) result.sensitiveFilesSkipped = skipped;
                 } catch (error) {
-                  throw new Error(error instanceof Error && error.message === "sensitiveFilesBackupConflict"
-                    ? "sensitiveFilesBackupConflict" : "sensitiveFilesBackupFailed");
+                  const reason = error instanceof Error ? error.message : "";
+                  throw new Error(reason === "sensitiveFilesBackupConflict" || reason === "ignoredFilesNotSaved" ? reason : "sensitiveFilesBackupFailed");
                 }
               }
               if (saved) await clearSavedWorkspaceChanges(row.path, saved, () => { savedStateCleared = true; });
@@ -750,11 +776,48 @@ export function createWorkspaceCleanupRuntime(ports: {
     }
     return result;
   }
-  function act(args: WorkspaceCleanupActArgs, automatic = false, verify?: () => Promise<string | null>, guard?: () => Promise<string | null>) {
-    const pending = actionChain.then(() => perform(args, automatic, verify, guard));
+  function act(args: WorkspaceCleanupActArgs, automatic = false, verify?: () => Promise<string | null>, guard?: (current: WorkspaceCleanupRow) => Promise<string | null>, unattended = automatic, keepIgnored = false) {
+    const pending = actionChain.then(() => perform(args, automatic, verify, guard, unattended, keepIgnored));
     actionChain = pending.then(() => {}, () => {});
     return pending;
   }
+  // Tidy finished workspaces (`workspace-tidy.ts`): every action is the ordinary archive above, and no branch is deleted.
+  const tidying = createWorkspaceTidy({
+    store: ports.store, git,
+    // A signal that never fires makes the list read `git status` without refreshing the index, as a preview does.
+    rows: async repositoryPath => (await list(false, false, { repositoryPath }, undefined, new AbortController().signal)).rows,
+    act: (args, automatic, guard) => act(args, automatic, undefined, guard, true, true),
+    held: (workspaceId, repositoryPath) => delegated.held(workspaceId, repositoryPath),
+    mergedPullRequest: async (repositoryPath, branch, tip) => await pullRequestEvidence(repositoryPath, branch, tip, true) === "merged"
+      ? prMergedInto.get(JSON.stringify([canonical(repositoryPath), branch, tip])) ?? null : null,
+    mergedByContent,
+    // Nobody confirms a Tidy archive, so it also leaves a workspace when a file the archive
+    // should keep a copy of would not be copied. The archive itself decides again.
+    archiveFilesUnsafe: async (path, workspaceId) => {
+      if (!path || !existsSync(path)) return null;
+      try {
+        await assertWorkspaceArchiveFilesSafe(path);
+        const ignored = await listWorkspaceArchiveIgnoredFiles(path);
+        const unsaved = await countUnsavedArchiveFiles(path, archiveSensitiveFilesPath(ports.store().appDataPath, workspaceId), ignored, await ignoredFilesToKeep(path, ignored));
+        return unsaved ? "ignoredFilesNotSaved" : null;
+      } catch (error) { return error instanceof Error && error.message ? error.message : "checksUnavailable"; }
+    },
+    recentlyFailed: (repositoryPath, rowId) => saved().automaticFailureAt?.[failureKey(repositoryPath, rowId)] !== undefined,
+    automatic: {
+      // An unreadable state must not run on the last opt-in it happened to read.
+      read: () => {
+        const state = saved();
+        if (!stateReadable) throw new Error("cleanupStateUnavailable");
+        return state.automaticTidy ?? [];
+      },
+      write: paths => {
+        const state = saved();
+        if (!stateReadable) throw new Error("cleanupStateUnavailable");
+        state.automaticTidy = paths;
+        ports.store().writeWorkspaceCleanupState(state);
+      },
+    },
+  });
   async function runNow() {
     if (running) return { results: [] };
     running = true;
@@ -795,15 +858,18 @@ export function createWorkspaceCleanupRuntime(ports: {
     return runNow();
   }
   function start() {
-    const timer = setInterval(() => { void runScheduled().catch(() => {}); }, 3600_000);
+    const timer = setInterval(() => { void runScheduled().catch(() => {}); void tidying.runAutomatic(); }, 3600_000);
     timer.unref();
+    // Opted-in repositories are tidied on the same hourly schedule and once shortly after start.
+    const firstTidy = setTimeout(() => { void tidying.runAutomatic(); }, 60_000);
+    firstTidy.unref();
     // Delegated children are cleaned on their own rules, not the optional policy: a sweep
     // shortly after start, every ten minutes, and whenever `delegated.schedule` is asked.
     const first = setTimeout(() => delegated.schedule(), 30_000);
     first.unref();
     const children = setInterval(() => delegated.schedule(), 600_000);
     children.unref();
-    return () => { clearInterval(timer); clearTimeout(first); clearInterval(children); };
+    return () => { clearInterval(timer); clearTimeout(firstTidy); clearTimeout(first); clearInterval(children); };
   }
   /** Worktrees Claude Code sub-agents left (`subagent-worktrees.ts`); `runningAgentWorktrees` comes from Activity in main. */
   const listSubAgentWorktrees = (runningAgentWorktrees: readonly string[] = [], scanDisk = false, signal?: AbortSignal) => subAgents.list(runningAgentWorktrees, async folder =>
@@ -849,6 +915,8 @@ export function createWorkspaceCleanupRuntime(ports: {
       name: folder.name, repositoryPath: folder.repositoryPath, repositoryName: folder.repositoryName, archived: false, subAgentWorktree: true as const, path: folder.path }))], disk, refresh);
   };
   return { list, preview, act, configure, runNow, runScheduled, start, diskUsage, listSubAgentWorktrees, listForDialog, removeSubAgentWorktree,
+    /** Tidy finished workspaces for one repository; `runAutomaticTidy` does it for every opted-in one. */
+    tidy: (args: WorkspaceTidyArgs) => tidying.tidy(args), automaticTidy: tidying.automaticTidy, runAutomaticTidy: tidying.runAutomatic,
     /** Marks delegated children in Clean up workspaces with their parent and what keeps them. */
     annotateDelegatedChildren: delegated.annotate,
     /** Sweeps delegated children shortly; triggers coalesce. */

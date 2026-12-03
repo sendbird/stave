@@ -710,6 +710,7 @@ function createToolServer(options?: {
     list: () => invokeHostService("workspace.cleanup-list", { runningAgentWorktrees: runningExternalAgentWorktrees() }),
     preview: (args) => invokeHostService("workspace.cleanup-preview", { ...args, runningAgentWorktrees: runningExternalAgentWorktrees() }),
     act: (args) => invokeHostService("workspace.cleanup-act", args),
+    tidy: (args) => invokeHostService("workspace.cleanup-tidy", args),
   });
 
   registerAgentRunTools(server, options?.turnGrants ?? {}, {

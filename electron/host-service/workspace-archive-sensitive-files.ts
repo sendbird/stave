@@ -6,6 +6,10 @@ import { sensitive } from "./worktree-dependencies";
 
 const MAX_FILES = 50;
 const MAX_BYTES = 1024 * 1024;
+/** The largest file an archive keeps a copy of. */
+export const ARCHIVE_COPY_MAX_BYTES = MAX_BYTES;
+/** The most files an archive keeps copies of. */
+export const ARCHIVE_COPY_MAX_FILES = MAX_FILES;
 
 export function archiveSensitiveFilesPath(appDataPath: string, workspaceId: string) {
   return join(appDataPath, "workspace-archive-sensitive-files", createHash("sha256").update(workspaceId).digest("hex"));
@@ -94,14 +98,50 @@ async function checkStore(path: string, create: boolean) {
   return true;
 }
 
-export async function saveArchiveSensitiveFiles(cwd: string, store: string, ignored: string[]) {
-  const candidates = ignored.filter(file => {
-    const parts = file.split("/");
-    return !parts.some(part => part.toLowerCase() === "node_modules") && parts.some(sensitive);
-  });
+/** The ignored files every archive keeps a copy of: secret-like names outside dependency trees. */
+const sensitiveCandidates = (ignored: readonly string[]) => ignored.filter(file => {
+  const parts = file.split("/");
+  return !parts.some(part => part.toLowerCase() === "node_modules") && parts.some(sensitive);
+});
+
+export interface ArchiveCopyOptions {
+  /** More ignored files to keep a copy of, besides the secret-like ones (`workspace-archive-keep-files.ts`). */
+  keep?: readonly string[];
+  /**
+   * For a Tidy archive: refuse with `ignoredFilesNotSaved`, keeping no new copy, when a
+   * file that should be copied is over the size limit or past the file limit.
+   */
+  requireAll?: boolean;
+}
+
+const copyCandidates = (ignored: readonly string[], keep: readonly string[] = []) => [...new Set([...sensitiveCandidates(ignored), ...keep])];
+
+/**
+ * How many files an archive would remove without keeping a copy: files past the
+ * file limit, counting the copies an earlier attempt left in the store, and
+ * files over the size limit. A plan uses this to leave a workspace alone before
+ * anything is touched; the archive itself decides again with `requireAll`. A
+ * link is not counted: what it points to outside the checkout stays.
+ */
+export async function countUnsavedArchiveFiles(cwd: string, store: string, ignored: readonly string[], keep: readonly string[] = []) {
+  const stored = new Set(await checkStore(store, false) ? await storedFiles(store) : []);
+  let unsaved = 0;
+  for (const file of copyCandidates(ignored, keep)) {
+    const stat = await lstat(join(cwd, file)).catch(error => { if (missing(error)) return null; throw error; });
+    if (!stat?.isFile()) continue;
+    if (stat.size > MAX_BYTES || (stored.size >= MAX_FILES && !stored.has(file))) unsaved++;
+    else stored.add(file);
+  }
+  return unsaved;
+}
+
+export async function saveArchiveSensitiveFiles(cwd: string, store: string, ignored: readonly string[], options: ArchiveCopyOptions = {}) {
+  const candidates = copyCandidates(ignored, options.keep);
   if (!candidates.length) return 0;
   const root = await realpath(cwd);
   let skipped = 0;
+  /** Regular files that were not copied because of a limit: these are lost with the checkout. */
+  let unsaved = 0;
   const added: string[] = [];
   const files = new Set(await checkStore(store, false) ? await storedFiles(store) : []);
   try {
@@ -109,7 +149,7 @@ export async function saveArchiveSensitiveFiles(cwd: string, store: string, igno
       const parts = file.split("/");
       if (file.includes("\uFFFD") || parts.some(part => !part || part === "." || part === ".." || part.toLowerCase() === ".git") ||
         (sep === "\\" && file.includes(sep))) throw new Error("sensitiveFilesAccess");
-      if (files.size >= MAX_FILES && !files.has(file)) { skipped++; continue; }
+      if (files.size >= MAX_FILES && !files.has(file)) { skipped++; unsaved++; continue; }
       const source = join(root, file);
       // Regular paths are rechecked against the worktree after resolving links.
       const resolved = await realpath(source).catch(error => {
@@ -124,7 +164,7 @@ export async function saveArchiveSensitiveFiles(cwd: string, store: string, igno
       if (!target || isAbsolute(target) || target === ".." || target.startsWith(`..${sep}`) ||
         target.split(sep).some(part => [".git", "node_modules"].includes(part.toLowerCase()))) { skipped++; continue; }
       const bytes = await readBounded(resolved);
-      if (bytes === null) { skipped++; continue; }
+      if (bytes === null) { skipped++; unsaved++; continue; }
       await checkStore(store, true);
       if (!await parents(store, file, true)) throw new Error("sensitiveFilesAccess");
       const destination = join(store, file);
@@ -136,6 +176,7 @@ export async function saveArchiveSensitiveFiles(cwd: string, store: string, igno
       added.push(destination);
       files.add(file);
     }
+    if (options.requireAll && unsaved) throw new Error("ignoredFilesNotSaved");
     return skipped;
   } catch (error) {
     // Previous recoverable files remain available when another archive attempt fails.
@@ -144,16 +185,65 @@ export async function saveArchiveSensitiveFiles(cwd: string, store: string, igno
   }
 }
 
-export async function restoreArchiveSensitiveFiles(cwd: string, store: string) {
+/** `restored`: the files this call wrote, and `root`: the folder it wrote them in, for `putBackArchiveSensitiveFiles`. */
+export async function restoreArchiveSensitiveFiles(cwd: string, store: string): Promise<{ conflict: boolean; failed: boolean; restored: string[]; root: string | null }> {
   let conflict = false;
   let failed = false;
-  if (!await checkStore(store, false)) return { conflict, failed };
+  const restored: string[] = [];
+  if (!await checkStore(store, false)) return { conflict, failed, restored, root: null };
   const root = await realpath(cwd);
   for (const file of await storedFiles(store)) {
     try {
       const bytes = await readBounded(join(store, file));
       if (bytes === null) { failed = true; continue; }
       if (!await parents(root, file, false) || !await writeNew(join(root, file), bytes)) conflict = true;
+      else restored.push(file);
+    } catch { failed = true; }
+  }
+  return { conflict, failed, restored, root };
+}
+
+/**
+ * Checks the files a restore wrote against their copies again, and puts back
+ * the ones that changed since. A restore runs the workspace's setup command
+ * after the copies are in place, so that the command can read them, and such a
+ * command may rewrite one (`cp .env.example .env`) or remove it. The copy is the
+ * user's file; what replaced it was generated a moment ago and can be generated
+ * again. The caller deletes the copies only when this reports neither a
+ * conflict nor a failure, so the user's bytes are always in one of the two
+ * places.
+ *
+ * `root` is the folder the restore wrote in. When the workspace path no longer
+ * resolves to it (the setup command replaced the folder, or one above it, with
+ * a link), nothing is written: the files there are not the workspace's.
+ *
+ * Only a regular file or a missing one is replaced. A link or a folder at the
+ * path, or a folder above it that became a link, is a conflict and is left. A
+ * changed file is removed and created again rather than written in place or
+ * through a temporary file: an exclusive creation cannot follow a link, a file
+ * the setup command hard-linked to another keeps the other intact, and nothing
+ * with another name is left in the workspace if the host stops in between.
+ */
+export async function putBackArchiveSensitiveFiles(cwd: string, store: string, files: readonly string[], root: string | null) {
+  let conflict = false;
+  let failed = false;
+  if (!files.length) return { conflict, failed };
+  // Without the copies there is nothing to compare with: the caller must not report a clean restore.
+  if (!await checkStore(store, false)) return { conflict, failed: true };
+  if (!root || await realpath(cwd).catch(() => null) !== root) return { conflict: true, failed };
+  for (const file of files) {
+    try {
+      const bytes = await readBounded(join(store, file));
+      if (bytes === null) { failed = true; continue; }
+      if (!await parents(root, file, false)) { conflict = true; continue; }
+      const target = join(root, file);
+      const stat = await lstat(target).catch(error => { if (missing(error)) return null; throw error; });
+      if (stat && !stat.isFile()) { conflict = true; continue; }
+      if (stat) {
+        if ((await readBounded(target))?.equals(bytes)) continue;
+        await unlink(target);
+      }
+      if (!await writeNew(target, bytes)) conflict = true;
     } catch { failed = true; }
   }
   return { conflict, failed };

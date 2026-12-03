@@ -1574,7 +1574,32 @@
       "subagentChangedFiles": "Uncommitted or untracked files",
       "subagentUniqueCommits": "Commits that are not in the parent workspace or the default branch",
       "subagentRestored": "Restored by you; archive it yourself when done",
-      "subagentChecksUnavailable": "Could not check the worktree"
+      "subagentChecksUnavailable": "Could not check the worktree",
+      "notMerged": "Not confirmed as merged",
+      "noWorkOfItsOwn": "No commits of its own",
+      "ignoredFilesNotSaved": "Ignored files that an archive would not keep a copy of",
+      "automaticTidyOff": "Automatic tidying was turned off"
+    },
+    "tidy": {
+      "action": "Tidy finished workspaces",
+      "paletteDescription": "Archive the finished workspaces of this project. Their branches stay.",
+      "automatic": "Tidy automatically",
+      "automaticDescription": "Archives finished workspaces in the checked projects, about once an hour. Work counts as finished only when nothing is running, waiting on you or uncommitted, and it is confirmed as merged. Branches are kept, so an archived workspace can be restored.",
+      "noProjects": "No projects yet.",
+      "automaticFailed": "Could not change automatic tidying.",
+      "running": "Tidying finished workspaces…",
+      "done": "Workspaces archived: {{archived}} · Left: {{left}}",
+      "nothingFinished": "Nothing is finished yet. Nothing was changed.",
+      "failed": "Could not tidy workspaces. Check Clean up workspaces for what changed.",
+      "seeWhy": "See why",
+      "left": {
+        "inUse": "In use: {{value}}",
+        "needsYou": "Waiting for you: {{value}}",
+        "uncommittedChanges": "Uncommitted changes: {{value}}",
+        "notMerged": "Not merged: {{value}}",
+        "noWorkOfItsOwn": "No commits of its own: {{value}}",
+        "checkFailed": "Could not check: {{value}}"
+      }
     },
     "subagentRow": "Subagent workspace of {{parent}}",
     "subagentKept": "Not cleaned up automatically: {{reasons}}",

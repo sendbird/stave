@@ -563,6 +563,9 @@ export interface HostServiceRequestMap {
   "workspace.subagent-worktree-remove": SubAgentWorktreeRemoveArgs & { runningAgentWorktrees?: string[] };
   "workspace.cleanup-configure": WorkspaceCleanupPolicy;
   "workspace.cleanup-run": Record<string, never>;
+  "workspace.cleanup-tidy": import("../../src/lib/workspace-cleanup-contract").WorkspaceTidyArgs;
+  /** Empty reads which repositories tidy automatically; a change turns one on or off first. */
+  "workspace.cleanup-tidy-automatic": import("../../src/lib/workspace-cleanup-contract").WorkspaceAutomaticTidyArgs | Record<string, never>;
   "workspace.delegated-cleanup-sweep": Record<string, never>;
   "workspace.disk-usage": { refresh?: boolean };
   "workspace.execution": WorkspaceExecutionArgs;
@@ -1131,6 +1134,8 @@ export interface HostServiceResponseMap {
   "workspace.subagent-worktree-remove": SubAgentWorktreeRemoveResult;
   "workspace.cleanup-configure": WorkspaceCleanupPolicy;
   "workspace.cleanup-run": Awaited<ReturnType<WorkspaceCleanupApi["runNow"]>>;
+  "workspace.cleanup-tidy": import("../../src/lib/workspace-cleanup-contract").WorkspaceTidyReport;
+  "workspace.cleanup-tidy-automatic": import("../../src/lib/workspace-cleanup-contract").WorkspaceAutomaticTidyResult;
   "workspace.delegated-cleanup-sweep": { scheduled: true };
   "workspace.disk-usage": import("../../src/lib/workspace-cleanup-contract").WorkspaceDiskUsageReport;
   "workspace.execution": WorkspaceExecutionResult;

@@ -752,3 +752,32 @@ for (const [lang, theme] of [["en", "light"], ["ko", "dark"]] as const) {
     expect(overflow).toBeLessThanOrEqual(0);
   });
 }
+
+for (const lang of ["en", "ko"] as const) {
+  test(`tidy finished workspaces reports what it did in one notice and shows why the rest was left (${lang})`, async ({ page }) => {
+    const copy = lang === "en"
+      ? { query: "tidy", command: "Tidy finished workspaces", done: "Workspaces archived: 1 · Left: 1", left: "Uncommitted changes: 1", why: "See why", center: "Clean up workspaces", blocker: "Changed files", archived: "Archived" }
+      : { query: "정리", command: "끝난 워크스페이스 정리", done: "보관한 워크스페이스 1개 · 남겨 둔 항목 1개", left: "커밋하지 않은 변경 1개", why: "이유 보기", center: "워크스페이스 정리", blocker: "변경된 파일", archived: "보관됨" };
+    await page.goto(`/?stavePreview=command-palette&cleanupPreview=1&toasts=1&lang=${lang}`);
+    // The preview installs the simulated host with the palette.
+    await expect(page.locator("input[data-slot=command-input]")).toBeVisible();
+    const requests = await page.evaluateHandle(() => {
+      const api = window.api!.workspaceCleanup!;
+      const tidy = api.tidy!;
+      const seen: unknown[] = [];
+      api.tidy = async (args) => { seen.push(args); return tidy(args); };
+      return seen;
+    });
+    await page.locator("input[data-slot=command-input]").fill(copy.query);
+    await page.getByText(copy.command, { exact: true }).click();
+    // One host call for the open project, no confirmation in between.
+    await expect(page.getByText(copy.done, { exact: true })).toBeVisible();
+    expect(await requests.jsonValue()).toEqual([{ repositoryPath: "/tmp/preview/shop" }]);
+    await expect(page.getByText(copy.left, { exact: true })).toBeVisible();
+    await expect(page.getByRole("dialog", { name: copy.center })).toHaveCount(0);
+    await page.getByRole("button", { name: copy.why }).click();
+    const dialog = page.getByRole("dialog", { name: copy.center });
+    await expect(dialog.getByTestId("cleanup-row-cleanup-dirty")).toContainText(copy.blocker);
+    await expect(dialog.getByTestId("cleanup-row-cleanup-one")).toContainText(copy.archived);
+  });
+}
