@@ -242,6 +242,15 @@ async function main() {
     // The test's own `git` helper trims its output, so the ref is resolved instead of printed.
     assert.match(git(repo, "rev-parse", "--verify", `refs/heads/${spaced}`), /^[0-9a-f]{40}$/, "The branch is still there");
 
+    // The same name as the last line of Git's output: trimming the whole output would cut the name's end
+    // off, and the row would name a branch that does not exist.
+    const spacedLast = "zz-spaced\u00a0";
+    git(repo, "branch", spacedLast, "main~1");
+    assert.ok((await runtime.list()).rows.some(item => item.id === `branch:${spacedLast}`), "The last branch Git prints is listed under its exact name");
+    const spacedLastDelete = await runtime.act({ action: "deleteBranch", workspaceId: `branch:${spacedLast}`, repositoryPath: repo });
+    assert.equal(spacedLastDelete.ok, true, spacedLastDelete.reason ?? "");
+    assert.equal(git(repo, "for-each-ref", "--format=%(objectname)", `refs/heads/${spacedLast}`), "", "A merged branch nothing uses is deleted under that name");
+
     // A leftover branch is checked for squash evidence when it is acted on, not in every list.
     git(repo, "branch", "leftover", "main~3");
     commitFile(repo, "filler.txt", "filler", "chore: filler");

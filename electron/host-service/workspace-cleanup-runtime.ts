@@ -33,6 +33,11 @@ const DAY = 86400_000;
  */
 export const detachedArchivePinRef = (workspaceId: string) => `refs/stave/detached/${createHash("sha256").update(workspaceId).digest("hex").slice(0, 40)}`;
 const canonical = (path: string) => { try { return realpathSync(path); } catch { return resolve(path); } };
+/**
+ * The lines of Git output that holds names. Git prints a name as it is, and a branch name may begin or
+ * end in a space character that `trim` would cut off (U+00A0), so only the line terminator is removed.
+ */
+const gitLines = (text: string) => text.split("\n").map(line => line.endsWith("\r") ? line.slice(0, -1) : line);
 
 export function responsibilityCleanupBlocker(responsibilities: Array<{ executionWorkspaceId: string | null; state: string; publication?: { state: string; watch?: unknown; checks?: unknown } }>, workspaceId: string): string | null {
   for (const work of responsibilities.filter(work => work.executionWorkspaceId === workspaceId)) {
@@ -231,11 +236,8 @@ export function createWorkspaceCleanupRuntime(ports: {
    */
   async function branchInUse(repositoryPath: string, branch: string) {
     const ref = `refs/heads/${branch}`;
-    // Git prints names as they are, and a branch name may end in a space character that
-    // `trim` would cut off (U+00A0). Only the line terminator is removed before comparing.
-    const lines = (text: string) => text.split("\n").map(line => line.endsWith("\r") ? line.slice(0, -1) : line);
     const worktrees = await git(repositoryPath, ["worktree", "list", "--porcelain"]);
-    if (!worktrees.ok || lines(worktrees.stdout).includes(`branch ${ref}`)) return true;
+    if (!worktrees.ok || gitLines(worktrees.stdout).includes(`branch ${ref}`)) return true;
     const common = await git(repositoryPath, ["rev-parse", "--path-format=absolute", "--git-common-dir"]);
     const commonDir = common.ok ? common.stdout.trim() : "";
     if (!commonDir) return true;
@@ -245,10 +247,10 @@ export function createWorkspaceCleanupRuntime(ports: {
       try { linked = readdirSync(join(commonDir, "worktrees")).map(name => join(commonDir, "worktrees", name)); }
       catch (error) { if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error; }
       for (const gitDir of [commonDir, ...linked]) {
-        if ([join(gitDir, "rebase-merge", "head-name"), join(gitDir, "rebase-apply", "head-name")].some(path => lines(read(path))[0] === ref)) return true;
-        if (lines(read(join(gitDir, "BISECT_START")))[0] === branch) return true;
+        if ([join(gitDir, "rebase-merge", "head-name"), join(gitDir, "rebase-apply", "head-name")].some(path => gitLines(read(path))[0] === ref)) return true;
+        if (gitLines(read(join(gitDir, "BISECT_START")))[0] === branch) return true;
         // `git rebase --update-refs` moves these branches when it finishes.
-        if (lines(read(join(gitDir, "rebase-merge", "update-refs"))).includes(ref)) return true;
+        if (gitLines(read(join(gitDir, "rebase-merge", "update-refs"))).includes(ref)) return true;
       }
     } catch { return true; }
     return false;
@@ -268,7 +270,7 @@ export function createWorkspaceCleanupRuntime(ports: {
   async function deleteBranchAt(repositoryPath: string, branch: string, tip: string, defaultBranch: string) {
     const ref = `refs/heads/${branch}`;
     const upstream = await git(repositoryPath, ["for-each-ref", "--format=%(upstream)", ref]);
-    const upstreamRef = upstream.ok ? upstream.stdout.trim() : "";
+    const upstreamRef = upstream.ok ? gitLines(upstream.stdout)[0] ?? "" : "";
     const reference = upstreamRef && (await git(repositoryPath, ["rev-parse", "--verify", "--quiet", `${upstreamRef}^{commit}`])).ok ? upstreamRef : "HEAD";
     const proven = (await git(repositoryPath, ["merge-base", "--is-ancestor", tip, reference])).ok || await squashMergeProven(repositoryPath, branch, tip, defaultBranch);
     if (!proven) return false;
@@ -303,7 +305,7 @@ export function createWorkspaceCleanupRuntime(ports: {
    */
   async function checkoutOnRecordedBranch(path: string, branch: string, run: typeof git = git) {
     const head = await run(path, ["symbolic-ref", "--quiet", "--short", "HEAD"]);
-    if (!isDetachedHead(branch)) return head.ok && head.stdout.trim() === branch;
+    if (!isDetachedHead(branch)) return head.ok && gitLines(head.stdout)[0] === branch;
     return !head.ok && (await run(path, ["rev-parse", "--verify", "--quiet", "HEAD^{commit}"])).ok;
   }
   async function branchMergePreview(repositoryPath: string, head: string, base: string): Promise<WorkspaceCleanupPreview["branchMerge"]> {
@@ -441,8 +443,8 @@ export function createWorkspaceCleanupRuntime(ports: {
         git(repository.repositoryPath, ["for-each-ref", "--format=%(refname:short)%09%(upstream:track)", "refs/heads"], signal),
         git(repository.repositoryPath, ["for-each-ref", `--merged=refs/heads/${repository.defaultBranch}`, "--format=%(refname:short)", "refs/heads"], signal),
       ]);
-      const mergedNames = new Set(mergedBranches.ok ? mergedBranches.stdout.trim().split("\n") : []);
-      if (branches.ok) for (const line of branches.stdout.trim().split("\n")) {
+      const mergedNames = new Set(mergedBranches.ok ? gitLines(mergedBranches.stdout) : []);
+      if (branches.ok) for (const line of gitLines(branches.stdout)) {
         const [branch, tracking] = line.split("\t");
         if (!branch || branch === repository.defaultBranch || owned.has(branch)) continue;
         if (!mergedNames.has(branch) && tracking !== "[gone]") continue;
