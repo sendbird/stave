@@ -16,15 +16,15 @@
  *   for those (`workspace-cleanup-runtime.ts`).
  * - `commitsNotPickedInto`: the branch's commits that the base neither reaches
  *   nor carries as the same patch.
- * - `mergeWouldChange`: the base provably lacks something the branch has.
+ * - `mergeEffect`: whether merging the branch would change the base.
  * - `defaultBranchCommits`: the default branch as commits to compare with.
  *
  * `git merge-tree --write-tree` changes no ref, index or checkout. It can leave
  * unreferenced objects that Git's own garbage collection removes. The merge is
- * computed without Git attributes (`--attr-source`, Git 2.41+): a merge driver
- * or `merge=union` could otherwise drop the branch's change and make an
- * unmerged branch look merged. An older Git fails the command, which answers
- * false.
+ * computed with Git's built-in text merge and without Git attributes
+ * (`--attr-source`, Git 2.41+): a merge driver or `merge=union` could otherwise
+ * drop the branch's change and make an unmerged branch look merged. An older
+ * Git fails the command, which answers false.
  *
  * Used by: `workspace-cleanup-runtime.ts`, `delegated-workspace-cleanup.ts`.
  */
@@ -35,31 +35,39 @@ export type MergeEvidenceGit = (cwd: string, args: string[], signal?: AbortSigna
 const SHA = /^[0-9a-f]{40,64}$/i;
 const firstLine = (text: string) => text.split("\n", 1)[0]?.trim() ?? "";
 
+/** Whether a Git attributes file that cannot be overridden sets a merge rule. A missing file sets none; an unreadable one counts as set. */
+function setsMergeRule(path: string) {
+  try { return /\bmerge\b/.test(readFileSync(path, "utf8")); }
+  catch (error) { return (error as NodeJS.ErrnoException).code !== "ENOENT"; }
+}
+
 /**
  * The tree a plain three-way merge of `branch` into `base` produces: `clean`
  * with that tree, `conflict`, or `unknown` when Git could not compute it.
  *
- * Git attributes are kept out of the merge. A custom merge driver or
- * `merge=union` can resolve a conflict by keeping the base's side, which would
- * report a change that never reached the base as already in it. In-tree
- * attributes are replaced by an empty tree and the user's attributes file is
- * unset; `info/attributes` cannot be overridden, so a merge rule there
- * answers `unknown`.
+ * Merge drivers are kept out of the merge. A custom driver or `merge=union`
+ * can resolve a conflict by keeping the base's side, which would report a
+ * change that never reached the base as already in it. So the default driver
+ * is forced to Git's built-in text merge (`merge.default`), in-tree attributes
+ * are replaced by an empty tree and the user's attributes file is unset. The
+ * repository's `info/attributes` and the system attributes file cannot be
+ * overridden, so a merge rule in either answers `unknown`.
  */
 async function plainMerge(git: MergeEvidenceGit, cwd: string, base: string, branch: string, signal?: AbortSignal): Promise<{ kind: "clean"; tree: string } | { kind: "conflict" | "unknown" }> {
-  const info = await git(cwd, ["rev-parse", "--path-format=absolute", "--git-path", "info/attributes"], signal);
+  const [info, system] = await Promise.all([
+    git(cwd, ["rev-parse", "--path-format=absolute", "--git-path", "info/attributes"], signal),
+    git(cwd, ["var", "GIT_ATTR_SYSTEM"], signal),
+  ]);
   const infoPath = firstLine(info.stdout);
-  if (!info.ok || !infoPath) return { kind: "unknown" };
-  try {
-    if (/\bmerge\b/.test(readFileSync(infoPath, "utf8"))) return { kind: "unknown" };
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== "ENOENT") return { kind: "unknown" };
-  }
+  if (!info.ok || !infoPath || setsMergeRule(infoPath)) return { kind: "unknown" };
+  // Git prints nothing here when it was built or told to read no system attributes.
+  const systemPath = firstLine(system.stdout);
+  if (!system.ok || (systemPath && setsMergeRule(systemPath))) return { kind: "unknown" };
   const empty = await git(cwd, ["hash-object", "-t", "tree", "/dev/null"], signal);
   const emptyTree = firstLine(empty.stdout);
   if (!empty.ok || !SHA.test(emptyTree)) return { kind: "unknown" };
   // Exit 0 is a clean merge and prints its tree first; a conflict exits 1 and still prints a tree.
-  const merged = await git(cwd, ["-c", "core.attributesFile=", `--attr-source=${emptyTree}`, "merge-tree", "--write-tree", "--no-messages", base, branch], signal);
+  const merged = await git(cwd, ["-c", "core.attributesFile=", "-c", "merge.default=text", `--attr-source=${emptyTree}`, "merge-tree", "--write-tree", "--no-messages", base, branch], signal);
   const tree = firstLine(merged.stdout);
   if (!SHA.test(tree)) return { kind: "unknown" };
   return merged.ok ? { kind: "clean", tree } : { kind: "conflict" };
@@ -86,15 +94,17 @@ export async function contentMergedInto(git: MergeEvidenceGit, cwd: string, base
 }
 
 /**
- * True when merging `branch` into `base` is clean and would change `base`: the
- * base provably lacks something the branch has, for example a cherry-pick the
- * base reverted afterwards. A conflict or a failed read answers false.
+ * What merging `branch` into `base` would do to `base`: `changes` when the
+ * merge is clean and the result differs (the base provably lacks something the
+ * branch has, for example a cherry-pick the base reverted afterwards),
+ * `unchanged` when it is clean and the same, `conflict`, or `unknown` when Git
+ * could not compute it.
  */
-export async function mergeWouldChange(git: MergeEvidenceGit, cwd: string, base: string, branch: string, signal?: AbortSignal): Promise<boolean> {
+export async function mergeEffect(git: MergeEvidenceGit, cwd: string, base: string, branch: string, signal?: AbortSignal): Promise<"changes" | "unchanged" | "conflict" | "unknown"> {
   const baseTree = await git(cwd, ["rev-parse", `${base}^{tree}`], signal);
-  if (!baseTree.ok || !SHA.test(firstLine(baseTree.stdout))) return false;
+  if (!baseTree.ok || !SHA.test(firstLine(baseTree.stdout))) return "unknown";
   const merged = await plainMerge(git, cwd, base, branch, signal);
-  return merged.kind === "clean" && merged.tree !== firstLine(baseTree.stdout);
+  return merged.kind !== "clean" ? merged.kind : merged.tree === firstLine(baseTree.stdout) ? "unchanged" : "changes";
 }
 
 /**

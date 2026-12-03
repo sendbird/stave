@@ -144,22 +144,29 @@ such a branch as merged, and its commits as kept, on either of these:
   the default branch, or into the default branch's upstream as last fetched,
   would change nothing. This recognizes a recent squash merge. It stops
   working once the default branch rewrites the same lines, and it never
-  applies to commits that add up to no change. The merge is computed without
-  Git attributes, so a merge driver or `merge=union` that would resolve a
-  conflict by keeping the default branch's side cannot make an unmerged
-  change look merged. This needs Git 2.41 or newer; with an older Git, or
-  with a merge rule in `.git/info/attributes`, only a merged pull request
-  proves a squash merge.
+  applies to commits that add up to no change. The merge is computed with
+  Git's built-in text merge and without Git attributes, so a merge driver
+  (set by an attribute or as `merge.default`) or `merge=union` that would
+  resolve a conflict by keeping the default branch's side cannot make an
+  unmerged change look merged. This needs Git 2.41 or newer; with an older
+  Git, or with a merge rule in `.git/info/attributes` or the system
+  attributes file, only a merged pull request proves a squash merge.
 - **Its pull request merged** while the local branch is on that pull request's
   head commit or behind it.
 
 Stave reads this evidence for workspaces that have a checkout whenever it
 lists them. For an archived workspace or a leftover branch it reads it when
-you act on that row, because the check merges each branch once. A branch is
-deleted on this evidence only while it still points at the commit that was
-proven: the check and the deletion are one step, so a branch that another Git
-process moved in between is kept. A branch that is only pushed is not deleted
-this way; Git's own safe deletion decides for it.
+you act on that row, because the check merges each branch once.
+
+Stave deletes a branch only while it still points at the commit that was
+proven. It first proves that commit: it is merged into the branch's upstream
+(or into the project checkout's HEAD when the branch has none), which is what
+`git branch -d` accepts, or it is squash-merged by the evidence above. It then
+deletes the ref together with a comparison against that commit, so a branch
+that another Git process moved in between is kept. A branch that a worktree
+has checked out is not deleted, and one that gets checked out during the
+deletion is put back. A branch that is only pushed, with no upstream, is not
+merged and stays.
 
 ### Tidy finished workspaces
 
