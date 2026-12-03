@@ -132,9 +132,43 @@ Automatic cleanup never enables this option.
 Permanent deletion confirms removal of history and the clean worktree in a
 separate dialog. Cancel receives initial focus, Escape closes only that dialog,
 and Enter never confirms permanent deletion. Branch
-deletion is a separate choice, offered for merged or pushed branches. It uses
-safe deletion; force deletion of an unmerged branch requires explicit opt-in,
-off by default. Local remote-tracking evidence is used without fetching.
+deletion is a separate choice, offered for merged or pushed branches. Force
+deletion of an unmerged branch requires explicit opt-in, off by default. Local
+remote-tracking evidence is used without fetching.
+
+A squash or rebase merge puts a branch's changes in the default branch under
+new commit ids, so Git itself still calls the branch unmerged. Stave counts
+such a branch as merged, and its commits as kept, on either of these:
+
+- **Its changes are already in the default branch.** Merging the branch into
+  the default branch, or into the default branch's upstream as last fetched,
+  would change nothing. This recognizes a recent squash merge. It stops
+  working once the default branch rewrites the same lines, and it never
+  applies to commits that add up to no change. The merge is computed with
+  Git's built-in text merge and without Git attributes, so a merge driver
+  (set by an attribute or as `merge.default`) or `merge=union` that would
+  resolve a conflict by keeping the default branch's side cannot make an
+  unmerged change look merged. This needs Git 2.41 or newer; with an older
+  Git, with a merge rule in `.git/info/attributes` or the system attributes
+  file, or with a user-defined merge driver named `text`, only a merged pull
+  request proves a squash merge.
+- **Its pull request merged** while the local branch is on that pull request's
+  head commit or behind it.
+
+Stave reads this evidence for workspaces that have a checkout whenever it
+lists them. For an archived workspace or a leftover branch it reads it when
+you act on that row, because the check merges each branch once.
+
+Stave deletes a branch only while it still points at the commit that was
+proven. It first proves that commit: it is merged into the branch's upstream
+(or into the project checkout's HEAD when the branch has none), which is what
+`git branch -d` accepts, or it is squash-merged by the evidence above. It then
+deletes the ref together with a comparison against that commit, so a branch
+that another Git process moved in between is kept. A branch that a worktree
+uses is not deleted: one that is checked out, or that a rebase or a bisect in
+progress will return to. One that a worktree begins to use during the deletion
+is put back. A branch that is only pushed, with no upstream, is not
+merged and stays.
 
 ### Worktrees left by sub-agents
 
@@ -186,7 +220,8 @@ removing or changing worktrees, branches, files or cleanup history.
 Each row shows blockers such as uncommitted changes, a running turn or an
 open terminal. `preview.dirty` reports changes Git sees, excluding Stave's
 managed dependency link for registered workspaces. `preview.branchMerge` uses
-the local default branch. Pull request status is reported separately for
+the local default branch and, for a workspace with a checkout, the squash-merge
+evidence above. Pull request status is reported separately for
 registered branches that can be checked. A merged PR counts as merge evidence
 only when its head commit matches the current local branch tip. A missing or
 failed check may show `null` or `unknown`. A partial disk measurement is a

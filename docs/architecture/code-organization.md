@@ -111,6 +111,10 @@ the cleanup runtime. Focused checks are `tests/workspace-delegation-tree.test.ts
 `tests/delegated-workspace-links.test.ts`, `tests/delegated-workspace-cleanup.test.ts`
 (real temporary Git), `tests/delegated-workspace-cleanup-runtime.test.ts` (real
 SQLite store, restart and archive) and `tests/e2e/sidebar-delegated-nesting.e2e.ts`.
+Evidence that a squash-merged, rebase-merged or cherry-picked branch is already
+in another commit lives in `electron/host-service/workspace-branch-merge.ts`,
+used by the cleanup runtime and the delegated-child rules;
+`tests/workspace-cleanup-squash.test.ts` checks it with real Git and SQLite.
 The bar's shrink order (tokens, then usage detail, then the Resource Manager
 label, then clipping the strip's end) is `status-bar-shrink.ts`, with its
 container-query rules in `status-bar-shrink.styles.ts`;

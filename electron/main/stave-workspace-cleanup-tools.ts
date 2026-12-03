@@ -95,11 +95,11 @@ export function registerWorkspaceCleanupTools(server: McpServer, handlers: Works
     "stave_archive_workspace",
     {
       description:
-        "Archive one workspace the way the cleanup center does: Stave removes its worktree and keeps its tasks and history under Archived, where the user can restore it. Stave refuses while the workspace has uncommitted changes or unpushed commits, a running turn, run or script, an open terminal, something waiting on the user, unfinished Tars work or a draft pull request still open, or is the default or selected workspace; the refusal names each blocker. Nothing is deleted permanently. Archive only work that is finished and that the user asked you to clean up.",
+        "Archive one workspace the way the cleanup center does: Stave removes its worktree and keeps its tasks and history under Archived, where the user can restore it. Stave refuses while the workspace has uncommitted changes or commits that are neither pushed nor already in the default branch (a squash merge counts), a running turn, run or script, an open terminal, something waiting on the user, unfinished Tars work or a draft pull request still open, or is the default or selected workspace; the refusal names each blocker. Nothing is deleted permanently. Archive only work that is finished and that the user asked you to clean up.",
       inputSchema: {
         repositoryPath: z.string().min(1).describe("The workspace's project root path, as `stave_list_workspace_cleanup` reports it."),
         workspaceId: z.string().min(1).describe("The workspace id to archive."),
-        deleteBranch: z.boolean().optional().describe("Also delete its local branch. Stave deletes it only when it is merged or pushed and never forces the deletion."),
+        deleteBranch: z.boolean().optional().describe("Also delete its local branch. Stave deletes it only when it is merged or pushed and never forces the deletion. A squash-merged branch counts as merged when its changes are already in the default branch or its pull request merged."),
       },
     },
     async ({ repositoryPath, workspaceId, deleteBranch }) => {
