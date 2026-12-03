@@ -1,4 +1,4 @@
-import { archiveSensitiveFilesPath, saveArchiveSensitiveFiles, countUnsavedArchiveFiles, restoreArchiveSensitiveFiles, deleteArchiveSensitiveFiles } from "./workspace-archive-sensitive-files";
+import { archiveSensitiveFilesPath, saveArchiveSensitiveFiles, countUnsavedArchiveFiles, restoreArchiveSensitiveFiles, putBackArchiveSensitiveFiles, deleteArchiveSensitiveFiles } from "./workspace-archive-sensitive-files";
 import { hasWorkspaceArchiveLeftover } from "./workspace-archive-leftovers";
 import { saveWorkspaceChanges, clearSavedWorkspaceChanges, applySavedWorkspaceChanges, assertWorkspaceArchiveFilesSafe, deleteSavedWorkspaceChanges, discardPartialSavedWorkspaceChanges, listWorkspaceArchiveIgnoredFiles, listWorkspaceArchiveIgnoredDirectories } from "./workspace-archive-snapshot";
 import { listArchiveKeepFiles } from "./workspace-archive-keep-files";
@@ -564,7 +564,7 @@ export function createWorkspaceCleanupRuntime(ports: {
             if (savedRef) await applySavedWorkspaceChanges(row.path, savedRef);
             if (!linked && !options?.keepWorktree) {
               sensitiveRestore = await restoreArchiveSensitiveFiles(row.path, sensitiveFilesPath())
-                .catch(() => ({ conflict: false, failed: true }));
+                .catch(() => ({ conflict: false, failed: true, restored: [] }));
             }
             if (options?.linkedWorktree) await restoreWorkspaceShelfLinks(row.repositoryPath, row.path, options.linkedSymlinkNames ?? []);
             if (!row.keptWorktree && !options?.linkedWorktree && options?.useRootNodeModulesSymlink) {
@@ -576,6 +576,12 @@ export function createWorkspaceCleanupRuntime(ports: {
               try { await runWorkspacePreparation({ command: options.initCommand, cwd: row.path }); }
               catch { ports.changed?.({ workspaceId: row.id, repositoryPath: row.repositoryPath, stage: "preparationFailed", command: options.initCommand }); throw new Error("workspacePreparationFailed"); }
               ports.changed?.({ workspaceId: row.id, repositoryPath: row.repositoryPath, stage: "prepared", command: options.initCommand });
+              // The command ran with the copies in place and may have rewritten one (`cp .env.example .env`).
+              // The copies are deleted below only when every file is back, so they are put back first.
+              if (sensitiveRestore?.restored.length) {
+                const putBack = await putBackArchiveSensitiveFiles(row.path, sensitiveFilesPath(), sensitiveRestore.restored).catch(() => ({ conflict: false, failed: true }));
+                sensitiveRestore = { ...sensitiveRestore, conflict: sensitiveRestore.conflict || putBack.conflict, failed: sensitiveRestore.failed || putBack.failed };
+              }
             }
           }
         } catch (error) {

@@ -1555,7 +1555,9 @@ Manual and automatic archive save up to 50 sensitive Git-ignored files such as
 `.env` files, credentials and keys, up to 1 MiB each. Stave reports files it
 skips and keeps the checkout if copying fails. Other ignored files, including
 dependencies, build output and caches, are deleted. Restore copies the saved
-files back and reports any conflicts while preserving the existing files.
+files back and reports any conflicts while preserving the existing files. When
+the initialization command then rewrites one of them (`cp .env.example .env`),
+Stave puts your saved copy back.
 Conflicting copies stay in Stave app data until you recover them or permanently
 delete the workspace. Unfinished Git operations prevent worktree removal.
 When removal is blocked, you can show the worktree folder and retry or choose

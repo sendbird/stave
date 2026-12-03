@@ -107,10 +107,14 @@ because a link cannot be safely followed. Other ignored files, including
 dependencies, build output and caches, are deleted with the worktree. If a
 sensitive file cannot be copied, Stave keeps the checkout and reports the error.
 
-Restore copies the saved files back before running workspace setup. If a path is
-already occupied, Stave reports the conflict and leaves the saved copies in
+Restore copies the saved files back before running workspace setup, so that the
+setup command can read them. When the setup command rewrites or removes one of
+them (`cp .env.example .env`), Stave puts your saved copy back afterwards: what
+replaced it was generated a moment ago, and your file was not. If a path is
+already occupied before the copies are written, or holds a link or a folder
+after setup, Stave reports the conflict and leaves the saved copies in
 `workspace-archive-sensitive-files/<workspace-id-hash>` under its app data
-directory. Copies are stored as plaintext with owner-only permissions on POSIX
+directory. The saved copies are deleted only when every file is back. Copies are stored as plaintext with owner-only permissions on POSIX
 systems. Permanent deletion removes them.
 
 Unfinished Git operations and

@@ -1,6 +1,6 @@
-import { createHash } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { constants } from "node:fs";
-import { lstat, mkdir, open, readdir, realpath, rm, unlink } from "node:fs/promises";
+import { lstat, mkdir, open, readdir, realpath, rename, rm, unlink } from "node:fs/promises";
 import { dirname, isAbsolute, join, relative, sep } from "node:path";
 import { sensitive } from "./worktree-dependencies";
 
@@ -185,16 +185,58 @@ export async function saveArchiveSensitiveFiles(cwd: string, store: string, igno
   }
 }
 
+/** `restored`: the files this call wrote, for `putBackArchiveSensitiveFiles`. */
 export async function restoreArchiveSensitiveFiles(cwd: string, store: string) {
   let conflict = false;
   let failed = false;
-  if (!await checkStore(store, false)) return { conflict, failed };
+  const restored: string[] = [];
+  if (!await checkStore(store, false)) return { conflict, failed, restored };
   const root = await realpath(cwd);
   for (const file of await storedFiles(store)) {
     try {
       const bytes = await readBounded(join(store, file));
       if (bytes === null) { failed = true; continue; }
       if (!await parents(root, file, false) || !await writeNew(join(root, file), bytes)) conflict = true;
+      else restored.push(file);
+    } catch { failed = true; }
+  }
+  return { conflict, failed, restored };
+}
+
+/**
+ * Checks the files a restore wrote against their copies again, and puts back
+ * the ones that changed since. A restore runs the workspace's setup command
+ * after the copies are in place, so that the command can read them, and such a
+ * command may rewrite one (`cp .env.example .env`) or remove it. The copy is the
+ * user's file; what replaced it was generated a moment ago and can be generated
+ * again. The caller deletes the copies only when this reports neither a
+ * conflict nor a failure, so a file is never in neither place.
+ *
+ * Only a regular file or a missing one is replaced. A link or a folder at the
+ * path, or a folder above it that became a link, is a conflict and is left.
+ */
+export async function putBackArchiveSensitiveFiles(cwd: string, store: string, files: readonly string[]) {
+  let conflict = false;
+  let failed = false;
+  if (!files.length) return { conflict, failed };
+  // Without the copies there is nothing to compare with: the caller must not report a clean restore.
+  if (!await checkStore(store, false)) return { conflict, failed: true };
+  const root = await realpath(cwd);
+  for (const file of files) {
+    try {
+      const bytes = await readBounded(join(store, file));
+      if (bytes === null) { failed = true; continue; }
+      if (!await parents(root, file, false)) { conflict = true; continue; }
+      const target = join(root, file);
+      const stat = await lstat(target).catch(error => { if (missing(error)) return null; throw error; });
+      if (!stat) { if (!await writeNew(target, bytes)) conflict = true; continue; }
+      if (!stat.isFile()) { conflict = true; continue; }
+      if ((await readBounded(target))?.equals(bytes)) continue;
+      // Written beside the file and renamed over it: the path holds the old bytes or the copy, never
+      // half of either, and a rename replaces a link that appeared meanwhile instead of following it.
+      const temporary = `${target}.${randomBytes(6).toString("hex")}.stave-restore`;
+      if (!await writeNew(temporary, bytes)) { failed = true; continue; }
+      await rename(temporary, target).catch(async error => { await unlink(temporary).catch(() => {}); throw error; });
     } catch { failed = true; }
   }
   return { conflict, failed };
