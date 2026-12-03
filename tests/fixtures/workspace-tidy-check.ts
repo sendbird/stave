@@ -22,7 +22,7 @@ async function main() {
   const git = (cwd: string, ...args: string[]) => execFileSync("git", args, { cwd, env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
   const store = new SqliteStore({ dbPath: join(root, "state.sqlite"), runMaintenance: false });
   const NOW = "2026-11-25T00:00:00.000Z";
-  const ids = ["pr-merged", "squashed", "merged", "never", "abandoned", "unmerged", "open-pr", "dirty", "hidden", "running", "current", "parent", "held-child", "stacked", "reused", "secrets", "big-notes", "dropped", "rebased-dropped", "notes", "many-notes"];
+  const ids = ["pr-merged", "squashed", "merged", "never", "abandoned", "unmerged", "open-pr", "dirty", "hidden", "running", "current", "parent", "held-child", "stacked", "reused", "secrets", "big-notes", "big-folder", "dropped", "rebased-dropped", "notes", "many-notes"];
   const otherIds = ["o-ok", "o-fail", "o-also", "o-pr"];
   try {
     const commitFile = (cwd: string, name: string, content: string, message: string) => {
@@ -37,7 +37,7 @@ async function main() {
     const createRepository = (name: string) => {
       const path = join(root, name);
       git(root, "init", "-b", "main", path);
-      writeFileSync(join(path, ".gitignore"), ".env\n*.local.md\nbuild-out/\n");
+      writeFileSync(join(path, ".gitignore"), ".env\n*.local.md\ndist/\nideas/\n");
       git(path, "add", ".gitignore");
       commitFile(path, "shared.txt", "one\n", "test: initial");
       return path;
@@ -54,7 +54,7 @@ async function main() {
     const paths = Object.fromEntries(ids.map(id => [id, join(root, "workspaces", id)]));
     for (const id of ids) git(repo, "worktree", "add", "-b", id, paths[id]!, "main");
     for (const id of ids) if (id !== "never" && id !== "reused") commitFile(paths[id]!, `${id}.txt`, id, `feat: ${id}`);
-    for (const id of ["squashed", "dirty", "hidden", "running", "current", "held-child", "secrets", "big-notes", "notes", "many-notes"]) squashInto(repo, id);
+    for (const id of ["squashed", "dirty", "hidden", "running", "current", "held-child", "secrets", "big-notes", "big-folder", "notes", "many-notes"]) squashInto(repo, id);
     git(repo, "merge", "--no-ff", "-m", "merge merged", "merged");
 
     // Finished leftover branches. Tidy deletes no branch, so every one of them has to stay.
@@ -76,13 +76,21 @@ async function main() {
     assert.equal(git(paths.secrets!, "status", "--porcelain"), "");
     // Ignored files of one's own: a small note is copied with the archive, a note too large to copy keeps the workspace.
     writeFileSync(join(paths.notes!, "notes.local.md"), "my notes");
-    mkdirSync(join(paths.notes!, "build-out"));
-    for (let index = 0; index < 30; index += 1) writeFileSync(join(paths.notes!, "build-out", `chunk-${index}.js`), "built");
+    // A folder named as build output goes with the checkout; an ignored folder of one's own is copied.
+    mkdirSync(join(paths.notes!, "dist"));
+    for (let index = 0; index < 30; index += 1) writeFileSync(join(paths.notes!, "dist", `chunk-${index}.js`), "built");
+    mkdirSync(join(paths.notes!, "ideas"));
+    writeFileSync(join(paths.notes!, "ideas", "idea.md"), "an idea");
     writeFileSync(join(paths["big-notes"]!, "notes.local.md"), "x".repeat(1024 * 1024 + 1));
+    // An ignored folder of one's own with a small note and a file too large to copy. Its size does not
+    // make it build output: the workspace stays, with both files.
+    mkdirSync(join(paths["big-folder"]!, "ideas"));
+    writeFileSync(join(paths["big-folder"]!, "ideas", "todo.md"), "do this");
+    writeFileSync(join(paths["big-folder"]!, "ideas", "spec.pdf"), "x".repeat(1024 * 1024 + 1));
     // Twenty-one notes ignored one by one in a folder of their own: not a folder an ignore rule names.
     mkdirSync(join(paths["many-notes"]!, "journal"));
     for (let index = 0; index < 21; index += 1) writeFileSync(join(paths["many-notes"]!, "journal", `day-${index}.local.md`), `day ${index}`);
-    for (const id of ["notes", "big-notes", "many-notes"]) assert.equal(git(paths[id]!, "status", "--porcelain"), "", id);
+    for (const id of ["notes", "big-notes", "big-folder", "many-notes"]) assert.equal(git(paths[id]!, "status", "--porcelain"), "", id);
     // Its pull request merged the commit the branch is on. One more commit was made afterwards and reset away.
     const droppedHead = tip(repo, "dropped");
     commitFile(paths.dropped!, "dropped-more.txt", "more", "feat: dropped, one more");
@@ -238,12 +246,13 @@ async function main() {
       reused: ["noWorkOfItsOwn", null],
       secrets: ["uncommittedChanges", "ignoredFilesNotSaved"],
       "big-notes": ["uncommittedChanges", "ignoredFilesNotSaved"],
+      "big-folder": ["uncommittedChanges", "ignoredFilesNotSaved"],
     }, "Leftover branches are not tidied and not reported");
     // A dry run does not even refresh a checkout's index.
     assert.equal(statusCalls.length > 0 && statusCalls.every(args => args[0] === "--no-optional-locks"), true, "A dry run reads status without touching the index");
 
     const archivedIds = ["pr-merged", "squashed", "merged", "dropped", "rebased-dropped", "notes", "many-notes"];
-    const leftIds = ["never", "abandoned", "unmerged", "open-pr", "dirty", "hidden", "running", "current", "parent", "held-child", "stacked", "reused", "secrets", "big-notes"];
+    const leftIds = ["never", "abandoned", "unmerged", "open-pr", "dirty", "hidden", "running", "current", "parent", "held-child", "stacked", "reused", "secrets", "big-notes", "big-folder"];
     // Every local branch, of an archived workspace, of one that was left, and every leftover branch.
     const leftBranches = [...archivedIds, ...leftIds, ...leftovers];
     const leftRefs = () => leftBranches.map(branch => `${branch} ${tip(repo, branch)}`);
@@ -261,10 +270,11 @@ async function main() {
     }
     // No branch was deleted or moved, whether its workspace was archived, left, or it is a leftover branch.
     assert.deepEqual(leftRefs(), leftRefsBefore);
-    // The archive kept a copy of the note and none of the build output.
+    // The archive kept a copy of the note and of the ignored folder of one's own, and none of the build output.
     const copies = archiveSensitiveFilesPath(store.appDataPath, "notes");
     assert.equal(readFileSync(join(copies, "notes.local.md"), "utf8"), "my notes");
-    assert.equal(existsSync(join(copies, "build-out")), false);
+    assert.equal(readFileSync(join(copies, "ideas", "idea.md"), "utf8"), "an idea");
+    assert.equal(existsSync(join(copies, "dist")), false);
     const journal = archiveSensitiveFilesPath(store.appDataPath, "many-notes");
     for (let index = 0; index < 21; index += 1) assert.equal(readFileSync(join(journal, "journal", `day-${index}.local.md`), "utf8"), `day ${index}`);
     // A commit that was made and reset away before the tidy is still in the archived workspace's branch reflog,
@@ -272,6 +282,8 @@ async function main() {
     assert.ok(git(repo, "reflog", "show", "--format=%H", "refs/heads/dropped").split("\n").includes(droppedCommit));
     assert.ok(git(repo, "reflog", "show", "--format=%H", "refs/heads/rebased-dropped").split("\n").includes(rebasedCommit));
     assert.equal(statSync(join(paths["big-notes"]!, "notes.local.md")).size, 1024 * 1024 + 1);
+    assert.equal(readFileSync(join(paths["big-folder"]!, "ideas", "todo.md"), "utf8"), "do this");
+    assert.equal(statSync(join(paths["big-folder"]!, "ideas", "spec.pdf")).size, 1024 * 1024 + 1);
     for (const id of leftIds) {
       assert.equal(existsSync(paths[id]!), true, id);
       assert.equal(store.listArchivedWorkspacesPersistence().some(record => record.workspaceId === id), false, id);
@@ -292,6 +304,7 @@ async function main() {
     assert.equal(restored.ok, true, restored.reason ?? "");
     assert.equal(restored.readOnly, false);
     assert.equal(readFileSync(join(paths.notes!, "notes.local.md"), "utf8"), "my notes");
+    assert.equal(readFileSync(join(paths.notes!, "ideas", "idea.md"), "utf8"), "an idea");
     await assert.rejects(runtime.tidy({ repositoryPath: join(root, "unregistered") }), /repositoryNotRegistered/);
   } finally {
     store.close();

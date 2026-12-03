@@ -1,7 +1,7 @@
 import { archiveSensitiveFilesPath, saveArchiveSensitiveFiles, countUnsavedArchiveFiles, restoreArchiveSensitiveFiles, putBackArchiveSensitiveFiles, deleteArchiveSensitiveFiles } from "./workspace-archive-sensitive-files";
 import { hasWorkspaceArchiveLeftover } from "./workspace-archive-leftovers";
 import { saveWorkspaceChanges, clearSavedWorkspaceChanges, applySavedWorkspaceChanges, assertWorkspaceArchiveFilesSafe, deleteSavedWorkspaceChanges, discardPartialSavedWorkspaceChanges, listWorkspaceArchiveIgnoredFiles, listWorkspaceArchiveIgnoredDirectories } from "./workspace-archive-snapshot";
-import { listArchiveKeepFiles } from "./workspace-archive-keep-files";
+import { selectArchiveKeepFiles } from "./workspace-archive-keep-files";
 import { existsSync, readdirSync, readFileSync, realpathSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { workspaceRunningCleanupBlockers } from "./workspace-cleanup-running";
@@ -226,7 +226,7 @@ export function createWorkspaceCleanupRuntime(ports: {
     return prSavedTips.get(JSON.stringify([canonical(repositoryPath), branch, tip])) === "merged" || mergedByContent(repositoryPath, tip, defaultBranch);
   }
   /** The ignored files a Tidy archive keeps a copy of besides the secret-like ones. */
-  const ignoredFilesToKeep = async (path: string, ignored: string[]) => listArchiveKeepFiles(path, ignored, await listWorkspaceArchiveIgnoredDirectories(path));
+  const ignoredFilesToKeep = async (path: string, ignored: string[]) => selectArchiveKeepFiles(ignored, await listWorkspaceArchiveIgnoredDirectories(path));
   /**
    * Whether a worktree uses the branch, as `git branch -d` checks before it
    * deletes: checked out, or the branch a rebase or a bisect in progress will

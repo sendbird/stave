@@ -233,28 +233,42 @@ deleted. A commit that you made and then reset away, for example, is not part
 of what merged; it stays in the branch's reflog, and the branch stays.
 
 Archiving removes the workspace's checkout, including files Git ignores.
-Because nobody confirms a Tidy archive, Tidy keeps a copy of the ignored files
-that look like your own and puts them back when you restore the workspace. It
-leaves the workspace alone when one of them cannot be copied, and when a
-tracked file Git hides from status was edited. Git tells Stave which ignored
-paths are folders an ignore rule names and which are single files:
+Because nobody confirms a Tidy archive, Tidy keeps a copy of every ignored file
+that is not known to be generated and puts them back when you restore the
+workspace. It leaves the workspace alone when one of them cannot be copied,
+and when a tracked file Git hides from status was edited. Git tells Stave
+which ignored paths are folders an ignore rule names and which are single
+files:
 
 - a file ignored on its own (a local note, a local config file) is copied,
-  however many such files share a folder: twenty-one notes that a file
-  pattern ignores one by one are twenty-one files, not a folder;
-- a folder an ignore rule names (`notes/`) with at most 20 files, none over
-  1 MB, is copied;
-- a folder an ignore rule names with more files or a larger file is taken for
-  build output or a cache (`dist/`, `.cache/`) and goes with the checkout;
+  however many such files share a folder;
+- a folder an ignore rule names (`notes/`, `ideas/`) is copied whole, unless
+  its own name marks it as generated output;
+- a folder an ignore rule names whose own name is a build, cache or test
+  output name goes with the checkout: `dist`, `build`, `out`, `target`,
+  `coverage`, `generated`, `cache`, `tmp`, `temp` (also with a leading dot
+  for `dist`, `build`, `out`, `cache`, `tmp` and `temp`), `test-results`,
+  `playwright-report`, `storybook-static`, `.next`, `.nuxt`, `.output`,
+  `.turbo`, `.vite`, `.parcel-cache`, `.angular`, `.svelte-kit`, `.vercel`,
+  `.wrangler`, `__pycache__`, `.pytest_cache`, `.mypy_cache`, `.ruff_cache`,
+  `.tox`, `venv`, `.venv`, `.gradle`, `.dart_tool`, `DerivedData`, `Pods`,
+  and any name that ends in `-dist`, `-build`, `-cache` or `_cache`
+  (`.pages-dist`). The name is compared without case;
 - ignored secret-like files (`.env` and similar) are copied wherever they are,
   as in every archive;
 - `node_modules` is never copied, and of Stave's own `.stave/` folder only the
   documents under `.stave/context/` are.
 
+Stave does not guess from how a folder looks. How many files a folder has and
+how large they are says nothing about whose it is: an ignored `notes/` folder
+with one large PDF is not a build. A folder whose name is not in the list
+above is yours.
+
 The copies are limited to 50 files of at most 1 MB each. A file over that
 size, or more files than that, keeps the workspace: the notice counts it under
-uncommitted changes and **Clean up workspaces** names the reason. Archive it
-yourself there once you have moved the files. The
+uncommitted changes and **Clean up workspaces** names the reason. That
+includes an ignored folder of yours with a large file or with many files.
+Archive it yourself there once you have moved the files. The
 [cleanup rules](#automatic-cleanup) are unchanged: their archive copies the
 secret-like files that fit and reports how many it skipped.
 
