@@ -1591,33 +1591,30 @@ unpushed commits and running work remain protected. Recent cleanup records
 results and offers Restore for preserved history. Closing a tab with
 Cmd/Ctrl+W does not archive its task or workspace.
 
-**Tidy finished workspaces** cleans up one project in a single step, without a
-confirmation. Choose it in a project's menu in the workspace sidebar or in the
-command palette, which tidies the open project. It archives every workspace
-whose work is finished and deletes that workspace's local branch, deletes
-leftover local branches whose work is finished, and leaves everything else as
-it is. Finished means that nothing stands in the way (no running work, nothing
-waiting for you, no uncommitted files, not the default or selected workspace)
-and that Stave found evidence the work merged: a pull request merged into the
-default branch, the same changes already in the default branch, or a branch
-whose last own commit the default branch contains. A branch you never committed
-to, an open pull request, a pull request merged into another branch and a
-workspace you have not used for a long time are left alone, and so is a branch
-whose last commit was reset away and is merged nowhere. Archiving removes the
-checkout, including files Git ignores. Stave keeps a copy of secret-like files
-such as `.env`, of files ignored on their own (a local note) and of small
-ignored folders, and keeps that workspace's local branch so that restoring the
-workspace brings them back; an ignored folder with
-many files (`dist/`) is taken for build output and is not copied. When a file
-cannot be copied (over 1 MB, or more than 50 files), the workspace is left
-alone. A
-notice reports how many workspaces were archived, how many branches were
-deleted and how many rows were left; **See why** opens **Clean up workspaces**.
-Turn on **Tidy automatically** in the same menu or in **Settings > Workspaces**
-to run it for that project about once an hour. It is off by default. Tidy never
-deletes an archived workspace. A tidied workspace whose branch was deleted
-restores as read-only history. Pull request evidence needs the GitHub CLI;
-without it, Tidy uses Git evidence only.
+**Tidy finished workspaces** archives the finished workspaces of one project
+in a single step, without a confirmation. Choose it in a project's menu in the
+workspace sidebar or in the command palette, which tidies the open project. It
+archives every workspace whose work is finished and leaves everything else as
+it is. It deletes no branch: an archived workspace keeps its branch and its
+history, and **Restore** brings it back. To delete local branches, use **Clean
+up workspaces**. Finished means that nothing stands in the way (no running
+work, nothing waiting for you, no uncommitted files, not the default or
+selected workspace) and that Stave found evidence the work merged: a pull
+request merged into the default branch, the same changes already in the
+default branch, or a branch whose last own commit the default branch contains.
+A branch you never committed to, an open pull request, a pull request merged
+into another branch and a workspace you have not used for a long time are left
+alone. Archiving removes the checkout, including files Git ignores. Stave keeps
+a copy of secret-like files such as `.env`, of files ignored on their own (a
+local note) and of small ignored folders, and puts them back when you restore
+the workspace; an ignored folder with many files (`dist/`) is taken for build
+output and is not copied. When a file cannot be copied (over 1 MB, or more
+than 50 files), the workspace is left alone. A notice reports how many
+workspaces were archived and how many were left; **See why** opens **Clean up
+workspaces**. Turn on **Tidy automatically** in the same menu or in **Settings
+> Workspaces** to run it for that project about once an hour. It is off by
+default. Pull request evidence needs the GitHub CLI; without it, Tidy uses Git
+evidence only.
 
 Archived workspace history remains available in message search. Archived hits open read-only; Restore restores the workspace before editing. Bulk task archive skips archived workspaces until restored. Cleanup refuses work with unfinished turns, running children or active runs.
 

@@ -17,8 +17,7 @@ function fakeServer() {
 
 const TIDY_REPORT: WorkspaceTidyReport = { repositoryPath: REPO,
   archived: [{ workspaceId: "w1", name: "Fix search", branch: "fix/search", evidence: "pullRequest" }],
-  deletedBranches: [{ branch: "old/branch", evidence: "content" }],
-  left: [{ id: "w2", name: "Draft", branch: "draft", branchOnly: false, reason: "uncommittedChanges", detail: "changedFiles" }] };
+  left: [{ id: "w2", name: "Draft", branch: "draft", reason: "uncommittedChanges", detail: "changedFiles" }] };
 
 function setup(rows: WorkspaceCleanupRow[], result: { ok: boolean; reason: string | null } = { ok: true, reason: null }, subAgentWorktrees: SubAgentWorktreeRow[] = [], tidyReport: unknown = TIDY_REPORT) {
   const server = fakeServer();
@@ -96,6 +95,12 @@ describe("workspace cleanup MCP tools", () => {
     // The tool decides nothing itself: no list, no per-workspace action.
     expect(acts).toEqual([]);
     expect(tools.get("stave_tidy_workspaces")!.description).toContain("dryRun");
+    expect(tools.get("stave_tidy_workspaces")!.description).toContain("deletes no branch");
+  });
+
+  test("tidy refuses a host answer that claims to have deleted a branch", async () => {
+    const { tools } = setup([row({})], undefined, [], { ...TIDY_REPORT, deletedBranches: [{ branch: "old/branch", evidence: "content" }] });
+    await expect(tools.get("stave_tidy_workspaces")!.handler({ repositoryPath: REPO })).rejects.toThrow();
   });
 
   test("a tidy dry run is passed to the host and marked in the result", async () => {

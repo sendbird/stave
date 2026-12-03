@@ -115,8 +115,6 @@ export interface ArchiveCopyOptions {
 }
 
 const copyCandidates = (ignored: readonly string[], keep: readonly string[] = []) => [...new Set([...sensitiveCandidates(ignored), ...keep])];
-/** The ignored files an archive would try to keep a copy of. */
-export const archiveCopyCandidates = copyCandidates;
 
 /**
  * How many files an archive would remove without keeping a copy: files past the

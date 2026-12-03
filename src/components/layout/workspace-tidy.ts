@@ -22,23 +22,17 @@ const LEFT_REASON_KEY = {
   checkFailed: "workspace:cleanupCenter.tidy.left.checkFailed",
 } as const satisfies Record<WorkspaceTidyLeftReason, I18nKey>;
 
-/** The toast for a finished tidy: the three counts, or that nothing was finished, what was left by reason, and branches that stayed. */
+/** The toast for a finished tidy: how many workspaces were archived and left, or that nothing was finished, and what was left by reason. */
 export function describeWorkspaceTidyReport(report: WorkspaceTidyReport): { tidied: boolean; title: string; description?: string; left: number } {
-  const tidied = report.archived.length + report.deletedBranches.length > 0;
+  const tidied = report.archived.length > 0;
   const reasons = WORKSPACE_TIDY_LEFT_REASONS.flatMap((reason) => {
     const value = report.left.filter((row) => row.reason === reason).length;
     return value ? [i18n.t(LEFT_REASON_KEY[reason], { value })] : [];
   });
-  // An archived workspace whose local branch Git would not delete: the branch is still there.
-  const branchesKept = report.archived.filter((row) => row.branchKept).length;
-  if (branchesKept) reasons.push(i18n.t("workspace:cleanupCenter.tidy.branchKept", { value: branchesKept }));
-  // An archived workspace whose ignored files were copied keeps its branch, so that restoring brings them back.
-  const filesKept = report.archived.filter((row) => row.filesKept).length;
-  if (filesKept) reasons.push(i18n.t("workspace:cleanupCenter.tidy.filesKept", { value: filesKept }));
   return {
     tidied,
     title: tidied
-      ? i18n.t("workspace:cleanupCenter.tidy.done", { archived: report.archived.length, branches: report.deletedBranches.length, left: report.left.length })
+      ? i18n.t("workspace:cleanupCenter.tidy.done", { archived: report.archived.length, left: report.left.length })
       : i18n.t("workspace:cleanupCenter.tidy.nothingFinished"),
     ...(reasons.length ? { description: reasons.join(" · ") } : {}),
     left: report.left.length,

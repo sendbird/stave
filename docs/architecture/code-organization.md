@@ -116,11 +116,10 @@ in another commit lives in `electron/host-service/workspace-branch-merge.ts`,
 used by the cleanup runtime and the delegated-child rules;
 `tests/workspace-cleanup-squash.test.ts` checks it with real Git and SQLite.
 Tidy finished workspaces is decided in `electron/host-service/workspace-tidy.ts`
-(pure: which rows are finished, and the reason a row is left) and run by
-`electron/host-service/workspace-tidy-runtime.ts` (evidence reads, the batched
-merged pull request read, the dry run, the per-repository automatic mode stored
-in the cleanup state), which acts only through the cleanup runtime's ordinary
-action. It is served as `workspace:cleanup-tidy` and
+(pure: which workspaces are finished, and the reason one is left) and run by
+`electron/host-service/workspace-tidy-runtime.ts` (evidence reads, the dry run,
+the per-repository automatic mode stored in the cleanup state), which archives
+only through the cleanup runtime's ordinary action and deletes no branch. It is served as `workspace:cleanup-tidy` and
 `workspace:cleanup-tidy-automatic` and as the `stave_tidy_workspaces` tool in
 `electron/main/stave-workspace-cleanup-tools.ts`. The renderer's entry points
 (project menus, command palette, Settings > Workspaces) share

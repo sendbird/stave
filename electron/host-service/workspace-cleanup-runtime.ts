@@ -1,4 +1,4 @@
-import { archiveSensitiveFilesPath, saveArchiveSensitiveFiles, countUnsavedArchiveFiles, archiveCopyCandidates, restoreArchiveSensitiveFiles, deleteArchiveSensitiveFiles } from "./workspace-archive-sensitive-files";
+import { archiveSensitiveFilesPath, saveArchiveSensitiveFiles, countUnsavedArchiveFiles, restoreArchiveSensitiveFiles, deleteArchiveSensitiveFiles } from "./workspace-archive-sensitive-files";
 import { hasWorkspaceArchiveLeftover } from "./workspace-archive-leftovers";
 import { saveWorkspaceChanges, clearSavedWorkspaceChanges, applySavedWorkspaceChanges, assertWorkspaceArchiveFilesSafe, deleteSavedWorkspaceChanges, discardPartialSavedWorkspaceChanges, listWorkspaceArchiveIgnoredFiles, listWorkspaceArchiveIgnoredDirectories } from "./workspace-archive-snapshot";
 import { listArchiveKeepFiles } from "./workspace-archive-keep-files";
@@ -9,7 +9,7 @@ import { createWorkspaceDiskUsage, readWorkspaceDiskUsage, workspaceDiskFolders,
 import { createSubAgentWorktrees } from "./subagent-worktrees";
 import { createDelegatedWorkspaceCleanup } from "./delegated-workspace-cleanup";
 import { contentMergedInto, defaultBranchCommits } from "./workspace-branch-merge";
-import { createWorkspaceTidy, readMergedPullRequests } from "./workspace-tidy-runtime";
+import { createWorkspaceTidy } from "./workspace-tidy-runtime";
 import { lstat, symlink } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import type { SqliteStore } from "../persistence/sqlite-store";
@@ -48,8 +48,6 @@ export function createWorkspaceCleanupRuntime(ports: {
   hasTerminals: (workspaceId: string) => boolean;
   git?: typeof runWorkspaceLifecycleGit;
   pr?: typeof fetchGitHubPrStatus;
-  /** The repository's recently merged pull requests in one read, for Tidy's leftover branches. */
-  mergedPullRequests?: typeof readMergedPullRequests;
   now?: () => number;
   diskUsage?: WorkspaceDiskUsage;
   changed?: (event: { workspaceId: string; repositoryPath: string; stage?: "preparing" | "prepared" | "preparationFailed"; command?: string }) => void;
@@ -422,7 +420,7 @@ export function createWorkspaceCleanupRuntime(ports: {
     }
     return { ...row, canSaveChanges: !linked && !detached && !row.archived && !row.branchOnly && blockers.includes("changedFiles") && blockers.every(blocker => blocker === "changedFiles" || blocker === "unpushedCommits"), blockers: [...new Set(blockers)], reasons, bytes, branchDeletable, ...(preview ? { preview } : {}) };
   }
-  /** A `target` without an id lists that one repository, leftover branches included. */
+  /** A `target` without an id lists that one repository's active workspaces, for Tidy. */
   async function list(scanDisk = false, checkPr = false, target?: { id?: string; repositoryPath: string }, preview?: { repositoryPath?: string | undefined; includeArchived?: boolean | undefined }, signal?: AbortSignal) {
     const store = ports.store();
     const rows: WorkspaceCleanupRow[] = [];
@@ -451,7 +449,8 @@ export function createWorkspaceCleanupRuntime(ports: {
         rows.push({ ...base, id: `branch:${branch}`, name: branch, path: "", branch, reasons: tracking === "[gone]" ? ["remoteBranchGone"] : [], archived: false, readOnly: false, branchOnly: true, archivedAt: null, lastActive: null });
       }
     }
-    const candidates = target?.id !== undefined ? rows.filter(row => row.id === target.id) : preview && !preview.includeArchived ? rows.filter(row => !row.archived) : rows;
+    const candidates = target?.id !== undefined ? rows.filter(row => row.id === target.id) : target ? rows.filter(row => !row.archived && !row.branchOnly)
+      : preview && !preview.includeArchived ? rows.filter(row => !row.archived) : rows;
     const inspected = new Array<WorkspaceCleanupRow>(candidates.length);
     let cursor = 0;
     await Promise.all(Array.from({ length: Math.min(4, candidates.length) }, async () => {
@@ -774,7 +773,7 @@ export function createWorkspaceCleanupRuntime(ports: {
     actionChain = pending.then(() => {}, () => {});
     return pending;
   }
-  // Tidy finished workspaces (`workspace-tidy.ts`): every action is the ordinary one above.
+  // Tidy finished workspaces (`workspace-tidy.ts`): every action is the ordinary archive above, and no branch is deleted.
   const tidying = createWorkspaceTidy({
     store: ports.store, git,
     // A signal that never fires makes the list read `git status` without refreshing the index, as a preview does.
@@ -784,12 +783,6 @@ export function createWorkspaceCleanupRuntime(ports: {
     mergedPullRequest: async (repositoryPath, branch, tip) => await pullRequestEvidence(repositoryPath, branch, tip, true) === "merged"
       ? prMergedInto.get(JSON.stringify([canonical(repositoryPath), branch, tip])) ?? null : null,
     mergedByContent,
-    mergedPullRequests: ports.mergedPullRequests ?? readMergedPullRequests,
-    rememberMergedPullRequest: (repositoryPath, branch, tip, pullRequest) => {
-      const key = JSON.stringify([canonical(repositoryPath), branch, tip]);
-      prSavedTips.set(key, "merged");
-      prMergedInto.set(key, pullRequest);
-    },
     // Nobody confirms a Tidy archive, so it also leaves a workspace when a file the archive
     // should keep a copy of would not be copied. The archive itself decides again.
     archiveFilesUnsafe: async (path, workspaceId) => {
@@ -800,11 +793,6 @@ export function createWorkspaceCleanupRuntime(ports: {
         const unsaved = await countUnsavedArchiveFiles(path, archiveSensitiveFilesPath(ports.store().appDataPath, workspaceId), ignored, await ignoredFilesToKeep(path, ignored));
         return unsaved ? "ignoredFilesNotSaved" : null;
       } catch (error) { return error instanceof Error && error.message ? error.message : "checksUnavailable"; }
-    },
-    archiveKeepsCopies: async path => {
-      if (!path || !existsSync(path)) return false;
-      const ignored = await listWorkspaceArchiveIgnoredFiles(path);
-      return archiveCopyCandidates(ignored, await ignoredFilesToKeep(path, ignored)).length > 0;
     },
     recentlyFailed: (repositoryPath, rowId) => saved().automaticFailureAt?.[failureKey(repositoryPath, rowId)] !== undefined,
     automatic: {

@@ -45,8 +45,8 @@ export function installCleanupFixture() {
       const finished = active.filter(row => row.blockers.length === 0);
       for (const row of finished) { row.archived = true; row.archivedAt = new Date().toISOString(); }
       return { repositoryPath: args.repositoryPath,
-        archived: finished.map(row => ({ workspaceId: row.id, name: row.name, branch: row.branch, evidence: "pullRequest" as const })), deletedBranches: [],
-        left: active.filter(row => row.blockers.length > 0).map(row => ({ id: row.id, name: row.name, branch: row.branch, branchOnly: false,
+        archived: finished.map(row => ({ workspaceId: row.id, name: row.name, branch: row.branch, evidence: "pullRequest" as const })),
+        left: active.filter(row => row.blockers.length > 0).map(row => ({ id: row.id, name: row.name, branch: row.branch,
           reason: row.blockers.includes("changedFiles") ? "uncommittedChanges" as const : "checkFailed" as const, detail: row.blockers.join(",") })) };
     },
     automaticTidy: async (change) => {

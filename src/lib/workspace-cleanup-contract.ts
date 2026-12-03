@@ -132,18 +132,15 @@ export type WorkspaceTidyEvidence = z.infer<typeof WorkspaceTidyEvidenceSchema>;
 export const WORKSPACE_TIDY_LEFT_REASONS = ["inUse", "needsYou", "uncommittedChanges", "notMerged", "noWorkOfItsOwn", "checkFailed"] as const;
 export const WorkspaceTidyLeftReasonSchema = z.enum(WORKSPACE_TIDY_LEFT_REASONS);
 export type WorkspaceTidyLeftReason = z.infer<typeof WorkspaceTidyLeftReasonSchema>;
-/** A dry run returns the same report with nothing done: `archived` and `deletedBranches` are then what would be. */
+/**
+ * Tidy archives workspaces and deletes no branch: every entry of `archived` keeps its branch and
+ * can be restored. A dry run returns the same report with nothing done: `archived` is then what would be.
+ */
 export const WorkspaceTidyReportSchema = z.object({
   repositoryPath: Id,
-  /**
-   * `branchKept`: the workspace was archived but its local branch could not be deleted.
-   * `filesKept`: the archive kept a copy of ignored files, so the branch was left in place:
-   * restoring the workspace needs it to bring the files back.
-   */
-  archived: z.array(z.object({ workspaceId: Id, name: z.string(), branch: z.string(), evidence: WorkspaceTidyEvidenceSchema, branchKept: z.boolean().optional(), filesKept: z.boolean().optional() }).strict()),
-  deletedBranches: z.array(z.object({ branch: z.string(), evidence: WorkspaceTidyEvidenceSchema }).strict()),
+  archived: z.array(z.object({ workspaceId: Id, name: z.string(), branch: z.string(), evidence: WorkspaceTidyEvidenceSchema }).strict()),
   /** `detail` holds the host's comma-separated blocker or failure codes when there are any. */
-  left: z.array(z.object({ id: Id, name: z.string(), branch: z.string(), branchOnly: z.boolean(), reason: WorkspaceTidyLeftReasonSchema, detail: z.string().nullable() }).strict()),
+  left: z.array(z.object({ id: Id, name: z.string(), branch: z.string(), reason: WorkspaceTidyLeftReasonSchema, detail: z.string().nullable() }).strict()),
 }).strict();
 export type WorkspaceTidyReport = z.infer<typeof WorkspaceTidyReportSchema>;
 export const WorkspaceAutomaticTidyArgsSchema = z.object({ repositoryPath: Id, enabled: z.boolean() }).strict();
@@ -164,7 +161,7 @@ export interface WorkspaceCleanupApi {
   removeSubAgentWorktree?(args: SubAgentWorktreeRemoveArgs): Promise<SubAgentWorktreeRemoveResult>;
   configure(policy: WorkspaceCleanupPolicy): Promise<WorkspaceCleanupPolicy>;
   runNow(): Promise<z.infer<typeof WorkspaceCleanupRunResultSchema>>;
-  /** Archives one repository's finished workspaces and deletes its finished leftover branches; everything else is left and reported. */
+  /** Archives one repository's finished workspaces, keeping their branches; every other workspace is left and reported. */
   tidy?(args: WorkspaceTidyArgs): Promise<WorkspaceTidyReport>;
   /** Reads which repositories tidy automatically; with a change, turns one on or off first. */
   automaticTidy?(change?: WorkspaceAutomaticTidyArgs): Promise<WorkspaceAutomaticTidyResult>;
