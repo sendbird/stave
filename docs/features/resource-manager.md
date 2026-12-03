@@ -144,14 +144,22 @@ such a branch as merged, and its commits as kept, on either of these:
   the default branch, or into the default branch's upstream as last fetched,
   would change nothing. This recognizes a recent squash merge. It stops
   working once the default branch rewrites the same lines, and it never
-  applies to commits that add up to no change.
+  applies to commits that add up to no change. The merge is computed without
+  Git attributes, so a merge driver or `merge=union` that would resolve a
+  conflict by keeping the default branch's side cannot make an unmerged
+  change look merged. This needs Git 2.41 or newer; with an older Git, or
+  with a merge rule in `.git/info/attributes`, only a merged pull request
+  proves a squash merge.
 - **Its pull request merged** while the local branch is on that pull request's
   head commit or behind it.
 
 Stave reads this evidence for workspaces that have a checkout whenever it
 lists them. For an archived workspace or a leftover branch it reads it when
-you act on that row, because the check merges each branch once. Deleting a
-branch on this evidence checks first that the branch has not moved.
+you act on that row, because the check merges each branch once. A branch is
+deleted on this evidence only while it still points at the commit that was
+proven: the check and the deletion are one step, so a branch that another Git
+process moved in between is kept. A branch that is only pushed is not deleted
+this way; Git's own safe deletion decides for it.
 
 ### Tidy finished workspaces
 

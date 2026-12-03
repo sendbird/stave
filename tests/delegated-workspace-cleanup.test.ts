@@ -92,6 +92,25 @@ describe("delegated child cleanup rules", () => {
     expect(await evaluateDelegatedChildCleanup(runner, input())).toEqual({ eligible: true, kept: [] });
   });
 
+  test("a pick the parent reverted afterwards keeps the child", async () => {
+    commitInChild("result.txt");
+    writeFileSync(join(parent, "later.txt"), "later");
+    git(parent, "add", "later.txt");
+    git(parent, "commit", "-m", "parent moves on");
+    git(parent, "cherry-pick", "subagent-key");
+    // The pick stays in the parent's history, but its change is gone from the result.
+    git(parent, "revert", "--no-edit", "HEAD");
+    expect((await evaluateDelegatedChildCleanup(runner, input())).kept).toEqual(["subagentUniqueCommits"]);
+  });
+
+  test("a pick the parent built on, so that merging conflicts, still counts as picked", async () => {
+    commitInChild("result.txt");
+    git(parent, "cherry-pick", "subagent-key");
+    writeFileSync(join(parent, "result.txt"), "rewritten by the parent");
+    git(parent, "commit", "-am", "parent rewrites the result");
+    expect(await evaluateDelegatedChildCleanup(runner, input())).toEqual({ eligible: true, kept: [] });
+  });
+
   test("picking one of two child commits still keeps it for the other", async () => {
     commitInChild("first.txt");
     commitInChild("second.txt");

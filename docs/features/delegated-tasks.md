@@ -553,6 +553,8 @@ action, only when all of these hold:
 5. Its HEAD and branch have no commit of their own. A commit is not its own
    when the parent workspace's HEAD or the default branch reaches it, or holds
    the same change under another commit id (the parent cherry-picked it).
+   A pick that was reverted afterwards does not count: when merging the child
+   would still change both of them, neither holds its work.
    The child also has none when its whole branch is already in one of them by
    content, as after a squash merge. This replaces the ordinary automatic
    archive's unpushed-commit check, since that work is kept by the parent's
