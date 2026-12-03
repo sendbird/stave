@@ -2,7 +2,7 @@ import { archiveSensitiveFilesPath, saveArchiveSensitiveFiles, countUnsavedArchi
 import { hasWorkspaceArchiveLeftover } from "./workspace-archive-leftovers";
 import { saveWorkspaceChanges, clearSavedWorkspaceChanges, applySavedWorkspaceChanges, assertWorkspaceArchiveFilesSafe, deleteSavedWorkspaceChanges, discardPartialSavedWorkspaceChanges, listWorkspaceArchiveIgnoredFiles, listWorkspaceArchiveIgnoredDirectories } from "./workspace-archive-snapshot";
 import { listArchiveKeepFiles } from "./workspace-archive-keep-files";
-import { existsSync, realpathSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, realpathSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { workspaceRunningCleanupBlockers } from "./workspace-cleanup-running";
 import { createWorkspaceDiskUsage, readWorkspaceDiskUsage, workspaceDiskFolders, type WorkspaceDiskUsage } from "./workspace-disk-usage";
@@ -225,6 +225,34 @@ export function createWorkspaceCleanupRuntime(ports: {
   /** The ignored files a Tidy archive keeps a copy of besides the secret-like ones. */
   const ignoredFilesToKeep = async (path: string, ignored: string[]) => listArchiveKeepFiles(path, ignored, await listWorkspaceArchiveIgnoredDirectories(path));
   /**
+   * Whether a worktree uses the branch, as `git branch -d` checks before it
+   * deletes: checked out, or the branch a rebase or a bisect in progress will
+   * return to. A detached HEAD in the middle of either does not name the
+   * branch, so Git's own state files are read. Anything unreadable counts as
+   * in use.
+   */
+  async function branchInUse(repositoryPath: string, branch: string) {
+    const ref = `refs/heads/${branch}`;
+    const worktrees = await git(repositoryPath, ["worktree", "list", "--porcelain"]);
+    if (!worktrees.ok || worktrees.stdout.split("\n").some(line => line.trim() === `branch ${ref}`)) return true;
+    const common = await git(repositoryPath, ["rev-parse", "--path-format=absolute", "--git-common-dir"]);
+    const commonDir = common.ok ? common.stdout.trim() : "";
+    if (!commonDir) return true;
+    const read = (path: string) => { try { return readFileSync(path, "utf8"); } catch (error) { if ((error as NodeJS.ErrnoException).code === "ENOENT") return ""; throw error; } };
+    try {
+      let linked: string[] = [];
+      try { linked = readdirSync(join(commonDir, "worktrees")).map(name => join(commonDir, "worktrees", name)); }
+      catch (error) { if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error; }
+      for (const gitDir of [commonDir, ...linked]) {
+        if ([join(gitDir, "rebase-merge", "head-name"), join(gitDir, "rebase-apply", "head-name")].some(path => read(path).trim() === ref)) return true;
+        if (read(join(gitDir, "BISECT_START")).trim() === branch) return true;
+        // `git rebase --update-refs` moves these branches when it finishes.
+        if (read(join(gitDir, "rebase-merge", "update-refs")).split("\n").some(line => line.trim() === ref)) return true;
+      }
+    } catch { return true; }
+    return false;
+  }
+  /**
    * Deletes a branch only while it points at `tip`, the commit the checks proved.
    *
    * `git branch -d` checks that a branch is merged and then deletes whatever the
@@ -233,8 +261,8 @@ export function createWorkspaceCleanupRuntime(ports: {
    * `git branch -d` accepts: merged into its upstream, or into HEAD when it has
    * none; or squash-merged by content or pull request) and the ref is deleted
    * with `update-ref -d <ref> <tip>`, which compares and deletes in one step.
-   * A branch a worktree has checked out is left; one that gets checked out
-   * during the deletion is put back.
+   * A branch a worktree uses is left; one that a worktree begins to use during
+   * the deletion is put back.
    */
   async function deleteBranchAt(repositoryPath: string, branch: string, tip: string, defaultBranch: string) {
     const ref = `refs/heads/${branch}`;
@@ -243,13 +271,11 @@ export function createWorkspaceCleanupRuntime(ports: {
     const reference = upstreamRef && (await git(repositoryPath, ["rev-parse", "--verify", "--quiet", `${upstreamRef}^{commit}`])).ok ? upstreamRef : "HEAD";
     const proven = (await git(repositoryPath, ["merge-base", "--is-ancestor", tip, reference])).ok || await squashMergeProven(repositoryPath, branch, tip, defaultBranch);
     if (!proven) return false;
-    const checkedOut = await git(repositoryPath, ["for-each-ref", "--format=%(worktreepath)", ref]);
-    if (!checkedOut.ok || checkedOut.stdout.trim()) return false;
+    if (await branchInUse(repositoryPath, branch)) return false;
     // `--no-deref`: delete this ref itself, never one it might point at.
     if (!(await git(repositoryPath, ["update-ref", "--no-deref", "-d", ref, tip])).ok) return false;
-    const worktrees = await git(repositoryPath, ["worktree", "list", "--porcelain"]);
-    if (!worktrees.ok || worktrees.stdout.split("\n").some(line => line.trim() === `branch ${ref}`)) {
-      // A checkout of the branch began between the check and the deletion. Create the ref
+    if (await branchInUse(repositoryPath, branch)) {
+      // A worktree began to use the branch between the check and the deletion. Create the ref
       // again where it was, only if nothing recreated it meanwhile.
       await git(repositoryPath, ["update-ref", "--no-deref", ref, tip, ""]);
       return false;

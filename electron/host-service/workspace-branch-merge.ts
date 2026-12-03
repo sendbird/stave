@@ -51,13 +51,18 @@ function setsMergeRule(path: string) {
  * is forced to Git's built-in text merge (`merge.default`), in-tree attributes
  * are replaced by an empty tree and the user's attributes file is unset. The
  * repository's `info/attributes` and the system attributes file cannot be
- * overridden, so a merge rule in either answers `unknown`.
+ * overridden, so a merge rule in either answers `unknown`, and so does a
+ * user-defined driver named `text`, which Git would pick over its own.
  */
 async function plainMerge(git: MergeEvidenceGit, cwd: string, base: string, branch: string, signal?: AbortSignal): Promise<{ kind: "clean"; tree: string } | { kind: "conflict" | "unknown" }> {
-  const [info, system] = await Promise.all([
+  const [info, system, textDriver] = await Promise.all([
     git(cwd, ["rev-parse", "--path-format=absolute", "--git-path", "info/attributes"], signal),
     git(cwd, ["var", "GIT_ATTR_SYSTEM"], signal),
+    git(cwd, ["config", "--get-regexp", "^merge\\.text\\."], signal),
   ]);
+  // Git prefers a user-defined driver named `text` over its built-in one, so forcing
+  // `merge.default=text` would run it. `git config` exits 1 when nothing matches.
+  if (textDriver.ok || textDriver.stdout.trim()) return { kind: "unknown" };
   const infoPath = firstLine(info.stdout);
   if (!info.ok || !infoPath || setsMergeRule(infoPath)) return { kind: "unknown" };
   // Git prints nothing here when it was built or told to read no system attributes.
