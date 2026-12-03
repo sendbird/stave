@@ -32,6 +32,9 @@ export function describeWorkspaceTidyReport(report: WorkspaceTidyReport): { tidi
   // An archived workspace whose local branch Git would not delete: the branch is still there.
   const branchesKept = report.archived.filter((row) => row.branchKept).length;
   if (branchesKept) reasons.push(i18n.t("workspace:cleanupCenter.tidy.branchKept", { value: branchesKept }));
+  // An archived workspace whose ignored files were copied keeps its branch, so that restoring brings them back.
+  const filesKept = report.archived.filter((row) => row.filesKept).length;
+  if (filesKept) reasons.push(i18n.t("workspace:cleanupCenter.tidy.filesKept", { value: filesKept }));
   return {
     tidied,
     title: tidied

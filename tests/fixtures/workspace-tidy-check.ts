@@ -22,7 +22,7 @@ async function main() {
   const git = (cwd: string, ...args: string[]) => execFileSync("git", args, { cwd, env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
   const store = new SqliteStore({ dbPath: join(root, "state.sqlite"), runMaintenance: false });
   const NOW = "2026-11-25T00:00:00.000Z";
-  const ids = ["pr-merged", "squashed", "merged", "never", "abandoned", "unmerged", "open-pr", "dirty", "hidden", "running", "current", "parent", "held-child", "stacked", "reused", "secrets", "big-notes", "dropped", "notes"];
+  const ids = ["pr-merged", "squashed", "merged", "never", "abandoned", "unmerged", "open-pr", "dirty", "hidden", "running", "current", "parent", "held-child", "stacked", "reused", "secrets", "big-notes", "dropped", "rebased-dropped", "notes", "many-notes"];
   const otherIds = ["o-ok", "o-fail", "o-also", "o-pr"];
   try {
     const commitFile = (cwd: string, name: string, content: string, message: string) => {
@@ -37,7 +37,7 @@ async function main() {
     const createRepository = (name: string) => {
       const path = join(root, name);
       git(root, "init", "-b", "main", path);
-      writeFileSync(join(path, ".gitignore"), ".env\nnotes.local.md\nbuild-out/\n");
+      writeFileSync(join(path, ".gitignore"), ".env\n*.local.md\nbuild-out/\n");
       git(path, "add", ".gitignore");
       commitFile(path, "shared.txt", "one\n", "test: initial");
       return path;
@@ -54,7 +54,7 @@ async function main() {
     const paths = Object.fromEntries(ids.map(id => [id, join(root, "workspaces", id)]));
     for (const id of ids) git(repo, "worktree", "add", "-b", id, paths[id]!, "main");
     for (const id of ids) if (id !== "never" && id !== "reused") commitFile(paths[id]!, `${id}.txt`, id, `feat: ${id}`);
-    for (const id of ["squashed", "dirty", "hidden", "running", "current", "held-child", "secrets", "big-notes", "notes"]) squashInto(repo, id);
+    for (const id of ["squashed", "dirty", "hidden", "running", "current", "held-child", "secrets", "big-notes", "notes", "many-notes"]) squashInto(repo, id);
     git(repo, "merge", "--no-ff", "-m", "merge merged", "merged");
 
     const leftovers = ["left-pr-a", "left-pr-b", "left-unmerged", "left-squashed", "left-merged", "left-checked-out", "left-other-base"];
@@ -88,12 +88,21 @@ async function main() {
     mkdirSync(join(paths.notes!, "build-out"));
     for (let index = 0; index < 30; index += 1) writeFileSync(join(paths.notes!, "build-out", `chunk-${index}.js`), "built");
     writeFileSync(join(paths["big-notes"]!, "notes.local.md"), "x".repeat(1024 * 1024 + 1));
-    for (const id of ["notes", "big-notes"]) assert.equal(git(paths[id]!, "status", "--porcelain"), "", id);
+    // Twenty-one notes ignored one by one in a folder of their own: not a folder an ignore rule names.
+    mkdirSync(join(paths["many-notes"]!, "journal"));
+    for (let index = 0; index < 21; index += 1) writeFileSync(join(paths["many-notes"]!, "journal", `day-${index}.local.md`), `day ${index}`);
+    for (const id of ["notes", "big-notes", "many-notes"]) assert.equal(git(paths[id]!, "status", "--porcelain"), "", id);
     // Its pull request merged the commit the branch is on. One more commit was made afterwards and reset away.
     const droppedHead = tip(repo, "dropped");
     commitFile(paths.dropped!, "dropped-more.txt", "more", "feat: dropped, one more");
     const droppedCommit = tip(repo, "dropped");
     git(paths.dropped!, "reset", "-q", "--hard", "HEAD~1");
+    // The same, with the later commit rebased onto the default branch before it was reset away.
+    const rebasedHead = tip(repo, "rebased-dropped");
+    commitFile(paths["rebased-dropped"]!, "rebased-more.txt", "more", "feat: rebased, one more");
+    git(paths["rebased-dropped"]!, "rebase", "-q", "main");
+    const rebasedCommit = tip(repo, "rebased-dropped");
+    git(paths["rebased-dropped"]!, "reset", "-q", "--hard", rebasedHead);
     writeFileSync(join(paths.dirty!, "notes.md"), "draft");
     // An edit Git hides from status: nobody confirms a tidy, so it must not be lost.
     git(paths.hidden!, "update-index", "--assume-unchanged", "hidden.txt");
@@ -144,6 +153,7 @@ async function main() {
       // An older pull request of a branch with this name. The new branch never got a commit, so it is behind that head.
       ["reused", { state: "MERGED", headRefOid: tip(repo, "unmerged"), baseRefName: "main" }],
       ["dropped", { state: "MERGED", headRefOid: droppedHead, baseRefName: "main" }],
+      ["rebased-dropped", { state: "MERGED", headRefOid: rebasedHead, baseRefName: "main" }],
     ]);
     const prReads: string[] = [];
     const pr = async ({ target }: { target?: string }) => {
@@ -231,7 +241,8 @@ async function main() {
     const dry = await runtime.tidy({ repositoryPath: repo, dryRun: true });
     assert.deepEqual(snapshot(repo), before, "A dry run changes no ref, worktree, registry, cleanup state or archive");
     for (const id of ids) assert.equal(existsSync(paths[id]!), true, id);
-    assert.deepEqual(dry.archived.map(row => [row.workspaceId, row.evidence]), [["pr-merged", "pullRequest"], ["squashed", "content"], ["merged", "ancestry"], ["notes", "content"]]);
+    assert.deepEqual(dry.archived.map(row => [row.workspaceId, row.evidence]), [["pr-merged", "pullRequest"], ["squashed", "content"], ["merged", "ancestry"], ["notes", "content"], ["many-notes", "content"]]);
+    assert.deepEqual(dry.archived.filter(row => row.filesKept).map(row => row.workspaceId), ["notes", "many-notes"], "A workspace whose ignored files are copied keeps its branch");
     assert.deepEqual(dry.deletedBranches.map(row => [row.branch, row.evidence]),
       [["left-merged", "ancestry"], ["left-pr-a", "pullRequest"], ["left-pr-b", "pullRequest"], ["left-squashed", "content"]]);
     assert.deepEqual(leftById(dry), {
@@ -250,6 +261,7 @@ async function main() {
       secrets: ["uncommittedChanges", "ignoredFilesNotSaved"],
       "big-notes": ["uncommittedChanges", "ignoredFilesNotSaved"],
       dropped: ["notMerged", "discardedCommits"],
+      "rebased-dropped": ["notMerged", "discardedCommits"],
       "branch:left-empty": ["noWorkOfItsOwn", null],
       "branch:left-unmerged": ["notMerged", null],
       "branch:left-checked-out": ["inUse", "branchCheckedOut"],
@@ -259,7 +271,7 @@ async function main() {
     assert.equal(statusCalls.length > 0 && statusCalls.every(args => args[0] === "--no-optional-locks"), true, "A dry run reads status without touching the index");
     assert.deepEqual(batchReads, [{ cwd: repo, limit: 100 }], "Leftover branches share one merged pull request read");
 
-    const leftBranches = ["never", "abandoned", "unmerged", "open-pr", "dirty", "hidden", "running", "current", "parent", "held-child", "stacked", "reused", "secrets", "big-notes", "dropped", "left-empty", "left-unmerged", "left-checked-out", "left-other-base"];
+    const leftBranches = ["never", "abandoned", "unmerged", "open-pr", "dirty", "hidden", "running", "current", "parent", "held-child", "stacked", "reused", "secrets", "big-notes", "dropped", "rebased-dropped", "left-empty", "left-unmerged", "left-checked-out", "left-other-base"];
     const leftRefs = () => leftBranches.map(branch => `${branch} ${tip(repo, branch)}`);
     const leftRefsBefore = leftRefs();
     const otherBefore = snapshot(other);
@@ -269,9 +281,10 @@ async function main() {
     assert.equal(batchReads.length, 2);
 
     // Finished workspaces are archived, restorable, and their branches are gone.
-    for (const id of ["pr-merged", "squashed", "merged", "notes"]) {
+    for (const id of ["pr-merged", "squashed", "merged", "notes", "many-notes"]) {
       assert.equal(existsSync(paths[id]!), false, id);
-      assert.equal(branchExists(repo, id), false, id);
+      // The branch goes with the archive unless the archive kept copies that only a restore onto it brings back.
+      assert.equal(branchExists(repo, id), id === "notes" || id === "many-notes", id);
       assert.ok(store.listArchivedWorkspacesPersistence().some(record => record.workspaceId === id), id);
     }
     for (const branch of ["left-merged", "left-pr-a", "left-pr-b", "left-squashed"]) assert.equal(branchExists(repo, branch), false, branch);
@@ -281,10 +294,13 @@ async function main() {
     const copies = archiveSensitiveFilesPath(store.appDataPath, "notes");
     assert.equal(readFileSync(join(copies, "notes.local.md"), "utf8"), "my notes");
     assert.equal(existsSync(join(copies, "build-out")), false);
+    const journal = archiveSensitiveFilesPath(store.appDataPath, "many-notes");
+    for (let index = 0; index < 21; index += 1) assert.equal(readFileSync(join(journal, "journal", `day-${index}.local.md`), "utf8"), `day ${index}`);
+    assert.ok(git(repo, "reflog", "show", "--format=%H", "refs/heads/rebased-dropped").split("\n").includes(rebasedCommit), "The rebased commit that was reset away is still in the kept branch's reflog");
     // The commit that was reset away is still in the kept branch's reflog.
     assert.ok(git(repo, "reflog", "show", "--format=%H", "refs/heads/dropped").split("\n").includes(droppedCommit));
     assert.equal(statSync(join(paths["big-notes"]!, "notes.local.md")).size, 1024 * 1024 + 1);
-    for (const id of ["never", "abandoned", "unmerged", "open-pr", "dirty", "hidden", "running", "current", "parent", "held-child", "stacked", "reused", "secrets", "big-notes", "dropped"]) {
+    for (const id of ["never", "abandoned", "unmerged", "open-pr", "dirty", "hidden", "running", "current", "parent", "held-child", "stacked", "reused", "secrets", "big-notes", "dropped", "rebased-dropped"]) {
       assert.equal(existsSync(paths[id]!), true, id);
       assert.equal(store.listArchivedWorkspacesPersistence().some(record => record.workspaceId === id), false, id);
     }
@@ -292,13 +308,18 @@ async function main() {
     assert.equal(readFileSync(join(paths.hidden!, "hidden.txt"), "utf8"), "edited while hidden");
     assert.deepEqual({ ...snapshot(other), state: "", archives: "", registry: "" }, { ...otherBefore, state: "", archives: "", registry: "" }, "Another project is untouched");
     const recent = (await runtime.list()).recent.filter(item => item.repositoryPath === repo);
-    assert.equal(recent.length, 8);
+    assert.equal(recent.length, 9);
     assert.ok(recent.every(item => item.ok && !item.automatic), "A tidy the user asked for is not recorded as automatic");
 
     // Nothing is finished any more: a second run does nothing.
     const again = await runtime.tidy({ repositoryPath: repo });
     assert.deepEqual([again.archived, again.deletedBranches], [[], []]);
     assert.deepEqual(leftById(again), leftById(dry));
+    // Restoring a tidied workspace brings its copied notes back, because its branch was kept.
+    const restored = await runtime.act({ action: "restore", workspaceId: "notes", repositoryPath: repo });
+    assert.equal(restored.ok, true, restored.reason ?? "");
+    assert.equal(restored.readOnly, false);
+    assert.equal(readFileSync(join(paths.notes!, "notes.local.md"), "utf8"), "my notes");
     await assert.rejects(runtime.tidy({ repositoryPath: join(root, "unregistered") }), /repositoryNotRegistered/);
   } finally {
     store.close();

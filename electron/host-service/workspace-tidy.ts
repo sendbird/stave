@@ -11,9 +11,10 @@
  *
  * A branch that was created and never committed to is also reached by the
  * default branch, and so is one whose commits were discarded by a reset, so
- * ancestry alone proves nothing. When the last commit made on a branch was
- * reset away, no evidence counts: the pull request and the default branch
- * are about the commits before it. For such a branch a pull request counts only
+ * ancestry alone proves nothing. When the branch's latest work (its last
+ * commit, or the result of a rebase after it) was reset away and is merged
+ * nowhere, no evidence counts: the pull request and the default branch are
+ * about the commits before it. For such a branch a pull request counts only
  * when it merged this very commit: an older pull request of a branch with the
  * same name is ahead of it too. A pull request merged into another branch,
  * inactivity, an open pull request and a pushed branch are not evidence
@@ -72,21 +73,24 @@ export function reflogOwnCommits(reflog: string): string[] {
 }
 
 /**
- * The last commit a branch's reflog shows was made on it, and whether a rebase
- * of the branch came after it. A commit that is no longer on the branch was
- * either rewritten by that rebase, which keeps its change, or dropped by a
- * reset, which does not. Null when the reflog shows no commit made on the
- * branch.
+ * The branch's latest work, from its reflog: the commit the newest entry that
+ * wrote one left the branch on. A commit made on the branch counts, and so
+ * does the result of a rebase, which rewrites the commits before it under new
+ * ids. `own` says whether the reflog shows a commit made on the branch at
+ * all: a branch that was only rebased has none. Null when the reflog shows
+ * neither.
+ *
+ * A latest work that is no longer on the branch was dropped by a reset.
  */
-export function reflogLatestWork(reflog: string): { commit: string; rewritten: boolean } | null {
-  let rewritten = false;
+export function reflogLatestWork(reflog: string): { commit: string; own: boolean } | null {
+  const own = reflogOwnCommits(reflog).length > 0;
   for (const line of reflog.split("\n")) {
     const tab = line.indexOf("\t");
+    const commit = tab < 0 ? "" : line.slice(0, tab).trim();
     const action = tab < 0 ? "" : line.slice(tab + 1).trim();
-    const [commit] = reflogOwnCommits(line);
-    if (commit) return { commit, rewritten };
+    if (!/^[0-9a-f]{40,64}$/i.test(commit)) continue;
     // `rebase (finish): refs/heads/x onto ...`, also after `pull --rebase` and `rebase -i`.
-    if (/\brebase\b.*\(finish\)/.test(action)) rewritten = true;
+    if (reflogOwnCommits(line).length > 0 || /\brebase\b.*\(finish\)/.test(action)) return { commit, own };
   }
   return null;
 }

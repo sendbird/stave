@@ -7,11 +7,11 @@
  * (`workspace-archive-sensitive-files.ts` stores and restores them) and leaves
  * the workspace alone when they do not fit the copy limits.
  *
- * Git says which ignored paths are whole directories and which are single
- * files, and that is the signal used here:
+ * Git says which ignored paths are directories an ignore rule names and which
+ * are single files, and that is the signal used here:
  *
- * - a file that is ignored on its own, inside a directory that is otherwise
- *   tracked (`notes.md`, `config.local.json`), is kept;
+ * - a file that is ignored on its own (`notes.md`, `config.local.json`, every
+ *   `*.local.md` in a `notes/` folder) is kept, however many share a folder;
  * - an ignored directory with a few small files is kept: it looks like notes;
  * - an ignored directory with many files, or with a large one, is build
  *   output or a cache (`dist/`, `.cache/`) and goes with the checkout;
@@ -32,8 +32,8 @@ const STAVE_DOCUMENTS = ".stave/context/";
 
 /**
  * `files`: every ignored file (`listWorkspaceArchiveIgnoredFiles`).
- * `directories`: the ignored directories as Git reports them, with or without
- * a trailing slash (`listWorkspaceArchiveIgnoredDirectories`).
+ * `directories`: the directories an ignore rule matches, with or without a
+ * trailing slash (`listWorkspaceArchiveIgnoredDirectories`).
  * `size` reads a file's size in bytes, null when it is gone or not a regular file.
  */
 export async function selectArchiveKeepFiles(files: readonly string[], directories: readonly string[], size: (file: string) => Promise<number | null>): Promise<string[]> {

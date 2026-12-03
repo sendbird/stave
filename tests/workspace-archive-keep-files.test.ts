@@ -1,8 +1,10 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { KEEP_DIRECTORY_MAX_FILES, listArchiveKeepFiles, selectArchiveKeepFiles } from "../electron/host-service/workspace-archive-keep-files";
+import { listWorkspaceArchiveIgnoredDirectories, listWorkspaceArchiveIgnoredFiles } from "../electron/host-service/workspace-archive-snapshot";
 import { ARCHIVE_COPY_MAX_BYTES, ARCHIVE_COPY_MAX_FILES, archiveSensitiveFilesPath, countUnsavedArchiveFiles, saveArchiveSensitiveFiles } from "../electron/host-service/workspace-archive-sensitive-files";
 
 describe("which ignored files an unconfirmed archive keeps", () => {
@@ -54,6 +56,24 @@ describe("the archive's copies", () => {
     write("notes/a.md"); write("notes/b.md"); write("results/trace.zip", large); write("results/shot.png"); write("todo.local.md");
     expect((await listArchiveKeepFiles(cwd, ["notes/a.md", "notes/b.md", "results/trace.zip", "results/shot.png", "todo.local.md"], ["notes/", "results/"])).sort())
       .toEqual(["notes/a.md", "notes/b.md", "todo.local.md"]);
+  });
+
+  test("a folder of files that are each ignored by a file rule is not a folder an ignore rule names", async () => {
+    const git = (...args: string[]) => execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+    git("init", "-q", "-b", "main", ".");
+    write(".gitignore", "dist/\n*.local.md\n");
+    // Twenty-one notes in a folder of their own, and a build folder a rule names.
+    const notes = Array.from({ length: 21 }, (_, index) => `journal/day-${index}.local.md`);
+    for (const file of notes) write(file);
+    const built = Array.from({ length: 30 }, (_, index) => `dist/chunk-${index}.js`);
+    for (const file of built) write(file);
+    write("src/app.ts");
+    git("add", ".gitignore", "src/app.ts");
+    const directories = await listWorkspaceArchiveIgnoredDirectories(cwd);
+    expect(directories).toEqual(["dist/"]);
+    const ignored = await listWorkspaceArchiveIgnoredFiles(cwd);
+    expect(ignored.length).toBe(51);
+    expect((await listArchiveKeepFiles(cwd, ignored, directories)).sort()).toEqual([...notes].sort());
   });
 
   test("counts what would be removed without a copy: over the size limit or past the file limit", async () => {

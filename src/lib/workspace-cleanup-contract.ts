@@ -135,8 +135,12 @@ export type WorkspaceTidyLeftReason = z.infer<typeof WorkspaceTidyLeftReasonSche
 /** A dry run returns the same report with nothing done: `archived` and `deletedBranches` are then what would be. */
 export const WorkspaceTidyReportSchema = z.object({
   repositoryPath: Id,
-  /** `branchKept`: the workspace was archived but its local branch could not be deleted. */
-  archived: z.array(z.object({ workspaceId: Id, name: z.string(), branch: z.string(), evidence: WorkspaceTidyEvidenceSchema, branchKept: z.boolean().optional() }).strict()),
+  /**
+   * `branchKept`: the workspace was archived but its local branch could not be deleted.
+   * `filesKept`: the archive kept a copy of ignored files, so the branch was left in place:
+   * restoring the workspace needs it to bring the files back.
+   */
+  archived: z.array(z.object({ workspaceId: Id, name: z.string(), branch: z.string(), evidence: WorkspaceTidyEvidenceSchema, branchKept: z.boolean().optional(), filesKept: z.boolean().optional() }).strict()),
   deletedBranches: z.array(z.object({ branch: z.string(), evidence: WorkspaceTidyEvidenceSchema }).strict()),
   /** `detail` holds the host's comma-separated blocker or failure codes when there are any. */
   left: z.array(z.object({ id: Id, name: z.string(), branch: z.string(), branchOnly: z.boolean(), reason: WorkspaceTidyLeftReasonSchema, detail: z.string().nullable() }).strict()),

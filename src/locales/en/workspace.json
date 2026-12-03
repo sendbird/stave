@@ -1595,6 +1595,7 @@
       "failed": "Could not tidy workspaces. Check Clean up workspaces for what changed.",
       "seeWhy": "See why",
       "branchKept": "Branches that could not be deleted: {{value}}",
+      "filesKept": "Branches kept to restore copied local files: {{value}}",
       "left": {
         "inUse": "In use: {{value}}",
         "needsYou": "Waiting for you: {{value}}",

@@ -1,4 +1,4 @@
-import { archiveSensitiveFilesPath, saveArchiveSensitiveFiles, countUnsavedArchiveFiles, restoreArchiveSensitiveFiles, deleteArchiveSensitiveFiles } from "./workspace-archive-sensitive-files";
+import { archiveSensitiveFilesPath, saveArchiveSensitiveFiles, countUnsavedArchiveFiles, archiveCopyCandidates, restoreArchiveSensitiveFiles, deleteArchiveSensitiveFiles } from "./workspace-archive-sensitive-files";
 import { hasWorkspaceArchiveLeftover } from "./workspace-archive-leftovers";
 import { saveWorkspaceChanges, clearSavedWorkspaceChanges, applySavedWorkspaceChanges, assertWorkspaceArchiveFilesSafe, deleteSavedWorkspaceChanges, discardPartialSavedWorkspaceChanges, listWorkspaceArchiveIgnoredFiles, listWorkspaceArchiveIgnoredDirectories } from "./workspace-archive-snapshot";
 import { listArchiveKeepFiles } from "./workspace-archive-keep-files";
@@ -797,6 +797,11 @@ export function createWorkspaceCleanupRuntime(ports: {
         const unsaved = await countUnsavedArchiveFiles(path, archiveSensitiveFilesPath(ports.store().appDataPath, workspaceId), ignored, await ignoredFilesToKeep(path, ignored));
         return unsaved ? "ignoredFilesNotSaved" : null;
       } catch (error) { return error instanceof Error && error.message ? error.message : "checksUnavailable"; }
+    },
+    archiveKeepsCopies: async path => {
+      if (!path || !existsSync(path)) return false;
+      const ignored = await listWorkspaceArchiveIgnoredFiles(path);
+      return archiveCopyCandidates(ignored, await ignoredFilesToKeep(path, ignored)).length > 0;
     },
     recentlyFailed: (repositoryPath, rowId) => saved().automaticFailureAt?.[failureKey(repositoryPath, rowId)] !== undefined,
     automatic: {

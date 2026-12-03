@@ -205,11 +205,14 @@ it or rebasing it is not work of its own, and a commit that a later reset
 discarded is not in the default branch. A reflog that expired or was turned
 off reads as no evidence.
 
-When the last commit made on a branch was reset away, and neither the default
-branch nor the merged pull request holds that commit, the row is left as not
-merged, whatever proves the commits before it: deleting the branch would also
-delete the reflog that still holds the dropped commit. A commit that a rebase
-rewrote is not dropped; the branch carries its change under a new id.
+When a branch's latest work was reset away, and neither the default branch nor
+the merged pull request holds it, the row is left as not merged, whatever
+proves the commits before it: deleting the branch would also delete the reflog
+that still holds the dropped commit. The latest work is the last commit made
+on the branch, or the result of a rebase after it: a rebase rewrites the
+commits under new ids, so a rebased commit that was then reset away counts as
+dropped too. Stave reads the reflog again right before it acts, also for a row
+its pull request proved.
 
 A pull request counts only when it merged into the default branch. A stacked
 pull request merged into its parent branch has not put the work in the default
@@ -231,17 +234,25 @@ Because nobody confirms a Tidy archive, Tidy keeps a copy of the ignored files
 that look like your own, restores them with the workspace, and leaves the
 workspace alone when one of them cannot be copied. It also leaves a workspace
 in which a tracked file Git hides from status was edited. Git tells Stave
-which ignored paths are whole folders and which are single files:
+which ignored paths are folders an ignore rule names and which are single
+files:
 
-- a file ignored on its own, inside a folder that is otherwise tracked (a
-  local note, a local config file), is copied;
-- an ignored folder with at most 20 files, none over 1 MB, is copied;
-- an ignored folder with more files or a larger file is taken for build
-  output or a cache (`dist/`, `.cache/`) and goes with the checkout;
+- a file ignored on its own (a local note, a local config file) is copied,
+  however many such files share a folder: twenty-one notes that a file
+  pattern ignores one by one are twenty-one files, not a folder;
+- a folder an ignore rule names (`notes/`) with at most 20 files, none over
+  1 MB, is copied;
+- a folder an ignore rule names with more files or a larger file is taken for
+  build output or a cache (`dist/`, `.cache/`) and goes with the checkout;
 - ignored secret-like files (`.env` and similar) are copied wherever they are,
   as in every archive;
 - `node_modules` is never copied, and of Stave's own `.stave/` folder only the
   documents under `.stave/context/` are.
+
+A workspace whose ignored files were copied keeps its local branch: the copies
+come back only when the workspace is restored onto that branch, and a
+workspace without its branch restores as read-only history. The notice says
+how many branches stayed for this reason.
 
 The copies are limited to 50 files of at most 1 MB each. A file over that
 size, or more files than that, keeps the workspace: the notice counts it under
@@ -253,7 +264,7 @@ secret-like files that fit and reports how many it skipped.
 Each action is checked again right before it runs, for the workspace as it is
 then. A workspace that was moved to another branch since Tidy started, a
 branch that moved to another commit and work that started meanwhile are left. A tidied workspace appears under
-**Archived** and in **Recent cleanup**; because its branch is gone, restoring
+**Archived** and in **Recent cleanup**. When its branch was deleted, restoring
 it brings back its history as read-only.
 
 When it finishes, one notice reports how many workspaces were archived, how

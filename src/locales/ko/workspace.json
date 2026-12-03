@@ -1558,6 +1558,7 @@
       "failed": "워크스페이스를 정리하지 못했습니다. 워크스페이스 정리에서 바뀐 내용을 확인하세요.",
       "seeWhy": "이유 보기",
       "branchKept": "삭제하지 못한 브랜치 {{value}}개",
+      "filesKept": "복사해 둔 로컬 파일을 되돌리려고 남긴 브랜치 {{value}}개",
       "left": {
         "inUse": "사용 중 {{value}}개",
         "needsYou": "확인 대기 {{value}}개",

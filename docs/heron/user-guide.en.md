@@ -1606,7 +1606,8 @@ workspace you have not used for a long time are left alone, and so is a branch
 whose last commit was reset away and is merged nowhere. Archiving removes the
 checkout, including files Git ignores. Stave keeps a copy of secret-like files
 such as `.env`, of files ignored on their own (a local note) and of small
-ignored folders, and restores them with the workspace; an ignored folder with
+ignored folders, and keeps that workspace's local branch so that restoring the
+workspace brings them back; an ignored folder with
 many files (`dist/`) is taken for build output and is not copied. When a file
 cannot be copied (over 1 MB, or more than 50 files), the workspace is left
 alone. A
@@ -1614,8 +1615,8 @@ notice reports how many workspaces were archived, how many branches were
 deleted and how many rows were left; **See why** opens **Clean up workspaces**.
 Turn on **Tidy automatically** in the same menu or in **Settings > Workspaces**
 to run it for that project about once an hour. It is off by default. Tidy never
-deletes an archived workspace, and a tidied workspace restores as read-only
-history because its branch is gone. Pull request evidence needs the GitHub CLI;
+deletes an archived workspace. A tidied workspace whose branch was deleted
+restores as read-only history. Pull request evidence needs the GitHub CLI;
 without it, Tidy uses Git evidence only.
 
 Archived workspace history remains available in message search. Archived hits open read-only; Restore restores the workspace before editing. Bulk task archive skips archived workspaces until restored. Cleanup refuses work with unfinished turns, running children or active runs.

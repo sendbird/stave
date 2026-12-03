@@ -102,15 +102,18 @@ describe("a branch's own commits in its reflog", () => {
     expect(reflogOwnCommits("abc\tcommit: feat: work")).toEqual([]);
   });
 
-  test("the last commit made on the branch, and whether a rebase rewrote it afterwards", () => {
-    expect(reflogLatestWork(reflog([b, "commit: feat: work"], [a, "branch: Created from main"]))).toEqual({ commit: b, rewritten: false });
-    // Reset away: the commit is not on the branch any more and nothing rewrote it.
-    expect(reflogLatestWork(reflog([a, "reset: moving to main"], [c, "commit: more"], [b, "commit: feat: work"]))).toEqual({ commit: c, rewritten: false });
-    // Rebased: the branch carries the same change under a new commit id.
-    expect(reflogLatestWork(reflog([c, "rebase (finish): refs/heads/feat onto 1234567"], [b, "commit: feat: work"]))).toEqual({ commit: b, rewritten: true });
-    expect(reflogLatestWork(reflog([c, "pull --rebase origin main (finish): refs/heads/feat onto 1234567"], [b, "commit: feat: work"]))).toEqual({ commit: b, rewritten: true });
-    // A rebase before the commit does not count for it.
-    expect(reflogLatestWork(reflog([c, "commit: later"], [b, "rebase (finish): refs/heads/feat onto 1234567"]))).toEqual({ commit: c, rewritten: false });
+  test("the branch's latest work: its last commit, or the result of a rebase after it", () => {
+    expect(reflogLatestWork(reflog([b, "commit: feat: work"], [a, "branch: Created from main"]))).toEqual({ commit: b, own: true });
+    // Reset away: the latest work is still the commit that was made, which the branch no longer has.
+    expect(reflogLatestWork(reflog([a, "reset: moving to main"], [c, "commit: more"], [b, "commit: feat: work"]))).toEqual({ commit: c, own: true });
+    // Rebased: the latest work is what the rebase left the branch on.
+    expect(reflogLatestWork(reflog([c, "rebase (finish): refs/heads/feat onto 1234567"], [b, "commit: feat: work"]))).toEqual({ commit: c, own: true });
+    expect(reflogLatestWork(reflog([c, "pull --rebase origin main (finish): refs/heads/feat onto 1234567"], [b, "commit: feat: work"]))).toEqual({ commit: c, own: true });
+    // Rebased, then reset away: still the rebased commit, not the one it replaced.
+    expect(reflogLatestWork(reflog([a, "reset: moving to HEAD~1"], [c, "rebase (finish): refs/heads/feat onto 1234567"], [b, "commit: feat: work"]))).toEqual({ commit: c, own: true });
+    expect(reflogLatestWork(reflog([c, "commit: later"], [b, "rebase (finish): refs/heads/feat onto 1234567"]))).toEqual({ commit: c, own: true });
+    // A branch that was only rebased has a latest state but no commit of its own.
+    expect(reflogLatestWork(reflog([b, "rebase (finish): refs/heads/feat onto 1234567"], [a, "branch: Created from main"]))).toEqual({ commit: b, own: false });
     expect(reflogLatestWork(reflog([a, "branch: Created from main"]))).toBeNull();
     expect(reflogLatestWork("")).toBeNull();
   });
@@ -170,6 +173,7 @@ describe("the tidy run", () => {
       mergedPullRequests: async (_repo, limit) => { batchLimits.push(limit); return []; },
       rememberMergedPullRequest: () => {},
       archiveFilesUnsafe: async () => null,
+      archiveKeepsCopies: async () => false,
       recentlyFailed: () => false,
       automatic: { read: () => { if (!settingReadable) throw new Error("cleanupStateUnavailable"); return automatic; }, write: (paths) => { automatic = paths; } },
       ...patch,
@@ -273,10 +277,51 @@ describe("the tidy run", () => {
     // Without the dropped commit the same pull request proves the branch.
     expect(await run(true, `${tip}\tcommit: feat: work`)).toBe("ancestry");
     expect(await run(false, `${tip}\tcommit: feat: work`)).toBe("pullRequest");
-    // A rebase rewrote the commit instead of dropping it: the pull request that merged the result counts.
+    // A rebase rewrote the commit instead of dropping it: the branch is on the result.
     const rebased = `${tip}\trebase (finish): refs/heads/feat/work onto 1234567\n${dropped}\tcommit: feat: work`;
-    expect(await run(true, rebased)).toBe("pullRequest");
+    expect(await run(true, rebased)).toBe("ancestry");
     expect(await run(false, rebased)).toBe("pullRequest");
+    // Rebased and then reset away: the rebased commit is the work that was dropped.
+    const rebasedThenReset = `${tip}\treset: moving to HEAD~1\n${"c".repeat(40)}\trebase (finish): refs/heads/feat/work onto 1234567\n${dropped}\tcommit: feat: one more\n${tip}\tcommit: feat: work`;
+    expect(await run(true, rebasedThenReset)).toBe("notMerged:discardedCommits");
+    expect(await run(false, rebasedThenReset)).toBe("notMerged:discardedCommits");
+    // A branch that was only rebased onto the default branch has no work of its own.
+    expect(await setup([row({})], { git: async (_cwd, args) => args[0] === "rev-parse" ? { ok: true, stdout: `${tip}\n` } : args[0] === "for-each-ref" ? { ok: true, stdout: "\n" }
+      : args[0] === "reflog" ? { ok: true, stdout: `${tip}\trebase (finish): refs/heads/feat/work onto 1234567\n${tip}\tbranch: Created from main` }
+      : args[0] === "merge-base" ? { ok: true, stdout: "" } : { ok: false, stdout: "" } }).tidy.tidy({ repositoryPath: REPO, dryRun: true }).then((report) => report.left[0]?.reason)).toBe("noWorkOfItsOwn");
+  });
+
+  test("the action's check reads the reflog again for a row its pull request proved, without asking GitHub again", async () => {
+    const tip = "b".repeat(40), dropped = "d".repeat(40), base = "a".repeat(40);
+    let log = `${tip}\tcommit: feat: work`;
+    let reads = 0;
+    const { tidy } = setup([row({})], {
+      mergedPullRequest: async () => { reads += 1; return { base: "main", head: tip }; }, mergedByContent: async () => false,
+      git: async (_cwd, args) => args[0] === "rev-parse" ? { ok: true, stdout: `${args.some((arg) => arg.includes("main")) ? base : tip}\n` } : args[0] === "for-each-ref" ? { ok: true, stdout: "\n" }
+        : args[0] === "reflog" ? { ok: true, stdout: log } : args[0] === "merge-base" ? { ok: args[2] === tip && args[3] === tip, stdout: "" } : { ok: false, stdout: "" },
+      act: async (args, _automatic, guard) => {
+        // After the plan one more commit was made and reset away: the tip is where it was.
+        log = `${tip}\treset: moving to HEAD~1\n${dropped}\tcommit: feat: one more\n${log}`;
+        const refused = await guard(row({}));
+        return { ok: refused === null, workspaceId: args.workspaceId, action: args.action, reason: refused };
+      } });
+    const report = await tidy.tidy({ repositoryPath: REPO });
+    expect(report.left.map((item) => [item.reason, item.detail])).toEqual([["notMerged", "discardedCommits"]]);
+    expect(reads).toBe(1);
+  });
+
+  test("a workspace whose ignored files the archive copies keeps its branch", async () => {
+    const { tidy, acts } = setup([row({ path: "/tmp/tidy-unit-project/w1" }), row({ id: "w2", name: "Second" })], { archiveKeepsCopies: async (path) => path !== "" });
+    const report = await tidy.tidy({ repositoryPath: REPO });
+    // Restoring the workspace needs the branch to bring the copies back.
+    expect(acts.map((act) => act.args)).toEqual([
+      { action: "archive", workspaceId: "w1", repositoryPath: REPO },
+      { action: "archive", workspaceId: "w2", repositoryPath: REPO, deleteBranch: true },
+    ]);
+    expect(WorkspaceTidyReportSchema.parse(report).archived).toEqual([
+      { workspaceId: "w1", name: "Work", branch: "feat/work", evidence: "content", filesKept: true },
+      { workspaceId: "w2", name: "Second", branch: "feat/work", evidence: "content" },
+    ]);
   });
 
   test("a pull request counts only when it merged into the default branch", async () => {
@@ -471,6 +516,8 @@ describe("the tidy toast", () => {
       // An archived workspace whose branch Git would not delete is said so.
       expect(describeWorkspaceTidyReport(report({ archived: [{ workspaceId: "a", name: "a", branch: "a", evidence: "content", branchKept: true }] })))
         .toEqual({ tidied: true, left: 0, title: "Workspaces archived: 1 · Branches deleted: 0 · Left: 0", description: "Branches that could not be deleted: 1" });
+      expect(describeWorkspaceTidyReport(report({ archived: [{ workspaceId: "a", name: "a", branch: "a", evidence: "content", filesKept: true }] })).description)
+        .toBe("Branches kept to restore copied local files: 1");
       await i18n.changeLanguage("ko");
       expect(describeWorkspaceTidyReport(report({ archived: [{ workspaceId: "a", name: "a", branch: "a", evidence: "content" }], left: [left("d", "needsYou")] })))
         .toEqual({ tidied: true, left: 1, title: "보관한 워크스페이스 1개 · 삭제한 브랜치 0개 · 남겨 둔 항목 1개", description: "확인 대기 1개" });
