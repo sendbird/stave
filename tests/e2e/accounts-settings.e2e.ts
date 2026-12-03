@@ -514,19 +514,20 @@ test("a ready OpenCode alone keeps the welcome sentence; the picker foot names C
   await expect(page.getByTestId("welcome-getting-started")).toHaveCount(0);
 });
 
-test("the picker foot leaves out CLIs that are not installed and opens a signed-out CLI's row", async ({ page }) => {
+test("the picker foot leaves out CLIs that keep their own sign-in, installed or not", async ({ page }) => {
   await seedAccounts(page, { themeMode: "light", ...READY, kiroSignedOut: true });
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.goto("/");
   await page.getByRole("button", { name: /^Model:/ }).click();
   const foot = page.getByRole("dialog", { name: "Model and effort selector" }).getByTestId("model-picker-accounts");
-  // Cursor is not installed: no line for it, or for any other missing CLI.
-  await expect(foot.locator('[data-provider="kiro"]')).toContainText("Kiro CLI is not signed in.");
-  await expect(foot.locator('[data-kind="cli-missing"]')).toHaveCount(0);
+  await expect(foot.getByRole("button", { name: "Manage accounts and connections…" })).toBeVisible();
+  // Codex (a Stave account) is signed out in this seed, so its line stays. Kiro is installed but
+  // signed out and Cursor is not installed: the picker names neither. Accounts > Getting started
+  // still leads to Kiro's row (see "Go to sign-in lands on…").
+  await expect(foot.locator('[data-provider="codex"]')).toContainText("Codex is not signed in");
+  await expect(foot.locator('[data-provider="kiro"], [data-provider="cursor"], [data-provider="opencode"]')).toHaveCount(0);
+  await expect(foot).not.toContainText("Kiro CLI is not signed in.");
   await expect(foot).not.toContainText("not installed");
-  await foot.locator('[data-provider="kiro"]').getByRole("button", { name: "Sign in" }).click();
-  const row = page.getByRole("dialog", { name: "Settings" }).locator("#settings-field-cli-provider-kiro");
-  await expect(row.getByRole("button", { name: "Copy login command" })).toBeFocused();
 });
 
 for (const themeMode of ["light", "dark"] as const) {
