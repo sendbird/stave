@@ -20,7 +20,7 @@ beforeAll(() => {
 });
 afterAll(() => { rmSync(root, { recursive: true, force: true }); });
 
-test("tidy archives finished workspaces, deletes finished leftover branches and leaves the rest, after a dry run that changes nothing", () => {
+test("tidy archives finished workspaces, keeps every branch and leaves the rest, after a dry run that changes nothing", () => {
   const executed = run("main");
   expect(executed.stderr).toBe("");
   expect(executed.status).toBe(0);
