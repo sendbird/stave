@@ -1,3 +1,26 @@
+## [0.36.5](https://github.com/sendbird/stave/compare/v0.36.4...v0.36.5) (2026-12-03)
+
+### Changes
+
+- The model selector no longer shows sign-in prompts for Cursor, Kiro or OpenCode, whose CLIs keep their own sign-in; it names only Claude Code and Codex account problems. The composer still warns about the current task's own provider. The sidebar's Repositories / Work queue toggle is icon-only, with each view named in a tooltip and as its accessible name.
+- A resumed provider session receives the messages it missed, once: the gap between its last delivered message and a reopened task's loaded window, or an earlier native session's position. The read is bounded by the 12,000-character replay budget and at most 72 older messages, and a failed read falls back to the loaded window.
+- Agent runs carry recorded outcomes forward: a fix stage receives the review's decisions and evidence, a retried stage is told why the previous attempt stopped, and Results counts a run completed after a review's change request. Repository memory keeps at most 50 live candidates and records turn facts against the turn's own repository. Usage records note whether a turn resumed or started its session.
+- Delegated MCP work uses the selected Claude account, rechecks that account's access to the requested server, and keeps model limits when routed across accounts.
+- Workspaces on a detached HEAD can be archived and restored. Archive pins the commit so it is not garbage-collected, and blocks when the commit is unreachable unless the files are kept on disk.
+- Select triggers draw a single chevron instead of two overlapping ones.
+
+### Features
+
+* **agent-runs:** carry recorded outcomes forward and measure provider switches ([#1118](https://github.com/sendbird/stave/issues/1118)) ([ba4a552](https://github.com/sendbird/stave/commit/ba4a552fb6b60697f407da96e6ebddb97cf648ad))
+
+### Bug Fixes
+
+* **delegation:** preserve model limits and recheck MCP access ([#1117](https://github.com/sendbird/stave/issues/1117)) ([722659f](https://github.com/sendbird/stave/commit/722659f9052b3ae9a4143249796a65776287da20))
+* **providers:** send resumed sessions the conversation they missed ([#1119](https://github.com/sendbird/stave/issues/1119)) ([d281dd4](https://github.com/sendbird/stave/commit/d281dd4309cbca02ad86ecc85b3141ddedd5ac33))
+* **ui:** draw one chevron in the select trigger ([#1116](https://github.com/sendbird/stave/issues/1116)) ([cb4d102](https://github.com/sendbird/stave/commit/cb4d10292ff12b818c4e7270ef04449b12279494))
+* **ui:** drop CLI sign-in nags from the model picker and make the sidebar view toggle icon-only ([#1121](https://github.com/sendbird/stave/issues/1121)) ([8fb8d73](https://github.com/sendbird/stave/commit/8fb8d737d7fb008a6c1490dbd09d9b2879fac3c2))
+* **workspace:** archive detached-HEAD workspaces ([#1120](https://github.com/sendbird/stave/issues/1120)) ([05c683e](https://github.com/sendbird/stave/commit/05c683e6328f1fc5c9995f759d68a9ce318d1a8f))
+
 ## [0.36.4](https://github.com/sendbird/stave/compare/v0.36.3...v0.36.4) (2026-12-01)
 
 ### Changes
