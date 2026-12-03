@@ -155,6 +155,15 @@ export async function deleteSavedWorkspaceChanges(cwd: string, ref: string) {
   await git(cwd, ["update-ref", "-d", ref]);
 }
 
+/**
+ * The ignored directories, as Git reports them with a trailing slash: a directory an ignore
+ * rule matches, or one whose files are all ignored. Dependency trees are excluded.
+ */
+export async function listWorkspaceArchiveIgnoredDirectories(cwd: string) {
+  return (await entries(cwd, ["ls-files", "-z", "--others", "--ignored", "--exclude-standard", "--directory", "--", ".",
+    ":(exclude,glob)**/node_modules", ":(exclude,glob)**/node_modules/**"])).filter(entry => entry.endsWith("/"));
+}
+
 /** Git supplies only ignored, untracked paths. Exclude dependency trees at every depth. */
 export function listWorkspaceArchiveIgnoredFiles(cwd: string) {
   return entries(cwd, ["ls-files", "-z", "--others", "--ignored", "--exclude-standard", "--", ".",

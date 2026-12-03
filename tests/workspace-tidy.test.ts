@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { classifyTidyRow, parseMergedPullRequests, reflogOwnCommits, tidyLeftReason, tidyReasonCodes, type TidyRowFacts } from "../electron/host-service/workspace-tidy";
+import { classifyTidyRow, parseMergedPullRequests, reflogLatestWork, reflogOwnCommits, tidyLeftReason, tidyReasonCodes, type TidyRowFacts } from "../electron/host-service/workspace-tidy";
 import { createWorkspaceTidy, readMergedPullRequests, TIDY_PULL_REQUEST_BATCH_MIN, type WorkspaceTidyPorts } from "../electron/host-service/workspace-tidy-runtime";
 import { describeWorkspaceTidyReport } from "@/components/layout/workspace-tidy";
 import { i18n } from "@/i18n";
@@ -21,6 +21,9 @@ describe("tidy classification", () => {
     expect(classifyTidyRow({ row: leftover(), evidence: { evidence: null, reached: true } })).toEqual({ kind: "left", reason: "noWorkOfItsOwn", detail: null });
     expect(classifyTidyRow({ row: workspace(), evidence: { evidence: null, reached: false } })).toEqual({ kind: "left", reason: "notMerged", detail: null });
     expect(classifyTidyRow({ row: workspace(), evidence: { evidence: null, reached: false, unreadable: true } })).toEqual({ kind: "left", reason: "checkFailed", detail: "checksUnavailable" });
+    // Work that was reset away is named as such, whether or not the default branch reaches the branch.
+    expect(classifyTidyRow({ row: workspace(), evidence: { evidence: null, reached: true, discarded: true } })).toEqual({ kind: "left", reason: "notMerged", detail: "discardedCommits" });
+    expect(classifyTidyRow({ row: leftover(), evidence: { evidence: null, reached: false, discarded: true } })).toEqual({ kind: "left", reason: "notMerged", detail: "discardedCommits" });
   });
 
   test("a blocker wins over evidence, and evidence is not asked for while one stands", () => {
@@ -98,6 +101,19 @@ describe("a branch's own commits in its reflog", () => {
     expect(reflogOwnCommits("commit: feat: work")).toEqual([]);
     expect(reflogOwnCommits("abc\tcommit: feat: work")).toEqual([]);
   });
+
+  test("the last commit made on the branch, and whether a rebase rewrote it afterwards", () => {
+    expect(reflogLatestWork(reflog([b, "commit: feat: work"], [a, "branch: Created from main"]))).toEqual({ commit: b, rewritten: false });
+    // Reset away: the commit is not on the branch any more and nothing rewrote it.
+    expect(reflogLatestWork(reflog([a, "reset: moving to main"], [c, "commit: more"], [b, "commit: feat: work"]))).toEqual({ commit: c, rewritten: false });
+    // Rebased: the branch carries the same change under a new commit id.
+    expect(reflogLatestWork(reflog([c, "rebase (finish): refs/heads/feat onto 1234567"], [b, "commit: feat: work"]))).toEqual({ commit: b, rewritten: true });
+    expect(reflogLatestWork(reflog([c, "pull --rebase origin main (finish): refs/heads/feat onto 1234567"], [b, "commit: feat: work"]))).toEqual({ commit: b, rewritten: true });
+    // A rebase before the commit does not count for it.
+    expect(reflogLatestWork(reflog([c, "commit: later"], [b, "rebase (finish): refs/heads/feat onto 1234567"]))).toEqual({ commit: c, rewritten: false });
+    expect(reflogLatestWork(reflog([a, "branch: Created from main"]))).toBeNull();
+    expect(reflogLatestWork("")).toBeNull();
+  });
 });
 
 describe("the batched merged pull request read", () => {
@@ -138,6 +154,7 @@ describe("the tidy run", () => {
     const prReads: string[] = [];
     const batchLimits: number[] = [];
     let automatic: string[] = [];
+    let settingReadable = true;
     const ports: WorkspaceTidyPorts = {
       store: () => ({ loadRepositoryRegistry: () => [{ repositoryPath: REPO, defaultBranch: "main" }] }),
       git: async (_cwd, args) => args[0] === "rev-parse" ? { ok: true, stdout: `${"b".repeat(40)}\n` } : args[0] === "for-each-ref" ? { ok: true, stdout: "\n" } : { ok: false, stdout: "" },
@@ -154,10 +171,10 @@ describe("the tidy run", () => {
       rememberMergedPullRequest: () => {},
       archiveFilesUnsafe: async () => null,
       recentlyFailed: () => false,
-      automatic: { read: () => automatic, write: (paths) => { automatic = paths; } },
+      automatic: { read: () => { if (!settingReadable) throw new Error("cleanupStateUnavailable"); return automatic; }, write: (paths) => { automatic = paths; } },
       ...patch,
     };
-    return { tidy: createWorkspaceTidy(ports), acts, prReads, batchLimits, current };
+    return { tidy: createWorkspaceTidy(ports), acts, prReads, batchLimits, current, breakSetting: () => { settingReadable = false; } };
   }
 
   test("a dry run plans the same report and calls no action", async () => {
@@ -230,11 +247,36 @@ describe("the tidy run", () => {
     };
     expect(await outcome(`${kept}\tcommit: feat: work\n${tip}\tbranch: Created from main`, [kept])).toBe("ancestry");
     // Committed, then reset back onto the default branch: the commit was discarded, not shipped.
-    expect(await outcome(`${tip}\treset: moving to main\n${discarded}\tcommit: feat: work\n${tip}\tbranch: Created from main`, [])).toBe("noWorkOfItsOwn");
+    expect(await outcome(`${tip}\treset: moving to main\n${discarded}\tcommit: feat: work\n${tip}\tbranch: Created from main`, [])).toBe("notMerged");
     expect(await outcome(`${tip}\tmerge main: Fast-forward\n${tip}\tbranch: Created from main`, [kept])).toBe("noWorkOfItsOwn");
     expect(await outcome("", [kept])).toBe("noWorkOfItsOwn");
     // An older commit shipped, a later one was made and reset away: the latest work is not in the default branch.
-    expect(await outcome(`${tip}\treset: moving to main\n${discarded}\tcommit: feat: more\n${kept}\tcommit: feat: work\n${tip}\tbranch: Created from main`, [kept])).toBe("noWorkOfItsOwn");
+    expect(await outcome(`${tip}\treset: moving to main\n${discarded}\tcommit: feat: more\n${kept}\tcommit: feat: work\n${tip}\tbranch: Created from main`, [kept])).toBe("notMerged");
+  });
+
+  test("a commit that was reset away is not covered by the merged pull request of the commits before it", async () => {
+    const tip = "b".repeat(40), dropped = "d".repeat(40), base = "a".repeat(40);
+    // The pull request merged `tip`; then one more commit was made locally and reset away.
+    const reflog = `${tip}\treset: moving to HEAD~1\n${dropped}\tcommit: feat: one more\n${tip}\tcommit: feat: work`;
+    const run = async (reached: boolean, log: string) => {
+      const report = await setup([row({})], {
+        mergedPullRequest: async () => ({ base: "main", head: tip }), mergedByContent: async () => true,
+        git: async (_cwd, args) => args[0] === "rev-parse" ? { ok: true, stdout: `${args.some((arg) => arg.includes("main")) ? base : tip}\n` } : args[0] === "for-each-ref" ? { ok: true, stdout: "\n" }
+          : args[0] === "reflog" ? { ok: true, stdout: log }
+          // The default branch contains the tip only when `reached`; `dropped` is on no branch.
+          : args[0] === "merge-base" ? { ok: args[2] === tip && (args[3] === tip || (reached && args[3] === base)), stdout: "" } : { ok: false, stdout: "" },
+      }).tidy.tidy({ repositoryPath: REPO, dryRun: true });
+      return report.archived[0]?.evidence ?? `${report.left[0]?.reason}:${report.left[0]?.detail}`;
+    };
+    expect(await run(true, reflog)).toBe("notMerged:discardedCommits");
+    expect(await run(false, reflog)).toBe("notMerged:discardedCommits");
+    // Without the dropped commit the same pull request proves the branch.
+    expect(await run(true, `${tip}\tcommit: feat: work`)).toBe("ancestry");
+    expect(await run(false, `${tip}\tcommit: feat: work`)).toBe("pullRequest");
+    // A rebase rewrote the commit instead of dropping it: the pull request that merged the result counts.
+    const rebased = `${tip}\trebase (finish): refs/heads/feat/work onto 1234567\n${dropped}\tcommit: feat: work`;
+    expect(await run(true, rebased)).toBe("pullRequest");
+    expect(await run(false, rebased)).toBe("pullRequest");
   });
 
   test("a pull request counts only when it merged into the default branch", async () => {
@@ -255,6 +297,11 @@ describe("the tidy run", () => {
     };
     expect(await batch("main")).toEqual(["old-0"]);
     expect(await batch("release")).toEqual([]);
+    // The same head merged into a release branch and into the default branch: the first entry does not hide the second.
+    const both = await setup(Array.from({ length: TIDY_PULL_REQUEST_BATCH_MIN }, (_, index) => branchRow(`old-${index}`)), { mergedByContent: async () => false,
+      mergedPullRequests: async () => [{ headRefName: "old-0", headRefOid: tip, baseRefName: "release", number: 1 }, { headRefName: "old-0", headRefOid: tip, baseRefName: "main", number: 2 }] })
+      .tidy.tidy({ repositoryPath: REPO, dryRun: true });
+    expect(both.deletedBranches.map((item) => item.branch)).toEqual(["old-0"]);
   });
 
   test("a branch the default branch reaches is not proven by an older pull request it is merely behind", async () => {
@@ -286,11 +333,11 @@ describe("the tidy run", () => {
     const { tidy } = setup([row({ path: "/tmp/tidy-unit-project/w1" })], { archiveFilesUnsafe: async () => unsafe,
       act: async (args, _automatic, guard) => {
         // A large ignored secret file appeared after the plan.
-        unsafe = "sensitiveFilesNotSaved";
+        unsafe = "ignoredFilesNotSaved";
         const refused = await guard(row({ path: "/tmp/tidy-unit-project/w1" }));
         return { ok: refused === null, workspaceId: args.workspaceId, action: args.action, reason: refused };
       } });
-    expect((await tidy.tidy({ repositoryPath: REPO })).left.map((item) => [item.reason, item.detail])).toEqual([["uncommittedChanges", "sensitiveFilesNotSaved"]]);
+    expect((await tidy.tidy({ repositoryPath: REPO })).left.map((item) => [item.reason, item.detail])).toEqual([["uncommittedChanges", "ignoredFilesNotSaved"]]);
   });
 
   test("a leftover branch that a worktree has checked out is left as in use", async () => {
@@ -366,6 +413,25 @@ describe("the tidy run", () => {
     const [refusedSweep] = await queued.tidy.runAutomatic();
     expect(refusedSweep!.archived).toEqual([]);
     expect(refusedSweep!.left.map((item) => item.detail)).toEqual(["automaticTidyOff"]);
+    // Off while the action's own checks wait on files and Git: read once more after them.
+    let checking = false;
+    const during = setup([row({ path: "/tmp/tidy-unit-project/w1" })], {
+      archiveFilesUnsafe: async () => { if (checking) during.tidy.automaticTidy({ repositoryPath: REPO, enabled: false }); return null; },
+      act: async (args, _automatic, guard) => {
+        checking = true;
+        const refused = await guard(row({ path: "/tmp/tidy-unit-project/w1" }));
+        return { ok: refused === null, workspaceId: args.workspaceId, action: args.action, reason: refused };
+      } });
+    during.tidy.automaticTidy({ repositoryPath: REPO, enabled: true });
+    const [duringSweep] = await during.tidy.runAutomatic();
+    expect(duringSweep!.archived).toEqual([]);
+    expect(duringSweep!.left.map((item) => item.detail)).toEqual(["automaticTidyOff"]);
+    // A setting that cannot be read is off: nothing runs on an opt-in read earlier.
+    const unreadable = setup([row({})]);
+    unreadable.tidy.automaticTidy({ repositoryPath: REPO, enabled: true });
+    unreadable.breakSetting();
+    expect(await unreadable.tidy.runAutomatic()).toEqual([]);
+    expect(unreadable.acts).toEqual([]);
     // A tidy the user asked for does not depend on the automatic setting.
     const manual = setup([row({})]);
     expect((await manual.tidy.tidy({ repositoryPath: REPO })).archived.map((item) => item.workspaceId)).toEqual(["w1"]);

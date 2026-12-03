@@ -200,9 +200,14 @@ default branch, so being contained is not enough: Stave looks in the branch's
 reflog for the last commit that was made on it and checks that the default
 branch contains that commit. Creating a branch, fast-forwarding it, resetting
 it or rebasing it is not work of its own, and a commit that a later reset
-discarded is not in the default branch. When an earlier commit shipped but the
-last one did not, the branch is left. A reflog that expired or was turned off
-reads as no evidence.
+discarded is not in the default branch. A reflog that expired or was turned
+off reads as no evidence.
+
+When the last commit made on a branch was reset away, and neither the default
+branch nor the merged pull request holds that commit, the row is left as not
+merged, whatever proves the commits before it: deleting the branch would also
+delete the reflog that still holds the dropped commit. A commit that a rebase
+rewrote is not dropped; the branch carries its change under a new id.
 
 A pull request counts only when it merged into the default branch. A stacked
 pull request merged into its parent branch has not put the work in the default
@@ -219,13 +224,29 @@ branch, never fetches and never forces a branch deletion. A branch is deleted
 only while it is still on the commit the evidence proved. External worktrees
 linked into a project are left alone.
 
-Archiving removes the workspace's checkout, as every archive does, including
-files Git ignores such as build output and local notes. Stave keeps a copy of
-ignored secret-like files (`.env` and similar) within its limits of 50 files
-and 1 MB each. Because nobody confirms a Tidy archive, Tidy leaves a workspace
-when one of those files would not be copied, and when a tracked file Git hides
-from status was edited. Other ignored files are not checked: move anything you
-want to keep out of the checkout, or commit it.
+Archiving removes the workspace's checkout, including files Git ignores.
+Because nobody confirms a Tidy archive, Tidy keeps a copy of the ignored files
+that look like your own, restores them with the workspace, and leaves the
+workspace alone when one of them cannot be copied. It also leaves a workspace
+in which a tracked file Git hides from status was edited. Git tells Stave
+which ignored paths are whole folders and which are single files:
+
+- a file ignored on its own, inside a folder that is otherwise tracked (a
+  local note, a local config file), is copied;
+- an ignored folder with at most 20 files, none over 1 MB, is copied;
+- an ignored folder with more files or a larger file is taken for build
+  output or a cache (`dist/`, `.cache/`) and goes with the checkout;
+- ignored secret-like files (`.env` and similar) are copied wherever they are,
+  as in every archive;
+- `node_modules` is never copied, and of Stave's own `.stave/` folder only the
+  documents under `.stave/context/` are.
+
+The copies are limited to 50 files of at most 1 MB each. A file over that
+size, or more files than that, keeps the workspace: the notice counts it under
+uncommitted changes and **Clean up workspaces** names the reason. Archive it
+yourself there once you have moved the files. An automatic archive by the
+[cleanup rules](#automatic-cleanup) likewise stops when a secret-like file
+cannot be copied.
 
 Each action is checked again right before it runs, for the workspace as it is
 then. A workspace that was moved to another branch since Tidy started, a
@@ -260,7 +281,8 @@ then tidies that project about once an hour and shortly after it starts, with
 exactly the two conditions above and no inactivity rule. Each automatic action
 is recorded in **Recent cleanup** as automatic, and a row whose automatic
 action failed is not tried again for a day. Turning it off also stops a run
-that is already under way: no further workspace is archived.
+that is already under way: no further workspace is archived. When Stave cannot
+read the setting, it does not tidy.
 
 ### Worktrees left by sub-agents
 

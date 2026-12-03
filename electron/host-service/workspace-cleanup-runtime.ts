@@ -1,6 +1,7 @@
-import { archiveSensitiveFilesPath, saveArchiveSensitiveFiles, countUnsavedArchiveSensitiveFiles, restoreArchiveSensitiveFiles, deleteArchiveSensitiveFiles } from "./workspace-archive-sensitive-files";
+import { archiveSensitiveFilesPath, saveArchiveSensitiveFiles, countUnsavedArchiveFiles, restoreArchiveSensitiveFiles, deleteArchiveSensitiveFiles } from "./workspace-archive-sensitive-files";
 import { hasWorkspaceArchiveLeftover } from "./workspace-archive-leftovers";
-import { saveWorkspaceChanges, clearSavedWorkspaceChanges, applySavedWorkspaceChanges, assertWorkspaceArchiveFilesSafe, deleteSavedWorkspaceChanges, discardPartialSavedWorkspaceChanges, listWorkspaceArchiveIgnoredFiles } from "./workspace-archive-snapshot";
+import { saveWorkspaceChanges, clearSavedWorkspaceChanges, applySavedWorkspaceChanges, assertWorkspaceArchiveFilesSafe, deleteSavedWorkspaceChanges, discardPartialSavedWorkspaceChanges, listWorkspaceArchiveIgnoredFiles, listWorkspaceArchiveIgnoredDirectories } from "./workspace-archive-snapshot";
+import { listArchiveKeepFiles } from "./workspace-archive-keep-files";
 import { existsSync, realpathSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { workspaceRunningCleanupBlockers } from "./workspace-cleanup-running";
@@ -221,6 +222,8 @@ export function createWorkspaceCleanupRuntime(ports: {
   async function squashMergeProven(repositoryPath: string, branch: string, tip: string, defaultBranch: string) {
     return prSavedTips.get(JSON.stringify([canonical(repositoryPath), branch, tip])) === "merged" || mergedByContent(repositoryPath, tip, defaultBranch);
   }
+  /** The ignored files a Tidy archive keeps a copy of besides the secret-like ones. */
+  const ignoredFilesToKeep = async (path: string, ignored: string[]) => listArchiveKeepFiles(path, ignored, await listWorkspaceArchiveIgnoredDirectories(path));
   /**
    * Deletes a branch only while it points at `tip`, the commit the checks proved.
    *
@@ -444,8 +447,10 @@ export function createWorkspaceCleanupRuntime(ports: {
    * without replacing any blocker, with the row as it was just read again; a
    * non-null result refuses the action.
    * `unattended` is an archive nobody confirms: every automatic one, and Tidy's.
+   * `keepIgnored` (Tidy) also keeps a copy of ignored files that look like
+   * someone's own (`workspace-archive-keep-files.ts`).
    */
-  async function perform(input: WorkspaceCleanupActArgs, automatic = false, verify?: () => Promise<string | null>, guard?: (current: WorkspaceCleanupRow) => Promise<string | null>, unattended = automatic): Promise<WorkspaceCleanupResult> {
+  async function perform(input: WorkspaceCleanupActArgs, automatic = false, verify?: () => Promise<string | null>, guard?: (current: WorkspaceCleanupRow) => Promise<string | null>, unattended = automatic, keepIgnored = false): Promise<WorkspaceCleanupResult> {
     const args = WorkspaceCleanupActArgsSchema.parse(input);
     const verified = automatic && args.action === "archive" && verify !== undefined;
     let result: WorkspaceCleanupResult = { ok: false, workspaceId: args.workspaceId, action: args.action, reason: null };
@@ -640,11 +645,15 @@ export function createWorkspaceCleanupRuntime(ports: {
               const removeCheckout = !keepWorktree && !linked && !row.branchOnly && existsSync(row.path);
               if (removeCheckout && args.action !== "delete") {
                 try {
-                  const skipped = await saveArchiveSensitiveFiles(row.path, sensitiveFilesPath(), await listWorkspaceArchiveIgnoredFiles(row.path));
+                  const ignored = await listWorkspaceArchiveIgnoredFiles(row.path);
+                  // Nobody confirms an unattended archive: it must keep a copy of every file it should,
+                  // or leave the checkout. Tidy also keeps the ignored files that look like someone's own.
+                  const skipped = await saveArchiveSensitiveFiles(row.path, sensitiveFilesPath(), ignored, {
+                    keep: keepIgnored ? await ignoredFilesToKeep(row.path, ignored) : [], requireAll: unattended && args.action === "archive" });
                   if (skipped) result.sensitiveFilesSkipped = skipped;
                 } catch (error) {
-                  throw new Error(error instanceof Error && error.message === "sensitiveFilesBackupConflict"
-                    ? "sensitiveFilesBackupConflict" : "sensitiveFilesBackupFailed");
+                  const reason = error instanceof Error ? error.message : "";
+                  throw new Error(reason === "sensitiveFilesBackupConflict" || reason === "ignoredFilesNotSaved" ? reason : "sensitiveFilesBackupFailed");
                 }
               }
               if (saved) await clearSavedWorkspaceChanges(row.path, saved, () => { savedStateCleared = true; });
@@ -728,8 +737,8 @@ export function createWorkspaceCleanupRuntime(ports: {
     }
     return result;
   }
-  function act(args: WorkspaceCleanupActArgs, automatic = false, verify?: () => Promise<string | null>, guard?: (current: WorkspaceCleanupRow) => Promise<string | null>, unattended = automatic) {
-    const pending = actionChain.then(() => perform(args, automatic, verify, guard, unattended));
+  function act(args: WorkspaceCleanupActArgs, automatic = false, verify?: () => Promise<string | null>, guard?: (current: WorkspaceCleanupRow) => Promise<string | null>, unattended = automatic, keepIgnored = false) {
+    const pending = actionChain.then(() => perform(args, automatic, verify, guard, unattended, keepIgnored));
     actionChain = pending.then(() => {}, () => {});
     return pending;
   }
@@ -738,7 +747,7 @@ export function createWorkspaceCleanupRuntime(ports: {
     store: ports.store, git,
     // A signal that never fires makes the list read `git status` without refreshing the index, as a preview does.
     rows: async repositoryPath => (await list(false, false, { repositoryPath }, undefined, new AbortController().signal)).rows,
-    act: (args, automatic, guard) => act(args, automatic, undefined, guard, true),
+    act: (args, automatic, guard) => act(args, automatic, undefined, guard, true, true),
     held: (workspaceId, repositoryPath) => delegated.held(workspaceId, repositoryPath),
     mergedPullRequest: async (repositoryPath, branch, tip) => await pullRequestEvidence(repositoryPath, branch, tip, true) === "merged"
       ? prMergedInto.get(JSON.stringify([canonical(repositoryPath), branch, tip])) ?? null : null,
@@ -749,18 +758,25 @@ export function createWorkspaceCleanupRuntime(ports: {
       prSavedTips.set(key, "merged");
       prMergedInto.set(key, pullRequest);
     },
-    // Nobody confirms a Tidy archive, so it also leaves a workspace whose secret-like ignored
-    // files the archive would remove without keeping a copy.
-    archiveFilesUnsafe: async path => {
+    // Nobody confirms a Tidy archive, so it also leaves a workspace when a file the archive
+    // should keep a copy of would not be copied. The archive itself decides again.
+    archiveFilesUnsafe: async (path, workspaceId) => {
       if (!path || !existsSync(path)) return null;
       try {
         await assertWorkspaceArchiveFilesSafe(path);
-        return await countUnsavedArchiveSensitiveFiles(path, await listWorkspaceArchiveIgnoredFiles(path)) ? "sensitiveFilesNotSaved" : null;
+        const ignored = await listWorkspaceArchiveIgnoredFiles(path);
+        const unsaved = await countUnsavedArchiveFiles(path, archiveSensitiveFilesPath(ports.store().appDataPath, workspaceId), ignored, await ignoredFilesToKeep(path, ignored));
+        return unsaved ? "ignoredFilesNotSaved" : null;
       } catch (error) { return error instanceof Error && error.message ? error.message : "checksUnavailable"; }
     },
     recentlyFailed: (repositoryPath, rowId) => saved().automaticFailureAt?.[failureKey(repositoryPath, rowId)] !== undefined,
     automatic: {
-      read: () => saved().automaticTidy ?? [],
+      // An unreadable state must not run on the last opt-in it happened to read.
+      read: () => {
+        const state = saved();
+        if (!stateReadable) throw new Error("cleanupStateUnavailable");
+        return state.automaticTidy ?? [];
+      },
       write: paths => {
         const state = saved();
         if (!stateReadable) throw new Error("cleanupStateUnavailable");

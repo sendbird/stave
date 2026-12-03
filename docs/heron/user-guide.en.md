@@ -1602,9 +1602,14 @@ and that Stave found evidence the work merged: a pull request merged into the
 default branch, the same changes already in the default branch, or a branch
 whose last own commit the default branch contains. A branch you never committed
 to, an open pull request, a pull request merged into another branch and a
-workspace you have not used for a long time are left alone. Archiving removes
-the checkout, including files Git ignores. Stave keeps a copy of secret-like
-files such as `.env`, and leaves a workspace alone when it cannot. A
+workspace you have not used for a long time are left alone, and so is a branch
+whose last commit was reset away and is merged nowhere. Archiving removes the
+checkout, including files Git ignores. Stave keeps a copy of secret-like files
+such as `.env`, of files ignored on their own (a local note) and of small
+ignored folders, and restores them with the workspace; an ignored folder with
+many files (`dist/`) is taken for build output and is not copied. When a file
+cannot be copied (over 1 MB, or more than 50 files), the workspace is left
+alone. A
 notice reports how many workspaces were archived, how many branches were
 deleted and how many rows were left; **See why** opens **Clean up workspaces**.
 Turn on **Tidy automatically** in the same menu or in **Settings > Workspaces**

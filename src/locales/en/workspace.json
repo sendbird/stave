@@ -1577,7 +1577,8 @@
       "subagentChecksUnavailable": "Could not check the worktree",
       "notMerged": "Not confirmed as merged",
       "noWorkOfItsOwn": "No commits of its own",
-      "sensitiveFilesNotSaved": "Ignored secret files that an archive would not keep a copy of",
+      "ignoredFilesNotSaved": "Ignored files that an archive would not keep a copy of",
+      "discardedCommits": "Commits that were reset away and are not merged",
       "branchCheckedOut": "Checked out in a worktree",
       "automaticTidyOff": "Automatic tidying was turned off"
     },

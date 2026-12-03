@@ -11,7 +11,9 @@
  *
  * A branch that was created and never committed to is also reached by the
  * default branch, and so is one whose commits were discarded by a reset, so
- * ancestry alone proves nothing. For such a branch a pull request counts only
+ * ancestry alone proves nothing. When the last commit made on a branch was
+ * reset away, no evidence counts: the pull request and the default branch
+ * are about the commits before it. For such a branch a pull request counts only
  * when it merged this very commit: an older pull request of a branch with the
  * same name is ahead of it too. A pull request merged into another branch,
  * inactivity, an open pull request and a pushed branch are not evidence
@@ -33,8 +35,8 @@ const LEFT_REASON_BY_CODE: Record<string, WorkspaceTidyLeftReason> = {
   responsibilityRunning: "inUse", subagentActive: "inUse", subagentResultPending: "inUse", subagentHasNested: "inUse",
   attention: "needsYou", publicationPending: "needsYou", subagentRetryable: "needsYou", subagentRestored: "needsYou",
   changedFiles: "uncommittedChanges", hiddenChanges: "uncommittedChanges", gitOperationInProgress: "uncommittedChanges", subagentChangedFiles: "uncommittedChanges",
-  sensitiveFilesNotSaved: "uncommittedChanges",
-  unpushedCommits: "notMerged", unmergedBranch: "notMerged", unreachableCommits: "notMerged", notMerged: "notMerged",
+  ignoredFilesNotSaved: "uncommittedChanges",
+  unpushedCommits: "notMerged", unmergedBranch: "notMerged", unreachableCommits: "notMerged", notMerged: "notMerged", discardedCommits: "notMerged",
   noWorkOfItsOwn: "noWorkOfItsOwn",
 };
 /** One reason per row, so the counts add up to the rows left: the first of these that any of its codes maps to. */
@@ -69,10 +71,32 @@ export function reflogOwnCommits(reflog: string): string[] {
   return commits;
 }
 
+/**
+ * The last commit a branch's reflog shows was made on it, and whether a rebase
+ * of the branch came after it. A commit that is no longer on the branch was
+ * either rewritten by that rebase, which keeps its change, or dropped by a
+ * reset, which does not. Null when the reflog shows no commit made on the
+ * branch.
+ */
+export function reflogLatestWork(reflog: string): { commit: string; rewritten: boolean } | null {
+  let rewritten = false;
+  for (const line of reflog.split("\n")) {
+    const tab = line.indexOf("\t");
+    const action = tab < 0 ? "" : line.slice(tab + 1).trim();
+    const [commit] = reflogOwnCommits(line);
+    if (commit) return { commit, rewritten };
+    // `rebase (finish): refs/heads/x onto ...`, also after `pull --rebase` and `rebase -i`.
+    if (/\brebase\b.*\(finish\)/.test(action)) rewritten = true;
+  }
+  return null;
+}
+
 /** What was read for a row that nothing blocks. `reached`: the default branch or its upstream contains the branch tip. */
 export interface TidyEvidenceRead {
   evidence: WorkspaceTidyEvidence | null;
   reached: boolean;
+  /** The last commit made on the branch was reset away and is not known to be merged: deleting the branch would lose the reflog that still holds it. */
+  discarded?: boolean;
   /** The branch tip or the default branch could not be read. */
   unreadable?: boolean;
 }
@@ -109,6 +133,7 @@ export function classifyTidyRow(facts: TidyRowFacts): TidyDecision {
   if (!row.branchOnly && isDetachedHead(row.branch)) return { kind: "left", reason: "noWorkOfItsOwn", detail: null };
   if (!facts.evidence) return { kind: "needsEvidence" };
   if (facts.evidence.unreadable) return { kind: "left", reason: "checkFailed", detail: "checksUnavailable" };
+  if (facts.evidence.discarded) return { kind: "left", reason: "notMerged", detail: "discardedCommits" };
   if (!facts.evidence.evidence) return { kind: "left", reason: facts.evidence.reached ? "noWorkOfItsOwn" : "notMerged", detail: null };
   return { kind: "tidy", action: row.branchOnly ? "deleteBranch" : "archive", evidence: facts.evidence.evidence };
 }

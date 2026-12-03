@@ -18,7 +18,7 @@ import { WorkspaceAutomaticTidyArgsSchema, WorkspaceTidyArgsSchema } from "../..
 import { runCommandArgs } from "../main/utils/command";
 import { ensureGhAuth } from "./gh-auth";
 import { defaultBranchCommits, type MergeEvidenceGit } from "./workspace-branch-merge";
-import { classifyTidyRow, parseMergedPullRequests, reflogOwnCommits, tidyLeftReason, tidyReasonCodes, type MergedPullRequestHead, type TidyDecision, type TidyEvidenceRead } from "./workspace-tidy";
+import { classifyTidyRow, parseMergedPullRequests, reflogLatestWork, tidyLeftReason, tidyReasonCodes, type MergedPullRequestHead, type TidyDecision, type TidyEvidenceRead } from "./workspace-tidy";
 
 const canonical = (path: string) => { try { return realpathSync(path); } catch { return resolve(path); } };
 /** From this many leftover branches on, merged pull requests are read in one list instead of one read per branch. */
@@ -57,9 +57,9 @@ export interface WorkspaceTidyPorts {
   rememberMergedPullRequest: (repositoryPath: string, branch: string, tip: string, pullRequest: MergedPullRequest) => void;
   /**
    * A reason code when an archive nobody confirms would lose files: an edit Git hides from
-   * status, or a secret-like ignored file the archive keeps no copy of. Null when it would not.
+   * status, or an ignored file the archive should keep a copy of and cannot. Null when it would not.
    */
-  archiveFilesUnsafe: (workspacePath: string) => Promise<string | null>;
+  archiveFilesUnsafe: (workspacePath: string, workspaceId: string) => Promise<string | null>;
   /** An automatic action on this row failed within the last day. */
   recentlyFailed: (repositoryPath: string, rowId: string) => boolean;
   /** Canonical paths of the repositories that tidy automatically, in the cleanup state. */
@@ -83,13 +83,19 @@ export function createWorkspaceTidy(ports: WorkspaceTidyPorts) {
     if (row.branchOnly || row.archived) return null;
     try { return ports.held(row.id, repositoryPath); } catch { return "checksUnavailable"; }
   };
-  /** The pull request in the batch that merged this branch at its tip, or at a head the tip is behind. */
-  async function mergedInBatch(repositoryPath: string, branch: string, tip: string, batch: readonly MergedPullRequestHead[]): Promise<MergedPullRequest | null> {
+  /**
+   * The pull request in the batch that merged this branch at its tip, or at a head the tip is
+   * behind. One that merged into `preferredBase` wins over an earlier entry for another branch.
+   */
+  async function mergedInBatch(repositoryPath: string, branch: string, tip: string, batch: readonly MergedPullRequestHead[], preferredBase: string): Promise<MergedPullRequest | null> {
+    let other: MergedPullRequest | null = null;
     for (const pr of batch) {
       if (pr.headRefName !== branch) continue;
-      if (pr.headRefOid.toLowerCase() === tip.toLowerCase() || (await ports.git(repositoryPath, ["merge-base", "--is-ancestor", tip, pr.headRefOid])).ok) return { base: pr.baseRefName, head: pr.headRefOid };
+      if (pr.headRefOid.toLowerCase() !== tip.toLowerCase() && !(await ports.git(repositoryPath, ["merge-base", "--is-ancestor", tip, pr.headRefOid])).ok) continue;
+      if (pr.baseRefName === preferredBase) return { base: pr.baseRefName, head: pr.headRefOid };
+      other ??= { base: pr.baseRefName, head: pr.headRefOid };
     }
-    return null;
+    return other;
   }
   /**
    * `batch`: undefined reads the branch's own pull request; null reads no pull request at all.
@@ -101,20 +107,31 @@ export function createWorkspaceTidy(ports: WorkspaceTidyPorts) {
     if (!tip || !bases?.length) return { evidence: null, reached: false, unreadable: true, tip };
     let reached = false;
     for (const base of bases) reached ||= (await ports.git(repositoryPath, ["merge-base", "--is-ancestor", tip, base])).ok;
+    const contains = async (descendant: string, commit: string) => descendant.toLowerCase() === commit.toLowerCase() || (await ports.git(repositoryPath, ["merge-base", "--is-ancestor", commit, descendant])).ok;
     // A pull request merged into another branch has not put the work in the default branch.
     const mergedIntoDefault = async () => {
-      const pullRequest = batch === undefined ? await ports.mergedPullRequest(repositoryPath, branch, tip) : batch === null ? null : await mergedInBatch(repositoryPath, branch, tip, batch);
+      const pullRequest = batch === undefined ? await ports.mergedPullRequest(repositoryPath, branch, tip) : batch === null ? null : await mergedInBatch(repositoryPath, branch, tip, batch, defaultBranch);
       if (!pullRequest || pullRequest.base !== defaultBranch) return null;
       if (batch) ports.rememberMergedPullRequest(repositoryPath, branch, tip, pullRequest);
       return pullRequest;
     };
+    // The last commit made on the branch, from its reflog. When it is no longer on the branch and no
+    // rebase rewrote it, a reset dropped it. Unless the default branch or the merged pull request
+    // holds that very commit, whatever proves the commits before it says nothing about that work,
+    // and deleting the branch would delete the reflog that still holds it.
+    const reflog = await ports.git(repositoryPath, ["reflog", "show", "--format=%H%x09%gs", `refs/heads/${branch}`]);
+    const latest = reflog.ok ? reflogLatestWork(reflog.stdout) : null;
+    const onBranch = !latest || await contains(tip, latest.commit);
+    let latestInDefault = false;
+    if (latest) for (const base of bases) latestInDefault ||= await contains(base, latest.commit);
+    if (latest && !onBranch && !latest.rewritten && !latestInDefault) {
+      const pullRequest = await mergedIntoDefault();
+      if (!pullRequest || !await contains(pullRequest.head, latest.commit)) return { evidence: null, reached, discarded: true, tip };
+    }
     if (reached) {
-      // The default branch also reaches a branch nobody committed to, and one whose commits a reset
-      // discarded. Only the last commit made on the branch tells: when the default branch contains
-      // it, the work shipped; when it does not, the latest work was dropped or is somewhere else.
-      const reflog = await ports.git(repositoryPath, ["reflog", "show", "--format=%H%x09%gs", `refs/heads/${branch}`]);
-      const newest = reflog.ok ? reflogOwnCommits(reflog.stdout)[0] : undefined;
-      if (newest) for (const base of bases) if ((await ports.git(repositoryPath, ["merge-base", "--is-ancestor", newest, base])).ok) return { evidence: "ancestry", reached, tip };
+      // The default branch also reaches a branch nobody committed to. Only a commit made on the
+      // branch tells: the work shipped when the default branch contains the last one.
+      if (latest && (onBranch || latestInDefault)) return { evidence: "ancestry", reached, tip };
       // Every commit of the default branch is behind some merged pull request's head, so "behind" proves
       // nothing here: a new branch that reuses an old name would qualify. The pull request must have
       // merged this very commit.
@@ -156,7 +173,7 @@ export function createWorkspaceTidy(ports: WorkspaceTidyPorts) {
           decision = classifyTidyRow({ ...facts[index]!, evidence });
         }
         if (decision.kind === "tidy" && decision.action === "archive") {
-          const unsafe = await ports.archiveFilesUnsafe(row.path);
+          const unsafe = await ports.archiveFilesUnsafe(row.path, row.id);
           if (unsafe) decision = { kind: "left", reason: tidyLeftReason([unsafe]), detail: unsafe };
         }
         // A row whose automatic action failed is not retried for a day, as in the scheduled cleanup.
@@ -189,14 +206,13 @@ export function createWorkspaceTidy(ports: WorkspaceTidyPorts) {
       if (!args.dryRun) {
         // The plan can be minutes old by the last row: the action proves both conditions again,
         // for the row as it is now.
-        const guard = async (current: WorkspaceCleanupRow) => {
-          if (automatic && !automaticOn(repositoryPath)) return "automaticTidyOff";
+        const check = async (current: WorkspaceCleanupRow) => {
           // The workspace was moved to another branch since the plan; the evidence is about the old one.
           if (current.branch !== row.branch || current.branchOnly !== row.branchOnly) return "ownershipChanged";
           const held = heldBy(row, repositoryPath);
           if (held) return held;
           if (decision.action === "archive") {
-            const unsafe = await ports.archiveFilesUnsafe(current.path);
+            const unsafe = await ports.archiveFilesUnsafe(current.path, row.id);
             if (unsafe) return unsafe;
           }
           const moved = await branchTip(repositoryPath, row.branch) !== tip;
@@ -204,7 +220,14 @@ export function createWorkspaceTidy(ports: WorkspaceTidyPorts) {
           // a branch that moved is read in full, its own pull request included.
           if (!moved && decision.evidence === "pullRequest") return null;
           const fresh = await readEvidence(repositoryPath, defaultBranch, row.branch, moved ? undefined : null);
-          return fresh.evidence ? null : fresh.unreadable ? "checksUnavailable" : fresh.reached ? "noWorkOfItsOwn" : "notMerged";
+          return fresh.evidence ? null : fresh.unreadable ? "checksUnavailable" : fresh.discarded ? "discardedCommits" : fresh.reached ? "noWorkOfItsOwn" : "notMerged";
+        };
+        // The setting is read before the checks and once more after them: they wait on files and Git,
+        // and turning automatic tidying off during that wait must still stop this row.
+        const guard = async (current: WorkspaceCleanupRow) => {
+          if (automatic && !automaticOn(repositoryPath)) return "automaticTidyOff";
+          const refused = await check(current);
+          return refused ?? (automatic && !automaticOn(repositoryPath) ? "automaticTidyOff" : null);
         };
         // One failing row is reported and the rest still run.
         const result = await ports.act(decision.action === "archive"

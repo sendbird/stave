@@ -1540,7 +1540,8 @@
       "subagentChecksUnavailable": "워크트리를 확인하지 못했습니다",
       "notMerged": "병합이 확인되지 않음",
       "noWorkOfItsOwn": "자체 커밋 없음",
-      "sensitiveFilesNotSaved": "보관할 때 사본이 남지 않는 무시된 비밀 파일이 있음",
+      "ignoredFilesNotSaved": "보관할 때 사본이 남지 않는 무시된 파일이 있음",
+      "discardedCommits": "reset으로 되돌린 커밋이 병합되지 않음",
       "branchCheckedOut": "워크트리에서 체크아웃 중",
       "automaticTidyOff": "자동 정리가 꺼졌음"
     },

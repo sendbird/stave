@@ -6,6 +6,10 @@ import { sensitive } from "./worktree-dependencies";
 
 const MAX_FILES = 50;
 const MAX_BYTES = 1024 * 1024;
+/** The largest file an archive keeps a copy of. */
+export const ARCHIVE_COPY_MAX_BYTES = MAX_BYTES;
+/** The most files an archive keeps copies of. */
+export const ARCHIVE_COPY_MAX_FILES = MAX_FILES;
 
 export function archiveSensitiveFilesPath(appDataPath: string, workspaceId: string) {
   return join(appDataPath, "workspace-archive-sensitive-files", createHash("sha256").update(workspaceId).digest("hex"));
@@ -94,33 +98,50 @@ async function checkStore(path: string, create: boolean) {
   return true;
 }
 
-/** The ignored files an archive keeps a copy of: secret-like names outside dependency trees. */
-const sensitiveCandidates = (ignored: string[]) => ignored.filter(file => {
+/** The ignored files every archive keeps a copy of: secret-like names outside dependency trees. */
+const sensitiveCandidates = (ignored: readonly string[]) => ignored.filter(file => {
   const parts = file.split("/");
   return !parts.some(part => part.toLowerCase() === "node_modules") && parts.some(sensitive);
 });
 
+export interface ArchiveCopyOptions {
+  /** More ignored files to keep a copy of, besides the secret-like ones (`workspace-archive-keep-files.ts`). */
+  keep?: readonly string[];
+  /**
+   * For an archive nobody confirms: refuse with `ignoredFilesNotSaved`, keeping no new copy,
+   * when a file that should be copied is over the size limit or past the file limit.
+   */
+  requireAll?: boolean;
+}
+
+const copyCandidates = (ignored: readonly string[], keep: readonly string[] = []) => [...new Set([...sensitiveCandidates(ignored), ...keep])];
+
 /**
- * How many of those files an archive would remove without keeping a copy: files
- * past the count limit and files over the size limit. An archive nobody
- * confirms uses this to leave the workspace alone instead. A link is not
- * counted: what it points to outside the checkout stays.
+ * How many files an archive would remove without keeping a copy: files past the
+ * file limit, counting the copies an earlier attempt left in the store, and
+ * files over the size limit. A plan uses this to leave a workspace alone before
+ * anything is touched; the archive itself decides again with `requireAll`. A
+ * link is not counted: what it points to outside the checkout stays.
  */
-export async function countUnsavedArchiveSensitiveFiles(cwd: string, ignored: string[]) {
-  const candidates = sensitiveCandidates(ignored);
-  let unsaved = Math.max(0, candidates.length - MAX_FILES);
-  for (const file of candidates.slice(0, MAX_FILES)) {
+export async function countUnsavedArchiveFiles(cwd: string, store: string, ignored: readonly string[], keep: readonly string[] = []) {
+  const stored = new Set(await checkStore(store, false) ? await storedFiles(store) : []);
+  let unsaved = 0;
+  for (const file of copyCandidates(ignored, keep)) {
     const stat = await lstat(join(cwd, file)).catch(error => { if (missing(error)) return null; throw error; });
-    if (stat?.isFile() && stat.size > MAX_BYTES) unsaved++;
+    if (!stat?.isFile()) continue;
+    if (stat.size > MAX_BYTES || (stored.size >= MAX_FILES && !stored.has(file))) unsaved++;
+    else stored.add(file);
   }
   return unsaved;
 }
 
-export async function saveArchiveSensitiveFiles(cwd: string, store: string, ignored: string[]) {
-  const candidates = sensitiveCandidates(ignored);
+export async function saveArchiveSensitiveFiles(cwd: string, store: string, ignored: readonly string[], options: ArchiveCopyOptions = {}) {
+  const candidates = copyCandidates(ignored, options.keep);
   if (!candidates.length) return 0;
   const root = await realpath(cwd);
   let skipped = 0;
+  /** Regular files that were not copied because of a limit: these are lost with the checkout. */
+  let unsaved = 0;
   const added: string[] = [];
   const files = new Set(await checkStore(store, false) ? await storedFiles(store) : []);
   try {
@@ -128,7 +149,7 @@ export async function saveArchiveSensitiveFiles(cwd: string, store: string, igno
       const parts = file.split("/");
       if (file.includes("\uFFFD") || parts.some(part => !part || part === "." || part === ".." || part.toLowerCase() === ".git") ||
         (sep === "\\" && file.includes(sep))) throw new Error("sensitiveFilesAccess");
-      if (files.size >= MAX_FILES && !files.has(file)) { skipped++; continue; }
+      if (files.size >= MAX_FILES && !files.has(file)) { skipped++; unsaved++; continue; }
       const source = join(root, file);
       // Regular paths are rechecked against the worktree after resolving links.
       const resolved = await realpath(source).catch(error => {
@@ -143,7 +164,7 @@ export async function saveArchiveSensitiveFiles(cwd: string, store: string, igno
       if (!target || isAbsolute(target) || target === ".." || target.startsWith(`..${sep}`) ||
         target.split(sep).some(part => [".git", "node_modules"].includes(part.toLowerCase()))) { skipped++; continue; }
       const bytes = await readBounded(resolved);
-      if (bytes === null) { skipped++; continue; }
+      if (bytes === null) { skipped++; unsaved++; continue; }
       await checkStore(store, true);
       if (!await parents(store, file, true)) throw new Error("sensitiveFilesAccess");
       const destination = join(store, file);
@@ -155,6 +176,7 @@ export async function saveArchiveSensitiveFiles(cwd: string, store: string, igno
       added.push(destination);
       files.add(file);
     }
+    if (options.requireAll && unsaved) throw new Error("ignoredFilesNotSaved");
     return skipped;
   } catch (error) {
     // Previous recoverable files remain available when another archive attempt fails.
