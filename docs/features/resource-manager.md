@@ -111,8 +111,9 @@ Restore copies the saved files back before running workspace setup, so that the
 setup command can read them. When the setup command rewrites or removes one of
 them (`cp .env.example .env`), Stave puts your saved copy back afterwards: what
 replaced it was generated a moment ago, and your file was not. If a path is
-already occupied before the copies are written, or holds a link or a folder
-after setup, Stave reports the conflict and leaves the saved copies in
+already occupied before the copies are written, holds a link or a folder
+after setup, or the workspace folder itself was replaced by a link during
+setup, Stave reports the conflict and leaves the saved copies in
 `workspace-archive-sensitive-files/<workspace-id-hash>` under its app data
 directory. The saved copies are deleted only when every file is back. Copies are stored as plaintext with owner-only permissions on POSIX
 systems. Permanent deletion removes them.
@@ -261,8 +262,9 @@ Each archive is checked again right before it runs, by the host and with the
 workspace's execution stopped, exactly as an archive from the cleanup center.
 A workspace that was moved to another branch since Tidy started and work that
 started meanwhile are left. A branch that moved to another commit is judged
-again for that commit, with its pull request read again: it is archived only
-when the new commit has evidence of its own.
+again for that commit: Git is read again, and its pull request too when Git's
+history alone does not prove the new commit. It is archived only when the new
+commit has evidence of its own.
 
 When it finishes, one notice reports how many workspaces were archived and how
 many were left, grouped by reason: in use, waiting for you, uncommitted

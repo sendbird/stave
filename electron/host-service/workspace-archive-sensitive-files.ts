@@ -1,6 +1,6 @@
-import { createHash, randomBytes } from "node:crypto";
+import { createHash } from "node:crypto";
 import { constants } from "node:fs";
-import { lstat, mkdir, open, readdir, realpath, rename, rm, unlink } from "node:fs/promises";
+import { lstat, mkdir, open, readdir, realpath, rm, unlink } from "node:fs/promises";
 import { dirname, isAbsolute, join, relative, sep } from "node:path";
 import { sensitive } from "./worktree-dependencies";
 
@@ -185,12 +185,12 @@ export async function saveArchiveSensitiveFiles(cwd: string, store: string, igno
   }
 }
 
-/** `restored`: the files this call wrote, for `putBackArchiveSensitiveFiles`. */
-export async function restoreArchiveSensitiveFiles(cwd: string, store: string) {
+/** `restored`: the files this call wrote, and `root`: the folder it wrote them in, for `putBackArchiveSensitiveFiles`. */
+export async function restoreArchiveSensitiveFiles(cwd: string, store: string): Promise<{ conflict: boolean; failed: boolean; restored: string[]; root: string | null }> {
   let conflict = false;
   let failed = false;
   const restored: string[] = [];
-  if (!await checkStore(store, false)) return { conflict, failed, restored };
+  if (!await checkStore(store, false)) return { conflict, failed, restored, root: null };
   const root = await realpath(cwd);
   for (const file of await storedFiles(store)) {
     try {
@@ -200,7 +200,7 @@ export async function restoreArchiveSensitiveFiles(cwd: string, store: string) {
       else restored.push(file);
     } catch { failed = true; }
   }
-  return { conflict, failed, restored };
+  return { conflict, failed, restored, root };
 }
 
 /**
@@ -210,18 +210,27 @@ export async function restoreArchiveSensitiveFiles(cwd: string, store: string) {
  * command may rewrite one (`cp .env.example .env`) or remove it. The copy is the
  * user's file; what replaced it was generated a moment ago and can be generated
  * again. The caller deletes the copies only when this reports neither a
- * conflict nor a failure, so a file is never in neither place.
+ * conflict nor a failure, so the user's bytes are always in one of the two
+ * places.
+ *
+ * `root` is the folder the restore wrote in. When the workspace path no longer
+ * resolves to it (the setup command replaced the folder, or one above it, with
+ * a link), nothing is written: the files there are not the workspace's.
  *
  * Only a regular file or a missing one is replaced. A link or a folder at the
- * path, or a folder above it that became a link, is a conflict and is left.
+ * path, or a folder above it that became a link, is a conflict and is left. A
+ * changed file is removed and created again rather than written in place or
+ * through a temporary file: an exclusive creation cannot follow a link, a file
+ * the setup command hard-linked to another keeps the other intact, and nothing
+ * with another name is left in the workspace if the host stops in between.
  */
-export async function putBackArchiveSensitiveFiles(cwd: string, store: string, files: readonly string[]) {
+export async function putBackArchiveSensitiveFiles(cwd: string, store: string, files: readonly string[], root: string | null) {
   let conflict = false;
   let failed = false;
   if (!files.length) return { conflict, failed };
   // Without the copies there is nothing to compare with: the caller must not report a clean restore.
   if (!await checkStore(store, false)) return { conflict, failed: true };
-  const root = await realpath(cwd);
+  if (!root || await realpath(cwd).catch(() => null) !== root) return { conflict: true, failed };
   for (const file of files) {
     try {
       const bytes = await readBounded(join(store, file));
@@ -229,14 +238,12 @@ export async function putBackArchiveSensitiveFiles(cwd: string, store: string, f
       if (!await parents(root, file, false)) { conflict = true; continue; }
       const target = join(root, file);
       const stat = await lstat(target).catch(error => { if (missing(error)) return null; throw error; });
-      if (!stat) { if (!await writeNew(target, bytes)) conflict = true; continue; }
-      if (!stat.isFile()) { conflict = true; continue; }
-      if ((await readBounded(target))?.equals(bytes)) continue;
-      // Written beside the file and renamed over it: the path holds the old bytes or the copy, never
-      // half of either, and a rename replaces a link that appeared meanwhile instead of following it.
-      const temporary = `${target}.${randomBytes(6).toString("hex")}.stave-restore`;
-      if (!await writeNew(temporary, bytes)) { failed = true; continue; }
-      await rename(temporary, target).catch(async error => { await unlink(temporary).catch(() => {}); throw error; });
+      if (stat && !stat.isFile()) { conflict = true; continue; }
+      if (stat) {
+        if ((await readBounded(target))?.equals(bytes)) continue;
+        await unlink(target);
+      }
+      if (!await writeNew(target, bytes)) conflict = true;
     } catch { failed = true; }
   }
   return { conflict, failed };

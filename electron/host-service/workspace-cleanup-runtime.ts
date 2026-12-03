@@ -564,7 +564,7 @@ export function createWorkspaceCleanupRuntime(ports: {
             if (savedRef) await applySavedWorkspaceChanges(row.path, savedRef);
             if (!linked && !options?.keepWorktree) {
               sensitiveRestore = await restoreArchiveSensitiveFiles(row.path, sensitiveFilesPath())
-                .catch(() => ({ conflict: false, failed: true, restored: [] }));
+                .catch(() => ({ conflict: false, failed: true, restored: [], root: null }));
             }
             if (options?.linkedWorktree) await restoreWorkspaceShelfLinks(row.repositoryPath, row.path, options.linkedSymlinkNames ?? []);
             if (!row.keptWorktree && !options?.linkedWorktree && options?.useRootNodeModulesSymlink) {
@@ -579,7 +579,7 @@ export function createWorkspaceCleanupRuntime(ports: {
               // The command ran with the copies in place and may have rewritten one (`cp .env.example .env`).
               // The copies are deleted below only when every file is back, so they are put back first.
               if (sensitiveRestore?.restored.length) {
-                const putBack = await putBackArchiveSensitiveFiles(row.path, sensitiveFilesPath(), sensitiveRestore.restored).catch(() => ({ conflict: false, failed: true }));
+                const putBack = await putBackArchiveSensitiveFiles(row.path, sensitiveFilesPath(), sensitiveRestore.restored, sensitiveRestore.root).catch(() => ({ conflict: false, failed: true }));
                 sensitiveRestore = { ...sensitiveRestore, conflict: sensitiveRestore.conflict || putBack.conflict, failed: sensitiveRestore.failed || putBack.failed };
               }
             }
