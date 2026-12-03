@@ -212,7 +212,10 @@ reflog for the last commit that was made on it and checks that the default
 branch contains that commit. Creating a branch, fast-forwarding it, resetting
 it or rebasing it is not work of its own, and a commit that a later reset
 discarded is not in the default branch. A reflog that expired or was turned
-off reads as no evidence.
+off reads as no evidence. A branch that you rebased and then merged into the
+default branch locally, with no pull request, is therefore left as having no
+commits of its own: the commit you made is not the one that merged. Archive
+it in **Clean up workspaces**.
 
 A pull request counts only when it merged into the default branch. A stacked
 pull request merged into its parent branch has not put the work in the default
@@ -256,8 +259,10 @@ secret-like files that fit and reports how many it skipped.
 
 Each archive is checked again right before it runs, by the host and with the
 workspace's execution stopped, exactly as an archive from the cleanup center.
-A workspace that was moved to another branch since Tidy started, a branch that
-moved to another commit and work that started meanwhile are left.
+A workspace that was moved to another branch since Tidy started and work that
+started meanwhile are left. A branch that moved to another commit is judged
+again for that commit, with its pull request read again: it is archived only
+when the new commit has evidence of its own.
 
 When it finishes, one notice reports how many workspaces were archived and how
 many were left, grouped by reason: in use, waiting for you, uncommitted
