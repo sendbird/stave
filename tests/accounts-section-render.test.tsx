@@ -361,7 +361,9 @@ describe("API connection form and model picker foot", () => {
     expect(notInstalled.map((blocker) => blocker?.kind)).toEqual(["cli-missing", "cli-missing"]);
     const html = render(createElement(ModelPickerAccountFooterView, { blockers: [limited, signedOut, kiroSignedOut, ...notInstalled], hasConnection: false, onGo: () => {} }));
     expect(html).toContain("Codex is not signed in on System default.");
-    expect(html).toContain("Kiro CLI is not signed in.");
+    // Cursor, Kiro and OpenCode keep their own CLI sign-in; the picker does not nag about them.
+    expect(html).not.toContain("Kiro CLI is not signed in.");
+    expect(html).not.toContain('data-provider="kiro"');
     // A CLI that is not installed is left out, for every provider; so is a usage limit.
     expect(html).not.toContain("not installed");
     expect(html).not.toContain("Set up");

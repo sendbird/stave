@@ -19,16 +19,22 @@ import { modelPickerAccountStyles as styles } from "./model-picker-account-actio
 /**
  * The picker has no tab for a provider that cannot run (its options are
  * filtered out), so its state and fix sit in the foot instead of a group
- * heading. Only a provider someone set up and that stopped working is named:
- * installed but signed out, or a connection whose key Stave cannot read. A
- * CLI that is not installed is left out (most people do not use every
- * provider); the composer line covers the task's own provider, and Getting
- * started and "Manage accounts and connections…" cover installing. A usage
- * limit is the composer's line too.
+ * heading. Only a Stave account someone set up and that stopped working is
+ * named: Claude Code or Codex signed out, or a connection whose key Stave
+ * cannot read. Cursor, Kiro and OpenCode keep their own CLI sign-in, and an
+ * installed but signed-out CLI usually means the person does not use it, so
+ * the picker leaves them out. A CLI that is not installed is left out too. The
+ * composer line covers the task's own provider, whichever it is; Getting
+ * started and "Manage accounts and connections…" cover setup. A usage limit is
+ * the composer's line too.
  */
 export function isModelPickerBlocker(blocker: ProviderAccountBlocker | null): blocker is ProviderAccountBlocker {
-  return blocker?.kind === "signed-out" || blocker?.kind === "key-unreadable";
+  if (!blocker || !MODEL_PICKER_ACCOUNT_PROVIDERS.includes(blocker.providerId)) return false;
+  return blocker.kind === "signed-out" || blocker.kind === "key-unreadable";
 }
+
+/** Providers whose sign-in is a Stave account, so the picker names a broken one. */
+const MODEL_PICKER_ACCOUNT_PROVIDERS: readonly ProviderId[] = ["claude-code", "codex"];
 
 /**
  * The composer model selector's foot: why a set-up provider is missing from it,
@@ -38,13 +44,10 @@ export function isModelPickerBlocker(blocker: ProviderAccountBlocker | null): bl
 export function ModelPickerAccountFooter(props: { onNavigate: () => void }) {
   const claude = useProviderAccountBlocker("claude-code");
   const codex = useProviderAccountBlocker("codex");
-  const cursor = useProviderAccountBlocker("cursor");
-  const kiro = useProviderAccountBlocker("kiro");
-  const opencode = useProviderAccountBlocker("opencode");
   const hasConnection = useProviderAccounts((state) => state.profiles.some((profile) => Boolean(profile.apiConnection)));
   return (
     <ModelPickerAccountFooterView
-      blockers={[claude, codex, cursor, kiro, opencode]}
+      blockers={[claude, codex]}
       hasConnection={hasConnection}
       onGo={(focus) => {
         props.onNavigate();
