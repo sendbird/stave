@@ -38,7 +38,7 @@ import { existsSync } from "node:fs";
 import { worktreeStatusHasMeaningfulChanges } from "../../src/lib/workspace-archive-status";
 import type { DelegatedWorkspaceLink } from "../../src/lib/workspace-delegation-tree";
 import type { WorkspaceCleanupResult, WorkspaceCleanupRow } from "../../src/lib/workspace-cleanup-contract";
-import { commitsNotPickedInto, contentMergedInto } from "./workspace-branch-merge";
+import { commitsNotPickedInto, mergeWouldChange, contentMergedInto } from "./workspace-branch-merge";
 
 export type DelegatedChildGit = (cwd: string, args: string[]) => Promise<{ ok: boolean; stdout: string }>;
 
@@ -114,6 +114,7 @@ export async function countDelegatedChildUniqueCommits(git: DelegatedChildGit, i
   if (!listed.ok) return null;
   let own = new Set(listed.stdout.split("\n").map((line) => line.trim()).filter((line) => SHA.test(line)));
   if (own.size === 0) return 0;
+  const unreachable = own.size;
   // A commit stays the child's own only while no compared commit carries the same patch.
   for (const base of reachable) {
     const unpicked = new Set<string>();
@@ -124,7 +125,18 @@ export async function countDelegatedChildUniqueCommits(git: DelegatedChildGit, i
       for (const commit of commits) unpicked.add(commit);
     }
     if (readable) own = new Set([...own].filter((commit) => unpicked.has(commit)));
-    if (own.size === 0) return 0;
+    if (own.size === 0) break;
+  }
+  if (own.size === 0) {
+    // A pick that was reverted afterwards is still in the history but no longer in the
+    // result. When every compared commit would cleanly gain something from the child,
+    // none of them holds its work; a conflict cannot tell and leaves the pick as evidence.
+    for (const base of reachable) {
+      let lacking = false;
+      for (const tip of tips) lacking = lacking || await mergeWouldChange(git, input.childPath, base, tip);
+      if (!lacking) return 0;
+    }
+    return unreachable;
   }
   for (const base of reachable) {
     let merged = true;

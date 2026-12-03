@@ -211,6 +211,10 @@ export function createWorkspaceCleanupRuntime(ports: {
     }
     return false;
   }
+  /** Whether this exact commit of the branch was proven merged by its pull request or by its content. */
+  async function squashMergeProven(repositoryPath: string, branch: string, tip: string, defaultBranch: string) {
+    return prSavedTips.get(JSON.stringify([canonical(repositoryPath), branch, tip])) === "merged" || mergedByContent(repositoryPath, tip, defaultBranch);
+  }
   function readPr(args: Parameters<typeof fetchGitHubPrStatus>[0], signal?: AbortSignal) {
     signal?.throwIfAborted();
     return pr(signal ? { ...args, runCommand: async (command) => {
@@ -640,11 +644,17 @@ export function createWorkspaceCleanupRuntime(ports: {
           if (leftoverFiles && args.action === "delete") return;
           if (deleteBranch) {
             let deleted = await git(row.repositoryPath, ["branch", args.forceDeleteBranch ? "-D" : "-d", "--", row.branch]);
-            // Git's safe deletion trusts ancestry only. A squash-merged branch was proven by
-            // its content or its merged pull request, so it is deleted while it is still on that tip.
-            if (!deleted.ok && !args.forceDeleteBranch && fresh.branchDeletable && provenTip) {
-              const current = await git(row.repositoryPath, ["rev-parse", "--verify", "--quiet", `${branchRef}^{commit}`]);
-              if (current.ok && current.stdout.trim() === provenTip) deleted = await git(row.repositoryPath, ["branch", "-D", "--", row.branch]);
+            // Git's safe deletion trusts ancestry only. A squash-merged branch is proven by its
+            // content or its merged pull request, for one commit. `update-ref -d` with that
+            // commit deletes the ref only while it still points there, in one step, so a branch
+            // that moved meanwhile is kept. A branch that is only pushed is not deleted this way.
+            if (!deleted.ok && !args.forceDeleteBranch && fresh.branchDeletable && provenTip && await squashMergeProven(row.repositoryPath, row.branch, provenTip, repository.defaultBranch || "main")) {
+              const checkedOut = await git(row.repositoryPath, ["for-each-ref", "--format=%(worktreepath)", branchRef]);
+              if (checkedOut.ok && !checkedOut.stdout.trim()) {
+                deleted = await git(row.repositoryPath, ["update-ref", "-d", branchRef, provenTip]);
+                // `git branch -d` also drops the branch's settings; they are useless without the ref.
+                if (deleted.ok) await git(row.repositoryPath, ["config", "--remove-section", `branch.${row.branch}`]);
+              }
             }
             if (!deleted.ok) throw new Error("branchDeleteFailed");
           }
