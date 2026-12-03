@@ -546,9 +546,7 @@
     "movedToPosition": "{{name}} moved to position {{position}} of {{total}}.",
     "repositoryFallbackName": "Repository",
     "workspaceFallbackName": "Workspace",
-    "view": "Sidebar view",
-    "shortRepos": "Repos",
-    "shortQueue": "Queue"
+    "view": "Sidebar view"
   },
   "resourceDashboard": {
     "appFootprintAtValue": "App footprint at {{value1}}",
