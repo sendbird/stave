@@ -233,8 +233,11 @@ export function createWorkspaceCleanupRuntime(ports: {
    */
   async function branchInUse(repositoryPath: string, branch: string) {
     const ref = `refs/heads/${branch}`;
+    // Git prints names as they are, and a branch name may end in a space character that
+    // `trim` would cut off (U+00A0). Only the line terminator is removed before comparing.
+    const lines = (text: string) => text.split("\n").map(line => line.endsWith("\r") ? line.slice(0, -1) : line);
     const worktrees = await git(repositoryPath, ["worktree", "list", "--porcelain"]);
-    if (!worktrees.ok || worktrees.stdout.split("\n").some(line => line.trim() === `branch ${ref}`)) return true;
+    if (!worktrees.ok || lines(worktrees.stdout).includes(`branch ${ref}`)) return true;
     const common = await git(repositoryPath, ["rev-parse", "--path-format=absolute", "--git-common-dir"]);
     const commonDir = common.ok ? common.stdout.trim() : "";
     if (!commonDir) return true;
@@ -244,10 +247,10 @@ export function createWorkspaceCleanupRuntime(ports: {
       try { linked = readdirSync(join(commonDir, "worktrees")).map(name => join(commonDir, "worktrees", name)); }
       catch (error) { if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error; }
       for (const gitDir of [commonDir, ...linked]) {
-        if ([join(gitDir, "rebase-merge", "head-name"), join(gitDir, "rebase-apply", "head-name")].some(path => read(path).trim() === ref)) return true;
-        if (read(join(gitDir, "BISECT_START")).trim() === branch) return true;
+        if ([join(gitDir, "rebase-merge", "head-name"), join(gitDir, "rebase-apply", "head-name")].some(path => lines(read(path))[0] === ref)) return true;
+        if (lines(read(join(gitDir, "BISECT_START")))[0] === branch) return true;
         // `git rebase --update-refs` moves these branches when it finishes.
-        if (read(join(gitDir, "rebase-merge", "update-refs")).split("\n").some(line => line.trim() === ref)) return true;
+        if (lines(read(join(gitDir, "rebase-merge", "update-refs"))).includes(ref)) return true;
       }
     } catch { return true; }
     return false;

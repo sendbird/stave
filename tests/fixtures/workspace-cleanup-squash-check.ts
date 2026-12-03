@@ -231,6 +231,17 @@ async function main() {
     git(bisectTree, "bisect", "reset");
     assert.equal(git(bisectTree, "symbolic-ref", "--short", "HEAD"), "bisected");
 
+    // A branch whose name ends in a no-break space, checked out in another worktree. Git allows the name
+    // and prints it as it is; trimming it would make the branch look unused.
+    const spaced = "aa-spaced\u00a0";
+    git(repo, "branch", spaced, "main~1");
+    git(repo, "worktree", "add", "-q", join(root, "spaced-elsewhere"), spaced);
+    assert.ok((await runtime.list()).rows.some(item => item.id === `branch:${spaced}`), "The branch is listed under its exact name");
+    const spacedDelete = await runtime.act({ action: "deleteBranch", workspaceId: `branch:${spaced}`, repositoryPath: repo });
+    assert.equal(spacedDelete.ok, false, "A branch another worktree has checked out is not deleted, whatever its name ends in");
+    // The test's own `git` helper trims its output, so the ref is resolved instead of printed.
+    assert.match(git(repo, "rev-parse", "--verify", `refs/heads/${spaced}`), /^[0-9a-f]{40}$/, "The branch is still there");
+
     // A leftover branch is checked for squash evidence when it is acted on, not in every list.
     git(repo, "branch", "leftover", "main~3");
     commitFile(repo, "filler.txt", "filler", "chore: filler");
