@@ -654,3 +654,14 @@ test("discovery commands remain available without developer mode", () => {
     expect(action?.subtitle, id).toBeTruthy();
   }
 });
+
+test("tidy finished workspaces acts on the open project and is found by tidy, clean and 정리", () => {
+  const groups = buildCommandPaletteGroups(createContext());
+  const tidy = groups.flatMap((group) => group.items).find((item) => item.id === "workspaces.tidy");
+  expect(tidy?.title).toBe("Tidy finished workspaces");
+  for (const query of ["tidy", "clean", "정리"]) {
+    expect(searchCommandPaletteGroups({ groups, query }).flatMap((group) => group.items).map((item) => item.id), query).toContain("workspaces.tidy");
+  }
+  // Without an open project there is nothing to tidy.
+  expect(buildCommandPaletteGroups(createContext({ repositoryPath: null })).flatMap((group) => group.items).some((item) => item.id === "workspaces.tidy")).toBe(false);
+});

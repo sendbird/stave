@@ -1591,6 +1591,25 @@ unpushed commits and running work remain protected. Recent cleanup records
 results and offers Restore for preserved history. Closing a tab with
 Cmd/Ctrl+W does not archive its task or workspace.
 
+**Tidy finished workspaces** cleans up one project in a single step, without a
+confirmation. Choose it in a project's menu in the workspace sidebar or in the
+command palette, which tidies the open project. It archives every workspace
+whose work is finished and deletes that workspace's local branch, deletes
+leftover local branches whose work is finished, and leaves everything else as
+it is. Finished means that nothing stands in the way (no running work, nothing
+waiting for you, no uncommitted files, not the default or selected workspace)
+and that Stave found evidence the work merged: a merged pull request, the same
+changes already in the default branch, or a branch with commits of its own that
+the default branch contains. A branch you never committed to, an open pull
+request and a workspace you have not used for a long time are left alone. A
+notice reports how many workspaces were archived, how many branches were
+deleted and how many rows were left; **See why** opens **Clean up workspaces**.
+Turn on **Tidy automatically** in the same menu or in **Settings > Workspaces**
+to run it for that project about once an hour. It is off by default. Tidy never
+deletes an archived workspace, and a tidied workspace restores as read-only
+history because its branch is gone. Pull request evidence needs the GitHub CLI;
+without it, Tidy uses Git evidence only.
+
 Archived workspace history remains available in message search. Archived hits open read-only; Restore restores the workspace before editing. Bulk task archive skips archived workspaces until restored. Cleanup refuses work with unfinished turns, running children or active runs.
 
 **Left by sub-agents** lists the worktrees Claude Code sub-agents left at

@@ -3,7 +3,9 @@
  * Tars's "Clean up finished work" run, through the host's cleanup runtime, so
  * an agent cannot skip a check the user's own click goes through. Archive is
  * reversible: Stave keeps the workspace's tasks and history under Archived and
- * the user restores it from the cleanup center. Nothing here deletes a
+ * the user restores it from the cleanup center. Tidy runs that archive for
+ * every workspace of one project the host finds finished, and deletes finished
+ * leftover branches. Nothing here deletes a
  * workspace permanently or forces a branch deletion. Worktrees Claude Code
  * sub-agents left are listed read-only; only the user removes them, through
  * the cleanup dialog's confirmation.
@@ -15,6 +17,8 @@ import { z } from "zod";
 import {
   WorkspaceCleanupListResultSchema,
   WorkspaceCleanupResultSchema,
+  WorkspaceTidyReportSchema,
+  type WorkspaceTidyArgs,
   type SubAgentWorktreeRow,
   WorkspaceCleanupPreviewArgsSchema,
   type WorkspaceCleanupPreviewArgs,
@@ -23,12 +27,13 @@ import {
 } from "../../src/lib/workspace-cleanup-contract";
 import { normalizeComparablePath } from "../../src/lib/source-control-worktrees";
 
-export const WORKSPACE_CLEANUP_TOOL_NAMES = ["stave_list_workspace_cleanup", "stave_archive_workspace"] as const;
+export const WORKSPACE_CLEANUP_TOOL_NAMES = ["stave_list_workspace_cleanup", "stave_archive_workspace", "stave_tidy_workspaces"] as const;
 
 export interface WorkspaceCleanupToolHandlers {
   list(): Promise<unknown>;
   preview(args: WorkspaceCleanupPreviewArgs): Promise<unknown>;
   act(args: WorkspaceCleanupActArgs): Promise<unknown>;
+  tidy(args: WorkspaceTidyArgs): Promise<unknown>;
 }
 
 /** One row as the agent reads it: what it is, what blocks archiving it, and why it may be done. */
@@ -109,6 +114,23 @@ export function registerWorkspaceCleanupTools(server: McpServer, handlers: Works
         // Comma-separated blocker or failure codes when it was refused.
         reason: result.reason,
       });
+    },
+  );
+
+  server.registerTool(
+    "stave_tidy_workspaces",
+    {
+      description:
+        "Tidy one project in a single call: archive every workspace whose work is finished and delete its local branch, delete leftover local branches whose work is finished, and leave everything else untouched. Stave decides what is finished; do not pre-filter with `stave_list_workspace_cleanup`. A row is finished only when nothing stands in the way (not the default or selected workspace, no running turn, run or script, no open terminal, nothing waiting on the user, no pending publication or unfinished Tars work, no uncommitted files, no delegation still holding it) and there is evidence its own work shipped: its pull request merged while the local branch is on that head or behind it, its changes are already in the default branch (a squash merge counts), or the default branch contains the branch and a commit that was made on it. Age, an open pull request and a pushed branch are not evidence, and a branch nobody committed to is left. Archived workspaces are never deleted and no branch deletion is forced. Returns `archived`, `deletedBranches` and `left`; each left row has a `reason` (`inUse`, `needsYou`, `uncommittedChanges`, `notMerged`, `noWorkOfItsOwn` or `checkFailed`) and the blocker or failure codes in `detail`. Set `dryRun` to get the same report without changing anything. Use it when the user asks to clean up or tidy finished workspaces.",
+      inputSchema: {
+        repositoryPath: z.string().min(1).describe("The project root path, as `stave_list_repositories` or `stave_list_workspace_cleanup` reports it."),
+        dryRun: z.boolean().optional().describe("Report what would be archived, deleted and left without acting."),
+      },
+    },
+    async ({ repositoryPath, dryRun }) => {
+      const report = WorkspaceTidyReportSchema.parse(await handlers.tidy({ repositoryPath, ...(dryRun ? { dryRun: true } : {}) }));
+      // With `dryRun`, `archived` and `deletedBranches` are what a real run would do.
+      return toStructuredResult({ dryRun: dryRun === true, ...report });
     },
   );
 }

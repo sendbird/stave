@@ -2,6 +2,7 @@ import { SidebarVirtualList } from "./SidebarVirtualList";
 import { WorkspaceArchiveRecovery } from "./WorkspaceArchiveRecovery";
 import { ArchivedWorkspaceShelf } from "./ArchivedWorkspaceShelf";
 import { openWorkspaceCleanup } from "./workspace-cleanup-events";
+import { setAutomaticTidy, tidyFinishedWorkspaces, useAutomaticTidyRepositories } from "./workspace-tidy";
 import { workspaceCleanupReasonText } from "./workspace-cleanup-reasons";
 import { ArchiveNestedWorkspacesOption, delegationWorkState, nestedWorkspaceIndent, topLevelReorderSteps, useDelegatedWorkspaceNesting, WorkspaceChildrenToggle } from "./workspace-sidebar-nesting";
 import { SegmentedControl } from "@/components/system/SegmentedControl";
@@ -161,6 +162,7 @@ export function RepositoryWorkspaceSidebar(args: {
   // Lane collapse is deliberately session-local, matching `collapsedByRepositoryPath`:
   // both answer "what am I ignoring right now", not "how do I like my sidebar".
   const [busyRepositoryPath, setBusyRepositoryPath] = useState<string | null>(null);
+  const automaticTidyRepositories = useAutomaticTidyRepositories();
   const [busyWorkspaceKey, setBusyWorkspaceKey] = useState<string | null>(null);
   const [createWorkspaceOpen, setCreateWorkspaceOpen] = useState(false);
   const [openPathDialogOpen, setOpenPathDialogOpen] = useState(false);
@@ -997,6 +999,8 @@ export function RepositoryWorkspaceSidebar(args: {
                         xstyle={repositorySidebarStyles.displayModeMenu}
                       >
                         <DropdownMenuItem onSelect={openWorkspaceCleanup}>{tI18n("workspace:cleanupCenter.title")}</DropdownMenuItem>
+                        {/* This menu belongs to no project row, so it tidies the open project. */}
+                        <DropdownMenuItem disabled={!currentRepositoryPath} onSelect={() => { if (currentRepositoryPath) void tidyFinishedWorkspaces(currentRepositoryPath); }}>{tI18n("workspace:cleanupCenter.tidy.action")}</DropdownMenuItem>
                         <DropdownMenuSeparator />
                         <DropdownMenuLabel>{tI18n("workspace:repositoryWorkspaceSidebar.workspaceRows")}</DropdownMenuLabel>
                         <DropdownMenuSeparator />
@@ -1080,6 +1084,13 @@ export function RepositoryWorkspaceSidebar(args: {
                           onSelect: () => void hydrateWorkspaces(),
                         },
                         { key: "cleanup", label: tI18n("workspace:cleanupCenter.title"), onSelect: openWorkspaceCleanup },
+                        { key: "tidy", label: tI18n("workspace:cleanupCenter.tidy.action"), onSelect: () => void tidyFinishedWorkspaces(repository.repositoryPath) },
+                        {
+                          key: "tidy-automatic",
+                          label: tI18n("workspace:cleanupCenter.tidy.automatic"),
+                          checked: automaticTidyRepositories.includes(repository.repositoryPath),
+                          onCheckedChange: (checked) => void setAutomaticTidy(repository.repositoryPath, checked),
+                        },
                         "separator",
                         {
                           key: "settings",

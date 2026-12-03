@@ -8,6 +8,7 @@ import { createWorkspaceDiskUsage, readWorkspaceDiskUsage, workspaceDiskFolders,
 import { createSubAgentWorktrees } from "./subagent-worktrees";
 import { createDelegatedWorkspaceCleanup } from "./delegated-workspace-cleanup";
 import { contentMergedInto, defaultBranchCommits } from "./workspace-branch-merge";
+import { createWorkspaceTidy, readMergedPullRequests } from "./workspace-tidy-runtime";
 import { lstat, symlink } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import type { SqliteStore } from "../persistence/sqlite-store";
@@ -21,7 +22,7 @@ import { isTarsTrayPinned } from "../../src/lib/tars/clearing";
 import { isNotificationPendingAttention } from "../../src/lib/notifications/notification.types";
 import { worktreeStatusHasMeaningfulChanges } from "../../src/lib/workspace-archive-status";
 import { isDetachedHead } from "../../src/lib/detached-head";
-import { DEFAULT_WORKSPACE_CLEANUP_POLICY, WorkspaceCleanupStateSchema, WorkspaceCleanupPolicySchema, WorkspaceCleanupActArgsSchema, SubAgentWorktreeRemoveArgsSchema, subAgentWorktreeDiskId, type SubAgentWorktreeRemoveArgs, type WorkspaceCleanupActArgs, type WorkspaceCleanupPolicy, type WorkspaceCleanupPreview, type WorkspaceCleanupResult, type WorkspaceCleanupRow } from "../../src/lib/workspace-cleanup-contract";
+import { DEFAULT_WORKSPACE_CLEANUP_POLICY, WorkspaceCleanupStateSchema, WorkspaceCleanupPolicySchema, WorkspaceCleanupActArgsSchema, SubAgentWorktreeRemoveArgsSchema, subAgentWorktreeDiskId, type SubAgentWorktreeRemoveArgs, type WorkspaceCleanupActArgs, type WorkspaceCleanupPolicy, type WorkspaceCleanupPreview, type WorkspaceCleanupResult, type WorkspaceCleanupRow, type WorkspaceTidyArgs } from "../../src/lib/workspace-cleanup-contract";
 
 const DAY = 86400_000;
 /**
@@ -46,6 +47,8 @@ export function createWorkspaceCleanupRuntime(ports: {
   hasTerminals: (workspaceId: string) => boolean;
   git?: typeof runWorkspaceLifecycleGit;
   pr?: typeof fetchGitHubPrStatus;
+  /** The repository's recently merged pull requests in one read, for Tidy's leftover branches. */
+  mergedPullRequests?: typeof readMergedPullRequests;
   now?: () => number;
   diskUsage?: WorkspaceDiskUsage;
   changed?: (event: { workspaceId: string; repositoryPath: string; stage?: "preparing" | "prepared" | "preparationFailed"; command?: string }) => void;
@@ -345,7 +348,8 @@ export function createWorkspaceCleanupRuntime(ports: {
     }
     return { ...row, canSaveChanges: !linked && !detached && !row.archived && !row.branchOnly && blockers.includes("changedFiles") && blockers.every(blocker => blocker === "changedFiles" || blocker === "unpushedCommits"), blockers: [...new Set(blockers)], reasons, bytes, branchDeletable, ...(preview ? { preview } : {}) };
   }
-  async function list(scanDisk = false, checkPr = false, target?: { id: string; repositoryPath: string }, preview?: { repositoryPath?: string | undefined; includeArchived?: boolean | undefined }, signal?: AbortSignal) {
+  /** A `target` without an id lists that one repository, leftover branches included. */
+  async function list(scanDisk = false, checkPr = false, target?: { id?: string; repositoryPath: string }, preview?: { repositoryPath?: string | undefined; includeArchived?: boolean | undefined }, signal?: AbortSignal) {
     const store = ports.store();
     const rows: WorkspaceCleanupRow[] = [];
     const state = saved();
@@ -373,7 +377,7 @@ export function createWorkspaceCleanupRuntime(ports: {
         rows.push({ ...base, id: `branch:${branch}`, name: branch, path: "", branch, reasons: tracking === "[gone]" ? ["remoteBranchGone"] : [], archived: false, readOnly: false, branchOnly: true, archivedAt: null, lastActive: null });
       }
     }
-    const candidates = target ? rows.filter(row => row.id === target.id) : preview && !preview.includeArchived ? rows.filter(row => !row.archived) : rows;
+    const candidates = target?.id !== undefined ? rows.filter(row => row.id === target.id) : preview && !preview.includeArchived ? rows.filter(row => !row.archived) : rows;
     const inspected = new Array<WorkspaceCleanupRow>(candidates.length);
     let cursor = 0;
     await Promise.all(Array.from({ length: Math.min(4, candidates.length) }, async () => {
@@ -383,7 +387,7 @@ export function createWorkspaceCleanupRuntime(ports: {
         const activity = [row.lastActive, ...store.listWorkspaceTasks({ workspaceId: row.id }).map(task => task.updatedAt)]
           .filter((value): value is string => Boolean(value) && Number.isFinite(Date.parse(value!))).sort((a, b) => Date.parse(b) - Date.parse(a));
         const details = preview ? initialPreview() : undefined;
-        try { inspected[index] = await inspect({ ...row, lastActive: row.archived ? row.lastActive : activity[0] ?? null }, scanDisk, checkPr, undefined, details, signal, Boolean(target)); }
+        try { inspected[index] = await inspect({ ...row, lastActive: row.archived ? row.lastActive : activity[0] ?? null }, scanDisk, checkPr, undefined, details, signal, target?.id !== undefined); }
         catch { inspected[index] = { ...row, blockers: ["checksUnavailable"], ...(details ? { preview: details } : {}) }; }
       }
     }));
@@ -396,8 +400,9 @@ export function createWorkspaceCleanupRuntime(ports: {
    * execution is stopped (`delegated-workspace-cleanup.ts`); a non-null result
    * refuses the archive with that reason. `guard` runs at the same point
    * without replacing any blocker; a non-null result refuses the action.
+   * `unattended` is an archive nobody confirms: every automatic one, and Tidy's.
    */
-  async function perform(input: WorkspaceCleanupActArgs, automatic = false, verify?: () => Promise<string | null>, guard?: () => Promise<string | null>): Promise<WorkspaceCleanupResult> {
+  async function perform(input: WorkspaceCleanupActArgs, automatic = false, verify?: () => Promise<string | null>, guard?: () => Promise<string | null>, unattended = automatic): Promise<WorkspaceCleanupResult> {
     const args = WorkspaceCleanupActArgsSchema.parse(input);
     const verified = automatic && args.action === "archive" && verify !== undefined;
     let result: WorkspaceCleanupResult = { ok: false, workspaceId: args.workspaceId, action: args.action, reason: null };
@@ -550,9 +555,9 @@ export function createWorkspaceCleanupRuntime(ports: {
           const linked = repository.linkedWorkspacePaths?.some(path => canonical(path) === canonical(row.path)) || ports.store().listArchivedWorkspacesPersistence().find(record => record.workspaceId === row.id)?.creationOptions?.linkedWorktree;
           const linkedSymlinkNames = linked ? await listWorkspaceShelfLinks(row.repositoryPath, row.path) : [];
           const createArchive = (args.action === "archive" || args.action === "delete") && !row.archived;
-          // An automatic archive has no one to confirm a loss, so it also refuses
+          // An unattended archive has no one to confirm a loss, so it also refuses
           // changes Git hides from status and an unfinished merge or rebase.
-          const checkArchiveFiles = (preserveLocalWork || (automatic && args.action === "archive")) && !keepWorktree && !linked && existsSync(row.path);
+          const checkArchiveFiles = (preserveLocalWork || (unattended && args.action === "archive")) && !keepWorktree && !linked && existsSync(row.path);
           if (checkArchiveFiles) await assertWorkspaceArchiveFilesSafe(row.path);
           // Persist recoverable ownership before removing its checkout. A failed
           // write must never leave active history pointing at a missing path.
@@ -683,11 +688,34 @@ export function createWorkspaceCleanupRuntime(ports: {
     }
     return result;
   }
-  function act(args: WorkspaceCleanupActArgs, automatic = false, verify?: () => Promise<string | null>, guard?: () => Promise<string | null>) {
-    const pending = actionChain.then(() => perform(args, automatic, verify, guard));
+  function act(args: WorkspaceCleanupActArgs, automatic = false, verify?: () => Promise<string | null>, guard?: () => Promise<string | null>, unattended = automatic) {
+    const pending = actionChain.then(() => perform(args, automatic, verify, guard, unattended));
     actionChain = pending.then(() => {}, () => {});
     return pending;
   }
+  // Tidy finished workspaces (`workspace-tidy.ts`): every action is the ordinary one above.
+  const tidying = createWorkspaceTidy({
+    store: ports.store, git,
+    rows: async repositoryPath => (await list(false, false, { repositoryPath })).rows,
+    act: (args, automatic, guard) => act(args, automatic, undefined, guard, true),
+    held: (workspaceId, repositoryPath) => delegated.held(workspaceId, repositoryPath),
+    pullRequestEvidence: (repositoryPath, branch, tip) => pullRequestEvidence(repositoryPath, branch, tip, true),
+    mergedByContent,
+    mergedPullRequests: ports.mergedPullRequests ?? readMergedPullRequests,
+    rememberMergedPullRequest: (repositoryPath, branch, tip) => { prSavedTips.set(JSON.stringify([canonical(repositoryPath), branch, tip]), "merged"); },
+    archiveFilesUnsafe: async path => !path || !existsSync(path) ? null
+      : assertWorkspaceArchiveFilesSafe(path).then(() => null, error => error instanceof Error ? error.message : "checksUnavailable"),
+    recentlyFailed: (repositoryPath, rowId) => saved().automaticFailureAt?.[failureKey(repositoryPath, rowId)] !== undefined,
+    automatic: {
+      read: () => saved().automaticTidy ?? [],
+      write: paths => {
+        const state = saved();
+        if (!stateReadable) throw new Error("cleanupStateUnavailable");
+        state.automaticTidy = paths;
+        ports.store().writeWorkspaceCleanupState(state);
+      },
+    },
+  });
   async function runNow() {
     if (running) return { results: [] };
     running = true;
@@ -728,15 +756,18 @@ export function createWorkspaceCleanupRuntime(ports: {
     return runNow();
   }
   function start() {
-    const timer = setInterval(() => { void runScheduled().catch(() => {}); }, 3600_000);
+    const timer = setInterval(() => { void runScheduled().catch(() => {}); void tidying.runAutomatic(); }, 3600_000);
     timer.unref();
+    // Opted-in repositories are tidied on the same hourly schedule and once shortly after start.
+    const firstTidy = setTimeout(() => { void tidying.runAutomatic(); }, 60_000);
+    firstTidy.unref();
     // Delegated children are cleaned on their own rules, not the optional policy: a sweep
     // shortly after start, every ten minutes, and whenever `delegated.schedule` is asked.
     const first = setTimeout(() => delegated.schedule(), 30_000);
     first.unref();
     const children = setInterval(() => delegated.schedule(), 600_000);
     children.unref();
-    return () => { clearInterval(timer); clearTimeout(first); clearInterval(children); };
+    return () => { clearInterval(timer); clearTimeout(firstTidy); clearTimeout(first); clearInterval(children); };
   }
   /** Worktrees Claude Code sub-agents left (`subagent-worktrees.ts`); `runningAgentWorktrees` comes from Activity in main. */
   const listSubAgentWorktrees = (runningAgentWorktrees: readonly string[] = [], scanDisk = false, signal?: AbortSignal) => subAgents.list(runningAgentWorktrees, async folder =>
@@ -782,6 +813,8 @@ export function createWorkspaceCleanupRuntime(ports: {
       name: folder.name, repositoryPath: folder.repositoryPath, repositoryName: folder.repositoryName, archived: false, subAgentWorktree: true as const, path: folder.path }))], disk, refresh);
   };
   return { list, preview, act, configure, runNow, runScheduled, start, diskUsage, listSubAgentWorktrees, listForDialog, removeSubAgentWorktree,
+    /** Tidy finished workspaces for one repository; `runAutomaticTidy` does it for every opted-in one. */
+    tidy: (args: WorkspaceTidyArgs) => tidying.tidy(args), automaticTidy: tidying.automaticTidy, runAutomaticTidy: tidying.runAutomatic,
     /** Marks delegated children in Clean up workspaces with their parent and what keeps them. */
     annotateDelegatedChildren: delegated.annotate,
     /** Sweeps delegated children shortly; triggers coalesce. */

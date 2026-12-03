@@ -2,6 +2,7 @@ import { openSecretRequests } from "./secret-request-navigation";
 import { openResourceManager } from "./resource-manager-events";
 import { requestFleetBulkCommand } from "@/lib/fleet/bulk-command";
 import { openWorkspaceCleanup } from "./workspace-cleanup-events";
+import { tidyFinishedWorkspaces } from "./workspace-tidy";
 import { i18n } from "@/i18n";
 import {
   Archive,
@@ -365,6 +366,20 @@ const coreCommandDefinitions: CommandPaletteCoreCommandDefinition[] = [
     icon: FolderOpen,
     keywords: ["clean", "cleanup", "archive", "restore", "workspaces", "정리", "보관", "복원"],
     build: () => ({ id: "workspaces.cleanup", title: i18n.t("workspace:cleanupCenter.title"), subtitle: i18n.t("workspace:cleanupCenter.description"), group: "navigation", icon: FolderOpen, keywords: ["cleanup", "archive", "restore"], run: openWorkspaceCleanup, source: "core" }),
+  },
+  {
+    // Acts on the open project; the project menu in the sidebar reaches the others.
+    id: "workspaces.tidy",
+    get title() { return i18n.t("workspace:cleanupCenter.tidy.action"); },
+    get description() { return i18n.t("workspace:cleanupCenter.tidy.paletteDescription"); },
+    group: "navigation",
+    icon: Archive,
+    keywords: ["tidy", "clean", "cleanup", "finished", "merged", "archive", "branches", "정리", "보관", "끝난"],
+    build: ({ repositoryPath }) => repositoryPath ? {
+      id: "workspaces.tidy", title: i18n.t("workspace:cleanupCenter.tidy.action"), subtitle: i18n.t("workspace:cleanupCenter.tidy.paletteDescription"),
+      group: "navigation", icon: Archive, keywords: ["tidy", "clean", "cleanup", "finished", "merged", "archive", "branches", "정리", "보관", "끝난"],
+      run: () => tidyFinishedWorkspaces(repositoryPath), source: "core",
+    } : null,
   },
   {
     id: "navigation.quick-open-file",

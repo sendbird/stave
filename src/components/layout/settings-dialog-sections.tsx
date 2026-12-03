@@ -39,7 +39,7 @@ export function SettingsDialogSectionContent(args: {
 }) {
   switch (args.sectionId) {
     case "workspaces":
-      return <WorkspaceCleanupSettings />;
+      return <WorkspaceCleanupSettings repositories={args.repositories} />;
     case "general":
       return <GeneralSection />;
     case "projects":

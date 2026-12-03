@@ -1537,7 +1537,30 @@
       "subagentChangedFiles": "커밋하지 않았거나 추적하지 않는 파일이 있습니다",
       "subagentUniqueCommits": "상위 워크스페이스나 기본 브랜치에 없는 커밋이 있습니다",
       "subagentRestored": "직접 복원했습니다. 다 쓰면 직접 보관해 주세요",
-      "subagentChecksUnavailable": "워크트리를 확인하지 못했습니다"
+      "subagentChecksUnavailable": "워크트리를 확인하지 못했습니다",
+      "notMerged": "병합이 확인되지 않음",
+      "noWorkOfItsOwn": "자체 커밋 없음"
+    },
+    "tidy": {
+      "action": "끝난 워크스페이스 정리",
+      "paletteDescription": "이 프로젝트의 끝난 워크스페이스를 보관하고 끝난 브랜치를 삭제합니다.",
+      "automatic": "자동으로 정리",
+      "automaticDescription": "선택한 프로젝트에서 끝난 워크스페이스를 보관하고 끝난 브랜치를 삭제합니다. 약 한 시간마다 실행합니다. 실행 중이거나 확인을 기다리는 작업, 커밋하지 않은 변경이 없고 병합이 확인된 작업만 끝난 것으로 봅니다.",
+      "noProjects": "등록된 프로젝트가 없습니다.",
+      "automaticFailed": "자동 정리 설정을 바꾸지 못했습니다.",
+      "running": "끝난 워크스페이스를 정리하는 중…",
+      "done": "보관한 워크스페이스 {{archived}}개 · 삭제한 브랜치 {{branches}}개 · 남겨 둔 항목 {{left}}개",
+      "nothingFinished": "아직 끝난 작업이 없습니다. 아무것도 바꾸지 않았습니다.",
+      "failed": "워크스페이스를 정리하지 못했습니다. 워크스페이스 정리에서 바뀐 내용을 확인하세요.",
+      "seeWhy": "이유 보기",
+      "left": {
+        "inUse": "사용 중 {{value}}개",
+        "needsYou": "확인 대기 {{value}}개",
+        "uncommittedChanges": "커밋하지 않은 변경 {{value}}개",
+        "notMerged": "병합되지 않음 {{value}}개",
+        "noWorkOfItsOwn": "자체 커밋 없음 {{value}}개",
+        "checkFailed": "확인 실패 {{value}}개"
+      }
     },
     "subagentRow": "{{parent}}의 하위 에이전트 워크스페이스",
     "subagentKept": "자동으로 정리하지 않음: {{reasons}}",

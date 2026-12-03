@@ -4,7 +4,7 @@ import { runWorkspaceLifecycleGit } from "../../host-service/scm-runtime";
 import { ensurePersistenceReady } from "../state";
 import { runningExternalAgentWorktrees } from "./external-sessions";
 import { z } from "zod";
-import { WorkspaceCleanupRowSchema, WorkspaceCleanupListArgsSchema, WorkspaceCleanupRequestIdSchema, WorkspaceCleanupActArgsSchema, WorkspaceCleanupPolicySchema, WorkspaceCleanupListResultSchema, WorkspaceCleanupResultSchema, WorkspaceCleanupRunResultSchema, WorkspaceCleanupChangedSchema, WorkspaceCleanupStateSchema, WorkspaceCleanupTrashResultSchema, WorkspaceDiskUsageArgsSchema, WorkspaceDiskUsageReportSchema, SubAgentWorktreeRemoveArgsSchema, SubAgentWorktreeRemoveResultSchema } from "../../../src/lib/workspace-cleanup-contract";
+import { WorkspaceCleanupRowSchema, WorkspaceCleanupListArgsSchema, WorkspaceCleanupRequestIdSchema, WorkspaceCleanupActArgsSchema, WorkspaceCleanupPolicySchema, WorkspaceCleanupListResultSchema, WorkspaceCleanupResultSchema, WorkspaceCleanupRunResultSchema, WorkspaceCleanupChangedSchema, WorkspaceCleanupStateSchema, WorkspaceCleanupTrashResultSchema, WorkspaceDiskUsageArgsSchema, WorkspaceDiskUsageReportSchema, SubAgentWorktreeRemoveArgsSchema, SubAgentWorktreeRemoveResultSchema, WorkspaceTidyArgsSchema, WorkspaceTidyReportSchema, WorkspaceAutomaticTidyArgsSchema, WorkspaceAutomaticTidyResultSchema } from "../../../src/lib/workspace-cleanup-contract";
 import { WorkspaceExecutionArgsSchema, WorkspaceCleanupTrashArgsSchema } from "./schemas";
 import { ipcMain, shell, webContents } from "electron";
 import {
@@ -181,6 +181,8 @@ export function registerTerminalHandlers() {
   });
   ipcMain.handle("workspace:cleanup-configure", async (_event, input: unknown) => WorkspaceCleanupPolicySchema.parse(await invokeHostService("workspace.cleanup-configure", WorkspaceCleanupPolicySchema.parse(input))));
   ipcMain.handle("workspace:cleanup-run", async (_event, input: unknown) => { z.object({}).strict().parse(input ?? {}); return WorkspaceCleanupRunResultSchema.parse(await invokeHostService("workspace.cleanup-run", {})); });
+  ipcMain.handle("workspace:cleanup-tidy", async (_event, input: unknown) => WorkspaceTidyReportSchema.parse(await invokeHostService("workspace.cleanup-tidy", WorkspaceTidyArgsSchema.parse(input))));
+  ipcMain.handle("workspace:cleanup-tidy-automatic", async (_event, input: unknown) => WorkspaceAutomaticTidyResultSchema.parse(await invokeHostService("workspace.cleanup-tidy-automatic", input == null ? {} : WorkspaceAutomaticTidyArgsSchema.parse(input))));
   ipcMain.handle("workspace:execution-status", () => invokeHostService("workspace.execution-status", undefined));
   ipcMain.handle("workspace:execution", async (_event, input: unknown) => {
     const args = WorkspaceExecutionArgsSchema.parse(input);

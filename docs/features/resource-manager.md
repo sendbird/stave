@@ -153,6 +153,72 @@ lists them. For an archived workspace or a leftover branch it reads it when
 you act on that row, because the check merges each branch once. Deleting a
 branch on this evidence checks first that the branch has not moved.
 
+### Tidy finished workspaces
+
+**Tidy finished workspaces** cleans up one project in a single step, without a
+confirmation and without options. Choose it in a project's menu in the
+workspace sidebar (the `⋯` button or a right-click on the project row), in the
+sidebar header's menu next to **Clean up workspaces** (it tidies the open
+project), or in the command palette (also for the open project). Agents use
+`stave_tidy_workspaces`.
+
+It archives every workspace whose work is finished and deletes that
+workspace's local branch, deletes leftover local branches whose work is
+finished, and leaves everything else untouched. A workspace or leftover branch
+is finished only when both hold:
+
+1. **Nothing stands in the way.** It is not the default or selected workspace,
+   has no running turn, run or script, no open terminal, nothing waiting on
+   you, no pending publication or unfinished Tars work, no uncommitted files,
+   its ownership is intact, and no delegation still holds it.
+2. **There is evidence that its own work shipped.** One of:
+   - its pull request merged while the local branch is on that pull request's
+     head commit or behind it;
+   - its changes are already in the default branch or its upstream (a squash
+     merge, as described above);
+   - the default branch contains the branch and a commit that was made on it.
+
+A branch that was created and never committed to is also contained in the
+default branch, so being contained is not enough: Stave looks in the branch's
+reflog for a commit that was made on it and that the default branch contains.
+Creating a branch, fast-forwarding it, resetting it or rebasing it is not work
+of its own, and a commit that a later reset discarded is not in the default
+branch. A reflog that expired or was turned off reads as no evidence. Without evidence the row is left, whatever its age:
+inactivity, an open or closed pull request, and a branch that was only pushed
+are not evidence.
+
+Tidy never deletes an archived workspace or its history, never deletes a remote
+branch, never fetches and never forces a branch deletion. A branch is deleted
+only while it is still on the commit the evidence proved. External worktrees
+linked into a project are left alone. A tidied workspace appears under
+**Archived** and in **Recent cleanup**; because its branch is gone, restoring
+it brings back its history as read-only.
+
+When it finishes, one notice reports how many workspaces were archived, how
+many branches were deleted and how many rows were left, grouped by reason: in
+use, waiting for you, uncommitted changes, not merged, no commits of its own,
+or could not be checked. **See why** opens **Clean up workspaces**, which lists
+each row's blockers. When nothing was finished, the notice says so. A row whose
+action fails is counted as left with its reason and the remaining rows still
+run. Every action is checked again by the host with the workspace's execution
+stopped, exactly as an archive from the cleanup center.
+
+Pull request evidence needs the GitHub CLI (`gh`) to be installed and signed
+in. Without it, Tidy still works from the two kinds of Git evidence and leaves
+what only a pull request could prove. For a project with many leftover
+branches, Stave reads the repository's latest merged pull requests in one
+request (up to 500) instead of one request per branch; a branch whose pull
+request is older than that list is left unless Git evidence proves it. Open
+**Clean up workspaces** to act on such a branch.
+
+**Tidy automatically** runs the same thing in the background for one project.
+It is off by default. Turn it on with the checkable item in the project's
+sidebar menu or with the project's checkbox in **Settings > Workspaces**. Stave
+then tidies that project about once an hour and shortly after it starts, with
+exactly the two conditions above and no inactivity rule. Each automatic action
+is recorded in **Recent cleanup** as automatic, and a row whose automatic
+action failed is not tried again for a day.
+
 ### Worktrees left by sub-agents
 
 Claude Code sub-agents started with worktree isolation leave Git worktrees at
@@ -224,6 +290,10 @@ created for a responsibility is eligible only after that responsibility ends
 and no publication is waiting. **Recent cleanup** records automatic actions
 and provides Restore for retained history. A failed automatic action is retried
 at most once per day for the same workspace and action.
+
+These rules are separate from **Tidy automatically**
+([Tidy finished workspaces](#tidy-finished-workspaces)), which acts only on
+evidence that the work merged and has no inactivity rule.
 
 ## Limits
 

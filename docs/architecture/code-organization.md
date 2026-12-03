@@ -115,6 +115,20 @@ Evidence that a squash-merged, rebase-merged or cherry-picked branch is already
 in another commit lives in `electron/host-service/workspace-branch-merge.ts`,
 used by the cleanup runtime and the delegated-child rules;
 `tests/workspace-cleanup-squash.test.ts` checks it with real Git and SQLite.
+Tidy finished workspaces is decided in `electron/host-service/workspace-tidy.ts`
+(pure: which rows are finished, and the reason a row is left) and run by
+`electron/host-service/workspace-tidy-runtime.ts` (evidence reads, the batched
+merged pull request read, the dry run, the per-repository automatic mode stored
+in the cleanup state), which acts only through the cleanup runtime's ordinary
+action. It is served as `workspace:cleanup-tidy` and
+`workspace:cleanup-tidy-automatic` and as the `stave_tidy_workspaces` tool in
+`electron/main/stave-workspace-cleanup-tools.ts`. The renderer's entry points
+(project menus, command palette, Settings > Workspaces) share
+`src/components/layout/workspace-tidy.ts`, which only counts the host's report.
+Focused checks are `tests/workspace-tidy.test.ts`,
+`tests/workspace-tidy-runtime.test.ts` (real Git and SQLite),
+`tests/workspace-tidy-settings.test.tsx` and
+`tests/stave-workspace-cleanup-tools.test.ts`.
 The bar's shrink order (tokens, then usage detail, then the Resource Manager
 label, then clipping the strip's end) is `status-bar-shrink.ts`, with its
 container-query rules in `status-bar-shrink.styles.ts`;

@@ -97,6 +97,7 @@ export const DENIED_READ_ONLY_DELEGATION_STAVE_TOOLS = [
   "stave_remove_wake_up",
   "stave_create_workspace",
   "stave_archive_workspace",
+  "stave_tidy_workspaces",
   "stave_register_repository",
   "stave_run_task",
   "stave_run_workspace_script",

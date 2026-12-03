@@ -14,7 +14,7 @@ import { FleetStopPreviewArgsSchema, FleetStopPreviewResultSchema, type FleetSto
 import { FleetTaskControlArgsSchema, FleetTaskControlResultSchema, FleetStopChildrenResultSchema, type FleetTaskControlArgs } from "../src/lib/fleet/host-control";
 import { contentSearchPreload } from "./persistence/content-search-preload";
 import { TarsBatchInputSchema, TarsBatchRecordSchema, TarsBatchRecordsSchema } from "../src/lib/tars/batch";
-import { SubAgentWorktreeRemoveArgsSchema, SubAgentWorktreeRemoveResultSchema, WorkspaceCleanupRowSchema, WorkspaceCleanupListArgsSchema, WorkspaceCleanupRequestIdSchema, WorkspaceCleanupActArgsSchema, WorkspaceCleanupPolicySchema, WorkspaceCleanupListResultSchema, WorkspaceCleanupResultSchema, WorkspaceCleanupRunResultSchema, WorkspaceCleanupChangedSchema, WorkspaceCleanupTrashArgsSchema, WorkspaceCleanupTrashResultSchema, WorkspaceDiskUsageArgsSchema, WorkspaceDiskUsageReportSchema, type WorkspaceCleanupTrashArgs } from "../src/lib/workspace-cleanup-contract";
+import { SubAgentWorktreeRemoveArgsSchema, SubAgentWorktreeRemoveResultSchema, WorkspaceCleanupRowSchema, WorkspaceCleanupListArgsSchema, WorkspaceCleanupRequestIdSchema, WorkspaceCleanupActArgsSchema, WorkspaceCleanupPolicySchema, WorkspaceCleanupListResultSchema, WorkspaceCleanupResultSchema, WorkspaceCleanupRunResultSchema, WorkspaceCleanupChangedSchema, WorkspaceCleanupTrashArgsSchema, WorkspaceCleanupTrashResultSchema, WorkspaceDiskUsageArgsSchema, WorkspaceDiskUsageReportSchema, WorkspaceTidyArgsSchema, WorkspaceTidyReportSchema, WorkspaceAutomaticTidyArgsSchema, WorkspaceAutomaticTidyResultSchema, type WorkspaceCleanupTrashArgs } from "../src/lib/workspace-cleanup-contract";
 import { TarsUndoActionInputSchema } from "../src/lib/tars/action-undo";
 import { TarsUndoActionResultSchema } from "../src/lib/tars/conversation";
 import type { McpAppViewDescribeResponse, McpAppViewRequestArgs, McpAppViewRequestResponse } from "../src/lib/mcp-app/mcp-app-bridge";
@@ -2918,6 +2918,8 @@ contextBridge.exposeInMainWorld("api", {
     removeSubAgentWorktree: async (args: import("../src/lib/workspace-cleanup-contract").SubAgentWorktreeRemoveArgs) => SubAgentWorktreeRemoveResultSchema.parse(await ipcRenderer.invoke("workspace:subagent-worktree-remove", SubAgentWorktreeRemoveArgsSchema.parse(args))),
     configure: async (policy: import("../src/lib/workspace-cleanup-contract").WorkspaceCleanupPolicy) => WorkspaceCleanupPolicySchema.parse(await ipcRenderer.invoke("workspace:cleanup-configure", WorkspaceCleanupPolicySchema.parse(policy))),
     runNow: async () => WorkspaceCleanupRunResultSchema.parse(await ipcRenderer.invoke("workspace:cleanup-run", {})),
+    tidy: async (args: import("../src/lib/workspace-cleanup-contract").WorkspaceTidyArgs) => WorkspaceTidyReportSchema.parse(await ipcRenderer.invoke("workspace:cleanup-tidy", WorkspaceTidyArgsSchema.parse(args))),
+    automaticTidy: async (change?: import("../src/lib/workspace-cleanup-contract").WorkspaceAutomaticTidyArgs) => WorkspaceAutomaticTidyResultSchema.parse(await ipcRenderer.invoke("workspace:cleanup-tidy-automatic", change ? WorkspaceAutomaticTidyArgsSchema.parse(change) : null)),
     diskUsage: async (args = {}) => WorkspaceDiskUsageReportSchema.parse(await ipcRenderer.invoke("workspace:disk-usage", WorkspaceDiskUsageArgsSchema.parse(args))),
   },
   workspaceExecution: {
