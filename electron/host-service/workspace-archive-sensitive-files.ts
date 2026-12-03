@@ -185,13 +185,26 @@ export async function saveArchiveSensitiveFiles(cwd: string, store: string, igno
   }
 }
 
+/**
+ * The folder a restore wrote in: its resolved path and which folder that was
+ * (device and inode). The path alone would also match another folder that was
+ * put at the same path afterwards.
+ */
+export interface ArchiveRestoreRoot { path: string; id: string }
+
+async function folderId(path: string) {
+  const stat = await lstat(path, { bigint: true });
+  return stat.isDirectory() ? `${stat.dev}:${stat.ino}` : null;
+}
+
 /** `restored`: the files this call wrote, and `root`: the folder it wrote them in, for `putBackArchiveSensitiveFiles`. */
-export async function restoreArchiveSensitiveFiles(cwd: string, store: string): Promise<{ conflict: boolean; failed: boolean; restored: string[]; root: string | null }> {
+export async function restoreArchiveSensitiveFiles(cwd: string, store: string): Promise<{ conflict: boolean; failed: boolean; restored: string[]; root: ArchiveRestoreRoot | null }> {
   let conflict = false;
   let failed = false;
   const restored: string[] = [];
   if (!await checkStore(store, false)) return { conflict, failed, restored, root: null };
   const root = await realpath(cwd);
+  const id = await folderId(root);
   for (const file of await storedFiles(store)) {
     try {
       const bytes = await readBounded(join(store, file));
@@ -200,7 +213,7 @@ export async function restoreArchiveSensitiveFiles(cwd: string, store: string): 
       else restored.push(file);
     } catch { failed = true; }
   }
-  return { conflict, failed, restored, root };
+  return { conflict, failed, restored, root: id ? { path: root, id } : null };
 }
 
 /**
@@ -214,8 +227,10 @@ export async function restoreArchiveSensitiveFiles(cwd: string, store: string): 
  * places.
  *
  * `root` is the folder the restore wrote in. When the workspace path no longer
- * resolves to it (the setup command replaced the folder, or one above it, with
- * a link), nothing is written: the files there are not the workspace's.
+ * leads to that very folder, nothing is written: the files there are not the
+ * workspace's. That covers a setup command that replaced the folder, or one
+ * above it, with a link, and one that moved the folder away and made a new
+ * one at the same path.
  *
  * Only a regular file or a missing one is replaced. A link or a folder at the
  * path, or a folder above it that became a link, is a conflict and is left. A
@@ -224,13 +239,16 @@ export async function restoreArchiveSensitiveFiles(cwd: string, store: string): 
  * the setup command hard-linked to another keeps the other intact, and nothing
  * with another name is left in the workspace if the host stops in between.
  */
-export async function putBackArchiveSensitiveFiles(cwd: string, store: string, files: readonly string[], root: string | null) {
+export async function putBackArchiveSensitiveFiles(cwd: string, store: string, files: readonly string[], restoredRoot: ArchiveRestoreRoot | null) {
   let conflict = false;
   let failed = false;
   if (!files.length) return { conflict, failed };
   // Without the copies there is nothing to compare with: the caller must not report a clean restore.
   if (!await checkStore(store, false)) return { conflict, failed: true };
-  if (!root || await realpath(cwd).catch(() => null) !== root) return { conflict: true, failed };
+  if (!restoredRoot) return { conflict: true, failed };
+  const root = restoredRoot.path;
+  const same = await realpath(cwd).then(async current => current === root && await folderId(current) === restoredRoot.id, () => false);
+  if (!same) return { conflict: true, failed };
   for (const file of files) {
     try {
       const bytes = await readBounded(join(store, file));

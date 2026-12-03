@@ -112,8 +112,8 @@ setup command can read them. When the setup command rewrites or removes one of
 them (`cp .env.example .env`), Stave puts your saved copy back afterwards: what
 replaced it was generated a moment ago, and your file was not. If a path is
 already occupied before the copies are written, holds a link or a folder
-after setup, or the workspace folder itself was replaced by a link during
-setup, Stave reports the conflict and leaves the saved copies in
+after setup, or the workspace folder itself was replaced by a link or by
+another folder during setup, Stave reports the conflict and leaves the saved copies in
 `workspace-archive-sensitive-files/<workspace-id-hash>` under its app data
 directory. The saved copies are deleted only when every file is back. Copies are stored as plaintext with owner-only permissions on POSIX
 systems. Permanent deletion removes them.
