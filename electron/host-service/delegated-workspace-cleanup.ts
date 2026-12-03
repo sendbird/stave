@@ -38,7 +38,7 @@ import { existsSync } from "node:fs";
 import { worktreeStatusHasMeaningfulChanges } from "../../src/lib/workspace-archive-status";
 import type { DelegatedWorkspaceLink } from "../../src/lib/workspace-delegation-tree";
 import type { WorkspaceCleanupResult, WorkspaceCleanupRow } from "../../src/lib/workspace-cleanup-contract";
-import { commitsNotPickedInto, mergeWouldChange, contentMergedInto } from "./workspace-branch-merge";
+import { commitsNotPickedInto, mergeEffect, contentMergedInto } from "./workspace-branch-merge";
 
 export type DelegatedChildGit = (cwd: string, args: string[]) => Promise<{ ok: boolean; stdout: string }>;
 
@@ -130,10 +130,15 @@ export async function countDelegatedChildUniqueCommits(git: DelegatedChildGit, i
   if (own.size === 0) {
     // A pick that was reverted afterwards is still in the history but no longer in the
     // result. When every compared commit would cleanly gain something from the child,
-    // none of them holds its work; a conflict cannot tell and leaves the pick as evidence.
+    // none of them holds its work. A merge Git cannot compute (an older Git) proves
+    // nothing either way, so it keeps the child too. A conflict means the base built on
+    // the same lines, which a reverted pick does not do, and leaves the pick as evidence.
     for (const base of reachable) {
       let lacking = false;
-      for (const tip of tips) lacking = lacking || await mergeWouldChange(git, input.childPath, base, tip);
+      for (const tip of tips) {
+        const effect = await mergeEffect(git, input.childPath, base, tip);
+        lacking = lacking || effect === "changes" || effect === "unknown";
+      }
       if (!lacking) return 0;
     }
     return unreachable;

@@ -14,16 +14,17 @@ async function main() {
   const env = { ...process.env, GIT_AUTHOR_NAME: "Test", GIT_AUTHOR_EMAIL: "test@example.com", GIT_COMMITTER_NAME: "Test", GIT_COMMITTER_EMAIL: "test@example.com" };
   const git = (cwd: string, ...args: string[]) => execFileSync("git", ["-c", "commit.gpgsign=false", ...args], { cwd, env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
   const store = new SqliteStore({ dbPath: join(root, "state.sqlite"), runMaintenance: false });
-  const ids = ["squashed", "behind", "rewritten", "open-pr", "unmerged", "reverted", "driven", "moved", "pushed"];
+  const ids = ["squashed", "behind", "rewritten", "open-pr", "unmerged", "reverted", "driven", "default-driven", "moved", "taken", "pushed"];
   try {
     const repo = join(root, "repository");
     git(root, "init", "-b", "main", repo);
     writeFileSync(join(repo, "shared.txt"), "one\n");
     // A merge driver that resolves every conflict in `driven.txt` by keeping the base's side.
     writeFileSync(join(repo, "driven.txt"), "one\n");
+    writeFileSync(join(repo, "default-driven.txt"), "one\n");
     writeFileSync(join(repo, ".gitattributes"), "driven.txt merge=keepbase\n");
     git(repo, "config", "merge.keepbase.driver", "true");
-    git(repo, "add", "shared.txt", "driven.txt", ".gitattributes");
+    git(repo, "add", "shared.txt", "driven.txt", "default-driven.txt", ".gitattributes");
     git(repo, "commit", "-m", "test: initial");
     const remote = join(root, "remote.git");
     git(root, "init", "--bare", remote);
@@ -66,7 +67,9 @@ async function main() {
     commitFile(paths.unmerged!, "unmerged.txt", "unmerged", "feat: unmerged");
     commitFile(paths.reverted!, "reverted.txt", "reverted", "feat: reverted");
     commitFile(paths.driven!, "driven.txt", "branch\n", "feat: driven");
+    commitFile(paths["default-driven"]!, "default-driven.txt", "branch\n", "feat: default driven");
     commitFile(paths.moved!, "moved.txt", "moved", "feat: moved");
+    commitFile(paths.taken!, "taken.txt", "taken", "feat: taken");
     commitFile(paths.pushed!, "pushed.txt", "pushed", "feat: pushed");
     for (const id of ids) {
       const before = await row(id);
@@ -154,20 +157,40 @@ async function main() {
     assert.deepEqual(driven.blockers, ["unpushedCommits"], "A change a merge driver dropped is not merged");
     assert.equal(driven.branchDeletable, false);
 
+    // The same with the driver set as the default for every path, with no attribute naming it.
+    commitFile(repo, "default-driven.txt", "main\n", "feat: main changes the default-driven file");
+    git(repo, "config", "merge.default", "keepbase");
+    assert.equal(git(repo, "merge-tree", "--write-tree", "main", "default-driven").split("\n")[0], git(repo, "rev-parse", "main^{tree}"), "The default driver does drop the branch's change in a plain merge");
+    const defaultDriven = await row("default-driven");
+    assert.deepEqual(defaultDriven.blockers, ["unpushedCommits"], "A change the default merge driver dropped is not merged");
+    assert.equal(defaultDriven.branchDeletable, false);
+    git(repo, "config", "--unset", "merge.default");
+
     // The branch moves to another commit between the check and the deletion: it is kept.
     squashIntoMain("moved");
     const later = git(repo, "commit-tree", "moved^{tree}", "-p", "moved", "-m", "later work only this branch has");
     const racing = createWorkspaceCleanupRuntime({ store: () => store, hasTerminals: () => false, pr,
       git: async (cwd, args) => {
         // Another Git process moves the branch at the last moment, right before the deletion that follows the checks.
-        const finalDelete = (args[0] === "branch" && args[1] === "-D") || (args[0] === "update-ref" && args[1] === "-d");
+        const finalDelete = (args[0] === "branch" && args[1] === "-D") || (args[0] === "update-ref" && args.includes("-d"));
         if (finalDelete && args.some(arg => arg.endsWith("moved"))) git(repo, "update-ref", "refs/heads/moved", later);
+        // Another worktree checks the branch out at the last moment, on the very commit that was proven.
+        if (finalDelete && args.some(arg => arg.endsWith("taken"))) git(repo, "worktree", "add", "-q", join(root, "taken-elsewhere"), "taken");
         try { return { ok: true, code: 0, stdout: execFileSync("git", ["-c", "commit.gpgsign=false", ...args], { cwd, env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }), stderr: "" }; }
         catch (error) { return { ok: false, code: 1, stdout: String((error as { stdout?: string }).stdout ?? ""), stderr: String(error) }; }
       } });
     const raced = await racing.act({ action: "archive", workspaceId: "moved", repositoryPath: repo, deleteBranch: true });
     assert.equal(raced.reason, "branchDeleteFailed", "A branch that moved after it was proven is not deleted");
     assert.equal(git(repo, "rev-parse", "refs/heads/moved"), later, "The commit the branch moved to is still on it");
+
+    // The branch is checked out elsewhere between the check and the deletion: its ref is put back.
+    squashIntoMain("taken");
+    const takenTip = git(repo, "rev-parse", "refs/heads/taken");
+    const takenArchive = await racing.act({ action: "archive", workspaceId: "taken", repositoryPath: repo, deleteBranch: true });
+    assert.equal(takenArchive.reason, "branchDeleteFailed", "A branch that was checked out during the deletion is not deleted");
+    assert.equal(git(repo, "rev-parse", "refs/heads/taken"), takenTip, "The checked-out branch still points at its commit");
+    assert.equal(git(join(root, "taken-elsewhere"), "symbolic-ref", "--short", "HEAD"), "taken");
+    assert.equal(git(join(root, "taken-elsewhere"), "status", "--porcelain"), "", "The other checkout is intact");
 
     // A branch that is only pushed, with no upstream, is not merged: Git's safe deletion refuses it and Stave does not force it.
     git(paths.pushed!, "push", "-q", "origin", "pushed");

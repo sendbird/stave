@@ -554,7 +554,8 @@ action, only when all of these hold:
    when the parent workspace's HEAD or the default branch reaches it, or holds
    the same change under another commit id (the parent cherry-picked it).
    A pick that was reverted afterwards does not count: when merging the child
-   would still change both of them, neither holds its work.
+   would still change both of them, neither holds its work. When Git cannot
+   compute that merge (it needs Git 2.41), a pick alone keeps the child.
    The child also has none when its whole branch is already in one of them by
    content, as after a squash merge. This replaces the ordinary automatic
    archive's unpushed-commit check, since that work is kept by the parent's
