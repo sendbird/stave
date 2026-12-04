@@ -1,3 +1,15 @@
+## [0.36.7](https://github.com/sendbird/stave/compare/v0.36.6...v0.36.7) (2026-12-04)
+
+### Changes
+
+- **Tidy finished workspaces** and **Tidy automatically** no longer remove an ignored folder of your own without a copy. In 0.36.6 an ignored folder with more than 20 files, or with one file over 1 MB, was taken for build output: an ignored `notes/` folder with a small note and a large PDF was removed with the checkout, and restoring the workspace could not bring the files back. An ignored folder now goes with the checkout only when its own name is a build, cache or test output name, such as `dist`, `build`, `out`, `target`, `coverage`, `.cache`, `test-results`, a framework or Python cache folder, or a name ending in `-dist`, `-build`, `-cache` or `_cache`; the resource manager page lists them all. Every other ignored file is kept, whatever its size and however many there are.
+- A finished workspace whose kept files do not fit the copy limits (50 files, 1 MB each) is left with its files instead of archived, and the notice reports it. Archive it in **Clean up workspaces**, which asks first. A folder named like build output that holds your own files is still treated as output.
+- Restoring an archived workspace puts saved files back only in the very folder the restore wrote in. When the workspace's setup command moved that folder away and made a new one at the same path, nothing is written into the new folder.
+
+### Bug Fixes
+
+* **workspace:** keep ignored folders a tidy archive cannot tell are generated ([#1128](https://github.com/sendbird/stave/issues/1128)) ([b32d35d](https://github.com/sendbird/stave/commit/b32d35d6e0606067428c21e227f78e67810e9460))
+
 ## [0.36.6](https://github.com/sendbird/stave/compare/v0.36.5...v0.36.6) (2026-12-03)
 
 ### Changes
