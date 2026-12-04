@@ -1608,10 +1608,10 @@ A branch you never committed to, an open pull request, a pull request merged
 into another branch and a workspace you have not used for a long time are left
 alone. Archiving removes the checkout, including files Git ignores. Stave keeps
 a copy of secret-like files such as `.env`, of files ignored on their own (a
-local note) and of small ignored folders, and puts them back when you restore
-the workspace; an ignored folder with many files (`dist/`) is taken for build
-output and is not copied. When a file cannot be copied (over 1 MB, or more
-than 50 files), the workspace is left alone. A notice reports how many
+local note) and of ignored folders, and puts them back when you restore
+the workspace; only an ignored folder whose name marks build, cache or test
+output (`dist/`, `.cache/`, `test-results/`) is not copied. When a file cannot
+be copied (over 1 MB, or more than 50 files), the workspace is left alone. A notice reports how many
 workspaces were archived and how many were left; **See why** opens **Clean up
 workspaces**. Turn on **Tidy automatically** in the same menu or in **Settings
 > Workspaces** to run it for that project about once an hour. It is off by

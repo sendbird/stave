@@ -32,7 +32,7 @@ test("saves only eligible bounded files privately and restores without replacing
     for (const path of [".envlarge", "node_modules", "cache", "external.key"]) await expect(lstat(join(store, path))).rejects.toMatchObject({ code: "ENOENT" });
     await writeFile(join(destination, ".env"), "existing");
     await symlink(root, join(destination, "credentials"));
-    expect(await restoreArchiveSensitiveFiles(destination, store)).toEqual({ conflict: true, failed: false, restored: ["internal.key"], root: await realpath(destination) });
+    expect(await restoreArchiveSensitiveFiles(destination, store)).toMatchObject({ conflict: true, failed: false, restored: ["internal.key"], root: { path: await realpath(destination) } });
     expect(await readFile(join(destination, ".env"), "utf8")).toBe("existing");
     expect(await readFile(join(destination, "internal.key"), "utf8")).toBe("sample");
     expect(await readFile(join(store, ".env"), "utf8")).toBe("sample");
@@ -77,7 +77,7 @@ test("puts back a restored file that changed afterwards and leaves anything that
     const restored = await restoreArchiveSensitiveFiles(destination, store);
     expect([...restored.restored].sort()).toEqual([...files].sort());
     const { root: restoredRoot } = restored;
-    expect(restoredRoot).toBe(await realpath(destination));
+    expect(restoredRoot?.path).toBe(await realpath(destination));
 
     // What a setup command might do after the copies are back.
     await writeFile(join(destination, ".env"), "generated");
@@ -134,7 +134,16 @@ test("puts back a restored file that changed afterwards and leaves anything that
     expect(await readFile(join(root, "other", ".env"), "utf8")).toBe("someone else's");
     expect(await readdir(join(root, "other"))).toEqual([".env"]);
     await rm(destination);
+    // The folder was moved away and a new one made at the same path: the same path, another folder.
+    await mkdir(destination);
+    await writeFile(join(destination, ".env"), "a new folder's own");
+    expect(await putBackArchiveSensitiveFiles(destination, store, restored.restored, restoredRoot)).toEqual({ conflict: true, failed: false });
+    expect(await readFile(join(destination, ".env"), "utf8")).toBe("a new folder's own");
+    expect(await readdir(destination)).toEqual([".env"]);
+    await rm(destination, { recursive: true });
     await rename(join(root, "moved-away"), destination);
+    // Back at its path, the folder the restore wrote in is accepted again.
+    expect(await putBackArchiveSensitiveFiles(destination, store, restored.restored, restoredRoot)).toEqual({ conflict: false, failed: false });
     // A restore that wrote nothing has no folder to compare with.
     expect(await putBackArchiveSensitiveFiles(destination, store, [".env"], null)).toEqual({ conflict: true, failed: false });
 

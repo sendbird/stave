@@ -3,38 +3,47 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { KEEP_DIRECTORY_MAX_FILES, listArchiveKeepFiles, selectArchiveKeepFiles } from "../electron/host-service/workspace-archive-keep-files";
+import { isGeneratedOutputFolder, selectArchiveKeepFiles } from "../electron/host-service/workspace-archive-keep-files";
 import { listWorkspaceArchiveIgnoredDirectories, listWorkspaceArchiveIgnoredFiles } from "../electron/host-service/workspace-archive-snapshot";
 import { ARCHIVE_COPY_MAX_BYTES, ARCHIVE_COPY_MAX_FILES, archiveSensitiveFilesPath, countUnsavedArchiveFiles, saveArchiveSensitiveFiles } from "../electron/host-service/workspace-archive-sensitive-files";
 
 describe("which ignored files an unconfirmed archive keeps", () => {
-  const size = (sizes: Record<string, number> = {}) => async (file: string) => sizes[file] ?? 10;
   const many = (directory: string, count: number) => Array.from({ length: count }, (_, index) => `${directory}/file-${index}.js`);
 
-  test("a file ignored on its own is kept; a large ignored directory is build output", async () => {
-    const files = ["notes.md", "src/config.local.json", ...many("dist", 300), ...many(".pages-dist", 143)];
-    expect(await selectArchiveKeepFiles(files, ["dist/", ".pages-dist/"], size())).toEqual(["notes.md", "src/config.local.json"]);
+  test("a file ignored on its own is kept; a folder named as build, cache or test output is not", () => {
+    const files = ["notes.md", "src/config.local.json", ...many("dist", 300), ...many(".pages-dist", 143), ...many("test-results", 4), "site/src/generated/pages.json", ".cache/x"];
+    expect(selectArchiveKeepFiles(files, ["dist/", ".pages-dist/", "test-results/", "site/src/generated/", ".cache/"])).toEqual(["notes.md", "src/config.local.json"]);
   });
 
-  test("an ignored directory with a few small files is kept, one with many files or a large file is not", async () => {
-    const few = many("notes", KEEP_DIRECTORY_MAX_FILES);
-    expect(await selectArchiveKeepFiles(few, ["notes/"], size())).toEqual(few);
-    expect(await selectArchiveKeepFiles(many("notes", KEEP_DIRECTORY_MAX_FILES + 1), ["notes/"], size())).toEqual([]);
-    expect(await selectArchiveKeepFiles(["test-results/trace.zip", "test-results/a.png"], ["test-results"], size({ "test-results/trace.zip": ARCHIVE_COPY_MAX_BYTES + 1 }))).toEqual([]);
-    // A file that is gone or is not a regular file does not make its directory large.
-    expect(await selectArchiveKeepFiles(["logs/a.log"], ["logs/"], async () => null)).toEqual(["logs/a.log"]);
+  test("any other ignored folder is kept whole, however many files it has and however large they are", () => {
+    // How a folder looks says nothing about whose it is: a folder of notes with one large PDF is not a build.
+    const notes = ["notes/todo.md", "notes/spec.pdf"];
+    expect(selectArchiveKeepFiles(notes, ["notes/"])).toEqual(notes);
+    const ideas = many("ideas", 300);
+    expect(selectArchiveKeepFiles(ideas, ["ideas"])).toEqual(ideas);
+    // A name that only resembles an output name is not one.
+    for (const directory of ["output-notes", "distribution", "builds", "my-cache-notes", "release", "artifacts", "logs"]) {
+      expect(selectArchiveKeepFiles([`${directory}/a.txt`], [`${directory}/`])).toEqual([`${directory}/a.txt`]);
+    }
   });
 
-  test("the outermost ignored directory decides for everything inside it", async () => {
-    const files = [...many("out/app", 30), "out/readme.txt"];
-    expect(await selectArchiveKeepFiles(files, ["out/"], size())).toEqual([]);
+  test("the folder's own name decides, compared without case and with or without a trailing slash", () => {
+    for (const directory of ["dist", "DIST/", "packages/app/build/", ".next", "web-build", ".eslint-cache/", "__pycache__/", "target/"]) expect(isGeneratedOutputFolder(directory)).toBe(true);
+    for (const directory of ["dist/notes/", "notes", "build.md/", "next", "", "/"]) expect(isGeneratedOutputFolder(directory)).toBe(false);
   });
 
-  test("of Stave's own folder only the documents are kept", async () => {
+  test("the outermost ignored directory decides for everything inside it", () => {
+    // A build folder inside the user's own ignored folder is the user's; Git lists only the outer one.
+    const files = [...many("scratch/dist", 30), "scratch/readme.txt"];
+    expect(selectArchiveKeepFiles(files, ["scratch/"])).toEqual(files);
+    expect(selectArchiveKeepFiles([...many("out/app", 30), "out/readme.txt"], ["out/"])).toEqual([]);
+  });
+
+  test("of Stave's own folder only the documents are kept", () => {
     const files = [".stave/context/plans/plan.md", ".stave/context/notes.md", ...many(".stave/scratch", 3), ".stave/other.json"];
-    expect(await selectArchiveKeepFiles(files, [".stave/"], size())).toEqual([".stave/context/plans/plan.md", ".stave/context/notes.md"]);
+    expect(selectArchiveKeepFiles(files, [".stave/"])).toEqual([".stave/context/plans/plan.md", ".stave/context/notes.md"]);
     // The same when `.stave/` is not ignored as a whole but its files are.
-    expect(await selectArchiveKeepFiles(files, [".stave/scratch/"], size())).toEqual([".stave/context/plans/plan.md", ".stave/context/notes.md"]);
+    expect(selectArchiveKeepFiles(files, [".stave/scratch/"])).toEqual([".stave/context/plans/plan.md", ".stave/context/notes.md"]);
   });
 });
 
@@ -52,10 +61,27 @@ describe("the archive's copies", () => {
   const write = (file: string, content: string | Uint8Array = "x") => { mkdirSync(dirname(join(cwd, file)), { recursive: true }); writeFileSync(join(cwd, file), content); };
   const large = new Uint8Array(ARCHIVE_COPY_MAX_BYTES + 1);
 
-  test("reads sizes from the checkout when choosing what to keep", async () => {
-    write("notes/a.md"); write("notes/b.md"); write("results/trace.zip", large); write("results/shot.png"); write("todo.local.md");
-    expect((await listArchiveKeepFiles(cwd, ["notes/a.md", "notes/b.md", "results/trace.zip", "results/shot.png", "todo.local.md"], ["notes/", "results/"])).sort())
-      .toEqual(["notes/a.md", "notes/b.md", "todo.local.md"]);
+  test("an ignored folder of the user's with a file over the copy limit makes the archive refuse, and nothing is copied or lost", async () => {
+    // The case a size rule got wrong: a small note and a large PDF in an ignored `notes/` folder.
+    write("notes/todo.md", "mine"); write("notes/spec.pdf", large); write("dist/app.js", "built");
+    const ignored = ["notes/todo.md", "notes/spec.pdf", "dist/app.js"];
+    const keep = selectArchiveKeepFiles(ignored, ["notes/", "dist/"]);
+    expect(keep).toEqual(["notes/todo.md", "notes/spec.pdf"]);
+    // The plan leaves the workspace, and the archive itself refuses.
+    expect(await countUnsavedArchiveFiles(cwd, store, ignored, keep)).toBe(1);
+    await expect(saveArchiveSensitiveFiles(cwd, store, ignored, { keep, requireAll: true })).rejects.toThrow("ignoredFilesNotSaved");
+    // The refused archive keeps no new copy, and the checkout still has both files.
+    expect(existsSync(join(store, "notes/todo.md"))).toBe(false);
+    expect(existsSync(join(store, "notes/spec.pdf"))).toBe(false);
+    expect(readFileSync(join(cwd, "notes/todo.md"), "utf8")).toBe("mine");
+    expect(existsSync(join(cwd, "notes/spec.pdf"))).toBe(true);
+    // Without the large file the folder fits, and both the plan and the archive accept it.
+    rmSync(join(cwd, "notes/spec.pdf"));
+    const fits = selectArchiveKeepFiles(["notes/todo.md", "dist/app.js"], ["notes/", "dist/"]);
+    expect(await countUnsavedArchiveFiles(cwd, store, ["notes/todo.md", "dist/app.js"], fits)).toBe(0);
+    expect(await saveArchiveSensitiveFiles(cwd, store, ["notes/todo.md", "dist/app.js"], { keep: fits, requireAll: true })).toBe(0);
+    expect(readFileSync(join(store, "notes/todo.md"), "utf8")).toBe("mine");
+    expect(existsSync(join(store, "dist"))).toBe(false);
   });
 
   test("a folder of files that are each ignored by a file rule is not a folder an ignore rule names", async () => {
@@ -73,7 +99,7 @@ describe("the archive's copies", () => {
     expect(directories).toEqual(["dist/"]);
     const ignored = await listWorkspaceArchiveIgnoredFiles(cwd);
     expect(ignored.length).toBe(51);
-    expect((await listArchiveKeepFiles(cwd, ignored, directories)).sort()).toEqual([...notes].sort());
+    expect(selectArchiveKeepFiles(ignored, directories).sort()).toEqual([...notes].sort());
   });
 
   test("counts what would be removed without a copy: over the size limit or past the file limit", async () => {
