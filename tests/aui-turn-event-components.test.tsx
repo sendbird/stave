@@ -16,6 +16,7 @@ import {
   planProgressCount,
 } from "@/components/session/message/turn-event-decisions";
 import { TraceSystemNotice } from "@/components/session/message/turn-event-notice";
+import { summarizeClarificationAnswers } from "@/components/session/message/answered-clarification";
 import { ToolApprovalCard } from "@/components/session/ToolApprovalCard";
 import type { ApprovalPart, UserInputPart } from "@/types/chat";
 
@@ -401,14 +402,71 @@ describe("AUI turn-event components", () => {
         taskId="t1"
       />,
     );
+    // Answered, it folds to one line naming the answer; the options it no
+    // longer needs open from the chevron instead of filling the reply.
     expect(answered).toContain("Answered");
-    expect(answered).toContain("Which environment should this deploy to?");
-    expect(answered).toContain("Production");
-    expect(answered).toContain("Safe");
-    expect(answered).toMatch(/<input[^>]*checked=""[^>]*value="Staging"/);
-    expect(answered).toMatch(/<input[^>]*disabled=""[^>]*value="Production"/);
+    expect(answered).toContain("deploy: Staging");
+    const trigger = answered.match(/<button[^>]*data-answered-question-trigger=""[^>]*>/)?.[0];
+    expect(trigger).toContain('aria-expanded="false"');
+    expect(answered).toContain('data-user-input-request-id="req-2"');
+    expect(answered).not.toContain('type="radio"');
+    expect(answered).not.toContain("Production");
     expect(answered).not.toContain("Submit");
     expect(answered).not.toContain("Continue");
+  });
+
+  test("an answered clarification summarizes each answered question", () => {
+    expect(
+      summarizeClarificationAnswers({
+        answers: { scope: "Focused\nBroad", "Which tone?": "Plain" },
+        questions: [
+          { header: "Scope", key: "scope", multiSelect: true, options: [], question: "Which scope?" },
+          { header: "", options: [], question: "Which tone?" },
+          { header: "Skipped", key: "skipped", options: [], question: "Optional?", required: false },
+          { header: "Docs", inputType: "url_notice", key: "docs", options: [], question: "Read the docs" },
+        ],
+      }),
+    ).toEqual(["Scope: Focused, Broad", "Which tone?: Plain"]);
+  });
+
+  test("an answered clarification names picked options by label, not by the value sent", () => {
+    // Cursor sends each option's id as its value (`cursor-acp-extensions.ts`).
+    const options = [
+      { label: "Staging", value: "opt_7", description: "" },
+      { label: "Production", value: "opt_8", description: "" },
+      { label: "Test", value: "opt_9", description: "" },
+    ];
+    expect(
+      summarizeClarificationAnswers({
+        answers: { env: "opt_7, opt_9", single: "opt_8", typed: "opt_7, Nightly" },
+        questions: [
+          { header: "Env", key: "env", multiSelect: true, options, question: "Which environments?" },
+          { header: "Target", key: "single", options, question: "Which target?" },
+          { header: "Mixed", key: "typed", multiSelect: true, options, question: "Which else?" },
+        ],
+      }),
+    ).toEqual(["Env: Staging, Test", "Target: Production", "Mixed: Staging, Nightly"]);
+  });
+
+  test("an answered clarification keeps typed text exactly as written", () => {
+    const options = [
+      { label: "Staging", value: "opt_7", description: "" },
+      { label: "Test", value: "opt_9", description: "" },
+    ];
+    expect(
+      summarizeClarificationAnswers({
+        answers: {
+          hosts: "opt_7, db01,,db03",
+          single: "db01,,db03",
+          lines: "opt_9\nnotes, with a comma",
+        },
+        questions: [
+          { header: "Hosts", key: "hosts", multiSelect: true, options, question: "Which hosts?" },
+          { header: "Single", key: "single", options, question: "Which one?" },
+          { header: "Lines", key: "lines", multiSelect: true, options, question: "Which lines?" },
+        ],
+      }),
+    ).toEqual(["Hosts: Staging, db01,,db03", "Single: db01,,db03", "Lines: Test, notes, with a comma"]);
   });
 
   test("an interrupted clarification is withdrawn rather than skipped", () => {

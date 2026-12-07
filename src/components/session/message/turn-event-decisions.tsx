@@ -24,7 +24,6 @@ import {
   questionOptionRowStyles,
 } from "@/components/ai-elements/question-option-row";
 import { buildQuestionOptionRows } from "@/components/ai-elements/question-option-rows";
-import { UserInputCard } from "@/components/ai-elements/user-input-card";
 import { LinkifiedText } from "@/components/ui/linkified-text";
 import {
   APPROVAL_DELIVERY_GUARD_MS,
@@ -46,6 +45,7 @@ import type {
   UserInputQuestion,
 } from "@/types/chat";
 
+import { AnsweredClarification } from "./answered-clarification";
 import { deriveTodoTraceItems } from "./assistant-trace.utils";
 import { turnEventDecisionStyles as styles } from "./turn-event-decisions.styles";
 
@@ -362,9 +362,10 @@ export function TraceClarification(args: {
 
   useLayoutEffect(() => {
     if (part.state !== "input-responded" || !focusWithinRef.current) return;
-    // Preserve the decision surface's focus handoff when its form is replaced.
+    // Preserve the decision surface's focus handoff when its form is replaced:
+    // the folded answer's trigger is what the form turns into.
     containerRef.current
-      ?.querySelector<HTMLElement>('[role="status"]')
+      ?.querySelector<HTMLElement>("[data-answered-question-trigger]")
       ?.focus();
     focusWithinRef.current = false;
   }, [part.state]);
@@ -401,12 +402,7 @@ export function TraceClarification(args: {
       }}
     >
       {part.state === "input-responded" ? (
-        <UserInputCard
-          answers={part.answers}
-          questions={part.questions}
-          state={part.state}
-          toolName={part.toolName}
-        />
+        <AnsweredClarification part={part} />
       ) : (
         <Clarification
           loading={busy}

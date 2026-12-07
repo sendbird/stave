@@ -15,7 +15,9 @@ import {
   encodeUserInputSelection,
   getUserInputAnswerKey,
   isUserInputAnswerRequired,
+  parseUserInputAnswer,
   readUserInputAnswer,
+  type UserInputAnswerSelection,
 } from "@/lib/user-input-answers";
 import { Button as AuiButton } from "@/components/aui/components/Button";
 import { UserInputOptionPreview } from "./user-input-option-preview";
@@ -60,10 +62,7 @@ interface UserInputCardProps {
   presentation?: UserInputCardPresentation;
 }
 
-interface QuestionSelection {
-  selected: string[];
-  custom: string;
-}
+type QuestionSelection = UserInputAnswerSelection;
 
 const EMPTY_SELECTION: QuestionSelection = { selected: [], custom: "" };
 
@@ -92,32 +91,6 @@ function isTextEntryTarget(target: EventTarget | null): boolean {
     return target.type !== "radio" && target.type !== "checkbox";
   }
   return target instanceof HTMLElement && target.isContentEditable;
-}
-
-function parseAnswerValue(args: {
-  value?: string;
-  multiSelect?: boolean;
-  optionValues: string[];
-}): QuestionSelection {
-  const raw = args.value?.trim() ?? "";
-  if (!raw) {
-    return { selected: [], custom: "" };
-  }
-  const separator = raw.includes("\n") ? "\n" : ",";
-  const parts =
-    args.multiSelect && !args.optionValues.includes(raw)
-      ? raw
-          .split(separator)
-          .map((part) => part.trim())
-          .filter(Boolean)
-      : [raw];
-  const selected = parts.filter((part) => args.optionValues.includes(part));
-  const custom = selected.length === 0
-    ? raw
-    : parts
-        .filter((part) => !args.optionValues.includes(part))
-        .join(separator === "\n" ? "\n" : ", ");
-  return { selected, custom };
 }
 
 function getRequestStateCopy(state: UserInputCardProps["state"]): {
@@ -209,7 +182,7 @@ export function UserInputCard(args: UserInputCardProps) {
     () =>
       Object.fromEntries(
         questions.map((question, index) => {
-          const parsed = parseAnswerValue({
+          const parsed = parseUserInputAnswer({
             value:
               readUserInputAnswer({ answers, question, index }) ??
               (readOnly ? undefined : question.defaultValue),
