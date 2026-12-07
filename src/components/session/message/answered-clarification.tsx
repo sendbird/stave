@@ -16,10 +16,40 @@ import { transition } from "@/components/aui/recipes/transition";
 import { cx, sx } from "@/components/aui/utils/stylex";
 import { i18n, useTranslation } from "@/i18n";
 import { getQuestionOptionValue } from "@/components/ai-elements/question-option-rows";
-import { parseUserInputAnswer, readUserInputAnswer } from "@/lib/user-input-answers";
+import { readUserInputAnswer } from "@/lib/user-input-answers";
 import type { UserInputPart } from "@/types/chat";
 
 import { answeredClarificationStyles as styles } from "./answered-clarification.styles";
+
+/**
+ * The stored answer as the reader wrote it, with each picked option swapped
+ * for its label. Only a whole piece that is an option value changes: typed
+ * text keeps its own punctuation, so `db01,,db03` stays `db01,,db03`. Pieces
+ * split the way the read-only record splits them (`parseUserInputAnswer`): on
+ * newlines, or on commas for a multi-select answer that is not one option.
+ * Lines are joined with ", " because the summary is one line.
+ */
+function labelAnswer(args: {
+  raw: string;
+  multiSelect?: boolean;
+  labelByValue: ReadonlyMap<string, string>;
+}): string {
+  const { raw, labelByValue } = args;
+  const relabel = (piece: string) => {
+    const core = piece.trim();
+    const label = labelByValue.get(core);
+    return label === undefined || core.length === 0 ? piece : piece.replace(core, label);
+  };
+  if (labelByValue.has(raw)) return labelByValue.get(raw)!;
+  if (raw.includes("\n")) {
+    return raw
+      .split("\n")
+      .map((line) => relabel(line).trim())
+      .filter(Boolean)
+      .join(", ");
+  }
+  return args.multiSelect ? raw.split(",").map(relabel).join(",") : raw;
+}
 
 /**
  * One line per answered question, `header: answer`. Picked options read as
@@ -32,21 +62,15 @@ export function summarizeClarificationAnswers(
 ): string[] {
   return part.questions.flatMap((question, index) => {
     if (question.inputType === "url_notice") return [];
-    const labelByValue = new Map(
-      question.options.map((option) => [getQuestionOptionValue(option), option.label]),
-    );
-    const { selected, custom } = parseUserInputAnswer({
-      value: readUserInputAnswer({ answers: part.answers, question, index }),
+    const raw = readUserInputAnswer({ answers: part.answers, question, index })?.trim();
+    if (!raw) return [];
+    const value = labelAnswer({
+      raw,
       multiSelect: question.multiSelect,
-      optionValues: [...labelByValue.keys()],
+      labelByValue: new Map(
+        question.options.map((option) => [getQuestionOptionValue(option), option.label]),
+      ),
     });
-    const value = [
-      ...selected.map((picked) => labelByValue.get(picked) ?? picked),
-      ...custom.split("\n"),
-    ]
-      .map((entry) => entry.trim())
-      .filter(Boolean)
-      .join(", ");
     if (!value) return [];
     const label = question.header?.trim() || question.question.trim();
     return [label ? `${label}: ${value}` : value];

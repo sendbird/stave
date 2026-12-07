@@ -448,6 +448,27 @@ describe("AUI turn-event components", () => {
     ).toEqual(["Env: Staging, Test", "Target: Production", "Mixed: Staging, Nightly"]);
   });
 
+  test("an answered clarification keeps typed text exactly as written", () => {
+    const options = [
+      { label: "Staging", value: "opt_7", description: "" },
+      { label: "Test", value: "opt_9", description: "" },
+    ];
+    expect(
+      summarizeClarificationAnswers({
+        answers: {
+          hosts: "opt_7, db01,,db03",
+          single: "db01,,db03",
+          lines: "opt_9\nnotes, with a comma",
+        },
+        questions: [
+          { header: "Hosts", key: "hosts", multiSelect: true, options, question: "Which hosts?" },
+          { header: "Single", key: "single", options, question: "Which one?" },
+          { header: "Lines", key: "lines", multiSelect: true, options, question: "Which lines?" },
+        ],
+      }),
+    ).toEqual(["Hosts: Staging, db01,,db03", "Single: db01,,db03", "Lines: Test, notes, with a comma"]);
+  });
+
   test("an interrupted clarification is withdrawn rather than skipped", () => {
     const markup = renderToStaticMarkup(
       <TraceClarification
