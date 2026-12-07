@@ -16,6 +16,7 @@ import {
   planProgressCount,
 } from "@/components/session/message/turn-event-decisions";
 import { TraceSystemNotice } from "@/components/session/message/turn-event-notice";
+import { summarizeClarificationAnswers } from "@/components/session/message/answered-clarification";
 import { ToolApprovalCard } from "@/components/session/ToolApprovalCard";
 import type { ApprovalPart, UserInputPart } from "@/types/chat";
 
@@ -401,14 +402,31 @@ describe("AUI turn-event components", () => {
         taskId="t1"
       />,
     );
+    // Answered, it folds to one line naming the answer; the options it no
+    // longer needs open from the chevron instead of filling the reply.
     expect(answered).toContain("Answered");
-    expect(answered).toContain("Which environment should this deploy to?");
-    expect(answered).toContain("Production");
-    expect(answered).toContain("Safe");
-    expect(answered).toMatch(/<input[^>]*checked=""[^>]*value="Staging"/);
-    expect(answered).toMatch(/<input[^>]*disabled=""[^>]*value="Production"/);
+    expect(answered).toContain("deploy: Staging");
+    const trigger = answered.match(/<button[^>]*data-answered-question-trigger=""[^>]*>/)?.[0];
+    expect(trigger).toContain('aria-expanded="false"');
+    expect(answered).toContain('data-user-input-request-id="req-2"');
+    expect(answered).not.toContain('type="radio"');
+    expect(answered).not.toContain("Production");
     expect(answered).not.toContain("Submit");
     expect(answered).not.toContain("Continue");
+  });
+
+  test("an answered clarification summarizes each answered question", () => {
+    expect(
+      summarizeClarificationAnswers({
+        answers: { scope: "Focused\nBroad", "Which tone?": "Plain" },
+        questions: [
+          { header: "Scope", key: "scope", multiSelect: true, options: [], question: "Which scope?" },
+          { header: "", options: [], question: "Which tone?" },
+          { header: "Skipped", key: "skipped", options: [], question: "Optional?", required: false },
+          { header: "Docs", inputType: "url_notice", key: "docs", options: [], question: "Read the docs" },
+        ],
+      }),
+    ).toEqual(["Scope: Focused, Broad", "Which tone?: Plain"]);
   });
 
   test("an interrupted clarification is withdrawn rather than skipped", () => {
