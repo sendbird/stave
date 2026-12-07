@@ -143,9 +143,14 @@ describe("AssistantMessageBody", () => {
         ] }), taskId: "parent", messageId: "reply", streamingEnabled: true, showInterimMessages: true,
       }));
     };
+    // An answered question folds to one line, so it is found by its anchor,
+    // not by the question text the folded line no longer renders.
     const replyIsAboveQuestion = (html: string) => {
       expect(html.split(reply)).toHaveLength(2);
-      return html.indexOf(reply) < html.indexOf("Install the shared node_modules?");
+      const questionAt = html.indexOf('data-user-input-request-id="question-1"');
+      expect(questionAt).toBeGreaterThan(-1);
+      expect(html).toContain("Dependencies: I installed it myself.");
+      return html.indexOf(reply) < questionAt;
     };
 
     test("streams above the pinned question, where it stays when the next tool call makes it interim", async () => {
