@@ -135,6 +135,11 @@ your review decision. To undo edits, select **Restore files** in the completed t
   step, with a fade at the cut and a line count under it (`42 lines · scroll
   for more`), so one large result does not push the conversation down. A
   subagent's prompt and report work the same way.
+- **Answered questions** fold to one line under the reply, for example
+  `Question · Density: Compact · Answered`, naming the options you picked by
+  their labels. Select the line to open the read-only record with every option
+  and your picks marked. Subagents under the reply keep their full cards, since
+  they are still worth watching.
 
 ### The Queue
 

@@ -429,6 +429,25 @@ describe("AUI turn-event components", () => {
     ).toEqual(["Scope: Focused, Broad", "Which tone?: Plain"]);
   });
 
+  test("an answered clarification names picked options by label, not by the value sent", () => {
+    // Cursor sends each option's id as its value (`cursor-acp-extensions.ts`).
+    const options = [
+      { label: "Staging", value: "opt_7", description: "" },
+      { label: "Production", value: "opt_8", description: "" },
+      { label: "Test", value: "opt_9", description: "" },
+    ];
+    expect(
+      summarizeClarificationAnswers({
+        answers: { env: "opt_7, opt_9", single: "opt_8", typed: "opt_7, Nightly" },
+        questions: [
+          { header: "Env", key: "env", multiSelect: true, options, question: "Which environments?" },
+          { header: "Target", key: "single", options, question: "Which target?" },
+          { header: "Mixed", key: "typed", multiSelect: true, options, question: "Which else?" },
+        ],
+      }),
+    ).toEqual(["Env: Staging, Test", "Target: Production", "Mixed: Staging, Nightly"]);
+  });
+
   test("an interrupted clarification is withdrawn rather than skipped", () => {
     const markup = renderToStaticMarkup(
       <TraceClarification
