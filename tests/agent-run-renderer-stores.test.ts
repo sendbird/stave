@@ -8,6 +8,7 @@ import { buildFleetAttentionProjection } from "../src/lib/fleet/attention-projec
 import {
   dropEndedAgentRuns,
   ENDED_AGENT_RUN_RETENTION_MS,
+  planAgentRunNotificationWrite,
   subscribeFleetRunNotificationReconciliation,
   useFleetAgentRunsStore,
 } from "../src/store/fleet-agent-runs-store";
@@ -361,5 +362,67 @@ describe("run details in the renderer", () => {
     expired.agentRun.stopReason = "expired";
     const completed = readAt(2, [], { id: "new", state: "completed", createdAt: at(1) });
     expect(dropEndedAgentRuns({ old: expired, new: completed }, AGENT_RUN_NOW.getTime() + 60 * 60_000)).toEqual({});
+  });
+});
+
+describe("agent run stops across a relaunch", () => {
+  const context = { repositoryPath: "/tmp/repo", repositoryName: "Repo", workspaceName: "Workspace", taskTitle: "Task" };
+  function pausedFor(minutes: number) {
+    const paused = readAt(minutes, [], { state: "paused" });
+    paused.agentRun.pauseReason = "task-identity-changed";
+    return paused;
+  }
+
+  test("a stop from before this window is restored silently and read; a newer one is announced", () => {
+    const detail = pausedFor(0);
+    const notification = describeAgentRunNotification(detail, context)!;
+    const sessionStartedAt = Date.parse(at(10));
+    const restored = planAgentRunNotificationWrite({ detail, notification, restoring: true, sessionStartedAt, now: at(20) });
+    expect(restored).toEqual({ notification: { ...notification, readAt: at(20) }, silent: true });
+    // A stop that began after this window opened was never announced.
+    expect(planAgentRunNotificationWrite({ detail: pausedFor(15), notification, restoring: true, sessionStartedAt, now: at(20) }))
+      .toEqual({ notification, silent: false });
+    // A change seen live is always announced.
+    expect(planAgentRunNotificationWrite({ detail, notification, restoring: false, sessionStartedAt, now: at(20) }))
+      .toEqual({ notification, silent: false });
+  });
+
+  test("launch writes an old stop as read, so it adds no unread Needs you", async () => {
+    const detail = pausedFor(0);
+    installAgentRunsApi({
+      list: async () => ({ ok: true, agentRuns: [detail.agentRun] }),
+      get: async () => ({ ok: true, agentRun: detail }),
+    });
+    const created: Array<{ kind: string; readAt?: string | null }> = [];
+    Object.assign(window.api!, { persistence: {
+      listNotifications: async () => ({ ok: true, notifications: [] }),
+      createNotification: async ({ notification }: { notification: { kind: string; readAt?: string | null } }) => {
+        created.push(notification);
+        return { ok: true, inserted: true, notification: null };
+      },
+      markNotificationRead: async () => ({ ok: true, notification: null }),
+      markAllNotificationsRead: async () => ({ ok: true, count: 0 }),
+    } });
+    await useFleetAgentRunsStore.getState().load();
+    expect(created).toHaveLength(1);
+    expect(created[0]).toMatchObject({ kind: "agent_run.blocked" });
+    expect(created[0]!.readAt).toEqual(expect.any(String));
+  });
+
+  test("a read stop the run moved past is resolved, so it is not kept forever", () => {
+    const before = useAppStore.getState();
+    const current = pausedFor(1);
+    const stale = { ...describeAgentRunNotification(current, context)!, id: "old-stop", createdAt: at(0), readAt: at(0) } as AppNotification;
+    const resolved: string[] = [];
+    useAppStore.setState({ notifications: [stale], markNotificationRead: async ({ id, resolvedAt }) => {
+      resolved.push(id);
+      useAppStore.setState((state) => ({ notifications: state.notifications.map((notification) => notification.id === id
+        ? { ...notification, resolvedAt } : notification) }));
+    } });
+    useFleetAgentRunsStore.setState({ details: { [current.agentRun.id]: current }, loaded: true });
+    const off = subscribeFleetRunNotificationReconciliation();
+    try {
+      expect(resolved).toEqual(["old-stop"]);
+    } finally { off(); useAppStore.setState(before, true); }
   });
 });

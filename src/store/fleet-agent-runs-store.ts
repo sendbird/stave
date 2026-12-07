@@ -14,8 +14,10 @@ import { currentStageRecord, isActiveAgentRunState } from "@/lib/agent-runs/doma
 import { describeAgentRunNotification, describeSignOffReminder } from "@/lib/agent-runs/notifications";
 import { isOlderAgentRunDetail } from "@/lib/agent-runs/agent-run-view";
 import { resolveAgentRunAttentionSince } from "@/lib/agent-runs/attention-since";
+import type { AppNotificationCreateInput } from "@/lib/notifications/notification.types";
 import { persistRendererNotifications } from "@/store/app-store-notification-runtime";
 import { useAppStore } from "@/store/app.store";
+import { RENDERER_SESSION_STARTED_AT } from "@/store/task-work-pause";
 
 const LIST_LIMIT = 100;
 const REMINDER_CHECK_MS = 60_000;
@@ -96,8 +98,28 @@ function notificationContext(detail: AgentRunDetail) {
   };
 }
 
+/**
+ * How a run's notification is written. A change seen while this window is
+ * open is announced. At launch every active run is read again: a stop that
+ * began before this window opened was announced by an earlier session, so it
+ * is restored silently and as read, without a sound, an OS notification, a
+ * toast or a new unread "Needs you". A stop that began since is announced.
+ */
+export function planAgentRunNotificationWrite(args: {
+  detail: AgentRunDetail;
+  notification: AppNotificationCreateInput;
+  restoring: boolean;
+  sessionStartedAt: number;
+  now: string;
+}): { notification: AppNotificationCreateInput; silent: boolean } {
+  if (!args.restoring) return { notification: args.notification, silent: false };
+  const since = Date.parse(resolveAgentRunAttentionSince(args.detail));
+  if (!Number.isFinite(since) || since >= args.sessionStartedAt) return { notification: args.notification, silent: false };
+  return { notification: { ...args.notification, readAt: args.notification.readAt ?? args.now }, silent: true };
+}
+
 export const useFleetAgentRunsStore = create<FleetAgentRunsState>()((set, get) => {
-  function store(detail: AgentRunDetail, announce: boolean) {
+  function store(detail: AgentRunDetail, announce: boolean | "restore") {
     // An answer that left the host before the stored one must not replace it.
     if (isOlderAgentRunDetail(detail, get().details[detail.agentRun.id])) return;
     // Apply supersession before retention, even when the successor ended long ago.
@@ -106,7 +128,12 @@ export const useFleetAgentRunsStore = create<FleetAgentRunsState>()((set, get) =
     if (detail.agentRun.stopReason === "expired" && get().details[detail.agentRun.id] !== detail) return;
     if (!announce) return;
     const notification = describeAgentRunNotification(detail, notificationContext(detail));
-    if (notification) void persistRendererNotifications([notification]);
+    if (!notification) return;
+    const write = planAgentRunNotificationWrite({
+      detail, notification, restoring: announce === "restore",
+      sessionStartedAt: RENDERER_SESSION_STARTED_AT, now: new Date().toISOString(),
+    });
+    void persistRendererNotifications([write.notification], { silent: write.silent });
   }
 
   return {
@@ -140,7 +167,7 @@ export const useFleetAgentRunsStore = create<FleetAgentRunsState>()((set, get) =
         if (!detail || kept[detail.agentRun.id] !== detail) continue;
         // Restore pending decisions, without replaying completed history after
         // its notification dedupe row has expired.
-        if (isActiveAgentRunState(detail.agentRun.state) || detail.agentRun.stopReason === "expired") store(detail, true);
+        if (isActiveAgentRunState(detail.agentRun.state) || detail.agentRun.stopReason === "expired") store(detail, "restore");
       }
     },
 
@@ -177,7 +204,9 @@ export function subscribeFleetRunNotificationReconciliation() {
     }));
     const state = useAppStore.getState();
     for (const notification of state.notifications) {
-      if (notification.readAt || notification.kind === "agent_run.completed" || !notification.kind.startsWith("agent_run.") ||
+      // Read rows are resolved too: a current stop is kept until resolved, so a
+      // stop the run moved past must not stay behind just because it was read.
+      if (notification.resolvedAt || notification.kind === "agent_run.completed" || !notification.kind.startsWith("agent_run.") ||
           typeof notification.payload.agentRunId !== "string" || currentIds.has(notification.id) || pending.has(notification.id)) continue;
       pending.add(notification.id);
       void state.markNotificationRead({ id: notification.id, resolvedAt: new Date().toISOString() })

@@ -1,7 +1,7 @@
 import type Database from "better-sqlite3";
 import type { ProviderId } from "../../src/lib/providers/provider.types";
 import {
-  APP_NOTIFICATION_KINDS, isNotificationAttentionKind, MAX_NOTIFICATION_HISTORY,
+  APP_NOTIFICATION_KINDS, isAgentRunAttentionNotificationKind, isNotificationAttentionKind, MAX_NOTIFICATION_HISTORY,
   buildNotificationExpiresAt,
 } from "../../src/lib/notifications/notification.types";
 import type {
@@ -36,6 +36,18 @@ interface NotificationRow {
 const ORPHAN_NOTIFICATION_DELETE_CHUNK_SIZE = 400;
 // The SQL boundary uses the same attention policy as the renderer.
 const ATTENTION_KINDS_SQL = APP_NOTIFICATION_KINDS.filter(isNotificationAttentionKind).map((kind) => `'${kind}'`).join(", ");
+const AGENT_RUN_STOP_KINDS_SQL = APP_NOTIFICATION_KINDS.filter(isAgentRunAttentionNotificationKind).map((kind) => `'${kind}'`).join(", ");
+/**
+ * An agent run's notification for the stop it is in now (a sign-off, a
+ * blocker, a stuck stage) is also the dedupe record that keeps Stave from
+ * raising that stop again. Fleet re-reads every active run at launch, so a
+ * row the history cap or read expiry dropped came back as a new "Needs you"
+ * on every restart. The row stays until Fleet resolves it once the run moves
+ * on. Batched sign-off reminders are not a stop of their own and age out.
+ */
+const AGENT_RUN_STOP_SQL = `(kind IN (${AGENT_RUN_STOP_KINDS_SQL}) AND resolved_at IS NULL AND json_extract(payload_json, '$.source') IS 'agent-run')`;
+/** Rows the history cap and expiry never delete: unanswered requests and current agent run stops. */
+const KEPT_UNTIL_RESOLVED_SQL = `((kind IN (${ATTENTION_KINDS_SQL}) AND resolved_at IS NULL) OR ${AGENT_RUN_STOP_SQL})`;
 
 function normalizeNotificationWorkspaceIds(workspaceIds: string[]) {
   return Array.from(
@@ -205,9 +217,9 @@ export class NotificationStore {
   }
 
   /**
-   * Enforces the retained-history cap. Unresolved attention notifications are
-   * never dropped: their request is still answerable, so they stay outside the
-   * cap just like they stay outside expiry-based pruning.
+   * Enforces the retained-history cap. Unresolved attention notifications and
+   * an agent run's current stop are never dropped (`KEPT_UNTIL_RESOLVED_SQL`),
+   * so they stay outside the cap just like they stay outside expiry pruning.
    */
   private trimNotificationHistory(limit = MAX_NOTIFICATION_HISTORY): number {
     const maxHistory = Math.max(1, limit);
@@ -215,17 +227,11 @@ export class NotificationStore {
       .prepare(
         `
       DELETE FROM notifications
-      WHERE NOT (
-          kind IN (${ATTENTION_KINDS_SQL})
-          AND resolved_at IS NULL
-        )
+      WHERE NOT ${KEPT_UNTIL_RESOLVED_SQL}
         AND id NOT IN (
           SELECT id
           FROM notifications
-          WHERE NOT (
-            kind IN (${ATTENTION_KINDS_SQL})
-            AND resolved_at IS NULL
-          )
+          WHERE NOT ${KEPT_UNTIL_RESOLVED_SQL}
           ORDER BY created_at DESC, id DESC
           LIMIT ?
         )
@@ -247,11 +253,14 @@ export class NotificationStore {
       ),
     );
     const unreadOnly = args?.unreadOnly === true;
-    const pendingAttentionPredicate = `
-      kind IN (${ATTENTION_KINDS_SQL})
-      AND resolved_at IS NULL
-      AND expires_at IS NULL
-    `;
+    // A current agent run stop is listed even once read, so Fleet can resolve
+    // it when the run moves on instead of keeping it forever.
+    const pendingAttentionPredicate = `(
+      (kind IN (${ATTENTION_KINDS_SQL})
+        AND resolved_at IS NULL
+        AND expires_at IS NULL)
+      OR ${AGENT_RUN_STOP_SQL}
+    )`;
     const rows = this.db
       .prepare(
         `
@@ -379,10 +388,7 @@ export class NotificationStore {
       DELETE FROM notifications
       WHERE expires_at IS NOT NULL
         AND expires_at <= ?
-        AND NOT (
-          kind IN (${ATTENTION_KINDS_SQL})
-          AND resolved_at IS NULL
-        )
+        AND NOT ${KEPT_UNTIL_RESOLVED_SQL}
     `,
       )
       .run(now);

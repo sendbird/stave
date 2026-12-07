@@ -109,6 +109,22 @@ export function isNotificationPendingAttention(
   );
 }
 
+/**
+ * Rows retention never drops while they still hold: an unanswered request,
+ * and an agent run's notification for the stop it is in now. That stop's row
+ * is its dedupe record; Fleet re-reads active runs at launch, so losing the
+ * row raised the same stop as new on every restart. Batched sign-off
+ * reminders (`source: "agent-run-reminder"`) age out like other history.
+ * The SQLite store states the same rule as `KEPT_UNTIL_RESOLVED_SQL`.
+ */
+export function isNotificationKeptUntilResolved(
+  notification: Pick<AppNotification, "kind" | "resolvedAt" | "payload">,
+) {
+  if (notification.resolvedAt) return false;
+  return isNotificationAttentionKind(notification.kind) ||
+    (isAgentRunAttentionNotificationKind(notification.kind) && notification.payload?.source === "agent-run");
+}
+
 export function isNotificationHistoryClearable(
   notification: Pick<AppNotification, "readAt" | "resolvedAt">,
 ) {
@@ -152,17 +168,17 @@ export function sortNotificationsNewestFirst<
 }
 
 /**
- * Keeps the newest `limit` notifications plus every unresolved attention
- * notification, and drops the rest. Returned newest-first.
+ * Keeps the newest `limit` notifications plus every row kept until resolved
+ * (`isNotificationKeptUntilResolved`), and drops the rest. Returned newest-first.
  */
 export function trimNotificationsToHistoryLimit<
-  T extends Pick<AppNotification, "createdAt" | "id" | "kind" | "resolvedAt">,
+  T extends Pick<AppNotification, "createdAt" | "id" | "kind" | "resolvedAt" | "payload">,
 >(notifications: T[], limit: number = MAX_NOTIFICATION_HISTORY) {
   const maxHistory = Math.max(1, limit);
   const kept: T[] = [];
   let retained = 0;
   for (const notification of sortNotificationsNewestFirst(notifications)) {
-    if (isNotificationPendingAttention(notification)) {
+    if (isNotificationKeptUntilResolved(notification)) {
       kept.push(notification);
       continue;
     }

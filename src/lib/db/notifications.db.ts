@@ -10,6 +10,7 @@ import {
   MAX_NOTIFICATION_HISTORY,
   buildNotificationExpiresAt,
   isNotificationHistoryClearable,
+  isNotificationKeptUntilResolved,
   isNotificationPendingAttention,
   sortNotificationsNewestFirst,
   trimNotificationsToHistoryLimit,
@@ -309,9 +310,9 @@ function saveFallbackRows(rows: FallbackNotificationRow[]) {
 }
 
 function isPendingAttentionNotification(
-  notification: Pick<AppNotification, "kind" | "resolvedAt">,
+  notification: Pick<AppNotification, "kind" | "resolvedAt" | "payload">,
 ) {
-  return isNotificationPendingAttention(notification);
+  return isNotificationKeptUntilResolved(notification);
 }
 
 function pruneFallbackRows(now: string) {
@@ -321,7 +322,7 @@ function pruneFallbackRows(now: string) {
   const nextRows = trimNotificationsToHistoryLimit(
     rows.filter(
       (row) =>
-        isNotificationPendingAttention(row) ||
+        isNotificationKeptUntilResolved(row) ||
         !row.expiresAt ||
         row.expiresAt > now,
     ),

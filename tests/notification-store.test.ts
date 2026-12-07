@@ -153,3 +153,32 @@ test("a repeated limit pause inserts one notification, and a later cap can notif
   expect(store.createNotification({ notification: later }).inserted).toBe(true);
   expect(store.listNotifications()).toHaveLength(2);
 });
+
+test("an agent run's current stop outlives history and expiry, so a relaunch cannot raise it again", () => {
+  const base = buildAgentRunFixtures(new Date("2026-10-01T09:00:00.000Z")).working;
+  const detail = { ...base, agentRun: { ...base.agentRun, state: "paused" as const, pauseReason: "task-identity-changed" as const } };
+  const context = { repositoryPath: null, repositoryName: null, workspaceName: null, taskTitle: null };
+  const stop = describeAgentRunNotification(detail, context)!;
+  expect(stop.kind).toBe("agent_run.blocked");
+  expect(store.createNotification({ notification: { ...stop, createdAt: "2026-10-01T09:00:00.000Z" } }).inserted).toBe(true);
+  store.createNotification({ notification: {
+    id: "reminder", kind: "agent_run.sign_off_requested", title: "Reminder", body: "", action: null,
+    payload: { source: "agent-run-reminder", agentRunIds: [detail.agentRun.id] }, createdAt: "2026-10-01T09:00:00.000Z",
+  } });
+  store.markAllNotificationsRead({ readAt: "2026-10-01T10:00:00.000Z" });
+  for (let index = 0; index < 55; index += 1) {
+    createNotification({ id: `completed-${String(index).padStart(2, "0")}`, createdAt: "2026-10-02T00:00:00.000Z" });
+  }
+  store.pruneNotifications({ now: "2026-11-01T00:00:00.000Z" });
+
+  const ids = store.listNotifications().map((row) => row.id);
+  expect(ids).toContain(stop.id);
+  expect(ids).not.toContain("reminder");
+  // The launch re-read finds the stop already recorded: nothing new to announce.
+  expect(store.createNotification({ notification: stop }).inserted).toBe(false);
+
+  // Once the run moved on, the resolved stop is ordinary history again.
+  store.markNotificationRead({ id: stop.id, resolvedAt: "2026-11-01T00:00:00.000Z" });
+  store.pruneNotifications({ now: "2026-12-01T00:00:00.000Z" });
+  expect(store.listNotifications().map((row) => row.id)).not.toContain(stop.id);
+});

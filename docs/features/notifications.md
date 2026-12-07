@@ -19,7 +19,7 @@ Reopening Stave keeps interrupted requests in history and clears them from the
 unread count once they can no longer be answered. Requests that still accept an
 answer remain available. Restoring an existing notification is silent.
 
-Stave keeps the 50 most recent notifications and deletes older ones automatically. Approval and input requests that are still waiting for you are never deleted by this limit, no matter how old they are.
+Stave keeps the 50 most recent notifications and deletes older ones automatically. Approval and input requests that are still waiting for you are never deleted by this limit, no matter how old they are. Neither is the notification for an agent run that is still stopped for you, so restarting or updating Stave never raises the same stop again as a new "Needs you". A stop that began before Stave reopened comes back quietly and already read; only a stop that begins after launch makes a sound or a banner.
 
 ## Open The Center
 
