@@ -246,7 +246,7 @@ function answered(mode: "behavior-changes" | "always" = "behavior-changes") {
 test("work that changed no files finishes without its review and repair, and records why for both", () => {
   const aggregate = answered();
   const decision = decide(aggregate);
-  expect(decision).toEqual({ action: "complete-stage", next: "finish", skipUnchangedReview: true });
+  expect(decision).toEqual({ action: "complete-stage", next: "finish", skipWorkReview: "work-unchanged" });
   const change = applyAgentRunDecision({ aggregate, decision, now: AGENT_RUN_NOW });
   expect(change.agentRun).toMatchObject({ state: "completed", currentStageIndex: 2, turnCount: aggregate.agentRun.turnCount });
   expect(change.upserts.map(({ stageId, status }) => ({ stageId, status }))).toEqual([
@@ -263,7 +263,10 @@ test.each(["changed-files", "truncated-paths", "unread-paths", "no-start-commit"
   (boundary) => {
     const aggregate = answered(boundary === "always" ? "always" : "behavior-changes"), record = aggregate.stages[0]!;
     if (boundary === "changed-files") record.facts!.changedPaths = ["src/billing.ts"];
-    if (boundary === "truncated-paths") record.facts!.changedPathsTruncated = true;
+    if (boundary === "truncated-paths") {
+      record.facts!.changedPaths = ["docs/proposal.md"];
+      record.facts!.changedPathsTruncated = true;
+    }
     if (boundary === "unread-paths") delete record.facts!.changedPaths;
     if (boundary === "no-start-commit") record.startHeadSha = null;
     if (boundary === "changed-after-report") record.facts!.workspaceRevision = { status: "known", revision: "edited-after-report" };
@@ -274,9 +277,22 @@ test.each(["changed-files", "truncated-paths", "unread-paths", "no-start-commit"
     if (boundary === "repair-sign-off") repair!.signOff = "ask";
     if (boundary === "explicit-check") repair!.acceptanceCriteria = [{ text: "Check final revision", verification: "stave-check" }];
     const decision = decide(aggregate);
-    expect(decision).not.toHaveProperty("skipUnchangedReview");
+    expect(decision).not.toHaveProperty("skipWorkReview");
     // Unmet work blocks; everything else moves on to the review (or asks first).
     if (boundary !== "unmet-goal") expect(decision).toMatchObject({ action: "complete-stage", next: boundary === "review-sign-off" ? "sign-off" : "start" });
+  },
+);
+
+test.each(["always", "custom", "review-sign-off", "repair-sign-off", "explicit-check"] as const)(
+  "documentation-only work keeps the review requirement when %s", (boundary) => {
+    const aggregate = answered(boundary === "always" ? "always" : "behavior-changes");
+    aggregate.stages[0]!.facts!.changedPaths = ["docs/proposal.md"];
+    const [, review, repair] = aggregate.agentRun.workflow.stages;
+    if (boundary === "custom" && review?.kind === "ai") delete review.skipIfDocumentationOnly;
+    if (boundary === "review-sign-off") review!.signOff = "ask";
+    if (boundary === "repair-sign-off") repair!.signOff = "ask";
+    if (boundary === "explicit-check") repair!.acceptanceCriteria = [{ text: "Check final revision", verification: "stave-check" }];
+    expect(decide(aggregate)).toEqual({ action: "complete-stage", next: boundary === "review-sign-off" ? "sign-off" : "start" });
   },
 );
 

@@ -6,7 +6,7 @@ import {
 import { TARS_OWNER_CALLABLE_AGENT_IDS, tarsOwnerAgent } from "../src/lib/tars/agents";
 import { createAgentRun, createStageRecord, type AgentRunStageRecord } from "../src/lib/agent-runs/domain";
 import type { AgentRunDetail } from "../src/lib/agent-runs/api";
-import { mayFinishUnchangedWork } from "../src/lib/agent-runs/review-finalization";
+import { skippableWorkReviewStage } from "../src/lib/agent-runs/review-finalization";
 import { FIX_REVIEW_STAGE_ID, REVIEW_STAGE_ID } from "../src/lib/agents/review-before-done";
 import { getBuiltinAgent } from "../src/lib/agents/starters";
 import { AGENT_CONFIG_LIMITS } from "../src/lib/agents/schema";
@@ -44,10 +44,11 @@ describe("Tars execution workflow", () => {
       expect(work).toMatchObject({ kind: "ai", acceptanceCriteria: [{ text: "Search works", required: true }] });
       // Review runs only when files changed, and the fix stage only when the review asked for changes.
       expect(review).toMatchObject({ kind: "ai", agentConfigId: "reviewer", pinCommit: true, skipIfWorkUnchanged: true });
+      expect(review).not.toHaveProperty("skipIfDocumentationOnly");
       expect(fix).toMatchObject({ kind: "ai", skipIfReviewPassed: true });
       expect(fix && "agentConfigId" in fix ? fix.agentConfigId : undefined).toBeUndefined();
       // The run engine recognizes the shape it may finish early.
-      expect(mayFinishUnchangedWork({ workflow, currentStageIndex: 0 })).toBe(true);
+      expect(skippableWorkReviewStage({ workflow, currentStageIndex: 0 })).toBeTruthy();
     }
   });
 
@@ -77,7 +78,7 @@ describe("Tars execution workflow", () => {
       expect(fix && "agentConfigId" in fix ? fix.agentConfigId : undefined).toBeUndefined();
       expect(instructionOf(workflow, 2)).toContain("Fix them yourself in this task");
       expect(instructionOf(workflow, 2)).not.toContain("helper");
-      expect(mayFinishUnchangedWork({ workflow, currentStageIndex: 0 })).toBe(true);
+      expect(skippableWorkReviewStage({ workflow, currentStageIndex: 0 })).toBeTruthy();
     }
   });
 

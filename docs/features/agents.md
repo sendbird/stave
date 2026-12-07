@@ -193,12 +193,18 @@ draft PR → Watch checks → Ready for review.
   **When behavior changes** (default), **Always** or **Off**. When it is on, a
   run commits its verified changes and the Reviewer checks the assignment's
   result (on the other provider when it can). Under **When behavior changes**,
-  work that changes no files, such as an answer or research reported in the
-  run, ends after its report: Stave skips Review and Fix review findings when it
-  read the workspace after the report and found no commit, edit or new file
-  since the stage began, every required criterion is met and neither stage asks
-  first. Under **Always**, research and answers are reviewed through their
-  conclusions, sources and artifacts without an empty commit.
+  Stave skips Review and Fix review findings when the reported workspace
+  revision still matches, Git shows no changes or only Markdown documentation
+  changes, and neither stage has required checks or sign-off left. This
+  includes answers, plans saved in Stave, and standalone HTML previews shown
+  in Stave or saved in Scratch. For repository Markdown, Stave recognizes
+  documentation under `docs/` and root files named README, CHANGELOG, plan,
+  proposal or spec (including suffixed names). Agent instructions, product HTML,
+  and mixed changes still go to Review. Verify standalone deliverables during
+  Work and seek focused feedback there when the assignment calls for it.
+  Under **Always**, research and answers are reviewed through their conclusions,
+  sources and artifacts without an empty commit. A custom workflow follows its
+  configured stages.
   Work → Review → Fix review findings remains the sequence. If the independent
   review reports no findings, the workspace is unchanged and no required checks
   or sign-off remain, Stave skips the final repair stage and records why.

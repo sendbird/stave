@@ -181,6 +181,8 @@ const AiStageSchema = z
      * research reported in the run leaves no change for the Reviewer to check.
      */
     skipIfWorkUnchanged: z.boolean().optional(),
+    /** The built-in behavior-changes review also lets documentation-only work finish in Work. */
+    skipIfDocumentationOnly: z.boolean().optional(),
   })
   .strict();
 

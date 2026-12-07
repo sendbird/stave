@@ -37,6 +37,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { execFileSync } from "node:child_process";
 import { readWorkspaceRevision } from "../electron/host-service/supervision/workspace-revision";
+import { collectStageFacts, readHeadSha } from "../electron/host-service/supervision/stage-facts";
 import { observeWorkspaceScript } from "../electron/host-service/supervision/workspace-script-verification";
 import { createAgentRunActionExecutor, type AgentRunScmPort } from "../electron/host-service/supervision/agent-run-actions";
 import { runCommandArgs } from "../electron/main/utils/command";
@@ -408,6 +409,70 @@ test.each(["unchanged", "edited", "edited-after-report"])("work reported through
     ? ["fix-review:skipped", "review:skipped", "work:completed"]
     : ["review:running", "work:completed"]);
   expect(h.runCalls).toHaveLength(skipped ? 1 : 2);
+});
+
+test.each([
+  ["documentation", "documentation-only"],
+  ["uncommitted proposal", "documentation-only"],
+  ["plan and preview", "work-unchanged"],
+  ["mixed change", null],
+  ["product HTML", null],
+  ["agent instructions", null],
+  ["rename out of code", null],
+  ["code staged with original worktree bytes", null],
+  ["documentation edited after report", null],
+] as const)("automatic review uses real workspace changes (%s)", async (variant, skipReason) => {
+  const cwd = mkdtempSync(join(tmpdir(), "stave-review-scope-"));
+  const git = (...args: string[]) => execFileSync("git", ["-c", "user.name=Test", "-c", "user.email=test@example.invalid", ...args], { cwd });
+  const write = (name: string, content: string) => writeFileSync(join(cwd, name), content);
+  const h = createHarness({ workspacePath: cwd, extra: {
+    readHeadSha: () => readHeadSha({ cwd, run: runCommandArgs }),
+    collectStageFacts: (args) => collectStageFacts({ ...args, messages: [], run: runCommandArgs }),
+  } });
+  try {
+    git("init", "-q", "-b", "main");
+    mkdirSync(join(cwd, "docs"));
+    write("app.ts", "export const count = 1;\n");
+    write(".gitignore", ".stave/\n");
+    git("add", ".");
+    git("commit", "-qm", "seed");
+    const workflow = buildAgentRunWorkflow({ agent: { name: "Lead", permission: "auto" }, now: new Date(START) });
+    const id = await startedAgentRun(h, startInput({ workflow }));
+    if (variant === "plan and preview") {
+      mkdirSync(join(cwd, ".stave/context/plans"), { recursive: true });
+      mkdirSync(join(cwd, ".stave/scratch"), { recursive: true });
+      write(".stave/context/plans/proposal.md", "# Proposal");
+      write(".stave/scratch/preview.html", "<h1>Prototype</h1>");
+    } else if (variant === "rename out of code") {
+      git("mv", "app.ts", "docs/proposal.md");
+      git("commit", "-qm", "move source");
+    } else {
+      write("docs/proposal.md", "# Proposal");
+      if (variant === "documentation") {
+        git("add", "docs/proposal.md");
+        git("commit", "-qm", "write proposal");
+      }
+      if (variant === "product HTML") write("index.html", "<script src='app.ts'></script>");
+      if (variant === "agent instructions") write("docs/AGENTS.md", "# Agent instructions");
+      if (variant === "mixed change" || variant === "code staged with original worktree bytes") write("app.ts", "export const count = 2;\n");
+      if (variant === "code staged with original worktree bytes") {
+        git("add", "app.ts");
+        write("app.ts", "export const count = 1;\n");
+      }
+    }
+    await h.runtime.reportStage({ agentRunKey: "key-turn-1", report: { summary: "Verified deliverable" } });
+    if (variant === "documentation edited after report") write("docs/proposal.md", "# Edited after report");
+    h.endTurn("turn-1");
+    await h.tick();
+    expect(h.aggregate(id).agentRun.state).toBe(skipReason ? "completed" : "running");
+    expect(h.runCalls).toHaveLength(skipReason ? 1 : 2);
+    if (!skipReason) expect(h.current(id).stageId).toBe("review");
+    const skipped = h.store.listEventsByKind(id, ["stage-skipped"]);
+    expect(skipped.map((event) => event.detail.reason)).toEqual(skipReason ? [skipReason, skipReason] : []);
+  } finally {
+    h.runtime.stop();
+    rmSync(cwd, { recursive: true, force: true });
+  }
 });
 
 test.each(["changes-requested", "passed"] as const)("results classify a run by its review stage's verdict (%s) with no re-review event", async (verdict) => {

@@ -181,8 +181,7 @@ const GENERAL_AGENTS: readonly AgentConfig[] = [
     // Kept for compatibility with saved run inputs.
     tools: { maxTurns: 60 },
     canCall: ["implementer", "ui-polisher", "debugger", "reviewer", "shipper", "researcher"],
-    // Stave reviews the committed result on the other provider only when the
-    // work changed files, and skips the fix stage when that review passes.
+    // Stave reviews implementation changes on the other provider when available.
     reviewBeforeDone: "behavior-changes",
   }),
   general({
