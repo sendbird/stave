@@ -182,3 +182,22 @@ test("an agent run's current stop outlives history and expiry, so a relaunch can
   store.pruneNotifications({ now: "2026-12-01T00:00:00.000Z" });
   expect(store.listNotifications().map((row) => row.id)).not.toContain(stop.id);
 });
+
+test("Clear history keeps stops and Tars requests that a launch would raise again, and clears the rest", () => {
+  const base = buildAgentRunFixtures(new Date("2026-10-01T09:00:00.000Z")).working;
+  const detail = { ...base, agentRun: { ...base.agentRun, state: "paused" as const, pauseReason: "task-identity-changed" as const } };
+  const context = { repositoryPath: null, repositoryName: null, workspaceName: null, taskTitle: null };
+  const stop = describeAgentRunNotification(detail, context)!;
+  store.createNotification({ notification: stop });
+  createNotification({ id: "tars-request", kind: "tars.decision_requested" });
+  createNotification({ id: "tars-done", kind: "tars.decision_requested" });
+  createNotification({ id: "approval", kind: "task.approval_requested" });
+  createNotification({ id: "completed" });
+  store.markAllNotificationsRead({ readAt: "2026-10-02T00:00:00.000Z" });
+  store.markNotificationRead({ id: "tars-done", resolvedAt: "2026-10-02T00:00:00.000Z" });
+
+  expect(store.clearNotificationHistory()).toBe(3);
+  expect(store.listNotifications().map((row) => row.id).sort()).toEqual([stop.id, "tars-request"].sort());
+  // The next launch finds the stop still recorded: nothing comes back as new.
+  expect(store.createNotification({ notification: stop }).inserted).toBe(false);
+});

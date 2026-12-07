@@ -17,7 +17,6 @@ import { resolveAgentRunAttentionSince } from "@/lib/agent-runs/attention-since"
 import type { AppNotificationCreateInput } from "@/lib/notifications/notification.types";
 import { persistRendererNotifications } from "@/store/app-store-notification-runtime";
 import { useAppStore } from "@/store/app.store";
-import { RENDERER_SESSION_STARTED_AT } from "@/store/task-work-pause";
 
 const LIST_LIMIT = 100;
 const REMINDER_CHECK_MS = 60_000;
@@ -42,9 +41,18 @@ interface FleetAgentRunsState {
   details: Record<string, AgentRunDetail>;
   /** Supersession survives detail eviction and late reads of an older run. */
   latestRunByTask: Record<string, RunHead>;
+  /** Every run the last listing named has been read. */
   loaded: boolean;
+  /**
+   * Runs the listing named whose read failed, or null until a listing
+   * succeeded. Reconciliation leaves only these runs' notifications alone,
+   * so one unreadable run cannot hold every other run's stops open.
+   */
+  unreadRunIds: ReadonlySet<string> | null;
   load: () => Promise<void>;
   refresh: (agentRunId: string) => Promise<void>;
+  /** Reads the runs the listing named but could not read; lists again when no listing succeeded. */
+  retryUnread: () => Promise<void>;
   /** Drops ended history and superseded expiries, retaining current requests. */
   pruneEnded: (now: number) => void;
 }
@@ -99,23 +107,43 @@ function notificationContext(detail: AgentRunDetail) {
 }
 
 /**
+ * When the host last came up for this run. The host records `host-started`
+ * for every active run at boot before it records anything else, so a stop
+ * from this boot (an interrupted turn, an expiry, a missing workspace) is
+ * never older than it.
+ */
+function hostStartedAt(detail: AgentRunDetail) {
+  const event = detail.events.findLast((candidate) => candidate.kind === "host-started");
+  return event ? Date.parse(event.createdAt) : Number.NaN;
+}
+
+/**
  * How a run's notification is written. A change seen while this window is
  * open is announced. At launch every active run is read again: a stop that
- * began before this window opened was announced by an earlier session, so it
- * is restored silently and as read, without a sound, an OS notification, a
- * toast or a new unread "Needs you". A stop that began since is announced.
+ * began before the host's current boot was announced by an earlier session,
+ * so it is restored silently and as read, without a sound, an OS
+ * notification, a toast or a new unread "Needs you". A stop from this boot,
+ * or one whose start Stave cannot place before it, is announced.
  */
 export function planAgentRunNotificationWrite(args: {
   detail: AgentRunDetail;
   notification: AppNotificationCreateInput;
   restoring: boolean;
-  sessionStartedAt: number;
   now: string;
 }): { notification: AppNotificationCreateInput; silent: boolean } {
   if (!args.restoring) return { notification: args.notification, silent: false };
   const since = Date.parse(resolveAgentRunAttentionSince(args.detail));
-  if (!Number.isFinite(since) || since >= args.sessionStartedAt) return { notification: args.notification, silent: false };
+  const boot = hostStartedAt(args.detail);
+  if (!Number.isFinite(since) || !Number.isFinite(boot) || since >= boot) return { notification: args.notification, silent: false };
   return { notification: { ...args.notification, readAt: args.notification.readAt ?? args.now }, silent: true };
+}
+
+/** The runs still unread after `readIds` were read; null stays null. */
+function withoutRead(unread: ReadonlySet<string> | null, readIds: readonly string[]) {
+  if (!unread || !readIds.some((id) => unread.has(id))) return unread;
+  const next = new Set(unread);
+  for (const id of readIds) next.delete(id);
+  return next;
 }
 
 export const useFleetAgentRunsStore = create<FleetAgentRunsState>()((set, get) => {
@@ -130,16 +158,30 @@ export const useFleetAgentRunsStore = create<FleetAgentRunsState>()((set, get) =
     const notification = describeAgentRunNotification(detail, notificationContext(detail));
     if (!notification) return;
     const write = planAgentRunNotificationWrite({
-      detail, notification, restoring: announce === "restore",
-      sessionStartedAt: RENDERER_SESSION_STARTED_AT, now: new Date().toISOString(),
+      detail, notification, restoring: announce === "restore", now: new Date().toISOString(),
     });
     void persistRendererNotifications([write.notification], { silent: write.silent });
   }
+
+  /** A run read after the launch listing: no longer unread, and `loaded` once none is. */
+  function markRead(agentRunId: string) {
+    const unreadRunIds = withoutRead(get().unreadRunIds, [agentRunId]);
+    if (unreadRunIds !== get().unreadRunIds) set({ unreadRunIds, loaded: unreadRunIds?.size === 0 });
+  }
+
+  /** Restores pending decisions, without replaying completed history after its dedupe row expired. */
+  function restore(detail: AgentRunDetail) {
+    if (isActiveAgentRunState(detail.agentRun.state) || detail.agentRun.stopReason === "expired") store(detail, "restore");
+    else store(detail, false);
+  }
+
+  let retrying = false;
 
   return {
     details: {},
     latestRunByTask: {},
     loaded: false,
+    unreadRunIds: null,
 
     load: async () => {
       const api = agentRunsApi();
@@ -161,7 +203,9 @@ export const useFleetAgentRunsStore = create<FleetAgentRunsState>()((set, get) =
       }
       const latestRunByTask = rememberRunHeads(get().latestRunByTask, Object.values(details));
       const kept = dropEndedAgentRuns(details, Date.now(), ENDED_AGENT_RUN_RETENTION_MS, latestRunByTask);
-      set({ details: kept, latestRunByTask, loaded: responses.every((response) => response?.ok && response.agentRun) });
+      const unreadRunIds = new Set(listed.agentRuns.filter((_, index) => !(responses[index]?.ok && responses[index]?.agentRun))
+        .map((agentRun) => agentRun.id));
+      set({ details: kept, latestRunByTask, loaded: unreadRunIds.size === 0, unreadRunIds });
       for (const response of responses) {
         const detail = response?.ok ? response.agentRun : null;
         if (!detail || kept[detail.agentRun.id] !== detail) continue;
@@ -182,6 +226,28 @@ export const useFleetAgentRunsStore = create<FleetAgentRunsState>()((set, get) =
           return { details: rest };
         });
       }
+      if (response?.ok) markRead(agentRunId);
+    },
+
+    retryUnread: async () => {
+      const api = agentRunsApi();
+      if (!api || retrying) return;
+      retrying = true;
+      try {
+        const unread = get().unreadRunIds;
+        if (!unread) {
+          await get().load();
+          return;
+        }
+        for (const agentRunId of unread) {
+          const response = await api.get({ agentRunId }).catch(() => null);
+          if (!response?.ok) continue;
+          if (response.agentRun) restore(response.agentRun);
+          markRead(agentRunId);
+        }
+      } finally {
+        retrying = false;
+      }
     },
 
     pruneEnded: (now) => {
@@ -197,7 +263,10 @@ export function subscribeFleetRunNotificationReconciliation() {
   const pending = new Set<string>();
   const reconcile = () => {
     const runs = useFleetAgentRunsStore.getState();
-    if (!runs.loaded) return;
+    // Without a listing nothing says which runs ended; a run that could not be
+    // read keeps its own notifications until a read succeeds.
+    const unread = runs.unreadRunIds;
+    if (!unread) return;
     const currentIds = new Set(Object.values(runs.details).flatMap((detail) => {
       const notification = describeAgentRunNotification(detail, notificationContext(detail));
       return notification ? [notification.id] : [];
@@ -207,7 +276,8 @@ export function subscribeFleetRunNotificationReconciliation() {
       // Read rows are resolved too: a current stop is kept until resolved, so a
       // stop the run moved past must not stay behind just because it was read.
       if (notification.resolvedAt || notification.kind === "agent_run.completed" || !notification.kind.startsWith("agent_run.") ||
-          typeof notification.payload.agentRunId !== "string" || currentIds.has(notification.id) || pending.has(notification.id)) continue;
+          typeof notification.payload.agentRunId !== "string" || unread.has(notification.payload.agentRunId) ||
+          currentIds.has(notification.id) || pending.has(notification.id)) continue;
       pending.add(notification.id);
       void state.markNotificationRead({ id: notification.id, resolvedAt: new Date().toISOString() })
         .catch(() => {})
@@ -218,7 +288,7 @@ export function subscribeFleetRunNotificationReconciliation() {
     if (state.notifications !== previous.notifications) reconcile();
   });
   const offRuns = useFleetAgentRunsStore.subscribe((state, previous) => {
-    if (state.details !== previous.details || state.loaded !== previous.loaded) reconcile();
+    if (state.details !== previous.details || state.unreadRunIds !== previous.unreadRunIds) reconcile();
   });
   reconcile();
   return () => { offNotifications(); offRuns(); };
@@ -249,7 +319,11 @@ export function useFleetAgentRunSync() {
     let lastRemindedAt: number | null = null;
     const timer = window.setInterval(() => {
       const now = new Date();
-      useFleetAgentRunsStore.getState().pruneEnded(now.getTime());
+      const runs = useFleetAgentRunsStore.getState();
+      // A launch read that failed is tried again, so Fleet's view and the
+      // cleanup of stops the runs moved past do not stay blocked on it.
+      if (!runs.loaded) void runs.retryUnread();
+      runs.pruneEnded(now.getTime());
       const minutes = Math.max(0, Math.min(1_440, useAppStore.getState().settings.runSignOffReminderMinutes || 0));
       const waiting = listWaitingSignOffs(useFleetAgentRunsStore.getState().details).map((entry) => ({
         ...entry,

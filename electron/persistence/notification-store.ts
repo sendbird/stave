@@ -1,7 +1,7 @@
 import type Database from "better-sqlite3";
 import type { ProviderId } from "../../src/lib/providers/provider.types";
 import {
-  APP_NOTIFICATION_KINDS, isAgentRunAttentionNotificationKind, isNotificationAttentionKind, MAX_NOTIFICATION_HISTORY,
+  APP_NOTIFICATION_KINDS, isAgentRunAttentionNotificationKind, isNotificationAttentionKind, isTarsNotificationKind, MAX_NOTIFICATION_HISTORY,
   buildNotificationExpiresAt,
 } from "../../src/lib/notifications/notification.types";
 import type {
@@ -48,6 +48,13 @@ const AGENT_RUN_STOP_KINDS_SQL = APP_NOTIFICATION_KINDS.filter(isAgentRunAttenti
 const AGENT_RUN_STOP_SQL = `(kind IN (${AGENT_RUN_STOP_KINDS_SQL}) AND resolved_at IS NULL AND json_extract(payload_json, '$.source') IS 'agent-run')`;
 /** Rows the history cap and expiry never delete: unanswered requests and current agent run stops. */
 const KEPT_UNTIL_RESOLVED_SQL = `((kind IN (${ATTENTION_KINDS_SQL}) AND resolved_at IS NULL) OR ${AGENT_RUN_STOP_SQL})`;
+const TARS_KINDS_SQL = APP_NOTIFICATION_KINDS.filter(isTarsNotificationKind).map((kind) => `'${kind}'`).join(", ");
+/**
+ * Unresolved rows raised again from live state at every launch (an agent run's
+ * current stop, a Tars request): "Clear history" keeps them, since removing
+ * the row only brings it back as new. Mirrors `isNotificationRaisedFromState`.
+ */
+const RAISED_FROM_STATE_SQL = `((kind IN (${TARS_KINDS_SQL}) AND resolved_at IS NULL) OR ${AGENT_RUN_STOP_SQL})`;
 
 function normalizeNotificationWorkspaceIds(workspaceIds: string[]) {
   return Array.from(
@@ -464,6 +471,7 @@ export class NotificationStore {
         `
       DELETE FROM notifications
       WHERE (read_at IS NOT NULL OR resolved_at IS NOT NULL)
+        AND NOT ${RAISED_FROM_STATE_SQL}
     `,
       )
       .run();

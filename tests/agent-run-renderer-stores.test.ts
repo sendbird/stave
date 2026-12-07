@@ -78,7 +78,7 @@ function resetStores() {
     failureByAgentRun: {},
     pendingByAgentRun: {},
   });
-  useFleetAgentRunsStore.setState({ details: {}, latestRunByTask: {}, loaded: false });
+  useFleetAgentRunsStore.setState({ details: {}, latestRunByTask: {}, loaded: false, unreadRunIds: null });
 }
 
 beforeEach(resetStores);
@@ -201,7 +201,7 @@ describe("run details in the renderer", () => {
       const hydrate = () => useAppStore.setState({ notifications: [obsolete, currentNotification, completion] });
       if (notificationsFirst) hydrate();
       expect(read).toEqual([]);
-      useFleetAgentRunsStore.setState({ details: { current }, loaded: true });
+      useFleetAgentRunsStore.setState({ details: { current }, loaded: true, unreadRunIds: new Set() });
       if (!notificationsFirst) hydrate();
       expect(read).toEqual(["old-blocker"]);
       expect(useAppStore.getState().notifications.find((notification) => notification.id === "old-blocker")?.resolvedAt).toBeDefined();
@@ -255,7 +255,7 @@ describe("run details in the renderer", () => {
         read.push(id);
         useAppStore.setState((state) => ({ notifications: state.notifications.map((notification) => ({ ...notification, readAt: at(3), resolvedAt })) }));
       } });
-    useFleetAgentRunsStore.setState({ loaded: true, details: { [blocked.agentRun.id]: blocked } });
+    useFleetAgentRunsStore.setState({ loaded: true, unreadRunIds: new Set(), details: { [blocked.agentRun.id]: blocked } });
     const off = subscribeFleetRunNotificationReconciliation();
     try {
       installAgentRunsApi({ get: async () => ({ ok: true, agentRun: completion }) });
@@ -367,46 +367,58 @@ describe("run details in the renderer", () => {
 
 describe("agent run stops across a relaunch", () => {
   const context = { repositoryPath: "/tmp/repo", repositoryName: "Repo", workspaceName: "Workspace", taskTitle: "Task" };
-  function pausedFor(minutes: number) {
-    const paused = readAt(minutes, [], { state: "paused" });
+  /** A run paused at `minutes`, read after the host's boot at `bootMinutes`. */
+  function pausedFor(minutes: number, bootMinutes?: number, id = "agent-run-1") {
+    const events = bootMinutes === undefined ? [] : [agentRunEvent("host-started", {}, { createdAt: at(bootMinutes) })];
+    const paused = readAt(minutes, events, { id, state: "paused" });
     paused.agentRun.pauseReason = "task-identity-changed";
     return paused;
   }
 
-  test("a stop from before this window is restored silently and read; a newer one is announced", () => {
-    const detail = pausedFor(0);
-    const notification = describeAgentRunNotification(detail, context)!;
-    const sessionStartedAt = Date.parse(at(10));
-    const restored = planAgentRunNotificationWrite({ detail, notification, restoring: true, sessionStartedAt, now: at(20) });
-    expect(restored).toEqual({ notification: { ...notification, readAt: at(20) }, silent: true });
-    // A stop that began after this window opened was never announced.
-    expect(planAgentRunNotificationWrite({ detail: pausedFor(15), notification, restoring: true, sessionStartedAt, now: at(20) }))
-      .toEqual({ notification, silent: false });
-    // A change seen live is always announced.
-    expect(planAgentRunNotificationWrite({ detail, notification, restoring: false, sessionStartedAt, now: at(20) }))
-      .toEqual({ notification, silent: false });
-  });
-
-  test("launch writes an old stop as read, so it adds no unread Needs you", async () => {
-    const detail = pausedFor(0);
-    installAgentRunsApi({
-      list: async () => ({ ok: true, agentRuns: [detail.agentRun] }),
-      get: async () => ({ ok: true, agentRun: detail }),
-    });
-    const created: Array<{ kind: string; readAt?: string | null }> = [];
+  function captureCreates() {
+    const created: Array<{ id: string; kind: string; readAt?: string | null }> = [];
     Object.assign(window.api!, { persistence: {
       listNotifications: async () => ({ ok: true, notifications: [] }),
-      createNotification: async ({ notification }: { notification: { kind: string; readAt?: string | null } }) => {
+      createNotification: async ({ notification }: { notification: { id: string; kind: string; readAt?: string | null } }) => {
         created.push(notification);
         return { ok: true, inserted: true, notification: null };
       },
       markNotificationRead: async () => ({ ok: true, notification: null }),
       markAllNotificationsRead: async () => ({ ok: true, count: 0 }),
     } });
+    return created;
+  }
+
+  test("only a stop from before the host's current boot is restored silently and read", () => {
+    const notification = describeAgentRunNotification(pausedFor(0, 10), context)!;
+    expect(planAgentRunNotificationWrite({ detail: pausedFor(0, 10), notification, restoring: true, now: at(20) }))
+      .toEqual({ notification: { ...notification, readAt: at(20) }, silent: true });
+    // The host stopped it during this boot (at or after its host-started): never announced yet.
+    expect(planAgentRunNotificationWrite({ detail: pausedFor(10, 10), notification, restoring: true, now: at(20) }))
+      .toEqual({ notification, silent: false });
+    expect(planAgentRunNotificationWrite({ detail: pausedFor(12, 10), notification, restoring: true, now: at(20) }))
+      .toEqual({ notification, silent: false });
+    // Without a boot record Stave cannot place the stop before it: announce.
+    expect(planAgentRunNotificationWrite({ detail: pausedFor(0), notification, restoring: true, now: at(20) }))
+      .toEqual({ notification, silent: false });
+    // A change seen live is always announced.
+    expect(planAgentRunNotificationWrite({ detail: pausedFor(0, 10), notification, restoring: false, now: at(20) }))
+      .toEqual({ notification, silent: false });
+  });
+
+  test("launch writes an old stop as read and announces a stop the host raised at boot", async () => {
+    const old = pausedFor(0, 10, "old-run");
+    const fresh = pausedFor(11, 10, "boot-run");
+    installAgentRunsApi({
+      list: async () => ({ ok: true, agentRuns: [old.agentRun, fresh.agentRun] }),
+      get: async ({ agentRunId }: { agentRunId: string }) => ({ ok: true, agentRun: agentRunId === "old-run" ? old : fresh }),
+    });
+    const created = captureCreates();
     await useFleetAgentRunsStore.getState().load();
-    expect(created).toHaveLength(1);
-    expect(created[0]).toMatchObject({ kind: "agent_run.blocked" });
-    expect(created[0]!.readAt).toEqual(expect.any(String));
+    const byRun = new Map(created.map((row) => [row.id.includes("old-run") ? "old" : "fresh", row]));
+    expect(created).toHaveLength(2);
+    expect(byRun.get("old")!.readAt).toEqual(expect.any(String));
+    expect(byRun.get("fresh")!.readAt ?? null).toBeNull();
   });
 
   test("a read stop the run moved past is resolved, so it is not kept forever", () => {
@@ -419,10 +431,48 @@ describe("agent run stops across a relaunch", () => {
       useAppStore.setState((state) => ({ notifications: state.notifications.map((notification) => notification.id === id
         ? { ...notification, resolvedAt } : notification) }));
     } });
-    useFleetAgentRunsStore.setState({ details: { [current.agentRun.id]: current }, loaded: true });
+    useFleetAgentRunsStore.setState({ details: { [current.agentRun.id]: current }, loaded: true, unreadRunIds: new Set() });
     const off = subscribeFleetRunNotificationReconciliation();
     try {
       expect(resolved).toEqual(["old-stop"]);
+    } finally { off(); useAppStore.setState(before, true); }
+  });
+
+  test("one unreadable run holds only its own stops, and a later read restores authority", async () => {
+    const before = useAppStore.getState();
+    const readable = pausedFor(1, 10, "readable");
+    const unreadable = pausedFor(1, 10, "unreadable");
+    let unreadableFails = true;
+    installAgentRunsApi({
+      list: async () => ({ ok: true, agentRuns: [readable.agentRun, unreadable.agentRun] }),
+      get: async ({ agentRunId }: { agentRunId: string }) => agentRunId === "readable" ? { ok: true, agentRun: readable }
+        : unreadableFails ? Promise.reject(new Error("read failed")) : { ok: true, agentRun: unreadable },
+    });
+    captureCreates();
+    const notificationFor = (id: string, agentRunId: string) => ({
+      ...describeAgentRunNotification(readable, context)!, id, payload: { source: "agent-run", agentRunId }, createdAt: at(0), readAt: at(0),
+    }) as AppNotification;
+    const resolved: string[] = [];
+    useAppStore.setState({
+      notifications: [notificationFor("stale-readable", "readable"), notificationFor("held-unreadable", "unreadable")],
+      markNotificationRead: async ({ id, resolvedAt }) => {
+        resolved.push(id);
+        useAppStore.setState((state) => ({ notifications: state.notifications.map((notification) => notification.id === id
+          ? { ...notification, resolvedAt } : notification) }));
+      },
+    });
+    const off = subscribeFleetRunNotificationReconciliation();
+    try {
+      await useFleetAgentRunsStore.getState().load();
+      expect(useFleetAgentRunsStore.getState().loaded).toBe(false);
+      expect(resolved).toEqual(["stale-readable"]);
+
+      unreadableFails = false;
+      await useFleetAgentRunsStore.getState().retryUnread();
+      expect(useFleetAgentRunsStore.getState().loaded).toBe(true);
+      expect(useFleetAgentRunsStore.getState().unreadRunIds?.size).toBe(0);
+      expect(useFleetAgentRunsStore.getState().details.unreadable).toBeDefined();
+      expect(resolved).toEqual(["stale-readable", "held-unreadable"]);
     } finally { off(); useAppStore.setState(before, true); }
   });
 });

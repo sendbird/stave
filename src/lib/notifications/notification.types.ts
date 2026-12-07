@@ -121,14 +121,31 @@ export function isNotificationKeptUntilResolved(
   notification: Pick<AppNotification, "kind" | "resolvedAt" | "payload">,
 ) {
   if (notification.resolvedAt) return false;
-  return isNotificationAttentionKind(notification.kind) ||
+  return isNotificationAttentionKind(notification.kind) || isNotificationRaisedFromState(notification);
+}
+
+/**
+ * Unresolved rows Stave raises again from live state at every launch: an
+ * agent run's current stop (Fleet) and a Tars request (Tars sync). The row is
+ * the only record that it was raised, so removing it brings it back as new.
+ * The SQLite store states the same rule as `RAISED_FROM_STATE_SQL`.
+ */
+export function isNotificationRaisedFromState(
+  notification: Pick<AppNotification, "kind" | "resolvedAt" | "payload">,
+) {
+  if (notification.resolvedAt) return false;
+  return isTarsNotificationKind(notification.kind) ||
     (isAgentRunAttentionNotificationKind(notification.kind) && notification.payload?.source === "agent-run");
 }
 
+/**
+ * Read or resolved rows "Clear history" removes. A row raised from live state
+ * stays while it holds: clearing it would only bring it back on the next launch.
+ */
 export function isNotificationHistoryClearable(
-  notification: Pick<AppNotification, "readAt" | "resolvedAt">,
+  notification: Pick<AppNotification, "kind" | "readAt" | "resolvedAt" | "payload">,
 ) {
-  return Boolean(notification.readAt || notification.resolvedAt);
+  return Boolean(notification.readAt || notification.resolvedAt) && !isNotificationRaisedFromState(notification);
 }
 
 export function buildNotificationExpiresAt(args: {
