@@ -51,10 +51,11 @@ const KEPT_UNTIL_RESOLVED_SQL = `((kind IN (${ATTENTION_KINDS_SQL}) AND resolved
 const TARS_KINDS_SQL = APP_NOTIFICATION_KINDS.filter(isTarsNotificationKind).map((kind) => `'${kind}'`).join(", ");
 /**
  * Unresolved rows raised again from live state at every launch (an agent run's
- * current stop, a Tars request): "Clear history" keeps them, since removing
- * the row only brings it back as new. Mirrors `isNotificationRaisedFromState`.
+ * current stop, an open Tars request): "Clear history" keeps them, since
+ * removing the row only brings it back as new. A completed Tars result is never
+ * raised again, so it clears. Mirrors `isNotificationRaisedFromState`.
  */
-const RAISED_FROM_STATE_SQL = `((kind IN (${TARS_KINDS_SQL}) AND resolved_at IS NULL) OR ${AGENT_RUN_STOP_SQL})`;
+const RAISED_FROM_STATE_SQL = `((kind IN (${TARS_KINDS_SQL}) AND resolved_at IS NULL AND json_extract(payload_json, '$.tarsCompletion') IS NOT 1) OR ${AGENT_RUN_STOP_SQL})`;
 
 function normalizeNotificationWorkspaceIds(workspaceIds: string[]) {
   return Array.from(

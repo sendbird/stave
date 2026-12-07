@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, jest, test } from "bun:test";
 import type { AgentRunChangedEvent, AgentRunCommandResponse, AgentRunDetail } from "../src/lib/agent-runs/api";
 import { isOlderAgentRunDetail } from "../src/lib/agent-runs/agent-run-view";
 import { describeAgentRunNotification } from "../src/lib/agent-runs/notifications";
@@ -19,7 +19,8 @@ import {
   selectAgentRunTurnDivider,
   useAgentRunsStore,
 } from "../src/store/agent-runs-store";
-import { AGENT_RUN_NOW, agentRunDetail, agentRunEvent, agentRunFixture } from "./fixtures/agent-run-fixtures";
+import { AGENT_RUN_NOW, agentRunDetail, agentRunEvent, agentRunFixture, patchCurrent } from "./fixtures/agent-run-fixtures";
+import { currentStageRecord } from "../src/lib/agent-runs/domain";
 
 import { registerAgentRunBridge, startAgentRunForSend } from "../src/store/agent-run-send";
 import { useAgentAssignmentsStore, type TaskAgent } from "../src/store/agent-assignments-store";
@@ -367,13 +368,53 @@ describe("run details in the renderer", () => {
 
 describe("agent run stops across a relaunch", () => {
   const context = { repositoryPath: "/tmp/repo", repositoryName: "Repo", workspaceName: "Workspace", taskTitle: "Task" };
-  /** A run paused at `minutes`, read after the host's boot at `bootMinutes`. */
-  function pausedFor(minutes: number, bootMinutes?: number, id = "agent-run-1") {
-    const events = bootMinutes === undefined ? [] : [agentRunEvent("host-started", {}, { createdAt: at(bootMinutes) })];
-    const paused = readAt(minutes, events, { id, state: "paused" });
+  /** This app session started at minute 10. */
+  const APP_STARTED_AT = at(10);
+  /** An event at `minutes`, with the sequence the store gave it. */
+  const eventAt = (kind: Parameters<typeof agentRunEvent>[0], minutes: number, sequence: number, detail: Record<string, unknown> = {}) =>
+    ({ ...agentRunEvent(kind, detail, { createdAt: at(minutes) }), sequence });
+
+  /** A run Stave paused at `minutes`, with the earlier events given. */
+  function pausedAt(minutes: number, id = "agent-run-1", earlier: AgentRunDetail["events"] = []) {
+    const paused = readAt(minutes, [eventAt("agent-run-started", -100, 1), ...earlier, eventAt("paused", minutes, 50)], { id, state: "paused" });
     paused.agentRun.pauseReason = "task-identity-changed";
     return paused;
   }
+
+  /** A run whose stage blocked at `blockedMinutes`, paused by the host at `pausedMinutes` as it booted at `bootMinutes`. */
+  function blockedThenPaused(blockedMinutes: number, pausedMinutes: number, bootMinutes: number) {
+    const aggregate = patchCurrent(agentRunFixture(), { status: "blocked", detail: "Needs a token" });
+    const record = currentStageRecord(aggregate);
+    const detail = agentRunDetail({
+      ...aggregate,
+      agentRun: { ...aggregate.agentRun, state: "paused", pauseReason: "task-identity-changed", updatedAt: at(pausedMinutes) },
+    }, [
+      eventAt("agent-run-started", -100, 1),
+      eventAt("stage-blocked", blockedMinutes, 2, { stageId: record.stageId, attempt: record.attempt }),
+      eventAt("host-started", bootMinutes, 3),
+      eventAt("paused", pausedMinutes, 4),
+    ]);
+    return detail;
+  }
+
+  /** A run that expired at `minutes`, in a session whose host booted at `bootMinutes`. */
+  function expiredAt(minutes: number, bootMinutes: number, id = "agent-run-1") {
+    const expired = readAt(minutes, [
+      eventAt("agent-run-started", -100, 1),
+      eventAt("host-started", bootMinutes, 2),
+      eventAt("agent-run-ended", minutes, 3, { outcome: "stopped", reason: "expired" }),
+    ], { id, state: "stopped" });
+    expired.agentRun.stopReason = "expired";
+    return expired;
+  }
+
+  const plan = (detail: AgentRunDetail, overrides: Partial<Parameters<typeof planAgentRunNotificationWrite>[0]> = {}) => {
+    const notification = describeAgentRunNotification(detail, context)!;
+    const write = planAgentRunNotificationWrite({ detail, notification, restoring: true, appStartedAt: APP_STARTED_AT, now: at(20), ...overrides });
+    return { silent: write.silent, read: write.notification.readAt ?? null };
+  };
+  const QUIET = { silent: true, read: at(20) };
+  const ANNOUNCED = { silent: false, read: null };
 
   function captureCreates() {
     const created: Array<{ id: string; kind: string; readAt?: string | null }> = [];
@@ -389,28 +430,55 @@ describe("agent run stops across a relaunch", () => {
     return created;
   }
 
-  test("only a stop from before the host's current boot is restored silently and read", () => {
-    const notification = describeAgentRunNotification(pausedFor(0, 10), context)!;
-    expect(planAgentRunNotificationWrite({ detail: pausedFor(0, 10), notification, restoring: true, now: at(20) }))
-      .toEqual({ notification: { ...notification, readAt: at(20) }, silent: true });
-    // The host stopped it during this boot (at or after its host-started): never announced yet.
-    expect(planAgentRunNotificationWrite({ detail: pausedFor(10, 10), notification, restoring: true, now: at(20) }))
-      .toEqual({ notification, silent: false });
-    expect(planAgentRunNotificationWrite({ detail: pausedFor(12, 10), notification, restoring: true, now: at(20) }))
-      .toEqual({ notification, silent: false });
-    // Without a boot record Stave cannot place the stop before it: announce.
-    expect(planAgentRunNotificationWrite({ detail: pausedFor(0), notification, restoring: true, now: at(20) }))
-      .toEqual({ notification, silent: false });
+  test("a stop from before this app session is restored quietly; one from this session is announced", () => {
+    expect(plan(pausedAt(0))).toEqual(QUIET);
+    // The host stopped it while this session booted, at or after its start: never announced yet.
+    expect(plan(pausedAt(10))).toEqual(ANNOUNCED);
+    expect(plan(pausedAt(12))).toEqual(ANNOUNCED);
+    // Without the session start Stave cannot place the stop: announce.
+    expect(plan(pausedAt(0), { appStartedAt: null })).toEqual(ANNOUNCED);
     // A change seen live is always announced.
-    expect(planAgentRunNotificationWrite({ detail: pausedFor(0, 10), notification, restoring: false, now: at(20) }))
-      .toEqual({ notification, silent: false });
+    expect(plan(pausedAt(0), { restoring: false })).toEqual(ANNOUNCED);
+  });
+
+  test("a pause the host recorded at boot on an already blocked stage is announced, not dated by the old block", () => {
+    expect(plan(blockedThenPaused(0, 12, 11))).toEqual(ANNOUNCED);
+    // The same pause from an earlier session stays quiet.
+    expect(plan(blockedThenPaused(0, 5, 4))).toEqual(QUIET);
+  });
+
+  test("an expiry from an earlier session stays quiet; one recorded while this session booted is announced", () => {
+    // An ended run gets no host-started at later boots, so only the session start places it.
+    expect(plan(expiredAt(5, -50))).toEqual(QUIET);
+    expect(plan(expiredAt(11, 10.5))).toEqual(ANNOUNCED);
+  });
+
+  test("a stop from the previous session stays quiet before the host records this boot", () => {
+    // The renderer read the run before this boot's host-started: the latest marker is the previous boot.
+    expect(plan(pausedAt(5, "agent-run-1", [eventAt("host-started", 2, 3)]))).toEqual(QUIET);
+  });
+
+  test("a stop whose event left the loaded tail is placed by the oldest loaded event", () => {
+    const outOfTail = (oldestMinutes: number) => {
+      const detail = pausedAt(0);
+      detail.events = Array.from({ length: 4 }, (_, index) => eventAt(index % 2 ? "host-stopped" : "host-started", oldestMinutes + index, 900 + index));
+      return detail;
+    };
+    // Every loaded event is older than this session, so the pause is too.
+    expect(plan(outOfTail(3))).toEqual(QUIET);
+    // The loaded events are all from this session: the pause could be either side.
+    expect(plan(outOfTail(11))).toEqual(ANNOUNCED);
+    // The full history is loaded and holds no pause: nothing places it.
+    const complete = outOfTail(3);
+    complete.events[0] = { ...complete.events[0]!, sequence: 1 };
+    expect(plan(complete)).toEqual(ANNOUNCED);
   });
 
   test("launch writes an old stop as read and announces a stop the host raised at boot", async () => {
-    const old = pausedFor(0, 10, "old-run");
-    const fresh = pausedFor(11, 10, "boot-run");
+    const old = pausedAt(0, "old-run");
+    const fresh = pausedAt(11, "boot-run");
     installAgentRunsApi({
-      list: async () => ({ ok: true, agentRuns: [old.agentRun, fresh.agentRun] }),
+      list: async () => ({ ok: true, agentRuns: [old.agentRun, fresh.agentRun], appStartedAt: APP_STARTED_AT }),
       get: async ({ agentRunId }: { agentRunId: string }) => ({ ok: true, agentRun: agentRunId === "old-run" ? old : fresh }),
     });
     const created = captureCreates();
@@ -423,7 +491,7 @@ describe("agent run stops across a relaunch", () => {
 
   test("a read stop the run moved past is resolved, so it is not kept forever", () => {
     const before = useAppStore.getState();
-    const current = pausedFor(1);
+    const current = pausedAt(1);
     const stale = { ...describeAgentRunNotification(current, context)!, id: "old-stop", createdAt: at(0), readAt: at(0) } as AppNotification;
     const resolved: string[] = [];
     useAppStore.setState({ notifications: [stale], markNotificationRead: async ({ id, resolvedAt }) => {
@@ -438,41 +506,103 @@ describe("agent run stops across a relaunch", () => {
     } finally { off(); useAppStore.setState(before, true); }
   });
 
-  test("one unreadable run holds only its own stops, and a later read restores authority", async () => {
-    const before = useAppStore.getState();
-    const readable = pausedFor(1, 10, "readable");
-    const unreadable = pausedFor(1, 10, "unreadable");
-    let unreadableFails = true;
-    installAgentRunsApi({
-      list: async () => ({ ok: true, agentRuns: [readable.agentRun, unreadable.agentRun] }),
-      get: async ({ agentRunId }: { agentRunId: string }) => agentRunId === "readable" ? { ok: true, agentRun: readable }
-        : unreadableFails ? Promise.reject(new Error("read failed")) : { ok: true, agentRun: unreadable },
-    });
-    captureCreates();
-    const notificationFor = (id: string, agentRunId: string) => ({
-      ...describeAgentRunNotification(readable, context)!, id, payload: { source: "agent-run", agentRunId }, createdAt: at(0), readAt: at(0),
-    }) as AppNotification;
+  /** Notifications for the given runs, with resolutions recorded. */
+  function holdNotifications(runIds: string[]) {
     const resolved: string[] = [];
+    const template = describeAgentRunNotification(pausedAt(1), context)!;
     useAppStore.setState({
-      notifications: [notificationFor("stale-readable", "readable"), notificationFor("held-unreadable", "unreadable")],
+      notifications: runIds.map((agentRunId) => ({
+        ...template, id: `stop-${agentRunId}`, payload: { source: "agent-run", agentRunId }, createdAt: at(0), readAt: at(0),
+      }) as AppNotification),
       markNotificationRead: async ({ id, resolvedAt }) => {
         resolved.push(id);
         useAppStore.setState((state) => ({ notifications: state.notifications.map((notification) => notification.id === id
           ? { ...notification, resolvedAt } : notification) }));
       },
     });
+    return resolved;
+  }
+
+  test("one unreadable run holds only its own stops, and a later read restores authority", async () => {
+    const before = useAppStore.getState();
+    const readable = pausedAt(1, "readable");
+    const unreadable = pausedAt(1, "unreadable");
+    let unreadableFails = true;
+    installAgentRunsApi({
+      list: async () => ({ ok: true, agentRuns: [readable.agentRun, unreadable.agentRun], appStartedAt: APP_STARTED_AT }),
+      get: async ({ agentRunId }: { agentRunId: string }) => agentRunId === "readable" ? { ok: true, agentRun: readable }
+        : unreadableFails ? Promise.reject(new Error("read failed")) : { ok: true, agentRun: unreadable },
+    });
+    captureCreates();
+    const resolved = holdNotifications(["readable-stale", "unreadable"]);
+    useAppStore.setState((state) => ({ notifications: state.notifications.map((notification) => notification.id === "stop-readable-stale"
+      ? { ...notification, payload: { ...notification.payload, agentRunId: "readable" } } : notification) }));
     const off = subscribeFleetRunNotificationReconciliation();
     try {
       await useFleetAgentRunsStore.getState().load();
       expect(useFleetAgentRunsStore.getState().loaded).toBe(false);
-      expect(resolved).toEqual(["stale-readable"]);
+      expect(resolved).toEqual(["stop-readable-stale"]);
 
       unreadableFails = false;
       await useFleetAgentRunsStore.getState().retryUnread();
       expect(useFleetAgentRunsStore.getState().loaded).toBe(true);
       expect(useFleetAgentRunsStore.getState().unreadRunIds?.size).toBe(0);
       expect(useFleetAgentRunsStore.getState().details.unreadable).toBeDefined();
-      expect(resolved).toEqual(["stale-readable", "held-unreadable"]);
+      expect(resolved).toEqual(["stop-readable-stale", "stop-unreadable"]);
     } finally { off(); useAppStore.setState(before, true); }
+  });
+
+  test("a run deleted after the listing stops holding its stops once the next listing leaves it out", async () => {
+    const before = useAppStore.getState();
+    const kept = pausedAt(1, "kept");
+    const deleted = pausedAt(1, "deleted");
+    let listed = [kept.agentRun, deleted.agentRun];
+    installAgentRunsApi({
+      list: async () => ({ ok: true, agentRuns: listed, appStartedAt: APP_STARTED_AT }),
+      get: async ({ agentRunId }: { agentRunId: string }) => agentRunId === "kept" ? { ok: true, agentRun: kept }
+        : { ok: false, agentRun: null, code: "not-active", message: "Run not found." },
+    });
+    captureCreates();
+    const resolved = holdNotifications(["deleted"]);
+    const off = subscribeFleetRunNotificationReconciliation();
+    try {
+      await useFleetAgentRunsStore.getState().load();
+      expect(useFleetAgentRunsStore.getState().loaded).toBe(false);
+      expect(resolved).toEqual([]);
+
+      listed = [kept.agentRun];
+      await useFleetAgentRunsStore.getState().retryUnread();
+      expect(useFleetAgentRunsStore.getState().loaded).toBe(true);
+      expect(resolved).toEqual(["stop-deleted"]);
+    } finally { off(); useAppStore.setState(before, true); }
+  });
+
+  test("a read that never answers does not hold later retries", async () => {
+    const before = useAppStore.getState();
+    const run = pausedAt(1, "slow");
+    let hangs = true;
+    installAgentRunsApi({
+      list: async () => ({ ok: true, agentRuns: [run.agentRun], appStartedAt: APP_STARTED_AT }),
+      get: () => hangs ? new Promise<never>(() => {}) : Promise.resolve({ ok: true, agentRun: run }),
+    });
+    captureCreates();
+    useFleetAgentRunsStore.setState({ unreadRunIds: new Set(["slow"]), loaded: false });
+    jest.useFakeTimers();
+    try {
+      let settled = false;
+      const first = useFleetAgentRunsStore.getState().retryUnread().then(() => { settled = true; });
+      // The read starts after the listing answers; let it start, then let its wait run out.
+      for (let step = 0; step < 50 && !settled; step += 1) {
+        await Promise.resolve();
+        jest.advanceTimersByTime(120_000);
+      }
+      await first;
+      expect(useFleetAgentRunsStore.getState().loaded).toBe(false);
+
+      hangs = false;
+      await useFleetAgentRunsStore.getState().retryUnread();
+      expect(useFleetAgentRunsStore.getState().loaded).toBe(true);
+      expect(useFleetAgentRunsStore.getState().details.slow).toBeDefined();
+    } finally { jest.useRealTimers(); useAppStore.setState(before, true); }
   });
 });

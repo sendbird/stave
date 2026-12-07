@@ -19,6 +19,8 @@ import { useFleetBulkActions } from "@/components/layout/useFleetBulkActions";
 import { clearFleetAttentionSnoozes } from "@/lib/fleet/attention-snooze-client";
 import { CountBadge } from "@/components/system/CountBadge";
 import {
+  countClearableHistory,
+  describeClearedHistory,
   getNextNotificationView,
   type NotificationView,
 } from "@/components/layout/top-bar-notifications.utils";
@@ -167,6 +169,7 @@ export function TopBarNotifications(props: { noDragStyle: CSSProperties }) {
   const unreadCount = unreadEntries.length;
   const needsYouTaskCount = useFleetAttention((snapshot) => snapshot.needsYouTaskCount);
   const historyCount = historyEntries.length;
+  const clearableHistoryCount = countClearableHistory(historyEntries);
   const hasEntries = allEntries.length > 0 || historyCount > 0 || visibleEntries.length > 0;
   // A failed read keeps the list it had under a notice, and before any list it
   // is an error with Retry, never "no notifications".
@@ -224,16 +227,10 @@ export function TopBarNotifications(props: { noDragStyle: CSSProperties }) {
   async function handleClearHistory() {
     setPendingActionId("clear-history");
     try {
-      const count = await clearNotificationHistory();
+      const cleared = await clearNotificationHistory();
       closeClearHistoryPrompt();
-      toast.success(
-        count === 1
-          ? i18n.t("shell:topBarNotifications.cleared1Notification")
-          : i18n.t("shell:topBarNotifications.clearedNotifications", { value1: count }),
-        {
-          description: i18n.t("shell:topBarNotifications.everyNotificationThatWasInHistoryWas"),
-        },
-      );
+      const result = describeClearedHistory({ cleared, remaining: useAppStore.getState().notifications });
+      toast.success(result.title, { description: result.description });
     } catch (error) {
       toast.error(i18n.t("shell:topBarNotifications.couldNotClearNotificationHistory"), {
         description: error instanceof Error ? error.message : String(error),
@@ -433,7 +430,7 @@ export function TopBarNotifications(props: { noDragStyle: CSSProperties }) {
                     size="sm"
                     xstyle={notificationsStyles.destructiveAction}
                     disabled={
-                      historyCount === 0 || pendingActionId === "clear-history"
+                      clearableHistoryCount === 0 || pendingActionId === "clear-history"
                     }
                     onClick={() => {
                       setClearHistoryPromptPending(true);
@@ -567,7 +564,7 @@ export function TopBarNotifications(props: { noDragStyle: CSSProperties }) {
       <ConfirmDialog
         open={clearHistoryPromptOpen}
         title={i18n.t("shell:topBarNotifications.clearNotificationHistory")}
-        description={i18n.t("shell:topBarNotifications.thisPermanentlyRemovesEveryNotificationCurrentlyIn")}
+        description={i18n.t("shell:topBarNotifications.clearHistoryRemovesReadNotifications")}
         confirmLabel={i18n.t("shell:topBarNotifications.clearHistory")}
         loading={pendingActionId === "clear-history"}
         onCancel={closeClearHistoryPrompt}

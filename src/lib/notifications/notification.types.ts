@@ -126,16 +126,18 @@ export function isNotificationKeptUntilResolved(
 
 /**
  * Unresolved rows Stave raises again from live state at every launch: an
- * agent run's current stop (Fleet) and a Tars request (Tars sync). The row is
- * the only record that it was raised, so removing it brings it back as new.
+ * agent run's current stop (Fleet) and an open Tars request (Tars sync). The
+ * row is the only record that it was raised, so removing it brings it back as
+ * new. A completed Tars result (`tarsCompletion`) is not one: Tars sync treats
+ * completed work as seen at launch and never raises it again.
  * The SQLite store states the same rule as `RAISED_FROM_STATE_SQL`.
  */
 export function isNotificationRaisedFromState(
   notification: Pick<AppNotification, "kind" | "resolvedAt" | "payload">,
 ) {
   if (notification.resolvedAt) return false;
-  return isTarsNotificationKind(notification.kind) ||
-    (isAgentRunAttentionNotificationKind(notification.kind) && notification.payload?.source === "agent-run");
+  if (isTarsNotificationKind(notification.kind)) return notification.payload?.tarsCompletion !== true;
+  return isAgentRunAttentionNotificationKind(notification.kind) && notification.payload?.source === "agent-run";
 }
 
 /**

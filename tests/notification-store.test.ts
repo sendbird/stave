@@ -191,12 +191,17 @@ test("Clear history keeps stops and Tars requests that a launch would raise agai
   store.createNotification({ notification: stop });
   createNotification({ id: "tars-request", kind: "tars.decision_requested" });
   createNotification({ id: "tars-done", kind: "tars.decision_requested" });
+  // A completed Tars result is never raised again, so it clears like other history.
+  store.createNotification({ notification: {
+    id: "tars-result", kind: "tars.result_ready", title: "Result", body: "", action: null,
+    payload: { source: "tars", responsibilityId: "work-1", tarsSignalId: "tars-result", tarsCompletion: true },
+  } });
   createNotification({ id: "approval", kind: "task.approval_requested" });
   createNotification({ id: "completed" });
   store.markAllNotificationsRead({ readAt: "2026-10-02T00:00:00.000Z" });
   store.markNotificationRead({ id: "tars-done", resolvedAt: "2026-10-02T00:00:00.000Z" });
 
-  expect(store.clearNotificationHistory()).toBe(3);
+  expect(store.clearNotificationHistory()).toBe(4);
   expect(store.listNotifications().map((row) => row.id).sort()).toEqual([stop.id, "tars-request"].sort());
   // The next launch finds the stop still recorded: nothing comes back as new.
   expect(store.createNotification({ notification: stop }).inserted).toBe(false);

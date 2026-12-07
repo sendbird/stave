@@ -13,13 +13,19 @@ import type { AgentRunDetail, AgentRunsBridgeApi } from "@/lib/agent-runs/api";
 import { currentStageRecord, isActiveAgentRunState } from "@/lib/agent-runs/domain";
 import { describeAgentRunNotification, describeSignOffReminder } from "@/lib/agent-runs/notifications";
 import { isOlderAgentRunDetail } from "@/lib/agent-runs/agent-run-view";
-import { resolveAgentRunAttentionSince } from "@/lib/agent-runs/attention-since";
+import { findAgentRunStopEvent, resolveAgentRunAttentionSince } from "@/lib/agent-runs/attention-since";
 import type { AppNotificationCreateInput } from "@/lib/notifications/notification.types";
 import { persistRendererNotifications } from "@/store/app-store-notification-runtime";
 import { useAppStore } from "@/store/app.store";
 
-const LIST_LIMIT = 100;
+const LIST_ARGS = { limit: 100, includeActive: true, includeAttention: true } as const;
 const REMINDER_CHECK_MS = 60_000;
+/**
+ * How long a launch read waits for the host. `agent-run.invoke` has no host
+ * timeout, so one read that never answers would otherwise hold every later
+ * retry. Longer than the host's own startup limit, so a slow boot still loads.
+ */
+const RUN_READ_TIMEOUT_MS = 120_000;
 
 /** How long an ended agent run stays in Fleet after it ends. */
 export const ENDED_AGENT_RUN_RETENTION_MS = 30 * 60_000;
@@ -107,38 +113,51 @@ function notificationContext(detail: AgentRunDetail) {
 }
 
 /**
- * When the host last came up for this run. The host records `host-started`
- * for every active run at boot before it records anything else, so a stop
- * from this boot (an interrupted turn, an expiry, a missing workspace) is
- * never older than it.
+ * Whether the stop a run's notification describes began before `boundary`.
+ * When its event scrolled out of the loaded tail, it came before the oldest
+ * loaded event, so that event bounds it.
  */
-function hostStartedAt(detail: AgentRunDetail) {
-  const event = detail.events.findLast((candidate) => candidate.kind === "host-started");
-  return event ? Date.parse(event.createdAt) : Number.NaN;
+function stopBeganBefore(detail: AgentRunDetail, boundary: number) {
+  const event = findAgentRunStopEvent(detail);
+  if (event) return Date.parse(event.createdAt) < boundary;
+  const oldest = detail.events[0];
+  return Boolean(oldest && oldest.sequence > 1 && Date.parse(oldest.createdAt) < boundary);
 }
 
 /**
  * How a run's notification is written. A change seen while this window is
- * open is announced. At launch every active run is read again: a stop that
- * began before the host's current boot was announced by an earlier session,
- * so it is restored silently and as read, without a sound, an OS
- * notification, a toast or a new unread "Needs you". A stop from this boot,
- * or one whose start Stave cannot place before it, is announced.
+ * open is announced. At launch every active run and unresolved expiry is read
+ * again: a stop that began before this app session started was announced by
+ * an earlier one, so it is restored silently and as read, without a sound, an
+ * OS notification, a toast or a new unread "Needs you". A stop from this
+ * session, including one the host recorded while it booted, or one Stave
+ * cannot place before the session start, is announced.
  */
 export function planAgentRunNotificationWrite(args: {
   detail: AgentRunDetail;
   notification: AppNotificationCreateInput;
   restoring: boolean;
+  /** `AgentRunListResponse.appStartedAt` of the listing that named the run. */
+  appStartedAt: string | null;
   now: string;
 }): { notification: AppNotificationCreateInput; silent: boolean } {
-  if (!args.restoring) return { notification: args.notification, silent: false };
-  const since = Date.parse(resolveAgentRunAttentionSince(args.detail));
-  const boot = hostStartedAt(args.detail);
-  if (!Number.isFinite(since) || !Number.isFinite(boot) || since >= boot) return { notification: args.notification, silent: false };
+  const boundary = Date.parse(args.appStartedAt ?? "");
+  if (!args.restoring || !Number.isFinite(boundary) || !stopBeganBefore(args.detail, boundary)) {
+    return { notification: args.notification, silent: false };
+  }
   return { notification: { ...args.notification, readAt: args.notification.readAt ?? args.now }, silent: true };
 }
 
-/** The runs still unread after `readIds` were read; null stays null. */
+/** The answer, or null when the request fails or does not answer in time. */
+function readWithin<T>(request: () => Promise<T>): Promise<T | null> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timedOut = new Promise<null>((resolve) => {
+    timer = setTimeout(() => resolve(null), RUN_READ_TIMEOUT_MS);
+  });
+  return Promise.race([request().catch(() => null), timedOut]).finally(() => clearTimeout(timer));
+}
+
+/** The runs still unread after `readIds` were read or left the listing; null stays null. */
 function withoutRead(unread: ReadonlySet<string> | null, readIds: readonly string[]) {
   if (!unread || !readIds.some((id) => unread.has(id))) return unread;
   const next = new Set(unread);
@@ -147,6 +166,10 @@ function withoutRead(unread: ReadonlySet<string> | null, readIds: readonly strin
 }
 
 export const useFleetAgentRunsStore = create<FleetAgentRunsState>()((set, get) => {
+  let retrying = false;
+  /** The session start the latest listing reported; launch restores compare stops with it. */
+  let appStartedAt: string | null = null;
+
   function store(detail: AgentRunDetail, announce: boolean | "restore") {
     // An answer that left the host before the stored one must not replace it.
     if (isOlderAgentRunDetail(detail, get().details[detail.agentRun.id])) return;
@@ -158,14 +181,14 @@ export const useFleetAgentRunsStore = create<FleetAgentRunsState>()((set, get) =
     const notification = describeAgentRunNotification(detail, notificationContext(detail));
     if (!notification) return;
     const write = planAgentRunNotificationWrite({
-      detail, notification, restoring: announce === "restore", now: new Date().toISOString(),
+      detail, notification, restoring: announce === "restore", appStartedAt, now: new Date().toISOString(),
     });
     void persistRendererNotifications([write.notification], { silent: write.silent });
   }
 
-  /** A run read after the launch listing: no longer unread, and `loaded` once none is. */
-  function markRead(agentRunId: string) {
-    const unreadRunIds = withoutRead(get().unreadRunIds, [agentRunId]);
+  /** Runs read after the launch listing, or gone from it: no longer unread, and `loaded` once none is. */
+  function markRead(agentRunIds: readonly string[]) {
+    const unreadRunIds = withoutRead(get().unreadRunIds, agentRunIds);
     if (unreadRunIds !== get().unreadRunIds) set({ unreadRunIds, loaded: unreadRunIds?.size === 0 });
   }
 
@@ -174,8 +197,6 @@ export const useFleetAgentRunsStore = create<FleetAgentRunsState>()((set, get) =
     if (isActiveAgentRunState(detail.agentRun.state) || detail.agentRun.stopReason === "expired") store(detail, "restore");
     else store(detail, false);
   }
-
-  let retrying = false;
 
   return {
     details: {},
@@ -186,12 +207,11 @@ export const useFleetAgentRunsStore = create<FleetAgentRunsState>()((set, get) =
     load: async () => {
       const api = agentRunsApi();
       if (!api) return;
-      const listed = await api.list({ limit: LIST_LIMIT, includeActive: true, includeAttention: true }).catch(() => null);
+      const listed = await readWithin(() => api.list(LIST_ARGS));
       if (!listed?.ok) return;
+      appStartedAt = listed.appStartedAt ?? null;
       const responses = await Promise.all(
-        listed.agentRuns.map(async (agentRun) => {
-          return api.get({ agentRunId: agentRun.id }).catch(() => null);
-        }),
+        listed.agentRuns.map((agentRun) => readWithin(() => api.get({ agentRunId: agentRun.id }))),
       );
       // Compare the entire read before dropping ended history. Otherwise an old
       // successor can be discarded before its expired predecessor arrives.
@@ -226,7 +246,7 @@ export const useFleetAgentRunsStore = create<FleetAgentRunsState>()((set, get) =
           return { details: rest };
         });
       }
-      if (response?.ok) markRead(agentRunId);
+      if (response?.ok) markRead([agentRunId]);
     },
 
     retryUnread: async () => {
@@ -234,17 +254,24 @@ export const useFleetAgentRunsStore = create<FleetAgentRunsState>()((set, get) =
       if (!api || retrying) return;
       retrying = true;
       try {
-        const unread = get().unreadRunIds;
-        if (!unread) {
+        if (!get().unreadRunIds) {
           await get().load();
           return;
         }
-        for (const agentRunId of unread) {
-          const response = await api.get({ agentRunId }).catch(() => null);
-          if (!response?.ok) continue;
+        // List again: a run deleted or ended since the last listing is not
+        // named any more and has nothing left to read.
+        const listed = await readWithin(() => api.list(LIST_ARGS));
+        if (!listed?.ok) return;
+        appStartedAt = listed.appStartedAt ?? null;
+        const named = new Set(listed.agentRuns.map((agentRun) => agentRun.id));
+        const unread = [...(get().unreadRunIds ?? [])];
+        markRead(unread.filter((agentRunId) => !named.has(agentRunId)));
+        await Promise.all(unread.filter((agentRunId) => named.has(agentRunId)).map(async (agentRunId) => {
+          const response = await readWithin(() => api.get({ agentRunId }));
+          if (!response?.ok) return;
           if (response.agentRun) restore(response.agentRun);
-          markRead(agentRunId);
-        }
+          markRead([agentRunId]);
+        }));
       } finally {
         retrying = false;
       }

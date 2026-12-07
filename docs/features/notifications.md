@@ -19,7 +19,7 @@ Reopening Stave keeps interrupted requests in history and clears them from the
 unread count once they can no longer be answered. Requests that still accept an
 answer remain available. Restoring an existing notification is silent.
 
-Stave keeps the 50 most recent notifications and deletes older ones automatically. Approval and input requests that are still waiting for you are never deleted by this limit, no matter how old they are. Neither is the notification for an agent run that is still stopped for you, so restarting or updating Stave never raises the same stop again as a new "Needs you". A stop that began before Stave reopened comes back quietly and already read. A stop that begins while Stave starts up, such as a run that expired or lost its workspace while Stave was closed, still makes a sound and a banner.
+Stave keeps the 50 most recent notifications and deletes older ones automatically. Approval and input requests that are still waiting for you are never deleted by this limit, no matter how old they are. Neither is the notification for an agent run that is still stopped for you, so restarting or updating Stave never raises the same stop again as a new "Needs you". A stop that began before this launch comes back quietly and already read, including a run that expired during an earlier session. A stop that begins while Stave starts up, such as a run that expired or lost its workspace while Stave was closed, still makes a sound and a banner, and so does a stop whose start Stave can no longer find in the run's recent history.
 
 ## Open The Center
 
@@ -34,7 +34,9 @@ Stave keeps the 50 most recent notifications and deletes older ones automaticall
   requests with failing checks, requested changes or conflicts. `History` keeps
   every notification you have read, and `Clear history` removes them. An agent
   run that is still stopped for you and an open Tars request stay until they
-  are settled, since Stave would raise them again when it next starts.
+  are settled, since Stave would raise them again when it next starts. When
+  History holds only those, `Clear history` is unavailable, and the message
+  after clearing says how many stayed.
 - Opening an item reads it, in the bell or in Fleet. `Mark read` reads it
   without opening, and `Mark all read` reads everything.
 - With a row focused, `ArrowUp` and `ArrowDown` move between rows and `Enter`
