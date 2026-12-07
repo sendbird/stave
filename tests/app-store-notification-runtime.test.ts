@@ -119,6 +119,17 @@ describe("the shared notification sound", () => {
     expect(showToast).toHaveBeenCalledTimes(1);
   });
 
+  test("a silent restore stores the row without a sound, a toast or an OS notification", async () => {
+    const showNative = mock(async () => ({ ok: true }));
+    globalThis.window = { api: { notifications: { showNative } } } as unknown as Window & typeof globalThis;
+    const subject = runtime({ nativeNotificationsEnabled: true });
+    await subject.persistNotifications([notification("agent_run.blocked")], { silent: true });
+    expect(subject.readState().notifications).toHaveLength(1);
+    expect(playPreset).not.toHaveBeenCalled();
+    expect(showToast).not.toHaveBeenCalled();
+    expect(showNative).not.toHaveBeenCalled();
+  });
+
   test("a repeated Tars notification stays quiet across hydration and refresh", async () => {
     const subject = runtime();
     await subject.persistNotifications([notification("tars.decision_requested")]);

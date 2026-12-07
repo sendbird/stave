@@ -109,10 +109,45 @@ export function isNotificationPendingAttention(
   );
 }
 
-export function isNotificationHistoryClearable(
-  notification: Pick<AppNotification, "readAt" | "resolvedAt">,
+/**
+ * Rows retention never drops while they still hold: an unanswered request,
+ * and an agent run's notification for the stop it is in now. That stop's row
+ * is its dedupe record; Fleet re-reads active runs at launch, so losing the
+ * row raised the same stop as new on every restart. Batched sign-off
+ * reminders (`source: "agent-run-reminder"`) age out like other history.
+ * The SQLite store states the same rule as `KEPT_UNTIL_RESOLVED_SQL`.
+ */
+export function isNotificationKeptUntilResolved(
+  notification: Pick<AppNotification, "kind" | "resolvedAt" | "payload">,
 ) {
-  return Boolean(notification.readAt || notification.resolvedAt);
+  if (notification.resolvedAt) return false;
+  return isNotificationAttentionKind(notification.kind) || isNotificationRaisedFromState(notification);
+}
+
+/**
+ * Unresolved rows Stave raises again from live state at every launch: an
+ * agent run's current stop (Fleet) and an open Tars request (Tars sync). The
+ * row is the only record that it was raised, so removing it brings it back as
+ * new. A completed Tars result (`tarsCompletion`) is not one: Tars sync treats
+ * completed work as seen at launch and never raises it again.
+ * The SQLite store states the same rule as `RAISED_FROM_STATE_SQL`.
+ */
+export function isNotificationRaisedFromState(
+  notification: Pick<AppNotification, "kind" | "resolvedAt" | "payload">,
+) {
+  if (notification.resolvedAt) return false;
+  if (isTarsNotificationKind(notification.kind)) return notification.payload?.tarsCompletion !== true;
+  return isAgentRunAttentionNotificationKind(notification.kind) && notification.payload?.source === "agent-run";
+}
+
+/**
+ * Read or resolved rows "Clear history" removes. A row raised from live state
+ * stays while it holds: clearing it would only bring it back on the next launch.
+ */
+export function isNotificationHistoryClearable(
+  notification: Pick<AppNotification, "kind" | "readAt" | "resolvedAt" | "payload">,
+) {
+  return Boolean(notification.readAt || notification.resolvedAt) && !isNotificationRaisedFromState(notification);
 }
 
 export function buildNotificationExpiresAt(args: {
@@ -152,17 +187,17 @@ export function sortNotificationsNewestFirst<
 }
 
 /**
- * Keeps the newest `limit` notifications plus every unresolved attention
- * notification, and drops the rest. Returned newest-first.
+ * Keeps the newest `limit` notifications plus every row kept until resolved
+ * (`isNotificationKeptUntilResolved`), and drops the rest. Returned newest-first.
  */
 export function trimNotificationsToHistoryLimit<
-  T extends Pick<AppNotification, "createdAt" | "id" | "kind" | "resolvedAt">,
+  T extends Pick<AppNotification, "createdAt" | "id" | "kind" | "resolvedAt" | "payload">,
 >(notifications: T[], limit: number = MAX_NOTIFICATION_HISTORY) {
   const maxHistory = Math.max(1, limit);
   const kept: T[] = [];
   let retained = 0;
   for (const notification of sortNotificationsNewestFirst(notifications)) {
-    if (isNotificationPendingAttention(notification)) {
+    if (isNotificationKeptUntilResolved(notification)) {
       kept.push(notification);
       continue;
     }

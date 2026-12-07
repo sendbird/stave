@@ -23,6 +23,13 @@ import {
   AgentRunStartArgsSchema,
 } from "./agent-run-schemas";
 
+/**
+ * When this main process started, before it spawned the host. Every stop the
+ * host records in this app session, boot-time ones included, is later; Fleet
+ * restores older stops at launch without announcing them again.
+ */
+const APP_STARTED_AT = new Date(Date.now() - process.uptime() * 1000).toISOString();
+
 function describeInvalidArgs(error: z.ZodError) {
   const issue = error.issues[0];
   const path = issue?.path.join(".");
@@ -155,7 +162,7 @@ export function registerAgentRunHandlers() {
     try {
       const result = await invokeAgentRun<{ agentRuns: AgentRun[] }>("list", parsed.data);
       return result.ok
-        ? { ok: true, agentRuns: result.value.agentRuns }
+        ? { ok: true, agentRuns: result.value.agentRuns, appStartedAt: APP_STARTED_AT }
         : { ok: false, agentRuns: [], code: result.code, message: result.message };
     } catch (error) {
       return {

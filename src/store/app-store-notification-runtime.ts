@@ -99,6 +99,7 @@ export function createAppStoreNotificationRuntime(args: {
 
   const persistNotification = async (
     notification: AppNotificationCreateInput,
+    options?: PersistNotificationOptions,
   ) => {
     try {
       const result = await createPersistedNotification({ notification });
@@ -112,8 +113,9 @@ export function createAppStoreNotificationRuntime(args: {
           notification: result.notification!,
         }),
       }));
-      // Only the writer that inserted the row may announce it.
-      if (!result.inserted) {
+      // Only the writer that inserted the row may announce it, and a restored
+      // record of something announced before announces nothing.
+      if (!result.inserted || options?.silent) {
         return result.notification;
       }
       if (result.notification.payload.tarsManaged === true) {
@@ -186,9 +188,10 @@ export function createAppStoreNotificationRuntime(args: {
 
   const persistNotifications = async (
     notifications: AppNotificationCreateInput[],
+    options?: PersistNotificationOptions,
   ) => {
     for (const notification of notifications) {
-      await persistNotification(notification);
+      await persistNotification(notification, options);
     }
   };
 
@@ -199,8 +202,16 @@ export function createAppStoreNotificationRuntime(args: {
   };
 }
 
+/**
+ * `silent`: store the row without the sound, the OS notification or the
+ * toast, for a record of something already announced in an earlier session.
+ */
+export interface PersistNotificationOptions {
+  silent?: boolean;
+}
+
 let registeredPersistNotifications:
-  | ((notifications: AppNotificationCreateInput[]) => Promise<void>)
+  | ((notifications: AppNotificationCreateInput[], options?: PersistNotificationOptions) => Promise<void>)
   | null = null;
 
 /**
@@ -210,6 +221,7 @@ let registeredPersistNotifications:
  */
 export function persistRendererNotifications(
   notifications: AppNotificationCreateInput[],
+  options?: PersistNotificationOptions,
 ) {
-  return registeredPersistNotifications?.(notifications) ?? Promise.resolve();
+  return registeredPersistNotifications?.(notifications, options) ?? Promise.resolve();
 }

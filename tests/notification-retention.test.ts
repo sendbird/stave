@@ -267,6 +267,33 @@ describe("notification retention", () => {
     ).toEqual(["arriving"]);
   });
 
+  test("Clear history keeps a current agent run stop and an open Tars request in both stores", () => {
+    const read = {
+      id: "stop", kind: "agent_run.blocked", title: "Needs you", body: "", repositoryPath: null, repositoryName: null,
+      workspaceId: "workspace-1", workspaceName: "Main", taskId: "task-1", taskTitle: "Task", turnId: null, providerId: "codex",
+      action: null, payload: { source: "agent-run", agentRunId: "run-1" },
+      createdAt: "2026-07-01T00:00:00.000Z", readAt: "2026-07-01T00:01:00.000Z",
+    } satisfies AppNotification;
+    const tars = { ...read, id: "tars", kind: "tars.decision_requested", payload: {} } satisfies AppNotification;
+    const reminder = { ...read, id: "reminder", kind: "agent_run.sign_off_requested", payload: { source: "agent-run-reminder" } } satisfies AppNotification;
+    const resolvedStop = { ...read, id: "resolved-stop", resolvedAt: "2026-07-01T00:02:00.000Z" } satisfies AppNotification;
+    // Tars sync never raises a completed result again, so it clears.
+    const tarsResult = { ...read, id: "tars-result", kind: "tars.result_ready", payload: { source: "tars", tarsCompletion: true } } satisfies AppNotification;
+    expect([...getNotificationHistoryClearableIds([read, tars, reminder, resolvedStop, tarsResult])].sort())
+      .toEqual(["reminder", "resolved-stop", "tars-result"]);
+  });
+
+  test("the browser store's Clear history keeps a current agent run stop", async () => {
+    await createNotification({ notification: {
+      id: "stop", kind: "agent_run.blocked", title: "Needs you", body: "", repositoryPath: null, repositoryName: null,
+      workspaceId: "workspace-1", workspaceName: "Main", taskId: "task-1", taskTitle: "Task", turnId: null, providerId: "codex",
+      action: null, payload: { source: "agent-run", agentRunId: "run-1" }, createdAt: "2026-07-01T00:00:00.000Z",
+      readAt: "2026-07-01T00:01:00.000Z",
+    } });
+    expect(await clearNotificationHistory()).toBe(0);
+    expect((await listNotifications()).map((row) => row.id)).toEqual(["stop"]);
+  });
+
   test("validates resolution and prune fields at the IPC boundary", () => {
     expect(
       MarkNotificationReadArgsSchema.parse({

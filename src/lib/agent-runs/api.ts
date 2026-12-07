@@ -153,6 +153,11 @@ export interface AgentRunInsightsResponse {
 export interface AgentRunListResponse {
   ok: boolean;
   agentRuns: AgentRun[];
+  /**
+   * When this app session started (its main process), on a listing the app
+   * answered. A stop recorded before it was announced by an earlier session.
+   */
+  appStartedAt?: string;
   code?: AgentRunFailureCode;
   message?: string;
 }
