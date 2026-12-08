@@ -177,7 +177,7 @@ gh pr view --json ...
 | `scm:get-pr-status`         | `gh pr list --head <branch> --state open --json ...`, falling back to `gh pr view --json ...` | Prefer the open PR for the local branch. If there is no current PR, check its differently named upstream in the tracked repository |
 | `scm:get-pr-status-for-url` | `gh pr view <url> --json ...`                  | Fetch metadata for a manually linked GitHub PR URL |
 | `scm:set-pr-ready`          | `gh pr ready`                                  | Convert draft → ready for review                   |
-| `scm:merge-pr`              | `gh pr merge --<method> [--match-head-commit <oid>]`, then `gh pr view` + `git push origin --delete <head>` | Merge with a repository-allowed strategy pinned to the head commit shown in the UI. The result is read back from GitHub, so a non-zero `gh` exit after the merge (local cleanup fails in linked worktrees) still reports `merged: true`; remote branch deletion is best-effort |
+| `scm:merge-pr`              | `gh pr merge --<method> [--match-head-commit <oid>]`, then `gh pr view` and remote branch cleanup | Merge with a repository-allowed strategy pinned to the head commit shown in the UI. The result is read back from GitHub, so a non-zero `gh` exit after the merge (local cleanup fails in linked worktrees) still reports `merged: true`; remote branch deletion is best-effort. For a PR addressed by URL, Stave checks that it uses the current branch in origin and that the remote head still matches the merged commit |
 | `scm:update-pr-branch`      | `gh pr update-branch`, then `git fetch origin && git merge --ff-only origin/<head>` when the worktree is clean | Update the PR branch on GitHub (this is what clears `BEHIND`), then fast-forward the local worktree; a dirty worktree is left untouched with a warning |
 | `scm:create-pr`              | `gh pr create` (+ optional `gh pr merge --auto [--<method>]`) | Create a ready PR and optionally queue auto-merge. A "pull request already exists" refusal returns `existingPrUrl` so the UI can refresh and open the existing PR |
 | `scm:pr-manage`             | One of the `gh` commands in [Managing a pull request](#managing-a-pull-request), chosen by the request's `action` | Read, edit, request reviewers, convert to draft, switch auto-merge, close or reopen the pull request named by URL |
@@ -289,7 +289,8 @@ The dialog keeps the base branch simple by default. It shows the current remote 
 
 - For a ready PR, **Settings → Prompts & Skills → Prompts → PR Completion → Queue Auto-Merge** controls whether Stave also queues the repository default or an explicitly selected merge method (`merge`, `squash`, or `rebase`) with `gh pr merge --auto`.
 - The generated description follows the repository's pull request template: a file named pull_request_template.md in `.github/`, the repository root or `docs/` (matched in any letter case, searched in that order), else the first Markdown file by name in a `PULL_REQUEST_TEMPLATE/` folder in one of those places. A template over 64 KiB is ignored. Implemented in `electron/host-service/pull-request-template.ts`.
-- If the PR is created but auto-merge cannot be enabled, the dialog keeps the existing PR URL and reports the exact blocker instead of hiding the partial result.
+- Stave checks the selected files and source commit before publishing. If either changes during review or verification, review the updated source and confirm again. Stave pushes the confirmed commit to the source branch.
+- If GitHub creates the PR but Stave cannot confirm auto-merge, a persistent warning toast shows the reason and the PR URL. Select **Open** in that toast to continue on GitHub.
 - Every PR the flow creates gets a **pull request watch** on the task it was created from (see [Check-back schedules](wake-ups.md#pull-request-watch)): when its checks fail or its branch conflicts with the base, Stave wakes that task — after any running turn — with the failing checks and links or the conflict, asking it to fix and push. Review comments are opt-in per task from Schedules. **Settings → Prompts & Skills → Prompts → PR Completion → Watch pull requests Stave creates** turns it off. A task that already has a check-back schedule keeps it, and a toast says the PR was not watched. Implemented in `src/components/layout/pull-request/auto-pull-request-watch.ts`.
 - When uncommitted files are auto-committed during PR creation, progress, success, and failure messages are shown inline inside the dialog instead of as transient toast notifications.
 - While commit, push, or PR creation is running, the dialog no longer accepts dismiss attempts that would clear the prepared title and description mid-flight.
@@ -410,7 +411,7 @@ request. When GitHub refuses an action, Stave shows GitHub's message.
   press Enter. This works even when the suggestions cannot be loaded.
 - **Save** sends only what you changed: the title, the description, and the
   review requests you added or removed.
-- If the save fails, the dialog stays open with your text and shows the reason.
+- If the save fails, Stave reopens the dialog with your text and the reason when you stay on that screen. If you moved, return to the PR and choose **Details** in the warning toast.
 - Stave reads the pull request again right before saving. If someone changed
   the title or description on GitHub after you opened the dialog, nothing is
   sent yet: your text stays, the dialog says what changed, and the button

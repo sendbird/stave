@@ -15,6 +15,7 @@ export function PullRequestStackSlot(props: { cwd: string; branch?: string; prUr
     <PullRequestStackNotice stack={stack.stack} onRetarget={() => setRetargeting(true)} />
     <PullRequestStackRetargetDialog
       open={retargeting} onOpenChange={setRetargeting} cwd={props.cwd}
+      targetPrUrl={props.prUrl}
       plan={stack.stack?.retarget ?? null} longLivedBranchPatterns={stack.patterns} onSettled={stack.refresh}
     />
   </div>;

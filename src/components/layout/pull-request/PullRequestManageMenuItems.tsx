@@ -136,13 +136,14 @@ export function PullRequestManageDialogs({ manage }: { manage: PullRequestManage
   return (
     <>
       <PullRequestEditDialog
+        key={JSON.stringify([manage.cwd, manage.prUrl])}
         open={manage.dialog === "edit"}
         onOpenChange={(open) => manage.setDialog(open ? "edit" : null)}
         prUrl={manage.prUrl}
         cwd={manage.cwd}
         onSaved={() => manage.afterWrite()}
       />
-      <Dialog open={manage.dialog === "close"} onOpenChange={(open) => { if (!closing) manage.setDialog(open ? "close" : null); }}>
+      <Dialog open={manage.dialog === "close"} onOpenChange={(open) => manage.setDialog(open ? "close" : null)}>
         <DialogContent showCloseButton={false} data-pr-close-dialog="">
           <DialogHeader>
             <DialogTitle>
@@ -152,7 +153,7 @@ export function PullRequestManageDialogs({ manage }: { manage: PullRequestManage
           </DialogHeader>
           {manage.closeError ? <InlineNoticeBanner notice={{ tone: "danger", title: t("prManage.toast.closeFailed"), description: manage.closeError }} /> : null}
           <DialogFooter>
-            <Button type="button" variant="outline" disabled={closing} onClick={() => manage.setDialog(null)}>
+            <Button type="button" variant="outline" onClick={() => manage.setDialog(null)}>
               {i18n.t("common:actions.cancel")}
             </Button>
             <Button type="button" variant="destructive" disabled={manage.busy !== null} onClick={() => void manage.confirmClose()}>

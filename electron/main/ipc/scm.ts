@@ -25,7 +25,7 @@ import {
   SubmitGitHubPrReviewArgsSchema,
   TryAutoFixLintArgsSchema,
 } from "./schemas";
-import { ScmCommitArgsSchema } from "./scm-commit-schema";
+import { ScmCommitArgsSchema, ScmStatusArgsSchema } from "./scm-commit-schema";
 
 
 function invalidGraphResult(stderr: string) {
@@ -66,8 +66,8 @@ export function registerScmHandlers() {
   ipcMain.handle("scm:seed-worktree-dependencies", (_event, input: unknown) =>
     seedWorktreeDependencies(WorktreeDependenciesArgsSchema.parse(input)),
   );
-  ipcMain.handle("scm:status", (_event, args: { cwd?: string }) =>
-    invokeHostService("scm.status", args),
+  ipcMain.handle("scm:status", (_event, args: unknown) =>
+    invokeHostService("scm.status", ScmStatusArgsSchema.parse(args)),
   );
 
   ipcMain.handle("scm:stage-all", (_event, args: { cwd?: string }) =>

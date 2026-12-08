@@ -131,6 +131,7 @@ import type {
 } from "@/lib/source-control-review";
 import type { ProviderSlashCommand } from "@/lib/providers/provider-command-catalog";
 import type { GitHubPrPayload } from "@/lib/pr-status";
+import type { PrPublishSource, ScmCommitArgs, ScmPrSource, ScmStatusArgs } from "@/lib/scm-pr-source";
 import type { PrCheckLogExcerpt, PrContextIndex } from "@/lib/pr-context";
 import type {
   GitHubPrInboxKind,
@@ -1455,6 +1456,7 @@ interface SourceControlStatusItem {
 }
 
 interface SourceControlStatusResult {
+  source?: ScmPrSource;
   ok: boolean;
   branch: string;
   items: SourceControlStatusItem[];
@@ -1475,14 +1477,10 @@ interface WindowSourceControlApi {
   checkoutWorkspacePr?: (args: import("@/lib/workspace-pr-checkout").WorkspacePrCheckoutArgs) => Promise<import("@/lib/workspace-pr-checkout").WorkspacePrCheckoutResult>;
   createWorktree?: (args: import("@/lib/git-worktree-creation").GitWorktreeCreateArgs) => Promise<import("@/lib/git-worktree-creation").WorktreeCreationFailure | null>;
   seedWorktreeDependencies?: (args: import("@/lib/worktree-dependencies").WorktreeDependenciesArgs) => Promise<import("@/lib/worktree-dependencies").WorktreeDependenciesResult>;
-  getStatus?: (args: { cwd?: string }) => Promise<SourceControlStatusResult>;
+  getStatus?: (args: ScmStatusArgs) => Promise<SourceControlStatusResult>;
   stageAll?: (args: { cwd?: string }) => Promise<SourceControlCommandResult>;
   unstageAll?: (args: { cwd?: string }) => Promise<SourceControlCommandResult>;
-  commit?: (args: {
-    message: string;
-    cwd?: string;
-    paths?: string[];
-  }) => Promise<SourceControlCommandResult>;
+  commit?: (args: ScmCommitArgs) => Promise<SourceControlCommandResult & { commitOid?: string; sourceChanged?: boolean }>;
   tryAutoFixLint?: (args: { cwd?: string; paths?: string[] }) => Promise<{
     ok: boolean;
     fixAttempted: boolean;
@@ -1631,6 +1629,7 @@ interface WindowSourceControlApi {
     cwd?: string;
   }) => Promise<SourceControlCommandResult & { reason?: import("@/lib/workspace-pr-checkout").WorkspacePrPushReason }>;
   createPR?: (args: {
+    source?: PrPublishSource;
     title: string;
     body?: string;
     baseBranch?: string;
@@ -1646,6 +1645,7 @@ interface WindowSourceControlApi {
     merged?: boolean;
     /** Set when gh refused because this branch already has an open PR. */
     existingPrUrl?: string;
+    sourceChanged?: boolean;
     stderr?: string;
   }>;
   getPrStack?: (args: GetPrStackArgs) => Promise<GetPrStackResult>;

@@ -1,8 +1,64 @@
 import { i18n } from "@/i18n";
 import { toast } from "@/lib/notifications/toast";
 import { useAppStore } from "@/store/app.store";
+import { useLayoutEffect, useRef, useSyncExternalStore } from "react";
 
 const modalSelector = '[role="dialog"][aria-modal="true"]:not([data-ending-style])';
+
+/** Toasts outlive their origin component. Deliver the result to a mounted owner of that target. */
+export function createDialogRecovery<Result>() {
+  const handlers = new Map<string, Set<(result: Result) => boolean>>();
+  return {
+    useTarget(key: string | null, onRecover: (result: Result) => boolean) {
+      const latest = useRef(onRecover);
+      latest.current = onRecover;
+      useLayoutEffect(() => {
+        if (!key) return;
+        const callbacks = handlers.get(key) ?? new Set();
+        const callback = (result: Result) => latest.current(result);
+        handlers.set(key, callbacks);
+        callbacks.add(callback);
+        return () => {
+          callbacks.delete(callback);
+          if (!callbacks.size) handlers.delete(key);
+        };
+      }, [key]);
+    },
+    recover(key: string, result: Result) {
+      return [...(handlers.get(key) ?? [])].reverse().some((show) => show(result));
+    },
+  };
+}
+
+export function dialogRecoveryTarget(cwd: string | undefined, prUrl: string) {
+  return JSON.stringify([cwd, prUrl]);
+}
+
+export function createDialogPendingState() {
+  const pending = new Set<string>();
+  const listeners = new Set<() => void>();
+  function subscribe(listener: () => void) {
+    listeners.add(listener);
+    return () => { listeners.delete(listener); };
+  }
+  function notify() { for (const listener of listeners) listener(); }
+  return {
+    isPending(key: string) { return pending.has(key); },
+    usePending(key: string | null) {
+      return useSyncExternalStore(subscribe, () => key !== null && pending.has(key));
+    },
+    start(key: string) {
+      if (pending.has(key)) return false;
+      pending.add(key);
+      notify();
+      return true;
+    },
+    finish(key: string) {
+      pending.delete(key);
+      notify();
+    },
+  };
+}
 
 /** Keep confirmation feedback outside the modal while the pinned request runs. */
 export function startBackgroundDialogOperation(title: string) {
@@ -46,7 +102,7 @@ export function startBackgroundDialogOperation(title: string) {
           action: {
             label: i18n.t("common:labels.details"),
             onClick: (event) => {
-              if (!args.recover?.()) event.preventDefault();
+              if (document.querySelector(modalSelector) || !args.recover?.()) event.preventDefault();
             },
           },
         } : {}),

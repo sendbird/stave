@@ -18,7 +18,8 @@ const STACK = {
 
 /** Mounts the real components against a scripted `window.api`. */
 async function mount(page: Page, options: { language?: string; theme?: string; script: string; render: string }) {
-  await page.goto("/?stavePreview=command-palette");
+  await page.goto(`/?stavePreview=create-pr&lang=${options.language ?? "en"}`);
+  await page.getByTestId("create-pr-preview").waitFor();
   await page.evaluate(async ({ language, theme, script, render, stack }) => {
     const reactModule = await import("/node_modules/.vite/deps/react.js");
     const React = reactModule.default ?? reactModule;
@@ -154,7 +155,8 @@ test("Fleet stack reads run two at a time and only for cards on screen", async (
 });
 
 test("stack creation explicitly chooses the parent branch", async ({ page }) => {
-  await page.goto("/?stavePreview=command-palette");
+  await page.goto("/?stavePreview=create-pr&lang=en");
+  await page.getByTestId("create-pr-preview").waitFor();
   await page.evaluate(async () => {
     const reactModule = await import("/node_modules/.vite/deps/react.js");
     const React = reactModule.default ?? reactModule;
@@ -184,8 +186,8 @@ test("stack creation explicitly chooses the parent branch", async ({ page }) => 
 
 
 /** The real top bar PR area against an in-memory bridge with an open, stacked PR. */
-async function installStackHarness(page: Page) {
-  await page.addInitScript(() => {
+async function installStackHarness(page: Page, hold = false) {
+  await page.addInitScript((holdRetarget) => {
     const pr = (number: number, head: string, base: string, state: string, author = "me") => ({
       number, title: `Change ${number}`, headRefName: head, baseRefName: base, state, url: `https://example.test/pull/${number}`,
       createdAt: "2026-11-17T00:00:00Z", mergedAt: state === "MERGED" ? "2026-11-17T00:30:00Z" : null, author, sameRepository: true,
@@ -194,7 +196,10 @@ async function installStackHarness(page: Page) {
     const current = pr(2, "feature-pr", "feature-base", "OPEN");
     const leaf = pr(3, "feature-leaf", "feature-pr", "OPEN");
     const w = window as unknown as Record<string, unknown>;
-    const harness = { stackReads: 0, retargets: [] as unknown[] };
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    if (!holdRetarget) release();
+    const harness = { stackReads: 0, retargets: [] as unknown[], release };
     w.__prHarness = harness;
     w.api = {
       provider: {}, terminal: {}, scripts: {}, shell: { openExternal: async () => undefined },
@@ -211,11 +216,12 @@ async function installStackHarness(page: Page) {
         },
         retargetPrStack: async (args: unknown) => {
           harness.retargets.push(args);
+          await gate;
           return { ok: false, code: null, results: [{ number: 2, status: "conflict", reason: "merge-conflict" }] };
         },
       },
     };
-  });
+  }, hold);
 }
 
 for (const [lang, theme] of [["en", "light"], ["ko", "dark"]] as const) {
@@ -242,3 +248,29 @@ for (const [lang, theme] of [["en", "light"], ["ko", "dark"]] as const) {
     expect(reads).toBeLessThanOrEqual(2);
   });
 }
+
+test("Details restores child PR results after changing workspaces", async ({ page }) => {
+  await installStackHarness(page, true);
+  await page.goto("/?stavePreview=create-pr&lang=en");
+  const prMenu = page.getByTestId("create-pr-preview").getByRole("button", { name: "Open PR status menu" });
+  await prMenu.click();
+  await page.getByRole("menu").getByRole("button", { name: "Retarget children…" }).click();
+  const dialog = page.locator("[data-pr-stack-retarget]");
+  await dialog.getByRole("button", { name: "Retarget 1 pull request" }).click();
+  await expect(dialog).toBeHidden();
+  await page.evaluate(async () => {
+    const { useAppStore } = await import("/src/store/app.store.ts");
+    useAppStore.setState({ activeWorkspaceId: "other-workspace" });
+    (window as unknown as { __prHarness: { release: () => void } }).__prHarness.release();
+  });
+  const details = page.locator(".atelier-toast-stack").locator("button", { hasText: /^Details$/ });
+  await expect(details).toBeVisible();
+  await page.evaluate(async () => {
+    const { useAppStore } = await import("/src/store/app.store.ts");
+    useAppStore.setState({ activeWorkspaceId: "preview-pr" });
+  });
+  await expect(prMenu).toBeVisible();
+  await details.click();
+  await expect(dialog.locator("[data-retarget-child='2']")).toContainText("resolve the conflicts");
+  await expect(dialog.getByRole("button", { name: /Retry/ })).toHaveCount(0);
+});

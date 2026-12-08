@@ -43,6 +43,8 @@ import {
 import { resolveRootFilePath } from "../main/utils/filesystem";
 import { ensureGhAuth, invalidateGhAuthCache } from "./gh-auth";
 import { parseGitRemoteRepository } from "./git-remote-repository";
+import { readScmPrSource } from "./scm-pr-source";
+import { GIT_OID_PATTERN, selectedScmCommitPaths, type PrPublishSource, type ScmCommitArgs, type ScmPrSource, type ScmStatusArgs } from "../../src/lib/scm-pr-source";
 
 const GIT_STATUS_PORCELAIN_ALL_UNTRACKED_ARGS = [
   "status",
@@ -626,7 +628,7 @@ export async function readPullRequestChecks(args: {
   };
 }
 
-export async function getScmStatus(args: { cwd?: string }) {
+export async function getScmStatus(args: ScmStatusArgs) {
   const statusResult = await runCommandArgs({
     command: "git",
     commandArgs: GIT_STATUS_PORCELAIN_ALL_UNTRACKED_ARGS,
@@ -640,10 +642,18 @@ export async function getScmStatus(args: { cwd?: string }) {
   const items = statusResult.ok
     ? parseStatusLines({ stdout: statusResult.stdout })
     : [];
+  let source: ScmPrSource | undefined;
+  if (args.sourcePaths && statusResult.ok && !statusResult.stdoutTruncated) {
+    const paths = new Set(selectedScmCommitPaths(items));
+    if (args.sourcePaths.every((path) => paths.has(path))) {
+      source = await readScmPrSource({ cwd: args.cwd, paths: args.sourcePaths }).catch(() => undefined);
+    }
+  }
   return {
     ok: statusResult.ok && branchResult.ok,
     branch: branchResult.ok ? branchResult.stdout.trim() : "unknown",
     items,
+    ...(source ? { source } : {}),
     hasConflicts: hasConflictItems({ items }),
     stderr: [statusResult.stderr, branchResult.stderr]
       .filter(Boolean)
@@ -744,11 +754,7 @@ export function unstageAllSourceControl(args: { cwd?: string }) {
   });
 }
 
-export async function commitSourceControl(args: {
-  message: string;
-  cwd?: string;
-  paths?: string[];
-}) {
+export async function commitSourceControl(args: ScmCommitArgs) {
   const message = args.message.trim();
   if (!message) {
     return {
@@ -773,11 +779,7 @@ export async function commitSourceControl(args: {
   });
   if (!status.ok) return status;
   const items = parseStatusLines({ stdout: status.stdout });
-  const changedPaths = new Set(items.flatMap((item) =>
-    item.oldPath && (item.indexStatus === "R" || item.workingTreeStatus === "R")
-      ? [item.path, item.oldPath]
-      : [item.path],
-  ));
+  const changedPaths = new Set(selectedScmCommitPaths(items));
   if (
     status.stdoutTruncated ||
     selectedPaths.size === 0 ||
@@ -788,7 +790,16 @@ export async function commitSourceControl(args: {
       code: -1,
       stdout: "",
       stderr: "",
+      ...(args.expectedSource ? { sourceChanged: true } : {}),
     };
+  }
+
+  const readSource = () => readScmPrSource({ cwd: args.cwd, paths: [...selectedPaths] }).catch(() => undefined);
+  if (args.expectedSource) {
+    const source = await readSource();
+    if (source?.headOid !== args.expectedSource.headOid || source.filesDigest !== args.expectedSource.filesDigest) {
+      return { ok: false, code: -1, stdout: "", stderr: "", sourceChanged: true };
+    }
   }
 
   // Unlike a literal directory pathspec, this glob cannot match descendants.
@@ -806,11 +817,34 @@ export async function commitSourceControl(args: {
     });
     if (!added.ok) return added;
   }
-  return runCommandArgs({
+  const result = await runCommandArgs({
     command: "git",
     commandArgs: ["commit", "--only", "-m", message, "--", ...Array.from(selectedPaths, exactPathspec)],
     cwd: args.cwd,
   });
+  if (!result.ok || !args.expectedSource) return result;
+  const source = await readSource();
+  // Read the parent of the captured commit, even if another writer has since moved HEAD.
+  const parent = source && await runCommandArgs({
+    command: "git", commandArgs: ["rev-parse", "--verify", `${source.headOid}^`], cwd: args.cwd,
+  });
+  if (!source || !parent?.ok || parent.stdout.trim() !== args.expectedSource.headOid ||
+      source.filesDigest !== args.expectedSource.filesDigest) {
+    return { ...result, sourceChanged: true };
+  }
+  const [changed, worktree] = await Promise.all([
+    runCommandArgs({
+      command: "git", commandArgs: ["diff-tree", "--no-commit-id", "--name-only", "--no-renames", "-r", "-z", args.expectedSource.headOid, source.headOid], cwd: args.cwd,
+    }),
+    runCommandArgs({
+      command: "git", commandArgs: ["diff", "--quiet", "--ignore-submodules=dirty", source.headOid, "--", ...Array.from(selectedPaths, exactPathspec)], cwd: args.cwd,
+    }),
+  ]);
+  if (!changed.ok || changed.stdoutTruncated || !worktree.ok ||
+      changed.stdout.split("\0").some((path) => path && !selectedPaths.has(path))) {
+    return { ...result, sourceChanged: true };
+  }
+  return { ...result, commitOid: source.headOid };
 }
 
 export function stageSourceControlFile(args: { path: string; cwd?: string }) {
@@ -2117,6 +2151,8 @@ interface PullRequestMergeSnapshot {
   state: string;
   mergedAt: string | null;
   headRefName: string;
+  headRefOid: string;
+  isCrossRepository: boolean | null;
 }
 
 async function readPullRequestMergeSnapshot(args: {
@@ -2126,7 +2162,8 @@ async function readPullRequestMergeSnapshot(args: {
 }): Promise<PullRequestMergeSnapshot | null> {
   const result = await args.run({
     command: "gh",
-    commandArgs: ["pr", "view", ...(args.prUrl ? [args.prUrl] : []), "--json", "state,mergedAt,headRefName"],
+    commandArgs: ["pr", "view", ...(args.prUrl ? [args.prUrl] : []), "--json",
+      args.prUrl ? "state,mergedAt,headRefName,headRefOid,isCrossRepository" : "state,mergedAt,headRefName"],
     cwd: args.cwd,
   });
   if (!result.ok) {
@@ -2138,6 +2175,8 @@ async function readPullRequestMergeSnapshot(args: {
       state: typeof raw.state === "string" ? raw.state : "",
       mergedAt: typeof raw.mergedAt === "string" ? raw.mergedAt : null,
       headRefName: typeof raw.headRefName === "string" ? raw.headRefName : "",
+      headRefOid: typeof raw.headRefOid === "string" ? raw.headRefOid : "",
+      isCrossRepository: typeof raw.isCrossRepository === "boolean" ? raw.isCrossRepository : null,
     };
   } catch {
     return null;
@@ -2159,6 +2198,26 @@ export interface DirectPullRequestMergeResult {
   mergeMethod: ConcretePrMergeMethod;
   remoteBranchDeleted: boolean;
   warning?: string;
+}
+
+async function readOriginPushRepository(args: { cwd?: string; run: ScmCommandRunner }) {
+  const result = await args.run({ command: "git", commandArgs: ["remote", "get-url", "--push", "--all", "origin"], cwd: args.cwd });
+  if (!result.ok || /[\r\n]/.test(result.stdout.trim())) return null;
+  const repo = parseGitRemoteRepository(result.stdout);
+  return repo && `${repo.host}/${repo.owner}/${repo.name}`;
+}
+
+async function explicitMergeCleanupLease(
+  args: { cwd?: string; prUrl: string; expectedHeadOid?: string | null; run: ScmCommandRunner },
+  snapshot: PullRequestMergeSnapshot,
+) {
+  if (!isPullRequestMergedSnapshot(snapshot) || snapshot.isCrossRepository !== false ||
+      !GIT_OID_PATTERN.test(snapshot.headRefOid) || snapshot.headRefOid !== args.expectedHeadOid) return null;
+  const target = parseGitRemoteRepository(args.prUrl);
+  if (!target || await readOriginPushRepository(args) !== `${target.host}/${target.owner}/${target.name}`) return null;
+  const branch = await resolveCurrentScmBranch({ cwd: args.cwd, runCommand: args.run });
+  if (branch !== snapshot.headRefName) return null;
+  return `--force-with-lease=refs/heads/${branch}:${snapshot.headRefOid}`;
 }
 
 /**
@@ -2204,11 +2263,13 @@ async function runDirectPullRequestMerge(args: {
   }
 
   let remoteBranchDeleted = false;
-  // Explicit targets may live outside origin. Leave their branch cleanup to GitHub.
-  if (args.deleteRemoteBranch !== false && !args.prUrl && snapshot?.headRefName) {
+  const lease = args.deleteRemoteBranch !== false && args.prUrl && snapshot?.headRefName
+    ? await explicitMergeCleanupLease({ ...args, prUrl: args.prUrl }, snapshot)
+    : null;
+  if (args.deleteRemoteBranch !== false && snapshot?.headRefName && (!args.prUrl || lease)) {
     const deleteResult = await args.run({
       command: "git",
-      commandArgs: ["push", "origin", "--delete", snapshot.headRefName],
+      commandArgs: ["push", ...(lease ? [lease] : []), "origin", "--delete", snapshot.headRefName],
       cwd: args.cwd,
     });
     const deleteDetail = `${deleteResult.stderr}\n${deleteResult.stdout}`;
@@ -2460,7 +2521,7 @@ export function buildCreatePullRequestArgs(args: {
 }) {
   const commandArgs = ["pr", "create", "--title", args.title];
 
-  if (args.body) {
+  if (args.body !== undefined) {
     commandArgs.push("--body", args.body);
   }
 
@@ -2477,10 +2538,12 @@ export function buildCreatePullRequestArgs(args: {
 
 export function buildAutoMergePullRequestArgs(
   method: ConcretePrMergeMethod = "squash",
+  options?: { prUrl: string; headOid: string },
 ) {
   // With --auto, gh does not touch the local checkout; --delete-branch only
   // asks GitHub to remove the remote branch once the queued merge lands.
-  return ["pr", "merge", "--auto", `--${method}`, "--delete-branch"];
+  return ["pr", "merge", ...(options ? [options.prUrl, "--match-head-commit", options.headOid] : []),
+    "--auto", `--${method}`, "--delete-branch"];
 }
 
 export function buildMergePullRequestArgs(
@@ -2662,6 +2725,7 @@ export async function createScmPullRequest(args: {
   autoMerge?: boolean;
   mergeMethod?: PrMergeMethod;
   cwd?: string;
+  source?: PrPublishSource;
   runCommand?: ScmCommandRunner;
 }) {
   const {
@@ -2684,10 +2748,22 @@ export async function createScmPullRequest(args: {
 
   const commandArgs = buildCreatePullRequestArgs({
     title,
-    body,
+    body: args.source ? body ?? "" : body,
     baseBranch,
     draft,
   });
+  if (args.source) {
+    const { branch, headOid } = args.source;
+    const ref = `refs/heads/${branch}`;
+    const repository = await readOriginPushRepository({ cwd, run });
+    const remote = repository && await run({
+      command: "git", commandArgs: ["ls-remote", "--exit-code", "origin", ref], cwd,
+    });
+    if (!repository || !remote || !remote.ok || remote.stdout.trim() !== `${headOid}\t${ref}`) {
+      return { ok: false, sourceChanged: true, stderr: "The published PR branch no longer points to the reviewed commit." };
+    }
+    commandArgs.push("--repo", repository, "--head", branch);
+  }
 
   const result = await run({ command: "gh", commandArgs, cwd });
   invalidateCachedGhAuthOnFailure(result, cwd);
@@ -2722,6 +2798,10 @@ export async function createScmPullRequest(args: {
   if (!autoMerge) {
     return { ok: true, prUrl, autoMergeEnabled: false, stderr: "" };
   }
+  if (args.source && (!prUrl || !isPrActionUrl(prUrl))) {
+    return { ok: true, autoMergeEnabled: false, stderr: "The pull request URL could not be confirmed for auto-merge." };
+  }
+  const autoMergeTarget = args.source && prUrl ? { prUrl, headOid: args.source.headOid } : undefined;
 
   const { method: resolvedMergeMethod } = await resolveScmMergeMethod({
     method: mergeMethod,
@@ -2730,12 +2810,12 @@ export async function createScmPullRequest(args: {
   });
   const autoMergeResult = await run({
     command: "gh",
-    commandArgs: buildAutoMergePullRequestArgs(resolvedMergeMethod),
+    commandArgs: buildAutoMergePullRequestArgs(resolvedMergeMethod, autoMergeTarget),
     cwd,
   });
   invalidateCachedGhAuthOnFailure(autoMergeResult, cwd);
   if (!autoMergeResult.ok) {
-    const autoMergeStderr =
+    let autoMergeStderr =
       `${autoMergeResult.stderr}\n${autoMergeResult.stdout}`.trim();
     const failure = classifyAutoMergeFailure(autoMergeStderr);
     if (failure === "clean-status") {
@@ -2743,6 +2823,8 @@ export async function createScmPullRequest(args: {
       const mergeResult = await runDirectPullRequestMerge({
         method: resolvedMergeMethod,
         cwd,
+        prUrl: autoMergeTarget?.prUrl,
+        expectedHeadOid: autoMergeTarget?.headOid,
         run,
       });
       if (mergeResult.ok) {
@@ -2754,6 +2836,7 @@ export async function createScmPullRequest(args: {
           stderr: mergeResult.warning ?? "",
         };
       }
+      autoMergeStderr = mergeResult.stderr || autoMergeStderr;
     }
     if (failure === "unsupported") {
       return {

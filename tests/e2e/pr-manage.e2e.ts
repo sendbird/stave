@@ -24,7 +24,7 @@ interface HarnessOptions {
   isDraft?: boolean;
   autoMerge?: boolean;
   reviewers?: string[];
-  holdWrite?: "close" | "merge";
+  holdWrite?: "close" | "merge" | "edit";
 }
 
 async function installHarness(page: Page, options: HarnessOptions = {}) {
@@ -82,6 +82,7 @@ async function installHarness(page: Page, options: HarnessOptions = {}) {
         mergePr: async (args: Record<string, unknown>) => {
           harness.requests.push({ action: "merge", ...args });
           if (initial.holdWrite === "merge") await pendingWrite;
+          if (harness.fail?.action === "merge") return { ok: false, stderr: harness.fail.detail };
           harness.state = "MERGED";
           return { ok: true };
         },
@@ -436,5 +437,60 @@ for (const action of ["merge", "close"] as const) {
     await page.evaluate(() => (window as unknown as { __prHarness: ManageHarness }).__prHarness.releaseWrite());
     await expect(page.getByTestId("create-pr-preview").getByRole("button").first())
       .toContainText(action === "merge" ? "Merged" : "Closed");
+  });
+}
+
+test("a reopened PR edit can be dismissed while its save is pending", async ({ page }) => {
+  await installHarness(page, { holdWrite: "edit" });
+  await openPreview(page);
+  await (await openMenu(page)).getByRole("menuitem", { name: "Edit details…" }).click();
+  const dialog = page.locator("[data-pr-edit-dialog]");
+  await dialog.getByRole("textbox", { name: "Title" }).fill("An edit in progress");
+  await dialog.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(dialog).toBeHidden();
+  await expect.poll(() => writes(page)).toHaveLength(1);
+
+  for (const dismissal of ["escape", "cancel", "close"] as const) {
+    await (await openMenu(page)).getByRole("menuitem", { name: "Edit details…" }).click();
+    await expect(dialog).toBeVisible();
+    if (dismissal === "escape") await page.keyboard.press("Escape");
+    else await dialog.getByRole("button", { name: dismissal === "cancel" ? "Cancel" : "Close", exact: true }).click();
+    await expect(dialog).toBeHidden();
+  }
+  expect(await writes(page)).toHaveLength(1);
+  await page.evaluate(() => (window as unknown as { __prHarness: ManageHarness }).__prHarness.releaseWrite());
+  await expect(page.locator(".atelier-toast-stack", { hasText: "Pull request updated" })).toBeVisible();
+});
+
+for (const action of ["edit", "close", "merge"] as const) {
+  test(`Details reopens the failed PR ${action} after returning to the workspace`, async ({ page }) => {
+    await installHarness(page, { holdWrite: action });
+    await openPreview(page);
+    const item = action === "edit" ? "Edit details…" : action === "close" ? "Close pull request…" : "Merge PR";
+    await (await openMenu(page)).getByRole("menuitem", { name: item }).click();
+    const dialog = action === "edit" ? page.locator("[data-pr-edit-dialog]") : action === "close"
+      ? page.locator("[data-pr-close-dialog]") : page.getByRole("dialog", { name: "Merge Pull Request" });
+    if (action === "edit") await dialog.getByRole("textbox", { name: "Title" }).fill("My pending edit");
+    const confirm = action === "edit" ? "Save" : action === "close" ? "Close pull request" : "Merge PR";
+    await dialog.getByRole("button", { name: confirm, exact: true }).click();
+    await expect(dialog).toBeHidden();
+    await expect.poll(() => writes(page)).toHaveLength(1);
+    await page.evaluate(async (failedAction) => {
+      const { useAppStore } = await import("/src/store/app.store.ts");
+      useAppStore.setState({ activeWorkspaceId: "other-workspace" });
+      const harness = (window as unknown as { __prHarness: ManageHarness }).__prHarness;
+      harness.fail = { action: failedAction, detail: "The request could not be saved." };
+      harness.releaseWrite();
+    }, action);
+    const details = page.locator(".atelier-toast-stack").locator("button", { hasText: /^Details$/ });
+    await expect(details).toBeVisible();
+    await page.evaluate(async () => {
+      const { useAppStore } = await import("/src/store/app.store.ts");
+      useAppStore.setState({ activeWorkspaceId: "preview-pr" });
+    });
+    await expect(page.getByTestId("create-pr-preview").getByRole("button", { name: "Open PR status menu" })).toBeVisible();
+    await details.click();
+    await expect(dialog).toContainText("The request could not be saved.");
+    if (action === "edit") await expect(dialog.getByRole("textbox", { name: "Title" })).toHaveValue("My pending edit");
   });
 }

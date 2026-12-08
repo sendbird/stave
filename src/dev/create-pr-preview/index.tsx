@@ -17,16 +17,21 @@ applyThemeClass({ enabled: params.get("theme") !== "light" });
 // The direct preview route must never inherit executable dev-bridge methods.
 // Playwright provides an explicit in-memory bridge before this module loads.
 if (!previewWindow.__prHarness) {
+  let headOid = "a".repeat(40);
   previewWindow.api = {
     sourceControl: {
       ...(simulateSubmission ? {
-        commit: async () => ({ ok: true, code: 0, stdout: "", stderr: "" }),
+        commit: async () => {
+          headOid = "b".repeat(40);
+          return { ok: true, code: 0, stdout: "", stderr: "", commitOid: headOid };
+        },
         createPR: async () => ({ ok: false, stderr: "Preview only" }),
       } : {}),
       getPrStatus: async () => ({ ok: true, pr: null, stderr: "" }),
       getStatus: async () => ({
         ok: true,
         branch: "feature-pr",
+        source: { headOid, filesDigest: "c".repeat(64) },
         items: [
           { path: "src/a.ts", code: "M" },
           { path: "src/b.ts", code: "M" },
@@ -80,9 +85,10 @@ useAppStore.setState({
 });
 
 export function CreatePrPreview() {
+  const activeWorkspaceId = useAppStore((app) => app.activeWorkspaceId);
   return (
     <main data-testid="create-pr-preview">
-      <TopBarOpenPR noDragStyle={{}} />
+      <TopBarOpenPR key={activeWorkspaceId} noDragStyle={{}} />
       {simulateSubmission ? <button type="button" onClick={finishPush}>Finish simulated push</button> : null}
       <Toaster />
     </main>

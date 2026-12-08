@@ -3,7 +3,7 @@ import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { commitSourceControl } from "../electron/host-service/scm-runtime";
+import { commitSourceControl, getScmStatus } from "../electron/host-service/scm-runtime";
 
 let repo: string;
 
@@ -139,4 +139,68 @@ test("an empty selection is rejected without falling back to an index commit", a
   expect(result.ok).toBe(false);
   expect(git("rev-parse", "HEAD")).toBe(before);
   expect(git("diff", "--cached", "--name-only")).toBe("unchecked.txt");
+});
+
+test.each(["contents", "head"] as const)("a change to the confirmed %s stops the automatic commit", async (changed) => {
+  write("selected.txt", "reviewed");
+  const { source } = await getScmStatus({ cwd: repo, sourcePaths: ["selected.txt"] });
+  expect(source?.headOid).toBe(git("rev-parse", "HEAD"));
+  expect(source?.filesDigest).toMatch(/^[0-9a-f]{64}$/);
+  if (changed === "contents") write("selected.txt", "changed after review");
+  else git("commit", "--quiet", "--allow-empty", "--only", "-m", "test: moved HEAD");
+  const before = git("rev-parse", "HEAD");
+  const result = await commitSourceControl({ cwd: repo, message: "fix: commit selection",
+    paths: ["selected.txt"], expectedSource: source! });
+  expect(result).toMatchObject({ ok: false, sourceChanged: true });
+  expect(git("rev-parse", "HEAD")).toBe(before);
+  expect(git("show", ":unchecked.txt")).toBe("staged unchecked");
+});
+
+test("the confirmed rename and deletion can be committed together and return the exact publish OID", async () => {
+  git("mv", "old.txt", "new [name].txt");
+  unlinkSync(join(repo, "deleted.txt"));
+  const paths = ["deleted.txt", "old.txt", "new [name].txt"];
+  const { source } = await getScmStatus({ cwd: repo, sourcePaths: paths });
+  expect(source?.filesDigest).toMatch(/^[0-9a-f]{64}$/);
+  write("unchecked.txt", "an unrelated new edit");
+  const result = await commitSourceControl({ cwd: repo, message: "fix: commit selection", paths, expectedSource: source! });
+  expect(result).toMatchObject({ ok: true, commitOid: git("rev-parse", "HEAD") });
+  expect(committedPaths()).toEqual(["deleted.txt", "new [name].txt", "old.txt"]);
+  expect(git("show", ":unchecked.txt")).toBe("staged unchecked");
+});
+
+test("a hook that adds changes outside the selection does not authorize a push", async () => {
+  write("selected.txt", "reviewed");
+  const paths = ["selected.txt"];
+  const { source } = await getScmStatus({ cwd: repo, sourcePaths: paths });
+  expect(source).toBeDefined();
+  const hook = join(repo, ".git/hooks/pre-commit");
+  writeFileSync(hook, "#!/bin/sh\ngit add unchecked.txt\n", { mode: 0o755 });
+  const result = await commitSourceControl({ cwd: repo, message: "fix: commit selection", paths, expectedSource: source! });
+  expect(result).toMatchObject({ ok: true, sourceChanged: true });
+  expect(result).not.toHaveProperty("commitOid");
+  expect(committedPaths()).toEqual(["selected.txt", "unchecked.txt"]);
+});
+
+test("Git pushes only the pinned OID and refuses to delete a branch that advanced", () => {
+  const branch = "feat/pinned-pr";
+  git("switch", "--quiet", "-c", branch);
+  const ref = `refs/heads/${branch}`;
+  const remote = join(repo, ".git", "test-remote");
+  git("init", "--bare", "--quiet", "--initial-branch=main", remote);
+  git("remote", "add", "origin", remote);
+  const confirmed = git("rev-parse", "HEAD");
+
+  git("commit", "--quiet", "--allow-empty", "--only", "-m", "test: moved head");
+  const newer = git("rev-parse", "HEAD");
+  git("push", "origin", `${confirmed}:${ref}`);
+  git("branch", `--set-upstream-to=origin/${branch}`, "--", branch);
+  expect(git("rev-parse", "@{upstream}")).toBe(confirmed);
+
+  git("push", "origin", `${newer}:${ref}`);
+  expect(() => git("push", `--force-with-lease=${ref}:${confirmed}`, "origin", "--delete", branch)).toThrow();
+  expect(git("ls-remote", "origin", ref)).toBe(`${newer}\t${ref}`);
+
+  git("push", `--force-with-lease=${ref}:${newer}`, "origin", "--delete", branch);
+  expect(git("ls-remote", "origin", ref)).toBe("");
 });

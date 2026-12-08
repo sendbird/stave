@@ -49,6 +49,8 @@ test("the top bar shows and addresses a PR whose head differs from the workspace
 interface PrHarnessOptions {
   holdDraft?: boolean;
   holdPush?: boolean;
+  holdPreflight?: boolean;
+  failAutoMerge?: "rejected" | "unsupported";
   hookFailure?: "blocking" | "warning";
   failCommitOnce?: boolean;
   failPushOnce?: boolean;
@@ -61,6 +63,9 @@ interface PrHarnessState {
   releaseDraft: () => void;
   releasePush: () => void;
   branch: string;
+  headOid: string;
+  filesDigest: string;
+  releasePreflight: () => void;
   hookFailure: PrHarnessOptions["hookFailure"];
 }
 
@@ -76,6 +81,9 @@ async function installPrHarness(page: Page, options: PrHarnessOptions = {}) {
     let releasePush!: () => void;
     const pushGate = new Promise<void>((resolve) => { releasePush = resolve; });
     if (!initial.holdPush) releasePush();
+    let releasePreflight!: () => void;
+    const preflightGate = new Promise<void>((resolve) => { releasePreflight = resolve; });
+    if (!initial.holdPreflight) releasePreflight();
     let pushFailed = false;
     let commitFailed = false;
     let statusItems = [
@@ -89,6 +97,9 @@ async function installPrHarness(page: Page, options: PrHarnessOptions = {}) {
       calls: [],
       createArgs: [],
       branch: "feature-pr",
+      headOid: "a".repeat(40),
+      filesDigest: "c".repeat(64),
+      releasePreflight,
       releasePush,
       hookFailure: initial.hookFailure,
       releaseDraft: () => {
@@ -126,6 +137,7 @@ async function installPrHarness(page: Page, options: PrHarnessOptions = {}) {
           return {
             ok: true,
             branch: harness.branch,
+            source: { headOid: harness.headOid, filesDigest: harness.filesDigest },
             items: [...statusItems],
             hasConflicts: false,
             stderr: "",
@@ -165,7 +177,8 @@ async function installPrHarness(page: Page, options: PrHarnessOptions = {}) {
             return { ok: false, code: 1, stdout: "", stderr: "pre-commit hook failed" };
           }
           statusItems = statusItems.filter((item) => !paths?.includes(item.path));
-          return commandOk;
+          harness.headOid = "b".repeat(40);
+          return { ...commandOk, commitOid: harness.headOid };
         },
         tryAutoFixLint: async ({ paths, cwd: requestCwd }: { paths: string[]; cwd?: string }) => {
           harness.calls.push(`fix:${requestCwd}:${paths.join(",")}`);
@@ -177,18 +190,23 @@ async function installPrHarness(page: Page, options: PrHarnessOptions = {}) {
           return {
             ok: true,
             prUrl: "https://github.example.invalid/example/stave/pull/1",
+            autoMergeEnabled: autoMerge && !initial.failAutoMerge,
+            autoMergeUnsupported: initial.failAutoMerge === "unsupported",
+            stderr: initial.failAutoMerge === "rejected" ? "Auto-merge policy rejected the request." : "",
           };
         },
       },
       terminal: {
         runCommand: async ({
-          command,
+          command, commandArgs,
           cwd: requestCwd,
         }: {
           command: string;
+          commandArgs?: string[];
           cwd?: string;
         }) => {
-          harness.calls.push(`push:${requestCwd}:${command}`);
+          if (commandArgs?.[0] === "branch") return commandOk;
+          harness.calls.push(`push:${requestCwd}:${[command, ...(commandArgs ?? [])].join(" ")}`);
           await pushGate;
           if (initial.failPushOnce && !pushFailed) {
             pushFailed = true;
@@ -200,6 +218,7 @@ async function installPrHarness(page: Page, options: PrHarnessOptions = {}) {
       scripts: {
         runHook: async ({ trigger }: { trigger: string }) => {
           harness.calls.push(`hook:${trigger}`);
+          if (trigger === "pr.beforeOpen") await preflightGate;
           const failure =
             trigger === "pr.beforeOpen" && harness.hookFailure
               ? [
@@ -437,8 +456,8 @@ test("hook and push retries keep the selected rename separate from an unchecked 
     "commit:/tmp/stave-project/.stave/workspaces/feature-pr:src/a.ts,src/old.ts",
     "fix:/tmp/stave-project/.stave/workspaces/feature-pr:src/a.ts",
     "commit:/tmp/stave-project/.stave/workspaces/feature-pr:src/a.ts,src/old.ts",
-    "push:/tmp/stave-project/.stave/workspaces/feature-pr:git push -u origin HEAD",
-    "push:/tmp/stave-project/.stave/workspaces/feature-pr:git push -u origin HEAD",
+    `push:/tmp/stave-project/.stave/workspaces/feature-pr:git push origin ${"b".repeat(40)}:refs/heads/feature-pr`,
+    `push:/tmp/stave-project/.stave/workspaces/feature-pr:git push origin ${"b".repeat(40)}:refs/heads/feature-pr`,
     "create:/tmp/stave-project/.stave/workspaces/feature-pr",
   ]);
   expect(browserErrors).toEqual([]);
@@ -517,4 +536,114 @@ test("create PR keeps running against the confirmed worktree after switching wor
   await expect(page.locator(".atelier-toast-stack", { hasText: "PR created" })).toBeVisible();
   await expect.poll(() => getCalls(page)).toContain("create:/tmp/stave-project/.stave/workspaces/feature-pr");
   await expect(dialog).toBeHidden();
+});
+
+test("same-branch edits during preflight stop before the automatic commit", async ({ page }) => {
+  await installPrHarness(page, { holdPreflight: true });
+  await page.goto("/?stavePreview=create-pr&lang=en");
+  await page.getByRole("button", { name: "Create PR", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Create Pull Request" });
+  await dialog.getByRole("textbox", { name: "Title" }).fill("fix(pr): preflight approval");
+  await dialog.getByRole("button", { name: "Create PR", exact: true }).click();
+  await expect.poll(() => getCalls(page)).toContain("hook:pr.beforeOpen");
+  await expect(dialog).toBeHidden();
+  await page.evaluate(() => {
+    const harness = (window as unknown as { __prHarness: PrHarnessState }).__prHarness;
+    harness.filesDigest = "d".repeat(64);
+    harness.releasePreflight();
+  });
+  await expect(dialog).toContainText("The PR source changed during publishing");
+  await expect(dialog.getByRole("textbox", { name: "Title" })).toHaveValue("fix(pr): preflight approval");
+  expect((await getCalls(page)).filter((call) => /^(commit|push|create):/.test(call))).toEqual([]);
+});
+
+test("a newer local commit cannot change the pinned push or create a PR without confirmation", async ({ page }) => {
+  await installPrHarness(page, { holdPush: true });
+  await page.goto("/?stavePreview=create-pr&lang=en");
+  await page.getByRole("button", { name: "Create PR", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Create Pull Request" });
+  await dialog.getByRole("button", { name: "Create PR", exact: true }).click();
+  await expect.poll(() => getCalls(page)).toContain(
+    `push:/tmp/stave-project/.stave/workspaces/feature-pr:git push origin ${"b".repeat(40)}:refs/heads/feature-pr`,
+  );
+  await page.evaluate(() => {
+    const harness = (window as unknown as { __prHarness: PrHarnessState }).__prHarness;
+    harness.headOid = "e".repeat(40);
+    harness.releasePush();
+  });
+  await expect(dialog).toContainText("The PR source changed during publishing");
+  expect((await getCalls(page)).filter((call) => call.startsWith("create:"))).toEqual([]);
+});
+
+test("a failed background push restores the draft from Details after the top bar remounts", async ({ page }) => {
+  await installPrHarness(page, { holdPush: true, failPushOnce: true });
+  await page.goto("/?stavePreview=create-pr&lang=en");
+  await page.getByRole("button", { name: "Create PR", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Create Pull Request" });
+  await dialog.getByRole("textbox", { name: "Title" }).fill("fix(pr): keep this draft");
+  await dialog.getByRole("checkbox", { name: "Include src/b.ts in the automatic commit" }).uncheck();
+  await dialog.getByRole("button", { name: "Create PR", exact: true }).click();
+  await expect.poll(() => getCalls(page)).toContainEqual(expect.stringMatching(/^push:/));
+  await page.evaluate(async () => {
+    const { useAppStore } = await import("/src/store/app.store.ts");
+    useAppStore.setState({ activeWorkspaceId: "other-workspace" });
+    (window as unknown as { __prHarness: PrHarnessState }).__prHarness.releasePush();
+  });
+  const details = page.locator(".atelier-toast-stack", { hasText: "Push failed" }).locator("button", { hasText: /^Details$/ });
+  await details.click();
+  await expect(details).toBeVisible();
+  await expect(dialog).toBeHidden();
+
+  await page.evaluate(async () => {
+    const { useAppStore } = await import("/src/store/app.store.ts");
+    useAppStore.setState({ activeWorkspaceId: "preview-pr" });
+  });
+  await expect(page.getByTestId("create-pr-preview").getByRole("button", { name: "Create PR", exact: true })).toBeVisible();
+  await details.click();
+  await expect(dialog.getByRole("textbox", { name: "Title" })).toHaveValue("fix(pr): keep this draft");
+  await expect(dialog).toContainText("Push failed.");
+  await dialog.getByRole("button", { name: "Create PR", exact: true }).click();
+  await expect.poll(async () => (await getCalls(page)).filter((call) => call.startsWith("create:"))).toHaveLength(1);
+  expect((await getCalls(page)).filter((call) => call.startsWith("commit:"))).toHaveLength(1);
+});
+
+for (const [failure, message] of [
+  ["rejected", "Auto-merge policy rejected the request."],
+  ["unsupported", "Auto-merge is unavailable for this repository, so the PR remains ready for review."],
+] as const) {
+  test(`a created PR keeps its URL in a persistent warning when auto-merge is ${failure}`, async ({ page }) => {
+    await installPrHarness(page, { autoMergeAllowed: true, failAutoMerge: failure });
+    await page.clock.install();
+    await page.goto("/?stavePreview=create-pr&lang=en");
+    await page.getByRole("button", { name: "Create PR", exact: true }).click();
+    const dialog = page.getByRole("dialog", { name: "Create Pull Request" });
+    const draft = dialog.getByRole("switch", { name: "Draft", exact: true });
+    if (await draft.getAttribute("aria-checked") === "true") await draft.click();
+    const autoMerge = dialog.getByRole("switch", { name: "Auto-merge", exact: true });
+    if (await autoMerge.getAttribute("aria-checked") !== "true") await autoMerge.click();
+    await dialog.getByRole("button", { name: "Create PR", exact: true }).click();
+
+    const warning = page.locator(".atelier-toast-stack", { hasText: message });
+    await expect(warning).toContainText("https://github.example.invalid/example/stave/pull/1");
+    await page.mouse.move(0, 0);
+    await page.clock.fastForward(6000);
+    await expect(warning.getByRole("button", { name: "Open", exact: true })).toBeVisible();
+    await expect(dialog).toBeHidden();
+  });
+}
+
+test("a previous review decision does not approve newly edited files", async ({ page }) => {
+  await installPrHarness(page);
+  await page.goto("/?stavePreview=create-pr&lang=en&review=1");
+  await page.getByRole("button", { name: "Create PR", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Create Pull Request" });
+  await dialog.getByRole("button", { name: "Create PR", exact: true }).click();
+  await expect(dialog).toContainText("Review this branch condition.");
+  await page.evaluate(() => {
+    (window as unknown as { __prHarness: PrHarnessState }).__prHarness.filesDigest = "d".repeat(64);
+  });
+  await dialog.getByRole("button", { name: "Proceed anyway" }).click();
+  await expect(dialog).toContainText("The PR source changed during publishing");
+  await expect(dialog.getByRole("button", { name: "Proceed anyway" })).toHaveCount(0);
+  expect((await getCalls(page)).filter((call) => /^(commit|push|create):/.test(call))).toEqual([]);
 });

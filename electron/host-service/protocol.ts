@@ -1,3 +1,4 @@
+import type { PrPublishSource, ScmCommitArgs, ScmPrSource, ScmStatusArgs } from "../../src/lib/scm-pr-source";
 import type { WorkspacePrPushReason } from "../../src/lib/workspace-pr-checkout";
 import type { ProviderDecisionFailureReason, ProviderDecisionResponse } from "../../src/lib/providers/provider.types";
 import type { BackgroundTaskRequest, BackgroundTaskResponse } from "../../src/lib/providers/background-tasks";
@@ -392,6 +393,7 @@ export interface HostProviderStreamEventPayload {
 }
 
 export interface HostScmStatusResult {
+  source?: ScmPrSource;
   ok: boolean;
   branch: string;
   items: SourceControlStatusItem[];
@@ -431,6 +433,8 @@ export interface HostScmListBranchesResult {
 
 export interface HostScmCreatePrResult {
   ok: boolean;
+  existingPrUrl?: string;
+  sourceChanged?: boolean;
   prUrl?: string;
   autoMergeEnabled?: boolean;
   autoMergeUnsupported?: boolean;
@@ -888,20 +892,14 @@ export interface HostServiceRequestMap {
   "provider.review-diff": HostProviderReviewDiffArgs;
   "tooling.get-status": ToolingStatusRequest;
   "tooling.sync-origin-main": SyncOriginMainRequest;
-  "scm.status": {
-    cwd?: string;
-  };
+  "scm.status": ScmStatusArgs;
   "scm.stage-all": {
     cwd?: string;
   };
   "scm.unstage-all": {
     cwd?: string;
   };
-  "scm.commit": {
-    message: string;
-    cwd?: string;
-    paths?: string[];
-  };
+  "scm.commit": ScmCommitArgs;
   "scm.try-auto-fix-lint": {
     cwd?: string;
     paths?: string[];
@@ -1067,6 +1065,7 @@ export interface HostServiceRequestMap {
     prUrl?: string;
   };
   "scm.create-pr": {
+    source?: PrPublishSource;
     title: string;
     body?: string;
     baseBranch?: string;
@@ -1260,7 +1259,7 @@ export interface HostServiceResponseMap {
   "scm.status": HostScmStatusResult;
   "scm.stage-all": CommandResult;
   "scm.unstage-all": CommandResult;
-  "scm.commit": CommandResult;
+  "scm.commit": CommandResult & { commitOid?: string; sourceChanged?: boolean };
   "scm.try-auto-fix-lint": {
     ok: boolean;
     fixAttempted: boolean;

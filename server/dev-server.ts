@@ -55,7 +55,7 @@ import {
   ListGitHubPrsArgsSchema,
   SubmitGitHubPrReviewArgsSchema,
 } from "../electron/main/ipc/schemas";
-import { ScmCommitArgsSchema } from "../electron/main/ipc/scm-commit-schema";
+import { ScmCommitArgsSchema, ScmStatusArgsSchema } from "../electron/main/ipc/scm-commit-schema";
 import { runGitHubPrActivity } from "../electron/host-service/github-pr-activity-runtime";
 import {
   fetchGitHubPullRequestReviewDetail,
@@ -463,8 +463,8 @@ const server = Bun.serve({
     }
 
     if (url.pathname === "/api/scm/status" && req.method === "POST") {
-      const body = await readJson<{ cwd?: string }>(req);
-      return json(await getScmStatus(body));
+      const args = ScmStatusArgsSchema.parse(await readJson<unknown>(req));
+      return json(await getScmStatus(args));
     }
 
     if (url.pathname === "/api/scm/stage-all" && req.method === "POST") {
