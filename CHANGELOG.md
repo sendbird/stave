@@ -1,3 +1,18 @@
+## [0.36.8](https://github.com/sendbird/stave/compare/v0.36.7...v0.36.8) (2026-12-08)
+
+### Changes
+
+- Answered questions fold below the reply into a one-line summary; opening it shows the full read-only answer record.
+- Notifications keep an agent run's current stop until it is resolved. Earlier-session stops return quietly after restart, new stops are announced, and clearing history preserves active stops.
+- Workspace setup and pull request operations can continue in the background with progress and recoverable errors, so users can switch workspaces while they run. New workspace branches receive a unique suffix, and PR creation preserves the reviewed files and commit through the push.
+- Work agents can finish verified low-risk changes without an independent review; missing, stale or requested reviews still require review.
+
+### References
+
+- [PR #1130](https://github.com/sendbird/stave/pull/1130)
+- [PR #1131](https://github.com/sendbird/stave/pull/1131)
+- [PR #1132](https://github.com/sendbird/stave/pull/1132)
+- [PR #1133](https://github.com/sendbird/stave/pull/1133)
 ## [0.36.7](https://github.com/sendbird/stave/compare/v0.36.6...v0.36.7) (2026-12-04)
 
 ### Changes
