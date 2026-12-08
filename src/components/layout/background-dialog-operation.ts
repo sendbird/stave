@@ -45,7 +45,8 @@ export function createDialogPendingState() {
   return {
     isPending(key: string) { return pending.has(key); },
     usePending(key: string | null) {
-      return useSyncExternalStore(subscribe, () => key !== null && pending.has(key));
+      // Dialog actions start in the renderer, so no action is pending in a server snapshot.
+      return useSyncExternalStore(subscribe, () => key !== null && pending.has(key), () => false);
     },
     start(key: string) {
       if (pending.has(key)) return false;
