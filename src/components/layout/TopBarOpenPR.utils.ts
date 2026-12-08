@@ -2,9 +2,7 @@ import { isReasonablePullRequestTitle } from "@/lib/source-control-pr";
 import type { ConcretePrMergeMethod, PrMergeMethod } from "@/lib/pr-status";
 
 export type CreatePrDialogStep =
-  "idle" | "loading" | "ready" | "committing" | "reviewing" | "pushing" | "creating-pr" | "action";
-
-export type CreatePrSubmitAction = "pr";
+  "idle" | "loading" | "ready" | "action";
 
 export type { ConcretePrMergeMethod };
 
@@ -134,16 +132,6 @@ export function buildCreatePrTargetBranchOptions(args: {
     return prioritizedBranches;
   }
   return [normalizedDefaultBranch];
-}
-
-export function shouldShowCreatePrSubmitSpinner(args: {
-  step: CreatePrDialogStep;
-  activeSubmitAction: CreatePrSubmitAction | null;
-  buttonAction: CreatePrSubmitAction;
-}) {
-  const isSubmitStep = args.step === "committing" || args.step === "pushing" || args.step === "creating-pr";
-
-  return isSubmitStep && args.activeSubmitAction === args.buttonAction;
 }
 
 export function canSubmitCreatePr(args: {

@@ -11,6 +11,7 @@ import type {
 } from "@/lib/github-pr-manage";
 import type { WorkspacePrStatus } from "@/lib/pr-status";
 import { useAppStore } from "@/store/app.store";
+import { startBackgroundDialogOperation } from "../background-dialog-operation";
 import {
   pullRequestLifecycleFromState,
   pullRequestLifecycleFromStatus,
@@ -81,7 +82,14 @@ export function usePullRequestManage(target: PullRequestManageTarget) {
   const [read, setRead] = useState<{ prUrl: string; details: GitHubPrManageDetails | null; error: string | null } | null>(null);
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState<PullRequestManageBusy | null>(null);
-  const [dialog, setDialog] = useState<"edit" | "close" | null>(null);
+  const [openDialog, setOpenDialog] = useState<{ kind: "edit" | "close"; url: string } | null>(null);
+  const [closeFailure, setCloseFailure] = useState<{ url: string; reason: string } | null>(null);
+  const closeError = closeFailure?.url === prUrl ? closeFailure.reason : null;
+  const dialog = openDialog?.url === prUrl ? openDialog.kind : null;
+  const setDialog = (kind: "edit" | "close" | null) => {
+    setCloseFailure(null);
+    setOpenDialog(kind ? { kind, url: prUrl } : null);
+  };
   const busyRef = useRef(false);
   const readIdRef = useRef(0);
   const targetRef = useRef(target);
@@ -157,13 +165,36 @@ export function usePullRequestManage(target: PullRequestManageTarget) {
   }, async (pinned) => ({ result: await requestPullRequestManage({ action: "reopen", prUrl: pinned.prUrl, cwd: pinned.cwd }) })), [write]);
 
   const confirmClose = useCallback(async () => {
-    const closed = await write("close", {
-      busy: i18n.t("sourceControl:prManage.busy.close"),
-      success: i18n.t("sourceControl:prManage.toast.closed"),
-      failure: i18n.t("sourceControl:prManage.toast.closeFailed"),
-    }, async (pinned) => ({ result: await requestPullRequestManage({ action: "close", prUrl: pinned.prUrl, cwd: pinned.cwd }) }));
-    if (closed) setDialog(null);
-  }, [write]);
+    const pinned = targetRef.current;
+    if (busyRef.current || !pinned.prUrl) return;
+    const url = pinned.prUrl;
+    busyRef.current = true;
+    setBusy("close");
+    const operation = startBackgroundDialogOperation(i18n.t("sourceControl:prManage.busy.close"));
+    setOpenDialog(null);
+    try {
+      const result = await requestPullRequestManage({ action: "close", prUrl: pinned.prUrl, cwd: pinned.cwd });
+      if (result.ok) {
+        operation.success(i18n.t("sourceControl:prManage.toast.closed"));
+      } else {
+        const reason = describePullRequestManageFailure(result);
+        operation.attention({
+          title: i18n.t("sourceControl:prManage.toast.closeFailed"),
+          description: reason,
+          recover: () => {
+            if (targetRef.current.prUrl !== url) return false;
+            setCloseFailure({ url, reason });
+            setOpenDialog({ kind: "close", url });
+            return true;
+          },
+        });
+      }
+    } finally {
+      busyRef.current = false;
+      setBusy(null);
+      afterWrite(pinned);
+    }
+  }, [afterWrite]);
 
   /** Turns auto-merge off when GitHub has it queued, on otherwise; `current` is what the menu showed. */
   const toggleAutoMerge = useCallback((current: GitHubPrManageDetails | null) => {
@@ -248,10 +279,11 @@ export function usePullRequestManage(target: PullRequestManageTarget) {
     dialog,
     setDialog,
     loadDetails,
-    afterWrite,
+    afterWrite: () => afterWrite(target),
     convertToDraft,
     toggleAutoMerge,
     confirmClose,
+    closeError,
     reopen,
     archiveWorkspace,
   };

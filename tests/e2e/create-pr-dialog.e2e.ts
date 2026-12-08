@@ -48,6 +48,7 @@ test("the top bar shows and addresses a PR whose head differs from the workspace
 
 interface PrHarnessOptions {
   holdDraft?: boolean;
+  holdPush?: boolean;
   hookFailure?: "blocking" | "warning";
   failCommitOnce?: boolean;
   failPushOnce?: boolean;
@@ -58,6 +59,8 @@ interface PrHarnessState {
   calls: string[];
   createArgs: Array<{ draft?: boolean; autoMerge?: boolean }>;
   releaseDraft: () => void;
+  releasePush: () => void;
+  branch: string;
   hookFailure: PrHarnessOptions["hookFailure"];
 }
 
@@ -70,6 +73,9 @@ async function installPrHarness(page: Page, options: PrHarnessOptions = {}) {
     const draftGate = new Promise<void>((resolve) => {
       releaseDraftPromise = resolve;
     });
+    let releasePush!: () => void;
+    const pushGate = new Promise<void>((resolve) => { releasePush = resolve; });
+    if (!initial.holdPush) releasePush();
     let pushFailed = false;
     let commitFailed = false;
     let statusItems = [
@@ -82,6 +88,8 @@ async function installPrHarness(page: Page, options: PrHarnessOptions = {}) {
     const harness: PrHarnessState = {
       calls: [],
       createArgs: [],
+      branch: "feature-pr",
+      releasePush,
       hookFailure: initial.hookFailure,
       releaseDraft: () => {
         draftReleased = true;
@@ -117,7 +125,7 @@ async function installPrHarness(page: Page, options: PrHarnessOptions = {}) {
           if (!draftReleased) await draftGate;
           return {
             ok: true,
-            branch: "feature-pr",
+            branch: harness.branch,
             items: [...statusItems],
             hasConflicts: false,
             stderr: "",
@@ -181,6 +189,7 @@ async function installPrHarness(page: Page, options: PrHarnessOptions = {}) {
           cwd?: string;
         }) => {
           harness.calls.push(`push:${requestCwd}:${command}`);
+          await pushGate;
           if (initial.failPushOnce && !pushFailed) {
             pushFailed = true;
             return { ok: false, code: 1, stdout: "", stderr: "Push failed." };
@@ -419,6 +428,7 @@ test("hook and push retries keep the selected rename separate from an unchecked 
   await dialog.getByRole("button", { name: "Create PR" }).click();
   await expect(dialog).toBeHidden();
 
+  await expect.poll(() => getCalls(page)).toContain("create:/tmp/stave-project/.stave/workspaces/feature-pr");
   const calls = await getCalls(page);
   const operations = calls.filter((call) =>
     /^(stage|commit|fix|push|create):/.test(call),
@@ -465,8 +475,7 @@ for (const lang of ["en", "ko"] as const) {
     await dialog.screenshot({ path: `test-results/create-pr-draft-${lang}.png` });
     await dialog.getByRole("button", { name: ko ? "PR 생성" : "Create PR", exact: true }).click();
     await expect(dialog).toBeHidden();
-    const args = await page.evaluate(() => (window as unknown as { __prHarness: PrHarnessState }).__prHarness.createArgs);
-    expect(args).toEqual([{ draft: true, autoMerge: false }]);
+    await expect.poll(() => page.evaluate(() => (window as unknown as { __prHarness: PrHarnessState }).__prHarness.createArgs)).toEqual([{ draft: true, autoMerge: false }]);
 
     // A repository that opens drafts by default starts the next dialog as a draft.
     await page.evaluate(async () => {
@@ -485,3 +494,26 @@ for (const lang of ["en", "ko"] as const) {
     expect(browserErrors).toEqual([]);
   });
 }
+
+test("create PR keeps running against the confirmed worktree after switching workspaces", async ({ page }) => {
+  await installPrHarness(page, { holdPush: true });
+  await page.setViewportSize({ width: 1280, height: 1000 });
+  await page.goto("/?stavePreview=create-pr&lang=en");
+  await page.getByRole("button", { name: "Create PR", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Create Pull Request" });
+  await dialog.getByRole("textbox", { name: "Title" }).fill("fix(pr): submit in background");
+  await dialog.getByRole("button", { name: "Create PR", exact: true }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.locator(".atelier-toast-stack", { hasText: "Pushing branch" })).toBeVisible();
+  expect((await getCalls(page)).some((call) => call.startsWith("create:"))).toBe(false);
+
+  await page.evaluate(async () => {
+    const { useAppStore } = await import("/src/store/app.store.ts");
+    useAppStore.setState({ activeWorkspaceId: "other-workspace" });
+    (window as unknown as { __prHarness: PrHarnessState }).__prHarness.releasePush();
+  });
+
+  await expect(page.locator(".atelier-toast-stack", { hasText: "PR created" })).toBeVisible();
+  await expect.poll(() => getCalls(page)).toContain("create:/tmp/stave-project/.stave/workspaces/feature-pr");
+  await expect(dialog).toBeHidden();
+});

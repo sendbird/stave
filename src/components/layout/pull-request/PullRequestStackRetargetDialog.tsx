@@ -1,8 +1,9 @@
-import { useState } from "react";
+import { startBackgroundDialogOperation } from "../background-dialog-operation";
+import { useRef, useState } from "react";
 import * as stylex from "@stylexjs/stylex";
 import { vars } from "@/components/aui/tokens/tokens.stylex";
 import { sx } from "@/components/aui/utils/stylex";
-import { Button, Loader } from "@/components/ui";
+import { Button } from "@/components/ui";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { i18n, useTranslation, type I18nKey } from "@/i18n";
 import type { RetargetChildResult, RetargetPlan, RetargetReason, StackErrorCode, StackPr } from "@/lib/pull-request-stack";
@@ -67,37 +68,64 @@ export function PullRequestStackRetargetDialog(props: {
   const [confirmed, setConfirmed] = useState<RetargetPlan | null>(null);
   const [results, setResults] = useState<RetargetChildResult[]>([]);
   const [error, setError] = useState<StackErrorCode | null>(null);
-  const [busy, setBusy] = useState(false);
+  const pending = useRef(new Set<string>());
+  const context = useRef(props);
+  context.current = props;
   const plan = confirmed ?? props.plan;
   const remaining = confirmed ? remainingRetargetChildren(confirmed.children, results) : plan?.children ?? [];
 
   const close = (open: boolean) => {
-    if (busy) return;
     if (!open) { setConfirmed(null); setResults([]); setError(null); }
     props.onOpenChange(open);
   };
   const run = async () => {
     const retarget = window.api?.sourceControl?.retargetPrStack;
     if (!plan || !remaining.length || !retarget) return;
-    setConfirmed(plan);
-    setBusy(true);
-    setError(null);
+    const parentUrl = plan.parent.url;
+    if (pending.current.has(parentUrl)) return;
+    pending.current.add(parentUrl);
+    const operation = startBackgroundDialogOperation(t("prStack.retarget"));
+    props.onOpenChange(false);
+    let nextResults = results;
+    let nextError: StackErrorCode | null = null;
     try {
       const response = await retarget({
         cwd: props.cwd,
         parentNumber: plan.parent.number,
-        parentUrl: plan.parent.url,
+        parentUrl,
         children: remaining.map((child) => ({ number: child.number, fromBase: child.baseRefName, toBase: plan.toBase })),
         longLivedBranchPatterns: props.longLivedBranchPatterns,
       });
-      setError(response.code);
-      setResults((previous) => [...previous.filter((row) => !response.results.some((next) => next.number === row.number)), ...response.results]);
+      nextError = response.code;
+      nextResults = [...results.filter((row) => !response.results.some((next) => next.number === row.number)), ...response.results];
     } catch {
-      setError("read-failed");
+      nextError = "read-failed";
     } finally {
-      setBusy(false);
-      props.onSettled?.();
+      pending.current.delete(parentUrl);
     }
+
+    if (nextError || plan.children.some((child) =>
+      nextResults.find((row) => row.number === child.number)?.status !== "updated")) {
+      operation.attention({
+        title: t("prStack.retargetNeedsAttention"),
+        description: nextError ? i18n.t(ERROR_KEYS[nextError]) : undefined,
+        recover: () => {
+          const live = context.current;
+          if (live.cwd !== props.cwd || live.plan?.parent.url !== parentUrl) return false;
+          setConfirmed(plan);
+          setResults(nextResults);
+          setError(nextError);
+          props.onOpenChange(true);
+          return true;
+        },
+      });
+    } else {
+      setConfirmed(null);
+      setResults([]);
+      setError(null);
+      operation.success(t("prStack.retargetComplete"));
+    }
+    props.onSettled?.();
   };
 
   if (!plan) return null;
@@ -133,8 +161,7 @@ export function PullRequestStackRetargetDialog(props: {
         </div> : null}
         {error ? <p className={sx(styles.problem)} role="alert">{i18n.t(ERROR_KEYS[error])}</p> : null}
         <DialogFooter showCloseButton>
-          {remaining.length ? <Button disabled={busy} onClick={() => { void run(); }}>
-            {busy ? <Loader aria-hidden size="xs" variant="persist" /> : null}
+          {remaining.length ? <Button disabled={pending.current.has(plan.parent.url)} onClick={() => { void run(); }}>
             {t(attempted ? "prStack.retargetRetry" : "prStack.retargetConfirm", { count: remaining.length })}
           </Button> : null}
         </DialogFooter>

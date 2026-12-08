@@ -1,3 +1,4 @@
+import { InlineNoticeBanner } from "./create-pr-dialog-panels";
 import * as stylex from "@stylexjs/stylex";
 import { MoreHorizontal } from "lucide-react";
 import { useEffect, useRef } from "react";
@@ -149,6 +150,7 @@ export function PullRequestManageDialogs({ manage }: { manage: PullRequestManage
             </DialogTitle>
             <DialogDescription>{t("prManage.closeDialog.description")}</DialogDescription>
           </DialogHeader>
+          {manage.closeError ? <InlineNoticeBanner notice={{ tone: "danger", title: t("prManage.toast.closeFailed"), description: manage.closeError }} /> : null}
           <DialogFooter>
             <Button type="button" variant="outline" disabled={closing} onClick={() => manage.setDialog(null)}>
               {i18n.t("common:actions.cancel")}

@@ -16,6 +16,7 @@ interface ManageHarness {
   remoteEdit: { title?: string; body?: string } | null;
   /** The next write of this action fails with this message. */
   fail: { action: string; detail: string } | null;
+  releaseWrite: () => void;
 }
 
 interface HarnessOptions {
@@ -23,12 +24,16 @@ interface HarnessOptions {
   isDraft?: boolean;
   autoMerge?: boolean;
   reviewers?: string[];
+  holdWrite?: "close" | "merge";
 }
 
 async function installHarness(page: Page, options: HarnessOptions = {}) {
   await page.addInitScript(({ url, oid, initial }) => {
+    let releaseWrite!: () => void;
+    const pendingWrite = new Promise<void>((resolve) => { releaseWrite = resolve; });
     const harness: ManageHarness = {
       requests: [],
+      releaseWrite,
       cleanupTargets: [],
       state: initial.state ?? "OPEN",
       isDraft: initial.isDraft ?? false,
@@ -74,9 +79,16 @@ async function installHarness(page: Page, options: HarnessOptions = {}) {
             baseRefName: "main", headRefName: "feature-pr", headRefOid: oid,
           },
         }),
+        mergePr: async (args: Record<string, unknown>) => {
+          harness.requests.push({ action: "merge", ...args });
+          if (initial.holdWrite === "merge") await pendingWrite;
+          harness.state = "MERGED";
+          return { ok: true };
+        },
         prManage: async (args: Record<string, unknown>) => {
           harness.requests.push(args);
           const action = String(args.action);
+          if (initial.holdWrite === action) await pendingWrite;
           if (harness.fail?.action === action) {
             const detail = harness.fail.detail;
             harness.fail = null;
@@ -407,3 +419,22 @@ test("the review detail header manages a pull request named by URL", async ({ pa
     { action: "close", prUrl: "https://github.com/example/widgets/pull/42", cwd: "/tmp/widgets" },
   ]);
 });
+
+for (const action of ["merge", "close"] as const) {
+  test(`confirming PR ${action} leaves the underlying app available before GitHub responds`, async ({ page }) => {
+    await installHarness(page, { holdWrite: action });
+    await openPreview(page);
+    const menu = await openMenu(page);
+    await menu.getByRole("menuitem", { name: action === "merge" ? "Merge PR" : "Close pull request…" }).click();
+    const dialog = page.getByRole("dialog", { name: action === "merge" ? "Merge Pull Request" : "Close pull request #42?" });
+    await dialog.getByRole("button", { name: action === "merge" ? "Merge PR" : "Close pull request", exact: true }).click();
+    await expect(dialog).toBeHidden();
+    await expect(page.locator(".atelier-toast-stack", { hasText: action === "merge" ? "Merging pull request" : "Closing pull request" })).toBeVisible();
+    await expect.poll(() => writes(page)).toEqual([expect.objectContaining(
+      action === "merge" ? { action, expectedHeadOid: headOid, prUrl } : { action, prUrl },
+    )]);
+    await page.evaluate(() => (window as unknown as { __prHarness: ManageHarness }).__prHarness.releaseWrite());
+    await expect(page.getByTestId("create-pr-preview").getByRole("button").first())
+      .toContainText(action === "merge" ? "Merged" : "Closed");
+  });
+}
