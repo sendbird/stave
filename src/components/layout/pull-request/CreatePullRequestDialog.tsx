@@ -11,7 +11,6 @@ import type { FormEventHandler } from "react";
 import {
   Button,
   Input,
-  Loader,
   Textarea,
 } from "@/components/ui";
 import {
@@ -86,7 +85,6 @@ interface ReviewFields {
 
 interface SubmitActions {
   canSubmit: boolean;
-  submitting: boolean;
   onSubmit: FormEventHandler<HTMLFormElement>;
 }
 
@@ -344,8 +342,7 @@ export function CreatePullRequestDialog(props: CreatePullRequestDialogProps) {
               )}
             </div>
 
-            {props.dialog.step === "reviewing" &&
-            props.review.findings.length > 0 ? (
+            {props.review.findings.length > 0 ? (
               <DialogFooter className={sx(openPrStyles.dialogFooter)}>
                 <Button
                   type="button"
@@ -385,9 +382,7 @@ export function CreatePullRequestDialog(props: CreatePullRequestDialogProps) {
                   type="submit"
                   disabled={!props.submit.canSubmit || props.dialog.busy}
                 >
-                  {props.submit.submitting ? (
-                    <Loader aria-hidden size="xs" variant="persist" />
-                  ) : null}
+
                   {i18n.t("sourceControl:createPullRequestDialog.createPR")}
                 </Button>
               </DialogFooter>

@@ -8,11 +8,11 @@
   "createDialog": {
     "title": "새 워크스페이스",
     "lead": "워크스페이스는 브랜치에 연결된 전용 git worktree입니다.",
-    "branchNameLabel": "워크스페이스 브랜치 이름",
+    "branchNameLabel": "워크스페이스 브랜치 접두사",
     "labelField": {
       "label": "워크스페이스 레이블",
       "placeholder": "표시 레이블 (선택 사항)",
-      "hint": "선택 사항입니다. 비워 두면 저장소 목록에 브랜치 이름이 표시됩니다."
+      "hint": "선택 사항입니다. 비워 두면 저장소 목록에 브랜치 접두사가 표시됩니다."
     },
     "methods": {
       "label": "생성 방법",
@@ -67,7 +67,7 @@
     "newWorkspaceBase": "새 워크스페이스 기준",
     "remoteBaseBranch": "원격 기준 브랜치",
     "remoteBaseBranchHint": "이 후속 작업을 다른 원격 브랜치에서 시작해야 할 때만 기본값을 변경합니다.",
-    "branchNameLabel": "워크스페이스 브랜치 이름",
+    "branchNameLabel": "워크스페이스 브랜치 접두사",
     "briefHint": "Stave가 `.stave/context/` 아래에 Markdown 요약을 만들어 첫 작업 초안에 첨부합니다.",
     "submitting": "진행 중...",
     "errors": {
@@ -1627,9 +1627,8 @@
     "positionFailed": "{{total}}단계 중 {{current}}단계 실패: {{step}}",
     "positionWithBranchFailed": "{{branch}} · {{total}}단계 중 {{current}}단계 실패: {{step}}",
     "setupCommandLabel": "설정 명령",
-    "backgroundHint": "창을 닫아도 준비는 계속됩니다.",
-    "background": "백그라운드에서 계속",
     "backgroundFailed": "{{name}} 준비에 실패했습니다",
+    "openFailed": "워크스페이스를 열지 못했습니다.",
     "commandUnavailable": "터미널에 연결할 수 없습니다. 연결한 다음 다시 시도하세요.",
     "commandFailed": "단계가 실패했으며 출력이 없습니다.",
     "repositoryChanged": "생성을 시작하기 전에 프로젝트가 바뀌었습니다. 원래 프로젝트에서 다시 시도하세요.",

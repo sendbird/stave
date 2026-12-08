@@ -624,6 +624,11 @@ export function sanitizeBranchName(args: { value: string }) {
     .replaceAll(/^-+|-+$/g, "");
 }
 
+/** A new workspace can reuse the same branch prefix even across repositories cloned on different machines. */
+export function withWorkspaceBranchSuffix(branch: string) {
+  return `${branch}-${crypto.randomUUID().replaceAll("-", "").slice(-16)}`;
+}
+
 function padTimestampSegment(value: number) {
   return String(value).padStart(2, "0");
 }

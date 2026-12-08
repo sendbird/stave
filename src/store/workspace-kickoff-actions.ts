@@ -75,6 +75,7 @@ export interface KickoffWorkspaceArgs {
   firstTaskProvider?: ProviderId;
   firstTaskRuntimeOverrides?: PromptDraftRuntimeOverrides;
   extraInstructions?: string;
+  background?: boolean;
   onWorkspacePreparing?: (workspaceId: string) => void;
   onWorkspaceReady?: (workspaceId: string) => void;
   /**
@@ -407,6 +408,8 @@ export async function runWorkspaceKickoff(args: {
     name: proposal.branchName,
     label: proposal.workspaceLabel,
     mode: "branch",
+    uniqueBranch: true,
+    background: args.input.background,
     fromBranch: args.input.fromBranch,
     fromBranchKind: args.input.fromBranchKind,
     initialTaskTitle: proposal.firstTaskTitle,
@@ -486,6 +489,7 @@ async function finishKickoff(args: {
   try {
     const result = await args.getState().sendUserMessage({
       taskId,
+      expectedWorkspaceId: createResult.workspaceId,
       content: prompt,
       // Kickoff is the user's first prompt, so an assigned agent starts a run
       // through the same dispatch path as the composer.

@@ -1,8 +1,9 @@
+import { createDialogPendingState, createDialogRecovery, dialogRecoveryTarget, startBackgroundDialogOperation } from "../background-dialog-operation";
 import { useState } from "react";
 import * as stylex from "@stylexjs/stylex";
 import { vars } from "@/components/aui/tokens/tokens.stylex";
 import { sx } from "@/components/aui/utils/stylex";
-import { Button, Loader } from "@/components/ui";
+import { Button } from "@/components/ui";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { i18n, useTranslation, type I18nKey } from "@/i18n";
 import type { RetargetChildResult, RetargetPlan, RetargetReason, StackErrorCode, StackPr } from "@/lib/pull-request-stack";
@@ -39,6 +40,8 @@ const RESULT_KEYS = {
 
 /** Skips worth one more try; the rest need a person or no longer apply. */
 const RETRYABLE = new Set<RetargetChildResult["reason"]>(["edit-failed", "read-failed"]);
+const pendingRetargets = createDialogPendingState();
+const retargetRecovery = createDialogRecovery<{ plan: RetargetPlan; results: RetargetChildResult[]; error: StackErrorCode | null }>();
 
 /** Children of the attempted list that a retry may still change. */
 export function remainingRetargetChildren(attempted: readonly StackPr[], results: readonly RetargetChildResult[]) {
@@ -57,6 +60,7 @@ export function PullRequestStackRetargetDialog(props: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   cwd: string;
+  targetPrUrl?: string;
   plan: RetargetPlan | null;
   longLivedBranchPatterns: string[];
   /** Refreshes the stack and PR status after every attempt, failed or not. */
@@ -67,37 +71,63 @@ export function PullRequestStackRetargetDialog(props: {
   const [confirmed, setConfirmed] = useState<RetargetPlan | null>(null);
   const [results, setResults] = useState<RetargetChildResult[]>([]);
   const [error, setError] = useState<StackErrorCode | null>(null);
-  const [busy, setBusy] = useState(false);
   const plan = confirmed ?? props.plan;
+  const targetUrl = props.targetPrUrl ?? props.plan?.parent.url;
+  const recoveryKey = targetUrl ? dialogRecoveryTarget(props.cwd, targetUrl) : null;
+  const pendingKey = plan ? dialogRecoveryTarget(props.cwd, plan.parent.url) : null;
+  const pending = pendingRetargets.usePending(pendingKey);
   const remaining = confirmed ? remainingRetargetChildren(confirmed.children, results) : plan?.children ?? [];
 
+  retargetRecovery.useTarget(recoveryKey, (result) => {
+    setConfirmed(result.plan);
+    setResults(result.results);
+    setError(result.error);
+    props.onOpenChange(true);
+    return true;
+  });
+
   const close = (open: boolean) => {
-    if (busy) return;
     if (!open) { setConfirmed(null); setResults([]); setError(null); }
     props.onOpenChange(open);
   };
   const run = async () => {
     const retarget = window.api?.sourceControl?.retargetPrStack;
-    if (!plan || !remaining.length || !retarget) return;
-    setConfirmed(plan);
-    setBusy(true);
-    setError(null);
+    if (!plan || !remaining.length || !retarget || !recoveryKey || !pendingKey || !pendingRetargets.start(pendingKey)) return;
+    const parentUrl = plan.parent.url;
+    const operation = startBackgroundDialogOperation(t("prStack.retarget"));
+    props.onOpenChange(false);
+    let nextResults = results;
+    let nextError: StackErrorCode | null = null;
     try {
       const response = await retarget({
         cwd: props.cwd,
         parentNumber: plan.parent.number,
-        parentUrl: plan.parent.url,
+        parentUrl,
         children: remaining.map((child) => ({ number: child.number, fromBase: child.baseRefName, toBase: plan.toBase })),
         longLivedBranchPatterns: props.longLivedBranchPatterns,
       });
-      setError(response.code);
-      setResults((previous) => [...previous.filter((row) => !response.results.some((next) => next.number === row.number)), ...response.results]);
+      nextError = response.code;
+      nextResults = [...results.filter((row) => !response.results.some((next) => next.number === row.number)), ...response.results];
     } catch {
-      setError("read-failed");
+      nextError = "read-failed";
     } finally {
-      setBusy(false);
-      props.onSettled?.();
+      pendingRetargets.finish(pendingKey);
     }
+
+    if (nextError || plan.children.some((child) =>
+      nextResults.find((row) => row.number === child.number)?.status !== "updated")) {
+      operation.attention({
+        title: t("prStack.retargetNeedsAttention"),
+        description: nextError ? i18n.t(ERROR_KEYS[nextError]) : undefined,
+        recover: () => retargetRecovery.recover(recoveryKey, { plan, results: nextResults, error: nextError }),
+      });
+    } else {
+      setConfirmed(null);
+      setResults([]);
+      setError(null);
+      operation.success(t("prStack.retargetComplete"));
+    }
+    props.onSettled?.();
   };
 
   if (!plan) return null;
@@ -133,8 +163,7 @@ export function PullRequestStackRetargetDialog(props: {
         </div> : null}
         {error ? <p className={sx(styles.problem)} role="alert">{i18n.t(ERROR_KEYS[error])}</p> : null}
         <DialogFooter showCloseButton>
-          {remaining.length ? <Button disabled={busy} onClick={() => { void run(); }}>
-            {busy ? <Loader aria-hidden size="xs" variant="persist" /> : null}
+          {remaining.length ? <Button disabled={pending} onClick={() => { void run(); }}>
             {t(attempted ? "prStack.retargetRetry" : "prStack.retargetConfirm", { count: remaining.length })}
           </Button> : null}
         </DialogFooter>

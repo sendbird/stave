@@ -186,7 +186,7 @@ PR | Open it with Create PR in the top bar.
 ## 1. Create a workspace
 
 Hover a repository row in the sidebar for **New workspace**, **Kick off workspace** and the **⋯** menu. Open **Repository settings** from **⋯** or from the row's right-click menu.
-In the **New workspace** dialog, enter the **Workspace Branch Name** and the optional **Workspace Label**, then pick how to create it.
+In the **New workspace** dialog, enter the **Workspace Branch Prefix** and the optional **Workspace Label**, then pick how to create it.
 Screens: [New workspace](https://github.com/sendbird/stave/blob/main/docs/screenshots/guide/en/new-workspace.png)
 
 | Method                     | What it does                                                                     |
@@ -198,7 +198,11 @@ Screens: [New workspace](https://github.com/sendbird/stave/blob/main/docs/screen
 
 The PR head determines the default workspace branch name. PR checkout runs in the **Create worktree** step. The PR appears in Information and in the PR status control. Pushing from fork PR workspaces is disabled. Run setup commands manually after reviewing the code.
 
-The creation dialog lists the four preparation steps (**Create worktree**, **Copy reusable files**, **Run setup**, **Start the first task**) while the existing workspace stays open. Each step shows whether it is done, running, waiting or skipped and how long it took; while setup runs, its command appears under the step. Once the worktree exists, **Continue in background** closes the dialog and preparation goes on; if it then fails, a notification says so and the workspace's own page keeps the logs and **Retry**. When setup finishes, the dialog closes and opens the new task. If checkout or setup fails, select **Open logs** on the failed step for details and **Retry** to continue after fixing the problem. If Git reports a branch collision, use the suggested name in a new creation request.
+Confirm creation to close the dialog and follow checkout, file reuse, setup and first-task progress in a toast. You can keep working in the current workspace or switch to another one. Choose **Open** on the completion toast to enter the new workspace.
+
+For a newly created branch, Stave adds a random suffix to the prefix you enter. You can use the same prefix for several workspaces. Linked worktrees keep their branch. PR checkouts use the PR head or the exact local branch name you provide.
+
+If preparation fails while you remain on the same screen, the dialog reopens at the failed step. If you moved on, choose **Details** from the failure toast. Use **Open logs** to see the error and **Retry** after fixing it. The workspace’s own page also keeps the failed setup details.
 Screens: [Workspace creation progress](https://github.com/sendbird/stave/blob/main/docs/screenshots/guide/en/workspace-creation-progress.png)
 
 A **Post-Create Command** (for example `bun install`) runs right after creation.
@@ -209,7 +213,7 @@ Before setup runs, new worktrees can reuse ignored `node_modules` (including pac
 To start from existing material such as a Jira issue, a PR or a report, use **Kick off workspace**.
 Paste a link or a description and select **Resolve source**: Stave reads it and proposes the branch, label, Information panel links, and the first task's model and prompt. Edit anything before creating.
 **Skip AI** proposes the same from the link and text alone, without an AI.
-In **Who**, pick **Me** or a saved agent. In **Where**, pick a new workspace or the **Current workspace**. The first prompt appears when the new workspace finishes setup and opens. With **Start now** on, Stave waits for setup before sending it. Turn **Start now** off to keep it in the composer.
+In **Who**, pick **Me** or a saved agent. In **Where**, pick a new workspace or the **Current workspace**. Confirm Kickoff to close the dialog and follow preparation in a toast. With **Start now** on, Stave sends the prompt in its assigned workspace after setup. Turn **Start now** off to keep it as a draft. Choose **Open** on the completion toast to see the task.
 Screens: [Kick off workspace](https://github.com/sendbird/stave/blob/main/docs/screenshots/guide/en/kickoff.png)
 
 ## 2. Open a task and send a request
@@ -297,7 +301,7 @@ Task panel > **Background** shows work Claude reported for the current turn or t
 
 1. Use **Source Control** in the right panels to see changed files and history.
 2. Open Review mode with the **Conversation / Review** switch above the task tab (Cmd/Ctrl+Alt+R). Leave line comments on the diff and send them with **Send review to agent**. See [Review and delegation](#review).
-3. Select **Create PR** in the top bar to open the pull request dialog, where you pick **Draft**, the merge method and auto-merge. A draft PR is never queued for auto-merge; mark it ready from the status chip or on GitHub. **Settings → Prompts → PR Completion → Open as draft by default** sets whether the dialog starts with Draft on, and each repository can override it in its repository settings. The generated description follows the repository's pull request template in `.github/`, the root or `docs/` (any letter case), or the first template in a `PULL_REQUEST_TEMPLATE/` folder. If the workspace has uncommitted changes, choose which files to commit. Unchecked staged changes stay staged. GitHub CLI (`gh`) must be signed in.
+3. Select **Create PR** in the top bar to open the pull request dialog, where you pick **Draft**, the merge method and auto-merge. A draft PR is never queued for auto-merge; mark it ready from the status chip or on GitHub. **Settings → Prompts → PR Completion → Open as draft by default** sets whether the dialog starts with Draft on, and each repository can override it in its repository settings. The generated description follows the repository's pull request template in `.github/`, the root or `docs/` (any letter case), or the first template in a `PULL_REQUEST_TEMPLATE/` folder. If the workspace has uncommitted changes, choose which files to commit. Unchecked staged changes stay staged. GitHub CLI (`gh`) must be signed in. Confirm to close the dialog and follow reviews, checks and publishing in a toast. If you stay on the same screen, the form reopens for failures and decisions. If you moved on, return to the original workspace and choose **Details** in the toast. If the selected files or source commit change while checks run, review the updated changes and confirm again. If automatic lint fixes change selected files, Stave also asks you to review those fixes before confirming again. Open the created PR from the success toast. If auto-merge could not be confirmed, the warning stays visible with the PR link and the reason. Confirmed edits, closes, merges and child PR base changes also run in the background.
 4. Once the PR exists, a status chip in the top bar lets you mark it ready, update the branch, merge, or open it on GitHub. Stave also checks the workspace branch's tracked remote branch if it has a different name.
 5. When the work is done, choose **Archive Workspace** from the workspace row's ⋮ menu. Turn on **Delete the git branch too** to delete the branch as well.
 

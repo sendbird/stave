@@ -165,13 +165,13 @@ export function installDevApiBridge() {
         postJson<WorkspacePrCheckoutResult>({ path: "/api/scm/checkout-workspace-pr", body: args }),
       createWorktree: (args: GitWorktreeCreateArgs) =>
         postJson<WorktreeCreationFailure | null>({ path: "/api/scm/create-worktree", body: args }),
-      getStatus: (args: { cwd?: string }) =>
+      getStatus: (args: import("./scm-pr-source").ScmStatusArgs) =>
         postJson({ path: "/api/scm/status", body: args }),
       stageAll: (args: { cwd?: string }) =>
         postJson({ path: "/api/scm/stage-all", body: args }),
       unstageAll: (args: { cwd?: string }) =>
         postJson({ path: "/api/scm/unstage-all", body: args }),
-      commit: (args: { message: string; cwd?: string; paths?: string[] }) =>
+      commit: (args: import("./scm-pr-source").ScmCommitArgs) =>
         postJson({ path: "/api/scm/commit", body: args }),
       stageFile: (args: { path: string; cwd?: string }) =>
         postJson({ path: "/api/scm/stage-file", body: args }),

@@ -103,12 +103,20 @@ Stave tries the configured primary model, then the fallback model. Claude
 resolution can use the MCP servers declared by the matched source. Codex runs
 the kickoff turn with read-only filesystem access and no approval prompts.
 While resolving a source, Escape and outside clicks leave the Kickoff dialog
-open. Use the explicit cancel action to stop resolution. The dialog closes once
-the new workspace appears.
+open. Use the explicit cancel action to stop resolution. After you confirm
+Kickoff, the dialog closes and progress appears in a toast. If you start a new
+worktree, the first task can start there while you work elsewhere. Choose
+**Open** on the completion toast to go to the result.
+
+If preparation fails, the dialog reopens when you are still on the same screen.
+If you have moved on, open **Details** from the failure toast. The checklist
+shows the failed step, its log and a retry when the step can safely be repeated.
+A send with an unconfirmed outcome is never retried automatically.
 
 The editable proposal contains:
 
-- branch name and workspace label
+- branch prefix and workspace label. Stave appends a random suffix to the
+  prefix for each new branch, so repeated kickoffs can use the same prefix.
 - source summary
 - Information panel links, notes, and todos
 - first task provider model, reasoning effort, Codex Fast mode, title, and prompt

@@ -7,7 +7,6 @@ import {
   haveSameCreatePrFileScope,
   isConventionalCommitMessage,
   resolveCreatePrMergeState,
-  shouldShowCreatePrSubmitSpinner,
 } from "@/components/layout/TopBarOpenPR.utils";
 
 describe("resolveCreatePrMergeState", () => {
@@ -102,65 +101,6 @@ describe("buildCreatePrTargetBranchOptions", () => {
     ).toEqual(["main"]);
   });
 
-  test("shows the spinner only on the clicked create pr button while submitting", () => {
-    expect(
-      shouldShowCreatePrSubmitSpinner({
-        step: "committing",
-        activeSubmitAction: "pr",
-        buttonAction: "pr",
-      }),
-    ).toBe(true);
-
-    expect(
-      shouldShowCreatePrSubmitSpinner({
-        step: "pushing",
-        activeSubmitAction: "pr",
-        buttonAction: "pr",
-      }),
-    ).toBe(true);
-
-    expect(
-      shouldShowCreatePrSubmitSpinner({
-        step: "creating-pr",
-        activeSubmitAction: "pr",
-        buttonAction: "pr",
-      }),
-    ).toBe(true);
-  });
-
-  test("does not show a submit spinner outside of submission steps", () => {
-    expect(
-      shouldShowCreatePrSubmitSpinner({
-        step: "ready",
-        activeSubmitAction: "pr",
-        buttonAction: "pr",
-      }),
-    ).toBe(false);
-
-    expect(
-      shouldShowCreatePrSubmitSpinner({
-        step: "loading",
-        activeSubmitAction: "pr",
-        buttonAction: "pr",
-      }),
-    ).toBe(false);
-
-    expect(
-      shouldShowCreatePrSubmitSpinner({
-        step: "reviewing",
-        activeSubmitAction: "pr",
-        buttonAction: "pr",
-      }),
-    ).toBe(false);
-
-    expect(
-      shouldShowCreatePrSubmitSpinner({
-        step: "committing",
-        activeSubmitAction: null,
-        buttonAction: "pr",
-      }),
-    ).toBe(false);
-  });
 });
 
 describe("canSubmitCreatePr", () => {
@@ -209,7 +149,7 @@ describe("canSubmitCreatePr", () => {
 
     expect(
       canSubmitCreatePr({
-        step: "reviewing",
+        step: "action",
         title: "fix(pr): improve title fallback behavior",
       }),
     ).toBe(false);

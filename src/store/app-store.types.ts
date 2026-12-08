@@ -371,6 +371,10 @@ export interface AppState
     name: string;
     label?: string;
     mode: "branch" | "clean" | "pr";
+    /** Allocate a fresh Git branch when creating a worktree from a user-entered prefix. */
+    uniqueBranch?: boolean;
+    /** Publish the workspace without taking focus from the work the user already has open. */
+    background?: boolean;
     prReference?: string;
     fromBranch?: string;
     fromBranchKind?: "local" | "remote";
@@ -396,9 +400,12 @@ export interface AppState
   importWorkspaceFromWorktree: (args: {
     worktreePath: string;
     label?: string;
+    background?: boolean;
   }) => Promise<{
     ok: boolean;
     message?: string;
+    workspaceId?: string;
+    taskId?: string;
     noticeLevel?: "success" | "warning";
   }>;
   continueWorkspaceFromSummary: (args: {
@@ -730,6 +737,8 @@ export interface AppState
     questionReply?: ChatMessage["questionReply"];
     taskId: string;
     content: string;
+    /** Require an existing task in this workspace instead of falling back to a new task. */
+    expectedWorkspaceId?: string;
     /** Run this turn with a provider without changing the task's provider. */
     providerOverride?: ProviderId;
     /** Runtime settings scoped to this turn only. */

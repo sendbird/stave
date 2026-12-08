@@ -88,23 +88,29 @@ describe("new workspace branch collisions", () => {
     }
   });
 
-  test("Kickoff stops before starting its first task and returns the same collision notice", async () => {
+  test("concurrent new workspaces and Kickoff use fresh branches for the same prefix", async () => {
     const { git } = fixture();
+    const existing = git("rev-parse", "topic");
     const classification = classifyKickoffSource({ input: "A new task", configs: DEFAULT_KICKOFF_SOURCE_CONFIGS });
     const proposal = { ...buildDeterministicKickoffProposal({ classification }), branchName: "topic" };
-    let sent = false;
-    useAppStore.setState({
-      sendUserMessage: async () => {
-        sent = true;
-        return { status: "blocked" };
-      },
+    const store = useAppStore.getState();
+    const results = await Promise.all([
+      store.createWorkspace({ name: "topic", mode: "branch", uniqueBranch: true, background: true }),
+      store.createWorkspace({ name: "topic", mode: "clean", uniqueBranch: true, background: true }),
+      store.kickoffWorkspace({ proposal, fromBranch: "main", startFirstTask: false, background: true }),
+    ]);
+
+    const branches = results.map((result) => {
+      expect(result.ok).toBe(true);
+      const branch = useAppStore.getState().workspaceBranchById[result.workspaceId!];
+      expect(branch).toMatch(/^topic-[0-9a-f]{16}$/);
+      return branch!;
     });
-    const result = await useAppStore.getState().kickoffWorkspace({
-      proposal, fromBranch: "main", startFirstTask: true,
-    });
-    expect(result).toMatchObject({ ok: false, message: expect.stringContaining("topic-2") });
-    expect(sent).toBe(false);
-    expect(git("worktree", "list", "--porcelain").match(/^worktree /gm)).toHaveLength(1);
+    expect(new Set(branches).size).toBe(3);
+    expect(git("rev-parse", "topic")).toBe(existing);
+    expect(git("rev-parse", branches[0]!)).toBe(git("rev-parse", "main"));
+    expect(git("rev-parse", branches[2]!)).toBe(git("rev-parse", "main"));
+    expect(git("worktree", "list", "--porcelain").match(/^worktree /gm)).toHaveLength(4);
   });
 
   test("concurrent requests for one path create only one worktree", async () => {

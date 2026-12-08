@@ -247,6 +247,7 @@ export function AppShell() {
   >(null);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [kickoffOpen, setKickoffOpen] = useState(false);
+  const [kickoffMounted, setKickoffMounted] = useState(false);
   const workspaceSidebarCollapsed = useWorkspaceSidebarCollapsed();
   const [contentRowWidth, setContentRowWidth] = useState(0);
   const [isLargeViewport, setIsLargeViewport] = useState(() =>
@@ -306,6 +307,7 @@ export function AppShell() {
         await openRepository({ repositoryPath: normalizedTargetPath });
       }
       setCommandPaletteOpen(false);
+      setKickoffMounted(true);
       setKickoffOpen(true);
     },
     [openRepository, repositoryPath],
@@ -320,6 +322,7 @@ export function AppShell() {
       return;
     }
     setCommandPaletteOpen(false);
+    setKickoffMounted(true);
     setKickoffOpen(true);
   }, [kickoffRequestNonce]);
   const handleOpenExplorerSearch = useCallback(() => {
@@ -1104,8 +1107,8 @@ export function AppShell() {
           />
         </Suspense>
       ) : null}
-      {kickoffOpen ? (
-        <Suspense fallback={<OverlayLoadingFallback title={i18n.t("shell:appShell.kickoff")} />}>
+      {kickoffMounted ? (
+        <Suspense fallback={kickoffOpen ? <OverlayLoadingFallback title={i18n.t("shell:appShell.kickoff")} /> : null}>
           <KickoffDialog open={kickoffOpen} onOpenChange={setKickoffOpen} />
         </Suspense>
       ) : null}

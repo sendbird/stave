@@ -16,6 +16,7 @@ interface ManageHarness {
   remoteEdit: { title?: string; body?: string } | null;
   /** The next write of this action fails with this message. */
   fail: { action: string; detail: string } | null;
+  releaseWrite: () => void;
 }
 
 interface HarnessOptions {
@@ -23,12 +24,16 @@ interface HarnessOptions {
   isDraft?: boolean;
   autoMerge?: boolean;
   reviewers?: string[];
+  holdWrite?: "close" | "merge" | "edit";
 }
 
 async function installHarness(page: Page, options: HarnessOptions = {}) {
   await page.addInitScript(({ url, oid, initial }) => {
+    let releaseWrite!: () => void;
+    const pendingWrite = new Promise<void>((resolve) => { releaseWrite = resolve; });
     const harness: ManageHarness = {
       requests: [],
+      releaseWrite,
       cleanupTargets: [],
       state: initial.state ?? "OPEN",
       isDraft: initial.isDraft ?? false,
@@ -74,9 +79,17 @@ async function installHarness(page: Page, options: HarnessOptions = {}) {
             baseRefName: "main", headRefName: "feature-pr", headRefOid: oid,
           },
         }),
+        mergePr: async (args: Record<string, unknown>) => {
+          harness.requests.push({ action: "merge", ...args });
+          if (initial.holdWrite === "merge") await pendingWrite;
+          if (harness.fail?.action === "merge") return { ok: false, stderr: harness.fail.detail };
+          harness.state = "MERGED";
+          return { ok: true };
+        },
         prManage: async (args: Record<string, unknown>) => {
           harness.requests.push(args);
           const action = String(args.action);
+          if (initial.holdWrite === action) await pendingWrite;
           if (harness.fail?.action === action) {
             const detail = harness.fail.detail;
             harness.fail = null;
@@ -192,8 +205,8 @@ test("closing asks first, keeps the branch, and a closed pull request can be reo
 
   menu = await openMenu(page);
   await menu.getByRole("menuitem", { name: "Close pull request…" }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "Close pull request" }).click();
-  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await page.locator("[data-pr-close-dialog]").getByRole("button", { name: "Close pull request" }).click();
+  await expect(page.locator("[data-pr-close-dialog]")).toHaveCount(0);
   await expect(status).toContainText("Closed");
   expect(await writes(page)).toEqual([expect.objectContaining({ action: "close", prUrl })]);
 
@@ -395,8 +408,8 @@ test("the review detail header manages a pull request named by URL", async ({ pa
   // This pull request has no workspace here, so there is nothing to archive.
   await expect(menu.getByRole("menuitem", { name: "Archive workspace…" })).toHaveCount(0);
   await menu.getByRole("menuitem", { name: "Close pull request…" }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "Close pull request" }).click();
-  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await page.locator("[data-pr-close-dialog]").getByRole("button", { name: "Close pull request" }).click();
+  await expect(page.locator("[data-pr-close-dialog]")).toHaveCount(0);
 
   await page.getByRole("button", { name: "More actions" }).click();
   menu = page.getByRole("menu");
@@ -407,3 +420,77 @@ test("the review detail header manages a pull request named by URL", async ({ pa
     { action: "close", prUrl: "https://github.com/example/widgets/pull/42", cwd: "/tmp/widgets" },
   ]);
 });
+
+for (const action of ["merge", "close"] as const) {
+  test(`confirming PR ${action} leaves the underlying app available before GitHub responds`, async ({ page }) => {
+    await installHarness(page, { holdWrite: action });
+    await openPreview(page);
+    const menu = await openMenu(page);
+    await menu.getByRole("menuitem", { name: action === "merge" ? "Merge PR" : "Close pull request…" }).click();
+    const dialog = page.getByRole("dialog", { name: action === "merge" ? "Merge Pull Request" : "Close pull request #42?" });
+    await dialog.getByRole("button", { name: action === "merge" ? "Merge PR" : "Close pull request", exact: true }).click();
+    await expect(dialog).toBeHidden();
+    await expect(page.locator(".atelier-toast-stack", { hasText: action === "merge" ? "Merging pull request" : "Closing pull request" })).toBeVisible();
+    await expect.poll(() => writes(page)).toEqual([expect.objectContaining(
+      action === "merge" ? { action, expectedHeadOid: headOid, prUrl } : { action, prUrl },
+    )]);
+    await page.evaluate(() => (window as unknown as { __prHarness: ManageHarness }).__prHarness.releaseWrite());
+    await expect(page.getByTestId("create-pr-preview").getByRole("button").first())
+      .toContainText(action === "merge" ? "Merged" : "Closed");
+  });
+}
+
+test("a reopened PR edit can be dismissed while its save is pending", async ({ page }) => {
+  await installHarness(page, { holdWrite: "edit" });
+  await openPreview(page);
+  await (await openMenu(page)).getByRole("menuitem", { name: "Edit details…" }).click();
+  const dialog = page.locator("[data-pr-edit-dialog]");
+  await dialog.getByRole("textbox", { name: "Title" }).fill("An edit in progress");
+  await dialog.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(dialog).toBeHidden();
+  await expect.poll(() => writes(page)).toHaveLength(1);
+
+  for (const dismissal of ["escape", "cancel", "close"] as const) {
+    await (await openMenu(page)).getByRole("menuitem", { name: "Edit details…" }).click();
+    await expect(dialog).toBeVisible();
+    if (dismissal === "escape") await page.keyboard.press("Escape");
+    else await dialog.getByRole("button", { name: dismissal === "cancel" ? "Cancel" : "Close", exact: true }).click();
+    await expect(dialog).toBeHidden();
+  }
+  expect(await writes(page)).toHaveLength(1);
+  await page.evaluate(() => (window as unknown as { __prHarness: ManageHarness }).__prHarness.releaseWrite());
+  await expect(page.locator(".atelier-toast-stack", { hasText: "Pull request updated" })).toBeVisible();
+});
+
+for (const action of ["edit", "close", "merge"] as const) {
+  test(`Details reopens the failed PR ${action} after returning to the workspace`, async ({ page }) => {
+    await installHarness(page, { holdWrite: action });
+    await openPreview(page);
+    const item = action === "edit" ? "Edit details…" : action === "close" ? "Close pull request…" : "Merge PR";
+    await (await openMenu(page)).getByRole("menuitem", { name: item }).click();
+    const dialog = action === "edit" ? page.locator("[data-pr-edit-dialog]") : action === "close"
+      ? page.locator("[data-pr-close-dialog]") : page.getByRole("dialog", { name: "Merge Pull Request" });
+    if (action === "edit") await dialog.getByRole("textbox", { name: "Title" }).fill("My pending edit");
+    const confirm = action === "edit" ? "Save" : action === "close" ? "Close pull request" : "Merge PR";
+    await dialog.getByRole("button", { name: confirm, exact: true }).click();
+    await expect(dialog).toBeHidden();
+    await expect.poll(() => writes(page)).toHaveLength(1);
+    await page.evaluate(async (failedAction) => {
+      const { useAppStore } = await import("/src/store/app.store.ts");
+      useAppStore.setState({ activeWorkspaceId: "other-workspace" });
+      const harness = (window as unknown as { __prHarness: ManageHarness }).__prHarness;
+      harness.fail = { action: failedAction, detail: "The request could not be saved." };
+      harness.releaseWrite();
+    }, action);
+    const details = page.locator(".atelier-toast-stack").locator("button", { hasText: /^Details$/ });
+    await expect(details).toBeVisible();
+    await page.evaluate(async () => {
+      const { useAppStore } = await import("/src/store/app.store.ts");
+      useAppStore.setState({ activeWorkspaceId: "preview-pr" });
+    });
+    await expect(page.getByTestId("create-pr-preview").getByRole("button", { name: "Open PR status menu" })).toBeVisible();
+    await details.click();
+    await expect(dialog).toContainText("The request could not be saved.");
+    if (action === "edit") await expect(dialog.getByRole("textbox", { name: "Title" })).toHaveValue("My pending edit");
+  });
+}

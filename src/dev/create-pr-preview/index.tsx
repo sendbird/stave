@@ -1,4 +1,5 @@
 import { TopBarOpenPR } from "@/components/layout/TopBarOpenPR";
+import { Toaster } from "@/components/ui";
 import { applyThemeClass } from "@/lib/themes/apply";
 import { useAppStore } from "@/store/app.store";
 
@@ -6,6 +7,9 @@ const workspaceId = "preview-pr";
 const workspacePath = "/tmp/stave-project/.stave/workspaces/feature-pr";
 const params = new URLSearchParams(window.location.search);
 const state = useAppStore.getState();
+const simulateSubmission = params.get("submit") === "fail";
+let finishPush!: () => void;
+const push = new Promise<void>((resolve) => { finishPush = resolve; });
 const previewWindow = window as typeof window & { __prHarness?: unknown };
 
 applyThemeClass({ enabled: params.get("theme") !== "light" });
@@ -13,12 +17,21 @@ applyThemeClass({ enabled: params.get("theme") !== "light" });
 // The direct preview route must never inherit executable dev-bridge methods.
 // Playwright provides an explicit in-memory bridge before this module loads.
 if (!previewWindow.__prHarness) {
+  let headOid = "a".repeat(40);
   previewWindow.api = {
     sourceControl: {
+      ...(simulateSubmission ? {
+        commit: async () => {
+          headOid = "b".repeat(40);
+          return { ok: true, code: 0, stdout: "", stderr: "", commitOid: headOid };
+        },
+        createPR: async () => ({ ok: false, stderr: "Preview only" }),
+      } : {}),
       getPrStatus: async () => ({ ok: true, pr: null, stderr: "" }),
       getStatus: async () => ({
         ok: true,
         branch: "feature-pr",
+        source: { headOid, filesDigest: "c".repeat(64) },
         items: [
           { path: "src/a.ts", code: "M" },
           { path: "src/b.ts", code: "M" },
@@ -28,7 +41,12 @@ if (!previewWindow.__prHarness) {
       }),
     },
     provider: {},
-    terminal: {},
+    terminal: simulateSubmission ? {
+      runCommand: async () => {
+        await push;
+        return { ok: false, code: 1, stdout: "", stderr: "Preview: push failed." };
+      },
+    } : {},
     scripts: {},
     shell: {},
   } as typeof window.api;
@@ -67,9 +85,12 @@ useAppStore.setState({
 });
 
 export function CreatePrPreview() {
+  const activeWorkspaceId = useAppStore((app) => app.activeWorkspaceId);
   return (
     <main data-testid="create-pr-preview">
-      <TopBarOpenPR noDragStyle={{}} />
+      <TopBarOpenPR key={activeWorkspaceId} noDragStyle={{}} />
+      {simulateSubmission ? <button type="button" onClick={finishPush}>Finish simulated push</button> : null}
+      <Toaster />
     </main>
   );
 }

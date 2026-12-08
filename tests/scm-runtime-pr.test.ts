@@ -4,6 +4,7 @@ import {
   buildAutoMergePullRequestArgs,
   buildMergePullRequestArgs,
   classifyAutoMergeFailure,
+  createScmPullRequest,
   fetchGitHubPrStatus,
   isPullRequestBranchAlreadyCurrent,
   isTerminalPullRequestSuperseded,
@@ -446,7 +447,7 @@ describe("top bar PR actions with a different local branch name", () => {
     expect(calls).toContain("git merge --ff-only -- refs/remotes/upstream/fix/x");
     expect(calls).toContain("gh api --hostname github.com repos/acme/repo");
     expect(calls).toContain(`gh pr merge ${prUrl} --squash --match-head-commit abc123`);
-    expect(calls).toContain(`gh pr view ${prUrl} --json state,mergedAt,headRefName`);
+    expect(calls).toContain(`gh pr view ${prUrl} --json state,mergedAt,headRefName,headRefOid,isCrossRepository`);
     expect(calls.some((line) => line.startsWith("git push"))).toBe(false);
   });
 
@@ -635,5 +636,117 @@ describe("gh auth cache", () => {
     now += 20_001;
     await ensureGhAuth({ cwd: "/tmp/stave-auth-failure-cache", now: () => now, runCommand });
     expect(calls).toBe(2);
+  });
+});
+
+describe("PR writes pinned to a URL or commit", () => {
+  const cwd = "/tmp/stave-pr-pinned";
+  const prUrl = "https://github.com/acme/repo/pull/7";
+  const branch = "fix/x";
+  const headOid = "a".repeat(40);
+  const originUrl = "git@github.com:acme/repo.git";
+  const defaultRepository = JSON.stringify({ url: "https://github.com/acme/repo", network: 40 });
+
+  test.each(["origin", "fork", "different origin", "other branch", "missing head", "advanced head"] as const)(
+    "cleans up only the merged origin branch (%s)",
+    async (scenario) => {
+      invalidateGhAuthCache();
+      const { run, calls } = scriptedRunner((command, args) => {
+        if (command === "gh" && args[0] === "auth") return ok();
+        if (command === "gh" && args[0] === "api") return ok(REPO_SETTINGS);
+        if (command === "gh" && args[1] === "merge") return ok();
+        if (command === "gh" && args[1] === "view") {
+          return ok(JSON.stringify({
+            state: "MERGED", headRefName: branch,
+            headRefOid: scenario === "missing head" ? "" : headOid,
+            isCrossRepository: scenario === "fork",
+          }));
+        }
+        if (command === "git" && args[0] === "remote") {
+          return ok(scenario === "different origin" ? "git@github.com:someone/repo.git" : "git@github.com:acme/repo.git");
+        }
+        if (command === "git" && args[0] === "rev-parse") return ok(scenario === "other branch" ? "other" : branch);
+        if (command === "git" && args[0] === "push") return scenario === "advanced head" ? fail("stale info") : ok();
+      });
+      const result = await mergeScmPr({ cwd, prUrl, expectedHeadOid: headOid, runCommand: run });
+      expect(result).toMatchObject({ ok: true, merged: true, remoteBranchDeleted: scenario === "origin" });
+      expect(calls).toContain(`gh pr merge ${prUrl} --squash --match-head-commit ${headOid}`);
+      const pushes = calls.filter((call) => call.startsWith("git push "));
+      expect(pushes).toEqual(scenario === "origin" || scenario === "advanced head"
+        ? [`git push --force-with-lease=refs/heads/${branch}:${headOid} origin --delete ${branch}`]
+        : []);
+      if (scenario === "advanced head") expect(result).toMatchObject({ warning: expect.stringContaining("stale info") });
+    },
+  );
+
+  test.each([false, true])("creates and queues the pinned PR only if the remote head matches (matches=%s)", async (matches) => {
+    invalidateGhAuthCache();
+    const { run, calls } = scriptedRunner((command, args) => {
+      if (command === "gh" && args[0] === "auth") return ok();
+      if (command === "gh" && args[0] === "api") return ok(args.includes("--jq") ? defaultRepository : REPO_SETTINGS);
+      if (command === "git" && args[0] === "remote") return ok(originUrl);
+      if (command === "git" && args[0] === "ls-remote") return ok(`${matches ? headOid : "b".repeat(40)}\trefs/heads/${branch}\n`);
+      if (command === "gh" && args[1] === "create") return ok(prUrl);
+      if (command === "gh" && args[1] === "merge") return ok();
+    });
+    const result = await createScmPullRequest({ cwd, title: " A confirmed change", baseBranch: "main",
+      source: { branch, headOid }, autoMerge: true, runCommand: run });
+    expect(calls).toContain(`git ls-remote --exit-code --refs -- ${originUrl} refs/heads/${branch}`);
+    if (matches) {
+      expect(result).toMatchObject({ ok: true, prUrl, autoMergeEnabled: true });
+      expect(calls).toContain(`gh pr create --title  A confirmed change --body  --base main --repo github.com/acme/repo --head ${branch}`);
+      expect(calls).toContain(`gh pr merge ${prUrl} --match-head-commit ${headOid} --auto --squash --delete-branch`);
+    } else {
+      expect(result).toMatchObject({ ok: false, sourceChanged: true });
+      expect(calls.some((call) => call.startsWith("gh pr "))).toBe(false);
+    }
+  });
+
+  test("uses the configured upstream as base and verifies the fork at its push URL", async () => {
+    invalidateGhAuthCache();
+    const forkUrl = "git@github.com:contributor/renamed-fork.git";
+    const mirrorUrl = "https://github.com/other/repo.git";
+    const { run, calls } = scriptedRunner((command, args) => {
+      if (command === "gh" && args[0] === "auth") return ok();
+      if (command === "gh" && args.includes("repos/{owner}/{repo}")) return ok(defaultRepository);
+      if (command === "gh" && args.includes("repos/other/repo")) {
+        return ok(JSON.stringify({ url: "https://github.com/other/repo", network: 41 }));
+      }
+      if (command === "gh" && args.includes("repos/contributor/renamed-fork")) {
+        return ok(JSON.stringify({ url: "https://github.com/contributor/renamed-fork", network: 40 }));
+      }
+      if (command === "git" && args[0] === "remote") return ok(`${mirrorUrl}\n${forkUrl}\n`);
+      if (command === "git" && args[0] === "ls-remote" && args.includes(forkUrl)) {
+        return ok(`${headOid}\trefs/heads/${branch}\n`);
+      }
+      if (command === "gh" && args[1] === "create") return ok(prUrl);
+    });
+    const result = await createScmPullRequest({ cwd, title: "A confirmed change", baseBranch: "main",
+      source: { branch, headOid }, runCommand: run });
+    expect(result).toMatchObject({ ok: true, prUrl });
+    expect(calls).toContain(`gh pr create --title A confirmed change --body  --base main --repo github.com/acme/repo --head contributor:${branch}`);
+    expect(calls.filter((call) => call.startsWith("git ls-remote"))).toEqual([
+      `git ls-remote --exit-code --refs -- ${forkUrl} refs/heads/${branch}`,
+    ]);
+  });
+
+  test("only checks configured push URLs and can use a second URL for the base repository", async () => {
+    invalidateGhAuthCache();
+    const alternateUrl = "https://github.com/acme/repo.git";
+    const { run, calls } = scriptedRunner((command, args) => {
+      if (command === "gh" && args[0] === "auth") return ok();
+      if (command === "gh" && args.includes("repos/{owner}/{repo}")) return ok(defaultRepository);
+      if (command === "git" && args[0] === "remote") return ok(`${originUrl}\n${alternateUrl}\n`);
+      if (command === "git" && args[0] === "ls-remote" && args.includes(originUrl)) return fail("ref absent", 2);
+      if (command === "git" && args[0] === "ls-remote" && args.includes(alternateUrl)) {
+        return ok(`${headOid}\trefs/heads/${branch}\n`);
+      }
+      if (command === "gh" && args[1] === "create") return ok(prUrl);
+    });
+    expect(await createScmPullRequest({ cwd, title: "Confirmed", source: { branch, headOid }, runCommand: run }))
+      .toMatchObject({ ok: true, prUrl });
+    expect(calls.filter((call) => call.startsWith("git ls-remote"))).toEqual(
+      [originUrl, alternateUrl].map((url) => `git ls-remote --exit-code --refs -- ${url} refs/heads/${branch}`),
+    );
   });
 });

@@ -1,9 +1,10 @@
+import { createDialogPendingState, createDialogRecovery, dialogRecoveryTarget, startBackgroundDialogOperation } from "../background-dialog-operation";
 import * as stylex from "@stylexjs/stylex";
 import { X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { vars } from "@/components/aui/tokens/tokens.stylex";
 import { sx } from "@/components/aui/utils/stylex";
-import { Badge, Button, Input, Loader, Textarea, toast } from "@/components/ui";
+import { Badge, Button, Input, Loader, Textarea } from "@/components/ui";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { i18n, useTranslation, type I18nKey } from "@/i18n";
 import { formatList } from "@/i18n/format";
@@ -36,6 +37,14 @@ const snapshot = (details: GitHubPrManageDetails): PullRequestEditSnapshot => ({
   reviewers: details.reviewRequests.map((reviewer) => reviewer.handle),
 });
 
+const editRecovery = createDialogRecovery<{
+  baseline: GitHubPrManageDetails;
+  draft: ReturnType<typeof snapshot>;
+  conflict?: { title: string | null; body: boolean };
+  error?: string;
+}>();
+const pendingEdits = createDialogPendingState();
+
 /**
  * Edits one pull request's title, description and requested reviewers.
  *
@@ -54,24 +63,38 @@ export function PullRequestEditDialog(props: {
 }) {
   const { t } = useTranslation("sourceControl");
   const { open, prUrl, cwd } = props;
+  const recoveryKey = dialogRecoveryTarget(cwd, prUrl);
+  const saving = pendingEdits.usePending(recoveryKey);
   const [baseline, setBaseline] = useState<GitHubPrManageDetails | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
   const [reviewers, setReviewers] = useState<string[]>([]);
-  const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [conflict, setConflict] = useState<{ title: string | null; body: boolean } | null>(null);
   const [search, setSearch] = useState("");
   const [candidates, setCandidates] = useState<GitHubPrReviewerCandidate[]>([]);
   const [searching, setSearching] = useState(false);
   const [suggestionsUnavailable, setSuggestionsUnavailable] = useState(false);
-  const savingRef = useRef(false);
+  const skipLoad = useRef(false);
   const loadIdRef = useRef(0);
   const searchIdRef = useRef(0);
   // Adding or removing a reviewer removes the button that was clicked; keep
   // the focus in the search box so typing goes on there, not to the dialog.
   const searchInputRef = useRef<HTMLInputElement>(null);
+
+  editRecovery.useTarget(recoveryKey, (result) => {
+    skipLoad.current = true;
+    setBaseline(result.baseline);
+    setLoadError(null);
+    setTitle(result.draft.title);
+    setBody(result.draft.body);
+    setReviewers([...result.draft.reviewers]);
+    setConflict(result.conflict ?? null);
+    setError(result.error ?? null);
+    props.onOpenChange(true);
+    return true;
+  });
 
   const load = useCallback(async () => {
     const id = ++loadIdRef.current;
@@ -93,11 +116,15 @@ export function PullRequestEditDialog(props: {
   }, [prUrl, cwd]);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open || saving) return;
+    if (skipLoad.current) {
+      skipLoad.current = false;
+      return;
+    }
     setSearch("");
     void load();
     return () => { loadIdRef.current += 1; };
-  }, [open, load]);
+  }, [open, load, saving]);
 
   // Suggestions follow the search box; a failed read leaves typing a login as the way in.
   useEffect(() => {
@@ -117,11 +144,6 @@ export function PullRequestEditDialog(props: {
     }, query ? SEARCH_DELAY_MS : 0);
     return () => { clearTimeout(timer); searchIdRef.current += 1; };
   }, [open, prUrl, cwd, search]);
-
-  const close = (next: boolean) => {
-    if (savingRef.current) return;
-    props.onOpenChange(next);
-  };
 
   const addReviewer = (handle: string) => {
     setReviewers((current) => current.some((other) => sameHandle(other, handle)) ? current : [...current, handle]);
@@ -148,39 +170,48 @@ export function PullRequestEditDialog(props: {
 
   const save = async (event: FormEvent) => {
     event.preventDefault();
-    if (savingRef.current || !baseline) return;
+    if (saving || !baseline) return;
     if (!title.trim()) {
       setError(t("prManage.editDialog.titleRequired"));
       return;
     }
-    savingRef.current = true;
-    setSaving(true);
+    if (!pendingEdits.start(recoveryKey)) return;
     setError(null);
+    const operation = startBackgroundDialogOperation(t("prManage.editDialog.saving"));
+    props.onOpenChange(false);
+    let nextBaseline = baseline;
+    let nextDraft = { title, body, reviewers };
     let reachedGitHub = false;
+    const fail = (description?: string, nextConflict?: { title: string | null; body: boolean }) => {
+      operation.attention({
+        title: t("prManage.editDialog.saveFailed"),
+        description,
+        recover: () => editRecovery.recover(recoveryKey, {
+          baseline: nextBaseline, draft: nextDraft, conflict: nextConflict, error: description,
+        }),
+      });
+    };
     try {
       const fresh = await requestPullRequestManage({ action: "details", prUrl, cwd });
       if (!fresh.ok || fresh.kind !== "details") {
-        setError(describePullRequestManageFailure(fresh.ok ? { reason: "invalid-response" } : fresh));
+        fail(describePullRequestManageFailure(fresh.ok ? { reason: "invalid-response" } : fresh));
         return;
       }
       const remote = snapshot(fresh.details);
       const plan = planPullRequestEdit({ baseline: snapshot(baseline), draft: { title, body, reviewers }, remote });
-      // From here the dialog compares against what GitHub has now.
-      setBaseline(fresh.details);
-      setTitle(plan.draft.title);
-      setBody(plan.draft.body);
-      setReviewers(plan.draft.reviewers);
+      // Keep the edited draft and rebase recovery on the latest remote fields.
+      nextBaseline = fresh.details;
+      nextDraft = plan.draft;
       if (plan.conflict.title || plan.conflict.body) {
-        setConflict({ title: plan.conflict.title ? remote.title : null, body: plan.conflict.body });
+        fail(t("prManage.editDialog.remoteChanged"), { title: plan.conflict.title ? remote.title : null, body: plan.conflict.body });
         return;
       }
-      setConflict(null);
 
       if (plan.edit) {
         reachedGitHub = true;
         const edited = await requestPullRequestManage({ action: "edit", prUrl, cwd, ...plan.edit });
         if (!edited.ok) {
-          setError(describePullRequestManageFailure(edited));
+          fail(describePullRequestManageFailure(edited));
           return;
         }
       }
@@ -189,19 +220,18 @@ export function PullRequestEditDialog(props: {
         const requested = await requestPullRequestManage({ action: "reviewers", prUrl, cwd, ...plan.reviewers });
         if (!requested.ok) {
           const reason = describePullRequestManageFailure(requested);
-          setError(plan.edit ? t("prManage.editDialog.reviewersNotSaved", { reason }) : reason);
+
           // Whatever did apply is the new starting point; the reviewers typed stay as they are.
           const saved = await requestPullRequestManage({ action: "details", prUrl, cwd });
-          if (saved.ok && saved.kind === "details") setBaseline(saved.details);
+          if (saved.ok && saved.kind === "details") nextBaseline = saved.details;
+          fail(plan.edit ? t("prManage.editDialog.reviewersNotSaved", { reason }) : reason);
           return;
         }
       }
-      if (reachedGitHub) toast.success(t("prManage.toast.saved"));
-      savingRef.current = false;
-      props.onOpenChange(false);
+      if (reachedGitHub) operation.success(t("prManage.toast.saved"));
+      else operation.finish();
     } finally {
-      savingRef.current = false;
-      setSaving(false);
+      pendingEdits.finish(recoveryKey);
       // Re-read after every attempt that wrote: part of it may have applied.
       if (reachedGitHub) props.onSaved?.();
     }
@@ -216,8 +246,8 @@ export function PullRequestEditDialog(props: {
   });
 
   return (
-    <Dialog open={open} onOpenChange={close}>
-      <DialogContent xstyle={openPrStyles.dialogSurface} showCloseButton={!saving} data-pr-edit-dialog="">
+    <Dialog open={open} onOpenChange={props.onOpenChange}>
+      <DialogContent xstyle={openPrStyles.dialogSurface} data-pr-edit-dialog="">
         <DialogHeader>
           <DialogTitle>
             {baseline ? t("prManage.editDialog.title", { number: baseline.number }) : t("prManage.editDialog.titleUnknown")}
@@ -360,7 +390,7 @@ export function PullRequestEditDialog(props: {
             </div>
 
             <DialogFooter>
-              <Button type="button" variant="outline" disabled={saving} onClick={() => close(false)}>{i18n.t("common:actions.cancel")}</Button>
+              <Button type="button" variant="outline" onClick={() => props.onOpenChange(false)}>{i18n.t("common:actions.cancel")}</Button>
               <Button type="submit" disabled={saving}>
                 {saving ? <Loader aria-hidden size="xs" variant="persist" /> : null}
                 {saving ? t("prManage.editDialog.saving") : conflict ? t("prManage.editDialog.overwrite") : t("prManage.editDialog.save")}

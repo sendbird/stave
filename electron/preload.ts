@@ -1,3 +1,4 @@
+import type { PrPublishSource, ScmCommitArgs, ScmStatusArgs } from "../src/lib/scm-pr-source";
 import type { TaskMessagePageQuery } from "../src/lib/db/task-message-page";
 import type { FilesystemSearchRequest, FilesystemSearchResponse, FilesystemSearchScope } from "../src/lib/fs/content-search";
 import type { BackgroundTaskRequest, BackgroundTaskResponse } from "../src/lib/providers/background-tasks";
@@ -326,12 +327,6 @@ interface TerminalSessionStatusPayload {
 
 interface NativeNotificationClickPayload {
   notificationId: string;
-}
-
-interface ScmCommitArgs {
-  message: string;
-  cwd?: string;
-  paths?: string[];
 }
 
 interface StreamEventPayload {
@@ -2565,7 +2560,7 @@ contextBridge.exposeInMainWorld("api", {
       ipcRenderer.invoke("scm:create-worktree", args) as Promise<import("../src/lib/git-worktree-creation").WorktreeCreationFailure | null>,
     seedWorktreeDependencies: (args: import("../src/lib/worktree-dependencies").WorktreeDependenciesArgs) =>
       ipcRenderer.invoke("scm:seed-worktree-dependencies", args) as Promise<import("../src/lib/worktree-dependencies").WorktreeDependenciesResult>,
-    getStatus: (args: { cwd?: string }) =>
+    getStatus: (args: ScmStatusArgs) =>
       ipcRenderer.invoke("scm:status", args),
     stageAll: (args: { cwd?: string }) =>
       ipcRenderer.invoke("scm:stage-all", args),
@@ -2656,6 +2651,7 @@ contextBridge.exposeInMainWorld("api", {
       cwd?: string;
     }) => ipcRenderer.invoke("scm:push", args),
     createPR: (args: {
+      source?: PrPublishSource;
       title: string;
       body?: string;
       baseBranch?: string;
@@ -2671,6 +2667,7 @@ contextBridge.exposeInMainWorld("api", {
         autoMergeUnsupported?: boolean;
         merged?: boolean;
         existingPrUrl?: string;
+        sourceChanged?: boolean;
         stderr?: string;
       }>,
     getRepoMergeSettings: (args: { cwd?: string; prUrl?: string }) =>

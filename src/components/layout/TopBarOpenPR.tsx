@@ -71,14 +71,13 @@ import {
   canSubmitCreatePr,
   buildDriftSelectedFilePaths,
   haveSameCreatePrFileScope,
+  generateFallbackCommitMessage,
   isConventionalCommitMessage,
   type CreatePrDialogStep,
-  type CreatePrSubmitAction,
   buildCreatePrTargetBranchOptions,
   resolveCreatePrMergeState,
   type ConcretePrMergeMethod,
   type RepoMergeSettings,
-  shouldShowCreatePrSubmitSpinner,
 } from "@/components/layout/TopBarOpenPR.utils";
 import {
   TOP_BAR_PR_ACTION_EVENT,
@@ -86,6 +85,9 @@ import {
 } from "@/components/layout/top-bar-pr-events";
 import { TopBarPrStatusTrigger } from "@/components/layout/TopBarPrStatusTrigger";
 import { useAppStore } from "@/store/app.store";
+import { createPrRecovery, latestPrDraftByPath, mergeRecovery, pendingMerges, pendingPrCreations } from "./pull-request/create-pr-operation";
+import { dialogRecoveryTarget, startBackgroundDialogOperation } from "./background-dialog-operation";
+import { selectedScmCommitPaths, type ScmPrSource } from "@/lib/scm-pr-source";
 import { effectiveSetting } from "@/store/project-settings-overrides";
 import { isAccountUsageBlockingFromState } from "@/store/account-usage-guard";
 import {
@@ -163,8 +165,6 @@ type Step = CreatePrDialogStep;
 export function TopBarOpenPR(props: { noDragStyle: CSSProperties }) {
   useTranslation();
   const [step, setStep] = useState<Step>("idle");
-  const [activeSubmitAction, setActiveSubmitAction] =
-    useState<CreatePrSubmitAction | null>(null);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [continueDialogOpen, setContinueDialogOpen] = useState(false);
   const [prContextDialogOpen, setPrContextDialogOpen] = useState(false);
@@ -217,7 +217,7 @@ export function TopBarOpenPR(props: { noDragStyle: CSSProperties }) {
   );
   const prActionOperationIdRef = useRef(0);
   const suggestionRequestIdRef = useRef(0);
-  const submitOperationIdRef = useRef(0);
+  const decisionSource = useRef<ScmPrSource | undefined>(undefined);
   const userDeselectedPathsRef = useRef(new Set<string>());
 
   const [
@@ -286,6 +286,7 @@ export function TopBarOpenPR(props: { noDragStyle: CSSProperties }) {
     : null;
 
   const activeWorkspaceIdRef = useRef(activeWorkspaceId);
+  const isCreatingPrHere = pendingPrCreations.usePending(workspaceCwd || null);
   const workspaceCwdRef = useRef(workspaceCwd);
   activeWorkspaceIdRef.current = activeWorkspaceId;
   workspaceCwdRef.current = workspaceCwd;
@@ -320,40 +321,13 @@ export function TopBarOpenPR(props: { noDragStyle: CSSProperties }) {
     return () => clearInterval(interval);
   }, [fetchStatus]);
 
-  // -------------------------------------------------------------------------
-  // Helpers
-  // -------------------------------------------------------------------------
-
-  function generateFallbackCommitMessage(files: SourceControlStatusItem[]) {
-    const added = files.filter((f) => f.code === "?" || f.code === "A").length;
-    const modified = files.filter((f) => f.code === "M").length;
-    const deleted = files.filter((f) => f.code === "D").length;
-    const parts: string[] = [];
-    if (added > 0) parts.push(`${added} added`);
-    if (modified > 0) parts.push(`${modified} modified`);
-    if (deleted > 0) parts.push(`${deleted} deleted`);
-    // i18n-ignore: generated Conventional Commit content remains canonical English
-    return `chore: update ${parts.join(", ") || `${files.length} changes`}`;
-  }
-
-  function generateFallbackPRDraft(files: SourceControlStatusItem[]) {
-    const baseBranch = targetBranch.trim() || defaultBaseBranch;
-    return generateFallbackPullRequestDraft({
-      baseBranch,
-      headBranch: currentBranch,
-      fileList: files.map((file) => `${file.code} ${file.path}`).join("\n"),
-    });
-  }
-
   const resetCreatePrDialogState = useCallback(
     (args?: { closeDialog?: boolean }) => {
       suggestionRequestIdRef.current += 1;
-      submitOperationIdRef.current += 1;
       if (args?.closeDialog) {
         setDialogOpen(false);
       }
       setStep("idle");
-      setActiveSubmitAction(null);
       setTargetBranch(defaultBaseBranch);
       setCreateStackedPr(false);
       setTargetBranchOptions([]);
@@ -432,10 +406,14 @@ export function TopBarOpenPR(props: { noDragStyle: CSSProperties }) {
       return;
     }
     previousWorkspaceIdRef.current = activeWorkspaceId;
+    setMergeDialogOpen(false);
+    setStackRetargetOpen(false);
     resetCreatePrDialogState({ closeDialog: true });
   }, [activeWorkspaceId, resetCreatePrDialogState]);
 
   async function handleCreateClick() {
+    if (pendingPrCreations.isPending(workspaceCwd)) return;
+    latestPrDraftByPath.delete(workspaceCwd);
     const getStatus = window.api?.sourceControl?.getStatus;
     const listBranches = window.api?.sourceControl?.listBranches;
     const getRepoMergeSettings =
@@ -471,7 +449,6 @@ export function TopBarOpenPR(props: { noDragStyle: CSSProperties }) {
     setCreateStackedPr(false);
     setTargetBranchOptions([defaultBaseBranch]);
     setLoadingTargetBranches(Boolean(listBranches));
-    setActiveSubmitAction(null);
     setCommitMessage("");
     setChangedFiles([]);
     setSelectedFilePaths([]);
@@ -654,6 +631,38 @@ export function TopBarOpenPR(props: { noDragStyle: CSSProperties }) {
     );
   }
 
+  createPrRecovery.useTarget(workspaceCwd || null, (result) => {
+    if (currentBranch !== result.branch || pendingPrCreations.isPending(workspaceCwd) ||
+        latestPrDraftByPath.get(workspaceCwd) !== result.generation) return false;
+    const { draft } = result;
+    suggestionRequestIdRef.current++;
+    decisionSource.current = result.source;
+    setTargetBranch(result.selectedTargetBranch);
+    setCreateStackedPr(result.createStackedPr);
+    setTargetBranchOptions(result.targetBranchOptions);
+    setLoadingTargetBranches(false);
+    setRepoMergeSettings(result.repoMergeSettings);
+    setDialogMergeMethod(result.dialogMergeMethod);
+    setDialogAutoMerge(result.dialogAutoMerge);
+    setDialogDraft(result.dialogDraft);
+    setPrTitle(result.prTitle);
+    setPrBody(result.prBody);
+    setChangedFiles(draft.files);
+    setSelectedFilePaths(draft.selected);
+    userDeselectedPathsRef.current = result.deselectedPaths;
+    setCommitMessage(draft.commit);
+    setDidCommitSelection(draft.didCommit);
+    setChangesExpanded(draft.expanded);
+    setReviewFindings(draft.findings);
+    setReviewDiffTruncated(draft.truncated);
+    setVerificationFailures(draft.verification);
+    setVerificationBlocking(draft.blocking);
+    setInlineNotice(result.notice);
+    setStep("ready");
+    setDialogOpen(true);
+    return true;
+  });
+
   async function handleSubmit(options: {
     skipReview?: boolean;
     skipVerification?: boolean;
@@ -669,638 +678,670 @@ export function TopBarOpenPR(props: { noDragStyle: CSSProperties }) {
     const submitWorkspaceId = activeWorkspaceId;
     const submitWorkspaceCwd = workspaceCwd;
     const submitWorkspaceInformation = workspaceInformation;
-    const operationId = submitOperationIdRef.current + 1;
-    submitOperationIdRef.current = operationId;
-    const isCurrentOperation = () =>
-      submitOperationIdRef.current === operationId &&
-      activeWorkspaceIdRef.current === submitWorkspaceId &&
-      workspaceCwdRef.current === submitWorkspaceCwd;
-
-    setActiveSubmitAction("pr");
-    if (!options.skipReview) {
-      setReviewFindings([]);
-      setReviewDiffTruncated(false);
-    }
-    if (!options.skipVerification) {
-      setVerificationFailures([]);
-      setVerificationBlocking(false);
-    }
-
-    if (!runCommand || !createPR) {
-      setInlineNotice({
-        tone: "danger",
-        title: i18n.t("sourceControl:topBarOpenPR.unableToCreatePR"),
-        description:
-          i18n.t("sourceControl:topBarOpenPR.theSourceControlBridgeIsUnavailableIn"),
+    const submitTask = activeTask;
+    const watchSubmittedPullRequest = () => watchCreatedPullRequest({
+      state: { ...useAppStore.getState(), tasks: submitTask ? [submitTask] : [] },
+      repositoryPath,
+      workspaceId: submitWorkspaceId,
+      taskId: submitTask?.id ?? null,
+    });
+    if (!submitWorkspaceCwd || !pendingPrCreations.start(submitWorkspaceCwd)) return;
+    const generation = Symbol();
+    latestPrDraftByPath.set(submitWorkspaceCwd, generation);
+    const deselectedPaths = new Set(userDeselectedPathsRef.current);
+    const draft = {
+      files: changedFiles, selected: selectedFilePaths, commit: commitMessage,
+      didCommit: didCommitSelection, expanded: changesExpanded,
+      findings: reviewFindings, truncated: reviewDiffTruncated,
+      verification: verificationFailures, blocking: verificationBlocking,
+    };
+    const operation = startBackgroundDialogOperation(i18n.t("sourceControl:topBarOpenPR.creating"));
+    let notice: InlineNotice | null = null;
+    let sourceForRecovery: ScmPrSource | undefined;
+    let complete = false;
+    setDialogOpen(false);
+    setStep("idle");
+    const reportNotice = (next: InlineNotice) => {
+      notice = next;
+      operation.progress(next.title, next.description);
+    };
+    function confirmSourceAgain(result?: Awaited<ReturnType<NonNullable<typeof getStatus>>>, afterLintFix = false) {
+      if (result?.ok && result.branch === currentBranch) {
+        draft.files = result.items;
+        draft.selected = result.items.filter((file) => draft.selected.includes(file.path)).map((file) => file.path);
+        draft.expanded = draft.files.length > 0;
+      }
+      draft.findings = [];
+      draft.truncated = false;
+      draft.verification = [];
+      draft.blocking = false;
+      reportNotice({
+        tone: "warning",
+        title: i18n.t(afterLintFix
+          ? "sourceControl:topBarOpenPR.prAutoFixNeedsConfirmation"
+          : result?.ok && result.branch !== currentBranch
+          ? "sourceControl:topBarOpenPR.prSourceBranchChanged"
+          : "sourceControl:topBarOpenPR.prSourceChangedDuringPublish"),
+        description: result?.ok ? undefined : result?.stderr,
       });
-      setStep("ready");
-      setActiveSubmitAction(null);
-      return;
     }
+    async function sourceStillMatches(headOid: string, paths: string[] = [], filesDigest?: string, afterLintFix = false) {
+      const result = await getStatus?.({ cwd: submitWorkspaceCwd, sourcePaths: paths });
+      const matchedHead = result?.ok && result.branch === currentBranch && result.source?.headOid === headOid;
+      if (matchedHead && (filesDigest === undefined || result.source?.filesDigest === filesDigest)) return true;
+      confirmSourceAgain(result, afterLintFix && matchedHead);
+      return false;
+    }
+    const refreshSubmittedWorkspace = () => {
+      if (submitWorkspaceId) void fetchWorkspacePrStatus({ workspaceId: submitWorkspaceId });
+    };
+    async function submit() {
+      draft.findings = [];
+      draft.truncated = false;
+      draft.verification = [];
+      draft.blocking = false;
 
-    let pendingFiles = changedFiles.filter((file) =>
-      selectedFilePaths.includes(file.path),
-    );
-    if (getStatus) {
-      const statusResult = await getStatus({ cwd: submitWorkspaceCwd });
-      if (!isCurrentOperation()) return;
+      if (!runCommand || !createPR || !getStatus || !currentBranch) {
+        reportNotice({
+          tone: "danger",
+          title: i18n.t("sourceControl:topBarOpenPR.unableToCreatePR"),
+          description:
+            i18n.t("sourceControl:topBarOpenPR.theSourceControlBridgeIsUnavailableIn"),
+        });
+        return;
+      }
+
+      const paths = selectedScmCommitPaths(changedFiles.filter((file) => selectedFilePaths.includes(file.path)));
+      const statusResult = await getStatus({ cwd: submitWorkspaceCwd, sourcePaths: paths });
       if (!statusResult.ok) {
-        setInlineNotice({
+        reportNotice({
           tone: "danger",
           title: i18n.t("sourceControl:topBarOpenPR.unableToRefreshWorkspaceChanges"),
           description: statusResult.stderr || i18n.t("sourceControl:topBarOpenPR.gitStatusFailed"),
         });
-        setStep("ready");
-        setActiveSubmitAction(null);
+        return;
+      }
+      if (statusResult.branch !== currentBranch) {
+        reportNotice({ tone: "danger", title: i18n.t("sourceControl:topBarOpenPR.prSourceBranchChanged") });
         return;
       }
       if (statusResult.hasConflicts) {
-        setInlineNotice({
+        reportNotice({
           tone: "danger",
           title: i18n.t("sourceControl:topBarOpenPR.cannotCreatePRWithUnresolvedConflicts"),
           description:
             i18n.t("sourceControl:topBarOpenPR.resolveTheMergeConflictsInThisWorkspace"),
         });
-        setStep("ready");
-        setActiveSubmitAction(null);
         return;
       }
 
       const initialPaths = changedFiles.map((file) => file.path);
       const currentPaths = statusResult.items.map((file) => file.path);
-      if (
-        !haveSameCreatePrFileScope({ left: initialPaths, right: currentPaths })
-      ) {
-        setChangedFiles(statusResult.items);
-        setSelectedFilePaths(
-          buildDriftSelectedFilePaths({
-            currentPaths,
-            userDeselectedPaths: userDeselectedPathsRef.current,
-          }),
-        );
-        setChangesExpanded(statusResult.items.length > 0);
-        setInlineNotice({
+      if (!haveSameCreatePrFileScope({ left: initialPaths, right: currentPaths })) {
+        draft.files = statusResult.items;
+        draft.selected = buildDriftSelectedFilePaths({
+          currentPaths,
+          userDeselectedPaths: deselectedPaths,
+        });
+        draft.expanded = statusResult.items.length > 0;
+        reportNotice({
           tone: "warning",
           title: i18n.t("sourceControl:topBarOpenPR.workspaceChangesChanged"),
           description:
             i18n.t("sourceControl:topBarOpenPR.theFileListChangedWhileTheDialog"),
         });
-        setStep("ready");
-        setActiveSubmitAction(null);
         return;
       }
 
-      pendingFiles = statusResult.items.filter((file) =>
+      const pendingFiles = statusResult.items.filter((file) =>
         selectedFilePaths.includes(file.path),
       );
-      setChangedFiles(statusResult.items);
-      setChangesExpanded(statusResult.items.length > 0);
+      draft.files = statusResult.items;
+      draft.expanded = statusResult.items.length > 0;
       if (!didCommitSelection && statusResult.items.length > 0 && pendingFiles.length === 0) {
-        setInlineNotice({
+        reportNotice({
           tone: "warning",
           title: i18n.t("sourceControl:topBarOpenPR.selectFilesToCommit"),
           description:
             i18n.t("sourceControl:topBarOpenPR.chooseAtLeastOneCurrentWorkspaceFile"),
         });
-        setStep("ready");
-        setActiveSubmitAction(null);
         return;
       }
-    } else if (changedFiles.length > 0 && pendingFiles.length === 0) {
-      setInlineNotice({
-        tone: "danger",
-        title: i18n.t("sourceControl:topBarOpenPR.unableToVerifyFileScope"),
-        description:
-          i18n.t("sourceControl:topBarOpenPR.theSourceControlBridgeCannotRefreshWorkspace"),
-      });
-      setStep("ready");
-      setActiveSubmitAction(null);
-      return;
-    }
+      if (!statusResult.source || !haveSameCreatePrFileScope({ left: paths, right: selectedScmCommitPaths(pendingFiles) })) {
+        confirmSourceAgain(statusResult);
+        return;
+      }
+      const expectedSource = statusResult.source;
+      let headOid = expectedSource.headOid;
+      if ((options.skipReview || options.skipVerification) &&
+          (headOid !== decisionSource.current?.headOid || expectedSource.filesDigest !== decisionSource.current.filesDigest)) {
+        confirmSourceAgain(statusResult);
+        return;
+      }
+      sourceForRecovery = expectedSource;
 
-    const fallbackDraft = generateFallbackPullRequestDraft({
-      baseBranch: selectedTargetBranch,
-      headBranch: currentBranch,
-      fileList: pendingFiles
-        .map((file) => `${file.code} ${file.path}`)
-        .join("\n"),
-    });
-    const title = prTitle.trim() || fallbackDraft.title;
-    if (!isReasonablePullRequestTitle(title)) {
-      setInlineNotice({
-        tone: "danger",
-        title: i18n.t("sourceControl:topBarOpenPR.pRTitleMustUseTheRepositoryConvention"),
-        description:
-          i18n.t("sourceControl:topBarOpenPR.useALowercaseConventionalCommitTitleSuch"),
+      const fallbackDraft = generateFallbackPullRequestDraft({
+        baseBranch: selectedTargetBranch,
+        headBranch: currentBranch,
+        fileList: pendingFiles
+          .map((file) => `${file.code} ${file.path}`)
+          .join("\n"),
       });
-      setStep("ready");
-      setActiveSubmitAction(null);
-      return;
-    }
+      const title = prTitle.trim() || fallbackDraft.title;
+      if (!isReasonablePullRequestTitle(title)) {
+        reportNotice({
+          tone: "danger",
+          title: i18n.t("sourceControl:topBarOpenPR.pRTitleMustUseTheRepositoryConvention"),
+          description:
+            i18n.t("sourceControl:topBarOpenPR.useALowercaseConventionalCommitTitleSuch"),
+        });
+        return;
+      }
 
-    const suggestCommitMessage = window.api?.provider?.suggestCommitMessage;
-    const utilitySettings = useAppStore.getState().settings;
-    const utilityActiveProvider = activeTask?.provider ?? "claude-code";
-    const commitMessageSuggestionPromise =
-      pendingFiles.length > 0 && !commitMessage.trim() && suggestCommitMessage
-        ? suggestCommitMessage({
-            ...buildUtilityInferenceContext({
-              cwd: submitWorkspaceCwd,
-              provider: utilityActiveProvider,
-              model:
-                utilityActiveProvider === "codex"
-                  ? utilitySettings.modelCodex
-                  : utilitySettings.modelClaude,
-              settings: utilitySettings,
-            }),
-          })
-            .then((result) => {
-              reportUtilityInferenceOutcome({
-                feature: "commit-message",
-                ok: result.ok,
-                utility: result.utility,
-              });
-              return result;
+      const suggestCommitMessage = window.api?.provider?.suggestCommitMessage;
+      const utilitySettings = useAppStore.getState().settings;
+      const utilityActiveProvider = activeTask?.provider ?? "claude-code";
+      const commitMessageSuggestionPromise =
+        pendingFiles.length > 0 && !commitMessage.trim() && suggestCommitMessage
+          ? suggestCommitMessage({
+              ...buildUtilityInferenceContext({
+                cwd: submitWorkspaceCwd,
+                provider: utilityActiveProvider,
+                model:
+                  utilityActiveProvider === "codex"
+                    ? utilitySettings.modelCodex
+                    : utilitySettings.modelClaude,
+                settings: utilitySettings,
+              }),
             })
-            .catch((error) => {
-              reportUtilityInferenceError({
-                feature: "commit-message",
-                error,
-              });
-              return undefined;
-            })
-        : undefined;
+              .then((result) => {
+                reportUtilityInferenceOutcome({
+                  feature: "commit-message",
+                  ok: result.ok,
+                  utility: result.utility,
+                });
+                return result;
+              })
+              .catch((error) => {
+                reportUtilityInferenceError({
+                  feature: "commit-message",
+                  error,
+                });
+                return undefined;
+              })
+          : undefined;
 
-    const prePrReviewLane = resolveAuxLaneRuntime({
-      lane: "prePrReview",
-      policy: auxiliaryInferencePolicy,
-      shared: useAppStore.getState().settings.auxiliaryInferenceDefault,
-    });
-    if (
-      prePrReviewLane.enabled &&
-      reviewDiff &&
-      !options.skipReview &&
-      !isAccountUsageBlockingFromState({
-        providerId: prePrReviewLane.providerId,
-        model: prePrReviewLane.model,
-        state: useAppStore.getState(),
-      })
-    ) {
-      const reviewProviderLabel = getProviderLabel({
-        providerId: prePrReviewLane.providerId,
+      const prePrReviewLane = resolveAuxLaneRuntime({
+        lane: "prePrReview",
+        policy: auxiliaryInferencePolicy,
+        shared: useAppStore.getState().settings.auxiliaryInferenceDefault,
       });
-      // The lane owns the model. Without it this fell back to the user's
-      // primary model, so a background review silently cost a real turn.
-      const reviewModel =
-        prePrReviewLane.model ??
-        (prePrReviewLane.providerId === "codex"
-          ? prePrReviewCodexModel
-          : prePrReviewClaudeModel);
-      const reviewRuntimeOptions = {
-        ...buildReadOnlyAuxRuntimeOptions({ accountSelection: useAppStore.getState().settings,
+      if (
+        prePrReviewLane.enabled &&
+        reviewDiff &&
+        !options.skipReview &&
+        !isAccountUsageBlockingFromState({
           providerId: prePrReviewLane.providerId,
-          model: reviewModel,
-          effortOverrides: prePrReviewLane.effortOverrides,
-        }),
-        ...(prePrReviewLane.providerId === "codex"
-          ? {
-              codexBinaryPath: prePrReviewCodexBinaryPath.trim() || undefined,
-              ...(prePrReviewLane.config.effort
-                ? {}
-                : { codexReasoningEffort: prePrReviewCodexReasoningEffort }),
-            }
-          : {}),
-      };
-      setStep("reviewing");
-      setInlineNotice({
-        tone: "info",
-        title: i18n.t("sourceControl:topBarOpenPR.runningAIPrePRReview"),
-        description: i18n.t("sourceControl:topBarOpenPR.isCheckingTheBranchDiffFor", { value1: reviewProviderLabel }),
-      });
-
-      try {
-        const reviewArgs = {
-          cwd: submitWorkspaceCwd,
-          baseBranch: selectedTargetBranch,
-          headBranch: currentBranch || undefined,
+          model: prePrReviewLane.model,
+          state: useAppStore.getState(),
+        })
+      ) {
+        const reviewProviderLabel = getProviderLabel({
           providerId: prePrReviewLane.providerId,
-          model: reviewModel,
-          runtimeOptions: reviewRuntimeOptions,
+        });
+        // The lane owns the model. Without it this fell back to the user's
+        // primary model, so a background review silently cost a real turn.
+        const reviewModel =
+          prePrReviewLane.model ??
+          (prePrReviewLane.providerId === "codex"
+            ? prePrReviewCodexModel
+            : prePrReviewClaudeModel);
+        const reviewRuntimeOptions = {
+          ...buildReadOnlyAuxRuntimeOptions({ accountSelection: useAppStore.getState().settings,
+            providerId: prePrReviewLane.providerId,
+            model: reviewModel,
+            effortOverrides: prePrReviewLane.effortOverrides,
+          }),
+          ...(prePrReviewLane.providerId === "codex"
+            ? {
+                codexBinaryPath: prePrReviewCodexBinaryPath.trim() || undefined,
+                ...(prePrReviewLane.config.effort
+                  ? {}
+                  : { codexReasoningEffort: prePrReviewCodexReasoningEffort }),
+              }
+            : {}),
         };
-        const reviewResult = await reviewDiff(reviewArgs);
-        if (!isCurrentOperation()) return;
+        reportNotice({
+          tone: "info",
+          title: i18n.t("sourceControl:topBarOpenPR.runningAIPrePRReview"),
+          description: i18n.t("sourceControl:topBarOpenPR.isCheckingTheBranchDiffFor", { value1: reviewProviderLabel }),
+        });
 
-        const findings: PrePrReviewFinding[] = reviewResult.ok
-          ? [...reviewResult.findings]
-          : [];
-        let truncated = Boolean(reviewResult.truncated);
+        try {
+          const reviewArgs = {
+            cwd: submitWorkspaceCwd,
+            baseBranch: selectedTargetBranch,
+            headBranch: currentBranch || undefined,
+            providerId: prePrReviewLane.providerId,
+            model: reviewModel,
+            runtimeOptions: reviewRuntimeOptions,
+          };
+          const reviewResult = await reviewDiff(reviewArgs);
 
-        // Intent guard: a second single-turn check that compares the diff
-        // against the pinned product intent (PRD / spec / design). Only runs
-        // when the workspace has intent pinned, so it is a no-op otherwise.
-        const intentContext = collectIntentContext(
-          buildIntentGuardContextInput(submitWorkspaceInformation),
-        );
-        if (intentContext) {
-          setInlineNotice({
-            tone: "info",
-            title: i18n.t("sourceControl:topBarOpenPR.runningAIIntentGuard"),
-            description: i18n.t("sourceControl:topBarOpenPR.isCheckingTheChangeAgainstThe", { value1: reviewProviderLabel }),
-          });
-          try {
-            const intentResult = await reviewDiff({
-              ...reviewArgs,
-              mode: "intent",
-              intentContext,
+          const findings: PrePrReviewFinding[] = reviewResult.ok
+            ? [...reviewResult.findings]
+            : [];
+          let truncated = Boolean(reviewResult.truncated);
+
+          // Intent guard: a second single-turn check that compares the diff
+          // against the pinned product intent (PRD / spec / design). Only runs
+          // when the workspace has intent pinned, so it is a no-op otherwise.
+          const intentContext = collectIntentContext(
+            buildIntentGuardContextInput(submitWorkspaceInformation),
+          );
+          if (intentContext) {
+            reportNotice({
+              tone: "info",
+              title: i18n.t("sourceControl:topBarOpenPR.runningAIIntentGuard"),
+              description: i18n.t("sourceControl:topBarOpenPR.isCheckingTheChangeAgainstThe", { value1: reviewProviderLabel }),
             });
-            if (!isCurrentOperation()) return;
-            if (intentResult.ok) {
-              findings.push(...intentResult.findings);
-              truncated = truncated || Boolean(intentResult.truncated);
+            try {
+              const intentResult = await reviewDiff({
+                ...reviewArgs,
+                mode: "intent",
+                intentContext,
+              });
+              if (intentResult.ok) {
+                findings.push(...intentResult.findings);
+                truncated = truncated || Boolean(intentResult.truncated);
+              }
+            } catch {
+              // Intent guard is best-effort; ignore failures.
             }
-          } catch {
-            if (!isCurrentOperation()) return;
-            // Intent guard is best-effort; ignore failures.
           }
-        }
 
-        if (findings.length > 0) {
-          const resultProviderLabel = getProviderLabel({
-            providerId: reviewResult.providerId ?? prePrReviewLane.providerId,
-          });
-          setReviewFindings(findings);
-          setReviewDiffTruncated(truncated);
-          setInlineNotice({
-            tone: "warning",
-            title: i18n.t("sourceControl:topBarOpenPR.reviewFindingsNeedADecision"),
-            description: i18n.t("sourceControl:topBarOpenPR.foundIssuesStopToFixThem", { value1: resultProviderLabel }),
-          });
-          return;
-        }
+          if (findings.length > 0) {
+            const resultProviderLabel = getProviderLabel({
+              providerId: reviewResult.providerId ?? prePrReviewLane.providerId,
+            });
+            draft.findings = findings;
+            draft.truncated = truncated;
+            reportNotice({
+              tone: "warning",
+              title: i18n.t("sourceControl:topBarOpenPR.reviewFindingsNeedADecision"),
+              description: i18n.t("sourceControl:topBarOpenPR.foundIssuesStopToFixThem", { value1: resultProviderLabel }),
+            });
+            return;
+          }
 
-        setReviewFindings([]);
-        setReviewDiffTruncated(false);
-        if (!reviewResult.ok) {
-          setInlineNotice({
+          draft.findings = [];
+          draft.truncated = false;
+          if (!reviewResult.ok) {
+            reportNotice({
+              tone: "warning",
+              title: i18n.t("sourceControl:topBarOpenPR.aIPrePRReviewWasSkipped"),
+              description: i18n.t("sourceControl:topBarOpenPR.reviewFailedSoStaveWillContinue", { value1: reviewProviderLabel }),
+            });
+          }
+        } catch {
+          reportNotice({
             tone: "warning",
             title: i18n.t("sourceControl:topBarOpenPR.aIPrePRReviewWasSkipped"),
             description: i18n.t("sourceControl:topBarOpenPR.reviewFailedSoStaveWillContinue", { value1: reviewProviderLabel }),
           });
         }
-      } catch {
-        if (!isCurrentOperation()) return;
-        setInlineNotice({
-          tone: "warning",
-          title: i18n.t("sourceControl:topBarOpenPR.aIPrePRReviewWasSkipped"),
-          description: i18n.t("sourceControl:topBarOpenPR.reviewFailedSoStaveWillContinue", { value1: reviewProviderLabel }),
-        });
       }
-    }
 
-    if (
-      runScriptHook &&
-      submitWorkspaceId &&
-      repositoryPath &&
-      !options.skipVerification
-    ) {
-      setStep("action");
-      setInlineNotice({
-        tone: "info",
-        title: i18n.t("sourceControl:topBarOpenPR.runningPRPreflight"),
-        description:
-          i18n.t("sourceControl:topBarOpenPR.executingConfiguredPrBeforeOpenVerificationBeforeAnyFiles"),
-      });
-      const hookResult = await runScriptHook({
-        workspaceId: submitWorkspaceId,
-        trigger: "pr.beforeOpen",
-        repositoryPath,
-        workspacePath: submitWorkspaceCwd,
-        workspaceName: currentBranch ?? "workspace",
-        branch: currentBranch ?? selectedTargetBranch,
-      });
-      if (!isCurrentOperation()) return;
-      if (!hookResult.summary) {
-        // Infra error (invalid config / spawn failure) — hard stop.
-        if (hookResult.error) {
-          setInlineNotice({
-            tone: "danger",
-            title: i18n.t("sourceControl:topBarOpenPR.pRPreflightFailed"),
-            description: hookResult.error,
+      if (
+        runScriptHook &&
+        submitWorkspaceId &&
+        repositoryPath &&
+        !options.skipVerification
+      ) {
+        reportNotice({
+          tone: "info",
+          title: i18n.t("sourceControl:topBarOpenPR.runningPRPreflight"),
+          description:
+            i18n.t("sourceControl:topBarOpenPR.executingConfiguredPrBeforeOpenVerificationBeforeAnyFiles"),
+        });
+        const hookResult = await runScriptHook({
+          workspaceId: submitWorkspaceId,
+          trigger: "pr.beforeOpen",
+          repositoryPath,
+          workspacePath: submitWorkspaceCwd,
+          workspaceName: currentBranch ?? "workspace",
+          branch: currentBranch ?? selectedTargetBranch,
+        });
+        if (!hookResult.summary) {
+          // Infra error (invalid config / spawn failure) — hard stop.
+          if (hookResult.error) {
+            reportNotice({
+              tone: "danger",
+              title: i18n.t("sourceControl:topBarOpenPR.pRPreflightFailed"),
+              description: hookResult.error,
+            });
+            return;
+          }
+        } else if (hookResult.summary.failures.length > 0) {
+          // Gate on verification: blocking failures stop hard, non-blocking
+          // failures warn and allow an explicit "Proceed anyway".
+          const blocking =
+            deriveTurnVerificationStatus(hookResult.summary) === "fail";
+          draft.verification = hookResult.summary.failures;
+          draft.blocking = blocking;
+          reportNotice({
+            tone: blocking ? "danger" : "warning",
+            title: blocking
+              ? i18n.t("sourceControl:topBarOpenPR.verificationFailed")
+              : i18n.t("sourceControl:topBarOpenPR.verificationReportedWarnings"),
+            description: blocking
+              ? i18n.t("sourceControl:topBarOpenPR.blockingPrBeforeOpenChecksFailedFixThemBefore")
+              : i18n.t("sourceControl:topBarOpenPR.nonBlockingPrBeforeOpenChecksFailedReviewThemThen"),
           });
-          setStep("ready");
-          setActiveSubmitAction(null);
           return;
         }
-      } else if (hookResult.summary.failures.length > 0) {
-        // Gate on verification: blocking failures stop hard, non-blocking
-        // failures warn and allow an explicit "Proceed anyway".
-        const blocking =
-          deriveTurnVerificationStatus(hookResult.summary) === "fail";
-        setVerificationFailures(hookResult.summary.failures);
-        setVerificationBlocking(blocking);
-        setInlineNotice({
-          tone: blocking ? "danger" : "warning",
-          title: blocking
-            ? i18n.t("sourceControl:topBarOpenPR.verificationFailed")
-            : i18n.t("sourceControl:topBarOpenPR.verificationReportedWarnings"),
-          description: blocking
-            ? i18n.t("sourceControl:topBarOpenPR.blockingPrBeforeOpenChecksFailedFixThemBefore")
-            : i18n.t("sourceControl:topBarOpenPR.nonBlockingPrBeforeOpenChecksFailedReviewThemThen"),
-        });
-        setStep("ready");
-        return;
-      }
-    }
-
-    // Commit only after all preflight checks have passed. This keeps a
-    // stop-and-fix result from leaving an automatic commit behind.
-    if (pendingFiles.length > 0) {
-      const commit = window.api?.sourceControl?.commit;
-      if (!commit) {
-        setInlineNotice({
-          tone: "danger",
-          title: i18n.t("sourceControl:topBarOpenPR.automaticCommitIsUnavailable"),
-          description:
-            i18n.t("sourceControl:topBarOpenPR.selectedFilesCommitUnavailable"),
-        });
-        setStep("ready");
-        setActiveSubmitAction(null);
-        return;
       }
 
-      setStep("committing");
-      setInlineNotice({
-        tone: "info",
-        title: i18n.t("sourceControl:topBarOpenPR.preparingAutomaticCommit"),
-        description:
-          i18n.t("sourceControl:topBarOpenPR.onlySelectedFilesWillBeCommitted"),
-      });
+      // Commit only after all preflight checks have passed. This keeps a
+      // stop-and-fix result from leaving an automatic commit behind.
+      if (pendingFiles.length > 0) {
+        const commit = window.api?.sourceControl?.commit;
+        if (!commit) {
+          reportNotice({
+            tone: "danger",
+            title: i18n.t("sourceControl:topBarOpenPR.automaticCommitIsUnavailable"),
+            description:
+              i18n.t("sourceControl:topBarOpenPR.selectedFilesCommitUnavailable"),
+          });
+          return;
+        }
 
-      let message = commitMessage.trim();
-      if (!message) {
-        setInlineNotice({
+        reportNotice({
           tone: "info",
-          title: i18n.t("sourceControl:topBarOpenPR.generatingCommitMessage"),
+          title: i18n.t("sourceControl:topBarOpenPR.preparingAutomaticCommit"),
           description:
-            i18n.t("sourceControl:topBarOpenPR.creatingAConventionalCommitMessageFromThe"),
+            i18n.t("sourceControl:topBarOpenPR.onlySelectedFilesWillBeCommitted"),
         });
-        if (commitMessageSuggestionPromise) {
-          try {
-            const result = await commitMessageSuggestionPromise;
-            if (!isCurrentOperation()) return;
-            if (result?.ok && result.message) {
-              message = result.message.trim();
+
+        let message = commitMessage.trim();
+        if (!message) {
+          reportNotice({
+            tone: "info",
+            title: i18n.t("sourceControl:topBarOpenPR.generatingCommitMessage"),
+            description:
+              i18n.t("sourceControl:topBarOpenPR.creatingAConventionalCommitMessageFromThe"),
+          });
+          if (commitMessageSuggestionPromise) {
+            try {
+              const result = await commitMessageSuggestionPromise;
+              if (result?.ok && result.message) {
+                message = result.message.trim();
+              }
+            } catch {
+              // fall through
             }
-          } catch {
-            if (!isCurrentOperation()) return;
-            // fall through
+          }
+          if (!isConventionalCommitMessage(message)) {
+            message = generateFallbackCommitMessage(pendingFiles);
           }
         }
         if (!isConventionalCommitMessage(message)) {
-          message = generateFallbackCommitMessage(pendingFiles);
-        }
-      }
-      if (!isConventionalCommitMessage(message)) {
-        setInlineNotice({
-          tone: "danger",
-          title: i18n.t("sourceControl:topBarOpenPR.commitMessageMustUseConventionalCommits"),
-          description:
-            i18n.t("sourceControl:topBarOpenPR.useAMessageSuchAsFixTopbarStabilize"),
-        });
-        setStep("ready");
-        setActiveSubmitAction(null);
-        return;
-      }
-      setCommitMessage(message);
-
-      const paths = pendingFiles.flatMap((file) =>
-        file.oldPath && (file.indexStatus === "R" || file.workingTreeStatus === "R")
-          ? [file.path, file.oldPath]
-          : [file.path],
-      );
-      const commitArgs = { message, cwd: submitWorkspaceCwd, paths };
-      setInlineNotice({
-        tone: "info",
-        title: i18n.t("sourceControl:topBarOpenPR.creatingCommit"),
-        description: message,
-      });
-      let commitResult = await commit(commitArgs);
-      if (!isCurrentOperation()) return;
-
-      // When a pre-commit hook (husky/lint-staged/eslint) fails, try to
-      // auto-fix lint errors and retry the commit once before giving up.
-      if (
-        !commitResult.ok &&
-        looksLikePreCommitHookFailure(commitResult.stderr)
-      ) {
-        const tryAutoFixLint = window.api?.sourceControl?.tryAutoFixLint;
-        if (tryAutoFixLint) {
-          setInlineNotice({
-            tone: "info",
-            title: i18n.t("sourceControl:topBarOpenPR.preCommitHookFailedAttemptingAutoFix"),
+          reportNotice({
+            tone: "danger",
+            title: i18n.t("sourceControl:topBarOpenPR.commitMessageMustUseConventionalCommits"),
             description:
-              i18n.t("sourceControl:topBarOpenPR.runningEslintFixAndPrettierWriteOn"),
+              i18n.t("sourceControl:topBarOpenPR.useAMessageSuchAsFixTopbarStabilize"),
           });
-          const fixResult = await tryAutoFixLint({
-            cwd: submitWorkspaceCwd,
-            paths: pendingFiles.map((file) => file.path),
-          });
-          if (!isCurrentOperation()) return;
-          if (fixResult.fixAttempted) {
-            setInlineNotice({
+          return;
+        }
+        draft.commit = message;
+
+        const commitArgs = { message, cwd: submitWorkspaceCwd, paths, expectedSource };
+        reportNotice({
+          tone: "info",
+          title: i18n.t("sourceControl:topBarOpenPR.creatingCommit"),
+          description: message,
+        });
+        if (!await sourceStillMatches(headOid, paths, expectedSource.filesDigest)) return;
+        let commitResult = await commit(commitArgs);
+
+        // When a pre-commit hook (husky/lint-staged/eslint) fails, try to
+        // auto-fix lint errors and retry the commit once before giving up.
+        if (
+          !commitResult.ok &&
+          looksLikePreCommitHookFailure(commitResult.stderr)
+        ) {
+          const tryAutoFixLint = window.api?.sourceControl?.tryAutoFixLint;
+          if (tryAutoFixLint) {
+            if (!await sourceStillMatches(headOid, paths, expectedSource.filesDigest)) return;
+            reportNotice({
               tone: "info",
-              title: i18n.t("sourceControl:topBarOpenPR.retryingCommitAfterAutoFix"),
-              description: message,
+              title: i18n.t("sourceControl:topBarOpenPR.preCommitHookFailedAttemptingAutoFix"),
+              description:
+                i18n.t("sourceControl:topBarOpenPR.runningEslintFixAndPrettierWriteOn"),
             });
-            commitResult = await commit(commitArgs);
-            if (!isCurrentOperation()) return;
+            const fixResult = await tryAutoFixLint({
+              cwd: submitWorkspaceCwd,
+              paths: pendingFiles.map((file) => file.path),
+            });
+            if (fixResult.fixAttempted) {
+              if (!await sourceStillMatches(headOid, paths, expectedSource.filesDigest, true)) return;
+              reportNotice({
+                tone: "info",
+                title: i18n.t("sourceControl:topBarOpenPR.retryingCommitAfterAutoFix"),
+                description: message,
+              });
+              commitResult = await commit(commitArgs);
+            }
           }
         }
+
+        const committedHead = commitResult.commitOid;
+        if (!commitResult.ok && !commitResult.sourceChanged) {
+          reportNotice({
+            tone: "danger",
+            title: i18n.t("sourceControl:topBarOpenPR.commitFailed"),
+            description: commitResult.stderr || i18n.t("sourceControl:topBarOpenPR.gitCommitFailed"),
+          });
+          return;
+        }
+        if (commitResult.sourceChanged || !committedHead) {
+          if (commitResult.ok) draft.didCommit = true;
+          confirmSourceAgain(await getStatus({ cwd: submitWorkspaceCwd }));
+          return;
+        }
+        headOid = committedHead;
+
+        // Keep unchecked rows available if pushing or creating the PR fails.
+        draft.didCommit = true;
+        draft.files = draft.files.filter((file) => !paths.includes(file.path));
+        draft.selected = [];
+        draft.expanded = false;
+        reportNotice({
+          tone: "success",
+          title: i18n.t("sourceControl:topBarOpenPR.changesCommittedAutomatically"),
+          description: message,
+        });
       }
 
-      if (!commitResult.ok) {
-        setInlineNotice({
+      // Step 2: Push
+      reportNotice({
+        tone: "info",
+        title: i18n.t("sourceControl:topBarOpenPR.pushingBranch"),
+        description: i18n.t("sourceControl:topBarOpenPR.updatingOnOriginBeforeCreatingThePull", { value1: currentBranch ?? "HEAD" }),
+      });
+      if (!await sourceStillMatches(headOid)) return;
+      const pushResult = await runCommand({
+        command: "git",
+        commandArgs: ["push", "origin", `${headOid}:refs/heads/${currentBranch}`],
+        cwd: submitWorkspaceCwd,
+      });
+      if (!pushResult.ok) {
+        reportNotice({
           tone: "danger",
-          title: i18n.t("sourceControl:topBarOpenPR.commitFailed"),
-          description: commitResult.stderr || i18n.t("sourceControl:topBarOpenPR.gitCommitFailed"),
+          title: i18n.t("sourceControl:topBarOpenPR.pushFailed"),
+          description: pushResult.stderr || i18n.t("sourceControl:topBarOpenPR.gitPushFailed"),
         });
-        setStep("ready");
+        return;
+      }
+      // Git cannot set the local upstream when the source refspec is an OID.
+      await runCommand({
+        command: "git",
+        commandArgs: ["branch", `--set-upstream-to=origin/${currentBranch}`, "--", currentBranch],
+        cwd: submitWorkspaceCwd,
+      });
+
+      // Step 3: Create PR
+      const mergeMethodLabel =
+        dialogMergeMethod.charAt(0).toUpperCase() + dialogMergeMethod.slice(1);
+      const queueAutoMerge = dialogAutoMerge && !dialogDraft;
+      reportNotice({
+        tone: "info",
+        title: dialogDraft
+          ? i18n.t("sourceControl:topBarOpenPR.creatingDraftPullRequest")
+          : i18n.t("sourceControl:topBarOpenPR.creatingReadyPullRequest"),
+        description: dialogDraft
+          ? i18n.t("sourceControl:topBarOpenPR.submittingThePreparedDraft", { value1: selectedTargetBranch })
+          : queueAutoMerge
+            ? i18n.t("sourceControl:topBarOpenPR.submittingThePreparedTitleAndDescriptionTo", { value1: mergeMethodLabel.toLowerCase(), value2: selectedTargetBranch })
+            : i18n.t("sourceControl:topBarOpenPR.submittingThePreparedTitleAndDescriptionTo2", { value1: selectedTargetBranch }),
+      });
+      if (!await sourceStillMatches(headOid)) return;
+      const prResult = await createPR({
+        source: { branch: currentBranch, headOid },
+        title,
+        body: prBody.trim() || undefined,
+        baseBranch: selectedTargetBranch,
+        draft: dialogDraft,
+        autoMerge: queueAutoMerge,
+        mergeMethod: dialogMergeMethod,
+        cwd: submitWorkspaceCwd,
+      });
+
+      if (!prResult.ok && prResult.existingPrUrl) {
+        // The cached status was stale: GitHub already has a PR for this branch.
+        complete = true;
+        operation.finish();
+        toast.info(i18n.t("sourceControl:topBarOpenPR.aPullRequestAlreadyExistsForThis"), {
+          description: prResult.existingPrUrl,
+          action: openPrAction(prResult.existingPrUrl),
+        });
+        refreshSubmittedWorkspace();
         return;
       }
 
-      // Keep unchecked rows available if pushing or creating the PR fails.
-      setDidCommitSelection(true);
-      setChangedFiles((files) => files.filter((file) => !paths.includes(file.path)));
-      setSelectedFilePaths([]);
-      setChangesExpanded(false);
-      setInlineNotice({
-        tone: "success",
-        title: i18n.t("sourceControl:topBarOpenPR.changesCommittedAutomatically"),
-        description: message,
-      });
-    }
-
-    // Step 2: Push
-    setStep("pushing");
-    setInlineNotice({
-      tone: "info",
-      title: i18n.t("sourceControl:topBarOpenPR.pushingBranch"),
-      description: i18n.t("sourceControl:topBarOpenPR.updatingOnOriginBeforeCreatingThePull", { value1: currentBranch ?? "HEAD" }),
-    });
-    const pushResult = await runCommand({
-      command: "git push -u origin HEAD",
-      cwd: submitWorkspaceCwd,
-    });
-    if (!isCurrentOperation()) return;
-    if (!pushResult.ok) {
-      setInlineNotice({
-        tone: "danger",
-        title: i18n.t("sourceControl:topBarOpenPR.pushFailed"),
-        description: pushResult.stderr || i18n.t("sourceControl:topBarOpenPR.gitPushFailed"),
-      });
-      setStep("ready");
-      return;
-    }
-
-    // Step 3: Create PR
-    const mergeMethodLabel =
-      dialogMergeMethod.charAt(0).toUpperCase() + dialogMergeMethod.slice(1);
-    const queueAutoMerge = dialogAutoMerge && !dialogDraft;
-    setStep("creating-pr");
-    setInlineNotice({
-      tone: "info",
-      title: dialogDraft
-        ? i18n.t("sourceControl:topBarOpenPR.creatingDraftPullRequest")
-        : i18n.t("sourceControl:topBarOpenPR.creatingReadyPullRequest"),
-      description: dialogDraft
-        ? i18n.t("sourceControl:topBarOpenPR.submittingThePreparedDraft", { value1: selectedTargetBranch })
-        : queueAutoMerge
-          ? i18n.t("sourceControl:topBarOpenPR.submittingThePreparedTitleAndDescriptionTo", { value1: mergeMethodLabel.toLowerCase(), value2: selectedTargetBranch })
-          : i18n.t("sourceControl:topBarOpenPR.submittingThePreparedTitleAndDescriptionTo2", { value1: selectedTargetBranch }),
-    });
-    const prResult = await createPR({
-      title,
-      body: prBody.trim() || undefined,
-      baseBranch: selectedTargetBranch,
-      draft: dialogDraft,
-      autoMerge: queueAutoMerge,
-      mergeMethod: dialogMergeMethod,
-      cwd: submitWorkspaceCwd,
-    });
-    if (!isCurrentOperation()) return;
-
-    if (!prResult.ok && prResult.existingPrUrl) {
-      // The cached status was stale: GitHub already has a PR for this branch.
-      resetCreatePrDialogState({ closeDialog: true });
-      toast.info(i18n.t("sourceControl:topBarOpenPR.aPullRequestAlreadyExistsForThis"), {
-        description: prResult.existingPrUrl,
-      });
-      fetchStatus();
-      if (openExternal) {
-        void openExternal({ url: prResult.existingPrUrl }).catch(() => {});
+      if (!prResult.ok) {
+        const description = prResult.stderr || i18n.t("sourceControl:topBarOpenPR.ghPrCreateFailed");
+        if (prResult.prUrl) {
+          complete = true;
+          operation.finish();
+          toast.warning(i18n.t("sourceControl:topBarOpenPR.pRCreatedButAutoMergeFailed"), {
+            duration: 0,
+            description: `${description} ${prResult.prUrl}`,
+            action: openPrAction(prResult.prUrl),
+          });
+          void watchSubmittedPullRequest();
+          refreshSubmittedWorkspace();
+        } else if (prResult.sourceChanged) {
+          confirmSourceAgain();
+        } else {
+          reportNotice({ tone: "danger", title: i18n.t("sourceControl:topBarOpenPR.pRCreationFailed"), description });
+        }
+        return;
       }
-      return;
-    }
 
-    if (!prResult.ok) {
-      setInlineNotice({
-        tone: "danger",
-        title: prResult.prUrl
-          ? i18n.t("sourceControl:topBarOpenPR.pRCreatedButAutoMergeFailed")
-          : i18n.t("sourceControl:topBarOpenPR.pRCreationFailed"),
-        description: [
-          prResult.stderr || i18n.t("sourceControl:topBarOpenPR.ghPrCreateFailed"),
-          prResult.prUrl ? `PR URL: ${prResult.prUrl}` : "",
-        ].filter(Boolean).join(" "),
-      });
-      if (prResult.prUrl && submitWorkspaceId) void watchCreatedPullRequest({ state: useAppStore.getState(), repositoryPath, workspaceId: submitWorkspaceId, taskId: activeTask?.id ?? null });
-      setStep("ready");
-      return;
-    }
+      complete = true;
+      operation.finish();
 
-    // Success – close dialog, refresh status
-    setDialogOpen(false);
-    setStep("idle");
-    setInlineNotice(null);
-    setActiveSubmitAction(null);
-
-    const autoMergeDescription = dialogDraft
-      ? i18n.t("sourceControl:topBarOpenPR.draftPRCreated")
-      : prResult.merged
-        ? i18n.t("sourceControl:topBarOpenPR.readyPRCreatedAndMergedWith", { value1: mergeMethodLabel.toLowerCase() })
-        : queueAutoMerge
-          ? i18n.t("sourceControl:topBarOpenPR.readyPRCreatedAndAutoMergeQueued", { value1: mergeMethodLabel.toLowerCase() })
-          : i18n.t("sourceControl:topBarOpenPR.readyPRCreated");
-    const autoMergeNotConfirmed =
-      queueAutoMerge &&
-      !prResult.merged &&
-      !prResult.autoMergeUnsupported &&
-      prResult.autoMergeEnabled !== true;
-    if (prResult.autoMergeUnsupported) {
-      toast.success(i18n.t("sourceControl:topBarOpenPR.pRCreated"), {
-        description: [
-          i18n.t("sourceControl:topBarOpenPR.autoMergeIsUnavailableForThisRepositorySo"),
-          prResult.prUrl,
-        ]
-          .filter(Boolean)
-          .join(" "),
-      });
-    } else if (prResult.stderr || autoMergeNotConfirmed) {
-      toast.warning(i18n.t("sourceControl:topBarOpenPR.pRCreatedButAutoMergeIsNotEnabled"), {
-        description: [
-          prResult.stderr ||
-            i18n.t("sourceControl:topBarOpenPR.staveCouldNotConfirmThatAutoMergeWas"),
-          prResult.prUrl,
-        ]
-          .filter(Boolean)
-          .join(" "),
-      });
-    } else {
-      toast.success(i18n.t("sourceControl:topBarOpenPR.pRCreated"), {
-        description: prResult.prUrl
-          ? `${autoMergeDescription} ${prResult.prUrl}`
-          : autoMergeDescription,
-      });
-    }
-
-    if (prResult.prUrl && submitWorkspaceId) {
-      const state = useAppStore.getState();
-      void watchCreatedPullRequest({ state, repositoryPath, workspaceId: submitWorkspaceId, taskId: activeTask?.id ?? null });
-    }
-
-    // Refresh PR status to pick up the new PR
-    fetchStatus();
-
-    if (runScriptHook && submitWorkspaceId && repositoryPath) {
-      const hookResult = await runScriptHook({
-        workspaceId: submitWorkspaceId,
-        trigger: "pr.afterOpen",
-        repositoryPath,
-        workspacePath: submitWorkspaceCwd,
-        workspaceName: currentBranch ?? "workspace",
-        branch: currentBranch ?? selectedTargetBranch,
-      });
-      if (!isCurrentOperation()) return;
-      if (!hookResult.ok) {
-        toast.warning(i18n.t("sourceControl:topBarOpenPR.postPRScriptsReportedFailures"), {
-          description:
-            hookResult.error ??
-            hookResult.summary?.failures
-              .map((failure) => `${failure.scriptId}: ${failure.message}`)
-              .join(" ") ??
-            i18n.t("sourceControl:topBarOpenPR.configuredPrAfterOpenScriptsFailed"),
+      const autoMergeDescription = dialogDraft
+        ? i18n.t("sourceControl:topBarOpenPR.draftPRCreated")
+        : prResult.merged
+          ? i18n.t("sourceControl:topBarOpenPR.readyPRCreatedAndMergedWith", { value1: mergeMethodLabel.toLowerCase() })
+          : queueAutoMerge
+            ? i18n.t("sourceControl:topBarOpenPR.readyPRCreatedAndAutoMergeQueued", { value1: mergeMethodLabel.toLowerCase() })
+            : i18n.t("sourceControl:topBarOpenPR.readyPRCreated");
+      const autoMergeNotConfirmed = queueAutoMerge && !prResult.merged && prResult.autoMergeEnabled !== true;
+      const warning = prResult.autoMergeUnsupported
+        ? i18n.t("sourceControl:topBarOpenPR.autoMergeIsUnavailableForThisRepositorySo")
+        : prResult.stderr || (autoMergeNotConfirmed
+          ? i18n.t("sourceControl:topBarOpenPR.staveCouldNotConfirmThatAutoMergeWas") : undefined);
+      if (warning) {
+        toast.warning(i18n.t(prResult.merged
+          ? "sourceControl:topBarOpenPR.pRMergedWithWarnings"
+          : "sourceControl:topBarOpenPR.pRCreatedButAutoMergeIsNotEnabled"), {
+          duration: 0,
+          action: openPrAction(prResult.prUrl),
+          description: [warning, prResult.prUrl].filter(Boolean).join(" "),
+        });
+      } else {
+        toast.success(i18n.t("sourceControl:topBarOpenPR.pRCreated"), {
+          action: openPrAction(prResult.prUrl),
+          description: prResult.prUrl
+            ? `${autoMergeDescription} ${prResult.prUrl}`
+            : autoMergeDescription,
         });
       }
+
+      if (prResult.prUrl) void watchSubmittedPullRequest();
+
+      // Refresh PR status to pick up the new PR
+      refreshSubmittedWorkspace();
+
+      if (runScriptHook && submitWorkspaceId && repositoryPath) {
+        const hookResult = await runScriptHook({
+          workspaceId: submitWorkspaceId,
+          trigger: "pr.afterOpen",
+          repositoryPath,
+          workspacePath: submitWorkspaceCwd,
+          workspaceName: currentBranch ?? "workspace",
+          branch: currentBranch ?? selectedTargetBranch,
+        });
+        if (!hookResult.ok) {
+          toast.warning(i18n.t("sourceControl:topBarOpenPR.postPRScriptsReportedFailures"), {
+            description:
+              hookResult.error ??
+              hookResult.summary?.failures
+                .map((failure) => `${failure.scriptId}: ${failure.message}`)
+                .join(" ") ??
+              i18n.t("sourceControl:topBarOpenPR.configuredPrAfterOpenScriptsFailed"),
+          });
+        }
+      }
     }
 
-    if (prResult.prUrl && openExternal) {
-      try {
-        await openExternal({ url: prResult.prUrl });
-        if (!isCurrentOperation()) return;
-      } catch {
-        if (!isCurrentOperation()) return;
-        // non-critical
+    function openPrAction(url?: string) {
+      if (!url || !openExternal) return;
+      return {
+        label: i18n.t("common:actions.open"),
+        onClick: () => { void openExternal({ url }).catch(() => {}); },
+      };
+    }
+
+    try {
+      await submit();
+    } catch (error) {
+      const description = error instanceof Error ? error.message : String(error);
+      if (complete) {
+        toast.warning(i18n.t("sourceControl:topBarOpenPR.postPRScriptsReportedFailures"), { description });
+      } else {
+        reportNotice({ tone: "danger", title: i18n.t("sourceControl:topBarOpenPR.pRCreationFailed"), description });
       }
+    } finally {
+      pendingPrCreations.finish(submitWorkspaceCwd);
+      if (complete) latestPrDraftByPath.delete(submitWorkspaceCwd);
+    }
+    if (!complete) {
+      const resultNotice = notice as InlineNotice | null;
+      operation.attention({
+        title: resultNotice?.title ?? i18n.t("sourceControl:topBarOpenPR.pRCreationFailed"),
+        description: resultNotice?.description,
+        tone: resultNotice?.tone === "warning" ? "warning" : "error",
+        recover: () => createPrRecovery.recover(submitWorkspaceCwd, {
+          generation, branch: currentBranch, source: sourceForRecovery, notice: resultNotice,
+          selectedTargetBranch, createStackedPr, targetBranchOptions, repoMergeSettings, dialogMergeMethod,
+          dialogAutoMerge, dialogDraft, prTitle, prBody, deselectedPaths, draft,
+        }),
+      });
     }
   }
 
@@ -1319,8 +1360,9 @@ export function TopBarOpenPR(props: { noDragStyle: CSSProperties }) {
   }
 
   function handleStopAfterReview() {
+    setReviewFindings([]);
+    setReviewDiffTruncated(false);
     setStep("ready");
-    setActiveSubmitAction(null);
     setInlineNotice({
       tone: "warning",
       title: i18n.t("sourceControl:topBarOpenPR.pRCreationPaused"),
@@ -1342,7 +1384,6 @@ export function TopBarOpenPR(props: { noDragStyle: CSSProperties }) {
     setVerificationFailures([]);
     setVerificationBlocking(false);
     setStep("ready");
-    setActiveSubmitAction(null);
     setInlineNotice({
       tone: "warning",
       title: i18n.t("sourceControl:topBarOpenPR.pRCreationPaused"),
@@ -1419,6 +1460,7 @@ export function TopBarOpenPR(props: { noDragStyle: CSSProperties }) {
   }
 
   async function openMergeDialog() {
+    if (pendingMerges.isPending(dialogRecoveryTarget(workspaceCwd, prInfo?.pr?.url ?? ""))) return;
     const mergePr = window.api?.sourceControl?.mergePr;
     if (!mergePr) {
       toast.error(i18n.t("sourceControl:topBarOpenPR.bridgeUnavailable"));
@@ -1460,6 +1502,15 @@ export function TopBarOpenPR(props: { noDragStyle: CSSProperties }) {
     setMergeDialogLoading(false);
   }
 
+  mergeRecovery.useTarget(dialogRecoveryTarget(workspaceCwd, prInfo?.pr?.url ?? ""), (result) => {
+    setMergeDialogLoading(false);
+    setMergeDialogMethod(result.method);
+    setMergeDialogRepoSettings(result.repoSettings);
+    setMergeDialogError(result.error);
+    setMergeDialogOpen(true);
+    return true;
+  });
+
   async function handleConfirmMerge() {
     const mergePr = window.api?.sourceControl?.mergePr;
     if (!mergePr) {
@@ -1469,46 +1520,44 @@ export function TopBarOpenPR(props: { noDragStyle: CSSProperties }) {
 
     const action = beginPrAction();
     const expectedHeadOid = prInfo?.pr?.headRefOid ?? null;
+    const mergeTarget = prInfo?.pr?.url;
+    const key = dialogRecoveryTarget(action.cwd, mergeTarget ?? "");
+    if (!pendingMerges.start(key)) return;
+    const operation = startBackgroundDialogOperation(i18n.t("sourceControl:topBarOpenPR.mergingPullRequest"));
     setMergeDialogError(null);
-    setStep("action");
-    let result: Awaited<ReturnType<typeof mergePr>>;
+    setMergeDialogOpen(false);
+
+    const fail = (description: string) => operation.attention({
+      title: i18n.t("sourceControl:topBarOpenPR.mergeFailed"),
+      description,
+      recover: () => mergeRecovery.recover(key, { method: mergeDialogMethod, repoSettings: mergeDialogRepoSettings, error: description }),
+    });
+
     try {
-      // The dialog already resolved the method against repository settings;
-      // the host re-checks and pins the merge to the head commit shown here.
-      result = await mergePr({
+      const result = await mergePr({
         method: mergeDialogMethod,
         expectedHeadOid,
-        prUrl: actionPrUrl,
+        prUrl: mergeTarget,
         cwd: action.cwd,
       });
+      if (!result.ok) {
+        fail(result.stderr || i18n.t("sourceControl:topBarOpenPR.ghPrMergeFailed"));
+      } else if (result.warning) {
+        operation.finish();
+        toast.warning(i18n.t("sourceControl:topBarOpenPR.pRMergedWithWarnings"), { description: result.warning });
+      } else {
+        operation.success(
+          i18n.t("sourceControl:topBarOpenPR.pRMergedSuccessfully"),
+          result.remoteBranchDeleted
+            ? i18n.t("sourceControl:topBarOpenPR.mergedWithRemoteBranchDeleted", { value1: result.mergeMethod ?? mergeDialogMethod })
+            : i18n.t("sourceControl:topBarOpenPR.mergedWith", { value1: result.mergeMethod ?? mergeDialogMethod }),
+        );
+      }
     } catch (error) {
-      if (!action.isCurrent()) return;
-      setStep("idle");
-      setMergeDialogError(
-        error instanceof Error ? error.message : i18n.t("sourceControl:topBarOpenPR.mergeRequestFailed"),
-      );
+      fail(error instanceof Error ? error.message : i18n.t("sourceControl:topBarOpenPR.mergeRequestFailed"));
+    } finally {
+      pendingMerges.finish(key);
       action.refresh();
-      return;
-    }
-    action.refresh();
-    if (!action.isCurrent()) return;
-    setStep("idle");
-
-    if (!result.ok) {
-      setMergeDialogError(result.stderr || i18n.t("sourceControl:topBarOpenPR.ghPrMergeFailed"));
-      return;
-    }
-    setMergeDialogOpen(false);
-    if (result.warning) {
-      toast.warning(i18n.t("sourceControl:topBarOpenPR.pRMergedWithWarnings"), {
-        description: result.warning,
-      });
-    } else {
-      toast.success(i18n.t("sourceControl:topBarOpenPR.pRMergedSuccessfully"), {
-        description: result.remoteBranchDeleted
-          ? i18n.t("sourceControl:topBarOpenPR.mergedWithRemoteBranchDeleted", { value1: result.mergeMethod ?? mergeDialogMethod })
-          : i18n.t("sourceControl:topBarOpenPR.mergedWith", { value1: result.mergeMethod ?? mergeDialogMethod }),
-      });
     }
   }
 
@@ -1622,19 +1671,12 @@ export function TopBarOpenPR(props: { noDragStyle: CSSProperties }) {
   // -------------------------------------------------------------------------
 
   const isBusy = step !== "idle" && step !== "ready";
-  const isDialogBusy =
-    step === "action" ||
-    step === "committing" ||
-    step === "reviewing" ||
-    step === "pushing" ||
-    step === "creating-pr";
-  const isCreatePrSubmitting = shouldShowCreatePrSubmitSpinner({
-    step,
-    activeSubmitAction,
-    buttonAction: "pr",
-  });
+  const isDialogBusy = step === "action";
   const effectiveTitle =
-    prTitle.trim() || generateFallbackPRDraft(changedFiles).title;
+    prTitle.trim() || generateFallbackPullRequestDraft({
+      baseBranch: targetBranch.trim() || defaultBaseBranch, headBranch: currentBranch,
+      fileList: changedFiles.map((file) => `${file.code} ${file.path}`).join("\n"),
+    }).title;
   const isTitleInvalid =
     prTitle.trim().length > 0 && !isReasonablePullRequestTitle(prTitle);
   const isCommitMessageInvalid =
@@ -1652,35 +1694,26 @@ export function TopBarOpenPR(props: { noDragStyle: CSSProperties }) {
       ? changedFiles.filter((file) => selectedFilePaths.includes(file.path))
       : changedFiles,
   );
-  const statusLabel =
-    step === "loading"
-      ? i18n.t("sourceControl:topBarOpenPR.loading")
-      : step === "committing"
-        ? i18n.t("sourceControl:topBarOpenPR.committing")
-        : step === "reviewing"
-          ? i18n.t("sourceControl:topBarOpenPR.reviewing")
-          : step === "pushing"
-            ? i18n.t("sourceControl:topBarOpenPR.pushing")
-            : step === "creating-pr"
-              ? i18n.t("sourceControl:topBarOpenPR.creating")
-              : step === "action"
-                ? i18n.t("sourceControl:topBarOpenPR.working")
-                : null;
+  const statusLabel = step === "loading"
+    ? i18n.t("sourceControl:topBarOpenPR.loading")
+    : step === "action" ? i18n.t("sourceControl:topBarOpenPR.working") : null;
   const hasRespondingTask = tasks.some((task) =>
     Boolean(activeTurnIdsByTask[task.id]),
   );
-  const isCreateDisabled = isBusy || hasRespondingTask;
+  const isCreateDisabled = isBusy || isCreatingPrHere || hasRespondingTask;
   const canContinueWorkspace =
     prStatus === "merged" || prStatus === "closed_unmerged";
   const isContinueDisabled = isBusy || continuingWorkspace || hasRespondingTask;
   const effectiveTargetBranch = targetBranch.trim() || defaultBaseBranch;
   const prStatusError = prInfo?.lastError ?? null;
   const prStatusHint = prInfo?.pr ? describePrStatusHint(prInfo.pr) : null;
-  const createPrTooltip = hasRespondingTask
-    ? i18n.t("sourceControl:topBarOpenPR.pauseOrFinishTheRunningTaskBefore")
-    : prStatusError
-      ? i18n.t("sourceControl:topBarOpenPR.pRStatusCouldNotBeRefreshed", { value1: prStatusError })
-      : i18n.t("sourceControl:topBarOpenPR.createAPullRequestOnGitHub");
+  const createPrTooltip = isCreatingPrHere
+    ? i18n.t("sourceControl:topBarOpenPR.creating")
+    : hasRespondingTask
+      ? i18n.t("sourceControl:topBarOpenPR.pauseOrFinishTheRunningTaskBefore")
+      : prStatusError
+        ? i18n.t("sourceControl:topBarOpenPR.pRStatusCouldNotBeRefreshed", { value1: prStatusError })
+        : i18n.t("sourceControl:topBarOpenPR.createAPullRequestOnGitHub");
   const mergeDialogAllowedMethods = resolveCreatePrMergeState({
     preferredMethod: mergeDialogMethod,
     autoMergeEnabled: false,
@@ -1934,6 +1967,7 @@ export function TopBarOpenPR(props: { noDragStyle: CSSProperties }) {
         open={stackRetargetOpen}
         onOpenChange={setStackRetargetOpen}
         cwd={workspaceCwd}
+        targetPrUrl={prInfo?.pr?.url}
         plan={prStack.stack?.retarget ?? null}
         longLivedBranchPatterns={prStack.patterns}
         onSettled={() => { prStack.refresh(); fetchStatus(); }}
@@ -1998,7 +2032,6 @@ export function TopBarOpenPR(props: { noDragStyle: CSSProperties }) {
         }}
         submit={{
           canSubmit: canSubmitPr && (!createStackedPr || Boolean(stackedParentPr && stackedParentPr.headRefName === effectiveTargetBranch)),
-          submitting: isCreatePrSubmitting,
           onSubmit: handleFormSubmit,
         }}
       />
@@ -2006,15 +2039,9 @@ export function TopBarOpenPR(props: { noDragStyle: CSSProperties }) {
       {/* --- Merge PR confirmation --- */}
       <Dialog
         open={mergeDialogOpen}
-        onOpenChange={(open, eventDetails) => {
-          if (!open && step === "action") {
-            eventDetails.cancel();
-            return;
-          }
-          setMergeDialogOpen(open);
-        }}
+        onOpenChange={setMergeDialogOpen}
       >
-        <DialogContent showCloseButton={step !== "action"}>
+        <DialogContent>
           <DialogHeader>
             <DialogTitle>{i18n.t("sourceControl:topBarOpenPR.mergePullRequest")}</DialogTitle>
             <DialogDescription>
@@ -2137,18 +2164,14 @@ export function TopBarOpenPR(props: { noDragStyle: CSSProperties }) {
               type="button"
               variant="outline"
               onClick={() => setMergeDialogOpen(false)}
-              disabled={step === "action"}
             >
               {i18n.t("sourceControl:topBarOpenPR.cancel")}
             </Button>
             <Button
               type="button"
               onClick={() => void handleConfirmMerge()}
-              disabled={mergeDialogLoading || step === "action"}
+              disabled={mergeDialogLoading}
             >
-              {step === "action" ? (
-                <Loader aria-hidden size="xs" variant="persist" />
-              ) : null}
               {i18n.t("sourceControl:topBarOpenPR.mergePR")}
             </Button>
           </DialogFooter>

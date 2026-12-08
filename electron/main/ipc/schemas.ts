@@ -1,3 +1,4 @@
+import { GIT_OID_PATTERN } from "../../../src/lib/scm-pr-source";
 export { BackgroundTaskRequestSchema } from "../../../src/lib/providers/background-tasks";
 export { GitHubPrActivityArgsSchema } from "../../../src/lib/github-pr-activity";
 export { GitHubPrManageArgsSchema } from "../../../src/lib/github-pr-manage";
@@ -465,6 +466,10 @@ export const CreatePRArgsSchema = z
     cwd: z.string().max(4096).optional(),
     title: z.string().min(1).max(500),
     body: z.string().max(50_000).optional(),
+    source: z.object({
+      branch: z.string().min(1).max(1024).regex(/^[^:\s\0]+$/),
+      headOid: z.string().regex(GIT_OID_PATTERN),
+    }).strict().optional(),
     baseBranch: z.string().max(200).optional(),
     draft: z.boolean().optional(),
     autoMerge: z.boolean().optional(),

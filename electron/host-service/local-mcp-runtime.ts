@@ -93,6 +93,7 @@ import {
   summarizeTerminalCommandDetail,
   summarizeWorkspaceInitCommand,
   toWorkspaceFolderName,
+  withWorkspaceBranchSuffix,
   type RecentRepositoryState,
 } from "../../src/store/repository.utils";
 import {
@@ -1446,6 +1447,7 @@ export async function createWorkspace(args: {
   /** Human-facing sidebar label. Falls back to the derived branch name. */
   label?: string;
   mode: "branch" | "clean";
+  uniqueBranch?: boolean;
   fromBranch?: string;
   fromBranchKind?: "local" | "remote";
   fromCommit?: string; // Starts the branch at this commit instead of `fromBranch`, resolving no remote.
@@ -1463,11 +1465,12 @@ export async function createWorkspace(args: {
   });
   const repositoryPath = ensured.projectPath;
   const repository = ensured.repository;
-  const branchName = sanitizeBranchName({ value: trimmedName });
-  if (!branchName) {
+  const baseName = sanitizeBranchName({ value: trimmedName });
+  if (!baseName) {
     throw new Error("Workspace branch name is invalid.");
   }
-  const workspaceDisplayName = args.label?.trim() || branchName;
+  const branchName = args.uniqueBranch ? withWorkspaceBranchSuffix(baseName) : baseName;
+  const workspaceDisplayName = args.label?.trim() || baseName;
 
   const workspacePath = `${repositoryPath}/.stave/workspaces/${toWorkspaceFolderName({ branch: branchName, unique: true })}`;
   const workspaceId = buildImportedWorktreeWorkspaceId({

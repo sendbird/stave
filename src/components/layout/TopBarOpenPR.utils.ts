@@ -1,10 +1,9 @@
+import type { SourceControlStatusItem } from "@/lib/source-control-status";
 import { isReasonablePullRequestTitle } from "@/lib/source-control-pr";
 import type { ConcretePrMergeMethod, PrMergeMethod } from "@/lib/pr-status";
 
 export type CreatePrDialogStep =
-  "idle" | "loading" | "ready" | "committing" | "reviewing" | "pushing" | "creating-pr" | "action";
-
-export type CreatePrSubmitAction = "pr";
+  "idle" | "loading" | "ready" | "action";
 
 export type { ConcretePrMergeMethod };
 
@@ -136,16 +135,6 @@ export function buildCreatePrTargetBranchOptions(args: {
   return [normalizedDefaultBranch];
 }
 
-export function shouldShowCreatePrSubmitSpinner(args: {
-  step: CreatePrDialogStep;
-  activeSubmitAction: CreatePrSubmitAction | null;
-  buttonAction: CreatePrSubmitAction;
-}) {
-  const isSubmitStep = args.step === "committing" || args.step === "pushing" || args.step === "creating-pr";
-
-  return isSubmitStep && args.activeSubmitAction === args.buttonAction;
-}
-
 export function canSubmitCreatePr(args: {
   step: CreatePrDialogStep;
   title?: string;
@@ -167,4 +156,16 @@ export function canSubmitCreatePr(args: {
 
 export function canApplyCreatePrDialogOpenChange(args: { open: boolean; isDialogBusy: boolean }) {
   return args.open || !args.isDialogBusy;
+}
+
+export function generateFallbackCommitMessage(files: SourceControlStatusItem[]) {
+  const added = files.filter((f) => f.code === "?" || f.code === "A").length;
+  const modified = files.filter((f) => f.code === "M").length;
+  const deleted = files.filter((f) => f.code === "D").length;
+  const parts: string[] = [];
+  if (added > 0) parts.push(`${added} added`);
+  if (modified > 0) parts.push(`${modified} modified`);
+  if (deleted > 0) parts.push(`${deleted} deleted`);
+  // i18n-ignore: generated Conventional Commit content remains canonical English
+  return `chore: update ${parts.join(", ") || `${files.length} changes`}`;
 }

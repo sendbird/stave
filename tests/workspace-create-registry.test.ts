@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, spyOn, test } from "bun:test";
 import { toast } from "../src/lib/notifications/toast";
+import { buildDeterministicKickoffProposal, classifyKickoffSource, DEFAULT_KICKOFF_SOURCE_CONFIGS } from "../src/lib/workspace-kickoff";
 import { describeWorkspacePrCheckoutError, type WorkspacePrCheckoutArgs } from "../src/lib/workspace-pr-checkout";
 import { summarizeWorkspaceCreationFailure, useWorkspaceCreationStore } from "../src/store/workspace-creation-progress";
 
@@ -191,6 +192,61 @@ describe("a created workspace is registered before creation resolves", () => {
     } finally {
       release();
     }
+  });
+
+  test("background Kickoff sends its first turn through the bridge after the user leaves", async () => {
+    install();
+    const store = await seedRepository();
+    let release!: () => void;
+    const checkout = new Promise<void>((resolve) => { release = resolve; });
+    window.api.sourceControl!.createWorktree = async () => {
+      await checkout;
+      return null;
+    };
+    const turns: Array<{ workspaceId?: string; taskId?: string; cwd?: string }> = [];
+    window.api.provider = {
+      streamTurn: ({ workspaceId, taskId, cwd }) => {
+        if (taskId) turns.push({ workspaceId, taskId, cwd });
+        return [{ type: "text", text: "Background task result" }, { type: "done" }];
+      },
+    };
+    const proposal = buildDeterministicKickoffProposal({
+      classification: classifyKickoffSource({
+        input: "Review account flow",
+        configs: DEFAULT_KICKOFF_SOURCE_CONFIGS,
+      }),
+    });
+    const creating = store.getState().kickoffWorkspace({
+      proposal,
+      startFirstTask: true,
+      firstTaskProvider: "codex",
+      background: true,
+    });
+    pendingCreation = creating.then(() => undefined, () => undefined);
+    store.setState({
+      repositoryPath: "/tmp/other-project",
+      activeWorkspaceId: "elsewhere",
+    });
+    release();
+    const result = await creating;
+    expect(result).toMatchObject({ ok: true, startup: "started" });
+    const { workspaceId, taskId } = result;
+    await waitUntil(() => store.getState().workspaceRuntimeCacheById[workspaceId!]
+      ?.messagesByTask[taskId!]?.at(-1)?.content === "Background task result", "the background turn result");
+    const source = store.getState().recentRepositories.find((entry) => entry.repositoryPath === "/tmp/stave-project");
+    const cwd = source?.workspacePathById[workspaceId!];
+    expect(cwd).toStartWith("/tmp/stave-project/.stave/workspaces/");
+    expect(turns).toEqual([{ workspaceId, taskId, cwd }]);
+    expect(store.getState().activeWorkspaceId).toBe("elsewhere");
+    expect(store.getState().tasks).toEqual([]);
+
+    expect(await store.getState().sendUserMessage({
+      taskId: "missing",
+      expectedWorkspaceId: workspaceId,
+      content: "Do not create a fallback task",
+    })).toMatchObject({ status: "blocked" });
+    expect(turns).toHaveLength(1);
+    expect(store.getState().tasks).toEqual([]);
   });
 
   test("a first send waits for the user when they moved to another workspace during preparation", async () => {
@@ -404,6 +460,21 @@ describe("a created workspace is registered before creation resolves", () => {
     } finally {
       console.error = originalError;
     }
+  });
+
+  test("linking a worktree in the background preserves the current workspace", async () => {
+    const worktreePath = "/tmp/stave-project/.stave/workspaces/feature-linked";
+    const harness = install({ toplevel: worktreePath });
+    const store = await seedRepository();
+    store.setState({ activeWorkspaceId: "current" });
+
+    const result = await store.getState().importWorkspaceFromWorktree({ worktreePath, background: true });
+
+    expect(result.ok).toBe(true);
+    expect(result.workspaceId).toBeString();
+    expect(store.getState().activeWorkspaceId).toBe("current");
+    expect(store.getState().workspaceBranchById[result.workspaceId!]).toBe("feature/linked");
+    expect(registryHas(harness.registrySaves[0], result.workspaceId!)).toBe(true);
   });
 
   test("importWorkspaceFromWorktree saves the registry with the linked workspace", async () => {

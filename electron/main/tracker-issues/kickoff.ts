@@ -74,6 +74,7 @@ export interface TrackerIssueKickoffDependencies {
     name: string;
     label?: string;
     mode: "branch";
+    uniqueBranch?: boolean;
     fromBranch?: string;
     fromBranchKind?: "local" | "remote";
   }): Promise<{ workspaceId: string }>;
@@ -313,6 +314,7 @@ async function resolveWorkspaceId(
         proposeDispatchWorkspaceLabel(issueTitle) ||
         undefined,
       mode: "branch",
+      uniqueBranch: true,
       fromBranch: repository.defaultBranch,
       fromBranchKind: "remote",
     });
