@@ -1,5 +1,5 @@
-import { WorkspaceCreationPanel, useWorkspaceCreationDialogProgress } from "./WorkspaceCreationProgress";
-import { reportBackgroundedPreparationFailure } from "./workspace-creation-background";
+import { WorkspaceCreationPanel } from "./WorkspaceCreationProgress";
+import { useBackgroundWorkspaceCreation } from "./workspace-creation-background";
 import { i18n, useTranslation } from "@/i18n";
 import { KickoffBriefEditor } from "./KickoffBriefEditor";
 import {
@@ -11,7 +11,7 @@ import {
   Sparkles,
   Trash2,
 } from "lucide-react";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { ThinkingOrb } from "thinking-orbs";
 import { useShallow } from "zustand/react/shallow";
 import {
@@ -56,7 +56,6 @@ import {
   Input,
   Switch,
   Textarea,
-  toast,
 } from "@/components/ui";
 import {
   Dialog,
@@ -141,11 +140,9 @@ function resolveFirstTaskFastMode(args: {
 }
 
 function KickoffBusyState(props: {
-  mode: "resolving" | "creating";
   sourceType?: string;
 }) {
   const { t: tI18n } = useTranslation(["kickoff"]);
-  const resolving = props.mode === "resolving";
   return (
     <div
       className={sx(kickoffStyles.busyState)}
@@ -154,18 +151,16 @@ function KickoffBusyState(props: {
     >
       <div className={sx(kickoffStyles.busyOrb)}>
         <ThinkingOrb
-          state={resolving ? "searching" : "shaping"}
+          state="searching"
           size={64}
           aria-hidden="true"
         />
       </div>
       <h3 className={sx(kickoffStyles.busyTitle)}>
-        {resolving ? tI18n("kickoff:kickoffDialog.resolvingKickoffContext") : tI18n("kickoff:kickoffDialog.creatingYourWorkspace")}
+        {tI18n("kickoff:kickoffDialog.resolvingKickoffContext")}
       </h3>
       <p className={sx(kickoffStyles.busyCopy)}>
-        {resolving
-          ? tI18n("kickoff:kickoffDialog.staveIsReadingTheSourceAndPreparing")
-          : tI18n("kickoff:kickoffDialog.staveIsCreatingTheWorktreeSeedingIts")}
+        {tI18n("kickoff:kickoffDialog.staveIsReadingTheSourceAndPreparing")}
       </p>
       {props.sourceType ? (
         <Badge variant="secondary" className={sx(kickoffStyles.busyBadge)}>
@@ -259,7 +254,6 @@ export function KickoffDialog(props: {
   const [source, setSource] = useState("");
   const [draft, setDraft] = useState<KickoffProposalDraft | null>(null);
   const [resolving, setResolving] = useState(false);
-  const [creating, setCreating] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [discoveredMcpServers, setDiscoveredMcpServers] = useState<Set<string>>(
     new Set(),
@@ -433,12 +427,10 @@ export function KickoffDialog(props: {
               provider: getProviderLabel({ providerId: effectiveFirstTaskProvider, variant: "short" }),
             })
         : null;
-  const preparation = useWorkspaceCreationDialogProgress(() => props.onOpenChange(false));
-  const busy = resolving || creating || preparation.running;
-  // The preparation on screen. `canBackground` is false when the kickoff still has a first
-  // send or agent assignment to make: the store stages that work instead of making it once
-  // the user has moved to another workspace, so the dialog stays until it is done.
-  const preparingWorkspace = useRef<{ id: string; name: string; canBackground: boolean } | null>(null);
+  const preparation = useBackgroundWorkspaceCreation({
+    open: props.open, onOpenChange: props.onOpenChange, onError: setError,
+  });
+  const busy = resolving;
 
   useEffect(() => {
     if (!props.open || !kickoffRequest) {
@@ -463,7 +455,7 @@ export function KickoffDialog(props: {
   }, [cancelKickoffResolution, clearKickoffRequest, kickoffRequest, props.open, selectableAgents]);
 
   useEffect(() => {
-    if (props.open) {
+    if (props.open || preparation.keepDraft) {
       return;
     }
     cancelKickoffResolution();
@@ -472,7 +464,6 @@ export function KickoffDialog(props: {
     setTrackerIssue(undefined);
     setDraft(null);
     setResolving(false);
-    setCreating(false);
     setError(null);
     setStartFirstTask(true);
     setFirstTaskProvider(defaultFirstTaskProvider);
@@ -492,6 +483,7 @@ export function KickoffDialog(props: {
     defaultFirstTaskModel,
     defaultFirstTaskProvider,
     props.open,
+    preparation.keepDraft,
     settings.autoRoutingEnabled,
   ]);
 
@@ -531,8 +523,10 @@ export function KickoffDialog(props: {
       localBranches: [],
       remoteBranches: [],
     });
-    setFromBranch(fallbackBranch);
-    setFromBranchKind("local");
+    if (!preparation.keepDraft) {
+      setFromBranch(fallbackBranch);
+      setFromBranchKind("local");
+    }
     const listBranches = window.api?.sourceControl?.listBranches;
     if (listBranches) {
       setLoadingBranches(true);
@@ -551,6 +545,7 @@ export function KickoffDialog(props: {
           });
           setLocalBranches(nextLocalBranches);
           setRemoteBranches(nextRemoteBranches);
+          if (preparation.keepDraft) return;
           setFromBranch(nextFromBranch);
           setFromBranchKind(
             resolveSelectedBranchKind({
@@ -576,6 +571,7 @@ export function KickoffDialog(props: {
     defaultBranch,
     repositoryPath,
     props.open,
+    preparation.keepDraft,
   ]);
 
   function closeDialog() {
@@ -646,7 +642,6 @@ export function KickoffDialog(props: {
     if (
       !draft ||
       (!worksHere && !sanitizedBranchName) ||
-      creating ||
       (worksHere && !activeWorkspaceId) ||
       (startFirstTask && startBlocked)
     ) {
@@ -664,7 +659,7 @@ export function KickoffDialog(props: {
    * screen, from the source as Skip AI reads it, with no review in between.
    */
   async function handleStartNow() {
-    if (!source.trim() || creating || who !== "agent" || !selectedAgent || startBlocked) {
+    if (!source.trim() || who !== "agent" || !selectedAgent || startBlocked) {
       return;
     }
     const proposal = buildDeterministicKickoffProposal({ classification });
@@ -724,11 +719,9 @@ export function KickoffDialog(props: {
             });
           }
         : undefined;
-    setCreating(true);
-    setError(null);
-    let preparing = false;
-    try {
-      const result = await kickoffWorkspace({
+    await preparation.run({
+      ...submissionMessages(args.startFirstTask),
+      work: (onWorkspacePreparing) => kickoffWorkspace({
         proposal: args.proposal,
         trackerIssue,
         fromBranch,
@@ -737,45 +730,23 @@ export function KickoffDialog(props: {
         firstTaskProvider: effectiveProvider,
         firstTaskRuntimeOverrides,
         extraInstructions: args.extraInstructions,
-        onWorkspacePreparing: (workspaceId) => {
-          preparing = true;
-          preparingWorkspace.current = {
-            id: workspaceId,
-            name: args.proposal.branchName,
-            canBackground: !args.startFirstTask && !beforeFirstTurn,
-          };
-          preparation.begin(workspaceId);
-        },
-        onWorkspaceReady: preparation.ready,
+        background: true,
+        onWorkspacePreparing,
         ...(beforeFirstTurn ? { beforeFirstTurn } : {}),
         ...(worksHere ? { target: { kind: "current-workspace" as const, workspaceId: activeWorkspaceId } } : {}),
-      });
-      if (!result.ok) {
-        // The failed step keeps its logs and retry on the workspace's own page; a
-        // backgrounded preparation reports it through `reportBackgroundedPreparationFailure`.
-        if (preparing) return;
-        setError(result.message ?? i18n.t("kickoff:additionalCopy.message8"));
-        return;
-      }
-      if (result.noticeLevel === "warning" && result.message) {
-        toast.warning(worksHere ? tI18n("kickoff:kickoffDialog.taskCreatedWithWarning") : tI18n("kickoff:kickoffDialog.workspaceCreatedWithWarning"), {
-          description: result.message,
-        });
-      } else {
-        toast.success(worksHere
-          ? tI18n(args.startFirstTask ? "kickoff:kickoffDialog.taskStartedInThisWorkspace" : "kickoff:kickoffDialog.taskCreatedInThisWorkspace")
-          : tI18n("kickoff:kickoffDialog.workspaceCreatedFromKickoffSource"));
-      }
-      if (!preparing) props.onOpenChange(false);
-    } catch (caught) {
-      setError(
-        caught instanceof Error
-          ? caught.message
-          : i18n.t("kickoff:additionalCopy.message9"),
-      );
-    } finally {
-      setCreating(false);
-    }
+      }),
+    });
+  }
+
+  function submissionMessages(start: boolean) {
+    return {
+      loading: tI18n(worksHere ? "kickoff:kickoffDialog.preparingTask" : "kickoff:kickoffDialog.creatingYourWorkspace"),
+      success: worksHere
+        ? tI18n(start ? "kickoff:kickoffDialog.taskStartedInThisWorkspace" : "kickoff:kickoffDialog.taskCreatedInThisWorkspace")
+        : tI18n("kickoff:kickoffDialog.workspaceCreatedFromKickoffSource"),
+      warning: tI18n(worksHere ? "kickoff:kickoffDialog.taskCreatedWithWarning" : "kickoff:kickoffDialog.workspaceCreatedWithWarning"),
+      failure: tI18n("kickoff:additionalCopy.message8"),
+    };
   }
 
   function patchPanelEntry(index: number, patch: Partial<KickoffPanelEntry>) {
@@ -858,17 +829,12 @@ export function KickoffDialog(props: {
             <WorkspaceCreationPanel
               progress={preparation.progress}
               inDialog
-              onBackground={preparingWorkspace.current?.canBackground ? () => {
-                const workspace = preparingWorkspace.current;
-                if (workspace) reportBackgroundedPreparationFailure({ workspaceId: workspace.id, fallbackName: workspace.name });
-                closeDialog();
-              } : undefined}
+              onRetry={(retry) => preparation.retry(retry, submissionMessages(startFirstTask))}
             />
           </div>
         ) : resolving ? (
           <>
             <KickoffBusyState
-              mode="resolving"
               sourceType={classification.config?.label ?? tI18n("kickoff:kickoffDialog.freeFormPrompt")}
             />
             <DialogFooter className={sx(kickoffStyles.footer)}>
@@ -879,12 +845,6 @@ export function KickoffDialog(props: {
               >
                 {tI18n("kickoff:kickoffDialog.cancelResolution")}</Button>
             </DialogFooter>
-          </>
-        ) : creating ? (
-          <>
-            <KickoffBusyState mode="creating" />
-            <div className={sx(kickoffStyles.creatingNote)}>
-              {tI18n("kickoff:kickoffDialog.keepStaveOpenWhileTheWorktreeIs")}</div>
           </>
         ) : phase === "source" ? (
           <>
@@ -1383,7 +1343,6 @@ export function KickoffDialog(props: {
                       agents={selectableAgents}
                       who={who}
                       agentId={agentId}
-                      disabled={creating}
                       onWhoChange={setWho}
                       onAgentChange={setAgentId}
                       aria-labelledby="kickoff-first-task-who-label"
@@ -1409,7 +1368,7 @@ export function KickoffDialog(props: {
                               ? selectedAgent.model.providerId
                               : agentChoice
                           }
-                          disabled={selectedAgent.model.mode === "fixed" || creating}
+                          disabled={selectedAgent.model.mode === "fixed"}
                           onValueChange={(value) =>
                             setAgentChoice(value as "auto" | ProviderId)
                           }
@@ -1444,7 +1403,6 @@ export function KickoffDialog(props: {
                         value={selectedFirstTaskModel}
                         options={firstTaskSelectorOptions}
                         recommendedOptions={recommendedFirstTaskModels}
-                        disabled={creating}
                         onSelect={({ selection }) =>
                           handleFirstTaskModelSelect(selection)
                         }

@@ -504,7 +504,7 @@ interface WorkspacePrInfo {
 
 ## Open a workspace from a PR
 
-From **New workspace**, select **Open From Pull Request** and enter a GitHub PR URL or a number such as `#123`. Stave uses the current project's GitHub origin and the signed-in GitHub CLI. Leave the workspace branch name blank to use the PR head's name, or choose another name if Git reports a collision. Stave links the PR in Information and uses that exact PR in the status control.
+From **New workspace**, select **Open From Pull Request** and enter a GitHub PR URL or a number such as `#123`. Stave uses the current project's GitHub origin and the signed-in GitHub CLI. Leave the workspace branch name blank to use the PR head's name, or choose another name if Git reports a collision. After you confirm checkout, track progress in the toast and choose **Open** when it finishes. Stave links the PR in Information and uses that exact PR in the status control.
 
 A PR checkout runs in the **Create worktree** step. If checkout fails, open the step's logs and select **Retry** after resolving the problem to continue in the same workspace.
 

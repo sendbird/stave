@@ -40,6 +40,7 @@ import {
   summarizeWorkspaceInitCommand,
   toShellPathArgument,
   toWorkspaceFolderName,
+  withWorkspaceBranchSuffix,
 } from "@/store/repository.utils";
 import { archivedWorktreePaths } from "@/store/workspace-archive-cleanup";
 import { rememberCachedWorkspaceFiles } from "@/store/workspace-file-cache";
@@ -107,6 +108,8 @@ export function createWorkspaceCreateActions(args: {
       name,
       label,
       mode,
+      uniqueBranch,
+      background,
       prReference,
       fromBranch,
       fromBranchKind,
@@ -139,13 +142,14 @@ export function createWorkspaceCreateActions(args: {
       if (mode === "pr" && !pr) {
         return { ok: false, message: i18n.t("workspace:prCheckout.errors.invalidReference") };
       }
-      const branchName = sanitizeBranchName({ value: trimmed });
-      if ((!branchName && (!pr || trimmed)) || (pr && branchName && !isSafeGitBranchName(branchName))) {
+      const baseName = sanitizeBranchName({ value: trimmed });
+      if ((!baseName && (!pr || trimmed)) || ((pr || uniqueBranch) && baseName && !isSafeGitBranchName(baseName))) {
         return { ok: false, message: i18n.t("workspace:appStoreWorkspaceCreateActions.workspaceBranchNameIsInvalid") };
       }
+      const branchName = uniqueBranch && !pr ? withWorkspaceBranchSuffix(baseName) : baseName;
       const folderBranch = branchName || `pr-${pr?.number}`;
       const workspaceLabel = label?.trim();
-      let workspaceDisplayName = workspaceLabel || folderBranch;
+      let workspaceDisplayName = workspaceLabel || baseName || folderBranch;
       const repositoryWorkspaceInitCommand = resolveRepositoryWorkspaceInitCommand({
         repositoryPath: current.repositoryPath,
         recentRepositories: current.recentRepositories,
@@ -235,12 +239,13 @@ export function createWorkspaceCreateActions(args: {
         },
         providerSessionByTask: snapshot.providerSessionByTask ?? {},
       });
-      const prepareInDialog = onWorkspacePreparing !== undefined;
+      const publishAfterCheckout = background || onWorkspacePreparing !== undefined;
       let createdBranch = branchName;
-      if (!prepareInDialog) await current.flushActiveWorkspaceSnapshot();
+      if (!publishAfterCheckout) await current.flushActiveWorkspaceSnapshot();
       if (get().repositoryPath !== repositoryPath) {
         return { ok: false, message: i18n.t("workspace:creationProgress.repositoryChanged") };
       }
+      // Exact branch names can still be requested by internal callers and PR checkout.
       // The workspace id follows the branch, so a second creation of a branch still being
       // prepared would take over the first one's progress, retry and failure report.
       if (isWorkspaceCreationActive(useWorkspaceCreationStore.getState().byId[workspaceId])) {
@@ -267,6 +272,11 @@ export function createWorkspaceCreateActions(args: {
               workspacePathById: { ...repository.workspacePathById, [workspaceId]: workspacePath },
               workspaceDefaultById: { ...repository.workspaceDefaultById, [workspaceId]: false },
               archivedWorkspacePathsToRemove: [workspacePath],
+            }),
+            taskWorkspaceIdById: registerTaskWorkspaceOwnership({
+              taskWorkspaceIdById: state.taskWorkspaceIdById,
+              workspaceId,
+              tasks: snapshot.tasks,
             }),
           };
         }
@@ -339,7 +349,7 @@ export function createWorkspaceCreateActions(args: {
           void workspaceFsAdapter.setRoot?.({ rootPath: workspacePath, rootName: workspaceDisplayName, files: [] })?.catch(() => {});
         }
       };
-      if (!prepareInDialog) activateWorkspace();
+      if (!publishAfterCheckout) activateWorkspace();
       onWorkspacePreparing?.(workspaceId);
       let checkoutCreated = false;
       let linkedDependencies = false;
@@ -373,7 +383,7 @@ export function createWorkspaceCreateActions(args: {
                 const name = workspaceLabel || result.branch;
                 workspaceDisplayName = name;
                 createdBranch = result.branch;
-                if (!prepareInDialog) set((state) => {
+                if (!publishAfterCheckout) set((state) => {
                   const updateRows = (rows: AppState["workspaces"]) => rows.map((row) =>
                     row.id === workspaceId ? { ...row, name } : row,
                   );
@@ -400,7 +410,7 @@ export function createWorkspaceCreateActions(args: {
                   current: liveInformation ?? snapshot.workspaceInformation ?? createEmptyWorkspaceInformation(),
                   input: { kind: "pull_request", title: result.title, url: result.url },
                 }).state;
-                if (!prepareInDialog) latest.applyExternalWorkspaceInformationUpdate({ workspaceId, workspaceInformation });
+                if (!publishAfterCheckout) latest.applyExternalWorkspaceInformationUpdate({ workspaceId, workspaceInformation });
                 if (latest.activeWorkspaceId === workspaceId) {
                   void workspaceFsAdapter.setRoot?.({ rootPath: workspacePath, rootName: name })?.catch(() => {});
                 }
@@ -468,7 +478,7 @@ export function createWorkspaceCreateActions(args: {
             await persistInitialTask();
           },
           copy: async () => {
-            if (prepareInDialog) publishWorkspace(false);
+            if (publishAfterCheckout) publishWorkspace(false);
             await registerCreatedWorkspace(get, workspaceId);
             if (pr) {
               if (get().repositoryPath === repositoryPath) void get().fetchWorkspacePrStatus({ workspaceId });
@@ -523,7 +533,20 @@ export function createWorkspaceCreateActions(args: {
             });
           },
           task: async () => {
-            if (prepareInDialog) {
+            if (background && startInitialTask) {
+              set((state) => {
+                if (state.activeWorkspaceId === workspaceId || state.workspaceRuntimeCacheById[workspaceId]) return state;
+                return {
+                  workspaceRuntimeCacheById: {
+                    ...state.workspaceRuntimeCacheById,
+                    [workspaceId]: buildWorkspaceSessionState({
+                      snapshot: { ...snapshot, workspaceInformation: workspaceInformation ?? snapshot.workspaceInformation },
+                    }),
+                  },
+                };
+              });
+            }
+            if (publishAfterCheckout && !background) {
               const stillOnSource = () => get().repositoryPath === repositoryPath &&
                 get().activeWorkspaceId === current.activeWorkspaceId;
               if (stillOnSource()) {
@@ -546,7 +569,7 @@ export function createWorkspaceCreateActions(args: {
               workspaceId, trigger: "task.created", taskId: seededTask.id, taskTitle: seededTask.title,
             });
             if (!startInitialTask) return { status: "skipped" };
-            if (prepareInDialog && get().activeWorkspaceId !== workspaceId) {
+            if (!background && publishAfterCheckout && get().activeWorkspaceId !== workspaceId) {
               // The user moved to another workspace during preparation. This workspace's task is
               // not loaded there, so a send could land in the open workspace instead.
               recordTaskStartup(await startInitialTask(target, { deferSend: true }));
@@ -569,7 +592,7 @@ export function createWorkspaceCreateActions(args: {
       return { ok: true, ...target, ...notice, startup: startup?.startup };
     },
     kickoffWorkspace: (input) => runWorkspaceKickoff({ input, getState: get }),
-    importWorkspaceFromWorktree: async ({ worktreePath, label }) => {
+    importWorkspaceFromWorktree: async ({ worktreePath, label, background }) => {
       const trimmedInput = worktreePath.trim();
       if (!trimmedInput) {
         return { ok: false, message: i18n.t("workspace:appStoreWorkspaceCreateActions.worktreePathIsRequired") };
@@ -641,10 +664,11 @@ export function createWorkspaceCreateActions(args: {
           current.workspaces.some((workspace) => workspace.id === workspaceId),
       )?.[0];
       if (existingWorkspaceId) {
-        await get().switchWorkspace({ workspaceId: existingWorkspaceId });
+        if (!background) await get().switchWorkspace({ workspaceId: existingWorkspaceId });
         return {
           ok: true,
           noticeLevel: "success",
+          ...(background ? { workspaceId: existingWorkspaceId } : {}),
           message:
             i18n.t("workspace:appStoreWorkspaceCreateActions.thatWorktreeIsAlreadyRegisteredAsA"),
         };
@@ -681,8 +705,8 @@ export function createWorkspaceCreateActions(args: {
         if (!restored.ok) return { ok: false, message: i18n.t("workspace:cleanupCenter.unavailable") };
         const { refreshWorkspaceCleanupRegistry } = await import("@/store/workspace-cleanup-sync");
         await refreshWorkspaceCleanupRegistry();
-        await get().switchWorkspace({ workspaceId: archived.id });
-        return { ok: true };
+        if (!background) await get().switchWorkspace({ workspaceId: archived.id });
+        return { ok: true, ...(background ? { workspaceId: archived.id } : {}) };
       }
       const creationNotices: Array<{
         level: "success" | "warning";
@@ -786,23 +810,29 @@ export function createWorkspaceCreateActions(args: {
       const workspaceState = buildWorkspaceSessionState({ snapshot });
 
       let files = current.repositoryFiles;
-      try {
-        await workspaceFsAdapter.setRoot?.({
-          rootPath: worktreeRoot,
-          rootName: workspaceDisplayName,
-        });
-        files = await workspaceFsAdapter.listFiles();
-      } catch {
-        // Keep workspace registration and use the existing file list as fallback.
+      if (!background) {
+        try {
+          await workspaceFsAdapter.setRoot?.({
+            rootPath: worktreeRoot,
+            rootName: workspaceDisplayName,
+          });
+          files = await workspaceFsAdapter.listFiles();
+        } catch {
+          // Keep workspace registration and use the existing file list as fallback.
+        }
       }
 
       set((state) => {
-        const nextWorkspaces = state.workspaces.some(
+        const project = state.repositoryPath === repositoryPath
+          ? state
+          : state.recentRepositories.find((entry) => entry.repositoryPath === repositoryPath);
+        if (!project) return state;
+        const nextWorkspaces = project.workspaces.some(
           (workspace) => workspace.id === workspaceId,
         )
-          ? state.workspaces
+          ? project.workspaces
           : [
-              ...state.workspaces,
+              ...project.workspaces,
               {
                 id: workspaceId,
                 name: workspaceDisplayName,
@@ -810,47 +840,45 @@ export function createWorkspaceCreateActions(args: {
               },
             ];
         const nextBranchById = {
-          ...state.workspaceBranchById,
+          ...project.workspaceBranchById,
           [workspaceId]: branchName,
         };
         const nextPathById = {
-          ...state.workspacePathById,
+          ...project.workspacePathById,
           [workspaceId]: worktreeRoot,
         };
         const nextDefaultById = {
-          ...state.workspaceDefaultById,
+          ...project.workspaceDefaultById,
           [workspaceId]: false,
         };
-        const nextWorkspaceLastActiveAtById = stampWorkspaceActive({
-          current: state.workspaceLastActiveAtById,
-          workspaceId,
-        });
-        return {
-          workspaceSnapshotVersion: 0,
+        const activate = !background && state.repositoryPath === repositoryPath;
+        const activeWorkspaceId = activate ? workspaceId : project.activeWorkspaceId;
+        const workspaceLastActiveAtById = activate
+          ? stampWorkspaceActive({ current: state.workspaceLastActiveAtById, workspaceId })
+          : project.workspaceLastActiveAtById;
+        const projectPatch = {
           workspaces: nextWorkspaces,
-          activeWorkspaceId: workspaceId,
-          // Creating a workspace is deliberate work in it, and it becomes
-          // active here without routing through switchWorkspace.
-          workspaceLastActiveAtById: nextWorkspaceLastActiveAtById,
+          activeWorkspaceId,
           workspaceBranchById: nextBranchById,
           workspacePathById: nextPathById,
           workspaceDefaultById: nextDefaultById,
-          recentRepositories: captureCurrentRepositoryState({
-            recentRepositories: state.recentRepositories,
-            repositoryPath: state.repositoryPath,
-            repositoryName: state.repositoryName,
-            defaultBranch: state.defaultBranch,
-            workspaces: nextWorkspaces,
-            activeWorkspaceId: workspaceId,
-            workspaceBranchById: nextBranchById,
-            workspacePathById: nextPathById,
-            workspaceDefaultById: nextDefaultById,
-            workspaceLastActiveAtById: nextWorkspaceLastActiveAtById,
-            archivedWorkspacePathsToRemove: [worktreeRoot, ...(listedWorktree?.gitPath ? [listedWorktree.gitPath] : [])],
-            ...(isExternalWorktree
-              ? { linkedWorkspacePathsToAdd: [worktreeRoot] }
-              : {}),
-          }),
+          workspaceLastActiveAtById,
+        };
+        const recentRepositories = captureCurrentRepositoryState({
+          ...project,
+          ...projectPatch,
+          recentRepositories: state.recentRepositories,
+          archivedWorkspacePathsToRemove: [worktreeRoot, ...(listedWorktree?.gitPath ? [listedWorktree.gitPath] : [])],
+          ...(isExternalWorktree ? { linkedWorkspacePathsToAdd: [worktreeRoot] } : {}),
+        });
+        const registration = {
+          recentRepositories,
+          ...(state.repositoryPath === repositoryPath ? projectPatch : {}),
+        };
+        if (!activate) return registration;
+        return {
+          ...registration,
+          workspaceSnapshotVersion: 0,
           workspaceFileCacheByPath: rememberCachedWorkspaceFiles({
             workspaceFileCacheByPath: state.workspaceFileCacheByPath,
             workspacePath: worktreeRoot,
@@ -881,13 +909,14 @@ export function createWorkspaceCreateActions(args: {
       const creationNotice = buildWorkspaceCreationNotice({
         notices: creationNotices,
       });
-      return creationNotice
-        ? { ok: true, ...creationNotice }
-        : {
-            ok: true,
-            noticeLevel: "success",
-            message: i18n.t("workspace:appStoreWorkspaceCreateActions.linkedWorktreeValueOnBranchValue", { worktreeRoot: worktreeRoot, branchName: branchName }),
-          };
+      return {
+        ok: true,
+        ...(background ? { workspaceId, taskId: seededTask.id } : {}),
+        ...(creationNotice ?? {
+          noticeLevel: "success",
+          message: i18n.t("workspace:appStoreWorkspaceCreateActions.linkedWorktreeValueOnBranchValue", { worktreeRoot, branchName }),
+        }),
+      };
     },
     continueWorkspaceFromSummary: async ({
       name,

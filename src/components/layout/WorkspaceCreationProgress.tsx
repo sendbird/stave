@@ -12,7 +12,6 @@ import { formatDuration } from "@/i18n/format";
 import {
   WORKSPACE_CREATION_STEPS,
   summarizeWorkspaceCreationFailure,
-  useWorkspaceCreationStore,
   type WorkspaceCreationProgress,
   type WorkspaceCreationStep,
 } from "@/store/workspace-creation-progress";
@@ -46,42 +45,11 @@ function useNow(running: boolean) {
   return now;
 }
 
-export function useWorkspaceCreationDialogProgress(onClose: () => void) {
-  const [workspaceId, setWorkspaceId] = useState<string | null>(null);
-  const owner = useRef<string | null>(null);
-  const progress = useWorkspaceCreationStore((state) => workspaceId ? state.byId[workspaceId] : undefined);
-  const reset = () => {
-    owner.current = null;
-    setWorkspaceId(null);
-  };
-  return {
-    progress,
-    running: !!progress && WORKSPACE_CREATION_STEPS.some((step) => progress.steps[step].status === "running"),
-    begin: (id: string) => {
-      owner.current = id;
-      setWorkspaceId(id);
-    },
-    ready: (id: string) => {
-      if (owner.current !== id) return;
-      reset();
-      onClose();
-    },
-    reset,
-  };
-}
-
-/**
- * Workspace preparation as a checklist: every step with its state and how long
- * it took, the setup command under the running setup step, and a failed
- * step's reason, logs and retry in its own row. In the create dialog, once the
- * worktree exists (the workspace has a sidebar row to come back to), the
- * dialog can be closed and preparation continues.
- */
-export function WorkspaceCreationPanel({ progress, inDialog = false, onBackground, xstyle }: {
+/** Workspace preparation with step timings, failure details and retry. */
+export function WorkspaceCreationPanel({ progress, inDialog = false, onRetry, xstyle }: {
   progress: WorkspaceCreationProgress;
   inDialog?: boolean;
-  /** Closes the dialog while preparation continues. */
-  onBackground?: () => void;
+  onRetry?: (retry: () => Promise<void>) => void;
 } & XstyleProp) {
   const { t } = useTranslation(["workspace", "common"]);
   const [openLogs, setOpenLogs] = useState<WorkspaceCreationStep | null>(null);
@@ -109,8 +77,6 @@ export function WorkspaceCreationPanel({ progress, inDialog = false, onBackgroun
         step: t(`creationProgress.steps.${step}`),
       })
     : null;
-  const canBackground = inDialog && !!onBackground && !anyFailed
-    && progress.steps.worktree.status === "complete";
   return (
     <section
       aria-label={t("creationProgress.title")}
@@ -195,7 +161,10 @@ export function WorkspaceCreationPanel({ progress, inDialog = false, onBackgroun
                       <Button type="button" size="sm" variant="outline" onClick={() => {
                         if (inDialog) section.current?.focus({ preventScroll: true });
                         setOpenLogs(null);
-                        void state.retry?.();
+                        const retry = state.retry;
+                        if (!retry) return;
+                        if (onRetry) onRetry(retry);
+                        else void retry();
                       }}>
                         {t("common:actions.retry")}
                       </Button>
@@ -211,14 +180,6 @@ export function WorkspaceCreationPanel({ progress, inDialog = false, onBackgroun
             );
           })}
         </StepRail>
-        {canBackground ? (
-          <div className={sx(styles.footer)}>
-            <p className={sx(styles.hint)}>{t("creationProgress.backgroundHint")}</p>
-            <Button type="button" size="sm" variant="outline" onClick={onBackground}>
-              {t("creationProgress.background")}
-            </Button>
-          </div>
-        ) : null}
         {!inDialog && progress.prompt ? (
           <article className={sx(styles.draft)}>
             <h3 className={sx(styles.title)}>{progress.taskTitle}</h3>
@@ -269,8 +230,6 @@ const styles = stylex.create({
     overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap",
   },
   actions: { display: "flex", flexWrap: "wrap", gap: vars["--aui-space-8"], marginBlockStart: vars["--aui-space-4"] },
-  footer: { display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: vars["--aui-space-8"] },
-  hint: { margin: 0, minWidth: 0, color: vars["--aui-color-text-muted"], fontSize: vars["--aui-font-size-caption"] },
   draft: {
     display: "grid", gap: vars["--aui-space-4"], minWidth: 0, paddingBlockStart: vars["--aui-space-12"],
     borderBlockStartColor: vars["--aui-color-border"], borderBlockStartStyle: "solid", borderBlockStartWidth: vars["--aui-border-width-hairline"],

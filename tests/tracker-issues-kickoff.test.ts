@@ -210,6 +210,7 @@ describe("kickoffTrackerIssue Jira run", () => {
     expect(calls.createWorkspace.length).toBe(1);
     expect(calls.createWorkspace[0]).toMatchObject({
       name: "feature/CRN-1",
+      uniqueBranch: true,
       label: "Ticket CRN-1",
     });
     expect(calls.runLocallyApprovedRun.length).toBe(1);

@@ -79,6 +79,7 @@ interface CraneRuntimeDependencies {
     name: string;
     label?: string;
     mode: "branch";
+    uniqueBranch?: boolean;
     fromBranch?: string;
     fromBranchKind?: "local" | "remote";
   }) => Promise<CreatedWorkspaceInfo>;
@@ -579,6 +580,7 @@ export class CraneConnectorRuntime {
             proposeDispatchWorkspaceLabel(binding.job.issue.title) ||
             undefined,
           mode: "branch",
+          uniqueBranch: true,
           fromBranch: repository.defaultBranch,
           fromBranchKind: "remote",
         });

@@ -1,11 +1,10 @@
-import { WorkspaceCreationPanel, useWorkspaceCreationDialogProgress } from "./WorkspaceCreationProgress";
+import { WorkspaceCreationPanel } from "./WorkspaceCreationProgress";
 import { Button as AuiButton } from "@/components/aui/components/Button";
 import { Tooltip } from "@/components/aui/components/Tooltip";
 import { FolderSymlink, GitBranch, X } from "lucide-react";
 import {
   useEffect,
   useId,
-  useRef,
   useState,
   type FormEvent,
   type KeyboardEvent,
@@ -14,12 +13,13 @@ import { CreateWorkspaceBranchPicker } from "@/components/layout/CreateWorkspace
 import { resolveDefaultCreateWorkspaceBaseBranch } from "@/components/layout/CreateWorkspaceBranchPicker.utils";
 import { overlaySurface } from "@/components/aui/recipes/overlay-surface";
 import { cx, sx } from "@/components/aui/utils/stylex";
-import { Badge, Button, Input, Textarea, toast } from "@/components/ui";
+import { Badge, Button, Input, Textarea } from "@/components/ui";
 import { parseWorkspacePrReference } from "@/lib/workspace-pr-checkout";
 import { UI_LAYER_CLASS } from "@/lib/ui-layers";
 import { createWorkspaceStyles } from "./create-workspace-dialog.styles";
-import { reportBackgroundedPreparationFailure } from "./workspace-creation-background";
+import { useBackgroundWorkspaceCreation } from "./workspace-creation-background";
 import { Trans, useTranslation } from "@/i18n";
+import type { AppState } from "@/store/app-store.types";
 
 interface CreateWorkspaceDialogProps {
   open: boolean;
@@ -29,30 +29,8 @@ interface CreateWorkspaceDialogProps {
   defaultInitCommand?: string;
   defaultUseRootNodeModulesSymlink?: boolean;
   onOpenChange: (open: boolean) => void;
-  onCreateWorkspace: (args: {
-    name: string;
-    label?: string;
-    mode: "branch" | "clean" | "pr";
-    prReference?: string;
-    fromBranch?: string;
-    fromBranchKind?: "local" | "remote";
-    initCommand?: string;
-    onWorkspacePreparing?: (workspaceId: string) => void;
-    onWorkspaceReady?: (workspaceId: string) => void;
-    useRootNodeModulesSymlink?: boolean;
-  }) => Promise<{
-    ok: boolean;
-    message?: string;
-    noticeLevel?: "success" | "warning";
-  }>;
-  onImportWorkspace: (args: {
-    worktreePath: string;
-    label?: string;
-  }) => Promise<{
-    ok: boolean;
-    message?: string;
-    noticeLevel?: "success" | "warning";
-  }>;
+  onCreateWorkspace: AppState["createWorkspace"];
+  onImportWorkspace: AppState["importWorkspaceFromWorktree"];
 }
 
 type CreateWorkspaceCreationMode = "branch" | "clean" | "link" | "pr";
@@ -81,14 +59,13 @@ export function CreateWorkspaceDialog({
   const [workspaceLabel, setWorkspaceLabel] = useState("");
   const [prReference, setPrReference] = useState("");
   const [worktreePath, setWorktreePath] = useState("");
+  const [linkingWorktree, setLinkingWorktree] = useState(false);
   const [createWorkspaceError, setCreateWorkspaceError] = useState<
     string | null
   >(null);
-  const [creatingWorkspace, setCreatingWorkspace] = useState(false);
-  const preparation = useWorkspaceCreationDialogProgress(() => onOpenChange(false));
-  // The preparation on screen, named for the notification if it fails after the dialog closes.
-  const preparingWorkspace = useRef<{ id: string; name: string } | null>(null);
-  const busy = creatingWorkspace || preparation.running;
+  const preparation = useBackgroundWorkspaceCreation({
+    open, onOpenChange, onError: setCreateWorkspaceError,
+  });
   const [creationMode, setCreationMode] =
     useState<CreateWorkspaceCreationMode>("branch");
   const [fromBranch, setFromBranch] = useState("main");
@@ -121,16 +98,18 @@ export function CreateWorkspaceDialog({
       remoteBranches: [],
     });
 
-    setFromBranch(fallbackBaseBranch);
-    setFromBranchKind(
-      resolveSelectedBranchKind({
-        branch: fallbackBaseBranch,
-        localBranches: [],
-        remoteBranches: [],
-      }),
-    );
-    setInitCommand(defaultInitCommand);
-    setUseRootNodeModulesSymlink(defaultUseRootNodeModulesSymlink);
+    if (!preparation.keepDraft) {
+      setFromBranch(fallbackBaseBranch);
+      setFromBranchKind(
+        resolveSelectedBranchKind({
+          branch: fallbackBaseBranch,
+          localBranches: [],
+          remoteBranches: [],
+        }),
+      );
+      setInitCommand(defaultInitCommand);
+      setUseRootNodeModulesSymlink(defaultUseRootNodeModulesSymlink);
+    }
     setAvailableBranches([]);
     setAvailableRemoteBranches([]);
     setBranchesFailed(false);
@@ -160,6 +139,7 @@ export function CreateWorkspaceDialog({
           localBranches: result.branches,
           remoteBranches: result.remoteBranches ?? [],
         });
+        if (preparation.keepDraft) return;
         setFromBranch(nextFromBranch);
         setFromBranchKind(
           resolveSelectedBranchKind({
@@ -192,10 +172,11 @@ export function CreateWorkspaceDialog({
     defaultUseRootNodeModulesSymlink,
     open,
     branchReloadNonce,
+    preparation.keepDraft,
   ]);
 
   useEffect(() => {
-    if (open) {
+    if (open || preparation.keepDraft) {
       return;
     }
     setWorkspaceName("");
@@ -203,7 +184,6 @@ export function CreateWorkspaceDialog({
     setWorkspaceLabel("");
     setWorktreePath("");
     setCreateWorkspaceError(null);
-    setCreatingWorkspace(false);
     setCreationMode("branch");
     setInitCommand(defaultInitCommand);
     setUseRootNodeModulesSymlink(defaultUseRootNodeModulesSymlink);
@@ -230,6 +210,7 @@ export function CreateWorkspaceDialog({
     defaultInitCommand,
     defaultUseRootNodeModulesSymlink,
     open,
+    preparation.keepDraft,
   ]);
 
   if (!open) {
@@ -265,80 +246,57 @@ export function CreateWorkspaceDialog({
   }
 
   async function handleCreateWorkspace() {
+    if (creationMode === "link") {
+      if (linkingWorktree) return;
+      setLinkingWorktree(true);
+      try {
+        await preparation.run({
+          ...submissionMessages(),
+          work: () => onImportWorkspace({ worktreePath, label: workspaceLabel, background: true }),
+        });
+      } finally {
+        setLinkingWorktree(false);
+      }
+      return;
+    }
     if (creationMode === "pr" && !parseWorkspacePrReference(prReference)) {
       setCreateWorkspaceError(t("prCheckout.errors.invalidReference"));
       return;
     }
-    setCreatingWorkspace(true);
-    setCreateWorkspaceError(null);
-    const preparedName = (creationMode === "pr" ? workspaceName.trim() || prReference.trim() : workspaceName.trim());
-    let preparing = false;
-    try {
-      const result =
-        creationMode === "link"
-          ? await onImportWorkspace({
-              worktreePath,
-              label: workspaceLabel,
-            })
-          : await onCreateWorkspace({
-              name: workspaceName,
-              label: workspaceLabel,
-              mode: creationMode,
-              prReference: creationMode === "pr" ? prReference.trim() : undefined,
-              fromBranch,
-              fromBranchKind,
-              initCommand,
-              onWorkspacePreparing: (workspaceId) => {
-                preparing = true;
-                preparingWorkspace.current = { id: workspaceId, name: preparedName };
-                preparation.begin(workspaceId);
-              },
-              onWorkspaceReady: preparation.ready,
-              useRootNodeModulesSymlink,
-            });
-      if (!result.ok) {
-        // The failed step keeps its logs and retry on the workspace's own page; a
-        // backgrounded preparation reports it through `reportBackgroundedPreparationFailure`.
-        if (preparing) return;
-        setCreateWorkspaceError(
-          result.message ?? t("createDialog.errors.failed"),
-        );
-        return;
-      }
-      if (result.message) {
-        if (result.noticeLevel === "warning") {
-          toast.warning(t("createDialog.toasts.createdWithWarning"), {
-            description: result.message,
-          });
-        } else {
-          toast.success(
-            creationMode === "link"
-              ? t("createDialog.toasts.linked")
-              : t("createDialog.toasts.created"),
-            { description: result.message },
-          );
-        }
-      }
-      if (!preparing) onOpenChange(false);
-    } catch (error) {
-      setCreateWorkspaceError(
-        error instanceof Error ? error.message : t("createDialog.errors.failed"),
-      );
-    } finally {
-      setCreatingWorkspace(false);
-    }
+    await preparation.run({
+      ...submissionMessages(),
+      work: (onWorkspacePreparing) => onCreateWorkspace({
+        name: workspaceName,
+        label: workspaceLabel,
+        mode: creationMode,
+        prReference: creationMode === "pr" ? prReference.trim() : undefined,
+        fromBranch,
+        fromBranchKind,
+        initCommand,
+        onWorkspacePreparing,
+        uniqueBranch: true,
+        background: true,
+        useRootNodeModulesSymlink,
+      }),
+    });
+  }
+
+  function submissionMessages() {
+    return {
+      loading: t(creationMode === "link" ? "createDialog.submit.linking" : "createDialog.submit.creating"),
+      success: t(creationMode === "link" ? "createDialog.toasts.linked" : "createDialog.toasts.created"),
+      warning: t("createDialog.toasts.createdWithWarning"),
+      failure: t("createDialog.errors.failed"),
+    };
   }
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (creatingWorkspace) {
-      return;
-    }
     void handleCreateWorkspace();
   }
 
   function handleFormKeyDown(event: KeyboardEvent<HTMLFormElement>) {
-    if (event.key === "Escape" && !creatingWorkspace) {
+    if (event.key === "Escape") {
       event.preventDefault();
       closeDialog();
       return;
@@ -347,8 +305,7 @@ export function CreateWorkspaceDialog({
     if (
       event.key === "Enter" &&
       (event.metaKey || event.ctrlKey) &&
-      (event.target as HTMLElement | null)?.closest("textarea") &&
-      !creatingWorkspace
+      (event.target as HTMLElement | null)?.closest("textarea")
     ) {
       event.preventDefault();
       void handleCreateWorkspace();
@@ -366,7 +323,6 @@ export function CreateWorkspaceDialog({
       aria-modal="true"
       aria-labelledby={titleId}
       onMouseDown={() => {
-        if (busy) return;
         closeDialog();
       }}
     >
@@ -381,7 +337,7 @@ export function CreateWorkspaceDialog({
         )}
         onMouseDown={(event) => event.stopPropagation()}
         onKeyDown={(event) => {
-          if (event.key === "Escape" && preparation.progress && !busy) closeDialog();
+          if (event.key === "Escape" && preparation.progress) closeDialog();
         }}
       >
         <div className={sx(createWorkspaceStyles.headerRow)}>
@@ -393,8 +349,7 @@ export function CreateWorkspaceDialog({
               type="button"
               size="sm"
               variant="ghost"
-              disabled={busy}
-              onClick={closeDialog}
+                onClick={closeDialog}
               aria-label={t("common:actions.close")}
             >
               <X className={sx(createWorkspaceStyles.closeIcon)} />
@@ -405,11 +360,7 @@ export function CreateWorkspaceDialog({
           <WorkspaceCreationPanel
             progress={preparation.progress}
             inDialog
-            onBackground={() => {
-              const workspace = preparingWorkspace.current;
-              if (workspace) reportBackgroundedPreparationFailure({ workspaceId: workspace.id, fallbackName: workspace.name });
-              closeDialog();
-            }}
+            onRetry={(retry) => preparation.retry(retry, submissionMessages())}
           />
         ) : (
           <form onSubmit={handleSubmit} onKeyDown={handleFormKeyDown}>
@@ -566,7 +517,6 @@ export function CreateWorkspaceDialog({
                         type="button"
                         variant="outline"
                         xstyle={createWorkspaceStyles.browseButton}
-                        disabled={creatingWorkspace}
                         onClick={() => void handleBrowseWorktreePath()}
                       >
                         {t("common:actions.browse")}
@@ -689,19 +639,12 @@ export function CreateWorkspaceDialog({
             <Button
               type="button"
               variant="outline"
-              disabled={creatingWorkspace}
               onClick={closeDialog}
             >
               {t("common:actions.cancel")}
             </Button>
-            <Button type="submit" disabled={creatingWorkspace}>
-              {creationMode === "link"
-                ? creatingWorkspace
-                  ? t("createDialog.submit.linking")
-                  : t("createDialog.submit.link")
-                : creatingWorkspace
-                  ? t("createDialog.submit.creating")
-                  : t("common:actions.create")}
+            <Button type="submit" disabled={creationMode === "link" && linkingWorktree}>
+              {creationMode === "link" ? t("createDialog.submit.link") : t("common:actions.create")}
             </Button>
           </div>
           {createWorkspaceError ? (

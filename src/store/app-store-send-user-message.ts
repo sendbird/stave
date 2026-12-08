@@ -278,6 +278,7 @@ export function createSendUserMessageAction(args: {
     content,
     questionReply,
     providerOverride,
+    expectedWorkspaceId,
     runtimeOverrides,
     preservePromptDraft,
     fileContexts,
@@ -302,6 +303,9 @@ export function createSendUserMessageAction(args: {
           taskId: resolvedTaskId,
         })
       : null;
+    if (expectedWorkspaceId && runtimeTarget?.workspaceId !== expectedWorkspaceId) {
+      return { status: "blocked" };
+    }
     const owner = runtimeTarget?.workspaceId ?? state.activeWorkspaceId;
     if (isWorkspacePreparing(useWorkspaceCreationStore.getState().byId[owner])) return { status: "blocked" };
     let task = runtimeTarget?.task ?? null;

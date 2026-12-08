@@ -709,10 +709,10 @@ const SHOTS = [
   },
   {
     name: "new-workspace",
-    async capture({ page, locale, file, t }) {
+    viewport: { width: 1100, height: 900 },
+    async capture({ page, locale, file }) {
       await openPreview(page, locale, "workspace-pr");
       const dialog = page.getByRole("dialog").last();
-      await dialog.getByRole("button", { name: await t("workspace:prCheckout.method") }).click();
       await settle(page);
       await save(page, dialog, file, { padding: 16 });
     },
@@ -726,10 +726,12 @@ const SHOTS = [
       const dialog = page.getByRole("dialog", { name: await t("workspace:createDialog.title") });
       await dialog.getByRole("textbox", { name: await t("workspace:createDialog.branchNameLabel") }).fill("feature/review");
       await dialog.getByRole("button", { name: await t("common:actions.create"), exact: true }).click();
-      const panel = dialog.getByRole("region", { name: await t("workspace:creationProgress.title") });
-      await panel.locator('[data-step="setup"][data-status="running"]').waitFor();
+      await dialog.waitFor({ state: "hidden" });
+      const toast = page.locator(".atelier-toast-stack", { hasText: await t("workspace:creationProgress.steps.setup") });
+      await toast.waitFor();
+      await page.getByRole("navigation").evaluate((navigation) => { navigation.style.visibility = "hidden"; });
       await settle(page);
-      await save(page, dialog.locator(".t-modal"), file, { padding: 16 });
+      await save(page, toast, file, { padding: 16 });
     },
   },
   {

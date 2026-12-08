@@ -18,7 +18,7 @@ import { beginWorkspaceCreation } from "@/store/workspace-creation-progress";
 // worker (Who = Agent) in both phases, for screenshots, with the agents bridge
 // stubbed so no IPC is made. `&auto=1` turns Stave Auto on, so the first task
 // offers Auto and an Auto-routing agent routes each turn. `&preparing=1` makes
-// Create show the preparation checklist with checkout done and setup running.
+// Create show a progress toast with checkout done and setup running.
 const params = new URLSearchParams(window.location.search);
 const PREVIEW_AGENT = {
   ...duplicateAgent(getBuiltinAgent("implementer")!, []),

@@ -113,17 +113,6 @@ export const kickoffStyles = stylex.create({
     paddingInline: vars["--aui-space-24"],
     paddingBlock: vars["--aui-space-16"],
   },
-  creatingNote: {
-    borderTopWidth: vars["--aui-border-width-hairline"],
-    borderTopStyle: "solid",
-    borderTopColor: vars["--aui-color-border"],
-    backgroundColor: vars["--aui-color-surface-tint"],
-    paddingInline: vars["--aui-space-24"],
-    paddingBlock: vars["--aui-space-16"],
-    textAlign: "center",
-    fontSize: vars["--aui-font-size-caption"],
-    color: vars["--aui-color-text-muted"],
-  },
   scroll: {
     minHeight: 0,
     overflowY: "auto",

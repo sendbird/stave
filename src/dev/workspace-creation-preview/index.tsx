@@ -79,6 +79,9 @@ export function WorkspaceCreationPreview() {
         <button type="button" data-testid="preview-checkout" onClick={checkout.release}>{ko ? "체크아웃 완료" : "Finish checkout"}</button>
         <button type="button" data-testid="preview-copy" onClick={copy.release}>{ko ? "복사 완료" : "Finish copy"}</button>
         <button type="button" data-testid="preview-setup" onClick={releaseSetup}>{ko ? "설정 실행" : "Run setup"}</button>
+        <button type="button" data-testid="preview-switch" onClick={() => useAppStore.setState({ activeWorkspaceId: "preview-other" })}>
+          {ko ? "다른 워크스페이스" : "Other workspace"}
+        </button>
       </nav>
       <aside data-testid="preview-active-workspace" data-workspace-id={workspaceId} />
       <WorkspacePaneHost />

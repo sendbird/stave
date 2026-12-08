@@ -8,11 +8,11 @@
   "createDialog": {
     "title": "New workspace",
     "lead": "Workspace is a dedicated git worktree bound to a branch.",
-    "branchNameLabel": "Workspace Branch Name",
+    "branchNameLabel": "Workspace Branch Prefix",
     "labelField": {
       "label": "Workspace Label",
       "placeholder": "Optional display label",
-      "hint": "Optional. Leave blank to use the branch name in the repository list."
+      "hint": "Optional. Leave blank to use the branch prefix in the repository list."
     },
     "methods": {
       "label": "Creation Methods",
@@ -67,7 +67,7 @@
     "newWorkspaceBase": "New Workspace Base",
     "remoteBaseBranch": "Remote Base Branch",
     "remoteBaseBranchHint": "Override the default only when this follow-up should start from another remote branch.",
-    "branchNameLabel": "Workspace Branch Name",
+    "branchNameLabel": "Workspace Branch Prefix",
     "briefHint": "Stave will create a markdown brief under `.stave/context/` and attach it to the first task draft.",
     "submitting": "Continuing...",
     "errors": {
@@ -1664,9 +1664,8 @@
     "positionFailed": "Step {{current}} of {{total}} failed: {{step}}",
     "positionWithBranchFailed": "{{branch}} · Step {{current}} of {{total}} failed: {{step}}",
     "setupCommandLabel": "Setup command",
-    "backgroundHint": "Preparation continues after you close this window.",
-    "background": "Continue in background",
     "backgroundFailed": "Preparing {{name}} failed",
+    "openFailed": "Could not open the workspace.",
     "commandUnavailable": "The terminal bridge is unavailable. Retry once it is connected.",
     "commandFailed": "The step failed without returning any output.",
     "repositoryChanged": "You switched projects before creation started. Open the original project to try again.",
