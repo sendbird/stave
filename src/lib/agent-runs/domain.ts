@@ -257,6 +257,12 @@ export const StageCompleteReportInputSchema = z
     summary: z.string().trim().min(1).max(limits.summary),
     /** The Reviewer's verdict, or the same verdict relayed by the lead after delegation. */
     reviewVerdict: z.enum(["passed", "changes-requested"]).optional(),
+    reviewAssessment: z.object({
+      recommendation: z.enum(["review", "skip"]),
+      reason: z.string().trim().min(1).max(limits.decisionReason),
+    }).strict().optional().describe(
+      "When Work is asked to assess review need, recommend review or skip and explain why based on the final work and verification. This is not an independent review verdict.",
+    ),
     decisions: z
       .array(
         z

@@ -119,40 +119,38 @@ export function canFinishAfterReview(aggregate: AgentRunAggregate): boolean {
     collectAcceptanceCriteria(aggregate, true).every((criterion) => criterion.required === false || criterion.status === "met");
 }
 
-/**
- * Work that changed no files finishes without its independent review and
- * final repair, when the review stage allows it (`skipIfWorkUnchanged`, set
- * by "Review before done" on behavior changes): an answer or research
- * reported in the run leaves no change for the Reviewer to check. Only when
- * Stave read the workspace after the report and found no path changed since
- * the stage began (no commit, no edit, no new file), and every required
- * criterion is met. Sign-offs are the caller's.
- */
-export function canFinishUnchangedWork(aggregate: AgentRunAggregate): boolean {
-  if (!mayFinishUnchangedWork(aggregate.agentRun)) return false;
+export type WorkReviewSkipReason = "work-unchanged" | "work-assessment";
+
+/** The workspace must still match the report and have met every required check. Sign-offs are the caller's. */
+export function workReviewSkipReason(aggregate: AgentRunAggregate): WorkReviewSkipReason | null {
+  const { agentRun } = aggregate;
+  const review = skippableWorkReviewStage(agentRun);
+  if (!review) return null;
   const record = currentStageRecord(aggregate);
   const facts = record.facts;
-  return record.report?.outcome === "complete" && Boolean(record.startHeadSha) &&
-    facts?.changedPaths?.length === 0 && facts.changedPathsTruncated !== true &&
-    // The facts read the workspace as the report left it.
-    revisionsMatch(record.report.workspaceRevision, facts.workspaceRevision) &&
-    unmetInheritedWorkspaceChecks(aggregate, record) === null &&
-    collectAcceptanceCriteria(aggregate, true).every((criterion) => criterion.required === false || criterion.status === "met");
+  if (record.report?.outcome !== "complete" || !record.startHeadSha ||
+      !facts?.changedPaths || facts.changedPathsTruncated ||
+      !revisionsMatch(record.report.workspaceRevision, facts.workspaceRevision) ||
+      unmetInheritedWorkspaceChecks(aggregate, record) !== null ||
+      collectAcceptanceCriteria(aggregate, true).some((criterion) => criterion.required !== false && criterion.status !== "met")) return null;
+  if (review.useWorkReviewAssessment) {
+    return record.report.reviewAssessment?.recommendation === "skip" ? "work-assessment" : null;
+  }
+  return review.skipIfWorkUnchanged && facts.changedPaths.length === 0 ? "work-unchanged" : null;
 }
 
 /**
- * Whether the current stage is one whose unchanged work may finish the run
- * (`canFinishUnchangedWork`), from the workflow alone: an AI stage followed by
- * an independent review that allows it and the final repair. The host reads
- * the workspace revision at such a stage's report, which the check compares.
+ * From the workflow alone, whether Work may finish before its independent
+ * review and final repair. The host captures a revision at the Work report.
  */
-export function mayFinishUnchangedWork(agentRun: Pick<AgentRun, "workflow" | "currentStageIndex">): boolean {
+export function skippableWorkReviewStage(agentRun: Pick<AgentRun, "workflow" | "currentStageIndex">): AiStage | null {
   const index = agentRun.currentStageIndex;
   const current = agentRun.workflow.stages[index];
   const review = agentRun.workflow.stages[index + 1];
   const repair = agentRun.workflow.stages[index + 2];
-  return index === agentRun.workflow.stages.length - 3 && current?.kind === "ai" &&
-    review?.kind === "ai" && review.agentConfigId === REVIEW_AGENT_ID && review.skipIfWorkUnchanged === true &&
-    repair?.kind === "ai" && repair.skipIfReviewPassed === true && !repair.agentConfigId &&
-    ![review, repair].some((stage) => stage.acceptanceCriteria?.some((criterion) => criterion.required !== false));
+  if (index !== agentRun.workflow.stages.length - 3 || current?.kind !== "ai" ||
+      !isPinnedReviewerStage(review) || !(review.skipIfWorkUnchanged || review.useWorkReviewAssessment) ||
+      repair?.kind !== "ai" || !repair.skipIfReviewPassed || repair.agentConfigId ||
+      [review, repair].some((stage) => stage.acceptanceCriteria?.some((criterion) => criterion.required !== false))) return null;
+  return review;
 }

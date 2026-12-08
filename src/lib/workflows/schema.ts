@@ -181,6 +181,8 @@ const AiStageSchema = z
      * research reported in the run leaves no change for the Reviewer to check.
      */
     skipIfWorkUnchanged: z.boolean().optional(),
+    /** The implicit Agent Run can use the Work agent's assessment to skip independent review. */
+    useWorkReviewAssessment: z.boolean().optional(),
   })
   .strict();
 

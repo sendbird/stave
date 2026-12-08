@@ -25,7 +25,7 @@ import { i18n } from "@/i18n/runtime";
  */
 import { resolveStageSignOff } from "@/lib/workflows/sign-off";
 import { unmetStageAcceptance } from "./acceptance";
-import { canFinishAfterReview, canFinishUnchangedWork, reReviewFeedback, reReviewStageIndex } from "./review-finalization";
+import { canFinishAfterReview, reReviewFeedback, reReviewStageIndex, workReviewSkipReason, type WorkReviewSkipReason } from "./review-finalization";
 import type { SignOff } from "@/lib/workflows/schema";
 import {
   AGENT_RUN_LIMITS,
@@ -182,7 +182,7 @@ export type AgentRunDecision =
   | { action: "mark-stuck"; detail: string }
   | { action: "execute-action"; stageIndex: number }
   | { action: "start-action-turn"; stageIndex: number; attempt: number }
-  | { action: "complete-stage"; next: "sign-off" | "start" | "finish"; skipReviewFix?: true; skipUnchangedReview?: true; reReview?: true };
+  | { action: "complete-stage"; next: "sign-off" | "start" | "finish"; skipReviewFix?: true; skipWorkReview?: WorkReviewSkipReason; reReview?: true };
 
 export type AgentRunDecisionAction = AgentRunDecision["action"];
 
@@ -275,7 +275,8 @@ function completeStage(aggregate: AgentRunAggregate, record: AgentRunStageRecord
   if (canFinishAfterReview(aggregate) && resolveAgentRunStageSignOff(agentRun, nextIndex) !== "ask")
     return { action: "complete-stage", next: "finish", skipReviewFix: true };
   if (canReReviewFix(aggregate)) return { action: "complete-stage", next: "start", reReview: true };
-  if (canSkipUnchangedReview(aggregate)) return { action: "complete-stage", next: "finish", skipUnchangedReview: true };
+  const skipWorkReview = automaticReviewSkipReason(aggregate);
+  if (skipWorkReview) return { action: "complete-stage", next: "finish", skipWorkReview };
   return { action: "complete-stage", next: nextAfterCompletion(agentRun) };
 }
 
@@ -296,16 +297,14 @@ function canReReviewFix(aggregate: AgentRunAggregate): boolean {
   }
 }
 
-/**
- * Work that changed nothing finishes without its review and repair
- * (`canFinishUnchangedWork`), unless either of them asks the user first.
- */
-function canSkipUnchangedReview(aggregate: AgentRunAggregate): boolean {
+/** Keep the review and repair when either stage requires user sign-off. */
+function automaticReviewSkipReason(aggregate: AgentRunAggregate): WorkReviewSkipReason | null {
+  const reason = workReviewSkipReason(aggregate);
+  if (!reason) return null;
   const { agentRun } = aggregate;
   const reviewIndex = agentRun.currentStageIndex + 1;
-  return canFinishUnchangedWork(aggregate) &&
-    resolveAgentRunStageSignOff(agentRun, reviewIndex) !== "ask" &&
-    resolveAgentRunStageSignOff(agentRun, reviewIndex + 1) !== "ask";
+  return resolveAgentRunStageSignOff(agentRun, reviewIndex) !== "ask" &&
+    resolveAgentRunStageSignOff(agentRun, reviewIndex + 1) !== "ask" ? reason : null;
 }
 
 /**
@@ -965,9 +964,12 @@ export function applyAgentRunDecision(args: {
             ...finished.events,
           ] };
         }
-        if (decision.skipUnchangedReview && canSkipUnchangedReview(aggregate)) {
+        const skipWorkReview = decision.skipWorkReview && automaticReviewSkipReason(aggregate);
+        if (skipWorkReview) {
           // Both later stages are recorded as skipped, with the reason, and the run finishes.
-          const detail = i18n.t("agentRuns:policy.workUnchanged");
+          const detail = skipWorkReview === "work-assessment" && record.report?.outcome === "complete"
+            ? i18n.t("agentRuns:policy.workAssessment", { reason: record.report.reviewAssessment?.reason })
+            : i18n.t("agentRuns:policy.workUnchanged");
           const reviewIndex = agentRun.currentStageIndex + 1;
           const atReview = { ...aggregate, agentRun: withAgentRun(withoutEventWait(agentRun, now), { currentStageIndex: reviewIndex }, now) };
           const review = { ...enterStage({ aggregate: atReview, index: reviewIndex }), status: "skipped" as const, detail, endedAt: timestamp };
@@ -979,8 +981,8 @@ export function applyAgentRunDecision(args: {
           const finished = advanceAgentRun({ aggregate: atRepair, completed: repair, now });
           return { ...finished, upserts: [completed, review, ...finished.upserts], events: [
             { kind: "stage-completed", idempotencyKey: null, detail: { stageId: record.stageId, attempt: record.attempt } },
-            { kind: "stage-skipped", idempotencyKey: null, detail: { stageId: review.stageId, attempt: review.attempt, reason: "work-unchanged" } },
-            { kind: "stage-skipped", idempotencyKey: null, detail: { stageId: repair.stageId, attempt: repair.attempt, reason: "work-unchanged" } },
+            { kind: "stage-skipped", idempotencyKey: null, detail: { stageId: review.stageId, attempt: review.attempt, reason: skipWorkReview } },
+            { kind: "stage-skipped", idempotencyKey: null, detail: { stageId: repair.stageId, attempt: repair.attempt, reason: skipWorkReview } },
             ...finished.events,
           ] };
         }

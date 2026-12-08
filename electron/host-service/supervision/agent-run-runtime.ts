@@ -3,7 +3,7 @@ import { agentRunBrowserRequested } from "./agent-run-browser";
 import { i18n } from "../../../src/i18n/runtime";
 import { buildTarsRunCommand } from "../tars-ownership";
 import { hasInheritedWorkspaceChecks, unmetInheritedWorkspaceChecks, unreportedStageCriteria } from "../../../src/lib/agent-runs/acceptance";
-import { describeStageReportReceipt, isPinnedReviewerStage, matchingIndependentReview, mayFinishUnchangedWork } from "../../../src/lib/agent-runs/review-finalization";
+import { describeStageReportReceipt, isPinnedReviewerStage, matchingIndependentReview, skippableWorkReviewStage } from "../../../src/lib/agent-runs/review-finalization";
 import type { IndependentReview } from "../../../src/lib/agent-runs/domain";
 import type { RunQuestionAnswer } from "../run-question-answer";
 import { admitWorkspaceCheck } from "./workspace-check-admission";
@@ -2859,7 +2859,7 @@ export function createAgentRunRuntime(deps: AgentRunRuntimeDependencies): AgentR
         const artifacts = archived?.artifacts ?? input.artifacts;
         try {
           // Also for work that may end the run unreviewed: the skip compares this revision with the facts read after the turn.
-          const needsRevision = Boolean(record.facts?.workspaceScripts?.length) || input.reviewVerdict !== undefined || hasInheritedWorkspaceChecks(aggregate) || stage.acceptanceCriteria?.some((criterion) => criterion.verification === "stave-check") || mayFinishUnchangedWork(aggregate.agentRun);
+          const needsRevision = Boolean(record.facts?.workspaceScripts?.length) || input.reviewVerdict !== undefined || hasInheritedWorkspaceChecks(aggregate) || stage.acceptanceCriteria?.some((criterion) => criterion.verification === "stave-check") || Boolean(skippableWorkReviewStage(aggregate.agentRun));
           const cwd = needsRevision && deps.readWorkspaceRevision ? await deps.resolveWorkspacePath(aggregate.agentRun.workspaceId) : null;
           const workspaceRevision = needsRevision ? cwd ? await deps.readWorkspaceRevision!(cwd).catch(() => ({ status: "unknown" as const, reason: "unavailable" as const })) : { status: "unknown" as const, reason: "unavailable" as const } : undefined;
           let independentReview: IndependentReview | undefined;

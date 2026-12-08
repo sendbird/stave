@@ -51,10 +51,9 @@ export async function readDiffSince(args: {
 }
 
 /**
- * The paths changed since the stage began: tracked changes, committed or not,
- * plus untracked files (an agent's new files are untracked until committed;
- * an untracked file that predates the stage cannot be told apart). Sorted and
- * capped; null when git cannot answer.
+ * The paths changed since the stage began, across HEAD, the index and the
+ * worktree. Read each layer so a later layer cannot hide a code change in
+ * another. Untracked files may predate the stage. Null when Git cannot answer.
  */
 export async function readChangedPathsSince(args: {
   cwd: string;
@@ -62,13 +61,17 @@ export async function readChangedPathsSince(args: {
   run: ScmCommandRunner;
 }): Promise<{ paths: string[]; truncated: boolean } | null> {
   if (!SHA_PATTERN.test(args.sha)) return null;
-  const [tracked, untracked] = await Promise.all([
-    git(args.run, args.cwd, ["diff", "--name-only", "-z", args.sha]),
-    git(args.run, args.cwd, ["ls-files", "--others", "--exclude-standard", "-z"]),
-  ]);
-  if (!tracked.ok || !untracked.ok) return null;
-  const cut = tracked.stdoutTruncated === true || untracked.stdoutTruncated === true;
-  const all = [...new Set([...completePaths(tracked), ...completePaths(untracked)])].sort();
+  // Keep both names of a rename, even when Git is configured to detect it.
+  const diff = ["diff", "--name-only", "--no-renames", "--no-relative", "--ignore-submodules=none", "-z"];
+  const results = await Promise.all([
+    [...diff, args.sha, "HEAD", "--"],
+    [...diff, "--cached", "HEAD", "--"],
+    [...diff, "--"],
+    ["ls-files", "--others", "--exclude-standard", "-z"],
+  ].map((commandArgs) => git(args.run, args.cwd, commandArgs)));
+  if (results.some((result) => !result.ok)) return null;
+  const cut = results.some((result) => result.stdoutTruncated === true);
+  const all = [...new Set(results.flatMap(completePaths))].sort();
   const limit = AGENT_RUN_LIMITS.facts.changedPaths;
   // Output cut by the runner's cap is an incomplete list, however short it is.
   return { paths: all.slice(0, limit), truncated: cut || all.length > limit };

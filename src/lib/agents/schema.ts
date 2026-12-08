@@ -142,8 +142,8 @@ export const AGENT_CHECK_IN_LABELS: Readonly<Record<CheckIns, string>> = CHECK_I
 /**
  * "Review before done": whether a run of an agent without its own workflow
  * ends with a Reviewer stage and a fix stage. `behavior-changes`, the default
- * for agents that edit files, lets the Reviewer pass a change that only
- * touches wording, formatting or comments. See `review-before-done.ts`.
+ * for agents that edit files, uses Work's assessment to decide whether
+ * independent review is needed. See `review-before-done.ts`.
  */
 export const REVIEW_BEFORE_DONE = ["behavior-changes", "always", "off"] as const;
 export type ReviewBeforeDone = (typeof REVIEW_BEFORE_DONE)[number];

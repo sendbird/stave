@@ -170,7 +170,7 @@ const withInstruction = (stage: WorkflowStage, extra: string): WorkflowStage =>
  * One work stage, then the conditional review of "Review before done" on
  * behavior changes (`reviewStages`): work that changed no files finishes after
  * its report, and a passed review skips the fix stage
- * (`canFinishUnchangedWork`, `canFinishAfterReview`).
+ * (`workReviewSkipReason`, `canFinishAfterReview`).
  *
  * With `owner` (the default when the unit names an agent `tarsOwnerAgent`
  * accepts) the lead is that agent and does the work stage itself, so the
@@ -247,7 +247,7 @@ const startedSince = (record: Pick<StageRecordOf, "startedAt">, after?: string |
 
 /**
  * Work that changed no files, as Stave read the workspace after its report
- * (the same facts `canFinishUnchangedWork` finished the run on): an answer or
+ * (the same facts `workReviewSkipReason` finished the run on): an answer or
  * research has nothing to check but its report. The changed paths are read
  * against the attempt's starting commit, so they also cover anything the user
  * changed while holding the work.

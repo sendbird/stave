@@ -88,7 +88,7 @@ export function buildAgentRunWorkflow(args: {
         instruction: review === "off" ? AGENT_RUN_INSTRUCTION : withCommitForReview(AGENT_RUN_INSTRUCTION, review),
         doneWhen,
       },
-      ...(review === "off" ? [] : reviewStages(review)),
+      ...(review === "off" ? [] : reviewStages(review, { useWorkReviewAssessment: true })),
     ],
     createdAt: timestamp,
     updatedAt: timestamp,

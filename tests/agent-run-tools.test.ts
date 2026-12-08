@@ -141,6 +141,23 @@ test("the block tool asks for evidence before forwarding an external block", asy
   expect(calls).toEqual([{ tool: "block", args: { agentRunKey: "current", block: { ...block, evidence } } }]);
 });
 
+test("the stage report forwards a review assessment with a reason, separately from a verdict", async () => {
+  const { client, calls } = await connect({ agentRunKey: "current" });
+  const reviewAssessment = { recommendation: "skip", reason: "Verified the wording against the specification." };
+  const accepted = await client.callTool({
+    name: "stave_report_stage", arguments: { summary: "Verified the edit.", reviewAssessment },
+  });
+  expect(accepted.isError).toBeFalsy();
+  expect(calls[0]?.args.report).toMatchObject({ reviewAssessment });
+  expect(calls[0]?.args.report).not.toHaveProperty("reviewVerdict");
+
+  const rejected = await client.callTool({
+    name: "stave_report_stage", arguments: { summary: "Verified the edit.", reviewAssessment: { recommendation: "skip", reason: " " } },
+  });
+  expect(rejected.isError).toBe(true);
+  expect(calls).toHaveLength(1);
+});
+
 test("the wait tool exists only under a run grant, takes no ids and returns the wait", async () => {
   const plain = await connect({});
   expect(await toolNames(plain.client)).not.toContain("stave_wait_for_event");

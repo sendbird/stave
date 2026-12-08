@@ -66,13 +66,16 @@ check passes, not that the change is right: a change can satisfy a check
 without fixing its cause. An agent that edits files and has no workflow of its
 own, such as Implementer, does this by itself: its **Review before done**
 setting (Agents → the agent → **Workflow**, on **When behavior changes** by
-default) adds Work → Review → Fix review findings. The independent review stays;
-the final repair is skipped only after a passing review of unchanged work with
-no required checks or sign-off left. Under **When behavior changes**, work that
-changes no files (a question answered, research reported in the run) ends
-after its report without Review or the repair: Stave checks that nothing was
-committed, edited or added since the stage began. **Always** reviews research
-conclusions and artifacts even when there are no code commits. To shape the
+default) adds Work → Review → Fix review findings. Under **When behavior
+changes**, the Work agent assesses the verified result in its stage report
+and may recommend skipping independent review for low-risk work, regardless
+of file type. It recommends review when required, for changes that affect
+behavior or contracts, or when the result or verification is uncertain.
+Stave keeps Review if the assessment is missing, the workspace revision no
+longer matches, or required checks or sign-offs remain. After an independent review passes
+on the final revision, Stave skips the repair if no required checks or
+sign-off remain. **Always** reviews research conclusions and artifacts even
+when there are no code commits. To shape the
 stages yourself, give the agent three stages (Agents → the agent →
 **Workflow** → **Add stage**):
 
@@ -132,8 +135,8 @@ the full checks once on the final revision, commits verified work on its own
 branch, and opens or updates a draft pull request through Shipper only when
 the goal asks for one. It never pushes to the default branch, merges or
 releases without your request, and asks only about scope, correctness or
-authority. Stave reviews its committed result on the other provider only when
-the work changed files (Review before done: behavior changes), and skips the
+authority. Stave reviews its implementation commits on the other provider
+when available (Review before done: behavior changes), and skips the
 fix stage when that review passes. It runs on Auto with no preferred provider; a fixed or pinned model would keep
 its helpers on its own provider.
 

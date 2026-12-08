@@ -459,7 +459,7 @@ Main settings under **How it runs**:
 | -------------------- | ---------------------------------------------- | --------------------------------------------------------- |
 | Permission           | Auto and others                                | Anything other than Auto stops the run at each approval card |
 | Check in with me     | Only when stuck (default), Before publishing, Every stage | When the run waits for your confirmation between stages |
-| Review before done   | When behavior changes (default), Always, Off   | When on, Work → Review → Fix review findings stages are added |
+| Review before done   | When behavior changes (default), Always, Off   | The default uses the agent's assessment of the verified result to decide whether to run Review |
 
 ## Stages of a run
 
@@ -468,7 +468,7 @@ Work | Does the work against the instructions and done-when conditions.
 Review | Another agent reviews the changes read-only.
 Fix | Fixes what the review found. A fix that changed files goes back to Review once. A confirmed first independent review limits the scope to the fixes. Otherwise the Reviewer checks the original work too.
 ! Done check | Stave runs the workspace check command itself and confirms it passes.
-@caption Work that changed no files ends without the review stages.
+@caption With When behavior changes, the Work agent assesses the result. Stave can skip Review for verified low-risk work after checking the revision and remaining requirements.
 ```
 
 Implementer, Lead, Supervisor, Debugger and UI Polisher each own a single Work
@@ -543,7 +543,7 @@ Screens: [Run in the Task panel](https://github.com/sendbird/stave/blob/main/doc
 
 1. In the agent's **How it runs**, set the permission to **Auto**.
 2. Add a check command (for example `bun run typecheck && bun test`) in **Settings > Projects > Workspace Tools**. A run that changed files ends only when Stave runs this command itself and it passes.
-3. Keep **Review before done** at **When behavior changes** to review file changes, or choose your own stages in a custom workflow.
+3. Keep **Review before done** at **When behavior changes** to review implementation changes. The agent checks standalone HTML previews, proposals, and plans during Work and can get targeted feedback there when needed. Choose **Always** to send those results through independent Review as well, or define your own stages.
 4. Turn on **Settings > MCP > Local MCP Server**, and run `gh auth login` if you use PR stages.
 5. In the agent's detail view select **Assign…**, write the outcome and how to prove it, pick **Where**, and assign. Picking the agent in the composer and sending also works.
 6. Walk away. The run handles safe approvals, waits for PR checks and reviews, and waits for usage resets on its own.

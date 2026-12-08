@@ -37,6 +37,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { execFileSync } from "node:child_process";
 import { readWorkspaceRevision } from "../electron/host-service/supervision/workspace-revision";
+import { collectStageFacts, readHeadSha } from "../electron/host-service/supervision/stage-facts";
 import { observeWorkspaceScript } from "../electron/host-service/supervision/workspace-script-verification";
 import { createAgentRunActionExecutor, type AgentRunScmPort } from "../electron/host-service/supervision/agent-run-actions";
 import { runCommandArgs } from "../electron/main/utils/command";
@@ -388,26 +389,112 @@ test.each(["valid", "changed-after-report", "changed-before-report", "missing-de
   else expect(receipt.note).not.toContain("Latest independent review report");
 });
 
-test.each(["unchanged", "edited", "edited-after-report"])("work reported through the host that changed no files ends without its review (%s)", async (variant) => {
+test.each(["skip", "review", "missing", "edited-after-report"] as const)("unchanged work uses the assessment and the report revision (%s)", async (variant) => {
   // The real report path: the host reads the revision at the report, the facts after the turn.
   let revision = "answered";
   const h = createHarness({ extra: { readWorkspaceRevision: async () => ({ status: "known", revision }) } });
   const workflow = buildAgentRunWorkflow({ agent: { name: "Supervisor", permission: "auto" }, now: new Date(START) });
-  expect(workflow.stages[1]).toMatchObject({ skipIfWorkUnchanged: true });
+  expect(workflow.stages[1]).toMatchObject({ useWorkReviewAssessment: true });
   const id = await startedAgentRun(h, startInput({ workflow }));
-  await h.runtime.reportStage({ agentRunKey: "key-turn-1", report: COMPLETE });
+  const reviewAssessment = variant === "missing" ? undefined : {
+    recommendation: variant === "review" ? "review" : "skip",
+    reason: variant === "review" ? "The conclusions need independent scrutiny." : "Verified the answer against the source.",
+  };
+  await h.runtime.reportStage({ agentRunKey: "key-turn-1", report: { ...COMPLETE, reviewAssessment } });
   expect(h.current(id).report).toMatchObject({ workspaceRevision: { status: "known", revision: "answered" } });
+  if (reviewAssessment) expect(h.current(id).report).toMatchObject({ reviewAssessment });
   if (variant === "edited-after-report") revision = "edited-after-report";
-  h.setFacts({ ...EMPTY_STAGE_FACTS, changedPaths: variant === "edited" ? ["src/billing.ts"] : [], workspaceRevision: { status: "known", revision } });
+  h.setFacts({ ...EMPTY_STAGE_FACTS, changedPaths: [], workspaceRevision: { status: "known", revision } });
   h.endTurn("turn-1");
   await h.tick();
-  const skipped = variant === "unchanged";
+  const skipped = variant === "skip";
   expect(h.aggregate(id).agentRun.state).toBe(skipped ? "completed" : "running");
   // The store lists records in its own order; the set is what matters.
   expect(h.aggregate(id).stages.map(({ stageId, status }) => `${stageId}:${status}`).sort()).toEqual(skipped
     ? ["fix-review:skipped", "review:skipped", "work:completed"]
     : ["review:running", "work:completed"]);
   expect(h.runCalls).toHaveLength(skipped ? 1 : 2);
+});
+
+test.each([
+  ["documentation", "skip", true],
+  ["uncommitted proposal", "skip", true],
+  ["plan and preview", "skip", true],
+  ["source comment only", "skip", true],
+  ["source behavior change", "review", false],
+  ["standalone HTML", "skip", true],
+  ["mixed change", "review", false],
+  ["product HTML", "review", false],
+  ["agent instructions", "review", false],
+  ["rename out of code", "review", false],
+  ["code staged with original worktree bytes", "review", false],
+  ["documentation edited after report", "skip", false],
+] as const)("automatic review applies the assessment to the verified workspace (%s)", async (variant, recommendation, shouldSkip) => {
+  const cwd = mkdtempSync(join(tmpdir(), "stave-review-scope-"));
+  const git = (...args: string[]) => execFileSync("git", ["-c", "user.name=Test", "-c", "user.email=test@example.invalid", ...args], { cwd });
+  const write = (name: string, content: string) => writeFileSync(join(cwd, name), content);
+  const h = createHarness({ workspacePath: cwd, extra: {
+    readHeadSha: () => readHeadSha({ cwd, run: runCommandArgs }),
+    collectStageFacts: (args) => collectStageFacts({ ...args, messages: [], run: runCommandArgs }),
+  } });
+  try {
+    git("init", "-q", "-b", "main");
+    mkdirSync(join(cwd, "docs"));
+    write("app.ts", "export const count = 1;\n");
+    write(".gitignore", ".stave/\n");
+    git("add", ".");
+    git("commit", "-qm", "seed");
+    const workflow = buildAgentRunWorkflow({ agent: { name: "Lead", permission: "auto" }, now: new Date(START) });
+    const id = await startedAgentRun(h, startInput({ workflow }));
+    if (variant === "plan and preview") {
+      mkdirSync(join(cwd, ".stave/context/plans"), { recursive: true });
+      mkdirSync(join(cwd, ".stave/scratch"), { recursive: true });
+      write(".stave/context/plans/proposal.md", "# Proposal");
+      write(".stave/scratch/preview.html", "<h1>Prototype</h1>");
+    } else if (variant === "rename out of code") {
+      git("mv", "app.ts", "docs/proposal.md");
+      git("commit", "-qm", "move source");
+    } else if (variant === "source comment only") {
+      write("app.ts", "// Number of completed items.\nexport const count = 1;\n");
+      git("commit", "-qam", "clarify count comment");
+    } else if (variant === "source behavior change") {
+      write("app.ts", "export const count = 2;\n");
+      git("commit", "-qam", "change count");
+    } else if (variant === "standalone HTML") {
+      write("docs/preview.html", "<h1>Prototype</h1>");
+    } else {
+      write("docs/proposal.md", "# Proposal");
+      if (variant === "documentation") {
+        git("add", "docs/proposal.md");
+        git("commit", "-qm", "write proposal");
+      }
+      if (variant === "product HTML") write("index.html", "<script src='app.ts'></script>");
+      if (variant === "agent instructions") write("docs/AGENTS.md", "# Agent instructions");
+      if (variant === "mixed change" || variant === "code staged with original worktree bytes") write("app.ts", "export const count = 2;\n");
+      if (variant === "code staged with original worktree bytes") {
+        git("add", "app.ts");
+        write("app.ts", "export const count = 1;\n");
+      }
+    }
+    const reason = recommendation === "skip" ? "Verified the bounded result in Work." : "The result needs an independent check.";
+    await h.runtime.reportStage({ agentRunKey: "key-turn-1", report: { summary: "Verified deliverable", reviewAssessment: { recommendation, reason } } });
+    if (variant === "documentation edited after report") write("docs/proposal.md", "# Edited after report");
+    h.endTurn("turn-1");
+    await h.tick();
+    const aggregate = h.aggregate(id);
+    expect(aggregate.agentRun.state).toBe(shouldSkip ? "completed" : "running");
+    expect(h.runCalls).toHaveLength(shouldSkip ? 1 : 2);
+    if (!shouldSkip) expect(h.current(id).stageId).toBe("review");
+    if (variant === "rename out of code" || variant === "code staged with original worktree bytes") {
+      expect(aggregate.stages.find((stage) => stage.stageId === "work")?.facts?.changedPaths).toEqual(["app.ts", "docs/proposal.md"]);
+    }
+    if (shouldSkip) expect(aggregate.stages.find((stage) => stage.stageId === "review")?.detail).toContain(reason);
+    const skipped = h.store.listEventsByKind(id, ["stage-skipped"]);
+    expect(skipped.map((event) => event.detail.reason)).toEqual(shouldSkip ? ["work-assessment", "work-assessment"] : []);
+  } finally {
+    h.runtime.stop();
+    rmSync(cwd, { recursive: true, force: true });
+  }
 });
 
 test.each(["changes-requested", "passed"] as const)("results classify a run by its review stage's verdict (%s) with no re-review event", async (verdict) => {

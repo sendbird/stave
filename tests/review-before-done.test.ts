@@ -30,7 +30,7 @@ describe("review before done", () => {
     const agent = getBuiltinAgent(id)!;
     const workflow = buildAgentRunWorkflow({ agent, now });
     expect(workflow.stages.map((stage) => stage.id)).toEqual(["work", "review", "fix-review"]);
-    expect(workflow.stages[1]).toMatchObject({ agentConfigId: REVIEW_AGENT_ID, pinCommit: true, skipIfWorkUnchanged: true });
+    expect(workflow.stages[1]).toMatchObject({ agentConfigId: REVIEW_AGENT_ID, pinCommit: true, useWorkReviewAssessment: true });
     expect(workflow.stages[2]).toMatchObject({ skipIfReviewPassed: true });
   });
 
@@ -40,8 +40,8 @@ describe("review before done", () => {
     expect(workflow.stages.map((stage) => stage.id)).toEqual(["work", "review", "fix-review"]);
     const [work, review, fix] = workflow.stages;
     expect(work).toMatchObject({ kind: "ai", doneWhen: "The export works." });
-    expect(work?.kind === "ai" ? work.instruction : "").toContain("commit only its changes");
-    expect(work?.kind === "ai" ? work.instruction : "").toContain("do not create an empty commit");
+    expect(work?.kind === "ai" ? work.instruction : "").toContain("Commit only the assignment's repository changes");
+    expect(work?.kind === "ai" ? work.instruction : "").toContain("Do not create an empty commit");
     expect(review).toMatchObject({ kind: "ai", agentConfigId: REVIEW_AGENT_ID, pinCommit: true });
     expect(review?.kind === "ai" ? review.instruction : "").toContain("only wording, formatting or comments");
     expect(fix?.kind === "ai" ? fix.instruction : "").toContain("If the review found none");
@@ -53,14 +53,14 @@ describe("review before done", () => {
     expect(always.stages[1]?.kind === "ai" ? always.stages[1].instruction : "").not.toContain("only wording");
   });
 
-  test("on behavior changes, work that changes no files may end without its review; always reviews answers too", () => {
+  test("the default Work prompt asks for a review assessment; Always reviews answers too", () => {
     const [work, review] = buildAgentRunWorkflow({ agent: implementer(), now }).stages;
-    expect(review).toMatchObject({ skipIfWorkUnchanged: true });
-    // The work stage is told so: an answer goes in the report, without a commit, and the run ends after it.
-    expect(work?.kind === "ai" ? work.instruction : "").toContain("If it changes no files");
-    expect(work?.kind === "ai" ? work.instruction : "").toContain("the run ends after it without a review");
+    expect(review).toMatchObject({ useWorkReviewAssessment: true });
+    expect(work?.kind === "ai" ? work.instruction : "").toContain("set reviewAssessment");
+    expect(work?.kind === "ai" ? work.instruction : "").toContain("A no-file result can still warrant review");
     const [alwaysWork, alwaysReview] = buildAgentRunWorkflow({ agent: { ...implementer(), reviewBeforeDone: "always" }, now }).stages;
     expect(alwaysReview).not.toHaveProperty("skipIfWorkUnchanged");
+    expect(alwaysReview).not.toHaveProperty("useWorkReviewAssessment");
     expect(alwaysWork?.kind === "ai" ? alwaysWork.instruction : "").toContain("A Reviewer checks the assignment's result next.");
     expect(alwaysWork?.kind === "ai" ? alwaysWork.instruction : "").not.toContain("without a review");
   });

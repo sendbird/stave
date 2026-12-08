@@ -7,7 +7,7 @@ import { i18n } from "../src/i18n/runtime";
 import { buildAgentRunWorkflow } from "../src/lib/agent-runs/agent-run";
 import { admitWorkspaceCheck } from "../electron/host-service/supervision/workspace-check-admission";
 import { getBuiltinAgent } from "../src/lib/agents/starters";
-import { mayFinishUnchangedWork } from "../src/lib/agent-runs/review-finalization";
+import { skippableWorkReviewStage } from "../src/lib/agent-runs/review-finalization";
 import { currentStageRecord, EMPTY_STAGE_FACTS, AgentRunStageRecordSchema } from "../src/lib/agent-runs/domain";
 import { agentRunFixture, COMPLETE_REPORT, patchCurrent, AGENT_RUN_NOW } from "./fixtures/agent-run-fixtures";
 
@@ -111,7 +111,7 @@ test("only primary write work gets a default check; built-in workflows check the
   const workflow = buildAgentRunWorkflow({ agent, now: AGENT_RUN_NOW });
   // With review before done the check gates the work stage the review and fix stages follow.
   expect(workflow.stages.map((stage) => stage.id)).toEqual(["work", "review", "fix-review"]);
-  expect(mayFinishUnchangedWork({ workflow: withWorkspaceCheck(workflow, agent, [frozen("a")]), currentStageIndex: 0 })).toBe(true);
+  expect(skippableWorkReviewStage({ workflow: withWorkspaceCheck(workflow, agent, [frozen("a")]), currentStageIndex: 0 })).toBeTruthy();
   expect(withWorkspaceCheck(workflow, agent, [frozen("z"), frozen("a")]).stages[0]!.acceptanceCriteria).toEqual([{ ...criterion, text: "Workspace checks pass (a, z)", scriptIds: ["a", "z"], scriptDefinitions: [frozen("a"), frozen("z")] }]);
 });
 
