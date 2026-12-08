@@ -1,3 +1,14 @@
+## [0.36.9](https://github.com/sendbird/stave/compare/v0.36.8...v0.36.9) (2026-12-08)
+
+### Changes
+
+- Stave asks agents to summarize the original request, delivered changes, verification, and open items in the final reply, including when review passes and the repair stage is skipped.
+- Re-review and later repair turns receive the previous repair summary.
+
+### References
+
+- [PR #1135](https://github.com/sendbird/stave/pull/1135)
+
 ## [0.36.8](https://github.com/sendbird/stave/compare/v0.36.7...v0.36.8) (2026-12-08)
 
 ### Changes
