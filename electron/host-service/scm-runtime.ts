@@ -2200,10 +2200,14 @@ export interface DirectPullRequestMergeResult {
   warning?: string;
 }
 
-async function readOriginPushRepository(args: { cwd?: string; run: ScmCommandRunner }) {
+async function readOriginPushUrls(args: { cwd?: string; run: ScmCommandRunner }) {
   const result = await args.run({ command: "git", commandArgs: ["remote", "get-url", "--push", "--all", "origin"], cwd: args.cwd });
-  if (!result.ok || /[\r\n]/.test(result.stdout.trim())) return null;
-  const repo = parseGitRemoteRepository(result.stdout);
+  return result.ok && !result.stdoutTruncated ? [...new Set(result.stdout.trim().split(/\r?\n/).filter(Boolean))] : [];
+}
+
+async function readOriginPushRepository(args: { cwd?: string; run: ScmCommandRunner }) {
+  const urls = await readOriginPushUrls(args);
+  const repo = urls.length === 1 ? parseGitRemoteRepository(urls[0]!) : null;
   return repo && `${repo.host}/${repo.owner}/${repo.name}`;
 }
 
@@ -2717,6 +2721,70 @@ async function resolveScmMergeMethod(args: {
   };
 }
 
+type PrRepository = NonNullable<ReturnType<typeof parseGitRemoteRepository>>;
+
+function prRepositoryName(repo: PrRepository) {
+  return `${repo.host}/${repo.owner}/${repo.name}`;
+}
+
+/** The implicit endpoint uses GitHub CLI's configured repository for the checkout. */
+async function readPrRepository(args: { cwd?: string; run: ScmCommandRunner; repository?: PrRepository }) {
+  const explicit = args.repository;
+  const endpoint = explicit ? `repos/${explicit.owner}/${explicit.name}` : "repos/{owner}/{repo}";
+  const result = await args.run({
+    command: "gh",
+    commandArgs: ["api", ...(explicit ? ["--hostname", explicit.host] : []), endpoint,
+      "--jq", "{url: .html_url, network: (.source.id // .id)}"],
+    cwd: args.cwd,
+  });
+  if (!result.ok || result.stdoutTruncated) return null;
+  try {
+    const { url, network } = JSON.parse(result.stdout);
+    const repo = typeof url === "string" ? parseGitRemoteRepository(url) : null;
+    if (!repo || typeof network !== "number" || !Number.isSafeInteger(network) || network <= 0 ||
+        (explicit && prRepositoryName(repo) !== prRepositoryName(explicit))) return null;
+    return { repo, network };
+  } catch {
+    return null;
+  }
+}
+
+async function confirmPublishedPrSource(args: { cwd?: string; run: ScmCommandRunner; source: PrPublishSource }) {
+  const [base, urls] = await Promise.all([readPrRepository(args), readOriginPushUrls(args)]);
+  if (!base) return { ok: false as const, stderr: "Could not resolve GitHub CLI's default pull request repository." };
+  const baseName = prRepositoryName(base.repo);
+  const { branch, headOid } = args.source;
+  const ref = `refs/heads/${branch}`;
+  const candidates = new Map<string, { repo: PrRepository; urls: string[] }>();
+  for (const url of urls) {
+    const repo = parseGitRemoteRepository(url);
+    if (!repo || repo.host !== base.repo.host) continue;
+    const name = prRepositoryName(repo);
+    const candidate = candidates.get(name);
+    if (candidate) candidate.urls.push(url);
+    else candidates.set(name, { repo, urls: [url] });
+  }
+  // Prefer a same-repository head. Other push destinations can be forks or unrelated mirrors.
+  const ordered = [...candidates.keys()].sort((left, right) => Number(right === baseName) - Number(left === baseName));
+  let canReadSource = false;
+  for (const name of ordered) {
+    const candidate = candidates.get(name)!;
+    const sameRepo = name === baseName;
+    const sourceRepo = sameRepo ? base : await readPrRepository({ ...args, repository: candidate.repo });
+    if (sourceRepo?.network !== base.network || (!sameRepo && sourceRepo.repo.owner === base.repo.owner)) continue;
+    for (const url of candidate.urls) {
+      const remote = await args.run({ command: "git", commandArgs: ["ls-remote", "--exit-code", "--refs", "--", url, ref], cwd: args.cwd });
+      if (remote.ok && !remote.stdoutTruncated && remote.stdout.trim() === `${headOid}\t${ref}`) {
+        return { ok: true as const, repository: baseName, head: sameRepo ? branch : `${sourceRepo.repo.owner}:${branch}` };
+      }
+      canReadSource ||= !remote.stdoutTruncated && (remote.ok || remote.code === 2);
+    }
+  }
+  return canReadSource
+    ? { ok: false as const, sourceChanged: true, stderr: "The published PR branch no longer points to the reviewed commit." }
+    : { ok: false as const, stderr: "Could not verify the published branch on an origin push destination in the target repository's fork network." };
+}
+
 export async function createScmPullRequest(args: {
   title: string;
   body?: string;
@@ -2753,16 +2821,9 @@ export async function createScmPullRequest(args: {
     draft,
   });
   if (args.source) {
-    const { branch, headOid } = args.source;
-    const ref = `refs/heads/${branch}`;
-    const repository = await readOriginPushRepository({ cwd, run });
-    const remote = repository && await run({
-      command: "git", commandArgs: ["ls-remote", "--exit-code", "origin", ref], cwd,
-    });
-    if (!repository || !remote || !remote.ok || remote.stdout.trim() !== `${headOid}\t${ref}`) {
-      return { ok: false, sourceChanged: true, stderr: "The published PR branch no longer points to the reviewed commit." };
-    }
-    commandArgs.push("--repo", repository, "--head", branch);
+    const published = await confirmPublishedPrSource({ cwd, run, source: args.source });
+    if (!published.ok) return published;
+    commandArgs.push("--repo", published.repository, "--head", published.head);
   }
 
   const result = await run({ command: "gh", commandArgs, cwd });
@@ -2806,6 +2867,7 @@ export async function createScmPullRequest(args: {
   const { method: resolvedMergeMethod } = await resolveScmMergeMethod({
     method: mergeMethod,
     cwd,
+    prUrl: autoMergeTarget?.prUrl,
     runCommand: args.runCommand,
   });
   const autoMergeResult = await run({

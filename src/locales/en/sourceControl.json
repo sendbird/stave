@@ -264,6 +264,7 @@
     "submittingThePreparedTitleAndDescriptionTo2": "Submitting the prepared title and description to GitHub (target: {{value1}}).",
     "aPullRequestAlreadyExistsForThis": "A pull request already exists for this branch",
     "pRCreatedButAutoMergeFailed": "PR created, but auto-merge failed",
+    "prAutoFixNeedsConfirmation": "The selected files changed during automatic lint fixes. Review the changes and confirm again.",
     "prSourceChangedDuringPublish": "The PR source changed during publishing. Review the current files and commits, then confirm again.",
     "prSourceBranchChanged": "The source branch changed. Reopen the PR form from the branch you want to publish.",
     "pRCreationFailed": "PR creation failed",

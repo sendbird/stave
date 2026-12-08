@@ -53,6 +53,7 @@ interface PrHarnessOptions {
   failAutoMerge?: "rejected" | "unsupported";
   hookFailure?: "blocking" | "warning";
   failCommitOnce?: boolean;
+  lintChangesFiles?: boolean;
   failPushOnce?: boolean;
   autoMergeAllowed?: boolean;
 }
@@ -182,6 +183,7 @@ async function installPrHarness(page: Page, options: PrHarnessOptions = {}) {
         },
         tryAutoFixLint: async ({ paths, cwd: requestCwd }: { paths: string[]; cwd?: string }) => {
           harness.calls.push(`fix:${requestCwd}:${paths.join(",")}`);
+          if (initial.lintChangesFiles) harness.filesDigest = "d".repeat(64);
           return { ok: true, fixAttempted: true, stderr: "" };
         },
         createPR: async ({ cwd: requestCwd, draft, autoMerge }: { cwd?: string; draft?: boolean; autoMerge?: boolean }) => {
@@ -413,7 +415,7 @@ test("review decisions and blocking verification stop before commit", async ({
   expect(browserErrors).toEqual([]);
 });
 
-test("hook and push retries keep the selected rename separate from an unchecked staged file", async ({
+test("a no-change lint fix and a push retry both preserve the selected rename", async ({
   page,
 }) => {
   const browserErrors = trackBrowserErrors(page);
@@ -461,6 +463,32 @@ test("hook and push retries keep the selected rename separate from an unchecked 
     "create:/tmp/stave-project/.stave/workspaces/feature-pr",
   ]);
   expect(browserErrors).toEqual([]);
+});
+
+test("PR creation asks to reconfirm actual lint changes and keeps the draft and file selection", async ({ page }) => {
+  await installPrHarness(page, { failCommitOnce: true, lintChangesFiles: true });
+  await page.goto("/?stavePreview=create-pr&lang=en");
+  const createButton = page.getByRole("button", { name: "Create PR", exact: true });
+  await createButton.click();
+  const dialog = page.getByRole("dialog", { name: "Create Pull Request" });
+  const title = dialog.getByRole("textbox", { name: "Title" });
+  await title.fill("fix(pr): keep my draft");
+  await dialog.getByRole("checkbox", { name: "Include src/b.ts in the automatic commit" }).uncheck();
+  await dialog.getByRole("button", { name: "Create PR", exact: true }).click();
+
+  await expect(dialog).toContainText("The selected files changed during automatic lint fixes.");
+  await expect(title).toHaveValue("fix(pr): keep my draft");
+  await expect(dialog.getByRole("checkbox", { name: "Include src/b.ts in the automatic commit" })).not.toBeChecked();
+  const beforeConsent = (await getCalls(page)).filter((call) => /^(commit|fix|push|create):/.test(call));
+  expect(beforeConsent.map((call) => call.split(":")[0])).toEqual(["commit", "fix"]);
+
+  await dialog.getByRole("button", { name: "Create PR", exact: true }).click();
+  await expect.poll(() => getCalls(page)).toContain("create:/tmp/stave-project/.stave/workspaces/feature-pr");
+  const commits = (await getCalls(page)).filter((call) => call.startsWith("commit:"));
+  expect(commits).toEqual([
+    "commit:/tmp/stave-project/.stave/workspaces/feature-pr:src/a.ts,src/old.ts",
+    "commit:/tmp/stave-project/.stave/workspaces/feature-pr:src/a.ts,src/old.ts",
+  ]);
 });
 
 for (const lang of ["en", "ko"] as const) {

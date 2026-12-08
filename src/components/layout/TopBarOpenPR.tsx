@@ -705,7 +705,7 @@ export function TopBarOpenPR(props: { noDragStyle: CSSProperties }) {
       notice = next;
       operation.progress(next.title, next.description);
     };
-    function confirmSourceAgain(result?: Awaited<ReturnType<NonNullable<typeof getStatus>>>) {
+    function confirmSourceAgain(result?: Awaited<ReturnType<NonNullable<typeof getStatus>>>, afterLintFix = false) {
       if (result?.ok && result.branch === currentBranch) {
         draft.files = result.items;
         draft.selected = result.items.filter((file) => draft.selected.includes(file.path)).map((file) => file.path);
@@ -717,17 +717,19 @@ export function TopBarOpenPR(props: { noDragStyle: CSSProperties }) {
       draft.blocking = false;
       reportNotice({
         tone: "warning",
-        title: i18n.t(result?.ok && result.branch !== currentBranch
+        title: i18n.t(afterLintFix
+          ? "sourceControl:topBarOpenPR.prAutoFixNeedsConfirmation"
+          : result?.ok && result.branch !== currentBranch
           ? "sourceControl:topBarOpenPR.prSourceBranchChanged"
           : "sourceControl:topBarOpenPR.prSourceChangedDuringPublish"),
         description: result?.ok ? undefined : result?.stderr,
       });
     }
-    async function sourceStillMatches(headOid: string, paths: string[] = [], filesDigest?: string) {
+    async function sourceStillMatches(headOid: string, paths: string[] = [], filesDigest?: string, afterLintFix = false) {
       const result = await getStatus?.({ cwd: submitWorkspaceCwd, sourcePaths: paths });
-      if (result?.ok && result.branch === currentBranch && result.source?.headOid === headOid &&
-          (filesDigest === undefined || result.source.filesDigest === filesDigest)) return true;
-      confirmSourceAgain(result);
+      const matchedHead = result?.ok && result.branch === currentBranch && result.source?.headOid === headOid;
+      if (matchedHead && (filesDigest === undefined || result.source?.filesDigest === filesDigest)) return true;
+      confirmSourceAgain(result, afterLintFix && matchedHead);
       return false;
     }
     const refreshSubmittedWorkspace = () => {
@@ -1123,7 +1125,7 @@ export function TopBarOpenPR(props: { noDragStyle: CSSProperties }) {
               paths: pendingFiles.map((file) => file.path),
             });
             if (fixResult.fixAttempted) {
-              if (!await sourceStillMatches(headOid, paths, expectedSource.filesDigest)) return;
+              if (!await sourceStillMatches(headOid, paths, expectedSource.filesDigest, true)) return;
               reportNotice({
                 tone: "info",
                 title: i18n.t("sourceControl:topBarOpenPR.retryingCommitAfterAutoFix"),

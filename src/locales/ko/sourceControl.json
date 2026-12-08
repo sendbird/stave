@@ -259,6 +259,7 @@
     "submittingThePreparedTitleAndDescriptionTo2": "준비한 제목과 설명을 GitHub에 제출합니다 (대상: {{value1}}).",
     "aPullRequestAlreadyExistsForThis": "이 브랜치에 풀 리퀘스트가 이미 있습니다",
     "pRCreatedButAutoMergeFailed": "PR이 생성되었으나 자동 병합에 실패했습니다",
+    "prAutoFixNeedsConfirmation": "자동 린트 수정을 실행하는 동안 선택한 파일이 바뀌었습니다. 변경 내용을 검토한 뒤 다시 확인하세요.",
     "prSourceChangedDuringPublish": "게시 중 PR의 소스가 바뀌었습니다. 현재 파일과 커밋을 검토한 뒤 다시 확인하세요.",
     "prSourceBranchChanged": "소스 브랜치가 바뀌었습니다. 게시할 브랜치에서 PR 생성 창을 다시 여세요.",
     "pRCreationFailed": "PR 생성 실패",
