@@ -4,9 +4,8 @@
  * is checked by an agent that did not write it before the run reports done.
  * It is one Agent setting, not a workflow the user has to assemble:
  * `buildAgentRunWorkflow` (`src/lib/agent-runs/agent-run.ts`) composes the
- * three stages when the run starts. Under `behavior-changes`, work that
- * leaves no repository change or changes only documentation finishes after
- * its report without the review and repair stages.
+ * three stages when the run starts. Under `behavior-changes`, Work assesses
+ * the result, and verified low-risk work can finish without review and repair.
  */
 import type { AgentConfig, ReviewBeforeDone } from "./schema";
 import type { WorkflowStage } from "@/lib/workflows/schema";
@@ -38,12 +37,13 @@ export function offersReviewBeforeDone(agent: Partial<Pick<AgentConfig, "permiss
 
 // i18n-ignore: model-facing stage text; the stage titles are localized for display by `stage-display.ts`.
 const COMMIT_FOR_REVIEW: Record<Exclude<ReviewBeforeDone, "off">, string> = {
-  "behavior-changes": "Commit only the assignment's repository changes, run final checks on that commit in the reporting turn, and report the starting and resulting commits. Put standalone HTML previews in Stave or Scratch and plans in the plan store or docs/. Verify these deliverables during Work. If useful and delegation is allowed, get a focused read-only review during Work and address actionable findings. After required checks and sign-offs, Stave can finish without Review when Git shows only documentation changes or no changes. Do not create an empty commit.",
+  "behavior-changes": "Commit only the assignment's repository changes, run final checks on that commit this turn, and report starting and final commits. Do not create an empty commit. In the stage report, set reviewAssessment with recommendation (review or skip) and reason. Judge the result and verification regardless of file type. Recommend review when required, for behavior or contract changes, material risk, or uncertainty. A no-file result can still warrant review. Recommend skip only for verified low-risk work and explain why.",
   always: "If this assignment changes repository files, commit only its changes, then run the final checks on that commit yourself in the reporting turn (later commits make checks stale), and name the actual starting commit and the resulting commits in your report. For research or an answer, identify the conclusions, sources and artifacts to review; do not create an empty commit. A Reviewer checks the assignment's result next.",
 };
 
 /** The two stages that follow the work stage. */
-export function reviewStages(mode: Exclude<ReviewBeforeDone, "off">, options?: { skipDocumentationOnly: boolean }): WorkflowStage[] {
+export function reviewStages(mode: Exclude<ReviewBeforeDone, "off">, options?: { useWorkReviewAssessment: boolean }): WorkflowStage[] {
+  const conditionalReview = options?.useWorkReviewAssessment ? { useWorkReviewAssessment: true } : { skipIfWorkUnchanged: true };
   return [
     {
       id: REVIEW_STAGE_ID,
@@ -51,8 +51,7 @@ export function reviewStages(mode: Exclude<ReviewBeforeDone, "off">, options?: {
       kind: "ai",
       agentConfigId: REVIEW_AGENT_ID,
       pinCommit: true,
-      ...(mode === "behavior-changes" ? { skipIfWorkUnchanged: true } : {}),
-      ...(mode === "behavior-changes" && options?.skipDocumentationOnly ? { skipIfDocumentationOnly: true } : {}),
+      ...(mode === "behavior-changes" ? conditionalReview : {}),
       instruction: [
         "Independently review the previous stage's result against the assignment without changing files. For code, review every commit the stage made from its actual starting commit to the pinned commit; exclude unrelated work. For research or answers, verify conclusions, sources and artifacts. An empty commit range is not evidence that a non-code result is correct.",
         mode === "behavior-changes"

@@ -192,25 +192,23 @@ draft PR → Watch checks → Ready for review.
 - **Review before done** (an agent that edits files and has no stages):
   **When behavior changes** (default), **Always** or **Off**. When it is on, a
   run commits its verified changes and the Reviewer checks the assignment's
-  result (on the other provider when it can). Under **When behavior changes**,
-  Stave skips Review and Fix review findings when the reported workspace
-  revision still matches, Git shows no changes or only Markdown documentation
-  changes, and neither stage has required checks or sign-off left. This
-  includes answers, plans saved in Stave, and standalone HTML previews shown
-  in Stave or saved in Scratch. For repository Markdown, Stave recognizes
-  documentation under `docs/` and root files named README, CHANGELOG, plan,
-  proposal or spec (including suffixed names). Agent instructions, product HTML,
-  and mixed changes still go to Review. Verify standalone deliverables during
-  Work and seek focused feedback there when the assignment calls for it.
+  result (on the other provider when it can) when Review runs. Under **When
+  behavior changes**, the Work agent assesses the actual result, its risk
+  and verification in its stage report. For verified low-risk work it can
+  recommend skipping Review and Fix review findings. Stave checks that the
+  reported workspace revision still matches, the scope of changes is known,
+  and no required checks or sign-offs remain. Missing assessments and
+  uncertain work go to Review. A result without file changes may still need
+  review if the user asks for it or the conclusions need independent scrutiny.
   Under **Always**, research and answers are reviewed through their conclusions,
   sources and artifacts without an empty commit. A custom workflow follows its
   configured stages.
   Work → Review → Fix review findings remains the sequence. If the independent
   review reports no findings, the workspace is unchanged and no required checks
   or sign-off remain, Stave skips the final repair stage and records why.
-  Under **When behavior changes**, wording, formatting and comments receive a
-  brief correctness check. Lead and Supervisor get an independent review of
-  their integrated changes. A delegated helper's run is never reviewed this
+  Wording, formatting and comment-only changes can finish in Work after a
+  focused correctness check when the change is low-risk. Lead and Supervisor
+  send integrated behavior changes to independent review. A delegated helper's run is never reviewed this
   way; the run that called it decides. The workspace check, when there is one, gates the fix stage.
 - Each AI stage reports when it is done; the run card and the Task panel's
   steps show the stages only when there is more than one.

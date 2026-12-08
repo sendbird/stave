@@ -67,12 +67,12 @@ without fixing its cause. An agent that edits files and has no workflow of its
 own, such as Implementer, does this by itself: its **Review before done**
 setting (Agents → the agent → **Workflow**, on **When behavior changes** by
 default) adds Work → Review → Fix review findings. Under **When behavior
-changes**, answers, standalone HTML previews in Stave or Scratch, and
-Markdown documentation changes can finish in Work after verification. The
-agent checks its result during Work and can get targeted feedback there when
-the assignment calls for it. Stave checks Git for code, settings and other
-repository changes and keeps the review for mixed or uncertain changes.
-Required checks and sign-offs still apply. After an independent review passes
+changes**, the Work agent assesses the verified result in its stage report
+and may recommend skipping independent review for low-risk work, regardless
+of file type. It recommends review when required, for changes that affect
+behavior or contracts, or when the result or verification is uncertain.
+Stave keeps Review if the assessment is missing, the workspace revision no
+longer matches, or required checks or sign-offs remain. After an independent review passes
 on the final revision, Stave skips the repair if no required checks or
 sign-off remain. **Always** reviews research conclusions and artifacts even
 when there are no code commits. To shape the

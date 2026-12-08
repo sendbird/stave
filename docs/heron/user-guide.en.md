@@ -455,7 +455,7 @@ Main settings under **How it runs**:
 | -------------------- | ---------------------------------------------- | --------------------------------------------------------- |
 | Permission           | Auto and others                                | Anything other than Auto stops the run at each approval card |
 | Check in with me     | Only when stuck (default), Before publishing, Every stage | When the run waits for your confirmation between stages |
-| Review before done   | When behavior changes (default), Always, Off   | The default reviews implementation changes and can finish documentation and previews in Work |
+| Review before done   | When behavior changes (default), Always, Off   | The default uses the agent's assessment of the verified result to decide whether to run Review |
 
 ## Stages of a run
 
@@ -464,7 +464,7 @@ Work | Does the work against the instructions and done-when conditions.
 Review | Another agent reviews the changes read-only.
 Fix | Fixes what the review found. A fix that changed files goes back to Review once. A confirmed first independent review limits the scope to the fixes. Otherwise the Reviewer checks the original work too.
 ! Done check | Stave runs the workspace check command itself and confirms it passes.
-@caption With When behavior changes, answers, standalone previews, and Markdown documentation can finish after verification in Work.
+@caption With When behavior changes, the Work agent assesses the result. Stave can skip Review for verified low-risk work after checking the revision and remaining requirements.
 ```
 
 Implementer, Lead, Supervisor, Debugger and UI Polisher each own a single Work

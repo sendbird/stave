@@ -119,16 +119,7 @@ export function canFinishAfterReview(aggregate: AgentRunAggregate): boolean {
     collectAcceptanceCriteria(aggregate, true).every((criterion) => criterion.required === false || criterion.status === "met");
 }
 
-export type WorkReviewSkipReason = "work-unchanged" | "documentation-only";
-
-function isDocumentationPath(filePath: string): boolean {
-  const parts = filePath.toLowerCase().split("/");
-  const name = parts[parts.length - 1] ?? "";
-  if (!name.endsWith(".md") || /^(agents|claude|gemini|skill|copilot-instructions)\.md$/.test(name)) return false;
-  if (parts.length === 1) return /^(readme|changelog|plan|proposal|spec)([-_.][^/]+)?\.md$/.test(name);
-  if (parts.length === 4 && parts.slice(0, 3).join("/") === ".stave/context/plans") return !name.startsWith(".");
-  return parts[0] === "docs" && parts.every((part) => part && !part.startsWith("."));
-}
+export type WorkReviewSkipReason = "work-unchanged" | "work-assessment";
 
 /** The workspace must still match the report and have met every required check. Sign-offs are the caller's. */
 export function workReviewSkipReason(aggregate: AgentRunAggregate): WorkReviewSkipReason | null {
@@ -142,8 +133,10 @@ export function workReviewSkipReason(aggregate: AgentRunAggregate): WorkReviewSk
       !revisionsMatch(record.report.workspaceRevision, facts.workspaceRevision) ||
       unmetInheritedWorkspaceChecks(aggregate, record) !== null ||
       collectAcceptanceCriteria(aggregate, true).some((criterion) => criterion.required !== false && criterion.status !== "met")) return null;
-  if (facts.changedPaths.length === 0) return review.skipIfWorkUnchanged ? "work-unchanged" : null;
-  return review.skipIfDocumentationOnly && facts.changedPaths.every(isDocumentationPath) ? "documentation-only" : null;
+  if (review.useWorkReviewAssessment) {
+    return record.report.reviewAssessment?.recommendation === "skip" ? "work-assessment" : null;
+  }
+  return review.skipIfWorkUnchanged && facts.changedPaths.length === 0 ? "work-unchanged" : null;
 }
 
 /**
@@ -156,7 +149,7 @@ export function skippableWorkReviewStage(agentRun: Pick<AgentRun, "workflow" | "
   const review = agentRun.workflow.stages[index + 1];
   const repair = agentRun.workflow.stages[index + 2];
   if (index !== agentRun.workflow.stages.length - 3 || current?.kind !== "ai" ||
-      !isPinnedReviewerStage(review) || !(review.skipIfWorkUnchanged || review.skipIfDocumentationOnly) ||
+      !isPinnedReviewerStage(review) || !(review.skipIfWorkUnchanged || review.useWorkReviewAssessment) ||
       repair?.kind !== "ai" || !repair.skipIfReviewPassed || repair.agentConfigId ||
       [review, repair].some((stage) => stage.acceptanceCriteria?.some((criterion) => criterion.required !== false))) return null;
   return review;

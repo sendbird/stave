@@ -967,8 +967,8 @@ export function applyAgentRunDecision(args: {
         const skipWorkReview = decision.skipWorkReview && automaticReviewSkipReason(aggregate);
         if (skipWorkReview) {
           // Both later stages are recorded as skipped, with the reason, and the run finishes.
-          const detail = skipWorkReview === "documentation-only"
-            ? i18n.t("agentRuns:policy.documentationOnly")
+          const detail = skipWorkReview === "work-assessment" && record.report?.outcome === "complete"
+            ? i18n.t("agentRuns:policy.workAssessment", { reason: record.report.reviewAssessment?.reason })
             : i18n.t("agentRuns:policy.workUnchanged");
           const reviewIndex = agentRun.currentStageIndex + 1;
           const atReview = { ...aggregate, agentRun: withAgentRun(withoutEventWait(agentRun, now), { currentStageIndex: reviewIndex }, now) };

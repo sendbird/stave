@@ -110,7 +110,7 @@
     "reviewBehaviorChanges": "When behavior changes",
     "reviewAlways": "Always",
     "reviewOff": "Off",
-    "reviewBehaviorChangesHint": "The Reviewer checks implementation changes on their commit. Answers, standalone previews, and Markdown documentation changes can finish after verification in Work.",
+    "reviewBehaviorChangesHint": "The agent assesses the verified result. Low-risk work can finish in Work, and changes that need independent review go to the Reviewer.",
     "reviewAlwaysHint": "A run commits its verified change, then the Reviewer reviews every commit, on the other provider when it can, and the agent fixes what it found.",
     "reviewOffHint": "A run ends when the work is done and verified, without a review.",
     "agentWorkflowFieldWithReview": "Runs as one stage that plans its own steps, then the review below when it is on. Add stages to work in a fixed order."

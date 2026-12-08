@@ -44,7 +44,7 @@ describe("Tars execution workflow", () => {
       expect(work).toMatchObject({ kind: "ai", acceptanceCriteria: [{ text: "Search works", required: true }] });
       // Review runs only when files changed, and the fix stage only when the review asked for changes.
       expect(review).toMatchObject({ kind: "ai", agentConfigId: "reviewer", pinCommit: true, skipIfWorkUnchanged: true });
-      expect(review).not.toHaveProperty("skipIfDocumentationOnly");
+      expect(review).not.toHaveProperty("useWorkReviewAssessment");
       expect(fix).toMatchObject({ kind: "ai", skipIfReviewPassed: true });
       expect(fix && "agentConfigId" in fix ? fix.agentConfigId : undefined).toBeUndefined();
       // The run engine recognizes the shape it may finish early.

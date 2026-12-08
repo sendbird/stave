@@ -30,7 +30,7 @@ describe("review before done", () => {
     const agent = getBuiltinAgent(id)!;
     const workflow = buildAgentRunWorkflow({ agent, now });
     expect(workflow.stages.map((stage) => stage.id)).toEqual(["work", "review", "fix-review"]);
-    expect(workflow.stages[1]).toMatchObject({ agentConfigId: REVIEW_AGENT_ID, pinCommit: true, skipIfWorkUnchanged: true, skipIfDocumentationOnly: true });
+    expect(workflow.stages[1]).toMatchObject({ agentConfigId: REVIEW_AGENT_ID, pinCommit: true, useWorkReviewAssessment: true });
     expect(workflow.stages[2]).toMatchObject({ skipIfReviewPassed: true });
   });
 
@@ -53,13 +53,14 @@ describe("review before done", () => {
     expect(always.stages[1]?.kind === "ai" ? always.stages[1].instruction : "").not.toContain("only wording");
   });
 
-  test("on behavior changes, work that changes no files may end without its review; always reviews answers too", () => {
+  test("the default Work prompt asks for a review assessment; Always reviews answers too", () => {
     const [work, review] = buildAgentRunWorkflow({ agent: implementer(), now }).stages;
-    expect(review).toMatchObject({ skipIfWorkUnchanged: true });
-    expect(work?.kind === "ai" ? work.instruction : "").toContain("get a focused read-only review during Work");
+    expect(review).toMatchObject({ useWorkReviewAssessment: true });
+    expect(work?.kind === "ai" ? work.instruction : "").toContain("set reviewAssessment");
+    expect(work?.kind === "ai" ? work.instruction : "").toContain("A no-file result can still warrant review");
     const [alwaysWork, alwaysReview] = buildAgentRunWorkflow({ agent: { ...implementer(), reviewBeforeDone: "always" }, now }).stages;
     expect(alwaysReview).not.toHaveProperty("skipIfWorkUnchanged");
-    expect(alwaysReview).not.toHaveProperty("skipIfDocumentationOnly");
+    expect(alwaysReview).not.toHaveProperty("useWorkReviewAssessment");
     expect(alwaysWork?.kind === "ai" ? alwaysWork.instruction : "").toContain("A Reviewer checks the assignment's result next.");
     expect(alwaysWork?.kind === "ai" ? alwaysWork.instruction : "").not.toContain("without a review");
   });

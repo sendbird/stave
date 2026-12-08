@@ -238,7 +238,8 @@ function answered(mode: "behavior-changes" | "always" = "behavior-changes") {
   const aggregate = agentRunFixture({ workflow });
   const tree = { status: "known" as const, revision: "answered-tree" };
   aggregate.stages[0] = { ...aggregate.stages[0]!, status: "running", startHeadSha: "a".repeat(40),
-    report: { ...COMPLETE_REPORT, workspaceRevision: tree, acceptanceCriteria: [{ text: "Question answered", status: "met" }] },
+    report: { ...COMPLETE_REPORT, workspaceRevision: tree, acceptanceCriteria: [{ text: "Question answered", status: "met" }],
+      reviewAssessment: { recommendation: "skip", reason: "Verified the answer against the source." } },
     facts: { ...EMPTY_STAGE_FACTS, changedPaths: [], workspaceRevision: tree } };
   return aggregate;
 }
@@ -246,23 +247,22 @@ function answered(mode: "behavior-changes" | "always" = "behavior-changes") {
 test("work that changed no files finishes without its review and repair, and records why for both", () => {
   const aggregate = answered();
   const decision = decide(aggregate);
-  expect(decision).toEqual({ action: "complete-stage", next: "finish", skipWorkReview: "work-unchanged" });
+  expect(decision).toEqual({ action: "complete-stage", next: "finish", skipWorkReview: "work-assessment" });
   const change = applyAgentRunDecision({ aggregate, decision, now: AGENT_RUN_NOW });
   expect(change.agentRun).toMatchObject({ state: "completed", currentStageIndex: 2, turnCount: aggregate.agentRun.turnCount });
   expect(change.upserts.map(({ stageId, status }) => ({ stageId, status }))).toEqual([
     { stageId: "work", status: "completed" }, { stageId: "review", status: "skipped" }, { stageId: "fix-review", status: "skipped" },
   ]);
-  expect(change.upserts[1]!.detail).toContain("changed no files");
-  expect(change.upserts[2]!.detail).toContain("changed no files");
+  expect(change.upserts[1]!.detail).toContain("Verified the answer against the source.");
+  expect(change.upserts[2]!.detail).toContain("Verified the answer against the source.");
   expect(change.events.map((event) => event.kind)).toEqual(["stage-completed", "stage-skipped", "stage-skipped", "agent-run-ended"]);
-  expect(change.events.filter((event) => event.kind === "stage-skipped").map((event) => event.detail.reason)).toEqual(["work-unchanged", "work-unchanged"]);
+  expect(change.events.filter((event) => event.kind === "stage-skipped").map((event) => event.detail.reason)).toEqual(["work-assessment", "work-assessment"]);
 });
 
-test.each(["changed-files", "truncated-paths", "unread-paths", "no-start-commit", "changed-after-report", "unknown-workspace", "unmet-goal", "always", "review-sign-off", "repair-sign-off", "explicit-check"])(
+test.each(["truncated-paths", "unread-paths", "no-start-commit", "changed-after-report", "unknown-workspace", "unmet-goal", "always", "review-sign-off", "repair-sign-off", "explicit-check"])(
   "work is reviewed as before when %s",
   (boundary) => {
     const aggregate = answered(boundary === "always" ? "always" : "behavior-changes"), record = aggregate.stages[0]!;
-    if (boundary === "changed-files") record.facts!.changedPaths = ["src/billing.ts"];
     if (boundary === "truncated-paths") {
       record.facts!.changedPaths = ["docs/proposal.md"];
       record.facts!.changedPathsTruncated = true;
@@ -284,11 +284,11 @@ test.each(["changed-files", "truncated-paths", "unread-paths", "no-start-commit"
 );
 
 test.each(["always", "custom", "review-sign-off", "repair-sign-off", "explicit-check"] as const)(
-  "documentation-only work keeps the review requirement when %s", (boundary) => {
+  "a skip recommendation on changed work keeps the review requirement when %s", (boundary) => {
     const aggregate = answered(boundary === "always" ? "always" : "behavior-changes");
     aggregate.stages[0]!.facts!.changedPaths = ["docs/proposal.md"];
     const [, review, repair] = aggregate.agentRun.workflow.stages;
-    if (boundary === "custom" && review?.kind === "ai") delete review.skipIfDocumentationOnly;
+    if (boundary === "custom" && review?.kind === "ai") delete review.useWorkReviewAssessment;
     if (boundary === "review-sign-off") review!.signOff = "ask";
     if (boundary === "repair-sign-off") repair!.signOff = "ask";
     if (boundary === "explicit-check") repair!.acceptanceCriteria = [{ text: "Check final revision", verification: "stave-check" }];
@@ -299,7 +299,7 @@ test.each(["always", "custom", "review-sign-off", "repair-sign-off", "explicit-c
 test("a decision to skip the review is re-checked when applied: work changed since it was made is reviewed", () => {
   const aggregate = answered();
   const decision = decide(aggregate);
-  aggregate.stages[0]!.facts!.changedPaths = ["src/billing.ts"];
+  aggregate.stages[0]!.facts!.workspaceRevision = { status: "known", revision: "edited-after-report" };
   const change = applyAgentRunDecision({ aggregate, decision, now: AGENT_RUN_NOW });
   expect(change.agentRun).toMatchObject({ state: "running", currentStageIndex: 1 });
   expect(change.upserts.map(({ stageId, status }) => ({ stageId, status }))).toEqual([
