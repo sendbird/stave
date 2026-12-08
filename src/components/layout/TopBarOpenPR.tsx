@@ -216,6 +216,7 @@ export function TopBarOpenPR(props: { noDragStyle: CSSProperties }) {
   const prActionOperationIdRef = useRef(0);
   const suggestionRequestIdRef = useRef(0);
   const pendingPrCreations = useRef(new Set<string>());
+  const [pendingPrPaths, setPendingPrPaths] = useState<ReadonlySet<string>>(() => new Set());
   const latestPrDraftByPath = useRef(new Map<string, symbol>());
   const userDeselectedPathsRef = useRef(new Set<string>());
 
@@ -677,6 +678,7 @@ export function TopBarOpenPR(props: { noDragStyle: CSSProperties }) {
     });
     if (!submitWorkspaceCwd || pendingPrCreations.current.has(submitWorkspaceCwd)) return;
     pendingPrCreations.current.add(submitWorkspaceCwd);
+    setPendingPrPaths(new Set(pendingPrCreations.current));
     const generation = Symbol();
     latestPrDraftByPath.current.set(submitWorkspaceCwd, generation);
     const deselectedPaths = new Set(userDeselectedPathsRef.current);
@@ -1340,6 +1342,7 @@ export function TopBarOpenPR(props: { noDragStyle: CSSProperties }) {
       }
     } finally {
       pendingPrCreations.current.delete(submitWorkspaceCwd);
+      setPendingPrPaths(new Set(pendingPrCreations.current));
     }
     if (!complete) {
       const resultNotice = notice as InlineNotice | null;
@@ -1705,18 +1708,21 @@ export function TopBarOpenPR(props: { noDragStyle: CSSProperties }) {
   const hasRespondingTask = tasks.some((task) =>
     Boolean(activeTurnIdsByTask[task.id]),
   );
-  const isCreateDisabled = isBusy || hasRespondingTask;
+  const isCreatingPrHere = pendingPrPaths.has(workspaceCwd);
+  const isCreateDisabled = isBusy || isCreatingPrHere || hasRespondingTask;
   const canContinueWorkspace =
     prStatus === "merged" || prStatus === "closed_unmerged";
   const isContinueDisabled = isBusy || continuingWorkspace || hasRespondingTask;
   const effectiveTargetBranch = targetBranch.trim() || defaultBaseBranch;
   const prStatusError = prInfo?.lastError ?? null;
   const prStatusHint = prInfo?.pr ? describePrStatusHint(prInfo.pr) : null;
-  const createPrTooltip = hasRespondingTask
-    ? i18n.t("sourceControl:topBarOpenPR.pauseOrFinishTheRunningTaskBefore")
-    : prStatusError
-      ? i18n.t("sourceControl:topBarOpenPR.pRStatusCouldNotBeRefreshed", { value1: prStatusError })
-      : i18n.t("sourceControl:topBarOpenPR.createAPullRequestOnGitHub");
+  const createPrTooltip = isCreatingPrHere
+    ? i18n.t("sourceControl:topBarOpenPR.creating")
+    : hasRespondingTask
+      ? i18n.t("sourceControl:topBarOpenPR.pauseOrFinishTheRunningTaskBefore")
+      : prStatusError
+        ? i18n.t("sourceControl:topBarOpenPR.pRStatusCouldNotBeRefreshed", { value1: prStatusError })
+        : i18n.t("sourceControl:topBarOpenPR.createAPullRequestOnGitHub");
   const mergeDialogAllowedMethods = resolveCreatePrMergeState({
     preferredMethod: mergeDialogMethod,
     autoMergeEnabled: false,

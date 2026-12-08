@@ -204,8 +204,8 @@ test("closing asks first, keeps the branch, and a closed pull request can be reo
 
   menu = await openMenu(page);
   await menu.getByRole("menuitem", { name: "Close pull request…" }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "Close pull request" }).click();
-  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await page.locator("[data-pr-close-dialog]").getByRole("button", { name: "Close pull request" }).click();
+  await expect(page.locator("[data-pr-close-dialog]")).toHaveCount(0);
   await expect(status).toContainText("Closed");
   expect(await writes(page)).toEqual([expect.objectContaining({ action: "close", prUrl })]);
 
@@ -407,8 +407,8 @@ test("the review detail header manages a pull request named by URL", async ({ pa
   // This pull request has no workspace here, so there is nothing to archive.
   await expect(menu.getByRole("menuitem", { name: "Archive workspace…" })).toHaveCount(0);
   await menu.getByRole("menuitem", { name: "Close pull request…" }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "Close pull request" }).click();
-  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await page.locator("[data-pr-close-dialog]").getByRole("button", { name: "Close pull request" }).click();
+  await expect(page.locator("[data-pr-close-dialog]")).toHaveCount(0);
 
   await page.getByRole("button", { name: "More actions" }).click();
   menu = page.getByRole("menu");

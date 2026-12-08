@@ -451,6 +451,7 @@ for (const lang of ["en", "ko"] as const) {
     await installPrHarness(page, { autoMergeAllowed: true });
     await page.setViewportSize({ width: 1280, height: 1000 });
     await page.goto(`/?stavePreview=create-pr&lang=${lang}`, { waitUntil: "domcontentloaded" });
+    await expect(page.getByTestId("create-pr-preview")).toBeVisible();
     await page.evaluate(async (language) => {
       const { i18n } = await import("/src/i18n/index.ts");
       await i18n.changeLanguage(language);
@@ -459,7 +460,7 @@ for (const lang of ["en", "ko"] as const) {
     }, lang);
     const open = () => page.getByRole("button", { name: ko ? "PR 생성" : "Create PR" }).first().click();
     await open();
-    const dialog = page.getByRole("dialog", { name: ko ? "풀 리퀘스트 생성" : "Create Pull Request" });
+    const dialog = page.getByRole("dialog", { name: ko ? "풀 리퀘스트 생성" : "Create Pull Request", exact: true });
     const draft = dialog.getByRole("switch", { name: ko ? "초안" : "Draft", exact: true });
     const autoMerge = dialog.getByRole("switch", { name: ko ? "자동 병합" : "Auto-merge", exact: true });
     await expect(dialog.getByRole("textbox").first()).toBeVisible();
