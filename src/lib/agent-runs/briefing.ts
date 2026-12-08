@@ -107,7 +107,7 @@ export function buildChecksRepairPrompt(aggregate: AgentRunAggregate, prompt: st
   return `${prompt}\n\n${checksRepairClosing(aggregate)}`;
 }
 
-/** Summaries of the stages before the current one, in workflow order. */
+/** Summaries of preceding stages, including a completed repair when this stage runs again. */
 export function collectPriorStageSummaries(
   aggregate: AgentRunAggregate,
 ): PriorStageSummary[] {
@@ -143,6 +143,13 @@ export function collectPriorStageSummaries(
           },
         } : {}),
       });
+    }
+  }
+  const current = agentRun.workflow.stages[agentRun.currentStageIndex];
+  if (current?.kind === "ai" && current.skipIfReviewPassed) {
+    const earlierRepair = latestStageRecord(stages.filter((record) => record.status === "completed"), current.id)?.report;
+    if (earlierRepair?.outcome === "complete") {
+      summaries.push({ title: current.title, summary: earlierRepair.summary });
     }
   }
   return summaries;
