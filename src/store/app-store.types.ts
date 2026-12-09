@@ -1,3 +1,4 @@
+import type { HandoffFollowUpSectionId } from "@/lib/task-context/handoff-follow-up";
 import type { TaskAttentionTarget } from "@/lib/fleet/task-attention";
 import type { InterruptedTask, RestartRecovery } from "@/store/restart-continuation";
 import type {
@@ -572,6 +573,17 @@ export interface AppState
   restoreTask: (args: { taskId: string }) => void;
   duplicateTask: (args: { taskId: string }) => Promise<void>;
   sendForkResultToOriginal: (args: { taskId: string }) => Promise<ConversationThreadActionResult>;
+  /**
+   * A new task in the source's workspace whose draft holds only the chosen
+   * items of the handoff record revision the person reviewed, and a link to
+   * the source task. Refused when the saved record moved past that revision.
+   */
+  createTaskFromHandoffItems: (args: {
+    taskId: string;
+    workspaceId: string;
+    revision: number;
+    sections: readonly HandoffFollowUpSectionId[];
+  }) => Promise<ConversationThreadActionResult>;
   forkConversationFromMessage: (args: {
     taskId: string;
     messageId: string;
