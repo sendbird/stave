@@ -4,8 +4,8 @@ import type { TarsIntakeDraft, TarsIntakeSource } from "@/lib/tars/intake";
 import type { TarsWorkTarget } from "@/lib/tars/selected-work";
 import { TARS_MESSAGE_MAX_CHARS, type TarsResponsibility } from "@/lib/tars/types";
 import {
-  type TarsDraftBefore, type TarsDraftIntake, appendTarsDraft, setTarsDraftAttachments, setTarsDraftIntake, setTarsDraftTarget, setTarsDraftText,
-  setTarsDraftWorkingChanges, useTarsDraftStore,
+  type TarsDraftBefore, type TarsDraftIntake, appendTarsDraft, restoreTarsDraftBefore, setTarsDraftAttachments, setTarsDraftIntake, setTarsDraftTarget,
+  useTarsDraftStore,
 } from "./tars-draft-store";
 
 /** Validate the combined draft first. An intake must never erase unsent direction. */
@@ -35,7 +35,8 @@ export function stageTarsIntake(draft: TarsIntakeDraft): void {
  */
 export function stageTarsTaskMessageIntake(draft: TarsIntakeDraft, source: TarsIntakeSource): void {
   const current = useTarsDraftStore.getState();
-  const before: TarsDraftBefore = { text: current.text, attachments: current.attachments, savedMarkdown: current.savedMarkdown, target: current.target, includeWorkingChanges: current.includeWorkingChanges };
+  const before: TarsDraftBefore = { text: current.text, attachments: current.attachments, savedMarkdown: current.savedMarkdown, target: current.target,
+    includeWorkingChanges: current.includeWorkingChanges, requestId: current.requestId };
   stageTarsIntake(draft);
   // A second import keeps the draft from before the first, so cancelling never leaves half of one behind.
   const previous = current.intake;
@@ -83,18 +84,13 @@ export function chooseTarsIntakeTargetAgain() {
 }
 
 /**
- * Cancels the import: the draft's words, files, selected work and working
- * changes choice return to what they were before it, and nothing is sent.
+ * Cancels the import: the draft's words, files, selected work, working
+ * changes choice and pending request ID return to what they were before it,
+ * and nothing is sent.
  */
 export function cancelTarsIntake() {
   const intake = useTarsDraftStore.getState().intake;
-  if (!intake) return;
-  const { before } = intake;
-  setTarsDraftIntake(null);
-  setTarsDraftText(before.text);
-  setTarsDraftAttachments(before.attachments, before.savedMarkdown ?? []);
-  setTarsDraftTarget(before.target);
-  setTarsDraftWorkingChanges(before.includeWorkingChanges);
+  if (intake) restoreTarsDraftBefore(intake.before);
 }
 
 /** The draft that carried the import was sent: the source line goes with it. */

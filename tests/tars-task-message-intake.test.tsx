@@ -7,7 +7,7 @@ import {
   cancelTarsIntake, chooseTarsIntakeTargetAgain, clearTarsIntakeSource, keepTarsIntakeTarget, stageTarsTaskMessageIntake, tarsIntakeHoldsSend, tarsIntakeStatus,
 } from "../src/store/tars-intake";
 import {
-  flushTarsDraft, hydrateTarsDraft, resetTarsDraftForTests, setTarsDraftAttachments, setTarsDraftTarget, setTarsDraftText, setTarsDraftWorkingChanges, useTarsDraftStore,
+  beginTarsDraftSend, flushTarsDraft, hydrateTarsDraft, resetTarsDraftForTests, settleTarsDraftSend, setTarsDraftAttachments, setTarsDraftTarget, setTarsDraftText, setTarsDraftWorkingChanges, useTarsDraftStore,
 } from "../src/store/tars-draft-store";
 import { TarsComposerDraftSchema, type SaveTarsComposerDraftInput, type TarsComposerDraft } from "../src/lib/tars/composer-draft";
 import { TarsIntakeSourceHeader } from "../src/components/tars/TarsIntakeSource";
@@ -168,6 +168,38 @@ describe("a Tars draft from a Task message", () => {
     expect(status()).toBe("none");
     await flushTarsDraft();
     expect(host.saved).toEqual({ text: "Earlier user draft", includeWorkingChanges: true, target: { responsibilityId: "work-a" }, requestId: null });
+  });
+
+  test("cancelling an import keeps the request ID of a send that did not come back, so the retry is still the same request", async () => {
+    const store = fakeBridge();
+    await hydrateTarsDraft(store.bridge);
+    setTarsDraftText("original instruction");
+    setTarsDraftTarget({ responsibilityId: "work-a" });
+    const first = await beginTarsDraftSend();
+    settleTarsDraftSend({ ...first!, outcome: "unsent" });
+    stageTarsTaskMessageIntake(draftOf("Imported context B"), sourceB);
+    expect(useTarsDraftStore.getState().requestId).toBeNull();
+    cancelTarsIntake();
+    expect(useTarsDraftStore.getState()).toMatchObject({ text: "original instruction", target: { responsibilityId: "work-a" }, requestId: first!.requestId });
+    expect((await beginTarsDraftSend())?.requestId).toBe(first!.requestId);
+    // The same holds after a restart between the import and the cancel.
+    stageTarsTaskMessageIntake(draftOf("Imported context B"), sourceB);
+    await restart(store);
+    cancelTarsIntake();
+    expect((await beginTarsDraftSend())?.requestId).toBe(first!.requestId);
+  });
+
+  test("a restart drops a pending request ID whose send carried files kept only in memory, as the draft's own would be", async () => {
+    const store = fakeBridge();
+    await hydrateTarsDraft(store.bridge);
+    setTarsDraftText("with a screenshot");
+    setTarsDraftAttachments([fileA]);
+    const first = await beginTarsDraftSend();
+    settleTarsDraftSend({ ...first!, outcome: "unsent" });
+    stageTarsTaskMessageIntake(draftOf("Imported context B"), sourceB);
+    await restart(store);
+    cancelTarsIntake();
+    expect(useTarsDraftStore.getState()).toMatchObject({ text: "with a screenshot", attachments: [], requestId: null });
   });
 
   test("an import that does not fit changes nothing", () => {

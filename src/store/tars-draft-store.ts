@@ -28,8 +28,14 @@ export interface TarsDraftState extends Omit<TarsComposerDraft, "requestHadAttac
 
 type DraftContent = Omit<TarsDraftState, "ready" | "reading">;
 
-/** The draft as it stood before an import: what cancelling the import puts back. */
-export type TarsDraftBefore = Pick<DraftContent, "text" | "attachments" | "savedMarkdown" | "target" | "includeWorkingChanges">;
+type DraftBody = Pick<DraftContent, "text" | "includeWorkingChanges" | "target" | "requestId" | "attachments" | "savedMarkdown">;
+
+/**
+ * The draft as it stood before an import: what cancelling the import puts
+ * back. Its request ID too: an unchanged retry of a send that did not come
+ * back stays the same request, so the host can still recognise it.
+ */
+export type TarsDraftBefore = DraftBody;
 
 /**
  * The Task a draft's imported context came from. `targetAtImport` is the work
@@ -66,8 +72,6 @@ let queue: Promise<boolean> = Promise.resolve(true);
 /** The file read running for the current draft; a read whose draft was sent or replaced is no longer it. */
 let read: symbol | null = null;
 
-type DraftBody = Pick<DraftContent, "text" | "includeWorkingChanges" | "target" | "requestId" | "attachments" | "savedMarkdown">;
-
 /** Save the pins and mark a request ID that also names attachments kept only in memory. */
 function savedBody({ text, includeWorkingChanges, target, requestId, attachments, savedMarkdown }: DraftBody): Omit<TarsComposerDraft, "intake"> {
   const pinnedFiles = attachments.filter((part) => part.type === "file_context" && savedMarkdown?.some((ref) => ref.name === part.filePath));
@@ -80,7 +84,7 @@ function snapshot(): TarsComposerDraft {
   const state = useTarsDraftStore.getState();
   const intake = state.intake;
   return { ...savedBody(state), ...(intake ? { intake: { source: intake.source, ...(intake.targetAtImport ? { targetAtImport: intake.targetAtImport } : {}),
-    choice: intake.choice, before: savedBody({ ...intake.before, requestId: null }) } } : {}) };
+    choice: intake.choice, before: savedBody(intake.before) } } : {}) };
 }
 
 /** A saved draft as the composer holds it: only its pins come back as files, and a request ID that named other files is dropped. */
@@ -91,8 +95,7 @@ function restoredBody(saved: Omit<TarsComposerDraft, "intake">): DraftBody {
 
 function restoredIntake(saved: TarsDraftIntakeSnapshot | undefined): TarsDraftIntake | null {
   if (!saved) return null;
-  const { text, includeWorkingChanges, target, attachments, savedMarkdown } = restoredBody(saved.before);
-  return { source: saved.source, targetAtImport: saved.targetAtImport, choice: saved.choice, before: { text, includeWorkingChanges, target, attachments, savedMarkdown } };
+  return { source: saved.source, targetAtImport: saved.targetAtImport, choice: saved.choice, before: restoredBody(saved.before) };
 }
 
 function write(draft: TarsComposerDraft): Promise<boolean> {
@@ -224,6 +227,15 @@ export function setTarsDraftText(text: string) {
 export function setTarsDraftTarget(target: TarsWorkTarget | undefined) {
   if (useTarsDraftStore.getState().target?.responsibilityId === target?.responsibilityId) return;
   update({ target, requestId: null });
+}
+
+/**
+ * Puts back the draft from before an import, in one step and with its request
+ * ID: setting the words, files and choices one by one would each drop the ID,
+ * so a cancelled import would turn an unchanged retry into a new request.
+ */
+export function restoreTarsDraftBefore(before: TarsDraftBefore) {
+  update({ ...before, intake: null });
 }
 
 /** Records or clears the import. Not an edit of the message, so a pending request ID stays. */
