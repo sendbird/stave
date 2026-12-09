@@ -144,6 +144,8 @@ These keys work only while their surface is open or focused.
 
 | Action | Keys | Where |
 | --- | --- | --- |
+| Open Tars activity | `Cmd/Ctrl+Shift+A` | While focus is in Tars |
+| Move work in the Tars queue | `Alt+ArrowUp` or `Alt+ArrowDown` | With the reorder handle focused; use Option on macOS |
 | Toggle focused task selection | `X` | Fleet or Task History, with a task row focused |
 | Extend task selection | `Shift+ArrowUp` or `Shift+ArrowDown` | Fleet or Task History task rows |
 | Select all visible tasks | `Cmd/Ctrl+A` | Fleet or Task History rows; respects filters |

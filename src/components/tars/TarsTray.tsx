@@ -10,6 +10,8 @@ import { Accordion } from "@/components/aui/components/Accordion";
 import { Popover } from "@/components/aui/components/Popover";
 import { StatusDot } from "@/components/aui/components/StatusDot";
 import { Tooltip } from "@/components/aui/components/Tooltip";
+import { useShortcutHint } from "@/components/system/ShortcutKeys";
+import { matchesKeybinding } from "@/lib/keybindings/keybinding-registry";
 import { Toggle } from "@/components/aui/components/Toggle";
 import { VisuallyHidden } from "@/components/aui/components/VisuallyHidden";
 import { focusRing } from "@/components/aui/recipes/focus-ring";
@@ -175,14 +177,15 @@ function TarsQueuedCardItem({ card, actions, sortable }: { card: TarsTrayCardMod
     listId: QUEUE_LIST_ID, itemId: row.id, disabled: !sortable || actions.busy, preview: { title: row.title },
   });
   const moves = tarsQueueMoves(card.queue);
+  const shortcut = useShortcutHint("tars.move-queue-item");
   const onKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
-    if (!event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || (event.key !== "ArrowUp" && event.key !== "ArrowDown")) return;
+    if (event.defaultPrevented || event.nativeEvent.isComposing || !matchesKeybinding("tars.move-queue-item", event)) return;
     event.preventDefault();
     event.stopPropagation();
     const direction = event.key === "ArrowUp" ? "earlier" : "later";
     if (!actions.busy && moves.includes(direction)) actions.onMove?.(row, { direction }, "click");
   };
-  const grip = sortable ? <Tooltip content={t("shell:tars.tray.reorder.hint")}>
+  const grip = sortable ? <Tooltip content={t("shell:tars.tray.reorder.hint")} shortcut={shortcut}>
     <Button ref={setHandleElement} variant="ghost" size="icon-xs" data-tars-queue-grip={row.id}
       aria-label={t("shell:tars.tray.reorder.handle", { title: row.title })}
       aria-keyshortcuts={QUEUE_MOVE_ARIA_KEYS} onKeyDown={onKeyDown}><GripVertical aria-hidden /></Button>

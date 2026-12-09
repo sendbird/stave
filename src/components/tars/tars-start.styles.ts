@@ -40,6 +40,7 @@ export const tarsStartStyles = stylex.create({
   row: { display: "flex", flexWrap: "wrap", alignItems: "center", gap: vars["--aui-space-8"], minWidth: 0, margin: 0, padding: 0, listStyle: "none" },
   item: { maxWidth: "100%", minWidth: 0 },
   button: { maxWidth: "100%", minWidth: 0, fontSize: SECONDARY },
+  disclosure: { alignSelf: "flex-start" },
   buttonLabel: { minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
   /** Wide, one group per line; narrow, every group's examples in one wrapping row. */
   groups: {
@@ -65,5 +66,6 @@ export const tarsStartStyles = stylex.create({
   repositoryIcon: { width: vars["--aui-control-icon-size-sm"], height: vars["--aui-control-icon-size-sm"], flexShrink: 0, color: vars["--aui-color-text-muted"] },
   repositoryName: { minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
   more: { color: vars["--aui-color-text-muted"] },
+  repositoryEmpty: { display: "flex", flexDirection: "column", gap: vars["--aui-space-8"], minWidth: 0 },
   note: { margin: 0, color: vars["--aui-color-text-muted"], overflowWrap: "anywhere" },
 });

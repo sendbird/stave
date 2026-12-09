@@ -1,5 +1,4 @@
-import { Tooltip } from "@/components/aui/components/Tooltip";
-import { useId, useState, type KeyboardEvent } from "react";
+import { useId, useState, type KeyboardEvent, type RefObject } from "react";
 import { Eraser } from "lucide-react";
 import { i18n, useTranslation } from "@/i18n";
 import { formatList } from "@/i18n/format";
@@ -148,7 +147,10 @@ export function TarsClearProposalRecord({ record, busy, error, onUndo }: { recor
  * leave and what is kept, before anything is applied. Disabled while there is
  * nothing to clear or reset.
  */
-export function TarsClearConversationButton({ count, work, busy, error, onClear }: {
+export function TarsClearConversationDialog({ open, onClose, returnFocus, count, work, busy, error, onClear }: {
+  open: boolean;
+  onClose: () => void;
+  returnFocus: RefObject<HTMLButtonElement | null>;
   count: number;
   /** What a Work reset would do now; absent where the bridge cannot reset Work. */
   work?: { stop: number; ended: number; kept: number };
@@ -157,14 +159,12 @@ export function TarsClearConversationButton({ count, work, busy, error, onClear 
   onClear: (includeWork: boolean) => Promise<boolean>;
 }) {
   const { t } = useTranslation(["shell"]);
-  const [open, setOpen] = useState(false);
   const [includeWork, setIncludeWork] = useState(false);
-  const label = t("shell:tars.clear.conversation.button");
   const workable = Boolean(work && (work.stop > 0 || work.ended > 0));
   const resetting = includeWork && workable;
-  const close = () => { setOpen(false); setIncludeWork(false); };
-  return <>
-    <Tooltip content={label}><Button variant="ghost" size="icon-sm" disabled={busy || (count === 0 && !workable)} focusableWhenDisabled aria-label={label} data-tars-clear-conversation="" onClick={() => setOpen(true)}><Eraser /></Button></Tooltip>
+  const close = () => { setIncludeWork(false); onClose(); returnFocus.current?.focus(); };
+  // Resetting work is the irreversible choice: the danger tone puts focus on Cancel.
+  return (
     <ConfirmDialog tone={resetting ? "danger" : "neutral"} open={open} loading={busy} title={t("shell:tars.clear.conversation.title")}
       description={t(resetting ? "shell:tars.clear.conversation.descriptionWork" : "shell:tars.clear.conversation.description", { count })} confirmLabel={t(resetting ? "shell:tars.clear.conversation.confirmWork" : "shell:tars.clear.conversation.confirm")}
       cancelLabel={t("shell:tars.clear.card.decline")} onCancel={close}
@@ -182,7 +182,7 @@ export function TarsClearConversationButton({ count, work, busy, error, onClear 
       {/* A clear that did not go through keeps the dialog open with the reason, so Clear can be pressed again. */}
       {error ? <p className={sx(styles.error)} role="alert">{error}</p> : null}
     </ConfirmDialog>
-  </>;
+  );
 }
 
 /**

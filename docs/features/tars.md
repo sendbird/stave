@@ -524,7 +524,7 @@ An empty conversation, and one you cleared, shows a start screen:
   how many more there are, or, with none, how to add one (**Open repository**
   in the sidebar).
 
-The help button in the Tars header shows what Tars can do and its limits in
+**⋯ → How Tars works** in the header shows what Tars can do and its limits in
 short form at any time.
 
 ### 2. Answer decisions
@@ -874,7 +874,7 @@ Clearing hides; it never deletes. Every clear leaves a record with **Undo**
 (for the conversation, **Restore**), and survives a restart. Resetting Work is
 the one clear that also changes work: it cancels Tars's unfinished work.
 
-- **Conversation.** **Clear conversation** (the eraser in the header) asks
+- **Conversation.** **⋯ → Clear conversation** in the header asks
   first, then hides the conversation so far: the start screen returns and Tars's
   recent conversation memory starts fresh, so its next reply does not draw on
   the hidden messages. Your work, the requests that admitted it, decisions and
@@ -1134,8 +1134,8 @@ follows in the order it will start. The more-actions menu in a queued card's
 detail offers **Do first** (move it ahead of the queued work before it) and
 **Do later** (behind the work after it), each only where it applies. The grip
 leading the card's state line moves it too:
-drag it to another queued card, or focus the grip and press **Alt+Up** or
-**Alt+Down**. Asking in words ("do the search fix first") still works and sets
+drag it to another queued card, or focus the grip and press **Alt/Option+Up** or
+**Alt/Option+Down**. Asking in words ("do the search fix first") still works and sets
 the priority Tars proposes.
 
 A move goes through the same host check as words: the work must be yours to
@@ -1924,8 +1924,8 @@ cross-workspace attention inbox.
 
 ## What Tars knows, and usage
 
-The book button in the conversation header (**Knowledge and usage**) opens two
-read-mostly views beside the conversation. Opening them changes nothing and is
+In the header’s **⋯** menu, choose **What Tars knows** or **Usage** to open
+its view beside the conversation. Opening them changes nothing and is
 not recorded in the conversation.
 
 ### What Tars knows
@@ -2125,6 +2125,7 @@ Ask Tars to open a task, a registered workspace, Fleet or Activity. Navigation
 applies immediately and is recorded without granting authority or changing work.
 Task navigation requires the exact task ID of Tars work; workspace navigation
 requires a registered workspace ID. Unknown or ambiguous targets are refused.
+If opening a task fails, choose **Retry opening task** to open the same task.
 
 
 ## Bulk control and cleanup

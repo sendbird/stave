@@ -1,13 +1,13 @@
 import { TARS_DEFAULT_MAX_TURNS } from "@/lib/tars/types";
 import { TarsActivityPanel } from "./TarsActivityView";
-import { useTarsOpenRequests } from "./use-tars-open";
+import { openTarsTask, resetTarsTaskOpen, useTarsOpenRequests, useTaskOpen } from "./use-tars-open";
 import { TarsAllowRulesProvider } from "./TarsAllowRules";
 import { ReportArtifactPreviewProvider } from "@/components/agent-runs/ReportArtifactLink";
 import { Tooltip } from "@/components/aui/components/Tooltip";
+import { matchesKeybinding } from "@/lib/keybindings/keybinding-registry";
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { ListTodo, Settings, X } from "lucide-react";
-import { TarsGuideButton } from "./TarsGuide";
-import { TarsInsights } from "./TarsInsights";
+import { TarsHeaderMenu } from "./TarsHeaderMenu";
 import { TarsMark } from "./TarsMark";
 import { useTranslation } from "@/i18n";
 import { Button } from "@/components/ui";
@@ -64,14 +64,13 @@ import { tarsSuggestionFacts } from "@/lib/tars/suggestion-generation";
 import { normalizeAppLocale } from "@/i18n";
 import { useTarsSuggestions } from "./use-tars-suggestions";
 import type { TarsConversationSuggestions } from "./TarsConversation";
-import { TarsClearConversationButton, type TarsClearCounts } from "./TarsClear";
+import type { TarsClearCounts } from "./TarsClear";
 import { useTarsClear } from "./use-tars-clear";
 import type { TarsTrayClearing } from "./TarsTray";
 import { focusTarsTrayLane, TarsStartContext, type TarsStartInfo } from "./TarsStart";
 import { buildTarsStartCounts, listTarsStartRepositories } from "@/lib/tars/start";
 
 const NO_RESPONSIBILITIES: TarsResponsibility[] = [];
-
 /** The header indicator's button: the tray's own opener. */
 function trayIndicator() {
   return document.querySelector("[data-testid='tars-view'] [data-tars-tray-indicator]")?.closest("button") ?? null;
@@ -102,8 +101,6 @@ export function TarsView() {
 function TarsViewContent() {
   const { t, i18n } = useTranslation(["shell"]);
   const close = useAppStore((state) => state.closeTars);
-  const focusTaskAttention = useAppStore((state) => state.focusTaskAttention);
-  const exitToWorkspace = useAppStore((state) => state.exitToWorkspace);
   const appSettings = useAppStore((state) => state.settings);
   const agentNames = useMemo(() => new Map(listAgents({ custom: appSettings.customAgents, activeOnly: false })
     .map((agent) => [agent.id, getAgentDisplayName(agent)])), [appSettings.customAgents]);
@@ -131,7 +128,9 @@ function TarsViewContent() {
   useEffect(() => {
     if (pinned ? !pinnedTrayOpen : !trayPopoverOpen) setTrayGrouped(false);
   }, [pinned, pinnedTrayOpen, trayPopoverOpen]);
-  const [openError, setOpenError] = useState(false);
+  const failedTask = useTaskOpen((state) => state.failed);
+  const openingTask = useTaskOpen((state) => state.pending !== null);
+  const [navigationError, setNavigationError] = useState(false);
   // A retried click keeps its request ID, so a lost acknowledgement cannot apply twice.
   const clicks = useRef(new Map<string, string>());
   // What the last queue move did, for screen readers; the record line says it in the conversation too.
@@ -178,7 +177,7 @@ function TarsViewContent() {
   // "Show me the report": a show action the host admitted opens the side view once; reading the conversation again never replays it.
   const receipts = conversation.conversation?.receipts;
   const openActivity = useCallback(() => setActivityOpen(true), []);
-  const navigationFailed = useCallback(() => setOpenError(true), []);
+  const navigationFailed = useCallback(() => setNavigationError(true), []);
   useTarsOpenRequests(receipts, responsibilities, Boolean(snapshot), openActivity, navigationFailed);
   useEffect(() => {
     if (!receipts) return;
@@ -207,20 +206,12 @@ function TarsViewContent() {
   const decisions = useMemo(() => conversation.conversation && snapshot ? projectTarsDecisions({ messages: conversation.conversation.messages,
     receipts: conversation.conversation.receipts, records: conversation.conversation.records, answers: conversation.conversation.answers ?? [],
     activity: conversation.conversation.activity, responsibilities }) : [], [conversation.conversation, responsibilities, snapshot]);
-  /** Opens a task of the work: its own, or the one a request waits in (a helper's), in the work's repository. */
-  async function openTask(row: Pick<TarsResponsibility, "repositoryPath">, taskId: string, workspaceId: string) {
-    try {
-      await focusTaskAttention({ taskId, workspaceId, repositoryPath: row.repositoryPath, refreshFromPersistence: true });
-      if (!useAppStore.getState().tasks.some((task) => task.id === taskId)) throw new Error();
-      exitToWorkspace("tars");
-    } catch { setOpenError(true); }
-  }
   async function open(row: TarsResponsibility) {
-    if (row.taskId) await openTask(row, row.taskId, row.executionWorkspaceId ?? row.workspaceId);
+    if (row.taskId) await openTarsTask({ repositoryPath: row.repositoryPath, taskId: row.taskId, workspaceId: row.executionWorkspaceId ?? row.workspaceId }, responsibilities);
   }
   const openRequestTask = (target: { responsibilityId: string; taskId: string; workspaceId: string }) => {
     const row = rowOf(target.responsibilityId);
-    if (row) void openTask(row, target.taskId, target.workspaceId);
+    if (row) void openTarsTask({ repositoryPath: row.repositoryPath, taskId: target.taskId, workspaceId: target.workspaceId }, responsibilities);
   };
   async function submit(input: Omit<TarsActInput, "source">) {
     const done = await command(async (bridge) => {
@@ -377,6 +368,9 @@ function TarsViewContent() {
     openTray.current();
     focusTarsTrayLane(tray.lanes.needsYou.some((card) => card.row.id === id) ? "needsYou" : "running", id);
   };
+  const showRunningStrip = !(side?.target.kind === "timeline" && !side.target.agentRunId && running.length === 1 && running[0]?.row.id === side.target.responsibilityId);
+  const startHasRunningStrip = conversation.conversation?.messages.length === 0 && showRunningStrip && running.length > 0;
+  const headerCounts = startHasRunningStrip ? { ...tray.counts, inProgress: 0 } : tray.counts;
   // A start-screen count shows its lane in the tray, as the tray's own indicator would, and moves focus there.
   const startInfo = useMemo<TarsStartInfo>(() => ({ counts: startCounts, repositories: startRepositories, canPublish: publishing.available, canClear: clearing.available,
     onOpenCount: (count) => { openTray.current(); focusTarsTrayLane(count.lane, count.responsibilityId); } }),
@@ -397,7 +391,7 @@ function TarsViewContent() {
       onAnswer={(view, index, source) => controller.current?.answer(view, index, source)} />} /> : null;
   // Esc anywhere in the view closes the side view, unless something nearer (a menu, a palette) used it.
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (!event.defaultPrevented && !event.nativeEvent.isComposing && (event.metaKey || event.ctrlKey) && event.shiftKey && event.code === "KeyA") {
+    if (!event.defaultPrevented && !event.nativeEvent.isComposing && matchesKeybinding("tars.open-activity", event)) {
       event.preventDefault(); setActivityOpen(true); return;
     }
     if (!side || !isTarsSideViewEscape({ key: event.key, defaultPrevented: event.defaultPrevented, isComposing: event.nativeEvent.isComposing, keyCode: event.keyCode })) return;
@@ -405,22 +399,31 @@ function TarsViewContent() {
     closeSide();
   };
   return <div ref={viewRef} className={sx(styles.root, textWrap.keepAll)} data-testid="tars-view" data-tars-tray-pinned={pinned ? "true" : "false"} onKeyDown={onKeyDown}>
-    <GlobalPageHeader title={snapshot?.identity.name ?? t("shell:tars.title")} titleIcon={<TarsMark />} actions={<div className={sx(styles.actions)}>
-      <TarsTrayToggle pinned={pinned} counts={tray.counts} status={trayStatus} outputs={outputs.length} open={trayOpen} onOpenChange={onTrayOpenChange} panelId={trayId} headerActions={trayGrouping}>{trayBody}</TarsTrayToggle>
+    <GlobalPageHeader compactTitle title={snapshot?.identity.name ?? t("shell:tars.title")} titleIcon={<TarsMark />} actions={<div className={sx(styles.actions)}>
+      <TarsTrayToggle pinned={pinned} counts={headerCounts} status={trayStatus} outputs={outputs.length} open={trayOpen} onOpenChange={onTrayOpenChange} panelId={trayId} headerActions={trayGrouping}>{trayBody}</TarsTrayToggle>
       <TarsActivityPanel open={activityOpen} onOpenChange={setActivityOpen} conversation={conversation.conversation} responsibilities={snapshot ? responsibilities : null}
         onEditRequest={text => controller.current?.insert(text)} onOpenDecision={id => controller.current?.showDecisionById(id)}
         failed={Boolean(conversation.error)} onReload={() => void conversation.refresh()} onOpenWork={(id) => openSide({ responsibilityId: id, kind: "brief" })} />
-      <TarsGuideButton onExample={(text) => controller.current?.insert(text)} />
-      <TarsInsights identity={snapshot?.identity ?? null} settings={conversation.conversation?.settings ?? null} bridge={api} onEditSettings={() => setSettingsOpen(true)}
-        onOpenWork={(id) => { const row = rowOf(id); if (row) openSide({ responsibilityId: id, kind: row.agentRunId ? "timeline" : "brief" }); }} />
-      {clearing.available ? <TarsClearConversationButton count={clearCounts.conversation} busy={clearing.busy}
-        work={{ stop: clearCounts.work, ended: clearCounts.done, kept: clearCounts.kept }}
-        error={clearing.errors.get("conversation") ?? clearing.errors.get(normalizeTarsClearScopes(["conversation", "work"]).join(",")) ?? null}
-        onClear={(includeWork) => clearing.clear(includeWork ? ["conversation", "work"] : ["conversation"], "click")} /> : null}
+      <TarsHeaderMenu onExample={(text) => controller.current?.insert(text)}
+        insights={{ identity: snapshot?.identity ?? null, settings: conversation.conversation?.settings ?? null, bridge: api,
+          onEditSettings: () => setSettingsOpen(true),
+          onOpenWork: (id) => { const row = rowOf(id); if (row) openSide({ responsibilityId: id, kind: row.agentRunId ? "timeline" : "brief" }); } }}
+        clear={clearing.available ? { count: clearCounts.conversation, busy: clearing.busy,
+          work: { stop: clearCounts.work, ended: clearCounts.done, kept: clearCounts.kept },
+          error: clearing.errors.get("conversation") ?? clearing.errors.get(normalizeTarsClearScopes(["conversation", "work"]).join(",")) ?? null,
+          onClear: (includeWork) => clearing.clear(includeWork ? ["conversation", "work"] : ["conversation"], "click") } : undefined} />
       <Tooltip content={t("shell:tars.conversation.settings")}><Button variant="ghost" size="icon-sm" disabled={!snapshot} focusableWhenDisabled aria-label={t("shell:tars.conversation.settings")} onClick={() => setSettingsOpen(true)}><Settings /></Button></Tooltip>
-      <Tooltip content={t("shell:tars.close")}><Button variant="ghost" size="icon-sm" aria-label={t("shell:tars.close")} onClick={close}><X /></Button></Tooltip>
+      <Tooltip content={t("shell:tars.close")}><Button variant="ghost" size="icon-sm" aria-label={t("shell:tars.close")} onClick={() => {
+        resetTarsTaskOpen();
+        close();
+      }}><X /></Button></Tooltip>
     </div>} />
-    {error || openError ? <div role="alert" className={sx(styles.errorBar)}><p>{error ?? t("shell:tars.openFailed")}</p><Button variant="secondary" size="xs" onClick={() => { setOpenError(false); void refresh(); }}>{t("shell:tars.retry")}</Button></div> : null}
+    {error ? <div role="alert" className={sx(styles.errorBar)} data-tars-snapshot-error=""><p>{snapshot ? error : t("shell:tars.snapshotFailed")}</p>
+      <Button variant="secondary" size="xs" onClick={() => void refresh()}>{t("shell:tars.reloadWork")}</Button></div> : null}
+    {failedTask ? <div role="alert" className={sx(styles.errorBar)} data-tars-task-open-error=""><p>{t("shell:tars.openFailed")}</p>
+      <Button variant="secondary" size="xs" disabled={openingTask} onClick={() => void openTarsTask(failedTask, responsibilities)}>{t("shell:tars.retryOpenTask")}</Button></div> : null}
+    {navigationError ? <div role="alert" className={sx(styles.errorBar)}><p>{t("shell:tars.navigationFailed")}</p>
+      <Button variant="secondary" size="xs" onClick={() => setNavigationError(false)}>{t("shell:tars.batch.close")}</Button></div> : null}
     <div className={sx(styles.workspace)}>
       {/* A notice for ended work reads the work, its run and the tray's handlers from here, to show its result card. */}
       <TarsResultProvider responsibilities={responsibilities} runs={runs} activity={conversation.conversation?.activity} records={records} actions={trayActions}
@@ -431,8 +434,7 @@ function TarsViewContent() {
         titleOf={(id) => responsibilities.find((row) => row.id === id)?.title} rowOf={rowOf} workspaceNameOf={workspaceNameOf} onOpenTask={openRequestTask} agentNameOf={(id) => agentNames.get(id)} flows={flows}
         responsibilities={snapshot ? responsibilities : null} onAnswer={answer} onDismissDecision={dismissDecision} controller={controller} sidePanel={pinned ? null : sideView}
         onOpenPublish={openPublish} publish={publishing.available ? publishing.context : undefined} draftBridge={api} clear={clearing.available ? clearing : undefined} suggestions={suggestions}
-        composerStatus={side?.target.kind === "timeline" && !side.target.agentRunId && running.length === 1 && running[0]?.row.id === side.target.responsibilityId
-          ? null : <TarsRunningStrip items={running} onShowAll={showRunningWork} />} /></TarsStartContext></TarsAllowRulesProvider>
+        composerStatus={showRunningStrip ? <TarsRunningStrip items={running} onShowAll={showRunningWork} /> : null} /></TarsStartContext></TarsAllowRulesProvider>
       </TarsResultProvider>
       {pinned ? sideView : null}
       {/* Folded, not removed, while the side view has its column: what opened the side view is still there to take focus back. */}

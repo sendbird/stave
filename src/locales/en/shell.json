@@ -1040,6 +1040,14 @@
         "title": "Switch between conversation and Review",
         "description": "Show the active task's conversation, or Review of its work."
       },
+      "tarsOpenActivity": {
+        "title": "Open Tars activity",
+        "description": "Open Activity while focus is in Tars."
+      },
+      "tarsMoveQueueItem": {
+        "title": "Move work in the Tars queue",
+        "description": "With the reorder handle focused, move the work earlier or later."
+      },
       "sideChatAsk": {
         "title": "Ask the side question",
         "description": "Send the question in the side question panel; Shift+Enter adds a line."
@@ -1086,6 +1094,7 @@
       "scope": {
         "workspace": "Workspace",
         "fleet": "Fleet",
+        "tars": "Tars",
         "issues": "Issues",
         "schedules": "Schedules",
         "agents": "Agents",
@@ -1127,6 +1136,7 @@
     }
   },
   "tars": {
+    "moreActions": "More actions",
     "taskRequest": {
       "pending": "Tars is waiting to start this task. You can follow its progress here.",
       "review": "Review decision",
@@ -1177,6 +1187,8 @@
       },
       "examples": {
         "title": "Try asking",
+        "showMore": "More examples",
+        "showFewer": "Fewer examples",
         "groups": {
           "delegate": "Hand off work",
           "steer": "Check or steer work",
@@ -1230,7 +1242,7 @@
           "prompt": "Clear this conversation."
         },
         "clearDone": {
-          "label": "Clear finished work",
+          "label": "Empty the Done list",
           "prompt": "Clear finished work from the Done list."
         },
         "workspace": {
@@ -1242,7 +1254,7 @@
           "prompt": "Pause all running work"
         },
         "cleanup": {
-          "label": "Clean up finished",
+          "label": "Archive finished workspaces",
           "prompt": "Clean up the finished work"
         }
       },
@@ -1250,7 +1262,7 @@
         "title": "Where {{name}} can work",
         "more_one": "+{{count}} more",
         "more_other": "+{{count}} more",
-        "none": "No repository is registered yet. Add one with “{{action}}” in the sidebar. Until then {{name}} can answer questions but cannot start work."
+        "none": "No repository is registered yet. Add one to let {{name}} start work."
       }
     },
     "openTask": "Open task",
@@ -1290,6 +1302,10 @@
     "unavailable": "Tars requires the desktop app and its host connection.",
     "failed": "The request failed. Your saved work is still available.",
     "openFailed": "Could not open this task.",
+    "snapshotFailed": "Could not load Tars work.",
+    "reloadWork": "Reload work",
+    "retryOpenTask": "Retry opening task",
+    "navigationFailed": "Could not open the requested destination.",
     "retry": "Retry",
     "loading": "Loading work…",
     "responsibilities": "Responsibilities",
@@ -1578,7 +1594,7 @@
         "inProgress_other": "{{count}} in progress",
         "done_one": "{{count}} done",
         "done_other": "{{count}} done",
-        "empty": "No work yet",
+        "empty": "Work",
         "show": "Show work",
         "hide": "Hide work",
         "checking": "Checking work…",
@@ -2670,7 +2686,6 @@
       }
     },
     "knows": {
-      "menu": "Knowledge and usage",
       "open": "What Tars knows",
       "title": "What Tars knows",
       "description": "See the instructions and saved information available to Tars and its tasks.",
@@ -2887,7 +2902,6 @@
     },
     "activityView": {
       "title": "Activity",
-      "shortcut": "Open Activity (Ctrl/⌘+Shift+A)",
       "description": "What Tars did and what happened to its work, newest first.",
       "filtersLabel": "Filter activity",
       "filters": {
