@@ -4,7 +4,12 @@ import { normalizeLensAnnotationPayload } from "@/lib/lens/lens-annotation-schem
 import { getDraftImageContexts } from "@/store/prompt-draft-context";
 
 import { getLensCommentImageId } from "@/lib/lens/lens-annotation-attachment";
-import { buildPromptDraftDisplayPartsForSend } from "@/store/prompt-draft-message-content";
+import { buildLensLogAttachment, getLensLogLabel } from "@/lib/lens/lens-log-attachment";
+import { i18n } from "@/i18n/runtime";
+import {
+  buildPromptDraftDisplayContentForSend,
+  buildPromptDraftDisplayPartsForSend,
+} from "@/store/prompt-draft-message-content";
 import type { PromptDraft } from "@/types/chat";
 
 describe("prompt draft message content", () => {
@@ -97,4 +102,42 @@ test("multi-target comments format each target and send pasted images independen
     expect.objectContaining({ type: "image_context", dataUrl: image }),
     expect.objectContaining({ type: "text", lensFeedback: expect.objectContaining({ annotation }) }),
   ]);
+});
+
+test("batched Lens logs and HTML comments appear in the sent message once, beside their batch text", () => {
+  const log = buildLensLogAttachment("ws", "lens", {
+    kind: "console",
+    entry: { id: "c1", level: "error", text: "Failed to load cards", timestamp: "2026-12-09T12:00:00Z" },
+  });
+  const comment = {
+    kind: "inline-render-comment" as const,
+    id: "00000000-0000-4000-8000-000000000001",
+    renderId: "render-id",
+    title: "Totals",
+    turnId: "turn-id",
+    target: { selector: "#total", snippet: "Total" },
+    comment: "Show the subtotal here.",
+  };
+  const logLabel = `${getLensLogLabel(log)} · ${log.summary}`;
+  const commentLabel = `${i18n.t("session:inlineRender.commentAttachment")} · ${comment.comment}`;
+  const draft: PromptDraft = {
+    text: "Then fix both",
+    attachedFilePaths: [],
+    // The same log attached again in the draft is sent once.
+    attachments: [log],
+    promptBatch: [
+      { id: "b1", createdAt: "2026-12-09T12:00:00Z", content: "Check this error", attachments: [log] },
+      { id: "b2", createdAt: "2026-12-09T12:00:01Z", content: "", attachments: [comment] },
+    ],
+  };
+
+  expect(buildPromptDraftDisplayPartsForSend(draft)).toEqual([
+    { type: "text", text: "Check this error" },
+    { type: "text", text: logLabel },
+    { type: "text", text: commentLabel },
+    { type: "text", text: "Then fix both" },
+  ]);
+  expect(buildPromptDraftDisplayContentForSend(draft)).toBe(
+    ["Check this error", logLabel, commentLabel, "Then fix both"].join("\n\n"),
+  );
 });

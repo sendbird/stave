@@ -34,11 +34,33 @@ export function buildPromptDraftContentForSend(draft: PromptDraft): string {
   return content || (hasHtmlComment ? "Review the attached HTML comments." : "");
 }
 
+/**
+ * Labels for attachments delivered as retrieved context (Lens log entries and
+ * HTML render comments), once per attachment id across the batch and the draft,
+ * matching `collectLensLogContext` and `collectInlineRenderCommentContext`.
+ */
+function createSentContextLabeler() {
+  const seen = new Set<string>();
+  return (attachments: readonly Attachment[]): string[] =>
+    attachments.flatMap((item) => {
+      if (item.kind !== "lens-log" && item.kind !== "inline-render-comment") return [];
+      if (seen.has(item.id)) return [];
+      seen.add(item.id);
+      return [item.kind === "lens-log"
+        ? `${getLensLogLabel(item)} · ${item.summary}`
+        : `${i18n.t("session:inlineRender.commentAttachment")} · ${item.comment}`];
+    });
+}
+
 export function buildPromptDraftDisplayContentForSend(
   draft: PromptDraft,
 ): string {
+  const labelSentContext = createSentContextLabeler();
   return [
-    ...(draft.promptBatch ?? []).map((item) => item.content.trim()),
+    ...(draft.promptBatch ?? []).flatMap((item) => [
+      item.content.trim(),
+      ...labelSentContext(item.attachments ?? []),
+    ]),
     draft.text.trim(),
     ...draft.attachments
       .filter(
@@ -50,11 +72,7 @@ export function buildPromptDraftDisplayContentForSend(
       .map((attachment) =>
         (attachment.displayContent ?? attachment.content).trim(),
       ),
-    ...draft.attachments.flatMap((item) => {
-      if (item.kind === "lens-log") return [`${getLensLogLabel(item)} · ${item.summary}`];
-      if (item.kind === "inline-render-comment") return [`${i18n.t("session:inlineRender.commentAttachment")} · ${item.comment}`];
-      return [];
-    }),
+    ...labelSentContext(draft.attachments),
   ]
     .filter(Boolean)
     .join("\n\n");
@@ -79,10 +97,14 @@ export function buildPromptDraftDisplayPartsForSend(
   const parts: MessagePart[] = [];
   let hasLensAnnotation = false;
   let hasWorkspaceInformationReference = false;
+  const labelSentContext = createSentContextLabeler();
 
   for (const item of draft.promptBatch ?? []) {
     const text = item.content.trim();
     if (text) parts.push({ type: "text", text });
+    for (const label of labelSentContext(item.attachments ?? [])) {
+      parts.push({ type: "text", text: label });
+    }
     for (const attachment of item.attachments ?? []) {
       if (attachment.kind === "task-context") {
         parts.push(toTaskContextPart(attachment));
@@ -106,14 +128,9 @@ export function buildPromptDraftDisplayPartsForSend(
   const draftText = draft.text.trim();
   if (draftText) parts.push({ type: "text", text: draftText });
 
-  for (const attachment of draft.attachments) {
-    if (attachment.kind === "lens-log") {
-      hasWorkspaceInformationReference = true;
-      parts.push({ type: "text", text: `${getLensLogLabel(attachment)} · ${attachment.summary}` });
-    } else if (attachment.kind === "inline-render-comment") {
-      hasWorkspaceInformationReference = true;
-      parts.push({ type: "text", text: `${i18n.t("session:inlineRender.commentAttachment")} · ${attachment.comment}` });
-    }
+  for (const label of labelSentContext(draft.attachments)) {
+    hasWorkspaceInformationReference = true;
+    parts.push({ type: "text", text: label });
   }
 
   for (const attachment of draft.attachments) {
