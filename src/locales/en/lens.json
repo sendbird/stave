@@ -143,7 +143,11 @@
     "confirmThisIsTheSameTargetAnd": "Confirm this is the same target and inspect the change. Matching a selector does not prove the issue is fixed.",
     "thePageChangedCaptureItAgainTo": "The page changed. Capture it again to review.",
     "couldNotCaptureTheCurrentTarget": "Could not capture the current target.",
-    "captureFailed": "Capture failed."
+    "captureFailed": "Capture failed.",
+    "matchSize": "Match {{width}}×{{height}} and check again",
+    "matchingSize": "Matching size…",
+    "sizeStillDiffers": "The page measures {{currentWidth}}×{{currentHeight}}, not {{width}}×{{height}}. Resize the pane to that height, then compare.",
+    "sizeNotSettable": "Lens can't set {{width}}×{{height}} for you. Resize the pane to that size, then compare."
   },
   "lensFeedbackSelection": {
     "remove": "Remove",

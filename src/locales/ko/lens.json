@@ -140,7 +140,11 @@
     "confirmThisIsTheSameTargetAnd": "같은 대상인지 확인하고 변경 사항을 검토하세요. 선택자가 일치해도 문제가 해결되었다는 증거는 아닙니다.",
     "thePageChangedCaptureItAgainTo": "페이지가 바뀌었습니다. 다시 캡처하여 리뷰하세요.",
     "couldNotCaptureTheCurrentTarget": "현재 대상을 캡처하지 못했습니다.",
-    "captureFailed": "캡처에 실패했습니다."
+    "captureFailed": "캡처에 실패했습니다.",
+    "matchSize": "{{width}}×{{height}}으로 맞추고 다시 확인",
+    "matchingSize": "크기 맞추는 중…",
+    "sizeStillDiffers": "페이지가 {{width}}×{{height}}이 아니라 {{currentWidth}}×{{currentHeight}}입니다. 창 높이를 맞춘 뒤 비교하세요.",
+    "sizeNotSettable": "{{width}}×{{height}}은 Lens가 맞출 수 없는 크기입니다. 창 크기를 맞춘 뒤 비교하세요."
   },
   "lensFeedbackSelection": {
     "remove": "삭제",
