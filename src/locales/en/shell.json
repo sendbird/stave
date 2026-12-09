@@ -1040,6 +1040,14 @@
         "title": "Switch between conversation and Review",
         "description": "Show the active task's conversation, or Review of its work."
       },
+      "tarsOpenActivity": {
+        "title": "Open Tars activity",
+        "description": "Open Activity while focus is in Tars."
+      },
+      "tarsMoveQueueItem": {
+        "title": "Move work in the Tars queue",
+        "description": "With the reorder handle focused, move the work earlier or later."
+      },
       "sideChatAsk": {
         "title": "Ask the side question",
         "description": "Send the question in the side question panel; Shift+Enter adds a line."
@@ -1086,6 +1094,7 @@
       "scope": {
         "workspace": "Workspace",
         "fleet": "Fleet",
+        "tars": "Tars",
         "issues": "Issues",
         "schedules": "Schedules",
         "agents": "Agents",
@@ -2888,7 +2897,6 @@
     },
     "activityView": {
       "title": "Activity",
-      "shortcut": "Open Activity (Ctrl/⌘+Shift+A)",
       "description": "What Tars did and what happened to its work, newest first.",
       "filtersLabel": "Filter activity",
       "filters": {

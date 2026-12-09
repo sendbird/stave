@@ -685,6 +685,29 @@ export const KEYBINDING_REGISTRY = [
 
   // ── surfaces ────────────────────────────────────────────────────────────
   {
+    id: "tars.open-activity",
+    keys: ["mod+shift+a"],
+    scope: "tars",
+    focus: true,
+    editable: "allow",
+    yieldsToHandled: true,
+    titleKey: "shell:keybindings.entries.tarsOpenActivity.title",
+    descriptionKey: "shell:keybindings.entries.tarsOpenActivity.description",
+    section: "surfaces",
+    handledBy: ["src/components/tars/TarsView.tsx"],
+  },
+  {
+    id: "tars.move-queue-item",
+    keys: ["alt+arrowup", "alt+arrowdown"],
+    scope: "tars",
+    focus: true,
+    editable: "block",
+    titleKey: "shell:keybindings.entries.tarsMoveQueueItem.title",
+    descriptionKey: "shell:keybindings.entries.tarsMoveQueueItem.description",
+    section: "surfaces",
+    handledBy: ["src/components/tars/TarsTray.tsx"],
+  },
+  {
     id: "fleet.selection-toggle", keys: ["x"], scope: "fleet", focus: true, editable: "block",
     titleKey: "shell:keybindings.entries.fleetSelectionToggle.title",
     descriptionKey: "shell:keybindings.entries.fleetSelectionToggle.description",

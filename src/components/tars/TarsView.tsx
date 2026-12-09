@@ -4,6 +4,7 @@ import { openTarsTask, resetTarsTaskOpen, useTarsOpenRequests, useTaskOpen } fro
 import { TarsAllowRulesProvider } from "./TarsAllowRules";
 import { ReportArtifactPreviewProvider } from "@/components/agent-runs/ReportArtifactLink";
 import { Tooltip } from "@/components/aui/components/Tooltip";
+import { matchesKeybinding } from "@/lib/keybindings/keybinding-registry";
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { ListTodo, Settings, X } from "lucide-react";
 import { TarsHeaderMenu } from "./TarsHeaderMenu";
@@ -390,7 +391,7 @@ function TarsViewContent() {
       onAnswer={(view, index, source) => controller.current?.answer(view, index, source)} />} /> : null;
   // Esc anywhere in the view closes the side view, unless something nearer (a menu, a palette) used it.
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (!event.defaultPrevented && !event.nativeEvent.isComposing && (event.metaKey || event.ctrlKey) && event.shiftKey && event.code === "KeyA") {
+    if (!event.defaultPrevented && !event.nativeEvent.isComposing && matchesKeybinding("tars.open-activity", event)) {
       event.preventDefault(); setActivityOpen(true); return;
     }
     if (!side || !isTarsSideViewEscape({ key: event.key, defaultPrevented: event.defaultPrevented, isComposing: event.nativeEvent.isComposing, keyCode: event.keyCode })) return;

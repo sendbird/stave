@@ -1123,8 +1123,8 @@ follows in the order it will start. The more-actions menu in a queued card's
 detail offers **Do first** (move it ahead of the queued work before it) and
 **Do later** (behind the work after it), each only where it applies. The grip
 leading the card's state line moves it too:
-drag it to another queued card, or focus the grip and press **Alt+Up** or
-**Alt+Down**. Asking in words ("do the search fix first") still works and sets
+drag it to another queued card, or focus the grip and press **Alt/Option+Up** or
+**Alt/Option+Down**. Asking in words ("do the search fix first") still works and sets
 the priority Tars proposes.
 
 A move goes through the same host check as words: the work must be yours to

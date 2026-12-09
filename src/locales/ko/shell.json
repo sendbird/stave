@@ -1033,6 +1033,14 @@
         "title": "대화와 검토 전환",
         "description": "활성 작업의 대화 또는 작업 검토를 표시합니다."
       },
+      "tarsOpenActivity": {
+        "title": "Tars 활동 열기",
+        "description": "Tars에 포커스가 있을 때 활동을 엽니다."
+      },
+      "tarsMoveQueueItem": {
+        "title": "Tars 대기열 순서 바꾸기",
+        "description": "순서 변경 핸들에 포커스를 두고 작업을 앞이나 뒤로 옮깁니다."
+      },
       "sideChatAsk": {
         "title": "곁질문 보내기",
         "description": "곁질문 패널의 질문을 보냅니다. Shift+Enter는 줄을 바꿉니다."
@@ -1079,6 +1087,7 @@
       "scope": {
         "workspace": "워크스페이스",
         "fleet": "Fleet",
+        "tars": "Tars",
         "issues": "이슈",
         "schedules": "일정",
         "agents": "에이전트",
@@ -2821,7 +2830,6 @@
     },
     "activityView": {
       "title": "활동",
-      "shortcut": "활동 열기 (Ctrl/⌘+Shift+A)",
       "description": "Tars가 한 일과 작업에 일어난 변화를 최신순으로 확인하세요.",
       "filtersLabel": "활동 필터",
       "filters": {
