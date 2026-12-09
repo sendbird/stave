@@ -385,7 +385,13 @@ export const PaneTabChip = memo(function PaneTabChip(
           onMouseDown={(event) => event.stopPropagation()}
         />
       ) : (
-        <span className={sx(c.title)}>{title}</span>
+        <span
+          className={sx(c.title)}
+          // Pages often share a title; the address tells same-named Lens tabs apart.
+          title={surface.kind === "lens" && lensState.url && lensState.url !== title ? `${title}\n${lensState.url}` : undefined}
+        >
+          {title}
+        </span>
       )}
       {surface.kind === "task" && !isEditing ? (
         <TaskChipBadgesSlot taskId={surface.taskId} />
