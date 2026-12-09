@@ -1,12 +1,14 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import type { Options } from "@anthropic-ai/claude-agent-sdk";
 import {
   CLAUDE_MCP_CONFIG_DIR_PREFIX,
+  CLAUDE_MCP_CONFIG_STALE_MS,
   moveClaudeMcpServersToConfigFile,
+  sweepStaleClaudeMcpConfigDirs,
   resolveClaudeMcpServers,
   withClaudeMcpConfigFile,
   type ClaudeMcpConfigDiagnostic,
@@ -337,6 +339,32 @@ describe("Claude MCP config file", () => {
     expect(readdirSync(tempRoot)).toHaveLength(1);
     await stream.return(undefined);
     expect(readdirSync(tempRoot)).toEqual([]);
+  });
+
+  test("sweeps config directories a crashed process left, and only those", async () => {
+    const tempRoot = await makeTempDirectory();
+    const now = Date.now();
+    const old = new Date(now - CLAUDE_MCP_CONFIG_STALE_MS - 1_000);
+    const leftover = path.join(tempRoot, `${CLAUDE_MCP_CONFIG_DIR_PREFIX}crashed`);
+    const starting = path.join(tempRoot, `${CLAUDE_MCP_CONFIG_DIR_PREFIX}starting`);
+    const unrelated = path.join(tempRoot, "other-app-dir");
+    for (const dir of [leftover, starting, unrelated]) {
+      mkdirSync(dir);
+      writeFileSync(path.join(dir, "mcp-config.json"), "{}");
+    }
+    utimesSync(leftover, old, old);
+    utimesSync(unrelated, old, old);
+
+    expect(sweepStaleClaudeMcpConfigDirs(tempRoot, now)).toBe(1);
+    expect(readdirSync(tempRoot).sort()).toEqual(["other-app-dir", `${CLAUDE_MCP_CONFIG_DIR_PREFIX}starting`]);
+
+    // A live directory of this process is never swept, however old.
+    const { options, dispose } = moveClaudeMcpServersToConfigFile({ mcpServers: servers }, tempRoot);
+    const live = path.dirname(String(options.extraArgs?.["mcp-config"]));
+    utimesSync(live, old, old);
+    expect(sweepStaleClaudeMcpConfigDirs(tempRoot, now)).toBe(0);
+    expect(existsSync(live)).toBe(true);
+    dispose();
   });
 
   test("keeps the Stave server token off the command line and out of the environment", async () => {

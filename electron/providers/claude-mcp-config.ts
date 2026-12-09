@@ -1,6 +1,6 @@
 import type { SharedMcpRuntimeEntry } from "../main/browser/shared-mcp-vault";
 import { selectSharedMcpServers } from "./shared-mcp-runtime";
-import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, lstatSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
@@ -428,8 +428,40 @@ export const CLAUDE_MCP_CONFIG_DIR_PREFIX = "stave-claude-mcp-";
 
 type ClaudeQueryParams = { prompt: unknown; options?: Options };
 
+/**
+ * A config directory lives only from a session's start until its first
+ * message, so one this old was left by a process that crashed or was killed.
+ */
+export const CLAUDE_MCP_CONFIG_STALE_MS = 10 * 60_000;
+
 const liveMcpConfigDirs = new Set<string>();
 let exitSweepInstalled = false;
+const sweptTempRoots = new Set<string>();
+
+/** Remove config directories an earlier Stave process left behind. */
+export function sweepStaleClaudeMcpConfigDirs(tempRoot: string = tmpdir(), now = Date.now()): number {
+  let removed = 0;
+  let entries: string[];
+  try {
+    entries = readdirSync(tempRoot);
+  } catch {
+    return 0;
+  }
+  for (const entry of entries) {
+    if (!entry.startsWith(CLAUDE_MCP_CONFIG_DIR_PREFIX)) continue;
+    const dir = path.join(tempRoot, entry);
+    if (liveMcpConfigDirs.has(dir)) continue;
+    try {
+      const stat = lstatSync(dir);
+      if (!stat.isDirectory() || now - stat.mtimeMs < CLAUDE_MCP_CONFIG_STALE_MS) continue;
+      rmSync(dir, { recursive: true, force: true });
+      removed++;
+    } catch {
+      // Another process may own or have removed it.
+    }
+  }
+  return removed;
+}
 
 function removeMcpConfigDir(dir: string) {
   liveMcpConfigDirs.delete(dir);
@@ -451,7 +483,8 @@ function removeMcpConfigDir(dir: string) {
  * directory and the CLI receives only its path. The CLI reads the file once at
  * startup and keeps the config in memory (reconnects included), so the file is
  * removed as soon as the CLI reports its first message, and in any case when
- * the query ends or this process exits. In-process `sdk` servers stay in
+ * the query ends or this process exits; directories a crashed process left
+ * are swept on the next start. In-process `sdk` servers stay in
  * `mcpServers`, which the SDK serves over its control channel.
  */
 export function moveClaudeMcpServersToConfigFile(
@@ -465,6 +498,11 @@ export function moveClaudeMcpServersToConfigFile(
     else external[name] = config;
   }
   if (!Object.keys(external).length) return { options, dispose: () => {} };
+
+  if (!sweptTempRoots.has(tempRoot)) {
+    sweptTempRoots.add(tempRoot);
+    sweepStaleClaudeMcpConfigDirs(tempRoot);
+  }
 
   const dir = mkdtempSync(path.join(tempRoot, CLAUDE_MCP_CONFIG_DIR_PREFIX));
   liveMcpConfigDirs.add(dir);
