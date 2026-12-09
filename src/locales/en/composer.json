@@ -315,6 +315,7 @@
   },
   "promptInputQueuedTurn": {
     "findModelOptionLabel": "Auto",
+    "staveAuto": "Stave Auto",
     "caption": "Sends as {{value1}}, not {{value2}}",
     "caption2": "Sends as {{value1}}",
     "caption3": "Sends with the task's current model"
@@ -573,7 +574,10 @@
     "movedTo": "Moved to position {{position}} of {{total}}",
     "deliveryHeld": "Held while you edit it; it does not send until you save or cancel.",
     "deliveryNextTurn": "Waits for the next turn.",
-    "deliverySteerable": "Waits for the next turn; steering delivers it to the current response."
+    "deliverySteerable": "Waits for the next turn; steering delivers it to the current response.",
+    "removedToast_one": "Queued message deleted",
+    "removedToast_other": "{{count}} queued messages deleted",
+    "emptyEditHint": "A queued message needs text. Delete it to remove it."
   },
   "shelfReviews": {
     "ariaLabel": "Reviews",

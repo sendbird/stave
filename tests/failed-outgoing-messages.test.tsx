@@ -67,6 +67,7 @@ describe("FailedOutgoingMessageBubble", () => {
         send: buildSend({ attachedFilePaths: ["src/app.ts"] }),
         retryPending: false,
         onRetry: () => {},
+        onEdit: () => {},
         onDismiss: () => {},
       }),
     );
@@ -75,25 +76,27 @@ describe("FailedOutgoingMessageBubble", () => {
     expect(html).toContain("provider unavailable");
     expect(html).toContain("1 attachment");
     expect(html).toContain('data-failed-send-action="retry"');
+    expect(html).toContain('data-failed-send-action="edit"');
     expect(html).toContain('data-failed-send-action="dismiss"');
     expect(html).toContain('data-failed-outgoing-message="failed-1"');
     // Reads as an outgoing message, not as an assistant reply.
     expect(html).toContain("is-user");
   });
 
-  test("locks both actions while a retry is in flight", async () => {
+  test("locks every action while a retry is in flight", async () => {
     const FailedOutgoingMessageBubble = await loadFailedOutgoingMessageBubble();
     const html = renderToStaticMarkup(
       createElement(FailedOutgoingMessageBubble, {
         send: buildSend(),
         retryPending: true,
         onRetry: () => {},
+        onEdit: () => {},
         onDismiss: () => {},
       }),
     );
 
     expect(html).toContain('aria-busy="true"');
-    expect(html.match(/<button[^>]*disabled/g) ?? []).toHaveLength(2);
+    expect(html.match(/<button[^>]*disabled/g) ?? []).toHaveLength(3);
   });
 
   test("says nothing about attachments for a text-only payload", async () => {
@@ -103,6 +106,7 @@ describe("FailedOutgoingMessageBubble", () => {
         send: buildSend(),
         retryPending: false,
         onRetry: () => {},
+        onEdit: () => {},
         onDismiss: () => {},
       }),
     );

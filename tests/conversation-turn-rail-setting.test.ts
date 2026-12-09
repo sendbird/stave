@@ -79,12 +79,11 @@ describe("conversation display settings", () => {
     expect(useAppStore.getState().settings.showConversationTurnRail).toBe(true);
     expect(useAppStore.getState().settings).not.toHaveProperty("showCollaborationShortcut");
     expect(useAppStore.getState().settings).not.toHaveProperty("showCollaborationStatus");
-    expect(useAppStore.getState().settings.showTaskStartExamples).toBe(true);
+    expect(useAppStore.getState().settings).not.toHaveProperty("showTaskStartExamples");
 
     useAppStore.getState().updateSettings({
       patch: {
         showConversationTurnRail: false,
-        showTaskStartExamples: false,
       },
     });
 
@@ -96,6 +95,6 @@ describe("conversation display settings", () => {
     expect(persisted.state?.settings?.showConversationTurnRail).toBe(false);
     expect(persisted.state?.settings?.showCollaborationShortcut).toBeUndefined();
     expect(persisted.state?.settings?.showCollaborationStatus).toBeUndefined();
-    expect(persisted.state?.settings?.showTaskStartExamples).toBe(false);
+    expect(persisted.state?.settings?.showTaskStartExamples).toBeUndefined();
   });
 });

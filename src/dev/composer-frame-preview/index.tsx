@@ -72,6 +72,11 @@ import { ChatInputApprovalQueue } from "@/components/session/chat-input-approval
 import { ComposerShelf } from "@/components/session/composer-shelf/ComposerShelf";
 import { reorderQueuedTurns } from "@/components/session/composer-shelf/composer-shelf.utils";
 import { useComposerShelfQueue } from "@/components/session/composer-shelf/use-composer-shelf-queue";
+import {
+  applyQueuedTurnEdit,
+  offerQueuedTurnRemovalUndo,
+  removeQueuedTurns,
+} from "@/components/session/composer-shelf/queued-turn-removal";
 import { TaskScopeProvider } from "@/components/session/task-scope-context";
 import { SideChatPanel } from "@/components/session/side-chat/SideChatPanel";
 import { TurnActivity } from "@/components/session/TurnActivity";
@@ -420,6 +425,14 @@ export function ComposerFramePreviewApp() {
     normalizeTurnActivityPlacement(previewParams.get("placement")),
   );
   const [queue, setQueue] = useState(PREVIEW_QUEUE);
+  // Undo reads the queue as it is when it runs, as the app's store read does.
+  const queueRef = useRef(queue);
+  queueRef.current = queue;
+  const removeFromPreviewQueue = (itemIds: readonly string[] | "all") => {
+    const { next, removed } = removeQueuedTurns({ queuedTurns: queueRef.current, itemIds });
+    setQueue(next);
+    offerQueuedTurnRemovalUndo({ removed, read: () => queueRef.current, write: setQueue });
+  };
   const measureWidth = Number(previewParams.get("w")) || null;
   const showAgentPanel = useAppStore((state) => state.layout.sidebarOverlayVisible && state.layout.sidebarOverlayTab === "agent");
   const showPanel = previewParams.get("panel") === "1" || placement === "panel";
@@ -543,10 +556,14 @@ export function ComposerFramePreviewApp() {
     modelOptions,
     onSteer: (itemId) => setQueue((items) => items.filter((item) => item.id !== itemId)),
     onSend: (itemId) => setQueue((items) => items.filter((item) => item.id !== itemId)),
-    onUpdate: ({ itemId, content }) =>
-      setQueue((items) => items.map((item) => (item.id === itemId ? { ...item, content } : item))),
-    onRemove: (itemId) => setQueue((items) => items.filter((item) => item.id !== itemId)),
-    onClearAll: () => setQueue([]),
+    onUpdate: (edit) => {
+      const next = applyQueuedTurnEdit(queueRef.current, edit);
+      if (!next) return false;
+      setQueue(next);
+      return true;
+    },
+    onRemove: (itemId) => removeFromPreviewQueue([itemId]),
+    onClearAll: () => removeFromPreviewQueue("all"),
     onReorder: (move) => setQueue((items) => [...reorderQueuedTurns(items, move)]),
     pause: queuePauseFor(caseId),
     onResume: () => undefined,
@@ -880,7 +897,7 @@ export function ComposerFramePreviewApp() {
         </div>
       </div>
       </TaskScopeProvider>
-      {ENHANCE_DIFF || pastePreview ? <Toaster /> : null}
+      {ENHANCE_DIFF || pastePreview || caseHasQueue(caseId) ? <Toaster /> : null}
     </TooltipProvider>
   );
 }
