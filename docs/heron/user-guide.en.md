@@ -607,7 +607,8 @@ saved Markdown report copy from that task's report archive. The chip says
 turn or the first turn of a new continuation. If that revision is missing
 or changed, the delivery record explains why the request was not sent.
 Reports from other work and other files say **Text only to** the selected work. Attach
-them directly in the execution task if it needs them.
+them directly in the execution task if it needs them. If opening a task fails,
+choose **Retry opening task** or **Close**. Leaving Tars cancels a pending open.
 
 To follow up on something a task said, choose **Tars follow-up** under the
 message. Tars opens a draft with an excerpt of it; above the message box,

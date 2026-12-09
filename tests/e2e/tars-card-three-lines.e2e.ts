@@ -206,8 +206,11 @@ test("cases beyond the lanes read right: on hold, a helper's request, review-onl
 test("Open task on a card that waits on a helper opens the helper's task in its workspace; the work's own task stays in the detail", async ({ page }) => {
   await openTray(page, "tray=true&cardStates=true&lang=en", 1440);
   await page.evaluate(async () => {
-    const { useAppStore } = await import("/src/store/app.store.ts");
-    useAppStore.setState({ focusTaskAttention: async (target: unknown) => { (window as unknown as { tarsOpened: unknown }).tarsOpened = target; } });
+    const storeUrl = performance.getEntriesByType("resource").find((entry) => new URL(entry.name).pathname === "/src/store/app.store.ts")!.name;
+    const { useAppStore } = await import(storeUrl);
+    useAppStore.setState({ focusTaskAttention: async ({ stayOnSurface: _stayOnSurface, ...target }: Record<string, unknown>) => {
+      (window as unknown as { tarsOpened: unknown }).tarsOpened = target;
+    } });
   });
   const opened = () => page.evaluate(() => (window as unknown as { tarsOpened?: { taskId: string; workspaceId: string } }).tarsOpened ?? null);
   const card = page.locator('[data-tars-card="card-helper"]');

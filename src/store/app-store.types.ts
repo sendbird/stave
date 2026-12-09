@@ -365,7 +365,7 @@ export interface AppState
   openRepositoryFromPath: (args: {
     inputPath: string;
   }) => Promise<{ ok: boolean; stderr?: string }>;
-  openRepository: (args: { repositoryPath: string }) => Promise<void>;
+  openRepository: (args: { repositoryPath: string; stayOnSurface?: AbortSignal }) => Promise<void>;
   removeRepositoryFromList: (args: { repositoryPath: string }) => Promise<void>;
   moveRepositoryInList: (args: {
     repositoryPath: string;
@@ -435,7 +435,7 @@ export interface AppState
     onlyIfInactive?: boolean;
     /** Resolves without a value when nothing was archived. */
   }) => Promise<{ leftoverFiles: boolean } | undefined>;
-  switchWorkspace: (args: { workspaceId: string }) => Promise<void>;
+  switchWorkspace: (args: { workspaceId: string; stayOnSurface?: AbortSignal }) => Promise<void>;
   renameWorkspace: (args: {
     repositoryPath?: string;
     workspaceId: string;
@@ -513,6 +513,8 @@ export interface AppState
     workspaceId?: string;
     repositoryPath?: string;
     refreshFromPersistence?: boolean;
+    /** Preserve the overlay while loading and abort if its owner leaves. */
+    stayOnSurface?: AbortSignal;
     messageId?: string;
     searchQuery?: string;
     searchSnippet?: string;
@@ -527,7 +529,7 @@ export interface AppState
   }) => void;
   /** Scroll the transcript to a message (a turn's reply), loading older pages as needed. */
   focusTranscriptMessage: (args: { taskId: string; messageId: string }) => void;
-  selectTask: (args: { taskId: string; allowArchived?: boolean }) => void;
+  selectTask: (args: { taskId: string; allowArchived?: boolean; stayOnSurface?: AbortSignal }) => void;
   loadTaskMessages: (args: {
     taskId: string;
     mode?: "latest" | "older" | "newer";

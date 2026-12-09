@@ -5,41 +5,68 @@ import { selectNewTarsOpenRequests, type TarsOpenAction } from "@/lib/tars/open"
 import type { TarsActionReceipt } from "@/lib/tars/conversation";
 import type { TarsResponsibility } from "@/lib/tars/types";
 
-type TaskOpenTarget = { taskId: string; workspaceId: string; repositoryPath: string };
+type TaskOpenTarget = { taskId: string; workspaceId: string; repositoryPath: string; responsibilityId?: string };
 type TaskOpenRequest = TaskOpenTarget | { taskId: string };
+type TaskOpenAttempt = { target: TaskOpenTarget; controller: AbortController };
 
-// Repository and workspace navigation can unmount Tars before the task loads.
-export const useTaskOpen = create<{ pending: TaskOpenRequest | null; failed: TaskOpenRequest | null }>(() => ({ pending: null, failed: null }));
+export const useTaskOpen = create<{ pending: TaskOpenAttempt | null; failed: TaskOpenRequest | null }>(() => ({ pending: null, failed: null }));
 
 export function resetTarsTaskOpen() {
+  useTaskOpen.getState().pending?.controller.abort();
   useTaskOpen.setState({ pending: null, failed: null });
+}
+
+export function useTarsTaskOpenLifecycle(rows: readonly TarsResponsibility[] | undefined) {
+  const failed = useTaskOpen((state) => state.failed);
+  const pending = useTaskOpen((state) => state.pending);
+  useEffect(() => {
+    const unsubscribe = useAppStore.subscribe((next, previous) => {
+      if (next.activeAppSurface.kind !== "tars") {
+        if (previous.activeAppSurface.kind === "tars") resetTarsTaskOpen();
+        return;
+      }
+      const { pending, failed } = useTaskOpen.getState();
+      const target = pending?.target ?? failed;
+      if (!target || !("workspaceId" in target) || target.workspaceId !== next.activeWorkspaceId || next.tasks === previous.tasks) return;
+      const task = next.tasks.find(({ id }) => id === target.taskId);
+      if (task?.archivedAt || (!task && previous.activeWorkspaceId === target.workspaceId &&
+          previous.tasks.some(({ id }) => id === target.taskId))) resetTarsTaskOpen();
+    });
+    return () => { unsubscribe(); resetTarsTaskOpen(); };
+  }, []);
+  useEffect(() => {
+    const target = pending?.target ?? failed;
+    if (rows && target && "responsibilityId" in target && target.responsibilityId &&
+        !rows.some((row) => row.id === target.responsibilityId)) resetTarsTaskOpen();
+  }, [rows, pending, failed]);
+  return { failedTask: failed, openingTask: pending !== null };
 }
 
 export async function openTarsTask(request: TaskOpenRequest, rows: readonly TarsResponsibility[]) {
   if (useTaskOpen.getState().pending) return;
-  const attempt = { ...request };
-  useTaskOpen.setState({ pending: attempt });
-  const before = useAppStore.getState();
-  let target: TaskOpenTarget | null = "workspaceId" in request ? request : null;
+  let target: TaskOpenTarget;
+  if ("workspaceId" in request) {
+    target = request;
+  } else {
+    const matches = rows.filter((row) => row.taskId === request.taskId);
+    if (matches.length !== 1) { useTaskOpen.setState({ failed: request }); return; }
+    const row = matches[0]!;
+    target = { taskId: request.taskId, workspaceId: row.executionWorkspaceId ?? row.workspaceId, repositoryPath: row.repositoryPath, responsibilityId: row.id };
+  }
+  const controller = new AbortController();
+  useTaskOpen.setState({ pending: { target, controller }, failed: null });
   try {
-    if (!target) {
-      const matches = rows.filter((row) => row.taskId === request.taskId);
-      if (matches.length !== 1) throw new Error("Navigation target unavailable");
-      const row = matches[0]!;
-      target = { taskId: request.taskId, workspaceId: row.executionWorkspaceId ?? row.workspaceId, repositoryPath: row.repositoryPath };
-    }
-    await before.focusTaskAttention({ ...target, refreshFromPersistence: true });
-    if (!useAppStore.getState().tasks.some((task) => task.id === request.taskId)) throw new Error("Navigation target unavailable");
-    if (useTaskOpen.getState().pending !== attempt) return;
+    const { responsibilityId: _responsibilityId, ...location } = target;
+    await useAppStore.getState().focusTaskAttention({ ...location, refreshFromPersistence: true, stayOnSurface: controller.signal });
+    if (controller.signal.aborted) return;
+    const { tasks, activeWorkspaceId } = useAppStore.getState();
+    const task = activeWorkspaceId === target.workspaceId ? tasks.find(({ id }) => id === target.taskId) : undefined;
+    if (task?.archivedAt) { resetTarsTaskOpen(); return; }
+    if (!task) throw new Error("Navigation target unavailable");
     resetTarsTaskOpen();
-    before.exitToWorkspace("tars");
+    useAppStore.getState().exitToWorkspace("tars");
   } catch {
-    if (useTaskOpen.getState().pending !== attempt) return;
-    useTaskOpen.setState({ pending: null, failed: target ?? request });
-    const after = useAppStore.getState();
-    const switchedToTarget = target && ((after.repositoryPath === target.repositoryPath && before.repositoryPath !== after.repositoryPath)
-      || (after.activeWorkspaceId === target.workspaceId && before.activeWorkspaceId !== after.activeWorkspaceId));
-    if (after.activeAppSurface.kind === "workspace" && switchedToTarget) after.openTars();
+    if (!controller.signal.aborted) useTaskOpen.setState({ pending: null, failed: target });
   }
 }
 

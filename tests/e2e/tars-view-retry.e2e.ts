@@ -7,10 +7,11 @@ async function failFirstTaskOpen(page: Page) {
     const { useAppStore } = await import(appStoreUrl);
     const opens: unknown[] = [];
     Object.assign(window, { tarsOpenAttempts: opens });
-    useAppStore.setState({ focusTaskAttention: async (target: { taskId: string; workspaceId: string }) => {
+    useAppStore.setState({ focusTaskAttention: async ({ stayOnSurface, ...target }: { taskId: string; workspaceId: string; stayOnSurface?: AbortSignal }) => {
       opens.push(target);
       if (opens.length === 1) {
-        useAppStore.setState({ activeWorkspaceId: target.workspaceId, activeAppSurface: { kind: "workspace" } });
+        useAppStore.setState({ activeWorkspaceId: target.workspaceId,
+          ...(!stayOnSurface ? { activeAppSurface: { kind: "workspace" } } : {}) });
         await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
         throw new Error("Temporary task load failure");
       }
@@ -95,3 +96,59 @@ test("default preview work is running and awaiting progress information", async 
   await expect(card.locator("[data-tars-live-line]")).toHaveText("No progress information yet");
   await expect(card).not.toContainText("The work has not started yet");
 });
+
+test("dismisses the task open failure without leaving Tars", async ({ page }) => {
+  await page.goto("/?stavePreview=tars&tray=true&cardStates=true");
+  await failFirstTaskOpen(page);
+  await page.locator('[data-tars-card="card-helper"] [data-tars-card-primary="openTask"]').click();
+  const error = page.locator("[data-tars-task-open-error]");
+  await expect(error).toBeVisible();
+  const close = error.getByRole("button", { name: "Close", exact: true });
+  await page.evaluate(() => document.fonts.ready);
+  for (const width of [390, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    const [bar, action] = await Promise.all([error.boundingBox(), close.boundingBox()]);
+    expect(action!.x).toBeGreaterThanOrEqual(bar!.x);
+    expect(action!.x + action!.width).toBeLessThanOrEqual(bar!.x + bar!.width);
+  }
+  await close.click();
+  await expect(error).toHaveCount(0);
+  await expect(page.getByTestId("tars-view")).toBeVisible();
+});
+
+for (const outcome of ["leave", "archive", "delete", "late success"] as const) {
+  test(`clears task open state on ${outcome}`, async ({ page }) => {
+    await page.goto("/?stavePreview=tars&tray=true&cardStates=true");
+    const helper = page.locator('[data-tars-card="card-helper"] [data-tars-card-primary="openTask"]');
+    await expect(helper).toBeVisible();
+    await page.evaluate(async ({ pending }) => {
+      const url = performance.getEntriesByType("resource").find((entry) => new URL(entry.name).pathname === "/src/store/app.store.ts")!.name;
+      const { useAppStore } = await import(url);
+      const task = { id: "task-card-helper-child" };
+      useAppStore.setState({
+        activeWorkspaceId: "exec-card-helper-child", tasks: [task],
+        focusTaskAttention: () => pending
+          ? new Promise<void>((resolve) => Object.assign(window, { finishTarsOpen: resolve }))
+          : Promise.reject(new Error("Temporary failure")),
+      });
+      Object.assign(window, { closeTarsOutsideView: () => useAppStore.getState().exitToWorkspace("tars"),
+        removeTarsTask: (archive: boolean) => useAppStore.setState({ tasks: archive ? [{ ...task, archivedAt: new Date().toISOString() }] : [] }) });
+    }, { pending: outcome === "late success" });
+    await helper.click();
+    const error = page.locator("[data-tars-task-open-error]");
+    if (outcome === "late success") {
+      await expect.poll(() => page.evaluate(() => typeof Reflect.get(window, "finishTarsOpen"))).toBe("function");
+    } else {
+      await expect(error).toBeVisible();
+    }
+    if (outcome === "archive" || outcome === "delete") {
+      await page.evaluate((archive) => Reflect.get(window, "removeTarsTask")(archive), outcome === "archive");
+    } else {
+      await page.evaluate(() => Reflect.get(window, "closeTarsOutsideView")());
+      await page.getByRole("button", { name: "Open Tars", exact: true }).click();
+      if (outcome === "late success") await page.evaluate(() => Reflect.get(window, "finishTarsOpen")());
+    }
+    await expect(page.getByTestId("tars-view")).toBeVisible();
+    await expect(error).toHaveCount(0);
+  });
+}

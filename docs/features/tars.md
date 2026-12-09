@@ -666,7 +666,8 @@ with the next available turn or the new continuation's first turn. If the
 revision is missing or has changed, the delivery record explains why the
 follow-up was not sent. Reports from other work and other files are marked
 **Text only to** the selected work. Attach those files in the execution task
-when it needs them.
+when it needs them. If opening a task fails, choose **Retry opening task** or
+**Close**. Leaving Tars clears the failure and cancels any pending task opening.
 
 A request that is no longer waiting, or a set of requests that changed since
 you saw it, is refused instead of answering something else. These answers are

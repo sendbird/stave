@@ -1,6 +1,6 @@
 import { TARS_DEFAULT_MAX_TURNS } from "@/lib/tars/types";
 import { TarsActivityPanel } from "./TarsActivityView";
-import { openTarsTask, resetTarsTaskOpen, useTarsOpenRequests, useTaskOpen } from "./use-tars-open";
+import { openTarsTask, resetTarsTaskOpen, useTarsOpenRequests, useTarsTaskOpenLifecycle } from "./use-tars-open";
 import { TarsAllowRulesProvider } from "./TarsAllowRules";
 import { ReportArtifactPreviewProvider } from "@/components/agent-runs/ReportArtifactLink";
 import { Tooltip } from "@/components/aui/components/Tooltip";
@@ -128,8 +128,7 @@ function TarsViewContent() {
   useEffect(() => {
     if (pinned ? !pinnedTrayOpen : !trayPopoverOpen) setTrayGrouped(false);
   }, [pinned, pinnedTrayOpen, trayPopoverOpen]);
-  const failedTask = useTaskOpen((state) => state.failed);
-  const openingTask = useTaskOpen((state) => state.pending !== null);
+  const { failedTask, openingTask } = useTarsTaskOpenLifecycle(snapshot?.responsibilities);
   const [navigationError, setNavigationError] = useState(false);
   // A retried click keeps its request ID, so a lost acknowledgement cannot apply twice.
   const clicks = useRef(new Map<string, string>());
@@ -207,11 +206,11 @@ function TarsViewContent() {
     receipts: conversation.conversation.receipts, records: conversation.conversation.records, answers: conversation.conversation.answers ?? [],
     activity: conversation.conversation.activity, responsibilities }) : [], [conversation.conversation, responsibilities, snapshot]);
   async function open(row: TarsResponsibility) {
-    if (row.taskId) await openTarsTask({ repositoryPath: row.repositoryPath, taskId: row.taskId, workspaceId: row.executionWorkspaceId ?? row.workspaceId }, responsibilities);
+    if (row.taskId) await openTarsTask({ responsibilityId: row.id, repositoryPath: row.repositoryPath, taskId: row.taskId, workspaceId: row.executionWorkspaceId ?? row.workspaceId }, responsibilities);
   }
   const openRequestTask = (target: { responsibilityId: string; taskId: string; workspaceId: string }) => {
     const row = rowOf(target.responsibilityId);
-    if (row) void openTarsTask({ repositoryPath: row.repositoryPath, taskId: target.taskId, workspaceId: target.workspaceId }, responsibilities);
+    if (row) void openTarsTask({ responsibilityId: row.id, repositoryPath: row.repositoryPath, taskId: target.taskId, workspaceId: target.workspaceId }, responsibilities);
   };
   async function submit(input: Omit<TarsActInput, "source">) {
     const done = await command(async (bridge) => {
@@ -421,7 +420,10 @@ function TarsViewContent() {
     {error ? <div role="alert" className={sx(styles.errorBar)} data-tars-snapshot-error=""><p>{snapshot ? error : t("shell:tars.snapshotFailed")}</p>
       <Button variant="secondary" size="xs" onClick={() => void refresh()}>{t("shell:tars.reloadWork")}</Button></div> : null}
     {failedTask ? <div role="alert" className={sx(styles.errorBar)} data-tars-task-open-error=""><p>{t("shell:tars.openFailed")}</p>
-      <Button variant="secondary" size="xs" disabled={openingTask} onClick={() => void openTarsTask(failedTask, responsibilities)}>{t("shell:tars.retryOpenTask")}</Button></div> : null}
+      <div className={sx(styles.actions)}>
+        <Button variant="secondary" size="xs" disabled={openingTask} onClick={() => void openTarsTask(failedTask, responsibilities)}>{t("shell:tars.retryOpenTask")}</Button>
+        <Button variant="ghost" size="xs" onClick={resetTarsTaskOpen}>{t("shell:tars.batch.close")}</Button>
+      </div></div> : null}
     {navigationError ? <div role="alert" className={sx(styles.errorBar)}><p>{t("shell:tars.navigationFailed")}</p>
       <Button variant="secondary" size="xs" onClick={() => setNavigationError(false)}>{t("shell:tars.batch.close")}</Button></div> : null}
     <div className={sx(styles.workspace)}>

@@ -16,8 +16,8 @@ test("open activity and Fleet navigate the UI without invoking work controls", a
 
 test("a task opens in its own repository and execution workspace, and unknown tasks never navigate", async () => {
   const calls: unknown[] = [];
-  useAppStore.setState({ tasks: [{ id: "task" }] as typeof original.tasks,
-    focusTaskAttention: async args => { calls.push(args); }, exitToWorkspace: from => { calls.push(from); } });
+  useAppStore.setState({ activeWorkspaceId: "execution", tasks: [{ id: "task" }] as typeof original.tasks,
+    focusTaskAttention: async ({ stayOnSurface, ...args }) => { expect(stayOnSurface?.aborted).toBe(false); calls.push(args); }, exitToWorkspace: from => { calls.push(from); } });
   const row = { taskId: "task", workspaceId: "source", executionWorkspaceId: "execution", repositoryPath: "/tmp/owner" } as TarsResponsibility;
   await navigateTarsOpen({ kind: "open", target: "task", id: "task" }, [row], () => {});
   expect(calls).toEqual([{ taskId: "task", workspaceId: "execution", repositoryPath: "/tmp/owner", refreshFromPersistence: true }, "tars"]);
