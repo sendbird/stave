@@ -10,7 +10,7 @@ import {
   LENS_SITE_TOOL_MAX_SCHEMA_BYTES,
   LENS_SITE_TOOL_TIMEOUT_MS,
 } from "../../../src/lib/lens/lens-site-tools";
-import { assertLensAutomationAllowed } from "./browser-automation-control";
+import { assertLensAutomationAllowed, watchLensAutomationStop } from "./browser-automation-control";
 import { assertNavigationAllowed, getLensSecurityConfig } from "./browser-security";
 
 const descriptorSchema = z.object({
@@ -104,9 +104,6 @@ export function lensSiteToolsEnabled(): boolean {
   return getLensSecurityConfig().siteToolsEnabled === true;
 }
 
-/** How often a running site tool call checks for a takeover or pause. */
-const LENS_SITE_TOOL_PAUSE_POLL_MS = 100;
-
 type SiteToolTarget = { origin: string; name: string; registrationId: string };
 
 async function evaluateSiteTool(wc: Electron.WebContents, origin: string, operation: string): Promise<unknown> {
@@ -170,26 +167,21 @@ export async function callLensSiteTool(
   const inputJson = validateLensSiteToolInput(tool.schemaJson, input);
   onAction();
   const args = [origin, name, registrationId, inputJson].map((value) => JSON.stringify(value)).join(", ");
-  // A takeover or pause during the callback aborts it in the page, so the
-  // callback's signal fires and no further result is used.
-  let stopped: unknown;
-  const watch = setInterval(() => {
-    if (stopped !== undefined) return;
-    try {
-      assertLensAutomationAllowed();
-    } catch (error) {
-      stopped = error;
-      const abortArgs = [origin, name, registrationId].map((item) => JSON.stringify(item)).join(", ");
-      void wc.mainFrame
-        .executeJavaScript(`window[${JSON.stringify(LENS_SITE_TOOLS_BRIDGE)}]?.abort(${abortArgs})`)
-        .catch(() => undefined);
-    }
-  }, LENS_SITE_TOOL_PAUSE_POLL_MS);
+  // A takeover or pause during the callback aborts it in the page at once,
+  // so the callback's signal fires and no further result is used.
+  let stopped: Error | undefined;
+  const unwatch = watchLensAutomationStop((error) => {
+    stopped = error;
+    const abortArgs = [origin, name, registrationId].map((item) => JSON.stringify(item)).join(", ");
+    void wc.mainFrame
+      .executeJavaScript(`window[${JSON.stringify(LENS_SITE_TOOLS_BRIDGE)}]?.abort(${abortArgs})`)
+      .catch(() => undefined);
+  });
   let value: unknown;
   try {
     value = await evaluateSiteTool(wc, origin, `call(${args})`);
   } finally {
-    clearInterval(watch);
+    unwatch();
   }
   if (stopped !== undefined) throw stopped;
   const result = z.object({ status: z.string(), json: z.string().optional() }).safeParse(value);

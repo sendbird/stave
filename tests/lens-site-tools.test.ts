@@ -114,8 +114,10 @@ describe("Lens site tool takeover", () => {
       });
       await new Promise((resolve) => setTimeout(resolve, 20));
       expect(noteLensDirectInput(session)).toBe(true);
-      await expect(call).rejects.toThrow("took over");
+      // The abort goes out with the takeover itself, not at a later check, so
+      // a callback that would finish in between still sees its signal fire.
       expect(scripts.some((script) => script.includes(`.abort("https://example.test", "save", "${registrationId}")`))).toBe(true);
+      await expect(call).rejects.toThrow("took over");
     } finally {
       forgetLensAutomation(session);
       setLensSecurityConfig(previous);

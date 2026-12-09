@@ -23,6 +23,8 @@ type Lease = {
   downloads: Array<Promise<LensDownloadEntry | undefined>>;
   fallbackDialog?: LensDialogEffect;
   dialogOptions?: LensDialogOptions;
+  /** Called when a pause or takeover would deny this call. */
+  stopListeners: Set<() => void>;
 };
 type Preview = { dataUrl: string; redactions: number };
 /** What the tool wrapper adds to a finished call's result. */
@@ -118,21 +120,46 @@ export function pauseLensAutomation(target: LensReviewTarget, paused: boolean, b
   state.preview = undefined;
   state.redactions = undefined;
   state.capturedAt = undefined;
+  for (const lease of state.leases) {
+    for (const listener of [...lease.stopListeners]) listener();
+  }
   return getLensAutomation(target);
 }
-export function assertLensAutomationAllowed() {
-  const current = context.getStore();
-  if (!current?.state) return;
+function stopError(current: Lease): Error | undefined {
   const { state } = current;
+  if (!state) return undefined;
   if (state.paused && state.pausedBy === "page-input") {
-    if (!DRIVING_TOOLS.has(current.tool)) return;
-    throw new Error(
+    if (!DRIVING_TOOLS.has(current.tool)) return undefined;
+    return new Error(
       "The user took over this Lens page, so page actions are paused until they resume agent access in Lens. Read and capture tools still work.",
     );
   }
   if (state.paused || current.generation !== state.generation) {
-    throw new Error("Lens automation is paused for direct interaction. Wait for the user to resume it in Lens.");
+    return new Error("Lens automation is paused for direct interaction. Wait for the user to resume it in Lens.");
   }
+  return undefined;
+}
+export function assertLensAutomationAllowed() {
+  const current = context.getStore();
+  const error = current && stopError(current);
+  if (error) throw error;
+}
+/**
+ * Call `onStop` once, as soon as a pause or takeover denies the current tool
+ * call (immediately if it already does). Returns the unsubscribe.
+ */
+export function watchLensAutomationStop(onStop: (error: Error) => void): () => void {
+  const current = context.getStore();
+  if (!current?.state) return () => {};
+  const listener = () => {
+    const error = stopError(current);
+    if (!error) return;
+    current.stopListeners.delete(listener);
+    onStop(error);
+  };
+  current.stopListeners.add(listener);
+  listener();
+  return () => current.stopListeners.delete(listener);
 }
 /**
  * The user clicked or typed in the page itself. While an agent is driving the
@@ -191,7 +218,7 @@ export async function runLensAutomation<T>(
   reporting: LensAutomationReporting<T> = {},
 ): Promise<T> {
   return context.run({
-    tool, acquired: false, actsOnPage: reporting.actsOnPage ?? false, downloads: [],
+    tool, acquired: false, actsOnPage: reporting.actsOnPage ?? false, downloads: [], stopListeners: new Set(),
   }, async () => {
     try {
       const result = await run().finally(() => {
