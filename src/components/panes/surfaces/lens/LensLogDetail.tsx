@@ -546,7 +546,7 @@ export function LensLogEntryDetail(props: {
     <section
       id={id}
       aria-label={ariaLabel}
-      data-testid={id}
+      data-testid={testId}
       data-lens-inspector-placement="right"
       className={sx(d.inspector)}
     >
