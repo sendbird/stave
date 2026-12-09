@@ -1689,6 +1689,9 @@ first and otherwise uses recent activity. Drag a task or press Alt + Up/Down
 to place it; a placed task keeps its position, while new tasks still appear
 first. Reset order returns to activity order. The sidebar keeps running and
 waiting tasks first and shows at most three open tasks per workspace, with the
-rest behind +N more. Task pins and tab pins are separate.
+rest behind +N more. When a folded task still holds queued messages, that line
+also says how many and whether they are paused, for example "2 queued ·
+paused", and the task's row shows its count once expanded. Task pins and tab
+pins are separate.
 
 If an independent review is blocked, Tars can send recovery guidance to that review while preserving its model, permissions and remaining budget. A provider usage limit saves a resume reservation. If the reset time is unknown, Stave checks usage every five minutes and resumes only when headroom is confirmed. Your manual pauses, takeovers, approvals and daily limits still require your action.

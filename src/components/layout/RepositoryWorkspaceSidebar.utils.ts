@@ -25,7 +25,8 @@ import {
   isDelegatedTask,
   isTaskArchived,
 } from "@/lib/tasks";
-import type { ChatMessage, Task } from "@/types/chat";
+import type { ChatMessage, PromptDraft, Task } from "@/types/chat";
+import { resolveQueuePause, type UsageLimitPauseByTask } from "@/store/task-work-pause";
 import {
   isDefaultWorkspaceName,
   type RepositoryAppearanceColorId,
@@ -685,26 +686,104 @@ export function buildWorkspaceProgressTaskItems(args: {
 /** Open task rows a collapsed workspace shows before "+N more". */
 export const WORKSPACE_TASK_ROW_LIMIT = 3;
 
+/** A task's queued messages, and whether its queue waits for the user. */
+export interface TaskQueuedTurns {
+  count: number;
+  paused: boolean;
+}
+
+/** Queued messages folded under "+N more": how many, and how many wait paused. */
+export interface HiddenQueuedTurns {
+  count: number;
+  pausedCount: number;
+}
+
+/**
+ * Queued messages per task, as `[taskId, count, paused]` sorted by task id,
+ * for a selector to return as one string. Read only from the session that
+ * owns the drafts: `null` (the workspace is not loaded here) reads as none,
+ * never as a count it cannot confirm. Paused is the composer's own rule: a
+ * usage limit, or an item restored after a restart that the user has not
+ * released.
+ */
+export function readTaskQueuedTurnEntries(args: {
+  promptDraftByTask: Readonly<Record<string, Pick<PromptDraft, "queuedTurns"> | undefined>> | null | undefined;
+  usageLimitPauseByTask: UsageLimitPauseByTask;
+  restoredQueueReleasedByTask: Readonly<Record<string, true | number | undefined>>;
+  sessionStartedAt?: number;
+}): Array<[taskId: string, count: number, paused: boolean]> {
+  const entries: Array<[string, number, boolean]> = [];
+  for (const [taskId, draft] of Object.entries(args.promptDraftByTask ?? {})) {
+    const queuedTurns = draft?.queuedTurns ?? [];
+    if (queuedTurns.length === 0) continue;
+    const paused = resolveQueuePause({
+      queuedTurns,
+      usageLimitPause: args.usageLimitPauseByTask[taskId],
+      restoredQueueReleased: args.restoredQueueReleasedByTask[taskId],
+      ...(args.sessionStartedAt !== undefined ? { sessionStartedAt: args.sessionStartedAt } : {}),
+    }) !== null;
+    entries.push([taskId, queuedTurns.length, paused]);
+  }
+  return entries.sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0));
+}
+
+/** The selector's string back into a lookup. */
+export function parseTaskQueuedTurnEntries(key: string): ReadonlyMap<string, TaskQueuedTurns> {
+  const entries = key ? (JSON.parse(key) as Array<[string, number, boolean]>) : [];
+  return new Map(entries.map(([taskId, count, paused]) => [taskId, { count, paused }]));
+}
+
+function summarizeHiddenQueuedTurns(
+  hidden: readonly WorkspaceProgressTaskItem[],
+  queuedByTask: ReadonlyMap<string, TaskQueuedTurns> | undefined,
+): HiddenQueuedTurns | null {
+  let count = 0;
+  let pausedCount = 0;
+  for (const item of hidden) {
+    const queued = queuedByTask?.get(item.taskId);
+    if (!queued) continue;
+    count += queued.count;
+    if (queued.paused) pausedCount += queued.count;
+  }
+  return count > 0 ? { count, pausedCount } : null;
+}
+
 /**
  * The compact default under a workspace row. Only tasks worth a glance show:
  * running or waiting, unread (a finished turn the user has not read) or
  * pinned, at most `WORKSPACE_TASK_ROW_LIMIT`. A workspace with none of them
  * stays one line; the rest fold into "+N more" until the user expands it.
+ *
+ * Queued messages of a folded task are summed on the disclosure
+ * (`hiddenQueued`), so a read, idle task that still holds paused messages is
+ * found without opening it, even when it is the workspace's only task or the
+ * visible rows are full.
  */
 export function selectCompactWorkspaceTaskRows(args: {
   items: readonly WorkspaceProgressTaskItem[];
   unreadTaskIds: ReadonlySet<string>;
   expanded: boolean;
-}): { rows: WorkspaceProgressTaskItem[]; hiddenCount: number } {
+  queuedByTask?: ReadonlyMap<string, TaskQueuedTurns>;
+}): { rows: WorkspaceProgressTaskItem[]; hiddenCount: number; hiddenQueued?: HiddenQueuedTurns } {
   const notable = args.items.filter(
     (item) => item.status !== "idle" || item.pinned || args.unreadTaskIds.has(item.taskId),
   );
-  if (notable.length === 0) {
+  const anyQueued = args.items.some((item) => args.queuedByTask?.has(item.taskId));
+  if (notable.length === 0 && !anyQueued) {
     return { rows: [], hiddenCount: 0 };
   }
   if (args.expanded) {
     return { rows: [...args.items], hiddenCount: 0 };
   }
   const rows = notable.slice(0, WORKSPACE_TASK_ROW_LIMIT);
-  return { rows, hiddenCount: args.items.length - rows.length };
+  const shown = new Set(rows.map((item) => item.taskId));
+  const hiddenQueued = summarizeHiddenQueuedTurns(
+    args.items.filter((item) => !shown.has(item.taskId)),
+    args.queuedByTask,
+  );
+  return {
+    rows,
+    hiddenCount: args.items.length - rows.length,
+    ...(hiddenQueued ? { hiddenQueued } : {}),
+  };
 }
