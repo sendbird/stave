@@ -5,7 +5,7 @@
  * panel says where the page goes (`placeholderRef`), when a guest exists
  * (`attachGuest` / `detachGuest`), where chrome that must paint over the page
  * goes (`chromeLayer`), and when its own chrome needs the space
- * (`setFloatingSurfaceOpen`). Everything else — whether presenting means an IPC
+ * (`blockPopupPointer`). Everything else — whether presenting means an IPC
  * round trip or a style write, whether "chrome is up" means anything at all —
  * is the implementation's business.
  *
@@ -49,11 +49,6 @@ export type LensSurfaceHostHandle = {
   attachGuest: () => Promise<void>;
   /** The panel is going away or its session is being replaced. */
   detachGuest: () => void;
-  /**
-   * Panel-owned chrome that overlaps the preview is opening or closing.
-   *
-   * Only meaningful while the guest cannot be painted under DOM content; a
-   * host whose guest is a DOM element ignores it.
-   */
-  setFloatingSurfaceOpen: (open: boolean) => void;
+  /** Keep overlapping toolbar popups clickable until the returned cleanup runs. */
+  blockPopupPointer: () => () => void;
 };

@@ -1,31 +1,31 @@
-import type { LensViewportWidth } from "../../../src/lib/lens/lens-viewport";
+import type { LensViewportSize } from "../../../src/lib/lens/lens-viewport";
 
-const MAX_REMEMBERED_WIDTHS = 64;
-const widths = new Map<string, Exclude<LensViewportWidth, "fit">>();
+const MAX_REMEMBERED_SIZES = 64;
+const sizes = new Map<string, Exclude<LensViewportSize, "fit">>();
 
 function key(workspaceId: string, lensSessionId: string): string {
   return `${workspaceId}\u0000${lensSessionId}`;
 }
 
-export function getLensViewportWidth(
+export function getLensViewportSize(
   workspaceId: string,
   lensSessionId: string,
-): LensViewportWidth {
-  return widths.get(key(workspaceId, lensSessionId)) ?? "fit";
+): LensViewportSize {
+  return sizes.get(key(workspaceId, lensSessionId)) ?? "fit";
 }
 
-/** Remember only fixed widths, across guest rebuilds and within this app run. */
-export function rememberLensViewportWidth(
+/** Remember only fixed sizes, across guest rebuilds and within this app run. */
+export function rememberLensViewportSize(
   workspaceId: string,
   lensSessionId: string,
-  width: LensViewportWidth,
+  size: LensViewportSize,
 ): void {
   const id = key(workspaceId, lensSessionId);
-  widths.delete(id);
-  if (width === "fit") return;
-  widths.set(id, width);
-  if (widths.size > MAX_REMEMBERED_WIDTHS) {
-    const oldest = widths.keys().next();
-    if (!oldest.done) widths.delete(oldest.value);
+  sizes.delete(id);
+  if (size === "fit") return;
+  sizes.set(id, size);
+  if (sizes.size > MAX_REMEMBERED_SIZES) {
+    const oldest = sizes.keys().next();
+    if (!oldest.done) sizes.delete(oldest.value);
   }
 }

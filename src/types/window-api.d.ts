@@ -2690,7 +2690,7 @@ interface WindowSecretsApi {
 
 interface WindowLensApi extends LensReviewApi {
   getHostZoomFactor?: () => number;
-  setViewportWidth?: (args: LensViewportArgs) => Promise<{ ok: boolean }>;
+  setViewportSize?: (args: LensViewportArgs) => Promise<{ ok: boolean }>;
   subscribeGuestViewport?: (listener: (payload: LensGuestViewportRequest) => void) => () => void;
   reportGuestViewport?: (payload: LensGuestViewportResult) => void;
   listCredentials?: () => Promise<{

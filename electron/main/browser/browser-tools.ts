@@ -1,5 +1,5 @@
-import { LensViewportArgsSchema, type LensViewport } from "../../../src/lib/lens/lens-viewport";
-import { readLensViewport, setLensViewportWidth } from "./browser-viewport";
+import { LENS_VIEWPORT_MAX, LENS_VIEWPORT_MIN, LensViewportArgsSchema, lensViewportSizeFromArgs, type LensViewport } from "../../../src/lib/lens/lens-viewport";
+import { readLensViewport, setLensViewportSize } from "./browser-viewport";
 import { buildToolImageReferenceText } from "../../../src/lib/tool-images/tool-images";
 import { getToolImageStore } from "../tool-images/tool-image-service";
 import { writeWorkspaceScratchFile } from "../utils/workspace-scratch";
@@ -470,18 +470,20 @@ export function registerBrowserTools(rawServer: McpServer): void {
     "stave_lens_set_viewport",
     {
       description:
-        "Set a Lens session's responsive layout width to 390, 820, or 1280 CSS pixels, or use fit to follow the pane. Returns the measured page viewport. The width stays set for this session until changed.",
+        `Set a Lens session's responsive viewport in CSS pixels (${LENS_VIEWPORT_MIN}–${LENS_VIEWPORT_MAX} per axis), or use width: fit to follow the pane. Omit height to follow the pane height. Returns the measured page viewport. The size stays set for this session until changed.`,
       inputSchema: LensViewportArgsSchema.shape,
     },
-    async ({ workspaceId, lensSessionId, width }) => {
+    async (args) => {
+      const parsed = LensViewportArgsSchema.parse(args);
+      const { workspaceId, lensSessionId, width, height } = parsed;
       const session = await acquireSession(workspaceId, lensSessionId);
       const viewport = await withLensAction(
         session.webContents.id,
         "stave_lens_set_viewport",
-        String(width),
-        () => setLensViewportWidth(session, width),
+        height === undefined ? String(width) : `${width} × ${height}`,
+        () => setLensViewportSize(session, lensViewportSizeFromArgs(parsed)),
       );
-      return toStructuredResult({ ok: true, width, viewport });
+      return toStructuredResult({ ok: true, width, height, viewport });
     },
   );
 

@@ -19,7 +19,7 @@ import {
   type LensGuestStyle,
   type LensGuestPlacement,
 } from "./lens-guest-placement";
-import type { LensGuestViewportRequest, LensViewportWidth } from "./lens-viewport";
+import type { LensGuestViewportRequest, LensViewport, LensViewportSize } from "./lens-viewport";
 import type { LensCapturePaintRequest, LensBounds } from "./lens.types";
 
 /**
@@ -85,7 +85,7 @@ type GuestRecord = {
   /** Resolves with the guest's WebContents id once it has attached. */
   attached: Promise<number>;
   captureRequests: Set<string>;
-  viewportWidth: LensViewportWidth;
+  viewportSize: LensViewportSize;
   zoomRatio: number;
   geometryDirty: boolean;
   placement: LensGuestPlacement;
@@ -101,8 +101,8 @@ export function subscribeLensGuestViewport(listener: () => void): () => void {
   return () => { viewportListeners.delete(listener); };
 }
 
-export function getLensGuestViewportWidth(identity: LensGuestIdentity): LensViewportWidth {
-  return guests.get(lensGuestKey(identity))?.viewportWidth ?? "fit";
+export function getLensGuestViewportSize(identity: LensGuestIdentity): LensViewportSize {
+  return guests.get(lensGuestKey(identity))?.viewportSize ?? "fit";
 }
 
 function notifyViewportListeners(): void {
@@ -120,14 +120,14 @@ function refreshGuestZoom(record: GuestRecord): void {
 
 export function refreshLensFixedGuestZoom(): void {
   for (const [key, record] of guests) {
-    if (record.viewportWidth === "fit") continue;
+    if (record.viewportSize === "fit") continue;
     refreshGuestZoom(record);
     record.geometryDirty = true;
     applyPlacement(key);
   }
 }
 
-export function applyLensGuestViewport(request: LensGuestViewportRequest): number | null {
+export function applyLensGuestViewport(request: LensGuestViewportRequest): LensViewport | null {
   const key = lensGuestKey(request);
   const record = guests.get(key);
   if (!record) return null;
@@ -137,15 +137,18 @@ export function applyLensGuestViewport(request: LensGuestViewportRequest): numbe
     return null;
   }
 
-  const widthChanged = record.viewportWidth !== request.width;
-  record.viewportWidth = request.width;
+  const { size } = request;
+  const sizeChanged = record.viewportSize !== size;
+  record.viewportSize = size;
   record.geometryDirty = true;
   refreshGuestZoom(record);
   applyPlacement(key);
-  if (widthChanged) notifyViewportListeners();
-  return request.width === "fit"
-    ? Math.max(1, Math.round(record.element.clientWidth / record.zoomRatio))
-    : request.width;
+  if (sizeChanged) notifyViewportListeners();
+  const toPagePixels = (extent: number) => Math.max(1, Math.round(extent / record.zoomRatio));
+  return {
+    innerWidth: size === "fit" ? toPagePixels(record.element.clientWidth) : size.width,
+    innerHeight: (size === "fit" ? undefined : size.height) ?? toPagePixels(record.element.clientHeight),
+  };
 }
 
 /**
@@ -157,6 +160,7 @@ const presenters = createLensGuestPresenterRegistry();
 let surfaceRoot: HTMLDivElement | null = null;
 let focusBorrow: LensGuestFocusBorrowState = EMPTY_LENS_GUEST_FOCUS_BORROW;
 let isGuestPointerPassthroughActive = false;
+const guestPopupPointerBlocks = new Map<string, Set<symbol>>();
 
 const guestPointerPassthrough = createLensGuestPointerPassthroughTracker(
   (active) => {
@@ -372,7 +376,7 @@ function waitForAttach(element: LensGuestElement): Promise<number> {
  */
 export function ensureLensGuest(
   descriptor: LensGuestDescriptor,
-  viewportWidth: LensViewportWidth = "fit",
+  viewportSize: LensViewportSize = "fit",
 ): Promise<number> {
   const key = lensGuestKey(descriptor);
   releaseLensGuest(descriptor);
@@ -386,7 +390,7 @@ export function ensureLensGuest(
     chromeLayer,
     attached,
     captureRequests: new Set(),
-    viewportWidth,
+    viewportSize,
     zoomRatio: 1,
     geometryDirty: false,
     placement: { rect: null, presented: false },
@@ -395,7 +399,7 @@ export function ensureLensGuest(
   guests.set(key, record);
 
   const updateZoom = () => {
-    if (record.viewportWidth === "fit") return;
+    if (record.viewportSize === "fit") return;
     refreshGuestZoom(record);
     record.geometryDirty = true;
     applyPlacement(key);
@@ -454,7 +458,7 @@ function applyPlacement(key: string): void {
   }
 
   const style = resolveLensGuestStyle(record.placement);
-  const pointerEvents = isGuestPointerPassthroughActive
+  const pointerEvents = isGuestPointerPassthroughActive || guestPopupPointerBlocks.has(key)
     ? "none"
     : style.pointerEvents;
   // A filter keeps a hidden guest composited without making it visible or
@@ -480,14 +484,14 @@ function applyPlacement(key: string): void {
   record.appliedStyle = { ...style, pointerEvents };
   record.geometryDirty = false;
   const target = record.element.style;
-  const geometry = record.viewportWidth === "fit"
-    ? { left: style.left, width: style.width, transform: "" }
-    : resolveLensFixedGuestStyle(style, record.viewportWidth, record.zoomRatio);
+  const geometry = record.viewportSize === "fit"
+    ? { ...style, transform: "" }
+    : resolveLensFixedGuestStyle(style, record.viewportSize, record.zoomRatio);
   target.left = geometry.left;
-  target.top = style.top;
+  target.top = geometry.top;
   target.width = geometry.width;
   target.transform = geometry.transform;
-  target.height = style.height;
+  target.height = geometry.height;
   target.opacity = guestOpacity;
   target.pointerEvents = pointerEvents;
 
@@ -602,6 +606,21 @@ export function releaseLensGuestPointerPassthrough(pointerId: number): void {
 /** Clear every pointer acquisition after a host lifecycle boundary. */
 export function resetLensGuestPointerPassthrough(): void {
   guestPointerPassthrough.reset();
+}
+
+/** A scaled native guest can receive hits through a visible toolbar popup. */
+export function blockLensGuestPopupPointer(identity: LensGuestIdentity): () => void {
+  const key = lensGuestKey(identity);
+  const token = Symbol();
+  const blocks = guestPopupPointerBlocks.get(key) ?? new Set<symbol>();
+  blocks.add(token);
+  guestPopupPointerBlocks.set(key, blocks);
+  applyPlacement(key);
+  return () => {
+    if (!blocks.delete(token) || blocks.size > 0) return;
+    guestPopupPointerBlocks.delete(key);
+    applyPlacement(key);
+  };
 }
 
 /**

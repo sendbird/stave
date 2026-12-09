@@ -1,18 +1,15 @@
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
 
 /**
- * Below this toolbar width the element picker and visual comments move into
- * the overflow menu. Without them the remaining page tools (view switch, the
- * menu, full view) stay on one row of their own; with them the block wraps
- * inside itself and full view ends up alone on a fourth row. The full block
- * is about 285px with both counts at their three-digit cap, so 320px leaves
- * room for it plus the toolbar padding.
+ * Below this width the toolbar uses separate navigation and page-tool rows.
+ * The picker and comments move to overflow; viewport and view controls use
+ * icons so long dimensions and diagnostic counts cannot force another row.
  *
  * Measured against the toolbar, not the window: Lens shares the window with
  * the sidebar and other panes, so only its own width says how much room the
  * tools have.
  */
-export const LENS_CHROME_COMPACT_WIDTH = 320;
+export const LENS_CHROME_COMPACT_WIDTH = 480;
 
 /** Whether `width` is narrow enough for the compact toolbar. */
 export function isLensChromeCompact(width: number): boolean {

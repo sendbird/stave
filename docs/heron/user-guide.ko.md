@@ -1299,7 +1299,7 @@ Stave를 다시 열면 더 이상 답할 수 없는 요청은 기록에 남고, 
 
 편집 한도를 넘는 UTF-8 텍스트 파일은 읽기 전용으로 열립니다. **이전 구간**과 **다음 구간**으로 내용을 살피고, **파일에서 찾기**로 입력한 문자열을 그대로 검색합니다. **최신 내용 따라가기**를 켜면 새 출력이 추가될 때 끝으로 이동합니다. 줄 번호가 있는 대화 링크는 해당 줄로 이동합니다. 터미널 색상 코드는 제거합니다. 읽는 중 파일이 바뀌면 **다시 읽기**를 눌러 최신 버전을 엽니다.
 
-Lens 미리보기에서 **맞춤** 메뉴를 열고 **390픽셀**, **820픽셀**, **1280픽셀** 중 하나를 골라 반응형 레이아웃을 확인합니다. 패널보다 넓은 미리보기는 전체 너비가 보이도록 축소됩니다. 패널 너비를 다시 따르려면 **맞춤**을 선택합니다.
+Lens 미리보기에서 휴대폰 아이콘을 눌러 **화면 크기**를 엽니다. **휴대폰**, **태블릿**, **데스크톱**을 고르거나 너비와 높이를 입력하고 **적용**을 누릅니다. **회전**을 누르면 너비와 높이를 바꿔 다른 방향을 확인할 수 있습니다. 미리보기는 패널 안에 들어오도록 축소되며, 페이지 레이아웃은 지정한 CSS 크기를 따릅니다. **맞춤**을 선택하면 패널 크기를 다시 따릅니다. 패널이 좁을 때는 **추가 브라우저 도구**에서 요소 선택과 시각적 댓글을 사용할 수 있습니다.
 
 화면 보기: [명령 팔레트](https://github.com/sendbird/stave/blob/main/docs/screenshots/guide/ko/command-palette.png) · [워크스페이스 도구](https://github.com/sendbird/stave/blob/main/docs/screenshots/guide/ko/workspace-tools.png) · [정보 패널](https://github.com/sendbird/stave/blob/main/docs/screenshots/guide/ko/information-panel.png) · [Lens 도구 막대](https://github.com/sendbird/stave/blob/main/docs/screenshots/guide/ko/lens.png) · [설정 > MCP](https://github.com/sendbird/stave/blob/main/docs/screenshots/guide/ko/settings-mcp.png)
 

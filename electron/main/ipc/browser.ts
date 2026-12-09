@@ -1,5 +1,5 @@
-import { LensViewportArgsSchema } from "../../../src/lib/lens/lens-viewport";
-import { resolveLensGuestViewport, setLensViewportWidth } from "../browser/browser-viewport";
+import { LensViewportArgsSchema, lensViewportSizeFromArgs } from "../../../src/lib/lens/lens-viewport";
+import { resolveLensGuestViewport, setLensViewportSize } from "../browser/browser-viewport";
 import { resolveLensCapturePaint } from "../browser/browser-capture-paint";
 import { registerLensReviewHandlers } from "./lens-review";
 import { readLensComponentContext } from "../browser/browser-component-context";
@@ -192,14 +192,14 @@ export function registerBrowserHandlers() {
     if (!isTrustedLensRenderer(event, getMainWindow()?.webContents)) return;
     resolveLensGuestViewport(payload);
   });
-  handleLens("lens:set-viewport-width", async (_event, args: unknown) => {
+  handleLens("lens:set-viewport-size", async (_event, args: unknown) => {
     const parsed = LensViewportArgsSchema.safeParse(args);
     if (!parsed.success) return { ok: false };
-    const { workspaceId, lensSessionId, width } = parsed.data;
+    const { workspaceId, lensSessionId } = parsed.data;
     const session = getBrowserSession(workspaceId, lensSessionId);
     if (!session) return { ok: false };
     try {
-      await setLensViewportWidth(session, width);
+      await setLensViewportSize(session, lensViewportSizeFromArgs(parsed.data));
       return { ok: true };
     } catch {
       return { ok: false };

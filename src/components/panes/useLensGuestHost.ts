@@ -54,7 +54,7 @@ export function useLensGuestHost(): void {
               workspaceId: payload.workspaceId,
               lensSessionId: payload.lensSessionId,
               partition: payload.partition,
-            }, payload.viewportWidth);
+            }, payload.viewportSize);
             if (disposed) {
               // The host tore down while the guest was attaching. It is mounted
               // now and bound to nothing, so release it rather than leave a
@@ -118,8 +118,8 @@ export function useLensGuestHost(): void {
       });
 
     const unsubscribeViewport = lens.subscribeGuestViewport?.((payload) => {
-      const expectedWidth = applyLensGuestViewport(payload);
-      if (payload.requestId) lens.reportGuestViewport?.({ requestId: payload.requestId, expectedWidth });
+      const viewport = applyLensGuestViewport(payload);
+      if (payload.requestId) lens.reportGuestViewport?.({ requestId: payload.requestId, viewport });
     });
 
     const unsubscribeCapturePaint = lens.subscribeCapturePaint?.((payload) => {

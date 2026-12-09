@@ -3169,8 +3169,8 @@ contextBridge.exposeInMainWorld("api", {
         ok: boolean;
       }>,
     getHostZoomFactor: () => webFrame.getZoomFactor(),
-    setViewportWidth: (args: LensViewportArgs) =>
-      ipcRenderer.invoke("lens:set-viewport-width", args) as Promise<{ ok: boolean }>,
+    setViewportSize: (args: LensViewportArgs) =>
+      ipcRenderer.invoke("lens:set-viewport-size", args) as Promise<{ ok: boolean }>,
     subscribeGuestViewport: (listener: (payload: LensGuestViewportRequest) => void) => {
       const handler = (_event: Electron.IpcRendererEvent, payload: LensGuestViewportRequest) => listener(payload);
       ipcRenderer.on("lens:guest-viewport", handler);

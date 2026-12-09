@@ -4,38 +4,38 @@ import {
   LensGuestViewportResultSchema,
   type LensGuestViewportRequest,
   type LensViewport,
-  type LensViewportWidth,
+  type LensViewportSize,
 } from "../../../src/lib/lens/lens-viewport";
 import { getMainWindow } from "../window";
 import { assertLensAutomationAllowed } from "./browser-automation-control";
 import { executeInLensAnnotationWorld } from "./browser-annotation-world";
 import { lensCaptureLane } from "./browser-capture-lane";
 import type { BrowserSessionState } from "./browser-manager";
-import { rememberLensViewportWidth } from "./browser-viewport-state";
+import { rememberLensViewportSize } from "./browser-viewport-state";
 
 const RESIZE_TIMEOUT_MS = 2_000;
-const pending = new Map<string, (expectedWidth: number | null) => void>();
+const pending = new Map<string, (viewport: LensViewport | null) => void>();
 
 export function resolveLensGuestViewport(payload: unknown): void {
   const parsed = LensGuestViewportResultSchema.safeParse(payload);
   if (parsed.success) {
-    pending.get(parsed.data.requestId)?.(parsed.data.expectedWidth);
+    pending.get(parsed.data.requestId)?.(parsed.data.viewport);
   }
 }
 
-export function setLensViewportWidth(
+export function setLensViewportSize(
   session: BrowserSessionState,
-  width: LensViewportWidth,
+  size: LensViewportSize,
 ): Promise<LensViewport> {
-  // A width change cannot interleave with native screenshot work for this guest.
+  // A viewport change cannot interleave with native screenshot work for this guest.
   return lensCaptureLane.run(
     session.webContentsId,
     async (context) => {
       context.assertActive();
       assertLensAutomationAllowed();
-      const expectedWidth = await requestLensGuestViewport(session, width);
+      const expected = await requestLensGuestViewport(session, size);
       context.assertActive();
-      return waitForLensViewport(session, width, expectedWidth);
+      return waitForLensViewport(session, size, expected);
     },
     { timeoutMs: 2 * RESIZE_TIMEOUT_MS + 1_000 },
   );
@@ -43,8 +43,8 @@ export function setLensViewportWidth(
 
 async function requestLensGuestViewport(
   session: BrowserSessionState,
-  width: LensViewportWidth,
-): Promise<number> {
+  size: LensViewportSize,
+): Promise<LensViewport> {
   const renderer = getMainWindow()?.webContents;
   if (
     !renderer ||
@@ -57,9 +57,9 @@ async function requestLensGuestViewport(
   const { workspaceId, lensSessionId, webContentsId } = session;
   const requestId = randomUUID();
   const payload: LensGuestViewportRequest = {
-    requestId, workspaceId, lensSessionId, webContentsId, width,
+    requestId, workspaceId, lensSessionId, webContentsId, size,
   };
-  const expectedWidth = await new Promise<number | null>((resolve, reject) => {
+  const expected = await new Promise<LensViewport | null>((resolve, reject) => {
     const timer = setTimeout(() => {
       pending.delete(requestId);
       reject(new Error("Timed out waiting for the Lens host to resize the page."));
@@ -72,17 +72,17 @@ async function requestLensGuestViewport(
     });
     try {
       renderer.send("lens:guest-viewport", payload);
-      // IPC is ordered. Remember the latest sent width before awaiting replies,
+      // IPC is ordered. Remember the latest sent size before awaiting replies,
       // so a concurrent change or a guest rebuild cannot restore an older one.
-      rememberLensViewportWidth(workspaceId, lensSessionId, width);
+      rememberLensViewportSize(workspaceId, lensSessionId, size);
     } catch (error) {
       clearTimeout(timer);
       pending.delete(requestId);
       reject(error);
     }
   });
-  if (expectedWidth === null) throw new Error("The Lens guest changed before it could be resized.");
-  return expectedWidth;
+  if (expected === null) throw new Error("The Lens guest changed before it could be resized.");
+  return expected;
 }
 
 export function readLensViewport(webContents: Electron.WebContents): Promise<LensViewport> {
@@ -95,17 +95,19 @@ export function readLensViewport(webContents: Electron.WebContents): Promise<Len
 /** The host can acknowledge the style write before the guest receives its resize. */
 async function waitForLensViewport(
   session: BrowserSessionState,
-  width: LensViewportWidth,
-  expectedWidth: number,
+  size: LensViewportSize,
+  expected: LensViewport,
 ): Promise<LensViewport> {
   const timeout = new AbortController();
   const { webContents } = session;
+  const widthTolerance = size === "fit" ? 1 : 0;
+  const heightTolerance = size === "fit" || size.height === undefined ? 1 : 0;
   try {
     const deadline = delay(RESIZE_TIMEOUT_MS, undefined, {
       signal: timeout.signal,
       ref: false,
     }).then(() => {
-      throw new Error("Timed out waiting for Lens to lay out at the requested width.");
+      throw new Error("Timed out waiting for Lens to lay out at the requested size.");
     });
     // A suspended or unresponsive guest can leave an individual read pending.
     while (true) {
@@ -113,7 +115,10 @@ async function waitForLensViewport(
         throw new Error("The Lens guest closed while resizing.");
       }
       const viewport = await Promise.race([readLensViewport(webContents), deadline]);
-      if (Math.abs(viewport.innerWidth - expectedWidth) <= (width === "fit" ? 1 : 0)) return viewport;
+      if (
+        Math.abs(viewport.innerWidth - expected.innerWidth) <= widthTolerance &&
+        Math.abs(viewport.innerHeight - expected.innerHeight) <= heightTolerance
+      ) return viewport;
       await Promise.race([delay(25, undefined, { ref: false }), deadline]);
     }
   } finally {

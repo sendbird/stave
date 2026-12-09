@@ -44,7 +44,7 @@ function renderChrome(args: {
           isUrlInputFocused,
         },
         panelTab: args.panelTab,
-        viewport: { width: "fit", setWidth: noop },
+        viewport: { size: "fit", setSize: noop },
         onPanelTabChange: noop,
         consoleEntryCount: 12,
         networkEntryCount: 1,
@@ -67,7 +67,6 @@ function renderChrome(args: {
         },
         pageLinks: { copyAddress: noop, openInBrowser: noop },
         fullView: { available: true, active: false, toggle: noop },
-        onFloatingSurfaceOpenChange: noop,
       }),
     );
   }

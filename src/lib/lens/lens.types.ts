@@ -1,4 +1,4 @@
-import type { LensViewportWidth } from "./lens-viewport";
+import type { LensViewportSize } from "./lens-viewport";
 
 // ---------------------------------------------------------------------------
 // Browser feature – shared types (renderer + main via IPC)
@@ -122,7 +122,7 @@ export type LensSessionCloseReason =
  * on bind; main re-resolves them and never trusts the echo.
  */
 export interface LensGuestRequiredPayload {
-  viewportWidth?: LensViewportWidth;
+  viewportSize?: LensViewportSize;
   workspaceId: string;
   lensSessionId: string;
   /** Partition main resolved. The renderer sets it verbatim on the tag. */

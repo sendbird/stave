@@ -33,8 +33,8 @@ import { useLensDomSurfaceHost } from "@/components/panes/surfaces/lens/useLensD
 import { useLensPanelOwnerWorkspaceId } from "@/components/panes/surfaces/lens/useLensPanelOwnerWorkspaceId";
 import { useLensFullView } from "@/components/panes/surfaces/lens/useLensFullView";
 import { useLensPageLinks } from "@/components/panes/surfaces/lens/useLensPageLinks";
-import { getLensGuestViewportWidth, subscribeLensGuestViewport } from "@/lib/lens/lens-guest-host";
-import type { LensViewportWidth } from "@/lib/lens/lens-viewport";
+import { getLensGuestViewportSize, subscribeLensGuestViewport } from "@/lib/lens/lens-guest-host";
+import type { LensViewportSize } from "@/lib/lens/lens-viewport";
 import { parsePanePanelId } from "@/lib/panes/types";
 import { useAppStore } from "@/store/app.store";
 
@@ -119,14 +119,15 @@ function LensSessionSurface(args: {
   );
 
   const hasLensApi = Boolean(window.api?.lens);
-  const viewportWidth = useSyncExternalStore(
+  const viewportSize = useSyncExternalStore(
     subscribeLensGuestViewport,
-    () => workspaceId ? getLensGuestViewportWidth({ workspaceId, lensSessionId }) : "fit",
+    () => workspaceId ? getLensGuestViewportSize({ workspaceId, lensSessionId }) : "fit",
   );
-  const setViewportWidth = async (width: LensViewportWidth) => {
+  const setViewportSize = async (size: LensViewportSize) => {
     if (!workspaceId) return;
+    const dimensions = size === "fit" ? { width: size } : size;
     try {
-      const result = await window.api?.lens?.setViewportWidth?.({ workspaceId, lensSessionId, width });
+      const result = await window.api?.lens?.setViewportSize?.({ workspaceId, lensSessionId, ...dimensions });
       if (result?.ok) return;
     } catch {
       // IPC can fail while the session or window closes.
@@ -353,11 +354,11 @@ function LensSessionSurface(args: {
           lensPageActionDisabled={lensPageActionDisabled}
           navigation={session}
           networkEntryCount={networkEntries.length + networkBufferedCount}
-          onFloatingSurfaceOpenChange={surface.setFloatingSurfaceOpen}
+          blockPopupPointer={surface.blockPopupPointer}
           onPanelTabChange={setLensPanelTab}
           overlayModes={overlayModes}
           panelTab={lensPanelTab}
-          viewport={{ width: viewportWidth, setWidth: setViewportWidth }}
+          viewport={{ size: viewportSize, setSize: setViewportSize }}
           picker={{ disabled: pickerDisabled, tooltip: pickerTooltip }}
         />
 
