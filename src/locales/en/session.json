@@ -218,7 +218,9 @@
     "conversationTurnActions3": "Roll back to this response?",
     "conversationTurnActions4": "Stave will remove every later message from this task. Any later Codex turns will also be removed from its thread. Workspace file changes are not reverted.",
     "conversationTurnActions5": "Cancel",
-    "conversationTurnActions6": "Roll back conversation"
+    "conversationTurnActions6": "Roll back conversation",
+    "tarsFollowUp": "Tars follow-up",
+    "tarsFollowUpHint": "Open a Tars draft with this message as context"
   },
   "conversationTurnRail": {
     "ariaLabel": "Conversation turn navigator",

@@ -3,7 +3,8 @@ import { ForkReturnAction } from "./ForkReturnAction";
 import { i18n, useTranslation } from "@/i18n";
 import { useState } from "react";
 import { transition } from "@/components/aui/recipes/transition";
-import { GitFork, Undo2 } from "lucide-react";
+import { GitFork, MessageSquareShare, Undo2 } from "lucide-react";
+import { askTarsAboutTaskMessage } from "@/components/tars/ask-tars";
 import { MessageAction } from "@/components/ai-elements";
 import { Button, Loader, toast } from "@/components/ui";
 import {
@@ -156,6 +157,15 @@ export function ConversationTurnActions(props: {
           <TurnFileActions taskId={props.taskId} messageId={props.messageId} variant="inline" />
         )}
         <ForkReturnAction taskId={props.taskId} messageId={props.messageId} variant={preview ? "preview" : "inline"} />
+        {/* Opens the Tars draft with this message as context; it never sends. */}
+        <MessageAction
+          label={i18n.t("session:conversationTurnActions.tarsFollowUpHint")}
+          data-conversation-turn-action="tars-follow-up"
+          className={sx(preview ? styles.actionPreview : styles.actionInline, transition.control)}
+          onClick={() => { void askTarsAboutTaskMessage({ taskId: props.taskId, messageId: props.messageId }); }}
+        >
+          <MessageSquareShare className={sx(styles.iconSm)} />
+          {i18n.t("session:conversationTurnActions.tarsFollowUp")}</MessageAction>
       </div>
 
       <Dialog open={rollbackOpen} onOpenChange={setRollbackDialogOpen}>
