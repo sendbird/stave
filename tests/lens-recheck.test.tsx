@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { applyAppLocale, i18n } from "@/i18n";
+import { registerPaneHostController } from "@/components/panes/pane-host-controller";
 import { recheckLensRecordPage } from "@/components/panes/surfaces/lens/lens-recheck";
 import { LensRecordRecheck } from "@/components/panes/surfaces/lens/LensRecordRecheck";
 import { lensRecheckGate } from "@/lib/lens/lens-recheck";
@@ -70,12 +71,22 @@ describe("when a kept Lens record's page can be checked again", () => {
 const calls: string[] = [];
 let ports: WorkspaceListeningPortsResult = available(port());
 let onOpen: (() => void) | null = null;
+// A mounted pane host takes the Lens tab opens; without one they would queue
+// and spill into whichever later test registers a host in this process.
+let unregisterPaneHost: (() => void) | null = null;
 const originalWindow = (globalThis as { window?: unknown }).window;
 
 beforeEach(() => {
   calls.length = 0;
   ports = available(port());
   onOpen = null;
+  unregisterPaneHost = registerPaneHostController({
+    openSurface: (surface) => { calls.push(`pane ${surface.kind}`); return true; },
+    closeSurface: () => {},
+    focusSurface: () => {},
+    splitActivePanel: () => {},
+    toggleTerminalGroup: () => {},
+  });
   (globalThis as { window?: unknown }).window = {
     ...(originalWindow as object ?? {}),
     api: {
@@ -89,6 +100,8 @@ beforeEach(() => {
   useAppStore.setState({ activeWorkspaceId: WS, lensTabs: [{ id: "lens-a" }, { id: "lens-b" }] as never });
 });
 afterEach(async () => {
+  unregisterPaneHost?.();
+  unregisterPaneHost = null;
   (globalThis as { window?: unknown }).window = originalWindow;
   applyAppLocale("en");
   await i18n.changeLanguage("en");
@@ -97,7 +110,7 @@ afterEach(async () => {
 describe("checking the current screen again", () => {
   test("reads the ports again and moves the record's own Lens tab to its address", async () => {
     expect(await recheckLensRecordPage(record)).toEqual({ status: "opened", lensSessionId: "lens-a" });
-    expect(calls).toEqual([`ports ${WS}`, "open lens-a", `navigate lens-a ${record.pageUrl}`]);
+    expect(calls).toEqual([`ports ${WS}`, "pane lens", "open lens-a", `navigate lens-a ${record.pageUrl}`]);
   });
 
   test("a server that stopped since the list was shown opens nothing", async () => {
@@ -121,7 +134,7 @@ describe("checking the current screen again", () => {
   test("moving to another workspace while the session opens stops before navigating", async () => {
     onOpen = () => useAppStore.setState({ activeWorkspaceId: "ws-other" });
     expect(await recheckLensRecordPage(record)).toEqual({ status: "blocked", reason: "otherWorkspace" });
-    expect(calls).toEqual([`ports ${WS}`, "open lens-a"]);
+    expect(calls).toEqual([`ports ${WS}`, "pane lens", "open lens-a"]);
   });
 
   test("with the record's tab closed, the newest Lens tab is reused", async () => {
