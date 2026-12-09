@@ -87,11 +87,14 @@ export function useTarsAttachments() {
         const dot = original.lastIndexOf(".");
         const extension = dot > 0 ? original.slice(dot) : "";
         const stem = extension ? original.slice(0, dot) : original;
-        let name = original;
-        for (let number = 2; names.has(name); number++) {
-          const suffix = ` (${number})${extension}`;
-          name = suffix.length < 500 ? `${stem.slice(0, 500 - suffix.length)}${suffix}` : `${original.slice(0, 480)} (${number})`;
-        }
+        const withSuffix = (suffix: string) => {
+          const ending = suffix + extension;
+          return ending.length < 500
+            ? stem.slice(0, 500 - ending.length) + ending
+            : original.slice(0, 500 - suffix.length) + suffix;
+        };
+        let name = withSuffix("");
+        for (let number = 2; names.has(name); number++) name = withSuffix(` (${number})`);
         names.add(name);
         if (ref) savedMarkdown.push({ ...ref, name });
         next.push(part.type === "file_context" ? { ...part, filePath: name } : { ...part, label: name });

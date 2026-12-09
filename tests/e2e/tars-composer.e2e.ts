@@ -683,3 +683,19 @@ test("a saved report from other work stays with Tars while the selected task rec
     attachments: [{ filePath: "foreign.md", content: "# Other work" }] });
   expect(messages[0]).not.toHaveProperty("savedMarkdown");
 });
+
+test("long Markdown attachment names retain their extension when shortened and disambiguated", async ({ page }) => {
+  await page.goto("/?stavePreview=tars");
+  const composer = page.locator("[data-tars-composer]");
+  const picker = composer.locator('input[type="file"]');
+  const name = "a".repeat(500) + ".md";
+  for (const [index, content] of ["first", "second"].entries()) {
+    await picker.setInputFiles({ name, mimeType: "text/markdown", buffer: Buffer.from(content) });
+    await expect(composer.getByRole("button", { name: /^Remove attached file a/ })).toHaveCount(index + 1);
+  }
+  await composer.getByRole("button", { name: "Send", exact: true }).click();
+  const { messages } = await page.evaluate(() => JSON.parse(sessionStorage.getItem("stave-preview-conversation")!));
+  expect(messages[0].attachments.map((file: { filePath: string }) => file.filePath)).toEqual([
+    "a".repeat(497) + ".md", "a".repeat(493) + " (2).md",
+  ]);
+});
