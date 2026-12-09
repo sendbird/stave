@@ -138,6 +138,7 @@ import {
 } from "./chat-input.attachments";
 import { ComposerShelf } from "./composer-shelf/ComposerShelf";
 import { reorderQueuedTurns } from "./composer-shelf/composer-shelf.utils";
+import { selectTaskPromptDraft } from "@/store/prompt-draft-state";
 import {
   applyQueuedTurnEdit,
   offerQueuedTurnRemovalUndo,
@@ -171,13 +172,8 @@ import {
 
 const PROMPT_DRAFT_SAVE_DELAY_MS = 1200;
 
-/** A task's stored draft, wherever its workspace's session lives now. */
 function readTaskPromptDraft(taskId: string) {
-  const state = useAppStore.getState();
-  const workspaceId = state.taskWorkspaceIdById[taskId] ?? state.activeWorkspaceId;
-  return workspaceId && workspaceId !== state.activeWorkspaceId
-    ? state.workspaceRuntimeCacheById[workspaceId]?.promptDraftByTask[taskId]
-    : state.promptDraftByTask[taskId];
+  return selectTaskPromptDraft(useAppStore.getState(), taskId);
 }
 const PROMPT_DRAFT_IDLE_TIMEOUT_MS = 750;
 interface ChatInputComposerProps {

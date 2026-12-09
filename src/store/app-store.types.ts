@@ -53,7 +53,10 @@ import type {
 import type { AppSettings } from "@/store/app-settings";
 import type { AutoRoutingDecisionRecord } from "@/lib/routing/auto-routing";
 import type { AppActiveSurface, AppSurfaceActions } from "@/store/app-surface";
-import type { FailedOutgoingSendsByTask } from "@/store/failed-send-recovery";
+import type {
+  FailedOutgoingSend,
+  FailedOutgoingSendsByTask,
+} from "@/store/failed-send-recovery";
 import type { LayoutState } from "@/store/layout.utils";
 import type { RecentRepositoryState } from "@/store/repository.utils";
 import type {
@@ -822,6 +825,17 @@ export interface AppState
    * dismissing is the user saying they no longer want to send it.
    */
   dismissFailedSend: (args: { taskId: string; id: string }) => void;
+  /** Put a dismissed failed message back at `index` (Undo after Dismiss). */
+  restoreFailedSend: (args: { send: FailedOutgoingSend; index: number }) => void;
+  /**
+   * Edit a failed message: move its text and attachments into the task's
+   * composer and drop the bubble. Refused with "composer-busy" when the
+   * composer already holds something, which is never overwritten.
+   */
+  moveFailedSendToComposer: (args: {
+    taskId: string;
+    id: string;
+  }) => "moved" | "composer-busy" | null;
   /**
    * Hold a task's work after a usage limit stopped its turn or refused to
    * start one. The queue waits; the composer shelf offers to resume.

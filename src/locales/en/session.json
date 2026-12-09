@@ -285,6 +285,12 @@
     "label2": "Dismiss",
     "tooltip2": "Drop this message without sending it",
     "failedOutgoingMessageBubble3": "Dismiss",
+    "editLabel": "Edit",
+    "editTooltip": "Move this message into the composer to change it",
+    "editCopied": "Message copied",
+    "editCopiedDescription": "The composer already has a draft, so it was left as it is. Paste the message where you want it.",
+    "editCopyFailed": "Couldn't copy the message",
+    "dismissed": "Message dismissed",
     "copy": "Couldn't send this message yet",
     "description": "The task is busy or waiting on a reply. Try again once it settles.",
     "sentence44": "Not sent — {{value1}}"

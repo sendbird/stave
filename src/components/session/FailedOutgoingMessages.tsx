@@ -3,7 +3,7 @@ import { questionReplyDisplayText } from "@/lib/question-reply";
 import { AgentRunBubbleFrame } from "@/components/agent-runs/AgentRunPrompt";
 import { i18n, useTranslation } from "@/i18n";
 import { useState } from "react";
-import { RotateCcw, TriangleAlert, X } from "lucide-react";
+import { Pencil, RotateCcw, TriangleAlert, X } from "lucide-react";
 import { Loader, toast } from "@/components/ui";
 import {
   Message,
@@ -12,6 +12,8 @@ import {
   MessageContent,
 } from "@/components/ai-elements/message";
 import { useAppStore } from "@/store/app.store";
+import { copyTextToClipboard } from "@/lib/clipboard";
+import { offerUndoToast } from "@/lib/notifications/pending-undo";
 import {
   describeFailedSendAttachments,
   type FailedOutgoingSend,
@@ -24,14 +26,16 @@ const EMPTY_FAILED_SENDS: FailedOutgoingSend[] = [];
 /**
  * One outgoing message that never reached the provider.
  *
- * Retry sends the same text and attachments again; Dismiss drops the payload
- * for good and deliberately does not put it back in the composer, which may
- * already hold something the user typed after the failure.
+ * Retry sends the same text and attachments again. Edit moves them into the
+ * composer to change first, but only into an empty one: a composer holding
+ * something the user typed after the failure is never overwritten, and the
+ * text is copied instead. Dismiss drops the payload, with Undo for a moment.
  */
 export function FailedOutgoingMessageBubble(props: {
   send: FailedOutgoingSend;
   retryPending: boolean;
   onRetry: () => void;
+  onEdit: () => void;
   onDismiss: () => void;
 }) {
   useTranslation();
@@ -79,6 +83,15 @@ export function FailedOutgoingMessageBubble(props: {
             )}
             {i18n.t("session:failedOutgoingMessages.failedOutgoingMessageBubble2")}</MessageAction>
           <MessageAction
+            label={i18n.t("session:failedOutgoingMessages.editLabel")}
+            tooltip={i18n.t("session:failedOutgoingMessages.editTooltip")}
+            data-failed-send-action="edit"
+            disabled={retryPending}
+            onClick={props.onEdit}
+          >
+            <Pencil aria-hidden="true" />
+            {i18n.t("session:failedOutgoingMessages.editLabel")}</MessageAction>
+          <MessageAction
             label={i18n.t("session:failedOutgoingMessages.label2")}
             tooltip={i18n.t("session:failedOutgoingMessages.tooltip2")}
             data-failed-send-action="dismiss"
@@ -99,6 +112,8 @@ function ConnectedFailedOutgoingMessage(props: { send: FailedOutgoingSend }) {
   const [retryPending, setRetryPending] = useState(false);
   const retryFailedSend = useAppStore((state) => state.retryFailedSend);
   const dismissFailedSend = useAppStore((state) => state.dismissFailedSend);
+  const restoreFailedSend = useAppStore((state) => state.restoreFailedSend);
+  const moveFailedSendToComposer = useAppStore((state) => state.moveFailedSendToComposer);
   return (
     <FailedOutgoingMessageBubble
       send={send}
@@ -121,8 +136,28 @@ function ConnectedFailedOutgoingMessage(props: { send: FailedOutgoingSend }) {
             setRetryPending(false);
           });
       }}
+      onEdit={() => {
+        if (moveFailedSendToComposer({ taskId: send.taskId, id: send.id }) !== "composer-busy") {
+          return;
+        }
+        const text = send.questionReply ? questionReplyDisplayText(send.questionReply) : send.text;
+        void copyTextToClipboard(text).then(
+          () =>
+            toast.info(i18n.t("session:failedOutgoingMessages.editCopied"), {
+              description: i18n.t("session:failedOutgoingMessages.editCopiedDescription"),
+            }),
+          () => toast.error(i18n.t("session:failedOutgoingMessages.editCopyFailed")),
+        );
+      }}
       onDismiss={() => {
+        const index = (useAppStore.getState().failedSendsByTask[send.taskId] ?? []).findIndex(
+          (item) => item.id === send.id,
+        );
         dismissFailedSend({ taskId: send.taskId, id: send.id });
+        offerUndoToast(i18n.t("session:failedOutgoingMessages.dismissed"), {
+          undoLabel: i18n.t("common:actions.undo"),
+          onUndo: () => restoreFailedSend({ send, index: Math.max(0, index) }),
+        });
       }}
     />
   );

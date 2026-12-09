@@ -282,6 +282,12 @@
     "label2": "닫기",
     "tooltip2": "보내지 않고 이 메시지 삭제",
     "failedOutgoingMessageBubble3": "닫기",
+    "editLabel": "편집",
+    "editTooltip": "이 메시지를 입력창으로 옮겨 수정",
+    "editCopied": "메시지를 복사했습니다",
+    "editCopiedDescription": "입력창에 이미 초안이 있어 그대로 두었습니다. 원하는 위치에 붙여 넣으세요.",
+    "editCopyFailed": "메시지를 복사하지 못했습니다",
+    "dismissed": "메시지를 닫았습니다",
     "copy": "아직 이 메시지를 보내지 못했습니다",
     "description": "작업이 진행 중이거나 응답을 기다리는 중입니다. 안정된 후 다시 시도하세요.",
     "sentence44": "전송 안 됨 — {{value1}}"
