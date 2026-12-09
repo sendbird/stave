@@ -9,7 +9,7 @@ describe("applied filter chips", () => {
     const chips = fleetAppliedFilters({ filter: "running", query: " login " });
     expect(chips.map((chip) => chip.id)).toEqual(["status", "query"]);
     expect(chips.map((chip) => `${chip.property} ${chip.operator} ${chip.value}`)).toEqual([
-      "Status is Running",
+      "Status is Working",
       "Search contains login",
     ]);
   });

@@ -1124,7 +1124,7 @@ export function EditorPanel(props: EditorPanelProps) {
           ) : null}
         </RightRailPanelShell>
       </div>
-      <ConfirmDialog
+      <ConfirmDialog tone="danger"
         open={Boolean(pendingExplorerDelete)}
         title={pendingExplorerDelete?.type === "folder" ? i18n.t("editor:editorPanel.deleteFolder") : i18n.t("editor:editorPanel.deleteFile")}
         description={pendingExplorerDelete

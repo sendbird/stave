@@ -522,7 +522,7 @@ export function RepositoriesSection(args: {
           )}
         </div>
       )}
-      <ConfirmDialog
+      <ConfirmDialog tone="neutral"
         open={Boolean(repositoryToRemove)}
         title={t("settings:repositoriesSection.removeDialog.confirm")}
         description={

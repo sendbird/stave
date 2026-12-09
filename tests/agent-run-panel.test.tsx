@@ -134,7 +134,7 @@ describe("Run panel", () => {
     const html = renderPanel(detailAtBuild("running", { state: "completed" }));
     expect(html).not.toContain("More run actions");
     expect(html).not.toContain(">Pause<");
-    expect(html).toContain("Completed");
+    expect(html).toContain("Done");
   });
 });
 

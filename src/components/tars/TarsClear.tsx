@@ -165,7 +165,7 @@ export function TarsClearConversationButton({ count, work, busy, error, onClear 
   const close = () => { setOpen(false); setIncludeWork(false); };
   return <>
     <Tooltip content={label}><Button variant="ghost" size="icon-sm" disabled={busy || (count === 0 && !workable)} focusableWhenDisabled aria-label={label} data-tars-clear-conversation="" onClick={() => setOpen(true)}><Eraser /></Button></Tooltip>
-    <ConfirmDialog open={open} loading={busy} defaultFocus={resetting ? "cancel" : "confirm"} title={t("shell:tars.clear.conversation.title")}
+    <ConfirmDialog tone={resetting ? "danger" : "neutral"} open={open} loading={busy} title={t("shell:tars.clear.conversation.title")}
       description={t(resetting ? "shell:tars.clear.conversation.descriptionWork" : "shell:tars.clear.conversation.description", { count })} confirmLabel={t(resetting ? "shell:tars.clear.conversation.confirmWork" : "shell:tars.clear.conversation.confirm")}
       cancelLabel={t("shell:tars.clear.card.decline")} onCancel={close}
       onConfirm={() => { void onClear(resetting).then((ok) => { if (ok) close(); }); }}>

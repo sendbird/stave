@@ -345,7 +345,7 @@ async function openWorkspaceCliSession(page: Page) {
     .getByRole("button", { name: "Create new pane tab" })
     .first()
     .click();
-  await page.getByRole("menuitem", { name: "New CLI Session" }).hover();
+  await page.getByRole("menuitem", { name: "New CLI session" }).hover();
   await page.getByRole("menuitem", { name: /Claude · Workspace/ }).click();
   // Creating the tab focuses it; the pane chip is the tab affordance now.
   await expect(

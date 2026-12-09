@@ -134,7 +134,7 @@ describe("FleetDelegationCards", () => {
   test("says a child is blocked on a person instead of showing its phase", () => {
     const running = buildChild({ phase: "running" });
 
-    expect(renderRows([running])).toContain("Running");
+    expect(renderRows([running])).toContain("Working");
 
     const html = renderRows([running], undefined, { review: "approval" });
     expect(html).toContain("Needs approval");

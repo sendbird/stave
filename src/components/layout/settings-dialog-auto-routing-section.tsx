@@ -1129,7 +1129,7 @@ export function SettingsAutoRoutingSection(props: {
       </SettingsCard>
             </SectionStack>
       </SettingsAdvancedDisclosure>
-      <ConfirmDialog
+      <ConfirmDialog tone="danger"
         open={confirmingRulesReset}
         title={t("settingsConnections:settingsDialogAutoRoutingSection.resetRulesTitle")}
         description={t("settingsConnections:settingsDialogAutoRoutingSection.resetRulesDescription")}

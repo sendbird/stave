@@ -128,7 +128,7 @@ describe("buildBaseSteps", () => {
     });
     expect(steps.map((step) => [step.title, step.state])).toEqual([
       ["Verification", "failed"],
-      ["Waiting for approval", "action-required"],
+      ["Awaiting approval", "action-required"],
     ]);
   });
 });
@@ -391,7 +391,7 @@ test("finished and cancelled runs keep current task steps outside historical sta
       ...EMPTY_BASE, request: { at: "2026-09-29T00:20:00.000Z", text: "Follow up" },
       needsYou: { kind: "approval", label: "Run checks", at: null }, taskRunning: true,
     } });
-    expect(nodes.slice(0, 2).map(node => node.title)).toEqual(["Request", "Waiting for approval"]);
+    expect(nodes.slice(0, 2).map(node => node.title)).toEqual(["Request", "Awaiting approval"]);
     expect(nodes.filter(node => node.kind === "stage").every(node => node.children.length === 0)).toBe(true);
   }
 });

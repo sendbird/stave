@@ -29,15 +29,22 @@ export function withUnreadName(name: string, unread: boolean) {
 
 export async function changeTaskReadState(workspaceId: string, taskId: string, read: boolean) {
   try { await setTaskReadState({ workspaceId, taskId, read }); }
-  catch { toast(i18n.t("panes:taskReading.failed")); }
+  catch { toast.error(i18n.t("panes:taskReading.failed")); }
+}
+
+/** The one read action that applies: an unread task can be marked read, a read one unread. */
+export function taskReadAction(unread: boolean) {
+  return unread
+    ? { label: i18n.t("panes:taskReading.markRead"), read: true }
+    : { label: i18n.t("panes:taskReading.markUnread"), read: false };
 }
 
 export function TaskReadMenu({ workspaceId, taskId, title }: { workspaceId: string; taskId: string; title: string }) {
   const { t } = useTranslation(["panes"]);
+  const action = taskReadAction(useTaskUnread(workspaceId, taskId));
   return <DropdownMenu trigger={<Button size="xs" variant="quiet" iconOnly aria-label={t("panes:taskReading.menu", { title })}><MoreHorizontal /></Button>}
     groups={[{ items: [
-      { label: t("panes:taskReading.markRead"), onSelect: () => { void changeTaskReadState(workspaceId, taskId, true); } },
-      { label: t("panes:taskReading.markUnread"), onSelect: () => { void changeTaskReadState(workspaceId, taskId, false); } },
+      { label: action.label, onSelect: () => { void changeTaskReadState(workspaceId, taskId, action.read); } },
     ] }]} />;
 }
 

@@ -242,7 +242,7 @@ describe("task execution summary", () => {
     expect(summary.latestActivity).toMatchObject({
       provenance: "derived",
       value: {
-        label: "Waiting for approval · Bash: Run the production deployment.",
+        label: "Awaiting approval · Bash: Run the production deployment.",
       },
       sourceRefs: ["message:assistant-1"],
     });

@@ -1013,11 +1013,11 @@
     "waitedFor": "Waited {{time}}"
   },
   "badge": {
-    "running": "Running",
+    "running": "Working",
     "needsAnswer": "Needs your answer",
     "paused": "Paused",
     "halted": "Halted",
-    "completed": "Completed",
+    "completed": "Done",
     "stopped": "Stopped",
     "question": "Question",
     "approval": "Approval",

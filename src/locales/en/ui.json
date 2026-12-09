@@ -1,7 +1,7 @@
 {
   "agentState": {
     "awaitingApproval": "Awaiting approval",
-    "canceled": "Canceled",
+    "canceled": "Cancelled",
     "checkpointed": "Checkpointed",
     "completed": "Completed",
     "denied": "Denied",
@@ -43,7 +43,7 @@
     "noPriority": "No priority",
     "urgentPriority": "Urgent priority",
     "backlog": "Backlog",
-    "canceled": "Canceled",
+    "canceled": "Cancelled",
     "done": "Done",
     "inProgress": "In Progress",
     "inReview": "In Review",

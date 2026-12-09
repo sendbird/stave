@@ -623,7 +623,7 @@
   },
   "composerShelfUtils": {
     "describeTurnRunLabel": "Working",
-    "describeTurnRunLabel2": "Waiting for approval",
+    "describeTurnRunLabel2": "Awaiting approval",
     "describeTurnRunLabel3": "Waiting for your input",
     "describeTurnRunLabel4": "Steering",
     "describeTurnRunLabel5": "Stalled",

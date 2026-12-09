@@ -46,12 +46,17 @@ for (const locale of ["en", "ko"] as const) for (const width of [1440, 1024]) {
  await page.evaluate(() => { window.api = { ...window.api, persistence: undefined }; });
  const first = page.locator('[data-history-task-id="Alpha"]');
  await first.getByRole('button', {name: locale === "en" ? "Read actions for Alpha" : "Alpha 읽음 메뉴"}).click();
+ // A read task offers only the action that applies.
+ await expect(page.getByRole('menuitem', {name: locale === "en" ? "Mark as unread" : "읽지 않음으로 표시", exact:true})).toBeVisible();
+ await expect(page.getByRole('menuitem', {name: locale === "en" ? "Mark as read" : "읽음으로 표시", exact:true})).toHaveCount(0);
  await page.getByRole('menuitem', {name: locale === "en" ? "Mark as unread" : "읽지 않음으로 표시", exact:true}).click();
  await expect(first.locator('[data-task-unread="Alpha"]')).toBeVisible();
  await page.screenshot({path: `/tmp/gap-h1/after2/history-${locale}-${width}.png`});
  const saved = await page.evaluate(() => window.localStorage.getItem("stave:task-read-marks:v1"));
  expect(saved).toContain("Alpha");
  await first.getByRole('button', {name: locale === "en" ? "Read actions for Alpha" : "Alpha 읽음 메뉴"}).click();
+ await expect(page.getByRole('menuitem', {name: locale === "en" ? "Mark as read" : "읽음으로 표시", exact:true})).toBeVisible();
+ await expect(page.getByRole('menuitem', {name: locale === "en" ? "Mark as unread" : "읽지 않음으로 표시", exact:true})).toHaveCount(0);
  await page.getByRole('menuitem', {name: locale === "en" ? "Mark as read" : "읽음으로 표시", exact:true}).click();
  await expect(first.locator('[data-task-unread="Alpha"]')).toHaveCount(0);
  });

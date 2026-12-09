@@ -1164,7 +1164,7 @@ export function ScriptsManager(props: {
         </div>
       </div>
 
-      <ConfirmDialog
+      <ConfirmDialog tone="danger"
         open={pendingScopeId !== null}
         title={tI18n("scripts:scriptsManager.unsavedChanges")}
         description={tI18n("scripts:scriptsManager.saveOrDiscardTheseEditsBeforeSwitching")}

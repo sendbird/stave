@@ -75,7 +75,7 @@ describe("Tars result card", () => {
     const html = render(noticeOf(rowOf("verified")));
     expect(html).toContain('data-tars-result="completed"');
     expect(html).toContain('data-tars-activity="completed"');
-    expect(html).toContain(">Completed<");
+    expect(html).toContain(">Done<");
     expect(html).toContain("Implementer · 40m");
     expect(html).toContain('aria-label="Result of Export invoices as CSV"');
     expect(criteria(html)).toEqual(["verifiedReview", "verifiedCheck"]);

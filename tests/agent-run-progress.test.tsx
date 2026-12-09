@@ -104,7 +104,7 @@ test("Progress renders the live plan and uses stored facts between turns", () =>
     text(chunk) { words += chunk.text; },
   }).transform(counted);
   expect(words).toBe("Check the live diff");
-  expect(counted).toContain('aria-label="Implementer: Running"');
+  expect(counted).toContain('aria-label="Implementer: Working"');
   expect(counted).toContain("0/1");
 });
 
@@ -192,7 +192,7 @@ test("release notices and delegated instructions alone do not opt into native pl
 
 test("a plan-less run keeps its Running label and actual activity, with Planning as the idle fallback", () => {
   const activity = renderToStaticMarkup(createElement(AgentRunLineView, { detail, now: now.getTime(), nowPhrase: "Editing progress.ts", reducedMotion: true }));
-  expect(activity).toContain("Running");
+  expect(activity).toContain("Working");
   expect(activity).toContain("Editing progress.ts");
   expect(activity).not.toContain("Planning…");
   const idle = renderToStaticMarkup(createElement(AgentRunLineView, { detail, now: now.getTime(), nowPhrase: null, reducedMotion: true }));

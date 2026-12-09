@@ -281,7 +281,7 @@ describe("turn activity presentation", () => {
         todos: [{ content: "Inspect files", status: "in_progress" }],
       }),
     ).toEqual({
-      label: "Waiting for approval",
+      label: "Awaiting approval",
       activeCount: 2,
       completedCount: 0,
       failedCount: 0,

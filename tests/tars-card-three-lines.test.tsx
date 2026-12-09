@@ -39,11 +39,11 @@ describe("a Tars work card reads in three lines", () => {
   test("folded, a card holds its title, one sentence, its state and one action; nothing else", async () => {
     await applyAppLocale("en");
     const expected = {
-      waiting: { state: "waiting", word: "Waiting for you", sentence: "Tars proposes to resume this work.", action: "Confirm resume" },
+      waiting: { state: "waiting", word: "Needs you", sentence: "Tars proposes to resume this work.", action: "Confirm resume" },
       running: { state: "working", word: "Working", sentence: "Now: Cause, attempt 2", action: "Open task" },
       queued: { state: "on-hold", word: "Waiting", sentence: "Execution limit reached (1 active / 1 allowed). Starts when a slot is released.", action: "Start now" },
       blocked: { state: "blocked", word: "Blocked", sentence: "Stopped with some completion criteria unmet. Open the report to see what is missing.", action: "Open report" },
-      finished: { state: "finished", word: "Finished", sentence: "Draft PR #42 open", action: "Open PR #42" },
+      finished: { state: "finished", word: "Done", sentence: "Draft PR #42 open", action: "Open PR #42" },
     } as const;
     for (const [name, card] of Object.entries(cases())) {
       const want = expected[name as keyof typeof expected];
