@@ -277,7 +277,9 @@ export const PaneTabChip = memo(function PaneTabChip(
       state.tasks.find((task) => task.id === surface.taskId) ?? null,
     );
   });
+  const activeWorkspaceId = useAppStore((state) => state.activeWorkspaceId);
   const lensState = useLensTabState(
+    activeWorkspaceId,
     surface?.kind === "lens" ? surface.lensSessionId : null,
   );
   const title = usePaneChipTitle(

@@ -56,7 +56,7 @@ function describeClosedTab(
       return state.lensTabs.some((tab) => tab.id === surface.lensSessionId)
         ? {
             kind: "lens",
-            url: getLensTabState(surface.lensSessionId).url ?? null,
+            url: getLensTabState(state.activeWorkspaceId, surface.lensSessionId).url ?? null,
           }
         : null;
     default:

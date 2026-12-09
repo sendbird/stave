@@ -7,7 +7,8 @@ import { DEFAULT_LENS_SESSION_ID } from "@/lib/lens/lens.types";
  *
  * A single global `lens.subscribeStateChangedEvents` subscription feeds a
  * per-session map; `useLensTabState` subscribes a component to exactly one
- * session. Snapshots are referentially stable until that session's state
+ * session. Every workspace's first Lens tab is `default`, so entries are keyed
+ * by workspace and session: one workspace's page never names another's tab. Snapshots are referentially stable until that session's state
  * actually changes, so the hook is safe to call from hot tab-strip renders.
  */
 export interface LensTabState {
@@ -21,6 +22,10 @@ const EMPTY_LENS_TAB_STATE: LensTabState = {};
 
 const stateBySessionId = new Map<string, LensTabState>();
 const listenersBySessionId = new Map<string, Set<() => void>>();
+
+function getLensTabStateKey(workspaceId: string, lensSessionId: string) {
+  return `${workspaceId}\u0000${lensSessionId}`;
+}
 
 let globalSubscriptionStarted = false;
 
@@ -50,7 +55,10 @@ function ensureGlobalSubscription() {
   }
   globalSubscriptionStarted = true;
   subscribe((payload) => {
-    const sessionId = payload.lensSessionId ?? DEFAULT_LENS_SESSION_ID;
+    const sessionId = getLensTabStateKey(
+      payload.workspaceId,
+      payload.lensSessionId ?? DEFAULT_LENS_SESSION_ID,
+    );
     const next: LensTabState = {
       title: payload.title || undefined,
       faviconUrl: payload.faviconUrl,
@@ -73,6 +81,7 @@ function ensureGlobalSubscription() {
 }
 
 function subscribeToSession(lensSessionId: string, onChange: () => void) {
+  // `lensSessionId` here is the workspace-scoped key.
   ensureGlobalSubscription();
   let listeners = listenersBySessionId.get(lensSessionId);
   if (!listeners) {
@@ -89,16 +98,37 @@ function subscribeToSession(lensSessionId: string, onChange: () => void) {
   };
 }
 
-export function getLensTabState(lensSessionId: string): LensTabState {
-  return stateBySessionId.get(lensSessionId) ?? EMPTY_LENS_TAB_STATE;
+/** Listen for one workspace's Lens session state; returns the unsubscribe. */
+export function subscribeLensTabState(
+  workspaceId: string,
+  lensSessionId: string,
+  onChange: () => void,
+) {
+  return subscribeToSession(getLensTabStateKey(workspaceId, lensSessionId), onChange);
+}
+
+export function getLensTabState(
+  workspaceId: string | null | undefined,
+  lensSessionId: string,
+): LensTabState {
+  if (!workspaceId) return EMPTY_LENS_TAB_STATE;
+  return (
+    stateBySessionId.get(getLensTabStateKey(workspaceId, lensSessionId)) ??
+    EMPTY_LENS_TAB_STATE
+  );
 }
 
 /** Drop cached state for a closed session (called from tab-close actions). */
-export function clearLensTabState(lensSessionId: string) {
-  if (!stateBySessionId.delete(lensSessionId)) {
+export function clearLensTabState(
+  workspaceId: string | null | undefined,
+  lensSessionId: string,
+) {
+  if (!workspaceId) return;
+  const key = getLensTabStateKey(workspaceId, lensSessionId);
+  if (!stateBySessionId.delete(key)) {
     return;
   }
-  const listeners = listenersBySessionId.get(lensSessionId);
+  const listeners = listenersBySessionId.get(key);
   if (!listeners) {
     return;
   }
@@ -108,22 +138,25 @@ export function clearLensTabState(lensSessionId: string) {
 }
 
 /** Live browser state (title/favicon/loading/url) for one lens session. */
-export function useLensTabState(lensSessionId: string | null): LensTabState {
+export function useLensTabState(
+  workspaceId: string | null | undefined,
+  lensSessionId: string | null,
+): LensTabState {
   const subscribe = useCallback(
     (onStoreChange: () => void) => {
-      if (!lensSessionId) {
+      if (!workspaceId || !lensSessionId) {
         return () => {};
       }
-      return subscribeToSession(lensSessionId, onStoreChange);
+      return subscribeLensTabState(workspaceId, lensSessionId, onStoreChange);
     },
-    [lensSessionId],
+    [workspaceId, lensSessionId],
   );
   const getSnapshot = useCallback(
     () =>
       lensSessionId
-        ? getLensTabState(lensSessionId)
+        ? getLensTabState(workspaceId, lensSessionId)
         : EMPTY_LENS_TAB_STATE,
-    [lensSessionId],
+    [workspaceId, lensSessionId],
   );
   return useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
 }

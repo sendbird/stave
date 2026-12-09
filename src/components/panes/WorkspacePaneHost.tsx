@@ -92,7 +92,9 @@ const LAYOUT_PERSIST_DEBOUNCE_MS = 300;
 
 /** Open and close are spoken with the tab's title, not its panel id. */
 const announcePaneChange = (event: { kind: string; panel: { id: string } }) =>
-  describePaneAnnouncement(event, useAppStore.getState(), getLensTabState);
+  describePaneAnnouncement(event, useAppStore.getState(), (lensSessionId) =>
+    getLensTabState(useAppStore.getState().activeWorkspaceId, lensSessionId),
+  );
 
 const STAVE_DOCKVIEW_THEME: DockviewTheme = {
   name: "stave",
@@ -404,7 +406,7 @@ function closeSurfaceInStoreDirect(surface: PaneSurfaceDescriptor) {
             // Best-effort teardown; the main process reaps on workspace dispose.
           });
       }
-      clearLensTabState(surface.lensSessionId);
+      clearLensTabState(workspaceId, surface.lensSessionId);
       store.closeLensTab({ lensSessionId: surface.lensSessionId });
       return;
     }
