@@ -110,6 +110,7 @@ import { RenderProfiler } from "@/lib/render-profiler";
 import type {
   Attachment,
   PromptDraft,
+  PromptDraftQueuedTurn,
   PromptDraftRuntimeOverrides,
   TaskControlOwner,
   TaskSourceContext,
@@ -138,12 +139,7 @@ import {
 } from "./chat-input.attachments";
 import { ComposerShelf } from "./composer-shelf/ComposerShelf";
 import { reorderQueuedTurns } from "./composer-shelf/composer-shelf.utils";
-import { selectTaskPromptDraft } from "@/store/prompt-draft-state";
-import {
-  applyQueuedTurnEdit,
-  offerQueuedTurnRemovalUndo,
-  removeQueuedTurns,
-} from "./composer-shelf/queued-turn-removal";
+import { editTaskQueuedTurn, removeTaskQueuedTurnsWithUndo } from "./composer-shelf/queued-turn-store-actions";
 import type { QueuedTurnMove } from "./composer-shelf/ShelfQueue";
 import { useComposerShelfQueue } from "./composer-shelf/use-composer-shelf-queue";
 import {
@@ -171,10 +167,6 @@ import {
 } from "@/lib/providers/prompt-enhancement-context";
 
 const PROMPT_DRAFT_SAVE_DELAY_MS = 1200;
-
-function readTaskPromptDraft(taskId: string) {
-  return selectTaskPromptDraft(useAppStore.getState(), taskId);
-}
 const PROMPT_DRAFT_IDLE_TIMEOUT_MS = 750;
 interface ChatInputComposerProps {
   isEmpty: boolean;
@@ -967,45 +959,19 @@ export function ChatInputComposer(args: ChatInputComposerProps) {
     });
   }
 
-  // Save and Enter in the queue editor both land here, so an edit that would
-  // leave the message empty is refused once, for both.
   function updateQueuedTurn(edit: { itemId: string; content: string }) {
-    const current = readTaskPromptDraft(args.providerSelectionTarget)?.queuedTurns ?? [];
-    const next = applyQueuedTurnEdit(current, edit);
-    if (!next) {
-      return false;
-    }
-    updateNonTextPromptDraft({ queuedTurns: next });
-    return true;
+    const write = (queuedTurns: PromptDraftQueuedTurn[]) => updateNonTextPromptDraft({ queuedTurns });
+    return editTaskQueuedTurn({ taskId: args.providerSelectionTarget, edit, write });
   }
 
-  // Removes from what is queued now, read from the store, and offers Undo for
-  // what was removed. Undo writes back into the same task's queue as it is
-  // then, so messages queued or sent meanwhile are kept as they are.
   function removeQueuedTurnsWithUndo(itemIds: readonly string[] | "all") {
     const taskId = args.providerSelectionTarget;
-    const store = useAppStore.getState();
-    const draft = readTaskPromptDraft(taskId);
-    const { next, removed } = removeQueuedTurns({
-      queuedTurns: draft?.queuedTurns ?? [],
-      itemIds,
-      isClaimed: (queuedTurnId) =>
-        store.isQueuedTurnSendClaimed({ taskId, queuedTurnId }),
-    });
-    if (itemIds === "all") {
-      cancelPendingDraftSave();
-      updatePromptDraft({
-        taskId,
-        patch: { queuedNextTurn: undefined, queuedTurns: next.length > 0 ? next : undefined },
-      });
-    } else {
-      updateNonTextPromptDraft({ queuedTurns: next });
-    }
-    offerQueuedTurnRemovalUndo({
-      removed,
-      read: () => readTaskPromptDraft(taskId)?.queuedTurns ?? [],
-      write: (restored) =>
-        useAppStore.getState().updatePromptDraft({ taskId, patch: { queuedTurns: restored } }),
+    removeTaskQueuedTurnsWithUndo({ taskId, itemIds,
+      write: (queuedTurns) => updateNonTextPromptDraft({ queuedTurns }),
+      clearAll: (next) => {
+        cancelPendingDraftSave();
+        updatePromptDraft({ taskId, patch: { queuedNextTurn: undefined, queuedTurns: next.length > 0 ? next : undefined } });
+      },
     });
   }
 
