@@ -268,6 +268,7 @@ export const PaneTabChip = memo(function PaneTabChip(
   const [editValue, setEditValue] = useState("");
   const inputRef = useRef<HTMLInputElement | null>(null);
   const rootRef = useRef<HTMLDivElement | null>(null);
+  const renameSettledRef = useRef(false);
   const renamePaneTab = useAppStore((state) => state.renamePaneTab);
   const pinned = useAppStore((state) =>
     Boolean(state.paneTabMeta[panelId]?.pinned),
@@ -318,6 +319,7 @@ export const PaneTabChip = memo(function PaneTabChip(
     if (!isEditing) {
       return;
     }
+    renameSettledRef.current = false;
     setEditValue(title);
     const timer = window.setTimeout(() => {
       inputRef.current?.focus();
@@ -332,10 +334,23 @@ export const PaneTabChip = memo(function PaneTabChip(
     return null;
   }
 
-  function commitRename() {
+  /**
+   * Ends a rename once. Enter and Escape hand focus back to the tab before the
+   * input unmounts, so the keyboard stays on the renamed tab; the blur that
+   * move causes finds the rename already settled and cannot commit an Escape.
+   * A blur from clicking elsewhere commits and leaves focus where it went.
+   */
+  function finishRename(args: { commit: boolean; restoreFocus: boolean }) {
+    if (renameSettledRef.current) {
+      return;
+    }
+    renameSettledRef.current = true;
     const nextTitle = editValue.trim();
+    if (args.restoreFocus) {
+      rootRef.current?.closest<HTMLElement>('[role="tab"]')?.focus();
+    }
     setIsEditing(false);
-    if (!nextTitle || nextTitle === title) {
+    if (!args.commit || !nextTitle || nextTitle === title) {
       return;
     }
     renamePaneTab({ panelId, title: nextTitle });
@@ -376,16 +391,16 @@ export const PaneTabChip = memo(function PaneTabChip(
           xstyle={c.renameInput}
           value={editValue}
           onChange={(event) => setEditValue(event.target.value)}
-          onBlur={commitRename}
+          onBlur={() => finishRename({ commit: true, restoreFocus: false })}
           onKeyDown={(event) => {
             event.stopPropagation();
             if (event.key === "Enter") {
               event.preventDefault();
-              commitRename();
+              finishRename({ commit: true, restoreFocus: true });
             }
             if (event.key === "Escape") {
               event.preventDefault();
-              setIsEditing(false);
+              finishRename({ commit: false, restoreFocus: true });
             }
           }}
           onMouseDown={(event) => event.stopPropagation()}
