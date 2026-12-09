@@ -1,6 +1,11 @@
+import { readFileSync } from "node:fs";
 import { expect, test } from "@playwright/test";
-import en from "../../src/locales/en/shell.json";
-import ko from "../../src/locales/ko/shell.json";
+
+// Playwright's ESM loader rejects JSON imports without an import attribute, so read the catalogs directly.
+const readShellCatalog = (lang: "en" | "ko") =>
+  JSON.parse(readFileSync(new URL(`../../src/locales/${lang}/shell.json`, import.meta.url), "utf8")) as { tars: Record<string, string> };
+const en = readShellCatalog("en");
+const ko = readShellCatalog("ko");
 
 for (const [lang, { tars: labels }] of [["en", en], ["ko", ko]] as const) {
   for (const theme of ["light", "dark"]) {
