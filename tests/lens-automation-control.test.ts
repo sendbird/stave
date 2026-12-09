@@ -112,6 +112,15 @@ describe("Lens direct input takes control back", () => {
     await expect(navigate).rejects.toThrow("took over");
     expect(getLensAutomation(session).running).toBe(0);
     await expect(runLensAutomation("stave_lens_type", async () => bindLensAutomation(session))).rejects.toThrow("took over");
+    // A site tool runs page JavaScript, so it stops with the other page actions.
+    await expect(runLensAutomation("stave_lens_call_site_tool", async () => bindLensAutomation(session))).rejects.toThrow("took over");
+    expect(await runLensAutomation("stave_lens_list_site_tools", async () => { bindLensAutomation(session); return 1; })).toBe(1);
+  });
+
+  test("a site tool call arms the takeover pause like other page actions", async () => {
+    const session = target();
+    await runLensAutomation("stave_lens_call_site_tool", async () => bindLensAutomation(session));
+    expect(noteLensDirectInput(session)).toBe(true);
   });
 
   test("reads and captures keep working after the user takes over, but not after the Pause button", async () => {

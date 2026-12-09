@@ -48,6 +48,7 @@ const INPUT_TOOLS = new Set(["stave_lens_click", "stave_lens_type", "stave_lens_
  */
 const DRIVING_TOOLS = new Set([
   ...INPUT_TOOLS, "stave_lens_navigate", "stave_lens_reload", "stave_lens_evaluate", "stave_lens_set_style",
+  "stave_lens_call_site_tool",
 ]);
 /**
  * Direct input this soon after an agent drove the page pauses its page actions.
