@@ -653,6 +653,17 @@
     "reviewTurn": "Review",
     "reviewTurnLabel": "Review this turn's changes"
   },
+  "attachmentDelivery": {
+    "content": "Content included",
+    "path": "Path only",
+    "excluded": "Excluded from send",
+    "reasonContent": "The file's text was included in the request.",
+    "reasonTooLarge": "Too large to include. The agent reads it from the workspace by path.",
+    "reasonBinary": "Not a text file. The agent reads it from the workspace by path.",
+    "reasonImage": "Sent as an image the agent opens from the workspace.",
+    "reasonPastedPreview": "A preview was included. The agent reads the full text from the saved file.",
+    "reasonMissing": "The file no longer existed when this message was sent, so the request left it out."
+  },
   "chatPanelMessageParts": {
     "label": "Copy",
     "tooltip": "Copy message",
@@ -1320,7 +1331,8 @@
     "nextRemaining": "Next: {{text}}",
     "actionRequest": "Show request",
     "actionReview": "Review outputs",
-    "actionFailure": "See what failed",
+    "actionFailureMessage": "View failed message",
+    "actionFailurePanel": "Open task panel",
     "actionStall": "Check activity",
     "actionRun": "Open run progress",
     "actionSideQuestion": "Ask a side question",
@@ -1397,6 +1409,28 @@
   },
   "forkReturn": {
     "sendResult": "Send result to original"
+  },
+  "handoffFollowUp": {
+    "action": "New task from handoff",
+    "title": "New task from handoff items",
+    "description": "Choose what the new task starts with. Only the checked items of handoff revision {{revision}} go into its draft, with a link back to this task. The conversation is not copied.",
+    "choose": "Items to carry over",
+    "previewLabel": "Draft preview",
+    "create": "Create task draft",
+    "created": "New task drafted from the handoff items.",
+    "failed": "Could not create the task",
+    "sourceGone": "The source task is no longer open in this workspace.",
+    "recordChanged": "The handoff record was saved again. Open this again to review the current items.",
+    "nothingChosen": "Choose at least one item.",
+    "createFailed": "The new task could not be created.",
+    "taskTitle": "Follow-up: {{title}}",
+    "draftIntro": "Continuing from “{{title}}” (handoff revision {{revision}}).",
+    "sections": {
+      "goal": "Goal",
+      "decisions": "Decisions",
+      "verified": "Verified",
+      "remaining": "Remaining"
+    }
   },
   "turnFiles": {
     "restore": "Restore files to before this turn",
@@ -1545,5 +1579,10 @@
       "kindDelegatedTask": "Delegated task",
       "kindReview": "Review"
     }
+  },
+  "submittedArtifacts": {
+    "groupLabel": "Open the saved pages this answer submitted",
+    "open": "Saved by this answer · Open {{label}}",
+    "missing": "{{count}} saved page(s) from this answer are no longer kept"
   }
 }

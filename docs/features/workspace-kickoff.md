@@ -167,6 +167,13 @@ open the created task and check its messages before sending again. Kickoff does
 not automatically repeat a send or create another workspace after that failure.
 Workspace initialization warnings remain visible alongside startup warnings.
 
+When the worktree is created but saving the workspace to the registry fails,
+the first task is held instead of sent. The preparation steps show the failed
+task row with **Retry**. A retry that saves the workspace starts the same task,
+by its original ID, exactly once; no second worktree is created. If that task
+already started meanwhile, the retry does not send it again. A first send that
+itself failed still offers no retry, because it may have gone out.
+
 For local visual checks, `?stavePreview=kickoff` renders the real dialog with
 fixture repository state and disables workspace creation. It does not verify live
 provider execution or connector authentication.

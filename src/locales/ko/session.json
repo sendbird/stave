@@ -636,6 +636,17 @@
     "reviewTurn": "검토",
     "reviewTurnLabel": "이 턴의 변경 검토"
   },
+  "attachmentDelivery": {
+    "content": "내용 포함",
+    "path": "경로만",
+    "excluded": "전송에서 제외",
+    "reasonContent": "파일 내용을 요청에 넣었습니다.",
+    "reasonTooLarge": "파일이 커서 내용 대신 경로를 보냈습니다. 에이전트가 Workspace에서 읽습니다.",
+    "reasonBinary": "텍스트 파일이 아니어서 경로를 보냈습니다. 에이전트가 Workspace에서 읽습니다.",
+    "reasonImage": "에이전트가 Workspace에서 여는 이미지로 보냈습니다.",
+    "reasonPastedPreview": "미리보기만 넣었습니다. 전체 텍스트는 에이전트가 저장된 파일에서 읽습니다.",
+    "reasonMissing": "보낼 때 파일이 없어 요청에서 뺐습니다."
+  },
   "chatPanelMessageParts": {
     "label": "복사",
     "tooltip": "메시지 복사",
@@ -1260,7 +1271,8 @@
     "nextRemaining": "다음: {{text}}",
     "actionRequest": "요청 보기",
     "actionReview": "산출물 검토",
-    "actionFailure": "실패 내용 보기",
+    "actionFailureMessage": "실패한 메시지 보기",
+    "actionFailurePanel": "작업 패널 열기",
     "actionStall": "활동 확인",
     "actionRun": "실행 진행 보기",
     "actionSideQuestion": "곁질문하기",
@@ -1332,6 +1344,28 @@
   },
   "forkReturn": {
     "sendResult": "원래 작업에 결과 전달"
+  },
+  "handoffFollowUp": {
+    "action": "인계 항목으로 새 Task",
+    "title": "인계 항목으로 새 Task 만들기",
+    "description": "새 Task가 이어받을 항목을 고르세요. 인계 기록 리비전 {{revision}}에서 체크한 항목만 초안에 들어가고, 이 Task로 돌아오는 링크가 함께 붙습니다. 대화는 복사하지 않습니다.",
+    "choose": "이어받을 항목",
+    "previewLabel": "초안 미리보기",
+    "create": "Task 초안 만들기",
+    "created": "인계 항목으로 새 Task 초안을 만들었습니다.",
+    "failed": "Task를 만들지 못했습니다",
+    "sourceGone": "원본 Task가 이 Workspace에 더 이상 열려 있지 않습니다.",
+    "recordChanged": "인계 기록이 다시 저장됐습니다. 다시 열어 현재 항목을 확인하세요.",
+    "nothingChosen": "항목을 하나 이상 고르세요.",
+    "createFailed": "새 Task를 만들지 못했습니다.",
+    "taskTitle": "후속: {{title}}",
+    "draftIntro": "“{{title}}”에서 이어갑니다 (인계 기록 리비전 {{revision}}).",
+    "sections": {
+      "goal": "목표",
+      "decisions": "결정",
+      "verified": "검증",
+      "remaining": "남은 일"
+    }
   },
   "turnFiles": {
     "restore": "이 턴 이전으로 파일 복원",
@@ -1477,5 +1511,10 @@
       "kindDelegatedTask": "위임 작업",
       "kindReview": "리뷰"
     }
+  },
+  "submittedArtifacts": {
+    "groupLabel": "이 답변이 제출한 저장본 열기",
+    "open": "이 답변이 제출한 저장본 · {{label}} 열기",
+    "missing": "이 답변의 저장본 {{count}}개는 더 이상 보관되지 않습니다"
   }
 }

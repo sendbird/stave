@@ -90,6 +90,7 @@ import {
 } from "@/lib/workspace-kickoff";
 import { WORKSPACE_INFORMATION_SECTION_LABELS } from "@/lib/workspace-information-sections";
 import { applyModelRuntimePreference } from "@/lib/providers/model-runtime-preferences";
+import { describeModelPinScope, resolveModelPinScope } from "@/lib/providers/model-pin-scope";
 import { sanitizeBranchName } from "@/store/repository.utils";
 import { Tooltip } from "@/components/aui/components/Tooltip";
 import { sx } from "@/components/aui/utils/stylex";
@@ -396,6 +397,19 @@ export function KickoffDialog(props: {
           }),
     [firstTaskAutoOption, firstTaskModel, firstTaskProvider, meAuto, providerAvailability, i18n.resolvedLanguage],
   );
+  // The reach of a fixed first-task model, as the composer's picker words it.
+  // Auto, Me or the agent's, is routed per turn and gets no line.
+  const firstTaskPinScope = useMemo(() => {
+    if (who === "agent") {
+      if (agentRoute?.source !== "agent" || !agentRoute.model) return null;
+      return resolveModelPinScope({
+        selection: buildModelSelectorValue({ providerId: agentRoute.providerId, model: agentRoute.model }),
+        autoAvailable: settings.autoRoutingEnabled,
+        agentRoute: "agent-fixed",
+      });
+    }
+    return resolveModelPinScope({ selection: selectedFirstTaskModel, autoAvailable: settings.autoRoutingEnabled });
+  }, [agentRoute, selectedFirstTaskModel, settings.autoRoutingEnabled, who, i18n.resolvedLanguage]);
   const firstTaskEffortOptions =
     firstTaskProvider === "claude-code"
       ? CLAUDE_EFFORT_OPTIONS
@@ -1356,6 +1370,11 @@ export function KickoffDialog(props: {
                         {describeAssignRouteModel(agentRoute)} ·{" "}
                         {describeAgentPermissionForTask(selectedAgent.permission)}
                       </p>
+                      {firstTaskPinScope ? (
+                        <p className={sx(kickoffStyles.hint)} data-testid="kickoff-model-pin-scope">
+                          {describeModelPinScope(firstTaskPinScope)}
+                        </p>
+                      ) : null}
                       <div className={sx(kickoffStyles.field)}>
                         <p
                           id="kickoff-first-task-runson-label"
@@ -1413,6 +1432,11 @@ export function KickoffDialog(props: {
                         triggerAriaLabel={tI18n("kickoff:kickoffDialog.firstTaskModelValue", { value1: selectedFirstTaskModel.label })}
                         menuClassName={sx(kickoffStyles.modelSelectorMenu)}
                       />
+                      {firstTaskPinScope ? (
+                        <p className={sx(kickoffStyles.hint)} data-testid="kickoff-model-pin-scope">
+                          {describeModelPinScope(firstTaskPinScope)}
+                        </p>
+                      ) : null}
                     </div>
                     {meAuto ? null : (
                       <div className={sx(kickoffStyles.runtimeSide)}>

@@ -270,6 +270,15 @@ secrets and resume IDs are not forwarded. No classifier conversation or
 background keep-alive model loop accumulates tokens between requests.
 Other utility calls and primary sessions keep their existing behavior.
 
+## Pin scope line
+
+When a fixed model is selected instead of Auto, the composer model picker shows
+under the list: “<model> pinned from now · until you switch to Auto · helpers
+pick their model when they run”. The Kickoff dialog shows the same line under
+the first task's model, and for a saved agent that fixes a model, “<model> fixed
+by this agent · helpers pick their model when they run”. With Auto selected no
+line appears: Stave does not resolve Auto ahead of the turn.
+
 ## Settings and saved profiles
 
 The composer shows three preferences. A task that runs as an

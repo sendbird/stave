@@ -462,6 +462,129 @@ describe("a created workspace is registered before creation resolves", () => {
     }
   });
 
+  test("a failed registry save holds the first task unsent until a retry saves it, then starts it once", async () => {
+    const options = { failRegistrySave: true };
+    const harness = install(options);
+    const store = await seedRepository();
+    let worktrees = 0;
+    window.api.sourceControl!.createWorktree = async () => { worktrees += 1; return null; };
+    const starts: Array<{ workspaceId: string; taskId: string }> = [];
+    let workspaceId = "";
+    const originalError = console.error;
+    console.error = () => {};
+    try {
+      const result = await store.getState().createWorkspace({
+        name: "feature/registry-held", mode: "clean",
+        onWorkspacePreparing: (id) => { workspaceId = id; },
+        startInitialTask: async (target) => {
+          starts.push(target);
+          return { ok: true, ...target, startup: "started" };
+        },
+      });
+      // Creation answers with the hold, and nothing was sent.
+      expect(result).toMatchObject({ ok: false, workspaceId });
+      expect(starts).toEqual([]);
+      const task = useWorkspaceCreationStore.getState().byId[workspaceId]?.steps.task;
+      expect(task?.status).toBe("failed");
+      expect(task?.reason).toContain("first task is on hold");
+      expect(task?.retry).toBeDefined();
+      // A retry that fails to save again keeps it held, still unsent.
+      await task?.retry?.();
+      expect(starts).toEqual([]);
+      expect(useWorkspaceCreationStore.getState().byId[workspaceId]?.steps.task.status).toBe("failed");
+      // Once the save works, the same task starts exactly once, in the same worktree.
+      options.failRegistrySave = false;
+      await useWorkspaceCreationStore.getState().byId[workspaceId]?.steps.task.retry?.();
+      expect(starts).toEqual([{ workspaceId, taskId: result.taskId! }]);
+      expect(worktrees).toBe(1);
+      expect(registryHas(harness.registrySaves.at(-1), workspaceId)).toBe(true);
+      expect(useWorkspaceCreationStore.getState().byId[workspaceId]).toBeUndefined();
+    } finally {
+      console.error = originalError;
+    }
+  });
+
+  test("Kickoff after a failed registry save sends its first turn once, from the original task, after the retry", async () => {
+    const options = { failRegistrySave: true };
+    install(options);
+    const store = await seedRepository();
+    let worktrees = 0;
+    window.api.sourceControl!.createWorktree = async () => { worktrees += 1; return null; };
+    const turns: Array<{ workspaceId?: string; taskId?: string }> = [];
+    window.api.provider = {
+      streamTurn: ({ workspaceId, taskId }) => {
+        if (taskId) turns.push({ workspaceId, taskId });
+        return [{ type: "text", text: "First task result" }, { type: "done" }];
+      },
+    };
+    let workspaceId = "";
+    const proposal = buildDeterministicKickoffProposal({
+      classification: classifyKickoffSource({ input: "Review account flow", configs: DEFAULT_KICKOFF_SOURCE_CONFIGS }),
+    });
+    const originalError = console.error;
+    console.error = () => {};
+    try {
+      const result = await store.getState().kickoffWorkspace({
+        proposal, startFirstTask: true, firstTaskProvider: "codex", background: true,
+        onWorkspacePreparing: (id) => { workspaceId = id; },
+      });
+      expect(result.ok).toBe(false);
+      expect(turns).toEqual([]);
+      const taskId = result.taskId!;
+      options.failRegistrySave = false;
+      await useWorkspaceCreationStore.getState().byId[workspaceId]?.steps.task.retry?.();
+      await waitUntil(() => turns.length > 0, "the first turn");
+      await Bun.sleep(5);
+      expect(turns).toEqual([{ workspaceId, taskId }]);
+      expect(worktrees).toBe(1);
+    } finally {
+      console.error = originalError;
+    }
+  });
+
+  test("a held first task that started meanwhile is not sent again by the retry", async () => {
+    const options = { failRegistrySave: true };
+    install(options);
+    const store = await seedRepository();
+    const starts: unknown[] = [];
+    let workspaceId = "";
+    const originalError = console.error;
+    console.error = () => {};
+    try {
+      const result = await store.getState().createWorkspace({
+        name: "feature/registry-started", mode: "clean",
+        onWorkspacePreparing: (id) => { workspaceId = id; },
+        startInitialTask: async (target) => { starts.push(target); return { ok: true, ...target, startup: "started" }; },
+      });
+      expect(result.ok).toBe(false);
+      // The user sent the prompt themselves while the first task was held.
+      const taskId = result.taskId!;
+      store.setState((state) => state.activeWorkspaceId === workspaceId
+        ? { activeTurnIdsByTask: { ...state.activeTurnIdsByTask, [taskId]: "turn-manual" } }
+        : state);
+      expect(store.getState().activeWorkspaceId).toBe(workspaceId);
+      options.failRegistrySave = false;
+      await useWorkspaceCreationStore.getState().byId[workspaceId]?.steps.task.retry?.();
+      expect(starts).toEqual([]);
+      expect(useWorkspaceCreationStore.getState().byId[workspaceId]).toBeUndefined();
+    } finally {
+      console.error = originalError;
+    }
+  });
+
+  test("a first task whose send may have gone is never offered a retry", async () => {
+    install();
+    const store = await seedRepository();
+    let workspaceId = "";
+    const result = await store.getState().createWorkspace({
+      name: "feature/send-threw", mode: "clean",
+      onWorkspacePreparing: (id) => { workspaceId = id; },
+      startInitialTask: async () => { throw new Error("bridge dropped"); },
+    });
+    expect(result.ok).toBe(false);
+    expect(useWorkspaceCreationStore.getState().byId[workspaceId]?.steps.task).toMatchObject({ status: "failed", retry: undefined });
+  });
+
   test("linking a worktree in the background preserves the current workspace", async () => {
     const worktreePath = "/tmp/stave-project/.stave/workspaces/feature-linked";
     const harness = install({ toplevel: worktreePath });

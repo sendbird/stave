@@ -1,6 +1,8 @@
 import { createTaskContextAttachment, MAX_ATTACHED_TASKS } from "@/lib/task-context/attached-task-context";
 import { appendQuotedAnswer } from "@/lib/side-chat/side-chat";
 import { useTaskReviewModeStore } from "@/store/task-review-mode-store";
+import { useTaskHandoffStore } from "@/store/task-handoff-store";
+import { buildHandoffFollowUpDraft } from "@/lib/task-context/handoff-follow-up";
 import { i18n } from "@/i18n/runtime";
 import { SYSTEM_ACCOUNT_PROFILE_ID } from "@/lib/providers/provider-accounts";
 import type { StoreApi } from "zustand";
@@ -24,7 +26,10 @@ import { trimLoadedTaskMessages } from "@/store/task-message-loading";
 import type { ChatMessage, Task } from "@/types/chat";
 
 type ConversationThreadActionKey =
-  "forkConversationFromMessage" | "rollbackConversationToMessage" | "sendForkResultToOriginal";
+  | "forkConversationFromMessage"
+  | "rollbackConversationToMessage"
+  | "sendForkResultToOriginal"
+  | "createTaskFromHandoffItems";
 
 type ConversationThreadActions = Pick<AppState, ConversationThreadActionKey>;
 type StoreSet = StoreApi<AppState>["setState"];
@@ -155,6 +160,29 @@ export function createConversationThreadActions(args: {
   } = args;
 
   return {
+    createTaskFromHandoffItems: async ({ taskId, workspaceId, revision, sections }) => {
+      const source = get().tasks.find((task) => task.id === taskId);
+      if (!source || get().activeWorkspaceId !== workspaceId) {
+        return failure(i18n.t("session:handoffFollowUp.sourceGone"));
+      }
+      // Read the saved record again: the items go in only as the person saw them.
+      const record = await useTaskHandoffStore.getState().load(workspaceId, taskId).catch(() => null);
+      if (!record || record.revision !== revision) {
+        return failure(i18n.t("session:handoffFollowUp.recordChanged"));
+      }
+      const text = buildHandoffFollowUpDraft({ record, sections, source: { workspaceId, taskId, title: source.title } });
+      if (!text) return failure(i18n.t("session:handoffFollowUp.nothingChosen"));
+      // Navigation or deletion during the read wins.
+      if (get().activeWorkspaceId !== workspaceId || !get().tasks.some((task) => task.id === taskId)) {
+        return failure(i18n.t("session:handoffFollowUp.sourceGone"));
+      }
+      get().createTask({ title: i18n.t("session:handoffFollowUp.taskTitle", { title: source.title }) });
+      const nextTaskId = get().activeTaskId;
+      if (!nextTaskId || nextTaskId === taskId) return failure(i18n.t("session:handoffFollowUp.createFailed"));
+      get().updatePromptDraft({ taskId: nextTaskId, patch: { text } });
+      set((state) => ({ promptFocusNonce: state.promptFocusNonce + 1 }));
+      return { ok: true, detail: i18n.t("session:handoffFollowUp.created"), taskId: nextTaskId };
+    },
     sendForkResultToOriginal: async ({ taskId }) => {
       const before = get();
       const fork = before.tasks.find((task) => task.id === taskId);

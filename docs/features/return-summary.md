@@ -58,9 +58,11 @@ Tars** opens the exact waiting decision. The same applies to a choice about unve
   - **What waits on you** (an approval, a question, a result to review, a run's
     sign-off, a stalled turn): the wait and how long, the request's description,
     and the primary button, named for what it does: **Show request**, **Review
-    outputs**, **See what failed**, **Check activity** or **Open run
+    outputs**, **View failed message**, **Check activity** or **Open run
     progress**. A wait with no action of its own, such as a pull request's
-    state, offers **Check activity**.
+    state, offers **Check activity**. **View failed message** scrolls to the
+    failed reply of the same task and turn; when no reply matches, the button
+    reads **Open task panel** and opens the panel instead.
   - **Each turn that finished while you were away**, failed turns first: the
     first line of the message that started it, and **Finished**, **Failed** or
     **Stopped** with the files it changed since your visit. **Show** scrolls the

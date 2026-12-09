@@ -89,7 +89,7 @@ import type { Attachment, ChatMessage, PromptDraft, Task } from "@/types/chat";
 import {
   buildCodexGoalQueuedTurns,
   buildQueuedTurnFromDraft,
-  getDraftFileContexts,
+  resolveDraftFileContexts,
   getDraftImageContexts,
   getPromptDraftAttachments,
   promptDraftReferencesLens,
@@ -825,12 +825,12 @@ export function createSendUserMessageAction(args: {
         settings: turnSettings,
       });
 
-      const resolvedFileContexts = await getDraftFileContexts({
-        promptDraft,
-        session: taskWorkspaceSession,
-        workspaceRootPath: workspaceCwd,
-        fileContexts,
+      const { fileContexts: resolvedFileContexts, delivery: resolvedDelivery } = await resolveDraftFileContexts({
+        promptDraft, session: taskWorkspaceSession, workspaceRootPath: workspaceCwd, fileContexts,
       });
+      // Only an immediate chat send labels its attachments: a queued or
+      // scheduled dispatch and a usage-limit resume record nothing.
+      const attachmentDelivery = !queuedTurnToSend && !usageLimitResume && resolvedDelivery.length > 0 ? resolvedDelivery : undefined;
       const resolvedImageContexts = getDraftImageContexts({
         promptDraft,
         imageContexts,
@@ -871,7 +871,8 @@ export function createSendUserMessageAction(args: {
         // The classifier can take seconds; the transcript shows the prompt meanwhile.
         pendingRow: { turnId, message: { content: promptContent, displayContent: promptDisplayContent, displayParts: promptDisplayParts,
           questionReply: promptDraft.questionReply,
-          fileContexts: resolvedFileContexts, imageContexts: resolvedImageContexts, dispatchedFromQueue: Boolean(queuedTurnToSend) } },
+          fileContexts: resolvedFileContexts, imageContexts: resolvedImageContexts, dispatchedFromQueue: Boolean(queuedTurnToSend),
+          attachmentDelivery } },
       });
       const afterRouting = get();
       const routedSession = getWorkspaceSessionForState({
@@ -1150,6 +1151,7 @@ export function createSendUserMessageAction(args: {
               resolvedImageContexts.length > 0
                 ? resolvedImageContexts
                 : undefined,
+            attachmentDelivery,
             ...(queuedTurnToSend ? { dispatchedFromQueue: true } : {}),
             ...(usageLimitResume ? { replaceUnsentAttempt: true } : {}),
           });
@@ -1209,6 +1211,7 @@ export function createSendUserMessageAction(args: {
               resolvedImageContexts.length > 0
                 ? resolvedImageContexts
                 : undefined,
+            attachmentDelivery,
             ...(queuedTurnToSend ? { dispatchedFromQueue: true } : {}),
             ...(usageLimitResume ? { replaceUnsentAttempt: true } : {}),
           });

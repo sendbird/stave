@@ -10,6 +10,7 @@ import { StepRail } from "@/components/aui/components/StepRail";
 import { ToolRun } from "@/components/aui/components/ToolRun";
 import { MessageResponse } from "@/components/ai-elements";
 import { TranscriptWideScope } from "@/components/ai-elements/transcript-wide";
+import { AttachmentDeliveryProvider } from "@/components/session/attachment-delivery-badge";
 import {
   ChangedFilesBlock,
   FileChangeSummaryBlock,
@@ -28,6 +29,7 @@ import { parseStructuredViewToolOutput } from "@/lib/structured-view/view-spec";
 import { StructuredViewList } from "@/components/ai-elements/structured-view-block";
 import { MessageSubagents } from "./message-subagents";
 import { InlineHtmlRenderList } from "./inline-html-render";
+import { SubmittedReportArtifacts } from "./submitted-report-artifacts";
 import { ReplyImageNumbersContext, ReplyToolImages } from "./tool-output-images";
 import {
   collectReplyToolImages,
@@ -484,7 +486,7 @@ export function AssistantMessageBody(args: {
     | "completedAt"
     | "turnId"
     | "terminalReceipt"
-  > & Partial<Pick<ChatMessage, "providerId">>;
+  > & Partial<Pick<ChatMessage, "providerId" | "attachmentDelivery">>;
   taskId: string;
   messageId: string;
   streamingEnabled: boolean;
@@ -604,6 +606,10 @@ export function AssistantMessageBody(args: {
       }),
     [trace.entries],
   );
+  const inlineRenderIds = useMemo(
+    () => new Set(inlineRenders.map((render) => render.reference.renderId)),
+    [inlineRenders],
+  );
   /* Views the agent drew with `stave_show_view`, placed like the pages above. */
   const structuredViews = useMemo(
     () =>
@@ -629,16 +635,26 @@ export function AssistantMessageBody(args: {
   const showFileChangeSummary =
     unresolvedFileChangeRows.length > 0 && !isStreaming;
 
+  const hasExcludedAttachment = Boolean(
+    message.attachmentDelivery?.some((record) => record.delivery === "excluded"),
+  );
   if (message.displayParts && message.displayParts.length > 0) {
     return (
-      <DisplayPartList
-        parts={message.displayParts}
-        taskId={taskId}
-        messageId={messageId}
-        isStreaming={isStreaming}
-        terminalStopReason={message.terminalStopReason}
-        tokenizePromptTokens={message.role === "user"}
-      />
+      <AttachmentDeliveryProvider records={message.attachmentDelivery}>
+        <DisplayPartList
+          parts={message.displayParts}
+          taskId={taskId}
+          messageId={messageId}
+          isStreaming={isStreaming}
+          terminalStopReason={message.terminalStopReason}
+          tokenizePromptTokens={message.role === "user"}
+        />
+        {hasExcludedAttachment ? (
+          <div className={sx(styles.spacedTop)}>
+            <ReferencedFilesBlock parts={[]} showExcluded />
+          </div>
+        ) : null}
+      </AttachmentDeliveryProvider>
     );
   }
 
@@ -647,7 +663,8 @@ export function AssistantMessageBody(args: {
     trace.entries.length === 0 &&
     trace.responseParts.length === 0 &&
     trace.fileContextParts.length === 0 &&
-    trace.imageContextParts.length === 0
+    trace.imageContextParts.length === 0 &&
+    !hasExcludedAttachment
   ) {
     return <p className={sx(styles.noResponse)}>{i18n.t("session:assistantTrace.assistantMessageBody")}</p>;
   }
@@ -757,6 +774,15 @@ export function AssistantMessageBody(args: {
 
       {responseFollowsPinned ? responseBlock : null}
 
+      {!isStreaming && message.turnId ? (
+        <SubmittedReportArtifacts
+          taskId={taskId}
+          turnId={message.turnId}
+          inlineRenderIds={inlineRenderIds}
+          xstyle={styles.spacedTop}
+        />
+      ) : null}
+
       {!isStreaming && replyImages.length > 0 ? (
         <div className={sx(styles.spacedTop)}>
           <ReplyToolImages images={replyImages} />
@@ -783,9 +809,9 @@ export function AssistantMessageBody(args: {
         </div>
       ) : null}
 
-      {trace.fileContextParts.length > 0 ? (
+      {trace.fileContextParts.length > 0 || hasExcludedAttachment ? (
         <div className={sx(styles.spacedTop)}>
-          <ReferencedFilesBlock parts={trace.fileContextParts} />
+          <ReferencedFilesBlock parts={trace.fileContextParts} showExcluded />
         </div>
       ) : null}
 
@@ -796,7 +822,7 @@ export function AssistantMessageBody(args: {
       ) : null}
     </ReplyImageNumbersContext.Provider>
   );
-  return message.role === "assistant" ? (
+  const anchored = message.role === "assistant" ? (
     <TraceScrollAnchor
       layoutKey={`${visible.map((entry) => entry.id).join(",")}|${historyOpen ? history.map((entry) => entry.id).join(",") : ""}`}
       revealing={revealing}
@@ -804,4 +830,9 @@ export function AssistantMessageBody(args: {
       {body}
     </TraceScrollAnchor>
   ) : body;
+  return (
+    <AttachmentDeliveryProvider records={message.attachmentDelivery}>
+      {anchored}
+    </AttachmentDeliveryProvider>
+  );
 }

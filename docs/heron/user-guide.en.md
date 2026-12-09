@@ -214,12 +214,14 @@ To start from existing material such as a Jira issue, a PR or a report, use **Ki
 Paste a link or a description and select **Resolve source**: Stave reads it and proposes the branch, label, Information panel links, and the first task's model and prompt. Edit anything before creating.
 **Skip AI** proposes the same from the link and text alone, without an AI.
 In **Who**, pick **Me** or a saved agent. In **Where**, pick a new workspace or the **Current workspace**. Confirm Kickoff to close the dialog and follow preparation in a toast. With **Start now** on, Stave sends the prompt in its assigned workspace after setup. Turn **Start now** off to keep it as a draft. Choose **Open** on the completion toast to see the task.
+If the workspace is created but saving it to the list fails, the first prompt is held. The preparation steps show the failed row with **Retry**; once a retry saves it, the same task sends its first prompt once. If that prompt already started meanwhile, it is not sent again.
 Screens: [Kick off workspace](https://github.com/sendbird/stave/blob/main/docs/screenshots/guide/en/kickoff.png)
 
 ## 2. Open a task and send a request
 
 1. Press Cmd/Ctrl+N, or select **New Task** in an empty workspace.
 2. In the model button under the composer (**Select model**, Alt+P), pick the provider, model and effort. With **Stave Auto**, Stave picks the model to match the request's difficulty. When Auto uses local rules, asking how code review works counts as research, while asking to review a diff counts as a review. The model button shows the model and effort recorded for the turn, including when an Agent Run continues automatically or you steer the running turn.
+   When you pick a model instead of Auto, a line under the model list reads “<model> pinned from now · until you switch to Auto · helpers pick their model when they run”. The kickoff dialog shows the same line under the first task's model. While Auto is selected, no line appears, because the model is not decided in advance.
 3. Write what to do and what done looks like. Example: "Return to the original page after login, and add a passing redirect test."
 4. Select **Send**.
 
@@ -378,6 +380,8 @@ When a repository already has 50 memory candidates, a new candidate replaces the
 one least recently confirmed. Promoted memories and records of forgotten
 memories are preserved.
 
+In a sent message's file list, each file says in text and an icon how it reached the AI. **Content included** means its text went into the message. **Path only** means only its path went, because it was too large, binary, an image or a pasted preview. **Excluded from send** means Stave could not find it when you sent. Hover the label for the reason. Agent first runs and scheduled sends carry no labels.
+
 ```callout note "For the Information panel to reach the AI"
 The Information panel, task context and the latest turn summary are attached to a turn only while **Settings > MCP > Local MCP Server** is on. If the AI seems unaware of your notes or links, check this first.
 ```
@@ -386,8 +390,9 @@ The Information panel, task context and the latest turn summary are attached to 
 
 - **Side question**: the **Side question** icon (a speech bubble with a question mark) beside Attach in the composer, `/aside`, or Cmd/Ctrl+K then Q. The answer is read-only and never added to the task. Claude and Codex only.
 - **Conversation width**: **Settings > Chat > Layout > Conversation width** picks **Narrow**, **Default** or **Wide** for the messages and the message box in tasks and Tars. Each choice widens in steps as the conversation area gets wider, and a narrow area uses its full width. Code blocks keep to the message column and scroll sideways inside it; only a table whose columns need more room grows past the column, centred on it.
-- **Welcome back**: after you have been away for more than 15 minutes, a card in the conversation, right after the last message you had seen, lists what waits on you, each turn that finished and the last decision, one action each. **Got it** folds it into a one-line divider at the same place; click the divider to open it again.
+- **Welcome back**: after you have been away for more than 15 minutes, a card in the conversation, right after the last message you had seen, lists what waits on you, each turn that finished and the last decision, one action each. For a failed turn, **View failed message** jumps to that turn's failed reply; when no reply matches, the button reads **Open task panel** instead. **Got it** folds it into a one-line divider at the same place; click the divider to open it again.
 - **Handoff**: the Task panel no longer has a Handoff tab. A handoff record saved earlier is kept, and a provider still receives it first when it starts on or returns to the task. For a resume, it states the last verified source state and the first check needed. If files changed during the interruption, it reruns their affected checks before relying on the recorded results. It acts on remaining work only when your current request calls for it.
+  On a task with a saved handoff record, the newest reply's action row offers **New task from handoff**. Check the goal, decisions, verified results or remaining work you need and review the preview: Stave creates a task in the same workspace whose draft holds only those items and a link to the source task. It does not send, and the source conversation is not included. If the record changed after you opened the dialog, nothing is created and you are asked to reopen it. Fork is unchanged.
 - **Enhance prompt**: the wand icon in the composer rewrites your request. In **Settings > Models > Background AI > Prompt enhancement > Rewrite depth**, **Clarify** (the default) improves wording and structure. **Sharpen** keeps the same scope and adds how to investigate and verify the work. When a vague symptom could mean different things, it asks the agent what to check before choosing a target. The **Prompt enhanced** toast offers **Undo** and **View changes**, which shows removed words struck through and added words underlined, with **Keep** and **Revert to original**. Before sending, check that the rewrite keeps your language and scope, and preserves paths and `$skill` tokens exactly.
 - **Context meter**: in the composer, shows how full the conversation is and the tokens left. For Claude, **Composition** lists what fills it (system prompt, tools, MCP tools, memory files, skills and an estimated conversation); other providers report only the total. **Compact context** shortens a long conversation. Wide composers show used / limit tokens; narrow composers show the percentage. During compaction, the notice shows elapsed time when known; inactive restored messages stop counting.
 - **Macros**: in the composer toolbar, opens your saved macros with a search over name, `!slug` and description.
@@ -1500,6 +1505,8 @@ remains available after Stave restarts or the execution workspace is removed.
 Original and revised outputs have separate saved copies. Older reports with only
 localhost links still need their original source; Stave cannot recover a stopped
 server. Saved copies remain in local app data until that app data is removed.
+
+An answer that reported a run stage shows **Saved by this answer · Open <label>** under it. When one run collects comparison A and then B, each answer opens only the pages it submitted. A corrected report in the same turn keeps only the last report's pages, a page already previewed inside the answer is not repeated, and a page the run no longer keeps is counted instead of linked.
 
 A screenshot, log, text, JSON or PDF file from the execution workspace (up to
 20 MB) is copied the same way and shows its label with **Saved copy**; selecting it
