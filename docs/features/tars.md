@@ -659,11 +659,14 @@ A follow-up does not resume paused, cancelled, taken-over or user-owned work.
 Use the existing ownership controls first where available. If the execution
 task, workspace or assignment cannot be reused, delivery reports a reason;
 Stave never silently falls back to the source or a replacement workspace.
-Follow-up text uses the existing 8,000-character message limit. Attachments on
-a new conversation message are not forwarded by this text-only control; add
-needed files in the execution task. While work is selected, the draft's files
-say so above them: **Text only to** the selected work, Tars reads the files to
-answer, but they do not reach that work's task.
+Follow-up text uses the existing 8,000-character message limit. Select the work
+and attach a saved Markdown report copy from that task's report archive. Its
+chip shows **Sent with the request**. Tars sends the selected revision once,
+with the next available turn or the new continuation's first turn. If the
+revision is missing, has changed, or belongs to another task, the delivery
+record explains why the follow-up was not sent. Other files are marked
+**Text only to** the selected work. Attach those files in the execution task
+when it needs them.
 
 A request that is no longer waiting, or a set of requests that changed since
 you saw it, is refused instead of answering something else. These answers are

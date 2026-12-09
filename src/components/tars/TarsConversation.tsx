@@ -218,7 +218,9 @@ export function TarsConversationMessage({ message, receipts, name, busy, onCance
           // The user's words sit on the trailing side in a bubble no wider than they need, under what came with them; Tars's reply reads full-width.
           : <Message from="user" aria-label={t("shell:tars.conversation.you")} data-tars-user-message=""><div className={sx(chrome.userColumn)}>
             {message.target ? <p className={sx(selectionStyles.messageTarget)} data-tars-message-target={message.target.responsibilityId}>{t("shell:tars.selection.messageTarget", { title: titleOf?.(message.target.responsibilityId) ?? message.target.responsibilityId })}</p> : null}
-            <TarsMessageAttachments messageId={message.id} attachments={message.attachments ?? []} workingChanges={Boolean(message.includeWorkingChanges)} />
+            <TarsMessageAttachments messageId={message.id} attachments={message.attachments ?? []} workingChanges={Boolean(message.includeWorkingChanges)}
+              unsentMarkdown={message.state === "answered" && !message.decision?.actions.some((action) =>
+                action.kind === "control" && action.input?.savedMarkdown) ? message.savedMarkdown : undefined} />
             {/* The time sits beside the bubble on its last line, shown on hover or focus. */}
             {bubble ? <div className={sx(transcriptStyles.bubbleRow)}><TarsEdgeTime at={message.createdAt} />{bubble}</div> : null}
           </div></Message>}
@@ -287,6 +289,7 @@ export function TarsConversation({ state, name, initialSettings, titleOf, rowOf,
   const { t } = useTranslation(["shell"]);
   // The draft outlives this view (see `tars-draft-store`): leaving Tars and coming back, or restarting, shows it again. Its files stay for this window.
   const text = useTarsDraftStore((draft) => draft.text);
+  const savedMarkdown = useTarsDraftStore((draft) => draft.savedMarkdown);
   const target = useTarsDraftStore((draft) => draft.target);
   // An imported Task message: where it came from, apart from the work the draft sends to. A mismatch holds every send until the user chooses.
   const intakeSource = useTarsIntakeSourceStore((state) => state.source);
@@ -436,7 +439,7 @@ export function TarsConversation({ state, name, initialSettings, titleOf, rowOf,
     // The request ID could not be saved with the draft, so nothing was sent: the words stay and the send shows as failed.
     if (!sending) { setSendFailed(true); state.reportSendFailure(); return; }
     const message = await state.send({ requestId: sending.requestId, text: submitted, ...(sending.attachments.length ? { attachments: [...sending.attachments] } : {}),
-      ...(sending.includeWorkingChanges ? { includeWorkingChanges: true } : {}), ...(sending.target ? { target: sending.target } : {}) }, initialSettings);
+      ...(sending.savedMarkdown?.length ? { savedMarkdown: sending.savedMarkdown } : {}), ...(sending.includeWorkingChanges ? { includeWorkingChanges: true } : {}), ...(sending.target ? { target: sending.target } : {}) }, initialSettings);
     setSendFailed(!message);
     settleTarsDraftSend({ ...sending, outcome: !message ? "unsent" : message.state === "failed" ? "failed" : "sent" });
     if (message && message.state !== "failed") clearTarsIntakeSource();
@@ -551,7 +554,7 @@ export function TarsConversation({ state, name, initialSettings, titleOf, rowOf,
         selectedModel={buildModelSelectorValue({ providerId: settings.providerId, model: settings.model })} modelOptions={[]} onModelSelect={() => undefined}
         attachedFilePaths={attached.parts.map(attachmentName)} plainText allowPlainTextAttachments
         attachmentsRow={<TarsComposerAttachments parts={attached.parts} nameOf={attachmentName}
-          textOnlyTo={target ? rowById(target.responsibilityId)?.title ?? t("shell:tars.selection.unavailable", { id: target.responsibilityId }) : null}
+          savedMarkdown={savedMarkdown} textOnlyTo={target ? rowById(target.responsibilityId)?.title ?? t("shell:tars.selection.unavailable", { id: target.responsibilityId }) : null}
           onRemove={composerDisabled ? undefined : (removed) => attached.keep(attached.parts.map(attachmentName).filter((name) => name !== removed))} />}
         onAttachFilesChange={({ filePaths }) => attached.keep(filePaths)} onOpenFileSelector={() => attached.picker.current?.click()}
         onPasteFiles={({ files }) => attached.add(files)} windowShortcutsEnabled={false}

@@ -12,11 +12,10 @@ import type { AttachmentContext } from "@/lib/providers/attachment-context";
  * draft, and coming back shows it at once. The bridge saves it so it survives
  * a restart; without one it lives for this window only.
  *
- * Attached files belong to the draft but stay in memory: they survive leaving
- * Tars and coming back, not a restart (see `TarsComposerDraftSchema`). A file
- * read belongs to the draft too, not to the view that started it.
+ * Pinned Markdown is saved with the draft. Other files stay in memory as the
+ * user leaves and returns to Tars. An in-flight file read belongs to the draft.
  */
-export interface TarsDraftState extends Omit<TarsComposerDraft, "requestHadAttachments"> {
+export interface TarsDraftState extends Omit<TarsComposerDraft, "requestHadAttachments" | "pinnedFiles"> {
   /** The files the next send carries, read once when they were attached. Changing them is an edit, like changing the words. */
   attachments: readonly AttachmentContext[];
   /** The saved draft was read (or there is nothing to read); the composer waits for it so typing is never overwritten. */
@@ -34,7 +33,7 @@ export const TARS_DRAFT_SAVE_DELAY_MS = 300;
 
 /** One shared empty list, so a selector on `attachments` keeps its identity while nothing is attached. */
 const NO_ATTACHMENTS: readonly AttachmentContext[] = Object.freeze([]);
-const EMPTY = { text: "", includeWorkingChanges: false, requestId: null, target: undefined, attachments: NO_ATTACHMENTS } satisfies DraftContent;
+const EMPTY = { text: "", includeWorkingChanges: false, requestId: null, target: undefined, savedMarkdown: undefined, attachments: NO_ATTACHMENTS } satisfies DraftContent;
 
 export const useTarsDraftStore = create<TarsDraftState>(() => ({ ...EMPTY, ready: false, reading: false }));
 
@@ -48,10 +47,13 @@ let queue: Promise<boolean> = Promise.resolve(true);
 /** The file read running for the current draft; a read whose draft was sent or replaced is no longer it. */
 let read: symbol | null = null;
 
-/** The saved copy: the files are left out, and a request ID that also carried files says so. */
+/** Save the pins and mark a request ID that also names attachments kept only in memory. */
 function snapshot(): TarsComposerDraft {
-  const { text, includeWorkingChanges, target, requestId, attachments } = useTarsDraftStore.getState();
-  return { text, includeWorkingChanges, ...(target ? { target } : {}), requestId, ...(requestId !== null && attachments.length ? { requestHadAttachments: true as const } : {}) };
+  const { text, includeWorkingChanges, target, requestId, attachments, savedMarkdown } = useTarsDraftStore.getState();
+  const pinnedFiles = attachments.filter((part) => part.type === "file_context" && savedMarkdown?.some((ref) => ref.name === part.filePath));
+  return { text, includeWorkingChanges, ...(target ? { target } : {}), requestId,
+    ...(pinnedFiles.length ? { pinnedFiles, savedMarkdown } : {}),
+    ...(requestId !== null && pinnedFiles.length !== attachments.length ? { requestHadAttachments: true as const } : {}) };
 }
 
 function write(draft: TarsComposerDraft): Promise<boolean> {
@@ -139,8 +141,8 @@ const flushOnLeave = () => { void flushTarsDraft(); };
 /**
  * Reads the saved draft once per bridge. Words typed before it arrives win over
  * the saved copy, so a slow read can never erase them. A saved request ID that
- * also carried files is dropped: those files were not saved, so sending the
- * restored words is a new message, never a retry of the one with files.
+ * carried an unsaved file is dropped. A draft restored with its complete set
+ * of pins can retry the same request.
  */
 export function hydrateTarsDraft(next: DraftBridge | undefined): Promise<void> {
   if (bridge === next && hydrating) return hydrating;
@@ -161,9 +163,9 @@ export function hydrateTarsDraft(next: DraftBridge | undefined): Promise<void> {
     if (bridge !== next) return;
     const current = useTarsDraftStore.getState();
     if (saved && isEmptyTarsComposerDraft(current) && !current.attachments.length && current.requestId === null) {
-      const { requestHadAttachments, ...restored } = saved;
+      const { requestHadAttachments, pinnedFiles, ...restored } = saved;
       dropDraftRead();
-      useTarsDraftStore.setState({ ...restored, requestId: requestHadAttachments ? null : restored.requestId, ready: true });
+      useTarsDraftStore.setState({ ...restored, attachments: pinnedFiles ?? NO_ATTACHMENTS, requestId: requestHadAttachments ? null : restored.requestId, ready: true });
     } else useTarsDraftStore.setState({ ready: true });
   }).catch(() => {
     // Unreadable storage: the composer still works, with a draft that lasts for this window.
@@ -195,10 +197,11 @@ export function setTarsDraftWorkingChanges(includeWorkingChanges: boolean) {
  * ID a send that did not come back left: the host names each request ID's
  * exact message, so files added or removed make a new message, not a retry.
  */
-export function setTarsDraftAttachments(attachments: readonly AttachmentContext[]) {
+export function setTarsDraftAttachments(attachments: readonly AttachmentContext[], savedMarkdown = useTarsDraftStore.getState().savedMarkdown) {
   const current = useTarsDraftStore.getState();
   if (current.attachments === attachments || (!current.attachments.length && !attachments.length)) return;
-  update({ attachments: attachments.length ? attachments : NO_ATTACHMENTS, requestId: null });
+  const kept = savedMarkdown?.filter((ref) => attachments.some((part) => part.type === "file_context" && part.filePath === ref.name));
+  update({ attachments: attachments.length ? attachments : NO_ATTACHMENTS, savedMarkdown: kept?.length ? kept : undefined, requestId: null });
 }
 
 /** Adds text after what is there, separated by a blank line; nothing is replaced. */
@@ -219,15 +222,15 @@ export function appendTarsDraft(addition: string) {
  * anyway could leave a message the saved draft does not know about, so the
  * draft would come back after a restart and be sent a second time.
  */
-export async function beginTarsDraftSend(): Promise<{ requestId: string; text: string; includeWorkingChanges: boolean; attachments: readonly AttachmentContext[]; target?: TarsWorkTarget } | null> {
-  const { requestId: retried, text, includeWorkingChanges, attachments, target } = useTarsDraftStore.getState();
+export async function beginTarsDraftSend(): Promise<{ requestId: string; text: string; includeWorkingChanges: boolean; attachments: readonly AttachmentContext[]; savedMarkdown?: TarsComposerDraft["savedMarkdown"]; target?: TarsWorkTarget } | null> {
+  const { requestId: retried, text, includeWorkingChanges, attachments, target, savedMarkdown } = useTarsDraftStore.getState();
   const requestId = retried ?? crypto.randomUUID();
   useTarsDraftStore.setState({ requestId });
   dirty = true;
   // No message carries this request ID yet, so keeping it for the next try is still the same, unsent request.
   if (!(await flushTarsDraft()) && bridge?.saveDraft) return null;
   // The words as they stand in the draft, not as sent (the composer trims what it sends), so settling compares like with like.
-  return { requestId, text, includeWorkingChanges, attachments, ...(target ? { target } : {}) };
+  return { requestId, text, includeWorkingChanges, attachments, ...(target ? { target, savedMarkdown } : {}) };
 }
 
 /**

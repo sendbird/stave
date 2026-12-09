@@ -1284,6 +1284,7 @@
       "resumeFirst": "This work is paused. Resume it first, then try this again.",
       "requestUnavailable": "That request is no longer waiting in the task. Check the task, or ask Tars again.",
       "noTurnLimit": "Run turn limits cannot be extended. If this work is paused, resume it.",
+      "savedMarkdownUnavailable": "The saved Markdown revision is missing, changed, or outside this task’s report archive. The follow-up was not sent.",
       "taskBusy": "The task is busy right now. Say it in the task directly, or ask again when it finishes."
     },
     "close": "Close Tars",
@@ -1403,6 +1404,8 @@
         "openImage": "Open {{name}} full size",
         "loadingImage": "Loading {{name}}",
         "draft": "Files to send",
+        "noFollowUp": "No follow-up to send this file",
+        "sentWithRequest": "Sent with the request",
         "textOnly": "Text only to {{work}}: Tars reads these files to answer, but they do not reach that work's task. Attach them in the task if it needs them.",
         "meta": "{{size}} · {{type}}"
       },

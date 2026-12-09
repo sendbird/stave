@@ -96,6 +96,16 @@ describe("a Tars draft from a Task message", () => {
     expect(status()).toBe("none");
   });
 
+  test("cancelling an import restores a pinned Markdown revision removed while it was open", () => {
+    const file = { type: "file_context", filePath: "review.md", language: "md", content: "# Saved revision" } as const;
+    const pin = { artifactId: "a".repeat(16) + ":review.md", revision: "b".repeat(24), name: "review.md" };
+    setTarsDraftAttachments([file], [pin]);
+    stageTarsTaskMessageIntake(draftOf("Editor context."), sourceB);
+    setTarsDraftAttachments([]);
+    cancelTarsIntake();
+    expect(useTarsDraftStore.getState()).toMatchObject({ attachments: [file], savedMarkdown: [pin] });
+  });
+
   test("an import that does not fit changes nothing", () => {
     setTarsDraftText("x".repeat(30_000));
     setTarsDraftTarget({ responsibilityId: "work-a" });
