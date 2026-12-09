@@ -124,12 +124,14 @@ export function restoreRemovedQueuedTurns(
 /**
  * Offer Undo for removed queued messages. Undo reads the queue again when it
  * runs and writes the restored list through `write`; it can run only while the
- * toast is showing. Nothing is offered when nothing can come back.
+ * toast is showing. It asks `isClaimed` again and leaves out any message a send
+ * has taken or delivered since. Nothing is offered when nothing can come back.
  */
 export function offerQueuedTurnRemovalUndo(args: {
   removed: readonly RemovedQueuedTurn[];
   read: () => readonly PromptDraftQueuedTurn[];
   write: (next: PromptDraftQueuedTurn[]) => void;
+  isClaimed?: (itemId: string) => boolean;
 }): string | null {
   if (args.removed.length === 0) {
     return null;
@@ -140,7 +142,8 @@ export function offerQueuedTurnRemovalUndo(args: {
       undoLabel: i18n.t("common:actions.undo"),
       onUndo: () => {
         const current = args.read();
-        const next = restoreRemovedQueuedTurns(current, args.removed);
+        const unsent = args.removed.filter((entry) => !args.isClaimed?.(entry.item.id));
+        const next = restoreRemovedQueuedTurns(current, unsent);
         if (next.length !== current.length) {
           args.write(next);
         }

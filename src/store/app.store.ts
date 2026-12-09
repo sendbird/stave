@@ -1264,6 +1264,7 @@ export const useAppStore = create<AppState>()(
       ...createQueuedTurnEditActions({ holds: queuedTurnEditHolds, get, drain: drainQueueAfterSteerSettled }),
       isQueuedTurnSendClaimed: ({ taskId, queuedTurnId }) =>
         steerQueueReservations.getAutoDispatchHold({ taskId, queuedTurnId }) !== undefined ||
+        steerQueueReservations.wasDelivered({ taskId, queuedTurnId }) ||
         get().usageLimitPauseByTask[taskId]?.reservation?.queuedTurnId === queuedTurnId,
       ...terminalActions,
       ...taskLifecycleActions,
