@@ -663,8 +663,8 @@ Follow-up text uses the existing 8,000-character message limit. Select the work
 and attach a saved Markdown report copy from that task's report archive. Its
 chip shows **Sent with the request**. Tars sends the selected revision once,
 with the next available turn or the new continuation's first turn. If the
-revision is missing, has changed, or belongs to another task, the delivery
-record explains why the follow-up was not sent. Other files are marked
+revision is missing or has changed, the delivery record explains why the
+follow-up was not sent. Reports from other work and other files are marked
 **Text only to** the selected work. Attach those files in the execution task
 when it needs them.
 

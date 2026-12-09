@@ -1,9 +1,35 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "@/i18n";
 import { readClipboardImage } from "@/components/ai-elements/prompt-input.clipboard";
-import { tarsSavedMarkdownFromPath } from "@/lib/tars/saved-markdown";
+import { reportFileArchiveRunIdentity, tarsSavedMarkdownFromPath } from "@/lib/tars/saved-markdown";
 import { AttachmentContextsSchema, type AttachmentContext } from "@/lib/providers/attachment-context";
 import { finishTarsDraftRead, setTarsDraftAttachments, startTarsDraftRead, useTarsDraftStore } from "@/store/tars-draft-store";
+
+import { tarsRunIds } from "@/lib/tars/continuation";
+import type { TarsResponsibility } from "@/lib/tars/types";
+
+const NO_RUN_KEYS: ReadonlySet<string> = new Set();
+
+/** Resolve the archive namespaces for the selected work, including continued runs. */
+export function useTarsAttachmentRunKeys(row: TarsResponsibility | undefined, hasSavedMarkdown: boolean) {
+  const scope = row && hasSavedMarkdown ? JSON.stringify(tarsRunIds(row)) : "[]";
+  const [resolved, setResolved] = useState<{ scope: string; keys: ReadonlySet<string> }>();
+  useEffect(() => {
+    if (scope === "[]") return;
+    let current = true;
+    const ids: string[] = JSON.parse(scope);
+    const encoder = new TextEncoder();
+    void Promise.all(ids.map(async (id) => {
+      const bytes = await crypto.subtle.digest("SHA-256", encoder.encode(reportFileArchiveRunIdentity(id)));
+      return Array.from(new Uint8Array(bytes, 0, 8), (byte) => byte.toString(16).padStart(2, "0")).join("");
+    })).then(
+      (keys) => { if (current) setResolved({ scope, keys: new Set(keys) }); },
+      () => { if (current) setResolved({ scope, keys: NO_RUN_KEYS }); },
+    );
+    return () => { current = false; };
+  }, [scope]);
+  return scope === "[]" ? NO_RUN_KEYS : resolved?.scope === scope ? resolved.keys : null;
+}
 
 const IMAGE_TYPES = new Set(["image/png", "image/jpeg", "image/gif", "image/webp"]);
 const TEXT_EXTENSIONS = /\.(?:txt|md|markdown|mdx|csv|tsv|json|jsonl|ya?ml|xml|html?|css|scss|[cm]?[jt]sx?|py|rb|rs|go|java|kt|swift|sh|sql|toml|ini|log|diff|patch|svg)$/i;

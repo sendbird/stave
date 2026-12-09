@@ -604,9 +604,9 @@ execution location cannot be reused, Stave reports why instead of replacing it.
 Follow-ups use the existing text message limit. Select the work and attach a
 saved Markdown report copy from that task's report archive. The chip says
 **Sent with the request**. The selected revision arrives once with the next
-turn or the first turn of a new continuation. If that revision is missing,
-changed or from another task, the delivery record explains why the request
-was not sent. Other files say **Text only to** the selected work. Attach
+turn or the first turn of a new continuation. If that revision is missing
+or changed, the delivery record explains why the request was not sent.
+Reports from other work and other files say **Text only to** the selected work. Attach
 them directly in the execution task if it needs them.
 
 To follow up on something a task said, choose **Tars follow-up** under the

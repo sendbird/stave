@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+export const reportFileArchiveRunIdentity = (runId: string) => `stave-report-files:${runId}`;
+
 const archiveName = /^[^:/\\\u0000-\u001f]+\.m(?:d|arkdown)$/i;
 
 /** A report file's run namespace and name plus its content-addressed revision. */

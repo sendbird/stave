@@ -10,7 +10,7 @@ import { tarsSelectionStyles as selectionStyles } from "./tars-selection.styles"
 import { setTarsDraftTarget } from "@/store/tars-draft-store";
 import { useEffect, useId, useImperativeHandle, useMemo, useRef, useState, type ReactNode, type Ref } from "react";
 import { Clock, FileDiff, MessageCircleQuestion, RefreshCw } from "lucide-react";
-import { useTarsAttachments, attachmentName } from "./use-tars-attachments";
+import { useTarsAttachments, useTarsAttachmentRunKeys, attachmentName } from "./use-tars-attachments";
 import { useTranslation } from "@/i18n";
 import { Toggle } from "@/components/aui/components/Toggle";
 import { Tooltip } from "@/components/aui/components/Tooltip";
@@ -296,6 +296,9 @@ export function TarsConversation({ state, name, initialSettings, titleOf, rowOf,
   const intakeTargetAtImport = useTarsIntakeSourceStore((state) => state.targetAtImport);
   const intakeChoice = useTarsIntakeSourceStore((state) => state.choice);
   const rowById = (id: string) => rowOf?.(id) ?? responsibilities?.find((row) => row.id === id);
+  const targetRow = target ? rowById(target.responsibilityId) : undefined;
+  const attachmentRunKeys = useTarsAttachmentRunKeys(targetRow, Boolean(savedMarkdown?.length));
+  const deliverableMarkdown = savedMarkdown?.filter((ref) => attachmentRunKeys?.has(ref.artifactId.slice(0, 16)));
   const intakeStatus = tarsIntakeStatus({ source: intakeSource, targetAtImport: intakeTargetAtImport, choice: intakeChoice }, target, rowById);
   const workMentionOptions = useMemo(() => (responsibilities ?? []).map((row) => ({
     id: row.id, title: row.title,
@@ -353,7 +356,7 @@ export function TarsConversation({ state, name, initialSettings, titleOf, rowOf,
     + decisions.map((view) => `${view.id}:${view.state}`).join("|") + (publish?.proposals ?? []).map((view) => `${view.requestId}:${view.state}`).join("|")
     + (publish?.open ? `|open:${publish.open.id}` : "");
   const tooLong = text.length > TARS_MESSAGE_LIMIT;
-  const composerDisabled = !state.available || !state.conversation || state.busy || !draftReady || attached.reading;
+  const composerDisabled = !state.available || !state.conversation || state.busy || !draftReady || attached.reading || attachmentRunKeys === null;
   const focusComposer = () => composerRef.current?.querySelector<HTMLElement>("[contenteditable='true'], textarea")?.focus();
   const verifyRequest = (responsibilityId: string) => t("shell:tars.decision.verifyRequest", { title: titleOf?.(responsibilityId) ?? responsibilityId });
   /**
@@ -438,8 +441,10 @@ export function TarsConversation({ state, name, initialSettings, titleOf, rowOf,
     const sending = await beginTarsDraftSend();
     // The request ID could not be saved with the draft, so nothing was sent: the words stay and the send shows as failed.
     if (!sending) { setSendFailed(true); state.reportSendFailure(); return; }
+    const pinned = sending.savedMarkdown?.filter((ref) =>
+      sending.target?.responsibilityId === targetRow?.id && attachmentRunKeys?.has(ref.artifactId.slice(0, 16)));
     const message = await state.send({ requestId: sending.requestId, text: submitted, ...(sending.attachments.length ? { attachments: [...sending.attachments] } : {}),
-      ...(sending.savedMarkdown?.length ? { savedMarkdown: sending.savedMarkdown } : {}), ...(sending.includeWorkingChanges ? { includeWorkingChanges: true } : {}), ...(sending.target ? { target: sending.target } : {}) }, initialSettings);
+      ...(pinned?.length ? { savedMarkdown: pinned } : {}), ...(sending.includeWorkingChanges ? { includeWorkingChanges: true } : {}), ...(sending.target ? { target: sending.target } : {}) }, initialSettings);
     setSendFailed(!message);
     settleTarsDraftSend({ ...sending, outcome: !message ? "unsent" : message.state === "failed" ? "failed" : "sent" });
     if (message && message.state !== "failed") clearTarsIntakeSource();
@@ -554,7 +559,7 @@ export function TarsConversation({ state, name, initialSettings, titleOf, rowOf,
         selectedModel={buildModelSelectorValue({ providerId: settings.providerId, model: settings.model })} modelOptions={[]} onModelSelect={() => undefined}
         attachedFilePaths={attached.parts.map(attachmentName)} plainText allowPlainTextAttachments
         attachmentsRow={<TarsComposerAttachments parts={attached.parts} nameOf={attachmentName}
-          savedMarkdown={savedMarkdown} textOnlyTo={target ? rowById(target.responsibilityId)?.title ?? t("shell:tars.selection.unavailable", { id: target.responsibilityId }) : null}
+          savedMarkdown={deliverableMarkdown} textOnlyTo={target && attachmentRunKeys !== null ? targetRow?.title ?? t("shell:tars.selection.unavailable", { id: target.responsibilityId }) : null}
           onRemove={composerDisabled ? undefined : (removed) => attached.keep(attached.parts.map(attachmentName).filter((name) => name !== removed))} />}
         onAttachFilesChange={({ filePaths }) => attached.keep(filePaths)} onOpenFileSelector={() => attached.picker.current?.click()}
         onPasteFiles={({ files }) => attached.add(files)} windowShortcutsEnabled={false}
