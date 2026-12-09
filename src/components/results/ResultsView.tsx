@@ -2,6 +2,8 @@ import { I18N_NAMESPACES, useTranslation, i18n } from "@/i18n";
 import { useEffect, useState } from "react";
 import { ChartNoAxesColumn, RefreshCw, X } from "lucide-react";
 import { Button } from "@/components/ui";
+import { Alert } from "@/components/aui/components/Alert";
+import { Button as AuiButton } from "@/components/aui/components/Button";
 import { Tooltip } from "@/components/aui/components/Tooltip";
 import { Dialog } from "@/components/aui/components/Dialog";
 import { focusRing } from "@/components/aui/recipes/focus-ring";
@@ -48,8 +50,12 @@ export type ResultsState =
   | { status: "loading" }
   | { status: "unavailable" }
   | { status: "failed"; message: string }
-  /** `reloading`: a new period or retry is being read; the shown figures are the previous ones. */
-  | { status: "ready"; insights: AgentRunInsights; reloading: boolean };
+  /**
+   * `reloading`: a new period or retry is being read; the shown figures are
+   * the previous ones. `error`: the last read failed, so the figures are the
+   * last ones read, for `insights.days`, not necessarily the selected period.
+   */
+  | { status: "ready"; insights: AgentRunInsights; reloading: boolean; error?: string };
 
 /**
  * The state while a read is in flight. Figures already on the page stay (a
@@ -58,6 +64,40 @@ export type ResultsState =
  */
 export function beginResultsLoad(previous: ResultsState): ResultsState {
   return previous.status === "ready" ? { ...previous, reloading: true } : { status: "loading" };
+}
+
+/**
+ * A read failed. Figures already on the page stay, marked with the period
+ * they were read for, so a failed switch from 30 to 7 days never passes the
+ * 30-day figures off as 7-day ones; with nothing on the page it fails whole.
+ */
+export function failResultsLoad(previous: ResultsState, message: string): ResultsState {
+  return previous.status === "ready"
+    ? { status: "ready", insights: previous.insights, reloading: false, error: message }
+    : { status: "failed", message };
+}
+
+/**
+ * The last read failed but earlier figures are still shown: why, which period
+ * those figures cover, and a way to read again.
+ */
+export function ResultsStaleNotice(props: { message: string; days: number; retrying?: boolean; onRetry: () => void }) {
+  const { t } = useTranslation(I18N_NAMESPACES);
+  return (
+    <Alert
+      tone="danger"
+      role="alert"
+      data-results-stale=""
+      title={t("compare:resultsView.resultsCouldNotBeRead")}
+      action={
+        <AuiButton disabled={props.retrying} onClick={props.onRetry} variant="secondary">
+          {t("compare:resultsView.tryAgain")}
+        </AuiButton>
+      }
+    >
+      {props.message} {t("compare:resultsView.showingLastRead", { count: props.days })}
+    </Alert>
+  );
 }
 
 /** Reading the results failed: why, and a way to try again. */
@@ -80,8 +120,8 @@ type ReportState = { run: ResultRun } & (
   | { status: "ready"; report: AgentRunReport | null }
 );
 
-/** The ended run's report, opened from a row. */
-function ReportDialog(props: { state: ReportState | null; onClose: () => void }) {
+/** The ended run's report, opened from a row; a failed read can be tried again in place. */
+function ReportDialog(props: { state: ReportState | null; onClose: () => void; onRetry: (run: ResultRun) => void }) {
   const { t } = useTranslation(I18N_NAMESPACES);
   const { state } = props;
   return (
@@ -97,9 +137,17 @@ function ReportDialog(props: { state: ReportState | null; onClose: () => void })
       {state?.status === "ready" && state.report ? (
         <AgentRunReportView report={state.report} agentOrigin={state.run.kind === "agent"} />
       ) : state?.status === "failed" ? (
-        <p role="alert" className={sx(styles.note)}>
-          {state.message}
-        </p>
+        <Alert
+          tone="danger"
+          role="alert"
+          data-report-failed=""
+          title={state.message}
+          action={
+            <AuiButton onClick={() => props.onRetry(state.run)} variant="secondary">
+              {t("compare:resultsView.tryAgain")}
+            </AuiButton>
+          }
+        />
       ) : state?.status === "ready" ? (
         <p className={sx(styles.note)}>{t("compare:resultsView.noReportWasSavedForThis")}</p>
       ) : (
@@ -139,7 +187,8 @@ export function ResultsView(props: { load?: ResultsLoader; loadReport?: ResultRe
       },
       (error: unknown) => {
         if (cancelled) return;
-        setState({ status: "failed", message: error instanceof Error && error.message ? error.message : i18n.t("compare:resultsView.resultsCouldNotBeReadAdditional") });
+        const message = error instanceof Error && error.message ? error.message : i18n.t("compare:resultsView.resultsCouldNotBeReadAdditional");
+        setState((previous) => failResultsLoad(previous, message));
       },
     );
     return () => {
@@ -180,9 +229,20 @@ export function ResultsView(props: { load?: ResultsLoader; loadReport?: ResultRe
     }
     if (state.status === "failed") return <ResultsFailure message={state.message} onRetry={() => setAttempt((count) => count + 1)} />;
     if (!insights) return <p className={sx(styles.note)}>{i18n.t("compare:resultsView.resultsAreAvailableInTheDesktop")}</p>;
-    if (insights.summary.ended === 0) return <EmptyState variant="plain" title={t("compare:agentPerformance.emptyTitle")} description={t("compare:agentPerformance.emptyDescription")} />;
+    const stale = state.status === "ready" && state.error ? (
+      <ResultsStaleNotice message={state.error} days={insights.days} retrying={state.reloading} onRetry={() => setAttempt((count) => count + 1)} />
+    ) : null;
+    if (insights.summary.ended === 0) {
+      return (
+        <>
+          {stale}
+          <EmptyState variant="plain" title={t("compare:agentPerformance.emptyTitle")} description={t("compare:agentPerformance.emptyDescription")} />
+        </>
+      );
+    }
     return (
       <>
+        {stale}
         <OutcomeStrip summary={insights.summary} days={insights.days} />
         <Figures insights={insights} />
         <Reasons summary={insights.summary} />
@@ -247,7 +307,7 @@ export function ResultsView(props: { load?: ResultsLoader; loadReport?: ResultRe
           {renderBody()}
         </div>
       </div>
-      <ReportDialog state={report} onClose={() => setReport(null)} />
+      <ReportDialog state={report} onClose={() => setReport(null)} onRetry={open} />
     </div>
   );
 }

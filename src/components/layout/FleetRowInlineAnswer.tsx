@@ -3,6 +3,7 @@ import type { KeyboardEvent } from "react";
 import { sx } from "@/components/aui/utils/stylex";
 import { Button, Kbd } from "@/components/ui";
 import { buildShortQuestionAnswers } from "@/lib/fleet/inline-interaction";
+import { resolveKeybindingPlatform } from "@/lib/keybindings/key-chord";
 import type { FleetInteractionResponse } from "@/lib/fleet/interaction-respond";
 import { inboxRowStyles as styles } from "./inbox-row.styles";
 import type { FleetRowInteraction } from "./useFleetRowInteraction";
@@ -47,11 +48,30 @@ function isRowAnswerKey(event: RowAnswerKeyEvent) {
 }
 
 /**
+ * Cmd/Ctrl+Enter: "Allow once" on every approval surface (the composer row,
+ * the approval card, Fleet's rows and the bell). A held key answers once.
+ */
+function isAllowOnceChord(event: RowAnswerKeyEvent) {
+  return (
+    event.key === "Enter" &&
+    (event.metaKey || event.ctrlKey) &&
+    !event.altKey &&
+    !event.shiftKey &&
+    !event.repeat &&
+    !event.isComposing &&
+    !isTextEntryTarget(event.target)
+  );
+}
+
+/**
  * The decision a key press in a focused row with an approval stands for:
- * `A` allows it once, `D` denies it. Fleet rows and the notification bell
- * read approvals with the same keys.
+ * Cmd/Ctrl+Enter or `A` allows it once, `D` denies it. Fleet rows and the
+ * notification bell read approvals with the same keys.
  */
 export function resolveApprovalRowKey(event: RowAnswerKeyEvent): boolean | null {
+  if (isAllowOnceChord(event)) {
+    return true;
+  }
   if (!isRowAnswerKey(event)) {
     return null;
   }
@@ -62,14 +82,15 @@ export function resolveApprovalRowKey(event: RowAnswerKeyEvent): boolean | null 
 }
 
 /**
- * The response a key press in a focused Fleet row stands for: `A` allows an
- * approval once, `D` denies it, `1`–`9` picks an option of a short question.
+ * The response a key press in a focused Fleet row stands for: Cmd/Ctrl+Enter
+ * or `A` allows an approval once, `D` denies it, `1`–`9` picks an option of a
+ * short question.
  */
 export function resolveFleetRowKey(
   event: RowAnswerKeyEvent,
   interaction: Pick<FleetRowInteraction, "inline" | "busy">,
 ): FleetInteractionResponse | null {
-  if (interaction.busy || !isRowAnswerKey(event)) {
+  if (interaction.busy) {
     return null;
   }
   const { inline } = interaction;
@@ -80,7 +101,7 @@ export function resolveFleetRowKey(
       ? { kind: "approval", approved: true, scope: "once" }
       : { kind: "approval", approved: false };
   }
-  if (inline.kind === "short-question" && /^[1-9]$/.test(event.key)) {
+  if (inline.kind === "short-question" && isRowAnswerKey(event) && /^[1-9]$/.test(event.key)) {
     const option = inline.options[Number(event.key) - 1];
     return option
       ? {
@@ -92,12 +113,21 @@ export function resolveFleetRowKey(
   return null;
 }
 
+/** `aria-keyshortcuts` for an approval row: Allow once only with the whole request shown. */
+export function describeApprovalRowKeys(canAllow: boolean) {
+  return canAllow ? `${allowOnceChordAria()} A D` : "D";
+}
+
+function allowOnceChordAria() {
+  return resolveKeybindingPlatform() === "mac" ? "Meta+Enter" : "Control+Enter";
+}
+
 /** The keys a row answers to, for `aria-keyshortcuts` on its trigger. */
 export function describeFleetRowKeys(
   interaction: Pick<FleetRowInteraction, "inline">,
 ) {
   const { inline } = interaction;
-  if (inline.kind === "approval") return inline.summary === null ? "D" : "A D";
+  if (inline.kind === "approval") return describeApprovalRowKeys(inline.summary !== null);
   if (inline.kind === "short-question") {
     return inline.options
       .slice(0, 9)
@@ -109,7 +139,8 @@ export function describeFleetRowKeys(
 
 /**
  * Allow and Deny with their A / D key hints, the same words and keys on every
- * row that answers an approval: Fleet's rows and the notification bell.
+ * row that answers an approval: Fleet's rows and the notification bell. Allow
+ * also answers Cmd/Ctrl+Enter, the key every approval surface shares.
  */
 export function ApprovalRowButtons(props: {
   allowLabel: string;
@@ -125,7 +156,7 @@ export function ApprovalRowButtons(props: {
   return (
     <>
       {props.canAllow === false ? null : <Button
-        aria-keyshortcuts="A"
+        aria-keyshortcuts={`${allowOnceChordAria()} A`}
         aria-label={props.allowLabel}
         disabled={props.disabled}
         onClick={props.onAllow}
@@ -179,6 +210,8 @@ export function FleetRowInlineAnswer(props: {
         ? i18n.t("fleet:inlineAnswer.loading")
         : interaction.settled
           ? i18n.t("fleet:inlineAnswer.answered")
+          : interaction.unconfirmed && !interaction.busy
+            ? i18n.t("ui:approval.deliveryUnconfirmed")
           : interaction.pending && inline.kind === "open"
             ? i18n.t("fleet:inlineAnswer.openInTask")
             : interaction.pending && inline.kind === "approval" && inline.summary === null && !interaction.busy

@@ -2,6 +2,7 @@ import { i18n, useTranslation } from "@/i18n";
 import { useMemo } from "react";
 import * as stylex from "@stylexjs/stylex";
 import { Button } from "@/components/aui/components/Button";
+import { LinkChip } from "@/components/aui/components/LinkChip";
 import { vars } from "@/components/aui/tokens/tokens.stylex";
 import { sx } from "@/components/aui/utils/stylex";
 import type { AgentRunDetail } from "@/lib/agent-runs/api";
@@ -9,6 +10,7 @@ import { isActiveAgentRunState } from "@/lib/agent-runs/domain";
 import { hasAgentOrigin } from "@/lib/agent-runs/agent-run";
 import {
   agentRunClockRunning,
+  agentRunWaitChecksLink,
   agentRunDuration,
   describeAgentRunStatus,
   formatAgentRunBadge,
@@ -25,6 +27,8 @@ import { RUN_LINE_CLOCK_MS, useNow } from "./useAgentRun";
 import { useAgentRunProgress } from "./useAgentRunProgress";
 import { describeRunPlan } from "@/lib/agent-runs/progress";
 import { describeRunWaitLiveness } from "@/lib/agent-runs/wait-liveness";
+import { isCurrentEventWaitChecksLink, type EventWaitChecksLink } from "@/lib/agent-runs/event-wait";
+import { openExternalUrl } from "@/lib/external-links";
 import { useTaskSubagentSources } from "@/components/session/useTaskSubagents";
 
 /** The workspace's running agent run: the newest active one, as stored. */
@@ -83,28 +87,31 @@ export function FleetAgentRunStripView(props: {
   const paused = detail.agentRun.state === "paused";
   const spent = describeUsageShort(detail.usage);
   return (
-    <Button
-      layout="host"
-      variant="quiet"
-      press="none"
-      xstyle={styles.strip}
-      aria-label={i18n.t("agentRuns:fleetAgentRunStrip.ariaLabel", { value1: detail.agentRun.workflow.name, value2: line.title, value3: `, ${badgeText}` })}
-      data-badge={status.badge}
-      onClick={() => props.onOpen(detail.agentRun.leadTaskId)}
-    >
-      <span className={sx(styles.head)}>
-        <StageStatusIcon tone={status.mark.tone} state={status.mark.state} />
-        <span className={sx(styles.text)}>
-          <span className={sx(styles.title)}>{line.title}</span>
-          <span className={sx(badgeInk(status))}>
-            {" · "}
-            {badgeText}
+    <>
+      <Button
+        layout="host"
+        variant="quiet"
+        press="none"
+        xstyle={styles.strip}
+        aria-label={i18n.t("agentRuns:fleetAgentRunStrip.ariaLabel", { value1: detail.agentRun.workflow.name, value2: line.title, value3: `, ${badgeText}` })}
+        data-badge={status.badge}
+        onClick={() => props.onOpen(detail.agentRun.leadTaskId)}
+      >
+        <span className={sx(styles.head)}>
+          <StageStatusIcon tone={status.mark.tone} state={status.mark.state} />
+          <span className={sx(styles.text)}>
+            <span className={sx(styles.title)}>{line.title}</span>
+            <span className={sx(badgeInk(status))}>
+              {" · "}
+              {badgeText}
+            </span>
           </span>
+          {spent ? <span className={sx(styles.position)}>{spent}</span> : null}
         </span>
-        {spent ? <span className={sx(styles.position)}>{spent}</span> : null}
-      </span>
-      <StageTrack rows={rows} paused={paused} />
-    </Button>
+        <StageTrack rows={rows} paused={paused} />
+      </Button>
+      <FleetWaitChecksLink detail={detail} onOpen={props.onOpen} />
+    </>
   );
 }
 
@@ -137,49 +144,100 @@ function FleetAgentRunLine(props: {
   const warning = liveness.notes.find((note) => note.tone === "warning") ?? null;
   const note = liveness.notes[0]?.text ?? null;
   return (
-    <Button
-      layout="host"
-      variant="quiet"
-      press="none"
-      xstyle={styles.strip}
-      aria-label={i18n.t("agentRuns:fleetAgentRunStrip.ariaLabel2", { value1: status.agentName, value2: label })}
-      data-badge={status.badge}
-      onClick={() => props.onOpen(detail.agentRun.leadTaskId)}
-    >
-      <span className={sx(styles.head)}>
-        <StageStatusIcon tone={status.mark.tone} state={status.mark.state} />
-        <span className={sx(styles.text)} title={[progress, ...liveness.notes.map((item) => item.text)].filter(Boolean).join(" · ") || undefined}>
-          <span className={sx(styles.title)}>{status.agentName}</span>
-          <span className={sx(badgeInk(status))}>
-            {" · "}
-            {label}
-            {progress ? ` · ${progress}` : ""}
-          </span>
-          {note ? (
-            <span data-testid="fleet-wait-note" className={sx(warning ? styles.noteWarning : null)}>
-              {` · ${note}`}
+    <>
+      <Button
+        layout="host"
+        variant="quiet"
+        press="none"
+        xstyle={styles.strip}
+        aria-label={i18n.t("agentRuns:fleetAgentRunStrip.ariaLabel2", { value1: status.agentName, value2: label })}
+        data-badge={status.badge}
+        onClick={() => props.onOpen(detail.agentRun.leadTaskId)}
+      >
+        <span className={sx(styles.head)}>
+          <StageStatusIcon tone={status.mark.tone} state={status.mark.state} />
+          <span className={sx(styles.text)} title={[progress, ...liveness.notes.map((item) => item.text)].filter(Boolean).join(" · ") || undefined}>
+            <span className={sx(styles.title)}>{status.agentName}</span>
+            <span className={sx(badgeInk(status))}>
+              {" · "}
+              {label}
+              {progress ? ` · ${progress}` : ""}
             </span>
-          ) : null}
+            {note ? (
+              <span data-testid="fleet-wait-note" className={sx(warning ? styles.noteWarning : null)}>
+                {` · ${note}`}
+              </span>
+            ) : null}
+          </span>
+          <span
+            className={sx(styles.position)}
+            title={liveness.since?.title ?? (detail.activeTime ? i18n.t("agentRuns:activeTime.explain") : undefined)}
+          >
+            {liveness.since ? liveness.since.text : (
+              <ElapsedClock live={agentRunClockRunning(detail)} now={now}>
+                {(clock) => agentRunDuration(detail, clock)}
+              </ElapsedClock>
+            )}
+            {spent ? ` · ${spent}` : ""}
+          </span>
         </span>
-        <span
-          className={sx(styles.position)}
-          title={liveness.since?.title ?? (detail.activeTime ? i18n.t("agentRuns:activeTime.explain") : undefined)}
-        >
-          {liveness.since ? liveness.since.text : (
-            <ElapsedClock live={agentRunClockRunning(detail)} now={now}>
-              {(clock) => agentRunDuration(detail, clock)}
-            </ElapsedClock>
-          )}
-          {spent ? ` · ${spent}` : ""}
-        </span>
-      </span>
-      {staged ? <StageTrack rows={rows} paused={detail.agentRun.state === "paused"} /> : null}
-    </Button>
+        {staged ? <StageTrack rows={rows} paused={detail.agentRun.state === "paused"} /> : null}
+      </Button>
+      <FleetWaitChecksLink detail={detail} onOpen={props.onOpen} />
+    </>
   );
+}
+
+/**
+ * The Checks page of the pull request the run waits on, beside its line, only
+ * when the host confirmed which one (`agentRunWaitChecksLink`): two
+ * repositories with the same number each open their own, and a pull request
+ * the app's Reviews never listed still opens. A click checks the stored run
+ * again; a wait that changed or ended since never opens the page shown, and
+ * the click opens the task as the line does.
+ */
+function FleetWaitChecksLink(props: { detail: AgentRunDetail; onOpen: (taskId: string) => void }) {
+  useTranslation();
+  const { detail } = props;
+  const link = useMemo(() => agentRunWaitChecksLink(detail), [detail]);
+  if (!link) return null;
+  return (
+    <div className={sx(styles.checks)}>
+      <LinkChip
+        href={link.url}
+        data-fleet-wait-checks={link.repository}
+        data-fleet-wait-id={link.waitId}
+        title={`${link.repository} #${link.number}`}
+        onClick={(event) => {
+          event.preventDefault();
+          openWaitChecks(detail, link, props.onOpen);
+        }}
+      >
+        {i18n.t("agentRuns:fleetAgentRunStrip.openChecks", { number: link.number })}
+      </LinkChip>
+    </div>
+  );
+}
+
+function openWaitChecks(detail: AgentRunDetail, shown: EventWaitChecksLink, onOpen: (taskId: string) => void) {
+  const stored = useFleetAgentRunsStore.getState().details[detail.agentRun.id];
+  const current = stored ? agentRunWaitChecksLink(stored) : null;
+  if (isCurrentEventWaitChecksLink(shown, current)) {
+    void openExternalUrl({ url: shown.url });
+    return;
+  }
+  onOpen(detail.agentRun.leadTaskId);
 }
 
 const styles = stylex.create({
   noteWarning: { color: vars["--aui-color-warning-text"] },
+  /** Under the run line, in its inline inset, so the link reads as the line's. */
+  checks: {
+    display: "flex",
+    minWidth: 0,
+    paddingInline: vars["--aui-space-12"],
+    paddingBottom: vars["--aui-space-8"],
+  },
   strip: {
     display: "flex",
     flexDirection: "column",

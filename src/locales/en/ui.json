@@ -115,6 +115,7 @@
     "deny": "Deny",
     "byAuthor": "by <author/>",
     "recordingdecision": "Recording decision",
+    "deliveryUnconfirmed": "Couldn't confirm delivery. The request is still waiting, so you can choose again.",
     "needsyourapproval": "Needs your approval",
     "autoDeniesAt": "Auto-denies at <time/> if nobody answers",
     "risk": {

@@ -4,7 +4,9 @@ import { expect, test, type Page } from "@playwright/test";
  * "Always allow" follows one rule on every approval surface: it shows
  * wherever the runtime honors the grant, and Stave keeps the grant as a
  * trusted approval the answered card can remove again. The approval card
- * answers Cmd/Ctrl+Enter as Allow once only while focus is inside it.
+ * answers Cmd/Ctrl+Enter as Allow once only while focus is inside it; with
+ * focus on no control the same key is the composer row's (see
+ * composer-approval-request.e2e.ts).
  */
 type SeededApproval = {
   requestId: string;
@@ -150,10 +152,7 @@ test("Cmd/Ctrl+Enter allows only the request whose card holds focus, and Esc nev
     /^(Meta|Control)\+Enter$/,
   );
 
-  // Outside every card the key answers nothing: with focus on the page, and
-  // with focus on a control outside the cards.
-  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
-  await page.keyboard.press("ControlOrMeta+Enter");
+  // With focus on a control outside the cards the key answers nothing.
   await page.getByRole("button", { name: "Show details" }).focus();
   await page.keyboard.press("ControlOrMeta+Enter");
   await page.waitForTimeout(300);

@@ -15,8 +15,11 @@ import { BUILTIN_CUSTOM_THEMES } from "@/lib/themes/builtin-themes";
  * `&theme=dark` or `&theme=<built-in theme id>`, `&width=384` to narrow the
  * frame, `&state=empty|failed|loading` for the other states, `&period=7|30|90`,
  * and `&delay=<ms>` to slow every read (a period switch then shows the reload).
+ * `&failOnce=7,report` fails the first read of each listed period (or the
+ * first report read) and succeeds after, for the keep-and-retry states.
  */
 const params = new URLSearchParams(window.location.search);
+const failOnce = new Set((params.get("failOnce") ?? "").split(",").filter(Boolean));
 
 const NOW = new Date("2026-10-02T12:00:00.000Z").getTime();
 const NONE: ResultCounts = { userReplies: 0, changesRequested: 0, reviewChangesRequested: 0, nudges: 0, stuckStages: 0, turnFailures: 0 };
@@ -80,6 +83,7 @@ export function ResultsPreview() {
       const delay = Number(params.get("delay")) || 0;
       if (delay > 0) await new Promise((resolve) => setTimeout(resolve, delay));
       if (state === "failed") throw new Error("The run database is locked.");
+      if (failOnce.delete(String(days))) throw new Error("The run database is locked.");
       if (state === "loading") return new Promise<never>(() => {});
       const inPeriod = state === "empty" ? [] : samples().filter((sample) => Date.parse(sample.endedAt) >= NOW - days * 86_400_000);
       return aggregateAgentRunInsights(inPeriod, days);
@@ -87,7 +91,10 @@ export function ResultsPreview() {
     [state],
   );
   const loadReport = useMemo(
-    () => async (agentRunId: string) => (agentRunId.endsWith("failed") ? fixtures.failed.report : fixtures.ready.report),
+    () => async (agentRunId: string) => {
+      if (failOnce.delete("report")) throw new Error("The report file is busy.");
+      return agentRunId.endsWith("failed") ? fixtures.failed.report : fixtures.ready.report;
+    },
     [fixtures],
   );
   return (

@@ -499,6 +499,12 @@ switch to that workspace; only reopening a task does.
 
 Under each workspace, the sidebar lists open tasks only when one is running,
 waiting, unread or pinned, at most three, with the rest behind **+N more**.
+Messages queued on a folded task are summed on that line, such as
+**+4 more tasks · 2 queued · paused**, even when no task row shows or the three
+rows are full; an expanded task row shows its own count. Paused follows the
+composer's rule: a usage limit, or messages restored after a restart that have
+not been resumed. A workspace that is not loaded in this window shows no count,
+because its queues cannot be read there.
 
 ## Scale
 

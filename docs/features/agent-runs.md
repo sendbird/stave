@@ -865,6 +865,15 @@ what fails, and waits again.
   - **Delegated work finished 3m ago, but the run has not resumed** when work
     it waits for ended more than a minute ago by the same rule Stave wakes it
     with, and the Run has not moved on.
+- On the Fleet card, a Run waiting for **PR checks** also offers **Open PR
+  #128 checks in browser** under its line once Stave has read that pull
+  request: the link opens that pull request's Checks page in your browser,
+  from the repository Stave read it in, so two repositories with the same
+  number each open their own, and a pull request the app's Reviews do not
+  list still opens. Before the first read (a bare number names no
+  repository), for any other wait, or once the wait ends, there is no link.
+  A link clicked after the wait changed or ended opens the task instead, as
+  the line itself does. GitHub's own sign-in and access apply in the browser.
 - A turn that ends after asking to wait is not an unreported turn: Stave sends
   no reminder and does not mark the stage stuck.
 - What wakes it:

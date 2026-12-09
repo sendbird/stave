@@ -19,7 +19,10 @@ Open **Agents** from the left navigation and choose the **Performance** tab, or
 go straight to that tab from **Agent performance** in the Fleet header or the
 Stave menu, or **Open agent performance** in the command palette. Choose 7, 30
 or 90 days.
-Use **Refresh agent performance** to fetch the latest sample.
+Use **Refresh agent performance** to fetch the latest sample. If a period
+switch or refresh cannot be read, the figures already shown stay, with an error
+banner that names the period they were read for and **Try again**. A run report
+that cannot be read offers **Try again** in its dialog.
 
 The overview shows:
 

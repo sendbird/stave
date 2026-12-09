@@ -13,7 +13,11 @@ import { memo, useMemo, useState, type ReactNode } from "react";
 import { useShallow } from "zustand/react/shallow";
 import {
   buildWorkspaceProgressTaskItems,
+  parseTaskQueuedTurnEntries,
+  readTaskQueuedTurnEntries,
   selectCompactWorkspaceTaskRows,
+  type HiddenQueuedTurns,
+  type TaskQueuedTurns,
   type WorkspaceProgressTaskItem,
 } from "@/components/layout/RepositoryWorkspaceSidebar.utils";
 import { StateMark } from "@/components/aui/components/StateMark";
@@ -79,17 +83,30 @@ function SidebarTaskPin(args: { taskId: string; title: string; workspaceId: stri
   </AuiButton>;
 }
 
+/** "2 queued · paused": a task's queued messages, or all folded ones. */
+function describeQueuedTurns(queued: { count: number; pausedCount: number }) {
+  return queued.pausedCount === 0
+    ? i18n.t("workspace:workspaceProgressTaskTree.queued", { count: queued.count })
+    : queued.pausedCount === queued.count
+      ? i18n.t("workspace:workspaceProgressTaskTree.queuedPaused", { count: queued.count })
+      : i18n.t("workspace:workspaceProgressTaskTree.queuedSomePaused", { count: queued.count, paused: queued.pausedCount });
+}
+
 /** One open task. Its name carries the unread state; its controls name the task. */
 function WorkspaceProgressTaskRow(args: {
   item: WorkspaceProgressTaskItem;
   workspaceId?: string;
   showProgress?: boolean;
+  queued?: TaskQueuedTurns;
   onOpenTask: (taskId: string) => void;
 }) {
   const { t: tI18n } = useTranslation(["workspace"]);
-  const { item, workspaceId } = args;
+  const { item, workspaceId, queued } = args;
   const unread = useTaskUnread(workspaceId ?? "", item.taskId);
   const statusLabel = STATUS_LABEL[item.status];
+  const queuedLabel = queued
+    ? describeQueuedTurns({ count: queued.count, pausedCount: queued.paused ? queued.count : 0 })
+    : null;
   return (
     <li className={sx(styles.taskEntry)}>
       <AuiButton layout="host"
@@ -97,7 +114,10 @@ function WorkspaceProgressTaskRow(args: {
         data-workspace-progress-task={item.taskId}
         data-workspace-progress-status={item.status}
         xstyle={styles.row}
-        aria-label={withUnreadName(`${item.title}, ${statusLabel}`, unread)}
+        aria-label={withUnreadName(
+          queuedLabel ? `${item.title}, ${statusLabel}, ${queuedLabel}` : `${item.title}, ${statusLabel}`,
+          unread,
+        )}
         title={workspaceId ? tI18n("workspace:workspaceProgressTaskTree.openOrDragIntoAPromptTo") : undefined}
         onClick={() => args.onOpenTask(item.taskId)}
         draggable={Boolean(workspaceId)}
@@ -125,6 +145,11 @@ function WorkspaceProgressTaskRow(args: {
           <StateMark state={fleetStatusToWorkState(item.status)} />
           <VisuallyHidden>{statusLabel}</VisuallyHidden>
         </span>
+        {queuedLabel ? (
+          <span className={sx(styles.queued)} data-workspace-progress-queued={queued?.count}>
+            {queuedLabel}
+          </span>
+        ) : null}
         {args.showProgress && workspaceId && (item.status === "running" || item.status === "stalled") ? (
           <TaskRunProgressMeta
             workspaceId={workspaceId}
@@ -153,11 +178,16 @@ export function WorkspaceProgressTaskTreeView(args: {
   showProgress?: boolean;
   /** Open tasks folded behind "+N more"; 0 hides the disclosure. */
   hiddenCount?: number;
+  /** Queued messages of the folded tasks, said on the disclosure. */
+  hiddenQueued?: HiddenQueuedTurns;
+  /** Queued messages per shown task, said on its row. */
+  queuedByTask?: ReadonlyMap<string, TaskQueuedTurns>;
   expanded?: boolean;
   onToggleExpanded?: () => void;
 }) {
   const { t: tI18n } = useTranslation(["workspace"]);
-  if (!args.loading && args.items.length === 0) {
+  const hasDisclosure = Boolean(args.onToggleExpanded && (args.expanded || (args.hiddenCount ?? 0) > 0));
+  if (!args.loading && args.items.length === 0 && !hasDisclosure) {
     return null;
   }
 
@@ -186,19 +216,28 @@ export function WorkspaceProgressTaskTreeView(args: {
         item={item}
         workspaceId={args.workspaceId}
         showProgress={args.showProgress}
+        queued={args.queuedByTask?.get(item.taskId)}
         onOpenTask={args.onOpenTask}
       />
     ));
   }
-  const disclosure = args.onToggleExpanded && (args.expanded || (args.hiddenCount ?? 0) > 0) ? (
+  const hiddenQueued = !args.expanded && args.hiddenQueued ? args.hiddenQueued : null;
+  const disclosure = hasDisclosure ? (
     <li>
       <AuiButton layout="host" type="button" xstyle={styles.disclosure}
         aria-expanded={Boolean(args.expanded)}
         data-workspace-progress-disclosure="true"
         onClick={args.onToggleExpanded}>
-        {args.expanded
-          ? tI18n("workspace:workspaceProgressTaskTree.showFewer")
-          : tI18n("workspace:workspaceProgressTaskTree.moreTasks", { count: args.hiddenCount ?? 0 })}
+        <span>
+          {args.expanded
+            ? tI18n("workspace:workspaceProgressTaskTree.showFewer")
+            : tI18n("workspace:workspaceProgressTaskTree.moreTasks", { count: args.hiddenCount ?? 0 })}
+        </span>
+        {hiddenQueued ? (
+          <span className={sx(styles.disclosureQueued)} data-workspace-progress-hidden-queued={hiddenQueued.count}>
+            {describeQueuedTurns(hiddenQueued)}
+          </span>
+        ) : null}
       </AuiButton>
     </li>
   ) : null;
@@ -252,6 +291,21 @@ export const WorkspaceProgressTaskTree = memo(
       }),
     );
 
+    // Queued messages and their pause, as one string so a draft keystroke
+    // that leaves the queues alone re-renders nothing here. A workspace not
+    // loaded in this renderer has no drafts to read: it shows none.
+    const queuedKey = useAppStore((state) => {
+      const drafts = state.activeWorkspaceId === args.workspaceId
+        ? state.promptDraftByTask
+        : state.workspaceRuntimeCacheById[args.workspaceId]?.promptDraftByTask;
+      const entries = readTaskQueuedTurnEntries({
+        promptDraftByTask: drafts,
+        usageLimitPauseByTask: state.usageLimitPauseByTask,
+        restoredQueueReleasedByTask: state.restoredQueueReleasedByTask,
+      });
+      return entries.length > 0 ? JSON.stringify(entries) : "";
+    });
+    const queuedByTask = useMemo(() => parseTaskQueuedTurnEntries(queuedKey), [queuedKey]);
     const attentionItems = useFleetAttentionStore((state) => state.snapshot.attentionItemsByWorkspaceId[args.workspaceId]);
     const items = useMemo(
       () =>
@@ -274,9 +328,9 @@ export const WorkspaceProgressTaskTree = memo(
 
     const [expanded, setExpanded] = useState(false);
     const unreadTaskIds = useUnreadTaskIds(args.workspaceId, items.map((item) => item.taskId));
-    const compact = selectCompactWorkspaceTaskRows({ items, unreadTaskIds, expanded });
+    const compact = selectCompactWorkspaceTaskRows({ items, unreadTaskIds, expanded, queuedByTask });
 
-    if (compact.rows.length === 0) {
+    if (compact.rows.length === 0 && !compact.hiddenQueued) {
       return null;
     }
 
@@ -284,6 +338,8 @@ export const WorkspaceProgressTaskTree = memo(
       <WorkspaceProgressTaskTreeView
         items={compact.rows}
         hiddenCount={compact.hiddenCount}
+        hiddenQueued={compact.hiddenQueued}
+        queuedByTask={queuedByTask}
         expanded={expanded}
         onToggleExpanded={() => setExpanded((value) => !value)}
         workspaceId={args.workspaceId}

@@ -14,8 +14,12 @@ async function seedTwoApprovals(page: Page) {
   await seedApprovals(page, [APPROVAL_A, APPROVAL_B]);
 }
 
-async function seedApprovals(page: Page, approvals: SeededApproval[]) {
-  await page.addInitScript(() => {
+async function seedApprovals(
+  page: Page,
+  approvals: SeededApproval[],
+  options: { holdDelivery?: boolean } = {},
+) {
+  await page.addInitScript((holdDelivery) => {
     const repositoryPath = "/tmp/stave-composer-approvals";
     const workspace = {
       id: "ws-approvals",
@@ -53,6 +57,8 @@ async function seedApprovals(page: Page, approvals: SeededApproval[]) {
         streamTurn: async () => [],
         respondApproval: async (args: Record<string, unknown>) => {
           sent.push(args);
+          // A provider that never confirms: the decision stays on its way.
+          if (holdDelivery) return new Promise(() => {});
           return { ok: true };
         },
         steerTurn: async (args: { text: string }) => {
@@ -74,7 +80,7 @@ async function seedApprovals(page: Page, approvals: SeededApproval[]) {
         getHistory: async () => ({ ok: true, items: [], stderr: "" }),
       },
     };
-  });
+  }, options.holdDelivery === true);
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/");
   await page.evaluate(async (seeded) => {
@@ -151,13 +157,14 @@ test("a queued approval answers its own request, not the message's latest", asyn
   await expect(queue.locator('[data-approval-request-id="approval-b"]')).toBeVisible();
 });
 
-test("Enter allows the request the row was stepped to", async ({ page }) => {
+test("Cmd/Ctrl+Enter allows the request the row was stepped to", async ({ page }) => {
   await seedTwoApprovals(page);
   const queue = page.getByRole("region", { name: "Approval queue" });
   await queue.getByRole("button", { name: "Next request" }).click();
   await expect(queue.locator('[data-approval-request-id="approval-a"]')).toBeVisible();
-  await page.locator("body").click({ position: { x: 900, y: 400 } });
-  await page.keyboard.press("Enter");
+  // Focus on no control: the key is the row's, not a transcript card's.
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  await page.keyboard.press("ControlOrMeta+Enter");
   await expect.poll(() => answers(page)).toEqual([
     expect.objectContaining({ requestId: "approval-a", approved: true }),
   ]);
@@ -178,15 +185,70 @@ test("Tab opens guidance for the shown request", async ({ page }) => {
   ]);
 });
 
-test("Enter allows the request on the leading card", async ({ page }) => {
+test("Cmd/Ctrl+Enter allows the request on the leading card; a plain Enter does not", async ({ page }) => {
   await seedTwoApprovals(page);
   const queue = page.getByRole("region", { name: "Approval queue" });
   await expect(queue.locator('[data-approval-request-id="approval-b"]').first()).toBeVisible();
-  await page.locator("body").click({ position: { x: 900, y: 400 } });
+  await expect(queue.getByRole("button", { name: /Allow once/ })).toHaveAttribute(
+    "aria-keyshortcuts",
+    /^(Meta|Control)\+Enter$/,
+  );
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
   await page.keyboard.press("Enter");
+  // The same Enter from the empty composer is not an answer either.
+  await composerEditor(page).click();
+  await page.keyboard.press("Enter");
+  expect(await answers(page)).toEqual([]);
+  await page.keyboard.press("ControlOrMeta+Enter");
   await expect.poll(() => answers(page)).toEqual([
     expect.objectContaining({ requestId: "approval-b", approved: true }),
   ]);
+});
+
+test("an unconfirmed delivery says so, reopens only while pending, and never sends twice", async ({ page }) => {
+  await page.clock.install();
+  await seedApprovals(page, [APPROVAL_A], { holdDelivery: true });
+  const queue = page.getByRole("region", { name: "Approval queue" });
+  const allow = queue.getByRole("button", { name: /Allow once/ });
+  await allow.click();
+  await expect(queue.getByRole("status")).toContainText("Waiting for the provider to accept the decision");
+  await expect(allow).toBeDisabled();
+  // The key is refused too while the decision is on its way.
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  await page.keyboard.press("ControlOrMeta+Enter");
+
+  await page.clock.runFor(32_000);
+  await expect(queue.getByRole("status")).toHaveText(
+    "Couldn't confirm delivery. The request is still waiting, so you can choose again.",
+  );
+  await expect(allow).toBeEnabled();
+
+  // Choosing again while the first delivery is still in flight sends nothing more.
+  await allow.click();
+  await page.waitForTimeout(200);
+  expect(await answers(page)).toEqual([
+    expect.objectContaining({ requestId: "approval-a", approved: true }),
+  ]);
+
+  // The answer is recorded: the row goes and never reopens.
+  await page.evaluate(async () => {
+    const { useAppStore } = await import("/src/store/app.store.ts");
+    useAppStore.setState((state) => {
+      const [message] = state.messagesByTask["task-approvals"] ?? [];
+      return {
+        messagesByTask: {
+          ...state.messagesByTask,
+          "task-approvals": [{
+            ...message!,
+            parts: message!.parts.map((part) => ({ ...part, state: "approval-responded" })),
+          }],
+        },
+      } as never;
+    });
+  });
+  await expect(queue).toHaveCount(0);
+  await page.clock.runFor(32_000);
+  await expect(page.getByRole("region", { name: "Approval queue" })).toHaveCount(0);
 });
 
 test("guidance written for one request is never sent to another that arrives meanwhile", async ({ page }) => {
@@ -282,11 +344,11 @@ test("a side question from the composer leaves the approvals waiting", async ({ 
   ).toBeVisible();
 });
 
-test("Enter in the empty composer still allows the leading request", async ({ page }) => {
+test("Cmd/Ctrl+Enter in the empty composer allows the leading request", async ({ page }) => {
   await seedTwoApprovals(page);
   const editor = composerEditor(page);
   await editor.click();
-  await page.keyboard.press("Enter");
+  await page.keyboard.press("ControlOrMeta+Enter");
   await expect.poll(() => answers(page)).toEqual([
     expect.objectContaining({ requestId: "approval-b", approved: true }),
   ]);

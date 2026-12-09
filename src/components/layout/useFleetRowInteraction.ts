@@ -100,6 +100,11 @@ export interface FleetRowInteraction {
   error: string | null;
   /** An answer was sent and the request has not left pending yet. */
   busy: boolean;
+  /**
+   * The delivery guard passed with the request still pending: delivery could
+   * not be confirmed, and the row offers the answers again for this request.
+   */
+  unconfirmed?: boolean;
   managed: boolean;
   /** Loads a cold task of the open repository; call on focus or expansion. */
   ensureLoaded: () => void;
@@ -189,6 +194,7 @@ export function useFleetRowInteraction(
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [sentRequestId, setSentRequestId] = useState<string | null>(null);
+  const [unconfirmedRequestId, setUnconfirmedRequestId] = useState<string | null>(null);
   const mountedRef = useRef(true);
   useEffect(() => {
     mountedRef.current = true;
@@ -198,17 +204,23 @@ export function useFleetRowInteraction(
   }, []);
 
   const busy = Boolean(part) && sentRequestId === identity?.requestId;
+  // Read against the current request, so a confirmed answer (the request
+  // left pending) never shows it and another request never inherits it.
+  const unconfirmed =
+    Boolean(part) && !busy && unconfirmedRequestId !== null && unconfirmedRequestId === identity?.requestId;
   useEffect(() => {
-    if (!busy) {
+    if (!busy || !sentRequestId) {
       return;
     }
-    // A delivery that failed silently must not leave the row locked.
-    const timer = window.setTimeout(
-      () => setSentRequestId(null),
-      APPROVAL_DELIVERY_GUARD_MS,
-    );
+    // A delivery that failed silently must not leave the row locked; the row
+    // says delivery was not confirmed while the request is still pending.
+    const requestId = sentRequestId;
+    const timer = window.setTimeout(() => {
+      setSentRequestId(null);
+      setUnconfirmedRequestId(requestId);
+    }, APPROVAL_DELIVERY_GUARD_MS);
     return () => window.clearTimeout(timer);
-  }, [busy]);
+  }, [busy, sentRequestId]);
 
   const loaded = Boolean(task && messages);
   // Loaded messages can be only the latest page; the request may be older.
@@ -243,6 +255,7 @@ export function useFleetRowInteraction(
       const result = respondToFleetInteraction(identity, response);
       if (result.ok) {
         setError(null);
+        setUnconfirmedRequestId(null);
         setSentRequestId(identity.requestId);
         // The row closes once answered; say when an earlier answer went out instead of this one.
         void result.delivery.then((outcome) => {
@@ -268,6 +281,7 @@ export function useFleetRowInteraction(
     loading,
     error,
     busy,
+    unconfirmed,
     managed: isTaskManaged(task ?? null),
     ensureLoaded,
     respond,

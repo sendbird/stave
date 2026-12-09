@@ -215,9 +215,10 @@ export interface PromptInputProps {
   onRemovePromptBatchItem?: (args: { itemId: string }) => void;
   onAbort?: () => void;
   /**
-   * Enter or Tab pressed in an empty editor with no palette open. Return
-   * `true` to consume the key. While approvals are pending the composer uses
-   * it so the approval card's Enter and Tab shortcuts work from here too.
+   * Cmd/Ctrl+Enter (passed as `"Enter"`) or Tab pressed in an empty editor
+   * with no palette open. Return `true` to consume the key. While approvals
+   * are pending the composer uses it so the approval row's Allow once and Tab
+   * shortcuts work from here too.
    */
   onEmptyEditorKey?: (key: "Enter" | "Tab") => boolean;
 }

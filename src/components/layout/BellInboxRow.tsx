@@ -8,7 +8,7 @@ import { useTranslation } from "@/i18n";
 import type { FleetInboxEntry } from "@/lib/fleet/inbox-model";
 import { useAppStore } from "@/store/app.store";
 import { classifyBellQuickAnswer, readBellRequest, type BellAnswer } from "@/store/bell-quick-answer";
-import { ApprovalRowButtons, resolveApprovalRowKey } from "./FleetRowInlineAnswer";
+import { ApprovalRowButtons, describeApprovalRowKeys, resolveApprovalRowKey } from "./FleetRowInlineAnswer";
 import { InboxRow } from "./InboxRow";
 import { inboxRowStyles } from "./inbox-row.styles";
 import { notificationsStyles } from "./top-bar-notifications.styles";
@@ -88,7 +88,7 @@ export function BellInboxRow(props: {
         : canAllow ? { ...entry, detail: approval.summary } : entry}
       triggerId={`notification-entry-${entry.id}`}
       triggerLabel={props.triggerLabel}
-      triggerProps={canApprove ? { "aria-keyshortcuts": canAllow ? "A D" : "D" } : undefined}
+      triggerProps={canApprove ? { "aria-keyshortcuts": describeApprovalRowKeys(canAllow) } : undefined}
       busy={busy}
       onActivate={props.onActivate}
       onKeyDown={handleRowKeyDown}

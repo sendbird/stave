@@ -2,9 +2,10 @@ import { expect, test } from "@playwright/test";
 
 /**
  * The notification bell answers an approval with Fleet's words and keys:
- * "A Allow" / "D Deny" with key hints, and A on a focused row allows once.
+ * "A Allow" / "D Deny" with key hints, and Cmd/Ctrl+Enter (the common Allow
+ * once key) or A on a focused row allows once.
  */
-test("the bell's approval row shows Fleet's Allow and Deny and answers to A", async ({ page }) => {
+for (const key of ["a", "ControlOrMeta+Enter"] as const) test(`the bell's approval row shows Fleet's Allow and Deny and answers to ${key}`, async ({ page }) => {
   await page.addInitScript(() => {
     const repositoryPath = "/tmp/stave-bell-approval";
     const workspace = { id: "ws-bell", name: "deploy", updatedAt: "2026-10-22T01:00:00.000Z" };
@@ -122,16 +123,15 @@ test("the bell's approval row shows Fleet's Allow and Deny and answers to A", as
   await expect(row).toHaveCount(1);
   const allow = row.getByRole("button", { name: "Allow the request in Ship the release once" });
   const deny = row.getByRole("button", { name: "Deny the request in Ship the release" });
-  await expect(allow).toHaveAttribute("aria-keyshortcuts", "A");
+  await expect(allow).toHaveAttribute("aria-keyshortcuts", /^(Meta|Control)\+Enter A$/);
   await expect(deny).toHaveAttribute("aria-keyshortcuts", "D");
-  await expect(allow).toHaveText("AAllow");
+  await expect(allow).toHaveText("AAllow once");
   await expect(deny).toHaveText("DDeny");
-  await expect(bell.getByText("Allow once", { exact: true })).toHaveCount(0);
 
   const trigger = row.locator("[data-inbox-trigger]");
-  await expect(trigger).toHaveAttribute("aria-keyshortcuts", "A D");
+  await expect(trigger).toHaveAttribute("aria-keyshortcuts", /^(Meta|Control)\+Enter A D$/);
   await trigger.focus();
-  await page.keyboard.press("a");
+  await page.keyboard.press(key);
   await expect
     .poll(() => page.evaluate(() => (window as unknown as { __bellAnswers: unknown[] }).__bellAnswers.length))
     .toBe(1);

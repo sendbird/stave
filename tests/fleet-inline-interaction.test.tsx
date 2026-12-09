@@ -134,7 +134,7 @@ describe("which requests a Fleet row answers itself", () => {
     expect(resolveFleetRowKey(key("a"), hidden)).toBeNull();
     expect(resolveFleetRowKey(key("d"), hidden)).toEqual({ kind: "approval", approved: false });
     expect(describeFleetRowKeys(hidden)).toBe("D");
-    expect(describeFleetRowKeys({ inline: classifyFleetInlineInteraction(bash("bun test")) })).toBe("A D");
+    expect(describeFleetRowKeys({ inline: classifyFleetInlineInteraction(bash("bun test")) })).toMatch(/^(Meta|Control)\+Enter A D$/);
   });
 
   test("a pending approval is answered in the row", () => {
@@ -496,16 +496,22 @@ describe("the Fleet row", () => {
     const value = interaction({ inline: classifyFleetInlineInteraction(approval("approval-cached")), pending: true });
     const html = await renderAnswer(value);
     expect(html).toContain('data-fleet-inline-answer="approval"');
-    expect(html).toMatch(/aria-keyshortcuts="A"[^>]*aria-label="Allow Bash once"|aria-label="Allow Bash once"[^>]*aria-keyshortcuts="A"/);
+    expect(html).toMatch(/aria-keyshortcuts="(Meta|Control)\+Enter A"[^>]*aria-label="Allow Bash once"/);
     expect(html).toMatch(/aria-keyshortcuts="D"[^>]*aria-label="Deny Bash"|aria-label="Deny Bash"[^>]*aria-keyshortcuts="D"/);
     expect(html).toContain(">Allow<");
     expect(html).toContain(">Deny<");
-    expect(describeFleetRowKeys(value)).toBe("A D");
+    expect(describeFleetRowKeys(value)).toMatch(/^(Meta|Control)\+Enter A D$/);
     // A standing grant is decided in the task's controls, never from the row.
     expect(html).not.toContain("Always allow");
     const busy = await renderAnswer({ ...value, busy: true });
     expect(busy).not.toContain(">Allow<");
     expect(busy).toContain("Sending the answer…");
+    // The guard passed with the request still pending: the row says so and
+    // offers the answers again.
+    const unconfirmed = await renderAnswer({ ...value, unconfirmed: true });
+    expect(unconfirmed).toContain(">Allow<");
+    expect(unconfirmed).toContain("Couldn&#x27;t confirm delivery.");
+    expect(await renderAnswer({ ...value, unconfirmed: true, busy: true })).not.toContain("Couldn&#x27;t confirm delivery.");
   });
 
   test("a short question offers its options with their number keys", async () => {
@@ -569,6 +575,16 @@ describe("row keys", () => {
     for (const extra of [{ metaKey: true }, { ctrlKey: true }, { altKey: true }, { shiftKey: true }, { repeat: true }, { isComposing: true }]) {
       expect(resolveFleetRowKey(press("a", extra), approvalRow)).toBeNull();
     }
+    // Cmd/Ctrl+Enter allows once, as on every approval surface; never a plain
+    // Enter (it opens the row), a held key or a short question's row.
+    for (const extra of [{ metaKey: true }, { ctrlKey: true }]) {
+      expect(resolveFleetRowKey(press("Enter", extra), approvalRow)).toEqual({ kind: "approval", approved: true, scope: "once" });
+      expect(resolveFleetRowKey(press("Enter", extra), questionRow)).toBeNull();
+    }
+    expect(resolveFleetRowKey(press("Enter"), approvalRow)).toBeNull();
+    expect(resolveFleetRowKey(press("Enter", { metaKey: true, repeat: true }), approvalRow)).toBeNull();
+    expect(resolveFleetRowKey(press("Enter", { metaKey: true, shiftKey: true }), approvalRow)).toBeNull();
+    expect(resolveFleetRowKey(press("Enter", { metaKey: true }), { ...approvalRow, busy: true })).toBeNull();
     expect(resolveFleetRowKey(press("a"), { ...approvalRow, busy: true })).toBeNull();
   });
 
@@ -585,6 +601,10 @@ describe("row keys", () => {
       expect(resolveApprovalRowKey(press("a", extra))).toBeNull();
     }
     expect(resolveApprovalRowKey(press("a", { target: { tagName: "TEXTAREA" } }))).toBeNull();
+    expect(resolveApprovalRowKey(press("Enter", { metaKey: true }))).toBe(true);
+    expect(resolveApprovalRowKey(press("Enter", { ctrlKey: true }))).toBe(true);
+    expect(resolveApprovalRowKey(press("Enter"))).toBeNull();
+    expect(resolveApprovalRowKey(press("Enter", { metaKey: true, target: { tagName: "TEXTAREA" } }))).toBeNull();
   });
 
   test("Fleet rows and the bell draw the same Allow and Deny with their key hints", async () => {
@@ -593,7 +613,7 @@ describe("row keys", () => {
       allowLabel: "Allow the request in Ship once", denyLabel: "Deny the request in Ship",
       onAllow: () => {}, onDeny: () => {},
     }));
-    expect(html).toMatch(/aria-keyshortcuts="A"[^>]*aria-label="Allow the request in Ship once"/);
+    expect(html).toMatch(/aria-keyshortcuts="(Meta|Control)\+Enter A"[^>]*aria-label="Allow the request in Ship once"/);
     expect(html).toMatch(/aria-keyshortcuts="D"[^>]*aria-label="Deny the request in Ship"/);
     expect(html).toMatch(/>A<\/kbd><span[^>]*>Allow</);
     expect(html).toMatch(/>D<\/kbd><span[^>]*>Deny</);

@@ -973,6 +973,9 @@
     "idle": "유휴",
     "stalled": "업데이트 없음",
     "moreTasks_other": "작업 {{count}}개 더 보기",
+    "queued_other": "예약 {{count}}건",
+    "queuedPaused_other": "예약 {{count}}건 · 일시정지",
+    "queuedSomePaused_other": "예약 {{count}}건 · {{paused}}건 일시정지",
     "showFewer": "간략히 표시"
   },
   "workspaceResumeBrief": {

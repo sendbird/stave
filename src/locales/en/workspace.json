@@ -997,6 +997,12 @@
     "stalled": "No updates",
     "moreTasks_one": "+{{count}} more task",
     "moreTasks_other": "+{{count}} more tasks",
+    "queued_one": "{{count}} queued",
+    "queued_other": "{{count}} queued",
+    "queuedPaused_one": "{{count}} queued · paused",
+    "queuedPaused_other": "{{count}} queued · paused",
+    "queuedSomePaused_one": "{{count}} queued · {{paused}} paused",
+    "queuedSomePaused_other": "{{count}} queued · {{paused}} paused",
     "showFewer": "Show fewer"
   },
   "workspaceResumeBrief": {

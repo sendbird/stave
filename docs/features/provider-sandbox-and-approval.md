@@ -166,7 +166,7 @@ How firmly each provider holds them:
 
 While the conversation is shown, the current task's pending approval appears
 once, as a row attached above the composer: the tool, the command, file or
-pattern it would run, **Allow once** (Enter), **Always allow** and **Deny**.
+pattern it would run, **Allow once** (Cmd/Ctrl+Enter), **Always allow** and **Deny**.
 The disclosure at the end of the row shows the description, the full input
 and **guide instead** (Tab). An unanswered request is denied automatically
 after a time limit (45 minutes; a few minutes in a delegated task); the
@@ -212,8 +212,15 @@ Claude turn already running keeps the list it started with until it ends.
 
 ### Keys, risk and who asked
 
-- With focus anywhere in an approval card, **Cmd/Ctrl+Enter** allows the
-  request once. **Esc** never denies a request.
+- **Cmd/Ctrl+Enter** allows a request once on every approval surface: the
+  composer's approval row, an approval card holding focus, and a focused Fleet
+  or notification row (where **A** and **D** also allow and deny). A plain
+  **Enter** never allows a request. **Esc** never denies one.
+- A sent decision blocks the controls until the provider records it. If that
+  is not confirmed within about 30 seconds and the request is still waiting,
+  the row or card says **Couldn't confirm delivery** and offers the decisions
+  again. Once the answer is recorded, the decisions do not come back, and a
+  request is never answered twice.
 - A request that reports a risk shows it as a word before the status:
   **Network access**, **File access outside the sandbox** or **Writes outside
   the repository** for Codex, and
@@ -289,9 +296,9 @@ waiting for you, so the message answers it instead of queueing behind it.
   no longer knows it) is closed as interrupted and skipped.
 - `/aside` side questions, queued messages and messages Stave would refuse to
   send (for example with Stave Auto turned off) leave the approvals waiting.
-- **Allow once**, **Deny**, **Deny & guide**, and the Enter and Tab shortcuts
-  on the approval row work as before. With the composer empty, Enter and Tab
-  in it act on the row too. A pending question keeps the composer, as before.
+- **Allow once**, **Deny**, **Deny & guide**, and the Cmd/Ctrl+Enter and Tab
+  shortcuts on the approval row work as before. With the composer empty,
+  Cmd/Ctrl+Enter and Tab in it act on the row too. A pending question keeps the composer, as before.
 
 | Provider | The decline | Then the message |
 |---|---|---|

@@ -502,15 +502,21 @@ export const KEYBINDING_REGISTRY = [
     handledBy: [APP_SHELL, PROMPT_INPUT],
   },
   {
+    // The composer's approval row answers the same key as every approval
+    // card (`approval.allow-once`), never a plain Enter meant for sending.
+    // A card holding focus answers first; this skips what it handled.
     id: "approval.approve",
-    keys: ["enter"],
+    keys: ["mod+enter"],
     scope: "composer",
     editable: "block",
     yieldsToHandled: true,
     titleKey: "shell:keybindings.entries.approve.title",
     descriptionKey: "shell:keybindings.entries.approve.description",
     section: "composer",
-    handledBy: ["src/components/session/ChatInputComposer.tsx"],
+    handledBy: [
+      "src/components/session/ChatInputComposer.tsx",
+      "src/components/session/use-composer-window-shortcuts.ts",
+    ],
   },
   {
     // Bound on the approval card itself (AUI `Approval`), so it answers only
@@ -767,8 +773,10 @@ export const KEYBINDING_REGISTRY = [
     handledBy: ["src/components/layout/InboxRow.tsx"],
   },
   {
+    // Cmd/Ctrl+Enter is the key every approval surface answers; A stays as
+    // the row's own shorter key.
     id: "fleet.row-allow-once",
-    keys: ["a"],
+    keys: ["mod+enter", "a"],
     scope: "fleet",
     focus: true,
     editable: "block",
