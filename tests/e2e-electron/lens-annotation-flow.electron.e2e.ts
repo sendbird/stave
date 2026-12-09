@@ -285,6 +285,58 @@ test("a real visual comment becomes a task draft attachment", async ({}, testInf
   await expect(lightbox).toBeHidden();
   await tray.screenshot({ path: testInfo.outputPath("lens-feedback-draft.png") });
 
+  await stave.page.getByRole("button", { name: "Create new pane tab" }).click();
+  await stave.page.getByRole("menuitem", { name: "New Task", exact: true }).click();
+  const otherTaskTab = stave.page.locator('[data-pane-tab-chip^="task:"]').last();
+  const otherTaskId = (await otherTaskTab.getAttribute("data-pane-tab-chip"))!.slice("task:".length);
+  expect(otherTaskId).not.toBe(taskId);
+  await stave.page.locator('[data-pane-tab-chip="lens:default"]').click();
+  await expect(tray).toBeHidden();
+  const lensToggle = stave.page.getByRole("button", { name: "Toggle visual comments", exact: true });
+  if (await lensToggle.getAttribute("aria-pressed") === "false") await lensToggle.click();
+  await expect(lensToggle).toHaveAttribute("aria-pressed", "true");
+  const otherComment = "Update the fixture heading for this task";
+  const heading = await findGuestPage()!.getByRole("heading").boundingBox();
+  expect(heading).not.toBeNull();
+  await findGuestPage()!.mouse.click(heading!.x + 20, heading!.y + 10);
+  await findGuestPage()!.keyboard.type(otherComment);
+  await findGuestPage()!.keyboard.press("Enter");
+  const readSummaries = () => stave.page.evaluate(async ({ workspaceId, taskIds }) => {
+    const shell = (await window.api.persistence?.loadWorkspaceShell?.({ workspaceId }))?.shell;
+    return taskIds.map((id) => shell?.promptDraftByTask?.[id]?.attachments
+      .find((item) => item.kind === "lens-annotations")?.summary);
+  }, { workspaceId: E2E_WORKSPACE_ID, taskIds: [taskId, otherTaskId] });
+  await expect.poll(readSummaries).toEqual([
+    expect.stringContaining(revised), expect.stringContaining(otherComment),
+  ]);
+  const summaries = await readSummaries();
+  expect(summaries[0]).not.toContain(otherComment);
+  expect(summaries[1]).not.toContain(revised);
+  expect(summaries[1]).not.toContain(COMMENT);
+  await expect.poll(() => stave.page.evaluate(async ({ workspaceId, taskIds }) => {
+    const shell = (await window.api.persistence?.loadWorkspaceShell?.({ workspaceId }))?.shell;
+    return taskIds.map((id) => shell?.promptDraftByTask?.[id]?.attachments
+      .flatMap((item) => item.kind === "image" ? [item.label] : []));
+  }, { workspaceId: E2E_WORKSPACE_ID, taskIds: [taskId, otherTaskId] })).toEqual([
+    [COMMENT], [otherComment],
+  ]);
+  const otherAnnotation = ((await callTool("stave_lens_get_annotations")).structuredContent as {
+    annotations: import("../../src/lib/lens/lens.types").LensAnnotation[];
+  }).annotations.find((item) => item.comment === otherComment)!;
+  await stave.page.evaluate(async ({ workspaceId, lensSessionId, annotation }) => {
+    await window.api.lens?.removeAnnotation?.({
+      workspaceId, lensSessionId, annotationId: annotation.id,
+      documentId: annotation.review.page.documentId,
+    });
+  }, { workspaceId: E2E_WORKSPACE_ID, lensSessionId: E2E_LENS_SESSION_ID, annotation: otherAnnotation });
+  await expect.poll(readSummaries).toEqual([expect.stringContaining(revised), undefined]);
+  await otherTaskTab.getByTestId(`close-pane-task:${otherTaskId}`).click();
+  await expect(lensToggle).toBeDisabled();
+  await expect(lensToggle).toHaveAttribute("aria-pressed", "false");
+  await stave.page.locator(`[data-pane-tab-chip="task:${taskId}"]`).click();
+  await stave.page.locator('[data-pane-tab-chip="lens:default"]').click();
+  await expect(tray.getByLabel("Requested change")).toHaveValue(revised);
+
   const messages = await stave.page.evaluate(
     async ({ workspaceId, taskId }) =>
       window.api.persistence?.loadTaskMessages?.({ workspaceId, taskId }),

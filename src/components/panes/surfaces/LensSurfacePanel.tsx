@@ -75,7 +75,7 @@ function LensSessionSurface(args: {
   const [
     activeWorkspaceId,
     repositoryPath,
-    activeTaskId,
+    openActiveTaskId,
     lensSourceMappingHeuristic,
     lensSourceMappingReactDebugSource,
     lensSessionScope,
@@ -86,7 +86,7 @@ function LensSessionSurface(args: {
         [
           state.activeWorkspaceId,
           state.repositoryPath,
-          state.activeTaskId,
+          state.openTaskTabIds.includes(state.activeTaskId) ? state.activeTaskId : null,
           state.settings.lensSourceMappingHeuristic,
           state.settings.lensSourceMappingReactDebugSource,
           state.settings.lensSessionScope,
@@ -100,6 +100,7 @@ function LensSessionSurface(args: {
   // that id would make it address another workspace's session of the same
   // name for a frame.
   const workspaceId = useLensPanelOwnerWorkspaceId(activeWorkspaceId);
+  const activeTaskId = activeWorkspaceId === workspaceId ? openActiveTaskId : null;
   // Whether this session's tab still exists in the store. It flips to false
   // when the tab is closed (possibly via a path that bypassed
   // `closePaneSurface`), which is the cue to tear down the backing session.
@@ -140,8 +141,7 @@ function LensSessionSurface(args: {
   const closeFind = useCallback(() => setFindRequest(0), []);
   const [lensPanelTab, setLensPanelTab] = useState<LensPanelTab>("preview");
 
-  const { setAnnotations } = useLensAnnotationSync({
-    activeTaskId,
+  const restoreAnnotations = useLensAnnotationSync({
     hasLensApi,
     lensSessionId,
     sourceMappingConfig,
@@ -183,13 +183,12 @@ function LensSessionSurface(args: {
   const resetDiagnosticsRef = useRef<() => void>(() => {});
 
   const handleSessionReset = useCallback(() => {
-    setAnnotations(null);
     closeFind();
     setIsAnnotationModeActive(false);
     setIsBoxInspectActive(false);
     resetDiagnosticsRef.current();
     setLensPanelTab("preview");
-  }, [closeFind, setAnnotations, setIsAnnotationModeActive, setIsBoxInspectActive]);
+  }, [closeFind, setIsAnnotationModeActive, setIsBoxInspectActive]);
 
   const handleSessionRestored = useCallback(
     (state: LensRestoredSessionState) => {
@@ -204,7 +203,7 @@ function LensSessionSurface(args: {
     isTabOpen,
     lensSessionId,
     lensSessionScope,
-    onAnnotationsRestored: setAnnotations,
+    onAnnotationsRestored: restoreAnnotations,
     onSessionReset: handleSessionReset,
     onSessionRestored: handleSessionRestored,
     repositoryPath,

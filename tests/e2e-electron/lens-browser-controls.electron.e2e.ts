@@ -86,7 +86,19 @@ test.afterAll(async () => {
 });
 
 test("visual comments require a task draft", async () => {
-  await expect(stave.page.getByRole("button", { name: "Toggle visual comments" })).toBeDisabled();
+  const toggle = stave.page.getByRole("button", { name: "Toggle visual comments" });
+  await expect(toggle).toBeDisabled();
+  await stave.page.getByRole("button", { name: "Create new pane tab" }).click();
+  await stave.page.getByRole("menuitem", { name: "New Task", exact: true }).click();
+  const task = stave.page.locator('[data-pane-tab-chip^="task:"]');
+  const panelId = (await task.getAttribute("data-pane-tab-chip"))!;
+  await stave.page.locator('[data-pane-tab-chip="lens:default"]').click();
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-pressed", "true");
+  await task.hover();
+  await task.getByTestId(`close-pane-${panelId}`).click();
+  await expect(toggle).toBeDisabled();
+  await expect(toggle).toHaveAttribute("aria-pressed", "false");
 });
 
 test("native popups preserve opener messaging and POST submissions", async () => {
@@ -371,16 +383,29 @@ test("reload rebuilds the guest after automatic crash recovery is exhausted", as
     .toBe(origin + "/");
 });
 
-test("agent Lens sessions reuse the existing tab group without taking task focus", async () => {
+test("agent Lens sessions reuse the group beside the task without taking focus", async ({}, testInfo) => {
   await stave.page.getByRole("button", { name: "Create new pane tab" }).click();
   await stave.page.getByRole("menuitem", { name: "New Task", exact: true }).click();
   const groups = stave.page.locator(".dv-groupview");
-  const groupCount = await groups.count();
-  const task = stave.page.locator('[data-pane-tab-chip^="task:"]').last();
+  const panelId = (await stave.page.locator('[data-pane-tab-chip^="task:"]').last().getAttribute("data-pane-tab-chip"))!;
+  const task = stave.page.locator(`[data-pane-tab-chip="${panelId}"]`);
   await expect(task.locator('xpath=ancestor::*[@role="tab"]')).toHaveAttribute("aria-selected", "true");
   const existingLensTab = stave.page.locator('[data-pane-tab-chip="lens:default"]');
+  const taskGroup = groups.filter({ has: task });
   const lensGroup = groups.filter({ has: existingLensTab });
   await expect(lensGroup).toHaveCount(1);
+  if (await taskGroup.locator('[data-pane-tab-chip="lens:default"]').count()) {
+    await existingLensTab.click({ button: "right" });
+    await stave.page.getByText("Split Right", { exact: true }).click();
+  }
+  await existingLensTab.click();
+  await lensGroup.getByRole("button", { name: "Create new pane tab" }).click();
+  await stave.page.getByRole("menuitem", { name: "New Task", exact: true }).click();
+  const sideTask = lensGroup.locator('[data-pane-tab-chip^="task:"]');
+  await expect(sideTask).toHaveCount(1);
+  await expect(sideTask.locator('xpath=ancestor::*[@role="tab"]')).toHaveAttribute("aria-selected", "true");
+  await task.click();
+  const groupCount = await groups.count();
   const endpoint = await waitForStaveMcpEndpoint(stave.userDataDir);
   for (const lensSessionId of ["agent-preview-a", "agent-preview-b"]) {
     const args = { ...target, lensSessionId };
@@ -393,5 +418,16 @@ test("agent Lens sessions reuse the existing tab group without taking task focus
     await expect(lensGroup.locator(`[data-pane-tab-chip="lens:${lensSessionId}"]`)).toHaveCount(1);
     await expect(groups).toHaveCount(groupCount);
     await expect(task.locator('xpath=ancestor::*[@role="tab"]')).toHaveAttribute("aria-selected", "true");
+    await expect(tab.locator('xpath=ancestor::*[@role="tab"]')).toHaveAttribute("aria-selected", "true");
+    const previewGuest = stave.page.locator(`webview[data-lens-session-id="${lensSessionId}"]`);
+    await expect(previewGuest).toHaveCSS("opacity", "1");
+    await expect(previewGuest).toHaveCSS("pointer-events", "auto");
+    if (lensSessionId === "agent-preview-a") {
+      await tab.dragTo(task);
+      await expect(taskGroup.locator(`[data-pane-tab-chip="lens:${lensSessionId}"]`)).toHaveCount(1);
+      await sideTask.click();
+    }
+    await task.click();
   }
+  await stave.page.screenshot({ path: testInfo.outputPath("lens-beside-task.png") });
 });

@@ -7,7 +7,7 @@ import {
   isLensCommentImageAttachment,
   removeLensCommentImageAttachments,
   retainLensAnnotationImages,
-  resolveLensAnnotationClearTargets,
+  resolveLensAnnotationRemovalTargets,
   shouldIncludeImageAttachmentAsProviderContext,
   upsertLensAnnotationsAttachment,
 } from "@/lib/lens/lens-annotation-attachment";
@@ -295,13 +295,13 @@ describe("lens annotation attachments", () => {
     }
   });
 
-  test("resolves every annotated lens session for submit cleanup", () => {
+  test("limits submit cleanup to the submitted annotation ids and documents", () => {
     const attachments = [
       ...upsertLensAnnotationsAttachment({
         attachments: [],
         workspaceId: "workspace-1",
         lensSessionId: "lens-a",
-        annotations: [annotation],
+        annotations: [annotation, { ...annotation, id: "second-pin" }],
         sourceMappingConfig,
       }),
       ...upsertLensAnnotationsAttachment({
@@ -314,14 +314,16 @@ describe("lens annotation attachments", () => {
     ];
 
     expect(
-      resolveLensAnnotationClearTargets({
+      resolveLensAnnotationRemovalTargets({
         attachments,
         fallbackWorkspaceId: "workspace-1",
       }),
     ).toEqual([
-      { workspaceId: "workspace-1", lensSessionId: "lens-a" },
-      { workspaceId: "workspace-1", lensSessionId: "lens-b" },
+      { workspaceId: "workspace-1", lensSessionId: "lens-a", annotationId: annotation.id, documentId: annotation.review.page.documentId },
+      { workspaceId: "workspace-1", lensSessionId: "lens-a", annotationId: "second-pin", documentId: annotation.review.page.documentId },
+      { workspaceId: "workspace-1", lensSessionId: "lens-b", annotationId: annotation.id, documentId: annotation.review.page.documentId },
     ]);
+    expect(resolveLensAnnotationRemovalTargets({ attachments: [], fallbackWorkspaceId: "workspace-1" })).toEqual([]);
   });
 });
 

@@ -68,7 +68,7 @@ export function useLensOverlayModes(args: {
     }
     const hasDestination = () => {
       const state = useAppStore.getState();
-      return state.activeWorkspaceId === workspaceId && Boolean(state.activeTaskId);
+      return state.activeWorkspaceId === workspaceId && state.openTaskTabIds.includes(state.activeTaskId);
     };
     if (!hasDestination()) return;
 
@@ -95,6 +95,10 @@ export function useLensOverlayModes(args: {
       toast.error(i18n.t("lens:useLensOverlayModes.annotationModeFailed"), {
         description: result?.message ?? i18n.t("lens:useLensOverlayModes.lensCouldNotStartAnnotationMode"),
       });
+      return;
+    }
+    if (!hasDestination()) {
+      await window.api?.lens?.stopAnnotationMode?.({ workspaceId, lensSessionId });
       return;
     }
     setIsAnnotationModeActive(true);

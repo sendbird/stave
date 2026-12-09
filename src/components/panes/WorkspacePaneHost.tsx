@@ -1012,8 +1012,12 @@ function WorkspacePaneDock() {
           if (!surfaceExistsInStore(surface, store)) {
             return false;
           }
+          const showBeside = options?.position?.direction === "right" && options.activate === false;
           const lensPanels = surface.kind === "lens" && options?.reuseLensGroup
-            ? api.panels.filter((candidate) => parsePanePanelId(candidate.id)?.kind === "lens")
+            ? api.panels.filter((candidate) =>
+                parsePanePanelId(candidate.id)?.kind === "lens" &&
+                (!showBeside || candidate.group !== api.activeGroup),
+              )
             : [];
           const lensReference = lensPanels.find((candidate) => candidate.api.isVisible && candidate.group === api.activeGroup) ??
             lensPanels.find((candidate) => candidate.api.isVisible) ??
@@ -1029,7 +1033,7 @@ function WorkspacePaneDock() {
             : addSurfacePanelWithDefaultPlacement(api, surface, {
                 inactive: options?.activate === false,
               });
-          if (lensReference && options?.position?.direction === "right" && panel.group !== api.activeGroup) {
+          if (lensReference && showBeside) {
             // Show the new preview alongside the task without activating its group.
             panel.group.model.openPanel(panel, { skipSetGroupActive: true });
           }

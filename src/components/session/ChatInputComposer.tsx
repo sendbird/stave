@@ -98,7 +98,7 @@ import {
   findLatestPendingUserInput,
 } from "@/store/provider-message.utils";
 import {
-  resolveLensAnnotationClearTargets,
+  resolveLensAnnotationRemovalTargets,
   shouldIncludeImageAttachmentAsProviderContext,
 } from "@/lib/lens/lens-annotation-attachment";
 import { buildWorkspaceInformationReferenceOptions } from "@/lib/workspace-information-references";
@@ -873,11 +873,11 @@ export function ChatInputComposer(args: ChatInputComposerProps) {
     const workspaceId =
       store.taskWorkspaceIdById[taskId] ?? store.activeWorkspaceId;
     const attachments = store.promptDraftByTask[taskId]?.attachments ?? [];
-    for (const target of resolveLensAnnotationClearTargets({
+    for (const target of resolveLensAnnotationRemovalTargets({
       attachments,
       fallbackWorkspaceId: workspaceId ?? undefined,
     })) {
-      void window.api?.lens?.clearAnnotations?.(target);
+      void window.api?.lens?.removeAnnotation?.(target);
     }
   }
 

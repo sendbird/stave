@@ -235,42 +235,27 @@ export function upsertLensAnnotationsAttachment(args: {
   return nextAttachments;
 }
 
-export interface LensAnnotationSessionTarget {
+interface LensAnnotationRemovalTarget {
   workspaceId: string;
   lensSessionId?: string;
+  annotationId: string;
+  documentId: string;
 }
 
-/** Resolves and de-duplicates the Lens sessions cleared after prompt submit. */
-export function resolveLensAnnotationClearTargets(args: {
+/** Sending one draft removes only the pins that draft owns. */
+export function resolveLensAnnotationRemovalTargets(args: {
   attachments: readonly Attachment[];
   fallbackWorkspaceId?: string;
-}): LensAnnotationSessionTarget[] {
-  const targets: LensAnnotationSessionTarget[] = [];
-  const seen = new Set<string>();
-
-  for (const attachment of args.attachments) {
-    if (attachment.kind !== "lens-annotations") {
-      continue;
-    }
+}): LensAnnotationRemovalTarget[] {
+  return args.attachments.flatMap((attachment) => {
+    if (attachment.kind !== "lens-annotations") return [];
     const workspaceId = attachment.workspaceId ?? args.fallbackWorkspaceId;
-    if (!workspaceId) {
-      continue;
-    }
-    const key = `${workspaceId}\u0000${attachment.lensSessionId ?? ""}`;
-    if (seen.has(key)) {
-      continue;
-    }
-    seen.add(key);
-    targets.push({
+    if (!workspaceId) return [];
+    return (attachment.annotations ?? []).map((annotation) => ({
       workspaceId,
-      ...(attachment.lensSessionId
-        ? { lensSessionId: attachment.lensSessionId }
-        : {}),
-    });
-  }
-
-  if (targets.length === 0 && args.fallbackWorkspaceId) {
-    return [{ workspaceId: args.fallbackWorkspaceId }];
-  }
-  return targets;
+      lensSessionId: attachment.lensSessionId,
+      annotationId: annotation.id,
+      documentId: resolveLensAnnotationReview(annotation).page.documentId,
+    }));
+  });
 }

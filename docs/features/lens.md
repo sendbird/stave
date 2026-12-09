@@ -103,7 +103,7 @@ Usernames and passwords are encrypted through Electron `safeStorage`, backed by 
 ### Configure Agent Activity
 
 1. Open `Settings > Browser > Lens`.
-2. Choose `Show beside task` to add sessions to the existing Lens tab group. The first session opens in a right split if Lens is absent. The task keeps focus.
+2. Choose `Show beside task` to show the preview in a separate group that already contains a Lens tab. If only the active group contains Lens tabs, or there are none, the preview opens in a right split. The task keeps focus.
 3. Choose `Background tab` to add an inactive tab to the existing Lens group or, if Lens is absent, to the current group.
 4. Choose `Agent decides` to keep MCP-created sessions hidden until the agent explicitly calls `stave_lens_present_session`.
 
@@ -132,7 +132,7 @@ Automatic presentation is limited to actions that are inherently visual or inter
 
 1. Open a task, then open Lens and navigate to the target page.
 2. Turn on `Annotate` to add feedback to the task draft.
-3. Add comments to elements or page areas and choose an intent and priority for each comment.
+3. Add comments to elements or page areas and choose an intent and priority for each comment. Each comment stays with the task selected when you add it. Close that task's tab to stop adding comments until you select an open task.
 4. You can revise intent and priority from the comment strip in the task composer.
 5. Optionally use the style editor on an element comment to record live before/after style edits.
 6. Click `Send` in the comment list to append the formatted visual comments to the active task draft.
