@@ -1511,5 +1511,10 @@
       "kindDelegatedTask": "위임 작업",
       "kindReview": "리뷰"
     }
+  },
+  "submittedArtifacts": {
+    "groupLabel": "이 답변이 제출한 저장본 열기",
+    "open": "이 답변이 제출한 저장본 · {{label}} 열기",
+    "missing": "이 답변의 저장본 {{count}}개는 더 이상 보관되지 않습니다"
   }
 }

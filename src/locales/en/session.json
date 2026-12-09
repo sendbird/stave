@@ -1579,5 +1579,10 @@
       "kindDelegatedTask": "Delegated task",
       "kindReview": "Review"
     }
+  },
+  "submittedArtifacts": {
+    "groupLabel": "Open the saved pages this answer submitted",
+    "open": "Saved by this answer · Open {{label}}",
+    "missing": "{{count}} saved page(s) from this answer are no longer kept"
   }
 }

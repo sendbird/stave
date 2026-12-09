@@ -29,6 +29,7 @@ import { parseStructuredViewToolOutput } from "@/lib/structured-view/view-spec";
 import { StructuredViewList } from "@/components/ai-elements/structured-view-block";
 import { MessageSubagents } from "./message-subagents";
 import { InlineHtmlRenderList } from "./inline-html-render";
+import { SubmittedReportArtifacts } from "./submitted-report-artifacts";
 import { ReplyImageNumbersContext, ReplyToolImages } from "./tool-output-images";
 import {
   collectReplyToolImages,
@@ -605,6 +606,10 @@ export function AssistantMessageBody(args: {
       }),
     [trace.entries],
   );
+  const inlineRenderIds = useMemo(
+    () => new Set(inlineRenders.map((render) => render.reference.renderId)),
+    [inlineRenders],
+  );
   /* Views the agent drew with `stave_show_view`, placed like the pages above. */
   const structuredViews = useMemo(
     () =>
@@ -768,6 +773,15 @@ export function AssistantMessageBody(args: {
       ) : null}
 
       {responseFollowsPinned ? responseBlock : null}
+
+      {!isStreaming && message.turnId ? (
+        <SubmittedReportArtifacts
+          taskId={taskId}
+          turnId={message.turnId}
+          inlineRenderIds={inlineRenderIds}
+          xstyle={styles.spacedTop}
+        />
+      ) : null}
 
       {!isStreaming && replyImages.length > 0 ? (
         <div className={sx(styles.spacedTop)}>
