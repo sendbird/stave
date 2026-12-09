@@ -31,6 +31,29 @@ describe("collectLensDraftAnnotations", () => {
     expect(collectLensDraftAnnotations(shell, { workspaceId: "ws", lensSessionId: "preview" }).map((item) => item.taskId)).toEqual(["t2"]);
   });
 
+  test("includes comments staged in the prompt batch, once per comment id", () => {
+    const batched = lens({ annotations: [comment("b", 2), comment("a", 1)] });
+    const shell = {
+      tasks: [{ id: "t1", title: "Fix header" }] as never,
+      promptDraftByTask: {
+        t1: {
+          text: "",
+          attachedFilePaths: [],
+          attachments: [lens({ annotations: [comment("c", 3), comment("a", 1)] })],
+          promptBatch: [
+            { id: "batch-1", createdAt: "2026-01-01T00:00:00Z", content: "First", attachments: [batched] },
+            { id: "batch-2", createdAt: "2026-01-01T00:00:01Z", content: "Second" },
+            { id: "batch-3", createdAt: "2026-01-01T00:00:02Z", content: "Other", attachments: [lens({ lensSessionId: "preview", annotations: [comment("d", 4)] })] },
+          ],
+        },
+      },
+    };
+    expect(collectLensDraftAnnotations(shell, { workspaceId: "ws" })).toEqual([
+      { taskId: "t1", taskTitle: "Fix header", annotations: [comment("a", 1), comment("b", 2), comment("c", 3)] },
+    ]);
+    expect(collectLensDraftAnnotations(shell, { workspaceId: "ws", lensSessionId: "preview" })[0]?.annotations).toEqual([comment("d", 4)]);
+  });
+
   test("an empty or missing shell reads as no drafts", () => {
     expect(collectLensDraftAnnotations(null, { workspaceId: "ws" })).toEqual([]);
     expect(collectLensDraftAnnotations({ tasks: [], promptDraftByTask: {} }, { workspaceId: "ws" })).toEqual([]);

@@ -21,15 +21,24 @@ export function collectLensDraftAnnotations(
   const titles = new Map(shell.tasks.map((task) => [task.id, task.title]));
   const result: LensDraftAnnotations[] = [];
   for (const [taskId, draft] of Object.entries(shell.promptDraftByTask)) {
-    const annotations = (draft?.attachments ?? []).flatMap((attachment) =>
-      attachment.kind === "lens-annotations" &&
-      (attachment.workspaceId === target.workspaceId || attachment.id === `lens-annotations:${target.workspaceId}`) &&
-      (attachment.lensSessionId ?? DEFAULT_LENS_SESSION_ID) === sessionId
-        ? attachment.annotations ?? []
-        : []);
+    // Comments staged in the prompt batch are still unsent.
+    const attachments = [
+      ...(draft?.attachments ?? []),
+      ...(draft?.promptBatch ?? []).flatMap((item) => item.attachments ?? []),
+    ];
+    const byId = new Map<string, LensAnnotation>();
+    for (const attachment of attachments) {
+      if (attachment.kind !== "lens-annotations" ||
+        (attachment.workspaceId !== target.workspaceId && attachment.id !== `lens-annotations:${target.workspaceId}`) ||
+        (attachment.lensSessionId ?? DEFAULT_LENS_SESSION_ID) !== sessionId) continue;
+      for (const annotation of attachment.annotations ?? []) {
+        if (!byId.has(annotation.id)) byId.set(annotation.id, annotation);
+      }
+    }
+    const annotations = [...byId.values()];
     if (!annotations.length) continue;
     const taskTitle = titles.get(taskId);
-    result.push({ taskId, ...(taskTitle ? { taskTitle } : {}), annotations: [...annotations].sort((a, b) => a.pin - b.pin) });
+    result.push({ taskId, ...(taskTitle ? { taskTitle } : {}), annotations: annotations.sort((a, b) => a.pin - b.pin) });
   }
   return result;
 }
