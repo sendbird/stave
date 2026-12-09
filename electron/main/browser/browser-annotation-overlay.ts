@@ -8,6 +8,8 @@ interface AnnotationOverlayOptions {
   extractDebugSource?: boolean;
   initialAnnotations?: LensAnnotation[];
   nonce: string;
+  /** Highest pin already issued in the session; new pins continue above it. */
+  pinFloor?: number;
 }
 
 export function getAnnotationOverlayScript(
@@ -17,6 +19,9 @@ export function getAnnotationOverlayScript(
   const initialAnnotations = JSON.stringify(options.initialAnnotations ?? []);
   const nonce = JSON.stringify(options.nonce);
   const documentId = JSON.stringify(options.documentId);
+  const pinFloor = Number.isFinite(options.pinFloor)
+    ? Math.max(0, Math.floor(options.pinFloor!))
+    : 0;
 
   return `
 (function staveAnnotationOverlay() {
@@ -86,7 +91,8 @@ export function getAnnotationOverlayScript(
 
   const annotations = new Map();
   const pins = new Map();
-  let nextPin = 1;
+  // Pins continue across documents in one session; clearing the page does not reuse them.
+  let nextPin = ${pinFloor} + 1;
   let hoverElement = null;
   let pendingInput = null;
   let pendingFocusReturn = null;
@@ -379,7 +385,6 @@ export function getAnnotationOverlayScript(
       pin.remove();
     }
     pins.clear();
-    nextPin = 1;
     clearPendingInput();
     hover.style.display = "none";
     label.style.display = "none";
@@ -736,6 +741,7 @@ export function getAnnotationOverlayScript(
     delete window.__staveSetAnnotationCaptureActive;
     delete window.__staveSetAnnotationScreenshotCaptureActive;
     delete window.__staveReconcileAnnotations;
+    delete window.__staveRaiseAnnotationPinFloor;
     delete window.__staveTeardownAnnotations;
   }
 
@@ -749,6 +755,11 @@ export function getAnnotationOverlayScript(
   window.__staveSetAnnotationCaptureActive = setCaptureActive;
   window.__staveSetAnnotationScreenshotCaptureActive = setScreenshotCaptureActive;
   window.__staveReconcileAnnotations = reconcileAnnotations;
+  window.__staveRaiseAnnotationPinFloor = function(floor) {
+    const value = Number(floor);
+    if (Number.isFinite(value)) nextPin = Math.max(nextPin, Math.floor(value) + 1);
+    return nextPin;
+  };
   window.__staveTeardownAnnotations = teardown;
 
   for (const annotation of initialAnnotations) {

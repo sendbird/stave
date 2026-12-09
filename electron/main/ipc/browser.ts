@@ -46,6 +46,7 @@ import {
   readNormalizedPageAnnotations,
 } from "../browser/browser-annotation-ingestion";
 import { executeInLensAnnotationWorld } from "../browser/browser-annotation-world";
+import { raiseLensAnnotationPinFloor } from "../browser/browser-annotation-state";
 import {
   deriveDownloadFilename,
   enumeratePageAssets,
@@ -1230,13 +1231,23 @@ export function registerBrowserHandlers() {
       const session = getBrowserSession(args.workspaceId, args.lensSessionId);
       if (!session) return { ok: false, message: "No browser session" };
 
+      // Drafts can outlive this main process (restart) or this document. Seed
+      // the session so the next pin never repeats a number a draft holds.
+      const pinFloor = raiseLensAnnotationPinFloor(
+        session,
+        args.options?.pinFloor,
+      );
       try {
         if (session.annotationOverlayActive) {
+          await executeInLensAnnotationWorld(
+            session.webContents,
+            `window.__staveRaiseAnnotationPinFloor?.(${pinFloor})`,
+          ).catch(() => undefined);
           return { ok: true };
         }
         const revivedExistingOverlay = await executeInLensAnnotationWorld(
           session.webContents,
-          "window.__staveSetAnnotationCaptureActive?.(true) === true",
+          `(window.__staveRaiseAnnotationPinFloor?.(${pinFloor}), window.__staveSetAnnotationCaptureActive?.(true) === true)`,
         ).catch(() => false);
         if (revivedExistingOverlay && session.annotationNonce) {
           session.annotationOverlayActive = true;
@@ -1396,6 +1407,8 @@ export function registerBrowserHandlers() {
     }
   });
 
+  // Clears only the current document's live pins. Task drafts own captured
+  // comments and ignore the resulting "clear" event, so this never empties a draft.
   handleLens("lens:clear-annotations", async (event, input: unknown) => {
     if (!isTrustedLensRenderer(event, getMainWindow()?.webContents)) {
       return { ok: false, message: "Unauthorized Lens renderer" };

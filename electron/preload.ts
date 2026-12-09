@@ -3443,7 +3443,7 @@ contextBridge.exposeInMainWorld("api", {
     startAnnotationMode: (args: {
       workspaceId: string;
       lensSessionId?: string;
-      options?: { extractDebugSource?: boolean };
+      options?: { extractDebugSource?: boolean; pinFloor?: number };
     }) =>
       ipcRenderer.invoke("lens:start-annotation-mode", args) as Promise<{
         ok: boolean;

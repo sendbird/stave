@@ -178,6 +178,8 @@ export interface BrowserSessionState {
   documentId: string;
   audioInputGrantedDocumentId?: string;
   annotations: LensAnnotation[];
+  /** Highest annotation pin issued in this session; never lowered by navigation. */
+  annotationPinFloor: number;
   /** True when the box-model inspect overlay is active for this session. */
   boxInspectActive: boolean;
   /** True when the session was opened only for MCP/headless inspection. */
@@ -1032,6 +1034,7 @@ function wireBrowserSession(args: {
     annotationExtractDebugSource: false,
     documentId: randomUUID(),
     annotations: [],
+    annotationPinFloor: 0,
     boxInspectActive: false,
     managedByMcp: false,
     visible: false,

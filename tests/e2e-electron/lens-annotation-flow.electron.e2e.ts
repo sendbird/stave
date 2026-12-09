@@ -256,15 +256,12 @@ test("a real visual comment becomes a task draft attachment", async ({}, testInf
     });
 
   const tray = stave.page.getByRole("region", { name: "Visual feedback draft" });
-  await tray.getByText("Choose comments to keep (1)", { exact: true }).click();
-  const keep = tray.getByRole("checkbox");
-  await expect(keep).toBeChecked();
-  await keep.uncheck();
-  const removeUnchecked = tray.getByRole("button", { name: "Remove 1 unchecked comment", exact: true });
-  await expect(removeUnchecked).toBeVisible();
-  await keep.check();
-  await expect(removeUnchecked).toHaveCount(0);
-  await tray.getByText("Choose comments to keep (1)", { exact: true }).click();
+  // One list selects and removes comments; there is no second chooser.
+  const commentList = tray.getByRole("list", { name: "Comments", exact: true });
+  await expect(commentList.getByRole("listitem")).toHaveCount(1);
+  await expect(commentList.getByRole("button", { name: `1. button, ${COMMENT}`, exact: true })).toHaveAttribute("aria-pressed", "true");
+  await expect(commentList.getByRole("button", { name: "Remove comment 1. button", exact: true })).toBeVisible();
+  await expect(tray.getByRole("checkbox")).toHaveCount(0);
   await expect(tray.getByLabel("Requested change")).toHaveValue(COMMENT);
   await tray.getByLabel("Requested change").fill("Discard this edit");
   await tray.getByRole("button", { name: "Cancel", exact: true }).click();
@@ -333,9 +330,7 @@ test("a real visual comment becomes a task draft attachment", async ({}, testInf
     expect.stringContaining(revised), expect.stringContaining(otherComment),
   ]);
   await expect(tray.getByRole("img", { name: /^Captured target / })).toBeVisible();
-  await tray.getByText("Choose comments to keep (1)", { exact: true }).click();
-  await tray.getByRole("checkbox").uncheck();
-  await tray.getByRole("button", { name: "Remove 1 unchecked comment", exact: true }).click();
+  await tray.getByRole("button", { name: /^Remove comment / }).click();
   await expect.poll(readSummaries).toEqual([expect.stringContaining(revised), undefined]);
   await otherTaskTab.getByTestId(`close-pane-task:${otherTaskId}`).click();
   await expect(lensToggle).toBeDisabled();
@@ -343,6 +338,47 @@ test("a real visual comment becomes a task draft attachment", async ({}, testInf
   await stave.page.locator(`[data-pane-tab-chip="task:${taskId}"]`).click();
   await stave.page.locator('[data-pane-tab-chip="lens:default"]').click();
   await expect(tray.getByLabel("Requested change")).toHaveValue(revised);
+
+  // The app reload above rebuilt the guest, so main's pin counter restarted.
+  // Annotation mode seeds it from the drafts; a new comment never repeats a
+  // number this draft already shows.
+  if (await lensToggle.getAttribute("aria-pressed") === "false") await lensToggle.click();
+  await expect(lensToggle).toHaveAttribute("aria-pressed", "true");
+  const readPins = () => stave.page.evaluate(async ({ workspaceId, taskId }) => {
+    const shell = (await window.api.persistence?.loadWorkspaceShell?.({ workspaceId }))?.shell;
+    const attachment = shell?.promptDraftByTask?.[taskId]?.attachments.find((item) => item.kind === "lens-annotations");
+    return attachment?.kind === "lens-annotations" ? attachment.annotations?.map((item) => item.pin) ?? [] : [];
+  }, { workspaceId: E2E_WORKSPACE_ID, taskId });
+  const commentOnHeading = async (comment: string) => {
+    const heading = await findGuestPage()!.getByRole("heading").boundingBox();
+    expect(heading).not.toBeNull();
+    await findGuestPage()!.mouse.click(heading!.x + 20, heading!.y + 10);
+    await findGuestPage()!.keyboard.type(comment);
+    await findGuestPage()!.keyboard.press("Enter");
+  };
+  const seededComment = "Keep this heading after the app reload";
+  await commentOnHeading(seededComment);
+  await expect.poll(async () => (await readPins()).length).toBe(2);
+  const [firstPin, seededPin] = await readPins();
+  expect(seededPin).toBeGreaterThan(firstPin!);
+
+  // A new document continues the session's numbers instead of restarting at 1.
+  const nextDocument = await callTool("stave_lens_reload");
+  expect(nextDocument.isError, nextDocument.text).toBe(false);
+  await expect.poll(async () => {
+    const result = await callTool("stave_lens_get_annotations");
+    return result.isError ? null : (result.structuredContent as AnnotationPayload).annotations;
+  }).toEqual([]);
+  await expect(lensToggle).toHaveAttribute("aria-pressed", "true");
+  const crossDocumentComment = "Check the heading on the reloaded page";
+  await commentOnHeading(crossDocumentComment);
+  await expect.poll(readPins).toEqual([firstPin, seededPin, seededPin! + 1]);
+  await expect(commentList.getByRole("listitem")).toHaveCount(3);
+  await expect(commentList.getByRole("button", { name: `${seededPin! + 1}. h1, ${crossDocumentComment}`, exact: true })).toBeVisible();
+  await tray.screenshot({ path: testInfo.outputPath("lens-feedback-cross-document.png") });
+  await commentList.getByRole("button", { name: `Remove comment ${seededPin! + 1}. h1`, exact: true }).click();
+  await commentList.getByRole("button", { name: `Remove comment ${seededPin}. h1`, exact: true }).click();
+  await expect.poll(readPins).toEqual([firstPin]);
 
   const messages = await stave.page.evaluate(
     async ({ workspaceId, taskId }) =>
@@ -374,9 +410,7 @@ test("sent feedback replays from persistence beside the changed preview", async 
   const originalImage = displayParts?.find((part) => part.type === "image_context");
   expect(originalImage?.type).toBe("image_context");
   const draftTray = stave.page.getByRole("region", { name: "Visual feedback draft" });
-  await draftTray.getByText("Choose comments to keep (1)", { exact: true }).click();
-  await draftTray.getByRole("checkbox").uncheck();
-  await draftTray.getByRole("button", { name: "Remove 1 unchecked comment", exact: true }).click();
+  await draftTray.getByRole("button", { name: /^Remove comment / }).click();
   await expect(draftTray).toBeHidden();
   await expect.poll(() => stave.page.evaluate(async ({ workspaceId, taskId }) => {
     const shell = (await window.api.persistence?.loadWorkspaceShell?.({ workspaceId }))?.shell;
@@ -403,7 +437,10 @@ test("sent feedback replays from persistence beside the changed preview", async 
   await openLensSurface(stave.page);
   const review = stave.page.getByRole("region", { name: "Sent visual feedback" });
   await expect(review).toBeVisible();
-  await expect(review.getByText("Increase the target contrast and keep its label", { exact: true })).toBeVisible();
+  // The list row previews the comment; the selected comment is shown in full below it.
+  await expect(review.getByRole("button", { name: "1. button, Increase the target contrast and keep its label", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await expect(review.getByRole("paragraph").filter({ hasText: /^Increase the target contrast and keep its label$/ })).toBeVisible();
+  await expect(review.getByRole("button", { name: /^Remove comment / })).toHaveCount(0);
   await expect(review.getByRole("img", { name: "Captured target 1" })).toHaveAttribute("src", originalImage!.type === "image_context" ? originalImage!.dataUrl : "");
   updatedFixture = true;
   await review.getByRole("button", { name: "Open captured page" }).click();

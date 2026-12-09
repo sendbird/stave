@@ -299,6 +299,8 @@ export const LensAnnotationStartArgsSchema = LensSessionTargetArgsSchema.extend(
     options: z
       .object({
         extractDebugSource: z.boolean().optional(),
+        /** Highest pin the renderer's drafts already hold for this session. */
+        pinFloor: z.number().int().min(0).max(LENS_CAPTURE_LIMITS.pin).optional(),
       })
       .strict()
       .optional(),

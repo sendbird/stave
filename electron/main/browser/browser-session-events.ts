@@ -144,6 +144,7 @@ export async function injectAnnotationOverlay(
       extractDebugSource: session.annotationExtractDebugSource,
       initialAnnotations,
       nonce: session.annotationNonce,
+      pinFloor: session.annotationPinFloor,
     }),
   );
 }

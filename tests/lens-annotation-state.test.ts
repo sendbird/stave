@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test";
 import {
   applyLensAnnotationEvent,
   invalidateLensAnnotationDocument,
+  raiseLensAnnotationPinFloor,
   type LensAnnotationDocumentState,
 } from "../electron/main/browser/browser-annotation-state";
 import {
@@ -67,6 +68,7 @@ function state(): LensAnnotationDocumentState {
     documentId: "document-old",
     annotationNonce: "nonce-old",
     annotations: [annotation("document-old")],
+    annotationPinFloor: 1,
   };
 }
 
@@ -174,4 +176,22 @@ describe("Lens annotation document state", () => {
       ),
     ).toThrow(/capture limit/i);
   });
+});
+
+it("keeps the session pin floor across documents so a draft never repeats a number", () => {
+  const current = state();
+  const later = { ...annotation("document-old"), id: "annotation-3", pin: 3 };
+  expect(applyLensAnnotationEvent(current, { type: "add", documentId: "document-old", annotation: later })).toBe(true);
+  expect(current.annotationPinFloor).toBe(3);
+
+  expect(invalidateLensAnnotationDocument(current, { documentId: "document-new", annotationNonce: "nonce-new" })).toBe(true);
+  expect(current.annotations).toEqual([]);
+  expect(current.annotationPinFloor).toBe(3);
+
+  // A stale document cannot raise the floor; a renderer draft seed can.
+  expect(applyLensAnnotationEvent(current, { type: "add", documentId: "document-old", annotation: { ...later, pin: 8 } })).toBe(false);
+  expect(current.annotationPinFloor).toBe(3);
+  expect(raiseLensAnnotationPinFloor(current, 5)).toBe(5);
+  expect(raiseLensAnnotationPinFloor(current, 2)).toBe(5);
+  expect(raiseLensAnnotationPinFloor(current, undefined)).toBe(5);
 });

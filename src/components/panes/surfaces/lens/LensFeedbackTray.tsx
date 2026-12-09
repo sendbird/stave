@@ -1,11 +1,11 @@
 import { i18n, useTranslation } from "@/i18n";
 import { feedbackStyles } from "./lens-feedback.styles";
 import { LensFeedbackComparison } from "./LensFeedbackComparison";
-import { LensFeedbackSelection } from "./LensFeedbackSelection";
 import { sx } from "../../../aui/utils/stylex";
 import { getSentLensFeedback } from "@/lib/lens/lens-feedback-history";
 import { ImageLightbox } from "@/components/ui/image-lightbox";
 import { useEffect, useState } from "react";
+import { X } from "lucide-react";
 import { matchesSession } from "@/lib/lens/lens-log-format";
 import { Button } from "@/components/aui/components/Button";
 import { Textarea } from "@/components/aui/components/Textarea";
@@ -180,23 +180,43 @@ export function LensFeedbackTray({
           </Button>
         </div>
       </div>
-      <div
+      <ul
         className={sx(feedbackStyles.targets)}
-        aria-label={i18n.t("lens:lensFeedbackTray.selectedPageTargets")}
+        aria-label={i18n.t("lens:lensFeedbackTray.commentList")}
       >
-        {attachment.annotations.map((item) => (
-          <Button
-            key={item.id}
-            variant={selected.id === item.id ? "secondary" : "quiet"}
-            size="xs"
-            aria-pressed={selected.id === item.id}
-            onClick={() => setSelectedId(item.id)}
-          >
-            {item.pin}. {item.tagName ?? i18n.t("lens:lensFeedbackTray.area")}
-          </Button>
-        ))}
-      </div>
-      {!sent ? <LensFeedbackSelection annotations={attachment.annotations} onRemove={removeComments} /> : null}
+        {attachment.annotations.map((item) => {
+          const label = `${item.pin}. ${item.tagName ?? i18n.t("lens:lensFeedbackTray.area")}`;
+          return (
+            <li key={`${item.review.page.documentId}:${item.id}`} className={sx(feedbackStyles.target)}>
+              <Button
+                variant={selected.id === item.id ? "secondary" : "quiet"}
+                size="xs"
+                fullWidth
+                xstyle={feedbackStyles.targetButton}
+                aria-pressed={selected.id === item.id}
+                aria-label={`${label}, ${item.comment}`}
+                title={item.comment}
+                onClick={() => setSelectedId(item.id)}
+              >
+                <span className={sx(feedbackStyles.targetLabel)}>{label}</span>
+                <span className={sx(feedbackStyles.targetComment)}>{item.comment}</span>
+              </Button>
+              {!sent ? (
+                <Button
+                  variant="quiet"
+                  size="xs"
+                  iconOnly
+                  aria-label={i18n.t("lens:lensFeedbackTray.removeComment", { label })}
+                  title={i18n.t("lens:lensFeedbackTray.removeComment", { label })}
+                  onClick={() => removeComments([item])}
+                >
+                  <X aria-hidden />
+                </Button>
+              ) : null}
+            </li>
+          );
+        })}
+      </ul>
       <div className={sx(feedbackStyles.capture)}>
         {screenshot?.kind === "image" ? (
           <Button

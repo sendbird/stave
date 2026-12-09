@@ -5,6 +5,7 @@ import { captureLensDraftAnnotation } from "@/components/panes/surfaces/lens/use
 import { useAppStore } from "@/store/app.store";
 import { createWorkspaceSessionStateFromAppState } from "@/store/workspace-runtime-state";
 import {
+  getLensDraftPinFloor,
   buildLensAnnotationsAttachment,
   getLensCommentImageId,
   isLensCommentImageAttachment,
@@ -389,4 +390,24 @@ test("preserves draft captures while annotations restore and only prunes orphane
   expect(retainLensAnnotationImages({ ...args, annotationIds: [], restored: false })).toBe(attachments);
   expect(retainLensAnnotationImages({ ...args, annotationIds: ["kept"], restored: true })).toEqual([kept, legacy, sibling]);
   expect(retainLensAnnotationImages({ ...args, annotationIds: [], restored: true })).toEqual([sibling]);
+});
+
+test("the draft pin floor covers only one Lens session across task drafts", () => {
+  const draft = (lensSessionId: string, pins: number[]) => ({
+    attachments: [buildLensAnnotationsAttachment({
+      workspaceId: "ws-1",
+      lensSessionId,
+      annotations: pins.map((pin) => ({ ...annotation, id: `${lensSessionId}-${pin}`, pin })),
+      sourceMappingConfig,
+    })],
+  });
+  const drafts = {
+    "task-a": draft("default", [1, 4]),
+    "task-b": draft("default", [2]),
+    "task-c": draft("preview", [9]),
+    "task-d": undefined,
+  };
+  expect(getLensDraftPinFloor(drafts, { workspaceId: "ws-1", lensSessionId: "default" })).toBe(4);
+  expect(getLensDraftPinFloor(drafts, { workspaceId: "ws-1", lensSessionId: "preview" })).toBe(9);
+  expect(getLensDraftPinFloor(drafts, { workspaceId: "ws-2", lensSessionId: "default" })).toBe(0);
 });

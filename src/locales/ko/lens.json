@@ -164,12 +164,6 @@
     "couldNotCaptureTheCurrentTarget": "현재 대상을 캡처하지 못했습니다.",
     "captureFailed": "캡처에 실패했습니다."
   },
-  "lensFeedbackSelection": {
-    "remove": "삭제",
-    "removalUpdatesTheDraftAndPagePins": "삭제하면 초안과 페이지 핀이 업데이트됩니다. 남은 댓글은 작업 입력창에서 보내세요.",
-    "commentCount": "유지할 댓글 선택 ({{count}}개)",
-    "removeCount_other": "선택하지 않은 댓글 {{count}}개 삭제"
-  },
   "lensFeedbackTray": {
     "sentVisualFeedback": "보낸 시각적 피드백",
     "visualFeedbackDraft": "시각적 피드백 초안",
@@ -179,7 +173,8 @@
     "openCapturedPage": "캡처한 페이지 열기",
     "reloadToCheckChanges": "변경 사항 확인을 위해 새로고침",
     "reloadPreview": "미리보기 새로고침",
-    "selectedPageTargets": "선택한 페이지 대상",
+    "commentList": "댓글",
+    "removeComment": "댓글 {{label}} 삭제",
     "area": "영역",
     "enlargeCapturedTarget": "캡처한 대상 {{value1}} 확대",
     "capturedTarget": "캡처한 대상 {{value1}}",

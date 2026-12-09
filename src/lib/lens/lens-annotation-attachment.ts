@@ -10,6 +10,7 @@ import {
   formatAnnotationsForChat,
   resolveLensAnnotationReview,
 } from "@/lib/lens/lens-element-message";
+import { LENS_CAPTURE_LIMITS } from "@/lib/lens/lens-annotation-schema";
 
 export const LENS_COMMENT_IMAGE_ID_PREFIX = "lens-comment-image:";
 
@@ -163,6 +164,26 @@ export function isTargetLensAnnotationsAttachment(
       attachment.id === `lens-annotations:${args.workspaceId}`) &&
     (attachment.lensSessionId ?? DEFAULT_LENS_SESSION_ID) === targetSessionId
   );
+}
+
+/**
+ * Highest pin any task draft holds for one Lens session. Annotation mode seeds
+ * the page with it so a draft that spans documents keeps unique numbers.
+ */
+export function getLensDraftPinFloor(
+  drafts: Readonly<Record<string, { attachments: readonly Attachment[] } | undefined>>,
+  target: { workspaceId: string; lensSessionId?: string },
+): number {
+  let floor = 0;
+  for (const draft of Object.values(drafts)) {
+    for (const attachment of draft?.attachments ?? []) {
+      if (!isTargetLensAnnotationsAttachment(attachment, target)) continue;
+      for (const annotation of attachment.annotations ?? []) {
+        if (Number.isFinite(annotation.pin)) floor = Math.max(floor, Math.floor(annotation.pin));
+      }
+    }
+  }
+  return Math.min(floor, LENS_CAPTURE_LIMITS.pin);
 }
 
 function preserveExistingAnnotationFeedback(args: {

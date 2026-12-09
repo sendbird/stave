@@ -7,6 +7,11 @@ export interface LensAnnotationDocumentState {
   documentId: string;
   annotationNonce: string | null;
   annotations: LensAnnotation[];
+  /**
+   * Highest pin issued in this Lens session. It survives document changes so
+   * a task draft that spans pages never holds two comments with one number.
+   */
+  annotationPinFloor: number;
 }
 
 export interface LensAnnotationStateEvent {
@@ -33,6 +38,17 @@ export function invalidateLensAnnotationDocument(
   return true;
 }
 
+export function raiseLensAnnotationPinFloor(
+  state: Pick<LensAnnotationDocumentState, "annotationPinFloor">,
+  pin: number | undefined,
+): number {
+  const current = Number.isFinite(state.annotationPinFloor) ? state.annotationPinFloor : 0;
+  state.annotationPinFloor = typeof pin === "number" && Number.isFinite(pin)
+    ? Math.max(current, Math.floor(pin))
+    : current;
+  return state.annotationPinFloor;
+}
+
 export function applyLensAnnotationEvent(
   state: LensAnnotationDocumentState,
   event: LensAnnotationStateEvent,
@@ -55,6 +71,7 @@ export function applyLensAnnotationEvent(
       ),
       event.annotation,
     ].sort((left, right) => left.pin - right.pin);
+    raiseLensAnnotationPinFloor(state, event.annotation.pin);
     return true;
   }
 
@@ -77,6 +94,9 @@ export function applyLensAnnotationEvent(
     state.annotations = [...event.annotations].sort(
       (left, right) => left.pin - right.pin,
     );
+    for (const annotation of state.annotations) {
+      raiseLensAnnotationPinFloor(state, annotation.pin);
+    }
     return true;
   }
 

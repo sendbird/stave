@@ -14,6 +14,7 @@ import {
   type VisualCommentShortcut,
 } from "@/lib/visual-comment-shortcuts";
 import { useAppStore } from "@/store/app.store";
+import { getLensDraftPinFloor } from "@/lib/lens/lens-annotation-attachment";
 
 /** The three overlay modes a Lens panel can drive inside the guest document. */
 export type LensOverlayModesHandle = {
@@ -89,6 +90,10 @@ export function useLensOverlayModes(args: {
       lensSessionId,
       options: {
         extractDebugSource: sourceMappingConfig.reactDebugSource,
+        pinFloor: getLensDraftPinFloor(useAppStore.getState().promptDraftByTask, {
+          workspaceId,
+          lensSessionId,
+        }),
       },
     });
     if (!result?.ok) {

@@ -2970,7 +2970,7 @@ interface WindowLensApi extends LensReviewApi {
   startAnnotationMode?: (args: {
     workspaceId: string;
     lensSessionId?: string;
-    options?: { extractDebugSource?: boolean };
+    options?: { extractDebugSource?: boolean; pinFloor?: number };
   }) => Promise<{ ok: boolean; message?: string }>;
   stopAnnotationMode?: (args: {
     workspaceId: string;

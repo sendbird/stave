@@ -167,13 +167,6 @@
     "couldNotCaptureTheCurrentTarget": "Could not capture the current target.",
     "captureFailed": "Capture failed."
   },
-  "lensFeedbackSelection": {
-    "remove": "Remove",
-    "removalUpdatesTheDraftAndPagePins": "Removal updates the draft and page pins. Send the remaining comments from the task composer.",
-    "commentCount": "Choose comments to keep ({{count}})",
-    "removeCount_one": "Remove {{count}} unchecked comment",
-    "removeCount_other": "Remove {{count}} unchecked comments"
-  },
   "lensFeedbackTray": {
     "sentVisualFeedback": "Sent visual feedback",
     "visualFeedbackDraft": "Visual feedback draft",
@@ -183,7 +176,8 @@
     "openCapturedPage": "Open captured page",
     "reloadToCheckChanges": "Reload to check changes",
     "reloadPreview": "Reload preview",
-    "selectedPageTargets": "Selected page targets",
+    "commentList": "Comments",
+    "removeComment": "Remove comment {{label}}",
     "area": "Area",
     "enlargeCapturedTarget": "Enlarge captured target {{value1}}",
     "capturedTarget": "Captured target {{value1}}",
