@@ -2047,6 +2047,17 @@ reports keep their original links; a stopped localhost server cannot be recovere
 without the source files. Report artifacts remain in local app data until that
 app data is removed; clearing an Outputs view hides entries, not their saved files.
 
+Each accepted stage report also records, by turn and report revision, which
+saved pages that report itself submitted, before they join the stage's retained
+set. The answer of that turn shows **Saved by this answer · Open <label>** and
+opens it in the same preview. So when one attempt reports comparison A and a
+later turn reports comparison B, each answer opens its own page. A corrected
+report in the same turn replaces that turn's pages; a page reused by identical
+content opens from every answer that submitted it; a page the answer already
+previews inline is not repeated; a page the run no longer keeps is counted, not
+linked. The record is part of the saved report, so it survives a restart.
+Reports recorded before this change have no record and show nothing extra.
+
 The preview identifies agent-reported actual component renders, example data,
 captures, or an unspecified source. These labels are declarations, not a Stave
 verification of the page's contents. A static comparison cannot prove that the
