@@ -1,6 +1,7 @@
 import { i18n, useTranslation } from "@/i18n";
 import { useEffect, useRef, type FormEvent, type ReactNode } from "react";
 import { Dialog } from "@/components/aui/components/Dialog";
+import type { Tone } from "@/components/aui/utils/tone";
 import { Button, Loader } from "@/components/ui";
 import { UI_LAYER_CLASS } from "@/lib/ui-layers";
 
@@ -11,7 +12,7 @@ import { UI_LAYER_CLASS } from "@/lib/ui-layers";
  * is reversible or keeps the work (archive, close a window, remove from a
  * list): the confirm button is the primary one and holds the focus.
  */
-export type ConfirmDialogTone = "danger" | "neutral";
+export type ConfirmDialogTone = Extract<Tone, "danger" | "neutral">;
 
 interface ConfirmDialogProps {
   open: boolean;
