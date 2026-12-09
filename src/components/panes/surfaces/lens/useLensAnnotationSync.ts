@@ -1,6 +1,6 @@
 import { useTranslation } from "@/i18n";
 import { i18n } from "@/i18n";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   getLensCommentImageId,
   isLensCommentImageAttachment,
@@ -53,6 +53,15 @@ export function useLensAnnotationSync(args: {
   } = args;
 
   const [annotations, setAnnotations] = useState<LensAnnotation[]>([]);
+  // The task each comment was made for, by annotation ID. A comment is pinned
+  // to the task active when it was added (or, for a set restored from main,
+  // when it is first synced), so switching tasks while its capture runs never
+  // moves it to, or copies it into, the task switched to.
+  const recipientsRef = useRef(new Map<string, string>());
+  const activeTaskIdRef = useRef(activeTaskId);
+  useEffect(() => {
+    activeTaskIdRef.current = activeTaskId;
+  }, [activeTaskId]);
 
   useEffect(() => {
     if (!workspaceId || !hasLensApi) {
@@ -61,9 +70,11 @@ export function useLensAnnotationSync(args: {
 
     let cancelled = false;
     const pendingCaptures = new Set<string>();
+    const recipients = recipientsRef.current;
 
     const captureAnnotationScreenshot = async (annotation: LensAnnotation) => {
-      if (!activeTaskId) {
+      const recipientTaskId = recipients.get(annotation.id);
+      if (!recipientTaskId) {
         return;
       }
       const imageId = getLensCommentImageId({
@@ -73,7 +84,7 @@ export function useLensAnnotationSync(args: {
       });
       const storeBeforeCapture = useAppStore.getState();
       const currentDraftBeforeCapture =
-        storeBeforeCapture.promptDraftByTask[activeTaskId];
+        storeBeforeCapture.promptDraftByTask[recipientTaskId];
       if (
         currentDraftBeforeCapture?.attachments.some(
           (attachment) =>
@@ -104,7 +115,7 @@ export function useLensAnnotationSync(args: {
         return;
       }
       const store = useAppStore.getState();
-      const currentDraft = store.promptDraftByTask[activeTaskId];
+      const currentDraft = store.promptDraftByTask[recipientTaskId];
       const currentAttachments = currentDraft?.attachments ?? [];
       if (
         currentAttachments.some(
@@ -115,7 +126,7 @@ export function useLensAnnotationSync(args: {
         return;
       }
       store.updatePromptDraft({
-        taskId: activeTaskId,
+        taskId: recipientTaskId,
         patch: {
           attachments: [
             ...currentAttachments,
@@ -139,6 +150,7 @@ export function useLensAnnotationSync(args: {
 
         if (payload.type === "clear") {
           pendingCaptures.clear();
+          recipients.clear();
           setAnnotations([]);
           return;
         }
@@ -148,6 +160,7 @@ export function useLensAnnotationSync(args: {
           payload.documentId === payload.annotation.review.page.documentId
         ) {
           pendingCaptures.delete(payload.annotation.id);
+          recipients.delete(payload.annotation.id);
           setAnnotations((current) =>
             current.filter(
               (annotation) => annotation.id !== payload.annotation?.id,
@@ -170,6 +183,10 @@ export function useLensAnnotationSync(args: {
             ),
           );
           if (payload.type === "add") {
+            const taskId = activeTaskIdRef.current;
+            if (taskId && !recipients.has(payload.annotation.id)) {
+              recipients.set(payload.annotation.id, taskId);
+            }
             pendingCaptures.add(payload.annotation.id);
             void captureAnnotationScreenshot(payload.annotation).catch(() => pendingCaptures.delete(payload.annotation!.id));
           }
@@ -182,18 +199,25 @@ export function useLensAnnotationSync(args: {
       pendingCaptures.clear();
       unsubscribe?.();
     };
-  }, [activeTaskId, hasLensApi, lensSessionId, workspaceId]);
+  }, [hasLensApi, lensSessionId, workspaceId]);
 
   useEffect(() => {
     if (!activeTaskId || !workspaceId) {
       return;
     }
 
+    // Only the comments made for this task reach its draft; a comment without
+    // a recipient yet (restored from main) is pinned to it now.
+    const recipients = recipientsRef.current;
+    for (const annotation of annotations) {
+      if (!recipients.has(annotation.id)) recipients.set(annotation.id, activeTaskId);
+    }
+    const taskAnnotations = annotations.filter((annotation) => recipients.get(annotation.id) === activeTaskId);
     const store = useAppStore.getState();
     const currentDraft = store.promptDraftByTask[activeTaskId];
     const currentAttachments = currentDraft?.attachments ?? [];
     const currentAnnotationIds = new Set(
-      annotations.map((annotation) =>
+      taskAnnotations.map((annotation) =>
         getLensCommentImageId({
           workspaceId,
           lensSessionId,
@@ -214,7 +238,7 @@ export function useLensAnnotationSync(args: {
       attachments: retainedAttachments,
       workspaceId,
       lensSessionId,
-      annotations,
+      annotations: taskAnnotations,
       sourceMappingConfig,
     });
     if (
