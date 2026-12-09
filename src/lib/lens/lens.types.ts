@@ -610,7 +610,16 @@ export interface LensMeasurement {
   overlapY: boolean;
 }
 
+export interface LensAnnotationTarget {
+  selector: string;
+  bounds: LensRect;
+}
+
 export interface LensAnnotation {
+  /** More elements selected with the primary anchor in the same document. */
+  additionalTargets?: LensAnnotationTarget[];
+  /** Optional clipboard image, independent of the automatic target capture. */
+  pastedImage?: string;
   /** Stable id generated in-page. */
   id: string;
   kind: "element" | "area";

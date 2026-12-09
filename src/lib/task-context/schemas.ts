@@ -11,6 +11,7 @@ import {
   PersistedLensAnnotationSchema,
   LENS_CAPTURE_LIMITS,
 } from "../lens/lens-annotation-schema";
+import { LensLogAttachmentSchema } from "../lens/lens-log-attachment";
 import { z } from "zod";
 import { AutoRoutingModelResolutionSchema } from "@/lib/providers/model-resolution";
 import { WorkspaceResumeBriefSchema } from "@/lib/workspace-resume-brief";
@@ -255,6 +256,7 @@ const MessagePartSchema = z.discriminatedUnion("type", [
 ]);
 
 const AttachmentSchema = z.discriminatedUnion("kind", [
+  LensLogAttachmentSchema,
   z.object({
     kind: z.literal("file"),
     filePath: z.string(),

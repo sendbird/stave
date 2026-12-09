@@ -197,6 +197,11 @@
     "draftSummary_other": "{{count}} selections in the draft for {{task}}."
   },
   "lensLogDetail": {
+    "addToChat": "Add to chat",
+    "addedToChat": "Added to the task draft",
+    "consoleAttachment": "Lens console entry",
+    "networkAttachment": "Lens network request",
+    "removeAttachment": "Remove {{label}} ({{summary}})",
     "additionalPropertiesWereOmittedByTheCapture": "Additional properties were omitted by the capture limit.",
     "loadingProperties": "Loading properties…",
     "noEnumerableProperties": "No enumerable properties.",
@@ -375,6 +380,13 @@
     "done": "Done"
   },
   "annotations": {
+    "pastedImage": "Pasted image",
+    "removePastedImage": "Remove pasted image",
+    "pasteFailed": "Could not attach the clipboard image.",
+    "targetLimit_other": "Choose up to {{count}} elements.",
+    "pastedImageForPin": "Pasted image for visual comment {{pin}}",
+    "targets": "Targets: {{targets}}",
+    "targetLimit_one": "Choose up to {{count}} element.",
     "title": "Lens comments",
     "displayTitle": "[Lens Visual Comments]",
     "displaySummary_one": "The user left {{count}} visual comment on the live page. Each comment is paired with an attached screenshot of the selected region.",

@@ -39,6 +39,7 @@ import {
  */
 export function LensConsoleWorkbench(props: {
   diagnostics: LensDiagnosticsLog;
+  onAddToChat?: (selection: import("@/lib/lens/lens-log-attachment").LensLogSelection) => void;
   lensPageActionDisabled: boolean;
 }) {
   useTranslation();
@@ -386,6 +387,7 @@ export function LensConsoleWorkbench(props: {
             activeTabId={consoleDetailTab}
             onActiveTabChange={setConsoleDetailTab}
             onCopy={copySelectedConsoleEntry}
+            onAddToChat={props.onAddToChat ? () => props.onAddToChat?.({ kind: "console", entry: selectedConsoleEntry }) : undefined}
             onClose={() => setConsoleDetailsOpen(false)}
           />
         ) : null}

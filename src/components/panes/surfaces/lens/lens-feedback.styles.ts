@@ -15,6 +15,7 @@ export const feedbackStyles = stylex.create({
   targetButton: { flex: 1, minWidth: 0, justifyContent: "flex-start", gap: vars["--aui-space-8"] },
   targetLabel: { flexShrink: 0, fontWeight: vars["--aui-font-weight-semibold"] },
   targetComment: { minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", color: vars["--aui-color-text-muted"] },
+  rowThumbnail: { width: vars["--aui-control-height-2xs"], height: vars["--aui-space-16"], flexShrink: 0, objectFit: "contain", borderRadius: vars["--aui-radius-mark"] },
   capture: { marginTop: vars["--aui-space-12"], display: "flex", alignItems: "flex-start", gap: vars["--aui-space-12"] },
   thumbnail: { maxHeight: 96, width: 96, flexShrink: 0, borderRadius: vars["--aui-radius-mark"], objectFit: "contain" },
   context: { minWidth: 0, flex: 1 },

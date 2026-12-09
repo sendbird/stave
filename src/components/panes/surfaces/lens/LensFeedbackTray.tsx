@@ -223,6 +223,7 @@ export function LensFeedbackTray({
               >
                 <span className={sx(feedbackStyles.targetLabel)}>{label}</span>
                 <span className={sx(feedbackStyles.targetComment)}>{item.comment}</span>
+                {item.pastedImage ? <img className={sx(feedbackStyles.rowThumbnail)} src={item.pastedImage} alt="" /> : null}
               </Button>
               {!sent ? (
                 <Button
@@ -258,10 +259,16 @@ export function LensFeedbackTray({
             />
           </Button>
         ) : null}
+        {selected.pastedImage ? (
+          <img className={sx(feedbackStyles.thumbnail)} src={selected.pastedImage} alt={i18n.t("lens:annotations.pastedImage")} />
+        ) : null}
         <div className={sx(feedbackStyles.context)}>
           <p className={sx(feedbackStyles.selector)} title={selected.selector}>
             {selected.selector ?? i18n.t("lens:lensFeedbackTray.selectedArea")}
           </p>
+          {selected.additionalTargets?.map(({ selector }, index) => (
+            <p key={index} className={sx(feedbackStyles.selector)} title={selector}>{selector}</p>
+          ))}
           <p className={sx(feedbackStyles.excerpt)}>
             {selected.textContent}
           </p>

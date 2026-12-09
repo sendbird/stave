@@ -1,4 +1,5 @@
-import { describe, expect, it } from "bun:test";
+import { describe, expect, it, test } from "bun:test";
+import { ChatMessageSchema, WorkspaceShellSchema } from "@/lib/task-context/schemas";
 import {
   LENS_CAPTURE_LIMITS,
   LENS_REDACTED_VALUE,
@@ -354,4 +355,46 @@ describe("Lens annotation IPC schemas", () => {
       }).success,
     ).toBe(true);
   });
+});
+
+test("old draft and sent comment annotations parse without optional evidence fields", () => {
+  const legacy = PersistedLensAnnotationSchema.parse(currentAnnotationPayload());
+  const previousVersion = normalizeLensAnnotationPayload(enrichedAnnotationPayload(), context);
+  expect(PersistedLensAnnotationSchema.parse(previousVersion)).toEqual(previousVersion);
+  expect(legacy).toMatchObject({ id: "annotation-1", pin: 1, comment: "Button is cramped" });
+  expect(legacy).not.toHaveProperty("additionalTargets");
+  expect(legacy).not.toHaveProperty("pastedImage");
+  const shell = WorkspaceShellSchema.parse({
+    activeTaskId: "task", tasks: [],
+    promptDraftByTask: { task: { text: "", attachments: [{
+      kind: "lens-annotations", id: "legacy", label: "Visual comments", count: 1,
+      content: "Button is cramped", summary: "1. Button is cramped", annotations: [currentAnnotationPayload()],
+    }] } },
+  });
+  const attachment = shell.promptDraftByTask.task?.attachments[0];
+  expect(attachment?.kind === "lens-annotations" && attachment.annotations).toEqual([legacy]);
+  const oldPart = {
+    type: "text", text: previousVersion.comment,
+    lensFeedback: { workspaceId: "ws", lensSessionId: "lens", annotation: previousVersion },
+  };
+  const sent = ChatMessageSchema.parse({
+    id: "old", model: "user", providerId: "user", role: "user", content: previousVersion.comment,
+    parts: [oldPart], displayParts: [oldPart],
+  });
+  expect(sent.displayParts).toEqual([oldPart]);
+});
+
+test("bounds optional targets and accepts only capped raster clipboard data", () => {
+  const raw = {
+    ...currentAnnotationPayload(),
+    additionalTargets: [{ selector: "#secondary", bounds: { x: 30, y: 40, width: 12, height: 14 } }],
+    pastedImage: "data:image/jpeg;base64,/9j/AA==",
+  };
+  expect(PersistedLensAnnotationSchema.parse(raw)).toMatchObject({
+    additionalTargets: raw.additionalTargets,
+    pastedImage: raw.pastedImage,
+  });
+  expect(PersistedLensAnnotationSchema.safeParse({ ...raw, pastedImage: "data:image/svg+xml;base64,AAAA" }).success).toBe(false);
+  expect(PersistedLensAnnotationSchema.safeParse({ ...raw, pastedImage: raw.pastedImage.slice(0, -2) + "A".repeat(96_000) }).success).toBe(false);
+  expect(PersistedLensAnnotationSchema.safeParse({ ...raw, additionalTargets: Array(8).fill(raw.additionalTargets[0]) }).success).toBe(false);
 });

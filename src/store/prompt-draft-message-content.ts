@@ -1,3 +1,4 @@
+import { getLensLogLabel } from "@/lib/lens/lens-log-attachment";
 import { i18n } from "@/i18n/runtime";
 import {
   getLensCommentImageId,
@@ -45,6 +46,7 @@ export function buildPromptDraftDisplayContentForSend(
       .map((attachment) =>
         (attachment.displayContent ?? attachment.content).trim(),
       ),
+    ...draft.attachments.flatMap((item) => item.kind === "lens-log" ? [`${getLensLogLabel(item)} · ${item.summary}`] : []),
   ]
     .filter(Boolean)
     .join("\n\n");
@@ -97,6 +99,12 @@ export function buildPromptDraftDisplayPartsForSend(
   if (draftText) parts.push({ type: "text", text: draftText });
 
   for (const attachment of draft.attachments) {
+    if (attachment.kind !== "lens-log") continue;
+    hasWorkspaceInformationReference = true;
+    parts.push({ type: "text", text: `${getLensLogLabel(attachment)} · ${attachment.summary}` });
+  }
+
+  for (const attachment of draft.attachments) {
     if (attachment.kind !== "workspace-information") continue;
     hasWorkspaceInformationReference = true;
     parts.push({
@@ -131,6 +139,14 @@ export function buildPromptDraftDisplayPartsForSend(
     hasLensAnnotation = true;
     for (const annotation of attachment.annotations ?? []) {
       const lensFeedback = attachment.workspaceId ? { workspaceId: attachment.workspaceId, lensSessionId: attachment.lensSessionId, annotation } : undefined;
+      if (annotation.pastedImage) {
+        parts.push({
+          type: "image_context",
+          dataUrl: annotation.pastedImage,
+          label: i18n.t("lens:annotations.pastedImageForPin", { pin: annotation.pin }),
+          mimeType: "image/jpeg",
+        });
+      }
       const screenshot = attachment.workspaceId
         ? imageAttachmentsById.get(
             getLensCommentImageId({

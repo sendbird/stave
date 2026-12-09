@@ -1,6 +1,7 @@
 import { i18n, useTranslation } from "@/i18n";
 import { Button as AuiButton } from "@/components/aui/components/Button";
 import { Tooltip as AuiTooltip } from "@/components/aui/components/Tooltip";
+import { getLensLogLabel } from "@/lib/lens/lens-log-attachment";
 import { FileText, Paperclip, X } from "lucide-react";
 import { Button } from "@/components/ui";
 import { isPastedTextAttachment, type Attachment, type PastedTextAttachment } from "@/types/chat";
@@ -197,6 +198,29 @@ export function PromptInputAttachmentsRow(args: {
         </div>
       ))}
       {(attachments ?? []).map((item) => {
+        if (item.kind === "lens-log") {
+          const label = getLensLogLabel(item);
+          const removeLabel = i18n.t("lens:lensLogDetail.removeAttachment", { label, summary: item.summary });
+          return (
+            <div key={item.id} data-testid="lens-log-chip" title={item.summary} className={sx(
+              promptInputStyles.fileChip,
+              minimal ? promptInputStyles.fileChipMinimal : promptInputStyles.fileChipDefault,
+            )}>
+              <span className={sx(promptInputStyles.truncMedium)}>{label} · {item.summary}</span>
+              <Button
+                type="button" size="xs" iconOnly variant="ghost"
+                disabled={interactionsDisabled}
+                aria-label={removeLabel}
+                onClick={() => onAttachmentsChange?.({
+                  attachments: (current) => current.filter((candidate) => candidate.kind !== "lens-log" || candidate.id !== item.id),
+                })}
+                xstyle={promptInputStyles.fileRemoveButton}
+              >
+                <X />
+              </Button>
+            </div>
+          );
+        }
         if (isPastedTextAttachment(item) && filePaths.has(item.filePath)) {
           const { preview, sizeBytes } = item.pastedText;
           return (

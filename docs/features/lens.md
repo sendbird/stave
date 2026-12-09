@@ -134,11 +134,16 @@ Automatic presentation is limited to actions that are inherently visual or inter
 
 1. Open a task, then open Lens and navigate to the target page.
 2. Turn on `Annotate` to add feedback to the task draft.
-3. Add comments to elements or page areas and choose an intent and priority for each comment. Each comment and its capture stay in the selected task's draft when you navigate or reopen Lens. Each draft holds up to 50 comments per Lens tab. Close that task's tab to stop adding comments until you select an open task.
+3. Click an element or Shift-drag a page area. While drafting an element comment, hold Cmd (macOS) or Ctrl (Windows/Linux) and click up to seven more elements. All targets share one pin number. Click an additional target with the modifier again to deselect it, or press Escape to discard the draft comment. Choose an intent and priority for each comment. Each comment and its capture stay in the selected task's draft when you navigate or reopen Lens. Each draft holds up to 50 comments per Lens tab. Close that task's tab to stop adding comments until you select an open task.
 4. You can revise intent and priority from the comment strip in the task composer.
 5. Optionally use the style editor on an element comment to record live before/after style edits.
-6. Click `Send` in the comment list to append the formatted visual comments to the active task draft.
-7. An agent can read the comments still waiting in task drafts with `stave_lens_get_annotations` and `scope: "drafts"` (or `"all"` for drafts plus the current page). Stave first asks the window to save drafts; `draftsFresh: false` means that save did not confirm and the result may miss the newest comment.
+6. Paste an image into the comment field to attach it. A new paste replaces the previous image. Lens resizes and compresses it to JPEG, up to 1,600 pixels on the longest side and 96 KB as an encoded attachment. The thumbnail appears in the comment and the feedback tray. Image-capable providers receive it as an image alongside the comment. Other providers can still use the comment and target details.
+7. Review the feedback in the task composer and send it with the task message.
+8. An agent can read the comments still waiting in task drafts with `stave_lens_get_annotations` and `scope: "drafts"` (or `"all"` for drafts plus the current page). Stave first asks the window to save drafts; `draftsFresh: false` means that save did not confirm and the result may miss the newest comment.
+
+### Attach A Console Or Network Entry
+
+Open a task, switch Lens to **Console** or **Network**, and select an entry. Choose **Add to chat** in its details. The entry appears as a removable chip in the task composer. Lens attaches up to 8 KiB of diagnostic details per entry. Network attachments use sanitized URLs and summary metadata. Headers and bodies stay in the inspector. The agent receives the attachment as untrusted page evidence.
 
 ### Check A Fix Against Sent Feedback
 

@@ -192,6 +192,11 @@
     "draftSummary_other": "{{task}}의 초안에 있는 선택 {{count}}개"
   },
   "lensLogDetail": {
+    "addToChat": "채팅에 추가",
+    "addedToChat": "작업 초안에 추가했어요",
+    "consoleAttachment": "Lens 콘솔 항목",
+    "networkAttachment": "Lens 네트워크 요청",
+    "removeAttachment": "{{label}} 삭제 ({{summary}})",
     "additionalPropertiesWereOmittedByTheCapture": "캡처 제한으로 추가 속성을 생략했습니다.",
     "loadingProperties": "속성 불러오는 중…",
     "noEnumerableProperties": "열거 가능한 속성이 없습니다.",
@@ -370,6 +375,12 @@
     "done": "완료됨"
   },
   "annotations": {
+    "pastedImage": "붙여넣은 이미지",
+    "removePastedImage": "붙여넣은 이미지 삭제",
+    "pasteFailed": "클립보드 이미지를 첨부하지 못했어요.",
+    "targetLimit_other": "요소는 최대 {{count}}개까지 선택할 수 있어요.",
+    "pastedImageForPin": "시각적 댓글 {{pin}}번에 붙여넣은 이미지",
+    "targets": "대상: {{targets}}",
     "title": "Lens 댓글",
     "displayTitle": "[Lens 시각적 댓글]",
     "displaySummary_other": "라이브 페이지에 시각적 댓글 {{count}}개를 남겼습니다. 각 댓글에 선택한 영역의 스크린샷을 첨부했습니다.",

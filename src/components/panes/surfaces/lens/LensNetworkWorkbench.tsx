@@ -48,6 +48,7 @@ import {
  */
 export function LensNetworkWorkbench(props: {
   diagnostics: LensDiagnosticsLog;
+  onAddToChat?: (selection: import("@/lib/lens/lens-log-attachment").LensLogSelection) => void;
   lensPageActionDisabled: boolean;
 }) {
   useTranslation();
@@ -502,6 +503,7 @@ export function LensNetworkWorkbench(props: {
             activeTabId={networkDetailTab}
             onActiveTabChange={setNetworkDetailTab}
             onCopy={copySelectedNetworkEntry}
+            onAddToChat={props.onAddToChat ? () => props.onAddToChat?.({ kind: "network", entry: selectedNetworkEntry }) : undefined}
             onClose={() => setNetworkDetailsOpen(false)}
           />
         ) : null}

@@ -13,6 +13,7 @@ import {
   matchesSession,
   type LensPanelTab,
 } from "@/lib/lens/lens-log-format";
+import { buildLensLogAttachment, type LensLogSelection } from "@/lib/lens/lens-log-attachment";
 import { useLensCapture } from "./lens/useLensCapture";
 import { LensFindBar } from "./lens/LensFindBar";
 import { isLensFindShortcut } from "@/lib/lens/lens-find-shortcut";
@@ -101,6 +102,17 @@ function LensSessionSurface(args: {
   // name for a frame.
   const workspaceId = useLensPanelOwnerWorkspaceId(activeWorkspaceId);
   const activeTaskId = activeWorkspaceId === workspaceId ? openActiveTaskId : null;
+  const addLogToChat = (selection: LensLogSelection) => {
+    const store = useAppStore.getState();
+    if (!activeTaskId || store.activeWorkspaceId !== workspaceId ||
+        store.activeTaskId !== activeTaskId || !store.openTaskTabIds.includes(activeTaskId)) return;
+    const attachments = store.promptDraftByTask[activeTaskId]?.attachments ?? [];
+    const attachment = buildLensLogAttachment(workspaceId, lensSessionId, selection);
+    if (!attachments.some((item) => item.kind === "lens-log" && item.id === attachment.id)) {
+      store.updatePromptDraft({ taskId: activeTaskId, patch: { attachments: [...attachments, attachment] } });
+    }
+    toast.success(i18n.t("lens:lensLogDetail.addedToChat"));
+  };
   // Whether this session's tab still exists in the store. It flips to false
   // when the tab is closed (possibly via a path that bypassed
   // `closePaneSurface`), which is the cue to tear down the backing session.
@@ -326,11 +338,13 @@ function LensSessionSurface(args: {
           ) : lensPanelTab === "console" ? (
             <LensConsoleWorkbench
               diagnostics={diagnostics}
+              onAddToChat={activeTaskId ? addLogToChat : undefined}
               lensPageActionDisabled={lensPageActionDisabled}
             />
           ) : (
             <LensNetworkWorkbench
               diagnostics={diagnostics}
+              onAddToChat={activeTaskId ? addLogToChat : undefined}
               lensPageActionDisabled={lensPageActionDisabled}
             />
           )}

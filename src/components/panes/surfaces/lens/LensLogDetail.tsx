@@ -501,6 +501,7 @@ export function LensLogEntryDetail(props: {
   onActiveTabChange: (tabId: string) => void;
   onClose: () => void;
   onCopy: () => void;
+  onAddToChat?: () => void;
 }) {
   useTranslation();
   const {
@@ -513,6 +514,7 @@ export function LensLogEntryDetail(props: {
     onActiveTabChange,
     onClose,
     onCopy,
+    onAddToChat,
   } = props;
   const activeTab =
     tabs.find((tab) => tab.id === activeTabId) ?? tabs[0] ?? null;
@@ -556,6 +558,11 @@ export function LensLogEntryDetail(props: {
             {i18n.t("lens:lensLogDetail.entryDetails")}
           </span>
           <div className={sx(d.actions)}>
+            {onAddToChat ? (
+              <AuiButton type="button" size="xs" variant="quiet" onClick={onAddToChat}>
+                {i18n.t("lens:lensLogDetail.addToChat")}
+              </AuiButton>
+            ) : null}
             <Tooltip content={i18n.t("lens:lensLogDetail.copy", { value1: ariaLabel.toLowerCase() })}>
               <Button
                 type="button"

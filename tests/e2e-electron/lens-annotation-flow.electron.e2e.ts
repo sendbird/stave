@@ -44,6 +44,7 @@ const FIXTURE_HTML = `<!doctype html>
     <button id="target" style="margin-top: 24px; padding: 16px 28px">
       Fixture action
     </button>
+    <button id="secondary" style="margin-left: 32px; padding: 16px 28px">Secondary action</button>
   </body>
 </html>`;
 
@@ -60,6 +61,7 @@ async function startFixtureServer(): Promise<void> {
     response.writeHead(request.url === "/fixture" ? 200 : 404, {
       "content-type": "text/html; charset=utf-8",
       "cache-control": "no-store",
+      "content-security-policy": "img-src 'self'",
     });
     response.end(request.url === "/fixture" ? (updatedFixture ? FIXTURE_HTML.replace("Fixture action", "Updated action") : FIXTURE_HTML) : "not found");
   });
@@ -581,4 +583,83 @@ test("comparison restores the captured size and validates the target", async ({}
   const missing = await stave.page.evaluate(async (args) => window.api.lens!.compareAnnotation(args), target);
   expect(missing.ok).toBe(false);
   expect(missing.message).toContain("missing");
+});
+
+test("one visual comment anchors two targets and keeps its pasted image in the tray", async ({}, testInfo) => {
+  const reloaded = await callTool("stave_lens_reload");
+  expect(reloaded.isError, reloaded.text).toBe(false);
+  const toggle = stave.page.getByRole("button", { name: "Toggle visual comments", exact: true });
+  await expect(toggle).toBeEnabled();
+  if (await toggle.getAttribute("aria-pressed") === "false") await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-pressed", "true");
+  const guest = findGuestPage()!;
+  const first = guest.locator("#target");
+  const second = guest.locator("#secondary");
+  await expect(first).toBeVisible();
+
+  const clickTargets = async () => {
+    await first.click({ modifiers: ["ControlOrMeta"] });
+    await second.click({ modifiers: ["ControlOrMeta"] });
+  };
+  await clickTargets();
+  await guest.keyboard.type("Discarded multi-target draft");
+  await guest.keyboard.press("Escape");
+  const tray = stave.page.getByRole("region", { name: "Visual feedback draft" });
+  await expect(tray).toBeHidden();
+
+  await clickTargets();
+  const comment = "Align both actions to the same baseline";
+  await guest.keyboard.type(comment);
+  const clipboard = await stave.app.evaluate(async ({ clipboard, ClipboardItem, nativeImage }) => {
+    const width = 96;
+    const height = 48;
+    const pixels = Buffer.alloc(width * height * 4, Buffer.from([0x97, 0x32, 0x60, 0xff]));
+    pixels.fill(Buffer.from([0xb2, 0xd2, 0x30, 0xff]), pixels.length / 2);
+    const image = nativeImage.createFromBitmap(pixels, { width, height });
+    await clipboard.write([new ClipboardItem({ "image/png": new Blob([new Uint8Array(image.toPNG())], { type: "image/png" }) })]);
+    return clipboard.has("image/png");
+  });
+  expect(clipboard).toBe(true);
+  await guest.keyboard.press("ControlOrMeta+v");
+
+  // A CDP accessibility snapshot can inspect the trusted overlay without
+  // weakening its closed shadow root or synthesizing an untrusted paste.
+  const cdp = await guest.context().newCDPSession(guest);
+  const readAccessible = async (name: string) => (await cdp.send("Accessibility.getFullAXTree")).nodes
+    .filter((node) => !node.ignored && node.name?.value === name);
+  await expect.poll(() => readAccessible("Pasted image")).toHaveLength(1);
+  await guest.keyboard.press("Enter");
+
+  const readAnnotations = () => stave.page.evaluate(async ({ workspaceId, taskId }) => {
+    const shell = (await window.api.persistence?.loadWorkspaceShell?.({ workspaceId }))?.shell;
+    return shell?.promptDraftByTask?.[taskId]?.attachments.find((item) =>
+      item.kind === "lens-annotations")?.annotations ?? [];
+  }, { workspaceId: E2E_WORKSPACE_ID, taskId });
+  await expect.poll(readAnnotations).toMatchObject([{
+    comment,
+    selector: "#target",
+    additionalTargets: [{ selector: "#secondary" }],
+    pastedImage: expect.stringMatching(/^data:image\/jpeg;base64,/),
+  }]);
+  const [annotation] = await readAnnotations();
+  await expect.poll(() => readAccessible(`Review visual comment ${annotation!.pin}`)).toHaveLength(2);
+  await cdp.detach();
+
+  const row = tray.getByRole("listitem");
+  await expect(row).toHaveCount(1);
+  await expect(row.locator("img")).toBeVisible();
+  for (const colorScheme of ["light", "dark"] as const) {
+    await stave.page.evaluate(() => window.dispatchEvent(new CustomEvent("stave:open-settings", { detail: { section: "theme" } })));
+    const settings = stave.page.getByRole("dialog");
+    await settings.getByRole("button", { name: colorScheme === "dark" ? "Dark" : "Light", exact: true }).click();
+    await settings.getByRole("button", { name: "Back to app", exact: true }).click();
+    await expect.poll(() => stave.page.locator("html").evaluate((root) => root.classList.contains("dark"))).toBe(colorScheme === "dark");
+    const image = tray.getByRole("img", { name: "Pasted image", exact: true });
+    await expect(image).toBeVisible();
+    await expect.poll(() => image.evaluate((element) => (element as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
+    await expect(tray.getByText("#secondary", { exact: true })).toBeVisible();
+    await tray.screenshot({ path: testInfo.outputPath(`lens-pasted-image-${colorScheme}.png`) });
+  }
+  await row.getByRole("button", { name: /^Remove comment/ }).click();
+  await expect.poll(readAnnotations).toEqual([]);
 });

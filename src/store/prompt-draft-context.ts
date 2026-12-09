@@ -1,3 +1,4 @@
+import { i18n } from "@/i18n/runtime";
 import { snapshotProviderAccounts, type ProviderAccountSelection } from "@/lib/providers/provider-account-selection";
 import { resolveModelEffortFromSettings } from "@/lib/providers/model-effort";
 import type { ModelRuntimePreferenceSettings } from "@/lib/providers/model-runtime-preferences";
@@ -213,8 +214,22 @@ export function getDraftImageContexts(args: {
     addContext(context);
   }
 
+  const attachments = getPromptDraftAttachments(args.promptDraft);
+  for (const attachment of attachments) {
+    if (attachment.kind !== "lens-annotations") continue;
+    for (const annotation of attachment.annotations ?? []) {
+      if (annotation.pastedImage) {
+        addContext({
+          dataUrl: annotation.pastedImage,
+          label: i18n.t("lens:annotations.pastedImageForPin", { pin: annotation.pin }),
+          mimeType: "image/jpeg",
+        });
+      }
+    }
+  }
+
   const includeLensCommentImages = args.includeLensCommentImages === true;
-  const imageAttachments = getPromptDraftAttachments(args.promptDraft).filter(
+  const imageAttachments = attachments.filter(
     (attachment): attachment is Extract<Attachment, { kind: "image" }> =>
       shouldIncludeImageAttachmentAsProviderContext(
         attachment,

@@ -1307,6 +1307,8 @@ Lens 미리보기에서 휴대폰 아이콘을 눌러 **화면 크기**를 엽�
 
 **시각적 댓글**을 켜기 전에 작업을 여세요. 페이지를 이동하거나 Lens를 다시 열어도 댓글과 캡처는 추가할 때 선택한 작업의 초안에 남습니다. 작업 초안에는 Lens 탭마다 댓글을 최대 50개까지 저장할 수 있습니다. 그 작업 탭을 닫으면 열린 작업을 다시 선택할 때까지 시각적 댓글이 중지됩니다. 댓글을 보낸 뒤 미리보기 크기가 바뀌었다면 **캡처한 크기 적용**을 누르고 비교하세요.
 
+시각적 댓글을 작성하는 동안 Cmd/Ctrl을 누른 채 요소를 클릭하면 최대 8개에 같은 번호의 핀을 붙일 수 있습니다. 댓글 입력란에 이미지를 붙여넣으면 피드백 트레이에서 미리 볼 수 있습니다. 로그를 첨부하려면 **콘솔** 또는 **네트워크**에서 항목을 고르고 **채팅에 추가**를 누르세요. 첨부는 작업 컴포저에서 삭제할 수 있습니다.
+
 화면 보기: [명령 팔레트](https://github.com/sendbird/stave/blob/main/docs/screenshots/guide/ko/command-palette.png) · [워크스페이스 도구](https://github.com/sendbird/stave/blob/main/docs/screenshots/guide/ko/workspace-tools.png) · [정보 패널](https://github.com/sendbird/stave/blob/main/docs/screenshots/guide/ko/information-panel.png) · [Lens 도구 막대](https://github.com/sendbird/stave/blob/main/docs/screenshots/guide/ko/lens.png) · [설정 > MCP](https://github.com/sendbird/stave/blob/main/docs/screenshots/guide/ko/settings-mcp.png)
 
 ```callout tip "로컬 MCP 서버를 켜 두세요"

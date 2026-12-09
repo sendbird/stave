@@ -1,3 +1,4 @@
+import { collectLensLogContext } from "@/lib/lens/lens-log-attachment";
 import { isWorkspacePreparing, useWorkspaceCreationStore } from "@/store/workspace-creation-progress";
 import { noteWorkspaceMessage } from "@/lib/fleet/workspace-settlement";
 import { i18n } from "@/i18n/runtime";
@@ -989,6 +990,7 @@ export function createSendUserMessageAction(args: {
       });
 
       const retrievedContextParts: CanonicalRetrievedContextPart[] = [
+        ...collectLensLogContext(promptDraft),
         ...buildCurrentTaskAwarenessRetrievedContextParts({
           workspaceId: taskWorkspaceId,
           workspaceName: taskWorkspace.workspaceName,
