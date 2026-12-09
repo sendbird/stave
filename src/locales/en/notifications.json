@@ -63,6 +63,7 @@
     "deliveryUnconfirmed": "Your answer was sent, but its delivery could not be confirmed. If the reply does not reflect it, send the answer again as a message.",
     "delegationClosed": "This question can no longer be answered: the delegation that ran this subagent has ended. Close it, and send the answer to the parent task if it still matters.",
     "delegationRunning": "The subagent is still working. Answer again after it stops.",
+    "delegationHeld": "The subagent has no turn running, but its delegation cannot take a reply yet. If its parent Run is paused, resume it, or use Decline to answer to close this question.",
     "delegationRefused": "The delegation did not accept the answer: {{detail}}",
     "delegationNotStarted": "The delegation accepted the answer, but the subagent's turn ended before it could use it: {{detail}} Your answer was not recorded; answer again.",
     "delegationNotStartedUnknown": "The delegation accepted the answer, but the subagent's turn ended before it could use it. Your answer was not recorded; answer again.",

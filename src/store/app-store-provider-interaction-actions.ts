@@ -899,9 +899,9 @@ export function createProviderInteractionActions(args: {
               answer: { answers, denied },
               accounts: get().settings,
             });
-            // The question did not pause the child, so a decline that no
-            // delegation can carry still ends it: nothing waits on the answer.
-            if (followUp.status === "sent" || (denied && followUp.status === "closed")) {
+            // The question did not pause the child, so nothing waits on a
+            // decline: one the delegation cannot carry now still ends it.
+            if (followUp.status === "sent" || denied) {
               await recordAnswer(true);
               return { status: "delivered" };
             }
@@ -921,9 +921,14 @@ export function createProviderInteractionActions(args: {
             if (followUp.status === "unconfirmed") {
               return reportFailure(i18n.t("notifications:asyncQuestionAnswer.delegationUnconfirmed"));
             }
-            return reportFailure(followUp.status === "running"
-              ? i18n.t("notifications:asyncQuestionAnswer.delegationRunning")
-              : i18n.t("notifications:asyncQuestionAnswer.delegationRefused", { detail: followUp.message }));
+            if (followUp.status === "running") {
+              // An idle child whose delegation still reads as running is held
+              // by its parent's Run; waiting for it to stop would not help.
+              return reportFailure(activeTurnId
+                ? i18n.t("notifications:asyncQuestionAnswer.delegationRunning")
+                : i18n.t("notifications:asyncQuestionAnswer.delegationHeld"));
+            }
+            return reportFailure(i18n.t("notifications:asyncQuestionAnswer.delegationRefused", { detail: followUp.message }));
           } catch (error) {
             return fail(String(error));
           } finally {

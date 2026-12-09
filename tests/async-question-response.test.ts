@@ -204,8 +204,11 @@ function delegatedChild(args: {
   afterFollowUp?: Partial<import("../src/lib/runs/delegated-task").DelegatedTaskSummary>;
   /** What the child's turn emits once the follow-up is taken; by default the provider answers with text. */
   turnUpdates?: Array<Partial<import("../src/lib/local-mcp/task-turn-update").LocalMcpTaskTurnUpdate>>;
+  /** The child's own turn, when it is working. */
+  activeTurnId?: string;
 }) {
   const { sends, hostCalls } = setup({
+    activeTurnId: args.activeTurnId,
     task: { controlMode: "managed", controlOwner: "external", parentTaskId: "parent-1" },
     send: async () => { throw new Error("Only the delegation may send to a managed child"); },
   });
@@ -288,12 +291,57 @@ test("declining a child's question whose delegation ended closes it without send
 });
 
 test("an answer to a child that is still working can be sent again later", async () => {
-  const { followUps } = delegatedChild({ delegation: { phase: "running" } });
+  const { followUps } = delegatedChild({ delegation: { phase: "running" }, activeTurnId: "turn-1" });
   const outcome = await useAppStore.getState().resolveUserInput({ ...answer, onUnanswerable: "close" });
   expect(outcome).toMatchObject({ status: "failed" });
+  expect(outcome.status === "failed" && outcome.message).toContain("still working");
   expect(outcome.status === "failed" && outcome.unanswerable).toBeFalsy();
   expect(followUps).toEqual([]);
   expect(card()).toMatchObject({ state: "input-requested" });
+});
+
+test("an answer to an idle child whose delegation still reads as running says how to get past it", async () => {
+  const { followUps, hostCalls } = delegatedChild({ delegation: { phase: "running", lifecycle: "supervised" } });
+  const outcome = await useAppStore.getState().resolveUserInput({ ...answer, onUnanswerable: "close" });
+  expect(outcome).toMatchObject({ status: "failed" });
+  expect(outcome.status === "failed" && outcome.message).toContain("no turn running");
+  expect(outcome.status === "failed" && outcome.message).not.toContain("still working");
+  expect(followUps).toEqual([]);
+  expect(hostCalls).toEqual([]);
+  expect(card()).toMatchObject({ state: "input-requested" });
+});
+
+// The question did not pause the child, so nothing waits on a decline.
+for (const [name, delegation, activeTurnId] of [
+  ["is still working", { phase: "running" }, "turn-1"],
+  ["is idle while its delegation reads as running", { phase: "running", lifecycle: "supervised" }, undefined],
+  ["ended", { phase: "cancelled" }, undefined],
+] as const) {
+  test(`declining a question from a child that ${name} closes it without sending anything`, async () => {
+    const { sends, hostCalls, followUps } = delegatedChild({ delegation, activeTurnId });
+    const outcome = await useAppStore.getState().resolveUserInput({
+      taskId: "task-1", messageId: "m1", requestId: "codex-async:call_1", denied: true, onUnanswerable: "close",
+    });
+    expect(outcome).toEqual({ status: "delivered" });
+    expect(sends).toEqual([]);
+    expect(followUps).toEqual([]);
+    expect(hostCalls).toEqual([{ ...hostRecord, answers: undefined, denied: true }]);
+    expect(card()).toMatchObject({ state: "input-denied" });
+  });
+}
+
+test("declining a question whose follow-up the delegation refuses still closes it", async () => {
+  const { hostCalls, followUps } = delegatedChild({
+    delegation: { phase: "waiting", lifecycle: "detached" },
+    followUp: { accepted: false, duplicate: false, reason: "stale-execution", message: "The child moved on.", child: null },
+  });
+  const outcome = await useAppStore.getState().resolveUserInput({
+    taskId: "task-1", messageId: "m1", requestId: "codex-async:call_1", denied: true, onUnanswerable: "close",
+  });
+  expect(outcome).toEqual({ status: "delivered" });
+  expect(followUps).toHaveLength(1);
+  expect(hostCalls).toEqual([{ ...hostRecord, answers: undefined, denied: true }]);
+  expect(card()).toMatchObject({ state: "input-denied" });
 });
 
 test("a refused follow-up keeps the question open and says why", async () => {
