@@ -858,6 +858,16 @@ export interface AppState
     taskId: string;
     queuedTurnId: string;
   }) => void;
+  /**
+   * A send has taken this queued message and has not finished with it: a
+   * steer waiting for (or unsure of) the provider's answer, or a send reserved
+   * across a usage limit. Removing it from the queue cannot stop that send, so
+   * Undo never offers it back.
+   */
+  isQueuedTurnSendClaimed: (args: {
+    taskId: string;
+    queuedTurnId: string;
+  }) => boolean;
   /** Arm or disarm resuming on its own when the usage limit resets. */
   setUsageLimitAutoResume: (args: { taskId: string; enabled: boolean }) => void;
   /** Forget a usage-limit pause without resuming anything. */

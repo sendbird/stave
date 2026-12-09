@@ -14,7 +14,8 @@ import type { ComposerShelfQueueProps, QueuedTurnMove } from "./ShelfQueue";
 interface QueueHandlers {
   onSteer: (itemId: string) => void;
   onSend: (itemId: string) => void;
-  onUpdate: (args: { itemId: string; content: string }) => void;
+  /** False refuses the edit (it would leave nothing to send); the editor stays open. */
+  onUpdate: (args: { itemId: string; content: string }) => boolean | void;
   onRemove: (itemId: string) => void;
   onClearAll: () => void;
   onReorder: (move: QueuedTurnMove) => void;
