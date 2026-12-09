@@ -602,7 +602,19 @@ start new work; an ambiguous reference gets a short question. Paused,
 cancelled or taken-over work does not restart from a follow-up alone. If its
 execution location cannot be reused, Stave reports why instead of replacing it.
 Follow-ups use the existing text message limit; attach any new files directly
-in the execution task.
+in the execution task. While work is selected, the draft's files say **Text
+only to** that work: Tars reads them to answer, but they do not reach its task.
+
+To follow up on something a task said, choose **Tars follow-up** under the
+message. Tars opens a draft with an excerpt of it; above the message box,
+**Context from:** names the task it came from and **Sends to:** the work it
+goes to. If they differ, nothing is sent until you choose **Keep target**,
+**Choose again** or **Cancel import**, which restores your earlier draft.
+
+When Tars asks about a request waiting in a task, the card names where the
+request waits (workspace and task, or **Helper task**) and why Tars did not
+answer it itself: the **Never do** rules that held its answer, or **No reason
+recorded**.
 
 A pending message's record offers **Withdraw request**. It withdraws only that
 request and keeps earlier completed work and the other requests. If Stave is
@@ -1387,6 +1399,8 @@ that line. Terminal color codes are stripped. If the file changes while you
 browse, choose **Reload** to start reading the latest revision.
 
 In Lens Preview, open the **Fit** menu and choose **390 px**, **820 px**, or **1280 px** to check a responsive layout. Lens scales wider previews to fit the pane. Select **Fit** to follow the pane width again.
+
+An empty Lens lists **Running in this workspace**, the servers this workspace's own processes listen on; select one to open it. A reopened Lens tab whose page did not load offers **Try the original address again** in the same tab. When you compare sent feedback at a different page size, **Match W×H and check again** resizes to a preset width first. In Review, a saved Lens check offers **Show comparison** for the earlier record and **Check the current screen again**, which opens the page in Lens only while this workspace's own server serves that address; otherwise it says why, and the earlier verdict never applies to the new screen. A visual comment stays with the task you made it in, even if you switch tasks before its capture finishes.
 
 Screens: [Command palette](https://github.com/sendbird/stave/blob/main/docs/screenshots/guide/en/command-palette.png) · [Workspace Tools](https://github.com/sendbird/stave/blob/main/docs/screenshots/guide/en/workspace-tools.png) · [Information panel](https://github.com/sendbird/stave/blob/main/docs/screenshots/guide/en/information-panel.png) · [Lens toolbar](https://github.com/sendbird/stave/blob/main/docs/screenshots/guide/en/lens.png) · [Settings > MCP](https://github.com/sendbird/stave/blob/main/docs/screenshots/guide/en/settings-mcp.png)
 

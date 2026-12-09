@@ -43,6 +43,7 @@ import type { RepositoryMemoryControlsApi } from "../src/lib/repository-memory-s
 import type {
   LensGuestViewportRequest,
   LensGuestViewportResult,
+  LensViewport,
   LensViewportArgs,
 } from "../src/lib/lens/lens-viewport";
 import { contextBridge, ipcRenderer, webFrame, webUtils } from "electron";
@@ -3170,7 +3171,7 @@ contextBridge.exposeInMainWorld("api", {
       }>,
     getHostZoomFactor: () => webFrame.getZoomFactor(),
     setViewportWidth: (args: LensViewportArgs) =>
-      ipcRenderer.invoke("lens:set-viewport-width", args) as Promise<{ ok: boolean }>,
+      ipcRenderer.invoke("lens:set-viewport-width", args) as Promise<{ ok: boolean; viewport?: LensViewport }>,
     subscribeGuestViewport: (listener: (payload: LensGuestViewportRequest) => void) => {
       const handler = (_event: Electron.IpcRendererEvent, payload: LensGuestViewportRequest) => listener(payload);
       ipcRenderer.on("lens:guest-viewport", handler);

@@ -140,7 +140,11 @@
     "confirmThisIsTheSameTargetAnd": "같은 대상인지 확인하고 변경 사항을 검토하세요. 선택자가 일치해도 문제가 해결되었다는 증거는 아닙니다.",
     "thePageChangedCaptureItAgainTo": "페이지가 바뀌었습니다. 다시 캡처하여 리뷰하세요.",
     "couldNotCaptureTheCurrentTarget": "현재 대상을 캡처하지 못했습니다.",
-    "captureFailed": "캡처에 실패했습니다."
+    "captureFailed": "캡처에 실패했습니다.",
+    "matchSize": "{{width}}×{{height}}으로 맞추고 다시 확인",
+    "matchingSize": "크기 맞추는 중…",
+    "sizeStillDiffers": "페이지가 {{width}}×{{height}}이 아니라 {{currentWidth}}×{{currentHeight}}입니다. 창 높이를 맞춘 뒤 비교하세요.",
+    "sizeNotSettable": "{{width}}×{{height}}은 Lens가 맞출 수 없는 크기입니다. 창 크기를 맞춘 뒤 비교하세요."
   },
   "lensFeedbackSelection": {
     "remove": "삭제",
@@ -273,6 +277,8 @@
     "openADevelopmentPreviewOrAWeb": "개발 미리보기나 웹 페이지를 여세요. 주의가 필요한 부분을 가리키고 요소, 이미지 또는 댓글을 활성 작업에 보내세요.",
     "enterAPageAddress": "페이지 주소 입력",
     "startADevServer": "개발 서버 시작",
+    "runningInThisWorkspace": "이 Workspace에서 실행 중",
+    "openRunningServer": "Lens에서 {{address}} 열기",
     "inspectComment": "확인하고 댓글 작성.",
     "selectAnElementOrMarkAnArea": "요소를 선택하거나 영역을 표시해 에이전트에 정확한 컨텍스트를 제공하세요.",
     "checkBehavior": "동작 확인.",
@@ -282,7 +288,11 @@
     "loadingPage": "페이지 불러오는 중",
     "thePageCouldNotBeLoaded": "페이지를 불러오지 못했습니다.",
     "retryLoading": "다시 불러오기",
-    "checkTheAddress": "주소 확인"
+    "checkTheAddress": "주소 확인",
+    "restoreFailedTitle": "페이지를 열지 못했습니다.",
+    "restoreSessionFailed": "이 탭의 Lens를 시작하지 못해 {{url}} 페이지를 복원하지 못했습니다.",
+    "restoreNavigationFailed": "이 탭에서 {{url}} 페이지를 불러오지 못했습니다.",
+    "restoreRetry": "원래 주소로 다시 시도"
   },
   "useLensAnnotationSync": {
     "visualComment": "시각적 댓글 {{value1}}"

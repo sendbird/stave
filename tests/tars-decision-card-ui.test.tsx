@@ -376,3 +376,65 @@ describe("Tars question preview", () => {
     expect(tarsRecordText(html)).toContain("Prior evidence The deployment log shows staging is still running.");
   });
 });
+
+describe("a question about a request waiting in a task", () => {
+  // Two works with the same title, each with one ordinary question waiting in its own workspace's task.
+  const pending = (ref: string, workspaceId: string, taskId: string) => ({ kind: "question" as const, ref, requestId: "provider-1", messageId: "m1", taskId,
+    workspaceId, toolName: "AskUserQuestion", summary: "Which environment?", questions: [{ key: "env", question: "Which environment?", options: ["staging", "prod"] }] });
+  const work = (id: string, workspaceId: string, ref: string) => ({ id, title: "Payment flow", taskId: `task-${id}`, workspaceId, executionWorkspaceId: workspaceId,
+    revision: 4, state: "waiting", pendingRequests: [pending(ref, workspaceId, `task-${id}`)] }) as unknown as TarsResponsibility;
+  const a = work("work-a", "ws-a", "ref-a");
+  const b = work("work-b", "ws-b", "ref-b");
+  const rows = new Map([[a.id, a], [b.id, b]]);
+  const names: Record<string, string> = { "ws-a": "Workspace A", "ws-b": "Workspace B" };
+  const question = (target: TarsResponsibility, ref: string, id: string) => ask({ id, question: "Which environment should I verify in?",
+    targets: [{ responsibilityId: target.id, expectedRevision: 4 }], recommended: null,
+    options: [{ kind: "control", control: { responsibilityId: target.id, expectedRevision: 4, operation: "answer", input: { requestRef: ref, answers: { env: "staging" } } }, label: "Staging", rationale: "Safer." },
+      { kind: "reply", label: "Ask me later", rationale: "Not sure yet." }] });
+  const base: TarsDecisionCardContext = { rowOf: (id) => rows.get(id), workspaceNameOf: (id) => names[id] };
+
+  test("names the workspace and task the request waits in, and says no reason was recorded when none was", async () => {
+    const first = rendered(question(a, "ref-a", "ask:m:0"), () => {}, base);
+    const second = rendered(question(b, "ref-b", "ask:m:1"), () => {}, base);
+    expect(first.html).toContain('data-tars-decision-request="ref-a"');
+    expect(tarsRecordText(first.html)).toContain("Workspace A · Release check");
+    expect(tarsRecordText(second.html)).toContain("Workspace B · Release check");
+    expect(first.html).toContain('data-tars-decision-hold="none"');
+    expect(tarsRecordText(first.html)).toContain("No reason recorded");
+    // The "About …" line gives way to the request's place: never both.
+    expect(first.html).not.toContain("About Release check");
+    applyAppLocale("ko"); await i18n.changeLanguage("ko");
+    expect(tarsRecordText(rendered(question(a, "ref-a", "ask:m:0"), () => {}, base).html)).toContain("사유 기록 없음");
+  });
+
+  test("a hold reason shows only when the host recorded one for the same request", () => {
+    const holdReasonOf: TarsDecisionCardContext["holdReasonOf"] = (target) => target.ref === "ref-a" && target.responsibilityId === "work-a"
+      ? [{ rule: "never answer for payments", why: "action", value: "answer" }] as never : null;
+    const held = rendered(question(a, "ref-a", "ask:m:0"), () => {}, { ...base, holdReasonOf });
+    expect(held.html).toContain('data-tars-decision-hold="recorded"');
+    expect(tarsRecordText(held.html)).toContain("never answer for payments");
+    // The other request with the same title has no record of its own, so it says so.
+    expect(rendered(question(b, "ref-b", "ask:m:1"), () => {}, { ...base, holdReasonOf }).html).toContain('data-tars-decision-hold="none"');
+  });
+
+  test("a helper's task is named as one; a question with no listed request keeps its About line", () => {
+    const helper = { ...a, pendingRequests: [pending("ref-a", "ws-a", "helper-task")] } as TarsResponsibility;
+    expect(tarsRecordText(rendered(question(a, "ref-a", "ask:m:0"), () => {}, { ...base, rowOf: () => helper }).html)).toContain("Workspace A · Helper task");
+    const closed = { ...a, pendingRequests: [] } as TarsResponsibility;
+    const html = rendered(question(a, "ref-a", "ask:m:0"), () => {}, { ...base, rowOf: () => closed }).html;
+    expect(html).not.toContain("data-tars-decision-request=");
+    expect(html).toContain("About Release check");
+  });
+
+  test("answering a card answers only its own request", () => {
+    const answered: Array<{ index: number; ref: unknown }> = [];
+    const decision = { ...question(b, "ref-b", "ask:m:1"), recommended: 0 };
+    const sink: { tree: ReactNode } = { tree: null };
+    function Capture() { sink.tree = TarsDecisionCard({ decision, titleOf, ...base,
+      onAnswer: (view, index) => { const option = view.options[index]; answered.push({ index, ref: option?.kind === "control" ? option.control.input?.requestRef : null }); } }); return sink.tree; }
+    renderToStaticMarkup(createElement(Capture));
+    const props = isValidElement(sink.tree) ? sink.tree.props as { onKeyDown: (event: unknown) => void } : null;
+    props!.onKeyDown(key("Enter").event);
+    expect(answered).toEqual([{ index: 0, ref: "ref-b" }]);
+  });
+});

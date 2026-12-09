@@ -5,7 +5,10 @@ import { useAsync } from "@/components/aui/utils/async";
 import { sx } from "@/components/aui/utils/stylex";
 import { AgentRunDoneWhen } from "@/components/agent-runs/AgentRunDoneWhen";
 import { ApprovalRecordView } from "@/components/approvals/ApprovalRecord";
+import { LensRecordRecheck } from "@/components/panes/surfaces/lens/LensRecordRecheck";
 import { describeLensReviewVerdict, LensReviewRecordView } from "@/components/panes/surfaces/lens/LensReviewRecordView";
+import { useWorkspaceListeningPortsRead } from "@/components/panes/surfaces/lens/useLensWorkspacePorts";
+import { lensRecheckGate, type LensRecheckGate } from "@/lib/lens/lens-recheck";
 import { AsyncBoundary } from "@/components/system/AsyncBoundary";
 import type { AgentRunDetail } from "@/lib/agent-runs/api";
 import { describeAgentRunResult } from "@/lib/agent-runs/agent-run-status";
@@ -120,13 +123,24 @@ function ReviewLensRecords(props: { taskId: string }) {
       <h3 className={sx(styles.sectionTitle)}>{i18n.t("review:lens.title")}</h3>
       <AsyncBoundary state={records.state} onRetry={records.refresh} describeError={() => i18n.t("review:lens.readFailed")}
         isEmpty={(list) => list.length === 0} emptyState={<p className={sx(styles.note)}>{i18n.t("review:lens.none")}</p>}>
-        {(list) => (
-          <ul className={sx(styles.list)}>
-            {list.map((record) => <ReviewLensRecord key={record.id} taskId={props.taskId} record={record} />)}
-          </ul>
-        )}
+        {(list) => <ReviewLensRecordList taskId={props.taskId} records={list} />}
       </AsyncBoundary>
     </section>
+  );
+}
+
+/** The kept records, with whether each one's address can be checked again in this workspace now. */
+function ReviewLensRecordList(props: { taskId: string; records: readonly LensReviewRecord[] }) {
+  const workspaceId = useAppStore((state) => state.activeWorkspaceId);
+  const ports = useWorkspaceListeningPortsRead({ workspaceId, enabled: props.records.some((record) => record.workspaceId === workspaceId) });
+  const lensAvailable = typeof window !== "undefined" && Boolean(window.api?.lens?.openSession && window.api.lens.navigate);
+  return (
+    <ul className={sx(styles.list)}>
+      {props.records.map((record) => (
+        <ReviewLensRecord key={record.id} taskId={props.taskId} record={record}
+          recheck={lensRecheckGate({ record, currentWorkspaceId: workspaceId, read: ports, lensAvailable })} />
+      ))}
+    </ul>
   );
 }
 
@@ -140,7 +154,7 @@ function findSentImage(messages: readonly ChatMessage[] | undefined, record: Len
   return undefined;
 }
 
-function ReviewLensRecord(props: { taskId: string; record: LensReviewRecord }) {
+function ReviewLensRecord(props: { taskId: string; record: LensReviewRecord; recheck: LensRecheckGate }) {
   useTranslation();
   const { record } = props;
   const [open, setOpen] = useState(false);
@@ -149,9 +163,11 @@ function ReviewLensRecord(props: { taskId: string; record: LensReviewRecord }) {
     <li className={sx(styles.lensRecord)}>
       <span className={sx(styles.note)}>{describeLensReviewVerdict(record)}</span>
       <span className={sx(styles.lensPage)}>{record.pageUrl}</span>
-      <Button size="xs" variant="quiet" aria-expanded={open} onClick={() => setOpen(!open)}>
-        {open ? i18n.t("review:lens.hide") : i18n.t("review:lens.show")}
-      </Button>
+      <LensRecordRecheck record={record} gate={props.recheck}>
+        <Button size="xs" variant="quiet" aria-expanded={open} onClick={() => setOpen(!open)}>
+          {open ? i18n.t("review:lens.hide") : i18n.t("review:lens.show")}
+        </Button>
+      </LensRecordRecheck>
       {open ? <ReviewLensComparison record={record} original={findSentImage(messages, record)} /> : null}
     </li>
   );

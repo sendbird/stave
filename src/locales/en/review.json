@@ -87,7 +87,22 @@
     "none": "No Lens comparisons were saved for this task.",
     "readFailed": "Could not read the saved Lens checks.",
     "show": "Show comparison",
-    "hide": "Hide comparison"
+    "hide": "Hide comparison",
+    "recheck": "Check the current screen again",
+    "recheckOpened": "Opened in Lens. This record's verdict does not apply to the screen now shown; compare and decide again.",
+    "recheckBlocked": {
+      "lensUnavailable": "Lens is not available in this window, so only the earlier record opens.",
+      "otherWorkspace": "This record belongs to another workspace. Check the screen again from that workspace.",
+      "checking": "Checking whether this workspace serves {{address}}.",
+      "portsUnavailable": "Stave could not read this workspace's ports, so only the earlier record opens.",
+      "notLocal": "This address is not a server on this computer, so Stave cannot confirm who runs it. Only the earlier record opens.",
+      "notRunning": "Nothing this workspace runs uses port {{port}} now. The server may have stopped or the port may be another project's, so only the earlier record opens.",
+      "notOwned": "A process uses port {{port}}, but Stave cannot confirm this workspace started it, so only the earlier record opens."
+    },
+    "recheckFailed": {
+      "session": "Lens could not open a session.",
+      "navigation": "The page did not load in Lens."
+    }
   },
   "comments": {
     "title": "Diff comments",

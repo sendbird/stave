@@ -1,4 +1,5 @@
 import { getLensTabState } from "@/components/panes/lens-tab-state";
+import { clearLensRestore, readLensRestore, setLensRestore } from "@/components/panes/lens-restore-state";
 import {
   focusOrCreateGitGraphSurface,
   paneHost,
@@ -108,29 +109,75 @@ async function canReopen(entry: ClosedPaneTab): Promise<boolean> {
   }
 }
 
-async function restoreLensPage(args: {
+/** Whether the reopened tab is still open in the workspace it was reopened in. */
+function lensTabStillOpen(workspaceId: string, lensSessionId: string) {
+  const state = useAppStore.getState();
+  return state.activeWorkspaceId === workspaceId && state.lensTabs.some((tab) => tab.id === lensSessionId);
+}
+
+/**
+ * Restores a reopened tab's page. The tab already exists; this only records
+ * whether its page came back (`lens-restore-state`), telling a session that
+ * could not open apart from a page that did not load. An answer that arrives
+ * after the user closed the tab changes nothing and never brings it back.
+ */
+export async function restoreLensPage(args: {
   workspaceId: string;
   lensSessionId: string;
   url: string;
-}) {
+}): Promise<"restored" | "session" | "navigation" | "closed" | "unavailable"> {
   const lens = window.api?.lens;
   if (!lens?.openSession || !lens.navigate) {
-    return;
+    return "unavailable";
   }
   const state = useAppStore.getState();
+  setLensRestore({ ...args, status: "restoring" });
+  const settle = (outcome: "restored" | "session" | "navigation") => {
+    if (!lensTabStillOpen(args.workspaceId, args.lensSessionId)) {
+      clearLensRestore(args.workspaceId, args.lensSessionId);
+      return "closed" as const;
+    }
+    if (outcome === "restored") clearLensRestore(args.workspaceId, args.lensSessionId);
+    else setLensRestore({ ...args, status: "failed", failure: outcome });
+    return outcome;
+  };
+  let opened = false;
   try {
-    const opened = await lens.openSession({
+    opened = (await lens.openSession({
       workspaceId: args.workspaceId,
       lensSessionId: args.lensSessionId,
       sessionScope: state.settings.lensSessionScope,
       repositoryKey: state.repositoryPath,
-    });
-    if (opened.ok) {
-      await lens.navigate(args);
-    }
+    })).ok;
   } catch {
-    // The tab is back either way; only its page could not be restored.
+    opened = false;
   }
+  // Closed while the session opened: nothing navigates, and the panel's own close already ended its session.
+  if (!lensTabStillOpen(args.workspaceId, args.lensSessionId)) return settle("restored");
+  if (!opened) return settle("session");
+  try {
+    return settle((await lens.navigate(args)).ok ? "restored" : "navigation");
+  } catch {
+    return settle("navigation");
+  }
+}
+
+/**
+ * "Try the original address again" on a reopened tab: only for a page that
+ * did not load in a session that opened, and only while that same tab is
+ * still open. It never opens another session or another tab.
+ */
+export async function retryLensRestore(workspaceId: string, lensSessionId: string) {
+  const restore = readLensRestore(workspaceId, lensSessionId);
+  const lens = window.api?.lens;
+  if (!restore || restore.status !== "failed" || restore.failure !== "navigation" || !lens?.navigate
+    || !lensTabStillOpen(workspaceId, lensSessionId)) return false;
+  setLensRestore({ ...restore, status: "restoring", failure: undefined });
+  let ok = false;
+  try { ok = (await lens.navigate({ workspaceId, lensSessionId, url: restore.url })).ok; } catch { ok = false; }
+  if (!lensTabStillOpen(workspaceId, lensSessionId) || ok) clearLensRestore(workspaceId, lensSessionId);
+  else setLensRestore({ ...restore, status: "failed", failure: "navigation" });
+  return ok;
 }
 
 async function reopen(entry: ClosedPaneTab) {

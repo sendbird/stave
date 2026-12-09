@@ -96,11 +96,16 @@ export function TarsMessageAttachments({ messageId, attachments, workingChanges 
  * the same tile it becomes in the sent message, which opens larger, and each
  * file as a chip. Every one has its remove button while the composer is enabled.
  */
-export function TarsComposerAttachments({ parts, nameOf, onRemove }: {
+export function TarsComposerAttachments({ parts, nameOf, onRemove, textOnlyTo }: {
   parts: readonly AttachmentContext[];
   nameOf: (part: AttachmentContext) => string;
   /** Absent while the composer is disabled: the files stay as they are. */
   onRemove?: (name: string) => void;
+  /**
+   * The title of the existing work the draft is sent to. Follow-up words reach
+   * that work's task as text only, so the files are said to stay with Tars.
+   */
+  textOnlyTo?: string | null;
 }) {
   const { t } = useTranslation(["shell"]);
   const meta = useAttachmentMeta();
@@ -108,6 +113,7 @@ export function TarsComposerAttachments({ parts, nameOf, onRemove }: {
   if (!parts.length) return null;
   const images = parts.flatMap((part) => part.type === "image_context" ? [{ name: nameOf(part), src: part.dataUrl }] : []);
   return <div role="group" aria-label={t("shell:tars.conversation.attachments.draft")} className={sx(styles.composerFiles)} data-tars-composer-attachments="">
+    {textOnlyTo ? <p className={sx(styles.composerFilesDelivery)} data-tars-attachment-delivery="textOnly">{t("shell:tars.conversation.attachments.textOnly", { work: textOnlyTo })}</p> : null}
     {parts.map((part) => {
       const name = nameOf(part);
       const removeLabel = t("shell:tars.conversation.attachments.remove", { name });
