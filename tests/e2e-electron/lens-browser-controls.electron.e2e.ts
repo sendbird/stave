@@ -237,7 +237,7 @@ test("asset download notices reflect what the Lens session saved", async () => {
     await stave.page.getByRole("menuitem", { name: "Download page assets" }).click();
   };
   await download();
-  await expect(stave.page.getByRole("heading", { name: "No downloadable page assets found", exact: true })).toBeVisible();
+  await expect(stave.page.locator('[data-aui-slot="title"]').filter({ hasText: /^No downloadable page assets found$/ })).toBeVisible();
 
   const addAsset = (url: string) => guest.evaluate((value) => {
     const image = document.createElement("img");
@@ -246,15 +246,15 @@ test("asset download notices reflect what the Lens session saved", async () => {
   }, url);
   await addAsset("about:blank");
   await download();
-  await expect(stave.page.getByRole("heading", { name: "Download failed", exact: true })).toBeVisible();
+  await expect(stave.page.locator('[data-aui-slot="title"]').filter({ hasText: /^Download failed$/ })).toBeVisible();
   await expect(stave.page.getByText("0 saved, 1 skipped.", { exact: true }).first()).toBeVisible();
 
   await addAsset("/downloadable-asset.txt");
   await download();
-  await expect(stave.page.getByRole("heading", { name: "Some page assets downloaded", exact: true })).toBeVisible();
+  await expect(stave.page.locator('[data-aui-slot="title"]').filter({ hasText: /^Some page assets downloaded$/ })).toBeVisible();
   await guest.locator('img[src="about:blank"]').evaluate((element) => element.remove());
   await download();
-  await expect(stave.page.getByRole("heading", { name: "Page assets downloaded", exact: true })).toBeVisible();
+  await expect(stave.page.locator('[data-aui-slot="title"]').filter({ hasText: /^Page assets downloaded$/ })).toBeVisible();
 });
 
 test("selection reads page-owned component metadata without exposing annotation state", async () => {
