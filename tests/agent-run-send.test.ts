@@ -263,6 +263,19 @@ describe("agent run send path", () => {
     expect(bridge.started[0]?.initialContext?.imageContexts).toEqual(context.imageContexts);
   });
 
+  test("an Agent start from a draft with deleted and large files labels no attachment as excluded", async () => {
+    useAgentAssignmentsStore.setState({ byTaskId: { "task-1": AGENT } });
+    const bridge = fakeBridge();
+    const promptDraft = { attachedFilePaths: ["notes.md", "large.md", "missing.md"], attachments: [] };
+    const { args } = sendArgs({ promptDraft, resolveInitialContext: async () => ({ fileContexts: [], imageContexts: [], retrievedContextParts: [] }) });
+    const sent = startAgentRunForSend(args);
+    // The run's row is drawn before any file is read and carries no delivery record.
+    expect(pendingRow()?.userMessage.attachmentDelivery).toBeUndefined();
+    expect((await sent)?.status).toBe("run-started");
+    expect(bridge.started[0]?.initialContext?.fileContexts).toEqual([]);
+    expect(pendingRow()?.userMessage.attachmentDelivery).toBeUndefined();
+  });
+
   test("context resolution failure starts no run and restores the submitted attachments", async () => {
     useAgentAssignmentsStore.setState({ byTaskId: { "task-1": AGENT } });
     const bridge = fakeBridge();

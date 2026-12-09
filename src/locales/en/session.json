@@ -653,6 +653,17 @@
     "reviewTurn": "Review",
     "reviewTurnLabel": "Review this turn's changes"
   },
+  "attachmentDelivery": {
+    "content": "Content included",
+    "path": "Path only",
+    "excluded": "Excluded from send",
+    "reasonContent": "The file's text was included in the request.",
+    "reasonTooLarge": "Too large to include. The agent reads it from the workspace by path.",
+    "reasonBinary": "Not a text file. The agent reads it from the workspace by path.",
+    "reasonImage": "Sent as an image the agent opens from the workspace.",
+    "reasonPastedPreview": "A preview was included. The agent reads the full text from the saved file.",
+    "reasonMissing": "The file no longer existed when this message was sent, so the request left it out."
+  },
   "chatPanelMessageParts": {
     "label": "Copy",
     "tooltip": "Copy message",

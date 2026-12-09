@@ -9,6 +9,7 @@ import { getRespondingProviderId } from "@/lib/tasks";
 import { buildMessageId, readMessageIdTurnId } from "@/lib/session/message-id";
 import type {
   AgentRunPromptProvenance,
+  AttachmentDeliveryRecord,
   ChatMessage,
   FileContextPart,
   ImageContextPart,
@@ -141,6 +142,7 @@ export function buildOutgoingUserMessage(args: {
   dispatchedFromQueue?: boolean;
   agentRunPrompt?: AgentRunPromptProvenance;
   questionReply?: QuestionReply;
+  attachmentDelivery?: AttachmentDeliveryRecord[];
 }): ChatMessage {
   const userParts: MessagePart[] = [];
 
@@ -207,6 +209,9 @@ export function buildOutgoingUserMessage(args: {
     ...(args.dispatchedFromQueue ? { dispatchedFromQueue: true } : {}),
     ...(args.agentRunPrompt ? { agentRunPrompt: args.agentRunPrompt } : {}),
     ...(args.questionReply ? questionReplyPresentation(args.questionReply) : {}),
+    ...(args.attachmentDelivery && args.attachmentDelivery.length > 0
+      ? { attachmentDelivery: args.attachmentDelivery }
+      : {}),
   };
 }
 
@@ -240,6 +245,7 @@ export function buildPendingProviderTurnState(args: {
   dispatchedFromQueue?: boolean;
   agentRunPrompt?: AgentRunPromptProvenance;
   questionReply?: QuestionReply;
+  attachmentDelivery?: AttachmentDeliveryRecord[];
   replaceUnsentAttempt?: boolean;
 }) {
   const current = args.messagesByTask[args.taskId] ?? [];
@@ -272,6 +278,7 @@ export function buildPendingProviderTurnState(args: {
     dispatchedFromQueue: args.dispatchedFromQueue,
     agentRunPrompt: args.agentRunPrompt,
     questionReply: args.questionReply,
+    attachmentDelivery: args.attachmentDelivery,
   });
 
   const assistantMessage: ChatMessage = {

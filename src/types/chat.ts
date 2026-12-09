@@ -526,6 +526,28 @@ export interface ChatMessage {
   dispatchedFromQueue?: boolean;
   /** Set on a user message an agent run wrote: the compiled prompt in `content`, the user's words here. */
   agentRunPrompt?: AgentRunPromptProvenance;
+  /**
+   * How each attached workspace file went into this message's request, set
+   * only by an immediate chat send. Absent on every other path, so a missing
+   * record never reads as "excluded".
+   */
+  attachmentDelivery?: AttachmentDeliveryRecord[];
+}
+
+/** Sent as text, sent as a path the agent reads, or left out of the request. */
+export type AttachmentDelivery = "content" | "path" | "excluded";
+
+export type AttachmentDeliveryReason =
+  | "too-large"
+  | "binary"
+  | "image"
+  | "pasted-preview"
+  | "missing";
+
+export interface AttachmentDeliveryRecord {
+  filePath: string;
+  delivery: AttachmentDelivery;
+  reason?: AttachmentDeliveryReason;
 }
 
 export type EditorTabContentState =

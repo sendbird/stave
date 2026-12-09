@@ -2,8 +2,9 @@ import { afterEach, expect, test } from "bun:test";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { buildQueuedTurnFromDraft, getDraftFileContexts, getDraftImageContexts } from "../src/store/prompt-draft-context";
-import { WorkspaceSnapshotSchema } from "../src/lib/task-context/schemas";
+import { buildQueuedTurnFromDraft, getDraftFileContexts, getDraftImageContexts, resolveDraftFileContexts } from "../src/store/prompt-draft-context";
+import { ChatMessageSchema, WorkspaceSnapshotSchema } from "../src/lib/task-context/schemas";
+import { buildOutgoingUserMessage } from "../src/store/chat-state-helpers";
 import { buildCanonicalConversationRequest } from "../src/lib/providers/canonical-request";
 import { StreamTurnArgsSchema } from "../electron/main/ipc/provider-conversation-schemas";
 import { buildAcpNativeImageBlocks, buildClaudeNativeImageBlocks, buildCodexNativeImageItems, collectNativeImageInputs } from "../electron/providers/native-image-input";
@@ -129,4 +130,47 @@ test("a queued pasted file sends its path and preview through the existing file 
       instruction: "This is a preview of pasted text. Read the workspace file for the complete text.",
     });
   }
+});
+
+test("an immediate send records content, path and excluded per file, matching the request", async () => {
+  Object.defineProperty(globalThis, "window", { configurable: true, value: { api: { fs: {
+    readFile: async ({ filePath }: { filePath: string }) => {
+      if (filePath === "notes.md") return { ok: true, content: "# Notes" };
+      if (filePath === "large.md") return { ok: false, content: "", tooLarge: true, stderr: "File is too large to preview." };
+      return { ok: false, content: "", stderr: "File not found." };
+    },
+  } } } });
+  const { fileContexts, delivery } = await resolveDraftFileContexts({
+    promptDraft: { text: "Review", attachedFilePaths: ["notes.md", "large.md", "missing.md", "shot.png"], attachments: [] },
+    session: { editorTabs: [] }, workspaceRootPath: "/tmp/project",
+  });
+  expect(delivery).toEqual([
+    { filePath: "notes.md", delivery: "content" },
+    { filePath: "large.md", delivery: "path", reason: "too-large" },
+    { filePath: "missing.md", delivery: "excluded", reason: "missing" },
+    { filePath: "shot.png", delivery: "path", reason: "image" },
+  ]);
+  // The request carries exactly the files not marked excluded.
+  const conversation = buildCanonicalConversationRequest({ providerId: "claude-code", history: [], userInput: "Review", fileContexts });
+  const requestFiles = conversation.contextParts
+    ?.flatMap((part) => part.type === "file_context" ? [[part.filePath, part.content === "# Notes" ? "content" : "path"]] : []);
+  expect(requestFiles).toEqual(delivery
+    .filter((record) => record.delivery !== "excluded")
+    .map((record) => [record.filePath, record.delivery]));
+  // The sent row keeps the record through persistence.
+  const message = buildOutgoingUserMessage({ id: "m-1", content: "Review", fileContexts, attachmentDelivery: delivery });
+  expect(ChatMessageSchema.parse(JSON.parse(JSON.stringify(message))).attachmentDelivery).toEqual(delivery);
+  // An earlier row without a record, or a malformed one, decodes with none.
+  expect(ChatMessageSchema.parse({ ...message, attachmentDelivery: undefined }).attachmentDelivery).toBeUndefined();
+  expect(ChatMessageSchema.parse({ ...message, attachmentDelivery: [{ filePath: "x", delivery: "lost" }] }).attachmentDelivery).toBeUndefined();
+});
+
+test("supplied file contexts are not draft attachments and get no delivery record", async () => {
+  Object.defineProperty(globalThis, "window", { configurable: true, value: {} });
+  const { delivery } = await resolveDraftFileContexts({
+    promptDraft: { text: "Use", attachedFilePaths: ["a.ts"], attachments: [] },
+    session: { editorTabs: [] },
+    fileContexts: [{ filePath: "a.ts", content: "x", language: "typescript" }],
+  });
+  expect(delivery).toEqual([]);
 });

@@ -636,6 +636,17 @@
     "reviewTurn": "검토",
     "reviewTurnLabel": "이 턴의 변경 검토"
   },
+  "attachmentDelivery": {
+    "content": "내용 포함",
+    "path": "경로만",
+    "excluded": "전송에서 제외",
+    "reasonContent": "파일 내용을 요청에 넣었습니다.",
+    "reasonTooLarge": "파일이 커서 내용 대신 경로를 보냈습니다. 에이전트가 Workspace에서 읽습니다.",
+    "reasonBinary": "텍스트 파일이 아니어서 경로를 보냈습니다. 에이전트가 Workspace에서 읽습니다.",
+    "reasonImage": "에이전트가 Workspace에서 여는 이미지로 보냈습니다.",
+    "reasonPastedPreview": "미리보기만 넣었습니다. 전체 텍스트는 에이전트가 저장된 파일에서 읽습니다.",
+    "reasonMissing": "보낼 때 파일이 없어 요청에서 뺐습니다."
+  },
   "chatPanelMessageParts": {
     "label": "복사",
     "tooltip": "메시지 복사",
