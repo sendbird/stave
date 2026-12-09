@@ -252,11 +252,13 @@ bounded and redact credential-like URL details, bearer values, and token-shaped
 assignments.
 
 Claude sessions receive their MCP connection values (remote URLs, headers,
-stdio arguments and environment values) through the Claude process
-environment, not its command line, so they do not appear in the system process
-list. A value that already references an environment variable is passed
-unchanged. The Claude process environment is inherited by its stdio servers and
-can be read by commands the session runs. Codex, Cursor, Kiro, and OpenCode
+stdio arguments and environment values) in a config file readable only by the
+current user, not on the Claude command line or in the Claude process
+environment. They therefore do not appear in the system process list, and one
+server's credentials are not passed to the other stdio servers or to commands
+the session runs. Claude reads the file at startup, and Stave deletes it as soon
+as the session reports its first message, when the session ends, or when Stave
+exits. Codex, Cursor, Kiro, and OpenCode
 receive MCP configuration through their protocol connection to Stave rather
 than command-line arguments.
 

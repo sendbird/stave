@@ -30,38 +30,19 @@ describe("one shared definition enters every provider session-config builder", (
     await writeFile(path.join(cwd, ".mcp.json"), JSON.stringify({ mcpServers: { native: { command: "native" } } }));
     const { mcpServers, selection } = await buildClaudeMcpSessionConfig({ cwd, claudeConfigDir: root, sharedEntries: entries });
     const options = buildClaudeQueryOptions({ cwd, claudeExecutablePath: process.execPath, permissionMode: "default", mcpServers });
-    // The SDK serializes `options.mcpServers` into the `--mcp-config` argument;
-    // the CLI expands each reference from `options.env`.
-    const expand = (value: unknown) => JSON.parse(JSON.stringify(value).replace(
-      /\$\{(STAVE_MCP_SECRET_\d+)\}/g,
-      (_, name: string) => options.env?.[name] ?? "<missing>",
-    )) as unknown;
-    expect(JSON.stringify({ mcpServers: options.mcpServers })).not.toContain("fixture");
-    expect(expand(options.mcpServers)).toMatchObject(Object.fromEntries(entries.map(({ name, config }) => [name, config])));
-    expect(options.mcpServers?.["tools-http"]).toMatchObject({ headers: { Authorization: expect.stringMatching(/^\$\{STAVE_MCP_SECRET_\d+\}$/) } });
-    expect(Object.values(options.env ?? {})).toEqual(expect.arrayContaining(["Bearer fixture", "fixture"]));
+    // `query()` moves these process servers into a private config file.
+    expect(options.mcpServers).toMatchObject(Object.fromEntries(entries.map(({ name, config }) => [name, config])));
     expect(options.mcpServers?.native).toEqual({ type: "stdio", command: "native" });
     expect(selection?.outcomes.get("stdio")).toBe("included");
   }, 20_000);
 
-  test("Claude Agent SDK options keep MCP values a bound secret or inherited variable names", () => {
-    const options = buildClaudeQueryOptions({
-      cwd, claudeExecutablePath: process.execPath, permissionMode: "default",
-      mcpServers: { remote: { type: "http", url: "https://example.invalid/mcp", headers: { Authorization: "Bearer fixture" } } },
-      secretEnv: { STAVE_MCP_SECRET_1: "bound-override" },
-    });
-    expect(options.mcpServers?.remote).toEqual({ type: "http", url: "${STAVE_MCP_SECRET_0}", headers: { Authorization: "${STAVE_MCP_SECRET_1}" } });
-    expect(options.env?.STAVE_MCP_SECRET_1).toBe("Bearer fixture");
-  });
-
-  test("a tool-less Claude turn carries neither MCP servers nor their values", () => {
+  test("a tool-less Claude turn carries no MCP servers", () => {
     const options = buildClaudeQueryOptions({
       cwd, claudeExecutablePath: process.execPath, permissionMode: "default",
       runtimeOptions: { toolsDisabled: true },
       mcpServers: { remote: { type: "http", url: "https://example.invalid/mcp", headers: { Authorization: "Bearer fixture" } } },
     });
     expect(options.mcpServers).toEqual({});
-    expect(Object.keys(options.env ?? {}).some((name) => name.startsWith("STAVE_MCP_SECRET_"))).toBe(false);
   });
 
   test("Codex thread/start and thread/resume overrides preserve the exact server names", async () => {

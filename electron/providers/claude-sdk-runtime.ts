@@ -176,7 +176,7 @@ import {
 } from "./mcp-config-refresh";
 import {
   buildClaudeMcpSessionConfig,
-  externalizeClaudeMcpSecrets,
+  withClaudeMcpConfigFile,
   type ClaudeMcpConfigDiagnostic,
 } from "./claude-mcp-config";
 import { resolveSharedClaudeMcpStateFile } from "../provider-accounts/shared-mcp";
@@ -225,7 +225,12 @@ async function getPrewarmedSdkModule(): Promise<
   typeof import("@anthropic-ai/claude-agent-sdk")
 > {
   if (!prewarmSdkModulePromise) {
-    prewarmSdkModulePromise = import("@anthropic-ai/claude-agent-sdk");
+    // Every Claude session starts through this `query()`, so none of them
+    // carries MCP credentials on its command line or in its environment.
+    prewarmSdkModulePromise = import("@anthropic-ai/claude-agent-sdk").then((mod) => ({
+      ...mod,
+      query: withClaudeMcpConfigFile(mod.query) as typeof mod.query,
+    }));
   }
   return prewarmSdkModulePromise;
 }
@@ -1182,12 +1187,6 @@ export function buildClaudeQueryOptions(args: {
           : {}),
         ...(sandboxCredentials ? { credentials: sandboxCredentials } : {}),
       };
-  // Every query's MCP servers pass through here, so no token reaches the
-  // `--mcp-config` argument. A tool-less turn drops both servers and values.
-  const toolsDisabled = isToolsDisabledTurn(args.runtimeOptions);
-  const mcp = toolsDisabled
-    ? { mcpServers: undefined, env: {} }
-    : externalizeClaudeMcpSecrets(args.mcpServers);
 
   return {
     permissionMode,
@@ -1319,7 +1318,7 @@ export function buildClaudeQueryOptions(args: {
           supportedDialogKinds: ["refusal_fallback_prompt"],
         }
       : {}),
-    ...(mcp.mcpServers ? { mcpServers: mcp.mcpServers } : {}),
+    ...(args.mcpServers ? { mcpServers: args.mcpServers } : {}),
     ...(args.secondaryReadOnly
       ? {
           persistSession: false,
@@ -1340,15 +1339,12 @@ export function buildClaudeQueryOptions(args: {
         enabledPlugins: resolveClaudePluginLoadDecision({ enabledPlugins: args.enabledPlugins, mode: args.runtimeOptions?.claudePluginMode, secondaryReadOnly: args.secondaryReadOnly }),
       }),
       ...claudeNativePlanEnv(args.runtimeOptions, args.secondaryReadOnly),
-      // Last, so neither a bound secret nor an inherited variable can replace
-      // a value the MCP config references.
-      ...mcp.env,
     },
     ...(args.claudeExecutablePath.length > 0
       ? { pathToClaudeCodeExecutable: args.claudeExecutablePath }
       : {}),
     // Last, so no option above brings a tool or an MCP server back.
-    ...(toolsDisabled ? CLAUDE_TOOLLESS_QUERY_OPTIONS : {}),
+    ...(isToolsDisabledTurn(args.runtimeOptions) ? CLAUDE_TOOLLESS_QUERY_OPTIONS : {}),
   };
 }
 

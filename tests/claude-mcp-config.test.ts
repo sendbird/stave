@@ -1,10 +1,14 @@
 import { afterEach, describe, expect, test } from "bun:test";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import type { Options } from "@anthropic-ai/claude-agent-sdk";
 import {
-  externalizeClaudeMcpSecrets,
+  CLAUDE_MCP_CONFIG_DIR_PREFIX,
+  moveClaudeMcpServersToConfigFile,
   resolveClaudeMcpServers,
+  withClaudeMcpConfigFile,
   type ClaudeMcpConfigDiagnostic,
 } from "../electron/providers/claude-mcp-config";
 
@@ -214,77 +218,131 @@ describe("Claude MCP config merging", () => {
   });
 });
 
-describe("Claude MCP secret externalization", () => {
+describe("Claude MCP config file", () => {
   const inProcess = {
     type: "sdk" as const,
     name: "in-process",
     instance: {} as never,
   };
+  const servers = {
+    remote: {
+      type: "http" as const,
+      url: "https://mcp.example.invalid/mcp?token=<url-token>",
+      // A literal credential next to a variable reference stays whole.
+      headers: { Authorization: "Bearer <header-token> ${OWN_SUFFIX}" },
+    },
+    local: {
+      type: "stdio" as const,
+      command: "node",
+      args: ["server.js", "--api-key=<arg-token>"],
+      env: { API_TOKEN: "<env-token>" },
+    },
+    inProcess,
+  };
+  const readConfig = (options: Options) => {
+    const file = String(options.extraArgs?.["mcp-config"]);
+    return { file, config: JSON.parse(readFileSync(file, "utf8")) as unknown };
+  };
 
-  test("moves env, header, argument and URL values into referenced env vars", () => {
-    const servers = {
-      remote: {
-        type: "http" as const,
-        url: "https://mcp.example.invalid/mcp?token=<url-token>",
-        headers: {
-          Authorization: "Bearer <header-token>",
-          "X-Own": "Bearer ${OWN_TOKEN}",
-        },
-        timeout: 5_000,
-      },
-      events: { type: "sse" as const, url: "https://sse.example.invalid/events" },
-      local: {
-        type: "stdio" as const,
-        command: "node",
-        args: ["server.js", "--api-key=<arg-token>", "", "--from=${HOME}"],
-        env: { API_TOKEN: "<env-token>", EMPTY: "", OWN: "${OWN_TOKEN}" },
-      },
-      bare: { command: "bare-server" },
-      inProcess,
-    };
+  test("moves process servers into a private file and passes only its path", async () => {
+    const tempRoot = await makeTempDirectory();
+    const input: Options = { mcpServers: servers, extraArgs: { "no-chrome": null }, env: { KEEP: "1" } };
 
-    const { mcpServers, env } = externalizeClaudeMcpSecrets(servers);
+    const { options, dispose } = moveClaudeMcpServersToConfigFile(input, tempRoot);
+    const { file, config } = readConfig(options);
 
-    expect(mcpServers).toEqual({
-      remote: {
-        type: "http",
-        url: "${STAVE_MCP_SECRET_0}",
-        headers: {
-          Authorization: "${STAVE_MCP_SECRET_1}",
-          "X-Own": "Bearer ${OWN_TOKEN}",
-        },
-        timeout: 5_000,
-      },
-      events: { type: "sse", url: "${STAVE_MCP_SECRET_2}" },
-      local: {
-        type: "stdio",
-        command: "node",
-        args: ["${STAVE_MCP_SECRET_3}", "${STAVE_MCP_SECRET_4}", "", "--from=${HOME}"],
-        env: { API_TOKEN: "${STAVE_MCP_SECRET_5}", EMPTY: "", OWN: "${OWN_TOKEN}" },
-      },
-      bare: { command: "bare-server" },
-      inProcess,
-    });
-    expect(mcpServers?.inProcess).toBe(inProcess);
-    expect(env).toEqual({
-      STAVE_MCP_SECRET_0: "https://mcp.example.invalid/mcp?token=<url-token>",
-      STAVE_MCP_SECRET_1: "Bearer <header-token>",
-      STAVE_MCP_SECRET_2: "https://sse.example.invalid/events",
-      STAVE_MCP_SECRET_3: "server.js",
-      STAVE_MCP_SECRET_4: "--api-key=<arg-token>",
-      STAVE_MCP_SECRET_5: "<env-token>",
-    });
-    // The caller's resolved map is not mutated.
-    expect(servers.remote.headers.Authorization).toBe("Bearer <header-token>");
+    expect(config).toEqual({ mcpServers: { remote: servers.remote, local: servers.local } });
+    expect(options.mcpServers).toEqual({ inProcess });
+    expect(options.mcpServers?.inProcess).toBe(inProcess);
+    expect(options.extraArgs?.["no-chrome"]).toBeNull();
+    expect(options.env).toEqual({ KEEP: "1" });
+    for (const token of ["<url-token>", "<header-token>", "<arg-token>", "<env-token>"]) {
+      expect(JSON.stringify(options)).not.toContain(token);
+    }
+    expect(path.dirname(file).startsWith(path.join(tempRoot, CLAUDE_MCP_CONFIG_DIR_PREFIX))).toBe(true);
+    if (process.platform !== "win32") {
+      expect(statSync(file).mode & 0o777).toBe(0o600);
+      expect(statSync(path.dirname(file)).mode & 0o777).toBe(0o700);
+    }
+    expect(input.mcpServers).toBe(servers);
+
+    dispose();
+    expect(existsSync(path.dirname(file))).toBe(false);
   });
 
-  test("leaves an absent server map absent", () => {
-    expect(externalizeClaudeMcpSecrets(undefined)).toEqual({ env: {} });
+  test("leaves options without process servers unchanged", async () => {
+    const tempRoot = await makeTempDirectory();
+    const input: Options = { mcpServers: { inProcess } };
+    expect(moveClaudeMcpServersToConfigFile(input, tempRoot).options).toBe(input);
+    expect(moveClaudeMcpServersToConfigFile({}, tempRoot).options).toEqual({});
+    expect(readdirSync(tempRoot)).toEqual([]);
   });
 
-  test("keeps the Stave server token out of the --mcp-config JSON", async () => {
+  test("the wrapped query removes the file once the CLI reports its first message", async () => {
+    const tempRoot = await makeTempDirectory();
+    let seenFile = "";
+    const query = withClaudeMcpConfigFile(({ options }) => {
+      seenFile = String(options?.extraArgs?.["mcp-config"]);
+      expect(existsSync(seenFile)).toBe(true);
+      return (async function* () {
+        yield { type: "system", subtype: "init" };
+        yield { type: "result" };
+      })();
+    }, tempRoot);
+
+    const stream = query({ prompt: "hi", options: { mcpServers: servers } });
+    expect(existsSync(seenFile)).toBe(true);
+    const messages: unknown[] = [];
+    for await (const message of stream) {
+      messages.push(message);
+      expect(existsSync(seenFile)).toBe(false);
+    }
+    expect(messages).toHaveLength(2);
+    expect(readdirSync(tempRoot)).toEqual([]);
+  });
+
+  test("the wrapped query also releases the file through a separate for-await iterator", async () => {
+    const tempRoot = await makeTempDirectory();
+    // Like the SDK `Query`, `for await` receives an inner iterator.
+    const inner = (async function* () {
+      yield { type: "system", subtype: "init" };
+    })();
+    const query = withClaudeMcpConfigFile(() => ({
+      next: () => inner.next(),
+      return: () => inner.return(undefined),
+      throw: (error: unknown) => inner.throw(error),
+      [Symbol.asyncIterator]: () => inner,
+    }) as unknown as AsyncGenerator<unknown, void>, tempRoot);
+
+    const stream = query({ prompt: "hi", options: { mcpServers: servers } });
+    expect(readdirSync(tempRoot)).toHaveLength(1);
+    for await (const message of stream) {
+      expect(message).toEqual({ type: "system", subtype: "init" });
+      expect(readdirSync(tempRoot)).toEqual([]);
+    }
+  });
+
+  test("the wrapped query removes the file when the query fails to start or is closed early", async () => {
+    const tempRoot = await makeTempDirectory();
+    const failing = withClaudeMcpConfigFile(() => {
+      throw new Error("spawn failed");
+    }, tempRoot);
+    expect(() => failing({ prompt: "hi", options: { mcpServers: servers } })).toThrow("spawn failed");
+    expect(readdirSync(tempRoot)).toEqual([]);
+
+    const query = withClaudeMcpConfigFile(() => (async function* () {
+      yield { type: "system" };
+    })(), tempRoot);
+    const stream = query({ prompt: "hi", options: { mcpServers: servers } });
+    expect(readdirSync(tempRoot)).toHaveLength(1);
+    await stream.return(undefined);
+    expect(readdirSync(tempRoot)).toEqual([]);
+  });
+
+  test("keeps the Stave server token off the command line and out of the environment", async () => {
     const cwd = await makeTempDirectory();
     const claudeConfigDir = await makeTempDirectory();
+    const tempRoot = await makeTempDirectory();
     const resolved = await resolveClaudeMcpServers({
       cwd,
       claudeConfigDir,
@@ -293,9 +351,10 @@ describe("Claude MCP secret externalization", () => {
     });
     expect(JSON.stringify(resolved)).toContain("<stave-token>");
 
-    const { mcpServers, env } = externalizeClaudeMcpSecrets(resolved);
+    const { options, dispose } = moveClaudeMcpServersToConfigFile({ mcpServers: resolved }, tempRoot);
 
-    expect(JSON.stringify({ mcpServers })).not.toContain("<stave-token>");
-    expect(Object.values(env)).toContain("Bearer <stave-token>");
+    expect(JSON.stringify(options)).not.toContain("<stave-token>");
+    expect(JSON.stringify(readConfig(options).config)).toContain("<stave-token>");
+    dispose();
   });
 });

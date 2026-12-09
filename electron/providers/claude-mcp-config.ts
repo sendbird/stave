@@ -1,9 +1,10 @@
 import type { SharedMcpRuntimeEntry } from "../main/browser/shared-mcp-vault";
 import { selectSharedMcpServers } from "./shared-mcp-runtime";
-import { readFileSync } from "node:fs";
+import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
-import type { McpServerConfig } from "@anthropic-ai/claude-agent-sdk";
+import type { McpServerConfig, Options } from "@anthropic-ai/claude-agent-sdk";
 import { getClaudeStateFilePath } from "./mcp-config-refresh";
 import { NEVER_SHARED_MCP_SERVER_NAMES } from "../provider-accounts/shared-mcp";
 
@@ -422,59 +423,138 @@ export async function resolveClaudeMcpServers(args: Parameters<typeof buildClaud
   return (await buildClaudeMcpSessionConfig(args)).mcpServers;
 }
 
-/** Prefix of the Claude child env vars that carry MCP config values. */
-export const CLAUDE_MCP_SECRET_ENV_PREFIX = "STAVE_MCP_SECRET_";
+/** Name prefix of the private temp directories that hold a Claude MCP config. */
+export const CLAUDE_MCP_CONFIG_DIR_PREFIX = "stave-claude-mcp-";
+
+type ClaudeQueryParams = { prompt: unknown; options?: Options };
+
+const liveMcpConfigDirs = new Set<string>();
+let exitSweepInstalled = false;
+
+function removeMcpConfigDir(dir: string) {
+  liveMcpConfigDirs.delete(dir);
+  try {
+    rmSync(dir, { recursive: true, force: true });
+  } catch {
+    // Best effort: the directory is private to this user either way.
+  }
+}
 
 /**
- * The SDK passes every non-`sdk` `mcpServers` entry to the Claude CLI as
- * `--mcp-config <json>`, so any token in it (header, env value, argument or
- * URL query) would be readable from the process list by any local user.
+ * The SDK serializes every non-`sdk` `mcpServers` entry into `--mcp-config
+ * <json>`, so any credential in it (header, env value, argument or URL query)
+ * would be readable from the process list by any local user. Moving the values
+ * into the Claude process environment instead would hand every server's
+ * credentials to every stdio server and command the session starts.
  *
- * The CLI expands `${VAR}` from its own environment in stdio `args`/`env` and
- * HTTP/SSE `url`/`headers`, and matches MCP allow/deny policy against the
- * expanded value. Each such value therefore moves into a `STAVE_MCP_SECRET_<n>`
- * variable of the Claude child's environment, and the config carries only the
- * reference. Values that already reference a variable keep expanding from the
- * environment unchanged; `type`, `command` and in-process `sdk` servers are
- * left alone.
+ * The process servers therefore go to a `0600` file in a fresh `0700`
+ * directory and the CLI receives only its path. The CLI reads the file once at
+ * startup and keeps the config in memory (reconnects included), so the file is
+ * removed as soon as the CLI reports its first message, and in any case when
+ * the query ends or this process exits. In-process `sdk` servers stay in
+ * `mcpServers`, which the SDK serves over its control channel.
  */
-export function externalizeClaudeMcpSecrets(
-  servers: Record<string, McpServerConfig> | undefined,
-): { mcpServers?: Record<string, McpServerConfig>; env: Record<string, string> } {
-  const env: Record<string, string> = {};
-  if (!servers) return { env };
-  const reference = (value: string) => {
-    if (!value || value.includes("${")) return value;
-    const name = `${CLAUDE_MCP_SECRET_ENV_PREFIX}${Object.keys(env).length}`;
-    env[name] = value;
-    return `\${${name}}`;
-  };
-  const referenceValues = (record: Record<string, string>) =>
-    Object.fromEntries(Object.entries(record).map(([key, value]) => [key, reference(value)]));
-  const externalize = (config: McpServerConfig): McpServerConfig => {
-    switch (config.type) {
-      case "http":
-      case "sse":
-        return {
-          ...config,
-          url: reference(config.url),
-          ...(config.headers ? { headers: referenceValues(config.headers) } : {}),
-        };
-      case "stdio":
-      case undefined:
-        return {
-          ...config,
-          ...(config.args ? { args: config.args.map(reference) } : {}),
-          ...(config.env ? { env: referenceValues(config.env) } : {}),
-        };
-      default:
-        return config;
-    }
-  };
+export function moveClaudeMcpServersToConfigFile(
+  options: Options,
+  tempRoot: string = tmpdir(),
+): { options: Options; dispose: () => void } {
+  const inProcess: Record<string, McpServerConfig> = {};
+  const external: Record<string, McpServerConfig> = {};
+  for (const [name, config] of Object.entries(options.mcpServers ?? {})) {
+    if (config.type === "sdk") inProcess[name] = config;
+    else external[name] = config;
+  }
+  if (!Object.keys(external).length) return { options, dispose: () => {} };
+
+  const dir = mkdtempSync(path.join(tempRoot, CLAUDE_MCP_CONFIG_DIR_PREFIX));
+  liveMcpConfigDirs.add(dir);
+  if (!exitSweepInstalled) {
+    exitSweepInstalled = true;
+    process.once("exit", () => {
+      for (const live of [...liveMcpConfigDirs]) removeMcpConfigDir(live);
+    });
+  }
+  const file = path.join(dir, "mcp-config.json");
+  try {
+    chmodSync(dir, 0o700);
+    writeFileSync(file, JSON.stringify({ mcpServers: external }), { mode: 0o600, flag: "wx" });
+  } catch (error) {
+    removeMcpConfigDir(dir);
+    throw error;
+  }
+  let disposed = false;
   return {
-    mcpServers: Object.fromEntries(
-      Object.entries(servers).map(([name, config]) => [name, externalize(config)]),
-    ),
-    env,
+    options: {
+      ...options,
+      mcpServers: inProcess,
+      extraArgs: { ...options.extraArgs, "mcp-config": file },
+    },
+    dispose: () => {
+      if (disposed) return;
+      disposed = true;
+      removeMcpConfigDir(dir);
+    },
+  };
+}
+
+/**
+ * Wraps the SDK `query()` so every Claude session started through it receives
+ * its MCP servers from a short-lived private file (see
+ * {@link moveClaudeMcpServersToConfigFile}).
+ */
+export function withClaudeMcpConfigFile<Q extends AsyncGenerator<unknown, void>>(
+  queryFn: (params: { prompt: never; options?: Options }) => Q,
+  tempRoot?: string,
+): (params: ClaudeQueryParams) => Q {
+  return (params) => {
+    const { options, dispose } = moveClaudeMcpServersToConfigFile(params.options ?? {}, tempRoot);
+    let stream: Q;
+    try {
+      stream = queryFn({ ...params, options } as { prompt: never; options?: Options });
+    } catch (error) {
+      dispose();
+      throw error;
+    }
+    // The SDK `Query` hands `for await` a separate iterator, so both it and
+    // the stream's own methods release the file.
+    const release = (iterator: AsyncIterator<unknown>) => {
+      const next = iterator.next.bind(iterator);
+      const finish = iterator.return?.bind(iterator);
+      const fail = iterator.throw?.bind(iterator);
+      iterator.next = async (...args) => {
+        try {
+          return await next(...args);
+        } finally {
+          dispose();
+        }
+      };
+      if (finish) {
+        iterator.return = async (...args) => {
+          dispose();
+          return finish(...args);
+        };
+      }
+      if (fail) {
+        iterator.throw = async (...args) => {
+          dispose();
+          return fail(...args);
+        };
+      }
+      return iterator;
+    };
+    const iterate = stream[Symbol.asyncIterator].bind(stream);
+    stream[Symbol.asyncIterator] = () => {
+      const iterator = iterate();
+      return (iterator === stream ? stream : release(iterator)) as Q;
+    };
+    release(stream as AsyncIterator<unknown>);
+    const close = (stream as { close?: () => void }).close;
+    if (typeof close === "function") {
+      (stream as { close?: () => void }).close = () => {
+        dispose();
+        close.call(stream);
+      };
+    }
+    return stream;
   };
 }
