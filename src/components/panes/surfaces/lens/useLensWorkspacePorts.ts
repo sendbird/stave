@@ -3,16 +3,18 @@ import { lensRunningServers, type LensRunningServer, type WorkspaceListeningPort
 
 const POLL_MS = 3_000;
 
+/** One port read, kept with the workspace it was asked for. */
+export interface WorkspaceListeningPortsRead { workspaceId: string; result: WorkspaceListeningPortsResult }
+
 /**
- * The servers this workspace's own processes listen on, read while an empty
- * Lens is shown (and the window is visible). Each answer is kept with the
- * workspace it was asked for, so an answer that arrives after the Lens moved
- * to another workspace is never shown or opened. Null until a read for the
- * current workspace arrives, or when port discovery is unavailable.
+ * The latest port read for a workspace, repeated while enabled and the window
+ * is visible. Each answer is kept with the workspace it was asked for, so a
+ * caller can ignore an answer that arrives after it moved to another
+ * workspace. A read that throws counts as unavailable.
  */
-export function useLensWorkspacePorts(args: { workspaceId: string | null | undefined; enabled: boolean }): LensRunningServer[] | null {
+export function useWorkspaceListeningPortsRead(args: { workspaceId: string | null | undefined; enabled: boolean }): WorkspaceListeningPortsRead | null {
   const { workspaceId, enabled } = args;
-  const [read, setRead] = useState<{ workspaceId: string; result: WorkspaceListeningPortsResult } | null>(null);
+  const [read, setRead] = useState<WorkspaceListeningPortsRead | null>(null);
   useEffect(() => {
     const list = window.api?.scripts?.listListeningPorts;
     if (!enabled || !workspaceId || !list) return;
@@ -42,5 +44,15 @@ export function useLensWorkspacePorts(args: { workspaceId: string | null | undef
       document.removeEventListener("visibilitychange", restart);
     };
   }, [enabled, workspaceId]);
-  return useMemo(() => enabled && read ? lensRunningServers(read, workspaceId) : null, [enabled, read, workspaceId]);
+  return enabled ? read : null;
+}
+
+/**
+ * The servers this workspace's own processes listen on, read while an empty
+ * Lens is shown. Null until a read for the current workspace arrives, or when
+ * port discovery is unavailable, so a late answer is never shown or opened.
+ */
+export function useLensWorkspacePorts(args: { workspaceId: string | null | undefined; enabled: boolean }): LensRunningServer[] | null {
+  const read = useWorkspaceListeningPortsRead(args);
+  return useMemo(() => read ? lensRunningServers(read, args.workspaceId) : null, [read, args.workspaceId]);
 }
