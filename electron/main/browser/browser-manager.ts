@@ -1,3 +1,4 @@
+import { isLensFindShortcut } from "../../../src/lib/lens/lens-find-shortcut";
 import { lensMemoryBudgetKB, lensReopenCooldownUntil } from "../../../src/lib/lens/lens-memory-policy";
 import { isCdpPageSleeping, setCdpPageSleeping } from "./browser-cdp-controller";
 import { forgetLensAutomation } from "./browser-automation-control";
@@ -870,6 +871,14 @@ function wireBrowserSession(args: {
   webContents.on("before-input-event", (event, input) => {
     const owner = getSessionForWebContentsId(webContents.id);
     if (!owner || !isCurrentBrowserSession(owner)) {
+      return;
+    }
+    if (input.type === "keyDown" && isLensFindShortcut(input)) {
+      const renderer = getMainWindow()?.webContents;
+      if (renderer && !renderer.isDestroyed()) {
+        event.preventDefault();
+        renderer.send("lens:find-shortcut", { workspaceId, lensSessionId });
+      }
       return;
     }
     if (isVisualCommentShortcutCandidate(input)) {

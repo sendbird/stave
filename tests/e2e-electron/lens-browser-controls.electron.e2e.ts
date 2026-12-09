@@ -33,6 +33,11 @@ test.beforeAll(async () => {
     request.on("end", () => {
       if (request.url === "/post")
         received.push({ method: request.method, body });
+      if (request.url === "/downloadable-asset.txt") {
+        response.setHeader("content-type", "text/plain");
+        response.end("fixture asset");
+        return;
+      }
       response.setHeader("content-type", "text/html");
       response.end(`<!doctype html><title>Lens controls</title><button id="button">Select me</button>
         <form action="/post" method="post" target="_blank"><input name="message" value="preserve-body"><button id="post">Submit</button></form>
@@ -45,7 +50,10 @@ test.beforeAll(async () => {
     throw new Error("No fixture port");
   origin = `http://127.0.0.1:${address.port}`;
   stave = await launchStave();
-  await seedRepository(stave.page, { repositoryPath: directory });
+  await seedRepository(stave.page, {
+    repositoryPath: directory,
+    settings: { lensDeveloperModeCdp: true, lensCdpApprovedHosts: ["127.0.0.1"] },
+  });
   await openLensSurface(stave.page);
   await expect
     .poll(() =>
@@ -171,6 +179,82 @@ test("developer tools target the guest and the compact tools menu stays usable",
     path: test.info().outputPath("lens-toolbar-narrow.png"),
   });
   await host.evaluate((win, size) => win.setSize(size[0], size[1]), original);
+});
+
+test("find in page handles matches, navigation and the guest shortcut", async () => {
+  await guest.evaluate(() => {
+    document.body.insertAdjacentHTML("beforeend", "<p>LensMatch first</p><p>LensMatch second</p><p>LensMatch third</p>");
+  });
+  const find = stave.page.getByRole("search", { name: "Find in page" });
+  await stave.page.getByRole("button", { name: "More browser tools" }).click();
+  await stave.page.getByRole("menuitem", { name: "Find in page" }).click();
+  const input = find.getByRole("textbox", { name: "Find in page" });
+  await expect(input).toBeFocused();
+  const status = find.getByRole("status");
+  await input.fill("Nothing matches this");
+  await expect(status).toHaveText("No matches");
+  await input.fill("LensMatch");
+  await expect(status).toHaveText("1 of 3");
+  await input.press("Enter");
+  await expect(status).toHaveText("2 of 3");
+  await input.press("Shift+Enter");
+  await expect(status).toHaveText("1 of 3");
+  await input.press("Escape");
+  await expect(find).toHaveCount(0);
+
+  await stave.app.evaluate(({ webContents }, url) => {
+    const inspected = webContents.getAllWebContents().find((contents) => contents.getURL() === url + "/")!;
+    inspected.sendInputEvent({ type: "keyDown", keyCode: "F", modifiers: [process.platform === "darwin" ? "meta" : "control"] });
+    inspected.sendInputEvent({ type: "keyUp", keyCode: "F" });
+  }, origin);
+  await expect(input).toBeFocused();
+  await expect(input).toHaveValue("");
+  await stave.page.evaluate((args) => window.api!.lens!.navigate!({ ...args.target, url: args.origin + "/search-navigated" }), { target, origin });
+  await expect(find).toHaveCount(0);
+  await stave.page.evaluate((args) => window.api!.lens!.navigate!({ ...args.target, url: args.origin }), { target, origin });
+  guest = stave.app.windows().find((candidate) => candidate.url() === origin + "/")!;
+});
+
+test("only a main-frame navigation failure shows the page error", async () => {
+  const error = stave.page.getByText("The page could not be loaded.", { exact: true });
+  await guest.evaluate(() => console.error("Navigation failed: fixture log"));
+  const consoleTab = stave.page.getByRole("button", { name: /^Show console/ });
+  await consoleTab.click();
+  await expect(stave.page.getByText("Navigation failed: fixture log", { exact: true })).toBeVisible();
+  await stave.page.getByRole("button", { name: "Show preview", exact: true }).click();
+  await expect(error).toHaveCount(0);
+
+  await guest.route("**/failed-navigation", (route) => route.abort("failed"));
+  await guest.goto(origin + "/failed-navigation").catch(() => {});
+  await expect(error).toBeVisible();
+  await guest.goto(origin);
+  await expect(error).toHaveCount(0);
+});
+
+test("asset download notices reflect what the Lens session saved", async () => {
+  const download = async () => {
+    await stave.page.getByRole("button", { name: "More browser tools" }).click();
+    await stave.page.getByRole("menuitem", { name: "Download page assets" }).click();
+  };
+  await download();
+  await expect(stave.page.getByRole("heading", { name: "No downloadable page assets found", exact: true })).toBeVisible();
+
+  const addAsset = (url: string) => guest.evaluate((value) => {
+    const image = document.createElement("img");
+    image.src = value;
+    document.body.append(image);
+  }, url);
+  await addAsset("about:blank");
+  await download();
+  await expect(stave.page.getByRole("heading", { name: "Download failed", exact: true })).toBeVisible();
+  await expect(stave.page.getByText("0 saved, 1 skipped.", { exact: true }).first()).toBeVisible();
+
+  await addAsset("/downloadable-asset.txt");
+  await download();
+  await expect(stave.page.getByRole("heading", { name: "Some page assets downloaded", exact: true })).toBeVisible();
+  await guest.locator('img[src="about:blank"]').evaluate((element) => element.remove());
+  await download();
+  await expect(stave.page.getByRole("heading", { name: "Page assets downloaded", exact: true })).toBeVisible();
 });
 
 test("selection reads page-owned component metadata without exposing annotation state", async () => {

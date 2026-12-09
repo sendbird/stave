@@ -217,6 +217,8 @@ export function attachBrowserSessionEventListeners(
       lensCaptureLane.cancel(wc.id, new Error("The Lens page started navigating during capture; retry after it loads."));
       handleLensCdpDiagnosticsNavigationStart(wc.id, url);
       if (!isInPlace) {
+        updateNavigationState(workspaceId, { loadError: null }, lensSessionId);
+        sendNavUpdate();
         const session = getBrowserSession(workspaceId, lensSessionId);
         if (
           session &&
@@ -244,7 +246,7 @@ export function attachBrowserSessionEventListeners(
     // reports one via page-favicon-updated.
     updateNavigationState(
       workspaceId,
-      { faviconUrl: undefined },
+      { faviconUrl: undefined, loadError: null },
       lensSessionId,
     );
     sendNavUpdate();
@@ -363,8 +365,9 @@ export function attachBrowserSessionEventListeners(
   });
   wc.on(
     "did-fail-load",
-    (_event, _errorCode, errorDescription, validatedUrl, isMainFrame) => {
-      if (!isMainFrame) {
+    (_event, errorCode, errorDescription, validatedUrl, isMainFrame) => {
+      // Chromium cancels the old request when the user stops or replaces it.
+      if (!isMainFrame || errorCode === -3) {
         return;
       }
       if (!getLiveBrowserSession(workspaceId, lensSessionId, wc)) {
@@ -380,7 +383,7 @@ export function attachBrowserSessionEventListeners(
         },
         lensSessionId,
       );
-      updateNavigationState(workspaceId, { isLoading: false }, lensSessionId);
+      updateNavigationState(workspaceId, { loadError: errorDescription }, lensSessionId);
       sendNavUpdate();
     },
   );

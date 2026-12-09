@@ -1,9 +1,9 @@
 import { useTranslation } from "@/i18n";
 import { i18n } from "@/i18n";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
   getLensCommentImageId,
-  isLensCommentImageAttachment,
+  retainLensAnnotationImages,
   upsertLensAnnotationsAttachment,
 } from "@/lib/lens/lens-annotation-attachment";
 import {
@@ -19,12 +19,11 @@ import { useAppStore } from "@/store/app.store";
 
 /** Annotation data owned by one Lens session, independent of overlay mode. */
 export type LensAnnotationSyncHandle = {
-  annotations: LensAnnotation[];
   /**
    * Replace the annotation set. The session-lifecycle effect uses this to
    * clear a previous generation and to seed the set restored from main.
    */
-  setAnnotations: (annotations: LensAnnotation[]) => void;
+  setAnnotations: (annotations: LensAnnotation[] | null) => void;
 };
 
 /**
@@ -52,7 +51,15 @@ export function useLensAnnotationSync(args: {
     sourceMappingConfig,
   } = args;
 
-  const [annotations, setAnnotations] = useState<LensAnnotation[]>([]);
+  // A remounted panel has not read the existing notes yet. Only an
+  // authoritative empty list may remove the session's draft attachments.
+  const [{ annotations, restored }, setAnnotationState] = useState({
+    annotations: [] as LensAnnotation[],
+    restored: false,
+  });
+  const setAnnotations = useCallback((next: LensAnnotation[] | null) => {
+    setAnnotationState({ annotations: next ?? [], restored: next !== null });
+  }, []);
 
   useEffect(() => {
     if (!workspaceId || !hasLensApi) {
@@ -148,11 +155,12 @@ export function useLensAnnotationSync(args: {
           payload.documentId === payload.annotation.review.page.documentId
         ) {
           pendingCaptures.delete(payload.annotation.id);
-          setAnnotations((current) =>
-            current.filter(
+          setAnnotationState((current) => ({
+            ...current,
+            annotations: current.annotations.filter(
               (annotation) => annotation.id !== payload.annotation?.id,
             ),
-          );
+          }));
           return;
         }
         if (
@@ -160,15 +168,16 @@ export function useLensAnnotationSync(args: {
           payload.annotation &&
           payload.documentId === payload.annotation.review.page.documentId
         ) {
-          setAnnotations((current) =>
-            mergeAnnotationEntry(
-              current.filter(
+          setAnnotationState((current) => ({
+            ...current,
+            annotations: mergeAnnotationEntry(
+              current.annotations.filter(
                 (annotation) =>
                   annotation.review.page.documentId === payload.documentId,
               ),
               payload.annotation!,
             ),
-          );
+          }));
           if (payload.type === "add") {
             pendingCaptures.add(payload.annotation.id);
             void captureAnnotationScreenshot(payload.annotation).catch(() => pendingCaptures.delete(payload.annotation!.id));
@@ -182,33 +191,22 @@ export function useLensAnnotationSync(args: {
       pendingCaptures.clear();
       unsubscribe?.();
     };
-  }, [activeTaskId, hasLensApi, lensSessionId, workspaceId]);
+  }, [activeTaskId, hasLensApi, lensSessionId, setAnnotations, workspaceId]);
 
   useEffect(() => {
-    if (!activeTaskId || !workspaceId) {
+    if (!activeTaskId || !workspaceId || (!restored && annotations.length === 0)) {
       return;
     }
 
     const store = useAppStore.getState();
     const currentDraft = store.promptDraftByTask[activeTaskId];
     const currentAttachments = currentDraft?.attachments ?? [];
-    const currentAnnotationIds = new Set(
-      annotations.map((annotation) =>
-        getLensCommentImageId({
-          workspaceId,
-          lensSessionId,
-          annotationId: annotation.id,
-        }),
-      ),
-    );
-    const retainedAttachments = currentAttachments.filter((attachment) => {
-      if (
-        attachment.kind !== "image" ||
-        !isLensCommentImageAttachment(attachment, workspaceId, lensSessionId)
-      ) {
-        return true;
-      }
-      return currentAnnotationIds.has(attachment.id);
+    const retainedAttachments = retainLensAnnotationImages({
+      attachments: currentAttachments,
+      workspaceId,
+      lensSessionId,
+      annotationIds: annotations.map((annotation) => annotation.id),
+      restored,
     });
     const nextAttachments = upsertLensAnnotationsAttachment({
       attachments: retainedAttachments,
@@ -232,9 +230,10 @@ export function useLensAnnotationSync(args: {
     activeTaskId,
     annotations,
     lensSessionId,
+    restored,
     sourceMappingConfig,
     workspaceId,
   ]);
 
-  return { annotations, setAnnotations };
+  return { setAnnotations };
 }

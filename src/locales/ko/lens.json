@@ -22,6 +22,8 @@
     "downloadFailed": "다운로드 실패",
     "lensCouldNotDownloadPageAssets": "Lens가 페이지 자산을 다운로드하지 못했습니다.",
     "pageAssetsDownloaded": "페이지 자산 다운로드됨",
+    "someAssetsDownloaded": "일부 페이지 자산 다운로드됨",
+    "noPageAssets": "다운로드할 페이지 자산이 없습니다",
     "savedSkipped": "{{value1}}개 저장됨, {{value2}}개 건너뜀.",
     "pickModeIsActiveClickAnElement": "선택 모드가 활성화되었습니다. 페이지 요소를 클릭하거나 Escape로 취소하세요.",
     "lensIsOnlyAvailableInTheElectron": "Lens는 Electron 데스크톱 런타임에서만 사용할 수 있습니다.",
@@ -46,6 +48,14 @@
     "latestBrowserActionCapture": "최근 브라우저 동작 캡처",
     "couldNotChangeBrowserControl": "브라우저 제어를 변경하지 못했습니다.",
     "latestCapture": "최근 세션 캡처 · {{time}}. 이 도구 호출을 재생한 결과가 아닙니다."
+  },
+  "lensFind": {
+    "title": "페이지에서 찾기",
+    "matchCount": "{{total}}개 중 {{position}}번째",
+    "noMatches": "일치 항목 없음",
+    "previous": "이전 일치 항목",
+    "next": "다음 일치 항목",
+    "close": "페이지 검색 닫기"
   },
   "lensChrome": {
     "viewportFit": "맞춤",

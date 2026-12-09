@@ -63,3 +63,43 @@ for (const locale of ["en", "ko"] as const) {
     });
   }
 }
+
+for (const [locale, theme] of [["en", "light"], ["ko", "dark"]] as const) {
+  test(`Lens page search fits and aligns at 240px: ${locale}/${theme}`, async ({ page }) => {
+    await page.goto(`/?stavePreview=lens-chrome&lang=${locale}&theme=${theme}&find=tiny`);
+    const search = page.getByRole("search", { name: locale === "ko" ? "페이지에서 찾기" : "Find in page" });
+    await expect(search).toBeVisible();
+    await page.evaluate(() => document.fonts.ready);
+    const geometry = await search.evaluate((element) => {
+      const bounds = element.getBoundingClientRect();
+      const boxes = [...element.querySelectorAll("input, button")].map((item) => item.getBoundingClientRect());
+      return {
+        count: boxes.length,
+        overflow: Math.max(...boxes.map(({left, right}) => Math.max(bounds.left - left, right - bounds.right))),
+        alignment: Math.max(...boxes.map((box) => Math.abs(box.top + box.height / 2 - (bounds.top + bounds.height / 2)))),
+      };
+    });
+    expect(geometry.count).toBe(4);
+    expect(geometry.overflow).toBeLessThanOrEqual(0.5);
+    expect(geometry.alignment).toBeLessThanOrEqual(0.5);
+  });
+}
+
+test("Lens diagnostics tabs keep keyboard focus inside their inspector", async ({ page }) => {
+  await page.goto("/?stavePreview=lens-chrome&logDetails");
+  const first = page.getByRole("region", { name: "First console entry" });
+  const second = page.getByRole("region", { name: "Second console entry" });
+  const firstSummary = first.getByRole("tab", { name: "Summary" });
+  const secondSummary = second.getByRole("tab", { name: "Summary" });
+  const secondStack = second.getByRole("tab", { name: "Stack" });
+  await expect(firstSummary).toHaveAttribute("id", /.+/);
+  expect(await firstSummary.getAttribute("id")).not.toEqual(await secondSummary.getAttribute("id"));
+  await secondSummary.focus();
+  await secondSummary.press("ArrowRight");
+  await expect(secondStack).toBeFocused();
+  await expect(secondStack).toHaveAttribute("aria-selected", "true");
+  await expect(firstSummary).toHaveAttribute("aria-selected", "true");
+  await expect(second.getByRole("tabpanel")).toHaveAttribute("id", (await secondStack.getAttribute("aria-controls"))!);
+  await secondStack.press("Home");
+  await expect(secondSummary).toBeFocused();
+});

@@ -5,11 +5,9 @@ import {
   useEffect,
   useRef,
   useState,
-  type Dispatch,
   type FormEvent,
   type KeyboardEvent,
   type RefObject,
-  type SetStateAction,
 } from "react";
 import { toast } from "@/components/ui";
 import { matchesSession } from "@/lib/lens/lens-log-format";
@@ -61,7 +59,6 @@ export type LensSessionHandle = {
   isUrlInputFocused: RefObject<boolean>;
   /** Last navigation failure, cleared whenever a load starts. */
   lastLoadError: string | null;
-  setLastLoadError: Dispatch<SetStateAction<string | null>>;
 };
 
 /**
@@ -145,7 +142,9 @@ export function useLensSession(args: {
       setInputUrl(state.url === "about:blank" ? "" : state.url);
     }
     setIsLoading(state.isLoading);
-    if (state.isLoading) {
+    if (state.loadError !== undefined) {
+      setLastLoadError(state.loadError);
+    } else if (state.isLoading) {
       setLastLoadError(null);
     }
     setCanGoBack(state.canGoBack);
@@ -583,7 +582,6 @@ export function useLensSession(args: {
     stop,
     openDevTools,
     setInputUrl,
-    setLastLoadError,
     url,
     urlInputRef,
   };

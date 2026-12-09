@@ -6,6 +6,7 @@ import {
   getLensCommentImageId,
   isLensCommentImageAttachment,
   removeLensCommentImageAttachments,
+  retainLensAnnotationImages,
   resolveLensAnnotationClearTargets,
   shouldIncludeImageAttachmentAsProviderContext,
   upsertLensAnnotationsAttachment,
@@ -312,4 +313,19 @@ describe("lens annotation attachments", () => {
       { workspaceId: "workspace-1", lensSessionId: "lens-b" },
     ]);
   });
+});
+
+test("preserves draft captures while annotations restore and only prunes orphaned sessions afterward", () => {
+  const workspaceId = "workspace-1";
+  const image = (id: string): Attachment => ({ kind: "image", id, label: "Fixture", dataUrl: "data:image/png;base64,AA==" });
+  const kept = image(getLensCommentImageId({ workspaceId, lensSessionId: "default", annotationId: "kept" }));
+  const legacy = image(getLensCommentImageId({ workspaceId, annotationId: "kept" }));
+  const orphan = image(getLensCommentImageId({ workspaceId, lensSessionId: "default", annotationId: "removed" }));
+  const sibling = image(getLensCommentImageId({ workspaceId, lensSessionId: "other", annotationId: "removed" }));
+  const attachments = [kept, legacy, orphan, sibling];
+  const args = { attachments, workspaceId, lensSessionId: "default" };
+
+  expect(retainLensAnnotationImages({ ...args, annotationIds: [], restored: false })).toBe(attachments);
+  expect(retainLensAnnotationImages({ ...args, annotationIds: ["kept"], restored: true })).toEqual([kept, legacy, sibling]);
+  expect(retainLensAnnotationImages({ ...args, annotationIds: [], restored: true })).toEqual([sibling]);
 });

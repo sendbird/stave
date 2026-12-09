@@ -12,6 +12,7 @@ import {
   MessageSquarePlus,
   MoreHorizontal,
   Ruler,
+  Search,
   ScrollText,
 } from "lucide-react";
 import {
@@ -48,6 +49,7 @@ export function LensChromeMenu(props: {
    */
   onPreview: boolean;
   openDevTools: () => void;
+  onFindInPage?: () => void;
   overlayModes: LensOverlayModesHandle;
   pageLinks: LensChromePageLinks;
   capture: LensChromeCapture;
@@ -87,6 +89,12 @@ export function LensChromeMenu(props: {
         <TooltipContent>{i18n.t("lens:lensChrome.moreBrowserTools")}</TooltipContent>
       </Tooltip>
       <DropdownMenuContent align="end" xstyle={chromeStyles.downloadsMenu}>
+        {props.onFindInPage ? (
+          <DropdownMenuItem disabled={!hasPage || !onPreview} onSelect={props.onFindInPage}>
+            <Search aria-hidden className={LENS_TOOL_ICON_CLASS} />
+            {i18n.t("lens:lensFind.title")}
+          </DropdownMenuItem>
+        ) : null}
         {pageTools ? (
           <>
             <DropdownMenuItem

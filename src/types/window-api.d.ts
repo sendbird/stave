@@ -2446,6 +2446,7 @@ interface LensNavigationState {
   canGoForward: boolean;
   isLoading: boolean;
   faviconUrl?: string;
+  loadError?: string | null;
 }
 
 interface LensNavigationEventPayload {
@@ -2691,6 +2692,7 @@ interface WindowSecretsApi {
 interface WindowLensApi extends LensReviewApi {
   getHostZoomFactor?: () => number;
   setViewportSize?: (args: LensViewportArgs) => Promise<{ ok: boolean }>;
+  subscribeFindShortcut?: (listener: (payload: { workspaceId: string; lensSessionId: string }) => void) => () => void;
   subscribeGuestViewport?: (listener: (payload: LensGuestViewportRequest) => void) => () => void;
   reportGuestViewport?: (payload: LensGuestViewportResult) => void;
   listCredentials?: () => Promise<{

@@ -969,7 +969,7 @@ const SHOTS = [
   {
     name: "lens",
     async capture({ page, locale, file }) {
-      await openPreview(page, locale, "lens-chrome&theme=dark");
+      await openPreview(page, locale, "lens-chrome&theme=dark&find=wide");
       // The browser build has no webview, so only the toolbar is real: show the
       // full-pane case without the preview's caption.
       const frame = page.locator('[data-preview-case="wide"] > div').last();

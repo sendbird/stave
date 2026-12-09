@@ -1381,6 +1381,8 @@ tail** to keep the newest output in view. Chat links with a line number jump to
 that line. Terminal color codes are stripped. If the file changes while you
 browse, choose **Reload** to start reading the latest revision.
 
+Use **More browser tools > Find in page** or press `Cmd/Ctrl+F` while Lens is focused. Type to highlight matches. Press `Enter` or `Shift+Enter` to move between matches and `Escape` to close search.
+
 In Lens Preview, select the phone icon to open **Viewport size**. Choose **Phone**, **Tablet**, or **Desktop**, or enter a width and height and select **Apply**. **Rotate** swaps the dimensions to check the other orientation. Lens scales the preview to fit the pane and keeps the requested CSS layout size. Select **Fit** to follow the pane again. In narrow panes, use **More browser tools** to find **Pick element** and **Visual comments**.
 
 Screens: [Command palette](https://github.com/sendbird/stave/blob/main/docs/screenshots/guide/en/command-palette.png) · [Workspace Tools](https://github.com/sendbird/stave/blob/main/docs/screenshots/guide/en/workspace-tools.png) · [Information panel](https://github.com/sendbird/stave/blob/main/docs/screenshots/guide/en/information-panel.png) · [Lens toolbar](https://github.com/sendbird/stave/blob/main/docs/screenshots/guide/en/lens.png) · [Settings > MCP](https://github.com/sendbird/stave/blob/main/docs/screenshots/guide/en/settings-mcp.png)

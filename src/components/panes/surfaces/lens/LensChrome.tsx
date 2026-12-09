@@ -131,6 +131,7 @@ export function LensChrome(props: {
   capture: LensChromeCapture;
   pageLinks: LensChromePageLinks;
   fullView: LensChromeFullView;
+  onFindInPage?: () => void;
   blockPopupPointer?: () => () => void;
   viewport: {
     size: LensViewportSize;
@@ -515,6 +516,7 @@ export function LensChrome(props: {
           capture={capture}
           hasLensApi={hasLensApi}
           hasPage={hasPage}
+          onFindInPage={props.onFindInPage}
           onOpenChange={setToolsOpen}
           onPreview={onPreview}
           openDevTools={openDevTools}

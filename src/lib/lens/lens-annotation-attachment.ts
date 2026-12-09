@@ -85,6 +85,30 @@ export function removeLensCommentImageAttachments(args: {
   );
 }
 
+/** Drop orphaned captures only once the session has restored its annotations. */
+export function retainLensAnnotationImages(args: {
+  attachments: readonly Attachment[];
+  workspaceId: string;
+  lensSessionId: string;
+  annotationIds: readonly string[];
+  restored: boolean;
+}): readonly Attachment[] {
+  if (!args.restored) return args.attachments;
+  const { workspaceId, lensSessionId } = args;
+  const imageIds = new Set<string>();
+  for (const annotationId of args.annotationIds) {
+    imageIds.add(getLensCommentImageId({ workspaceId, lensSessionId, annotationId }));
+    if (lensSessionId === DEFAULT_LENS_SESSION_ID) {
+      imageIds.add(getLensCommentImageId({ workspaceId, annotationId }));
+    }
+  }
+  return args.attachments.filter((attachment) =>
+    attachment.kind !== "image" ||
+    !isLensCommentImageAttachment(attachment, workspaceId, lensSessionId) ||
+    imageIds.has(attachment.id),
+  );
+}
+
 export function shouldIncludeImageAttachmentAsProviderContext(
   attachment: Attachment,
   includeLensCommentImages: boolean,

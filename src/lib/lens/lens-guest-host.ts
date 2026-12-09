@@ -42,8 +42,12 @@ import type { LensCapturePaintRequest, LensBounds } from "./lens.types";
  * module holds an element reference.
  */
 
+export type LensFindTarget = Pick<Electron.WebviewTag,
+  "findInPage" | "stopFindInPage" | "addEventListener" | "removeEventListener" | "focus" | "isConnected"
+>;
+
 /** Structural slice of Electron's `<webview>` element that Lens actually uses. */
-type LensGuestElement = HTMLElement & {
+type LensGuestElement = HTMLElement & LensFindTarget & {
   /** Valid only after `did-attach`; throws before the guest exists. */
   getWebContentsId(): number;
   getZoomFactor(): number;
@@ -99,6 +103,11 @@ const viewportListeners = new Set<() => void>();
 export function subscribeLensGuestViewport(listener: () => void): () => void {
   viewportListeners.add(listener);
   return () => { viewportListeners.delete(listener); };
+}
+
+export function getLensGuestFindTarget(identity: LensGuestIdentity): LensFindTarget | undefined {
+  const guest = guests.get(lensGuestKey(identity));
+  if (guest?.placement.presented) return guest.element;
 }
 
 export function getLensGuestViewportSize(identity: LensGuestIdentity): LensViewportSize {

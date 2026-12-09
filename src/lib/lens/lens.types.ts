@@ -18,6 +18,7 @@ export interface BrowserNavigationState {
   canGoForward: boolean;
   isLoading: boolean;
   faviconUrl?: string;
+  loadError?: string | null;
 }
 
 export interface BrowserNavigationEventPayload {

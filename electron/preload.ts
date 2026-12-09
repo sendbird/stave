@@ -3171,6 +3171,11 @@ contextBridge.exposeInMainWorld("api", {
     getHostZoomFactor: () => webFrame.getZoomFactor(),
     setViewportSize: (args: LensViewportArgs) =>
       ipcRenderer.invoke("lens:set-viewport-size", args) as Promise<{ ok: boolean }>,
+    subscribeFindShortcut: (listener: (payload: { workspaceId: string; lensSessionId: string }) => void) => {
+      const handler = (_event: Electron.IpcRendererEvent, payload: { workspaceId: string; lensSessionId: string }) => listener(payload);
+      ipcRenderer.on("lens:find-shortcut", handler);
+      return () => { ipcRenderer.removeListener("lens:find-shortcut", handler); };
+    },
     subscribeGuestViewport: (listener: (payload: LensGuestViewportRequest) => void) => {
       const handler = (_event: Electron.IpcRendererEvent, payload: LensGuestViewportRequest) => listener(payload);
       ipcRenderer.on("lens:guest-viewport", handler);
