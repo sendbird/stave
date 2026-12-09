@@ -1668,6 +1668,7 @@
     "openFailed": "Could not open the workspace.",
     "commandUnavailable": "The terminal bridge is unavailable. Retry once it is connected.",
     "commandFailed": "The step failed without returning any output.",
+    "registryHeld": "Couldn't save this workspace to the registry, so the first task is on hold and was not sent. Retry to save it and start the same task.",
     "repositoryChanged": "You switched projects before creation started. Open the original project to try again.",
     "alreadyPreparing": "{{name}} is still being prepared. Wait for it to finish or open it from the sidebar."
   },
