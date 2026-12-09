@@ -109,8 +109,10 @@ test("native popups preserve opener messaging and POST submissions", async () =>
 });
 
 test("developer tools target the guest and the compact tools menu stays usable", async () => {
+  const tools = stave.page.getByRole("button", { name: "More browser tools" });
+  await tools.click();
   await stave.page
-    .getByRole("button", { name: "Open developer tools" })
+    .getByRole("menuitem", { name: "Open developer tools" })
     .click();
   await expect
     .poll(() =>
@@ -132,7 +134,7 @@ test("developer tools target the guest and the compact tools menu stays usable",
         ?.closeDevTools(),
     origin,
   );
-  await stave.page.getByRole("button", { name: "More browser tools" }).click();
+  await tools.click();
   await expect(
     stave.page.getByRole("menuitem", { name: "Measure spacing" }),
   ).toBeVisible();
