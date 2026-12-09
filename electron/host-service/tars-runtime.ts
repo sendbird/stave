@@ -581,7 +581,7 @@ export function createTarsRuntime(ports: TarsRuntimePorts) {
         if (reached) { move(["delivering"], { status: "delivered" }); return; }
         const { reason, error: text } = tarsControlRejection(error);
         // A run that ended or changed owner cannot take it any more; anything else the run refused.
-        const gone = error instanceof TarsOwnershipLostError || error instanceof TarsRunEndedError;
+        const gone = reason === "ownershipLost" || error instanceof TarsRunEndedError;
         move(["delivering"], { status: gone ? "cancelled" : "failed", reason, error: text });
         return;
       }

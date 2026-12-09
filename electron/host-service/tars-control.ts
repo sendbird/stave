@@ -1,3 +1,4 @@
+import { TaskControlChangedError } from "./task-control-gate";
 import { canAcceptTarsCompletion } from "../../src/lib/tars/completion";
 import { captureTarsControlUndo } from "../../src/lib/tars/action-undo";
 import { canContinueTarsControl, hasEndedTarsExecution } from "../../src/lib/tars/continuation";
@@ -156,7 +157,7 @@ export function admitTarsControl(row: TarsResponsibility | null, request: TarsCo
 /** Classify any failure into a stable reason plus a bounded English diagnostic. */
 export function tarsControlRejection(error: unknown): TarsControlRejectionOutcome {
   const reason: TarsControlReason = error instanceof TarsControlRejection ? error.reason
-    : error instanceof TarsOwnershipLostError ? "ownershipLost"
+    : error instanceof TarsOwnershipLostError || error instanceof TaskControlChangedError ? "ownershipLost"
       : error instanceof TarsRunEndedError ? "runEnded" : error instanceof TarsRunHeldError ? "runHeld"
         : error instanceof TarsStageChangedError ? "stale"
           : error instanceof TarsRequestUnavailableError ? "requestUnavailable" : error instanceof TarsTaskBusyError ? "taskBusy"

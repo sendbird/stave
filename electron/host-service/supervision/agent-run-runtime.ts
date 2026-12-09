@@ -1636,16 +1636,10 @@ export function createAgentRunRuntime(deps: AgentRunRuntimeDependencies): AgentR
     if (observed?.catalog?.catalog.ok === false || (adaptive && catalogModels && !catalogModels.some((entry) => entry.model === adaptive.model))) {
       await markStartFailure(agentRun.id, "Cached account observations report this provider unavailable. Refresh it and retry; this Run cannot switch providers."); return;
     }
-    if (resources && !store.consumeResourceTurn?.(agentRun.id, turnKey, now())) {
-      if (resources.link && stopHelperOutOfTurns(aggregate)) return;
-      await markStartFailure(agentRun.id, "The shared turn budget is unavailable. Wait for helpers to finish or stop one, or start a new Run.");
-      return;
-    }
-    if (adaptive?.decision) recordEvent(agentRun, { kind: "resource-decision", idempotencyKey: `${agentRun.id}:resource-decision:${adaptive.requestSequence ?? `auto:${agentRun.turnCount}`}`, detail: adaptive.decision });
     const routeSelection = AgentRunRouteSelectionSchema.safeParse(routed?.selection);
     // The turn count, the stage record and the keyed `turn-started` event are
     // written together, before the turn exists.
-    const started = applyChange({
+    const startChange: AgentRunChange = {
       ...change,
       upserts: change.upserts.map((record) =>
         record.stageId === before.stageId && record.attempt === before.attempt
@@ -1674,7 +1668,26 @@ export function createAgentRunRuntime(deps: AgentRunRuntimeDependencies): AgentR
           },
         },
       ],
-    });
+    };
+    const recordStart = () => {
+      if (resources && !store.consumeResourceTurn?.(agentRun.id, turnKey, now())) return null;
+      if (adaptive?.decision) recordEvent(agentRun, { kind: "resource-decision", idempotencyKey: `${agentRun.id}:resource-decision:${adaptive.requestSequence ?? `auto:${agentRun.turnCount}`}`, detail: adaptive.decision });
+      return applyChange(startChange);
+    };
+    const pinnedReply = Boolean(replyFiles?.length);
+    const budgetUnavailable = "The shared turn budget is unavailable. Wait for helpers to finish or stop one, or start a new Run.";
+    // Pinned replies prepare their context without touching the run. Charge the turn
+    // only at prompt persistence, after both the task gate and the delivery guard.
+    const started = pinnedReply ? { agentRun: startChange.agentRun, stages: [
+      ...aggregate.stages.filter((record) => !startChange.upserts.some((next) => stageKey(next) === stageKey(record))),
+      ...startChange.upserts,
+    ] } : recordStart();
+    if (!started) {
+      if (resources?.link && stopHelperOutOfTurns(aggregate)) return;
+      await markStartFailure(agentRun.id, budgetUnavailable);
+      return;
+    }
+    let startRecorded = !pinnedReply;
     const identity = { agentRunId: agentRun.id, stageId: before.stageId, attempt: before.attempt };
     // The wait as it stood before this turn: a wake or an expired wait is gone from `started`.
     const priorWait = currentEventWait(agentRun, before);
@@ -1718,7 +1731,11 @@ export function createAgentRunRuntime(deps: AgentRunRuntimeDependencies): AgentR
         prompt,
         // Read here, inside the turn's start: attachments that cannot be read fail this turn's start.
         initialContext: turnInitialContext(agentRun, isContinuation, replyFiles ?? initialFiles?.files),
-        ...(replyFiles?.length ? { beforePromptPersist: beforeDispatch } : {}),
+        ...(pinnedReply ? { beforePromptPersist: () => {
+          beforeDispatch?.();
+          if (!recordStart()) refuse(budgetUnavailable);
+          startRecorded = true;
+        } } : {}),
         fingerprint: routed?.fingerprint ?? agentRun.fingerprint,
         runtimeOptions,
         retrievedContextParts: [buildAgentRunTurnContextPart({ aggregate: started, reason }), ...(resources ? [teamLimitsContextPart(resources.policy, store.readResources?.(agentRun.id) ?? null, turnKey,
@@ -1746,6 +1763,7 @@ export function createAgentRunRuntime(deps: AgentRunRuntimeDependencies): AgentR
         detail: { ...identity, turnId: turn.turnId, browserRequested, ...(Object.keys(effort).length ? { effort } : {}) },
       });
     } catch (error) {
+      if (!startRecorded) throw error;
       const detail = describeError(error, "The provider did not start the turn.");
       recordEvent(started.agentRun, {
         kind: "turn-failed",

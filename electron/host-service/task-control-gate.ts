@@ -1,3 +1,5 @@
+export class TaskControlChangedError extends Error {}
+
 /** A takeover invalidates managed starts that were prepared before it. */
 export class TaskControlGate {
   private generations = new Map<string, number>();
@@ -26,7 +28,7 @@ export class TaskControlGate {
 
   capture(taskId?: string) {
     if (taskId && this.takingOver.has(taskId))
-      throw new Error("Task takeover is in progress.");
+      throw new TaskControlChangedError("Task takeover is in progress.");
     return taskId ? (this.generations.get(taskId) ?? 0) : 0;
   }
   assertCurrent(taskId: string, generation: number) {
@@ -34,7 +36,7 @@ export class TaskControlGate {
       this.takingOver.has(taskId) ||
       (this.generations.get(taskId) ?? 0) !== generation
     )
-      throw new Error(
+      throw new TaskControlChangedError(
         "Task control changed before this managed turn could start.",
       );
   }

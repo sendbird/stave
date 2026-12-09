@@ -1,3 +1,5 @@
+import { TaskControlGate } from "../electron/host-service/task-control-gate";
+import { TarsOwnershipLostError, TarsRunHeldError } from "../electron/host-service/tars-ownership";
 import { AGENT_RUN_REPLY_LANGUAGE_REMINDER } from "../src/lib/supervision/reply-language";
 import { resolveScriptsForWorkspace } from "../electron/main/workspace-scripts/config-loader";
 import { workspaceScriptDefinitionHash } from "../electron/host-service/supervision/workspace-script-definition";
@@ -180,6 +182,7 @@ function createHarness(options: {
       runCalls.push(args);
       if (options.hangTurnStarts) return await new Promise<never>(() => {});
       if (runError) throw runError;
+      args.beforePromptPersist?.();
       turnCounter += 1;
       const turnId = `${turnPrefix}-${turnCounter}`;
       advance();
@@ -3968,6 +3971,42 @@ test("dispatch exhaustion persists a wake reservation without spending a turn an
   expect(h.runCalls).toHaveLength(1);
   expect(h.runCalls[0]?.runtimeOptions.claudeAccountProfileId).toBe(account);
   expect(h.store.readResources(id)?.spent).toBe(1);
+});
+
+test.each(["hold", "ownership", "task control"] as const)("a pinned stage reply rejected at prompt admission preserves the run (%s)", async (kind) => {
+  const gate = new TaskControlGate();
+  const rejection = kind === "hold" ? new TarsRunHeldError("stop pending") : new TarsOwnershipLostError("Changed owner");
+  let first = true;
+  let atPersist = false;
+  let gateError: unknown;
+  const h = createHarness({ extra: { runSupervisedTurn: async ({ taskId, beforePromptPersist }) => {
+    if (first) { first = false; throw new Error("Provider unavailable"); }
+    if (kind === "task control") {
+      const generation = gate.capture(taskId);
+      gate.beginTakeover(taskId)();
+      try { gate.assertCurrent(taskId, generation); } catch (error) { gateError = error; throw error; }
+    }
+    atPersist = true;
+    beforePromptPersist!();
+    throw new Error("The guard did not stop the prompt.");
+  } } });
+  const id = await startedAgentRun(h);
+  expect(h.current(id).status).toBe("stuck");
+  const before = h.aggregate(id);
+  const events = h.store.listEventsByKind(id, ["turn-started", "turn-failed"]);
+  const notifications = [...h.notifications];
+  const result = h.runtime.replyAsUser({ agentRunId: id, prompt: "Continue.", turnId: "pinned",
+    fileContexts: [{ filePath: "report.md", language: "markdown", content: "# Saved" }] },
+  () => { if (atPersist) throw rejection; });
+  if (kind === "task control") {
+    await expect(result).rejects.toThrow("Task control changed");
+    await expect(result).rejects.toBe(gateError);
+  } else {
+    await expect(result).rejects.toBe(rejection);
+  }
+  expect(h.aggregate(id)).toEqual(before);
+  expect(h.store.listEventsByKind(id, ["turn-started", "turn-failed"])).toEqual(events);
+  expect(h.notifications).toEqual(notifications);
 });
 
 test("Tars recovery continues a blocked independent review through supervised admission", async () => {
