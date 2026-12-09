@@ -19,6 +19,14 @@ type Geometry = {
 };
 
 /** Capture actual viewport frames; oversized guest surfaces can repeat a tile. */
+/** Frames a full-page capture waits for the page size to hold before it starts. */
+export const LENS_FULL_PAGE_SETTLE_FRAMES = 10;
+
+function sameSize(left: Geometry, right: Geometry): boolean {
+  return left.width === right.width && left.height === right.height &&
+    left.viewportWidth === right.viewportWidth && left.viewportHeight === right.viewportHeight;
+}
+
 export async function captureFullPage(
   id: number,
   command: Command,
@@ -86,9 +94,17 @@ export async function captureFullPage(
     objectId = prepared.result?.objectId;
     if (prepared.exceptionDetails || !objectId)
       throw new Error("Lens could not prepare the full-page screenshot.");
-    const initial = await invoke<Geometry>(
+    let initial = await invoke<Geometry>(
       "function() { return this.prepare(); }",
     );
+    // A page still settling from a viewport or zoom change would fail the
+    // stitch below, so start only once its size holds for a frame.
+    for (let frame = 0; frame < LENS_FULL_PAGE_SETTLE_FRAMES; frame++) {
+      await waitForFrame();
+      const next = await invoke<Geometry>("function() { return this.geometry(); }");
+      if (sameSize(next, initial)) break;
+      initial = next;
+    }
     const width = Math.ceil(initial.width),
       height = Math.ceil(initial.height);
     assertLensScreenshotRect({ x: 0, y: 0, width, height }, "full-page");
@@ -111,11 +127,7 @@ export async function captureFullPage(
         );
         await waitForFrame();
         const at = await invoke<Geometry>("function() { return this.geometry(); }");
-        const stable = (g: Geometry) =>
-          g.width === initial.width &&
-          g.height === initial.height &&
-          g.viewportWidth === initial.viewportWidth &&
-          g.viewportHeight === initial.viewportHeight;
+        const stable = (g: Geometry) => sameSize(g, initial);
         if (!stable(at))
           throw new Error(
             "Lens page resized during full-page capture; retry after it settles.",

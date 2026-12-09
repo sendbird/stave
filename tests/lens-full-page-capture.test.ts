@@ -103,3 +103,24 @@ test("a replacement document never receives the old scroll restoration", async (
   ).rejects.toThrow("document replaced");
   expect(cleanup).toEqual(["Runtime.releaseObject"]);
 });
+test("waits for a page still settling from a size change before it captures", async () => {
+  resize = true;
+  let frames = 0;
+  // The page grows for one frame after the capture is prepared, then holds.
+  const waitForFrame = async () => {
+    frames++;
+    if (frames === 1) resize = false;
+  };
+  await expect(captureFullPage(1, command, () => {}, waitForFrame, captureFrame)).resolves.toContain("data:image/png");
+  expect(shots).toBe(2);
+  expect(composed!.length).toBe(2 * 3 * 4);
+});
+test("a page that resizes during the capture still fails", async () => {
+  let frames = 0;
+  const waitForFrame = async () => {
+    frames++;
+    // Settled, then resized after the first tile moved.
+    if (frames === 3) resize = true;
+  };
+  await expect(captureFullPage(1, command, () => {}, waitForFrame, captureFrame)).rejects.toThrow("resized during full-page capture");
+});
