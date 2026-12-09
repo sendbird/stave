@@ -45,6 +45,15 @@ including plan files under `.stave/context/plans/` (32 KB total text limit).
 To share a document by link, paste the link into the message. Edit your
 direction and send; opening a draft starts no work and preserves existing draft
 text and attachments.
+On a task's reply or your own message, **Tars follow-up** drafts a
+follow-up in Tars with a bounded excerpt of that message, marked as untrusted
+context. Above the message box, **Context from:** names the source task (title
+and project) and **Sends to:** the work the draft goes to; they are
+separate lines. When the selected work is not the one the source task runs,
+or the selection changed after the import, nothing is sent until you choose:
+**Keep target**, **Choose again** (clears the selection; send waits for an
+explicit pick) or **Cancel import** (restores the draft's earlier text, files,
+selected work and working-changes choice). Importing starts no work.
 Pasted Slack thread links stay source links. The execution lead is instructed
 to read them read-only with your Slack tools, or ask you to paste the text if
 access is unavailable. Stave has no Slack token flow.
@@ -652,7 +661,9 @@ task, workspace or assignment cannot be reused, delivery reports a reason;
 Stave never silently falls back to the source or a replacement workspace.
 Follow-up text uses the existing 8,000-character message limit. Attachments on
 a new conversation message are not forwarded by this text-only control; add
-needed files in the execution task.
+needed files in the execution task. While work is selected, the draft's files
+say so above them: **Text only to** the selected work, Tars reads the files to
+answer, but they do not reach that work's task.
 
 A request that is no longer waiting, or a set of requests that changed since
 you saw it, is refused instead of answering something else. These answers are
@@ -1499,7 +1510,12 @@ One waiting decision at a time appears above the message box, whatever asked it:
   a short label and a one-line reason, and a recommended option when Tars has
   one. An option either controls one responsibility at the revision Tars saw,
   or sends the option back to Tars as your answer. A question grants nothing
-  by itself; choosing an option takes the same host check as a click.
+  by itself; choosing an option takes the same host check as a click. When
+  the question is about one request waiting in a task, its card names where
+  that request waits (workspace and task, or **Helper task**) and why Tars did
+  not answer it itself: the **Never do** rules a held answer for that same
+  request recorded, or **No reason recorded**. Once that request is no longer
+  waiting, the question closes as settled.
 
 While it waits, the card has a full attention outline. A question's options
 (an ask, or Stave's choice for a completion it could not verify) are a radio

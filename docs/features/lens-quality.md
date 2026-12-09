@@ -59,6 +59,26 @@ measured by completed workflows rather than the number of controls.
   fragments; the record keeps only a hash of the full address to tell pages
   apart. Matching its address or selector alone never establishes that the
   issue is resolved.
+- When the page's size differs from the recorded viewport, comparison offers
+  **Match W×H and check again** only when the recorded width is a Lens preset
+  (390, 820 or 1280 px), and compares after the resize; height follows the
+  pane. Other sizes ask you to resize the pane yourself.
+- In Review, each kept record offers **Show comparison** (the earlier record)
+  and, separately, **Check the current screen again**. The second is enabled
+  only while the record's address is a local server this workspace's own
+  process serves; a stopped server, a port another project or an inferred
+  process holds, a remote address or a failed port read leave only the
+  earlier record and say why. Ports are read again on click. The action only
+  opens the address in Lens; it saves nothing, and the earlier verdict never
+  stands for the new screen.
+- An empty Lens lists **Running in this workspace**: servers this workspace's
+  own processes listen on (owned only, never inferred). A reopened Lens tab
+  whose page did not load offers **Try the original address again** in the
+  same tab and session; a session that could not open says so without a retry.
+  An answer that arrives after the tab was closed changes nothing.
+- A visual comment belongs to the task that was active when it was added.
+  Switching tasks while its capture runs leaves the comment and its capture in
+  that task's draft, once, and adds nothing to the task switched to.
 
 - Source file and line information depends on metadata supplied by the page;
   production builds may provide none.
