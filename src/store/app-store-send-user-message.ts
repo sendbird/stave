@@ -825,21 +825,12 @@ export function createSendUserMessageAction(args: {
         settings: turnSettings,
       });
 
-      const {
-        fileContexts: resolvedFileContexts,
-        delivery: resolvedAttachmentDelivery,
-      } = await resolveDraftFileContexts({
-        promptDraft,
-        session: taskWorkspaceSession,
-        workspaceRootPath: workspaceCwd,
-        fileContexts,
+      const { fileContexts: resolvedFileContexts, delivery: resolvedDelivery } = await resolveDraftFileContexts({
+        promptDraft, session: taskWorkspaceSession, workspaceRootPath: workspaceCwd, fileContexts,
       });
       // Only an immediate chat send labels its attachments: a queued or
-      // scheduled dispatch and a usage-limit resume keep their own records.
-      const attachmentDelivery =
-        !queuedTurnToSend && !usageLimitResume && resolvedAttachmentDelivery.length > 0
-          ? resolvedAttachmentDelivery
-          : undefined;
+      // scheduled dispatch and a usage-limit resume record nothing.
+      const attachmentDelivery = !queuedTurnToSend && !usageLimitResume && resolvedDelivery.length > 0 ? resolvedDelivery : undefined;
       const resolvedImageContexts = getDraftImageContexts({
         promptDraft,
         imageContexts,
