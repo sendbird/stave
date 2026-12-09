@@ -719,6 +719,7 @@ export interface LensSecurityConfig {
   cdpLocalHostExemption: boolean;
   /** Hosts approved for CDP access (per-host opt-in). */
   cdpApprovedHosts: string[];
+  siteToolsEnabled?: boolean;
 }
 
 export interface LensCdpApprovalRequestPayload {

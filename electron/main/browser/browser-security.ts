@@ -22,6 +22,7 @@ const DEFAULT_SECURITY_CONFIG: LensSecurityConfig = {
   developerModeCdp: true,
   cdpLocalHostExemption: true,
   cdpApprovedHosts: [],
+  siteToolsEnabled: false,
 };
 
 let currentSecurityConfig: LensSecurityConfig = {
@@ -302,6 +303,7 @@ export function getLensSecurityConfig(): LensSecurityConfig {
     developerModeCdp: currentSecurityConfig.developerModeCdp,
     cdpLocalHostExemption: currentSecurityConfig.cdpLocalHostExemption,
     cdpApprovedHosts: [...currentSecurityConfig.cdpApprovedHosts],
+    siteToolsEnabled: currentSecurityConfig.siteToolsEnabled,
   };
 }
 
@@ -314,6 +316,7 @@ export function setLensSecurityConfig(
     developerModeCdp: config.developerModeCdp === true,
     cdpLocalHostExemption: config.cdpLocalHostExemption !== false,
     cdpApprovedHosts: normalizeLensHostList(config.cdpApprovedHosts),
+    siteToolsEnabled: config.siteToolsEnabled === true,
   };
   if (!currentSecurityConfig.developerModeCdp) {
     transientCdpApprovals.clear();

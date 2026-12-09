@@ -10,9 +10,10 @@ const PAGE_ACTIONS = new Set([
   "stave_lens_click", "stave_lens_type", "stave_lens_evaluate",
   "stave_lens_set_style", "stave_lens_fill_saved_account", "stave_lens_download",
   "stave_lens_set_viewport", "stave_lens_set_appearance", "stave_lens_screenshot",
+  "stave_lens_call_site_tool",
 ]);
 
-const CAPTURE_TOOLS = new Set(["stave_lens_navigate", "stave_lens_reload", "stave_lens_click", "stave_lens_type", "stave_lens_evaluate", "stave_lens_set_style", "stave_lens_screenshot"]);
+const CAPTURE_TOOLS = new Set(["stave_lens_navigate", "stave_lens_reload", "stave_lens_click", "stave_lens_type", "stave_lens_evaluate", "stave_lens_call_site_tool", "stave_lens_set_style", "stave_lens_screenshot"]);
 
 function reportLensDialog(result: CallToolResult, dialog: LensDialogEffect): CallToolResult {
   const previous = result.structuredContent;

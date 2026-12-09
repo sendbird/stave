@@ -12,6 +12,7 @@ import { LensSleepArgsSchema } from "./schemas";
 import { handleLensAgentPrompt } from "../browser/browser-agent-dialogs";
 import { LENS_AGENT_PROMPT_CHANNEL } from "../browser/browser-agent-prompt-channel";
 import { ipcMain } from "electron";
+import { LENS_SITE_TOOLS_ENABLED_CHANNEL } from "../../../src/lib/lens/lens-site-tools";
 import { randomUUID } from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -20,6 +21,7 @@ import {
   clearBrowserSessionData,
   destroyBrowserSession,
   getBrowserSession,
+  getSessionIdentityForWebContentsId,
   getWebContentsForSession,
   listBrowserSessions,
   releaseHiddenLensGuestsForWorkspace,
@@ -79,6 +81,7 @@ import { getElementPickerScript } from "../browser/browser-element-picker";
 import {
   assertNavigationAllowed,
   respondCdpApproval,
+  getLensSecurityConfig,
   setLensSecurityConfig,
 } from "../browser/browser-security";
 import { normalizeLensUrl } from "../browser/browser-url";
@@ -190,6 +193,15 @@ function handleLens(
 
 export function registerBrowserHandlers() {
   ipcMain.on(LENS_AGENT_PROMPT_CHANNEL, handleLensAgentPrompt);
+  // The guest needs the setting before inline page scripts can register tools.
+  // Only a bound Lens webview's main-frame preload can query it.
+  ipcMain.on(LENS_SITE_TOOLS_ENABLED_CHANNEL, (event) => {
+    event.returnValue =
+      getLensSecurityConfig().siteToolsEnabled === true &&
+      event.sender.getType() === "webview" &&
+      event.senderFrame?.parent === null &&
+      getSessionIdentityForWebContentsId(event.sender.id) !== undefined;
+  });
   ipcMain.on("lens:capture-paint-result", (event, payload: unknown) => {
     if (!isTrustedLensRenderer(event, getMainWindow()?.webContents)) return;
     resolveLensCapturePaint(payload, event.sender.id);

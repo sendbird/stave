@@ -2484,6 +2484,7 @@ interface LensSecurityConfig {
   developerModeCdp: boolean;
   cdpLocalHostExemption: boolean;
   cdpApprovedHosts: string[];
+  siteToolsEnabled?: boolean;
 }
 
 interface LensCdpApprovalRequestPayload {

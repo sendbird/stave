@@ -51,6 +51,7 @@ export function LensSection() {
     reactDebugSource,
     sessionScope,
     agentPresentationMode,
+    siteToolsEnabled,
     visualCommentScreenshotsAsImageContext,
     allowedHosts,
     blockedHosts,
@@ -64,6 +65,7 @@ export function LensSection() {
           state.settings.lensSourceMappingReactDebugSource,
           state.settings.lensSessionScope,
           state.settings.lensAgentPresentationMode,
+          state.settings.lensSiteToolsEnabled,
           state.settings.lensVisualCommentScreenshotsAsImageContext,
           state.settings.lensAllowedHosts,
           state.settings.lensBlockedHosts,
@@ -222,6 +224,16 @@ export function LensSection() {
             updateSettings({
               patch: { lensAgentPresentationMode: value },
             })
+          }
+        />
+      </SettingsCard>
+      <SettingsCard title={t("settings:lensSection.siteTools.title")}>
+        <SwitchField
+          title={t("settings:lensSection.siteTools.enable")}
+          description={t("settings:lensSection.siteTools.description")}
+          checked={siteToolsEnabled}
+          onCheckedChange={(checked) =>
+            updateSettings({ patch: { lensSiteToolsEnabled: checked } })
           }
         />
       </SettingsCard>

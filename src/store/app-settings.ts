@@ -553,6 +553,7 @@ export interface AppSettings extends WorkspaceKickoffSettings {
   lensSessionScope: LensSessionScope;
   /** How agent visual activity promotes hidden Lens sessions into the UI. */
   lensAgentPresentationMode: LensAgentPresentationMode;
+  lensSiteToolsEnabled: boolean;
   /** Hosts always allowed for Lens navigation. Empty = no allowlist restriction. */
   lensAllowedHosts: string[];
   /** Hosts always blocked for Lens navigation (wins over the allowlist). */
@@ -926,6 +927,7 @@ export const defaultSettings: AppSettings = {
   lensSourceMappingReactDebugSource: false,
   lensSessionScope: "project",
   lensAgentPresentationMode: "split-right",
+  lensSiteToolsEnabled: false,
   lensAllowedHosts: [],
   lensBlockedHosts: [],
   lensDeveloperModeCdp: true,
@@ -955,6 +957,7 @@ export function normalizePersistedLensSettings(
   | "lensCdpLocalHostExemption"
   | "lensSessionScope"
   | "lensAgentPresentationMode"
+  | "lensSiteToolsEnabled"
   | "lensDeveloperModeCdp"
 > {
   return {
@@ -974,6 +977,7 @@ export function normalizePersistedLensSettings(
       typeof value.lensCdpLocalHostExemption === "boolean"
         ? value.lensCdpLocalHostExemption
         : defaultSettings.lensCdpLocalHostExemption,
+    lensSiteToolsEnabled: value.lensSiteToolsEnabled === true,
     lensSessionScope: normalizeLensSessionScope(value.lensSessionScope),
     lensAgentPresentationMode: normalizeLensAgentPresentationMode(
       value.lensAgentPresentationMode,

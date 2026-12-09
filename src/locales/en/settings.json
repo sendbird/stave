@@ -479,6 +479,11 @@
       "removeHost": "Remove {{host}}",
       "noHosts": "No hosts are pre-approved. Lens prompts for hosts that need CDP approval."
     },
+    "siteTools": {
+      "title": "Site tools (WebMCP)",
+      "enable": "Allow agents to use site tools",
+      "description": "Allow agents to run tools provided by Lens pages. Reload an open page after enabling this setting."
+    },
     "siteAccess": {
       "title": "Site access",
       "description": "Restrict Lens navigation by hostname. Blocked hosts win over allowed hosts. Loopback targets are always allowed for navigation. CDP access is configured separately in Developer mode.",

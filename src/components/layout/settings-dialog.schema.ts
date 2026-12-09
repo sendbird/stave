@@ -451,7 +451,7 @@ export const settingsSections = [
     labelKey: "settings:sections.lens.label",
     icon: Globe,
     descriptionKey: "settings:sections.lens.description",
-    keywords: ["browser", "snapshot", "visual comment", "preview"],
+    keywords: ["browser", "snapshot", "visual comment", "preview", "site tools", "webmcp"],
   },
   {
     id: "secrets",

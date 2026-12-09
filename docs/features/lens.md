@@ -111,7 +111,7 @@ Navigation, redirects, DOM reads, console/network diagnostics, and page-driven l
 
 Clicking or typing in the page yourself while an agent is driving it (clicking, typing, navigating, reloading, running script or changing styles), or within 5 seconds of its last such action, stops the agent's page actions. The control then reads `You used the page · agent actions paused`; choose `Resume agent access` to hand control back. Until then the agent can still read, inspect and capture the page, but any page action returns an error saying you took over. `Pause agent access` stops every agent tool, reads included. The agent's own clicks and typing never count as your input. Adding visual comments does not count either, because comment mode does not operate the page. Browsing a page the agent only read, or after it stopped driving the page, pauses nothing.
 
-Automatic presentation is limited to actions that are inherently visual or interactive: screenshot, element inspect/measure, click, type, live style edit, and saved-account fill. A click may navigate, but the click presents the session before the action; the resulting route change does not create another presentation request. Generic JavaScript evaluation stays classified as diagnostics because its intent is ambiguous.
+Automatic presentation is limited to actions that are inherently visual or interactive: screenshot, element inspect/measure, click, type, live style edit, saved-account fill, and site tool calls. A click may navigate, but the click presents the session before the action; the resulting route change does not create another presentation request. Generic JavaScript evaluation stays classified as diagnostics because its intent is ambiguous.
 
 ### Configure Site Access And CDP
 
@@ -121,6 +121,36 @@ Automatic presentation is limited to actions that are inherently visual or inter
 4. `Skip CDP prompts for local development` is on by default. With CDP tools enabled, `localhost`, `*.localhost`, `127.0.0.1`, `::1`, and active Orbit service hosts assigned to the current workspace can use CDP without prompting. Turn off the setting to apply the usual approval rules to those hosts.
 5. When Lens asks for CDP access, choose `Allow once`, `Always allow`, or `Deny`. The dialog appears app-wide and does not require the originating Lens tab to be visible.
 6. `Allow once` grants access to that hostname in the current workspace for 15 minutes after its last approved CDP action. Each use renews the 15-minute window. `Always allow` saves the hostname in Approved CDP Hosts. Ports and paths are ignored.
+
+### Site tools (WebMCP)
+
+Enable **Settings > Browser > Lens > Site tools (WebMCP)** and reload any page
+that was already open. The setting is off by default. Turning it off immediately
+blocks discovery and new calls. Reload to remove the registration API from the page.
+
+A secure top-level page can register a tool with
+`document.modelContext.registerTool({ name, description, inputSchema, execute })`.
+Lens also exposes the same registry as `navigator.modelContext`, including
+`provideContext({ tools })` for pages using the earlier API. Agents discover
+tools in the current tab with `stave_lens_list_site_tools` and pass the listed
+name, origin, and registration ID to `stave_lens_call_site_tool`. Reloading or
+replacing the document requires a fresh list.
+
+Lens applies Site Access and agent pause to both tools. Calls count as page
+actions for Agent Activity. Tool metadata and results are untrusted page
+content, and callbacks can change the page or send requests using the site's
+current session. Run a callback only for a user-authorized action.
+
+This prototype supports imperative registration in a secure HTTP(S) main
+document, including loopback for local development. It has no iframe or
+declarative form support and does not bridge a native WebMCP implementation if
+the browser already exposes one. Lens accepts JSON Schema objects with a
+top-level `type: "object"` and common property, scalar, and array constraints.
+It excludes references, regex, and combinators. Each page can register up to
+24 tools with at most 8 KiB of schema each. Calls accept and return up to 64 KiB
+of JSON. Larger results fail. The callback receives an abort signal after five
+seconds. A timeout or takeover cannot undo side effects or forcibly stop page
+JavaScript that ignores the signal.
 
 ### Inspect A Page And Send A Fix Request
 

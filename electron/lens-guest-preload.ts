@@ -5,6 +5,18 @@ import {
 } from "./main/browser/browser-agent-prompt-channel";
 import { getLensConsoleGuardScript } from "../src/lib/lens/lens-console-guard";
 
+import {
+  installLensSiteTools,
+  LENS_SITE_TOOLS_BRIDGE,
+  LENS_SITE_TOOLS_ENABLED_CHANNEL,
+  LENS_SITE_TOOL_MAX_COUNT,
+  LENS_SITE_TOOL_MAX_DESCRIPTION,
+  LENS_SITE_TOOL_MAX_JSON_BYTES,
+  LENS_SITE_TOOL_MAX_NAME,
+  LENS_SITE_TOOL_MAX_SCHEMA_BYTES,
+  LENS_SITE_TOOL_TIMEOUT_MS,
+} from "../src/lib/lens/lens-site-tools";
+
 // Preloads run before page scripts. Execute in world 0 so the page's own
 // console calls are bounded before Electron constructs native console events.
 void webFrame
@@ -28,5 +40,23 @@ if (process.isMainFrame) {
       };
     },
     args: [bridgeKey],
+  });
+}
+
+if (
+  process.isMainFrame &&
+  ipcRenderer.sendSync(LENS_SITE_TOOLS_ENABLED_CHANNEL) === true
+) {
+  contextBridge.executeInMainWorld({
+    func: installLensSiteTools,
+    args: [{
+      bridge: LENS_SITE_TOOLS_BRIDGE,
+      timeoutMs: LENS_SITE_TOOL_TIMEOUT_MS,
+      maxJsonBytes: LENS_SITE_TOOL_MAX_JSON_BYTES,
+      maxSchemaBytes: LENS_SITE_TOOL_MAX_SCHEMA_BYTES,
+      maxCount: LENS_SITE_TOOL_MAX_COUNT,
+      maxName: LENS_SITE_TOOL_MAX_NAME,
+      maxDescription: LENS_SITE_TOOL_MAX_DESCRIPTION,
+    }],
   });
 }
