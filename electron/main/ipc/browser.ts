@@ -9,6 +9,8 @@ import { LensSleepArgsSchema } from "./schemas";
 // IPC handlers for the built-in Lens feature
 // ---------------------------------------------------------------------------
 
+import { handleLensAgentPrompt } from "../browser/browser-agent-dialogs";
+import { LENS_AGENT_PROMPT_CHANNEL } from "../browser/browser-agent-prompt-channel";
 import { ipcMain } from "electron";
 import { randomUUID } from "node:crypto";
 import fs from "node:fs/promises";
@@ -185,6 +187,7 @@ function handleLens(
 }
 
 export function registerBrowserHandlers() {
+  ipcMain.on(LENS_AGENT_PROMPT_CHANNEL, handleLensAgentPrompt);
   ipcMain.on("lens:capture-paint-result", (event, payload: unknown) => {
     if (!isTrustedLensRenderer(event, getMainWindow()?.webContents)) return;
     resolveLensCapturePaint(payload, event.sender.id);

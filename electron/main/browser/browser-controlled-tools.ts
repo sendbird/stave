@@ -1,16 +1,35 @@
 import { captureLensPreview } from "./browser-capture-preview";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
+import type { LensActionEffects, LensDialogEffect } from "./browser-action-effects";
 import { bindLensAutomation, runLensAutomation } from "./browser-automation-control";
 import { resolvePreferredBrowserSession } from "./browser-manager";
 
 const CAPTURE_TOOLS = new Set(["stave_lens_navigate", "stave_lens_reload", "stave_lens_click", "stave_lens_type", "stave_lens_evaluate", "stave_lens_set_style", "stave_lens_screenshot"]);
+
+function reportLensDialog(result: CallToolResult, dialog: LensDialogEffect): CallToolResult {
+  const previous = result.structuredContent;
+  if (result.isError || !previous) return result;
+  const effects = previous.effects as LensActionEffects | undefined;
+  if (effects?.dialog) return result;
+
+  const structuredContent = { ...previous, effects: { domChanged: false, ...effects, dialog } };
+  const originalJson = JSON.stringify(previous);
+  const originalPrettyJson = JSON.stringify(previous, null, 2);
+  const content = result.content.map((block) =>
+    block.type === "text" && (block.text === originalJson || block.text === originalPrettyJson)
+      ? { ...block, text: JSON.stringify(structuredContent, null, 2) }
+      : block,
+  );
+  return { ...result, structuredContent, content };
+}
 
 /** Apply one takeover boundary to every registered browser tool. */
 export function controlledLensTools(server: McpServer): McpServer {
   return new Proxy(server, {
     get(target, property, receiver) {
       if (property !== "registerTool") return Reflect.get(target, property, receiver);
-      return (name: string, config: unknown, handler: (...args: unknown[]) => Promise<unknown>) => {
+      return (name: string, config: unknown, handler: (...args: unknown[]) => Promise<CallToolResult>) => {
         const wrapped = (...args: unknown[]) => {
           const input = args[0] as { workspaceId?: string; lensSessionId?: string } | undefined;
           let session = input?.workspaceId ? resolvePreferredBrowserSession(input.workspaceId, input.lensSessionId) : undefined;
@@ -23,7 +42,7 @@ export function controlledLensTools(server: McpServer): McpServer {
             if (!CAPTURE_TOOLS.has(name)) return;
             if (!session || session.webContents.isDestroyed()) return;
             return captureLensPreview(session);
-          });
+          }, reportLensDialog);
         };
         return Reflect.apply(target.registerTool, target, [name, config, wrapped]);
       };

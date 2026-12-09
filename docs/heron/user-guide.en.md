@@ -1405,6 +1405,8 @@ In the desktop app, **Workspace Tools > Processes > Listening ports** shows loca
 
 Lens opens only in the desktop app. Closing a CLI tab ends its process.
 
+Lens tells the agent when a page action changes the URL, opens a popup, handles a JavaScript dialog, or changes the DOM. The agent can check the expected URL and choose how to answer a dialog. Lens accepts alerts and dismisses confirmation, prompt, and leave-page dialogs by default while the agent is working. When you drive Lens directly, dialogs use the browser’s usual behavior.
+
 An agent can take a Lens screenshot while the tab is hidden. If Lens cannot prepare a frame, show the Lens tab and retry the screenshot.
 
 ## Common shortcuts

@@ -1,4 +1,5 @@
 import { AsyncLocalStorage } from "node:async_hooks";
+import type { LensDialogEffect, LensDialogOptions } from "./browser-action-effects";
 import type { LensAutomationState, LensReviewTarget } from "../../../src/lib/lens/lens-review.types";
 
 type State = LensAutomationState & {
@@ -8,7 +9,14 @@ type State = LensAutomationState & {
   /** Agent tools in flight that send input to the page, whose own events must not count as the user's. */
   inputTools: number;
 };
-type Lease = { state?: State; generation?: number; acquired: boolean; tool: string };
+type Lease = {
+  state?: State;
+  generation?: number;
+  tool: string;
+  fallbackDialog?: LensDialogEffect;
+  dialogOptions?: LensDialogOptions;
+};
+const activeLeases = new WeakMap<State, Set<Lease>>();
 const states = new Map<string, State>();
 const MAX_PREVIEWS = 8;
 const context = new AsyncLocalStorage<Lease>();
@@ -44,6 +52,33 @@ export function getLensAutomation(target: LensReviewTarget): LensAutomationState
   const { generation: _generation, lastAgentAt: _lastAgentAt, inputTools: _inputTools, ...state } = stateFor(target);
   return state;
 }
+export function isLensAutomationRunning(target: LensReviewTarget): boolean {
+  return (states.get(stateKey(target))?.running ?? 0) > 0;
+}
+export function setLensAutomationDialogOptions(options: LensDialogOptions): void {
+  const lease = context.getStore();
+  if (lease) lease.dialogOptions = options;
+}
+
+export function getLensAutomationDialogOptions(target: LensReviewTarget): LensDialogOptions | undefined {
+  const state = states.get(stateKey(target));
+  if (!state) return undefined;
+  let options: LensDialogOptions | undefined;
+  for (const lease of activeLeases.get(state) ?? []) {
+    if (lease.dialogOptions) options = lease.dialogOptions;
+  }
+  return options;
+}
+
+export function recordLensInFlightDialog(target: LensReviewTarget, dialog: LensDialogEffect): void {
+  const state = states.get(stateKey(target));
+  const leases = state && activeLeases.get(state);
+  if (!leases) return;
+  // Keep credential fills metadata-only even if page code echoes input in a dialog.
+  if ([...leases].some((lease) => lease.tool === "stave_lens_fill_saved_account")) return;
+  for (const lease of leases) lease.fallbackDialog ??= dialog;
+}
+
 export function pauseLensAutomation(target: LensReviewTarget, paused: boolean, by: "user" | "page-input" = "user") {
   const state = stateFor(target);
   if (state.paused !== paused) state.generation++;
@@ -84,12 +119,19 @@ export function bindLensAutomation(target: LensReviewTarget) {
     if (INPUT_TOOLS.has(current.tool)) current.state.inputTools++;
     current.state.tool = current.tool;
     current.state.lastAgentAt = Date.now();
-    current.acquired = true;
+    let leases = activeLeases.get(current.state);
+    if (!leases) activeLeases.set(current.state, leases = new Set());
+    leases.add(current);
   }
   assertLensAutomationAllowed();
 }
-export async function runLensAutomation<T>(tool: string, run: () => Promise<T>, capture?: () => Promise<string | undefined>): Promise<T> {
-  return context.run({ tool, acquired: false }, async () => {
+export async function runLensAutomation<T>(
+  tool: string,
+  run: () => Promise<T>,
+  capture?: () => Promise<string | undefined>,
+  reportDialog?: (result: T, dialog: LensDialogEffect) => T,
+): Promise<T> {
+  return context.run({ tool }, async () => {
     try {
       const result = await run();
       assertLensAutomationAllowed();
@@ -103,10 +145,12 @@ export async function runLensAutomation<T>(tool: string, run: () => Promise<T>, 
           for (const older of previews.slice(MAX_PREVIEWS)) { older.preview = undefined; older.capturedAt = undefined; }
         }
       }
-      return result;
+      return current.fallbackDialog && reportDialog
+        ? reportDialog(result, current.fallbackDialog)
+        : result;
     } finally {
       const current = context.getStore()!;
-      if (current.acquired && current.state) {
+      if (current.state && activeLeases.get(current.state)?.delete(current)) {
         current.state.running--;
         if (INPUT_TOOLS.has(current.tool)) current.state.inputTools--;
         current.state.lastAgentAt = Date.now();

@@ -1,3 +1,5 @@
+import { bindLensAgentDialogs } from "./browser-agent-dialogs";
+import { recordLensPopup } from "./browser-action-effects";
 import {
   isLensFindDismissShortcut,
   isLensFindShortcut,
@@ -496,17 +498,21 @@ function openLensAuthPopup(args: {
   url: string;
   workspaceId: string;
   lensSessionId: string;
-  ownerWebContentsId: number;
+  owner: Electron.WebContents;
 }): Electron.WindowOpenHandlerResponse {
+  const deny = (outcome: "denied" | "routed-external" = "denied") => {
+    recordLensPopup(args.owner, args.url, outcome);
+    return { action: "deny" as const };
+  };
   const ownerSession = sessions.get(
     sessionKey(args.workspaceId, args.lensSessionId),
   );
   if (
     !ownerSession ||
-    ownerSession.webContentsId !== args.ownerWebContentsId ||
+    ownerSession.webContents !== args.owner ||
     !isCurrentBrowserSession(ownerSession)
   ) {
-    return { action: "deny" };
+    return deny();
   }
   if (ownerSession.authPopups.size >= MAX_LENS_AUTH_POPUPS) {
     pushGuestConsoleEntry(
@@ -519,12 +525,12 @@ function openLensAuthPopup(args: {
       },
       args.lensSessionId,
     );
-    return { action: "deny" };
+    return deny();
   }
 
   if (args.url !== "about:blank" && !isHttpOrHttpsUrl(args.url)) {
     void openExternalWithFallback({ url: args.url });
-    return { action: "deny" };
+    return deny("routed-external");
   }
 
   try {
@@ -540,7 +546,7 @@ function openLensAuthPopup(args: {
       },
       args.lensSessionId,
     );
-    return { action: "deny" };
+    return deny();
   }
 
   return {
@@ -568,6 +574,8 @@ function openLensAuthPopup(args: {
 
       const session = ownerSession;
       const popupWebContentsId = popup.webContents.id;
+      bindLensAgentDialogs(popup.webContents, args.owner, session);
+      recordLensPopup(args.owner, args.url, "opened");
       session.authPopups.add(popup);
       webContentsSessionIndex.set(popupWebContentsId, session);
       popup.on("closed", () => {
@@ -1016,16 +1024,20 @@ function wireBrowserSession(args: {
   registerPartitionNetworkDispatch(ses, sessionProfile.partition);
   ensurePartitionDownloadDispatch(ses, sessionProfile.partition);
 
+  bindLensAgentDialogs(webContents, webContents, { workspaceId, lensSessionId });
   webContents.setWindowOpenHandler(({ url }) => {
     const parent = getMainWindow();
-    if (!parent) return { action: "deny" };
+    if (!parent) {
+      recordLensPopup(webContents, url, "denied");
+      return { action: "deny" };
+    }
     return openLensAuthPopup({
       parent,
       session: ses,
       url,
       workspaceId,
       lensSessionId,
-      ownerWebContentsId: webContents.id,
+      owner: webContents,
     });
   });
 

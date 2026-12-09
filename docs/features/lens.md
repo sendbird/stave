@@ -185,6 +185,40 @@ thumbnail in that step of the conversation. Stave keeps a copy under its user
 data folder in `tool-images/`, so the thumbnail works for every provider, and
 removes it when the workspace is archived.
 
+### Read What An Agent Action Did
+
+Page actions return `effects` with their existing result fields. This includes
+click, type, evaluate, style, viewport, appearance,
+navigate, and reload.
+
+| Field | Meaning |
+| --- | --- |
+| `navigated?: { from, to }` | A change in the committed main-frame URL, including redirects, hash changes, and `history.pushState`. |
+| `popups?: [{ url, outcome }]` | Popup request URLs and what Lens did with them. `opened` means Lens created a sign-in window, `denied` means it blocked the request, and `routed-external` means it handed the URL to the existing external opener. |
+| `dialog?: { type, message, handled }` | The first JavaScript dialog handled during the action. `type` is `alert`, `confirm`, `prompt`, or `beforeunload`. `handled` is `accepted` or `dismissed`. Chromium leaves the `beforeunload` message empty. |
+| `domChanged: boolean` | A main document replacement or observed DOM mutation. A property-only change such as an input value or scroll position can leave this false. |
+
+Lens observes a short window after the action. When main-frame navigation is
+already pending, it waits up to about three seconds for commit. Work the page
+schedules after the observation window may appear in a later snapshot.
+
+Click and type accept `expectUrl`. Use the exact, case-sensitive committed URL,
+or append `*` to a literal URL prefix. For example,
+`https://example.com/orders/*` matches any URL starting with
+`https://example.com/orders/`. A mismatch reports both URLs as a tool error.
+The action has already run when this check fails.
+
+Lens accepts alerts and dismisses confirms, prompts, and beforeunload dialogs
+during agent tools. If a dialog opens during a read or after action settling
+while a tool is still running, Lens reports it with the same dialog fields.
+Reads that report a dialog leave `domChanged` false because they do not observe
+DOM mutations. Pass `dialog: "accept"` or `dialog: "dismiss"` on a page
+action to override that default. For an accepted prompt, `promptText` supplies
+the answer. If omitted, Lens uses the page's default prompt value. The prompt override is
+available in the main frame of a Lens tab or sign-in window. When no
+agent tool is running for the session, Electron handles dialogs as usual.
+Dialog handling itself requires no extra Developer Mode or host approval.
+
 ## Files And Data
 
 - Lens source-mapping preferences are stored in app settings:
