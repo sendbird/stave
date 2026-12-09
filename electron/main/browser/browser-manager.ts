@@ -8,6 +8,7 @@ import {
 import { lensMemoryBudgetKB, lensReopenCooldownUntil } from "../../../src/lib/lens/lens-memory-policy";
 import { isCdpPageSleeping, setCdpPageSleeping } from "./browser-cdp-controller";
 import { forgetLensAutomation, noteLensDirectInput } from "./browser-automation-control";
+import { isLensSyntheticInputActive } from "./browser-synthetic-input";
 import { LensResourceHistory, type LensResourceEvent } from "../../../src/lib/lens/lens-resource-history";
 import { isLensKeptActive, setLensKeptActive } from "./lens-resource-preferences";
 import { lensCaptureLane } from "./browser-capture-lane";
@@ -885,6 +886,7 @@ function wireBrowserSession(args: {
   // Direct input on the page takes control back from an active agent. Input
   // while visual comments are on drafts feedback instead of driving the page.
   const noteDirectInput = () => {
+    if (isLensSyntheticInputActive(webContents.id)) return;
     const owner = getSessionForWebContentsId(webContents.id);
     if (owner && !owner.annotationOverlayActive) noteLensDirectInput({ workspaceId, lensSessionId });
   };

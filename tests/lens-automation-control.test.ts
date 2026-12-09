@@ -95,15 +95,26 @@ describe("Lens direct input takes control back", () => {
     expect(getLensAutomation(session).pausedBy).toBe("user");
   });
 
-  test("input during an agent action stops page actions, but an agent's own click does not", async () => {
+  test("input while an agent click prepares or waits stops page actions", async () => {
     const session = target();
     let release!: () => void;
     const wait = new Promise<void>((resolve) => { release = resolve; });
-    const click = runLensAutomation("stave_lens_click", async () => { bindLensAutomation(session); await wait; });
-    // The click's synthetic events reach the page like the user's would.
-    expect(noteLensDirectInput(session)).toBe(false);
+    const click = runLensAutomation("stave_lens_click", async () => {
+      bindLensAutomation(session);
+      await wait;
+      assertLensAutomationAllowed();
+    });
+    // Only the CDP delivery itself is the agent's (browser-synthetic-input);
+    // a real click while the tool resolves its target or waits is the user's.
+    expect(noteLensDirectInput(session)).toBe(true);
     release();
-    await click;
+    await expect(click).rejects.toThrow("took over");
+    pauseLensAutomation(session, false);
+  });
+
+  test("input during an agent action stops later page actions", async () => {
+    const session = target();
+    await runLensAutomation("stave_lens_click", async () => bindLensAutomation(session));
     const navigate = runLensAutomation("stave_lens_navigate", async () => {
       bindLensAutomation(session);
       expect(noteLensDirectInput(session)).toBe(true);
@@ -160,8 +171,30 @@ test("attributes a download only to its active session or a recent page action",
 
   await runLensAutomation("list", async () => bindLensAutomation(session));
   expect(attributeLensDownload(session, now + 5_001)).toBeUndefined();
+  forgetLensAutomation(session);
+});
+
+test("a download from the agent's last action stays the agent's after the user takes over", async () => {
+  const session = target();
+  await runLensAutomation("stave_lens_click", async () => bindLensAutomation(session), undefined, { actsOnPage: true });
+  const acted = performance.now();
+  expect(noteLensDirectInput(session)).toBe(true);
+  expect(attributeLensDownload(session, acted + 1_000)).toBeDefined();
   pauseLensAutomation(session, true);
-  expect(attributeLensDownload(session)).toBeUndefined();
+  expect(attributeLensDownload(session, acted + 1_000)).toBeDefined();
+  expect(attributeLensDownload(session, acted + 5_001)).toBeUndefined();
+  forgetLensAutomation(session);
+});
+
+test("an action that finishes after a takeover still attributes its late download", async () => {
+  const session = target();
+  let release!: () => void;
+  const wait = new Promise<void>((resolve) => { release = resolve; });
+  const click = runLensAutomation("stave_lens_click", async () => { bindLensAutomation(session); await wait; }, undefined, { actsOnPage: true });
+  expect(noteLensDirectInput(session)).toBe(true);
+  release();
+  await click.catch(() => undefined);
+  expect(attributeLensDownload(session, performance.now() + 1_000)).toBeDefined();
   forgetLensAutomation(session);
 });
 

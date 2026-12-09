@@ -13,8 +13,6 @@ type State = LensAutomationState & {
   lastAgentAt?: number;
   /** Page-driving agent tools in flight. */
   driving: number;
-  /** Agent tools in flight that send input to the page, whose own events must not count as the user's. */
-  inputTools: number;
 };
 type Lease = {
   state?: State;
@@ -39,15 +37,13 @@ const DOWNLOAD_ATTRIBUTION_MS = 5_000;
 const states = new Map<string, State>();
 const MAX_PREVIEWS = 8;
 const context = new AsyncLocalStorage<Lease>();
-/** Tools whose work is page input; the page cannot tell their events from the user's. */
-const INPUT_TOOLS = new Set(["stave_lens_click", "stave_lens_type", "stave_lens_fill_saved_account"]);
 /**
  * Tools that drive the document the user is now using. Only these arm the
  * takeover pause and only these stop while it holds; reads, captures and
  * presentation changes keep working so the agent can still see the page.
  */
 const DRIVING_TOOLS = new Set([
-  ...INPUT_TOOLS, "stave_lens_navigate", "stave_lens_reload", "stave_lens_evaluate", "stave_lens_set_style",
+  "stave_lens_click", "stave_lens_type", "stave_lens_fill_saved_account", "stave_lens_navigate", "stave_lens_reload", "stave_lens_evaluate", "stave_lens_set_style",
   "stave_lens_call_site_tool",
 ]);
 /**
@@ -67,7 +63,7 @@ function stateFor(target: LensReviewTarget): State {
   if (!state) {
     state = {
       workspaceId: target.workspaceId, lensSessionId: target.lensSessionId,
-      paused: false, running: 0, generation: 0, leases: new Set(), inputTools: 0, driving: 0,
+      paused: false, running: 0, generation: 0, leases: new Set(), driving: 0,
     };
     states.set(key, state);
   }
@@ -84,7 +80,7 @@ export function forgetLensAutomation(target: LensReviewTarget): void {
 export function getLensAutomation(target: LensReviewTarget): LensAutomationState {
   const {
     generation: _generation, leases: _leases, lastActionAt: _lastActionAt,
-    lastAgentAt: _lastAgentAt, inputTools: _inputTools, driving: _driving, ...state
+    lastAgentAt: _lastAgentAt, driving: _driving, ...state
   } = stateFor(target);
   return state;
 }
@@ -121,7 +117,6 @@ export function pauseLensAutomation(target: LensReviewTarget, paused: boolean, b
   state.pausedBy = paused ? by : undefined;
   state.preview = undefined;
   state.redactions = undefined;
-  if (paused) state.lastActionAt = undefined;
   state.capturedAt = undefined;
   return getLensAutomation(target);
 }
@@ -147,7 +142,7 @@ export function assertLensAutomationAllowed() {
  */
 export function noteLensDirectInput(target: LensReviewTarget, now = Date.now()): boolean {
   const state = states.get(stateKey(target));
-  if (!state || state.paused || state.inputTools > 0) return false;
+  if (!state || state.paused) return false;
   const active = state.driving > 0 || (state.lastAgentAt !== undefined && now - state.lastAgentAt <= LENS_AUTO_PAUSE_WINDOW_MS);
   if (!active) return false;
   pauseLensAutomation(target, true, "page-input");
@@ -162,7 +157,6 @@ export function bindLensAutomation(target: LensReviewTarget) {
     current.generation = current.state.generation;
     assertLensAutomationAllowed();
     current.state.running++;
-    if (INPUT_TOOLS.has(current.tool)) current.state.inputTools++;
     if (DRIVING_TOOLS.has(current.tool)) {
       current.state.driving++;
       current.state.lastAgentAt = Date.now();
@@ -202,8 +196,9 @@ export async function runLensAutomation<T>(
     try {
       const result = await run().finally(() => {
         const current = context.getStore()!;
-        if (current.acquired && current.actsOnPage && current.state &&
-            current.generation === current.state.generation) {
+        // Downloads the action set off can land after a takeover or pause;
+        // they stay the agent's, so the pause must not end attribution.
+        if (current.acquired && current.actsOnPage && current.state) {
           current.state.lastActionAt = performance.now();
         }
       });
@@ -234,7 +229,6 @@ export async function runLensAutomation<T>(
       const current = context.getStore()!;
       if (current.acquired && current.state) {
         current.state.running--;
-        if (INPUT_TOOLS.has(current.tool)) current.state.inputTools--;
         if (DRIVING_TOOLS.has(current.tool)) {
           current.state.driving--;
           current.state.lastAgentAt = Date.now();

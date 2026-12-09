@@ -9,6 +9,7 @@ import type {
   LensStyleEdit,
 } from "../../../src/lib/lens/lens.types";
 import { getSessionIdentityForWebContentsId } from "./browser-manager";
+import { withLensSyntheticInput } from "./browser-synthetic-input";
 import {
   borrowLensGuestFocus,
   releaseLensGuestFocus,
@@ -36,7 +37,8 @@ async function sendCommand(
   method: string,
   params?: Record<string, unknown>,
 ): Promise<unknown> {
-  return sendCdpCommand(webContentsId, method, params);
+  if (!method.startsWith("Input.")) return sendCdpCommand(webContentsId, method, params);
+  return withLensSyntheticInput(webContentsId, () => sendCdpCommand(webContentsId, method, params));
 }
 
 /**
