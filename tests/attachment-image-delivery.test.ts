@@ -17,6 +17,8 @@ const RECORDS: AttachmentDeliveryRecord[] = [
   { filePath: "diagram.svg", delivery: "path", reason: "image" },
 ];
 
+// Reading the catalog registers each model's default effort process-wide, so
+// these fixtures use model ids no other test resolves.
 function serveCodexCatalog(models: unknown[] | Error) {
   let reads = 0;
   Object.defineProperty(globalThis, "window", { configurable: true, value: { api: { provider: {
@@ -45,9 +47,9 @@ describe("a workspace image's label follows how the provider sends it", () => {
   });
 
   test("a Codex model with image input sends it as an image", async () => {
-    serveCodexCatalog([{ id: "gpt-5.5", model: "gpt-5.5", inputModalities: ["text", "image"] }]);
+    serveCodexCatalog([{ id: "image-test-model", model: "image-test-model", inputModalities: ["text", "image"] }]);
     const labeled = await labelNativeImageAttachments({
-      records: RECORDS, providerId: "codex", model: "gpt-5.5", codexRuntime: { accountProfileId: "image-model" },
+      records: RECORDS, providerId: "codex", model: "image-test-model", codexRuntime: { accountProfileId: "image-model" },
     });
     expect(deliveryOf(labeled, "shot.png")).toBe("image");
     expect(deliveryOf(labeled, "diagram.svg")).toBe("path");
@@ -74,7 +76,7 @@ describe("a workspace image's label follows how the provider sends it", () => {
   test("an unreadable Codex catalog falls back to path, as the runtime falls back to text", async () => {
     serveCodexCatalog(new Error("app server down"));
     const labeled = await labelNativeImageAttachments({
-      records: RECORDS, providerId: "codex", model: "gpt-5.5", codexRuntime: { accountProfileId: "catalog-down" },
+      records: RECORDS, providerId: "codex", model: "image-test-model", codexRuntime: { accountProfileId: "catalog-down" },
     });
     expect(deliveryOf(labeled, "shot.png")).toBe("path");
   });
