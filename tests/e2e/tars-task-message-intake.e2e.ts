@@ -46,6 +46,17 @@ for (const [lang, theme] of [["en", "light"], ["ko", "dark"]] as const) {
     await page.waitForTimeout(300);
     expect(await sentCount(page)).toBe(before);
 
+    // A restart keeps the source and the open question: the reloaded composer still holds the send.
+    await page.waitForTimeout(500);
+    await page.reload();
+    await expect(editor).toBeEditable();
+    await expect(header).toHaveAttribute("data-tars-intake-status", "mismatch");
+    await expect(header.locator("[data-tars-intake-from]")).toContainText("Checkout copy · storefront");
+    await send.click();
+    await editor.press("Enter");
+    await page.waitForTimeout(300);
+    expect(await sentCount(page)).toBe(before);
+
     // Cancel import: the words and the selection are what they were.
     await header.locator('[data-tars-intake-action="cancel"]').click();
     await expect(header).toHaveCount(0);

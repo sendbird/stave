@@ -5,9 +5,11 @@ import { applyAppLocale, i18n } from "@/i18n";
 import { buildTarsTaskMessageDraft, TARS_ISSUE_EXCERPT_MAX_CHARS, type TarsIntakeSource } from "../src/lib/tars/intake";
 import {
   cancelTarsIntake, chooseTarsIntakeTargetAgain, clearTarsIntakeSource, keepTarsIntakeTarget, stageTarsTaskMessageIntake, tarsIntakeHoldsSend, tarsIntakeStatus,
-  useTarsIntakeSourceStore,
 } from "../src/store/tars-intake";
-import { resetTarsDraftForTests, setTarsDraftAttachments, setTarsDraftTarget, setTarsDraftText, setTarsDraftWorkingChanges, useTarsDraftStore } from "../src/store/tars-draft-store";
+import {
+  flushTarsDraft, hydrateTarsDraft, resetTarsDraftForTests, setTarsDraftAttachments, setTarsDraftTarget, setTarsDraftText, setTarsDraftWorkingChanges, useTarsDraftStore,
+} from "../src/store/tars-draft-store";
+import { TarsComposerDraftSchema, type SaveTarsComposerDraftInput, type TarsComposerDraft } from "../src/lib/tars/composer-draft";
 import { TarsIntakeSourceHeader } from "../src/components/tars/TarsIntakeSource";
 import type { TarsResponsibility } from "../src/lib/tars/types";
 
@@ -20,8 +22,25 @@ const rows = new Map([[rowA.id, rowA], [rowB.id, rowB]]);
 const rowOf = (id: string) => rows.get(id);
 const sourceB: TarsIntakeSource = { kind: "task", taskId: "task-b", taskTitle: "Checkout", workspaceId: "ws-b", project: "project-b" };
 const draftOf = (content: string) => buildTarsTaskMessageDraft({ source: sourceB, role: "assistant", content, request: "Follow up on this." });
-const status = () => tarsIntakeStatus(useTarsIntakeSourceStore.getState(), useTarsDraftStore.getState().target, rowOf);
+const status = () => tarsIntakeStatus(intake(), useTarsDraftStore.getState().target, rowOf);
 const fileA = { type: "file_context" as const, filePath: "notes.md", content: "# Notes", language: "markdown" };
+const intake = () => useTarsDraftStore.getState().intake;
+
+/** A draft store that saves like the desktop host: one row, checked against the stored schema. */
+function fakeBridge() {
+  const host = { saved: null as TarsComposerDraft | null };
+  const bridge = () => ({
+    getDraft: async () => host.saved,
+    saveDraft: async ({ draft }: SaveTarsComposerDraftInput) => { host.saved = draft === null ? null : TarsComposerDraftSchema.parse(JSON.parse(JSON.stringify(draft))); },
+  });
+  return { host, bridge: bridge(), bridgeAfterRestart: bridge };
+}
+/** Saves the draft, forgets everything in memory and reads the saved copy back through a new bridge, as quitting and starting Stave again does. */
+async function restart(store: ReturnType<typeof fakeBridge>) {
+  await flushTarsDraft();
+  resetTarsDraftForTests(); clearTarsIntakeSource();
+  await hydrateTarsDraft(store.bridgeAfterRestart());
+}
 
 describe("a Tars draft from a Task message", () => {
   test("quotes the message as bounded, untrusted context and names no target", () => {
@@ -92,7 +111,7 @@ describe("a Tars draft from a Task message", () => {
     expect(after.attachments).toEqual([fileA]);
     expect(after.target).toEqual({ responsibilityId: "work-a" });
     expect(after.includeWorkingChanges).toBe(true);
-    expect(useTarsIntakeSourceStore.getState().source).toBeNull();
+    expect(intake()).toBeNull();
     expect(status()).toBe("none");
   });
 
@@ -106,12 +125,57 @@ describe("a Tars draft from a Task message", () => {
     expect(useTarsDraftStore.getState()).toMatchObject({ attachments: [file], savedMarkdown: [pin] });
   });
 
+  test("a restart keeps the import's source and the open target question, so the send still waits", async () => {
+    const store = fakeBridge();
+    await hydrateTarsDraft(store.bridge);
+    setTarsDraftText("Earlier user draft");
+    setTarsDraftTarget({ responsibilityId: "work-a" });
+    stageTarsTaskMessageIntake(draftOf("Imported context B"), sourceB);
+    expect(status()).toBe("mismatch");
+    await restart(store);
+    expect(useTarsDraftStore.getState().target).toEqual({ responsibilityId: "work-a" });
+    expect(intake()?.source).toEqual(sourceB);
+    expect(status()).toBe("mismatch");
+    expect(tarsIntakeHoldsSend(status())).toBe(true);
+    // The user's answer survives a restart too: a kept target stays kept.
+    keepTarsIntakeTarget();
+    await restart(store);
+    expect(status()).toBe("kept");
+    expect(tarsIntakeHoldsSend(status())).toBe(false);
+  });
+
+  test("choosing another work survives a restart and keeps holding the send", async () => {
+    const store = fakeBridge();
+    await hydrateTarsDraft(store.bridge);
+    setTarsDraftTarget({ responsibilityId: "work-a" });
+    stageTarsTaskMessageIntake(draftOf("Imported context B"), sourceB);
+    chooseTarsIntakeTargetAgain();
+    await restart(store);
+    expect(status()).toBe("choosing");
+    expect(tarsIntakeHoldsSend(status())).toBe(true);
+  });
+
+  test("cancelling an import after a restart still puts back the draft from before it", async () => {
+    const store = fakeBridge(); const { host } = store;
+    await hydrateTarsDraft(store.bridge);
+    setTarsDraftText("Earlier user draft");
+    setTarsDraftTarget({ responsibilityId: "work-a" });
+    setTarsDraftWorkingChanges(true);
+    stageTarsTaskMessageIntake(draftOf("Imported context B"), sourceB);
+    await restart(store);
+    cancelTarsIntake();
+    expect(useTarsDraftStore.getState()).toMatchObject({ text: "Earlier user draft", target: { responsibilityId: "work-a" }, includeWorkingChanges: true });
+    expect(status()).toBe("none");
+    await flushTarsDraft();
+    expect(host.saved).toEqual({ text: "Earlier user draft", includeWorkingChanges: true, target: { responsibilityId: "work-a" }, requestId: null });
+  });
+
   test("an import that does not fit changes nothing", () => {
     setTarsDraftText("x".repeat(30_000));
     setTarsDraftTarget({ responsibilityId: "work-a" });
     expect(() => stageTarsTaskMessageIntake(draftOf("y".repeat(5_000)), sourceB)).toThrow();
     expect(useTarsDraftStore.getState().text).toHaveLength(30_000);
-    expect(useTarsIntakeSourceStore.getState().source).toBeNull();
+    expect(intake()).toBeNull();
   });
 });
 

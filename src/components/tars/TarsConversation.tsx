@@ -53,7 +53,7 @@ import {
   appendTarsDraft, beginTarsDraftSend, flushTarsDraft, hydrateTarsDraft, setTarsDraftText, setTarsDraftWorkingChanges, settleTarsDraftSend, useTarsDraftStore,
 } from "@/store/tars-draft-store";
 import {
-  cancelTarsIntake, chooseTarsIntakeTargetAgain, clearTarsIntakeSource, keepTarsIntakeTarget, tarsIntakeHoldsSend, tarsIntakeStatus, useTarsIntakeSourceStore,
+  cancelTarsIntake, chooseTarsIntakeTargetAgain, clearTarsIntakeSource, keepTarsIntakeTarget, tarsIntakeHoldsSend, tarsIntakeStatus,
 } from "@/store/tars-intake";
 import { TarsIntakeSourceHeader } from "./TarsIntakeSource";
 import {
@@ -292,14 +292,12 @@ export function TarsConversation({ state, name, initialSettings, titleOf, rowOf,
   const savedMarkdown = useTarsDraftStore((draft) => draft.savedMarkdown);
   const target = useTarsDraftStore((draft) => draft.target);
   // An imported Task message: where it came from, apart from the work the draft sends to. A mismatch holds every send until the user chooses.
-  const intakeSource = useTarsIntakeSourceStore((state) => state.source);
-  const intakeTargetAtImport = useTarsIntakeSourceStore((state) => state.targetAtImport);
-  const intakeChoice = useTarsIntakeSourceStore((state) => state.choice);
+  const intake = useTarsDraftStore((draft) => draft.intake);
   const rowById = (id: string) => rowOf?.(id) ?? responsibilities?.find((row) => row.id === id);
   const targetRow = target ? rowById(target.responsibilityId) : undefined;
   const attachmentRunKeys = useTarsAttachmentRunKeys(targetRow, Boolean(savedMarkdown?.length));
   const deliverableMarkdown = savedMarkdown?.filter((ref) => attachmentRunKeys?.has(ref.artifactId.slice(0, 16)));
-  const intakeStatus = tarsIntakeStatus({ source: intakeSource, targetAtImport: intakeTargetAtImport, choice: intakeChoice }, target, rowById);
+  const intakeStatus = tarsIntakeStatus(intake, target, rowById);
   const workMentionOptions = useMemo(() => (responsibilities ?? []).map((row) => ({
     id: row.id, title: row.title,
     description: `${t(`shell:tars.states.${row.state}`)} · ${row.repositoryPath} · ${row.id}`,
@@ -539,7 +537,7 @@ export function TarsConversation({ state, name, initialSettings, titleOf, rowOf,
         <TarsDecisionDock items={dockItems} controller={dockRef} preferredId={publish?.open?.id} busy={state.busy || answering || Boolean(publish?.busyId)}
           onEmptyFocus={focusSettled} onDismiss={focusComposer} />
       </TarsRecordOpenWorkContext>
-      <TarsIntakeSourceHeader source={intakeSource} target={target} status={intakeStatus} rowOf={rowById} disabled={composerDisabled}
+      <TarsIntakeSourceHeader source={intake?.source ?? null} target={target} status={intakeStatus} rowOf={rowById} disabled={composerDisabled}
         onKeep={() => { keepTarsIntakeTarget(); focusComposer(); }} onChoose={() => { chooseTarsIntakeTargetAgain(); focusComposer(); }}
         onCancel={() => { cancelTarsIntake(); focusComposer(); }} />
       {/* Suggestions only fill an empty message box; they never send. */}
