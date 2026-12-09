@@ -37,8 +37,12 @@ async function sendCommand(
   method: string,
   params?: Record<string, unknown>,
 ): Promise<unknown> {
-  if (!method.startsWith("Input.")) return sendCdpCommand(webContentsId, method, params);
-  return withLensSyntheticInput(webContentsId, () => sendCdpCommand(webContentsId, method, params));
+  // A pressed mouse reaches the guest as one mouse down; `Input.insertText`
+  // commits text without key events, so it claims none.
+  const produces = method === "Input.dispatchMouseEvent" && params?.type === "mousePressed"
+    ? (["mouseDown"] as const)
+    : [];
+  return withLensSyntheticInput(webContentsId, produces, () => sendCdpCommand(webContentsId, method, params));
 }
 
 /**
