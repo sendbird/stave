@@ -5,6 +5,7 @@ import { TarsAllowRulesProvider } from "./TarsAllowRules";
 import { ReportArtifactPreviewProvider } from "@/components/agent-runs/ReportArtifactLink";
 import { Tooltip } from "@/components/aui/components/Tooltip";
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { create } from "zustand";
 import { ListTodo, Settings, X } from "lucide-react";
 import { TarsGuideButton } from "./TarsGuide";
 import { TarsInsights } from "./TarsInsights";
@@ -71,6 +72,9 @@ import { focusTarsTrayLane, TarsStartContext, type TarsStartInfo } from "./TarsS
 import { buildTarsStartCounts, listTarsStartRepositories } from "@/lib/tars/start";
 
 const NO_RESPONSIBILITIES: TarsResponsibility[] = [];
+type TaskOpenTarget = Pick<TarsResponsibility, "repositoryPath"> & { taskId: string; workspaceId: string };
+// Repository and workspace navigation can unmount Tars before the task loads.
+const useTaskOpen = create<{ pending: TaskOpenTarget | null; failed: TaskOpenTarget | null }>(() => ({ pending: null, failed: null }));
 
 /** The header indicator's button: the tray's own opener. */
 function trayIndicator() {
@@ -131,7 +135,9 @@ function TarsViewContent() {
   useEffect(() => {
     if (pinned ? !pinnedTrayOpen : !trayPopoverOpen) setTrayGrouped(false);
   }, [pinned, pinnedTrayOpen, trayPopoverOpen]);
-  const [openError, setOpenError] = useState(false);
+  const failedTask = useTaskOpen((state) => state.failed);
+  const openingTask = useTaskOpen((state) => state.pending !== null);
+  const [navigationError, setNavigationError] = useState(false);
   // A retried click keeps its request ID, so a lost acknowledgement cannot apply twice.
   const clicks = useRef(new Map<string, string>());
   // What the last queue move did, for screen readers; the record line says it in the conversation too.
@@ -178,7 +184,7 @@ function TarsViewContent() {
   // "Show me the report": a show action the host admitted opens the side view once; reading the conversation again never replays it.
   const receipts = conversation.conversation?.receipts;
   const openActivity = useCallback(() => setActivityOpen(true), []);
-  const navigationFailed = useCallback(() => setOpenError(true), []);
+  const navigationFailed = useCallback(() => setNavigationError(true), []);
   useTarsOpenRequests(receipts, responsibilities, Boolean(snapshot), openActivity, navigationFailed);
   useEffect(() => {
     if (!receipts) return;
@@ -208,19 +214,31 @@ function TarsViewContent() {
     receipts: conversation.conversation.receipts, records: conversation.conversation.records, answers: conversation.conversation.answers ?? [],
     activity: conversation.conversation.activity, responsibilities }) : [], [conversation.conversation, responsibilities, snapshot]);
   /** Opens a task of the work: its own, or the one a request waits in (a helper's), in the work's repository. */
-  async function openTask(row: Pick<TarsResponsibility, "repositoryPath">, taskId: string, workspaceId: string) {
+  async function openTask(target: TaskOpenTarget) {
+    if (useTaskOpen.getState().pending) return;
+    useTaskOpen.setState({ pending: target });
+    const before = useAppStore.getState();
     try {
-      await focusTaskAttention({ taskId, workspaceId, repositoryPath: row.repositoryPath, refreshFromPersistence: true });
-      if (!useAppStore.getState().tasks.some((task) => task.id === taskId)) throw new Error();
+      await focusTaskAttention({ ...target, refreshFromPersistence: true });
+      if (!useAppStore.getState().tasks.some((task) => task.id === target.taskId)) throw new Error();
+      if (useTaskOpen.getState().pending !== target) return;
+      useTaskOpen.setState({ pending: null, failed: null });
       exitToWorkspace("tars");
-    } catch { setOpenError(true); }
+    } catch {
+      if (useTaskOpen.getState().pending !== target) return;
+      useTaskOpen.setState({ pending: null, failed: target });
+      const after = useAppStore.getState();
+      const switchedToTarget = (after.repositoryPath === target.repositoryPath && before.repositoryPath !== after.repositoryPath)
+        || (after.activeWorkspaceId === target.workspaceId && before.activeWorkspaceId !== after.activeWorkspaceId);
+      if (after.activeAppSurface.kind === "workspace" && switchedToTarget) after.openTars();
+    }
   }
   async function open(row: TarsResponsibility) {
-    if (row.taskId) await openTask(row, row.taskId, row.executionWorkspaceId ?? row.workspaceId);
+    if (row.taskId) await openTask({ repositoryPath: row.repositoryPath, taskId: row.taskId, workspaceId: row.executionWorkspaceId ?? row.workspaceId });
   }
   const openRequestTask = (target: { responsibilityId: string; taskId: string; workspaceId: string }) => {
     const row = rowOf(target.responsibilityId);
-    if (row) void openTask(row, target.taskId, target.workspaceId);
+    if (row) void openTask({ repositoryPath: row.repositoryPath, taskId: target.taskId, workspaceId: target.workspaceId });
   };
   async function submit(input: Omit<TarsActInput, "source">) {
     const done = await command(async (bridge) => {
@@ -418,9 +436,17 @@ function TarsViewContent() {
         error={clearing.errors.get("conversation") ?? clearing.errors.get(normalizeTarsClearScopes(["conversation", "work"]).join(",")) ?? null}
         onClear={(includeWork) => clearing.clear(includeWork ? ["conversation", "work"] : ["conversation"], "click")} /> : null}
       <Tooltip content={t("shell:tars.conversation.settings")}><Button variant="ghost" size="icon-sm" disabled={!snapshot} focusableWhenDisabled aria-label={t("shell:tars.conversation.settings")} onClick={() => setSettingsOpen(true)}><Settings /></Button></Tooltip>
-      <Tooltip content={t("shell:tars.close")}><Button variant="ghost" size="icon-sm" aria-label={t("shell:tars.close")} onClick={close}><X /></Button></Tooltip>
+      <Tooltip content={t("shell:tars.close")}><Button variant="ghost" size="icon-sm" aria-label={t("shell:tars.close")} onClick={() => {
+        useTaskOpen.setState({ pending: null, failed: null });
+        close();
+      }}><X /></Button></Tooltip>
     </div>} />
-    {error || openError ? <div role="alert" className={sx(styles.errorBar)}><p>{error ?? t("shell:tars.openFailed")}</p><Button variant="secondary" size="xs" onClick={() => { setOpenError(false); void refresh(); }}>{t("shell:tars.retry")}</Button></div> : null}
+    {error ? <div role="alert" className={sx(styles.errorBar)} data-tars-snapshot-error=""><p>{snapshot ? error : t("shell:tars.snapshotFailed")}</p>
+      <Button variant="secondary" size="xs" onClick={() => void refresh()}>{t("shell:tars.reloadWork")}</Button></div> : null}
+    {failedTask ? <div role="alert" className={sx(styles.errorBar)} data-tars-task-open-error=""><p>{t("shell:tars.openFailed")}</p>
+      <Button variant="secondary" size="xs" disabled={openingTask} onClick={() => void openTask(failedTask)}>{t("shell:tars.retryOpenTask")}</Button></div> : null}
+    {navigationError ? <div role="alert" className={sx(styles.errorBar)}><p>{t("shell:tars.navigationFailed")}</p>
+      <Button variant="secondary" size="xs" onClick={() => setNavigationError(false)}>{t("shell:tars.batch.close")}</Button></div> : null}
     <div className={sx(styles.workspace)}>
       {/* A notice for ended work reads the work, its run and the tray's handlers from here, to show its result card. */}
       <TarsResultProvider responsibilities={responsibilities} runs={runs} activity={conversation.conversation?.activity} records={records} actions={trayActions}
