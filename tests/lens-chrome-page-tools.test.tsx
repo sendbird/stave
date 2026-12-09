@@ -11,6 +11,7 @@ import type { LensPanelTab } from "../src/lib/lens/lens-log-format";
 
 function renderChrome(args: {
   panelTab: LensPanelTab;
+  canStartAnnotation?: boolean;
   annotationActive?: boolean;
   isLoading?: boolean;
 }) {
@@ -49,6 +50,7 @@ function renderChrome(args: {
         consoleEntryCount: 12,
         networkEntryCount: 1,
         overlayModes: {
+          canStartAnnotation: args.canStartAnnotation ?? true,
           isAnnotationModeActive: Boolean(args.annotationActive),
           isBoxInspectActive: false,
           isPickerActive: false,
@@ -97,8 +99,17 @@ describe("LensChrome page tools", () => {
     }
   });
 
+  test("visual comments require an open task on the preview tab", () => {
+    const markup = renderChrome({ panelTab: "preview", canStartAnnotation: false });
+    expect(isDisabled(buttonTag(markup, "Toggle visual comments"))).toBe(true);
+  });
+
   test("an active comment mode can still be turned off from another tab", () => {
-    const markup = renderChrome({ panelTab: "console", annotationActive: true });
+    const markup = renderChrome({
+      panelTab: "console",
+      canStartAnnotation: false,
+      annotationActive: true,
+    });
     expect(isDisabled(buttonTag(markup, "Toggle visual comments"))).toBe(false);
     expect(isDisabled(buttonTag(markup, "Pick element"))).toBe(true);
   });

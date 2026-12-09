@@ -89,6 +89,7 @@ function renderChrome(fullView: LensChromeFullView, url = "http://localhost:5173
         consoleEntryCount: 4,
         networkEntryCount: 0,
         overlayModes: {
+          canStartAnnotation: true,
           isAnnotationModeActive: false,
           isBoxInspectActive: false,
           isPickerActive: false,
