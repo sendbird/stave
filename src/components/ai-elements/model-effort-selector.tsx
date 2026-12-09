@@ -2,7 +2,8 @@ import { getAgentDisplayName } from "@/lib/agents/display";
 import { i18n, useTranslation } from "@/i18n";
 import { Button as AuiButton } from "@/components/aui/components/Button";
 import { Tooltip } from "@/components/aui/components/Tooltip";
-import { AlertCircle, Bot, ChevronDown, RefreshCcw, Search, Sparkles, Zap } from "lucide-react";
+import { AlertCircle, Bot, ChevronDown, Pin, RefreshCcw, Search, Sparkles, Zap } from "lucide-react";
+import { describeModelPinScope, resolveModelPinScope } from "@/lib/providers/model-pin-scope";
 import {
   Fragment,
   type KeyboardEvent,
@@ -561,6 +562,12 @@ export function ModelEffortSelector(args: ModelEffortSelectorProps) {
       : args.value.providerId === "cursor"
         ? getCursorModelPresentation(args.value).label
         : args.value.label;
+  // How far the current pick reaches; none for Auto, which resolves per turn.
+  const pinScope = resolveModelPinScope({
+    selection: { isAuto: args.value.isAuto, label: displayLabel },
+    autoAvailable: args.agents?.active ? args.agents.autoAvailable : args.options.some((option) => option.isAuto),
+    agentRoute: args.agents?.active ? args.agents.route : null,
+  });
 
   const showTab = (next: RailValue) => {
     // The person chose a tab; a waiting open request must not move them.
@@ -998,6 +1005,12 @@ export function ModelEffortSelector(args: ModelEffortSelectorProps) {
                 </span>
               </AuiButton>
             </div>
+          ) : null}
+          {pinScope ? (
+            <p className={sx(styles.pinScope)} data-testid="model-pin-scope">
+              <Pin aria-hidden="true" className={sx(styles.pinScopeIcon)} />
+              <span>{describeModelPinScope(pinScope)}</span>
+            </p>
           ) : null}
           {args.accountActions && !pinMode ? (
             <ModelPickerAccountFooter onNavigate={() => setOpen(false)} />

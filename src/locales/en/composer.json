@@ -217,6 +217,10 @@
     "extraCopy60": "On",
     "extraCopy61": "Off"
   },
+  "modelPinScope": {
+    "pinned": "{{model}} pinned from now · until you switch to Auto · helpers pick their model when they run",
+    "agentFixed": "{{model}} fixed by this agent · helpers pick their model when they run"
+  },
   "modelEffortSelectorUtils": {
     "label": "None",
     "heading": "Models",

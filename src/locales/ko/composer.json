@@ -215,6 +215,10 @@
     "extraCopy60": "켜짐",
     "extraCopy61": "꺼짐"
   },
+  "modelPinScope": {
+    "pinned": "지금부터 {{model}} 고정 · Auto로 바꿀 때까지 · 하위 작업은 실행 시 따로 결정",
+    "agentFixed": "이 에이전트 설정으로 {{model}} 고정 · 하위 작업은 실행 시 따로 결정"
+  },
   "modelEffortSelectorUtils": {
     "label": "없음",
     "heading": "모델",
