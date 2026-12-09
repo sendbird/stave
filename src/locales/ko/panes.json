@@ -57,7 +57,6 @@
   },
   "paneTabChip": {
     "unsavedChanges": "저장되지 않은 변경 사항",
-    "stalled": "정체됨",
     "managed": "관리됨",
     "task": "작업",
     "cLISession": "CLI 세션",

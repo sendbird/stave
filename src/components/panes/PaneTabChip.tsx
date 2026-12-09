@@ -70,7 +70,7 @@ function resolveProviderToneClass(providerId: ProviderId): string {
   return toProviderWaveHueClass({ providerId });
 }
 
-interface TaskChipState {
+export interface TaskChipState {
   title: string;
   isResponding: boolean;
   isStalled: boolean;
@@ -187,22 +187,31 @@ function CliSessionChipIcon(args: { cliSessionTabId: string }) {
   );
 }
 
-function TaskChipIcon(args: { taskChip: TaskChipState }) {
+/**
+ * One status glyph per state, in the order the tab's accessible name reads
+ * them (`resolvePaneTabTaskStatus`): a turn waiting on a person draws its
+ * still state mark, a stalled turn the halted mark, a working turn the pulse
+ * loader, and an idle task its provider.
+ */
+export function TaskChipIcon(args: { taskChip: TaskChipState }) {
   useTranslation();
   const { taskChip } = args;
+  const status = resolvePaneTabTaskStatus(taskChip);
   return (
-    <span className={sx(c.taskIconWrap)}>
-      {taskChip.isResponding ? (
-        taskChip.isStalled ? (
-          <AgentRunMark kind="stalled" />
-        ) : (
-          <Loader
-            aria-hidden
-            className={taskChip.toneClass}
-            size="xs"
-            variant="pulse"
-          />
-        )
+    <span className={sx(c.taskIconWrap)} data-pane-tab-status={status ?? "idle"}>
+      {status === "awaitingApproval" ? (
+        <AgentRunMark kind="approval" />
+      ) : status === "awaitingInput" ? (
+        <AgentRunMark kind="needs-you" />
+      ) : status === "stalled" ? (
+        <AgentRunMark kind="stalled" />
+      ) : status === "working" ? (
+        <Loader
+          aria-hidden
+          className={taskChip.toneClass}
+          size="xs"
+          variant="pulse"
+        />
       ) : taskChip.provider ? (
         <ModelIcon providerId={taskChip.provider} className={sx(c.icon)} />
       ) : null}
@@ -233,15 +242,12 @@ function EditorDirtyIndicator(args: { editorTabId: string }) {
   ) : null;
 }
 
-function TaskChipBadges(args: { taskChip: TaskChipState }) {
+export function TaskChipBadges(args: { taskChip: TaskChipState }) {
   useTranslation();
+  // The run state is the icon's alone (`TaskChipIcon`); badges carry facts
+  // about the task, not a second copy of its state.
   return (
     <>
-      {args.taskChip.isStalled ? (
-        <Badge variant="warning" className={sx(c.statusBadge)}>
-          {i18n.t("panes:paneTabChip.stalled")}
-        </Badge>
-      ) : null}
       {args.taskChip.isManaged ? (
         <Badge variant="secondary" className={sx(c.statusBadge)}>
           {i18n.t("panes:paneTabChip.managed")}

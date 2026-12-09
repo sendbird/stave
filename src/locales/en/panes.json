@@ -60,7 +60,6 @@
   },
   "paneTabChip": {
     "unsavedChanges": "Unsaved changes",
-    "stalled": "Stalled",
     "managed": "Managed",
     "task": "Task",
     "cLISession": "CLI Session",
