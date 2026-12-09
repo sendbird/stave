@@ -384,6 +384,17 @@ test("a real visual comment becomes a task draft attachment", async ({}, testInf
   await commentList.getByRole("button", { name: `Remove comment ${seededPin}. h1: ${seededComment}`, exact: true }).click();
   await expect.poll(readPins).toEqual([firstPin]);
 
+  // An agent can read the comments still waiting in the task draft, not only
+  // the ones on the current page.
+  const drafts = await callTool("stave_lens_get_annotations", { scope: "drafts" });
+  expect(drafts.isError, drafts.text).toBe(false);
+  const draftPayload = drafts.structuredContent as { annotations?: unknown; draftsFresh: boolean; drafts: Array<{ taskId: string; annotations: Array<{ pin: number }> }> };
+  expect(draftPayload.annotations).toBeUndefined();
+  expect(draftPayload.draftsFresh).toBe(true);
+  expect(draftPayload.drafts).toHaveLength(1);
+  expect(draftPayload.drafts[0]!.taskId).toBe(taskId);
+  expect(draftPayload.drafts[0]!.annotations.map((item) => item.pin)).toEqual([firstPin]);
+
   const messages = await stave.page.evaluate(
     async ({ workspaceId, taskId }) =>
       window.api.persistence?.loadTaskMessages?.({ workspaceId, taskId }),

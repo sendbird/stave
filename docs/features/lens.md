@@ -138,6 +138,7 @@ Automatic presentation is limited to actions that are inherently visual or inter
 4. You can revise intent and priority from the comment strip in the task composer.
 5. Optionally use the style editor on an element comment to record live before/after style edits.
 6. Click `Send` in the comment list to append the formatted visual comments to the active task draft.
+7. An agent can read the comments still waiting in task drafts with `stave_lens_get_annotations` and `scope: "drafts"` (or `"all"` for drafts plus the current page). Stave first asks the window to save drafts; `draftsFresh: false` means that save did not confirm and the result may miss the newest comment.
 
 ### Check A Fix Against Sent Feedback
 
