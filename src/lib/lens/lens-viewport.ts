@@ -28,6 +28,7 @@ export type LensViewport = {
 
 export type LensGuestViewportRequest = {
   requestId?: string;
+  measureOnly?: true;
   workspaceId: string;
   lensSessionId: string;
   webContentsId: number;

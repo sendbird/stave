@@ -147,12 +147,14 @@ export function applyLensGuestViewport(request: LensGuestViewportRequest): LensV
   }
 
   const { size } = request;
-  const sizeChanged = record.viewportSize !== size;
-  record.viewportSize = size;
-  record.geometryDirty = true;
   refreshGuestZoom(record);
-  applyPlacement(key);
-  if (sizeChanged) notifyViewportListeners();
+  if (!request.measureOnly) {
+    const sizeChanged = record.viewportSize !== size;
+    record.viewportSize = size;
+    record.geometryDirty = true;
+    applyPlacement(key);
+    if (sizeChanged) notifyViewportListeners();
+  }
   const toPagePixels = (extent: number) => Math.max(1, Math.round(extent / record.zoomRatio));
   return {
     innerWidth: size === "fit" ? toPagePixels(record.element.clientWidth) : size.width,

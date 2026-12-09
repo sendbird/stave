@@ -44,6 +44,7 @@ export function setLensViewportSize(
 async function requestLensGuestViewport(
   session: BrowserSessionState,
   size: LensViewportSize,
+  measureOnly?: true,
 ): Promise<LensViewport> {
   const renderer = getMainWindow()?.webContents;
   if (
@@ -58,6 +59,7 @@ async function requestLensGuestViewport(
   const requestId = randomUUID();
   const payload: LensGuestViewportRequest = {
     requestId, workspaceId, lensSessionId, webContentsId, size,
+    ...(measureOnly && { measureOnly }),
   };
   const expected = await new Promise<LensViewport | null>((resolve, reject) => {
     const timer = setTimeout(() => {
@@ -74,7 +76,7 @@ async function requestLensGuestViewport(
       renderer.send("lens:guest-viewport", payload);
       // IPC is ordered. Remember the latest sent size before awaiting replies,
       // so a concurrent change or a guest rebuild cannot restore an older one.
-      rememberLensViewportSize(workspaceId, lensSessionId, size);
+      if (!measureOnly) rememberLensViewportSize(workspaceId, lensSessionId, size);
     } catch (error) {
       clearTimeout(timer);
       pending.delete(requestId);
@@ -103,7 +105,7 @@ async function waitForLensViewport(
   // Electron rounds the widget to whole DIPs before the guest applies page
   // zoom. At supported zoom levels a requested CSS size can differ by 1px.
   const tolerance = webContents.getZoomFactor() === 1 ? 0 : 1;
-  let previous: LensViewport | undefined;
+  const followsPane = size === "fit" || size.height === undefined;
   try {
     const deadline = delay(RESIZE_TIMEOUT_MS, undefined, {
       signal: timeout.signal,
@@ -120,17 +122,17 @@ async function waitForLensViewport(
       const fixedWidthReady = size === "fit" || Math.abs(viewport.innerWidth - size.width) <= tolerance;
       const fixedHeightReady = size === "fit" || size.height === undefined ||
         Math.abs(viewport.innerHeight - size.height) <= tolerance;
-      // Pane-following dimensions can legitimately change after the host's
-      // reply. Accept their latest settled size rather than wait for a
-      // rectangle the pane no longer has.
-      const widthReady = size !== "fit" || Math.abs(viewport.innerWidth - expected.innerWidth) <= 1 ||
-        viewport.innerWidth === previous?.innerWidth;
+      const widthReady = size !== "fit" || Math.abs(viewport.innerWidth - expected.innerWidth) <= 1;
       const heightReady = (size !== "fit" && size.height !== undefined) ||
-        Math.abs(viewport.innerHeight - expected.innerHeight) <= 1 ||
-        viewport.innerHeight === previous?.innerHeight;
+        Math.abs(viewport.innerHeight - expected.innerHeight) <= 1;
       if (fixedWidthReady && fixedHeightReady && widthReady && heightReady) return viewport;
-      previous = viewport;
       await Promise.race([delay(25, undefined, { ref: false }), deadline]);
+      // Dockview can change a pane-following dimension after the first reply.
+      // Read the host again without rewriting its placement or assuming that
+      // repeated guest measurements mean Chromium has received the resize.
+      if (followsPane) {
+        expected = await Promise.race([requestLensGuestViewport(session, size, true), deadline]);
+      }
     }
   } finally {
     timeout.abort();
