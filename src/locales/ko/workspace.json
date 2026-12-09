@@ -472,6 +472,16 @@
       "archiveChildrenDescription": "각 워크스페이스를 같은 안전 검사로 먼저 보관합니다. 하나라도 보관하지 못하면 이 워크스페이스도 보관하지 않습니다.",
       "childArchiveFailed": "{{name}}을(를) 보관하지 못했습니다: {{reason}}. 이 워크스페이스는 보관하지 않았습니다."
     },
+    "archiveRetention": {
+      "keptTitle": "보관 후에도 남는 기록",
+      "keptDescription": "Stave가 앱 데이터에 저장하므로 실행 보고서에서 계속 열 수 있습니다.",
+      "needsServerTitle": "다시 열 때 서버가 필요한 결과",
+      "needsServerDescription": "이 워크스페이스의 서버가 실행 중일 때만 열립니다. 필요하면 먼저 사본을 저장하세요.",
+      "report": "실행 보고서: {{name}}",
+      "savedPage": "저장된 페이지: {{label}}",
+      "savedFile": "저장된 사본: {{label}}",
+      "more_other": "외 {{count}}개"
+    },
     "openRepository": "저장소 열기",
     "collapseRepositoryList": "저장소 목록 접기",
     "workspaceRowDisplay": "워크스페이스 행 표시 방식",

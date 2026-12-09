@@ -27,6 +27,7 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { ConfirmDialog } from "@/components/layout/ConfirmDialog";
+import { useArchiveRetention, WorkspaceArchiveRetention } from "@/components/layout/workspace-archive-retention";
 import { panelBarStyles } from "@/components/layout/panel-bar.constants";
 import { setWorkspaceSidebarCollapsed } from "@/store/workspace-sidebar-fold-store";
 import { repositorySidebarStyles } from "@/components/layout/repository-workspace-sidebar.styles";
@@ -370,6 +371,11 @@ export function RepositoryWorkspaceSidebar(args: {
       isLinkedWorktree,
     });
   }, [currentRepositoryPath, recentRepositories, workspacePathById, workspaceToClose, i18n.resolvedLanguage]);
+  const archiveRetention = useArchiveRetention(
+    workspaceToClose
+      ? [workspaceToClose.id, ...(nestedArchive.include ? workspaceToClose.nested.map((child) => child.id) : [])]
+      : null,
+  );
   const collapsedWorkspaceEntries = useMemo(
     () =>
       buildCollapsedWorkspaceEntries({
@@ -1844,6 +1850,8 @@ export function RepositoryWorkspaceSidebar(args: {
           <ArchiveNestedWorkspacesOption nested={workspaceToClose.nested} checked={nestedArchive.include} failure={nestedArchive.failure}
             onCheckedChange={(include) => setNestedArchive({ include, failure: null })} />
         ) : null}
+        {/* What outlives the archive; the protections above and the recovery below come first. */}
+        {!archiveError && workspaceToClose ? <WorkspaceArchiveRetention retention={archiveRetention} /> : null}
         {archiveError && workspaceToClose && (
           <WorkspaceArchiveRecovery
             reason={archiveError}

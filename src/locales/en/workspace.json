@@ -482,6 +482,17 @@
       "archiveChildrenDescription": "Each one is archived first, with the same checks. If one cannot be archived, this workspace stays as well.",
       "childArchiveFailed": "Could not archive {{name}}: {{reason}}. This workspace was not archived."
     },
+    "archiveRetention": {
+      "keptTitle": "Kept after archiving",
+      "keptDescription": "Stave stores these in app data, so they still open from the run report.",
+      "needsServerTitle": "Needs a running server to open again",
+      "needsServerDescription": "These open only while this workspace's server runs. Save a copy first if you need one.",
+      "report": "Run report: {{name}}",
+      "savedPage": "Saved page: {{label}}",
+      "savedFile": "Saved copy: {{label}}",
+      "more_one": "and {{count}} more",
+      "more_other": "and {{count}} more"
+    },
     "openRepository": "Open Repository",
     "collapseRepositoryList": "Collapse Repository List",
     "workspaceRowDisplay": "Workspace row display",
