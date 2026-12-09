@@ -82,6 +82,9 @@ class FakeElement {
   readonly ownerDocument: FakeDocument;
   readonly localName: string;
   readonly type: string;
+  readonly pseudoStyles: Record<string, Record<string, string>> = {};
+  scrollWidth = 0;
+  scrollHeight = 0;
 
   constructor(
     owner: FakeDocument,
@@ -119,6 +122,12 @@ class FakeShadowRoot {
 
 class FakeDocument {
   readonly documentElement: FakeElement;
+  readonly defaultView = {
+    getComputedStyle: (node: FakeElement, pseudo?: string) => ({
+      content: "none", display: "inline", position: "static", transform: "none", translate: "none", float: "none",
+      ...(pseudo ? node.pseudoStyles[pseudo] : {}),
+    }),
+  };
   constructor() { this.documentElement = new FakeElement(this, "html"); }
   querySelectorAll() { return [this.documentElement, ...this.documentElement.querySelectorAll()]; }
   createRange() {
@@ -185,6 +194,33 @@ test("covers overflowing text and open shadow descendants of a sensitive element
     { x: 5, y: 5, width: 2, height: 1 },
     { x: 0, y: 2, width: 8, height: 1 },
   ]);
+});
+
+test("covers in-flow ::before/::after content, including what overflows the element", () => {
+  const document = new FakeDocument();
+  const redacted = new FakeElement(document, "span", { "data-stave-redact": "" }, [box(1, 1, 4, 2)]);
+  // `content: attr(data-code)` with `white-space: nowrap` runs past the box.
+  redacted.pseudoStyles["::after"] = { content: "attr(data-code)" };
+  redacted.scrollWidth = 8;
+  redacted.scrollHeight = 1;
+  document.documentElement.append(redacted);
+
+  expect(measure(document).rects).toEqual([
+    { x: 1, y: 1, width: 3, height: 1 },
+    { x: 1, y: 1, width: 8, height: 1 },
+  ]);
+});
+
+test("fails closed when sensitive generated content is out of flow or transformed", () => {
+  for (const style of [{ position: "absolute" }, { position: "fixed" }, { transform: "matrix(1, 0, 0, 1, 0, 40)" }, { float: "left" }]) {
+    const document = new FakeDocument();
+    const child = new FakeElement(document, "i", {}, [box(1, 1, 2, 2)]);
+    child.pseudoStyles["::before"] = { content: "\"1234\"", ...style };
+    document.documentElement.append(
+      new FakeElement(document, "div", { "data-stave-redact": "" }, [box(0, 0, 4, 4)]).append(child),
+    );
+    expect(() => measure(document)).toThrow("Sensitive generated content cannot be measured");
+  }
 });
 
 test("measures a nested redacted subtree once and skips boxes already covered", () => {

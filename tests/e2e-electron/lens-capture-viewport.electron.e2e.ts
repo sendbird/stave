@@ -81,6 +81,8 @@ async function startFixtureServer(): Promise<void> {
         <div data-stave-redact style="position:absolute;left:20px;top:160px;width:120px;height:20px;background:lime">
           <span style="position:absolute;left:0;top:30px;width:120px;height:20px;background:lime"></span>
         </div>
+        <style>#generated::after{content:attr(data-code);background:lime;color:lime}</style>
+        <span id="generated" data-stave-redact data-code="SYNTHETIC-GENERATED-CODE" style="position:absolute;left:170px;top:160px;display:inline-block;width:40px;height:20px;white-space:nowrap;font:16px/20px sans-serif"></span>
         <div style="height:1900px"></div>
         <div data-stave-redact style="width:150px;height:40px;background:lime"></div>
         <script>
@@ -521,6 +523,9 @@ test("agent captures mask sensitive pixels in the viewport, clips, and full-page
   expect(at(60, 170)).toEqual(black);
   expect(at(60, 200)).toEqual(black);
   expect(at(60, 185)).toEqual({ r: 255, g: 255, b: 255, a: 255 });
+  // `::after` text running past its 40px-wide element is covered too.
+  expect(await guestPage().evaluate(() => document.querySelector("#generated")!.scrollWidth)).toBeGreaterThan(100);
+  expect(at(240, 170)).toEqual(black);
   expect(at(5, 5)).toEqual({ r: 255, g: 255, b: 255, a: 255 });
 
   const clipped = await capture({ selector: "#password" });

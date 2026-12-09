@@ -20,7 +20,8 @@ type RedactionGeometry = {
 // shadows and readable frame documents from the isolated JavaScript world.
 // A sensitive element covers its own boxes plus every box its subtree draws:
 // descendant elements (including open shadow trees) and text, so positioned or
-// overflowing content outside the element's border box is painted too. Boxes
+// overflowing content outside the element's border box is painted too, and
+// `::before`/`::after` content (see addGenerated). Boxes
 // already inside another box of the same subtree add nothing and are skipped.
 // Too many sensitive regions or descendants fail the capture closed.
 export const LENS_REDACTION_MAX_REGIONS = 4096;
@@ -53,6 +54,27 @@ export const lensRedactionMeasurementScript = `(() => {
       own.push(box);
       push(box);
     };
+    // Generated content has no box of its own to measure. In flow it is laid
+    // out inside its element, so the element's box grown by its overflow
+    // covers it; out of flow or transformed it can land anywhere.
+    const addGenerated = (node) => {
+      const view = (node.ownerDocument ?? document).defaultView ?? window;
+      for (const pseudo of ["::before", "::after"]) {
+        const style = view.getComputedStyle(node, pseudo);
+        if (style.content === "none" || style.content === "normal") continue;
+        if (style.display === "none") continue;
+        if (style.position === "absolute" || style.position === "fixed" ||
+            style.position === "sticky" || style.transform !== "none" ||
+            style.translate !== "none" || style.float !== "none") {
+          throw new Error("Sensitive generated content cannot be measured");
+        }
+        for (const rect of node.getClientRects()) {
+          add({ left: rect.left, top: rect.top,
+            right: Math.max(rect.right, rect.left + node.scrollWidth),
+            bottom: Math.max(rect.bottom, rect.top + node.scrollHeight) });
+        }
+      }
+    };
     const walk = (root) => {
       const range = (root.ownerDocument ?? document).createRange();
       range.selectNodeContents(root);
@@ -63,11 +85,13 @@ export const lensRedactionMeasurementScript = `(() => {
         }
         covered.add(node);
         for (const rect of node.getClientRects()) add(rect);
+        addGenerated(node);
         if (node.shadowRoot) walk(node.shadowRoot);
       }
     };
     covered.add(element);
     for (const rect of element.getClientRects()) add(rect);
+    addGenerated(element);
     if (element.shadowRoot) walk(element.shadowRoot);
     walk(element);
   }
