@@ -2,20 +2,25 @@ import { readFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
 
 const view = (page: Page) => page.getByTestId("tars-view");
-const entry = (page: Page) => view(page).locator("[data-tars-insights]");
+const entry = (page: Page) => view(page).getByRole("button", { name: "More actions", exact: true });
 const sheet = (page: Page, name: "knows" | "usage") => page.locator(`[data-tars-insights-sheet="${name}"]`);
 
 /** Opens the header menu and picks an item with the keyboard only. */
-async function openByKeyboard(page: Page, name: "knows" | "usage") {
-  await entry(page).focus();
+async function selectByKeyboard(page: Page, trigger: ReturnType<Page["locator"]>, label: string, index: number) {
+  await trigger.focus();
   await page.keyboard.press("Enter");
   const items = page.getByRole("menuitem");
   await expect(items.first()).toBeFocused();
-  if (name === "usage") {
-    await page.keyboard.press("ArrowDown");
-    await expect(items.nth(1)).toBeFocused();
-  }
+  const item = page.getByRole("menuitem", { name: label, exact: true });
+  for (let step = 0; step < index; step++) await page.keyboard.press("ArrowDown");
+  await expect(item).toBeFocused();
   await page.keyboard.press("Enter");
+}
+
+async function openByKeyboard(page: Page, name: "knows" | "usage", lang = "en") {
+  const labels = JSON.parse(readFileSync(new URL(`../../src/locales/${lang}/shell.json`, import.meta.url), "utf8")).tars;
+  const trigger = view(page).getByRole("button", { name: labels.moreActions, exact: true });
+  await selectByKeyboard(page, trigger, labels[name].open, name === "knows" ? 1 : 2);
   await expect(sheet(page, name)).toBeVisible();
 }
 
@@ -172,7 +177,7 @@ test.describe("Tars: what it knows and what it spent", () => {
     await page.setViewportSize({ width: 390, height: 844 });
     for (const name of ["knows", "usage"] as const) {
       await page.goto("/?stavePreview=tars&tray=true&insights=true&lang=ko&theme=dark");
-      await openByKeyboard(page, name);
+      await openByKeyboard(page, name, "ko");
       const body = sheet(page, name).getByTestId(name === "knows" ? "tars-knows-view" : "tars-usage-view");
       if (name === "knows") await expect(body.locator('[data-tars-knows-memory="ready"]')).toHaveCount(1);
       else await expect(body).toHaveAttribute("data-tars-usage-status", "ready");
@@ -200,8 +205,8 @@ for (const theme of ["light", "dark"]) for (const lang of ["en", "ko"]) for (con
       await composer.press("Backspace");
       await expect(composer).toHaveText("");
       await page.evaluate(() => document.fonts.ready);
-      const guide = view(page).locator("[data-tars-guide-open]");
-      for (const label of [labels.guide.help, labels.knows.menu, labels.clear.conversation.button, labels.conversation.settings, labels.close]) {
+      const more = view(page).getByRole("button", { name: labels.moreActions, exact: true });
+      for (const label of [labels.moreActions, labels.conversation.settings, labels.close]) {
         const button = view(page).getByRole("button", { name: label, exact: true });
         const before = await button.boundingBox();
         await button.hover();
@@ -226,8 +231,7 @@ for (const theme of ["light", "dark"]) for (const lang of ["en", "ko"]) for (con
         expect(popup!.x + popup!.width).toBeLessThanOrEqual(width);
         await page.keyboard.press("Escape");
       }
-      await guide.focus();
-      await page.keyboard.press("Enter");
+      await selectByKeyboard(page, more, labels.guide.help, 0);
       const content = page.locator("[data-tars-guide]");
       await expect(content).toBeVisible();
       await expect(page.getByRole("dialog", { name: labels.guide.help, exact: true })).toBeFocused();
@@ -282,12 +286,11 @@ for (const theme of ["light", "dark"]) for (const lang of ["en", "ko"]) for (con
       await expect(page.locator("[data-tars-composer]").getByRole("textbox")).toBeFocused();
       await page.keyboard.press("Escape");
       await expect(content).toHaveCount(0);
-      await guide.focus();
-      await page.keyboard.press("Enter");
+      await selectByKeyboard(page, more, labels.guide.help, 0);
       await expect(content).toBeVisible();
       await page.keyboard.press("Escape");
       await expect(content).toHaveCount(0);
-      await expect(guide).toBeFocused();
+      await expect(more).toBeFocused();
       // The tooltip trigger must preserve the sheet's open and close handlers.
       await view(page).getByRole("button", { name: labels.conversation.settings, exact: true }).click();
       const close = page.getByRole("dialog").getByRole("button", { name: lang === "ko" ? "닫기" : "Close", exact: true });

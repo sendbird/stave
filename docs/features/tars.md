@@ -515,7 +515,7 @@ An empty conversation, and one you cleared, shows a start screen:
   how many more there are, or, with none, how to add one (**Open repository**
   in the sidebar).
 
-The help button in the Tars header shows what Tars can do and its limits in
+**⋯ → How Tars works** in the header shows what Tars can do and its limits in
 short form at any time.
 
 ### 2. Answer decisions
@@ -863,7 +863,7 @@ Clearing hides; it never deletes. Every clear leaves a record with **Undo**
 (for the conversation, **Restore**), and survives a restart. Resetting Work is
 the one clear that also changes work: it cancels Tars's unfinished work.
 
-- **Conversation.** **Clear conversation** (the eraser in the header) asks
+- **Conversation.** **⋯ → Clear conversation** in the header asks
   first, then hides the conversation so far: the start screen returns and Tars's
   recent conversation memory starts fresh, so its next reply does not draw on
   the hidden messages. Your work, the requests that admitted it, decisions and
@@ -1908,8 +1908,8 @@ cross-workspace attention inbox.
 
 ## What Tars knows, and usage
 
-The book button in the conversation header (**Knowledge and usage**) opens two
-read-mostly views beside the conversation. Opening them changes nothing and is
+In the header’s **⋯** menu, choose **What Tars knows** or **Usage** to open
+its view beside the conversation. Opening them changes nothing and is
 not recorded in the conversation.
 
 ### What Tars knows

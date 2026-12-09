@@ -701,8 +701,8 @@ branches". Tars receives them as hard limits, and Stave asks you first and shows
 the rule on the card when a proposed action names the rule's repository, branch
 or action. The rules guide Tars's decisions; Stave does not block an action
 because of them. A saved change applies from Tars's next decision.
-**Knowledge and usage** (the book button in the header) opens two read-mostly
-views. **What Tars knows** lists what Tars carries between messages: under
+Use **⋯** in the header to open **How Tars works**, **What Tars knows**, or
+**Usage**. **What Tars knows** lists what Tars carries between messages: under
 **Everywhere**, the standing instructions (whether you wrote them or they are
 Stave's default, and when they were last saved) and the agents it may hand work
 to; under **Per repository**, each repository's branch naming rule and its
@@ -739,7 +739,7 @@ never overwrites newer work. Older records without saved prior values, active
 run controls, starts, task replies, completion decisions and publication have
 no Undo. Clearing keeps its separate Undo.
 
-To tidy up, use **Clear conversation** (the eraser in the header) or **Clear**
+To tidy up, use **⋯ → Clear conversation** in the header or **Clear**
 in the tray's **Done** and **Outputs** sections, or ask, such as "clear the
 chat" or "done 정리해줘"; Tars then shows a card, and only your **Clear**
 (Enter) applies it. Clearing hides and never deletes: every clear leaves a

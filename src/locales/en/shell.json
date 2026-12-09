@@ -1127,6 +1127,7 @@
     }
   },
   "tars": {
+    "moreActions": "More actions",
     "taskRequest": {
       "pending": "Tars is waiting to start this task. You can follow its progress here.",
       "review": "Review decision",
@@ -2671,7 +2672,6 @@
       }
     },
     "knows": {
-      "menu": "Knowledge and usage",
       "open": "What Tars knows",
       "title": "What Tars knows",
       "description": "See the instructions and saved information available to Tars and its tasks.",

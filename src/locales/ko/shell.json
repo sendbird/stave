@@ -1120,6 +1120,7 @@
     }
   },
   "tars": {
+    "moreActions": "더 보기",
     "taskRequest": {
       "pending": "작업 시작을 기다리고 있습니다. 여기에서 진행 상황을 확인할 수 있습니다.",
       "review": "결정 내용 확인",
@@ -2614,7 +2615,6 @@
       }
     },
     "knows": {
-      "menu": "아는 것과 사용량",
       "open": "Tars가 아는 것",
       "title": "Tars가 아는 것",
       "description": "Tars와 맡긴 작업에 전달되는 지침·저장 정보와 출처를 확인합니다.",

@@ -6,8 +6,7 @@ import { ReportArtifactPreviewProvider } from "@/components/agent-runs/ReportArt
 import { Tooltip } from "@/components/aui/components/Tooltip";
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { ListTodo, Settings, X } from "lucide-react";
-import { TarsGuideButton } from "./TarsGuide";
-import { TarsInsights } from "./TarsInsights";
+import { TarsHeaderMenu } from "./TarsHeaderMenu";
 import { TarsMark } from "./TarsMark";
 import { useTranslation } from "@/i18n";
 import { Button } from "@/components/ui";
@@ -64,7 +63,7 @@ import { tarsSuggestionFacts } from "@/lib/tars/suggestion-generation";
 import { normalizeAppLocale } from "@/i18n";
 import { useTarsSuggestions } from "./use-tars-suggestions";
 import type { TarsConversationSuggestions } from "./TarsConversation";
-import { TarsClearConversationButton, type TarsClearCounts } from "./TarsClear";
+import type { TarsClearCounts } from "./TarsClear";
 import { useTarsClear } from "./use-tars-clear";
 import type { TarsTrayClearing } from "./TarsTray";
 import { focusTarsTrayLane, TarsStartContext, type TarsStartInfo } from "./TarsStart";
@@ -399,18 +398,19 @@ function TarsViewContent() {
     closeSide();
   };
   return <div ref={viewRef} className={sx(styles.root, textWrap.keepAll)} data-testid="tars-view" data-tars-tray-pinned={pinned ? "true" : "false"} onKeyDown={onKeyDown}>
-    <GlobalPageHeader title={snapshot?.identity.name ?? t("shell:tars.title")} titleIcon={<TarsMark />} actions={<div className={sx(styles.actions)}>
+    <GlobalPageHeader compactTitle title={snapshot?.identity.name ?? t("shell:tars.title")} titleIcon={<TarsMark />} actions={<div className={sx(styles.actions)}>
       <TarsTrayToggle pinned={pinned} counts={headerCounts} status={trayStatus} outputs={outputs.length} open={trayOpen} onOpenChange={onTrayOpenChange} panelId={trayId} headerActions={trayGrouping}>{trayBody}</TarsTrayToggle>
       <TarsActivityPanel open={activityOpen} onOpenChange={setActivityOpen} conversation={conversation.conversation} responsibilities={snapshot ? responsibilities : null}
         onEditRequest={text => controller.current?.insert(text)} onOpenDecision={id => controller.current?.showDecisionById(id)}
         failed={Boolean(conversation.error)} onReload={() => void conversation.refresh()} onOpenWork={(id) => openSide({ responsibilityId: id, kind: "brief" })} />
-      <TarsGuideButton onExample={(text) => controller.current?.insert(text)} />
-      <TarsInsights identity={snapshot?.identity ?? null} settings={conversation.conversation?.settings ?? null} bridge={api} onEditSettings={() => setSettingsOpen(true)}
-        onOpenWork={(id) => { const row = rowOf(id); if (row) openSide({ responsibilityId: id, kind: row.agentRunId ? "timeline" : "brief" }); }} />
-      {clearing.available ? <TarsClearConversationButton count={clearCounts.conversation} busy={clearing.busy}
-        work={{ stop: clearCounts.work, ended: clearCounts.done, kept: clearCounts.kept }}
-        error={clearing.errors.get("conversation") ?? clearing.errors.get(normalizeTarsClearScopes(["conversation", "work"]).join(",")) ?? null}
-        onClear={(includeWork) => clearing.clear(includeWork ? ["conversation", "work"] : ["conversation"], "click")} /> : null}
+      <TarsHeaderMenu onExample={(text) => controller.current?.insert(text)}
+        insights={{ identity: snapshot?.identity ?? null, settings: conversation.conversation?.settings ?? null, bridge: api,
+          onEditSettings: () => setSettingsOpen(true),
+          onOpenWork: (id) => { const row = rowOf(id); if (row) openSide({ responsibilityId: id, kind: row.agentRunId ? "timeline" : "brief" }); } }}
+        clear={clearing.available ? { count: clearCounts.conversation, busy: clearing.busy,
+          work: { stop: clearCounts.work, ended: clearCounts.done, kept: clearCounts.kept },
+          error: clearing.errors.get("conversation") ?? clearing.errors.get(normalizeTarsClearScopes(["conversation", "work"]).join(",")) ?? null,
+          onClear: (includeWork) => clearing.clear(includeWork ? ["conversation", "work"] : ["conversation"], "click") } : undefined} />
       <Tooltip content={t("shell:tars.conversation.settings")}><Button variant="ghost" size="icon-sm" disabled={!snapshot} focusableWhenDisabled aria-label={t("shell:tars.conversation.settings")} onClick={() => setSettingsOpen(true)}><Settings /></Button></Tooltip>
       <Tooltip content={t("shell:tars.close")}><Button variant="ghost" size="icon-sm" aria-label={t("shell:tars.close")} onClick={() => {
         resetTarsTaskOpen();
