@@ -143,37 +143,61 @@ test("batched Lens logs and HTML comments appear in the sent message once, besid
   );
 });
 
-test("sends and shows visual comments that were moved into the prompt batch, once each", () => {
-  const comments = {
+test("sends, shows and restores a batched visual comment and a later comment from the same Lens tab", () => {
+  // Both attachments of one Lens tab share an id.
+  const comment = (annotationId: string, pin: number, text: string) => ({
     kind: "lens-annotations" as const,
     id: "lens-annotations:workspace-1:default",
     workspaceId: "workspace-1",
     lensSessionId: "default",
     label: "Lens comments",
     count: 1,
-    summary: "1. Fix spacing",
-    content: "Model text: fix spacing on the header",
-    displayContent: "1. Fix spacing",
+    summary: `${pin}. ${text}`,
+    content: `Model text: ${text}`,
+    displayContent: `${pin}. ${text}`,
+    annotations: [{
+      id: annotationId, kind: "element" as const, pin,
+      rect: { x: 0, y: 0, width: 10, height: 10 },
+      comment: text, createdAt: "2026-07-22T00:00:00.000Z",
+    }],
+  });
+  const batched = comment("annotation-a", 1, "Fix spacing");
+  const later = comment("annotation-b", 2, "Fix the footer");
+  const screenshot = {
+    kind: "image" as const,
+    id: getLensCommentImageId({ workspaceId: "workspace-1", lensSessionId: "default", annotationId: "annotation-a" }),
+    dataUrl: "data:image/png;base64,batched",
+    label: "Fix spacing",
   };
   const draft: PromptDraft = {
     text: "and the footer",
     attachedFilePaths: [],
-    attachments: [comments],
+    attachments: [later],
     promptBatch: [{
       id: "batch-1", createdAt: new Date(0).toISOString(), content: "Look at the header",
-      attachedFilePaths: [], attachments: [comments],
+      attachedFilePaths: [], attachments: [batched, screenshot],
     }],
   };
   expect(buildPromptDraftContentForSend(draft)).toBe(
-    "Look at the header\n\nModel text: fix spacing on the header\n\nand the footer",
+    "Look at the header\n\nModel text: Fix spacing\n\nand the footer\n\nModel text: Fix the footer",
   );
   expect(buildPromptDraftDisplayContentForSend(draft)).toBe(
-    "Look at the header\n\n1. Fix spacing\n\nand the footer",
+    "Look at the header\n\n1. Fix spacing\n\nand the footer\n\n2. Fix the footer",
   );
-  const parts = buildPromptDraftDisplayPartsForSend({ ...draft, attachments: [] });
-  expect(parts?.filter((part) => part.type === "text").map((part) => (part as { text: string }).text)).toEqual([
-    "Look at the header",
-    "1. Fix spacing",
-    "and the footer",
+  expect(buildPromptDraftDisplayPartsForSend(draft)).toEqual([
+    { type: "text", text: "Look at the header" },
+    {
+      type: "image_context",
+      dataUrl: "data:image/png;base64,batched",
+      label: "Fix spacing",
+      mimeType: "image/png",
+      lensFeedback: { workspaceId: "workspace-1", lensSessionId: "default", annotation: batched.annotations[0] },
+    },
+    { type: "text", text: "and the footer" },
+    {
+      type: "text",
+      text: "Fix the footer",
+      lensFeedback: { workspaceId: "workspace-1", lensSessionId: "default", annotation: later.annotations[0] },
+    },
   ]);
 });

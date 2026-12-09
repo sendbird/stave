@@ -14,29 +14,27 @@ export function getImageAttachmentMimeType(
 }
 
 /**
- * Visual comment texts, once per attachment id across the batch and the draft.
- * A batched draft keeps its visual comments in the batch item, so they must be
- * read there too or the agent never receives them.
+ * Visual comment texts of the given attachments. A batched draft keeps its
+ * visual comments in the batch item, so they must be read there too or the
+ * agent never receives them. Staging a batch item moves the draft's
+ * attachments into it, so the batch and the draft never share a comment even
+ * though one Lens tab's attachments share an id.
  */
-function createLensAnnotationTexts(display: boolean) {
-  const seen = new Set<string>();
-  return (attachments: readonly Attachment[]): string[] =>
-    attachments.flatMap((attachment) => {
-      if (attachment.kind !== "lens-annotations" || seen.has(attachment.id)) return [];
-      seen.add(attachment.id);
-      return [(display ? attachment.displayContent ?? attachment.content : attachment.content).trim()];
-    });
+function lensAnnotationTexts(attachments: readonly Attachment[], display: boolean): string[] {
+  return attachments.flatMap((attachment) =>
+    attachment.kind === "lens-annotations"
+      ? [(display ? attachment.displayContent ?? attachment.content : attachment.content).trim()]
+      : []);
 }
 
 export function buildPromptDraftContentForSend(draft: PromptDraft): string {
-  const lensAnnotationTexts = createLensAnnotationTexts(false);
   const content = [
     ...(draft.promptBatch ?? []).flatMap((item) => [
       item.content.trim(),
-      ...lensAnnotationTexts(item.attachments ?? []),
+      ...lensAnnotationTexts(item.attachments ?? [], false),
     ]),
     draft.text.trim(),
-    ...lensAnnotationTexts(draft.attachments),
+    ...lensAnnotationTexts(draft.attachments, false),
   ]
     .filter(Boolean)
     .join("\n\n");
@@ -68,15 +66,14 @@ export function buildPromptDraftDisplayContentForSend(
   draft: PromptDraft,
 ): string {
   const labelSentContext = createSentContextLabeler();
-  const lensAnnotationTexts = createLensAnnotationTexts(true);
   return [
     ...(draft.promptBatch ?? []).flatMap((item) => [
       item.content.trim(),
-      ...lensAnnotationTexts(item.attachments ?? []),
+      ...lensAnnotationTexts(item.attachments ?? [], true),
       ...labelSentContext(item.attachments ?? []),
     ]),
     draft.text.trim(),
-    ...lensAnnotationTexts(draft.attachments),
+    ...lensAnnotationTexts(draft.attachments, true),
     ...labelSentContext(draft.attachments),
   ]
     .filter(Boolean)
@@ -96,6 +93,60 @@ function toTaskContextPart(
   };
 }
 
+/**
+ * One part per visual comment, with its screenshot when attached, carrying the
+ * `lensFeedback` the Lens feedback tray restores sent comments from.
+ */
+function pushLensAnnotationParts(parts: MessagePart[], attachments: readonly Attachment[]): boolean {
+  const imageAttachmentsById = new Map(
+    attachments
+      .filter(
+        (attachment): attachment is Extract<Attachment, { kind: "image" }> =>
+          attachment.kind === "image",
+      )
+      .map((attachment) => [attachment.id, attachment]),
+  );
+  let hasLensAnnotation = false;
+  for (const attachment of attachments) {
+    if (attachment.kind !== "lens-annotations") continue;
+    hasLensAnnotation = true;
+    for (const annotation of attachment.annotations ?? []) {
+      const lensFeedback = attachment.workspaceId ? { workspaceId: attachment.workspaceId, lensSessionId: attachment.lensSessionId, annotation } : undefined;
+      if (annotation.pastedImage) {
+        parts.push({
+          type: "image_context",
+          dataUrl: annotation.pastedImage,
+          label: i18n.t("lens:annotations.pastedImageForPin", { pin: annotation.pin }),
+          mimeType: "image/jpeg",
+        });
+      }
+      const screenshot = attachment.workspaceId
+        ? imageAttachmentsById.get(
+            getLensCommentImageId({
+              workspaceId: attachment.workspaceId,
+              lensSessionId: attachment.lensSessionId,
+              annotationId: annotation.id,
+            }),
+          )
+        : null;
+      if (screenshot) {
+        parts.push({
+          type: "image_context",
+          dataUrl: screenshot.dataUrl,
+          lensFeedback,
+          label:
+            annotation.comment.trim() || i18n.t("notifications:promptDraftMessageContent.visualComment", { pin: annotation.pin }),
+          mimeType: getImageAttachmentMimeType(screenshot),
+        });
+        continue;
+      }
+      const comment = annotation.comment.trim();
+      parts.push({ type: "text", text: comment, lensFeedback });
+    }
+  }
+  return hasLensAnnotation;
+}
+
 export function buildPromptDraftDisplayPartsForSend(
   draft: PromptDraft,
 ): MessagePart[] | undefined {
@@ -104,13 +155,10 @@ export function buildPromptDraftDisplayPartsForSend(
   let hasWorkspaceInformationReference = false;
   const labelSentContext = createSentContextLabeler();
 
-  const batchLensAnnotationTexts = createLensAnnotationTexts(true);
   for (const item of draft.promptBatch ?? []) {
     const text = item.content.trim();
     if (text) parts.push({ type: "text", text });
-    for (const comment of batchLensAnnotationTexts(item.attachments ?? [])) {
-      if (comment) parts.push({ type: "text", text: comment });
-    }
+    if (pushLensAnnotationParts(parts, item.attachments ?? [])) hasLensAnnotation = true;
     for (const label of labelSentContext(item.attachments ?? [])) {
       parts.push({ type: "text", text: label });
     }
@@ -123,7 +171,8 @@ export function buildPromptDraftDisplayPartsForSend(
         parts.push(toDocumentContextPart(attachment));
         continue;
       }
-      if (shouldIncludeImageAttachmentAsProviderContext(attachment, true)) {
+      // Visual comment screenshots already travel with their comment part.
+      if (shouldIncludeImageAttachmentAsProviderContext(attachment, false)) {
         parts.push({
           type: "image_context",
           dataUrl: attachment.dataUrl,
@@ -163,52 +212,7 @@ export function buildPromptDraftDisplayPartsForSend(
     parts.push(toDocumentContextPart(attachment));
   }
 
-  const imageAttachmentsById = new Map(
-    draft.attachments
-      .filter(
-        (attachment): attachment is Extract<Attachment, { kind: "image" }> =>
-          attachment.kind === "image",
-      )
-      .map((attachment) => [attachment.id, attachment]),
-  );
-
-  for (const attachment of draft.attachments) {
-    if (attachment.kind !== "lens-annotations") continue;
-    hasLensAnnotation = true;
-    for (const annotation of attachment.annotations ?? []) {
-      const lensFeedback = attachment.workspaceId ? { workspaceId: attachment.workspaceId, lensSessionId: attachment.lensSessionId, annotation } : undefined;
-      if (annotation.pastedImage) {
-        parts.push({
-          type: "image_context",
-          dataUrl: annotation.pastedImage,
-          label: i18n.t("lens:annotations.pastedImageForPin", { pin: annotation.pin }),
-          mimeType: "image/jpeg",
-        });
-      }
-      const screenshot = attachment.workspaceId
-        ? imageAttachmentsById.get(
-            getLensCommentImageId({
-              workspaceId: attachment.workspaceId,
-              lensSessionId: attachment.lensSessionId,
-              annotationId: annotation.id,
-            }),
-          )
-        : null;
-      if (screenshot) {
-        parts.push({
-          type: "image_context",
-          dataUrl: screenshot.dataUrl,
-          lensFeedback,
-          label:
-            annotation.comment.trim() || i18n.t("notifications:promptDraftMessageContent.visualComment", { pin: annotation.pin }),
-          mimeType: getImageAttachmentMimeType(screenshot),
-        });
-        continue;
-      }
-      const comment = annotation.comment.trim();
-      parts.push({ type: "text", text: comment, lensFeedback });
-    }
-  }
+  if (pushLensAnnotationParts(parts, draft.attachments)) hasLensAnnotation = true;
 
   const hasBatchAttachment = (draft.promptBatch ?? []).some(
     (item) => (item.attachments?.length ?? 0) > 0,
