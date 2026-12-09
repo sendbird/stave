@@ -13,18 +13,30 @@ export function getImageAttachmentMimeType(
   return attachment.mimeType?.trim() || "image/png";
 }
 
+/**
+ * Visual comment texts, once per attachment id across the batch and the draft.
+ * A batched draft keeps its visual comments in the batch item, so they must be
+ * read there too or the agent never receives them.
+ */
+function createLensAnnotationTexts(display: boolean) {
+  const seen = new Set<string>();
+  return (attachments: readonly Attachment[]): string[] =>
+    attachments.flatMap((attachment) => {
+      if (attachment.kind !== "lens-annotations" || seen.has(attachment.id)) return [];
+      seen.add(attachment.id);
+      return [(display ? attachment.displayContent ?? attachment.content : attachment.content).trim()];
+    });
+}
+
 export function buildPromptDraftContentForSend(draft: PromptDraft): string {
+  const lensAnnotationTexts = createLensAnnotationTexts(false);
   const content = [
-    ...(draft.promptBatch ?? []).map((item) => item.content.trim()),
+    ...(draft.promptBatch ?? []).flatMap((item) => [
+      item.content.trim(),
+      ...lensAnnotationTexts(item.attachments ?? []),
+    ]),
     draft.text.trim(),
-    ...draft.attachments
-      .filter(
-        (
-          attachment,
-        ): attachment is Extract<Attachment, { kind: "lens-annotations" }> =>
-          attachment.kind === "lens-annotations",
-      )
-      .map((attachment) => attachment.content.trim()),
+    ...lensAnnotationTexts(draft.attachments),
   ]
     .filter(Boolean)
     .join("\n\n");
@@ -56,22 +68,15 @@ export function buildPromptDraftDisplayContentForSend(
   draft: PromptDraft,
 ): string {
   const labelSentContext = createSentContextLabeler();
+  const lensAnnotationTexts = createLensAnnotationTexts(true);
   return [
     ...(draft.promptBatch ?? []).flatMap((item) => [
       item.content.trim(),
+      ...lensAnnotationTexts(item.attachments ?? []),
       ...labelSentContext(item.attachments ?? []),
     ]),
     draft.text.trim(),
-    ...draft.attachments
-      .filter(
-        (
-          attachment,
-        ): attachment is Extract<Attachment, { kind: "lens-annotations" }> =>
-          attachment.kind === "lens-annotations",
-      )
-      .map((attachment) =>
-        (attachment.displayContent ?? attachment.content).trim(),
-      ),
+    ...lensAnnotationTexts(draft.attachments),
     ...labelSentContext(draft.attachments),
   ]
     .filter(Boolean)
@@ -99,9 +104,13 @@ export function buildPromptDraftDisplayPartsForSend(
   let hasWorkspaceInformationReference = false;
   const labelSentContext = createSentContextLabeler();
 
+  const batchLensAnnotationTexts = createLensAnnotationTexts(true);
   for (const item of draft.promptBatch ?? []) {
     const text = item.content.trim();
     if (text) parts.push({ type: "text", text });
+    for (const comment of batchLensAnnotationTexts(item.attachments ?? [])) {
+      if (comment) parts.push({ type: "text", text: comment });
+    }
     for (const label of labelSentContext(item.attachments ?? [])) {
       parts.push({ type: "text", text: label });
     }

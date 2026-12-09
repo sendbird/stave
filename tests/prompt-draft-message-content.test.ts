@@ -7,6 +7,7 @@ import { getLensCommentImageId } from "@/lib/lens/lens-annotation-attachment";
 import { buildLensLogAttachment, getLensLogLabel } from "@/lib/lens/lens-log-attachment";
 import { i18n } from "@/i18n/runtime";
 import {
+  buildPromptDraftContentForSend,
   buildPromptDraftDisplayContentForSend,
   buildPromptDraftDisplayPartsForSend,
 } from "@/store/prompt-draft-message-content";
@@ -140,4 +141,39 @@ test("batched Lens logs and HTML comments appear in the sent message once, besid
   expect(buildPromptDraftDisplayContentForSend(draft)).toBe(
     ["Check this error", logLabel, commentLabel, "Then fix both"].join("\n\n"),
   );
+});
+
+test("sends and shows visual comments that were moved into the prompt batch, once each", () => {
+  const comments = {
+    kind: "lens-annotations" as const,
+    id: "lens-annotations:workspace-1:default",
+    workspaceId: "workspace-1",
+    lensSessionId: "default",
+    label: "Lens comments",
+    count: 1,
+    summary: "1. Fix spacing",
+    content: "Model text: fix spacing on the header",
+    displayContent: "1. Fix spacing",
+  };
+  const draft: PromptDraft = {
+    text: "and the footer",
+    attachedFilePaths: [],
+    attachments: [comments],
+    promptBatch: [{
+      id: "batch-1", createdAt: new Date(0).toISOString(), content: "Look at the header",
+      attachedFilePaths: [], attachments: [comments],
+    }],
+  };
+  expect(buildPromptDraftContentForSend(draft)).toBe(
+    "Look at the header\n\nModel text: fix spacing on the header\n\nand the footer",
+  );
+  expect(buildPromptDraftDisplayContentForSend(draft)).toBe(
+    "Look at the header\n\n1. Fix spacing\n\nand the footer",
+  );
+  const parts = buildPromptDraftDisplayPartsForSend({ ...draft, attachments: [] });
+  expect(parts?.filter((part) => part.type === "text").map((part) => (part as { text: string }).text)).toEqual([
+    "Look at the header",
+    "1. Fix spacing",
+    "and the footer",
+  ]);
 });
