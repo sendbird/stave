@@ -1,3 +1,4 @@
+import { readMessageIdTurnId } from "../../src/lib/session/message-id";
 import { manageStoredTarsNotification } from "./tars-notification-policy";
 import { TurnSnapshotStore, flushDeletedTurnSnapshotRefs } from "./turn-snapshot-store";
 import { TurnAdmissionStore } from "./turn-admission-store";
@@ -1265,6 +1266,13 @@ export class SqliteStore {
   }) {
     if (this.db.prepare("SELECT 1 FROM deleted_tasks WHERE workspace_id = ? AND task_id = ?").get(args.workspaceId, args.taskId)) return;
     upsertTaskMessages({ db: this.db, ...args });
+  }
+
+  /** The prompt row commits before provider start and before the run links its turn. */
+  hasTaskUserTurn({ workspaceId, taskId, turnId }: { workspaceId: string; taskId: string; turnId: string }): boolean {
+    const rows = this.db.prepare(`SELECT id FROM messages WHERE workspace_id = ? AND task_id = ?
+      AND role = 'user' AND substr(id, -length(?) - 1) = '-' || ?`).all(workspaceId, taskId, turnId, turnId) as { id: string }[];
+    return rows.some(({ id }) => readMessageIdTurnId({ taskId, id: id.slice(`${workspaceId}:${taskId}:`.length) }) === turnId);
   }
 
   loadAllTaskMessages(args: { workspaceId: string; taskId: string }) {

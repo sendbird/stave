@@ -29,8 +29,8 @@ export function tarsAutoControlLedger(ports: TarsDecisionPorts, messageId: strin
       ledger.apply(effect);
       return { responsibilityId: action.responsibilityId };
     }, now()),
-    queue: (effect, agentRunId) => ports.conversations.applyReceipt(messageId, index, revision, () => {
-      ledger.queue!(effect, agentRunId);
+    queue: (effect, agentRunId, target) => ports.conversations.applyReceipt(messageId, index, revision, () => {
+      ledger.queue!(effect, agentRunId, target);
       return { responsibilityId: action.responsibilityId };
     }, now()),
     reject: (outcome) => {

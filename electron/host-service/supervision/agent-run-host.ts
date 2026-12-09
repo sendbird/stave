@@ -193,6 +193,7 @@ export function createHostAgentRunRuntime(args: {
     agentNames: () => Object.fromEntries(hostAgents().map((agent) => [agent.id, agent.name])),
     getTaskSupervisionSnapshot: localMcpRuntime.getTaskSupervisionSnapshot,
     listRecentTurns: (turnArgs) => persistence.listTurns(turnArgs),
+    hasTaskUserTurn: (args) => persistence.hasTaskUserTurn(args),
     runSupervisedTurn,
     // The only source today: a Tars work's message, whose attachments stay in the conversation store.
     resolveAttachmentSource: ({ source, agentRun }) => resolveTarsRunAttachments(source, agentRun, {

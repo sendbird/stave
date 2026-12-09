@@ -1,7 +1,8 @@
 import { TarsUndoActionInputSchema, TarsUndoActionRefused } from "../../src/lib/tars/action-undo";
-import type { TarsMessageDelivery, TarsUndoActionResult } from "../../src/lib/tars/conversation";
+import type { TarsActionRecord, TarsMessageDelivery, TarsUndoActionResult } from "../../src/lib/tars/conversation";
 import type { TarsContinuation, TarsResponsibility, TarsResponsibilityPatch } from "../../src/lib/tars/types";
 import type { TarsRuntimePorts } from "./tars-runtime";
+import { tarsPinnedContinuationTurnId } from "./tars-saved-markdown";
 import { TarsRequestUnavailableError } from "./tars-ownership";
 
 /** Adoption records execution identity without resuming work held by the user. */
@@ -10,6 +11,13 @@ export function tarsContinuationRunPatch(row: TarsResponsibility, continuation: 
     state: row.state === "paused" || row.state === "takenOver" || row.state === "cancelled" ? row.state : "running", executionPending: false,
     reverifyAfter: continuation.requestedAt, detail: null, activeStage: undefined, pendingRequests: undefined,
     stageAsksUser: undefined, stageWait: undefined };
+}
+
+/** A pinned continuation is delivered only once its first prompt is in the task. */
+export function tarsContinuationDelivery(record: TarsActionRecord, agentRunId: string) {
+  return record.delivery?.target
+    ? { status: "delivering" as const, agentRunId, turnId: tarsPinnedContinuationTurnId(record.requestId) }
+    : { status: "delivered" as const, agentRunId };
 }
 
 /** The existing Undo path withdraws recorded words, never the work's old or current run. */
@@ -68,7 +76,8 @@ export function createTarsWithdrawal(deps: {
             if (runId) {
               // This exact scope already owns a run. Keep it and preserve any user-held state.
               deps.patch(row, tarsContinuationRunPatch(row, continuation, runId));
-              record = queue!.transitionDelivery(input.requestId, [record.delivery!.status], { status: "delivered", agentRunId: runId }, deps.now())!;
+              record = queue!.transitionDelivery(input.requestId, [record.delivery!.status],
+                { ...tarsContinuationDelivery(record, runId), withdrawRequestedAt: null }, deps.now())!;
               return result("started");
             }
             if (row.agentRunId !== continuation.previousRunId) return result("pending");
