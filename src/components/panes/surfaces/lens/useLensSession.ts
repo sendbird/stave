@@ -14,7 +14,6 @@ import { matchesSession } from "@/lib/lens/lens-log-format";
 import {
   type BrowserNavigationEventPayload,
   type BrowserNavigationState,
-  type LensAnnotation,
   type LensSessionScope,
 } from "@/lib/lens/lens.types";
 import type { LensSurfaceHostHandle } from "@/components/panes/surfaces/lens/lens-surface-host";
@@ -95,8 +94,6 @@ export function useLensSession(args: {
   onSessionReset: () => void;
   /** Adopt the overlay-mode flags main reports for an already-live session. */
   onSessionRestored: (state: LensRestoredSessionState) => void;
-  /** Adopt annotations main already holds for the page being restored. */
-  onAnnotationsRestored: (annotations: LensAnnotation[]) => void;
 }): LensSessionHandle {
   useTranslation();
   const {
@@ -109,7 +106,6 @@ export function useLensSession(args: {
     surface,
     onSessionReset,
     onSessionRestored,
-    onAnnotationsRestored,
   } = args;
 
   const urlInputRef = useRef<HTMLInputElement>(null);
@@ -157,12 +153,10 @@ export function useLensSession(args: {
   const callbacksRef = useRef({
     onSessionReset,
     onSessionRestored,
-    onAnnotationsRestored,
   });
   callbacksRef.current = {
     onSessionReset,
     onSessionRestored,
-    onAnnotationsRestored,
   };
 
   const { attachGuest, detachGuest, isPresented } = surface;
@@ -293,16 +287,6 @@ export function useLensSession(args: {
           annotationModeActive: Boolean(stateResult.annotationModeActive),
           boxInspectModeActive: Boolean(stateResult.boxInspectModeActive),
         });
-      }
-
-      const annotationsResult = await lensApi?.getAnnotations?.({
-        workspaceId,
-        lensSessionId,
-      });
-      if (!cancelled && annotationsResult?.ok) {
-        callbacksRef.current.onAnnotationsRestored(
-          annotationsResult.annotations ?? [],
-        );
       }
     })().catch((error: unknown) => {
       if (!cancelled) {

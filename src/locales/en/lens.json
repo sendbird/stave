@@ -170,8 +170,6 @@
   "lensFeedbackSelection": {
     "remove": "Remove",
     "removalUpdatesTheDraftAndPagePins": "Removal updates the draft and page pins. Send the remaining comments from the task composer.",
-    "couldNotRemoveTheCommentThePage": "Could not remove the comment. The page may have changed.",
-    "couldNotUpdateTheSelection": "Could not update the selection.",
     "commentCount": "Choose comments to keep ({{count}})",
     "removeCount_one": "Remove {{count}} unchecked comment",
     "removeCount_other": "Remove {{count}} unchecked comments"
@@ -313,6 +311,7 @@
     "checkTheAddress": "Check the address"
   },
   "useLensAnnotationSync": {
+    "draftCommentLimit": "This draft has {{limit}} Lens comments. Send or remove a comment before adding another.",
     "visualComment": "Visual comment {{value1}}"
   },
   "useLensDiagnosticsLog": {

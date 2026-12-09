@@ -141,7 +141,7 @@ function LensSessionSurface(args: {
   const closeFind = useCallback(() => setFindRequest(0), []);
   const [lensPanelTab, setLensPanelTab] = useState<LensPanelTab>("preview");
 
-  const restoreAnnotations = useLensAnnotationSync({
+  useLensAnnotationSync({
     hasLensApi,
     lensSessionId,
     sourceMappingConfig,
@@ -203,7 +203,6 @@ function LensSessionSurface(args: {
     isTabOpen,
     lensSessionId,
     lensSessionScope,
-    onAnnotationsRestored: restoreAnnotations,
     onSessionReset: handleSessionReset,
     onSessionRestored: handleSessionRestored,
     repositoryPath,

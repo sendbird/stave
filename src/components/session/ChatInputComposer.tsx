@@ -98,7 +98,6 @@ import {
   findLatestPendingUserInput,
 } from "@/store/provider-message.utils";
 import {
-  resolveLensAnnotationRemovalTargets,
   shouldIncludeImageAttachmentAsProviderContext,
 } from "@/lib/lens/lens-annotation-attachment";
 import { buildWorkspaceInformationReferenceOptions } from "@/lib/workspace-information-references";
@@ -155,6 +154,7 @@ import {
   sendComposerSubmission,
   trackSubmittedDraft,
 } from "./composer-submission";
+import { sendComposerDraft } from "./send-composer-draft";
 import {
   buildPromptEnhancementHistory,
   buildPromptEnhancementWorkspaceSummary,
@@ -368,7 +368,7 @@ export function ChatInputComposer(args: ChatInputComposerProps) {
     useAppStore.getState().requestTaskScrollToLatest({
       taskId: args.activeTaskId,
     });
-    const sendResult = await sendUserMessage({
+    const sendResult = await sendComposerDraft({
       taskId: args.activeTaskId,
       content: text,
       turnOrigin: "conversation",
@@ -865,19 +865,6 @@ export function ChatInputComposer(args: ChatInputComposerProps) {
       });
     } finally {
       setCompareStarting(false);
-    }
-  }
-
-  function clearLensAnnotationsOnMessageSubmit(taskId: string) {
-    const store = useAppStore.getState();
-    const workspaceId =
-      store.taskWorkspaceIdById[taskId] ?? store.activeWorkspaceId;
-    const attachments = store.promptDraftByTask[taskId]?.attachments ?? [];
-    for (const target of resolveLensAnnotationRemovalTargets({
-      attachments,
-      fallbackWorkspaceId: workspaceId ?? undefined,
-    })) {
-      void window.api?.lens?.removeAnnotation?.(target);
     }
   }
 
@@ -1627,8 +1614,7 @@ export function ChatInputComposer(args: ChatInputComposerProps) {
             useAppStore.getState().requestTaskScrollToLatest({
               taskId: args.activeTaskId,
             });
-            clearLensAnnotationsOnMessageSubmit(args.activeTaskId);
-            const result = await sendUserMessage({
+            const result = await sendComposerDraft({
               taskId: args.activeTaskId,
               content: suggestion,
               turnOrigin: "conversation",
@@ -1790,8 +1776,6 @@ export function ChatInputComposer(args: ChatInputComposerProps) {
                 imageContexts,
                 approvalRedirectMode,
                 draft: submittedDraft,
-                clearLensAnnotations: () =>
-                  clearLensAnnotationsOnMessageSubmit(args.activeTaskId),
               });
             } catch (error) {
               submittedDraft.restore();

@@ -14,6 +14,7 @@ import {
   buildLensAnnotationsAttachment,
   getLensCommentImageId,
   isTargetLensAnnotationsAttachment,
+  replaceLensDraftAnnotations,
 } from "@/lib/lens/lens-annotation-attachment";
 import type {
   LensAnnotation,
@@ -124,6 +125,38 @@ export function LensFeedbackTray({
     });
   }
 
+  function removeComments(removed: LensAnnotation[]) {
+    const store = useAppStore.getState();
+    if (store.activeWorkspaceId !== workspaceId || store.activeTaskId !== taskId) return;
+    const current = store.promptDraftByTask[taskId];
+    const owned = current?.attachments.find((item) =>
+      isTargetLensAnnotationsAttachment(item, { workspaceId, lensSessionId }),
+    )?.annotations;
+    if (!current || !owned) return;
+    const retained = owned.filter((entry) => !removed.some((item) =>
+      item.id === entry.id && item.review.page.documentId === entry.review.page.documentId,
+    ));
+    store.updatePromptDraft({
+      taskId,
+      patch: {
+        attachments: replaceLensDraftAnnotations({
+          attachments: current.attachments,
+          workspaceId,
+          lensSessionId,
+          annotations: retained,
+          sourceMappingConfig,
+        }),
+      },
+    });
+    for (const annotation of removed) {
+      // The draft can outlive the captured page. Remove any live pin as well.
+      void window.api?.lens?.removeAnnotation?.({
+        workspaceId, lensSessionId, annotationId: annotation.id,
+        documentId: annotation.review.page.documentId,
+      }).catch(() => undefined);
+    }
+  }
+
   return (
     <section
       aria-label={sent ? i18n.t("lens:lensFeedbackTray.sentVisualFeedback") : i18n.t("lens:lensFeedbackTray.visualFeedbackDraft")}
@@ -163,7 +196,7 @@ export function LensFeedbackTray({
           </Button>
         ))}
       </div>
-      {!sent ? <LensFeedbackSelection key={attachment.annotations[0]?.review.page.documentId} workspaceId={workspaceId} lensSessionId={lensSessionId} annotations={attachment.annotations} /> : null}
+      {!sent ? <LensFeedbackSelection annotations={attachment.annotations} onRemove={removeComments} /> : null}
       <div className={sx(feedbackStyles.capture)}>
         {screenshot?.kind === "image" ? (
           <Button

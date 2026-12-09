@@ -85,7 +85,7 @@ export function removeLensCommentImageAttachments(args: {
   );
 }
 
-/** Drop orphaned captures only once the session has restored its annotations. */
+/** Drop orphaned captures when the draft has an authoritative list of comments. */
 export function retainLensAnnotationImages(args: {
   attachments: readonly Attachment[];
   workspaceId: string;
@@ -233,6 +233,19 @@ export function upsertLensAnnotationsAttachment(args: {
     JSON.stringify(existingAttachment) === JSON.stringify(next) ? existingAttachment : next,
   );
   return nextAttachments;
+}
+
+export function replaceLensDraftAnnotations(
+  args: Parameters<typeof upsertLensAnnotationsAttachment>[0] & { lensSessionId: string },
+) {
+  return upsertLensAnnotationsAttachment({
+    ...args,
+    attachments: retainLensAnnotationImages({
+      ...args,
+      annotationIds: args.annotations.map((annotation) => annotation.id),
+      restored: true,
+    }),
+  });
 }
 
 interface LensAnnotationRemovalTarget {

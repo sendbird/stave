@@ -1,17 +1,65 @@
 import { i18n, useTranslation } from "@/i18n";
 import { useCallback, useEffect } from "react";
+import { toast } from "@/components/ui";
 import {
   getLensCommentImageId,
   isTargetLensAnnotationsAttachment,
-  retainLensAnnotationImages,
-  upsertLensAnnotationsAttachment,
+  replaceLensDraftAnnotations,
 } from "@/lib/lens/lens-annotation-attachment";
+import { LENS_CAPTURE_LIMITS } from "@/lib/lens/lens-annotation-schema";
 import { matchesSession, mergeAnnotationEntry } from "@/lib/lens/lens-log-format";
 import type { LensAnnotation, LensSourceMappingConfig } from "@/lib/lens/lens.types";
 import { useAppStore } from "@/store/app.store";
+import { getWorkspaceSessionForState } from "@/store/workspace-runtime-state";
 
 function isSameAnnotation(left: LensAnnotation, right: LensAnnotation) {
   return left.id === right.id && left.review.page.documentId === right.review.page.documentId;
+}
+
+/** A pending capture belongs to the draft, even if its initiating panel unmounts. */
+export async function captureLensDraftAnnotation({
+  workspaceId, lensSessionId, taskId, annotation,
+}: {
+  workspaceId: string; lensSessionId: string; taskId: string; annotation: LensAnnotation;
+}) {
+  const imageId = getLensCommentImageId({ workspaceId, lensSessionId, annotationId: annotation.id });
+  const result = await window.api?.lens?.screenshot?.({
+    workspaceId,
+    lensSessionId,
+    options: {
+      clip: {
+        x: Math.max(0, Math.round(annotation.rect.x)),
+        y: Math.max(0, Math.round(annotation.rect.y)),
+        width: Math.max(1, Math.round(annotation.rect.width)),
+        height: Math.max(1, Math.round(annotation.rect.height)),
+      },
+      documentId: annotation.review.page.documentId,
+    },
+  });
+  if (!result?.ok || !result.dataUrl || result.documentId !== annotation.review.page.documentId) return;
+
+  const store = useAppStore.getState();
+  if ((store.taskWorkspaceIdById[taskId] ?? store.activeWorkspaceId) !== workspaceId) return;
+  const session = getWorkspaceSessionForState({ state: store, workspaceId });
+  const attachments = session?.promptDraftByTask[taskId]?.attachments ?? [];
+  const owned = attachments.find((item) =>
+    isTargetLensAnnotationsAttachment(item, { workspaceId, lensSessionId }),
+  )?.annotations;
+  if (!owned?.some((entry) => isSameAnnotation(entry, annotation)) ||
+    attachments.some((item) => item.kind === "image" && item.id === imageId)) return;
+
+  store.updatePromptDraft({
+    taskId,
+    patch: {
+      attachments: [...attachments, {
+        kind: "image",
+        id: imageId,
+        dataUrl: result.dataUrl,
+        label: annotation.comment.trim() ||
+          i18n.t("lens:useLensAnnotationSync.visualComment", { value1: annotation.pin }),
+      }],
+    },
+  });
 }
 
 /** Draft membership owns a comment after its add event, across task switches and panel remounts. */
@@ -32,15 +80,8 @@ export function useLensAnnotationSync({
     const store = useAppStore.getState();
     if (store.activeWorkspaceId !== workspaceId) return;
     const currentAttachments = store.promptDraftByTask[taskId]?.attachments ?? [];
-    const retainedAttachments = retainLensAnnotationImages({
+    const nextAttachments = replaceLensDraftAnnotations({
       attachments: currentAttachments,
-      workspaceId,
-      lensSessionId,
-      annotationIds: annotations.map((annotation) => annotation.id),
-      restored: true,
-    });
-    const nextAttachments = upsertLensAnnotationsAttachment({
-      attachments: retainedAttachments,
       workspaceId,
       lensSessionId,
       annotations,
@@ -69,12 +110,6 @@ export function useLensAnnotationSync({
     }
   }, [lensSessionId, updateDraft, workspaceId]);
 
-  const restoreAnnotations = useCallback((annotations: LensAnnotation[]) => {
-    updateOwnedAnnotations((owned) =>
-      annotations.filter((annotation) => owned.some((entry) => isSameAnnotation(entry, annotation))),
-    );
-  }, [updateOwnedAnnotations]);
-
   useEffect(() => {
     updateOwnedAnnotations((owned) => owned);
   }, [updateOwnedAnnotations]);
@@ -82,55 +117,9 @@ export function useLensAnnotationSync({
   useEffect(() => {
     if (!workspaceId || !hasLensApi) return;
 
-    let cancelled = false;
-    const captureAnnotationScreenshot = async (taskId: string, annotation: LensAnnotation) => {
-      const imageId = getLensCommentImageId({ workspaceId, lensSessionId, annotationId: annotation.id });
-      const result = await window.api?.lens?.screenshot?.({
-        workspaceId,
-        lensSessionId,
-        options: {
-          clip: {
-            x: Math.max(0, Math.round(annotation.rect.x)),
-            y: Math.max(0, Math.round(annotation.rect.y)),
-            width: Math.max(1, Math.round(annotation.rect.width)),
-            height: Math.max(1, Math.round(annotation.rect.height)),
-          },
-          documentId: annotation.review.page.documentId,
-        },
-      });
-      if (cancelled || !result?.ok || !result.dataUrl ||
-        result.documentId !== annotation.review.page.documentId) return;
-
-      const store = useAppStore.getState();
-      if (store.activeWorkspaceId !== workspaceId) return;
-      const attachments = store.promptDraftByTask[taskId]?.attachments ?? [];
-      const owned = attachments.find((item) =>
-        isTargetLensAnnotationsAttachment(item, { workspaceId, lensSessionId }),
-      )?.annotations;
-      if (!owned?.some((entry) => isSameAnnotation(entry, annotation)) ||
-        attachments.some((item) => item.kind === "image" && item.id === imageId)) return;
-
-      store.updatePromptDraft({
-        taskId,
-        patch: {
-          attachments: [...attachments, {
-            kind: "image",
-            id: imageId,
-            dataUrl: result.dataUrl,
-            label: annotation.comment.trim() ||
-              i18n.t("lens:useLensAnnotationSync.visualComment", { value1: annotation.pin }),
-          }],
-        },
-      });
-    };
-
     const unsubscribe = window.api?.lens?.subscribeAnnotationEvents?.((payload) => {
       if (!matchesSession(payload, workspaceId, lensSessionId)) return;
-      if (payload.type === "clear") {
-        updateOwnedAnnotations(() => []);
-        return;
-      }
-
+      // A document change clears its live pins. Drafts keep their captured evidence.
       const annotation = payload.annotation;
       if (!annotation || payload.documentId !== annotation.review.page.documentId) return;
       if (payload.type === "remove" || payload.type === "update") {
@@ -150,15 +139,19 @@ export function useLensAnnotationSync({
       const current = store.promptDraftByTask[taskId]?.attachments.find((item) =>
         isTargetLensAnnotationsAttachment(item, { workspaceId, lensSessionId }),
       )?.annotations ?? [];
+      if (current.length >= LENS_CAPTURE_LIMITS.annotations &&
+        !current.some((entry) => isSameAnnotation(entry, annotation))) {
+        toast.error(i18n.t("lens:useLensAnnotationSync.draftCommentLimit", { limit: LENS_CAPTURE_LIMITS.annotations }));
+        void window.api?.lens?.removeAnnotation?.({
+          workspaceId, lensSessionId, annotationId: annotation.id,
+          documentId: annotation.review.page.documentId,
+        }).catch(() => undefined);
+        return;
+      }
       updateDraft(taskId, mergeAnnotationEntry(current, annotation));
-      void captureAnnotationScreenshot(taskId, annotation).catch(() => undefined);
+      void captureLensDraftAnnotation({ workspaceId, lensSessionId, taskId, annotation }).catch(() => undefined);
     });
 
-    return () => {
-      cancelled = true;
-      unsubscribe?.();
-    };
+    return unsubscribe;
   }, [hasLensApi, lensSessionId, updateDraft, updateOwnedAnnotations, workspaceId]);
-
-  return restoreAnnotations;
 }

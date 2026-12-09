@@ -6,10 +6,32 @@ import {
 } from "../src/components/session/composer-submission";
 import type { SendUserMessageResult } from "../src/store/app-store.types";
 import { useAppStore } from "../src/store/app.store";
+import { normalizeLensAnnotationPayload } from "../src/lib/lens/lens-annotation-schema";
+import { buildLensAnnotationsAttachment } from "../src/lib/lens/lens-annotation-attachment";
 
 type SendArgs = Parameters<ReturnType<typeof useAppStore.getState>["sendUserMessage"]>[0];
 
 const originalWindow = globalThis.window;
+const sourceMappingConfig = { heuristic: true, reactDebugSource: false };
+function feedbackDraft(annotationId: string) {
+  const annotation = normalizeLensAnnotationPayload({
+    id: annotationId,
+    kind: "area",
+    pin: 1,
+    rect: { x: 0, y: 0, width: 10, height: 10 },
+    comment: "Adjust the spacing",
+    createdAt: "2026-12-09T00:00:00.000Z",
+  }, { documentId: "doc-1", url: "https://example.com", title: "Fixture" });
+  return {
+    text: "run the tests",
+    attachedFilePaths: [],
+    attachments: [buildLensAnnotationsAttachment({
+      workspaceId: "ws-1", lensSessionId: "default",
+      annotations: [annotation], sourceMappingConfig,
+    })],
+  };
+}
+
 afterEach(() => {
   useAppStore.setState(useAppStore.getInitialState(), true);
   Object.assign(globalThis, { window: originalWindow });
@@ -70,13 +92,28 @@ describe("sendComposerSubmission", () => {
   function setup(send: (sendArgs: SendArgs) => SendUserMessageResult) {
     const log: string[] = [];
     const sends: SendArgs[] = [];
-    Object.assign(globalThis, { window: {} });
+    const removed: string[] = [];
+    Object.assign(globalThis, { window: { api: { lens: {
+      removeAnnotation: async ({ annotationId }: { annotationId: string }) => {
+        removed.push(annotationId);
+        log.push("clear-lens");
+        return { ok: true };
+      },
+    } } } });
     useAppStore.setState({
       ...useAppStore.getInitialState(),
+      activeWorkspaceId: "ws-1",
+      promptDraftByTask: { "task-1": feedbackDraft("submitted-pin"), "task-2": feedbackDraft("other-task-pin") },
       sendUserMessage: async (sendArgs) => {
         log.push(`send:${sendArgs.submitIntent ?? "none"}`);
         sends.push(sendArgs);
-        return send(sendArgs);
+        const result = send(sendArgs);
+        if (result.status === "queued") {
+          useAppStore.setState((state) => ({
+            promptDraftByTask: { ...state.promptDraftByTask, "task-1": feedbackDraft("new-pin") },
+          }));
+        }
+        return result;
       },
     });
     const { editor, draft } = editorWith("run the tests");
@@ -91,9 +128,8 @@ describe("sendComposerSubmission", () => {
         imageContexts: [],
         approvalRedirectMode: args.approvalRedirectMode ?? null,
         draft,
-        clearLensAnnotations: () => log.push("clear-lens"),
       });
-    return { log, sends, editor, submit };
+    return { log, sends, editor, submit, removed };
   }
 
   const steered: SendUserMessageResult = {
@@ -103,10 +139,10 @@ describe("sendComposerSubmission", () => {
     turnId: "turn-1",
   };
 
-  test("a plain send clears Lens annotations first and an accepted steer clears the draft", async () => {
+  test("an accepted steer clears Lens annotations after the send and clears the draft", async () => {
     const { log, sends, editor, submit } = setup(() => steered);
     await submit({ intent: "steer" });
-    expect(log).toEqual(["clear-lens", "send:steer"]);
+    expect(log).toEqual(["send:steer", "clear-lens"]);
     expect(sends[0]).toMatchObject({
       taskId: "task-1",
       content: "run the tests",
@@ -122,15 +158,16 @@ describe("sendComposerSubmission", () => {
       { status: "blocked" },
       { status: "steer-unavailable", message: "The turn cannot take a steer." },
     ] as SendUserMessageResult[]) {
-      const { editor, submit } = setup(() => result);
+      const { editor, log, submit } = setup(() => result);
       editor.current = { taskId: "task-1", text: "" };
       await submit({ intent: "steer" });
       expect(editor.current.text).toBe("run the tests");
+      expect(log).toEqual(["send:steer"]);
     }
   });
 
-  test("a queued send leaves the draft alone", async () => {
-    const { editor, submit } = setup(() => ({
+  test("a queued send retires only the pins from the submitted draft", async () => {
+    const { editor, submit, removed } = setup(() => ({
       status: "queued",
       taskId: "task-1",
       workspaceId: "ws-1",
@@ -138,6 +175,7 @@ describe("sendComposerSubmission", () => {
     editor.current = { taskId: "task-1", text: "" };
     await submit({ intent: "queue" });
     expect(editor.current.text).toBe("");
+    expect(removed).toEqual(["submitted-pin"]);
   });
 
   test("a redirect keeps Lens annotations and the draft until the message is delivered", async () => {
@@ -149,5 +187,16 @@ describe("sendComposerSubmission", () => {
     expect(log).toEqual(["send:steer", "clear-lens"]);
     expect(sends[0]?.declinePendingApprovals).toBeFunction();
     expect(editor.current.text).toBe("");
+  });
+
+  test("an approval redirect retires the submitted pins after the queue replaces the draft", async () => {
+    const { log, submit, removed } = setup(() => ({
+      status: "queued",
+      taskId: "task-1",
+      workspaceId: "ws-1",
+    }));
+    await submit({ approvalRedirectMode: "queue" });
+    expect(log).toEqual(["send:queue", "clear-lens"]);
+    expect(removed).toEqual(["submitted-pin"]);
   });
 });

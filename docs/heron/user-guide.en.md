@@ -1387,7 +1387,7 @@ In Lens Preview, select the phone icon to open **Viewport size**. Choose **Phone
 
 With **Show beside task** enabled, agent previews reuse a separate group with Lens tabs or open a right split. The task keeps focus.
 
-Open a task before turning on **Visual comments**. Each comment stays in the draft of the task selected when you add it. Closing that task's tab stops visual comments until you select an open task. For sent feedback, use **Apply captured size** before comparing if the preview dimensions changed.
+Open a task before turning on **Visual comments**. Comments and captures stay in the draft of the task selected when you add them, including when you navigate or reopen Lens. Each draft holds up to 50 comments per Lens tab. Closing that task's tab stops visual comments until you select an open task. For sent feedback, use **Apply captured size** before comparing if the preview dimensions changed.
 
 Screens: [Command palette](https://github.com/sendbird/stave/blob/main/docs/screenshots/guide/en/command-palette.png) · [Workspace Tools](https://github.com/sendbird/stave/blob/main/docs/screenshots/guide/en/workspace-tools.png) · [Information panel](https://github.com/sendbird/stave/blob/main/docs/screenshots/guide/en/information-panel.png) · [Lens toolbar](https://github.com/sendbird/stave/blob/main/docs/screenshots/guide/en/lens.png) · [Settings > MCP](https://github.com/sendbird/stave/blob/main/docs/screenshots/guide/en/settings-mcp.png)
 

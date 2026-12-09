@@ -1,6 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import type { Attachment } from "@/types/chat";
 import type { LensAnnotation } from "@/lib/lens/lens.types";
+import { captureLensDraftAnnotation } from "@/components/panes/surfaces/lens/useLensAnnotationSync";
+import { useAppStore } from "@/store/app.store";
+import { createWorkspaceSessionStateFromAppState } from "@/store/workspace-runtime-state";
 import {
   buildLensAnnotationsAttachment,
   getLensCommentImageId,
@@ -59,6 +62,52 @@ const sourceMappingConfig = {
   heuristic: true,
   reactDebugSource: false,
 };
+
+test("a pending capture follows its comment into the owning workspace cache", async () => {
+  const originalWindow = globalThis.window;
+  const originalState = useAppStore.getState();
+  const target = { workspaceId: "workspace-1", lensSessionId: "default", taskId: "task-1", annotation };
+  const draft = {
+    text: "Keep my draft",
+    attachedFilePaths: [],
+    attachments: [buildLensAnnotationsAttachment({ ...target, annotations: [annotation], sourceMappingConfig })],
+  };
+  const response = Promise.withResolvers<{ ok: boolean; dataUrl: string; documentId: string }>();
+  Object.assign(globalThis, { window: { api: { lens: { screenshot: () => response.promise } } } });
+  try {
+    useAppStore.setState({
+      activeWorkspaceId: target.workspaceId,
+      taskWorkspaceIdById: { [target.taskId]: target.workspaceId },
+      promptDraftByTask: { [target.taskId]: draft },
+    });
+    const capture = captureLensDraftAnnotation(target);
+    const cached = createWorkspaceSessionStateFromAppState(useAppStore.getState());
+    useAppStore.setState({
+      activeWorkspaceId: "workspace-2",
+      workspaceRuntimeCacheById: { [target.workspaceId]: cached },
+      promptDraftByTask: {},
+    });
+    response.resolve({ ok: true, dataUrl: "data:image/png;base64,AA==", documentId: "document-1" });
+    await capture;
+    const store = useAppStore.getState();
+    expect(store.promptDraftByTask).toEqual({});
+    expect(store.workspaceRuntimeCacheById[target.workspaceId]?.promptDraftByTask[target.taskId]).toMatchObject({
+      text: draft.text,
+      attachments: [
+        { kind: "lens-annotations" },
+        { kind: "image", id: getLensCommentImageId({ ...target, annotationId: annotation.id }) },
+      ],
+    });
+    // A successful response from the same document cannot recreate a deleted draft attachment.
+    store.updatePromptDraft({ taskId: target.taskId, patch: { attachments: [] } });
+    await captureLensDraftAnnotation(target);
+    expect(useAppStore.getState().workspaceRuntimeCacheById[target.workspaceId]
+      ?.promptDraftByTask[target.taskId]?.attachments).toEqual([]);
+  } finally {
+    useAppStore.setState(originalState, true);
+    Object.assign(globalThis, { window: originalWindow });
+  }
+});
 
 describe("lens annotation attachments", () => {
   test("includes intent and priority in the attachment summary", () => {

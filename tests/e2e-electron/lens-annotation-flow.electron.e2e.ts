@@ -320,15 +320,22 @@ test("a real visual comment becomes a task draft attachment", async ({}, testInf
   }, { workspaceId: E2E_WORKSPACE_ID, taskIds: [taskId, otherTaskId] })).toEqual([
     [COMMENT], [otherComment],
   ]);
-  const otherAnnotation = ((await callTool("stave_lens_get_annotations")).structuredContent as {
-    annotations: import("../../src/lib/lens/lens.types").LensAnnotation[];
-  }).annotations.find((item) => item.comment === otherComment)!;
-  await stave.page.evaluate(async ({ workspaceId, lensSessionId, annotation }) => {
-    await window.api.lens?.removeAnnotation?.({
-      workspaceId, lensSessionId, annotationId: annotation.id,
-      documentId: annotation.review.page.documentId,
-    });
-  }, { workspaceId: E2E_WORKSPACE_ID, lensSessionId: E2E_LENS_SESSION_ID, annotation: otherAnnotation });
+  const preview = await callTool("stave_lens_reload");
+  expect(preview.isError, preview.text).toBe(false);
+  await expect.poll(async () => {
+    const result = await callTool("stave_lens_get_annotations");
+    return result.isError ? null : (result.structuredContent as AnnotationPayload).annotations;
+  }).toEqual([]);
+  await stave.page.reload({ waitUntil: "domcontentloaded" });
+  await openLensSurface(stave.page);
+  await expect(tray.getByLabel("Requested change")).toHaveValue(otherComment);
+  await expect.poll(readSummaries).toEqual([
+    expect.stringContaining(revised), expect.stringContaining(otherComment),
+  ]);
+  await expect(tray.getByRole("img", { name: /^Captured target / })).toBeVisible();
+  await tray.getByText("Choose comments to keep (1)", { exact: true }).click();
+  await tray.getByRole("checkbox").uncheck();
+  await tray.getByRole("button", { name: "Remove 1 unchecked comment", exact: true }).click();
   await expect.poll(readSummaries).toEqual([expect.stringContaining(revised), undefined]);
   await otherTaskTab.getByTestId(`close-pane-task:${otherTaskId}`).click();
   await expect(lensToggle).toBeDisabled();
@@ -366,9 +373,17 @@ test("sent feedback replays from persistence beside the changed preview", async 
   const displayParts = buildPromptDraftDisplayPartsForSend(draft!);
   const originalImage = displayParts?.find((part) => part.type === "image_context");
   expect(originalImage?.type).toBe("image_context");
+  const draftTray = stave.page.getByRole("region", { name: "Visual feedback draft" });
+  await draftTray.getByText("Choose comments to keep (1)", { exact: true }).click();
+  await draftTray.getByRole("checkbox").uncheck();
+  await draftTray.getByRole("button", { name: "Remove 1 unchecked comment", exact: true }).click();
+  await expect(draftTray).toBeHidden();
+  await expect.poll(() => stave.page.evaluate(async ({ workspaceId, taskId }) => {
+    const shell = (await window.api.persistence?.loadWorkspaceShell?.({ workspaceId }))?.shell;
+    return shell?.promptDraftByTask?.[taskId]?.attachments ?? [];
+  }, { workspaceId: E2E_WORKSPACE_ID, taskId })).toEqual([]);
   await stave.page.evaluate(async ({ workspaceId, lensSessionId }) => {
     await window.api.lens?.stopAnnotationMode?.({ workspaceId, lensSessionId });
-    await window.api.lens?.clearAnnotations?.({ workspaceId, lensSessionId });
   }, { workspaceId: E2E_WORKSPACE_ID, lensSessionId: E2E_LENS_SESSION_ID });
   // Replay a sent conversation through real storage. This isolates review from
   // external provider execution; it does not claim that an agent made the edit.

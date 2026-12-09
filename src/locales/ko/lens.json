@@ -167,8 +167,6 @@
   "lensFeedbackSelection": {
     "remove": "삭제",
     "removalUpdatesTheDraftAndPagePins": "삭제하면 초안과 페이지 핀이 업데이트됩니다. 남은 댓글은 작업 입력창에서 보내세요.",
-    "couldNotRemoveTheCommentThePage": "댓글을 삭제하지 못했습니다. 페이지가 바뀌었을 수 있습니다.",
-    "couldNotUpdateTheSelection": "선택 항목을 업데이트하지 못했습니다.",
     "commentCount": "유지할 댓글 선택 ({{count}}개)",
     "removeCount_other": "선택하지 않은 댓글 {{count}}개 삭제"
   },
@@ -307,6 +305,7 @@
     "checkTheAddress": "주소 확인"
   },
   "useLensAnnotationSync": {
+    "draftCommentLimit": "이 초안에 Lens 댓글이 {{limit}}개 있습니다. 새 댓글을 추가하려면 기존 댓글을 보내거나 삭제하세요.",
     "visualComment": "시각적 댓글 {{value1}}"
   },
   "useLensDiagnosticsLog": {

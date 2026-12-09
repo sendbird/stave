@@ -132,7 +132,7 @@ Automatic presentation is limited to actions that are inherently visual or inter
 
 1. Open a task, then open Lens and navigate to the target page.
 2. Turn on `Annotate` to add feedback to the task draft.
-3. Add comments to elements or page areas and choose an intent and priority for each comment. Each comment stays with the task selected when you add it. Close that task's tab to stop adding comments until you select an open task.
+3. Add comments to elements or page areas and choose an intent and priority for each comment. Each comment and its capture stay in the selected task's draft when you navigate or reopen Lens. Each draft holds up to 50 comments per Lens tab. Close that task's tab to stop adding comments until you select an open task.
 4. You can revise intent and priority from the comment strip in the task composer.
 5. Optionally use the style editor on an element comment to record live before/after style edits.
 6. Click `Send` in the comment list to append the formatted visual comments to the active task draft.
@@ -285,7 +285,7 @@ The safe attribute allowlist is `alt`, `aria-describedby`, `aria-label`, `aria-l
 
 ### Navigation Semantics
 
-- A top-level document navigation rotates the document id and annotation nonce, clears main-process annotation state immediately, and emits a clear event. A previous document's comments cannot reappear after the new page loads.
+- A top-level document navigation rotates the document id and annotation nonce, clears main-process annotation state immediately, and emits a clear event. The old page's pins disappear and any feedback already attached to a task remains in its draft.
 - A same-document URL update keeps the document id, then re-resolves element selectors. Missing element anchors are removed. Area comments survive only when their original scroll position still matches and their bounds intersect the viewport.
 - Screenshot capture, comment removal, and annotation-linked style edits compare document identity before and after asynchronous work so navigation races fail closed.
 
