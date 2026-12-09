@@ -135,3 +135,12 @@ describe("a Tars work card reads in three lines", () => {
     } finally { applyAppLocale("en"); await i18n.changeLanguage("en"); }
   });
 });
+
+test("a working card with a linked run and no progress reports missing observations", async () => {
+  await applyAppLocale("en");
+  const { running } = cases();
+  const card = { ...running, row: { ...running.row, state: "waiting" as const, detail: null }, run: null, progress: null };
+  const html = folded(renderToStaticMarkup(createElement(TarsTrayCard, { card, actions })));
+  expect(html).toContain("Working");
+  expect(html).toContain("No progress information yet");
+});

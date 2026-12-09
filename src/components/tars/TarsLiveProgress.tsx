@@ -30,6 +30,10 @@ export function tarsLiveLineShows(row: Pick<TarsResponsibility, "state">, live: 
   return live.running || (live.freshness !== "none" && live.observedAt !== null);
 }
 
+export function tarsUnobservedProgressKey(row: Pick<TarsResponsibility, "agentRunId">) {
+  return row.agentRunId ? "shell:tars.live.notObserved" : "shell:tars.live.notStarted";
+}
+
 export function TarsLiveLine({ row, live, now }: { row: Pick<TarsResponsibility, "state" | "agentRunId">; live: TarsLiveProgress; now: number }) {
   const { t } = useTranslation(["shell"]);
   if (!tarsLiveLineShows(row, live)) return null;
@@ -41,7 +45,7 @@ export function TarsLiveLine({ row, live, now }: { row: Pick<TarsResponsibility,
   }
   if (live.freshness === "none") {
     return <p className={sx(styles.line)} data-tars-live-line="" data-tars-live-freshness="none">
-      <span className={sx(styles.lineText)}>{t(row.agentRunId ? "shell:tars.live.notObserved" : "shell:tars.live.notStarted")}</span></p>;
+      <span className={sx(styles.lineText)}>{t(tarsUnobservedProgressKey(row))}</span></p>;
   }
   if (live.freshness === "stale") {
     const quiet = live.observedAt !== null ? formatDuration(Math.max(0, now - live.observedAt), { units: 1 }) : null;
