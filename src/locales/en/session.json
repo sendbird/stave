@@ -74,6 +74,9 @@
     "label": "Plan a feature",
     "label2": "Fix an issue",
     "label3": "Review the code",
+    "starterPromptFeature": "Help me plan and implement a new feature in this workspace.",
+    "starterPromptFix": "Investigate and fix an issue in this workspace.",
+    "starterPromptReview": "Review the current code and suggest the most valuable improvements.",
     "ariaLabel": "Task starting points",
     "chatAreaImpl": "Open a Repository",
     "chatAreaImpl2": "Select a local repository folder to get started.",
@@ -511,16 +514,8 @@
     "ariaLabel2": "Remove {{value1}}"
   },
   "taskStartGuide": {
-    "title": "Understand or decide",
-    "description": "Explore code, investigate a problem, or compare options.",
-    "title2": "Build or fix",
-    "description2": "Turn a concrete goal into a change you can review.",
-    "title3": "Research or write",
-    "description3": "Create a report, plan, or document using your work context.",
     "taskStartGuide": "What would you like to work on?",
     "taskStartGuide2": "Describe the outcome you want, or choose a starting point.",
-    "ariaLabel": "Use prompt: {{value1}}",
-    "copy": "Use prompt",
     "taskStartGuide3": "Review shared instructions",
     "taskStartGuide4": "Add shared instructions"
   },

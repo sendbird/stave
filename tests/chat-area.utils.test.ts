@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import {
+  insertTaskStarterPrompt,
   resolveChatAreaViewMode,
   resolveHydratingRepositoryCopy,
 } from "@/components/session/chat-area.utils";
@@ -107,5 +108,18 @@ describe("chat area view mode", () => {
     ).toBe(true);
     expect(beginPendingAgentRun({ id: "agent-run:2", taskId: "task-1", startedAt: 2, userMessage: state.byTaskId["task-1"]!.userMessage })).toBe(false);
     usePendingAutoRoutingStore.setState({ byTaskId: {} });
+  });
+});
+
+describe("task starter insertion", () => {
+  test("an empty draft takes the starter", () => {
+    expect(insertTaskStarterPrompt("", "Fix it.")).toBe("Fix it.");
+    expect(insertTaskStarterPrompt("  \n", "Fix it.")).toBe("Fix it.");
+  });
+
+  test("a written draft is kept and the starter follows it", () => {
+    expect(insertTaskStarterPrompt("Context: the login form.\n", "Fix it.")).toBe(
+      "Context: the login form.\n\nFix it.",
+    );
   });
 });

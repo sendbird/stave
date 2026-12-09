@@ -57,3 +57,12 @@ export function resolveHydratingRepositoryCopy(args: {
     description: i18n.t("session:chatAreaUtils.description2"),
   };
 }
+
+/**
+ * The draft after picking a task starter. An empty draft takes the starter;
+ * one the user already wrote keeps its text and gets the starter after it.
+ */
+export function insertTaskStarterPrompt(draft: string, prompt: string): string {
+  const written = draft.trimEnd();
+  return written ? `${written}\n\n${prompt}` : prompt;
+}

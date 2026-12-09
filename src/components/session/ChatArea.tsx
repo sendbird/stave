@@ -18,9 +18,11 @@ import { ChatInput } from "@/components/session/ChatInput";
 import { TaskStartGuide } from "@/components/session/TaskStartGuide";
 import { ChatPanel } from "@/components/session/ChatPanel";
 import {
+  insertTaskStarterPrompt,
   resolveChatAreaViewMode,
   resolveHydratingRepositoryCopy,
 } from "@/components/session/chat-area.utils";
+import { selectTaskPromptDraft } from "@/store/prompt-draft-state";
 import { EmptySplash } from "@/components/session/EmptySplash";
 import { TurnActivity } from "@/components/session/TurnActivity";
 import { SideChatPanel } from "@/components/session/side-chat/SideChatPanel";
@@ -47,21 +49,24 @@ import { useShallow } from "zustand/react/shallow";
 
 const EMPTY_MESSAGES: readonly unknown[] = [];
 
+/**
+ * The empty task's starters: one set, in the app's language. Picking one puts
+ * its prompt in the composer (after any draft already written there).
+ */
 const TASK_START_OPTIONS = [
   {
     get label() { return i18n.t("session:chatArea.label"); },
-    prompt: "Help me plan and implement a new feature in this workspace.",
+    get prompt() { return i18n.t("session:chatArea.starterPromptFeature"); },
     icon: ListChecks,
   },
   {
     get label() { return i18n.t("session:chatArea.label2"); },
-    prompt: "Investigate and fix an issue in this workspace.",
+    get prompt() { return i18n.t("session:chatArea.starterPromptFix"); },
     icon: Bug,
   },
   {
     get label() { return i18n.t("session:chatArea.label3"); },
-    prompt:
-      "Review the current code and suggest the most valuable improvements.",
+    get prompt() { return i18n.t("session:chatArea.starterPromptReview"); },
     icon: SearchCode,
   },
 ] as const satisfies readonly {
@@ -78,7 +83,7 @@ function TaskStartPanel(props: { onSelect: (prompt: string) => void }) {
       className={sx(chatAreaStyles.startPanel)}
     >
       <div className={sx(chatAreaStyles.startStack)}>
-        <TaskStartGuide onSelect={props.onSelect} />
+        <TaskStartGuide />
         <div
           className={sx(chatAreaStyles.startOptions)}
           aria-label={i18n.t("session:chatArea.ariaLabel")}
@@ -265,9 +270,12 @@ function ChatAreaImpl(props: ChatAreaProps) {
 
   const handleTaskStartOption = useCallback(
     (prompt: string) => {
+      // The composer saves its text when it loses focus to this button, so
+      // the stored draft is what the user sees.
+      const draft = selectTaskPromptDraft(useAppStore.getState(), activeTaskId)?.text ?? "";
       updatePromptDraft({
         taskId: activeTaskId,
-        patch: { text: prompt },
+        patch: { text: insertTaskStarterPrompt(draft, prompt) },
       });
       window.requestAnimationFrame(() => {
         sessionAreaRef.current
