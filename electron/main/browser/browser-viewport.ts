@@ -33,9 +33,9 @@ export function setLensViewportSize(
     async (context) => {
       context.assertActive();
       assertLensAutomationAllowed();
-      const expected = await requestLensGuestViewport(session, size);
+      const expected = await requestLensGuestViewport(session, size, context.signal);
       context.assertActive();
-      return waitForLensViewport(session, size, expected);
+      return waitForLensViewport(session, size, expected, context.signal);
     },
     { timeoutMs: 2 * RESIZE_TIMEOUT_MS + 1_000 },
   );
@@ -44,8 +44,10 @@ export function setLensViewportSize(
 async function requestLensGuestViewport(
   session: BrowserSessionState,
   size: LensViewportSize,
+  signal: AbortSignal,
   measureOnly?: true,
 ): Promise<LensViewport> {
+  signal.throwIfAborted();
   const renderer = getMainWindow()?.webContents;
   if (
     !renderer ||
@@ -62,24 +64,32 @@ async function requestLensGuestViewport(
     ...(measureOnly && { measureOnly }),
   };
   const expected = await new Promise<LensViewport | null>((resolve, reject) => {
-    const timer = setTimeout(() => {
+    const cleanup = () => {
+      clearTimeout(timer);
       pending.delete(requestId);
+      signal.removeEventListener("abort", onAbort);
+    };
+    const onAbort = () => {
+      cleanup();
+      reject(signal.reason);
+    };
+    const timer = setTimeout(() => {
+      cleanup();
       reject(new Error("Timed out waiting for the Lens host to resize the page."));
     }, RESIZE_TIMEOUT_MS);
     timer.unref();
     pending.set(requestId, (result) => {
-      clearTimeout(timer);
-      pending.delete(requestId);
+      cleanup();
       resolve(result);
     });
+    signal.addEventListener("abort", onAbort, { once: true });
     try {
       renderer.send("lens:guest-viewport", payload);
       // IPC is ordered. Remember the latest sent size before awaiting replies,
       // so a concurrent change or a guest rebuild cannot restore an older one.
       if (!measureOnly) rememberLensViewportSize(workspaceId, lensSessionId, size);
     } catch (error) {
-      clearTimeout(timer);
-      pending.delete(requestId);
+      cleanup();
       reject(error);
     }
   });
@@ -99,42 +109,51 @@ async function waitForLensViewport(
   session: BrowserSessionState,
   size: LensViewportSize,
   expected: LensViewport,
+  laneSignal: AbortSignal,
 ): Promise<LensViewport> {
   const timeout = new AbortController();
+  const signal = AbortSignal.any([laneSignal, timeout.signal]);
+  const timer = setTimeout(() => {
+    timeout.abort(new Error("Timed out waiting for Lens to lay out at the requested size."));
+  }, RESIZE_TIMEOUT_MS);
+  timer.unref();
+  let onAbort!: () => void;
+  const interrupted = new Promise<never>((_, reject) => {
+    onAbort = () => reject(signal.reason);
+    signal.addEventListener("abort", onAbort, { once: true });
+  });
   const { webContents } = session;
-  // Electron rounds the widget to whole DIPs before the guest applies page
-  // zoom. At supported zoom levels a requested CSS size can differ by 1px.
-  const tolerance = webContents.getZoomFactor() === 1 ? 0 : 1;
-  const followsPane = size === "fit" || size.height === undefined;
+  const fixedWidth = size === "fit" ? undefined : size.width;
+  const fixedHeight = size === "fit" ? undefined : size.height;
   try {
-    const deadline = delay(RESIZE_TIMEOUT_MS, undefined, {
-      signal: timeout.signal,
-      ref: false,
-    }).then(() => {
-      throw new Error("Timed out waiting for Lens to lay out at the requested size.");
-    });
     // A suspended or unresponsive guest can leave an individual read pending.
     while (true) {
+      signal.throwIfAborted();
       if (session.closing || webContents.isDestroyed()) {
         throw new Error("The Lens guest closed while resizing.");
       }
-      const viewport = await Promise.race([readLensViewport(webContents), deadline]);
-      const fixedWidthReady = size === "fit" || Math.abs(viewport.innerWidth - size.width) <= tolerance;
-      const fixedHeightReady = size === "fit" || size.height === undefined ||
-        Math.abs(viewport.innerHeight - size.height) <= tolerance;
-      const widthReady = size !== "fit" || Math.abs(viewport.innerWidth - expected.innerWidth) <= 1;
-      const heightReady = (size !== "fit" && size.height !== undefined) ||
-        Math.abs(viewport.innerHeight - expected.innerHeight) <= 1;
-      if (fixedWidthReady && fixedHeightReady && widthReady && heightReady) return viewport;
-      await Promise.race([delay(25, undefined, { ref: false }), deadline]);
+      const viewport = await Promise.race([readLensViewport(webContents), interrupted]);
+      signal.throwIfAborted();
+      // Electron rounds the widget to whole DIPs before applying page zoom.
+      // Pane-following measurements also convert the host's CSS pixels.
+      const fixedTolerance = webContents.getZoomFactor() === 1 ? 0 : 1;
+      const hostZoom = getMainWindow()?.webContents.getZoomFactor() ?? 1;
+      const paneTolerance = hostZoom === 1 ? fixedTolerance : 1;
+      const widthReady = Math.abs(viewport.innerWidth - (fixedWidth ?? expected.innerWidth)) <=
+        (fixedWidth === undefined ? paneTolerance : fixedTolerance);
+      const heightReady = Math.abs(viewport.innerHeight - (fixedHeight ?? expected.innerHeight)) <=
+        (fixedHeight === undefined ? paneTolerance : fixedTolerance);
+      if (widthReady && heightReady) return viewport;
+      await Promise.race([delay(25, undefined, { signal, ref: false }), interrupted]);
       // Dockview can change a pane-following dimension after the first reply.
       // Read the host again without rewriting its placement or assuming that
       // repeated guest measurements mean Chromium has received the resize.
-      if (followsPane) {
-        expected = await Promise.race([requestLensGuestViewport(session, size, true), deadline]);
+      if (fixedWidth === undefined || fixedHeight === undefined) {
+        expected = await requestLensGuestViewport(session, size, signal, true);
       }
     }
   } finally {
-    timeout.abort();
+    clearTimeout(timer);
+    signal.removeEventListener("abort", onAbort);
   }
 }
