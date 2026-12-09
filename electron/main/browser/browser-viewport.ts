@@ -100,8 +100,10 @@ async function waitForLensViewport(
 ): Promise<LensViewport> {
   const timeout = new AbortController();
   const { webContents } = session;
-  const widthTolerance = size === "fit" ? 1 : 0;
-  const heightTolerance = size === "fit" || size.height === undefined ? 1 : 0;
+  // Electron rounds the widget to whole DIPs before the guest applies page
+  // zoom. At supported zoom levels a requested CSS size can differ by 1px.
+  const tolerance = webContents.getZoomFactor() === 1 ? 0 : 1;
+  let previous: LensViewport | undefined;
   try {
     const deadline = delay(RESIZE_TIMEOUT_MS, undefined, {
       signal: timeout.signal,
@@ -115,10 +117,19 @@ async function waitForLensViewport(
         throw new Error("The Lens guest closed while resizing.");
       }
       const viewport = await Promise.race([readLensViewport(webContents), deadline]);
-      if (
-        Math.abs(viewport.innerWidth - expected.innerWidth) <= widthTolerance &&
-        Math.abs(viewport.innerHeight - expected.innerHeight) <= heightTolerance
-      ) return viewport;
+      const fixedWidthReady = size === "fit" || Math.abs(viewport.innerWidth - size.width) <= tolerance;
+      const fixedHeightReady = size === "fit" || size.height === undefined ||
+        Math.abs(viewport.innerHeight - size.height) <= tolerance;
+      // Pane-following dimensions can legitimately change after the host's
+      // reply. Accept their latest settled size rather than wait for a
+      // rectangle the pane no longer has.
+      const widthReady = size !== "fit" || Math.abs(viewport.innerWidth - expected.innerWidth) <= 1 ||
+        viewport.innerWidth === previous?.innerWidth;
+      const heightReady = (size !== "fit" && size.height !== undefined) ||
+        Math.abs(viewport.innerHeight - expected.innerHeight) <= 1 ||
+        viewport.innerHeight === previous?.innerHeight;
+      if (fixedWidthReady && fixedHeightReady && widthReady && heightReady) return viewport;
+      previous = viewport;
       await Promise.race([delay(25, undefined, { ref: false }), deadline]);
     }
   } finally {

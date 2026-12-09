@@ -167,6 +167,20 @@ test("viewport checks resize both axes of the live guest through the toolbar and
     await setGuestZoom(1);
   }
 
+  await setGuestZoom(0.5);
+  try {
+    const rounded = await callTool("stave_lens_set_viewport", { width: 391, height: 843 });
+    expect(rounded.isError, rounded.text).toBe(false);
+    const measured = await guestViewport();
+    expect(Math.abs(measured.width - 391)).toBeLessThanOrEqual(1);
+    expect(Math.abs(measured.height - 843)).toBeLessThanOrEqual(1);
+    expect(rounded.structuredContent).toMatchObject({
+      viewport: { innerWidth: measured.width, innerHeight: measured.height },
+    });
+  } finally {
+    await setGuestZoom(1);
+  }
+
   const reset = await callTool("stave_lens_set_viewport", { width: "fit" });
   expect(reset.isError, reset.text).toBe(false);
   await expect(viewportControl).toHaveAccessibleName("Viewport size: Fit");

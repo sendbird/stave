@@ -1204,7 +1204,7 @@ export function registerBrowserTools(rawServer: McpServer): void {
     "stave_lens_set_appearance",
     {
       description:
-        "Emulate `prefers-color-scheme` and `prefers-reduced-motion` for the workspace Lens page, so a dark theme or a reduced-motion layout can be checked without changing the user's machine settings. Incremental: setting one keeps the other. Survives a page reload, and is dropped when a session is rebuilt. Call with `reset: true` to return the page to the machine's own settings. Use stave_lens_set_viewport to change layout width.",
+        "Emulate `prefers-color-scheme` and `prefers-reduced-motion` for the workspace Lens page, so a dark theme or a reduced-motion layout can be checked without changing the user's machine settings. Incremental: setting one keeps the other. Survives a page reload, and is dropped when a session is rebuilt. Call with `reset: true` to return the page to the machine's own settings. Use stave_lens_set_viewport to change the viewport size.",
       inputSchema: {
         workspaceId: z.string().describe("Target workspace ID"),
         lensSessionId: z
