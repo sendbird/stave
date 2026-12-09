@@ -7,15 +7,13 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { useShallow } from "zustand/react/shallow";
 import { TooltipProvider, toast } from "@/components/ui";
 import {
-  type LensDownloadEntry,
-  type LensDownloadEventPayload,
   type LensSourceMappingConfig,
 } from "@/lib/lens/lens.types";
 import {
   matchesSession,
-  mergeDownloadEntry,
   type LensPanelTab,
 } from "@/lib/lens/lens-log-format";
+import { useLensCapture } from "./lens/useLensCapture";
 import { LensFindBar } from "./lens/LensFindBar";
 import { isLensFindShortcut } from "@/lib/lens/lens-find-shortcut";
 import { LensFeedbackTray } from "./lens/LensFeedbackTray";
@@ -137,7 +135,6 @@ function LensSessionSurface(args: {
     toast.error(i18n.t("lens:lensChrome.viewportResizeFailed"));
   };
 
-  const [downloads, setDownloads] = useState<LensDownloadEntry[]>([]);
   const [findRequest, setFindRequest] = useState(0);
   const closeFind = useCallback(() => setFindRequest(0), []);
   const [lensPanelTab, setLensPanelTab] = useState<LensPanelTab>("preview");
@@ -230,100 +227,7 @@ function LensSessionSurface(args: {
     networkEntries,
   } = diagnostics;
 
-  useEffect(() => {
-    setDownloads([]);
-    if (!workspaceId || !hasLensApi) {
-      return;
-    }
-
-    let cancelled = false;
-    void window.api?.lens
-      ?.listDownloads?.({ workspaceId, lensSessionId })
-      .then((result) => {
-        if (!cancelled && result?.ok && result.entries) {
-          setDownloads(result.entries.slice(-20));
-        }
-      });
-
-    const unsubscribe = window.api?.lens?.subscribeDownloadEvents?.(
-      (payload: LensDownloadEventPayload) => {
-        if (!matchesSession(payload, workspaceId, lensSessionId)) {
-          return;
-        }
-        setDownloads((current) => mergeDownloadEntry(current, payload.entry));
-      },
-    );
-
-    return () => {
-      cancelled = true;
-      unsubscribe?.();
-    };
-  }, [hasLensApi, lensSessionId, workspaceId]);
-
-  const saveScreenshot = useCallback(
-    async (fullPage: boolean) => {
-      if (!workspaceId || !hasLensApi) {
-        return;
-      }
-
-      const result = await window.api?.lens?.saveScreenshot?.({
-        workspaceId,
-        lensSessionId,
-        options: { fullPage },
-      });
-
-      if (!result?.ok) {
-        toast.error(i18n.t("lens:lensSurfacePanel.screenshotFailed"), {
-          description: result?.message ?? i18n.t("lens:lensSurfacePanel.lensCouldNotSaveTheScreenshot"),
-        });
-        return;
-      }
-
-      toast.success(i18n.t("lens:lensSurfacePanel.screenshotSaved"), {
-        description: result.path,
-      });
-    },
-    [hasLensApi, lensSessionId, workspaceId],
-  );
-
-  const downloadPageAssets = useCallback(async () => {
-    if (!workspaceId || !hasLensApi) {
-      return;
-    }
-
-    const result = await window.api?.lens?.downloadPageAssets?.({
-      workspaceId,
-      lensSessionId,
-    });
-
-    if (!result?.ok) {
-      toast.error(i18n.t("lens:lensSurfacePanel.downloadFailed"), {
-        description: result?.message ?? i18n.t("lens:lensSurfacePanel.lensCouldNotDownloadPageAssets"),
-      });
-      return;
-    }
-
-    const count = result.entries?.length ?? 0;
-    const failed = result.errors?.length ?? 0;
-    if (failed > 0) {
-      const description = i18n.t("lens:lensSurfacePanel.savedSkipped", { value1: count, value2: failed });
-      if (count === 0) {
-        toast.error(i18n.t("lens:lensSurfacePanel.downloadFailed"), { description });
-      } else {
-        toast.warning(i18n.t("lens:lensSurfacePanel.someAssetsDownloaded"), { description });
-      }
-    } else if (count === 0) {
-      toast.info(i18n.t("lens:lensSurfacePanel.noPageAssets"));
-    } else {
-      toast.success(i18n.t("lens:lensSurfacePanel.pageAssetsDownloaded"), {
-        description: i18n.t("lens:lensSurfacePanel.assetSaved", { count }),
-      });
-    }
-  }, [hasLensApi, lensSessionId, workspaceId]);
-
-  const openDownloadInFinder = useCallback((savePath: string) => {
-    void window.api?.shell?.showInFinder?.({ path: savePath });
-  }, []);
+  const capture = useLensCapture({ workspaceId, lensSessionId, hasLensApi });
 
   const pageLinks = useLensPageLinks(url);
 
@@ -372,12 +276,7 @@ function LensSessionSurface(args: {
         }}
       >
         <LensChrome
-          capture={{
-            downloadPageAssets,
-            downloads,
-            openDownloadInFinder,
-            saveScreenshot,
-          }}
+          capture={capture}
           consoleEntryCount={consoleEntries.length + consoleBufferedCount}
           fullView={fullView}
           pageLinks={pageLinks}
