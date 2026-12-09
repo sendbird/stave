@@ -25,6 +25,10 @@ const MAX_REBUILD_ATTEMPTS = 4;
 /** How long a session must stay open before its rebuild budget resets. */
 const STABLE_MS = 4_000;
 
+function getLensKeepsClosingToastId(workspaceId: string, lensSessionId: string) {
+  return `lens-keeps-closing:${workspaceId}:${lensSessionId}`;
+}
+
 export const DEFAULT_LENS_NAVIGATION_STATE: BrowserNavigationState = {
   url: "about:blank",
   title: "",
@@ -404,6 +408,7 @@ export function useLensSession(args: {
         }
         if (!scheduleRebuild(0) && isTabOpenRef.current) {
           toast.error(i18n.t("lens:useLensSession.lensKeepsClosing"), {
+            id: getLensKeepsClosingToastId(workspaceId, lensSessionId),
             description:
               i18n.t("lens:useLensSession.thePageEndedRepeatedlyRightAfterOpening"),
           });
@@ -444,11 +449,13 @@ export function useLensSession(args: {
   }, [applyNavigationState, hasLensApi, lensSessionId, workspaceId]);
 
   const retrySession = useCallback(() => {
+    // A user retry answers the exhausted-recovery error; do not leave it beside a healthy page.
+    toast.dismiss(getLensKeepsClosingToastId(workspaceId, lensSessionId));
     rebuildAttemptsRef.current = 0;
     deferredRebuildRef.current = false;
     setLastLoadError(null);
     setSessionGeneration((generation) => generation + 1);
-  }, []);
+  }, [lensSessionId, workspaceId]);
 
   const navigate = useCallback(
     async (targetUrl: string) => {

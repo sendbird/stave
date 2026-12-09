@@ -381,6 +381,10 @@ test("reload rebuilds the guest after automatic crash recovery is exhausted", as
       ),
     )
     .toBe(origin + "/");
+  // The retry answers the error, so a recovered page is not shown beside it.
+  await expect(
+    stave.page.getByText("Lens keeps closing", { exact: true }),
+  ).toHaveCount(0);
 });
 
 test("agent Lens sessions reuse the group beside the task without taking focus", async ({}, testInfo) => {
