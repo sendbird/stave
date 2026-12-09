@@ -1,4 +1,5 @@
 import { i18n, useTranslation } from "@/i18n";
+import { useRef } from "react";
 import { Button as AuiButton } from "@/components/aui/components/Button";
 import { Tooltip as AuiTooltip } from "@/components/aui/components/Tooltip";
 import { FileText, Paperclip, X } from "lucide-react";
@@ -16,6 +17,11 @@ import type { TaskContextAttachment } from "@/lib/task-context/attached-task-con
 import { openAttachedTask } from "@/components/open-attached-task";
 import { sx } from "../aui/utils/stylex";
 import { promptInputStyles } from "./prompt-input.styles";
+import {
+  findComposerEditor,
+  listFocusableControls,
+  removeAndRestoreFocus,
+} from "./focus-restore";
 import type { PromptInputProps } from "./prompt-input.types";
 
 /**
@@ -60,11 +66,27 @@ export function PromptInputAttachmentsRow(args: {
     onKeepPastedText,
     pastedTextBusy,
   } = args;
+  const rowRef = useRef<HTMLDivElement | null>(null);
+  // A chip's remove button leaves with the chip. Focus moves to the next
+  // chip's control (or the previous one's), and to the composer when the row
+  // empties, so the keyboard keeps its place.
+  const removeKeepingFocus = (remove: () => void) => {
+    const row = rowRef.current;
+    const active = document.activeElement;
+    removeAndRestoreFocus({
+      controls: row ? listFocusableControls(row) : [],
+      removedControl:
+        active instanceof HTMLElement && row?.contains(active) ? active : null,
+      fallback: findComposerEditor(row),
+      remove,
+    });
+  };
   const filePaths = new Set(attachedFilePaths);
   const imageIds = new Set(standaloneImageAttachments.map((image) => image.id));
   const pastedTextPaths = new Set((attachments ?? []).filter(isPastedTextAttachment).map((item) => item.filePath));
   return (
     <div
+      ref={rowRef}
       role="group"
       aria-label={i18n.t("composer:promptInput.ariaLabel15")}
       className={sx(promptInputStyles.attachmentsRow)}
@@ -79,15 +101,17 @@ export function PromptInputAttachmentsRow(args: {
           disabled={interactionsDisabled}
           compact={minimal}
           onRemove={() =>
-            onAttachmentsChange?.({
-              attachments: (attachments ?? []).filter(
-                (candidate) =>
-                  !(
-                    candidate.kind === "workspace-information" &&
-                    candidate.id === attachment.id
-                  ),
-              ),
-            })
+            removeKeepingFocus(() =>
+              onAttachmentsChange?.({
+                attachments: (attachments ?? []).filter(
+                  (candidate) =>
+                    !(
+                      candidate.kind === "workspace-information" &&
+                      candidate.id === attachment.id
+                    ),
+                ),
+              })
+            )
           }
         />
       ))}
@@ -114,15 +138,17 @@ export function PromptInputAttachmentsRow(args: {
             })
           }
           onRemove={() =>
-            onAttachmentsChange?.({
-              attachments: (attachments ?? []).filter(
-                (candidate) =>
-                  !(
-                    candidate.kind === "task-context" &&
-                    candidate.id === attachment.id
-                  ),
-              ),
-            })
+            removeKeepingFocus(() =>
+              onAttachmentsChange?.({
+                attachments: (attachments ?? []).filter(
+                  (candidate) =>
+                    !(
+                      candidate.kind === "task-context" &&
+                      candidate.id === attachment.id
+                    ),
+                ),
+              })
+            )
           }
         />
       ))}
@@ -136,15 +162,17 @@ export function PromptInputAttachmentsRow(args: {
           compact={minimal}
           onOpen={() => openAttachedDocument(attachment)}
           onRemove={() =>
-            onAttachmentsChange?.({
-              attachments: (attachments ?? []).filter(
-                (candidate) =>
-                  !(
-                    candidate.kind === "document-context" &&
-                    candidate.id === attachment.id
-                  ),
-              ),
-            })
+            removeKeepingFocus(() =>
+              onAttachmentsChange?.({
+                attachments: (attachments ?? []).filter(
+                  (candidate) =>
+                    !(
+                      candidate.kind === "document-context" &&
+                      candidate.id === attachment.id
+                    ),
+                ),
+              })
+            )
           }
         />
       ))}
@@ -183,11 +211,13 @@ export function PromptInputAttachmentsRow(args: {
               disabled={interactionsDisabled}
               aria-label={i18n.t("composer:promptInput.ariaLabel17", { value1: filePath })}
               onClick={() =>
-                onAttachFilesChange({
-                  filePaths: attachedFilePaths.filter(
-                    (p) => p !== filePath,
-                  ),
-                })
+                removeKeepingFocus(() =>
+                  onAttachFilesChange({
+                    filePaths: attachedFilePaths.filter(
+                      (p) => p !== filePath,
+                    ),
+                  }),
+                )
               }
               xstyle={promptInputStyles.fileRemoveButton}
             >
@@ -229,9 +259,9 @@ export function PromptInputAttachmentsRow(args: {
                     variant="ghost"
                     disabled={interactionsDisabled || pastedTextBusy}
                     aria-label={i18n.t("composer:pastedText.remove")}
-                    onClick={() => onAttachmentsChange?.({
+                    onClick={() => removeKeepingFocus(() => onAttachmentsChange?.({
                       attachments: (current) => current.filter((candidate) => !isPastedTextAttachment(candidate) || candidate.filePath !== item.filePath),
-                    })}
+                    }))}
                     xstyle={promptInputStyles.fileRemoveButton}
                   >
                     <X />
@@ -282,11 +312,13 @@ export function PromptInputAttachmentsRow(args: {
                 disabled={interactionsDisabled}
                 aria-label={i18n.t("composer:promptInput.ariaLabel19", { value1: img.label })}
                 onClick={() =>
-                  onAttachmentsChange?.({
-                    attachments: (current) => current.filter(
-                      (a) => !(a.kind === "image" && a.id === img.id),
-                    ),
-                  })
+                  removeKeepingFocus(() =>
+                    onAttachmentsChange?.({
+                      attachments: (current) => current.filter(
+                        (a) => !(a.kind === "image" && a.id === img.id),
+                      ),
+                    }),
+                  )
                 }
                 xstyle={promptInputStyles.imageRemoveButton}
               >
