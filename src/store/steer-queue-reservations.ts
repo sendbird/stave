@@ -23,6 +23,8 @@ export interface SteerQueueReservationTarget {
   queuedTurnId: string;
 }
 
+const MAX_REMEMBERED_DELIVERIES = 200;
+
 function buildHoldKey(target: SteerQueueReservationTarget) {
   return `${target.taskId}::${target.queuedTurnId}`;
 }
@@ -43,9 +45,34 @@ function buildHoldKey(target: SteerQueueReservationTarget) {
  */
 export function createSteerQueueReservations() {
   const holdsByKey = new Map<string, SteerQueueHoldReason>();
+  // Queued items a send delivered, so a removal's Undo can tell them from
+  // items that were never sent. Ids are UUIDs and only the newest few matter.
+  const deliveredKeys = new Set<string>();
 
   function getHold(target: SteerQueueReservationTarget) {
     return holdsByKey.get(buildHoldKey(target));
+  }
+
+  function reserve(target: SteerQueueReservationTarget): boolean {
+    if (getHold(target) === "in-flight") {
+      return false;
+    }
+    holdsByKey.set(buildHoldKey(target), "in-flight");
+    return true;
+  }
+
+  function release(target: SteerQueueReservationTarget) {
+    if (getHold(target) === "in-flight") {
+      holdsByKey.delete(buildHoldKey(target));
+    }
+  }
+
+  function rememberDelivery(key: string) {
+    deliveredKeys.add(key);
+    if (deliveredKeys.size > MAX_REMEMBERED_DELIVERIES) {
+      const oldest = deliveredKeys.values().next().value;
+      if (oldest !== undefined) deliveredKeys.delete(oldest);
+    }
   }
 
   return {
@@ -68,6 +95,36 @@ export function createSteerQueueReservations() {
         return "wait";
       }
       return hold === "unconfirmed" ? "skip" : undefined;
+    },
+    /**
+     * Take the item for a send before its first await, so no other path can
+     * dispatch it and removing it offers no Undo while the send decides.
+     * Returns false when another send already holds it.
+     */
+    reserve,
+    /** Let go of a reservation whose send stopped before reaching the provider. */
+    release,
+    /**
+     * Hold the item (when there is one and it is free) for as long as `run`
+     * takes, such as an agent run starting from the queue.
+     */
+    async holdWhile<T>(
+      target: SteerQueueReservationTarget | null,
+      run: () => Promise<T>,
+    ): Promise<T> {
+      const held = target !== null && reserve(target);
+      try {
+        return await run();
+      } finally {
+        if (held) release(target);
+      }
+    },
+    /** Record that a send delivered the item, so Undo never brings it back. */
+    markDelivered(target: SteerQueueReservationTarget) {
+      rememberDelivery(buildHoldKey(target));
+    },
+    wasDelivered(target: SteerQueueReservationTarget) {
+      return deliveredKeys.has(buildHoldKey(target));
     },
     /**
      * Submit a steer, reserving `queuedTurnId` (when the payload came from the
@@ -99,6 +156,9 @@ export function createSteerQueueReservations() {
         // to send again deliberately.
         if (result.ok || result.delivery !== "unknown") {
           holdsByKey.delete(key);
+          if (result.ok) {
+            rememberDelivery(key);
+          }
         } else {
           holdsByKey.set(key, "unconfirmed");
         }

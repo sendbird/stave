@@ -887,10 +887,10 @@ export interface AppState
     queuedTurnId: string;
   }) => void;
   /**
-   * A send has taken this queued message and has not finished with it: a
-   * steer waiting for (or unsure of) the provider's answer, or a send reserved
-   * across a usage limit. Removing it from the queue cannot stop that send, so
-   * Undo never offers it back.
+   * A send has taken this queued message: a steer checking usage, waiting for
+   * (or unsure of) the provider's answer, or already delivered; an agent run
+   * starting from it; or a send reserved across a usage limit. Removing it from
+   * the queue cannot stop that send, so Undo never offers it back.
    */
   isQueuedTurnSendClaimed: (args: {
     taskId: string;

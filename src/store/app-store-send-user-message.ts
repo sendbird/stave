@@ -2,6 +2,7 @@ import { isWorkspacePreparing, useWorkspaceCreationStore } from "@/store/workspa
 import { noteWorkspaceMessage } from "@/lib/fleet/workspace-settlement";
 import { i18n } from "@/i18n/runtime";
 import { selectedProviderAccount, snapshotProviderAccounts } from "@/lib/providers/provider-account-selection";
+import { labelNativeImageAttachments } from "@/store/attachment-image-delivery";
 import type { AppState, SendUserMessageResult } from "@/store/app-store.types";
 import { CanonicalRetrievedContextPart } from "@/lib/providers/provider.types";
 import { resolveAuxLaneRuntime } from "@/lib/providers/auxiliary-inference-policy";
@@ -515,8 +516,10 @@ export function createSendUserMessageAction(args: {
       turnActive: Boolean(activeTurnId), queued: Boolean(queuedTurnToSend), turnOrigin, preservePromptDraft, queuedTurnId: queuedTurnToSend?.id, accounts: turnAccounts });
     let composerClearedForRun = false;
     if (agentRunStart) {
-      const result = await agentRunStart();
+      const runQueuedTurn = queuedTurnToSend ? { taskId: resolvedTaskId, queuedTurnId: queuedTurnToSend.id } : null;
+      const result = await steerQueueReservations.holdWhile(runQueuedTurn, agentRunStart);
       if (result?.status === "run-started") {
+        if (runQueuedTurn) steerQueueReservations.markDelivered(runQueuedTurn);
         const session = getWorkspaceSessionForState({ state: get(), workspaceId: taskWorkspaceId });
         if (session) suggestTitle(session, existingHistory, resolveTurnModelForSend({ providerId: provider, runtimeOverrides: promptDraft.runtimeOverrides, settings: turnSettings }));
       }
@@ -536,10 +539,14 @@ export function createSendUserMessageAction(args: {
     if (activeTurnId && activeTurnStalled) {
       get().abortTaskTurn({ taskId: resolvedTaskId });
     }
-    // Steer is the one dispatch path that opens a provider reservation
-    // synchronously right after the off-limits check below. Run the
-    // account-usage guard here, before that window, so its `await` never
-    // interleaves with a concurrent steer racing for the same queued item.
+    // A steered queue item is reserved before the usage guard's `await`, so a concurrent steer, turn-end
+    // draining and a removal's Undo all see it as taken. Every early return below lets it go and re-drains.
+    const steerClaim = queuedTurnToSend && activeTurnId && !activeTurnStalled && submitIntent === "steer" ? { taskId: resolvedTaskId, queuedTurnId: queuedTurnToSend.id } : null;
+    if (steerClaim && !steerQueueReservations.reserve(steerClaim)) return { status: "blocked" } satisfies SendUserMessageResult;
+    const dropSteerClaim = <T>(result: T): T => {
+      if (steerClaim) { steerQueueReservations.release(steerClaim); drainQueueAfterSteerSettled({ workspaceId: taskWorkspaceId, taskId: resolvedTaskId }); }
+      return result;
+    };
     if (activeTurnId && !activeTurnStalled && submitIntent === "steer") {
       const activeTurnAssistantMessage = [...existingHistory]
         .reverse()
@@ -555,7 +562,7 @@ export function createSendUserMessageAction(args: {
           "claude-code",
         { model: activeTurnAssistantMessage?.model, accountProfileId: activeTurnAssistantMessage.nativeAccountProfileId ?? "system-default" },
       ) : null;
-      if (steerAccountUsageBlock) return steerAccountUsageBlock;
+      if (steerAccountUsageBlock) return dropSteerClaim(steerAccountUsageBlock);
     }
     // A queued item dispatched during a live turn is already in line to
     // auto-dispatch, so sending it here would duplicate it — unless the
@@ -565,10 +572,10 @@ export function createSendUserMessageAction(args: {
     // included: the provider may be about to accept it.
     if (
       queuedTurnToSend &&
-      (steerQueueReservations.blocksDispatch({
+      ((!steerClaim && steerQueueReservations.blocksDispatch({
         taskId: resolvedTaskId,
         queuedTurnId: queuedTurnToSend.id,
-      }) ||
+      })) ||
         (activeTurnId && !activeTurnStalled && submitIntent !== "steer"))
     ) {
       return { status: "blocked" } satisfies SendUserMessageResult;
@@ -582,12 +589,12 @@ export function createSendUserMessageAction(args: {
       // do with that (e.g. tell the user to press Tab to queue).
       const steerTurn = window.api?.provider?.steerTurn;
       if (!steerTurn) {
-        return {
+        return dropSteerClaim({
           status: "steer-unavailable",
           taskId: resolvedTaskId,
           workspaceId: taskWorkspaceId,
           message: i18n.t("notifications:appStoreSendUserMessage.midTurnSteeringIsNotAvailableInThisBuild"),
-        } satisfies SendUserMessageResult;
+        } satisfies SendUserMessageResult);
       }
       const steeringContext = resolveMidTurnSteeringContext({
         activeTurnId,
@@ -599,14 +606,14 @@ export function createSendUserMessageAction(args: {
           (promptDraft.attachedFilePaths?.length ?? 0) > 0,
       });
       if (steeringContext.unavailableMessage) {
-        return {
+        return dropSteerClaim({
           status: "steer-unavailable",
           taskId: resolvedTaskId,
           workspaceId: taskWorkspaceId,
           message: steeringContext.unavailableMessage,
-        } satisfies SendUserMessageResult;
+        } satisfies SendUserMessageResult);
       }
-      if (declinePendingApprovals && !(await declinePendingApprovals())) return { status: "blocked" } satisfies SendUserMessageResult;
+      if (declinePendingApprovals && !(await declinePendingApprovals())) return dropSteerClaim({ status: "blocked" } satisfies SendUserMessageResult);
       const activeTurnProvider = steeringContext.providerId;
       const clientMessageId = crypto.randomUUID();
       const steerResult = await steerQueueReservations.submitSteer({
@@ -830,7 +837,7 @@ export function createSendUserMessageAction(args: {
       });
       // Only an immediate chat send labels its attachments: a queued or
       // scheduled dispatch and a usage-limit resume record nothing.
-      const attachmentDelivery = !queuedTurnToSend && !usageLimitResume && resolvedDelivery.length > 0 ? resolvedDelivery : undefined;
+      let attachmentDelivery = !queuedTurnToSend && !usageLimitResume && resolvedDelivery.length > 0 ? resolvedDelivery : undefined;
       const resolvedImageContexts = getDraftImageContexts({
         promptDraft,
         imageContexts,
@@ -891,6 +898,7 @@ export function createSendUserMessageAction(args: {
         provider = autoRoutingDecision.providerId;
         activeModel = autoRoutingDecision.model;
       }
+      attachmentDelivery = await labelNativeImageAttachments({ records: attachmentDelivery, providerId: provider, model: activeModel, codexRuntime: { binaryPath: turnSettings.codexBinaryPath, accountProfileId: selectedProviderAccount("codex", turnAccounts) } });
       if (!hasActiveTurn || activeTurnStalled) {
         const accountUsageBlock = await guardSendAgainstAccountUsage(
           get,

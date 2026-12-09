@@ -558,7 +558,7 @@ export const ChatMessageSchema = z.object({
       z
         .object({
           filePath: z.string().min(1),
-          delivery: z.enum(["content", "path", "excluded"]),
+          delivery: z.enum(["content", "image", "path", "excluded"]),
           reason: z
             .enum(["too-large", "binary", "image", "pasted-preview", "missing"])
             .optional(),

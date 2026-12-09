@@ -453,7 +453,8 @@ export interface CodexModelCatalogEntry {
   supportsPersonality: boolean;
   defaultReasoningEffort: string;
   supportedReasoningEfforts: string[];
-  inputModalities: string[];
+  /** Absent when `model/list` lists none; the model then takes images. */
+  inputModalities?: string[];
   additionalSpeedTiers: string[];
   upgrade: string | null;
   upgradeInfo: {

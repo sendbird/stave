@@ -32,7 +32,8 @@ export function editTaskQueuedTurn(args: {
 /**
  * Removes from what is queued now and offers Undo for what was removed. Undo
  * writes back into the same task's queue as it is then, so messages queued or
- * sent meanwhile are kept as they are. A message a send already claimed stays.
+ * sent meanwhile are kept as they are. A message a send has claimed, at removal
+ * or by the time Undo runs, is not brought back.
  */
 export function removeTaskQueuedTurnsWithUndo(args: {
   taskId: string;
@@ -41,11 +42,12 @@ export function removeTaskQueuedTurnsWithUndo(args: {
   clearAll: (remaining: PromptDraftQueuedTurn[]) => void;
 }): void {
   const { taskId, itemIds } = args;
-  const store = useAppStore.getState();
+  const isClaimed = (queuedTurnId: string) =>
+    useAppStore.getState().isQueuedTurnSendClaimed({ taskId, queuedTurnId });
   const { next, removed } = removeQueuedTurns({
     queuedTurns: readTaskQueuedTurns(taskId),
     itemIds,
-    isClaimed: (queuedTurnId) => store.isQueuedTurnSendClaimed({ taskId, queuedTurnId }),
+    isClaimed,
   });
   if (itemIds === "all") {
     args.clearAll(next);
@@ -55,6 +57,7 @@ export function removeTaskQueuedTurnsWithUndo(args: {
   offerQueuedTurnRemovalUndo({
     removed,
     read: () => readTaskQueuedTurns(taskId),
+    isClaimed,
     write: (restored) =>
       useAppStore.getState().updatePromptDraft({ taskId, patch: { queuedTurns: restored } }),
   });

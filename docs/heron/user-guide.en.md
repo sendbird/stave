@@ -380,7 +380,7 @@ When a repository already has 50 memory candidates, a new candidate replaces the
 one least recently confirmed. Promoted memories and records of forgotten
 memories are preserved.
 
-In a sent message's file list, each file says in text and an icon how it reached the AI. **Content included** means its text went into the message. **Path only** means only its path went, because it was too large, binary, an image or a pasted preview. **Excluded from send** means Stave could not find it when you sent. Hover the label for the reason. Agent first runs and scheduled sends carry no labels.
+In a sent message's file list, each file says in text and an icon how it reached the AI. **Content included** means its text went into the message. **Image included** means an image went to the model as an image: Claude always takes PNG, JPEG, GIF and WebP this way, and Codex does when the selected model accepts images. **Path only** means only its path went, because it was too large, binary, an image the model cannot take, or a pasted preview. **Excluded from send** means Stave could not find it when you sent. Hover the label for the reason. Agent first runs and scheduled sends carry no labels.
 
 ```callout note "For the Information panel to reach the AI"
 The Information panel, task context and the latest turn summary are attached to a turn only while **Settings > MCP > Local MCP Server** is on. If the AI seems unaware of your notes or links, check this first.

@@ -534,8 +534,11 @@ export interface ChatMessage {
   attachmentDelivery?: AttachmentDeliveryRecord[];
 }
 
-/** Sent as text, sent as a path the agent reads, or left out of the request. */
-export type AttachmentDelivery = "content" | "path" | "excluded";
+/**
+ * Sent as text, sent to the model as an image (a workspace image the provider
+ * passes as native image input), sent as a path the agent reads, or left out.
+ */
+export type AttachmentDelivery = "content" | "image" | "path" | "excluded";
 
 export type AttachmentDeliveryReason =
   | "too-large"

@@ -136,6 +136,29 @@ describe("③ Undo never brings back a message that was sent or steered", () => 
     expect(ids(queue)).toEqual(["b", "c"]);
   });
 
+  test("Undo asks again and skips a message a send took after the removal", () => {
+    let queue = [queued("a"), queued("b")];
+    const taken = new Set<string>();
+    const { next, removed } = removeQueuedTurns({
+      queuedTurns: queue,
+      itemIds: "all",
+      isClaimed: (id) => taken.has(id),
+    });
+    queue = next;
+    expect(ids(removed.map((entry) => entry.item))).toEqual(["a", "b"]);
+    offerQueuedTurnRemovalUndo({
+      removed,
+      read: () => queue,
+      write: (restored) => { queue = restored; },
+      isClaimed: (id) => taken.has(id),
+    });
+    // A send that read "a" before it was removed delivers it meanwhile.
+    taken.add("a");
+
+    expect(runPendingUndo()).toBe(true);
+    expect(ids(queue)).toEqual(["b"]);
+  });
+
   test("nothing removable means no toast", () => {
     expect(
       offerQueuedTurnRemovalUndo({ removed: [], read: () => [], write: () => {} }),

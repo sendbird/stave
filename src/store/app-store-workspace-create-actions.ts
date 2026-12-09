@@ -1,7 +1,6 @@
 import { runWorkspaceCleanupAction } from "@/lib/workspace-cleanup-activity";
 import { continueWorkspaceOnNewBranch } from "@/store/workspace-continue-here";
 import { i18n } from "@/i18n/runtime";
-import { toast } from "@/lib/notifications/toast";
 import type { StoreApi } from "zustand";
 import { stampWorkspaceActive } from "@/lib/fleet/workspace-activity";
 import { describeWorktreeCreationFailure } from "@/lib/git-worktree-creation";
@@ -376,15 +375,17 @@ export function createWorkspaceCreateActions(args: {
       let firstTaskHeld = false;
       const taskStartup: { result?: KickoffWorkspaceResult } = {};
       const target = { workspaceId, taskId: seededTask.id };
-      // Set once a failed step answered this request. A retry that later reaches the first
-      // task has no caller left to show its warning, such as a deferred send, so it shows it.
-      let answeredWithFailure = false;
       const recordTaskStartup = (startup: KickoffWorkspaceResult) => {
         taskStartup.result = startup;
-        if (answeredWithFailure && startup.noticeLevel === "warning" && startup.message) {
-          toast.warning(i18n.t("workspace:createDialog.toasts.createdWithWarning"), { description: startup.message });
-        }
         return startup;
+      };
+      // A retry finishes after this request answered with its failure, so the
+      // retry returns the first task's warning (blocked, unconfirmed, deferred).
+      const retryOutcome = () => {
+        const startup = taskStartup.result;
+        return startup?.noticeLevel === "warning" && startup.message
+          ? { ...target, noticeLevel: "warning" as const, message: startup.message }
+          : target;
       };
       try {
         await runWorkspaceCreationSteps(progress, {
@@ -613,9 +614,8 @@ export function createWorkspaceCreateActions(args: {
             // Kickoff surfaces a failed or unconfirmed send through its warning.
             if (startup.startup !== "started" && startup.startup !== "queued") return { status: "skipped" };
           },
-        });
+        }, retryOutcome);
       } catch (error) {
-        answeredWithFailure = true;
         return { ok: false, ...target, message: error instanceof Error ? error.message : String(error) };
       }
       const notice = buildWorkspaceCreationNotice({ notices: creationNotices });

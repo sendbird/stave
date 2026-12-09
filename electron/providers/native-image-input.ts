@@ -10,15 +10,19 @@ import {
   filterPromptRetrievedContext,
 } from "../../src/lib/providers/provider-request-translators";
 import { STAVE_MCP_SCOPED_RETRIEVED_CONTEXT_SOURCE_IDS } from "../../src/lib/task-context/current-task-awareness";
+import {
+  codexModelCatalogSupportsImages,
+  nativeImageMimeTypeFromPath,
+  type NativeImageMimeType,
+} from "../../src/lib/providers/native-image-capability";
 import { dedupeRetrievedContextForSession } from "./retrieved-context-dedup";
+
+// The renderer labels a sent image with the same checks (attachment delivery).
+export { codexModelCatalogSupportsImages, type NativeImageMimeType };
 
 const CODEX_IMAGE_DETAIL = "original" as const;
 const ACP_IMAGE_MAX_BYTES = 5 * 1024 * 1024;
 const ACP_IMAGES_TOTAL_MAX_BYTES = 10 * 1024 * 1024;
-
-/** Image MIME types accepted by both native provider adapters. */
-export type NativeImageMimeType =
-  "image/jpeg" | "image/png" | "image/gif" | "image/webp";
 
 /** Provider-neutral image input resolved from canonical conversation context. */
 export type NativeImageInput =
@@ -93,22 +97,6 @@ function toNativeImageMimeType(value: string): NativeImageMimeType | null {
   }
 }
 
-function imageMimeTypeFromPath(filePath: string): NativeImageMimeType | null {
-  switch (path.extname(filePath).toLowerCase()) {
-    case ".jpg":
-    case ".jpeg":
-      return "image/jpeg";
-    case ".png":
-      return "image/png";
-    case ".gif":
-      return "image/gif";
-    case ".webp":
-      return "image/webp";
-    default:
-      return null;
-  }
-}
-
 function parseSupportedImageDataUrl(dataUrl: string) {
   const match = /^data:([^;,]+);base64,(.+)$/is.exec(dataUrl.trim());
   if (!match) {
@@ -165,7 +153,7 @@ export function collectNativeImageInputs(args: {
     if (part.type !== "file_context" || part.language !== "image") {
       continue;
     }
-    const mimeType = imageMimeTypeFromPath(part.filePath);
+    const mimeType = nativeImageMimeTypeFromPath(part.filePath);
     if (!mimeType) {
       continue;
     }
@@ -343,31 +331,6 @@ export async function buildAcpNativeImageBlocks(args: {
     skippedOversizedImageCount: resolved.skippedOversizedImageCount,
     acceptedInputs: resolved.acceptedInputs,
   };
-}
-
-/** Checks image modality support for a selected raw Codex model catalog entry. */
-export function codexModelCatalogSupportsImages(args: {
-  model?: string;
-  models: unknown[];
-}) {
-  const selectedModel = args.model?.trim();
-  const candidate =
-    args.models.find((model) => {
-      if (!isRecord(model)) return false;
-      if (!selectedModel) return model.isDefault === true;
-      return model.id === selectedModel || model.model === selectedModel;
-    }) ?? (!selectedModel ? args.models[0] : undefined);
-
-  if (!isRecord(candidate)) {
-    return false;
-  }
-  if (!("inputModalities" in candidate)) {
-    return true;
-  }
-  return (
-    Array.isArray(candidate.inputModalities) &&
-    candidate.inputModalities.includes("image")
-  );
 }
 
 /** Queries the current App Server catalog before using model-specific image input. */
