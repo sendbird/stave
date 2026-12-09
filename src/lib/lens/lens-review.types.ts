@@ -7,6 +7,8 @@ export interface LensReviewTarget {
 }
 export interface LensAutomationState extends LensReviewTarget {
   paused: boolean;
+  /** Who paused agent access: the Pause button, or direct input on the page while an agent was active. */
+  pausedBy?: "user" | "page-input";
   running: number;
   tool?: string;
   capturedAt?: string;

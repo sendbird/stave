@@ -109,6 +109,8 @@ Usernames and passwords are encrypted through Electron `safeStorage`, backed by 
 
 Navigation, redirects, DOM reads, console/network diagnostics, and page-driven loading do not reveal a hidden session by themselves. Once a session is attached to a Lens tab, later navigation stays in that tab without reopening or refocusing it.
 
+Clicking or typing in the page yourself while an agent is using it, or within 30 seconds of its last Lens action, pauses agent access the same way `Pause agent access` does. The control then reads `You used the page · agent actions paused`; choose `Resume agent access` to hand control back. The agent's own clicks and typing never count as your input. Adding visual comments does not count either, because comment mode does not operate the page. Browsing a page no agent touched recently pauses nothing.
+
 Automatic presentation is limited to actions that are inherently visual or interactive: screenshot, element inspect/measure, click, type, live style edit, and saved-account fill. A click may navigate, but the click presents the session before the action; the resulting route change does not create another presentation request. Generic JavaScript evaluation stays classified as diagnostics because its intent is ambiguous.
 
 ### Configure Site Access And CDP

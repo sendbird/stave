@@ -40,6 +40,7 @@
     "lensBrowserControl": "Lens browser control",
     "stoppingBrowserActions": "Stopping browser actions…",
     "directInteractionAgentActionsPaused": "Direct interaction · agent actions paused",
+    "pausedByPageInput": "You used the page · agent actions paused",
     "agentIsUsingThisBrowser": "Agent is using this browser",
     "browserReady": "Browser ready",
     "resumeAgentAccess": "Resume agent access",

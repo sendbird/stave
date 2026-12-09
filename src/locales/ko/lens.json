@@ -39,6 +39,7 @@
     "lensBrowserControl": "Lens 브라우저 제어",
     "stoppingBrowserActions": "브라우저 동작 중지 중…",
     "directInteractionAgentActionsPaused": "직접 조작 · 에이전트 동작 일시 중지됨",
+    "pausedByPageInput": "페이지를 직접 조작해 에이전트 동작을 멈췄습니다",
     "agentIsUsingThisBrowser": "에이전트가 이 브라우저를 사용 중입니다",
     "browserReady": "브라우저 준비됨",
     "resumeAgentAccess": "에이전트 접근 재개",

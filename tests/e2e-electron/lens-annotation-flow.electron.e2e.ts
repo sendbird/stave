@@ -495,6 +495,29 @@ test("direct interaction blocks agent actions and resumes only with user control
   expect(status.state?.preview).toMatch(/^data:image\/jpeg;base64,/);
 });
 
+test("using the page right after an agent action pauses agent access", async () => {
+  const control = stave.page.getByRole("region", { name: "Lens browser control" });
+  const read = await callTool("stave_lens_get_text", { target: "body" });
+  expect(read.isError, read.text).toBe(false);
+  await expect(control.getByRole("button", { name: "Pause agent access" })).toBeVisible();
+  // Real input through the guest's input pipeline, as a user's click arrives.
+  const sent = await stave.app.evaluate(({ webContents }, guestOrigin) => {
+    const guest = webContents.getAllWebContents().find((contents) => contents.getURL().startsWith(guestOrigin));
+    if (!guest) return false;
+    guest.sendInputEvent({ type: "mouseDown", x: 4, y: 4, button: "left", clickCount: 1 });
+    guest.sendInputEvent({ type: "mouseUp", x: 4, y: 4, button: "left", clickCount: 1 });
+    return true;
+  }, origin);
+  expect(sent).toBe(true);
+  await expect(control.getByRole("status")).toHaveText("You used the page · agent actions paused");
+  const denied = await callTool("stave_lens_evaluate", { expression: "document.body.dataset.afterInput = 'agent'" });
+  expect(denied.isError).toBe(true);
+  expect(denied.text).toContain("paused");
+  await control.getByRole("button", { name: "Resume agent access" }).click();
+  const allowed = await callTool("stave_lens_evaluate", { expression: "document.body.dataset.afterInput = 'agent'" });
+  expect(allowed.isError, allowed.text).toBe(false);
+});
+
 test("comparison restores the captured size and validates the target", async ({}, testInfo) => {
   const loaded = await stave.page.evaluate(async ({ workspaceId, taskId }) => window.api.persistence!.loadTaskMessages!({ workspaceId, taskId }), { workspaceId: E2E_WORKSPACE_ID, taskId });
   const parts = loaded?.page.messages.flatMap((message) => message.displayParts ?? []) ?? [];

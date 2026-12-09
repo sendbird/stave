@@ -5,7 +5,7 @@ import {
 } from "../../../src/lib/lens/lens-find-shortcut";
 import { lensMemoryBudgetKB, lensReopenCooldownUntil } from "../../../src/lib/lens/lens-memory-policy";
 import { isCdpPageSleeping, setCdpPageSleeping } from "./browser-cdp-controller";
-import { forgetLensAutomation } from "./browser-automation-control";
+import { forgetLensAutomation, noteLensDirectInput } from "./browser-automation-control";
 import { LensResourceHistory, type LensResourceEvent } from "../../../src/lib/lens/lens-resource-history";
 import { isLensKeptActive, setLensKeptActive } from "./lens-resource-preferences";
 import { lensCaptureLane } from "./browser-capture-lane";
@@ -874,10 +874,22 @@ function wireBrowserSession(args: {
   // A `<webview>` guest is a separate frame tree with its own focus, so keys
   // pressed in the page are delivered to the guest and never reach the host
   // document's listeners — the relay is what carries app shortcuts back.
+  // Direct input on the page takes control back from an active agent. Input
+  // while visual comments are on drafts feedback instead of driving the page.
+  const noteDirectInput = () => {
+    const owner = getSessionForWebContentsId(webContents.id);
+    if (owner && !owner.annotationOverlayActive) noteLensDirectInput({ workspaceId, lensSessionId });
+  };
+  webContents.on("before-mouse-event", (_event, mouse) => {
+    if (mouse.type === "mouseDown") noteDirectInput();
+  });
   webContents.on("before-input-event", (event, input) => {
     const owner = getSessionForWebContentsId(webContents.id);
     if (!owner || !isCurrentBrowserSession(owner)) {
       return;
+    }
+    if (input.type === "keyDown" && !["Shift", "Control", "Alt", "Meta"].includes(input.key)) {
+      noteDirectInput();
     }
     const findAction = input.type === "keyDown" && (
       isLensFindShortcut(input, process.platform === "darwin") ? "open" :

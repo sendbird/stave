@@ -4,6 +4,8 @@ import {
   bindLensAutomation,
   forgetLensAutomation,
   getLensAutomation,
+  LENS_AUTO_PAUSE_WINDOW_MS,
+  noteLensDirectInput,
   pauseLensAutomation,
   runLensAutomation,
 } from "../electron/main/browser/browser-automation-control";
@@ -66,5 +68,43 @@ describe("Lens direct interaction", () => {
     expect(getLensAutomation(session).preview).toBeDefined();
     pauseLensAutomation(session, true);
     expect(getLensAutomation(session).preview).toBeUndefined();
+  });
+});
+
+describe("Lens direct input takes control back", () => {
+  test("pauses only while an agent is active or acted recently", async () => {
+    const session = target();
+    // No agent has used the session: browsing it never pauses anything.
+    expect(noteLensDirectInput(session)).toBe(false);
+    await runLensAutomation("stave_lens_get_text", async () => bindLensAutomation(session));
+    const acted = Date.now();
+    expect(noteLensDirectInput(session, acted + LENS_AUTO_PAUSE_WINDOW_MS + 1)).toBe(false);
+    expect(getLensAutomation(session).paused).toBe(false);
+    expect(noteLensDirectInput(session, acted + 1_000)).toBe(true);
+    expect(getLensAutomation(session)).toMatchObject({ paused: true, pausedBy: "page-input" });
+    // Already paused: further input changes nothing; the Pause button reports its own reason.
+    expect(noteLensDirectInput(session)).toBe(false);
+    pauseLensAutomation(session, false);
+    expect(getLensAutomation(session).pausedBy).toBeUndefined();
+    pauseLensAutomation(session, true);
+    expect(getLensAutomation(session).pausedBy).toBe("user");
+  });
+
+  test("input during an agent read stops it, but an agent's own click does not", async () => {
+    const session = target();
+    let release!: () => void;
+    const wait = new Promise<void>((resolve) => { release = resolve; });
+    const click = runLensAutomation("stave_lens_click", async () => { bindLensAutomation(session); await wait; });
+    // The click's synthetic events reach the page like the user's would.
+    expect(noteLensDirectInput(session)).toBe(false);
+    release();
+    await click;
+    const read = runLensAutomation("stave_lens_get_text", async () => {
+      bindLensAutomation(session);
+      expect(noteLensDirectInput(session)).toBe(true);
+      assertLensAutomationAllowed();
+    });
+    await expect(read).rejects.toThrow("paused");
+    expect(getLensAutomation(session).running).toBe(0);
   });
 });
