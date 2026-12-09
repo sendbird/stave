@@ -6,6 +6,7 @@ import {
   WORKSPACE_CREATION_STEPS,
   summarizeWorkspaceCreationFailure,
   useWorkspaceCreationStore,
+  type WorkspaceCreationRetryOutcome,
 } from "@/store/workspace-creation-progress";
 
 type Result = {
@@ -16,7 +17,20 @@ type Result = {
   noticeLevel?: "success" | "warning";
 };
 
-const modalSelector = '[role="dialog"][aria-modal="true"]:not([data-ending-style])';
+/**
+ * A retry succeeds only when preparation finished. Its first task's warning
+ * (a run blocked by an account limit, a start that failed or is unconfirmed)
+ * comes through, so a finished retry is not reported as a plain success.
+ */
+export function resolveCreationRetryResult({ outcome, stillPreparing }: {
+  outcome: WorkspaceCreationRetryOutcome | undefined;
+  stillPreparing: boolean;
+}): Result {
+  if (stillPreparing) return { ok: false };
+  return { ok: true, ...outcome };
+}
+
+const modalSelector ='[role="dialog"][aria-modal="true"]:not([data-ending-style])';
 
 export function useBackgroundWorkspaceCreation({
   open,
@@ -177,7 +191,7 @@ export function useBackgroundWorkspaceCreation({
     });
   }
 
-  function retry(retryStep: () => Promise<void>, messages: {
+  function retry(retryStep: () => Promise<WorkspaceCreationRetryOutcome | undefined>, messages: {
     loading: string; success: string; warning: string; failure: string;
   }) {
     if (!recoveryId) return;
@@ -185,9 +199,9 @@ export function useBackgroundWorkspaceCreation({
       ...messages,
       initialWorkspaceId: recoveryId,
       work: async () => {
-        await retryStep();
-        const pending = useWorkspaceCreationStore.getState().byId[recoveryId];
-        return { ok: !pending };
+        const outcome = await retryStep();
+        const stillPreparing = Boolean(useWorkspaceCreationStore.getState().byId[recoveryId]);
+        return resolveCreationRetryResult({ outcome, stillPreparing });
       },
     });
   }

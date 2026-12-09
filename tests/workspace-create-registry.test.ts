@@ -279,7 +279,7 @@ describe("a created workspace is registered before creation resolves", () => {
     }
   });
 
-  test("a retried preparation shows its first task's warning, since the request already answered", async () => {
+  test("a retried preparation returns its first task's warning to the retry, since the request already answered", async () => {
     install();
     const store = await seedRepository();
     const runCommand = window.api.terminal!.runCommand;
@@ -313,10 +313,11 @@ describe("a created workspace is registered before creation resolves", () => {
       expect(warning).not.toHaveBeenCalled();
 
       store.setState({ activeWorkspaceId: "elsewhere" });
-      await setup?.retry?.();
+      const outcome = await setup?.retry?.();
       expect(starts).toEqual([{ deferSend: true }]);
-      expect(warning).toHaveBeenCalledTimes(1);
-      expect(warning.mock.calls[0]?.[1]).toMatchObject({ description: "deferred" });
+      // The original request already answered; the retry carries the warning to whoever retried.
+      expect(outcome).toMatchObject({ workspaceId, noticeLevel: "warning", message: "deferred" });
+      expect(warning).not.toHaveBeenCalled();
       expect(useWorkspaceCreationStore.getState().byId[workspaceId]).toBeUndefined();
       expect(setupRuns).toBe(2);
     } finally {
@@ -539,6 +540,40 @@ describe("a created workspace is registered before creation resolves", () => {
       expect(worktrees).toBe(1);
     } finally {
       console.error = originalError;
+    }
+  });
+
+  test("a retry that saves the registry but whose first run is blocked answers with the warning, once", async () => {
+    const options = { failRegistrySave: true };
+    install(options);
+    const store = await seedRepository();
+    const starts: unknown[] = [];
+    let workspaceId = "";
+    const warning = spyOn(toast, "warning");
+    const originalError = console.error;
+    console.error = () => {};
+    try {
+      const result = await store.getState().createWorkspace({
+        name: "feature/registry-blocked", mode: "clean",
+        onWorkspacePreparing: (id) => { workspaceId = id; },
+        startInitialTask: async (target) => {
+          starts.push(target);
+          return { ok: true, ...target, startup: "blocked", noticeLevel: "warning", message: "Account limit reached" };
+        },
+      });
+      expect(result.ok).toBe(false);
+      options.failRegistrySave = false;
+      const outcome = await useWorkspaceCreationStore.getState().byId[workspaceId]?.steps.task.retry?.();
+      // The retry's caller reports the blocked first run; nothing reads as a plain success.
+      expect(outcome).toMatchObject({
+        workspaceId, taskId: result.taskId, noticeLevel: "warning", message: "Account limit reached",
+      });
+      expect(warning).not.toHaveBeenCalled();
+      expect(starts).toHaveLength(1);
+      expect(useWorkspaceCreationStore.getState().byId[workspaceId]).toBeUndefined();
+    } finally {
+      console.error = originalError;
+      warning.mockRestore();
     }
   });
 
