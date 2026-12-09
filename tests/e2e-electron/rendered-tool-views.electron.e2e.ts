@@ -207,19 +207,33 @@ test("an MCP App runs in one beside-task pane, restores, and returns inline when
     expect(appBox!.x).toBeGreaterThan(taskBox!.x + taskBox!.width);
     expect(appBox!.height).toBeGreaterThan(360);
     await expect(app.locator("#status")).toHaveText("Connected");
+    // The new pane is still being laid out; click once the frame stops moving.
+    await expect.poll(async () => {
+      const before = JSON.stringify(await frame.boundingBox());
+      await page.waitForTimeout(150);
+      return before === JSON.stringify(await frame.boundingBox());
+    }).toBe(true);
     await app.getByRole("button", { name: "Refresh fixture" }).click();
     await expect(app.locator("#result")).toHaveText("MCP result: pane", { timeout: 20_000 });
     await app.getByRole("button", { name: "Call hidden tool" }).click();
     await expect(app.locator("#result")).toContainText("not available");
     await app.getByRole("button", { name: "Change fixture" }).click();
     await expect(page.getByRole("heading", { name: "Let the view run change?" })).toBeVisible();
+    // Escape belongs to the dialog only once it has taken focus from the frame.
+    await expect(page.getByRole("button", { name: "Cancel" })).toBeFocused();
     await page.keyboard.press("Escape");
+    // The closing dialog's overlay still takes clicks until it leaves the DOM.
+    await expect(page.getByRole("dialog")).toHaveCount(0);
     await expect(app.locator("#result")).toContainText("denied");
     await app.getByRole("button", { name: "Share context" }).click();
     await expect(app.locator("#result")).toHaveText("Context shared");
     await app.getByRole("button", { name: "Ask the agent" }).click();
     await expect(page.getByRole("heading", { name: "Send this message from the view?" })).toBeVisible();
+    // Escape belongs to the dialog only once it has taken focus from the frame.
+    await expect(page.getByRole("button", { name: "Cancel" })).toBeFocused();
     await page.keyboard.press("Escape");
+    // The closing dialog's overlay still takes clicks until it leaves the DOM.
+    await expect(page.getByRole("dialog")).toHaveCount(0);
     expect((await readFile(requests, "utf8")).trim().split("\n").map((line) => JSON.parse(line))).toEqual([
       { threadId: "fixture-thread", server: "fixture", tool: "refresh", arguments: { marker: "pane" } },
     ]);
