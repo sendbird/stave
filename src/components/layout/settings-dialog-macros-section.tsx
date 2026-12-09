@@ -279,7 +279,7 @@ export function MacrosSection() {
         )}
       </SettingsCard>
 
-      <ConfirmDialog
+      <ConfirmDialog tone="danger"
         open={deletingId !== null}
         title={t("settings:settingsDialogMacrosSection.deleteSavedMacro")}
         description={

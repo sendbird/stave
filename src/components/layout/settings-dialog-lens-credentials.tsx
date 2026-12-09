@@ -405,7 +405,7 @@ export function LensCredentialsSettingsCard() {
         </AsyncBoundary>
       </SettingsCard>
 
-      <ConfirmDialog
+      <ConfirmDialog tone="danger"
         open={deletingId !== null}
         title={t("settingsConnections:settingsDialogLensCredentials.deleteSavedLensAccount")}
         description={t("settingsConnections:settingsDialogLensCredentials.theEncryptedPasswordAndAccountMetadata")}

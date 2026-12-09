@@ -461,7 +461,7 @@ export function SecretsSettingsCard() {
         </AsyncBoundary>
       </SettingsCard>
 
-      <ConfirmDialog
+      <ConfirmDialog tone="danger"
         open={deletingId !== null}
         title={t("settingsConnections:settingsDialogSecrets.deleteSavedSecret")}
         description={t("settingsConnections:settingsDialogSecrets.theEncryptedValueAndItsMetadata")}

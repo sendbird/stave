@@ -561,7 +561,7 @@ export function TopBarNotifications(props: { noDragStyle: CSSProperties }) {
           </div>
         </PopoverContent>
       </Popover>
-      <ConfirmDialog
+      <ConfirmDialog tone="danger"
         open={clearHistoryPromptOpen}
         title={i18n.t("shell:topBarNotifications.clearNotificationHistory")}
         description={i18n.t("shell:topBarNotifications.clearHistoryRemovesReadNotifications")}

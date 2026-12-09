@@ -1464,7 +1464,7 @@ function EditorTabSurface({
         alt={imageName}
         onClose={() => setImagePreviewOpen(false)}
       />
-      <ConfirmDialog
+      <ConfirmDialog tone="danger"
         open={Boolean(bulkClosePlan)}
         title={bulkClosePlan?.title ?? i18n.t("panes:editorSurfacePanel.closeTabs")}
         description={bulkClosePlan?.description ?? ""}

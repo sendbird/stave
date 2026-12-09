@@ -285,7 +285,7 @@ export function RepositoryMemoryControls({
           </div>
         </>
       )}
-      <ConfirmDialog
+      <ConfirmDialog tone="danger"
         open={clearing !== null}
         loading={busy}
         title={

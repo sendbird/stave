@@ -531,7 +531,7 @@ function WorkspacePlansSectionBody(args: WorkspacePlansSectionProps) {
           </div>
         )}
       </div>
-      <ConfirmDialog
+      <ConfirmDialog tone="danger"
         open={deleteTarget !== null}
         title={tI18n("workspace:workspacePlansSection.deleteSavedPlan2")}
         description={

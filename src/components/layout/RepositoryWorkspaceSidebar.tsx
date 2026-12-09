@@ -1827,7 +1827,7 @@ export function RepositoryWorkspaceSidebar(args: {
           </TooltipProvider>
         </div>
       </aside>
-      <ConfirmDialog
+      <ConfirmDialog tone="neutral"
         open={Boolean(workspaceToClose)}
         title={tI18n("workspace:repositoryWorkspaceSidebar.archiveWorkspace")}
         description={archiveDialogCopy?.description ?? ""}

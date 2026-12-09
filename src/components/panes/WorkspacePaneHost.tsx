@@ -1171,7 +1171,7 @@ function WorkspacePaneDock() {
         getAnnouncement={announcePaneChange}
         onReady={handleReady}
       />
-      <ConfirmDialog
+      <ConfirmDialog tone="danger"
         open={cliSessionsToClose.length > 0}
         title={
           cliSessionsToClose.length > 1
@@ -1193,7 +1193,7 @@ function WorkspacePaneDock() {
           setCliSessionsToClose([]);
         }}
       />
-      <ConfirmDialog
+      <ConfirmDialog tone="danger"
         open={Boolean(editorTabsToClose) && cliSessionsToClose.length === 0}
         title={editorTabsToClose?.title ?? i18n.t("panes:workspacePaneHost.closeEditorTabs")}
         description={editorTabsToClose?.description ?? ""}
