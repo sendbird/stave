@@ -463,8 +463,10 @@ export function createTarsRuntime(ports: TarsRuntimePorts) {
       if (row && !held.has(id) && !inflight.has(id)) row = followTaskRun(row);
       const refs = action.input?.savedMarkdown;
       const sameContinuation = row?.continuation?.requestId === requestId && row?.continuation?.previousRunId === delivery.agentRunId;
+      const continuedInTask = row && !isTarsObservingUserRun(row) && row.previousRunIds?.includes(delivery.agentRunId);
       const pinnedTargetChanged = refs && (!delivery.target || row?.taskId !== delivery.target.taskId ||
-        row?.executionWorkspaceId !== delivery.target.workspaceId || (row?.agentRunId !== delivery.agentRunId && !sameContinuation));
+        row?.executionWorkspaceId !== delivery.target.workspaceId ||
+        (row?.agentRunId !== delivery.agentRunId && !sameContinuation && !continuedInTask));
       if (pinnedTargetChanged) {
         // i18n-ignore: the delivery record shows the localized reason
         move(["queued", "delivering"], { status: "cancelled", reason: "ownershipLost", error: "The pinned delivery's target changed." });

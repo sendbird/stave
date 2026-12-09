@@ -192,3 +192,23 @@ test("a started pinned continuation stays in delivery until its own task prompt 
   expect(delivery()?.status).toBe("delivered");
   expect(f.attempts()).toBe(1);
 });
+
+
+const pinnedReview = [{ artifactId: "f".repeat(16) + ":review.md", revision: "b".repeat(24), name: "review.md" }];
+
+test("a queued pinned reply follows Tars's continuation in the same task", async () => {
+  const f = fixture();
+  await f.queue("first");
+  await f.queue("pinned-next", pinnedReview);
+  expect(f.current.messages.getAction("pinned-next")?.delivery).toMatchObject({ status: "queued", agentRunId: "original-run" });
+  f.mode("start");
+  const deliveries: unknown[] = [];
+  f.current.ports.deliverMessage = async (row, text, _turnId, pinned) => {
+    deliveries.push({ run: row.agentRunId, text, refs: pinned?.refs });
+    return "sent";
+  };
+  await f.tick();
+  await f.tick();
+  expect(deliveries).toEqual([{ run: "continued:first", text: "Follow-up pinned-next", refs: pinnedReview }]);
+  expect(f.current.messages.getAction("pinned-next")?.delivery?.status).toBe("delivered");
+});
