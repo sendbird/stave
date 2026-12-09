@@ -844,7 +844,6 @@ export function createProviderInteractionActions(args: {
         if (parentTaskId && denied) {
           pendingAsyncAnswers.add(key);
           try {
-            forgetDelegatedQuestionFollowUp(key);
             const host = window.api?.localMcp?.respondUserInput;
             if (workspaceId && host) {
               // Recorded on the host first: a decline the host did not keep
@@ -856,6 +855,9 @@ export function createProviderInteractionActions(args: {
                 return reportFailure(i18n.t("notifications:asyncQuestionAnswer.declineNotRecorded", { detail: recorded.message ?? "unknown" }));
               }
             }
+            // Only a recorded decline ends the question; until then an
+            // unconfirmed earlier answer stays the one a later answer waits on.
+            forgetDelegatedQuestionFollowUp(key);
             applyUserInputResponse(userInputPart.requestId);
             // Tells a child that can take a reply now, without waiting on its turn.
             await sendDelegatedQuestionFollowUp({

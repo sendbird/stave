@@ -467,6 +467,29 @@ test("a decline the host could not record keeps the question open and sends noth
   expect(card()).toMatchObject({ state: "input-requested" });
 });
 
+test("a decline the host could not record keeps an unconfirmed earlier answer tracked", async () => {
+  const { followUps } = delegatedChild({
+    delegation: { phase: "waiting", mcpAnswerAt: "2026-01-01T00:00:00.000Z" },
+    turnUpdates: [{ eventType: "started" }],
+    hostResult: { ok: false, message: "Session is busy." },
+  });
+  const { delegatedQuestionTiming, pendingDelegatedQuestionAnswer, resetDelegatedQuestionFollowUps } = await import("../src/lib/runs/delegated-question-follow-up");
+  resetDelegatedQuestionFollowUps();
+  const timing = { ...delegatedQuestionTiming };
+  Object.assign(delegatedQuestionTiming, { waitMs: 0, pollMs: 0 });
+  try {
+    expect(await useAppStore.getState().resolveUserInput({ ...answer, onUnanswerable: "close" })).toMatchObject({ status: "failed" });
+    expect(await useAppStore.getState().resolveUserInput(decline)).toMatchObject({ status: "failed" });
+    // A later answer still waits on the earlier one instead of sending a second follow-up.
+    expect(pendingDelegatedQuestionAnswer("task-1:codex-async:call_1")).toEqual({ answers: { "question-0": "Focused" }, denied: undefined });
+    expect(followUps).toHaveLength(1);
+    expect(card()).toMatchObject({ state: "input-requested" });
+  } finally {
+    Object.assign(delegatedQuestionTiming, timing);
+    resetDelegatedQuestionFollowUps();
+  }
+});
+
 test("a decline still closes when the delegation cannot be read", async () => {
   const { hostCalls } = delegatedChild({ delegation: { phase: "waiting", mcpAnswerAt: "2026-01-01T00:00:00.000Z" } });
   const api = (globalThis.window as unknown as { api: { runs: Record<string, unknown> } }).api;
