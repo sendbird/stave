@@ -50,9 +50,16 @@ export const paneTabChipStyles = stylex.create({
     justifyContent: "center",
     width: 20,
   },
+  /**
+   * Unsaved edits: a hollow ring in the muted ink, so it never reads as the
+   * filled accent unread dot (`TaskUnreadDot`) that shares the tab strip.
+   */
   dirtyDot: {
-    backgroundColor: vars["--aui-color-accent"],
+    borderColor: vars["--aui-color-text-muted"],
     borderRadius: vars["--aui-radius-full"],
+    borderStyle: "solid",
+    borderWidth: 2,
+    boxSizing: "border-box",
     flexShrink: 0,
     height: 8,
     width: 8,

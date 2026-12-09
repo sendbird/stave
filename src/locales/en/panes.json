@@ -60,6 +60,7 @@
   },
   "paneTabChip": {
     "unsavedChanges": "Unsaved changes",
+    "unsavedName": "{{name}}, unsaved changes",
     "managed": "Managed",
     "task": "Task",
     "cLISession": "CLI Session",

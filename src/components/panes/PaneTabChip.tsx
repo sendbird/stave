@@ -238,7 +238,12 @@ function EditorDirtyIndicator(args: { editorTabId: string }) {
       false,
   );
   return isDirty ? (
-    <span className={sx(c.dirtyDot)} aria-label={i18n.t("panes:paneTabChip.unsavedChanges")} />
+    <span
+      role="img"
+      data-editor-dirty={args.editorTabId}
+      className={sx(c.dirtyDot)}
+      aria-label={i18n.t("panes:paneTabChip.unsavedChanges")}
+    />
   ) : null;
 }
 
@@ -412,9 +417,12 @@ export const PaneTabChip = memo(function PaneTabChip(
         <TaskChipBadgesSlot taskId={surface.taskId} />
       ) : null}
       {/* In this order: Dockview rewrites the tab's label when the title changes. */}
-      <PanelTitleSync api={props.api} title={title} rootRef={rootRef} nameTab={surface.kind !== "task"} />
+      <PanelTitleSync api={props.api} title={title} rootRef={rootRef} nameTab={surface.kind !== "task" && surface.kind !== "editor"} />
       {surface.kind === "task" ? (
         <TaskTabAccessibleName taskId={surface.taskId} title={title} rootRef={rootRef} />
+      ) : null}
+      {surface.kind === "editor" ? (
+        <EditorTabAccessibleName editorTabId={surface.editorTabId} title={title} rootRef={rootRef} />
       ) : null}
       {surface.kind === "editor" && !isEditing ? (
         <EditorDirtyIndicator editorTabId={surface.editorTabId} />
@@ -531,6 +539,25 @@ function TaskTabAccessibleName(args: {
   const workspaceId = useAppStore(state => state.activeWorkspaceId);
   const unread = useTaskUnread(workspaceId, args.taskId);
   const name = describePaneTabAccessibleName({ title: args.title, provider, status, unread });
+  useLayoutEffect(() => setTabAccessibleName(args.rootRef, name), [args.rootRef, name]);
+  return null;
+}
+
+/** An editor tab says it has unsaved edits, as its ring mark shows. */
+function EditorTabAccessibleName(args: {
+  editorTabId: string;
+  title: string;
+  rootRef: RefObject<HTMLElement | null>;
+}) {
+  useTranslation();
+  const isDirty = useAppStore(
+    (state) =>
+      state.editorTabs.find((tab) => tab.id === args.editorTabId)?.isDirty ??
+      false,
+  );
+  const name = isDirty
+    ? i18n.t("panes:paneTabChip.unsavedName", { name: args.title })
+    : args.title;
   useLayoutEffect(() => setTabAccessibleName(args.rootRef, name), [args.rootRef, name]);
   return null;
 }

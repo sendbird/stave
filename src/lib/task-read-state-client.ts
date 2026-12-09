@@ -207,6 +207,13 @@ export function useTaskUnread(workspaceId: string, taskId: string): boolean {
   const snapshot = () => cache.get(key) ?? false;
   return useSyncExternalStore(subscribeReadState, snapshot, snapshot);
 }
+/**
+ * The last loaded read state, for a menu built on demand outside React. A
+ * task whose tab or row is mounted is already watched, so this is current.
+ */
+export function readLoadedTaskUnread(target: TaskReadTarget): boolean {
+  return cache.get(taskReadKey(target)) ?? false;
+}
 const subscribeReadState = (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener); }; };
 
 /**

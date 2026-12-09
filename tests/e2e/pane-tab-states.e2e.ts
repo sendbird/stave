@@ -70,6 +70,31 @@ test("renaming a tab returns focus to the tab on Enter and on Escape", async ({ 
   await expect(chip).not.toContainText("Discarded name");
 });
 
+for (const theme of ["light", "dark"] as const) {
+  test(`unsaved and unread marks differ in shape and colour, and the tab names them ${theme}`, async ({ page }) => {
+    await open(page, `theme=${theme}`);
+    const unread = tab(page, "task:unread-task").locator('[data-task-unread="unread-task"]');
+    const dirty = tab(page, "editor:file:src/search.ts").getByRole("img", { name: "Unsaved changes" });
+    await expect(unread).toBeVisible();
+    await expect(dirty).toBeVisible();
+    await expect(tab(page, "editor:file:src/pay.ts").locator("[data-editor-dirty]")).toHaveCount(0);
+    const look = (element: Element) => {
+      const style = getComputedStyle(element);
+      return { fill: style.backgroundColor, ring: style.borderTopWidth, ink: style.borderTopColor };
+    };
+    const unreadLook = await unread.evaluate(look);
+    const dirtyLook = await dirty.evaluate(look);
+    // The unread mark is a filled accent dot; unsaved edits are a hollow ring.
+    expect(unreadLook.ring).toBe("0px");
+    expect(dirtyLook.ring).not.toBe("0px");
+    expect(dirtyLook.fill).toBe("rgba(0, 0, 0, 0)");
+    expect(dirtyLook.ink).not.toBe(unreadLook.fill);
+    await expect(tab(page, "editor:file:src/search.ts")).toHaveAttribute("aria-label", "search.ts, unsaved changes");
+    await expect(tab(page, "editor:file:src/pay.ts")).toHaveAttribute("aria-label", "pay.ts");
+    await expect(tab(page, "task:unread-task")).toHaveAttribute("aria-label", /, unread$/);
+  });
+}
+
 test("renaming commits on blur and leaves focus where the user went", async ({ page }) => {
   await open(page, "theme=light");
   const root = tab(page, "task:idle-task");
