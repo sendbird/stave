@@ -159,6 +159,8 @@ export function buildTarsPlannerPrompt(message: TarsMessage, context: TarsPlanne
     autonomy: { level, ...modes },
     ...(neverDo.length ? { hardConstraints: [...neverDo] } : {}),
     availableAgents: [...context.agents.agents], omittedAgents: context.agents.omittedAgents,
+    ...(message.target && message.savedMarkdown?.length ? { savedMarkdownDelivery:
+      "For the user's follow-up instruction, propose one message control to the selected task. The host attaches the pinned Markdown. Do not put its contents or references in control input, or claim it arrived. If there is no instruction to send, explain why the attachment stayed here." } : {}),
     currentMessage: { target: message.target, text: message.text, attachments: message.attachments?.map((part) => part.type === "file_context" ? part.filePath : part.label), ...originContext(message) },
     ...(message.origin && context.latestUserText ? { latestUserMessage: context.latestUserText.slice(0, 1000) } : {}),
     history: history.filter((entry) => entry.id !== message.id).slice(-TARS_PLANNER_HISTORY_MESSAGES)
@@ -227,6 +229,11 @@ function readTarsActions(raw: unknown): { actions: TarsDecisionAction[]; dropped
     const kind = typeof named === "string" && ACTION_KINDS.has(named) ? named : null;
     const parsed = TarsDecisionActionSchema.safeParse(value);
     if (!parsed.success) { dropped.push({ index, kind, reason: "invalid", detail: issuePaths(parsed.error) }); continue; }
+    const effects = parsed.data.kind === "ask" ? parsed.data.options.map((option) => option.effect) : [parsed.data];
+    if (effects.some((effect) => effect.kind === "control" && effect.input?.savedMarkdown)) {
+      dropped.push({ index, kind, reason: "invalid", detail: "Only the host binds saved Markdown to a message." });
+      continue;
+    }
     // An irreversible option is never a default, whatever the model recommends; the question stays.
     const action = parsed.data.kind === "ask" ? withoutIrreversibleRecommendation(parsed.data) : parsed.data;
     if (actions.length >= MAX_ACTIONS || (ONCE_PER_REPLY.has(action.kind) && actions.some((kept) => kept.kind === action.kind))) {

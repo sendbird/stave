@@ -2,6 +2,7 @@ export { tarsConfirmationRequestId } from "./decision-ids";
 import { TarsBulkControlActionSchema, TarsCleanupActionSchema, isTarsBatchAction } from "./batch";
 import { TarsPrReviewEffectSchema } from "./pr-checks";
 import { TarsSelectionReasonSchema, TarsWorkTargetSchema } from "./selected-work";
+import { TarsSavedMarkdownListSchema } from "./saved-markdown";
 import { z } from "zod";
 import { TarsOpenActionSchema } from "./open";
 export { TarsOpenActionSchema, type TarsOpenAction } from "./open";
@@ -43,11 +44,14 @@ const messageInputShape = {
   requestId: IdSchema,
   text: z.string().trim().max(TARS_MESSAGE_MAX_CHARS),
   attachments: AttachmentContextsSchema.optional(),
+  savedMarkdown: TarsSavedMarkdownListSchema.optional(),
   includeWorkingChanges: z.boolean().optional(),
   target: TarsWorkTargetSchema.optional(),
 };
 const hasContent = (message: { text: string; attachments?: readonly unknown[] }) => Boolean(message.text || message.attachments?.length);
-export const TarsMessageInputSchema = z.object(messageInputShape).strict().refine(hasContent);
+export const TarsMessageInputSchema = z.object(messageInputShape).strict().refine(hasContent).refine((input) =>
+  !input.savedMarkdown || Boolean(input.target && input.savedMarkdown.every((ref) =>
+    input.attachments?.some((part) => part.type === "file_context" && part.filePath === ref.name))));
 export type TarsMessageInput = z.infer<typeof TarsMessageInputSchema>;
 
 /** Tars executes only on these providers; the rest are explicitly unsupported. */
@@ -118,7 +122,7 @@ export const TarsControlReasonSchema = z.enum([
   // An extend proposal saved before runs stopped having a turn limit: closed, with Resume as the way on.
   "noTurnLimit",
   // A message while a turn runs in the task: it is said in the task, or after the turn.
-  "taskBusy",
+  "taskBusy", "savedMarkdownUnavailable",
 ]);
 export type TarsControlReason = z.infer<typeof TarsControlReasonSchema>;
 
@@ -596,7 +600,7 @@ export const TarsActInputSchema = z.object({
   /** A task operation's input. A confirming click may omit it: the host takes it from the proposal the card showed. */
   input: TarsControlInputSchema.optional(),
   source: TarsActSourceSchema,
-}).strict();
+}).strict().refine((request) => !request.input?.savedMarkdown || request.operation === "message");
 export type TarsActInput = z.infer<typeof TarsActInputSchema>;
 
 /**
@@ -639,6 +643,9 @@ export const TarsQueueMoveActionSchema = z.object({
 }).strict();
 export type TarsQueueMoveAction = z.infer<typeof TarsQueueMoveActionSchema>;
 
+export const TarsDeliveryTargetSchema = z.object({ taskId: IdSchema, workspaceId: IdSchema }).strict();
+export type TarsDeliveryTarget = z.infer<typeof TarsDeliveryTargetSchema>;
+
 /**
  * The user's confirmed follow-up words: kept with the confirmation's record and said in the task
  * once that turn ends, exactly once, as their reply there.
@@ -658,6 +665,7 @@ export const TarsMessageDeliverySchema = z.object({
   status: z.enum(["queued", "delivering", "delivered", "failed", "cancelled", "withdrawn"]),
   agentRunId: IdSchema,
   turnId: IdSchema.optional(),
+  target: TarsDeliveryTargetSchema.optional(),
   reason: TarsControlReasonSchema.nullable(),
   error: ErrorSchema.nullable(),
   queuedAt: TimestampSchema,

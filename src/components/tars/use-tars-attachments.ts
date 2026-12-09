@@ -1,11 +1,12 @@
 import { useRef, useState } from "react";
 import { useTranslation } from "@/i18n";
 import { readClipboardImage } from "@/components/ai-elements/prompt-input.clipboard";
+import { tarsSavedMarkdownFromPath } from "@/lib/tars/saved-markdown";
 import { AttachmentContextsSchema, type AttachmentContext } from "@/lib/providers/attachment-context";
 import { finishTarsDraftRead, setTarsDraftAttachments, startTarsDraftRead, useTarsDraftStore } from "@/store/tars-draft-store";
 
 const IMAGE_TYPES = new Set(["image/png", "image/jpeg", "image/gif", "image/webp"]);
-const TEXT_EXTENSIONS = /\.(?:txt|md|mdx|csv|tsv|json|jsonl|ya?ml|xml|html?|css|scss|[cm]?[jt]sx?|py|rb|rs|go|java|kt|swift|sh|sql|toml|ini|log|diff|patch|svg)$/i;
+const TEXT_EXTENSIONS = /\.(?:txt|md|markdown|mdx|csv|tsv|json|jsonl|ya?ml|xml|html?|css|scss|[cm]?[jt]sx?|py|rb|rs|go|java|kt|swift|sh|sql|toml|ini|log|diff|patch|svg)$/i;
 export const attachmentName = (part: AttachmentContext) => part.type === "file_context" ? part.filePath : part.label;
 
 /** Read selected bytes once, before send. Retries and replay use the same snapshot. */
@@ -47,9 +48,15 @@ export function useTarsAttachments() {
     if (!finishTarsDraftRead(read)) return;
     try {
       if (!added) throw new Error("Unreadable files.");
-      const next = [...useTarsDraftStore.getState().attachments];
+      const current = useTarsDraftStore.getState();
+      const next = [...current.attachments];
+      const savedMarkdown = [...(current.savedMarkdown ?? [])];
       const names = new Set(next.map(attachmentName));
-      for (const part of added) {
+      for (const [index, part] of added.entries()) {
+        const file = files[index]!;
+        const ref = part.type === "file_context"
+          ? tarsSavedMarkdownFromPath(window.api?.fs?.getPathForFile?.(file) ?? "", file.name) : undefined;
+        if (ref && savedMarkdown.some((saved) => saved.artifactId === ref.artifactId && saved.revision === ref.revision)) continue;
         const original = attachmentName(part).trim();
         const dot = original.lastIndexOf(".");
         const extension = dot > 0 ? original.slice(dot) : "";
@@ -60,9 +67,10 @@ export function useTarsAttachments() {
           name = suffix.length < 500 ? `${stem.slice(0, 500 - suffix.length)}${suffix}` : `${original.slice(0, 480)} (${number})`;
         }
         names.add(name);
+        if (ref) savedMarkdown.push({ ...ref, name });
         next.push(part.type === "file_context" ? { ...part, filePath: name } : { ...part, label: name });
       }
-      setTarsDraftAttachments(AttachmentContextsSchema.parse(next));
+      setTarsDraftAttachments(AttachmentContextsSchema.parse(next), savedMarkdown);
     } catch { setError(t("shell:tars.conversation.attachments.failed")); }
   }
   return { parts, reading, error, picker, add,

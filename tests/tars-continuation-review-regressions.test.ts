@@ -12,6 +12,8 @@ import { TarsRunRefusedError } from "../electron/host-service/tars-ownership";
 import { admitTarsPublish } from "../electron/host-service/tars-publish";
 import { isTarsPublishable } from "../src/lib/tars/publish-model";
 import { tarsExecutionScope } from "../src/lib/tars/continuation";
+import { tarsPinnedContinuationTurnId } from "../electron/host-service/tars-saved-markdown";
+import type { TarsSavedMarkdown } from "../src/lib/tars/saved-markdown";
 import { observeTarsContext } from "../electron/main/tars-context";
 
 const NOW = "2026-11-12T00:00:00.000Z";
@@ -23,6 +25,7 @@ function fixture() {
   let mode: "busy" | "unknown" | "definite" | "start" | "unknownWithRun" = "busy", run: string | null = null;
   let failRelease = false, validate: (() => Promise<void>) | undefined, attempts = 0;
   const errors: unknown[] = [];
+  const persisted = new Set<string>();
   function open() {
     const db = new Database(path.join(directory, "store.sqlite")), store = new TarsStore(db), messages = new TarsConversationStore(db);
     const patch = store.patch.bind(store);
@@ -34,7 +37,7 @@ function fixture() {
       validateScope: async () => { await validate?.(); }, prepareTask: async () => {}, prepareWorkspace: async () => "execution",
       findRun: async () => run, startRun: async () => { throw new Error("No replacement run"); },
       observe: async row => ({ state: row.state === "running" ? "running" : "completed", detail: null }), controlRun: async () => {}, respondTask: async () => "queued",
-      hasUserTurn: () => false, deliverMessage: async () => "busy", reconcileContinuation: async (_row, scope) => run === scope.previousRunId ? null : run,
+      hasUserTurn: (_runId, turnId) => persisted.has(turnId), deliverMessage: async () => "busy", reconcileContinuation: async (_row, scope) => run === scope.previousRunId ? null : run,
       continueWork: async (_row, scope, admit) => {
         attempts++; admit?.();
         if (mode === "unknownWithRun") { run = `continued:${scope.requestId}`; throw new Error("Lost acknowledgement after committed start"); }
@@ -54,12 +57,12 @@ function fixture() {
   current.store.patch(created.id, created.revision, { state: "completed", taskId: "task", executionWorkspaceId: "execution", agentRunId: "original-run" }, NOW);
   const row = () => current.store.get(created.id)!;
   const tick = async () => { current.runtime.requestTick(); await current.runtime.drain(); };
-  const queue = async (requestId: string) => {
+  const queue = async (requestId: string, savedMarkdown?: TarsSavedMarkdown[]) => {
     const result = await actTars({ requestId, source: "click", responsibilityId: created.id, expectedRevision: row().revision,
-      operation: "message", input: { text: `Follow-up ${requestId}` } }, { conversations: current.messages, runtime: current.runtime, now: () => NOW });
+      operation: "message", input: { text: `Follow-up ${requestId}`, savedMarkdown } }, { conversations: current.messages, runtime: current.runtime, now: () => NOW });
     await current.runtime.drain(); return result.record;
   };
-  return { get current() { return current; }, row, queue, tick, errors, attempts: () => attempts,
+  return { get current() { return current; }, row, queue, tick, errors, persisted, attempts: () => attempts,
     mode: (value: typeof mode) => { mode = value; }, failRelease: (value: boolean) => { failRelease = value; },
     validate: (fn?: () => Promise<void>) => { validate = fn; },
     patch: (value: Parameters<TarsStore["patch"]>[2]) => current.store.patch(created.id, row().revision, value, NOW),
@@ -171,4 +174,21 @@ test("a pending withdrawal is not presented as active follow-up instructions whi
   f.current.ports.reconcileContinuation = async () => { throw new Error("Execution unreadable"); };
   expect((await f.withdraw("withdrawing")).refusal).toBe("pending");
   expect(f.observe().followUpScope).toBeUndefined(); expect(f.observe().queuedMessages).toBeUndefined();
+});
+
+test("a started pinned continuation stays in delivery until its own task prompt appears after restart", async () => {
+  const f = fixture();
+  f.mode("start");
+  await f.queue("with-markdown", [{ artifactId: "f".repeat(16) + ":review.md", revision: "b".repeat(24), name: "review.md" }]);
+  const turnId = tarsPinnedContinuationTurnId("with-markdown");
+  const delivery = () => f.current.messages.getAction("with-markdown")?.delivery;
+  expect(delivery()).toMatchObject({ status: "delivering", turnId, agentRunId: "continued:with-markdown" });
+  f.restart();
+  f.persisted.add("unrelated-user-turn");
+  await f.tick();
+  expect(delivery()?.status).toBe("delivering");
+  f.persisted.add(turnId);
+  await f.tick();
+  expect(delivery()?.status).toBe("delivered");
+  expect(f.attempts()).toBe(1);
 });

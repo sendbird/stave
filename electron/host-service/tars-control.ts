@@ -4,7 +4,7 @@ import { canContinueTarsControl, hasEndedTarsExecution } from "../../src/lib/tar
 import type { TarsStore } from "../persistence/tars-store";
 import {
   parseTarsConfirmationRequestId, TarsActInputSchema, type TarsActInput, type TarsActResult, type TarsActionRecord,
-  type TarsControlAction, type TarsControlOperation, type TarsControlReason,
+  type TarsDeliveryTarget, type TarsControlAction, type TarsControlOperation, type TarsControlReason,
 } from "../../src/lib/tars/conversation";
 import type { TarsResponsibility, TarsSnapshot } from "../../src/lib/tars/types";
 import { isTarsStorageBusy, TarsStorageBusyError, type TarsConversationStore, type TarsProposalRef } from "../persistence/tars-conversation-store";
@@ -38,7 +38,7 @@ export interface TarsControlLedger<R> {
    * said once the task's running turn ends (`TarsMessageDelivery`). Absent on
    * ledgers that cannot show a queued delivery: a busy task is then refused.
    */
-  queue?(effect: () => void, agentRunId: string): R;
+  queue?(effect: () => void, agentRunId: string, target?: TarsDeliveryTarget): R;
   reject(rejection: TarsControlRejectionOutcome): R;
 }
 
@@ -186,7 +186,7 @@ export function tarsActionLedger(conversations: TarsConversationStore, requestId
       effect();
       return captureTarsControlUndo(record.action, before, responsibilities?.get(record.action.responsibilityId) ?? null);
     }, now(), proposal),
-    queue: (effect, agentRunId) => conversations.applyAction(requestId, effect, now(), proposal, { agentRunId }),
+    queue: (effect, agentRunId, target) => conversations.applyAction(requestId, effect, now(), proposal, { agentRunId, target }),
     reject: ({ reason, error }) => conversations.rejectAction(requestId, reason, error, now(), proposal),
   };
 }

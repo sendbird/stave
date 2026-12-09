@@ -71,6 +71,7 @@ export async function runSupervisedTurn(args: {
   admissionPriority?: "user";
   /** The turn's ID, when the caller named it in advance so it can find the turn again; otherwise a new one. */
   turnId?: string;
+  beforePromptPersist?: () => void;
 }) {
   const store = ensureHostServicePersistenceReady();
   const saved = store.delegationPolicies.loadTaskAccounts(args.taskId) ?? store.loadWorkspaceShell({ workspaceId: args.workspaceId })?.promptDraftByTask?.[args.taskId]?.runtimeOverrides;
@@ -92,6 +93,7 @@ export async function runSupervisedTurn(args: {
     ...(args.admissionPriority ? { admissionPriority: args.admissionPriority } : {}),
     questionAnswer: args.questionAnswer,
     initialContext: args.initialContext,
+    beforePromptPersist: args.beforePromptPersist,
     controlMode: args.parentTaskId ? "managed" : "interactive",
     controlOwner: args.parentTaskId ? "external" : "stave",
     ...(args.parentTaskId ? { parentTaskId: args.parentTaskId } : {}),

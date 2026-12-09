@@ -642,3 +642,25 @@ test("an earlier image finishing its read keeps the viewer on the image the user
   await expect(viewer).toBeHidden();
   await expect(sent.getByRole("button", { name: `Open ${NAMES[1]} full size`, exact: true })).toBeFocused();
 });
+
+for (const theme of ["light", "dark"]) for (const lang of ["en", "ko"]) {
+  test(`Tars pinned Markdown chip fits the composer in ${theme} ${lang}`, async ({ page }) => {
+    await page.addInitScript(() => sessionStorage.setItem("stave-preview-draft", JSON.stringify({
+      requestId: null, text: "Use the saved revision.", includeWorkingChanges: false,
+      target: { responsibilityId: "preview-responsibility" },
+      pinnedFiles: [{ type: "file_context", filePath: "saved-review.md", language: "md", content: "# Saved review" }],
+      savedMarkdown: [{ artifactId: "f".repeat(16) + ":saved-review.md", revision: "b".repeat(24), name: "saved-review.md" }],
+    })));
+    await page.goto(`/?stavePreview=tars&theme=${theme}&lang=${lang}`);
+    const notice = page.locator('[data-tars-attachment-delivery="sent"]');
+    const composer = page.locator("[data-tars-composer]");
+    await expect(notice).toHaveText(lang === "ko" ? "함께 전달됨" : "Sent with the request");
+    await page.evaluate(() => document.fonts.ready);
+    for (const width of [390, 1440]) {
+      await page.setViewportSize({ width, height: 900 });
+      const [chip, draft] = await Promise.all([notice.boundingBox(), composer.boundingBox()]);
+      expect(chip!.x).toBeGreaterThanOrEqual(draft!.x - 1);
+      expect(chip!.x + chip!.width).toBeLessThanOrEqual(draft!.x + draft!.width + 1);
+    }
+  });
+}

@@ -1684,6 +1684,7 @@ async function runTaskImpl(args: {
   controlOwner?: TaskControlOwner;
   retrievedContextParts?: CanonicalRetrievedContextPart[];
   initialContext?: AgentRunInitialContext;
+  beforePromptPersist?: () => void;
   /** Set only by the agent run supervisor; the provider runtime mints the grant. */
   agentRunStage?: import("../../src/lib/agent-runs/domain").AgentRunStageIdentity;
   agentRunPrompt?: import("../../src/types/chat").AgentRunPromptProvenance; // agent run supervisor only: marks the user row
@@ -1953,6 +1954,8 @@ async function runTaskImpl(args: {
     session = { ...session, ...applyUserInputState({ messagesByTask: session.messagesByTask, workspaceSnapshotVersion: 0,
       taskId: task.id, messageId: pending.messageId, ...args.questionAnswer }) };
   }
+  if (args.beforePromptPersist) taskControlGate.assertCurrent(task.id, controlGeneration);
+  args.beforePromptPersist?.();
   const pendingState = buildPendingProviderTurnState({
     tasks: session.tasks,
     messagesByTask: session.messagesByTask,
@@ -1965,10 +1968,7 @@ async function runTaskImpl(args: {
     turnId,
     provider,
     activeModel: model,
-    // Same chip facts a composer turn records: effort, Fast, and the
-    // catalog name that peels `1M` off a `[1m]` model id. Host-owned turns
-    // reload from this persisted row, so omitting it left the footer on the
-    // model name alone.
+    // Persist the same model chip details as a composer turn.
     ...(args.runtimeOptions
       ? { modelInfo: resolveTurnModelInfo({ providerId: provider, runtimeOptions: args.runtimeOptions }) }
       : {}),

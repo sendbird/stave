@@ -1,9 +1,13 @@
 import { Database } from "bun:sqlite";
 import { tarsRecordText } from "./tars-record-text";
 import { afterEach, describe, expect, test } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { archiveReportFileArtifact } from "../electron/host-service/supervision/report-file-artifacts";
+import { readTarsSavedMarkdown } from "../electron/host-service/tars-saved-markdown";
+import { tarsSavedMarkdownFromPath, type TarsSavedMarkdown } from "../src/lib/tars/saved-markdown";
+import { pathToFileURL, fileURLToPath } from "node:url";
 import { TarsStore } from "../electron/persistence/tars-store";
 import { TarsConversationStore } from "../electron/persistence/tars-conversation-store";
 import { createTarsRuntime, type TarsExecutionObservation, type TarsRuntimePorts } from "../electron/host-service/tars-runtime";
@@ -28,8 +32,9 @@ afterEach(() => {
  * (`turnIds`, any user turn the run recorded, the user's own included) and a gate that holds one work's observation.
  */
 interface TaskState {
+  files?: { taskId: string; content: string }[];
   busy: boolean; said: string[]; turnIds: string[]; respondCalls: TarsControlRequest[];
-  deliver?: (text: string, turnId: string) => Promise<"sent" | "busy">;
+  deliver?: (text: string, turnId: string, files: Awaited<ReturnType<typeof readTarsSavedMarkdown>>) => Promise<"sent" | "busy">;
   observeGate?: (row: TarsResponsibility) => Promise<void> | undefined;
 }
 
@@ -51,9 +56,12 @@ function host(file: string, task: TaskState, options: { queue?: boolean } = {}) 
     },
     ...(options.queue === false ? {} : {
       messages: conversations,
-      deliverMessage: async (_row, text, turnId) => {
-        if (task.deliver) return task.deliver(text, turnId);
+      deliverMessage: async (row, text, turnId, pinned) => {
         if (task.busy) return "busy";
+        const files = pinned ? await readTarsSavedMarkdown(row, pinned.refs, path.join(path.dirname(file), "report-files")) : [];
+        pinned?.assertAdmitted();
+        if (task.deliver) return task.deliver(text, turnId, files);
+        task.files?.push(...files.map(({ content }) => ({ taskId: row.taskId!, content })));
         task.said.push(text); task.turnIds.push(turnId);
         // The reply starts a turn in the task: the next message waits for it to end.
         task.busy = true;
@@ -71,7 +79,7 @@ function host(file: string, task: TaskState, options: { queue?: boolean } = {}) 
 function fixture(options: { queue?: boolean } = {}) {
   const directory = mkdtempSync(path.join(tmpdir(), "stave-tars-queued-")); directories.push(directory);
   const file = path.join(directory, "stave.sqlite");
-  const task: TaskState = { busy: true, said: [], turnIds: [], respondCalls: [] };
+  const task: TaskState = { busy: true, said: [], turnIds: [], respondCalls: [], files: [] };
   let current = host(file, task, options);
   const created = current.store.create({ requestId: "owned", title: "Ship search", instruction: "Fix and verify search.",
     acceptanceCriteria: ["Search works"], workspaceId: "source", repositoryPath: "/tmp/repository", providerId: "codex" }, NOW);
@@ -80,10 +88,11 @@ function fixture(options: { queue?: boolean } = {}) {
     agentRunId: "owned-run", activeStage: "work#1" }, NOW);
   let messages = 0;
   /** The user asks Tars to tell a work's run something; Tars proposes it and the user confirms the card. */
-  const tell = async (text: string, work: TarsResponsibility = row) => {
+  const tell = async (text: string, work: TarsResponsibility = row, saved?: TarsSavedMarkdown) => {
     const { conversations, store, runtime } = current;
     conversations.configure({ providerId: "codex", model: "test-model", maxTurns: 6, autonomy: "careful" });
-    const queued = conversations.create({ requestId: `message-${messages++}`, text: `그렇게 전해줘: ${text}`, target: { responsibilityId: work.id } }, NOW);
+    const queued = conversations.create({ requestId: `message-${messages++}`, text: `그렇게 전해줘: ${text}`, target: { responsibilityId: work.id },
+      ...(saved ? { savedMarkdown: [saved], attachments: [{ type: "file_context", filePath: saved.name, content: "# Renderer preview", language: "md" }] } : {}) }, NOW);
     const claimed = conversations.claim(queued.id, queued.revision, NOW);
     const revision = store.get(work.id)!.revision;
     const message = conversations.answer(claimed.id, claimed.revision, { reply: "Confirm on the card.",
@@ -112,8 +121,11 @@ function fixture(options: { queue?: boolean } = {}) {
     let called!: () => void;
     const saying = new Promise<void>((resolve) => { called = resolve; });
     task.busy = false;
-    task.deliver = async (text, turnId) => {
-      if (reached) { task.said.push(text); task.turnIds.push(turnId); }
+    task.deliver = async (text, turnId, files) => {
+      if (reached) {
+        task.said.push(text); task.turnIds.push(turnId);
+        task.files?.push(...files.map(({ content }) => ({ taskId: row.taskId!, content })));
+      }
       called();
       return new Promise<never>(() => {});
     };
@@ -122,9 +134,19 @@ function fixture(options: { queue?: boolean } = {}) {
     task.deliver = undefined;
     current.runtime.stop(); current.database.close(); current = host(file, task, options);
   };
+  const pin = async (content: string, agentRunId = row.agentRunId!) => {
+    const workspacePath = path.join(directory, "workspace");
+    mkdirSync(workspacePath, { recursive: true });
+    const filename = "report.md";
+    const source = path.join(workspacePath, filename);
+    writeFileSync(source, content);
+    const { url } = await archiveReportFileArtifact({ url: pathToFileURL(source).href, workspacePath, agentRunId, archiveRoot: path.join(directory, "report-files") });
+    const archivePath = fileURLToPath(url);
+    return { archivePath, ref: tarsSavedMarkdownFromPath(archivePath, filename)! };
+  };
   const record = (requestId: string) => current.conversations.getAction(requestId)!;
   return {
-    task, row, tell, click, work, stopWhileSaying, record, get host() { return current; },
+    task, row, tell, click, work, pin, stopWhileSaying, record, get host() { return current; },
     tick: () => current.tick(),
     restart: () => { current.runtime.stop(); current.database.close(); current = host(file, task, options); return current; },
     current: (): TarsResponsibility => current.store.get(row.id)!,
@@ -456,5 +478,67 @@ describe("the conversation shows where the words stand", () => {
         expect(cancelled).not.toContain("diagnostic");
       }
     } finally { applyAppLocale("en"); await i18n.changeLanguage("en"); }
+  });
+});
+
+describe("pinned Markdown follow-up delivery", () => {
+  test.each([false, true])("uses the chosen revision across report edits and restart (already saved: %s)", async (reached) => {
+    const f = fixture();
+    const chosen = await f.pin("# Chosen revision");
+    const { record } = await f.tell("Use this version.", f.row, chosen.ref);
+    await f.pin("# Newer revision");
+    expect(record.delivery?.target).toEqual({ taskId: f.row.taskId!, workspaceId: f.row.executionWorkspaceId! });
+    await f.stopWhileSaying(reached);
+    for (let pass = 0; pass < 3; pass++) await f.tick();
+    expect(f.record(record.requestId).delivery?.status).toBe("delivered");
+    expect(f.task.files).toEqual([{ taskId: f.row.taskId!, content: "# Chosen revision" }]);
+  });
+
+  test("cancelling the responsibility sends neither the pinned file nor text", async () => {
+    const f = fixture();
+    const { ref } = await f.pin("# Cancel me");
+    const { record } = await f.tell("Use this version.", f.row, ref);
+    await f.click("cancel");
+    f.task.busy = false;
+    await f.tick();
+    expect(f.record(record.requestId).delivery).toMatchObject({ status: "cancelled", reason: "ended" });
+    expect(f.task.files).toEqual([]);
+    expect(f.task.said).toEqual([]);
+  });
+
+  test("a different task cannot open a saved revision outside its run history", async () => {
+    const f = fixture();
+    const { ref } = await f.pin("# Private to the other work", "different-run");
+    const { record } = await f.tell("Use this version.", f.row, ref);
+    f.task.busy = false;
+    await f.tick();
+    expect(f.record(record.requestId).delivery).toMatchObject({ status: "failed", reason: "savedMarkdownUnavailable" });
+    expect(f.task.files).toEqual([]);
+    expect(f.task.said).toEqual([]);
+  });
+
+  test("an already queued pin cannot move to another task", async () => {
+    const f = fixture();
+    const { ref } = await f.pin("# Original task only");
+    const { record } = await f.tell("Use this version.", f.row, ref);
+    f.host.store.patch(f.row.id, f.current().revision, { taskId: "replacement-task" }, NOW);
+    f.task.busy = false;
+    await f.tick();
+    expect(f.record(record.requestId).delivery).toMatchObject({ status: "cancelled", reason: "ownershipLost" });
+    expect(f.task.files).toEqual([]);
+    expect(f.task.said).toEqual([]);
+  });
+
+  test.each(["deleted", "overwritten"])("shows a failure if the saved revision was %s", async (change) => {
+    const f = fixture();
+    const { ref, archivePath } = await f.pin("# Chosen revision");
+    const { record } = await f.tell("Use this version.", f.row, ref);
+    if (change === "deleted") rmSync(archivePath);
+    else writeFileSync(archivePath, "# Tampered revision");
+    f.task.busy = false;
+    await f.tick();
+    expect(f.record(record.requestId).delivery).toMatchObject({ status: "failed", reason: "savedMarkdownUnavailable" });
+    expect(f.task.files).toEqual([]);
+    expect(f.task.said).toEqual([]);
   });
 });

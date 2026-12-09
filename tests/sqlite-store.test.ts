@@ -4,6 +4,7 @@ import path from "node:path";
 import { tmpdir } from "node:os";
 import Database from "better-sqlite3";
 import type { PersistenceWorkspaceSnapshot } from "../electron/persistence/types";
+import { buildMessageId } from "../src/lib/session/message-id";
 import { createLargeToolMessages, expectedReplayTextMessages } from "./task-message-replay-fixture";
 
 const canRunNativeSqlite = typeof Bun === "undefined";
@@ -97,6 +98,28 @@ describe("SqliteStore", () => {
 
   afterEach(() => {
     rmSync(rootDir, { recursive: true, force: true });
+  });
+
+  nativeSqliteTest("finds a persisted follow-up prompt by the exact task and turn before its Run links it", async () => {
+    const SqliteStore = await loadSqliteStore();
+    const store = new SqliteStore({ dbPath });
+    const taskId = "task-1", turnId = "saved-delivery";
+    try {
+      const snapshot = createSnapshot();
+      const previous = snapshot.messagesByTask[taskId]![0]!;
+      snapshot.messagesByTask[taskId] = [
+        { ...previous, id: buildMessageId({ taskId, count: 0, turnId }), role: "user" },
+        { ...previous, id: buildMessageId({ taskId, count: 1, turnId: "only-assistant" }), role: "assistant" },
+      ];
+      store.upsertWorkspace({ id: "ws-1", name: "Workspace", snapshot });
+    } finally { store.close(); }
+    const reopened = new SqliteStore({ dbPath });
+    try {
+      expect(reopened.hasTaskUserTurn({ workspaceId: "ws-1", taskId, turnId })).toBe(true);
+      expect(reopened.hasTaskUserTurn({ workspaceId: "ws-2", taskId, turnId })).toBe(false);
+      expect(reopened.hasTaskUserTurn({ workspaceId: "ws-1", taskId, turnId: "delivery" })).toBe(false);
+      expect(reopened.hasTaskUserTurn({ workspaceId: "ws-1", taskId, turnId: "only-assistant" })).toBe(false);
+    } finally { reopened.close(); }
   });
 
   nativeSqliteTest("projects large message rows and finds their anchors", async () => {

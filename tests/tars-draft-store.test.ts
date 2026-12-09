@@ -1,11 +1,11 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import {
   appendTarsDraft, beginTarsDraftSend as beginOrStop, finishTarsDraftRead, flushTarsDraft, flushTarsDraftForQuit, hydrateTarsDraft, resetTarsDraftForTests,
-  setTarsDraftAttachments, setTarsDraftText, setTarsDraftWorkingChanges, settleTarsDraftSend, startTarsDraftRead, TARS_DRAFT_SAVE_DELAY_MS, useTarsDraftStore,
+  setTarsDraftAttachments, setTarsDraftTarget, setTarsDraftText, setTarsDraftWorkingChanges, settleTarsDraftSend, startTarsDraftRead, TARS_DRAFT_SAVE_DELAY_MS, useTarsDraftStore,
 } from "../src/store/tars-draft-store";
 import { flushPersistenceForQuit } from "../src/store/app-store-persistence";
 import type { AttachmentContext } from "../src/lib/providers/attachment-context";
-import { TARS_DRAFT_MAX_CHARS, type SaveTarsComposerDraftInput, type TarsComposerDraft } from "../src/lib/tars/composer-draft";
+import { TarsComposerDraftSchema, TARS_DRAFT_MAX_CHARS, type SaveTarsComposerDraftInput, type TarsComposerDraft } from "../src/lib/tars/composer-draft";
 
 /** A host that saves drafts like the desktop bridge: one row, written in call order. */
 function fakeBridge(initial: TarsComposerDraft | null = null) {
@@ -432,4 +432,26 @@ describe("Tars composer draft with attached files", () => {
     settleTarsDraftSend({ ...sending, outcome: "failed" });
     expect(finishTarsDraftRead(read)).toBe(true);
   });
+});
+
+test("a saved draft restores a pinned revision and its retry ID; a target edit names a new request", async () => {
+  const { bridge, host } = fakeBridge();
+  const pinned = { type: "file_context", filePath: "report.md", content: "# Chosen", language: "md" } as const;
+  const ref = { artifactId: "f".repeat(16) + ":report.md", revision: "b".repeat(24), name: pinned.filePath };
+  await hydrateTarsDraft(bridge);
+  setTarsDraftText("Use this version.");
+  setTarsDraftTarget({ responsibilityId: "original" });
+  setTarsDraftAttachments([pinned], [ref]);
+  const first = await beginTarsDraftSend();
+  resetTarsDraftForTests();
+  const restored = fakeBridge(TarsComposerDraftSchema.parse(host.saved));
+  await hydrateTarsDraft(restored.bridge);
+  expect(await beginTarsDraftSend()).toEqual(first);
+  setTarsDraftTarget({ responsibilityId: "replacement" });
+  const edited = await beginTarsDraftSend();
+  expect(edited.requestId).not.toBe(first.requestId);
+  expect(edited.savedMarkdown).toEqual([ref]);
+  expect(edited.target).toEqual({ responsibilityId: "replacement" });
+  setTarsDraftAttachments([]);
+  expect((await beginTarsDraftSend()).savedMarkdown).toBeUndefined();
 });

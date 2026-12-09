@@ -3246,8 +3246,31 @@ test("Tars's reply as the user starts one plain turn on the lead task, and is re
   expect(turns[0]!.questionAnswer).toBeUndefined();
   expect(turns[0]).not.toHaveProperty("turnId");
   // A caller that saved the turn's ID first (a Tars delivery) starts the reply as exactly that turn.
-  await h.runtime.replyAsUser({ agentRunId: id, prompt: "Then add a regression test.", turnId: "delivery-turn" });
-  expect(turns[1]).toMatchObject({ prompt: "Then add a regression test.", turnId: "delivery-turn" });
+  const fileContexts = [{ filePath: "report.md", language: "markdown", content: "# Saved revision" }];
+  await h.runtime.replyAsUser({ agentRunId: id, prompt: "Then add a regression test.", turnId: "delivery-turn", fileContexts });
+  expect(turns[1]).toMatchObject({ prompt: "Then add a regression test.", turnId: "delivery-turn", initialContext: { fileContexts } });
+  await h.runtime.replyAsUser({ agentRunId: id, prompt: "Continue." });
+  expect(turns[2]).not.toHaveProperty("initialContext");
+  h.runtime.stop();
+});
+
+test("a continuation dispatches the pin on its reserved turn and skips it once that prompt is durable", async () => {
+  const fileContexts = [{ filePath: "report.md", language: "markdown", content: "# Saved revision" }];
+  let persisted = false;
+  const h = createHarness({ extra: {
+    hasTaskUserTurn: ({ turnId }) => persisted && turnId === "pinned-continuation",
+  } });
+  const id = await startedAgentRun(h, {
+    ...startInput({ origin: "agent", workflow: workflow([DRAFT]) }),
+    initialContext: { firstTurnFiles: { turnId: "pinned-continuation", files: fileContexts } },
+  });
+  expect(h.runCalls[0]).toMatchObject({ turnId: "pinned-continuation", initialContext: { fileContexts } });
+  persisted = true;
+  h.endTurn("turn-1");
+  await h.tick();
+  expect(h.runCalls).toHaveLength(2);
+  expect(h.runCalls[1]?.initialContext?.fileContexts).toBeUndefined();
+  expect(h.runCalls[1]?.turnId).toBeUndefined();
   h.runtime.stop();
 });
 
@@ -3961,7 +3984,9 @@ test("Tars recovery continues a blocked independent review through supervised ad
   const stage = h.current(id);
   const args = { agentRunId: id, stageId: stage.stageId, attempt: stage.attempt, feedback: "Continue reviewing the committed diff." };
   await expect(h.runtime.reply(args)).rejects.toThrow();
-  await h.runtime.replyAsUser({ agentRunId: id, prompt: args.feedback, turnId: "saved-delivery" }, () => {});
+  const fileContexts = [{ filePath: "report.md", language: "markdown", content: "# Saved revision" }];
+  await h.runtime.replyAsUser({ agentRunId: id, prompt: args.feedback, turnId: "saved-delivery", fileContexts }, () => {});
+  expect(h.runCalls[2]?.initialContext).toEqual({ fileContexts });
   expect(h.runCalls).toHaveLength(3);
   expect(h.runCalls[2]?.agentRunStage?.stageId).toBe("review");
   expect(h.runCalls[2]?.turnId).toBe("saved-delivery");
