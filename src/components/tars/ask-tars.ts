@@ -3,6 +3,7 @@ import { toast } from "@/components/ui";
 import { fetchTrackerIssueDetail } from "@/lib/tracker-issues/client-state";
 import { findTrackerIssueMappedRepositoryPath } from "@/lib/tracker-issues/kickoff-target";
 import type { TrackerIssue } from "@/lib/tracker-issues/types";
+import type { ChatMessage } from "@/types/chat";
 import { buildTarsDocumentDraft, buildTarsIssueDraft, buildTarsTaskMessageDraft, type TarsIntakeDraft } from "@/lib/tars/intake";
 import { useAppStore } from "@/store/app.store";
 import { hydrateTarsDraft, setTarsDraftTarget } from "@/store/tars-draft-store";
@@ -16,6 +17,11 @@ export async function openTarsIntake(draft: TarsIntakeDraft): Promise<void> {
   useAppStore.getState().openTars();
 }
 
+/** A finished user or assistant message with text, the only kind a Tars draft can quote. */
+export function canAskTarsAboutMessage(message: ChatMessage | undefined): message is ChatMessage {
+  return Boolean(message && message.content.trim() && !message.isStreaming && (message.role === "user" || message.role === "assistant"));
+}
+
 /**
  * Opens the Tars draft with one Task message as context. The draft's selected
  * work stays as it was; the draft shows the source and that work apart, and
@@ -26,7 +32,7 @@ export async function askTarsAboutTaskMessage(args: { taskId: string; messageId:
     const state = useAppStore.getState();
     const message = state.messagesByTask[args.taskId]?.find((entry) => entry.id === args.messageId);
     const task = state.tasks.find((entry) => entry.id === args.taskId);
-    if (!message || !task || !message.content.trim() || message.isStreaming || (message.role !== "user" && message.role !== "assistant")) {
+    if (!task || !canAskTarsAboutMessage(message)) {
       toast.error(i18n.t("shell:tars.intake.taskMessageFailed"));
       return;
     }
