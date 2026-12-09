@@ -24,8 +24,10 @@ export const TARS_DRAFT_MAX_CHARS = TARS_MESSAGE_MAX_CHARS * 4;
  * `requestHadAttachments` marks a request ID that was minted for a send that
  * also carried files, so a draft restored without them never reuses it for
  * what is now a different message.
+ *
+ * `intake` is a Task message imported into the draft (see below).
  */
-export const TarsComposerDraftSchema = z.object({
+const draftFields = {
   text: z.string().max(TARS_DRAFT_MAX_CHARS),
   includeWorkingChanges: z.boolean(),
   target: TarsWorkTargetSchema.optional(),
@@ -33,10 +35,43 @@ export const TarsComposerDraftSchema = z.object({
   requestHadAttachments: z.literal(true).optional(),
   savedMarkdown: TarsSavedMarkdownListSchema.optional(),
   pinnedFiles: AttachmentContextsSchema.optional(),
-}).strict().refine(({ pinnedFiles, savedMarkdown }) =>
+};
+type DraftPins = { pinnedFiles?: z.infer<typeof AttachmentContextsSchema>; savedMarkdown?: z.infer<typeof TarsSavedMarkdownListSchema> };
+const pinsNameSavedMarkdown = ({ pinnedFiles, savedMarkdown }: DraftPins) =>
   (pinnedFiles?.length ?? 0) === (savedMarkdown?.length ?? 0) &&
   (!pinnedFiles || pinnedFiles.every((part) => part.type === "file_context" &&
-    savedMarkdown?.some((ref) => ref.name === part.filePath))));
+    savedMarkdown?.some((ref) => ref.name === part.filePath)));
+
+/** The longest Task title or project name an import keeps; the source line never needs more. */
+export const TARS_INTAKE_LABEL_MAX_CHARS = 500;
+
+/** Where an imported Task message came from: context only. The work a follow-up is sent to is the draft's own selection, never this source. */
+export const TarsIntakeSourceSchema = z.object({
+  kind: z.literal("task"),
+  taskId: z.string().min(1).max(256),
+  taskTitle: z.string().max(TARS_INTAKE_LABEL_MAX_CHARS),
+  workspaceId: z.string().max(256),
+  project: z.string().max(TARS_INTAKE_LABEL_MAX_CHARS).nullable(),
+}).strict();
+export type TarsIntakeSource = z.infer<typeof TarsIntakeSourceSchema>;
+
+/**
+ * A Task message imported into the draft, saved with it so a restart keeps
+ * the question the import raised. `targetAtImport` is the work the draft was
+ * set to send to; `choice` is the user's answer when that work and the source
+ * differ (`keep` it, or `choose` another); `before` is the draft from before
+ * the import, saved like the draft itself, which cancelling puts back.
+ */
+export const TarsDraftIntakeSnapshotSchema = z.object({
+  source: TarsIntakeSourceSchema,
+  targetAtImport: TarsWorkTargetSchema.optional(),
+  choice: z.enum(["keep", "choose"]).nullable(),
+  before: z.object(draftFields).strict().refine(pinsNameSavedMarkdown),
+}).strict();
+export type TarsDraftIntakeSnapshot = z.infer<typeof TarsDraftIntakeSnapshotSchema>;
+
+export const TarsComposerDraftSchema = z.object({ ...draftFields, intake: TarsDraftIntakeSnapshotSchema.optional() })
+  .strict().refine(pinsNameSavedMarkdown);
 export type TarsComposerDraft = z.infer<typeof TarsComposerDraftSchema>;
 
 /** `null` deletes the saved draft. */

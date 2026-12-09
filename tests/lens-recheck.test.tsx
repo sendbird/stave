@@ -41,9 +41,25 @@ const gate = (result: WorkspaceListeningPortsResult | null, overrides: { current
 describe("when a kept Lens record's page can be checked again", () => {
   test("only while this workspace's own process serves the address", () => {
     expect(gate(available(port()))).toEqual({ status: "ready", url: record.pageUrl });
-    // A wildcard or IPv6 loopback listener serves localhost too.
+    // localhost may resolve to either loopback family, so a wildcard or IPv6 loopback listener serves it too.
     expect(gate(available(port({ host: "::" })))).toMatchObject({ status: "ready" });
-    expect(gate(available(port({ host: "::1" })), { pageUrl: "http://127.0.0.1:5173/" })).toMatchObject({ status: "ready" });
+    expect(gate(available(port({ host: "::1" })))).toMatchObject({ status: "ready" });
+    // A literal address is served only by a listener of its own family.
+    expect(gate(available(port({ host: "0.0.0.0" })), { pageUrl: "http://127.0.0.1:5173/" })).toMatchObject({ status: "ready" });
+    expect(gate(available(port({ host: "::" })), { pageUrl: "http://[::1]:5173/" })).toMatchObject({ status: "ready" });
+  });
+
+  test("a port of the other loopback family is not the record's server", () => {
+    // This workspace owns only IPv6 5173: whatever answers on IPv4 5173 is not confirmed as its process.
+    expect(gate(available(port({ host: "::1" })), { pageUrl: "http://127.0.0.1:5173/form" })).toEqual({ status: "blocked", reason: "notRunning" });
+    expect(gate(available(port({ host: "::" })), { pageUrl: "http://127.0.0.1:5173/form" })).toEqual({ status: "blocked", reason: "notRunning" });
+    expect(gate(available(port({ host: "127.0.0.1" })), { pageUrl: "http://[::1]:5173/" })).toEqual({ status: "blocked", reason: "notRunning" });
+    expect(gate(available(port({ host: "0.0.0.0" })), { pageUrl: "http://[::1]:5173/" })).toEqual({ status: "blocked", reason: "notRunning" });
+    // An owned listener of the right family still counts when another family's is only inferred.
+    expect(gate(available(port({ host: "::1", attribution: "inferred" }), port({ host: "127.0.0.1" })), { pageUrl: "http://127.0.0.1:5173/" }))
+      .toMatchObject({ status: "ready" });
+    expect(gate(available(port({ host: "::1" }), port({ host: "127.0.0.1", attribution: "inferred" })), { pageUrl: "http://127.0.0.1:5173/" }))
+      .toEqual({ status: "blocked", reason: "notOwned" });
   });
 
   test("a stopped server, another project's port and a denied read leave only the earlier record", () => {

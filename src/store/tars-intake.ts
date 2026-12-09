@@ -1,10 +1,11 @@
-import { create } from "zustand";
 import { AttachmentContextsSchema } from "@/lib/providers/attachment-context";
+import { TARS_INTAKE_LABEL_MAX_CHARS } from "@/lib/tars/composer-draft";
 import type { TarsIntakeDraft, TarsIntakeSource } from "@/lib/tars/intake";
 import type { TarsWorkTarget } from "@/lib/tars/selected-work";
 import { TARS_MESSAGE_MAX_CHARS, type TarsResponsibility } from "@/lib/tars/types";
 import {
-  type TarsDraftState, appendTarsDraft, setTarsDraftAttachments, setTarsDraftTarget, setTarsDraftText, setTarsDraftWorkingChanges, useTarsDraftStore,
+  type TarsDraftBefore, type TarsDraftIntake, appendTarsDraft, restoreTarsDraftBefore, setTarsDraftAttachments, setTarsDraftIntake, setTarsDraftTarget,
+  useTarsDraftStore,
 } from "./tars-draft-store";
 
 /** Validate the combined draft first. An intake must never erase unsent direction. */
@@ -26,38 +27,23 @@ export function stageTarsIntake(draft: TarsIntakeDraft): void {
   setTarsDraftAttachments(attachments);
 }
 
-/** The draft as it stood before an import: what cancelling the import puts back. */
-type TarsDraftBefore = Pick<TarsDraftState, "text" | "attachments" | "savedMarkdown" | "target" | "includeWorkingChanges">;
-
-/**
- * The Task a draft's imported context came from, kept beside the draft for
- * this window only. `targetAtImport` is the work the draft was already set to
- * send to; `choice` is the user's answer when that work and the source differ:
- * `keep` the work, `choose` another (sending waits for an explicit pick).
- */
-export interface TarsIntakeSourceState {
-  source: TarsIntakeSource | null;
-  before: TarsDraftBefore | null;
-  targetAtImport: TarsWorkTarget | undefined;
-  choice: "keep" | "choose" | null;
-}
-
-const NONE: TarsIntakeSourceState = { source: null, before: null, targetAtImport: undefined, choice: null };
-export const useTarsIntakeSourceStore = create<TarsIntakeSourceState>(() => ({ ...NONE }));
-
 /**
  * Adds a Task message to the draft as context and remembers where it came
- * from. The draft's selected work is left as it was: the source never becomes
- * the target. Throws, changing nothing, when the combined draft does not fit.
+ * from, with the draft, so the question it raises outlives a restart. The
+ * draft's selected work is left as it was: the source never becomes the
+ * target. Throws, changing nothing, when the combined draft does not fit.
  */
 export function stageTarsTaskMessageIntake(draft: TarsIntakeDraft, source: TarsIntakeSource): void {
   const current = useTarsDraftStore.getState();
-  const before: TarsDraftBefore = { text: current.text, attachments: current.attachments, savedMarkdown: current.savedMarkdown, target: current.target, includeWorkingChanges: current.includeWorkingChanges };
+  const before: TarsDraftBefore = { text: current.text, attachments: current.attachments, savedMarkdown: current.savedMarkdown, target: current.target,
+    includeWorkingChanges: current.includeWorkingChanges, requestId: current.requestId };
   stageTarsIntake(draft);
   // A second import keeps the draft from before the first, so cancelling never leaves half of one behind.
-  const previous = useTarsIntakeSourceStore.getState();
-  useTarsIntakeSourceStore.setState({ source, before: previous.source ? previous.before : before,
-    targetAtImport: previous.source ? previous.targetAtImport : current.target, choice: null });
+  const previous = current.intake;
+  setTarsDraftIntake({
+    source: { ...source, taskTitle: source.taskTitle.slice(0, TARS_INTAKE_LABEL_MAX_CHARS), project: source.project?.slice(0, TARS_INTAKE_LABEL_MAX_CHARS) ?? null },
+    before: previous ? previous.before : before, targetAtImport: previous ? previous.targetAtImport : current.target, choice: null,
+  });
 }
 
 /**
@@ -68,15 +54,15 @@ export function stageTarsTaskMessageIntake(draft: TarsIntakeDraft, source: TarsI
  */
 export type TarsIntakeStatus = "none" | "same" | "noTarget" | "kept" | "mismatch" | "choosing";
 
-export function tarsIntakeStatus(state: Pick<TarsIntakeSourceState, "source" | "targetAtImport" | "choice">, target: TarsWorkTarget | undefined,
+export function tarsIntakeStatus(intake: Pick<TarsDraftIntake, "source" | "targetAtImport" | "choice"> | null, target: TarsWorkTarget | undefined,
   rowOf: (responsibilityId: string) => Pick<TarsResponsibility, "taskId"> | undefined): TarsIntakeStatus {
-  if (!state.source) return "none";
+  if (!intake) return "none";
   // A work picked after the import is the user's explicit choice.
-  const picked = target?.responsibilityId !== state.targetAtImport?.responsibilityId;
-  if (state.choice === "choose") return target && picked ? "kept" : "choosing";
+  const picked = target?.responsibilityId !== intake.targetAtImport?.responsibilityId;
+  if (intake.choice === "choose") return target && picked ? "kept" : "choosing";
   if (!target) return "noTarget";
-  if (picked || state.choice === "keep") return "kept";
-  return rowOf(target.responsibilityId)?.taskId === state.source.taskId ? "same" : "mismatch";
+  if (picked || intake.choice === "keep") return "kept";
+  return rowOf(target.responsibilityId)?.taskId === intake.source.taskId ? "same" : "mismatch";
 }
 
 export function tarsIntakeHoldsSend(status: TarsIntakeStatus) {
@@ -85,32 +71,29 @@ export function tarsIntakeHoldsSend(status: TarsIntakeStatus) {
 
 /** Keep the work the draft was set to send to; the imported context stays. */
 export function keepTarsIntakeTarget() {
-  if (useTarsIntakeSourceStore.getState().source) useTarsIntakeSourceStore.setState({ choice: "keep" });
+  const intake = useTarsDraftStore.getState().intake;
+  if (intake) setTarsDraftIntake({ ...intake, choice: "keep" });
 }
 
 /** Choose another work: the selection is cleared and sending waits until the user picks one. */
 export function chooseTarsIntakeTargetAgain() {
-  const state = useTarsIntakeSourceStore.getState();
-  if (!state.source) return;
-  useTarsIntakeSourceStore.setState({ choice: "choose", targetAtImport: undefined });
+  const intake = useTarsDraftStore.getState().intake;
+  if (!intake) return;
+  setTarsDraftIntake({ ...intake, choice: "choose", targetAtImport: undefined });
   setTarsDraftTarget(undefined);
 }
 
 /**
- * Cancels the import: the draft's words, files, selected work and working
- * changes choice return to what they were before it, and nothing is sent.
+ * Cancels the import: the draft's words, files, selected work, working
+ * changes choice and pending request ID return to what they were before it,
+ * and nothing is sent.
  */
 export function cancelTarsIntake() {
-  const { before, source } = useTarsIntakeSourceStore.getState();
-  if (!source || !before) return;
-  useTarsIntakeSourceStore.setState({ ...NONE });
-  setTarsDraftText(before.text);
-  setTarsDraftAttachments(before.attachments, before.savedMarkdown ?? []);
-  setTarsDraftTarget(before.target);
-  setTarsDraftWorkingChanges(before.includeWorkingChanges);
+  const intake = useTarsDraftStore.getState().intake;
+  if (intake) restoreTarsDraftBefore(intake.before);
 }
 
 /** The draft that carried the import was sent: the source line goes with it. */
 export function clearTarsIntakeSource() {
-  if (useTarsIntakeSourceStore.getState().source) useTarsIntakeSourceStore.setState({ ...NONE });
+  setTarsDraftIntake(null);
 }

@@ -344,6 +344,8 @@ export const StageReportSchema = z.discriminatedUnion("outcome", [
   }).strict(),
   StageBlockReportFieldsSchema.extend({
     outcome: z.literal("blocked"),
+    /** Saved pages the stage's earlier reports kept, carried by the host so earlier answers still open them; a blocked report submits none. */
+    artifacts: z.array(ReportArtifactSchema).max(MAX_RETAINED_REPORT_ARTIFACTS).optional(),
     ...reportStamp,
   }).strict(),
 ]);

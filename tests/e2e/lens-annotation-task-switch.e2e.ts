@@ -1,14 +1,13 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 
 type Drafts = Record<string, { kinds: string[]; images: string[] }>;
+type Api = { add: () => void; remove: () => void; clear: () => void; releaseShot: () => void; drafts: () => Drafts };
 
 /**
- * A Lens visual comment started while Task A is active and captured after the
- * user switched to Task B: driven through the real annotation hook and app
- * store with a guest event stream and a screenshot the test releases late.
- * The comment belongs to the task it was made in, once; B's draft stays as it was.
+ * Mounts the real annotation hook against the app store, with a guest event
+ * stream the test drives and a screenshot the test releases late.
  */
-test("a Lens comment made in Task A lands in A once when the capture finishes after switching to Task B", async ({ page }) => {
+async function mountLensHarness(page: Page) {
   await page.goto("/?stavePreview=aui-regressions&theme=light");
   await expect(page.locator("main svg").first()).toBeVisible();
   await page.evaluate(async () => {
@@ -47,31 +46,62 @@ test("a Lens comment made in Task A lands in A once when the capture finishes af
       return null;
     }
     createRoot(host).render(React.createElement(Harness));
+    const event = { workspaceId: "ws-a", lensSessionId: "lens-a", documentId: "document-a" };
     Object.assign(window, { lensSwitch: {
-      add: () => emit?.({ type: "add", workspaceId: "ws-a", lensSessionId: "lens-a", documentId: "document-a", annotation }),
+      add: () => emit?.({ ...event, type: "add", annotation }),
+      remove: () => emit?.({ ...event, type: "remove", annotation }),
+      clear: () => emit?.({ ...event, type: "clear" }),
       releaseShot: () => releaseShot?.(),
       drafts,
     } });
   });
-  type Api = { add: () => void; releaseShot: () => void; drafts: () => Drafts };
-  const call = <K extends keyof Api>(key: K) => page.evaluate((name) => (window as unknown as { lensSwitch: Api }).lensSwitch[name as keyof Api](), key as string) as Promise<ReturnType<Api[K]>>;
   await page.waitForFunction(() => Boolean((window as unknown as { lensSwitch?: unknown }).lensSwitch));
   await page.waitForTimeout(100);
+  const call = <K extends keyof Api>(key: K) => page.evaluate((name) => (window as unknown as { lensSwitch: Api }).lensSwitch[name as keyof Api](), key as string) as Promise<ReturnType<Api[K]>>;
+  const switchTask = async (taskId: string) => {
+    await page.evaluate((id) => (window as unknown as { switchTask: (id: string) => void }).switchTask(id), taskId);
+    await page.waitForTimeout(100);
+  };
+  return { call, switchTask };
+}
 
+const capturedInA = { "task-a": { kinds: ["image", "lens-annotations"], images: ["lens-comment-image:ws-a:lens-a:capture-a"] }, "task-b": { kinds: [], images: [] } };
+
+/**
+ * A Lens visual comment started while Task A is active and captured after the
+ * user switched to Task B. The comment belongs to the task it was made in,
+ * once; B's draft stays as it was.
+ */
+test("a Lens comment made in Task A lands in A once when the capture finishes after switching to Task B", async ({ page }) => {
+  const { call, switchTask } = await mountLensHarness(page);
   await call("add");
   await expect.poll(() => call("drafts")).toMatchObject({ "task-a": { kinds: ["lens-annotations"] } });
   // The capture is still running when the user switches to Task B.
-  await page.evaluate(() => (window as unknown as { switchTask: (id: string) => void }).switchTask("task-b"));
-  await page.waitForTimeout(100);
+  await switchTask("task-b");
   await call("releaseShot");
   await page.waitForTimeout(200);
 
-  const once = { "task-a": { kinds: ["image", "lens-annotations"], images: ["lens-comment-image:ws-a:lens-a:capture-a"] }, "task-b": { kinds: [], images: [] } };
   // A keeps the comment and gets its capture, once; B never receives either.
   // (Before the comment was pinned to A, both drafts held the comment and neither the capture.)
-  expect(await call("drafts")).toEqual(once);
+  expect(await call("drafts")).toEqual(capturedInA);
   // Coming back to A changes nothing.
-  await page.evaluate(() => (window as unknown as { switchTask: (id: string) => void }).switchTask("task-a"));
-  await page.waitForTimeout(100);
-  expect(await call("drafts")).toEqual(once);
+  await switchTask("task-a");
+  expect(await call("drafts")).toEqual(capturedInA);
 });
+
+/** Deleting or clearing a comment made in A, while B is shown, takes it out of A's draft too; B stays as it was. */
+for (const action of ["remove", "clear"] as const) {
+  test(`a Lens comment made in Task A leaves A's draft when it is ${action === "remove" ? "deleted" : "cleared"} while Task B is shown`, async ({ page }) => {
+    const { call, switchTask } = await mountLensHarness(page);
+    await call("add");
+    await call("releaseShot");
+    await expect.poll(() => call("drafts")).toEqual(capturedInA);
+    await switchTask("task-b");
+    await call(action);
+    await page.waitForTimeout(200);
+    const empty = { "task-a": { kinds: [], images: [] }, "task-b": { kinds: [], images: [] } };
+    expect(await call("drafts")).toEqual(empty);
+    await switchTask("task-a");
+    expect(await call("drafts")).toEqual(empty);
+  });
+}
