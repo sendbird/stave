@@ -1,4 +1,4 @@
-export function isLensFindShortcut(input: {
+type LensFindKeyInput = {
   code: string;
   key: string;
   control: boolean;
@@ -6,8 +6,22 @@ export function isLensFindShortcut(input: {
   alt: boolean;
   shift: boolean;
   isComposing: boolean;
-}): boolean {
+};
+
+export type LensFindShortcutPayload = {
+  workspaceId: string;
+  lensSessionId: string;
+  action: "open" | "dismiss";
+};
+
+export function isLensFindShortcut(input: LensFindKeyInput, isMac: boolean): boolean {
+  const primary = isMac ? input.meta && !input.control : input.control && !input.meta;
   return !input.isComposing && !input.alt && !input.shift &&
-    (input.control || input.meta) &&
+    primary &&
     (input.code === "KeyF" || input.key.toLowerCase() === "f");
+}
+
+export function isLensFindDismissShortcut(input: LensFindKeyInput): boolean {
+  return input.key === "Escape" &&
+    !input.isComposing && !input.alt && !input.shift && !input.control && !input.meta;
 }

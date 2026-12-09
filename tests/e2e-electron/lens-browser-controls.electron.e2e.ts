@@ -209,6 +209,43 @@ test("find in page handles matches, navigation and the guest shortcut", async ()
   }, origin);
   await expect(input).toBeFocused();
   await expect(input).toHaveValue("");
+  await input.fill("LensMatch");
+  await expect(status).toHaveText("1 of 3");
+  await guest.getByRole("button", { name: "Select me" }).click();
+  await guest.evaluate(() => {
+    window.addEventListener("keydown", (event) => {
+      if (event.key === "Escape") document.body.dataset.pageHandledEscape = "true";
+    });
+  });
+  await stave.app.evaluate(({ webContents }, url) => {
+    const inspected = webContents.getAllWebContents().find((contents) => contents.getURL() === url + "/")!;
+    inspected.sendInputEvent({ type: "keyDown", keyCode: "Escape" });
+    inspected.sendInputEvent({ type: "keyUp", keyCode: "Escape" });
+  }, origin);
+  await expect(find).toHaveCount(0);
+  await expect(guest.locator("body")).toHaveAttribute("data-page-handled-escape", "true");
+
+  await stave.page.getByRole("button", { name: "More browser tools" }).click();
+  await stave.page.getByRole("menuitem", { name: "Find in page" }).click();
+  await input.fill("LensMatch");
+  await stave.page.getByRole("button", { name: /^Show console/ }).click();
+  await expect(find).toHaveCount(0);
+  await stave.page.getByRole("button", { name: "Show preview", exact: true }).click();
+  await expect(find).toHaveCount(0);
+
+  await stave.page.getByRole("button", { name: "More browser tools" }).click();
+  await stave.page.getByRole("menuitem", { name: "Find in page" }).click();
+  await input.fill("LensMatch");
+  await stave.page.getByRole("button", { name: "Create new pane tab" }).click();
+  await stave.page.getByRole("menuitem", { name: "New Task", exact: true }).click();
+  await expect(find).toHaveCount(0);
+  await stave.page.locator('[data-pane-tab-chip^="lens:"]').click();
+  await expect(stave.page.getByTestId("lens-surface-panel")).toBeVisible();
+  await expect(find).toHaveCount(0);
+
+  await stave.page.getByRole("button", { name: "More browser tools" }).click();
+  await stave.page.getByRole("menuitem", { name: "Find in page" }).click();
+  await expect(input).toBeFocused();
   await stave.page.evaluate((args) => window.api!.lens!.navigate!({ ...args.target, url: args.origin + "/search-navigated" }), { target, origin });
   await expect(find).toHaveCount(0);
   await stave.page.evaluate((args) => window.api!.lens!.navigate!({ ...args.target, url: args.origin }), { target, origin });

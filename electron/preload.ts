@@ -40,6 +40,7 @@ import type { AgentHistoryRequest, AgentHistoryResponse } from "../src/lib/provi
 import type { WorkspaceExecutionArgs, WorkspaceExecutionResult, WorkspaceExecutionState } from "../src/lib/performance/workspace-execution";
 import type { PromptEnhancementContext } from "../src/lib/providers/prompt-enhancement-context";
 import type { RepositoryMemoryControlsApi } from "../src/lib/repository-memory-settings";
+import type { LensFindShortcutPayload } from "../src/lib/lens/lens-find-shortcut";
 import type {
   LensGuestViewportRequest,
   LensGuestViewportResult,
@@ -3171,8 +3172,8 @@ contextBridge.exposeInMainWorld("api", {
     getHostZoomFactor: () => webFrame.getZoomFactor(),
     setViewportSize: (args: LensViewportArgs) =>
       ipcRenderer.invoke("lens:set-viewport-size", args) as Promise<{ ok: boolean }>,
-    subscribeFindShortcut: (listener: (payload: { workspaceId: string; lensSessionId: string }) => void) => {
-      const handler = (_event: Electron.IpcRendererEvent, payload: { workspaceId: string; lensSessionId: string }) => listener(payload);
+    subscribeFindShortcut: (listener: (payload: LensFindShortcutPayload) => void) => {
+      const handler = (_event: Electron.IpcRendererEvent, payload: LensFindShortcutPayload) => listener(payload);
       ipcRenderer.on("lens:find-shortcut", handler);
       return () => { ipcRenderer.removeListener("lens:find-shortcut", handler); };
     },

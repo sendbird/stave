@@ -16,6 +16,7 @@ import {
 import { useLensCapture } from "./lens/useLensCapture";
 import { LensFindBar } from "./lens/LensFindBar";
 import { isLensFindShortcut } from "@/lib/lens/lens-find-shortcut";
+import { resolveKeybindingPlatform } from "@/lib/keybindings/key-chord";
 import { LensFeedbackTray } from "./lens/LensFeedbackTray";
 import { LensAutomationStatus } from "./lens/LensAutomationStatus";
 import { LensChrome } from "@/components/panes/surfaces/lens/LensChrome";
@@ -236,9 +237,14 @@ function LensSessionSurface(args: {
   const openFind = useCallback(() => {
     if (canFind) setFindRequest((request) => request + 1);
   }, [canFind]);
+  useEffect(() => {
+    if (!canFind) closeFind();
+  }, [canFind, closeFind]);
   useEffect(() => window.api?.lens?.subscribeFindShortcut?.((payload) => {
-    if (matchesSession(payload, workspaceId, lensSessionId)) openFind();
-  }), [lensSessionId, openFind, workspaceId]);
+    if (!matchesSession(payload, workspaceId, lensSessionId)) return;
+    if (payload.action === "dismiss") closeFind();
+    else openFind();
+  }), [closeFind, lensSessionId, openFind, workspaceId]);
   const findTarget = canFind && findRequest > 0
     ? getLensGuestFindTarget({ workspaceId, lensSessionId })
     : undefined;
@@ -269,7 +275,7 @@ function LensSessionSurface(args: {
           if (!canFind || event.defaultPrevented || !isLensFindShortcut({
             code: event.code, key: event.key, control: event.ctrlKey, meta: event.metaKey,
             alt: event.altKey, shift: event.shiftKey, isComposing: event.nativeEvent.isComposing,
-          })) return;
+          }, resolveKeybindingPlatform() === "mac")) return;
           event.preventDefault();
           event.stopPropagation();
           openFind();

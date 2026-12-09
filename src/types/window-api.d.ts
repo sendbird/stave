@@ -1,6 +1,7 @@
 import type { ReplayTextMessage, TaskMessagePage, TaskMessagePageQuery } from "../lib/db/task-message-page";
 import type { FilesystemSearchRequest, FilesystemSearchResponse, FilesystemSearchScope } from "../lib/fs/content-search";
 import type { BackgroundTaskRequest, BackgroundTaskResponse } from "@/lib/providers/background-tasks";
+import type { LensFindShortcutPayload } from "@/lib/lens/lens-find-shortcut";
 import type {
   LensGuestViewportRequest,
   LensGuestViewportResult,
@@ -2692,7 +2693,7 @@ interface WindowSecretsApi {
 interface WindowLensApi extends LensReviewApi {
   getHostZoomFactor?: () => number;
   setViewportSize?: (args: LensViewportArgs) => Promise<{ ok: boolean }>;
-  subscribeFindShortcut?: (listener: (payload: { workspaceId: string; lensSessionId: string }) => void) => () => void;
+  subscribeFindShortcut?: (listener: (payload: LensFindShortcutPayload) => void) => () => void;
   subscribeGuestViewport?: (listener: (payload: LensGuestViewportRequest) => void) => () => void;
   reportGuestViewport?: (payload: LensGuestViewportResult) => void;
   listCredentials?: () => Promise<{
