@@ -115,6 +115,7 @@
     "deny": "거부",
     "byAuthor": "<author/> 결정",
     "recordingdecision": "결정 기록 중",
+    "deliveryUnconfirmed": "전달을 확인하지 못했습니다. 요청이 아직 대기 중이라 다시 선택할 수 있습니다.",
     "needsyourapproval": "사용자 승인 필요",
     "autoDeniesAt": "응답이 없으면 <time/>에 자동으로 거부합니다",
     "risk": {

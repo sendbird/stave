@@ -116,7 +116,7 @@ choice.
 | Focus prompt composer | `Cmd/Ctrl+L` or `Cmd/Ctrl+J` | Active task |
 | Stage comment | `Cmd/Ctrl+Enter` | While typing in the composer; change it in Settings |
 | Stop active turn | `Esc` | Task pane or composer |
-| Allow request once | `Enter` | Active task with a pending request, not while typing |
+| Allow request once | `Cmd/Ctrl+Enter` | Active task with a pending request, not while typing, or from the empty composer. A plain `Enter` never allows a request |
 | Allow an approval once | `Cmd/Ctrl+Enter` | Focus inside an approval card: the conversation, a Fleet panel or a delegated task's slot. `Esc` never denies a request |
 | Answer with guidance | `Tab` | Active task with a pending request, not while typing |
 | Choose an answer | `1..9` | An agent question in the composer, not while typing |
@@ -154,7 +154,7 @@ These keys work only while their surface is open or focused.
 | Next inbox row | `J` or `ArrowDown` | Fleet's inbox or the notification list, with a row focused |
 | Previous inbox row | `K` or `ArrowUp` | Fleet's inbox or the notification list, with a row focused |
 | Open inbox row | `Enter` | A focused Fleet or notification row: opens its control panel or its task |
-| Allow a request once | `A` | A focused Fleet or notification row with an approval |
+| Allow a request once | `Cmd/Ctrl+Enter` or `A` | A focused Fleet or notification row with an approval |
 | Deny a request | `D` | A focused Fleet or notification row with an approval |
 | Answer a Fleet question | `1..9` | A focused Fleet row with a short question |
 | Next review | `J` | Review, not while typing: opens the next result or stage waiting for review, in Fleet's order |

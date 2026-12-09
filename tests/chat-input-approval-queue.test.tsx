@@ -1,7 +1,15 @@
-import { describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, jest, test } from "bun:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { ChatInputApprovalQueue } from "@/components/session/chat-input-approval-queue";
+import {
+  APPROVAL_DELIVERY_GUARD_MS,
+  beginApprovalDelivery,
+  readApprovalDeliveryPhase,
+  resetApprovalDeliveriesForTest,
+  settleApprovalDeliveriesExcept,
+  settleApprovalDelivery,
+} from "@/components/session/approval-delivery-guard";
 
 const BASH = {
   messageId: "message-2",
@@ -44,9 +52,12 @@ describe("ChatInputApprovalQueue", () => {
     expect(html).toContain('aria-label="Previous request"');
     expect(html).toContain('aria-label="Next request"');
     expect(html).not.toContain("Open .env");
-    // Decisions in the approval words; Enter is the shortcut for Allow once.
+    // Decisions in the approval words; Cmd/Ctrl+Enter, the key every approval
+    // card answers, is the shortcut for Allow once. A plain Enter is not.
     expect(html).toContain("Allow once");
-    expect(html).toContain('aria-keyshortcuts="Enter"');
+    expect(html).toMatch(/aria-keyshortcuts="(Meta|Control)\+Enter"/);
+    expect(html).not.toContain('aria-keyshortcuts="Enter"');
+    expect(html).toContain("data-approval-shortcut");
     expect(html).toContain("Deny");
     // Details are folded: the description and full input wait behind the disclosure.
     expect(html).toContain('aria-expanded="false"');
@@ -127,8 +138,67 @@ describe("ChatInputApprovalQueue", () => {
 
     expect(html).toContain(">Write<");
     expect(html).toContain("Managed elsewhere.");
-    expect(html).not.toContain('aria-keyshortcuts="Enter"');
-    expect(html).not.toContain("↵");
+    expect(html).not.toMatch(/aria-keyshortcuts="[^"]*Enter"/);
+    expect(html).not.toContain("data-approval-shortcut");
+  });
+
+  describe("delivery", () => {
+    afterEach(() => {
+      jest.useRealTimers();
+      resetApprovalDeliveriesForTest();
+    });
+    const render = (approvals = [BASH, READ]) =>
+      renderToStaticMarkup(createElement(ChatInputApprovalQueue, {
+        taskId: "task-1",
+        approvals,
+        onResolveApproval: () => {},
+      }));
+
+    test("a sent decision blocks the row; after the guard it says delivery was not confirmed and reopens", () => {
+      jest.useFakeTimers();
+      expect(beginApprovalDelivery("task-1", "req-2")).toBe(true);
+      const sending = render();
+      expect(sending).toContain("Waiting for the provider to accept the decision");
+      expect(sending).not.toContain("data-approval-delivery-unconfirmed");
+      expect(sending).toMatch(/<button[^>]*disabled=""[^>]*>[\s\S]*?Allow once/);
+      // A second decision for the same request is refused while the first is on its way.
+      expect(beginApprovalDelivery("task-1", "req-2")).toBe(false);
+
+      jest.advanceTimersByTime(APPROVAL_DELIVERY_GUARD_MS);
+      expect(readApprovalDeliveryPhase("task-1", "req-2")).toBe("unconfirmed");
+      const unconfirmed = render();
+      expect(unconfirmed).toContain("data-approval-delivery-unconfirmed");
+      expect(unconfirmed).toContain("Couldn&#x27;t confirm delivery. The request is still waiting, so you can choose again.");
+      expect(unconfirmed).toMatch(/role="status"/);
+      expect(unconfirmed).not.toContain("Waiting for the provider");
+      expect(unconfirmed).not.toMatch(/<button[^>]*disabled=""[^>]*>[\s\S]*?Allow once/);
+      // Choosing again is one more delivery for the same request.
+      expect(beginApprovalDelivery("task-1", "req-2")).toBe(true);
+    });
+
+    test("a confirmed answer never reopens: the request leaves pending and its state goes with it", () => {
+      jest.useFakeTimers();
+      beginApprovalDelivery("task-1", "req-2");
+      jest.advanceTimersByTime(APPROVAL_DELIVERY_GUARD_MS);
+      // The request was answered meanwhile: only READ is still pending.
+      settleApprovalDeliveriesExcept("task-1", new Set(["req-1"]));
+      expect(readApprovalDeliveryPhase("task-1", "req-2")).toBeNull();
+      const html = render([READ]);
+      expect(html).toContain('data-approval-request-id="req-1"');
+      expect(html).not.toContain("data-approval-delivery-unconfirmed");
+      // A request answered while sending never turns unconfirmed later.
+      beginApprovalDelivery("task-1", "req-1");
+      settleApprovalDelivery("task-1", "req-1");
+      jest.advanceTimersByTime(APPROVAL_DELIVERY_GUARD_MS);
+      expect(readApprovalDeliveryPhase("task-1", "req-1")).toBeNull();
+    });
+
+    test("another task's delivery never blocks this row", () => {
+      beginApprovalDelivery("task-2", "req-2");
+      const html = render();
+      expect(html).not.toContain("Waiting for the provider");
+      expect(html).not.toMatch(/<button[^>]*disabled=""[^>]*>[\s\S]*?Allow once/);
+    });
   });
 
   test("renders nothing without a pending request", () => {

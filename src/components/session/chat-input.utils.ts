@@ -154,16 +154,26 @@ interface ApprovalShortcutArgs {
   metaKey?: boolean;
   shiftKey?: boolean;
   isComposing?: boolean;
+  repeat?: boolean;
   targetTagName?: string | null;
   targetRole?: string | null;
   targetIsContentEditable?: boolean;
 }
 
-function shouldHandleApprovalShortcut(args: ApprovalShortcutArgs & { expectedKey: "Enter" | "Tab" }) {
+function shouldHandleApprovalShortcut(
+  args: ApprovalShortcutArgs & { expectedKey: "Enter" | "Tab"; withMod?: boolean },
+) {
   if (args.key !== args.expectedKey) {
     return false;
   }
-  if (args.altKey || args.ctrlKey || args.metaKey || args.shiftKey || args.isComposing) {
+  // "Allow once" takes Cmd or Ctrl, as on every approval card (`mod+enter`),
+  // so a plain Enter meant for something else never allows a tool. A held
+  // key answers once.
+  const modPressed = Boolean(args.ctrlKey || args.metaKey);
+  if (args.withMod ? !modPressed || args.repeat : modPressed) {
+    return false;
+  }
+  if (args.altKey || args.shiftKey || args.isComposing) {
     return false;
   }
   if (args.targetIsContentEditable) {
@@ -183,10 +193,12 @@ function shouldHandleApprovalShortcut(args: ApprovalShortcutArgs & { expectedKey
   return true;
 }
 
-export function shouldHandleApprovalEnterShortcut(args: ApprovalShortcutArgs) {
+/** Cmd/Ctrl+Enter: allow the shown request once (`approval.approve`). */
+export function shouldHandleApprovalAllowShortcut(args: ApprovalShortcutArgs) {
   return shouldHandleApprovalShortcut({
     ...args,
     expectedKey: "Enter",
+    withMod: true,
   });
 }
 
