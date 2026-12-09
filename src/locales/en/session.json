@@ -658,12 +658,14 @@
   },
   "attachmentDelivery": {
     "content": "Content included",
+    "image": "Image included",
     "path": "Path only",
     "excluded": "Excluded from send",
     "reasonContent": "The file's text was included in the request.",
     "reasonTooLarge": "Too large to include. The agent reads it from the workspace by path.",
     "reasonBinary": "Not a text file. The agent reads it from the workspace by path.",
-    "reasonImage": "Sent as an image the agent opens from the workspace.",
+    "reasonImage": "Sent by path: this model or image format takes no image input. The agent opens it from the workspace.",
+    "reasonImageNative": "Sent to the model as an image.",
     "reasonPastedPreview": "A preview was included. The agent reads the full text from the saved file.",
     "reasonMissing": "The file no longer existed when this message was sent, so the request left it out."
   },

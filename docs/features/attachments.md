@@ -128,8 +128,15 @@ A sent message's file list labels every file with text, an icon and a reason
 tooltip, not color alone:
 
 - **Content included**: the file's text went into the request.
-- **Path only**: the file was too large, not text, an image, or a pasted
-  preview, so the agent reads it from the workspace by path.
+- **Image included**: a PNG, JPEG, GIF or WebP image went to the model as an
+  image. Claude sends these as image blocks; Codex sends them as local images
+  when the selected model takes image input (its `model/list` entry), the same
+  check the Codex runtime makes.
+- **Path only**: the file was too large, not text, an image the model or
+  provider takes no image input for, or a pasted preview, so the agent reads it
+  from the workspace by path. Cursor and Kiro images keep this label, because
+  those agents report image support only when the turn starts; OpenCode sends
+  no native images.
 - **Excluded from send**: the file no longer existed when the message was sent.
   Excluded files are listed even when nothing else is.
 

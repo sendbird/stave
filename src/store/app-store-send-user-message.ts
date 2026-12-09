@@ -2,6 +2,7 @@ import { isWorkspacePreparing, useWorkspaceCreationStore } from "@/store/workspa
 import { noteWorkspaceMessage } from "@/lib/fleet/workspace-settlement";
 import { i18n } from "@/i18n/runtime";
 import { selectedProviderAccount, snapshotProviderAccounts } from "@/lib/providers/provider-account-selection";
+import { labelNativeImageAttachments } from "@/store/attachment-image-delivery";
 import type { AppState, SendUserMessageResult } from "@/store/app-store.types";
 import { CanonicalRetrievedContextPart } from "@/lib/providers/provider.types";
 import { resolveAuxLaneRuntime } from "@/lib/providers/auxiliary-inference-policy";
@@ -538,9 +539,8 @@ export function createSendUserMessageAction(args: {
     if (activeTurnId && activeTurnStalled) {
       get().abortTaskTurn({ taskId: resolvedTaskId });
     }
-    // A steered queue item is reserved before the account-usage guard's
-    // `await`: a concurrent steer, turn-end draining and a removal's Undo all
-    // see it as taken. Every early return below lets it go and re-drains.
+    // A steered queue item is reserved before the usage guard's `await`, so a concurrent steer, turn-end
+    // draining and a removal's Undo all see it as taken. Every early return below lets it go and re-drains.
     const steerClaim = queuedTurnToSend && activeTurnId && !activeTurnStalled && submitIntent === "steer" ? { taskId: resolvedTaskId, queuedTurnId: queuedTurnToSend.id } : null;
     if (steerClaim && !steerQueueReservations.reserve(steerClaim)) return { status: "blocked" } satisfies SendUserMessageResult;
     const dropSteerClaim = <T>(result: T): T => {
@@ -837,7 +837,7 @@ export function createSendUserMessageAction(args: {
       });
       // Only an immediate chat send labels its attachments: a queued or
       // scheduled dispatch and a usage-limit resume record nothing.
-      const attachmentDelivery = !queuedTurnToSend && !usageLimitResume && resolvedDelivery.length > 0 ? resolvedDelivery : undefined;
+      let attachmentDelivery = !queuedTurnToSend && !usageLimitResume && resolvedDelivery.length > 0 ? resolvedDelivery : undefined;
       const resolvedImageContexts = getDraftImageContexts({
         promptDraft,
         imageContexts,
@@ -898,6 +898,7 @@ export function createSendUserMessageAction(args: {
         provider = autoRoutingDecision.providerId;
         activeModel = autoRoutingDecision.model;
       }
+      attachmentDelivery = await labelNativeImageAttachments({ records: attachmentDelivery, providerId: provider, model: activeModel, codexRuntime: { binaryPath: turnSettings.codexBinaryPath, accountProfileId: selectedProviderAccount("codex", turnAccounts) } });
       if (!hasActiveTurn || activeTurnStalled) {
         const accountUsageBlock = await guardSendAgainstAccountUsage(
           get,

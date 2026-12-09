@@ -1,5 +1,5 @@
 import { createContext, useContext, useId, useMemo, type ReactNode } from "react";
-import { FileText, FileX2, Link2 } from "lucide-react";
+import { FileText, FileX2, Image as ImageIcon, Link2 } from "lucide-react";
 import { i18n, useTranslation } from "@/i18n";
 import { VisuallyHidden } from "@/components/aui/components/VisuallyHidden";
 import { sx } from "@/components/aui/utils/stylex";
@@ -54,6 +54,8 @@ export function attachmentDeliveryLabel(record: AttachmentDeliveryRecord) {
   switch (record.delivery) {
     case "content":
       return i18n.t("session:attachmentDelivery.content");
+    case "image":
+      return i18n.t("session:attachmentDelivery.image");
     case "path":
       return i18n.t("session:attachmentDelivery.path");
     case "excluded":
@@ -68,7 +70,9 @@ export function attachmentDeliveryReason(record: AttachmentDeliveryRecord) {
     case "binary":
       return i18n.t("session:attachmentDelivery.reasonBinary");
     case "image":
-      return i18n.t("session:attachmentDelivery.reasonImage");
+      return record.delivery === "image"
+        ? i18n.t("session:attachmentDelivery.reasonImageNative")
+        : i18n.t("session:attachmentDelivery.reasonImage");
     case "pasted-preview":
       return i18n.t("session:attachmentDelivery.reasonPastedPreview");
     case "missing":
@@ -80,6 +84,7 @@ export function attachmentDeliveryReason(record: AttachmentDeliveryRecord) {
 
 const DELIVERY_ICON = {
   content: FileText,
+  image: ImageIcon,
   path: Link2,
   excluded: FileX2,
 } as const;

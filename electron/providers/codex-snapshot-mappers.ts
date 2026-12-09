@@ -252,11 +252,17 @@ export function mapCodexModelCatalogEntry(model: any): CodexModelCatalogEntry {
           .map((entry: string) => entry.trim())
           .filter(Boolean)
       : [],
-    inputModalities: Array.isArray(model?.inputModalities)
-      ? model.inputModalities
-          .map((entry: unknown) => String(entry ?? "").trim())
-          .filter(Boolean)
-      : [],
+    // Left out when the model lists none: the runtime then sends images natively
+    // (`codexModelCatalogSupportsImages`), and an empty list would say it cannot.
+    ...(model?.inputModalities === undefined
+      ? {}
+      : {
+          inputModalities: Array.isArray(model.inputModalities)
+            ? model.inputModalities
+                .map((entry: unknown) => String(entry ?? "").trim())
+                .filter(Boolean)
+            : [],
+        }),
     additionalSpeedTiers: Array.isArray(model?.additionalSpeedTiers)
       ? model.additionalSpeedTiers
           .map((entry: unknown) => String(entry ?? "").trim())
