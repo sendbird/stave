@@ -221,3 +221,42 @@ test("a write failure leaves the card and notification available in the task", a
   expect(store.getState().messagesByTask[taskId]![0]!.parts[0]).toEqual(input);
   expect(markNotificationRead).not.toHaveBeenCalled();
 });
+
+describe("a bell approval whose delivery failed", () => {
+  test("is delivered at most once: the shared guard holds it, then offers it again while still pending", async () => {
+    const { deliverBellAnswer } = await import("@/components/layout/useBellAnswerFeedback");
+    const guard = await import("@/components/session/approval-delivery-guard");
+    guard.resetApprovalDeliveriesForTest();
+    const { store, entry, respondApproval, schedule } = await seed(approval);
+    respondApproval.mockResolvedValueOnce({ ok: false, reason: "write-failed", message: "Delivery failed" });
+
+    expect(await deliverBellAnswer(store.getState, entry, { approved: true })).toMatchObject({ status: "failed" });
+    expect(guard.readApprovalDeliveryPhase(taskId, approval.requestId)).toBe("sending");
+    // Inside the guard the outcome is unknown: a second choice sends nothing.
+    expect(await deliverBellAnswer(store.getState, entry, { approved: true })).toBeNull();
+    expect(respondApproval).toHaveBeenCalledTimes(1);
+
+    const expire = schedule.mock.calls.find(([, delay]) => delay === guard.APPROVAL_DELIVERY_GUARD_MS)?.[0];
+    expect(expire).toBeFunction();
+    (expire as () => void)();
+    expect(guard.readApprovalDeliveryPhase(taskId, approval.requestId)).toBe("unconfirmed");
+    expect(readBellRequest(store.getState(), entry).status).toBe("pending");
+
+    expect(await deliverBellAnswer(store.getState, entry, { approved: true })).toEqual({ status: "delivered" });
+    expect(respondApproval).toHaveBeenCalledTimes(2);
+    expect(guard.readApprovalDeliveryPhase(taskId, approval.requestId)).toBeNull();
+  });
+
+  test("the row offers Allow and Deny again only while the same request is still pending", async () => {
+    const { resolveBellApprovalDelivery } = await import("@/components/layout/useBellAnswerFeedback");
+    // Guard still running after the failure: the decision may yet arrive.
+    expect(resolveBellApprovalDelivery({ feedback: "failed", requestPending: true, deliveryPhase: "sending" })).toBe("waiting");
+    // Guard passed, request still pending: say so and let the person choose again.
+    expect(resolveBellApprovalDelivery({ feedback: "failed", requestPending: true, deliveryPhase: "unconfirmed" })).toBe("unconfirmed");
+    // The request was answered meanwhile: the choices never reopen.
+    expect(resolveBellApprovalDelivery({ feedback: "failed", requestPending: false, deliveryPhase: "unconfirmed" })).toBe("closed");
+    // Another surface is delivering a decision for this request.
+    expect(resolveBellApprovalDelivery({ requestPending: true, deliveryPhase: "sending" })).toBe("waiting");
+    expect(resolveBellApprovalDelivery({ requestPending: true, deliveryPhase: null })).toBe("none");
+  });
+});

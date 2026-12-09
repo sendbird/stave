@@ -7,12 +7,13 @@ import { Button } from "@/components/ui";
 import { useTranslation } from "@/i18n";
 import type { FleetInboxEntry } from "@/lib/fleet/inbox-model";
 import { useAppStore } from "@/store/app.store";
-import { classifyBellQuickAnswer, readBellRequest, type BellAnswer } from "@/store/bell-quick-answer";
+import { readApprovalDeliveryPhase, useApprovalDeliveryVersion } from "@/components/session/approval-delivery-guard";
+import { classifyBellQuickAnswer, readBellRequest, readBellRequestTarget, type BellAnswer } from "@/store/bell-quick-answer";
 import { ApprovalRowButtons, describeApprovalRowKeys, resolveApprovalRowKey } from "./FleetRowInlineAnswer";
 import { InboxRow } from "./InboxRow";
 import { inboxRowStyles } from "./inbox-row.styles";
 import { notificationsStyles } from "./top-bar-notifications.styles";
-import { BELL_ANSWER_FEEDBACK_MS, type BellAnswerStatus } from "./useBellAnswerFeedback";
+import { BELL_ANSWER_FEEDBACK_MS, resolveBellApprovalDelivery, type BellAnswerStatus } from "./useBellAnswerFeedback";
 
 const styles = stylex.create({
   option: {
@@ -34,14 +35,25 @@ export function BellInboxRow(props: {
   children?: ReactNode;
 }) {
   const { entry, feedback } = props;
-  const { t } = useTranslation(["shell", "fleet", "notifications"]);
+  const { t } = useTranslation(["shell", "fleet", "notifications", "ui"]);
   const interaction = !props.history && (entry.kind === "approval" || entry.kind === "user-input");
   const request = useAppStore(useShallow((state) => interaction ? readBellRequest(state, entry) : null));
-  const inline = request?.status === "pending" && !feedback ? classifyBellQuickAnswer(request.part) : null;
-  const failed = feedback === "failed";
+  // The composer and the bell send approvals through one guard, so a request gets one decision on its way.
+  useApprovalDeliveryVersion();
+  const target = interaction && entry.kind === "approval" ? readBellRequestTarget(entry) : null;
+  const delivery = target ? resolveBellApprovalDelivery({
+    feedback,
+    requestPending: request?.status === "pending" && request.part.type === "approval",
+    deliveryPhase: readApprovalDeliveryPhase(target.taskId, target.requestId),
+  }) : "none";
+  // Unconfirmed with the same request still pending: choose again.
+  const chooseAgain = delivery === "unconfirmed";
+  const inline = request?.status === "pending" && (!feedback || chooseAgain) && delivery !== "waiting"
+    ? classifyBellQuickAnswer(request.part) : null;
+  const failed = feedback === "failed" && !chooseAgain;
   const stale = request?.status === "stale";
   const hasUnsettledNotification = entry.notifications.some((notification) => !notification.resolvedAt);
-  const sending = feedback === "sending";
+  const sending = feedback === "sending" || (delivery === "waiting" && !feedback);
   const busy = props.busy || sending;
   const settle = useEffectEvent(props.onSettle);
 
@@ -75,6 +87,7 @@ export function BellInboxRow(props: {
   const shortQuestion = !failed && inline?.kind === "short-question" ? inline : null;
   const showOpenTask = interaction && (failed || (!feedback && !stale && !canAllow && !shortQuestion));
   const note = sending ? t("fleet:inlineAnswer.sending")
+    : chooseAgain ? t("ui:approval.deliveryUnconfirmed")
     : feedback === "delivered" ? t("shell:topBarNotifications.answerSent")
     : feedback === "deliveredEarlier" ? t("notifications:asyncQuestionAnswer.earlierAnswerDelivered")
     // A request that can no longer be answered is a fact about the row, not an action: it reads as a note.
