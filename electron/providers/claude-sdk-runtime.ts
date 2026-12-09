@@ -1,3 +1,4 @@
+import { loadSharedMcpRegistry, recordSharedMcpSession } from "./shared-mcp-runtime";
 import { createClaudeBackgroundTaskObserver } from "./claude-background-tasks";
 import { runQuestionRequestId, RUN_QUESTION_WAIT_STOP_REASON } from "../../src/lib/agent-runs/persistent-question";
 import { currentProviderAccountId, providerAccountKey, providerAccountKeyMatchesTask } from "../provider-accounts/runtime-scope";
@@ -174,7 +175,7 @@ import {
   McpConfigRefreshTracker,
 } from "./mcp-config-refresh";
 import {
-  resolveClaudeMcpServers,
+  buildClaudeMcpSessionConfig,
   type ClaudeMcpConfigDiagnostic,
 } from "./claude-mcp-config";
 import { resolveSharedClaudeMcpStateFile } from "../provider-accounts/shared-mcp";
@@ -480,6 +481,7 @@ async function resolveClaudeMcpServersForQuery(args: {
   runtimeOptions?: StreamTurnArgs["runtimeOptions"];
   claudeConfigDir?: string;
   unattendedAutomationAuthorizationToken?: string;
+  includeSharedRegistry?: boolean;
 }) {
   const staveServers = await resolveEmbeddedStaveLocalMcpServers({
     turnGrants: args.turnGrants,
@@ -492,11 +494,12 @@ async function resolveClaudeMcpServersForQuery(args: {
       executablePath: args.claudeExecutablePath,
       cwd: args.cwd,
     }).CLAUDE_CONFIG_DIR;
-  const mcpServers = await resolveClaudeMcpServers({
+  const sessionConfig = await buildClaudeMcpSessionConfig({
     cwd: args.cwd,
     claudeConfigDir,
     sharedStateFilePath: resolveSharedClaudeMcpStateFile({ claudeConfigDir }),
     staveServers,
+    sharedEntries: args.includeSharedRegistry ? await loadSharedMcpRegistry() : undefined,
     strict: args.runtimeOptions?.claudeStrictMcpConfig === true,
     onDiagnostic: logClaudeMcpConfigDiagnostic,
     onStaveOverride: ({ serverName, replacedSource }) => {
@@ -510,7 +513,7 @@ async function resolveClaudeMcpServersForQuery(args: {
     },
   });
   return {
-    mcpServers,
+    ...sessionConfig,
     hasStaveLocalMcp: Boolean(staveServers),
   };
 }
@@ -3127,13 +3130,14 @@ export async function streamClaudeWithSdk(
       args.conversation?.input.content ?? args.prompt, existingSessionId,
     );
     const resolvedMcpServers = secondaryReadOnly
-      ? { mcpServers: undefined, hasStaveLocalMcp: false }
+      ? { mcpServers: undefined, hasStaveLocalMcp: false, selection: undefined }
       : await resolveClaudeMcpServersForQuery({
           turnGrants: args.staveTurnGrants,
           cwd: runtimeCwd,
           claudeExecutablePath,
           runtimeOptions: args.runtimeOptions,
           claudeConfigDir: claudeRuntimeEnv.CLAUDE_CONFIG_DIR,
+          includeSharedRegistry: true,
           unattendedAutomationAuthorizationToken:
             args.unattendedAutomation?.authorizationToken,
         });
@@ -3760,6 +3764,7 @@ export async function streamClaudeWithSdk(
       ) {
         claudeQuestionCapabilities.observeInit(message as SDKSystemMessage);
         if (!secondaryReadOnly) {
+          recordSharedMcpSession("claude-code", resolvedMcpServers.selection);
           rememberSessionId({
             taskId: args.taskId,
             sessionId: (message as SDKSystemMessage).session_id,

@@ -6,15 +6,47 @@ their own user or workspace MCP files.
 
 Cursor and Kiro appear here (their status columns, `Add to` buttons and
 installation targets) only once that provider is set up: its CLI is installed
-and signed in. Until then Stave does not read their MCP files. Claude and Codex
+and signed in. The native manager reads their MCP files after setup. Claude and Codex
 always appear. If the CLI is installed where Stave does not look, set its path in
 the **Not installed** row of `Settings > Accounts`.
 
-OpenCode is not an installation target here. OpenCode tasks receive Stave Local
-MCP only; every other server comes from OpenCode's own `mcp` configuration
-(`opencode mcp`), and Stave does not copy Claude or Codex servers into an
-OpenCode session. OpenCode 2.x does not accept SSE servers over ACP, and MCP
-OAuth sign-in is not available through ACP; sign in from the OpenCode CLI.
+OpenCode reads its own `mcp` configuration (`opencode mcp`) and receives
+servers from the Stave shared list and Stave Local MCP. It does not receive
+the automatic Claude and Codex file-backed projection used for Cursor and
+Kiro. Use the OpenCode CLI to sign in to OpenCode-native OAuth servers.
+
+## Shared With All Providers
+
+Open **Settings > MCP > Shared with all providers**. Add a stdio command or
+a Streamable HTTP URL with optional static headers. For stdio, supply arguments
+as a JSON array and environment variables as a JSON object. Static headers
+also use a JSON object. Stave encrypts the connection configuration with the
+OS keychain. The saved list shows names, transport, and session status.
+
+Use **Import from…** to read Claude, Codex, Cursor, or VS Code configuration,
+then select the servers to copy. Stave reads user and available workspace
+configuration, including VS Code's `.vscode/mcp.json`. Codex import uses the
+App Server's effective configuration for the active workspace. Common
+environment references in import files are resolved from Stave's environment
+or login shell when a session opens. Editor-specific inputs and OAuth
+configuration appear as unsupported candidates. Install and sign in to OAuth
+servers through their provider controls. A remote URL alone cannot tell Stave
+whether its server requires OAuth.
+
+Enable, disable, or remove servers in the shared list. The next session
+configuration reflects the change in Claude, Codex, Cursor, Kiro, and OpenCode.
+The provider's own definition takes priority when its name matches, including
+a disabled native entry. If Stave cannot read the native configuration or resolve
+a shared server's credentials, it skips the affected shared entries. Use
+**Refresh session status** to see what was included or skipped in each
+provider's last session. Inclusion describes the session configuration.
+Connection and authentication results belong to the provider.
+
+The shared list applies to Stave's primary agent sessions. Source files,
+standalone terminals and isolated analysis retain their own configuration.
+The dedicated Stave Local MCP controls manage the Stave tools. Disabling a
+shared copy leaves the source server and existing provider-specific loading
+rules in place.
 
 ## Provider Targets And Sharing
 

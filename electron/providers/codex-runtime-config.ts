@@ -1,3 +1,7 @@
+import type { SharedMcpRuntimeEntry } from "../main/browser/shared-mcp-vault";
+import type { CodexConfigOverrides, CodexConfigOverrideValue } from "./codex-app-server-params";
+import { readCodexConfiguredMcpNames } from "./codex-mcp-config-management";
+import { selectSharedMcpServers } from "./shared-mcp-runtime";
 import { currentProviderAccountId } from "../provider-accounts/runtime-scope";
 import { REPLY_LANGUAGE_RULE } from "../../src/lib/supervision/reply-language";
 import { REPLY_SCREENSHOT_INSTRUCTION } from "../../src/lib/tool-images/tool-images";
@@ -302,4 +306,24 @@ export function resolveCodexInstructionRefresh(args: {
     return null;
   }
   return buildCodexInstructionRefreshBlock(args.developerInstructions);
+}
+
+export async function buildCodexSharedMcpSessionConfig(args: {
+  entries: readonly SharedMcpRuntimeEntry[];
+  cwd: string;
+  client: Parameters<typeof readCodexConfiguredMcpNames>[0];
+}) {
+  const names = args.entries.length
+    ? await readCodexConfiguredMcpNames(args.client, args.cwd).catch(() => null)
+    : [];
+  const selection = selectSharedMcpServers(args.entries, names, args.cwd);
+  const overrides: CodexConfigOverrides = selection.selected.length ? {
+    mcp_servers: Object.fromEntries(selection.selected.map(({ name, config }): [string, CodexConfigOverrideValue] => [
+      name,
+      config.type === "http"
+        ? { url: config.url, http_headers: config.headers }
+        : { command: config.command, args: config.args, env: config.env },
+    ])),
+  } : {};
+  return { selection, overrides };
 }

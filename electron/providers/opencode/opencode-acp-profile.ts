@@ -1,10 +1,11 @@
+import { loadSharedMcpRegistry, recordSharedMcpSession } from "../shared-mcp-runtime";
 import path from "node:path";
 import { inspectOptionalProviderTooling } from "../optional-provider-tooling";
 import { toolingAllowsProviderReads } from "../../../src/lib/providers/provider-readiness";
 import { resolveBoundSecretEnv } from "../../main/browser/secret-service";
 import {
   resolveAcpEmbeddedStaveLocalMcpServers,
-  resolveAcpTurnMcpServers,
+  buildAcpMcpSessionConfig,
 } from "../acp/acp-shared-mcp";
 import {
   extractRuntimeVersion,
@@ -196,11 +197,12 @@ export async function streamOpenCodeWithAcp(
       turnGrants: args.staveTurnGrants,
       deniedToolNames: OPENCODE_LOCAL_MCP_DENIED_TOOLS,
     });
-  const mcpServers = await resolveAcpTurnMcpServers({
+  const { mcpServers, selection } = await buildAcpMcpSessionConfig({
     targetProvider: "opencode",
     cwd: runtimeCwd,
-    env: { ...process.env, ...secretEnv },
+    env,
     staveLocalMcpServers,
+    sharedEntries: await loadSharedMcpRegistry(),
   });
   const resumeSessionId = args.runtimeOptions?.opencodeResumeSessionId;
   if (resumeSessionId) {
@@ -249,6 +251,7 @@ export async function streamOpenCodeWithAcp(
         fallback: OPENCODE_APPROVAL_TIMEOUT_DEFAULT_MS,
       }),
       ...(mcpServers.length > 0 ? { mcpServers } : {}),
+      onSessionOpened: () => recordSharedMcpSession("opencode", selection),
     },
   });
 }

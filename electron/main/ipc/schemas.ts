@@ -1,3 +1,4 @@
+export { SharedMcpActionSchema } from "../../../src/lib/providers/shared-mcp";
 import { GIT_OID_PATTERN } from "../../../src/lib/scm-pr-source";
 export { BackgroundTaskRequestSchema } from "../../../src/lib/providers/background-tasks";
 export { GitHubPrActivityArgsSchema } from "../../../src/lib/github-pr-activity";

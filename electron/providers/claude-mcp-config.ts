@@ -1,3 +1,5 @@
+import type { SharedMcpRuntimeEntry } from "../main/browser/shared-mcp-vault";
+import { selectSharedMcpServers } from "./shared-mcp-runtime";
 import { readFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
@@ -217,6 +219,7 @@ type NativeClaudeMcpArgs = {
 type NativeClaudeMcpServers = {
   servers: Record<string, McpServerConfig>;
   sourcesByName: Map<string, ClaudeMcpConfigSource>;
+  configuredNames: string[];
 };
 
 function nativeClaudeMcpConfigReads(args: NativeClaudeMcpArgs) {
@@ -297,7 +300,12 @@ function mergeNativeClaudeMcpDocuments(args: {
     source: "local",
     onDiagnostic: args.onDiagnostic,
   });
-  return { servers, sourcesByName };
+  return {
+    servers,
+    sourcesByName,
+    configuredNames: [sharedStateDocument, stateDocument, projectDocument, sharedLocalDocument, localDocument]
+      .flatMap((document) => getServerEntries(document).map(([name]) => name)),
+  };
 }
 
 /**
@@ -356,51 +364,60 @@ export function resolveSharedOnlyClaudeMcpServersSync(
   );
 }
 
-export async function resolveClaudeMcpServers(args: {
+export async function buildClaudeMcpSessionConfig(args: {
   cwd: string;
   claudeConfigDir?: string;
   sharedStateFilePath?: string | null;
   staveServers?: Record<string, McpServerConfig>;
+  sharedEntries?: readonly SharedMcpRuntimeEntry[];
   strict?: boolean;
   onDiagnostic?: (diagnostic: ClaudeMcpConfigDiagnostic) => void;
   onStaveOverride?: (args: {
     serverName: string;
     replacedSource: ClaudeMcpConfigSource;
   }) => void;
-}): Promise<Record<string, McpServerConfig> | undefined> {
+}): Promise<{
+  mcpServers?: Record<string, McpServerConfig>;
+  selection?: ReturnType<typeof selectSharedMcpServers>;
+}> {
   const staveServers = args.staveServers ?? {};
   const hasStaveServers = Object.keys(staveServers).length > 0;
-  if (args.strict) {
-    return hasStaveServers ? { ...staveServers } : undefined;
-  }
-  // Without Stave's server or shared servers the CLI reads its own files, so
-  // there is nothing to restate.
-  if (!hasStaveServers && !args.sharedStateFilePath) {
-    return undefined;
+  const sharedEntries = args.sharedEntries ?? [];
+  if (!sharedEntries.length && (args.strict || (!hasStaveServers && !args.sharedStateFilePath))) {
+    return { mcpServers: hasStaveServers ? { ...staveServers } : undefined };
   }
 
-  const { servers, sourcesByName } = await resolveNativeClaudeMcpServers({
-    cwd: args.cwd,
-    claudeConfigDir: args.claudeConfigDir,
-    sharedStateFilePath: args.sharedStateFilePath,
-    onDiagnostic: args.onDiagnostic,
+  let readable = true;
+  const { servers, sourcesByName, configuredNames } = await resolveNativeClaudeMcpServers({
+    ...args,
+    onDiagnostic: (diagnostic) => {
+      if (diagnostic.kind !== "invalid-server") readable = false;
+      args.onDiagnostic?.(diagnostic);
+    },
   });
-  if (!hasStaveServers) {
+  const selection = selectSharedMcpServers(sharedEntries, readable ? configuredNames : null, args.cwd);
+  const sharedServers = Object.fromEntries(selection.selected.map(({ name, config }) => [name, config]));
+  if (args.strict) {
+    const mcpServers = { ...sharedServers, ...staveServers };
+    return { selection, mcpServers: Object.keys(mcpServers).length ? mcpServers : undefined };
+  }
+  if (!hasStaveServers && !selection.selected.length) {
     const sharesAny = [...sourcesByName.values()].some(
       (source) => source === "shared-user" || source === "shared-local",
     );
-    return sharesAny ? servers : undefined;
+    return { selection, mcpServers: sharesAny ? servers : undefined };
   }
 
   for (const [serverName, config] of Object.entries(staveServers)) {
     const replacedSource = sourcesByName.get(serverName);
     if (replacedSource) {
-      args.onStaveOverride?.({
-        serverName,
-        replacedSource,
-      });
+      args.onStaveOverride?.({ serverName, replacedSource });
     }
     servers[serverName] = config;
   }
-  return servers;
+  return { selection, mcpServers: { ...sharedServers, ...servers } };
+}
+
+export async function resolveClaudeMcpServers(args: Parameters<typeof buildClaudeMcpSessionConfig>[0]) {
+  return (await buildClaudeMcpSessionConfig(args)).mcpServers;
 }

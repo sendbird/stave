@@ -1,3 +1,4 @@
+import { SHARED_MCP_IPC, type SharedMcpAction } from "../src/lib/providers/shared-mcp";
 import type { PrPublishSource, ScmCommitArgs, ScmStatusArgs } from "../src/lib/scm-pr-source";
 import type { TaskMessagePageQuery } from "../src/lib/db/task-message-page";
 import type { FilesystemSearchRequest, FilesystemSearchResponse, FilesystemSearchScope } from "../src/lib/fs/content-search";
@@ -1147,6 +1148,7 @@ ipcRenderer.on(
 );
 
 contextBridge.exposeInMainWorld("api", {
+  sharedMcp: (action: SharedMcpAction) => ipcRenderer.invoke(SHARED_MCP_IPC, action),
   platform: process.platform,
   runs: {
     claimSecondary: (

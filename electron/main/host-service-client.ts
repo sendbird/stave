@@ -1,3 +1,4 @@
+import type { SharedMcpHostResponse } from "../host-service/shared-mcp-transport";
 import { ProviderDecisionDeliveryError } from "../providers/provider-decision-delivery-error";
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { getAppLocale } from "../../src/i18n/runtime";
@@ -257,6 +258,20 @@ class HostServiceClient {
     }
     if (message.type === "response") {
       this.handleResponse(message);
+      return;
+    }
+    if (message.type === "shared-mcp-request") {
+      const child = this.child;
+      void import("./browser/shared-mcp-service")
+        .then(({ getSharedMcpVault }) => getSharedMcpVault().resolve())
+        .catch(() => [])
+        .then((servers) => {
+          if (child && this.child === child && !child.stdin.destroyed) {
+            const response: SharedMcpHostResponse = { type: "shared-mcp-response", id: message.id, servers };
+            child.stdin.write(serializeJsonFramedMessage(response).serialized, () => {});
+          }
+        })
+        .catch(() => { /* The host's bounded wait handles a failed reply. */ });
       return;
     }
     if (message.type === "gateway-credential-request") {

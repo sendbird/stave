@@ -1,3 +1,4 @@
+import type { SharedMcpApi } from "@/lib/providers/shared-mcp";
 import type { ReplayTextMessage, TaskMessagePage, TaskMessagePageQuery } from "../lib/db/task-message-page";
 import type { FilesystemSearchRequest, FilesystemSearchResponse, FilesystemSearchScope } from "../lib/fs/content-search";
 import type { BackgroundTaskRequest, BackgroundTaskResponse } from "@/lib/providers/background-tasks";
@@ -3078,6 +3079,7 @@ interface WindowInlineCompletionApi {
 }
 
 interface WindowApi {
+  sharedMcp?: SharedMcpApi;
   workspaceCleanup?: import("@/lib/workspace-cleanup-contract").WorkspaceCleanupApi;
   workspaceExecution?: {
     status: () => Promise<import("@/lib/performance/workspace-execution").WorkspaceExecutionState[]>;

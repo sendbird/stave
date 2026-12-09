@@ -35,6 +35,7 @@ import {
   McpServerConfigEditorDialog,
   McpServerConfigShareDialog,
 } from "./settings-dialog-mcp-config-editor";
+import { SharedMcpCard } from "./settings-dialog-shared-mcp";
 import { SectionStack, SettingsCard } from "./settings-dialog.shared";
 import { mcpSectionStyles as styles } from "./settings-dialog-mcp-section.styles";
 import { useSettingsVisibleProviderIds } from "./settings-provider-visibility";
@@ -1075,6 +1076,7 @@ export function McpSection() {
   );
   return (
     <SectionStack>
+      <SharedMcpCard />
       <McpServerConnectionsCard />
       <LocalMcpServerCard />
       {developerModeEnabled ? <LocalMcpRequestLogCard /> : null}

@@ -748,6 +748,8 @@ export interface HostServiceRequestMap {
   };
   "provider.list-mcp-server-configs": McpServerConfigListRequest;
   "provider.list-codex-configured-mcp-names": McpServerConfigListRequest;
+  "shared-mcp.status": { ids: string[] };
+  "shared-mcp.import-preview": import("../providers/shared-mcp-import").SharedMcpImportRequest;
   "provider.preview-mcp-server-config-mutation": McpServerConfigMutationRequest;
   "provider.apply-mcp-server-config-mutation": McpServerConfigMutationApplyRequest;
   "provider.get-codex-model-catalog": {
@@ -1218,6 +1220,8 @@ export interface HostServiceResponseMap {
   "provider.list-claude-plugins": ClaudeInstalledPluginsResponse;
   "provider.get-claude-mcp-status": ClaudeMcpStatusResponse;
   "provider.list-codex-configured-mcp-names": string[];
+  "shared-mcp.status": Record<string, import("../../src/lib/providers/shared-mcp").SharedMcpStatus>;
+  "shared-mcp.import-preview": import("../providers/shared-mcp-import").SharedMcpImportCandidate[];
   "provider.get-codex-mcp-status": CodexMcpStatusResponse;
   "provider.list-mcp-server-configs": McpServerConfigListResponse;
   "provider.preview-mcp-server-config-mutation": McpServerConfigMutationPreviewResponse;
@@ -1460,6 +1464,8 @@ export type AnyHostServiceEventEnvelope = {
 
 export type AnyHostServiceMessage =
   | HostServiceReadyEnvelope
+  | import("./shared-mcp-transport").SharedMcpHostRequest
+  | import("./shared-mcp-transport").SharedMcpHostResponse
   | import("../provider-accounts/host-gateway-credentials").HostGatewayCredentialRequest
   | import("../provider-accounts/host-gateway-credentials").HostGatewayCredentialResponse
   | AnyHostServiceRequestEnvelope

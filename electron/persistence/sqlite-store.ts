@@ -1,3 +1,4 @@
+import { SHARED_MCP_PROVIDERS, type SharedMcpOutcome, type SharedMcpStatus } from "../../src/lib/providers/shared-mcp";
 import { manageStoredTarsNotification } from "./tars-notification-policy";
 import { TurnSnapshotStore, flushDeletedTurnSnapshotRefs } from "./turn-snapshot-store";
 import { TurnAdmissionStore } from "./turn-admission-store";
@@ -1671,6 +1672,30 @@ export class SqliteStore {
       ),
     };
   }
+  loadSharedMcpSessionStatus(ids: readonly string[]): Record<string, SharedMcpStatus> {
+    const result = new Map(ids.map((id) => [id, {} as SharedMcpStatus]));
+    const read = this.db.prepare("SELECT value_json FROM app_state WHERE key = ?");
+    for (const provider of SHARED_MCP_PROVIDERS) {
+      const row = read.get(`shared-mcp.last-session:${provider}`) as JsonValueRow | undefined;
+      if (!row) continue;
+      const outcomes = JSON.parse(row.value_json) as Record<string, unknown>;
+      for (const [id, status] of result) {
+        const outcome = outcomes[id];
+        if (outcome === "included" || outcome === "collision" || outcome === "unavailable") {
+          status[provider] = outcome;
+        }
+      }
+    }
+    return Object.fromEntries(result);
+  }
+
+  saveSharedMcpSessionStatus(provider: ProviderId, outcomes: ReadonlyMap<string, SharedMcpOutcome>) {
+    this.db.prepare(
+      `INSERT INTO app_state (key, value_json, updated_at) VALUES (?, ?, ?)
+      ON CONFLICT(key) DO UPDATE SET value_json = excluded.value_json, updated_at = excluded.updated_at`,
+    ).run(`shared-mcp.last-session:${provider}`, JSON.stringify(Object.fromEntries(outcomes)), new Date().toISOString());
+  }
+
   loadRepositoryRegistry(): PersistenceRepositoryRegistryEntry[] {
     const row = this.db
       .prepare("SELECT value_json FROM app_state WHERE key = ?")

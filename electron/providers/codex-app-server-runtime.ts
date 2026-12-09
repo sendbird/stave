@@ -1,3 +1,5 @@
+import { loadSharedMcpRegistry, recordSharedMcpSession } from "./shared-mcp-runtime";
+import { buildCodexSharedMcpSessionConfig } from "./codex-runtime-config";
 import { runQuestionRequestId, RUN_QUESTION_WAIT_STOP_REASON } from "../../src/lib/agent-runs/persistent-question";
 import { mapCodexRateLimitUpdates } from "./codex-rate-limit-updates";
 import { mapCodexAsyncQuestions } from "./codex-async-questions";
@@ -1901,9 +1903,17 @@ export async function streamCodexWithAppServer(
       secondaryReadOnly || nativeSlashCommandTurn
         ? null
         : await readStaveLocalMcpManifest();
+    const sharedMcp = secondaryReadOnly
+      ? undefined
+      : await buildCodexSharedMcpSessionConfig({
+          entries: await loadSharedMcpRegistry(),
+          cwd: runtimeCwd,
+          client,
+        });
     const mergedConfigOverrides = await mergeCodexTurnConfigOverrides({
       base: {
         ...(secondaryConfigOverrides ?? {}),
+        ...sharedMcp?.overrides,
         ...buildCodexNativeBrowserTurnConfigOverrides({
           requested: providerBrowserRequested,
           userEnabled: nativeBrowserPluginEnabled,
@@ -1955,6 +1965,7 @@ export async function streamCodexWithAppServer(
           ephemeral: secondaryReadOnly,
           ...(args.freshSession ? { fresh: true } : {}),
           configOverrides: mergedConfigOverrides,
+          sharedMcpEntryIds: sharedMcp?.selection.selected.map(({ id }) => id),
           boundSecretFingerprint,
           secondaryReadOnly,
           hasStaveLocalMcp: hasStaveLensTools, mcpDelegationPrompt,
@@ -1967,6 +1978,7 @@ export async function streamCodexWithAppServer(
       events.forEach((event) => args.onEvent?.(event));
       return events;
     }
+    recordSharedMcpSession("codex", sharedMcp?.selection);
     if (fallbackModel) {
       runtimeOptions = {
         ...runtimeOptions,
