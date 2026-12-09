@@ -1,5 +1,7 @@
 import { i18n, useTranslation } from "@/i18n";
+import { useId } from "react";
 import { createPortal } from "react-dom";
+import type { LensRunningServer } from "@/lib/workspace-scripts/listening-ports";
 import * as stylex from "@stylexjs/stylex";
 import { ScanSearch } from "lucide-react";
 import { ActionButton } from "@/components/system/ActionButton";
@@ -41,8 +43,11 @@ export function LensPreviewSurface(args: {
   onEnterAddress?: () => void;
   onOpenTools?: () => void;
   onRetry?: () => void;
+  /** Servers the panel's workspace runs, read for that workspace only; opening one navigates this Lens. */
+  runningServers?: { ports: readonly LensRunningServer[]; onOpen: (server: LensRunningServer) => void } | null;
 }) {
   useTranslation();
+  const runningHeadingId = useId();
   const { placeholderRef, chromeLayer, hasLensApi, isLoading, lastLoadError } =
     args;
 
@@ -102,6 +107,23 @@ export function LensPreviewSurface(args: {
                   </ActionButton>
                 ) : null}
               </div>
+              {/* Servers this workspace's own processes listen on; an inferred or another workspace's port is never offered. */}
+              {args.runningServers?.ports.length ? (
+                <div role="group" aria-labelledby={runningHeadingId} data-lens-running-servers="" {...stylex.props(w.runningServers)}>
+                  <p id={runningHeadingId} {...stylex.props(w.onboardingCopy)}>
+                    {i18n.t("lens:lensPreviewSurface.runningInThisWorkspace")}
+                  </p>
+                  <div {...stylex.props(w.actions)}>
+                    {args.runningServers.ports.map((server) => (
+                      <ActionButton key={server.key} size="xs" data-lens-running-server={server.port}
+                        aria-label={i18n.t("lens:lensPreviewSurface.openRunningServer", { address: server.address })}
+                        onClick={() => args.runningServers?.onOpen(server)}>
+                        {server.port}
+                      </ActionButton>
+                    ))}
+                  </div>
+                </div>
+              ) : null}
               <ul {...stylex.props(w.onboardingList)}>
                 <li>
                   <strong {...stylex.props(w.strong)}>

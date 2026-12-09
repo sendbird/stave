@@ -283,6 +283,8 @@
     "openADevelopmentPreviewOrAWeb": "Open a development preview or a web page. Point to what needs attention and send the element, image, or comment to your active task.",
     "enterAPageAddress": "Enter a page address",
     "startADevServer": "Start a dev server",
+    "runningInThisWorkspace": "Running in this workspace",
+    "openRunningServer": "Open {{address}} in Lens",
     "inspectComment": "Inspect & comment.",
     "selectAnElementOrMarkAnArea": "Select an element or mark an area to give an agent precise context.",
     "checkBehavior": "Check behavior.",

@@ -277,6 +277,8 @@
     "openADevelopmentPreviewOrAWeb": "개발 미리보기나 웹 페이지를 여세요. 주의가 필요한 부분을 가리키고 요소, 이미지 또는 댓글을 활성 작업에 보내세요.",
     "enterAPageAddress": "페이지 주소 입력",
     "startADevServer": "개발 서버 시작",
+    "runningInThisWorkspace": "이 Workspace에서 실행 중",
+    "openRunningServer": "Lens에서 {{address}} 열기",
     "inspectComment": "확인하고 댓글 작성.",
     "selectAnElementOrMarkAnArea": "요소를 선택하거나 영역을 표시해 에이전트에 정확한 컨텍스트를 제공하세요.",
     "checkBehavior": "동작 확인.",

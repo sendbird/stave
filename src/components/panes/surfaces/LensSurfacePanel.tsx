@@ -22,6 +22,7 @@ import { LensChrome } from "@/components/panes/surfaces/lens/LensChrome";
 import { LensConsoleWorkbench } from "@/components/panes/surfaces/lens/LensConsoleWorkbench";
 import { LensNetworkWorkbench } from "@/components/panes/surfaces/lens/LensNetworkWorkbench";
 import { LensPreviewSurface } from "@/components/panes/surfaces/lens/LensPreviewSurface";
+import { useLensWorkspacePorts } from "@/components/panes/surfaces/lens/useLensWorkspacePorts";
 import { useLensAnnotationSync } from "@/components/panes/surfaces/lens/useLensAnnotationSync";
 import { useLensDiagnosticsLog } from "@/components/panes/surfaces/lens/useLensDiagnosticsLog";
 import { useLensOverlayModes } from "@/components/panes/surfaces/lens/useLensOverlayModes";
@@ -208,6 +209,9 @@ function LensSessionSurface(args: {
     workspaceId,
   });
   const { isLoading, lastLoadError, setLastLoadError, url } = session;
+  const isBlank = !url || url === "about:blank";
+  // An empty Lens lists the servers this panel's own workspace runs; a list read for another workspace is never shown.
+  const runningServers = useLensWorkspacePorts({ workspaceId, enabled: hasLensApi && isBlank && lensPanelTab === "preview" && !isLoading && !lastLoadError });
 
   const diagnostics = useLensDiagnosticsLog({
     hasLensApi,
@@ -373,7 +377,12 @@ function LensSessionSurface(args: {
               hasLensApi={hasLensApi}
               isLoading={isLoading}
               lastLoadError={lastLoadError}
-              isBlank={!url || url === "about:blank"}
+              isBlank={isBlank}
+              runningServers={runningServers ? { ports: runningServers, onOpen: (server) => {
+                // Only while this panel still belongs to the active workspace and still shows nothing.
+                if (useAppStore.getState().activeWorkspaceId !== workspaceId || !isBlank) return;
+                void session.navigate(server.url);
+              } } : null}
               onEnterAddress={() => session.urlInputRef.current?.focus()}
               onRetry={session.reload}
               onOpenTools={() => {
