@@ -142,6 +142,8 @@
     "period": "Period",
     "closeResults": "Close agent performance",
     "tryAgain": "Try again",
+    "showingLastRead_one": "The figures shown are the last ones read, for {{count}} day.",
+    "showingLastRead_other": "The figures shown are the last ones read, for {{count}} days.",
     "daysVariant5fcc6aa0": "7 days",
     "daysVariantddb84c3a": "30 days",
     "daysVariant1b1dafc0": "90 days"
