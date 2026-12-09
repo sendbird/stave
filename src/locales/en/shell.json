@@ -1981,6 +1981,10 @@
         "escKey": "Esc",
         "answer": "Answer",
         "about": "About {{title}}",
+        "requestPlace": "{{workspace}} · {{task}}",
+        "helperTask": "Helper task",
+        "holdReason": "Not answered automatically: your rule “{{rules}}”",
+        "holdReasonNone": "No reason recorded",
         "optionsLabel": "Answers to choose from",
         "action": {
           "pause": "Pause",

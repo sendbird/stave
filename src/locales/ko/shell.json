@@ -1957,6 +1957,10 @@
         "escKey": "Esc",
         "answer": "답하기",
         "about": "{{title}} 관련",
+        "requestPlace": "{{workspace}} · {{task}}",
+        "helperTask": "보조 Task",
+        "holdReason": "자동 응답 보류: 내 규칙 “{{rules}}”",
+        "holdReasonNone": "사유 기록 없음",
         "optionsLabel": "고를 수 있는 답",
         "action": {
           "pause": "일시 정지",

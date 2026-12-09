@@ -27,7 +27,7 @@ import { PromptInput } from "@/components/ai-elements/prompt-input";
 import { buildModelSelectorValue } from "@/components/ai-elements/model-selector";
 import type { TarsActionRecord, TarsActionReceipt, TarsAnswerInput, TarsAnswerResult, TarsAnswerSource, TarsConversationSettings, TarsDismissInput, TarsMessageView } from "@/lib/tars/conversation";
 import {
-  bindTarsShortAnswer, projectTarsDecisions, selectAnswerableTarsDecisions, tarsUnverifiedDecisionId, type TarsDecisionView,
+  bindTarsShortAnswer, projectTarsDecisions, selectAnswerableTarsDecisions, tarsRecordedHoldReason, tarsUnverifiedDecisionId, type TarsDecisionView,
 } from "@/lib/tars/decisions";
 import { TARS_MESSAGE_MAX_CHARS, type TarsResponsibility } from "@/lib/tars/types";
 import type { TarsConversationState } from "./use-tars-conversation";
@@ -385,7 +385,9 @@ export function TarsConversation({ state, name, initialSettings, titleOf, rowOf,
     }).finally(() => setAnswering(false));
   } : undefined;
   // Esc on a waiting card leaves it waiting and hands focus back to the message box; Dismiss closes it.
-  const cardContext: TarsDecisionCardContext = { rowOf, workspaceNameOf, onDismiss: focusComposer, onDismissDecision: dismissDecision, onOpenTask };
+  // A question names why Tars did not answer its request itself only from the host's own hold of an answer to that same request.
+  const holdReasonOf = (target: { responsibilityId: string; ref: string }) => tarsRecordedHoldReason(decisions, target);
+  const cardContext: TarsDecisionCardContext = { rowOf, workspaceNameOf, holdReasonOf, onDismiss: focusComposer, onDismissDecision: dismissDecision, onOpenTask };
   // A record's work chip opens the work's brief in the side view; without a side view it stays a plain value.
   const openSide = flows?.onOpenSide;
   const openWork = useMemo(() => openSide ? (responsibilityId: string) => openSide({ responsibilityId, kind: "brief" }) : null, [openSide]);
