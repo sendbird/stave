@@ -476,9 +476,15 @@ export function createTarsRuntime(ports: TarsRuntimePorts) {
       const continuationStarted = row?.continuation?.requestId === requestId &&
         row.agentRunId && row.agentRunId !== row.continuation.previousRunId && !isTarsObservingUserRun(row);
       if (continuationStarted) {
-        if (ended || refs && hasEndedTarsExecution(row!)) {
-          cancelOpenDeliveries(id, ended ?? "ended"); return;
+        if (refs && (ended || hasEndedTarsExecution(row!))) {
+          const receipt = tarsContinuationDelivery(record!, row!.agentRunId!);
+          const reached = reachedTask(requestId, { ...delivery, ...receipt });
+          if (reached !== null) move(["queued", "delivering"], { ...receipt, ...(reached
+            ? { status: "delivered" }
+            : { status: "cancelled", reason: ended ?? "ended", error: QUEUED_MESSAGE_CANCELLED }) });
+          return;
         }
+        if (ended) { cancelOpenDeliveries(id, ended); return; }
         if (!refs || delivery.status === "queued" || delivery.agentRunId !== row!.agentRunId)
           move(["queued", "delivering"], { ...tarsContinuationDelivery(record!, row!.agentRunId!), continuedFrom: "?" });
         return;

@@ -212,3 +212,16 @@ test("a queued pinned reply follows Tars's continuation in the same task", async
   expect(deliveries).toEqual([{ run: "continued:first", text: "Follow-up pinned-next", refs: pinnedReview }]);
   expect(f.current.messages.getAction("pinned-next")?.delivery?.status).toBe("delivered");
 });
+
+test.each([true, false])("an ended pinned continuation settles its own queued delivery only (persisted: %s)", async (persisted) => {
+  const f = fixture();
+  await f.queue("ended-pinned", pinnedReview);
+  await f.queue("later");
+  expect(f.current.messages.getAction("ended-pinned")?.delivery?.status).toBe("queued");
+  f.patch({ state: "completed", agentRunId: "continued:ended-pinned", previousRunIds: ["original-run"], executionPending: false });
+  if (persisted) f.persisted.add(tarsPinnedContinuationTurnId("ended-pinned"));
+  await f.tick();
+  expect(f.current.messages.getAction("ended-pinned")?.delivery).toMatchObject(
+    persisted ? { status: "delivered" } : { status: "cancelled", reason: "ended" });
+  expect(f.current.messages.getAction("later")?.delivery?.status).toBe("queued");
+});
