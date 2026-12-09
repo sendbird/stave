@@ -175,6 +175,7 @@
     "reloadPreview": "미리보기 새로고침",
     "commentList": "댓글",
     "removeComment": "{{label}} 댓글 삭제: {{comment}}",
+    "commentAddedAt": "{{comment}} ({{time}} 추가)",
     "area": "영역",
     "enlargeCapturedTarget": "캡처한 대상 {{value1}} 확대",
     "capturedTarget": "캡처한 대상 {{value1}}",

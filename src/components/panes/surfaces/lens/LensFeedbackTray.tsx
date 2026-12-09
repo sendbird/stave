@@ -1,6 +1,7 @@
 import { i18n, useTranslation } from "@/i18n";
 import { feedbackStyles } from "./lens-feedback.styles";
 import { LensFeedbackComparison } from "./LensFeedbackComparison";
+import { getLensCommentRowNames } from "./lens-feedback-row-names";
 import { sx } from "../../../aui/utils/stylex";
 import { getSentLensFeedback } from "@/lib/lens/lens-feedback-history";
 import { ImageLightbox } from "@/components/ui/image-lightbox";
@@ -74,6 +75,7 @@ export function LensFeedbackTray({
   const selected =
     attachment.annotations.find((item) => item.id === selectedId) ??
     attachment.annotations[attachment.annotations.length - 1]!;
+  const rowNames = getLensCommentRowNames(attachment.annotations);
   const imageId = getLensCommentImageId({
     workspaceId,
     lensSessionId,
@@ -133,8 +135,12 @@ export function LensFeedbackTray({
     requestAnimationFrame(() => {
       const rows = listRef.current?.querySelectorAll<HTMLElement>("[data-lens-comment-select]");
       const next = remaining > 0 ? rows?.[Math.min(index, remaining - 1)] : undefined;
-      // With no comments left the tray closes; return to the comment toggle.
-      (next ?? scope?.querySelector<HTMLElement>("[data-lens-visual-comments-toggle]"))?.focus();
+      // With no comments left the tray closes. Return to the comment toggle, or
+      // to the tools menu that holds it on a narrow toolbar, else the address.
+      const fallback = ["[data-lens-visual-comments-toggle]", "[data-lens-tools-menu]", "[data-lens-address]"]
+        .map((selector) => scope?.querySelector<HTMLElement>(`${selector}:not([disabled]):not([aria-disabled="true"])`))
+        .find(Boolean);
+      (next ?? fallback)?.focus();
     });
   }
 
@@ -200,8 +206,8 @@ export function LensFeedbackTray({
         aria-label={i18n.t("lens:lensFeedbackTray.commentList")}
       >
         {attachment.annotations.map((item, index) => {
-          const label = `${item.pin}. ${item.tagName ?? i18n.t("lens:lensFeedbackTray.area")}`;
-          const removeLabel = i18n.t("lens:lensFeedbackTray.removeComment", { label, comment: item.comment });
+          const { label, comment } = rowNames[index]!;
+          const removeLabel = i18n.t("lens:lensFeedbackTray.removeComment", { label, comment });
           return (
             <li key={`${item.review.page.documentId}:${item.id}`} className={sx(feedbackStyles.target)}>
               <Button
@@ -211,7 +217,7 @@ export function LensFeedbackTray({
                 xstyle={feedbackStyles.targetButton}
                 aria-pressed={selected.id === item.id}
                 data-lens-comment-select=""
-                aria-label={`${label}, ${item.comment}`}
+                aria-label={`${label}, ${comment}`}
                 title={item.comment}
                 onClick={() => setSelectedId(item.id)}
               >

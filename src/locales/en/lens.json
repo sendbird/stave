@@ -178,6 +178,7 @@
     "reloadPreview": "Reload preview",
     "commentList": "Comments",
     "removeComment": "Remove comment {{label}}: {{comment}}",
+    "commentAddedAt": "{{comment}} (added {{time}})",
     "area": "Area",
     "enlargeCapturedTarget": "Enlarge captured target {{value1}}",
     "capturedTarget": "Captured target {{value1}}",

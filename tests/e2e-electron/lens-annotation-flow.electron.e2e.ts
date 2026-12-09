@@ -423,6 +423,24 @@ test("sent feedback replays from persistence beside the changed preview", async 
     const shell = (await window.api.persistence?.loadWorkspaceShell?.({ workspaceId }))?.shell;
     return shell?.promptDraftByTask?.[taskId]?.attachments ?? [];
   }, { workspaceId: E2E_WORKSPACE_ID, taskId })).toEqual([]);
+  // On a narrow toolbar the comment toggle moves into the tools menu, so focus
+  // falls back to that menu once the last comment is gone.
+  const chrome = stave.page.getByTestId("lens-chrome");
+  await chrome.evaluate((node) => { (node as HTMLElement).style.width = "400px"; });
+  await expect(chrome).toHaveAttribute("data-compact", "true");
+  await expect(stave.page.getByRole("button", { name: "Toggle visual comments", exact: true })).toHaveCount(0);
+  const heading = await findGuestPage()!.getByRole("heading").boundingBox();
+  expect(heading).not.toBeNull();
+  await findGuestPage()!.mouse.click(heading!.x + 20, heading!.y + 10);
+  await findGuestPage()!.keyboard.type("Comment from a narrow toolbar");
+  await findGuestPage()!.keyboard.press("Enter");
+  await expect(draftTray.getByRole("list", { name: "Comments" }).getByRole("listitem")).toHaveCount(1);
+  await draftTray.getByRole("button", { name: /^Remove comment / }).focus();
+  await stave.page.keyboard.press("Enter");
+  await expect(stave.page.getByRole("button", { name: "More browser tools", exact: true })).toBeFocused();
+  await expect(draftTray).toBeHidden();
+  await chrome.evaluate((node) => { (node as HTMLElement).style.width = ""; });
+  await expect(chrome).not.toHaveAttribute("data-compact", "true");
   await stave.page.evaluate(async ({ workspaceId, lensSessionId }) => {
     await window.api.lens?.stopAnnotationMode?.({ workspaceId, lensSessionId });
   }, { workspaceId: E2E_WORKSPACE_ID, lensSessionId: E2E_LENS_SESSION_ID });

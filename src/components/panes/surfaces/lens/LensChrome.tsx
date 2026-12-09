@@ -330,6 +330,7 @@ export function LensChrome(props: {
           </InputGroupAddon>
           <InputGroupInput
             ref={urlInputRef}
+            data-lens-address=""
             type="text"
             inputMode="url"
             spellCheck={false}

@@ -79,6 +79,7 @@ export function LensChromeMenu(props: {
                 variant="ghost"
                 xstyle={chromeStyles.toolInactive}
                 disabled={!hasLensApi}
+                data-lens-tools-menu=""
                 aria-label={i18n.t("lens:lensChrome.moreBrowserTools")}
               />
             }
