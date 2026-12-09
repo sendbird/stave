@@ -34,7 +34,7 @@ export function handleLensAgentPrompt(
     typeof message === "string" &&
     typeof defaultText === "string"
   ) {
-    const { accepted, text } = answerLensDialog(session.owner, "prompt", message, session.target);
+    const { accepted, text } = answerLensDialog(session.owner, "prompt", message, session.target, event.sender);
     result = { handled: true, value: accepted ? text ?? defaultText : null };
   }
   event.returnValue = result;
@@ -67,6 +67,7 @@ export function bindLensAgentDialogs(
       info.dialogType,
       info.messageText,
       target,
+      guest,
     );
     const value = accepted && info.dialogType === "prompt" ? text ?? info.defaultPromptText : "";
     callback(accepted, value);
@@ -75,6 +76,6 @@ export function bindLensAgentDialogs(
   guest.on("will-prevent-unload", (event) => {
     if (!isLensAutomationRunning(target)) return;
     // Chromium does not expose the handler's custom string in this event.
-    if (answerLensDialog(owner, "beforeunload", "", target).accepted) event.preventDefault();
+    if (answerLensDialog(owner, "beforeunload", "", target, guest).accepted) event.preventDefault();
   });
 }

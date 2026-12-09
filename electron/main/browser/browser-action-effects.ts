@@ -19,6 +19,11 @@ export type LensDialogType = "alert" | "confirm" | "prompt" | "beforeunload";
 export interface LensDialogOptions {
   dialog?: "accept" | "dismiss";
   promptText?: string;
+  /**
+   * Origin of the document the action targeted. The agent's choice and text
+   * apply only to dialogs that document's origin opens in the action's own tab.
+   */
+  origin?: string;
 }
 
 export interface LensActionOptions extends LensDialogOptions {
@@ -88,21 +93,37 @@ export function recordLensPopup(
   observations.get(owner)?.popups.push({ url, outcome });
 }
 
-/** Answer every dialog. The first one is the action's reported dialog. */
+function originOf(url: string): string {
+  try {
+    return new URL(url).origin;
+  } catch {
+    return "null";
+  }
+}
+
+/**
+ * Answer every dialog. The first one is the action's reported dialog.
+ * `source` is the page that opened the dialog: a popup of the tab, or the tab
+ * after it navigated to another origin, gets the defaults (alert accepted,
+ * everything else dismissed) and never the agent's prompt text.
+ */
 export function answerLensDialog(
   owner: WebContents,
   type: LensDialogType,
   message: string,
   target?: LensReviewTarget,
+  source: WebContents = owner,
 ): { accepted: boolean; text?: string } {
   const observation = observations.get(owner);
   const options = observation?.options ?? (target ? getLensAutomationDialogOptions(target) : undefined);
-  const choice = options?.dialog;
+  const applies = source === owner &&
+    (options?.origin === undefined || (!source.isDestroyed() && originOf(source.getURL()) === options.origin));
+  const choice = applies ? options?.dialog : undefined;
   const accepted = choice ? choice === "accept" : type === "alert";
   const effect: LensDialogEffect = { type, message, handled: accepted ? "accepted" : "dismissed" };
   if (observation) observation.dialog ??= effect;
   else if (target) recordLensInFlightDialog(target, effect);
-  return { accepted, text: options?.promptText };
+  return { accepted, text: applies ? options?.promptText : undefined };
 }
 
 // A single observer per document in the Lens isolated world. Observe the DOM
@@ -164,8 +185,9 @@ async function observeAction<T>(
   const onInPage = (_event: Electron.Event, url: string, isMainFrame: boolean) => {
     if (isMainFrame) to = url;
   };
-  const observation: ActionObservation = { options, popups: [] };
-  setLensAutomationDialogOptions(options);
+  const dialogOptions = { ...options, origin: originOf(from) };
+  const observation: ActionObservation = { options: dialogOptions, popups: [] };
+  setLensAutomationDialogOptions(dialogOptions);
   observations.set(guest, observation);
   guest.on("did-start-navigation", onStart);
   guest.on("did-navigate", onCommit);

@@ -248,8 +248,11 @@ while a tool is still running, Lens reports it with the same dialog fields.
 Reads that report a dialog leave `domChanged` false because they do not observe
 DOM mutations. Pass `dialog: "accept"` or `dialog: "dismiss"` on a page
 action to override that default. For an accepted prompt, `promptText` supplies
-the answer. If omitted, Lens uses the page's default prompt value. The prompt override is
-available in the main frame of a Lens tab or sign-in window. When no
+the answer. If omitted, Lens uses the page's default prompt value. The override
+and `promptText` apply only to dialogs from the main frame of the tab the action
+ran in, while that tab is still on the origin the action started on. A sign-in
+window, or the tab after it moves to another origin, gets the defaults and never
+receives `promptText`. When no
 agent tool is running for the session, Electron handles dialogs as usual.
 Dialog handling itself requires no extra Developer Mode or host approval.
 

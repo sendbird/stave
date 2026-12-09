@@ -166,3 +166,40 @@ test("a dialog outside page-action observation is reported before an in-flight t
     type: "confirm", message: "A delayed question", handled: "dismissed",
   });
 });
+
+test("a popup or a tab that left the action's origin never receives the agent's prompt answer", async () => {
+  const target = { workspaceId: "dialog-origin-test", lensSessionId: "default" };
+  const mainFrame = {};
+  let url = from;
+  const guest = Object.assign(new EventEmitter(), {
+    mainFrame,
+    getURL: () => url,
+    isDestroyed: () => false,
+    isLoadingMainFrame: () => true,
+  }) as unknown as WebContents;
+  const popupFrame = {};
+  const popup = Object.assign(new EventEmitter(), {
+    mainFrame: popupFrame,
+    getURL: () => "https://login.other.test/authorize",
+    isDestroyed: () => false,
+  }) as unknown as WebContents;
+  bindLensAgentDialogs(guest, guest, target);
+  bindLensAgentDialogs(popup, guest, target);
+  const prompt = (sender: WebContents, senderFrame: object) => {
+    const event = { sender, senderFrame } as IpcMainEvent;
+    handleLensAgentPrompt(event, "Code?", "default text");
+    return event.returnValue;
+  };
+
+  await runLensAutomation("stave_lens_click", async () => {
+    bindLensAutomation(target);
+    return withLensPageEffects(guest, { dialog: "accept", promptText: "secret answer" }, async () => {
+      // The sign-in popup shares the tab's dialog owner but is not the action's page.
+      expect(prompt(popup, popupFrame)).toEqual({ handled: true, value: null });
+      expect(answerLensDialog(guest, "confirm", "Popup?", target, popup).accepted).toBe(false);
+      expect(prompt(guest, mainFrame)).toEqual({ handled: true, value: "secret answer" });
+      url = "https://elsewhere.test/landing";
+      expect(prompt(guest, mainFrame)).toEqual({ handled: true, value: null });
+    });
+  });
+});
