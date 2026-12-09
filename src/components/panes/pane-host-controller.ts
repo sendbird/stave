@@ -24,6 +24,8 @@ export type PaneSplitDirection =
 export interface OpenSurfaceOptions {
   /** Activate (focus) the panel after opening. Defaults to true. */
   activate?: boolean;
+  /** Let Lens presentation reuse a mounted Lens group before splitting. */
+  reuseLensGroup?: boolean;
   /**
    * Open relative to an existing panel or group; defaults to the active group.
    */
@@ -194,6 +196,7 @@ export async function presentLensSession(
           { kind: "lens", lensSessionId },
           {
             activate: openOptions.activate,
+            reuseLensGroup: true,
             ...(openOptions.splitRight
               ? { position: { direction: "right" as const } }
               : {}),

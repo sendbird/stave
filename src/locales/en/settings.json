@@ -422,7 +422,7 @@
       "description": "Choose how a hidden Lens session appears when an agent starts visual inspection or page interaction. Navigation, DOM reads, and diagnostics alone stay hidden.",
       "splitRight": {
         "label": "Show beside task",
-        "description": "Open Lens in a right split without taking focus from the task."
+        "description": "Use an existing Lens tab group, or open a right split the first time. Keep focus on the task."
       },
       "backgroundTab": {
         "label": "Background tab",

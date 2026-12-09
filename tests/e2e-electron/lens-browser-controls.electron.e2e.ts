@@ -11,6 +11,7 @@ import {
   seedRepository,
   type StaveApp,
 } from "./harness/stave-app";
+import { callStaveMcpTool, waitForStaveMcpEndpoint } from "./harness/stave-mcp";
 
 let stave: StaveApp;
 let directory: string;
@@ -82,6 +83,10 @@ test.afterAll(async () => {
   server?.closeAllConnections();
   await new Promise<void>((resolve) => server?.close(() => resolve()));
   if (directory) await rm(directory, { recursive: true, force: true });
+});
+
+test("visual comments require a task draft", async () => {
+  await expect(stave.page.getByRole("button", { name: "Toggle visual comments" })).toBeDisabled();
 });
 
 test("native popups preserve opener messaging and POST submissions", async () => {
@@ -364,4 +369,29 @@ test("reload rebuilds the guest after automatic crash recovery is exhausted", as
       ),
     )
     .toBe(origin + "/");
+});
+
+test("agent Lens sessions reuse the existing tab group without taking task focus", async () => {
+  await stave.page.getByRole("button", { name: "Create new pane tab" }).click();
+  await stave.page.getByRole("menuitem", { name: "New Task", exact: true }).click();
+  const groups = stave.page.locator(".dv-groupview");
+  const groupCount = await groups.count();
+  const task = stave.page.locator('[data-pane-tab-chip^="task:"]').last();
+  await expect(task.locator('xpath=ancestor::*[@role="tab"]')).toHaveAttribute("aria-selected", "true");
+  const existingLensTab = stave.page.locator('[data-pane-tab-chip="lens:default"]');
+  const lensGroup = groups.filter({ has: existingLensTab });
+  await expect(lensGroup).toHaveCount(1);
+  const endpoint = await waitForStaveMcpEndpoint(stave.userDataDir);
+  for (const lensSessionId of ["agent-preview-a", "agent-preview-b"]) {
+    const args = { ...target, lensSessionId };
+    const opened = await callStaveMcpTool(endpoint, "stave_lens_navigate", { ...args, url: origin });
+    expect(opened.isError, opened.text).toBe(false);
+    const tab = stave.page.locator(`[data-pane-tab-chip="lens:${lensSessionId}"]`);
+    await expect(tab).toHaveCount(0);
+    const shown = await callStaveMcpTool(endpoint, "stave_lens_set_appearance", { ...args, colorScheme: "dark" });
+    expect(shown.isError, shown.text).toBe(false);
+    await expect(lensGroup.locator(`[data-pane-tab-chip="lens:${lensSessionId}"]`)).toHaveCount(1);
+    await expect(groups).toHaveCount(groupCount);
+    await expect(task.locator('xpath=ancestor::*[@role="tab"]')).toHaveAttribute("aria-selected", "true");
+  }
 });

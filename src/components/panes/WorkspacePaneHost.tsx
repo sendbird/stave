@@ -1012,14 +1012,27 @@ function WorkspacePaneDock() {
           if (!surfaceExistsInStore(surface, store)) {
             return false;
           }
-          panel = options?.position
+          const lensPanels = surface.kind === "lens" && options?.reuseLensGroup
+            ? api.panels.filter((candidate) => parsePanePanelId(candidate.id)?.kind === "lens")
+            : [];
+          const lensReference = lensPanels.find((candidate) => candidate.api.isVisible && candidate.group === api.activeGroup) ??
+            lensPanels.find((candidate) => candidate.api.isVisible) ??
+            lensPanels.find((candidate) => candidate.group === api.activeGroup) ?? lensPanels[0];
+          const position = lensReference
+            ? { referencePanelId: lensReference.id, direction: "within" }
+            : options?.position;
+          panel = position
             ? addSurfacePanel(api, surface, {
                 inactive: options?.activate === false,
-                position: options.position,
+                position,
               })
             : addSurfacePanelWithDefaultPlacement(api, surface, {
                 inactive: options?.activate === false,
               });
+          if (lensReference && options?.position?.direction === "right" && panel.group !== api.activeGroup) {
+            // Show the new preview alongside the task without activating its group.
+            panel.group.model.openPanel(panel, { skipSetGroupActive: true });
+          }
         }
         if (!panel) {
           return false;
