@@ -551,6 +551,7 @@ export function TarsConversation({ state, name, initialSettings, titleOf, rowOf,
         selectedModel={buildModelSelectorValue({ providerId: settings.providerId, model: settings.model })} modelOptions={[]} onModelSelect={() => undefined}
         attachedFilePaths={attached.parts.map(attachmentName)} plainText allowPlainTextAttachments
         attachmentsRow={<TarsComposerAttachments parts={attached.parts} nameOf={attachmentName}
+          textOnlyTo={target ? rowById(target.responsibilityId)?.title ?? t("shell:tars.selection.unavailable", { id: target.responsibilityId }) : null}
           onRemove={composerDisabled ? undefined : (removed) => attached.keep(attached.parts.map(attachmentName).filter((name) => name !== removed))} />}
         onAttachFilesChange={({ filePaths }) => attached.keep(filePaths)} onOpenFileSelector={() => attached.picker.current?.click()}
         onPasteFiles={({ files }) => attached.add(files)} windowShortcutsEnabled={false}

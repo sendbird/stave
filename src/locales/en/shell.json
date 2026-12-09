@@ -1403,6 +1403,7 @@
         "openImage": "Open {{name}} full size",
         "loadingImage": "Loading {{name}}",
         "draft": "Files to send",
+        "textOnly": "Text only to {{work}}: Tars reads these files to answer, but they do not reach that work's task. Attach them in the task if it needs them.",
         "meta": "{{size}} · {{type}}"
       },
       "you": "Your message",

@@ -1392,6 +1392,7 @@
         "openImage": "{{name}} 크게 보기",
         "loadingImage": "{{name}} 불러오는 중",
         "draft": "보낼 파일",
+        "textOnly": "{{work}}에는 텍스트만 전달: 이 파일은 Tars가 답할 때 읽지만 그 작업의 Task에는 도착하지 않습니다. 필요하면 Task에 직접 첨부하세요.",
         "meta": "{{size}} · {{type}}"
       },
       "you": "내 메시지",
