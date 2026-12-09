@@ -45,6 +45,8 @@ export function LensPreviewSurface(args: {
   onRetry?: () => void;
   /** Servers the panel's workspace runs, read for that workspace only; opening one navigates this Lens. */
   runningServers?: { ports: readonly LensRunningServer[]; onOpen: (server: LensRunningServer) => void } | null;
+  /** A reopened tab's page that could not be restored; `onRetry` only when its live session can try the address again. */
+  restoreFailure?: { failure: "session" | "navigation"; url: string; onRetry?: () => void } | null;
 }) {
   useTranslation();
   const runningHeadingId = useId();
@@ -76,10 +78,33 @@ export function LensPreviewSurface(args: {
     );
   }
 
+  // A reopened tab whose page did not come back says so in place of the start screen, and how it failed.
+  const restoreFailed = args.restoreFailure && args.isBlank && !isLoading && !lastLoadError ? args.restoreFailure : null;
   const statusChrome =
     isLoading || lastLoadError || args.isBlank ? (
       <>
-        {args.isBlank && !isLoading && !lastLoadError ? (
+        {restoreFailed ? (
+          <div role="alert" data-lens-restore-failure={restoreFailed.failure} {...stylex.props(w.error)}>
+            <p {...stylex.props(w.errorTitle)}>{i18n.t("lens:lensPreviewSurface.restoreFailedTitle")}</p>
+            <p {...stylex.props(w.onboardingCopy, w.breakWords)}>
+              {i18n.t(restoreFailed.failure === "session" ? "lens:lensPreviewSurface.restoreSessionFailed" : "lens:lensPreviewSurface.restoreNavigationFailed",
+                { url: restoreFailed.url })}
+            </p>
+            <div {...stylex.props(w.actions)}>
+              {restoreFailed.onRetry ? (
+                <ActionButton size="xs" data-lens-restore-retry="" onClick={restoreFailed.onRetry}>
+                  {i18n.t("lens:lensPreviewSurface.restoreRetry")}
+                </ActionButton>
+              ) : null}
+              {args.onEnterAddress ? (
+                <ActionButton size="xs" weight="quiet" onClick={args.onEnterAddress}>
+                  {i18n.t("lens:lensPreviewSurface.enterAPageAddress")}
+                </ActionButton>
+              ) : null}
+            </div>
+          </div>
+        ) : null}
+        {args.isBlank && !isLoading && !lastLoadError && !restoreFailed ? (
           <section
             aria-label={i18n.t("lens:lensPreviewSurface.getStartedWithLens")}
             {...stylex.props(w.overlay)}

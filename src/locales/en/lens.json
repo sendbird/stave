@@ -294,7 +294,11 @@
     "loadingPage": "Loading page",
     "thePageCouldNotBeLoaded": "The page could not be loaded.",
     "retryLoading": "Retry loading",
-    "checkTheAddress": "Check the address"
+    "checkTheAddress": "Check the address",
+    "restoreFailedTitle": "The page could not be opened.",
+    "restoreSessionFailed": "Lens could not start for this tab, so {{url}} was not restored.",
+    "restoreNavigationFailed": "{{url}} did not load in this tab.",
+    "restoreRetry": "Try the original address again"
   },
   "useLensAnnotationSync": {
     "visualComment": "Visual comment {{value1}}"

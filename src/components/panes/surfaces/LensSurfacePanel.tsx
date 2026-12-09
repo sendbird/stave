@@ -23,6 +23,8 @@ import { LensConsoleWorkbench } from "@/components/panes/surfaces/lens/LensConso
 import { LensNetworkWorkbench } from "@/components/panes/surfaces/lens/LensNetworkWorkbench";
 import { LensPreviewSurface } from "@/components/panes/surfaces/lens/LensPreviewSurface";
 import { useLensWorkspacePorts } from "@/components/panes/surfaces/lens/useLensWorkspacePorts";
+import { clearLensRestore, lensRestoreKey, useLensRestoreStore } from "@/components/panes/lens-restore-state";
+import { retryLensRestore } from "@/components/panes/closed-tab-history";
 import { useLensAnnotationSync } from "@/components/panes/surfaces/lens/useLensAnnotationSync";
 import { useLensDiagnosticsLog } from "@/components/panes/surfaces/lens/useLensDiagnosticsLog";
 import { useLensOverlayModes } from "@/components/panes/surfaces/lens/useLensOverlayModes";
@@ -212,6 +214,14 @@ function LensSessionSurface(args: {
   const isBlank = !url || url === "about:blank";
   // An empty Lens lists the servers this panel's own workspace runs; a list read for another workspace is never shown.
   const runningServers = useLensWorkspacePorts({ workspaceId, enabled: hasLensApi && isBlank && lensPanelTab === "preview" && !isLoading && !lastLoadError });
+  // A reopened tab's page restore, tracked apart from the tab: a failure says how it failed, and only a live session retries.
+  const restore = useLensRestoreStore((state) => workspaceId ? state.byKey[lensRestoreKey(workspaceId, lensSessionId)] : undefined);
+  const restoreFailure = restore?.status === "failed" && restore.failure ? { failure: restore.failure, url: restore.url,
+    onRetry: restore.failure === "navigation" ? () => { void retryLensRestore(restore.workspaceId, restore.lensSessionId); } : undefined } : null;
+  useEffect(() => {
+    // Any page that loaded since (the retry, or an address the user opened) settles the restore.
+    if (restore?.status === "failed" && !isBlank && !isLoading && !lastLoadError) clearLensRestore(restore.workspaceId, restore.lensSessionId);
+  }, [restore, isBlank, isLoading, lastLoadError]);
 
   const diagnostics = useLensDiagnosticsLog({
     hasLensApi,
@@ -378,6 +388,7 @@ function LensSessionSurface(args: {
               isLoading={isLoading}
               lastLoadError={lastLoadError}
               isBlank={isBlank}
+              restoreFailure={restoreFailure}
               runningServers={runningServers ? { ports: runningServers, onOpen: (server) => {
                 // Only while this panel still belongs to the active workspace and still shows nothing.
                 if (useAppStore.getState().activeWorkspaceId !== workspaceId || !isBlank) return;

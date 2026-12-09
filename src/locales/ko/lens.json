@@ -288,7 +288,11 @@
     "loadingPage": "페이지 불러오는 중",
     "thePageCouldNotBeLoaded": "페이지를 불러오지 못했습니다.",
     "retryLoading": "다시 불러오기",
-    "checkTheAddress": "주소 확인"
+    "checkTheAddress": "주소 확인",
+    "restoreFailedTitle": "페이지를 열지 못했습니다.",
+    "restoreSessionFailed": "이 탭의 Lens를 시작하지 못해 {{url}} 페이지를 복원하지 못했습니다.",
+    "restoreNavigationFailed": "이 탭에서 {{url}} 페이지를 불러오지 못했습니다.",
+    "restoreRetry": "원래 주소로 다시 시도"
   },
   "useLensAnnotationSync": {
     "visualComment": "시각적 댓글 {{value1}}"
