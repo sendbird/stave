@@ -751,6 +751,8 @@ export function AssistantMessageBody(args: {
         <InlineHtmlRenderList
           renders={inlineRenders}
           taskId={taskId}
+          turnId={message.turnId ?? messageId}
+          readOnly={readOnly}
           xstyle={trace.entries.length > 0 && styles.spacedTop}
         />
       ) : null}

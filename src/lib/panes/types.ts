@@ -13,6 +13,7 @@ export const PANE_SURFACE_KINDS = [
   "cli-session",
   "compare-run",
   "lens",
+  "mcp-app",
   "terminal",
   "editor",
 ] as const;
@@ -24,6 +25,7 @@ export type PaneSurfaceDescriptor =
   | { kind: "cli-session"; cliSessionTabId: string }
   | { kind: "compare-run"; compareRunId: string }
   | { kind: "lens"; lensSessionId: string }
+  | { kind: "mcp-app"; viewId: string }
   | { kind: "terminal"; terminalTabId: string }
   | { kind: "editor"; editorTabId: string };
 
@@ -52,6 +54,7 @@ const PANEL_ID_PREFIX_BY_KIND: Record<PaneSurfaceKind, string> = {
   "cli-session": "cli",
   "compare-run": "compare",
   lens: "lens",
+  "mcp-app": "mcp-app",
   terminal: "term",
   editor: "editor",
 };
@@ -74,6 +77,8 @@ export function getPaneSurfaceEntityId(surface: PaneSurfaceDescriptor): string {
       return surface.compareRunId;
     case "lens":
       return surface.lensSessionId;
+    case "mcp-app":
+      return surface.viewId;
     case "terminal":
       return surface.terminalTabId;
     case "editor":
@@ -112,6 +117,8 @@ export function parsePanePanelId(
       return { kind, compareRunId: entityId };
     case "lens":
       return { kind, lensSessionId: entityId };
+    case "mcp-app":
+      return { kind, viewId: entityId };
     case "terminal":
       return { kind, terminalTabId: entityId };
     case "editor":

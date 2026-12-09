@@ -1371,6 +1371,16 @@ Screens: [Notification bell](https://github.com/sendbird/stave/blob/main/docs/sc
 
 Agents show a data view without being asked when a reply holds a table, numbers across groups or over time, headline metrics or a schedule, and an inline HTML page when it explains a flow, architecture or layout or needs a bespoke or interactive page. A data view holds its data inline (up to 256 KB; a table up to 500 rows, 10 per page) and runs nothing; a `stave-view` code block in a reply draws the same view. Page text starts at 14 pixels, the size of the reply around it. A tool from an MCP server you added can show its own view in its tool row; **Show text result** in the view's header opens the tool's plain text result with **Copy**, and it opens by itself when the view has no data to draw, such as after a failed call. Inline HTML pages accept up to 5,120,000 characters, including the agent’s pre-display check. Workspace `.html` and `.htm` file previews accept up to 10 MiB (10,485,760 bytes) without a dev server; the editable limit for other text files is 1 MiB.
 
+In an HTML page shown in the conversation, choose **Comment**, select an
+element, write feedback and choose **Add to draft**. The composer shows a
+removable **HTML comment** chip. The agent receives the comment and its element
+reference when you send the draft.
+
+In an MCP App view, choose **Open beside task** to keep the app visible next
+to the conversation. Close its pane or choose **Show here** in the tool row
+to return it to the conversation. Stave restores the pane after a reload.
+Moving or reloading the view starts a new session from the saved tool result.
+
 In the desktop app, open a PDF from Explorer or a chat link. The read-only
 viewer shows the page count and renders pages near the visible area. Use
 **Fit width** or **Actual size**. PDFs up to 64 MiB are supported.

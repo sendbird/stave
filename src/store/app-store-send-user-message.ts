@@ -1,3 +1,4 @@
+import { collectInlineRenderCommentContext } from "@/lib/inline-render/inline-render-comment";
 import { collectLensLogContext } from "@/lib/lens/lens-log-attachment";
 import { isWorkspacePreparing, useWorkspaceCreationStore } from "@/store/workspace-creation-progress";
 import { noteWorkspaceMessage } from "@/lib/fleet/workspace-settlement";
@@ -991,6 +992,7 @@ export function createSendUserMessageAction(args: {
 
       const retrievedContextParts: CanonicalRetrievedContextPart[] = [
         ...collectLensLogContext(promptDraft),
+        ...collectInlineRenderCommentContext(promptDraft),
         ...buildCurrentTaskAwarenessRetrievedContextParts({
           workspaceId: taskWorkspaceId,
           workspaceName: taskWorkspace.workspaceName,
@@ -1261,6 +1263,7 @@ export function createSendUserMessageAction(args: {
             activeSurface: inactiveWorkspaceSession.activeSurface,
             openTaskTabIds: inactiveWorkspaceSession.openTaskTabIds,
             lensTabs: inactiveWorkspaceSession.lensTabs,
+            mcpAppTabs: inactiveWorkspaceSession.mcpAppTabs,
             paneTabMeta: inactiveWorkspaceSession.paneTabMeta,
             dockLayout: inactiveWorkspaceSession.dockLayout,
             providerSessionByTask:
@@ -1419,6 +1422,7 @@ export function createSendUserMessageAction(args: {
               openTaskTabIds:
                 persistedInactiveWorkspaceSession.session.openTaskTabIds,
               lensTabs: persistedInactiveWorkspaceSession.session.lensTabs,
+              mcpAppTabs: persistedInactiveWorkspaceSession.session.mcpAppTabs,
               paneTabMeta:
                 persistedInactiveWorkspaceSession.session.paneTabMeta,
               dockLayout: persistedInactiveWorkspaceSession.session.dockLayout,

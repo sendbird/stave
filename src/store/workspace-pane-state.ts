@@ -1,3 +1,4 @@
+import type { WorkspaceMcpAppTab } from "@/lib/panes/mcp-app-tab";
 import {
   buildPanePanelId,
   paneSurfaceEquals,
@@ -14,6 +15,7 @@ export interface WorkspacePaneStoreState {
   /** Tasks whose center tab is currently open (close does not archive). */
   openTaskTabIds: string[];
   lensTabs: WorkspaceLensTab[];
+  mcpAppTabs: WorkspaceMcpAppTab[];
   paneTabMeta: Record<string, PaneTabMeta>;
   dockLayout: PaneDockLayout | null;
 }
@@ -28,6 +30,8 @@ export interface WorkspacePaneStoreActions {
     activate?: boolean;
   }) => string | null;
   closeLensTab: (args: { lensSessionId: string }) => void;
+  openMcpAppTab: (tab: WorkspaceMcpAppTab) => void;
+  closeMcpAppTab: (viewId: string) => void;
   setPaneTabMeta: (args: { panelId: string; meta: PaneTabMeta }) => void;
   renamePaneTab: (args: { panelId: string; title: string }) => void;
   setDockLayout: (args: { layout: PaneDockLayout | null }) => void;
@@ -158,6 +162,13 @@ export function reduceActiveSurfaceFromPane<
     case "compare-run":
       patch.activeCompareRunId = args.surface.compareRunId;
       break;
+    case "mcp-app": {
+      const viewId = args.surface.viewId;
+      const tab = args.state.mcpAppTabs.find((item) => item.reference.viewId === viewId);
+      if (!tab) return args.state;
+      patch.activeTaskId = tab.taskId;
+      break;
+    }
     case "lens":
       break;
   }
@@ -287,6 +298,29 @@ export function reduceCloseLensTab<
         kind: "lens",
         lensSessionId: args.lensSessionId,
       }),
+    }),
+    workspaceSnapshotVersion: args.nextSnapshotVersion,
+  };
+}
+
+export function reduceCloseMcpAppTab<State extends WorkspacePaneReducerState>(args: {
+  state: State;
+  viewId: string;
+  nextSnapshotVersion: number;
+}): State | WorkspacePaneReducerPatch {
+  const { state, viewId } = args;
+  const tab = state.mcpAppTabs.find((item) => item.reference.viewId === viewId);
+  if (!tab) return state;
+  const closingActive = state.activeSurface.kind === "mcp-app" && state.activeSurface.viewId === viewId;
+  const taskId = state.openTaskTabIds.includes(tab.taskId)
+    ? tab.taskId
+    : (state.openTaskTabIds.at(-1) ?? "");
+  return {
+    mcpAppTabs: state.mcpAppTabs.filter((item) => item !== tab),
+    ...(closingActive ? { activeSurface: { kind: "task", taskId }, activeTaskId: taskId } : {}),
+    paneTabMeta: removePaneTabMetaEntry({
+      paneTabMeta: state.paneTabMeta,
+      panelId: buildPanePanelId({ kind: "mcp-app", viewId }),
     }),
     workspaceSnapshotVersion: args.nextSnapshotVersion,
   };

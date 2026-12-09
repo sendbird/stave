@@ -55,6 +55,7 @@ export type WorkspaceActiveSurface =
   | { kind: "cli-session"; cliSessionTabId: string }
   | { kind: "compare-run"; compareRunId: string }
   | { kind: "lens"; lensSessionId: string }
+  | { kind: "mcp-app"; viewId: string }
   | { kind: "terminal"; terminalTabId: string }
   | { kind: "editor"; editorTabId: string };
 

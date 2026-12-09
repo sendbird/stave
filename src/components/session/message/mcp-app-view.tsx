@@ -8,7 +8,9 @@ import {
   useState,
 } from "react";
 import * as stylex from "@stylexjs/stylex";
-import { Check, Copy, FileText, Maximize2, Minimize2 } from "lucide-react";
+import { Check, Copy, FileText, Maximize2, Minimize2, PanelRightOpen } from "lucide-react";
+import { paneHost } from "@/components/panes/pane-host-controller";
+import { buildPanePanelId } from "@/lib/panes/types";
 import { i18n, useTranslation } from "@/i18n";
 import { Button } from "@/components/aui/components/Button";
 import { Tooltip } from "@/components/aui/components/Tooltip";
@@ -72,7 +74,7 @@ function canShow(view: McpAppViewDescription, hasScheme: boolean) {
  * and asks the reader before the view sends a message or runs a tool that is
  * not read-only.
  */
-export const McpAppView = memo(function McpAppView(props: {
+interface McpAppViewProps {
   reference: McpAppViewReference;
   taskId: string;
   toolUseId?: string;
@@ -82,9 +84,47 @@ export const McpAppView = memo(function McpAppView(props: {
    * scripts fail), so the reader can always open the text under it.
    */
   textResult?: string;
-}) {
+  inPane?: boolean;
+}
+
+export const McpAppView = memo(function McpAppView(props: McpAppViewProps) {
+  const { reference, inPane, taskId } = props;
+  const { t } = useTranslation("session");
+  const beside = useAppStore((state) =>
+    state.mcpAppTabs.some((tab) => tab.reference.viewId === reference.viewId),
+  );
+  const close = () => useAppStore.getState().closeMcpAppTab(reference.viewId);
+  const open = () => {
+    useAppStore.getState().openMcpAppTab({ reference, taskId, toolUseId: props.toolUseId });
+    paneHost.openSurface({ kind: "mcp-app", viewId: reference.viewId }, {
+      activate: false,
+      position: { referencePanelId: buildPanePanelId({ kind: "task", taskId }), direction: "right" },
+    });
+  };
+
+  if (!inPane && beside) {
+    return (
+      <div className={sx(styles.header, styles.notice)} data-mcp-app-placeholder={reference.viewId}>
+        <span className={sx(styles.title)}>{t("mcpAppView.openedBesideTask")}</span>
+        <Button type="button" size="xs" variant="quiet" onClick={close}>
+          {t("mcpAppView.showHere")}
+        </Button>
+      </div>
+    );
+  }
+
+  return <McpAppFrame {...props} onOpenBeside={inPane ? undefined : open} />;
+}, (previous, next) =>
+  previous.reference.viewId === next.reference.viewId &&
+  previous.taskId === next.taskId &&
+  previous.toolUseId === next.toolUseId &&
+  previous.textResult === next.textResult &&
+  previous.inPane === next.inPane,
+);
+
+function McpAppFrame(props: McpAppViewProps & { onOpenBeside?: () => void }) {
   useTranslation();
-  const { reference, taskId, toolUseId, textResult } = props;
+  const { reference, taskId, toolUseId, textResult, inPane } = props;
   const [textOpen, setTextOpen] = useState(false);
   const { status: copyStatus, copied, copy: copyText } = useClipboardCopy(COPIED_MS);
   const bridge = typeof window === "undefined" ? undefined : window.api?.mcpApp;
@@ -165,8 +205,9 @@ export const McpAppView = memo(function McpAppView(props: {
         buildMcpAppHostContext({
           theme: themeRef.current,
           displayMode: displayModeRef.current,
-          maxHeight:
-            displayModeRef.current === "fullscreen" ? window.innerHeight : INLINE_RENDER_MAX_HEIGHT,
+          maxHeight: inPane
+            ? frame.clientHeight
+            : displayModeRef.current === "fullscreen" ? window.innerHeight : INLINE_RENDER_MAX_HEIGHT,
           width: frame.clientWidth,
           locale: i18n.language,
           timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
@@ -190,6 +231,7 @@ export const McpAppView = memo(function McpAppView(props: {
           return true;
         },
         requestDisplayMode: (mode) => {
+          if (inPane) return "inline";
           displayModeRef.current = mode;
           setDisplayMode(mode);
           return mode;
@@ -250,7 +292,7 @@ export const McpAppView = memo(function McpAppView(props: {
       void session.teardown("The view was closed.");
       if (sessionRef.current === session) sessionRef.current = null;
     };
-  }, [askReader, availability, bridge, hasScheme, reference.viewId, taskId, toolUseId, view]);
+  }, [askReader, availability, bridge, hasScheme, inPane, reference.viewId, taskId, toolUseId, view]);
 
   useEffect(() => {
     sessionRef.current?.updateHostContext({
@@ -295,7 +337,7 @@ export const McpAppView = memo(function McpAppView(props: {
     : i18n.t("session:mcpAppView.fullscreen");
 
   return (
-    <div ref={slotRef} {...stylex.props(styles.slot, fullscreen && dynamic.slotHeld(heldHeight))}>
+    <div ref={slotRef} {...stylex.props(styles.slot, inPane && styles.paneSlot, fullscreen && dynamic.slotHeld(heldHeight))}>
       {fullscreen ? (
         <div
           aria-hidden
@@ -305,7 +347,7 @@ export const McpAppView = memo(function McpAppView(props: {
         />
       ) : null}
       <figure
-        className={sx(styles.figure, fullscreen && [styles.figureExpanded, layers.lightbox])}
+        className={sx(styles.figure, inPane && styles.paneFigure, fullscreen && [styles.figureExpanded, layers.lightbox])}
         style={fullscreen ? expandedNoDragStyle : undefined}
         aria-label={title}
         data-mcp-app-view={reference.viewId}
@@ -330,7 +372,22 @@ export const McpAppView = memo(function McpAppView(props: {
                 </Button>
               </Tooltip>
             ) : null}
-            <Tooltip content={toggleLabel}>
+            {!inPane && !fullscreen && hasScheme && availability === "ready" && props.onOpenBeside ? (
+              <Tooltip content={i18n.t("session:mcpAppView.openBesideTask")}>
+                <Button
+                  aria-label={i18n.t("session:mcpAppView.openBesideTask")}
+                  disabled={confirmRequest !== null}
+                  iconOnly
+                  size="xs"
+                  type="button"
+                  variant="quiet"
+                  onClick={props.onOpenBeside}
+                >
+                  <PanelRightOpen aria-hidden />
+                </Button>
+              </Tooltip>
+            ) : null}
+            {!inPane ? <Tooltip content={toggleLabel}>
               <Button
                 aria-label={toggleLabel}
                 aria-pressed={fullscreen}
@@ -342,10 +399,10 @@ export const McpAppView = memo(function McpAppView(props: {
               >
                 {fullscreen ? <Minimize2 aria-hidden /> : <Maximize2 aria-hidden />}
               </Button>
-            </Tooltip>
+            </Tooltip> : null}
           </span>
         </figcaption>
-        <div className={sx(styles.canvas, fullscreen && styles.canvasExpanded)}>
+        <div className={sx(styles.canvas, (fullscreen || inPane) && styles.canvasExpanded)}>
           {availability === "ready" && view ? (
             <iframe
               ref={frameRef}
@@ -357,7 +414,7 @@ export const McpAppView = memo(function McpAppView(props: {
               allow={buildMcpAppFrameAllow(view.permissions)}
               {...stylex.props(
                 styles.frame,
-                fullscreen ? styles.frameExpanded : dynamic.frameHeight(height),
+                fullscreen || inPane ? styles.frameExpanded : dynamic.frameHeight(height),
                 dynamic.colorScheme(theme.appearance),
               )}
             />
@@ -385,9 +442,4 @@ export const McpAppView = memo(function McpAppView(props: {
       <McpAppViewConfirm request={confirmRequest} onResolve={resolveConfirm} />
     </div>
   );
-}, (previous, next) =>
-  previous.reference.viewId === next.reference.viewId &&
-  previous.taskId === next.taskId &&
-  previous.toolUseId === next.toolUseId &&
-  previous.textResult === next.textResult,
-);
+}

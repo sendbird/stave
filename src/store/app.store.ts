@@ -162,6 +162,7 @@ function resolveTaskRuntimeTarget(args: {
     | "activeSurface"
     | "openTaskTabIds"
     | "lensTabs"
+    | "mcpAppTabs"
     | "paneTabMeta"
     | "dockLayout"
     | "activeTurnIdsByTask"
@@ -598,6 +599,7 @@ export const useAppStore = create<AppState>()(
         activeSurface: args.session.activeSurface,
         openTaskTabIds: args.session.openTaskTabIds,
         lensTabs: args.session.lensTabs,
+        mcpAppTabs: args.session.mcpAppTabs,
         paneTabMeta: args.session.paneTabMeta,
         dockLayout: args.session.dockLayout,
         providerSessionByTask: args.session.providerSessionByTask,
@@ -1071,6 +1073,7 @@ export const useAppStore = create<AppState>()(
       activeSurface: { kind: "task", taskId: "" },
       openTaskTabIds: [],
       lensTabs: [],
+      mcpAppTabs: [],
       paneTabMeta: {},
       dockLayout: null,
       focusPendingInteractionRequest: null,

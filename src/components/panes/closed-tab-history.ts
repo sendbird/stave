@@ -52,6 +52,8 @@ function describeClosedTab(
         editorKind: tab.kind === "image" ? "image" : "text",
       };
     }
+    case "mcp-app":
+      return null;
     case "lens":
       return state.lensTabs.some((tab) => tab.id === surface.lensSessionId)
         ? {

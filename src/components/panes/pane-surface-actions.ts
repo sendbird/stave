@@ -157,6 +157,9 @@ export function closePaneSurface(surface: PaneSurfaceDescriptor) {
       store.closeLensTab({ lensSessionId: surface.lensSessionId });
       return;
     }
+    case "mcp-app":
+      store.closeMcpAppTab(surface.viewId);
+      return;
     case "editor": {
       const closeRequest = getEditorTabCloseRequest({
         editorTabs: store.editorTabs,

@@ -1,7 +1,10 @@
+import { buildPanePanelId, parsePanePanelId } from "@/lib/panes/types";
+import { normalizeMcpAppTabs } from "@/lib/panes/mcp-app-tab";
 import { describe, expect, test } from "bun:test";
 import {
   reduceActiveSurfaceFromPane,
   reduceCloseLensTab,
+  reduceCloseMcpAppTab,
   reduceCloseTaskTab,
   reduceOpenLensTab,
   reducePaneTabMeta,
@@ -19,6 +22,7 @@ function createState() {
     activeCompareRunId: null,
     tasks: [{ id: "task-1" }, { id: "task-2" }],
     openTaskTabIds: ["task-1", "task-2"],
+    mcpAppTabs: [],
     lensTabs: [
       { id: "lens-a", createdAt: 1 },
       { id: "lens-b", createdAt: 2 },
@@ -196,5 +200,34 @@ describe("workspace pane state reducers", () => {
       paneTabMeta: { "lens:lens-a": { customTitle: "Preview A" } },
       workspaceSnapshotVersion: 5,
     });
+  });
+});
+
+
+describe("MCP App panes", () => {
+  const viewId = "fedcba9876543210-0f0e0d0c-0b0a-4908-8706-050403020100";
+  const surface = { kind: "mcp-app", viewId } as const;
+  const tab = {
+    taskId: "task-1",
+    toolUseId: "tool-1",
+    reference: { version: 1, viewId, provider: "codex", server: "fixture", tool: "show", resourceUri: "ui://fixture/show" },
+  } as const;
+
+  test("restores only valid workspace tabs without duplicate views", () => {
+    expect(parsePanePanelId(buildPanePanelId(surface))).toEqual(surface);
+    expect(normalizeMcpAppTabs([
+      { ...tab, taskId: "another-workspace-task" },
+      { ...tab, reference: { ...tab.reference, viewId: "bad" } },
+      tab,
+      { ...tab, taskId: "task-2" },
+    ], new Set(["task-1", "task-2"]))).toEqual([tab]);
+    expect(normalizeMcpAppTabs(undefined, new Set())).toEqual([]);
+  });
+
+  test("closing returns focus to the source task and ignores late pane activation", () => {
+    const open = { ...createState(), activeSurface: surface, mcpAppTabs: [tab] };
+    const closed = { ...open, ...reduceCloseMcpAppTab({ state: open, viewId, nextSnapshotVersion: 5 }) };
+    expect(closed).toMatchObject({ activeSurface: { kind: "task", taskId: tab.taskId }, mcpAppTabs: [] });
+    expect(reduceActiveSurfaceFromPane({ state: closed, surface, nextSnapshotVersion: 6 })).toBe(closed);
   });
 });

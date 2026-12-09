@@ -104,6 +104,7 @@ export type HostSnapshotCarriedShellFields = Pick<
   | "reviewCommentsByTask"
   | "openTaskTabIds"
   | "lensTabs"
+  | "mcpAppTabs"
   | "paneTabMeta"
   | "dockLayout"
 >;
@@ -148,6 +149,7 @@ export function carryRendererOwnedShellFields(args: {
     reviewCommentsByTask: shell.reviewCommentsByTask,
     openTaskTabIds,
     lensTabs: shell.lensTabs,
+    mcpAppTabs: shell.mcpAppTabs,
     paneTabMeta: shell.paneTabMeta,
     dockLayout: shell.dockLayout,
   };

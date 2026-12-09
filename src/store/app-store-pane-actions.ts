@@ -8,6 +8,7 @@ import {
   reduceActiveSurfaceFromPane,
   reduceCloseCompareRun,
   reduceCloseLensTab,
+  reduceCloseMcpAppTab,
   reduceCloseTaskTab,
   reduceOpenLensTab,
   reducePaneTabMeta,
@@ -21,6 +22,8 @@ type PaneActionName =
   | "createLensTab"
   | "openLensTab"
   | "closeLensTab"
+  | "openMcpAppTab"
+  | "closeMcpAppTab"
   | "setPaneTabMeta"
   | "renamePaneTab"
   | "setDockLayout";
@@ -153,6 +156,17 @@ export function createPaneActions(args: {
       );
       return normalizedLensSessionId;
     },
+    openMcpAppTab: (tab) => set((state) => {
+      if (!state.openTaskTabIds.includes(tab.taskId) ||
+          state.mcpAppTabs.some((item) => item.reference.viewId === tab.reference.viewId)) return state;
+      return {
+        mcpAppTabs: [...state.mcpAppTabs, tab],
+        workspaceSnapshotVersion: incrementWorkspaceSnapshotVersion(state),
+      };
+    }),
+    closeMcpAppTab: (viewId) => set((state) =>
+      reduceCloseMcpAppTab({ state, viewId, nextSnapshotVersion: incrementWorkspaceSnapshotVersion(state) }),
+    ),
     closeLensTab: ({ lensSessionId }) =>
       set((state) =>
         reduceCloseLensTab({

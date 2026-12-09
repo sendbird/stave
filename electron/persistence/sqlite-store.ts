@@ -880,6 +880,7 @@ export class SqliteStore {
       // while an explicit empty value ([], {}, null) survives as-is.
       openTaskTabIds: args.snapshot.openTaskTabIds,
       lensTabs: args.snapshot.lensTabs,
+      mcpAppTabs: args.snapshot.mcpAppTabs,
       paneTabMeta: args.snapshot.paneTabMeta,
       dockLayout: args.snapshot.dockLayout,
       workspaceInformation: args.snapshot.workspaceInformation,

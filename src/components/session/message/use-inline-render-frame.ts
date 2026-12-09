@@ -126,6 +126,7 @@ export function useInlineRenderFrameBridge(args: {
   onSize: (height: number) => void;
   onScrollIntent: (() => void) | undefined;
   onUse: () => void;
+  onCommentTarget: (message: Extract<NonNullable<ReturnType<typeof parseInlineRenderFrameMessage>>, { kind: "comment-target" }>) => void;
 }) {
   const latest = useRef(args);
   useEffect(() => {
@@ -146,6 +147,11 @@ export function useInlineRenderFrameBridge(args: {
       const message = parseInlineRenderFrameMessage(event.data);
       if (!message) return;
       switch (message.kind) {
+        case "comment-target":
+          if (document.activeElement === frame && navigator.userActivation?.isActive !== false) {
+            current.onCommentTarget(message);
+          }
+          return;
         case "size":
           current.onSize(clampInlineRenderHeight(message.height));
           return;

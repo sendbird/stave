@@ -14,7 +14,7 @@ export function getImageAttachmentMimeType(
 }
 
 export function buildPromptDraftContentForSend(draft: PromptDraft): string {
-  return [
+  const content = [
     ...(draft.promptBatch ?? []).map((item) => item.content.trim()),
     draft.text.trim(),
     ...draft.attachments
@@ -28,6 +28,10 @@ export function buildPromptDraftContentForSend(draft: PromptDraft): string {
   ]
     .filter(Boolean)
     .join("\n\n");
+  const hasHtmlComment = draft.attachments.some((item) => item.kind === "inline-render-comment") ||
+    draft.promptBatch?.some((entry) => entry.attachments?.some((item) => item.kind === "inline-render-comment"));
+  // i18n-ignore: model-facing prompt for an attachment-only send
+  return content || (hasHtmlComment ? "Review the attached HTML comments." : "");
 }
 
 export function buildPromptDraftDisplayContentForSend(
@@ -46,7 +50,11 @@ export function buildPromptDraftDisplayContentForSend(
       .map((attachment) =>
         (attachment.displayContent ?? attachment.content).trim(),
       ),
-    ...draft.attachments.flatMap((item) => item.kind === "lens-log" ? [`${getLensLogLabel(item)} · ${item.summary}`] : []),
+    ...draft.attachments.flatMap((item) => {
+      if (item.kind === "lens-log") return [`${getLensLogLabel(item)} · ${item.summary}`];
+      if (item.kind === "inline-render-comment") return [`${i18n.t("session:inlineRender.commentAttachment")} · ${item.comment}`];
+      return [];
+    }),
   ]
     .filter(Boolean)
     .join("\n\n");
@@ -99,9 +107,13 @@ export function buildPromptDraftDisplayPartsForSend(
   if (draftText) parts.push({ type: "text", text: draftText });
 
   for (const attachment of draft.attachments) {
-    if (attachment.kind !== "lens-log") continue;
-    hasWorkspaceInformationReference = true;
-    parts.push({ type: "text", text: `${getLensLogLabel(attachment)} · ${attachment.summary}` });
+    if (attachment.kind === "lens-log") {
+      hasWorkspaceInformationReference = true;
+      parts.push({ type: "text", text: `${getLensLogLabel(attachment)} · ${attachment.summary}` });
+    } else if (attachment.kind === "inline-render-comment") {
+      hasWorkspaceInformationReference = true;
+      parts.push({ type: "text", text: `${i18n.t("session:inlineRender.commentAttachment")} · ${attachment.comment}` });
+    }
   }
 
   for (const attachment of draft.attachments) {

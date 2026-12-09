@@ -75,7 +75,7 @@ export function usePromptInputAttachmentGroups(args: {
       ...workspaceInformationAttachments,
       ...taskContextAttachments,
       ...documentContextAttachments,
-      ...(attachments ?? []).filter((item) => item.kind === "lens-log"),
+      ...(attachments ?? []).filter((item) => item.kind === "lens-log" || item.kind === "inline-render-comment"),
     ],
     [attachments, documentContextAttachments, taskContextAttachments, workspaceInformationAttachments],
   );

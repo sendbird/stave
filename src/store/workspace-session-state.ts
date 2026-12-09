@@ -1,3 +1,4 @@
+import { normalizeMcpAppTabs, type WorkspaceMcpAppTab } from "@/lib/panes/mcp-app-tab";
 import { createAcknowledgedWriteQueue } from "@/lib/acknowledged-write-queue";
 import { setWorkspaceSaveFailure } from "@/store/workspace-save-status";
 import { type PersistedTurnSummary } from "@/lib/db/turns.db";
@@ -60,6 +61,7 @@ export interface WorkspaceSessionState {
   activeSurface: WorkspaceActiveSurface;
   openTaskTabIds: string[];
   lensTabs: WorkspaceLensTab[];
+  mcpAppTabs: WorkspaceMcpAppTab[];
   paneTabMeta: Record<string, PaneTabMeta>;
   dockLayout: PaneDockLayout | null;
   activeTurnIdsByTask: Record<string, string | undefined>;
@@ -87,6 +89,7 @@ export function createEmptyWorkspaceState() {
     activeSurface: { kind: "task", taskId: "" } as WorkspaceActiveSurface,
     openTaskTabIds: [] as string[],
     lensTabs: [] as WorkspaceLensTab[],
+    mcpAppTabs: [] as WorkspaceMcpAppTab[],
     paneTabMeta: {} as Record<string, PaneTabMeta>,
     dockLayout: null as PaneDockLayout | null,
     providerSessionByTask: {} as Record<string, TaskProviderSessionState>,
@@ -178,19 +181,22 @@ function normalizePaneState(args: {
   tasks: Task[];
   rawOpenTaskTabIds: unknown;
   rawLensTabs: unknown;
+  rawMcpAppTabs: unknown;
   rawPaneTabMeta: unknown;
   rawDockLayout: unknown;
 }) {
   const activeTaskIds = args.tasks
     .filter((task) => !isTaskArchived(task))
     .map((task) => task.id);
+  const validTaskIds = new Set(args.tasks.map((task) => task.id));
   const openTaskTabIds = Array.isArray(args.rawOpenTaskTabIds)
-    ? normalizeOpenTaskTabIds(args.rawOpenTaskTabIds, new Set(args.tasks.map(task=>task.id)))
+    ? normalizeOpenTaskTabIds(args.rawOpenTaskTabIds, validTaskIds)
     : activeTaskIds;
 
   return {
     openTaskTabIds,
     lensTabs: normalizeLensTabs(args.rawLensTabs),
+    mcpAppTabs: normalizeMcpAppTabs(args.rawMcpAppTabs, validTaskIds),
     paneTabMeta: normalizePaneTabMeta(args.rawPaneTabMeta),
     dockLayout: normalizePaneDockLayout(args.rawDockLayout),
   };
@@ -218,6 +224,7 @@ function resolveActiveSurface(args: {
   activeCliSessionTabId: string | null;
   activeSurface: WorkspaceActiveSurface;
   lensTabs?: WorkspaceLensTab[];
+  mcpAppTabs?: WorkspaceMcpAppTab[];
   terminalTabs?: WorkspaceTerminalTab[];
   editorTabs?: EditorTab[];
 }) {
@@ -245,6 +252,10 @@ function resolveActiveSurface(args: {
   }
   if (args.activeSurface.kind === "compare-run") {
     return args.activeSurface;
+  }
+  if (args.activeSurface.kind === "mcp-app") {
+    const { viewId } = args.activeSurface;
+    if (args.mcpAppTabs?.some((tab) => tab.reference.viewId === viewId)) return args.activeSurface;
   }
   if (args.activeSurface.kind === "lens") {
     const lensSessionId = args.activeSurface.lensSessionId;
@@ -597,6 +608,7 @@ export function buildWorkspaceSessionState(args: {
     tasks,
     rawOpenTaskTabIds: args.snapshot?.openTaskTabIds,
     rawLensTabs: args.snapshot?.lensTabs,
+    rawMcpAppTabs: args.snapshot?.mcpAppTabs,
     rawPaneTabMeta: args.snapshot?.paneTabMeta,
     rawDockLayout: args.snapshot?.dockLayout,
   });
@@ -616,6 +628,7 @@ export function buildWorkspaceSessionState(args: {
       taskId: activeTaskId,
     },
     lensTabs: paneState.lensTabs,
+    mcpAppTabs: paneState.mcpAppTabs,
     terminalTabs: normalizedTerminalState.terminalTabs,
     editorTabs,
   });
@@ -644,6 +657,7 @@ export function buildWorkspaceSessionState(args: {
       activeSurface,
     }),
     lensTabs: paneState.lensTabs,
+    mcpAppTabs: paneState.mcpAppTabs,
     paneTabMeta: paneState.paneTabMeta,
     dockLayout: paneState.dockLayout,
     activeTurnIdsByTask,
@@ -720,6 +734,7 @@ export function buildWorkspaceSessionStateFromShell(args: {
     tasks,
     rawOpenTaskTabIds: args.shell?.openTaskTabIds,
     rawLensTabs: args.shell?.lensTabs,
+    rawMcpAppTabs: args.shell?.mcpAppTabs,
     rawPaneTabMeta: args.shell?.paneTabMeta,
     rawDockLayout: args.shell?.dockLayout,
   });
@@ -739,6 +754,7 @@ export function buildWorkspaceSessionStateFromShell(args: {
       taskId: activeTaskId,
     },
     lensTabs: paneState.lensTabs,
+    mcpAppTabs: paneState.mcpAppTabs,
     terminalTabs: normalizedTerminalState.terminalTabs,
     editorTabs,
   });
@@ -766,6 +782,7 @@ export function buildWorkspaceSessionStateFromShell(args: {
       activeSurface,
     }),
     lensTabs: paneState.lensTabs,
+    mcpAppTabs: paneState.mcpAppTabs,
     paneTabMeta: paneState.paneTabMeta,
     dockLayout: paneState.dockLayout,
     activeTurnIdsByTask,
@@ -800,6 +817,7 @@ export function createWorkspaceSnapshot(args: {
    */
   openTaskTabIds?: string[];
   lensTabs?: WorkspaceLensTab[];
+  mcpAppTabs?: WorkspaceMcpAppTab[];
   paneTabMeta?: Record<string, PaneTabMeta>;
   dockLayout?: PaneDockLayout | null;
   providerSessionByTask: Record<string, TaskProviderSessionState>;
@@ -828,6 +846,7 @@ export function createWorkspaceSnapshot(args: {
       ? { openTaskTabIds: args.openTaskTabIds }
       : {}),
     ...(args.lensTabs !== undefined ? { lensTabs: args.lensTabs } : {}),
+    ...(args.mcpAppTabs !== undefined ? { mcpAppTabs: args.mcpAppTabs } : {}),
     ...(args.paneTabMeta !== undefined
       ? { paneTabMeta: args.paneTabMeta }
       : {}),
@@ -856,6 +875,7 @@ async function persistWorkspaceSnapshotNow(args: {
   activeSurface: WorkspaceActiveSurface;
   openTaskTabIds?: string[];
   lensTabs?: WorkspaceLensTab[];
+  mcpAppTabs?: WorkspaceMcpAppTab[];
   paneTabMeta?: Record<string, PaneTabMeta>;
   dockLayout?: PaneDockLayout | null;
   providerSessionByTask: Record<string, TaskProviderSessionState>;
@@ -929,6 +949,7 @@ async function persistWorkspaceSnapshotNow(args: {
       activeSurface: args.activeSurface,
       openTaskTabIds: args.openTaskTabIds,
       lensTabs: args.lensTabs,
+      mcpAppTabs: args.mcpAppTabs,
       paneTabMeta: args.paneTabMeta,
       dockLayout: args.dockLayout,
       providerSessionByTask: mergedProviderSessionByTask,

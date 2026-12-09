@@ -12,6 +12,7 @@ import {
   Pin,
   SplitSquareHorizontal,
   SquareTerminal,
+  PanelsTopLeft,
   X,
 } from "lucide-react";
 import {
@@ -124,6 +125,8 @@ function PaneChipIcon(args: {
   switch (surface.kind) {
     case "terminal":
       return <SquareTerminal className={sx(c.icon)} />;
+    case "mcp-app":
+      return <PanelsTopLeft className={sx(c.icon)} />;
     case "lens":
       return args.lensState.loading ? (
         <Loader

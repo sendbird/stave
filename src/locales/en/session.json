@@ -807,6 +807,14 @@
     "commandResult4": "No output."
   },
   "inlineRender": {
+    "comment": "Comment",
+    "pickCommentTarget": "Select an element in the rendered page.",
+    "commentTarget": "Selected element: {{target}}",
+    "commentText": "Comment on the selected element",
+    "cancelComment": "Cancel",
+    "addComment": "Add to draft",
+    "commentAttachment": "HTML comment",
+    "removeComment": "Remove HTML comment: {{comment}}",
     "viewSource": "View source",
     "hideSource": "Hide source",
     "save": "Save as HTML file",
@@ -833,6 +841,10 @@
     "messageConfirmSend": "Send message"
   },
   "mcpAppView": {
+    "openBesideTask": "Open beside task",
+    "openedBesideTask": "Opened beside task",
+    "showHere": "Show here",
+    "paneTitle": "MCP App",
     "title": "{{tool}} on {{server}}",
     "loading": "Loading the view…",
     "missing": "This view is no longer available.",

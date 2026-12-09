@@ -31,6 +31,14 @@ export const inlineHtmlRenderStyles = stylex.create({
   slot: {
     minInlineSize: 0,
   },
+  paneSlot: {
+    blockSize: "100%",
+    boxSizing: "border-box",
+    padding: vars["--aui-space-8"],
+  },
+  paneFigure: {
+    blockSize: "100%",
+  },
   figure: {
     display: "flex",
     flexDirection: "column",

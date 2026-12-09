@@ -198,21 +198,25 @@ export function PromptInputAttachmentsRow(args: {
         </div>
       ))}
       {(attachments ?? []).map((item) => {
-        if (item.kind === "lens-log") {
-          const label = getLensLogLabel(item);
-          const removeLabel = i18n.t("lens:lensLogDetail.removeAttachment", { label, summary: item.summary });
+        if (item.kind === "lens-log" || item.kind === "inline-render-comment") {
+          const isHtmlComment = item.kind === "inline-render-comment";
+          const label = isHtmlComment ? i18n.t("session:inlineRender.commentAttachment") : getLensLogLabel(item);
+          const summary = isHtmlComment ? item.comment : item.summary;
+          const removeLabel = isHtmlComment
+            ? i18n.t("session:inlineRender.removeComment", { comment: summary })
+            : i18n.t("lens:lensLogDetail.removeAttachment", { label, summary });
           return (
-            <div key={item.id} data-testid="lens-log-chip" title={item.summary} className={sx(
+            <div key={item.id} data-testid={isHtmlComment ? "inline-render-comment-chip" : "lens-log-chip"} title={summary} className={sx(
               promptInputStyles.fileChip,
               minimal ? promptInputStyles.fileChipMinimal : promptInputStyles.fileChipDefault,
             )}>
-              <span className={sx(promptInputStyles.truncMedium)}>{label} · {item.summary}</span>
+              <span className={sx(promptInputStyles.truncMedium)}>{label} · {summary}</span>
               <Button
                 type="button" size="xs" iconOnly variant="ghost"
                 disabled={interactionsDisabled}
                 aria-label={removeLabel}
                 onClick={() => onAttachmentsChange?.({
-                  attachments: (current) => current.filter((candidate) => candidate.kind !== "lens-log" || candidate.id !== item.id),
+                  attachments: (current) => current.filter((candidate) => candidate.kind !== item.kind || candidate.id !== item.id),
                 })}
                 xstyle={promptInputStyles.fileRemoveButton}
               >

@@ -2,6 +2,7 @@ import { ProviderSessionHistoryCursorsSchema } from "@/lib/providers/provider-se
 import { PASTED_TEXT_PREVIEW_MAX_LENGTH } from "@/lib/fs/pasted-text";
 import { QuestionReplySchema } from "@/lib/question-reply";
 import { APPROVAL_RISKS, ApprovalResolutionSchema } from "@/lib/approvals/approval-resolution";
+import { WorkspaceMcpAppTabSchema } from "@/lib/panes/mcp-app-tab";
 import { McpAppViewReferenceSchema } from "@/lib/mcp-app/mcp-app-schemas";
 import { TurnTerminalReceiptSchema } from "@/lib/providers/turn-terminal-receipt";
 import { ProviderAccountProfileIdSchema } from "../providers/provider-accounts";
@@ -11,6 +12,7 @@ import {
   PersistedLensAnnotationSchema,
   LENS_CAPTURE_LIMITS,
 } from "../lens/lens-annotation-schema";
+import { InlineRenderCommentAttachmentSchema } from "../inline-render/inline-render-comment";
 import { LensLogAttachmentSchema } from "../lens/lens-log-attachment";
 import { z } from "zod";
 import { AutoRoutingModelResolutionSchema } from "@/lib/providers/model-resolution";
@@ -257,6 +259,7 @@ const MessagePartSchema = z.discriminatedUnion("type", [
 
 const AttachmentSchema = z.discriminatedUnion("kind", [
   LensLogAttachmentSchema,
+  InlineRenderCommentAttachmentSchema,
   z.object({
     kind: z.literal("file"),
     filePath: z.string(),
@@ -726,6 +729,10 @@ const WorkspaceActiveSurfacePayloadSchema = z.discriminatedUnion("kind", [
     lensSessionId: z.string(),
   }),
   z.object({
+    kind: z.literal("mcp-app"),
+    viewId: z.string(),
+  }),
+  z.object({
     kind: z.literal("terminal"),
     terminalTabId: z.string(),
   }),
@@ -983,6 +990,7 @@ export const WorkspaceSnapshotSchema = z.object({
   // (e.g. openTaskTabIds = all non-archived tasks), while an explicit empty
   // array means the user closed those tabs.
   openTaskTabIds: z.array(z.string()).optional(),
+  mcpAppTabs: z.array(WorkspaceMcpAppTabSchema).optional(),
   lensTabs: z
     .array(
       z.object({

@@ -57,6 +57,7 @@ import {
 import { CliSessionSurfacePanel } from "@/components/panes/surfaces/CliSessionSurfacePanel";
 import { CompareRunSurfacePanel } from "@/components/panes/surfaces/CompareRunSurfacePanel";
 import { EditorSurfacePanel } from "@/components/panes/surfaces/EditorSurfacePanel";
+import { McpAppSurfacePanel } from "@/components/panes/surfaces/McpAppSurfacePanel";
 import { LensSurfacePanel } from "@/components/panes/surfaces/LensSurfacePanel";
 import { TaskSurfacePanel } from "@/components/panes/surfaces/TaskSurfacePanel";
 import { TerminalSurfacePanel } from "@/components/panes/surfaces/TerminalSurfacePanel";
@@ -164,6 +165,7 @@ const PANEL_COMPONENTS: Record<
   "cli-session": CliSessionSurfacePanel,
   "compare-run": CompareRunSurfacePanel,
   lens: LensSurfacePanel,
+  "mcp-app": McpAppSurfacePanel,
   terminal: TerminalSurfacePanel,
   editor: EditorSurfacePanel,
 };
@@ -173,6 +175,7 @@ const KEEP_ALIVE_KINDS: ReadonlySet<PaneSurfaceKind> = new Set([
   "terminal",
   "cli-session",
   "lens",
+  "mcp-app",
 ]);
 
 type StoreState = ReturnType<typeof useAppStore.getState>;
@@ -208,6 +211,9 @@ function buildDesiredSurfaces(
   for (const tab of state.lensTabs) {
     add({ kind: "lens", lensSessionId: tab.id });
   }
+  for (const tab of state.mcpAppTabs) {
+    if (openableTaskIds.has(tab.taskId)) add({ kind: "mcp-app", viewId: tab.reference.viewId });
+  }
   for (const tab of state.terminalTabs) {
     add({ kind: "terminal", terminalTabId: tab.id });
   }
@@ -234,6 +240,8 @@ function surfaceExistsInStore(
       return Boolean(state.compareRunsById[surface.compareRunId]);
     case "lens":
       return state.lensTabs.some((tab) => tab.id === surface.lensSessionId);
+    case "mcp-app":
+      return state.mcpAppTabs.some((tab) => tab.reference.viewId === surface.viewId);
     case "terminal":
       return state.terminalTabs.some((tab) => tab.id === surface.terminalTabId);
     case "editor":
@@ -327,6 +335,14 @@ function addSurfacePanelWithDefaultPlacement(
   surface: PaneSurfaceDescriptor,
   options?: { inactive?: boolean },
 ) {
+  if (surface.kind === "mcp-app") {
+    const tab = useAppStore.getState().mcpAppTabs.find((item) => item.reference.viewId === surface.viewId);
+    const taskPanel = tab && api.getPanel(buildPanePanelId({ kind: "task", taskId: tab.taskId }));
+    return addSurfacePanel(api, surface, {
+      ...options,
+      position: { direction: "right", referencePanelId: taskPanel?.id },
+    });
+  }
   if (surface.kind !== "terminal") {
     const referenceGroupId = api.activeGroup?.id;
     const referencePanelId = referenceGroupId
@@ -410,6 +426,9 @@ function closeSurfaceInStoreDirect(surface: PaneSurfaceDescriptor) {
       store.closeLensTab({ lensSessionId: surface.lensSessionId });
       return;
     }
+    case "mcp-app":
+      store.closeMcpAppTab(surface.viewId);
+      return;
     case "editor":
       store.closeEditorTab({ tabId: surface.editorTabId });
       return;
@@ -713,6 +732,7 @@ function WorkspacePaneDock() {
     cliSessionTabs,
     terminalTabs,
     lensTabs,
+    mcpAppTabs,
     editorTabs,
     activeCompareRunId,
     activeSurface,
@@ -727,6 +747,7 @@ function WorkspacePaneDock() {
           state.cliSessionTabs,
           state.terminalTabs,
           state.lensTabs,
+          state.mcpAppTabs,
           state.editorTabs,
           state.activeCompareRunId,
           state.activeSurface,
@@ -744,7 +765,7 @@ function WorkspacePaneDock() {
       ),
     // Collections are the actual inputs of buildDesiredSurfaces.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [openTaskTabIds, tasks, cliSessionTabs, terminalTabs, lensTabs, editorTabs, activeCompareRunId],
+    [openTaskTabIds, tasks, cliSessionTabs, terminalTabs, lensTabs, mcpAppTabs, editorTabs, activeCompareRunId],
   );
 
   const focusActiveSurface = useCallback((api: DockviewApi) => {

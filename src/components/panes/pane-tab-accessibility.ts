@@ -13,7 +13,7 @@ import type { LensTabState } from "./lens-tab-state";
  * the tab, read as its accessible name and spoken when it opens.
  */
 export function resolvePaneSurfaceTitle(
-  state: Pick<AppState, "paneTabMeta" | "tasks" | "cliSessionTabs" | "terminalTabs" | "editorTabs">,
+  state: Pick<AppState, "paneTabMeta" | "tasks" | "cliSessionTabs" | "terminalTabs" | "editorTabs" | "mcpAppTabs">,
   surface: PaneSurfaceDescriptor,
   panelId: string,
   lensState?: Pick<LensTabState, "title" | "url"> | null,
@@ -50,6 +50,12 @@ export function resolvePaneSurfaceTitle(
               fallback: i18n.t("panes:paneTabChip.editor"),
             })
         : i18n.t("panes:paneTabChip.editor");
+    }
+    case "mcp-app": {
+      const tab = state.mcpAppTabs.find((item) => item.reference.viewId === surface.viewId);
+      return tab
+        ? i18n.t("session:mcpAppView.title", { tool: tab.reference.tool, server: tab.reference.server })
+        : i18n.t("session:mcpAppView.paneTitle");
     }
     case "lens":
       return lensState?.title?.trim() || lensState?.url?.trim() || "Lens";
