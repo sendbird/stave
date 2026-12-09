@@ -436,6 +436,7 @@ export function LensChrome(props: {
                   }}
                   aria-label={i18n.t("lens:lensChrome.toggleVisualComments")}
                   aria-pressed={isAnnotationModeActive}
+                  data-lens-visual-comments-toggle=""
                 >
                   <MessageSquarePlus className={LENS_TOOL_ICON_CLASS} />
                 </Button>

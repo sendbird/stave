@@ -186,6 +186,22 @@ export function getLensDraftPinFloor(
   return Math.min(floor, LENS_CAPTURE_LIMITS.pin);
 }
 
+/**
+ * True when a new comment would reuse a number the draft already shows. The
+ * session counter prevents this; the check covers the schema's pin cap and
+ * drafts saved by older builds.
+ */
+export function isLensDraftPinTaken(
+  draft: readonly LensAnnotation[],
+  annotation: LensAnnotation,
+): boolean {
+  return draft.some((entry) =>
+    entry.pin === annotation.pin &&
+    !(entry.id === annotation.id &&
+      entry.review.page.documentId === annotation.review.page.documentId),
+  );
+}
+
 function preserveExistingAnnotationFeedback(args: {
   existing?: Extract<Attachment, { kind: "lens-annotations" }>;
   annotations: readonly LensAnnotation[];

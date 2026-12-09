@@ -34,8 +34,12 @@ measured by completed workflows rather than the number of controls.
 
 ## Explicit limits
 
-- Visual feedback drafts let users edit requests and remove unchecked comments
-  before sending. Intent and priority are secondary options in the page overlay.
+- Visual feedback drafts list each comment once. Selecting a row edits its
+  request; its remove button deletes that comment and its page pin before
+  sending. Pin numbers continue across pages while visual comments stay on,
+  and restart above the drafts' highest number when they are turned on, so a
+  draft that spans pages never repeats a number. Intent and priority are
+  secondary options in the page overlay.
 - Pause agent access blocks new Lens MCP calls and invalidates pending command
   leases in main. Resuming does not revive an older lease. User-owned Lens IPC
   remains usable; already dispatched page JavaScript or network requests cannot

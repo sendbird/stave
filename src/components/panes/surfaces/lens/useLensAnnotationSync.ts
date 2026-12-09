@@ -3,6 +3,7 @@ import { useCallback, useEffect } from "react";
 import { toast } from "@/components/ui";
 import {
   getLensCommentImageId,
+  isLensDraftPinTaken,
   isTargetLensAnnotationsAttachment,
   replaceLensDraftAnnotations,
 } from "@/lib/lens/lens-annotation-attachment";
@@ -139,13 +140,21 @@ export function useLensAnnotationSync({
       const current = store.promptDraftByTask[taskId]?.attachments.find((item) =>
         isTargetLensAnnotationsAttachment(item, { workspaceId, lensSessionId }),
       )?.annotations ?? [];
-      if (current.length >= LENS_CAPTURE_LIMITS.annotations &&
-        !current.some((entry) => isSameAnnotation(entry, annotation))) {
-        toast.error(i18n.t("lens:useLensAnnotationSync.draftCommentLimit", { limit: LENS_CAPTURE_LIMITS.annotations }));
+      const rejectLivePin = (message: string) => {
+        toast.error(message);
         void window.api?.lens?.removeAnnotation?.({
           workspaceId, lensSessionId, annotationId: annotation.id,
           documentId: annotation.review.page.documentId,
         }).catch(() => undefined);
+      };
+      const isKnown = current.some((entry) => isSameAnnotation(entry, annotation));
+      if (current.length >= LENS_CAPTURE_LIMITS.annotations && !isKnown) {
+        rejectLivePin(i18n.t("lens:useLensAnnotationSync.draftCommentLimit", { limit: LENS_CAPTURE_LIMITS.annotations }));
+        return;
+      }
+      // A draft names each comment by its pin; never show one number twice.
+      if (!isKnown && isLensDraftPinTaken(current, annotation)) {
+        rejectLivePin(i18n.t("lens:useLensAnnotationSync.draftCommentNumberInUse", { pin: annotation.pin }));
         return;
       }
       updateDraft(taskId, mergeAnnotationEntry(current, annotation));

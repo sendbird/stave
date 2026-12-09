@@ -46,7 +46,10 @@ import {
   readNormalizedPageAnnotations,
 } from "../browser/browser-annotation-ingestion";
 import { executeInLensAnnotationWorld } from "../browser/browser-annotation-world";
-import { raiseLensAnnotationPinFloor } from "../browser/browser-annotation-state";
+import {
+  raiseLensAnnotationPinFloor,
+  resetLensAnnotationPinFloor,
+} from "../browser/browser-annotation-state";
 import {
   deriveDownloadFilename,
   enumeratePageAssets,
@@ -1231,12 +1234,11 @@ export function registerBrowserHandlers() {
       const session = getBrowserSession(args.workspaceId, args.lensSessionId);
       if (!session) return { ok: false, message: "No browser session" };
 
-      // Drafts can outlive this main process (restart) or this document. Seed
-      // the session so the next pin never repeats a number a draft holds.
-      const pinFloor = raiseLensAnnotationPinFloor(
-        session,
-        args.options?.pinFloor,
-      );
+      // Drafts can outlive this main process (restart) or this document. Base
+      // the session on them so the next pin never repeats a number a draft holds.
+      const pinFloor = args.options?.pinFloor === undefined
+        ? raiseLensAnnotationPinFloor(session, undefined)
+        : resetLensAnnotationPinFloor(session, args.options.pinFloor);
       try {
         if (session.annotationOverlayActive) {
           await executeInLensAnnotationWorld(

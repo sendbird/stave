@@ -6,6 +6,7 @@ import { useAppStore } from "@/store/app.store";
 import { createWorkspaceSessionStateFromAppState } from "@/store/workspace-runtime-state";
 import {
   getLensDraftPinFloor,
+  isLensDraftPinTaken,
   buildLensAnnotationsAttachment,
   getLensCommentImageId,
   isLensCommentImageAttachment,
@@ -410,4 +411,13 @@ test("the draft pin floor covers only one Lens session across task drafts", () =
   expect(getLensDraftPinFloor(drafts, { workspaceId: "ws-1", lensSessionId: "default" })).toBe(4);
   expect(getLensDraftPinFloor(drafts, { workspaceId: "ws-1", lensSessionId: "preview" })).toBe(9);
   expect(getLensDraftPinFloor(drafts, { workspaceId: "ws-2", lensSessionId: "default" })).toBe(0);
+});
+
+test("a new comment cannot reuse a number its draft already shows", () => {
+  const onPageA = { ...annotation, id: "a-1", pin: 10_000 };
+  const capped = { ...annotation, id: "b-1", pin: 10_000, review: { ...annotation.review, page: { ...annotation.review.page, documentId: "document-b" } } };
+  expect(isLensDraftPinTaken([onPageA], capped)).toBe(true);
+  expect(isLensDraftPinTaken([onPageA], { ...capped, pin: 2 })).toBe(false);
+  // The same comment arriving again is an update, not a conflict.
+  expect(isLensDraftPinTaken([onPageA], onPageA)).toBe(false);
 });

@@ -174,7 +174,7 @@
     "reloadToCheckChanges": "변경 사항 확인을 위해 새로고침",
     "reloadPreview": "미리보기 새로고침",
     "commentList": "댓글",
-    "removeComment": "댓글 {{label}} 삭제",
+    "removeComment": "{{label}} 댓글 삭제: {{comment}}",
     "area": "영역",
     "enlargeCapturedTarget": "캡처한 대상 {{value1}} 확대",
     "capturedTarget": "캡처한 대상 {{value1}}",
@@ -301,6 +301,7 @@
   },
   "useLensAnnotationSync": {
     "draftCommentLimit": "이 초안에 Lens 댓글이 {{limit}}개 있습니다. 새 댓글을 추가하려면 기존 댓글을 보내거나 삭제하세요.",
+    "draftCommentNumberInUse": "이 초안에 이미 {{pin}}번 댓글이 있습니다. 댓글을 보내거나 삭제한 뒤 시각적 댓글을 껐다 켜서 계속하세요.",
     "visualComment": "시각적 댓글 {{value1}}"
   },
   "useLensDiagnosticsLog": {

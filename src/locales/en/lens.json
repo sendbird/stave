@@ -177,7 +177,7 @@
     "reloadToCheckChanges": "Reload to check changes",
     "reloadPreview": "Reload preview",
     "commentList": "Comments",
-    "removeComment": "Remove comment {{label}}",
+    "removeComment": "Remove comment {{label}}: {{comment}}",
     "area": "Area",
     "enlargeCapturedTarget": "Enlarge captured target {{value1}}",
     "capturedTarget": "Captured target {{value1}}",
@@ -306,6 +306,7 @@
   },
   "useLensAnnotationSync": {
     "draftCommentLimit": "This draft has {{limit}} Lens comments. Send or remove a comment before adding another.",
+    "draftCommentNumberInUse": "This draft already has comment {{pin}}. Send or remove comments, then turn visual comments off and on to continue.",
     "visualComment": "Visual comment {{value1}}"
   },
   "useLensDiagnosticsLog": {

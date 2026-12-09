@@ -49,6 +49,26 @@ export function raiseLensAnnotationPinFloor(
   return state.annotationPinFloor;
 }
 
+/**
+ * Starting annotation mode re-bases the counter on what still needs a unique
+ * number: the drafts' highest pin and the current document's live pins. Sent
+ * or removed comments no longer hold numbers, so pins do not grow toward the
+ * schema cap over a long session.
+ */
+export function resetLensAnnotationPinFloor(
+  state: Pick<LensAnnotationDocumentState, "annotationPinFloor" | "annotations" | "documentId">,
+  draftFloor: number,
+): number {
+  let floor = Number.isFinite(draftFloor) ? Math.max(0, Math.floor(draftFloor)) : 0;
+  for (const annotation of state.annotations) {
+    if (annotation.review.page.documentId === state.documentId && Number.isFinite(annotation.pin)) {
+      floor = Math.max(floor, Math.floor(annotation.pin));
+    }
+  }
+  state.annotationPinFloor = floor;
+  return floor;
+}
+
 export function applyLensAnnotationEvent(
   state: LensAnnotationDocumentState,
   event: LensAnnotationStateEvent,

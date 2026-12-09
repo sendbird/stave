@@ -260,7 +260,7 @@ test("a real visual comment becomes a task draft attachment", async ({}, testInf
   const commentList = tray.getByRole("list", { name: "Comments", exact: true });
   await expect(commentList.getByRole("listitem")).toHaveCount(1);
   await expect(commentList.getByRole("button", { name: `1. button, ${COMMENT}`, exact: true })).toHaveAttribute("aria-pressed", "true");
-  await expect(commentList.getByRole("button", { name: "Remove comment 1. button", exact: true })).toBeVisible();
+  await expect(commentList.getByRole("button", { name: `Remove comment 1. button: ${COMMENT}`, exact: true })).toBeVisible();
   await expect(tray.getByRole("checkbox")).toHaveCount(0);
   await expect(tray.getByLabel("Requested change")).toHaveValue(COMMENT);
   await tray.getByLabel("Requested change").fill("Discard this edit");
@@ -376,8 +376,12 @@ test("a real visual comment becomes a task draft attachment", async ({}, testInf
   await expect(commentList.getByRole("listitem")).toHaveCount(3);
   await expect(commentList.getByRole("button", { name: `${seededPin! + 1}. h1, ${crossDocumentComment}`, exact: true })).toBeVisible();
   await tray.screenshot({ path: testInfo.outputPath("lens-feedback-cross-document.png") });
-  await commentList.getByRole("button", { name: `Remove comment ${seededPin! + 1}. h1`, exact: true }).click();
-  await commentList.getByRole("button", { name: `Remove comment ${seededPin}. h1`, exact: true }).click();
+  // Removing with the keyboard keeps focus in the list on the neighbouring row.
+  await commentList.getByRole("button", { name: `Remove comment ${seededPin! + 1}. h1: ${crossDocumentComment}`, exact: true }).focus();
+  await stave.page.keyboard.press("Enter");
+  await expect(commentList.getByRole("listitem")).toHaveCount(2);
+  await expect(commentList.getByRole("button", { name: `${seededPin}. h1, ${seededComment}`, exact: true })).toBeFocused();
+  await commentList.getByRole("button", { name: `Remove comment ${seededPin}. h1: ${seededComment}`, exact: true }).click();
   await expect.poll(readPins).toEqual([firstPin]);
 
   const messages = await stave.page.evaluate(
@@ -410,7 +414,10 @@ test("sent feedback replays from persistence beside the changed preview", async 
   const originalImage = displayParts?.find((part) => part.type === "image_context");
   expect(originalImage?.type).toBe("image_context");
   const draftTray = stave.page.getByRole("region", { name: "Visual feedback draft" });
-  await draftTray.getByRole("button", { name: /^Remove comment / }).click();
+  // Removing the last comment closes the tray; focus returns to the comment toggle.
+  await draftTray.getByRole("button", { name: /^Remove comment / }).focus();
+  await stave.page.keyboard.press("Enter");
+  await expect(stave.page.getByRole("button", { name: "Toggle visual comments", exact: true })).toBeFocused();
   await expect(draftTray).toBeHidden();
   await expect.poll(() => stave.page.evaluate(async ({ workspaceId, taskId }) => {
     const shell = (await window.api.persistence?.loadWorkspaceShell?.({ workspaceId }))?.shell;
