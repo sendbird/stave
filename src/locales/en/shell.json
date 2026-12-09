@@ -2944,7 +2944,21 @@
       "issueRequest": "Work on this issue. Use the source as context and verify the result. If this bug report links an existing fix PR, try the reporter’s original steps with the same input on the PR base and head. Report both revisions and outcomes before deciding whether more work is needed. Say if you could not reproduce a step.",
       "documentRequest": "Use the attached document as context. Help me turn it into a plan; ask before starting implementation.",
       "failed": "Could not add this source. Use an HTTPS link or a Markdown file up to 32 KB; keep room in your draft and attachments.",
-      "issueBodyUnavailable": "The issue body could not be read. The draft includes its title and link."
+      "issueBodyUnavailable": "The issue body could not be read. The draft includes its title and link.",
+      "taskMessageRequest": "Use this Task message as context for a follow-up. Ask before starting new work.",
+      "taskMessageFailed": "Could not add this message to the Tars draft. Keep room in your draft and try again.",
+      "taskSource": {
+        "from": "Context from:",
+        "to": "Sends to:",
+        "place": "{{title}} · {{project}}",
+        "noTarget": "No work selected; Tars decides",
+        "choiceLabel": "Where this follow-up goes",
+        "mismatch": "The context and the selected work are different. Nothing is sent until you choose.",
+        "choosing": "Select the work to send to with @. Nothing is sent until you do.",
+        "keep": "Keep target",
+        "chooseAgain": "Choose again",
+        "cancel": "Cancel import"
+      }
     },
     "batch": {
       "verb": {
