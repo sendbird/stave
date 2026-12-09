@@ -160,7 +160,7 @@ test("a dialog outside page-action observation is reported before an in-flight t
       });
       return undefined;
     },
-    (result, dialog) => ({ ...result, dialog }),
+    { reportDialog: (result, dialog) => ({ ...result, dialog }) },
   );
   expect(dismissal.dialog).toEqual({
     type: "confirm", message: "A delayed question", handled: "dismissed",

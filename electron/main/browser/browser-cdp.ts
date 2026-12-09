@@ -61,7 +61,7 @@ async function releaseLensTargetObject(
   }
 }
 
-export { captureScreenshot, healLensViewportEmulation } from "./browser-screenshot";
+export { captureRedactedScreenshot, captureScreenshot, healLensViewportEmulation } from "./browser-screenshot";
 
 // ---------------------------------------------------------------------------
 // DOM queries (via Runtime.evaluate – avoids enabling the heavy DOM domain)

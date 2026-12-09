@@ -1,4 +1,14 @@
 {
+  "lensDownloadApproval": {
+    "title": "Allow Lens download?",
+    "description": "An agent started a download in Lens.",
+    "file": "File",
+    "hint": "Approval saves this file to the workspace’s Lens downloads. The request expires after 60 seconds.",
+    "expired": "Download approval expired",
+    "responseFailed": "Could not answer the download approval",
+    "denied": "Denied",
+    "pending": "Awaiting approval"
+  },
   "lensCdpApprovalDialog": {
     "cDPApprovalExpired": "CDP approval expired",
     "retryTheLensActionToShowA": "Retry the Lens action to show a new approval request, or add the host in Settings > Browser > Lens > Developer mode > Advanced options > Approved CDP hosts.",

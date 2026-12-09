@@ -184,10 +184,15 @@ export function LensChromeMenu(props: {
               <DropdownMenuItem
                 key={entry.id}
                 className={sx(chromeStyles.downloadRow)}
+                disabled={!entry.savePath}
                 onSelect={() => openDownloadInFinder(entry.savePath)}
               >
                 <span className={sx(chromeStyles.downloadName)}>{entry.filename}</span>
-                <span className={sx(chromeStyles.downloadSize)}>{entry.state}</span>
+                <span className={sx(chromeStyles.downloadSize)}>{entry.state === "denied"
+                  ? i18n.t("lens:lensDownloadApproval.denied")
+                  : entry.state === "awaiting-approval"
+                    ? i18n.t("lens:lensDownloadApproval.pending")
+                    : entry.state}</span>
               </DropdownMenuItem>
             ))
         ) : (

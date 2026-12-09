@@ -1,9 +1,14 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import type { LensDialogEffect, LensDialogOptions } from "./browser-action-effects";
 import type { LensAutomationState, LensReviewTarget } from "../../../src/lib/lens/lens-review.types";
+import type { LensDownloadEntry } from "../../../src/lib/lens/lens.types";
 
 type State = LensAutomationState & {
   generation: number;
+  /** Agent tool calls currently holding this session. */
+  leases: Set<Lease>;
+  /** When a page-acting tool last finished (performance clock); late downloads count as the agent's. */
+  lastActionAt?: number;
   /** When an agent tool last held this session; direct input soon after it takes control back. */
   lastAgentAt?: number;
   /** Agent tools in flight that send input to the page, whose own events must not count as the user's. */
@@ -12,11 +17,23 @@ type State = LensAutomationState & {
 type Lease = {
   state?: State;
   generation?: number;
+  acquired: boolean;
   tool: string;
+  actsOnPage: boolean;
+  downloads: Array<Promise<LensDownloadEntry | undefined>>;
   fallbackDialog?: LensDialogEffect;
   dialogOptions?: LensDialogOptions;
 };
-const activeLeases = new WeakMap<State, Set<Lease>>();
+type Preview = { dataUrl: string; redactions: number };
+/** What the tool wrapper adds to a finished call's result. */
+export type LensAutomationReporting<T> = {
+  /** Page-acting tools extend the download attribution window. */
+  actsOnPage?: boolean;
+  reportDenied?: (result: T, downloads: LensDownloadEntry[]) => T;
+  reportDialog?: (result: T, dialog: LensDialogEffect) => T;
+};
+
+const DOWNLOAD_ATTRIBUTION_MS = 5_000;
 const states = new Map<string, State>();
 const MAX_PREVIEWS = 8;
 const context = new AsyncLocalStorage<Lease>();
@@ -35,7 +52,10 @@ function stateFor(target: LensReviewTarget): State {
   const key = stateKey(target);
   let state = states.get(key);
   if (!state) {
-    state = { workspaceId: target.workspaceId, lensSessionId: target.lensSessionId, paused: false, running: 0, generation: 0, inputTools: 0 };
+    state = {
+      workspaceId: target.workspaceId, lensSessionId: target.lensSessionId,
+      paused: false, running: 0, generation: 0, leases: new Set(), inputTools: 0,
+    };
     states.set(key, state);
   }
   return state;
@@ -49,7 +69,10 @@ export function forgetLensAutomation(target: LensReviewTarget): void {
   states.delete(stateKey(target));
 }
 export function getLensAutomation(target: LensReviewTarget): LensAutomationState {
-  const { generation: _generation, lastAgentAt: _lastAgentAt, inputTools: _inputTools, ...state } = stateFor(target);
+  const {
+    generation: _generation, leases: _leases, lastActionAt: _lastActionAt,
+    lastAgentAt: _lastAgentAt, inputTools: _inputTools, ...state
+  } = stateFor(target);
   return state;
 }
 export function isLensAutomationRunning(target: LensReviewTarget): boolean {
@@ -64,7 +87,7 @@ export function getLensAutomationDialogOptions(target: LensReviewTarget): LensDi
   const state = states.get(stateKey(target));
   if (!state) return undefined;
   let options: LensDialogOptions | undefined;
-  for (const lease of activeLeases.get(state) ?? []) {
+  for (const lease of state.leases) {
     if (lease.dialogOptions) options = lease.dialogOptions;
   }
   return options;
@@ -72,11 +95,10 @@ export function getLensAutomationDialogOptions(target: LensReviewTarget): LensDi
 
 export function recordLensInFlightDialog(target: LensReviewTarget, dialog: LensDialogEffect): void {
   const state = states.get(stateKey(target));
-  const leases = state && activeLeases.get(state);
-  if (!leases) return;
+  if (!state?.leases.size) return;
   // Keep credential fills metadata-only even if page code echoes input in a dialog.
-  if ([...leases].some((lease) => lease.tool === "stave_lens_fill_saved_account")) return;
-  for (const lease of leases) lease.fallbackDialog ??= dialog;
+  if ([...state.leases].some((lease) => lease.tool === "stave_lens_fill_saved_account")) return;
+  for (const lease of state.leases) lease.fallbackDialog ??= dialog;
 }
 
 export function pauseLensAutomation(target: LensReviewTarget, paused: boolean, by: "user" | "page-input" = "user") {
@@ -85,6 +107,8 @@ export function pauseLensAutomation(target: LensReviewTarget, paused: boolean, b
   state.paused = paused;
   state.pausedBy = paused ? by : undefined;
   state.preview = undefined;
+  state.redactions = undefined;
+  if (paused) state.lastActionAt = undefined;
   state.capturedAt = undefined;
   return getLensAutomation(target);
 }
@@ -117,42 +141,76 @@ export function bindLensAutomation(target: LensReviewTarget) {
     assertLensAutomationAllowed();
     current.state.running++;
     if (INPUT_TOOLS.has(current.tool)) current.state.inputTools++;
+    current.state.leases.add(current);
     current.state.tool = current.tool;
     current.state.lastAgentAt = Date.now();
-    let leases = activeLeases.get(current.state);
-    if (!leases) activeLeases.set(current.state, leases = new Set());
-    leases.add(current);
+    current.acquired = true;
   }
   assertLensAutomationAllowed();
 }
+export function isLensAgentToolActive(): boolean {
+  return context.getStore()?.acquired === true;
+}
+
+/** Attribute only within this session; passive reads do not extend the window. */
+export function attributeLensDownload(target: LensReviewTarget, now = performance.now()) {
+  const state = states.get(stateKey(target));
+  if (!state) return undefined;
+  const active = [...state.leases].reverse();
+  const lease = active.find((entry) => entry.actsOnPage) ?? active[0];
+  if (!lease && (state.lastActionAt === undefined || now - state.lastActionAt >= DOWNLOAD_ATTRIBUTION_MS)) return undefined;
+  return {
+    // A download that starts after a tool returns is reported by its session log.
+    track: (outcome: Promise<LensDownloadEntry | undefined>) => lease?.downloads.push(outcome),
+  };
+}
+
 export async function runLensAutomation<T>(
   tool: string,
   run: () => Promise<T>,
-  capture?: () => Promise<string | undefined>,
-  reportDialog?: (result: T, dialog: LensDialogEffect) => T,
+  capture?: () => Promise<Preview | undefined>,
+  reporting: LensAutomationReporting<T> = {},
 ): Promise<T> {
-  return context.run({ tool }, async () => {
+  return context.run({
+    tool, acquired: false, actsOnPage: reporting.actsOnPage ?? false, downloads: [],
+  }, async () => {
     try {
-      const result = await run();
+      const result = await run().finally(() => {
+        const current = context.getStore()!;
+        if (current.acquired && current.actsOnPage && current.state &&
+            current.generation === current.state.generation) {
+          current.state.lastActionAt = performance.now();
+        }
+      });
       assertLensAutomationAllowed();
       const current = context.getStore()!;
       if (current.state && capture) {
         const preview = await capture().catch(() => undefined);
         if (!current.state.paused && current.generation === current.state.generation && preview) {
-          current.state.preview = preview;
+          current.state.preview = preview.dataUrl;
+          current.state.redactions = preview.redactions;
           current.state.capturedAt = new Date().toISOString();
           const previews = [...states.values()].filter((state) => state.preview).sort((left, right) => (right.capturedAt ?? "").localeCompare(left.capturedAt ?? ""));
-          for (const older of previews.slice(MAX_PREVIEWS)) { older.preview = undefined; older.capturedAt = undefined; }
+          for (const older of previews.slice(MAX_PREVIEWS)) { older.preview = undefined; older.redactions = undefined; older.capturedAt = undefined; }
         }
       }
-      return current.fallbackDialog && reportDialog
-        ? reportDialog(result, current.fallbackDialog)
-        : result;
+      const denied: LensDownloadEntry[] = [];
+      // Wait only for approvals already requested when the action finished.
+      for (const entry of await Promise.all(current.downloads)) {
+        if (entry?.state === "denied") denied.push(entry);
+      }
+      assertLensAutomationAllowed();
+      let reported: T = result as T;
+      // Dialog first: it rewrites the original JSON text block, which a denial note would no longer match.
+      if (current.fallbackDialog && reporting.reportDialog) reported = reporting.reportDialog(reported, current.fallbackDialog);
+      if (denied.length && reporting.reportDenied) reported = reporting.reportDenied(reported, denied);
+      return reported;
     } finally {
       const current = context.getStore()!;
-      if (current.state && activeLeases.get(current.state)?.delete(current)) {
+      if (current.acquired && current.state) {
         current.state.running--;
         if (INPUT_TOOLS.has(current.tool)) current.state.inputTools--;
+        current.state.leases.delete(current);
         current.state.lastAgentAt = Date.now();
       }
     }

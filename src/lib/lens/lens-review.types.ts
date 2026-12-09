@@ -13,6 +13,7 @@ export interface LensAutomationState extends LensReviewTarget {
   tool?: string;
   capturedAt?: string;
   preview?: string;
+  redactions?: number;
 }
 export interface LensReviewApi {
   getAutomation: (args: LensReviewTarget & { includePreview?: boolean }) => Promise<{ ok: boolean; state?: LensAutomationState; message?: string }>;

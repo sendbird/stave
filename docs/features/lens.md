@@ -163,10 +163,13 @@ focus state with the pair. List the visible differences you expect the fix to
 produce. If a capture fails or the state has changed, record the difference
 before drawing conclusions from the pair.
 
-### Save Screenshots And Downloads
+### Screenshots And Downloads
 
-- Use the Screenshot menu to save viewport or full-page PNG captures.
+- Use the Screenshot menu to save unredacted viewport or full-page PNG captures locally.
+- Lens paints opaque black over password fields, payment/one-time-code autocomplete fields, elements marked `data-stave-redact`, and cross-origin iframe boxes in agent screenshots, action previews, and images attached to visual comments or element selections. It also checks accessible same-origin frame documents and open shadow roots. A screenshot request that cannot measure its sensitive regions returns an error without an image. Optional previews and attachments are omitted when that measurement fails.
+- `stave_lens_screenshot` reports `redactions` for the returned PNG. A full-page capture counts regions painted in each captured tile.
 - Use the Downloads menu to inspect recent saved files or download page assets.
+- Stave asks you to approve downloads during an agent tool call or within five seconds after an agent action in the same Lens tab. This covers downloads that start after the browser receives a response. An approval applies to one file and expires after 60 seconds. Denied and expired requests are cancelled and appear as `denied` in `stave_lens_list_downloads`. Direct downloads during manual use save without approval.
 - Saved files live under Stave's app data directory in `lens-downloads/<workspace-id>/`. Closing the Lens panel does not delete them.
 
 ### Use Lens From An External Agent

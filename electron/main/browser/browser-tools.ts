@@ -48,7 +48,7 @@ import {
 } from "./browser-lens-snapshot";
 import {
   assertCdpAllowedForWebContentsId,
-  captureScreenshot,
+  captureRedactedScreenshot,
   clickElement,
   evaluateExpression,
   getAccessibilitySnapshot,
@@ -554,7 +554,7 @@ export function registerBrowserTools(rawServer: McpServer): void {
 
       const session = await acquireSession(workspaceId, lensSessionId);
       let viewport: LensViewport | undefined;
-      const dataUrl = await captureScreenshot(
+      const { dataUrl, redactions } = await captureRedactedScreenshot(
         session.webContents.id,
         { fullPage, selector },
         { prepare: async () => { viewport = await readLensViewport(session.webContents); } },
@@ -575,7 +575,7 @@ export function registerBrowserTools(rawServer: McpServer): void {
       ]);
 
       return {
-        structuredContent: { viewport },
+        structuredContent: { viewport, redactions },
         content: [
           ...(reference
             ? [{ type: "text" as const, text: buildToolImageReferenceText(reference) }]
@@ -585,7 +585,7 @@ export function registerBrowserTools(rawServer: McpServer): void {
             : []),
           {
             type: "text" as const,
-            text: JSON.stringify({ viewport }),
+            text: JSON.stringify({ viewport, redactions }),
           },
           {
             type: "image" as const,

@@ -3267,6 +3267,7 @@ contextBridge.exposeInMainWorld("api", {
       ipcRenderer.invoke("lens:screenshot", args) as Promise<{
         ok: boolean;
         dataUrl?: string;
+        redactions?: number;
         documentId?: string;
         message?: string;
       }>,

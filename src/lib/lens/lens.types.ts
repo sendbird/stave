@@ -668,13 +668,13 @@ export interface LensAnnotationEventPayload {
 // ---------------------------------------------------------------------------
 
 export type LensDownloadState =
-  "progressing" | "completed" | "cancelled" | "interrupted";
+  "awaiting-approval" | "progressing" | "completed" | "cancelled" | "interrupted" | "denied";
 
 export interface LensDownloadEntry {
   id: string;
   url: string;
   filename: string;
-  /** Absolute path under userData/lens-downloads/<workspaceId>/. */
+  /** Absolute path under userData/lens-downloads/<workspaceId>/, or empty before an agent download is saved. */
   savePath: string;
   mimeType?: string;
   totalBytes?: number;
@@ -732,6 +732,7 @@ export interface LensCdpApprovalRequestPayload {
   url: string;
   host: string;
   reason: string;
+  kind?: "download";
   /** Epoch milliseconds when main will stop accepting this response. */
   expiresAt?: number;
 }

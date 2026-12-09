@@ -2,12 +2,12 @@ import type { BrowserSessionState } from "./browser-manager";
 import { lensCaptureLane } from "./browser-capture-lane";
 import { acquireLensCapturePaint } from "./browser-capture-paint";
 import { isCdpPageSleeping } from "./browser-cdp-controller";
-import { captureLensSurface } from "./browser-surface-capture";
+import { captureRedactedLensSurface } from "./browser-screenshot-redaction";
 
 /** A preview must neither overlap capture nor make a successful action fail. */
 export async function captureLensPreview(
   session: BrowserSessionState,
-): Promise<string | undefined> {
+): Promise<{ dataUrl: string; redactions: number } | undefined> {
   const guest = session.webContents;
   if (
     guest.isDestroyed() ||
@@ -25,7 +25,12 @@ export async function captureLensPreview(
         try {
           context.assertActive();
           if (guest.isDestroyed() || guest.isLoadingMainFrame() || session.documentId !== documentId) return;
-          const image = await captureLensSurface(guest);
+          const { image, redactions } = await captureRedactedLensSurface(guest, () => {
+            context.assertActive();
+            if (guest.isDestroyed() || guest.isLoadingMainFrame() || session.documentId !== documentId) {
+              throw new Error("Lens page changed during preview capture.");
+            }
+          });
           context.assertActive();
           if (
             guest.isDestroyed() ||
@@ -37,7 +42,7 @@ export async function captureLensPreview(
             .resize({ width: Math.min(640, image.getSize().width) })
             .toJPEG(60);
           if (preview.byteLength <= 256_000)
-            return `data:image/jpeg;base64,${preview.toString("base64")}`;
+            return { dataUrl: `data:image/jpeg;base64,${preview.toString("base64")}`, redactions };
         } finally {
           release();
         }

@@ -1,3 +1,4 @@
+import type { LensCaptureRect } from "../../../src/lib/lens/lens-screenshot-crop";
 import { nativeImage, type NativeImage } from "electron";
 import { sendCdpCommandIfAttached } from "./browser-cdp-controller";
 import {
@@ -23,7 +24,7 @@ export async function captureFullPage(
   command: Command,
   assertDocument: () => void,
   waitForFrame: () => Promise<void>,
-  captureFrame: () => Promise<NativeImage>,
+  captureFrame: (clip: LensCaptureRect) => Promise<NativeImage>,
 ): Promise<string> {
   const tree = (await command("Page.getFrameTree")) as {
     frameTree: { frame: { id: string } };
@@ -119,7 +120,15 @@ export async function captureFullPage(
           throw new Error(
             "Lens page resized during full-page capture; retry after it settles.",
           );
-        const image = await captureFrame();
+        // Paint each frame in viewport coordinates and count only regions
+        // intersecting the part that will be stitched into the output.
+        const sourceX = Math.round(left - at.x);
+        const sourceY = Math.round(top - at.y);
+        const copyWidth = Math.min(tileWidth, width - left);
+        const copyHeight = Math.min(tileHeight, height - top);
+        const image = await captureFrame({
+          x: sourceX, y: sourceY, width: copyWidth, height: copyHeight,
+        });
         const after = await invoke<Geometry>(
           "function() { return this.geometry(); }",
         );
@@ -132,10 +141,6 @@ export async function captureFullPage(
         const bitmap = image
           .resize({ width: tileWidth, height: tileHeight, quality: "best" })
           .toBitmap();
-        const sourceX = Math.round(left - at.x),
-          sourceY = Math.round(top - at.y);
-        const copyWidth = Math.min(tileWidth, width - left),
-          copyHeight = Math.min(tileHeight, height - top);
         if (
           sourceX < 0 ||
           sourceY < 0 ||

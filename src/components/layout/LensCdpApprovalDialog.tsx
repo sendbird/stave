@@ -40,6 +40,7 @@ export function LensCdpApprovalDialog() {
   const [responding, setResponding] = useState(false);
   const denyButtonRef = useRef<HTMLButtonElement>(null);
   const current = requests[0] ?? null;
+  const download = current?.kind === "download";
   const workspaceName = useAppStore(
     (state) =>
       state.workspaces.find(
@@ -62,9 +63,10 @@ export function LensCdpApprovalDialog() {
     const delay = Math.max(0, current.expiresAt - Date.now());
     const timer = window.setTimeout(() => {
       setRequests((existing) => removeRequest(existing, current.requestId));
-      toast.error(i18n.t("lens:lensCdpApprovalDialog.cDPApprovalExpired"), {
-        description:
-          i18n.t("lens:lensCdpApprovalDialog.retryTheLensActionToShowA"),
+      toast.error(i18n.t(current.kind === "download" ? "lens:lensDownloadApproval.expired" : "lens:lensCdpApprovalDialog.cDPApprovalExpired"), {
+        description: current.kind === "download"
+          ? undefined
+          : i18n.t("lens:lensCdpApprovalDialog.retryTheLensActionToShowA"),
       });
     }, delay);
     return () => window.clearTimeout(timer);
@@ -99,9 +101,10 @@ export function LensCdpApprovalDialog() {
           remember,
         });
         if (!result.ok) {
-          toast.error(i18n.t("lens:lensCdpApprovalDialog.cDPApprovalExpired"), {
-            description:
-              i18n.t("lens:lensCdpApprovalDialog.retryTheLensActionToShowA"),
+          toast.error(i18n.t(current.kind === "download" ? "lens:lensDownloadApproval.expired" : "lens:lensCdpApprovalDialog.cDPApprovalExpired"), {
+            description: current.kind === "download"
+              ? undefined
+              : i18n.t("lens:lensCdpApprovalDialog.retryTheLensActionToShowA"),
           });
           setRequests((existing) => removeRequest(existing, current.requestId));
           return;
@@ -123,7 +126,7 @@ export function LensCdpApprovalDialog() {
         }
         setRequests((existing) => removeRequest(existing, current.requestId));
       } catch (error) {
-        toast.error(i18n.t("lens:lensCdpApprovalDialog.failedToAnswerTheCDPApproval"), {
+        toast.error(i18n.t(current.kind === "download" ? "lens:lensDownloadApproval.responseFailed" : "lens:lensCdpApprovalDialog.failedToAnswerTheCDPApproval"), {
           description: error instanceof Error ? error.message : String(error),
         });
       } finally {
@@ -153,9 +156,9 @@ export function LensCdpApprovalDialog() {
               <ShieldAlert className={sx(lensApprovalStyles.headerIcon)} />
             </span>
             <div className={sx(lensApprovalStyles.headerText)}>
-              <DialogTitle>{i18n.t("lens:lensCdpApprovalDialog.allowLensCDPAccess")}</DialogTitle>
+              <DialogTitle>{i18n.t(download ? "lens:lensDownloadApproval.title" : "lens:lensCdpApprovalDialog.allowLensCDPAccess")}</DialogTitle>
               <DialogDescription className={sx(lensApprovalStyles.description)}>
-                {i18n.t("lens:lensCdpApprovalDialog.anAgentWantsToInspectAndControl")}
+                {i18n.t(download ? "lens:lensDownloadApproval.description" : "lens:lensCdpApprovalDialog.anAgentWantsToInspectAndControl")}
               </DialogDescription>
             </div>
           </div>
@@ -174,13 +177,13 @@ export function LensCdpApprovalDialog() {
             </span>
           </div>
           <div className={sx(lensApprovalStyles.fact)}>
-            <span className={sx(lensApprovalStyles.factLabel)}>{i18n.t("lens:lensCdpApprovalDialog.action")}</span>
+            <span className={sx(lensApprovalStyles.factLabel)}>{i18n.t(download ? "lens:lensDownloadApproval.file" : "lens:lensCdpApprovalDialog.action")}</span>
             <span className={sx(lensApprovalStyles.factValue)}>
               {current?.reason ?? ""}
             </span>
           </div>
           <p className={sx(lensApprovalStyles.hint)}>
-            {i18n.t("lens:lensCdpApprovalDialog.allowOnceGrantsTemporaryAccessAlwaysAllow")}
+            {i18n.t(download ? "lens:lensDownloadApproval.hint" : "lens:lensCdpApprovalDialog.allowOnceGrantsTemporaryAccessAlwaysAllow")}
           </p>
           <VisuallyHidden aria-live="polite">
             {responding ? i18n.t("lens:lensCdpApprovalDialog.submittingApprovalResponse") : ""}
@@ -208,7 +211,7 @@ export function LensCdpApprovalDialog() {
           >
             {i18n.t("lens:lensCdpApprovalDialog.allowOnce")}
           </Button>
-          <Button
+          {!download && <Button
             type="button"
             disabled={responding}
             onClick={() => {
@@ -219,7 +222,7 @@ export function LensCdpApprovalDialog() {
               <Loader aria-hidden size="xs" variant="spinner" />
             ) : null}
             {i18n.t("lens:lensCdpApprovalDialog.alwaysAllow")}
-          </Button>
+          </Button>}
         </DialogFooter>
       </DialogContent>
     </Dialog>

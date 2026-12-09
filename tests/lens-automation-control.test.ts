@@ -1,6 +1,8 @@
 import { describe, expect, test } from "bun:test";
+import type { LensDownloadEntry } from "../src/lib/lens/lens.types";
 import {
   assertLensAutomationAllowed,
+  attributeLensDownload,
   bindLensAutomation,
   forgetLensAutomation,
   getLensAutomation,
@@ -63,9 +65,9 @@ describe("Lens direct interaction", () => {
   });
   test("state only exposes the public identity and discards previews on takeover", async () => {
     const session = { ...target(), secret: "must not enter IPC" };
-    await runLensAutomation("click", async () => bindLensAutomation(session), async () => "data:image/jpeg;base64,test");
+    await runLensAutomation("click", async () => bindLensAutomation(session), async () => ({ dataUrl: "data:image/jpeg;base64,test", redactions: 2 }));
     expect(getLensAutomation(session)).not.toHaveProperty("secret");
-    expect(getLensAutomation(session).preview).toBeDefined();
+    expect(getLensAutomation(session)).toMatchObject({ preview: expect.any(String), redactions: 2 });
     pauseLensAutomation(session, true);
     expect(getLensAutomation(session).preview).toBeUndefined();
   });
@@ -107,4 +109,48 @@ describe("Lens direct input takes control back", () => {
     await expect(read).rejects.toThrow("paused");
     expect(getLensAutomation(session).running).toBe(0);
   });
+});
+
+test("attributes a download only to its active session or a recent page action", async () => {
+  const session = target();
+  const other = target();
+  await runLensAutomation("click", async () => {
+    bindLensAutomation(session);
+    expect(attributeLensDownload(session, performance.now() + 60_000)).toBeDefined();
+    expect(attributeLensDownload(other)).toBeUndefined();
+  }, undefined, { actsOnPage: true });
+  const now = performance.now();
+  expect(attributeLensDownload(session, now + 4_900)).toBeDefined();
+  expect(attributeLensDownload(session, now + 5_001)).toBeUndefined();
+
+  await runLensAutomation("list", async () => bindLensAutomation(session));
+  expect(attributeLensDownload(session, now + 5_001)).toBeUndefined();
+  pauseLensAutomation(session, true);
+  expect(attributeLensDownload(session)).toBeUndefined();
+  forgetLensAutomation(session);
+});
+
+test("an in-flight action reports denial after the user responds", async () => {
+  const session = target();
+  let settle!: (entry: LensDownloadEntry) => void;
+  const approval = new Promise<LensDownloadEntry>((resolve) => { settle = resolve; });
+  const denied: LensDownloadEntry = {
+    id: "download", url: "https://example.test/report.txt", filename: "report.txt",
+    savePath: "", state: "denied", startedAt: new Date().toISOString(),
+  };
+  const action = runLensAutomation<{ ok: boolean; downloads?: LensDownloadEntry[] }>(
+    "click",
+    async () => {
+      bindLensAutomation(session);
+      attributeLensDownload(session)!.track(approval);
+      return { ok: true };
+    },
+    undefined,
+    { actsOnPage: true, reportDenied: (result, downloads) => ({ ...result, downloads }) },
+  );
+  await Promise.resolve();
+  expect(getLensAutomation(session).running).toBe(1);
+  settle(denied);
+  await expect(action).resolves.toEqual({ ok: true, downloads: [denied] });
+  expect(getLensAutomation(session).running).toBe(0);
 });

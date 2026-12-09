@@ -8,15 +8,20 @@ import type {
   LensDownloadState,
 } from "../../../src/lib/lens/lens.types";
 
+import { attributeLensDownload, isLensAgentToolActive } from "./browser-automation-control";
+import { LENS_DOWNLOAD_APPROVAL_TIMEOUT_MS, requestLensDownloadApproval } from "./browser-download-approval";
+
 const DOWNLOAD_TIMEOUT_MS = 60_000;
 const MAX_PAGE_ASSETS = 50;
 
 const requireElectron = createRequire(import.meta.url);
 let downloadSequence = 0;
+const reservedPaths = new Set<string>();
 
 const pendingDownloadRequestsByWebContentsId = new Map<
   number,
   Array<{
+    url: string;
     filename?: string;
     resolve: (entry: LensDownloadEntry) => void;
     reject: (error: Error) => void;
@@ -91,12 +96,12 @@ function normalizeDownloadState(value: string): LensDownloadState {
   return "interrupted";
 }
 
-function shiftPendingDownloadRequest(webContentsId: number) {
+function takePendingDownloadRequest(webContentsId: number, urls: readonly string[]) {
   const queue = pendingDownloadRequestsByWebContentsId.get(webContentsId);
-  const request = queue?.shift();
-  if (queue && queue.length === 0) {
-    pendingDownloadRequestsByWebContentsId.delete(webContentsId);
-  }
+  const index = queue?.findIndex((request) => urls.includes(request.url)) ?? -1;
+  if (!queue || index < 0) return undefined;
+  const [request] = queue.splice(index, 1);
+  if (queue.length === 0) pendingDownloadRequestsByWebContentsId.delete(webContentsId);
   return request;
 }
 
@@ -105,6 +110,7 @@ export function sendDownloadEvent(
   entry: LensDownloadEntry,
   lensSessionId?: string,
 ): void {
+  const snapshot = { ...entry };
   void import("../window").then(({ getMainWindow }) => {
     const renderer = getMainWindow()?.webContents;
     if (!renderer || renderer.isDestroyed()) {
@@ -114,9 +120,9 @@ export function sendDownloadEvent(
     renderer.send("lens:download-event", {
       workspaceId,
       lensSessionId,
-      entry: { ...entry },
+      entry: snapshot,
     } satisfies LensDownloadEventPayload);
-  });
+  }).catch(() => {});
 }
 
 function updateEntryFromItem(
@@ -188,7 +194,7 @@ export function attachPartitionDownloadHandler(
   resolveTarget: (webContentsId: number) => LensDownloadTarget | undefined,
 ): () => void {
   const handleWillDownload = (
-    _event: Electron.Event,
+    event: Electron.Event,
     item: Electron.DownloadItem,
     contents: Electron.WebContents,
   ) => {
@@ -197,54 +203,126 @@ export function attachPartitionDownloadHandler(
       return;
     }
     const { workspaceId, lensSessionId, onEntry } = target;
+    const attribution = attributeLensDownload(target);
     const directory = getDownloadsDir(workspaceId);
-    fs.mkdirSync(directory, { recursive: true });
-
-    const pending = shiftPendingDownloadRequest(contents.id);
+    const url = item.getURL();
+    const pending = takePendingDownloadRequest(contents.id, [url, ...item.getURLChain()]);
     const existingNames = existingNamesForDirectory(directory);
-    const filename = deriveDownloadFilename(
-      item.getURL(),
-      pending?.filename ?? item.getFilename(),
-      existingNames,
-    );
+    for (const reserved of reservedPaths) {
+      if (path.dirname(reserved) === directory) existingNames.add(path.basename(reserved));
+    }
+    const filename = deriveDownloadFilename(url, pending?.filename ?? item.getFilename(), existingNames);
     const savePath = path.join(directory, filename);
-    item.setSavePath(savePath);
-
     const entry: LensDownloadEntry = {
       id: `lens-download-${Date.now()}-${++downloadSequence}`,
-      url: item.getURL(),
+      url,
       filename,
-      savePath,
+      savePath: attribution ? "" : savePath,
       mimeType: item.getMimeType(),
       totalBytes: item.getTotalBytes(),
       receivedBytes: item.getReceivedBytes(),
-      state: normalizeDownloadState(item.getState()),
+      state: attribution ? "awaiting-approval" : normalizeDownloadState(item.getState()),
       startedAt: new Date().toISOString(),
+    };
+    let stagingDir: string | undefined;
+    let stagingPath: string | undefined;
+    let settled = false;
+    let nativeState: LensDownloadState | undefined;
+    let waiting = Boolean(attribution);
+    const publish = () => sendDownloadEvent(workspaceId, entry, lensSessionId);
+    const finish = (state: LensDownloadState) => {
+      if (settled) return;
+      settled = true;
+      reservedPaths.delete(savePath);
+      if (stagingDir) {
+        void fs.promises.rm(stagingDir, { recursive: true, force: true }).catch(() => {});
+      }
+      entry.state = state;
+      entry.completedAt = new Date().toISOString();
+      publish();
+      if (pending) {
+        clearTimeout(pending.timeout);
+        if (state === "completed") pending.resolve({ ...entry });
+        else pending.reject(new Error(`Download ${state}: ${entry.filename}`));
+      }
+    };
+    const complete = (state: LensDownloadState) => {
+      if (state === "completed" && stagingPath) {
+        try {
+          // Publish an approved file atomically without overwriting another file.
+          fs.linkSync(stagingPath, savePath);
+          entry.savePath = savePath;
+        } catch {
+          finish("interrupted");
+          return;
+        }
+      }
+      finish(state);
     };
 
     onEntry(entry);
-    sendDownloadEvent(workspaceId, entry, lensSessionId);
+    try {
+      if (waiting) item.pause();
+      fs.mkdirSync(directory, { recursive: true });
+      if (waiting) {
+        // Chromium resolves the destination before the user can answer.
+        // Keep in-flight bytes out of the final path even if pause races completion.
+        stagingDir = fs.mkdtempSync(path.join(directory, ".pending-"));
+        stagingPath = path.join(stagingDir, filename);
+      }
+      item.setSavePath(stagingPath ?? savePath);
+      reservedPaths.add(savePath);
+    } catch {
+      event.preventDefault();
+      finish(waiting ? "denied" : "interrupted");
+      if (waiting) attribution?.track(Promise.resolve({ ...entry }));
+      return;
+    }
+    publish();
 
     item.on("updated", (_event, state) => {
+      if (settled || waiting) return;
       updateEntryFromItem(entry, item, normalizeDownloadState(state));
-      sendDownloadEvent(workspaceId, entry, lensSessionId);
+      publish();
     });
-
     item.once("done", (_event, state) => {
-      updateEntryFromItem(entry, item, normalizeDownloadState(state));
-      sendDownloadEvent(workspaceId, entry, lensSessionId);
-
-      if (!pending) {
-        return;
-      }
-
-      clearTimeout(pending.timeout);
-      if (entry.state === "completed") {
-        pending.resolve({ ...entry });
-      } else {
-        pending.reject(new Error(`Download ${entry.state}: ${entry.url}`));
-      }
+      if (settled) return;
+      nativeState = normalizeDownloadState(state);
+      entry.receivedBytes = item.getReceivedBytes();
+      entry.totalBytes = item.getTotalBytes();
+      if (!waiting) complete(nativeState);
     });
+
+    if (attribution) {
+      const approval = requestLensDownloadApproval({
+        kind: "download", filename, url, workspaceId, lensSessionId,
+        pageUrl: contents.getURL(),
+      }).catch(() => false);
+      attribution.track(approval.then((approved) => {
+        if (!approved || contents.isDestroyed() || !resolveTarget(contents.id)) {
+          // Keep `waiting` set while cancel emits its terminal event.
+          try {
+            if (!nativeState) item.cancel();
+          } catch {
+            // The native item may already have been disposed with the guest.
+          }
+          finish("denied");
+          return { ...entry };
+        }
+        waiting = false;
+        if (nativeState) complete(nativeState);
+        else {
+          entry.state = "progressing";
+          publish();
+          try {
+            item.resume();
+          } catch {
+            finish("interrupted");
+          }
+        }
+        return undefined;
+      }));
+    }
   };
 
   ses.on("will-download", handleWillDownload);
@@ -268,23 +346,24 @@ export async function triggerDownloadByUrl(
     const timeout = setTimeout(() => {
       const queue = pendingDownloadRequestsByWebContentsId.get(webContentsId);
       if (queue) {
-        pendingDownloadRequestsByWebContentsId.set(
-          webContentsId,
-          queue.filter((entry) => entry.resolve !== resolve),
-        );
+        const index = queue.findIndex((request) => request.resolve === resolve);
+        if (index >= 0) queue.splice(index, 1);
+        if (!queue.length) pendingDownloadRequestsByWebContentsId.delete(webContentsId);
       }
-      reject(new Error(`Download timed out after ${DOWNLOAD_TIMEOUT_MS / 1000}s`));
-    }, DOWNLOAD_TIMEOUT_MS);
+      reject(new Error("Lens download timed out."));
+    }, DOWNLOAD_TIMEOUT_MS + (isLensAgentToolActive() ? LENS_DOWNLOAD_APPROVAL_TIMEOUT_MS : 0));
 
     const queue = pendingDownloadRequestsByWebContentsId.get(webContentsId) ?? [];
-    queue.push({ filename, resolve, reject, timeout });
+    queue.push({ url, filename, resolve, reject, timeout });
     pendingDownloadRequestsByWebContentsId.set(webContentsId, queue);
 
     try {
       wc.downloadURL(url);
     } catch (error) {
       clearTimeout(timeout);
-      shiftPendingDownloadRequest(webContentsId);
+      const index = queue.findIndex((request) => request.resolve === resolve);
+      if (index >= 0) queue.splice(index, 1);
+      if (!queue.length) pendingDownloadRequestsByWebContentsId.delete(webContentsId);
       reject(error instanceof Error ? error : new Error(String(error)));
     }
   });

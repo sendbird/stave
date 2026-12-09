@@ -58,6 +58,7 @@ import {
 } from "../browser/browser-downloads";
 import {
   assertCdpAllowedForWebContentsId,
+  captureRedactedScreenshot,
   captureScreenshot,
   ensureDebuggerAttached,
   getDocumentHTML,
@@ -114,6 +115,7 @@ import type {
   LensSessionProfileArgs,
 } from "../../../src/lib/lens/lens.types";
 import { getMainWindow } from "../window";
+import { respondLensDownloadApproval } from "../browser/browser-download-approval";
 import { isTrustedLensRenderer } from "./lens-ipc-authorization";
 
 // ---------------------------------------------------------------------------
@@ -281,7 +283,7 @@ export function registerBrowserHandlers() {
   handleLens(
     "lens:respond-cdp-approval",
     async (_event, args: LensCdpApprovalResponse) => ({
-      ok: respondCdpApproval(args),
+      ok: respondLensDownloadApproval(args) || respondCdpApproval(args),
     }),
   );
 
@@ -680,7 +682,7 @@ export function registerBrowserHandlers() {
       assertLensDocumentIdentity(session, args.options?.documentId);
       const captureDocumentId = session.documentId;
       const { documentId: _documentId, ...captureOptions } = args.options ?? {};
-      const dataUrl = await captureScreenshot(
+      const { dataUrl, redactions } = await captureRedactedScreenshot(
         session.webContents.id,
         captureOptions,
         {
@@ -698,7 +700,7 @@ export function registerBrowserHandlers() {
         },
       );
       assertLensDocumentIdentity(session, captureDocumentId);
-      return { ok: true, dataUrl, documentId: captureDocumentId };
+      return { ok: true, dataUrl, documentId: captureDocumentId, redactions };
     } catch (err) {
       return {
         ok: false,

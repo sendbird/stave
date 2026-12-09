@@ -5,6 +5,13 @@ import type { LensActionEffects, LensDialogEffect } from "./browser-action-effec
 import { bindLensAutomation, runLensAutomation } from "./browser-automation-control";
 import { resolvePreferredBrowserSession } from "./browser-manager";
 
+const PAGE_ACTIONS = new Set([
+  "stave_lens_open_session", "stave_lens_navigate", "stave_lens_reload",
+  "stave_lens_click", "stave_lens_type", "stave_lens_evaluate",
+  "stave_lens_set_style", "stave_lens_fill_saved_account", "stave_lens_download",
+  "stave_lens_set_viewport", "stave_lens_set_appearance", "stave_lens_screenshot",
+]);
+
 const CAPTURE_TOOLS = new Set(["stave_lens_navigate", "stave_lens_reload", "stave_lens_click", "stave_lens_type", "stave_lens_evaluate", "stave_lens_set_style", "stave_lens_screenshot"]);
 
 function reportLensDialog(result: CallToolResult, dialog: LensDialogEffect): CallToolResult {
@@ -42,7 +49,18 @@ export function controlledLensTools(server: McpServer): McpServer {
             if (!CAPTURE_TOOLS.has(name)) return;
             if (!session || session.webContents.isDestroyed()) return;
             return captureLensPreview(session);
-          }, reportLensDialog);
+          }, {
+            actsOnPage: PAGE_ACTIONS.has(name),
+            reportDialog: reportLensDialog,
+            reportDenied: (response, downloads): CallToolResult => ({
+              ...response,
+              structuredContent: { ...response.structuredContent, downloads },
+              content: [
+                ...response.content,
+                { type: "text" as const, text: JSON.stringify({ downloads }) },
+              ],
+            }),
+          });
         };
         return Reflect.apply(target.registerTool, target, [name, config, wrapped]);
       };

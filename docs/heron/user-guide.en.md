@@ -1409,6 +1409,8 @@ Lens tells the agent when a page action changes the URL, opens a popup, handles 
 
 An agent can take a Lens screenshot while the tab is hidden. If Lens cannot prepare a frame, show the Lens tab and retry the screenshot.
 
+Lens masks passwords, payment and one-time-code fields, and cross-origin frames in agent screenshots and visual-comment images. The Screenshot menu saves the original image locally. Stave asks you to approve a download during an agent tool call or within five seconds of an agent action in the same Lens tab. An approval applies to a single file. Stave cancels the download if you deny it or leave the request unanswered for 60 seconds.
+
 ## Common shortcuts
 
 macOS uses Cmd; Windows and Linux use Ctrl. See the full list with Cmd/Ctrl+/.

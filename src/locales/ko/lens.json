@@ -1,4 +1,14 @@
 {
+  "lensDownloadApproval": {
+    "title": "Lens 다운로드를 허용할까요?",
+    "description": "에이전트가 Lens에서 다운로드를 시작했습니다.",
+    "file": "파일",
+    "hint": "허용하면 파일을 이 워크스페이스의 Lens 다운로드 폴더에 저장합니다. 승인 요청은 60초 후 만료됩니다.",
+    "expired": "다운로드 승인 요청이 만료되었습니다",
+    "responseFailed": "다운로드 승인에 응답하지 못했습니다",
+    "denied": "거부됨",
+    "pending": "승인 대기"
+  },
   "lensCdpApprovalDialog": {
     "cDPApprovalExpired": "CDP 승인 만료됨",
     "retryTheLensActionToShowA": "Lens 동작을 다시 시도해 새 승인 요청을 표시하거나 설정 > 브라우저 > Lens > 개발자 모드 > 고급 옵션 > 승인된 CDP 호스트에 호스트를 추가하세요.",

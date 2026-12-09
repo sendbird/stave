@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { getMainWindow } from "../window";
+import { bindLensAutomation } from "./browser-automation-control";
 import {
   getBrowserSession,
   normalizeLensSessionId,
@@ -316,6 +317,7 @@ export async function ensureBrowserSessionGuest(
     repositoryKey: options?.repositoryKey ?? null,
   });
 
+  bindLensAutomation(session);
   if (options?.restorePreviousUrl !== false) {
     restoreLensSessionUrl({
       workspaceId,

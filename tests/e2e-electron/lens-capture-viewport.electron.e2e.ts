@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { createServer, type Server } from "node:http";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
@@ -17,7 +17,7 @@ import {
   type McpToolResult,
   type StaveMcpEndpoint,
 } from "./harness/stave-mcp";
-import { decodePng, formatRgb, pixelAtFraction } from "./harness/png";
+import { decodePng, formatRgb, pixelAt, pixelAtFraction } from "./harness/png";
 
 /**
  * A screenshot must not change how a Lens page is drawn, and must show what
@@ -66,12 +66,30 @@ const TALL_PAGE = `<!doctype html>
 </html>`;
 
 async function startFixtureServer(): Promise<void> {
-  server = createServer((_request, response) => {
+  server = createServer((request, response) => {
     response.writeHead(200, {
       "content-type": "text/html; charset=utf-8",
       "cache-control": "no-store",
     });
-    response.end(TALL_PAGE);
+    if (request.url === "/redactions") {
+      const port = new URL(origin).port;
+      response.end(`<!doctype html><body style="margin:0;background:white">
+        <input id="password" type="password" value="synthetic" style="color:lime;position:absolute;left:20px;top:20px;width:120px;height:30px;background:lime">
+        <iframe src="http://localhost:${port}/frame" style="position:absolute;left:170px;top:20px;width:120px;height:55px"></iframe>
+        <iframe src="/frame" style="position:absolute;left:20px;top:90px;width:120px;height:50px;border:0"></iframe>
+        <div id="shadow" style="position:absolute;left:170px;top:90px"></div>
+        <div style="height:1900px"></div>
+        <div data-stave-redact style="width:150px;height:40px;background:lime"></div>
+        <script>
+          document.querySelector("#shadow").attachShadow({ mode: "open" }).innerHTML =
+            '<input autocomplete="section-pay cc-number" style="background:lime;width:100px;height:30px">';
+        </script>
+      </body>`);
+    } else if (request.url === "/frame") {
+      response.end('<body style="margin:0;background:lime"><input autocomplete="one-time-code" style="background:lime;width:50px;height:25px"></body>');
+    } else {
+      response.end(TALL_PAGE);
+    }
   });
   await new Promise<void>((resolve) => {
     server.listen(0, "127.0.0.1", resolve);
@@ -132,7 +150,7 @@ async function expectViewportFollowsGuestElement(zoom = 1) {
 }
 
 test.beforeAll(async () => {
-  repositoryDir = await mkdtemp(path.join(tmpdir(), "stave-e2e-project-"));
+  repositoryDir = await realpath(await mkdtemp(path.join(tmpdir(), "stave-e2e-project-")));
   execFileSync("git", ["init", "--initial-branch=main", repositoryDir], {
     stdio: "ignore",
   });
@@ -248,34 +266,30 @@ test.afterAll(async () => {
 });
 
 test("parallel screenshots leave the page following its element", async () => {
-  const presented = await callTool("stave_lens_present_session", {});
-  expect(presented.isError, presented.text).toBe(false);
-  await expect(
-    stave.page.locator(`webview[data-lens-session-id="${SESSION_ID}"]`),
-  ).toHaveCSS("opacity", "1");
-  // Presenting a session can still be settling a guest adoption/navigation.
-  // Exercise capture concurrency only after that separate lifecycle is stable.
-  let previousDocument = "";
-  let stableSamples = 0;
-  await expect
-    .poll(
-      async () => {
-        const state = await stave.app.evaluate(({ webContents }, url) => {
-          const guest = webContents
-            .getAllWebContents()
-            .find((wc) => wc.getURL().startsWith(url));
-          return guest
-            ? `${guest.id}:${guest.mainFrame.routingId}:${guest.getURL()}`
-            : "";
-        }, origin);
-        stableSamples =
-          state && state === previousDocument ? stableSamples + 1 : 0;
-        previousDocument = state ?? "";
-        return stableSamples >= 2;
-      },
-      { timeout: 10000, intervals: [100] },
-    )
-    .toBe(true);
+  const guest = stave.page.locator(`webview[data-lens-session-id="${SESSION_ID}"]`);
+  const fixture = `${origin}/tall`;
+  // Presenting can adopt and recreate the parked guest. Establish the visible
+  // fixture before exercising concurrent captures against a stable document.
+  const guestDocument = () => stave.app.evaluate(({ webContents }, url) => {
+    const guest = webContents.getAllWebContents().find((wc) => wc.getURL() === url);
+    return guest && !guest.isLoadingMainFrame() ? `${guest.id}:${guest.mainFrame.routingId}` : null;
+  }, fixture);
+  await expect(async () => {
+    if (!await guestDocument()) {
+      const loaded = await callTool("stave_lens_navigate", { url: fixture });
+      expect(loaded.isError, loaded.text).toBe(false);
+    }
+    const presented = await callTool("stave_lens_present_session", {});
+    expect(presented.isError, presented.text).toBe(false);
+    await expect(guest).toHaveCSS("opacity", "1", { timeout: 1_000 });
+    const document = await guestDocument();
+    expect(document).not.toBeNull();
+    let stableSamples = 0;
+    await expect.poll(async () => {
+      stableSamples = await guestDocument() === document ? stableSamples + 1 : 0;
+      return stableSamples;
+    }, { timeout: 800, intervals: [100] }).toBeGreaterThanOrEqual(3);
+  }).toPass({ timeout: 15_000 });
   const before = await guestViewport();
 
   const results = await Promise.all([
@@ -471,4 +485,57 @@ test("full-page failure restores scroll and page styles", async () => {
   expect(
     await guestPage().evaluate(() => document.documentElement.style.cssText),
   ).toBe(before.style ?? "");
+});
+
+test("agent captures mask sensitive pixels in the viewport, clips, and full-page tiles", async () => {
+  const navigation = await callTool("stave_lens_navigate", { url: `${origin}/redactions` });
+  expect(navigation.isError, navigation.text).toBe(false);
+  await expect.poll(() => guestPage().evaluate(() => {
+    const frames = [...document.querySelectorAll("iframe")];
+    return frames.length === 2 && frames[0]?.contentDocument === null &&
+      frames[1]?.contentDocument?.readyState === "complete" &&
+      frames[1]?.contentDocument?.querySelector("input") !== null;
+  })).toBe(true);
+
+  const black = { r: 0, g: 0, b: 0, a: 255 };
+  const capture = async (args: Record<string, unknown>) => {
+    const result = await callTool("stave_lens_screenshot", args);
+    expect(result.isError, result.text).toBe(false);
+    return { png: decodePng(Buffer.from(readScreenshotBase64(result), "base64")), result };
+  };
+  const visible = await capture({});
+  const { viewport, redactions } = visible.result.structuredContent as {
+    viewport: { innerWidth: number; innerHeight: number }; redactions: number;
+  };
+  expect(redactions).toBeGreaterThanOrEqual(4);
+  const at = (x: number, y: number) => pixelAtFraction(visible.png, x / viewport.innerWidth, y / viewport.innerHeight);
+  expect(at(32, 30)).toEqual(black);
+  expect(at(200, 42)).toEqual(black);
+  expect(at(32, 100)).toEqual(black);
+  expect(at(180, 100)).toEqual(black);
+  expect(at(5, 5)).toEqual({ r: 255, g: 255, b: 255, a: 255 });
+
+  const clipped = await capture({ selector: "#password" });
+  expect(clipped.result.structuredContent).toMatchObject({ redactions: 1 });
+  expect(pixelAtFraction(clipped.png, 0.5, 0.5)).toEqual(black);
+
+  const clip = { x: 25, y: 25, width: 20, height: 10 };
+  const annotation = await stave.page.evaluate((args) => window.api!.lens!.screenshot!(args), {
+    workspaceId: E2E_WORKSPACE_ID, lensSessionId: SESSION_ID, options: { clip },
+  });
+  expect(annotation).toMatchObject({ ok: true, redactions: 1 });
+  const annotationImage = decodePng(Buffer.from(annotation.dataUrl!.split(",")[1]!, "base64"));
+  expect(pixelAtFraction(annotationImage, 0.5, 0.5)).toEqual(black);
+
+  const saved = await stave.page.evaluate((args) => window.api!.lens!.saveScreenshot!(args), {
+    workspaceId: E2E_WORKSPACE_ID, lensSessionId: SESSION_ID, options: { clip },
+  });
+  expect(saved).toMatchObject({ ok: true, path: expect.any(String) });
+  const localImage = decodePng(await readFile(saved.path!));
+  expect(pixelAtFraction(localImage, 0.5, 0.5)).toEqual({ r: 0, g: 255, b: 0, a: 255 });
+
+  const full = await capture({ fullPage: true });
+  expect(full.png.height).toBe(1940);
+  expect(pixelAt(full.png, 30, 1910)).toEqual(black);
+  expect(pixelAt(full.png, 155, 1910)).toEqual({ r: 255, g: 255, b: 255, a: 255 });
 });

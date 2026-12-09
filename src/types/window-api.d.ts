@@ -2493,6 +2493,7 @@ interface LensCdpApprovalRequestPayload {
   url: string;
   host: string;
   reason: string;
+  kind?: "download";
   /** Epoch milliseconds when main will stop accepting this response. */
   expiresAt?: number;
 }
@@ -2512,7 +2513,7 @@ interface LensSessionProfileArgs {
 }
 
 type LensDownloadState =
-  "progressing" | "completed" | "cancelled" | "interrupted";
+  "awaiting-approval" | "progressing" | "completed" | "cancelled" | "interrupted" | "denied";
 
 interface LensDownloadEntry {
   id: string;
@@ -2826,6 +2827,7 @@ interface WindowLensApi extends LensReviewApi {
   }) => Promise<{
     ok: boolean;
     dataUrl?: string;
+    redactions?: number;
     documentId?: string;
     message?: string;
   }>;
