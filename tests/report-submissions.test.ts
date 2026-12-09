@@ -49,10 +49,19 @@ async function harness() {
     }), AGENT_RUN_NOW);
     return archived.artifacts;
   };
+  /** A blocked report in the same stage, as the host records it. */
+  const block = (turnId: string) => {
+    const current = aggregate();
+    const record = currentStageRecord(current);
+    store.apply(recordStageReport({
+      aggregate: current, expected: { stageId: record.stageId, attempt: record.attempt },
+      report: { outcome: "blocked", missing: "Need access.", kind: "permission" }, turnId, now: AGENT_RUN_NOW,
+    }), AGENT_RUN_NOW);
+  };
   const restart = () => { db.close(); db = new Database(dbPath); store = new AgentRunStore(db); };
-  const opens = (turnId: string, inline?: Set<string>) =>
-    submittedArtifactsForTurn({ detail: aggregate(), turnId, inlineRenderIds: inline }).links.map((link) => link.label);
-  return { report, restart, aggregate, opens, close: () => db.close() };
+  const submitted = (turnId: string, inline?: Set<string>) => submittedArtifactsForTurn({ detail: aggregate(), turnId, inlineRenderIds: inline });
+  const opens = (turnId: string, inline?: Set<string>) => submitted(turnId, inline).links.map((link) => link.label);
+  return { report, block, restart, aggregate, submitted, opens, close: () => db.close() };
 }
 
 test("with comparison A and B both retained, each answer opens only the page it submitted, also after a restart", async () => {
@@ -110,7 +119,19 @@ test("a page shown inline in the answer is offered once, and a page the run no l
   h.close();
 });
 
-test("a blocked report keeps earlier answers' pages; the list stays bounded", () => {
+test("a blocked report keeps earlier answers' pages; the list stays bounded", async () => {
+  // A later blocked report in the same stage: the earlier answer still opens the page it submitted, also after a restart and a later report.
+  const h = await harness();
+  await h.report("turn-1", { "Comparison A": "<h1>A</h1>" });
+  h.block("turn-2");
+  expect(h.submitted("turn-1")).toMatchObject({ links: [{ label: "Comparison A" }], missing: 0 });
+  h.restart();
+  expect(h.submitted("turn-1")).toMatchObject({ links: [{ label: "Comparison A" }], missing: 0 });
+  await h.report("turn-3", { "Comparison C": "<h1>C</h1>" });
+  expect(h.submitted("turn-1")).toMatchObject({ links: [{ label: "Comparison A" }], missing: 0 });
+  expect(h.opens("turn-3")).toEqual(["Comparison C"]);
+  h.close();
+
   const running = patchCurrent(agentRunFixture(), { status: "running", startedAt: AGENT_RUN_NOW.toISOString() });
   const submissions = [{ turnId: "turn-1", turnRevision: 1, reportRevision: 1, htmlIds: ["page"] }];
   const reported = patchCurrent(running, { reportRevision: 1, report: { ...COMPLETE_REPORT, reportedAt: AGENT_RUN_NOW.toISOString(), turnId: "turn-1", turnRevision: 1, submissions } });

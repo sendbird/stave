@@ -22,7 +22,8 @@ export function submittedArtifactsForTurn(args: {
     }
   }
   if (!latest) return empty;
-  const retained = new Map(args.detail.stages.flatMap((stage) => stage.report?.outcome === "complete" ? stage.report.artifacts : [])
+  // A blocked report carries the saved pages the reports before it kept.
+  const retained = new Map(args.detail.stages.flatMap((stage) => stage.report?.artifacts ?? [])
     .flatMap((artifact) => {
       const id = savedHtmlReference(artifact.url);
       return id ? [[id, artifact] as const] : [];
