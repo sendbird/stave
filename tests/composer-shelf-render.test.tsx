@@ -309,7 +309,7 @@ describe("turn run line", () => {
       surface: surface({ activity: activity({ pendingInteraction: "approval" }), hasPendingInteractionCard: true }),
     });
     expect(waiting).toContain('data-state="waiting"');
-    expect(waiting).toContain("Waiting for approval");
+    expect(waiting).toContain("Awaiting approval");
     expect(waiting).not.toContain("Review to continue");
     expect(waiting).not.toContain("Approval needed");
   });

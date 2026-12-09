@@ -154,8 +154,8 @@ for (const [lang, width] of [["ko", 390], ["en", 1440]] as const) {
 }
 
 test("the state is one of the task's words, in both languages, and only running work moves", async ({ page }) => {
-  for (const [lang, words] of [["en", { release: "Waiting for you", billing: "Working", "search-index": "Waiting", migration: "Waiting", docs: "Finished" }],
-    ["ko", { release: "사용자 확인 대기 중", billing: "작업 중", "search-index": "대기 중", migration: "대기 중", docs: "완료" }]] as const) {
+  for (const [lang, words] of [["en", { release: "Needs you", billing: "Working", "search-index": "Waiting", migration: "Waiting", docs: "Done" }],
+    ["ko", { release: "사용자 확인 필요", billing: "작업 중", "search-index": "대기 중", migration: "대기 중", docs: "완료" }]] as const) {
     await openTray(page, `tray=true&live=true&queued=true&lang=${lang}`, 1440);
     for (const [id, word] of Object.entries(words)) await expect(page.locator(`[data-tars-card="${id}"] [data-tars-card-state]`), id).toHaveText(word);
     // Tars's own state words are not on a folded card.
@@ -174,10 +174,10 @@ test("cases beyond the lanes read right: on hold, a helper's request, review-onl
   test.setTimeout(90_000);
   const cases = [
     { id: "card-hold", state: "on-hold", word: { en: "Waiting", ko: "대기 중" }, controls: ["title"] },
-    { id: "card-helper", state: "waiting", word: { en: "Waiting for you", ko: "사용자 확인 대기 중" }, controls: ["title", "openTask"] },
+    { id: "card-helper", state: "waiting", word: { en: "Needs you", ko: "사용자 확인 필요" }, controls: ["title", "openTask"] },
     // A pull request ready to merge and a quiet turn are Fleet's review rows: the work still runs.
     { id: "card-signals", state: "working", word: { en: "Working", ko: "작업 중" }, controls: ["title", "openTask"] },
-    { id: "card-question", state: "waiting", word: { en: "Waiting for you", ko: "사용자 확인 대기 중" }, controls: ["title", "answer"] },
+    { id: "card-question", state: "waiting", word: { en: "Needs you", ko: "사용자 확인 필요" }, controls: ["title", "answer"] },
     // Work that has not started waits, and says for what; it never reads as working.
     { id: "card-preparing", state: "on-hold", word: { en: "Waiting", ko: "대기 중" }, controls: ["title"] },
   ] as const;

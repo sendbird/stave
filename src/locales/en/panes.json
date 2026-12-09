@@ -35,14 +35,14 @@
     "backToFleetView": "Back to Fleet View",
     "fleetView": "Fleet View",
     "createNewPaneTab": "Create new pane tab",
-    "newTask": "New Task",
-    "newCLISession": "New CLI Session",
-    "startHere": "Start Here",
+    "newTask": "New task",
+    "newCLISession": "New CLI session",
+    "startHere": "Start here",
     "isUnavailableInThisEnvironment": "{{value1}} is unavailable in this environment",
     "continueFromTheActiveTaskContext": "Continue from the active task context",
     "selectAnActiveTaskFirst": "Select an active task first",
     "useTheCurrentWorkspaceContext": "Use the current workspace context",
-    "newTerminal": "New Terminal",
+    "newTerminal": "New terminal",
     "newLens": "New Lens",
     "paneOptions": "Pane options",
     "taskHistory": "Task History",
@@ -80,11 +80,11 @@
   },
   "paneWatermark": {
     "noOpenTabs": "No open tabs",
-    "pickAWorkspace": "Pick a Workspace",
+    "pickAWorkspace": "Pick a workspace",
     "openATaskCLISessionOrTerminal": "Open a task, CLI session, or terminal to get started.",
     "selectAWorkspaceFromTheLeftSidebar": "Select a workspace from the left sidebar to continue.",
-    "newTask": "New Task",
-    "newTerminal": "New Terminal"
+    "newTask": "New task",
+    "newTerminal": "New terminal"
   },
   "taskHistoryDrawer": {
     "taskHistory": "Task History",

@@ -47,7 +47,7 @@ describe("describeDelegatedTaskPhase", () => {
       blocked: false,
     });
     expect(describeDelegatedTaskPhase(buildChild({ phase: "running" }))).toEqual({
-      label: "Running",
+      label: "Working",
       tone: "active",
       blocked: false,
     });
@@ -57,7 +57,7 @@ describe("describeDelegatedTaskPhase", () => {
       blocked: false,
     });
     expect(describeDelegatedTaskPhase(buildChild({ phase: "completed" }))).toEqual({
-      label: "Completed",
+      label: "Done",
       tone: "done",
       blocked: false,
     });
@@ -105,7 +105,7 @@ describe("describeDelegatedTaskPhase", () => {
     // still wins and the row keeps reading as completed.
     expect(
       describeDelegatedTaskPhase(buildChild({ phase: "completed" }), "approval"),
-    ).toEqual({ label: "Completed", tone: "done", blocked: false });
+    ).toEqual({ label: "Done", tone: "done", blocked: false });
   });
 });
 

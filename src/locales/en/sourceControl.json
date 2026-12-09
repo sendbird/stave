@@ -77,7 +77,7 @@
     "completed": "Completed",
     "failure": "Failed",
     "success": "Passed",
-    "cancelled": "Canceled",
+    "cancelled": "Cancelled",
     "skipped": "Skipped",
     "timedOut": "Timed out"
   },

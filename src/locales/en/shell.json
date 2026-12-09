@@ -1118,7 +1118,7 @@
     "untitled": "Untitled task",
     "defaultWorkspace": "Default workspace",
     "state": {
-      "running": "Running",
+      "running": "Working",
       "completed": "Done",
       "failed": "Failed",
       "cancelled": "Stopped",
@@ -1297,12 +1297,12 @@
     "states": {
       "queued": "Queued",
       "preparing": "Preparing",
-      "running": "Running",
+      "running": "Working",
       "waiting": "Waiting",
       "paused": "Paused",
-      "completed": "Completed",
+      "completed": "Done",
       "blocked": "Blocked",
-      "cancelled": "Cancelled",
+      "cancelled": "Stopped",
       "takenOver": "Taken over",
       "resultReady": "Result ready"
     },
@@ -2902,7 +2902,7 @@
       "decision": "{{question}} · {{state}}",
       "action": "{{action}} · {{status}}",
       "decisions": {
-        "waiting": "Waiting for you",
+        "waiting": "Needs you",
         "answered": "Answered",
         "invalid": "No longer valid",
         "retired": "No longer waiting",
@@ -3101,12 +3101,12 @@
     },
     "status": {
       "working": "Working",
-      "waiting": "Waiting for you",
+      "waiting": "Needs you",
       "idle": "Idle"
     },
     "agentStatus": {
-      "running": "Running",
-      "finished": "Finished",
+      "running": "Working",
+      "finished": "Done",
       "failed": "Failed",
       "stopped": "Stopped",
       "idle": "Idle"

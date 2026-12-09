@@ -117,7 +117,7 @@ describe("Tars live progress UI", () => {
     expect(blocked).not.toContain("Needs you");
     expect(blocked).toContain('data-state="halted"');
     const completed = renderToStaticMarkup(createElement(TarsActivityNoticeLine, { notice: { activity: activity("completed"), kind: "completed" } }));
-    expect(completed).toContain(">Completed<");
+    expect(completed).toContain(">Done<");
     expect(completed).toContain('data-state="ready"');
     await applyAppLocale("ko");
     try {

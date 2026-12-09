@@ -655,7 +655,7 @@ describe("TurnActivity", () => {
     );
 
     // The attention state names itself instead of showing raw counts.
-    expect(html).toContain("Waiting for approval");
+    expect(html).toContain("Awaiting approval");
     expect(html).toContain("Explore");
     expect(html).not.toContain("Completed (1)");
     expect(html).toContain("1/3");

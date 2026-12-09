@@ -187,12 +187,12 @@ describe("one badge on every surface", () => {
     }
   }
 
-  test("two approvals open: answering one leaves every surface on Needs your answer, answering both turns them to Running", () => {
+  test("two approvals open: answering one leaves every surface on Needs your answer, answering both turns them to Working", () => {
     applyRuntimeLocale("ko");
     const steps: Array<[ChatMessage[], string]> = [
       [[assistant([approval("a1"), approval("a2")])], "답변 필요 · 승인"],
       [[assistant([approval("a1", "approval-responded"), approval("a2")])], "답변 필요 · 승인"],
-      [[assistant([approval("a1", "approval-responded"), approval("a2", "approval-responded")])], "실행 중"],
+      [[assistant([approval("a1", "approval-responded"), approval("a2", "approval-responded")])], "작업 중"],
     ];
     for (const [messages, words] of steps) {
       const status = describeAgentRunStatus(runs.working, agentRunDecisionOfMessages(messages));
@@ -200,13 +200,13 @@ describe("one badge on every surface", () => {
       const surfaces = renderSurfaces(runs.working, messages);
       expectOneBadge(surfaces, status);
       for (const html of [surfaces.sidebar, surfaces.fleet, surfaces.activity!]) expect(html).toContain(words);
-      expect(surfaces.bar).toContain(`data-state="${words === "실행 중" ? "running" : "needs-answer"}"`);
+      expect(surfaces.bar).toContain(`data-state="${words === "작업 중" ? "running" : "needs-answer"}"`);
     }
   });
 
   test("an ended run's panel state and result card agree", () => {
     for (const [detail, label, card] of [
-      [runs.ready, "Completed", "agent-run-result"],
+      [runs.ready, "Done", "agent-run-result"],
       [runs.failed, "Stopped", "agent-run-reason"],
       [runs.stopped, "Stopped", null],
     ] as const) {

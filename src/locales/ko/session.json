@@ -408,7 +408,7 @@
       "all": "전체",
       "needsYou": "확인 필요",
       "failed": "실패",
-      "running": "실행 중",
+      "running": "작업 중",
       "done": "완료",
       "stopped": "중지됨"
     },
@@ -861,12 +861,12 @@
     "getTurnActivityStatusLabel2": "실패함",
     "getTurnActivityStatusLabel3": "대기 중",
     "getTurnActivityStatusLabel4": "대기열에 추가됨",
-    "getTurnActivityStatusLabel5": "실행 중",
+    "getTurnActivityStatusLabel5": "작업 중",
     "turnActivityStatusIcon": "완료됨",
     "turnActivityStatusIcon2": "실패함",
     "turnActivityStatusIcon3": "대기 중",
     "turnActivityStatusIcon4": "대기열에 추가됨",
-    "turnActivityStatusIcon5": "실행 중"
+    "turnActivityStatusIcon5": "작업 중"
   },
   "turnActivityUtils": {
     "describeRetainedTurnHeadline": "턴 실패함",
@@ -1360,7 +1360,7 @@
   "taskState": {
     "working": "작업 중",
     "onHold": "대기 중",
-    "waiting": "사용자 확인 대기 중",
+    "waiting": "사용자 확인 필요",
     "blocked": "막힘",
     "finished": "완료",
     "stopped": "중지됨",

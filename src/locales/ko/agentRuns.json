@@ -977,7 +977,7 @@
     "waitedFor": "{{time}} 대기"
   },
   "badge": {
-    "running": "실행 중",
+    "running": "작업 중",
     "needsAnswer": "답변 필요",
     "paused": "일시정지",
     "halted": "멈춤",
