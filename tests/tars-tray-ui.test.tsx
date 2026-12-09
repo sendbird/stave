@@ -56,7 +56,7 @@ describe("Tars tray UI", () => {
     expect(describeTarsTrayCounts(counts({ inProgress: 2, needsYou: 1, done: 3 }))).toBe("1 needs you · 2 in progress · 3 done");
     // Running work that needs the user is counted in Needs you, where its card is, never as a second "running" number.
     expect(describeTarsTrayCounts(counts({ running: 3, needsYou: 16, done: 4 }), "ready", 7)).toBe("16 need you · 4 done · 7 outputs");
-    expect(describeTarsTrayCounts(counts({}))).toBe("No work yet");
+    expect(describeTarsTrayCounts(counts({}))).toBe("Work");
     await inKorean(() => expect(describeTarsTrayCounts(counts({ inProgress: 2, needsYou: 1, done: 3 }), "ready", 7)).toBe("확인 필요 1 · 진행 중 2 · 끝남 3 · 산출물 7"));
   });
 
@@ -87,7 +87,7 @@ describe("Tars tray UI", () => {
     expect(renderToStaticMarkup(createElement(TarsTrayStatusNote, { status: "unavailable" }))).toContain("could not be read");
     const indicator = renderToStaticMarkup(createElement(TarsTrayToggle, { pinned: true, counts: none, status: "checking", open: true, onOpenChange() {}, panelId: "tray", children: null }));
     expect(indicator).toContain("Checking work…");
-    expect(indicator).not.toContain("No work yet");
+    expect(indicator).not.toContain(">Work<");
     await inKorean(() => expect(describeTarsTrayCounts(none, "checking")).toBe("맡긴 일 확인 중…"));
   });
 

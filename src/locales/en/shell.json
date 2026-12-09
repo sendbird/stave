@@ -1177,6 +1177,8 @@
       },
       "examples": {
         "title": "Try asking",
+        "showMore": "More examples",
+        "showFewer": "Fewer examples",
         "groups": {
           "delegate": "Hand off work",
           "steer": "Check or steer work",
@@ -1230,7 +1232,7 @@
           "prompt": "Clear this conversation."
         },
         "clearDone": {
-          "label": "Clear finished work",
+          "label": "Empty the Done list",
           "prompt": "Clear finished work from the Done list."
         },
         "workspace": {
@@ -1242,7 +1244,7 @@
           "prompt": "Pause all running work"
         },
         "cleanup": {
-          "label": "Clean up finished",
+          "label": "Archive finished workspaces",
           "prompt": "Clean up the finished work"
         }
       },
@@ -1250,7 +1252,7 @@
         "title": "Where {{name}} can work",
         "more_one": "+{{count}} more",
         "more_other": "+{{count}} more",
-        "none": "No repository is registered yet. Add one with “{{action}}” in the sidebar. Until then {{name}} can answer questions but cannot start work."
+        "none": "No repository is registered yet. Add one to let {{name}} start work."
       }
     },
     "openTask": "Open task",
@@ -1581,7 +1583,7 @@
         "inProgress_other": "{{count}} in progress",
         "done_one": "{{count}} done",
         "done_other": "{{count}} done",
-        "empty": "No work yet",
+        "empty": "Work",
         "show": "Show work",
         "hide": "Hide work",
         "checking": "Checking work…",

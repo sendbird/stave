@@ -395,6 +395,9 @@ function TarsViewContent() {
     openTray.current();
     focusTarsTrayLane(tray.lanes.needsYou.some((card) => card.row.id === id) ? "needsYou" : "running", id);
   };
+  const showRunningStrip = !(side?.target.kind === "timeline" && !side.target.agentRunId && running.length === 1 && running[0]?.row.id === side.target.responsibilityId);
+  const startHasRunningStrip = conversation.conversation?.messages.length === 0 && showRunningStrip && running.length > 0;
+  const headerCounts = startHasRunningStrip ? { ...tray.counts, inProgress: 0 } : tray.counts;
   // A start-screen count shows its lane in the tray, as the tray's own indicator would, and moves focus there.
   const startInfo = useMemo<TarsStartInfo>(() => ({ counts: startCounts, repositories: startRepositories, canPublish: publishing.available, canClear: clearing.available,
     onOpenCount: (count) => { openTray.current(); focusTarsTrayLane(count.lane, count.responsibilityId); } }),
@@ -424,7 +427,7 @@ function TarsViewContent() {
   };
   return <div ref={viewRef} className={sx(styles.root, textWrap.keepAll)} data-testid="tars-view" data-tars-tray-pinned={pinned ? "true" : "false"} onKeyDown={onKeyDown}>
     <GlobalPageHeader title={snapshot?.identity.name ?? t("shell:tars.title")} titleIcon={<TarsMark />} actions={<div className={sx(styles.actions)}>
-      <TarsTrayToggle pinned={pinned} counts={tray.counts} status={trayStatus} outputs={outputs.length} open={trayOpen} onOpenChange={onTrayOpenChange} panelId={trayId} headerActions={trayGrouping}>{trayBody}</TarsTrayToggle>
+      <TarsTrayToggle pinned={pinned} counts={headerCounts} status={trayStatus} outputs={outputs.length} open={trayOpen} onOpenChange={onTrayOpenChange} panelId={trayId} headerActions={trayGrouping}>{trayBody}</TarsTrayToggle>
       <TarsActivityPanel open={activityOpen} onOpenChange={setActivityOpen} conversation={conversation.conversation} responsibilities={snapshot ? responsibilities : null}
         onEditRequest={text => controller.current?.insert(text)} onOpenDecision={id => controller.current?.showDecisionById(id)}
         failed={Boolean(conversation.error)} onReload={() => void conversation.refresh()} onOpenWork={(id) => openSide({ responsibilityId: id, kind: "brief" })} />
@@ -457,8 +460,7 @@ function TarsViewContent() {
         titleOf={(id) => responsibilities.find((row) => row.id === id)?.title} rowOf={rowOf} workspaceNameOf={workspaceNameOf} onOpenTask={openRequestTask} agentNameOf={(id) => agentNames.get(id)} flows={flows}
         responsibilities={snapshot ? responsibilities : null} onAnswer={answer} onDismissDecision={dismissDecision} controller={controller} sidePanel={pinned ? null : sideView}
         onOpenPublish={openPublish} publish={publishing.available ? publishing.context : undefined} draftBridge={api} clear={clearing.available ? clearing : undefined} suggestions={suggestions}
-        composerStatus={side?.target.kind === "timeline" && !side.target.agentRunId && running.length === 1 && running[0]?.row.id === side.target.responsibilityId
-          ? null : <TarsRunningStrip items={running} onShowAll={showRunningWork} />} /></TarsStartContext></TarsAllowRulesProvider>
+        composerStatus={showRunningStrip ? <TarsRunningStrip items={running} onShowAll={showRunningWork} /> : null} /></TarsStartContext></TarsAllowRulesProvider>
       </TarsResultProvider>
       {pinned ? sideView : null}
       {/* Folded, not removed, while the side view has its column: what opened the side view is still there to take focus back. */}
