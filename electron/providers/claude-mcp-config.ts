@@ -421,3 +421,60 @@ export async function buildClaudeMcpSessionConfig(args: {
 export async function resolveClaudeMcpServers(args: Parameters<typeof buildClaudeMcpSessionConfig>[0]) {
   return (await buildClaudeMcpSessionConfig(args)).mcpServers;
 }
+
+/** Prefix of the Claude child env vars that carry MCP config values. */
+export const CLAUDE_MCP_SECRET_ENV_PREFIX = "STAVE_MCP_SECRET_";
+
+/**
+ * The SDK passes every non-`sdk` `mcpServers` entry to the Claude CLI as
+ * `--mcp-config <json>`, so any token in it (header, env value, argument or
+ * URL query) would be readable from the process list by any local user.
+ *
+ * The CLI expands `${VAR}` from its own environment in stdio `args`/`env` and
+ * HTTP/SSE `url`/`headers`, and matches MCP allow/deny policy against the
+ * expanded value. Each such value therefore moves into a `STAVE_MCP_SECRET_<n>`
+ * variable of the Claude child's environment, and the config carries only the
+ * reference. Values that already reference a variable keep expanding from the
+ * environment unchanged; `type`, `command` and in-process `sdk` servers are
+ * left alone.
+ */
+export function externalizeClaudeMcpSecrets(
+  servers: Record<string, McpServerConfig> | undefined,
+): { mcpServers?: Record<string, McpServerConfig>; env: Record<string, string> } {
+  const env: Record<string, string> = {};
+  if (!servers) return { env };
+  const reference = (value: string) => {
+    if (!value || value.includes("${")) return value;
+    const name = `${CLAUDE_MCP_SECRET_ENV_PREFIX}${Object.keys(env).length}`;
+    env[name] = value;
+    return `\${${name}}`;
+  };
+  const referenceValues = (record: Record<string, string>) =>
+    Object.fromEntries(Object.entries(record).map(([key, value]) => [key, reference(value)]));
+  const externalize = (config: McpServerConfig): McpServerConfig => {
+    switch (config.type) {
+      case "http":
+      case "sse":
+        return {
+          ...config,
+          url: reference(config.url),
+          ...(config.headers ? { headers: referenceValues(config.headers) } : {}),
+        };
+      case "stdio":
+      case undefined:
+        return {
+          ...config,
+          ...(config.args ? { args: config.args.map(reference) } : {}),
+          ...(config.env ? { env: referenceValues(config.env) } : {}),
+        };
+      default:
+        return config;
+    }
+  };
+  return {
+    mcpServers: Object.fromEntries(
+      Object.entries(servers).map(([name, config]) => [name, externalize(config)]),
+    ),
+    env,
+  };
+}

@@ -176,6 +176,7 @@ import {
 } from "./mcp-config-refresh";
 import {
   buildClaudeMcpSessionConfig,
+  externalizeClaudeMcpSecrets,
   type ClaudeMcpConfigDiagnostic,
 } from "./claude-mcp-config";
 import { resolveSharedClaudeMcpStateFile } from "../provider-accounts/shared-mcp";
@@ -1181,6 +1182,12 @@ export function buildClaudeQueryOptions(args: {
           : {}),
         ...(sandboxCredentials ? { credentials: sandboxCredentials } : {}),
       };
+  // Every query's MCP servers pass through here, so no token reaches the
+  // `--mcp-config` argument. A tool-less turn drops both servers and values.
+  const toolsDisabled = isToolsDisabledTurn(args.runtimeOptions);
+  const mcp = toolsDisabled
+    ? { mcpServers: undefined, env: {} }
+    : externalizeClaudeMcpSecrets(args.mcpServers);
 
   return {
     permissionMode,
@@ -1312,7 +1319,7 @@ export function buildClaudeQueryOptions(args: {
           supportedDialogKinds: ["refusal_fallback_prompt"],
         }
       : {}),
-    ...(args.mcpServers ? { mcpServers: args.mcpServers } : {}),
+    ...(mcp.mcpServers ? { mcpServers: mcp.mcpServers } : {}),
     ...(args.secondaryReadOnly
       ? {
           persistSession: false,
@@ -1333,12 +1340,15 @@ export function buildClaudeQueryOptions(args: {
         enabledPlugins: resolveClaudePluginLoadDecision({ enabledPlugins: args.enabledPlugins, mode: args.runtimeOptions?.claudePluginMode, secondaryReadOnly: args.secondaryReadOnly }),
       }),
       ...claudeNativePlanEnv(args.runtimeOptions, args.secondaryReadOnly),
+      // Last, so neither a bound secret nor an inherited variable can replace
+      // a value the MCP config references.
+      ...mcp.env,
     },
     ...(args.claudeExecutablePath.length > 0
       ? { pathToClaudeCodeExecutable: args.claudeExecutablePath }
       : {}),
     // Last, so no option above brings a tool or an MCP server back.
-    ...(isToolsDisabledTurn(args.runtimeOptions) ? CLAUDE_TOOLLESS_QUERY_OPTIONS : {}),
+    ...(toolsDisabled ? CLAUDE_TOOLLESS_QUERY_OPTIONS : {}),
   };
 }
 

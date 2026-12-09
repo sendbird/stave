@@ -251,6 +251,15 @@ where possible. Renderer-facing diagnostics are
 bounded and redact credential-like URL details, bearer values, and token-shaped
 assignments.
 
+Claude sessions receive their MCP connection values (remote URLs, headers,
+stdio arguments and environment values) through the Claude process
+environment, not its command line, so they do not appear in the system process
+list. A value that already references an environment variable is passed
+unchanged. The Claude process environment is inherited by its stdio servers and
+can be read by commands the session runs. Codex, Cursor, Kiro, and OpenCode
+receive MCP configuration through their protocol connection to Stave rather
+than command-line arguments.
+
 One-click sharing refuses a remote URL with hidden user information, query
 details, a fragment, or invalid syntax. Add that destination manually so an
 opaque URL cannot cross provider boundaries without review.
