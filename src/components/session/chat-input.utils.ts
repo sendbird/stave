@@ -170,15 +170,8 @@ function shouldHandleApprovalShortcut(
   // so a plain Enter meant for something else never allows a tool. A held
   // key answers once.
   const modPressed = Boolean(args.ctrlKey || args.metaKey);
-  if (args.withMod ? !modPressed || args.repeat : modPressed) {
-    return false;
-  }
-  if (args.altKey || args.shiftKey || args.isComposing) {
-    return false;
-  }
-  if (args.targetIsContentEditable) {
-    return false;
-  }
+  if (args.withMod ? !modPressed || args.repeat : modPressed) return false;
+  if (args.altKey || args.shiftKey || args.isComposing || args.targetIsContentEditable) return false;
 
   const targetTagName = args.targetTagName?.toUpperCase() ?? null;
   if (targetTagName && APPROVAL_SHORTCUT_BLOCKED_TAGS.has(targetTagName)) {
@@ -195,18 +188,11 @@ function shouldHandleApprovalShortcut(
 
 /** Cmd/Ctrl+Enter: allow the shown request once (`approval.approve`). */
 export function shouldHandleApprovalAllowShortcut(args: ApprovalShortcutArgs) {
-  return shouldHandleApprovalShortcut({
-    ...args,
-    expectedKey: "Enter",
-    withMod: true,
-  });
+  return shouldHandleApprovalShortcut({ ...args, expectedKey: "Enter", withMod: true });
 }
 
 export function shouldHandleApprovalTabShortcut(args: ApprovalShortcutArgs) {
-  return shouldHandleApprovalShortcut({
-    ...args,
-    expectedKey: "Tab",
-  });
+  return shouldHandleApprovalShortcut({ ...args, expectedKey: "Tab" });
 }
 
 export function buildApprovalGuidancePrompt(args: {
