@@ -104,6 +104,9 @@ export function lensSiteToolsEnabled(): boolean {
   return getLensSecurityConfig().siteToolsEnabled === true;
 }
 
+/** How often a running site tool call checks for a takeover or pause. */
+const LENS_SITE_TOOL_PAUSE_POLL_MS = 100;
+
 type SiteToolTarget = { origin: string; name: string; registrationId: string };
 
 async function evaluateSiteTool(wc: Electron.WebContents, origin: string, operation: string): Promise<unknown> {
@@ -167,7 +170,28 @@ export async function callLensSiteTool(
   const inputJson = validateLensSiteToolInput(tool.schemaJson, input);
   onAction();
   const args = [origin, name, registrationId, inputJson].map((value) => JSON.stringify(value)).join(", ");
-  const value = await evaluateSiteTool(wc, origin, `call(${args})`);
+  // A takeover or pause during the callback aborts it in the page, so the
+  // callback's signal fires and no further result is used.
+  let stopped: unknown;
+  const watch = setInterval(() => {
+    if (stopped !== undefined) return;
+    try {
+      assertLensAutomationAllowed();
+    } catch (error) {
+      stopped = error;
+      const abortArgs = [origin, name, registrationId].map((item) => JSON.stringify(item)).join(", ");
+      void wc.mainFrame
+        .executeJavaScript(`window[${JSON.stringify(LENS_SITE_TOOLS_BRIDGE)}]?.abort(${abortArgs})`)
+        .catch(() => undefined);
+    }
+  }, LENS_SITE_TOOL_PAUSE_POLL_MS);
+  let value: unknown;
+  try {
+    value = await evaluateSiteTool(wc, origin, `call(${args})`);
+  } finally {
+    clearInterval(watch);
+  }
+  if (stopped !== undefined) throw stopped;
   const result = z.object({ status: z.string(), json: z.string().optional() }).safeParse(value);
   if (result.data?.status === "ok" && result.data.json !== undefined) {
     return readLensSiteToolResult(result.data.json);

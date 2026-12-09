@@ -149,7 +149,8 @@ top-level `type: "object"` and common property, scalar, and array constraints.
 It excludes references, regex, and combinators. Each page can register up to
 24 tools with at most 8 KiB of schema each. Calls accept and return up to 64 KiB
 of JSON. Larger results fail. The callback receives an abort signal after five
-seconds. A timeout or takeover cannot undo side effects or forcibly stop page
+seconds, or as soon as you take over the page or pause agent access; the call
+then fails. A timeout or takeover cannot undo side effects or forcibly stop page
 JavaScript that ignores the signal.
 
 ### Inspect A Page And Send A Fix Request

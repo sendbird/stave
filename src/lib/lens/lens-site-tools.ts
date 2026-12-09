@@ -95,6 +95,12 @@ export function installLensSiteTools(options: {
           registrationId, name, description, schemaJson,
         }));
       },
+      abort(expectedOrigin: string, name: string, registrationId: string) {
+        const tool = registry.get(name);
+        if (location.origin === expectedOrigin && tool?.registrationId === registrationId) {
+          tool.controller?.abort();
+        }
+      },
       async call(expectedOrigin: string, name: string, registrationId: string, inputJson: string) {
         const tool = registry.get(name);
         if (location.origin !== expectedOrigin || expectedOrigin !== origin ||
@@ -113,6 +119,8 @@ export function installLensSiteTools(options: {
                 reject(new Error("Lens site tool timed out."));
                 controller.abort();
               }, options.timeoutMs);
+              // Stave aborts a running call when the user takes over the page.
+              controller.signal.addEventListener("abort", () => reject(new Error("Lens site tool aborted.")), { once: true });
             }),
           ]);
           if (controller.signal.aborted) return { status: "stale" };
