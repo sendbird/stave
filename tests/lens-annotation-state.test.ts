@@ -3,7 +3,6 @@ import {
   applyLensAnnotationEvent,
   invalidateLensAnnotationDocument,
   raiseLensAnnotationPinFloor,
-  resetLensAnnotationPinFloor,
   type LensAnnotationDocumentState,
 } from "../electron/main/browser/browser-annotation-state";
 import {
@@ -197,16 +196,11 @@ it("keeps the session pin floor across documents so a draft never repeats a numb
   expect(raiseLensAnnotationPinFloor(current, undefined)).toBe(5);
 });
 
-it("re-bases the pin floor on the drafts and the live page when annotation mode starts", () => {
+it("never lowers the session pin floor when annotation mode restarts", () => {
   const current = state();
-  current.annotationPinFloor = 9_990;
-  // Sent comments no longer hold numbers; the live page's pin 1 still does.
-  expect(resetLensAnnotationPinFloor(current, 0)).toBe(1);
-  expect(resetLensAnnotationPinFloor(current, 7)).toBe(7);
-  current.annotations = [{ ...annotation("document-old"), pin: 12 }];
-  expect(resetLensAnnotationPinFloor(current, 7)).toBe(12);
-  // Pins left from an older document do not hold numbers on the new one.
-  current.documentId = "document-new";
-  expect(resetLensAnnotationPinFloor(current, 3)).toBe(3);
-  expect(resetLensAnnotationPinFloor(current, Number.NaN)).toBe(0);
+  current.annotationPinFloor = 12;
+  // A restart seeds from the drafts; numbers the live page or a pending send
+  // still holds must not be issued again.
+  expect(raiseLensAnnotationPinFloor(current, 0)).toBe(12);
+  expect(raiseLensAnnotationPinFloor(current, 20)).toBe(20);
 });

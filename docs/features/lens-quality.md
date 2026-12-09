@@ -36,9 +36,9 @@ measured by completed workflows rather than the number of controls.
 
 - Visual feedback drafts list each comment once. Selecting a row edits its
   request; its remove button deletes that comment and its page pin before
-  sending. Pin numbers continue across pages while visual comments stay on,
-  and restart above the drafts' highest number when they are turned on, so a
-  draft that spans pages never repeats a number. Intent and priority are
+  sending. Pin numbers keep increasing across pages within a Lens session and
+  start above the drafts' highest number, so a draft that spans pages never
+  repeats a number. Intent and priority are
   secondary options in the page overlay.
 - Pause agent access blocks new Lens MCP calls and invalidates pending command
   leases in main. Resuming does not revive an older lease. User-owned Lens IPC

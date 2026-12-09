@@ -188,8 +188,8 @@ export function getLensDraftPinFloor(
 
 /**
  * True when a new comment would reuse a number the draft already shows. The
- * session counter prevents this; the check covers the schema's pin cap and
- * drafts saved by older builds.
+ * session counter prevents this; the check covers drafts saved by older
+ * builds and a main process restarted without them.
  */
 export function isLensDraftPinTaken(
   draft: readonly LensAnnotation[],

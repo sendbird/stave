@@ -56,7 +56,9 @@ export const LENS_CAPTURE_LIMITS = {
   viewportSize: 100_000,
   scrollCoordinate: 10_000_000,
   devicePixelRatio: 16,
-  pin: 10_000,
+  // Pins only grow within a Lens session so a draft never repeats one; the
+  // cap is a sanity bound no session reaches (drafts hold 50 comments).
+  pin: 1_000_000_000,
 } as const;
 
 const SAFE_ATTRIBUTE_NAMES = new Set([

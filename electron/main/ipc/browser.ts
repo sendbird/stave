@@ -46,10 +46,7 @@ import {
   readNormalizedPageAnnotations,
 } from "../browser/browser-annotation-ingestion";
 import { executeInLensAnnotationWorld } from "../browser/browser-annotation-world";
-import {
-  raiseLensAnnotationPinFloor,
-  resetLensAnnotationPinFloor,
-} from "../browser/browser-annotation-state";
+import { raiseLensAnnotationPinFloor } from "../browser/browser-annotation-state";
 import {
   deriveDownloadFilename,
   enumeratePageAssets,
@@ -1236,9 +1233,11 @@ export function registerBrowserHandlers() {
 
       // Drafts can outlive this main process (restart) or this document. Base
       // the session on them so the next pin never repeats a number a draft holds.
-      const pinFloor = args.options?.pinFloor === undefined
-        ? raiseLensAnnotationPinFloor(session, undefined)
-        : resetLensAnnotationPinFloor(session, args.options.pinFloor);
+      // Never lowered: the live page and pending sends may still hold numbers.
+      const pinFloor = raiseLensAnnotationPinFloor(
+        session,
+        args.options?.pinFloor,
+      );
       try {
         if (session.annotationOverlayActive) {
           await executeInLensAnnotationWorld(
