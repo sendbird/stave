@@ -23,6 +23,7 @@ let endpoint: StaveMcpEndpoint;
 let directory: string;
 let server: Server;
 let origin: string;
+let agentNavigatedAt = 0;
 
 test.beforeAll(async () => {
   directory = await mkdtemp(path.join(tmpdir(), "lens-fixed-width-"));
@@ -48,6 +49,7 @@ test.beforeAll(async () => {
   endpoint = await waitForStaveMcpEndpoint(stave.userDataDir);
   const navigated = await callTool("stave_lens_navigate", { url: origin });
   expect(navigated.isError, navigated.text).toBe(false);
+  agentNavigatedAt = Date.now();
   await expect.poll(() => stave.app.windows().some((page) => page.url().startsWith(origin))).toBe(true);
 });
 
@@ -100,6 +102,9 @@ test("viewport checks resize both axes of the live guest through the toolbar and
     document.body.innerHTML = '<button style="position:fixed;inset:0;width:100%">Tap</button>';
     document.querySelector("button")!.onclick = () => { document.title = "Tapped"; };
   });
+  // A tap within 5 s of the agent's navigation would be a takeover and pause
+  // the reload below; this check is about hit testing, so tap as a later user.
+  await expect.poll(() => Date.now() - agentNavigatedAt >= 5_000, { timeout: 7_000 }).toBe(true);
   await stave.page.mouse.click(guestBox.x + guestBox.width / 2, guestBox.y + guestBox.height / 2);
   await expect(guestPage()).toHaveTitle("Tapped");
 

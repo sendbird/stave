@@ -49,7 +49,7 @@ export function LensAutomationStatus({ workspaceId, lensSessionId, showPreview =
   }
   return <section className={sx(styles.automation)} aria-label={i18n.t("lens:lensAutomationStatus.lensBrowserControl")}>
     <div className={sx(styles.header)}>
-      <p className={sx(styles.hint)} role="status">{state.paused ? (state.running ? i18n.t("lens:lensAutomationStatus.stoppingBrowserActions") : state.pausedBy === "page-input" ? i18n.t("lens:lensAutomationStatus.pausedByPageInput") : i18n.t("lens:lensAutomationStatus.directInteractionAgentActionsPaused")) : state.running ? i18n.t("lens:lensAutomationStatus.agentIsUsingThisBrowser") : i18n.t("lens:lensAutomationStatus.browserReady")}</p>
+      <p className={sx(styles.hint)} role="status">{state.paused ? (state.pausedBy === "page-input" ? i18n.t("lens:lensAutomationStatus.pausedByPageInput") : state.running ? i18n.t("lens:lensAutomationStatus.stoppingBrowserActions") : i18n.t("lens:lensAutomationStatus.directInteractionAgentActionsPaused")) : state.running ? i18n.t("lens:lensAutomationStatus.agentIsUsingThisBrowser") : i18n.t("lens:lensAutomationStatus.browserReady")}</p>
       <div className={sx(styles.actions)}>
         <Button size="xs" variant="quiet" disabled={busy} onClick={() => void toggle()}>{state.paused ? i18n.t("lens:lensAutomationStatus.resumeAgentAccess") : i18n.t("lens:lensAutomationStatus.pauseAgentAccess")}</Button>
         {showPreview && state.lensSessionId ? <Button size="xs" variant="quiet" onClick={() => {

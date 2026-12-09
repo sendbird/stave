@@ -508,10 +508,10 @@ test("direct interaction blocks agent actions and resumes only with user control
   expect(status.state?.preview).toMatch(/^data:image\/jpeg;base64,/);
 });
 
-test("using the page right after an agent action pauses agent access", async () => {
+test("using the page right after an agent action pauses its page actions", async () => {
   const control = stave.page.getByRole("region", { name: "Lens browser control" });
-  const read = await callTool("stave_lens_get_text", { target: "body" });
-  expect(read.isError, read.text).toBe(false);
+  const acted = await callTool("stave_lens_evaluate", { expression: "document.body.dataset.beforeInput = 'agent'" });
+  expect(acted.isError, acted.text).toBe(false);
   await expect(control.getByRole("button", { name: "Pause agent access" })).toBeVisible();
   // Real input through the guest's input pipeline, as a user's click arrives.
   const sent = await stave.app.evaluate(({ webContents }, guestOrigin) => {
@@ -525,7 +525,10 @@ test("using the page right after an agent action pauses agent access", async () 
   await expect(control.getByRole("status")).toHaveText("You used the page · agent actions paused");
   const denied = await callTool("stave_lens_evaluate", { expression: "document.body.dataset.afterInput = 'agent'" });
   expect(denied.isError).toBe(true);
-  expect(denied.text).toContain("paused");
+  expect(denied.text).toContain("took over");
+  // The agent can still see the page the user is using.
+  const read = await callTool("stave_lens_get_text", { target: "body" });
+  expect(read.isError, read.text).toBe(false);
   await control.getByRole("button", { name: "Resume agent access" }).click();
   const allowed = await callTool("stave_lens_evaluate", { expression: "document.body.dataset.afterInput = 'agent'" });
   expect(allowed.isError, allowed.text).toBe(false);

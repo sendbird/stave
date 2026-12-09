@@ -74,11 +74,14 @@ describe("Lens direct interaction", () => {
 });
 
 describe("Lens direct input takes control back", () => {
-  test("pauses only while an agent is active or acted recently", async () => {
+  test("pauses only while an agent drives the page or drove it recently", async () => {
     const session = target();
     // No agent has used the session: browsing it never pauses anything.
     expect(noteLensDirectInput(session)).toBe(false);
+    // Reads do not arm the pause: the user may browse a page the agent only looked at.
     await runLensAutomation("stave_lens_get_text", async () => bindLensAutomation(session));
+    expect(noteLensDirectInput(session)).toBe(false);
+    await runLensAutomation("stave_lens_navigate", async () => bindLensAutomation(session));
     const acted = Date.now();
     expect(noteLensDirectInput(session, acted + LENS_AUTO_PAUSE_WINDOW_MS + 1)).toBe(false);
     expect(getLensAutomation(session).paused).toBe(false);
@@ -92,7 +95,7 @@ describe("Lens direct input takes control back", () => {
     expect(getLensAutomation(session).pausedBy).toBe("user");
   });
 
-  test("input during an agent read stops it, but an agent's own click does not", async () => {
+  test("input during an agent action stops page actions, but an agent's own click does not", async () => {
     const session = target();
     let release!: () => void;
     const wait = new Promise<void>((resolve) => { release = resolve; });
@@ -101,13 +104,36 @@ describe("Lens direct input takes control back", () => {
     expect(noteLensDirectInput(session)).toBe(false);
     release();
     await click;
-    const read = runLensAutomation("stave_lens_get_text", async () => {
+    const navigate = runLensAutomation("stave_lens_navigate", async () => {
       bindLensAutomation(session);
       expect(noteLensDirectInput(session)).toBe(true);
       assertLensAutomationAllowed();
     });
-    await expect(read).rejects.toThrow("paused");
+    await expect(navigate).rejects.toThrow("took over");
     expect(getLensAutomation(session).running).toBe(0);
+    await expect(runLensAutomation("stave_lens_type", async () => bindLensAutomation(session))).rejects.toThrow("took over");
+  });
+
+  test("reads and captures keep working after the user takes over, but not after the Pause button", async () => {
+    const session = target();
+    await runLensAutomation("stave_lens_click", async () => bindLensAutomation(session));
+    let release!: () => void;
+    const wait = new Promise<void>((resolve) => { release = resolve; });
+    // A capture already in flight when the user clicks still finishes.
+    const read = runLensAutomation("stave_lens_screenshot", async () => {
+      bindLensAutomation(session);
+      await wait;
+      return "pixels";
+    }, async () => ({ dataUrl: "data:image/jpeg;base64,test", redactions: 0 }));
+    expect(noteLensDirectInput(session)).toBe(true);
+    release();
+    expect(await read).toBe("pixels");
+    expect(await runLensAutomation("stave_lens_list_downloads", async () => { bindLensAutomation(session); return 1; })).toBe(1);
+    // A paused session shows no agent preview, even from an allowed capture.
+    expect(getLensAutomation(session).preview).toBeUndefined();
+    pauseLensAutomation(session, false);
+    pauseLensAutomation(session, true);
+    await expect(runLensAutomation("stave_lens_get_text", async () => bindLensAutomation(session))).rejects.toThrow("paused");
   });
 });
 

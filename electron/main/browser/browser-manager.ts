@@ -896,9 +896,6 @@ function wireBrowserSession(args: {
     if (!owner || !isCurrentBrowserSession(owner)) {
       return;
     }
-    if (input.type === "keyDown" && !["Shift", "Control", "Alt", "Meta"].includes(input.key)) {
-      noteDirectInput();
-    }
     const findAction = input.type === "keyDown" && (
       isLensFindShortcut(input, process.platform === "darwin") ? "open" :
         isLensFindDismissShortcut(input) ? "dismiss" : null
@@ -955,6 +952,8 @@ function wireBrowserSession(args: {
       return;
     }
     if (!isDevToolsShortcut(input)) {
+      // Only keys the page receives count; the app shortcuts above do not operate it.
+      if (input.type === "keyDown" && !["Shift", "Control", "Alt", "Meta"].includes(input.key)) noteDirectInput();
       return;
     }
     event.preventDefault();

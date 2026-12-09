@@ -9,8 +9,10 @@ type State = LensAutomationState & {
   leases: Set<Lease>;
   /** When a page-acting tool last finished (performance clock); late downloads count as the agent's. */
   lastActionAt?: number;
-  /** When an agent tool last held this session; direct input soon after it takes control back. */
+  /** When a page-driving agent tool last held this session; direct input soon after it takes control back. */
   lastAgentAt?: number;
+  /** Page-driving agent tools in flight. */
+  driving: number;
   /** Agent tools in flight that send input to the page, whose own events must not count as the user's. */
   inputTools: number;
 };
@@ -40,11 +42,21 @@ const context = new AsyncLocalStorage<Lease>();
 /** Tools whose work is page input; the page cannot tell their events from the user's. */
 const INPUT_TOOLS = new Set(["stave_lens_click", "stave_lens_type", "stave_lens_fill_saved_account"]);
 /**
- * Direct input this soon after an agent action pauses agent access. Long enough
- * to cover the model's pause between two tool calls, short enough that browsing
- * a page the agent left alone does not stop the next request.
+ * Tools that drive the document the user is now using. Only these arm the
+ * takeover pause and only these stop while it holds; reads, captures and
+ * presentation changes keep working so the agent can still see the page.
  */
-export const LENS_AUTO_PAUSE_WINDOW_MS = 30_000;
+const DRIVING_TOOLS = new Set([
+  ...INPUT_TOOLS, "stave_lens_navigate", "stave_lens_reload", "stave_lens_evaluate", "stave_lens_set_style",
+]);
+/**
+ * Direct input this soon after an agent drove the page pauses its page actions.
+ * It matches the window in which page events still count as the agent's own
+ * (DOWNLOAD_ATTRIBUTION_MS): long enough for back-to-back actions, short enough
+ * that a user checking the page after the agent stopped is not taken for a
+ * takeover and does not have to resume access by hand.
+ */
+export const LENS_AUTO_PAUSE_WINDOW_MS = DOWNLOAD_ATTRIBUTION_MS;
 function stateKey(target: LensReviewTarget): string {
   return JSON.stringify([target.workspaceId, target.lensSessionId ?? "default"]);
 }
@@ -54,7 +66,7 @@ function stateFor(target: LensReviewTarget): State {
   if (!state) {
     state = {
       workspaceId: target.workspaceId, lensSessionId: target.lensSessionId,
-      paused: false, running: 0, generation: 0, leases: new Set(), inputTools: 0,
+      paused: false, running: 0, generation: 0, leases: new Set(), inputTools: 0, driving: 0,
     };
     states.set(key, state);
   }
@@ -71,7 +83,7 @@ export function forgetLensAutomation(target: LensReviewTarget): void {
 export function getLensAutomation(target: LensReviewTarget): LensAutomationState {
   const {
     generation: _generation, leases: _leases, lastActionAt: _lastActionAt,
-    lastAgentAt: _lastAgentAt, inputTools: _inputTools, ...state
+    lastAgentAt: _lastAgentAt, inputTools: _inputTools, driving: _driving, ...state
   } = stateFor(target);
   return state;
 }
@@ -114,19 +126,28 @@ export function pauseLensAutomation(target: LensReviewTarget, paused: boolean, b
 }
 export function assertLensAutomationAllowed() {
   const current = context.getStore();
-  if (current?.state && (current.state.paused || current.generation !== current.state.generation)) {
+  if (!current?.state) return;
+  const { state } = current;
+  if (state.paused && state.pausedBy === "page-input") {
+    if (!DRIVING_TOOLS.has(current.tool)) return;
+    throw new Error(
+      "The user took over this Lens page, so page actions are paused until they resume agent access in Lens. Read and capture tools still work.",
+    );
+  }
+  if (state.paused || current.generation !== state.generation) {
     throw new Error("Lens automation is paused for direct interaction. Wait for the user to resume it in Lens.");
   }
 }
 /**
- * The user clicked or typed in the page itself. While an agent is using the
- * session, or acted on it within LENS_AUTO_PAUSE_WINDOW_MS, this takes control
- * back the same way the Pause button does. Returns whether it paused.
+ * The user clicked or typed in the page itself. While an agent is driving the
+ * page, or drove it within LENS_AUTO_PAUSE_WINDOW_MS, this stops further page
+ * actions until the user resumes. Reads and captures keep working. Returns
+ * whether it paused.
  */
 export function noteLensDirectInput(target: LensReviewTarget, now = Date.now()): boolean {
   const state = states.get(stateKey(target));
   if (!state || state.paused || state.inputTools > 0) return false;
-  const active = state.running > 0 || (state.lastAgentAt !== undefined && now - state.lastAgentAt <= LENS_AUTO_PAUSE_WINDOW_MS);
+  const active = state.driving > 0 || (state.lastAgentAt !== undefined && now - state.lastAgentAt <= LENS_AUTO_PAUSE_WINDOW_MS);
   if (!active) return false;
   pauseLensAutomation(target, true, "page-input");
   return true;
@@ -141,9 +162,12 @@ export function bindLensAutomation(target: LensReviewTarget) {
     assertLensAutomationAllowed();
     current.state.running++;
     if (INPUT_TOOLS.has(current.tool)) current.state.inputTools++;
+    if (DRIVING_TOOLS.has(current.tool)) {
+      current.state.driving++;
+      current.state.lastAgentAt = Date.now();
+    }
     current.state.leases.add(current);
     current.state.tool = current.tool;
-    current.state.lastAgentAt = Date.now();
     current.acquired = true;
   }
   assertLensAutomationAllowed();
@@ -210,8 +234,11 @@ export async function runLensAutomation<T>(
       if (current.acquired && current.state) {
         current.state.running--;
         if (INPUT_TOOLS.has(current.tool)) current.state.inputTools--;
+        if (DRIVING_TOOLS.has(current.tool)) {
+          current.state.driving--;
+          current.state.lastAgentAt = Date.now();
+        }
         current.state.leases.delete(current);
-        current.state.lastAgentAt = Date.now();
       }
     }
   });
