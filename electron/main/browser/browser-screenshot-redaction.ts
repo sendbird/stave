@@ -18,35 +18,65 @@ type RedactionGeometry = {
 
 // Measure visible boxes in root layout-viewport coordinates. Traverse open
 // shadows and readable frame documents from the isolated JavaScript world.
-const measureRedactions = `(() => {
+// A sensitive element covers its own boxes plus every box its subtree draws:
+// descendant elements (including open shadow trees) and text, so positioned or
+// overflowing content outside the element's border box is painted too. Boxes
+// already inside another box of the same subtree add nothing and are skipped.
+// Too many sensitive regions or descendants fail the capture closed.
+export const LENS_REDACTION_MAX_REGIONS = 4096;
+export const LENS_REDACTION_MAX_SUBTREE_ELEMENTS = 10_000;
+
+export const lensRedactionMeasurementScript = `(() => {
   if (!document.documentElement) throw new Error("No document");
   const rects = [];
+  const covered = new Set();
+  let subtreeElements = 0;
   const sensitive = /^(cc-number|cc-csc|cc-exp|cc-exp-month|cc-exp-year|one-time-code)$/i;
+  function clipRect(rect, offsetX, offsetY, bounds) {
+    const x = Math.max(bounds.x, rect.left + offsetX);
+    const y = Math.max(bounds.y, rect.top + offsetY);
+    const right = Math.min(bounds.right, rect.right + offsetX);
+    const bottom = Math.min(bounds.bottom, rect.bottom + offsetY);
+    return right > x && bottom > y ? { x, y, width: right - x, height: bottom - y } : null;
+  }
+  function push(rect) {
+    if (rects.length >= ${LENS_REDACTION_MAX_REGIONS}) throw new Error("Too many sensitive regions");
+    rects.push(rect);
+  }
+  function addSubtree(element, offsetX, offsetY, bounds) {
+    const own = [];
+    const add = (rect) => {
+      const box = clipRect(rect, offsetX, offsetY, bounds);
+      if (!box || own.some((other) => other.x <= box.x && other.y <= box.y &&
+          other.x + other.width >= box.x + box.width &&
+          other.y + other.height >= box.y + box.height)) return;
+      own.push(box);
+      push(box);
+    };
+    const walk = (root) => {
+      const range = (root.ownerDocument ?? document).createRange();
+      range.selectNodeContents(root);
+      for (const rect of range.getClientRects()) add(rect);
+      for (const node of root.querySelectorAll("*")) {
+        if (++subtreeElements > ${LENS_REDACTION_MAX_SUBTREE_ELEMENTS}) {
+          throw new Error("Too many sensitive descendants");
+        }
+        covered.add(node);
+        for (const rect of node.getClientRects()) add(rect);
+        if (node.shadowRoot) walk(node.shadowRoot);
+      }
+    };
+    covered.add(element);
+    for (const rect of element.getClientRects()) add(rect);
+    if (element.shadowRoot) walk(element.shadowRoot);
+    walk(element);
+  }
   function scan(root, offsetX, offsetY, bounds) {
     for (const element of root.querySelectorAll("*")) {
-      const add = (rect) => {
-        const x = Math.max(bounds.x, rect.left + offsetX);
-        const y = Math.max(bounds.y, rect.top + offsetY);
-        const right = Math.min(bounds.right, rect.right + offsetX);
-        const bottom = Math.min(bounds.bottom, rect.bottom + offsetY);
-        if (right > x && bottom > y) {
-          if (rects.length >= 4096) throw new Error("Too many sensitive regions");
-          rects.push({ x, y, width: right - x, height: bottom - y });
-        }
-      };
-      if (element.hasAttribute("data-stave-redact") ||
+      if (!covered.has(element) && (element.hasAttribute("data-stave-redact") ||
           (element.localName === "input" && element.type === "password") ||
-          (element.getAttribute("autocomplete") ?? "").trim().split(/\\s+/).some(token => sensitive.test(token))) {
-        for (const rect of element.getClientRects()) add(rect);
-        // display: contents has no box of its own.
-        if (!element.getClientRects().length && getComputedStyle(element).display === "contents") {
-          for (const child of element.querySelectorAll("*")) {
-            for (const rect of child.getClientRects()) add(rect);
-          }
-          const range = document.createRange();
-          range.selectNodeContents(element);
-          for (const rect of range.getClientRects()) add(rect);
-        }
+          (element.getAttribute("autocomplete") ?? "").trim().split(/\\s+/).some(token => sensitive.test(token)))) {
+        addSubtree(element, offsetX, offsetY, bounds);
       }
       if (element.shadowRoot) scan(element.shadowRoot, offsetX, offsetY, bounds);
       if (element.localName !== "iframe" && element.localName !== "frame") continue;
@@ -66,7 +96,8 @@ const measureRedactions = `(() => {
         }
       }
       if (!child?.documentElement || !translated || element.localName === "frame") {
-        add(rect);
+        const box = clipRect(rect, offsetX, offsetY, bounds);
+        if (box) push(box);
         continue;
       }
       const style = getComputedStyle(element);
@@ -90,7 +121,10 @@ const measureRedactions = `(() => {
 
 async function readRedactions(guest: WebContents): Promise<RedactionGeometry> {
   try {
-    const result = await executeInLensAnnotationWorld<RedactionGeometry>(guest, measureRedactions);
+    const result = await executeInLensAnnotationWorld<RedactionGeometry>(
+      guest,
+      lensRedactionMeasurementScript,
+    );
     if (!result || !isLensCaptureViewport(result.viewport) ||
         !Number.isFinite(result.scrollX) || !Number.isFinite(result.scrollY) ||
         !Array.isArray(result.rects) || result.rects.some((rect) =>

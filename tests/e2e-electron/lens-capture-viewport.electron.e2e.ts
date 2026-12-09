@@ -78,6 +78,9 @@ async function startFixtureServer(): Promise<void> {
         <iframe src="http://localhost:${port}/frame" style="position:absolute;left:170px;top:20px;width:120px;height:55px"></iframe>
         <iframe src="/frame" style="position:absolute;left:20px;top:90px;width:120px;height:50px;border:0"></iframe>
         <div id="shadow" style="position:absolute;left:170px;top:90px"></div>
+        <div data-stave-redact style="position:absolute;left:20px;top:160px;width:120px;height:20px;background:lime">
+          <span style="position:absolute;left:0;top:30px;width:120px;height:20px;background:lime"></span>
+        </div>
         <div style="height:1900px"></div>
         <div data-stave-redact style="width:150px;height:40px;background:lime"></div>
         <script>
@@ -513,6 +516,11 @@ test("agent captures mask sensitive pixels in the viewport, clips, and full-page
   expect(at(200, 42)).toEqual(black);
   expect(at(32, 100)).toEqual(black);
   expect(at(180, 100)).toEqual(black);
+  // A redacted element's positioned child drawn below its box is covered,
+  // while the page between them stays visible.
+  expect(at(60, 170)).toEqual(black);
+  expect(at(60, 200)).toEqual(black);
+  expect(at(60, 185)).toEqual({ r: 255, g: 255, b: 255, a: 255 });
   expect(at(5, 5)).toEqual({ r: 255, g: 255, b: 255, a: 255 });
 
   const clipped = await capture({ selector: "#password" });
