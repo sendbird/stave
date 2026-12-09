@@ -809,6 +809,7 @@ can safely reverse; it refuses changed work. Cleared and expired history is
 not included. You can also ask “Open Fleet”, “Open Activity”, or ask to open
 a task Tars owns or a registered workspace. Opening a screen is recorded and
 applies immediately; it grants no permission and changes no work.
+If opening a task fails, choose **Retry opening task** to open the same task.
 
 The header shows where your work stands, such as "1 needs you · 2 in progress ·
 3 done", in the tray's own lane names and with the same numbers its lane

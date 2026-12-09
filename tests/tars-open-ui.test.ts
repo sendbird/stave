@@ -1,10 +1,10 @@
 import { afterEach, expect, test } from "bun:test";
 import { useAppStore } from "../src/store/app.store";
-import { navigateTarsOpen } from "../src/components/tars/use-tars-open";
+import { navigateTarsOpen, openTarsTask, resetTarsTaskOpen, useTaskOpen } from "../src/components/tars/use-tars-open";
 import type { TarsResponsibility } from "../src/lib/tars/types";
 
 const original = useAppStore.getState();
-afterEach(() => useAppStore.setState(original, true));
+afterEach(() => { resetTarsTaskOpen(); useAppStore.setState(original, true); });
 
 test("open activity and Fleet navigate the UI without invoking work controls", async () => {
   const calls: string[] = [];
@@ -21,11 +21,18 @@ test("a task opens in its own repository and execution workspace, and unknown ta
   const row = { taskId: "task", workspaceId: "source", executionWorkspaceId: "execution", repositoryPath: "/tmp/owner" } as TarsResponsibility;
   await navigateTarsOpen({ kind: "open", target: "task", id: "task" }, [row], () => {});
   expect(calls).toEqual([{ taskId: "task", workspaceId: "execution", repositoryPath: "/tmp/owner", refreshFromPersistence: true }, "tars"]);
-  await expect(navigateTarsOpen({ kind: "open", target: "task", id: "unknown" }, [row], () => {})).rejects.toThrow();
+  await navigateTarsOpen({ kind: "open", target: "task", id: "unknown" }, [row], () => {});
+  expect(useTaskOpen.getState().failed).toEqual({ taskId: "unknown" });
   expect(calls).toHaveLength(2);
   useAppStore.setState({ tasks: [] });
-  await expect(navigateTarsOpen({ kind: "open", target: "task", id: "task" }, [row], () => {})).rejects.toThrow();
+  await navigateTarsOpen({ kind: "open", target: "task", id: "task" }, [row], () => {});
   expect(calls).toHaveLength(3); // Focus read failed; never exit to a missing task.
+  const failed = useTaskOpen.getState().failed;
+  expect(failed).toEqual({ taskId: "task", workspaceId: "execution", repositoryPath: "/tmp/owner" });
+  useAppStore.setState({ tasks: [{ id: "task" }] as typeof original.tasks });
+  await openTarsTask(failed!, []);
+  expect(calls.slice(3)).toEqual([calls[2], "tars"]);
+  expect(useTaskOpen.getState().failed).toBeNull();
 });
 
 test("workspace navigation resolves the current registry and verifies the switch before leaving Tars", async () => {

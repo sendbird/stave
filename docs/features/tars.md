@@ -2098,6 +2098,7 @@ Ask Tars to open a task, a registered workspace, Fleet or Activity. Navigation
 applies immediately and is recorded without granting authority or changing work.
 Task navigation requires the exact task ID of Tars work; workspace navigation
 requires a registered workspace ID. Unknown or ambiguous targets are refused.
+If opening a task fails, choose **Retry opening task** to open the same task.
 
 
 ## Bulk control and cleanup

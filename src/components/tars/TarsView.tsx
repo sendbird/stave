@@ -1,11 +1,10 @@
 import { TARS_DEFAULT_MAX_TURNS } from "@/lib/tars/types";
 import { TarsActivityPanel } from "./TarsActivityView";
-import { useTarsOpenRequests } from "./use-tars-open";
+import { openTarsTask, resetTarsTaskOpen, useTarsOpenRequests, useTaskOpen } from "./use-tars-open";
 import { TarsAllowRulesProvider } from "./TarsAllowRules";
 import { ReportArtifactPreviewProvider } from "@/components/agent-runs/ReportArtifactLink";
 import { Tooltip } from "@/components/aui/components/Tooltip";
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
-import { create } from "zustand";
 import { ListTodo, Settings, X } from "lucide-react";
 import { TarsGuideButton } from "./TarsGuide";
 import { TarsInsights } from "./TarsInsights";
@@ -72,10 +71,6 @@ import { focusTarsTrayLane, TarsStartContext, type TarsStartInfo } from "./TarsS
 import { buildTarsStartCounts, listTarsStartRepositories } from "@/lib/tars/start";
 
 const NO_RESPONSIBILITIES: TarsResponsibility[] = [];
-type TaskOpenTarget = Pick<TarsResponsibility, "repositoryPath"> & { taskId: string; workspaceId: string };
-// Repository and workspace navigation can unmount Tars before the task loads.
-const useTaskOpen = create<{ pending: TaskOpenTarget | null; failed: TaskOpenTarget | null }>(() => ({ pending: null, failed: null }));
-
 /** The header indicator's button: the tray's own opener. */
 function trayIndicator() {
   return document.querySelector("[data-testid='tars-view'] [data-tars-tray-indicator]")?.closest("button") ?? null;
@@ -106,8 +101,6 @@ export function TarsView() {
 function TarsViewContent() {
   const { t, i18n } = useTranslation(["shell"]);
   const close = useAppStore((state) => state.closeTars);
-  const focusTaskAttention = useAppStore((state) => state.focusTaskAttention);
-  const exitToWorkspace = useAppStore((state) => state.exitToWorkspace);
   const appSettings = useAppStore((state) => state.settings);
   const agentNames = useMemo(() => new Map(listAgents({ custom: appSettings.customAgents, activeOnly: false })
     .map((agent) => [agent.id, getAgentDisplayName(agent)])), [appSettings.customAgents]);
@@ -213,32 +206,12 @@ function TarsViewContent() {
   const decisions = useMemo(() => conversation.conversation && snapshot ? projectTarsDecisions({ messages: conversation.conversation.messages,
     receipts: conversation.conversation.receipts, records: conversation.conversation.records, answers: conversation.conversation.answers ?? [],
     activity: conversation.conversation.activity, responsibilities }) : [], [conversation.conversation, responsibilities, snapshot]);
-  /** Opens a task of the work: its own, or the one a request waits in (a helper's), in the work's repository. */
-  async function openTask(target: TaskOpenTarget) {
-    if (useTaskOpen.getState().pending) return;
-    useTaskOpen.setState({ pending: target });
-    const before = useAppStore.getState();
-    try {
-      await focusTaskAttention({ ...target, refreshFromPersistence: true });
-      if (!useAppStore.getState().tasks.some((task) => task.id === target.taskId)) throw new Error();
-      if (useTaskOpen.getState().pending !== target) return;
-      useTaskOpen.setState({ pending: null, failed: null });
-      exitToWorkspace("tars");
-    } catch {
-      if (useTaskOpen.getState().pending !== target) return;
-      useTaskOpen.setState({ pending: null, failed: target });
-      const after = useAppStore.getState();
-      const switchedToTarget = (after.repositoryPath === target.repositoryPath && before.repositoryPath !== after.repositoryPath)
-        || (after.activeWorkspaceId === target.workspaceId && before.activeWorkspaceId !== after.activeWorkspaceId);
-      if (after.activeAppSurface.kind === "workspace" && switchedToTarget) after.openTars();
-    }
-  }
   async function open(row: TarsResponsibility) {
-    if (row.taskId) await openTask({ repositoryPath: row.repositoryPath, taskId: row.taskId, workspaceId: row.executionWorkspaceId ?? row.workspaceId });
+    if (row.taskId) await openTarsTask({ repositoryPath: row.repositoryPath, taskId: row.taskId, workspaceId: row.executionWorkspaceId ?? row.workspaceId }, responsibilities);
   }
   const openRequestTask = (target: { responsibilityId: string; taskId: string; workspaceId: string }) => {
     const row = rowOf(target.responsibilityId);
-    if (row) void openTask({ repositoryPath: row.repositoryPath, taskId: target.taskId, workspaceId: target.workspaceId });
+    if (row) void openTarsTask({ repositoryPath: row.repositoryPath, taskId: target.taskId, workspaceId: target.workspaceId }, responsibilities);
   };
   async function submit(input: Omit<TarsActInput, "source">) {
     const done = await command(async (bridge) => {
@@ -440,14 +413,14 @@ function TarsViewContent() {
         onClear={(includeWork) => clearing.clear(includeWork ? ["conversation", "work"] : ["conversation"], "click")} /> : null}
       <Tooltip content={t("shell:tars.conversation.settings")}><Button variant="ghost" size="icon-sm" disabled={!snapshot} focusableWhenDisabled aria-label={t("shell:tars.conversation.settings")} onClick={() => setSettingsOpen(true)}><Settings /></Button></Tooltip>
       <Tooltip content={t("shell:tars.close")}><Button variant="ghost" size="icon-sm" aria-label={t("shell:tars.close")} onClick={() => {
-        useTaskOpen.setState({ pending: null, failed: null });
+        resetTarsTaskOpen();
         close();
       }}><X /></Button></Tooltip>
     </div>} />
     {error ? <div role="alert" className={sx(styles.errorBar)} data-tars-snapshot-error=""><p>{snapshot ? error : t("shell:tars.snapshotFailed")}</p>
       <Button variant="secondary" size="xs" onClick={() => void refresh()}>{t("shell:tars.reloadWork")}</Button></div> : null}
     {failedTask ? <div role="alert" className={sx(styles.errorBar)} data-tars-task-open-error=""><p>{t("shell:tars.openFailed")}</p>
-      <Button variant="secondary" size="xs" disabled={openingTask} onClick={() => void openTask(failedTask)}>{t("shell:tars.retryOpenTask")}</Button></div> : null}
+      <Button variant="secondary" size="xs" disabled={openingTask} onClick={() => void openTarsTask(failedTask, responsibilities)}>{t("shell:tars.retryOpenTask")}</Button></div> : null}
     {navigationError ? <div role="alert" className={sx(styles.errorBar)}><p>{t("shell:tars.navigationFailed")}</p>
       <Button variant="secondary" size="xs" onClick={() => setNavigationError(false)}>{t("shell:tars.batch.close")}</Button></div> : null}
     <div className={sx(styles.workspace)}>
