@@ -309,6 +309,7 @@
   },
   "promptInputQueuedTurn": {
     "findModelOptionLabel": "자동",
+    "staveAuto": "Stave Auto",
     "caption": "{{value2}} 대신 {{value1}} 모델로 전송",
     "caption2": "{{value1}} 모델로 전송",
     "caption3": "작업의 현재 모델로 전송"

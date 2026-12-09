@@ -311,6 +311,7 @@
   },
   "promptInputQueuedTurn": {
     "findModelOptionLabel": "Auto",
+    "staveAuto": "Stave Auto",
     "caption": "Sends as {{value1}}, not {{value2}}",
     "caption2": "Sends as {{value1}}",
     "caption3": "Sends with the task's current model"
