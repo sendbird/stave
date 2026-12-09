@@ -93,6 +93,7 @@ function PreviewCase(props: PreviewCaseProps) {
     isUrlInputFocused,
   };
   const overlayModes: LensOverlayModesHandle = {
+    canStartAnnotation: true,
     isAnnotationModeActive: Boolean(props.annotation),
     isBoxInspectActive: false,
     isPickerActive: false,

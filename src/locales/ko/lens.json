@@ -87,6 +87,7 @@
     "show": "{{value1}} 표시",
     "pickElement": "요소 선택",
     "toggleVisualComments": "시각적 댓글 전환",
+    "selectTaskForVisualComments": "시각적 댓글을 초안에 저장할 작업을 먼저 여세요.",
     "visualCommentsActive": "시각적 댓글 활성화됨",
     "visualComments": "시각적 댓글",
     "openDeveloperTools": "개발자 도구 열기",
@@ -151,6 +152,8 @@
   "lensFeedbackComparison": {
     "capturing": "캡처 중…",
     "compareCurrentTarget": "현재 대상 비교",
+    "applyCapturedSize": "캡처한 크기 적용",
+    "capturedSizeApplied": "미리보기 화면을 캡처한 크기로 맞췄습니다.",
     "noOriginalImageWasCapturedSelectThe": "원본 이미지를 캡처하지 않았습니다. 시각적 비교를 시작하려면 대상을 다시 선택하세요.",
     "originalTarget": "원본 대상",
     "before": "이전",

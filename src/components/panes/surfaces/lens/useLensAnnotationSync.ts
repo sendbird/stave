@@ -216,7 +216,8 @@ export function useLensAnnotationSync(args: {
       sourceMappingConfig,
     });
     if (
-      JSON.stringify(currentAttachments) === JSON.stringify(nextAttachments)
+      currentAttachments.length === nextAttachments.length &&
+      currentAttachments.every((attachment, index) => attachment === nextAttachments[index])
     ) {
       return;
     }

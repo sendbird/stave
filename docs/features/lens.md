@@ -103,8 +103,8 @@ Usernames and passwords are encrypted through Electron `safeStorage`, backed by 
 ### Configure Agent Activity
 
 1. Open `Settings > Browser > Lens`.
-2. Choose `Show beside task` to reveal visual inspection or page interaction in a right split without taking focus from the task.
-3. Choose `Background tab` to attach the session as an inactive Lens tab.
+2. Choose `Show beside task` to add sessions to the existing Lens tab group. The first session opens in a right split if Lens is absent. The task keeps focus.
+3. Choose `Background tab` to add an inactive tab to the existing Lens group or, if Lens is absent, to the current group.
 4. Choose `Agent decides` to keep MCP-created sessions hidden until the agent explicitly calls `stave_lens_present_session`.
 
 Navigation, redirects, DOM reads, console/network diagnostics, and page-driven loading do not reveal a hidden session by themselves. Once a session is attached to a Lens tab, later navigation stays in that tab without reopening or refocusing it.
@@ -130,8 +130,8 @@ Automatic presentation is limited to actions that are inherently visual or inter
 
 ### Add Visual Comments
 
-1. Open Lens and navigate to the target page.
-2. Turn on `Annotate`.
+1. Open a task, then open Lens and navigate to the target page.
+2. Turn on `Annotate` to add feedback to the task draft.
 3. Add comments to elements or page areas and choose an intent and priority for each comment.
 4. You can revise intent and priority from the comment strip in the task composer.
 5. Optionally use the style editor on an element comment to record live before/after style edits.
@@ -142,9 +142,10 @@ Automatic presentation is limited to actions that are inherently visual or inter
 After visual comments are sent, the feedback tray keeps the task's latest sent feedback beside the live page.
 
 1. Open the captured page in the same Lens session.
-2. Click `Compare current target`. Lens captures the same target at the recorded viewport and shows it with the original image: side by side, slider, onion skin or difference.
-3. Click `Confirm fixed` or `Needs re-check`. Either saves a Lens review record for the task.
-4. The record stays after you navigate, reload or restart Stave. A confirmation holds only for the page document it was captured from, at the same address, query and hash route; once the page changes, the record shows `Needs re-check` with the time it was confirmed. Click `Compare again` to check the current page.
+2. If the preview size changed, click `Apply captured size` to restore the recorded width and height.
+3. Click `Compare current target`. Lens captures the same target at the recorded viewport and shows it with the original image: side by side, slider, onion skin or difference.
+4. Click `Confirm fixed` or `Needs re-check`. Either saves a Lens review record for the task.
+5. The record stays after you navigate, reload or restart Stave. A confirmation holds only for the page document it was captured from, at the same address, query and hash route; once the page changes, the record shows `Needs re-check` with the time it was confirmed. Click `Compare again` to check the current page.
 
 ### Compare the same state before and after a fix
 

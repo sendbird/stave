@@ -201,8 +201,13 @@ export function LensChrome(props: {
   const onPreview = lensPanelTab === "preview";
   const previewOnlyTooltip = i18n.t("lens:lensChrome.availableInPreview");
   const pickerUnavailable = pickerDisabled || !onPreview;
-  const commentsUnavailable =
-    lensPageActionDisabled || (!onPreview && !isAnnotationModeActive);
+  const commentsUnavailable = lensPageActionDisabled ||
+    (!isAnnotationModeActive && (!onPreview || !overlayModes.canStartAnnotation));
+  const commentTooltip = isAnnotationModeActive
+    ? i18n.t("lens:lensChrome.visualCommentsActive")
+    : !overlayModes.canStartAnnotation
+      ? i18n.t("lens:lensChrome.selectTaskForVisualComments")
+      : onPreview ? i18n.t("lens:lensChrome.visualComments") : previewOnlyTooltip;
   const modeTabs = [
     {
       id: "preview" as const,
@@ -435,13 +440,7 @@ export function LensChrome(props: {
                   <MessageSquarePlus className={LENS_TOOL_ICON_CLASS} />
                 </Button>
               </TooltipTrigger>
-              <TooltipContent>
-                {isAnnotationModeActive
-                  ? i18n.t("lens:lensChrome.visualCommentsActive")
-                  : onPreview
-                    ? i18n.t("lens:lensChrome.visualComments")
-                    : previewOnlyTooltip}
-              </TooltipContent>
+              <TooltipContent>{commentTooltip}</TooltipContent>
             </Tooltip>
           </>
         )}

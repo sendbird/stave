@@ -88,6 +88,7 @@
     "show": "Show {{value1}}",
     "pickElement": "Pick element",
     "toggleVisualComments": "Toggle visual comments",
+    "selectTaskForVisualComments": "Open a task to save visual comments to its draft.",
     "visualCommentsActive": "Visual comments active",
     "visualComments": "Visual comments",
     "openDeveloperTools": "Open developer tools",
@@ -154,6 +155,8 @@
   "lensFeedbackComparison": {
     "capturing": "Capturing…",
     "compareCurrentTarget": "Compare current target",
+    "applyCapturedSize": "Apply captured size",
+    "capturedSizeApplied": "Preview resized to the captured viewport.",
     "noOriginalImageWasCapturedSelectThe": "No original image was captured. Select the target again to start a visual comparison.",
     "originalTarget": "Original target",
     "before": "Before",

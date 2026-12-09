@@ -216,6 +216,16 @@ describe("lens annotation attachments", () => {
     ).toEqual([bothSessions[1]]);
   });
 
+  test("refreshing identical evidence preserves draft order and attachment references", () => {
+    const context = { workspaceId: "workspace-1", lensSessionId: "lens-a", annotations: [annotation], sourceMappingConfig };
+    const feedback = buildLensAnnotationsAttachment(context);
+    const image: Attachment = { kind: "image", id: "image:user-upload", dataUrl: "data:image/png;base64,fixture", label: "Fixture" };
+    const attachments = [feedback, image];
+    const refreshed = upsertLensAnnotationsAttachment({ ...context, attachments });
+    expect(refreshed[0]).toBe(feedback);
+    expect(refreshed[1]).toBe(image);
+  });
+
   test("preserves composer feedback when session annotations refresh", () => {
     const editedAttachment = buildLensAnnotationsAttachment({
       workspaceId: "workspace-1",

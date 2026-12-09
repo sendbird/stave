@@ -6,6 +6,7 @@ import { AsyncBoundary } from "@/components/system/AsyncBoundary";
 import { ReviewVersionCompare } from "@/components/system/ReviewVersionCompare";
 import type { LensAnnotation } from "@/lib/lens/lens.types";
 import { getLensCommentImageId } from "@/lib/lens/lens-annotation-attachment";
+import { LensViewportDimensionSchema } from "@/lib/lens/lens-viewport";
 import { matchesSession } from "@/lib/lens/lens-log-format";
 import type { LensReviewRecord, LensReviewVerdict } from "@/lib/lens/lens-review-record";
 import { feedbackStyles as styles } from "./lens-feedback.styles";
@@ -31,7 +32,7 @@ export function LensFeedbackComparison({ taskId, workspaceId, lensSessionId, ann
   const saved = useLensReviewRecord({ taskId, annotationId: annotation.id });
   const [capture, setCapture] = useState<{ dataUrl: string; documentId: string; pageKey: string }>();
   const [message, setMessage] = useState<string>();
-  const [busy, setBusy] = useState<"compare" | "save" | null>(null);
+  const [busy, setBusy] = useState<"compare" | "viewport" | "save" | null>(null);
   const generation = useRef(0);
   const hasCapture = useRef(false);
   hasCapture.current = capture !== undefined;
@@ -48,6 +49,27 @@ export function LensFeedbackComparison({ taskId, workspaceId, lensSessionId, ann
     });
     return () => { generation.current++; unsubscribe?.(); };
   }, [workspaceId, lensSessionId, refreshSaved]);
+
+  const { width, height } = annotation.review.page.viewport;
+  const canApplyCapturedSize = Boolean(window.api?.lens?.setViewportSize) &&
+    LensViewportDimensionSchema.safeParse(width).success &&
+    LensViewportDimensionSchema.safeParse(height).success;
+
+  async function applyCapturedSize() {
+    const token = ++generation.current;
+    setBusy("viewport");
+    setMessage(undefined);
+    try {
+      const result = await window.api?.lens?.setViewportSize?.({ workspaceId, lensSessionId, width, height });
+      if (token === generation.current) setMessage(i18n.t(result?.ok
+        ? "lens:lensFeedbackComparison.capturedSizeApplied"
+        : "lens:lensChrome.viewportResizeFailed"));
+    } catch {
+      if (token === generation.current) setMessage(i18n.t("lens:lensChrome.viewportResizeFailed"));
+    } finally {
+      if (token === generation.current) setBusy(null);
+    }
+  }
 
   async function compare() {
     const token = ++generation.current;
@@ -97,6 +119,11 @@ export function LensFeedbackComparison({ taskId, workspaceId, lensSessionId, ann
       <Button size="xs" disabled={busy !== null || !original} onClick={() => void compare()}>
         {busy === "compare" ? i18n.t("lens:lensFeedbackComparison.capturing") : hasRecord ? i18n.t("lens:lensReviewRecord.compareAgain") : i18n.t("lens:lensFeedbackComparison.compareCurrentTarget")}
       </Button>
+      {original && canApplyCapturedSize && !capture ? (
+        <Button size="xs" variant="quiet" disabled={busy !== null} onClick={() => void applyCapturedSize()}>
+          {i18n.t("lens:lensFeedbackComparison.applyCapturedSize")}
+        </Button>
+      ) : null}
     </div>
     {!original ? <p className={sx(styles.hint)}>{i18n.t("lens:lensFeedbackComparison.noOriginalImageWasCapturedSelectThe")}</p> : null}
     {capture && original ? (

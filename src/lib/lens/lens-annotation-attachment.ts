@@ -204,10 +204,12 @@ export function upsertLensAnnotationsAttachment(args: {
   annotations: readonly LensAnnotation[];
   sourceMappingConfig: LensSourceMappingConfig;
 }) {
-  const existingAttachment = args.attachments.find((attachment) =>
+  const existingIndex = args.attachments.findIndex((attachment) =>
     isTargetLensAnnotationsAttachment(attachment, args),
   );
-  const nextAttachments = args.attachments.filter(
+  const existing = args.attachments[existingIndex];
+  const existingAttachment = existing?.kind === "lens-annotations" ? existing : undefined;
+  const nextAttachments: Attachment[] = args.attachments.filter(
     (attachment) => !isTargetLensAnnotationsAttachment(attachment, args),
   );
   if (args.annotations.length === 0) {
@@ -217,16 +219,20 @@ export function upsertLensAnnotationsAttachment(args: {
     existing: existingAttachment,
     annotations: args.annotations,
   });
-  return [
-    ...nextAttachments,
-    buildLensAnnotationsAttachment({
-      id: existingAttachment?.id,
-      workspaceId: args.workspaceId,
-      lensSessionId: args.lensSessionId,
-      annotations,
-      sourceMappingConfig: args.sourceMappingConfig,
-    }),
-  ];
+  const next = buildLensAnnotationsAttachment({
+    id: existingAttachment?.id,
+    workspaceId: args.workspaceId,
+    lensSessionId: args.lensSessionId,
+    annotations,
+    sourceMappingConfig: args.sourceMappingConfig,
+  });
+  if (!existingAttachment) return [...nextAttachments, next];
+  // Preserve order and identity of equivalent entries so callers can compare
+  // the draft without serializing image attachments.
+  nextAttachments.splice(existingIndex, 0,
+    JSON.stringify(existingAttachment) === JSON.stringify(next) ? existingAttachment : next,
+  );
+  return nextAttachments;
 }
 
 export interface LensAnnotationSessionTarget {

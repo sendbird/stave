@@ -23,7 +23,7 @@ import {
 /**
  * Native qualification for the Lens visual-comment to task-draft path.
  *
- * An empty task shell is persisted through the product bridge, a real Lens
+ * An empty task is opened in the product UI, a real Lens
  * session is opened, and the real annotation overlay is armed through the
  * toolbar. The guest page receives a trusted mouse click and keyboard input,
  * which creates an annotation through the overlay's normal beacon path. The
@@ -36,7 +36,6 @@ import {
  */
 
 const COMMENT = "Make the fixture action easier to find";
-const TASK_ID = "task-e2e-lens-annotation";
 const FIXTURE_HTML = `<!doctype html>
 <html>
   <head><title>lens annotation fixture</title></head>
@@ -116,58 +115,20 @@ test.beforeAll(async () => {
     },
   });
 
-  // The draft attachment pipeline is task-scoped. Seed only the empty task
-  // shell through the product persistence bridge; annotation state itself is
-  // created below through real trusted guest input.
-  const seededTask = await stave.page.evaluate(
-    async ({ workspaceId, taskId }) => {
-      const loaded = await window.api.persistence?.loadWorkspace?.({
-        workspaceId,
-      });
-      if (!loaded?.snapshot) {
-        throw new Error("Fixture workspace snapshot was unavailable");
-      }
-      const snapshot = loaded.snapshot;
-      const task = {
-        id: taskId,
-        title: "Lens annotation fixture task",
-        provider: "codex" as const,
-        updatedAt: "2026-09-06T01:00:00.000Z",
-        unread: false,
-      };
-      return window.api.persistence?.upsertWorkspace?.({
-        id: workspaceId,
-        name: "e2e",
-        snapshot: {
-          ...snapshot,
-          activeTaskId: taskId,
-          tasks: [task],
-          messagesByTask: { ...snapshot.messagesByTask, [taskId]: [] },
-          promptDraftByTask: {
-            ...(snapshot.promptDraftByTask ?? {}),
-            [taskId]: { text: "", attachedFilePaths: [], attachments: [] },
-          },
-          providerSessionByTask: {
-            ...(snapshot.providerSessionByTask ?? {}),
-            [taskId]: {},
-          },
-          messageCountByTask: {
-            ...(snapshot.messageCountByTask ?? {}),
-            [taskId]: 0,
-          },
-        },
-      });
-    },
-    { workspaceId: E2E_WORKSPACE_ID, taskId: TASK_ID },
-  );
-  expect(seededTask?.ok).toBe(true);
-  taskId = TASK_ID;
-  await stave.page.reload({ waitUntil: "domcontentloaded" });
-  await expect(stave.page.getByTestId("workspace-pane-host")).toBeVisible({
-    timeout: 30_000,
-  });
-
   await openLensSurface(stave.page);
+  // Open a real task so both the renderer and the persisted shell have the
+  // same draft destination when the Lens tab takes focus.
+  await stave.page.getByRole("button", { name: "Create new pane tab" }).click();
+  await stave.page.getByRole("menuitem", { name: "New Task", exact: true }).click();
+  await expect.poll(async () => {
+    const shell = await stave.page.evaluate(async (workspaceId) =>
+      (await window.api.persistence?.loadWorkspaceShell?.({ workspaceId }))?.shell,
+    E2E_WORKSPACE_ID);
+    taskId = shell?.activeTaskId ?? "";
+    return Boolean(taskId && shell?.openTaskTabIds?.includes(taskId));
+  }).toBe(true);
+
+  await stave.page.locator('[data-pane-tab-chip="lens:default"]').click();
   endpoint = await waitForStaveMcpEndpoint(stave.userDataDir);
   await expect
     .poll(
@@ -299,9 +260,10 @@ test("a real visual comment becomes a task draft attachment", async ({}, testInf
   const keep = tray.getByRole("checkbox");
   await expect(keep).toBeChecked();
   await keep.uncheck();
-  await expect(tray.getByRole("button", { name: "Remove 1 unchecked comments" })).toBeVisible();
+  const removeUnchecked = tray.getByRole("button", { name: "Remove 1 unchecked comment", exact: true });
+  await expect(removeUnchecked).toBeVisible();
   await keep.check();
-  await expect(tray.getByRole("button", { name: "Remove 1 unchecked comments" })).toHaveCount(0);
+  await expect(removeUnchecked).toHaveCount(0);
   await tray.getByText("Choose comments to keep (1)", { exact: true }).click();
   await expect(tray.getByLabel("Requested change")).toHaveValue(COMMENT);
   await tray.getByLabel("Requested change").fill("Discard this edit");
@@ -404,7 +366,7 @@ test("direct interaction blocks agent actions and resumes only with user control
   expect(status.state?.preview).toMatch(/^data:image\/jpeg;base64,/);
 });
 
-test("comparison validates the target and viewport instead of claiming automatic resolution", async () => {
+test("comparison restores the captured size and validates the target", async ({}, testInfo) => {
   const loaded = await stave.page.evaluate(async ({ workspaceId, taskId }) => window.api.persistence!.loadTaskMessages!({ workspaceId, taskId }), { workspaceId: E2E_WORKSPACE_ID, taskId });
   const parts = loaded?.page.messages.flatMap((message) => message.displayParts ?? []) ?? [];
   const part = parts.find((item) => (item.type === "image_context" || item.type === "text") && item.lensFeedback);
@@ -422,8 +384,26 @@ test("comparison validates the target and viewport instead of claiming automatic
     previous = current;
     return stable;
   }, { intervals: [100] }).toBeGreaterThanOrEqual(3);
-  // Qualify main's comparison contract using the fixture's current viewport.
-  annotation.review.page.viewport = await viewport();
+  const recorded = annotation.review.page.viewport;
+  const temporaryWidth = recorded.width === 390 ? 412 : 390;
+  const sizeChanged = await stave.page.evaluate((args) => window.api.lens!.setViewportSize!(args), {
+    workspaceId: E2E_WORKSPACE_ID,
+    lensSessionId: E2E_LENS_SESSION_ID,
+    width: temporaryWidth,
+    height: 500,
+  });
+  expect(sizeChanged.ok).toBe(true);
+  await expect.poll(async () => (await viewport()).width).toBe(temporaryWidth);
+  const review = stave.page.getByRole("region", { name: "Sent visual feedback" });
+  const restore = review.getByRole("button", { name: "Apply captured size" });
+  await restore.focus();
+  await restore.press("Enter");
+  await expect(review.getByRole("status")).toHaveText("Preview resized to the captured viewport.");
+  await expect.poll(viewport).toEqual(recorded);
+  const restoreBox = await restore.boundingBox();
+  const reviewBox = await review.boundingBox();
+  expect(restoreBox!.x + restoreBox!.width).toBeLessThanOrEqual(reviewBox!.x + reviewBox!.width);
+  await review.screenshot({ path: testInfo.outputPath("lens-captured-size.png") });
   const target = { workspaceId: E2E_WORKSPACE_ID, lensSessionId: E2E_LENS_SESSION_ID, annotation };
   const result = await stave.page.evaluate(async (args) => window.api.lens!.compareAnnotation(args), target);
   expect(result.ok, result.message + " expected=" + JSON.stringify(annotation.review.page.viewport) + " current=" + JSON.stringify(await viewport())).toBe(true);

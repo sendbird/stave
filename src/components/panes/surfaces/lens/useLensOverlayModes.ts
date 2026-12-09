@@ -17,6 +17,7 @@ import { useAppStore } from "@/store/app.store";
 
 /** The three overlay modes a Lens panel can drive inside the guest document. */
 export type LensOverlayModesHandle = {
+  canStartAnnotation: boolean;
   isAnnotationModeActive: boolean;
   isBoxInspectActive: boolean;
   isPickerActive: boolean;
@@ -65,6 +66,11 @@ export function useLensOverlayModes(args: {
     if (!workspaceId || !hasLensApi) {
       return;
     }
+    const hasDestination = () => {
+      const state = useAppStore.getState();
+      return state.activeWorkspaceId === workspaceId && Boolean(state.activeTaskId);
+    };
+    if (!hasDestination()) return;
 
     if (isAnnotationModeActive) {
       return;
@@ -76,6 +82,7 @@ export function useLensOverlayModes(args: {
       await window.api?.lens?.stopBoxInspect?.({ workspaceId, lensSessionId });
       setIsBoxInspectActive(false);
     }
+    if (!hasDestination()) return;
 
     const result = await window.api?.lens?.startAnnotationMode?.({
       workspaceId,
@@ -125,6 +132,10 @@ export function useLensOverlayModes(args: {
     }
     await startAnnotationMode();
   }, [isAnnotationModeActive, startAnnotationMode, stopAnnotationMode]);
+
+  useEffect(() => {
+    if (!activeTaskId && isAnnotationModeActive) void stopAnnotationMode();
+  }, [activeTaskId, isAnnotationModeActive, stopAnnotationMode]);
 
   const toggleBoxInspect = useCallback(async () => {
     if (!workspaceId || !hasLensApi) {
@@ -347,6 +358,7 @@ export function useLensOverlayModes(args: {
   ]);
 
   return {
+    canStartAnnotation: Boolean(activeTaskId),
     isAnnotationModeActive,
     isBoxInspectActive,
     isPickerActive,
