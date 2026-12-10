@@ -27,6 +27,10 @@ test("preview timeout retains native ownership and skips new previews", async ()
       id: 321,
       isDestroyed: () => false,
       isLoadingMainFrame: () => false,
+      executeJavaScriptInIsolatedWorld: async () => ({
+        viewport: { width: 100, height: 100, offsetX: 0, offsetY: 0, scale: 1 },
+        scrollX: 0, scrollY: 0, rects: [],
+      }),
       capturePage: () => {
         captures++;
         return native;

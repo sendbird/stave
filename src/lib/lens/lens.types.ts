@@ -1,4 +1,4 @@
-import type { LensViewportWidth } from "./lens-viewport";
+import type { LensViewportSize } from "./lens-viewport";
 
 // ---------------------------------------------------------------------------
 // Browser feature – shared types (renderer + main via IPC)
@@ -18,6 +18,7 @@ export interface BrowserNavigationState {
   canGoForward: boolean;
   isLoading: boolean;
   faviconUrl?: string;
+  loadError?: string | null;
 }
 
 export interface BrowserNavigationEventPayload {
@@ -122,7 +123,7 @@ export type LensSessionCloseReason =
  * on bind; main re-resolves them and never trusts the echo.
  */
 export interface LensGuestRequiredPayload {
-  viewportWidth?: LensViewportWidth;
+  viewportSize?: LensViewportSize;
   workspaceId: string;
   lensSessionId: string;
   /** Partition main resolved. The renderer sets it verbatim on the tag. */
@@ -609,7 +610,16 @@ export interface LensMeasurement {
   overlapY: boolean;
 }
 
+export interface LensAnnotationTarget {
+  selector: string;
+  bounds: LensRect;
+}
+
 export interface LensAnnotation {
+  /** More elements selected with the primary anchor in the same document. */
+  additionalTargets?: LensAnnotationTarget[];
+  /** Optional clipboard image, independent of the automatic target capture. */
+  pastedImage?: string;
   /** Stable id generated in-page. */
   id: string;
   kind: "element" | "area";
@@ -658,13 +668,13 @@ export interface LensAnnotationEventPayload {
 // ---------------------------------------------------------------------------
 
 export type LensDownloadState =
-  "progressing" | "completed" | "cancelled" | "interrupted";
+  "awaiting-approval" | "progressing" | "completed" | "cancelled" | "interrupted" | "denied";
 
 export interface LensDownloadEntry {
   id: string;
   url: string;
   filename: string;
-  /** Absolute path under userData/lens-downloads/<workspaceId>/. */
+  /** Absolute path under userData/lens-downloads/<workspaceId>/, or empty before an agent download is saved. */
   savePath: string;
   mimeType?: string;
   totalBytes?: number;
@@ -709,6 +719,7 @@ export interface LensSecurityConfig {
   cdpLocalHostExemption: boolean;
   /** Hosts approved for CDP access (per-host opt-in). */
   cdpApprovedHosts: string[];
+  siteToolsEnabled?: boolean;
 }
 
 export interface LensCdpApprovalRequestPayload {
@@ -722,6 +733,7 @@ export interface LensCdpApprovalRequestPayload {
   url: string;
   host: string;
   reason: string;
+  kind?: "download";
   /** Epoch milliseconds when main will stop accepting this response. */
   expiresAt?: number;
 }

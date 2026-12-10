@@ -18,7 +18,7 @@ test("a crashed renderer offers native recovery and restores acknowledged work w
     await stave.page.getByRole("button", { name: "Open", exact: true }).click();
     await expect(stave.page.getByTestId("workspace-welcome")).toHaveCount(0);
     await stave.page
-      .getByRole("button", { name: "New Task", exact: true })
+      .getByRole("button", { name: "New task", exact: true })
       .click();
     await expect(stave.page.getByTestId("task-start-guide")).toBeVisible();
     const editor = stave.page.locator('[data-prompt-lexical-editor="true"]');

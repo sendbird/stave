@@ -1,3 +1,5 @@
+import { collectInlineRenderCommentContext } from "@/lib/inline-render/inline-render-comment";
+import { collectLensLogContext } from "@/lib/lens/lens-log-attachment";
 import type { AgentRunInitialContext } from "@/lib/agent-runs/initial-context";
 import type { CanonicalRetrievedContextPart } from "@/lib/providers/provider.types";
 import type { LensReferenceState } from "@/lib/workspace-information-references";
@@ -43,6 +45,6 @@ export async function resolveAgentRunInitialContext(args: {
     ...(args.promptDraft.questionReply ? { questionReply: args.promptDraft.questionReply } : {}),
     fileContexts: args.fileContexts ?? [],
     imageContexts: getDraftImageContexts(args),
-    retrievedContextParts: [...trackerContexts, ...(information ? [information] : []), ...references],
+    retrievedContextParts: [...collectLensLogContext(args.promptDraft), ...collectInlineRenderCommentContext(args.promptDraft), ...trackerContexts, ...(information ? [information] : []), ...references],
   });
 }

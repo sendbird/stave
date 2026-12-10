@@ -1,3 +1,5 @@
+import { collectInlineRenderCommentContext } from "@/lib/inline-render/inline-render-comment";
+import { collectLensLogContext } from "@/lib/lens/lens-log-attachment";
 import { isWorkspacePreparing, useWorkspaceCreationStore } from "@/store/workspace-creation-progress";
 import { noteWorkspaceMessage } from "@/lib/fleet/workspace-settlement";
 import { i18n } from "@/i18n/runtime";
@@ -998,6 +1000,8 @@ export function createSendUserMessageAction(args: {
       });
 
       const retrievedContextParts: CanonicalRetrievedContextPart[] = [
+        ...collectLensLogContext(promptDraft),
+        ...collectInlineRenderCommentContext(promptDraft),
         ...buildCurrentTaskAwarenessRetrievedContextParts({
           workspaceId: taskWorkspaceId,
           workspaceName: taskWorkspace.workspaceName,
@@ -1270,6 +1274,7 @@ export function createSendUserMessageAction(args: {
             activeSurface: inactiveWorkspaceSession.activeSurface,
             openTaskTabIds: inactiveWorkspaceSession.openTaskTabIds,
             lensTabs: inactiveWorkspaceSession.lensTabs,
+            mcpAppTabs: inactiveWorkspaceSession.mcpAppTabs,
             paneTabMeta: inactiveWorkspaceSession.paneTabMeta,
             dockLayout: inactiveWorkspaceSession.dockLayout,
             providerSessionByTask:
@@ -1393,46 +1398,33 @@ export function createSendUserMessageAction(args: {
             } | null;
           const latestState = get();
           if (persistedInactiveWorkspaceSession !== null) {
+            const persisted = persistedInactiveWorkspaceSession.session;
             scheduleWorkspaceSnapshotPersist({
               workspaceId: persistedInactiveWorkspaceSession.workspaceId,
               workspaceName: resolveWorkspaceName({
                 state: latestState,
                 workspaceId: persistedInactiveWorkspaceSession.workspaceId,
               }),
-              activeTaskId:
-                persistedInactiveWorkspaceSession.session.activeTaskId,
-              tasks: persistedInactiveWorkspaceSession.session.tasks,
-              messagesByTask:
-                persistedInactiveWorkspaceSession.session.messagesByTask,
-              promptDraftByTask:
-                persistedInactiveWorkspaceSession.session.promptDraftByTask,
-              reviewCommentsByTask:
-                persistedInactiveWorkspaceSession.session.reviewCommentsByTask,
-              workspaceInformation:
-                persistedInactiveWorkspaceSession.session.workspaceInformation,
-              editorTabs: persistedInactiveWorkspaceSession.session.editorTabs,
-              activeEditorTabId:
-                persistedInactiveWorkspaceSession.session.activeEditorTabId,
-              terminalTabs:
-                persistedInactiveWorkspaceSession.session.terminalTabs,
-              activeTerminalTabId:
-                persistedInactiveWorkspaceSession.session.activeTerminalTabId,
-              terminalDocked:
-                persistedInactiveWorkspaceSession.session.terminalDocked,
-              cliSessionTabs:
-                persistedInactiveWorkspaceSession.session.cliSessionTabs,
-              activeCliSessionTabId:
-                persistedInactiveWorkspaceSession.session.activeCliSessionTabId,
-              activeSurface:
-                persistedInactiveWorkspaceSession.session.activeSurface,
-              openTaskTabIds:
-                persistedInactiveWorkspaceSession.session.openTaskTabIds,
-              lensTabs: persistedInactiveWorkspaceSession.session.lensTabs,
-              paneTabMeta:
-                persistedInactiveWorkspaceSession.session.paneTabMeta,
-              dockLayout: persistedInactiveWorkspaceSession.session.dockLayout,
-              providerSessionByTask:
-                persistedInactiveWorkspaceSession.session.providerSessionByTask,
+              activeTaskId: persisted.activeTaskId,
+              tasks: persisted.tasks,
+              messagesByTask: persisted.messagesByTask,
+              promptDraftByTask: persisted.promptDraftByTask,
+              reviewCommentsByTask: persisted.reviewCommentsByTask,
+              workspaceInformation: persisted.workspaceInformation,
+              editorTabs: persisted.editorTabs,
+              activeEditorTabId: persisted.activeEditorTabId,
+              terminalTabs: persisted.terminalTabs,
+              activeTerminalTabId: persisted.activeTerminalTabId,
+              terminalDocked: persisted.terminalDocked,
+              cliSessionTabs: persisted.cliSessionTabs,
+              activeCliSessionTabId: persisted.activeCliSessionTabId,
+              activeSurface: persisted.activeSurface,
+              openTaskTabIds: persisted.openTaskTabIds,
+              lensTabs: persisted.lensTabs,
+              mcpAppTabs: persisted.mcpAppTabs,
+              paneTabMeta: persisted.paneTabMeta,
+              dockLayout: persisted.dockLayout,
+              providerSessionByTask: persisted.providerSessionByTask,
             });
           }
           const notificationSession =

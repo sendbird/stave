@@ -1,11 +1,12 @@
 import { i18n, useTranslation } from "@/i18n";
 import { feedbackStyles } from "./lens-feedback.styles";
 import { LensFeedbackComparison } from "./LensFeedbackComparison";
-import { LensFeedbackSelection } from "./LensFeedbackSelection";
+import { getLensCommentRowNames } from "./lens-feedback-row-names";
 import { sx } from "../../../aui/utils/stylex";
 import { getSentLensFeedback } from "@/lib/lens/lens-feedback-history";
 import { ImageLightbox } from "@/components/ui/image-lightbox";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { X } from "lucide-react";
 import { matchesSession } from "@/lib/lens/lens-log-format";
 import { Button } from "@/components/aui/components/Button";
 import { Textarea } from "@/components/aui/components/Textarea";
@@ -14,6 +15,7 @@ import {
   buildLensAnnotationsAttachment,
   getLensCommentImageId,
   isTargetLensAnnotationsAttachment,
+  replaceLensDraftAnnotations,
 } from "@/lib/lens/lens-annotation-attachment";
 import type {
   LensAnnotation,
@@ -44,6 +46,8 @@ export function LensFeedbackTray({
   );
   const [previewOpen, setPreviewOpen] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const trayRef = useRef<HTMLElement>(null);
+  const listRef = useRef<HTMLUListElement>(null);
   useEffect(() => window.api?.lens?.subscribeAnnotationEvents?.((event) => {
     if (event.type === "select" && matchesSession(event, workspaceId, lensSessionId) && event.documentId === event.annotation?.review.page.documentId)
       setSelectedId(event.annotation?.id ?? null);
@@ -71,6 +75,7 @@ export function LensFeedbackTray({
   const selected =
     attachment.annotations.find((item) => item.id === selectedId) ??
     attachment.annotations[attachment.annotations.length - 1]!;
+  const rowNames = getLensCommentRowNames(attachment.annotations);
   const imageId = getLensCommentImageId({
     workspaceId,
     lensSessionId,
@@ -124,8 +129,56 @@ export function LensFeedbackTray({
     });
   }
 
+  /** Removing a row drops its focused button; keep keyboard users in the list. */
+  function focusAfterRemoval(index: number, remaining: number) {
+    const scope = trayRef.current?.parentElement;
+    requestAnimationFrame(() => {
+      const rows = listRef.current?.querySelectorAll<HTMLElement>("[data-lens-comment-select]");
+      const next = remaining > 0 ? rows?.[Math.min(index, remaining - 1)] : undefined;
+      // With no comments left the tray closes. Return to the comment toggle, or
+      // to the tools menu that holds it on a narrow toolbar, else the address.
+      const fallback = ["[data-lens-visual-comments-toggle]", "[data-lens-tools-menu]", "[data-lens-address]"]
+        .map((selector) => scope?.querySelector<HTMLElement>(`${selector}:not([disabled]):not([aria-disabled="true"])`))
+        .find(Boolean);
+      (next ?? fallback)?.focus();
+    });
+  }
+
+  function removeComments(removed: LensAnnotation[]) {
+    const store = useAppStore.getState();
+    if (store.activeWorkspaceId !== workspaceId || store.activeTaskId !== taskId) return;
+    const current = store.promptDraftByTask[taskId];
+    const owned = current?.attachments.find((item) =>
+      isTargetLensAnnotationsAttachment(item, { workspaceId, lensSessionId }),
+    )?.annotations;
+    if (!current || !owned) return;
+    const retained = owned.filter((entry) => !removed.some((item) =>
+      item.id === entry.id && item.review.page.documentId === entry.review.page.documentId,
+    ));
+    store.updatePromptDraft({
+      taskId,
+      patch: {
+        attachments: replaceLensDraftAnnotations({
+          attachments: current.attachments,
+          workspaceId,
+          lensSessionId,
+          annotations: retained,
+          sourceMappingConfig,
+        }),
+      },
+    });
+    for (const annotation of removed) {
+      // The draft can outlive the captured page. Remove any live pin as well.
+      void window.api?.lens?.removeAnnotation?.({
+        workspaceId, lensSessionId, annotationId: annotation.id,
+        documentId: annotation.review.page.documentId,
+      }).catch(() => undefined);
+    }
+  }
+
   return (
     <section
+      ref={trayRef}
       aria-label={sent ? i18n.t("lens:lensFeedbackTray.sentVisualFeedback") : i18n.t("lens:lensFeedbackTray.visualFeedbackDraft")}
       className={sx(feedbackStyles.tray)}
     >
@@ -147,23 +200,50 @@ export function LensFeedbackTray({
           </Button>
         </div>
       </div>
-      <div
+      <ul
+        ref={listRef}
         className={sx(feedbackStyles.targets)}
-        aria-label={i18n.t("lens:lensFeedbackTray.selectedPageTargets")}
+        aria-label={i18n.t("lens:lensFeedbackTray.commentList")}
       >
-        {attachment.annotations.map((item) => (
-          <Button
-            key={item.id}
-            variant={selected.id === item.id ? "secondary" : "quiet"}
-            size="xs"
-            aria-pressed={selected.id === item.id}
-            onClick={() => setSelectedId(item.id)}
-          >
-            {item.pin}. {item.tagName ?? i18n.t("lens:lensFeedbackTray.area")}
-          </Button>
-        ))}
-      </div>
-      {!sent ? <LensFeedbackSelection key={attachment.annotations[0]?.review.page.documentId} workspaceId={workspaceId} lensSessionId={lensSessionId} annotations={attachment.annotations} /> : null}
+        {attachment.annotations.map((item, index) => {
+          const { label, comment } = rowNames[index]!;
+          const removeLabel = i18n.t("lens:lensFeedbackTray.removeComment", { label, comment });
+          return (
+            <li key={`${item.review.page.documentId}:${item.id}`} className={sx(feedbackStyles.target)}>
+              <Button
+                variant={selected.id === item.id ? "secondary" : "quiet"}
+                size="xs"
+                fullWidth
+                xstyle={feedbackStyles.targetButton}
+                aria-pressed={selected.id === item.id}
+                data-lens-comment-select=""
+                aria-label={`${label}, ${comment}`}
+                title={item.comment}
+                onClick={() => setSelectedId(item.id)}
+              >
+                <span className={sx(feedbackStyles.targetLabel)}>{label}</span>
+                <span className={sx(feedbackStyles.targetComment)}>{item.comment}</span>
+                {item.pastedImage ? <img className={sx(feedbackStyles.rowThumbnail)} src={item.pastedImage} alt="" /> : null}
+              </Button>
+              {!sent ? (
+                <Button
+                  variant="quiet"
+                  size="xs"
+                  iconOnly
+                  aria-label={removeLabel}
+                  title={removeLabel}
+                  onClick={() => {
+                    focusAfterRemoval(index, attachment.annotations!.length - 1);
+                    removeComments([item]);
+                  }}
+                >
+                  <X aria-hidden />
+                </Button>
+              ) : null}
+            </li>
+          );
+        })}
+      </ul>
       <div className={sx(feedbackStyles.capture)}>
         {screenshot?.kind === "image" ? (
           <Button
@@ -179,10 +259,16 @@ export function LensFeedbackTray({
             />
           </Button>
         ) : null}
+        {selected.pastedImage ? (
+          <img className={sx(feedbackStyles.thumbnail)} src={selected.pastedImage} alt={i18n.t("lens:annotations.pastedImage")} />
+        ) : null}
         <div className={sx(feedbackStyles.context)}>
           <p className={sx(feedbackStyles.selector)} title={selected.selector}>
             {selected.selector ?? i18n.t("lens:lensFeedbackTray.selectedArea")}
           </p>
+          {selected.additionalTargets?.map(({ selector }, index) => (
+            <p key={index} className={sx(feedbackStyles.selector)} title={selector}>{selector}</p>
+          ))}
           <p className={sx(feedbackStyles.excerpt)}>
             {selected.textContent}
           </p>

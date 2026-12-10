@@ -25,6 +25,13 @@ import {
   type InlineRenderInteractionMessage,
 } from "./inline-render-interaction";
 
+import {
+  INLINE_RENDER_COMMENT_MESSAGE,
+  INLINE_RENDER_SELECTOR_MAX_CHARS,
+  INLINE_RENDER_SNIPPET_MAX_CHARS,
+  parseInlineRenderPickedTarget,
+} from "./inline-render-comment";
+
 export const INLINE_RENDER_SCHEME = "stave-render";
 export const INLINE_RENDER_HOST = "frame";
 
@@ -361,6 +368,7 @@ export const INLINE_RENDER_MESSAGE = {
 export type InlineRenderFrameMessage =
   | { kind: "size"; height: number }
   | { kind: "open-link"; url: string }
+  | ({ kind: "comment-target" } & NonNullable<ReturnType<typeof parseInlineRenderPickedTarget>>)
   | InlineRenderInteractionMessage;
 
 /** Reads a message from a render frame. Anything unexpected is ignored. */
@@ -378,6 +386,10 @@ export function parseInlineRenderFrameMessage(data: unknown): InlineRenderFrameM
     params,
   });
   if (interaction) return interaction;
+  if (record.method === INLINE_RENDER_COMMENT_MESSAGE.targetPicked) {
+    const target = parseInlineRenderPickedTarget(params);
+    return target ? { kind: "comment-target", ...target } : null;
+  }
   if (record.method === INLINE_RENDER_MESSAGE.sizeChanged) {
     const height = params.height;
     return typeof height === "number" && Number.isFinite(height) && height >= 0
@@ -476,6 +488,44 @@ const BOOTSTRAP_SCRIPT = `(function () {
     if (!/^https?:\\/\\//i.test(url)) return;
     post({ jsonrpc: "2.0", id: "open-link-" + nextId++, method: "${INLINE_RENDER_MESSAGE.openLink}", params: { url: url } });
   }
+  var commentRequestId = null;
+  function setCommentMode(id) {
+    commentRequestId = typeof id === "string" ? id : null;
+    document.documentElement.toggleAttribute("data-stave-comment-pick", commentRequestId !== null);
+  }
+  function selectorFor(element) {
+    var parts = [];
+    for (var node = element; node; node = node.parentElement) {
+      if (node.id && document.getElementById(node.id) === node) {
+        parts.unshift("#" + CSS.escape(node.id));
+        break;
+      }
+      var index = 1;
+      for (var sibling = node.previousElementSibling; sibling; sibling = sibling.previousElementSibling) {
+        if (sibling.localName === node.localName) index++;
+      }
+      parts.unshift(CSS.escape(node.localName) + ":nth-of-type(" + index + ")");
+    }
+    var selector = parts.join(" > ");
+    return selector.length <= ${INLINE_RENDER_SELECTOR_MAX_CHARS} ? selector : CSS.escape(element.localName).slice(0, ${INLINE_RENDER_SELECTOR_MAX_CHARS});
+  }
+  window.addEventListener("click", function (event) {
+    if (!commentRequestId || !event.isTrusted || !(event.target instanceof Element)) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    var requestId = commentRequestId;
+    var target = event.target;
+    setCommentMode(null);
+    post({
+      jsonrpc: "2.0",
+      method: "${INLINE_RENDER_COMMENT_MESSAGE.targetPicked}",
+      params: {
+        requestId: requestId,
+        selector: selectorFor(target),
+        snippet: (target.textContent || "").slice(0, 1024).replace(/\\s+/g, " ").trim().slice(0, ${INLINE_RENDER_SNIPPET_MAX_CHARS})
+      }
+    });
+  }, true);
   document.addEventListener("click", function (event) {
     var target = event.target;
     var anchor = target && target.closest ? target.closest("a[href]") : null;
@@ -550,6 +600,7 @@ const BOOTSTRAP_SCRIPT = `(function () {
     var data = event.data;
     if (!data || data.jsonrpc !== "2.0") return;
     if (data.method === "${INLINE_RENDER_MESSAGE.hostContextChanged}") applyTheme(data.params);
+    else if (data.method === "${INLINE_RENDER_COMMENT_MESSAGE.pickMode}") setCommentMode(data.params && data.params.requestId);
     else if (hosted) settle(data);
   });
 })();`;
@@ -574,7 +625,7 @@ export const INLINE_RENDER_BODY_INSET = "clamp(16px,2.5vw,24px)";
  */
 export const INLINE_RENDER_BODY_TEXT = "font-size:14px;line-height:1.5";
 
-const BASE_STYLE = `html{background:transparent;color:var(--foreground,CanvasText);font-family:var(--font-sans,system-ui,sans-serif);-webkit-font-smoothing:antialiased}body{margin:0;padding:${INLINE_RENDER_BODY_INSET};${INLINE_RENDER_BODY_TEXT}}a{color:var(--primary,LinkText)}`;
+const BASE_STYLE = `html{background:transparent;color:var(--foreground,CanvasText);font-family:var(--font-sans,system-ui,sans-serif);-webkit-font-smoothing:antialiased}body{margin:0;padding:${INLINE_RENDER_BODY_INSET};${INLINE_RENDER_BODY_TEXT}}a{color:var(--primary,LinkText)}html[data-stave-comment-pick],html[data-stave-comment-pick] *{cursor:crosshair!important}`;
 
 /**
  * What shows through a transparent page in the conversation, for a window

@@ -1,3 +1,4 @@
+import type { WorkspaceMcpAppTab } from "@/lib/panes/mcp-app-tab";
 import { projectReplayTextMessage, type ReplayTextMessage, type TaskMessagePage, type TaskMessagePageQuery } from "./task-message-page";
 import { TruncateTaskMessagesAfterArgsSchema, TruncateTaskMessagesResultSchema } from "@/lib/task-context/conversation-truncation";
 import type { ChatMessage, EditorTab, PromptDraft, Task } from "@/types/chat";
@@ -69,6 +70,7 @@ export interface WorkspaceSnapshot {
   /** Universal pane/tab model — absent on legacy snapshots (migrated at load). */
   openTaskTabIds?: string[];
   lensTabs?: WorkspaceLensTab[];
+  mcpAppTabs?: WorkspaceMcpAppTab[];
   paneTabMeta?: Record<string, PaneTabMeta>;
   dockLayout?: PaneDockLayout | null;
   workspaceInformation: WorkspaceInformationState;
@@ -91,6 +93,7 @@ export interface WorkspaceShell {
   /** Universal pane/tab model — absent on legacy shells (migrated at load). */
   openTaskTabIds?: string[];
   lensTabs?: WorkspaceLensTab[];
+  mcpAppTabs?: WorkspaceMcpAppTab[];
   paneTabMeta?: Record<string, PaneTabMeta>;
   dockLayout?: PaneDockLayout | null;
   workspaceInformation: WorkspaceInformationState;
@@ -304,6 +307,7 @@ function buildShellFromSnapshot(snapshot: WorkspaceSnapshot): WorkspaceShell {
     activeSurface: snapshot.activeSurface,
     openTaskTabIds: snapshot.openTaskTabIds,
     lensTabs: snapshot.lensTabs,
+    mcpAppTabs: snapshot.mcpAppTabs,
     paneTabMeta: snapshot.paneTabMeta,
     dockLayout: snapshot.dockLayout,
     workspaceInformation: snapshot.workspaceInformation,

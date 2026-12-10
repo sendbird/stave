@@ -7,6 +7,7 @@ import {
   E2E_LENS_SESSION_ID,
   E2E_WORKSPACE_ID,
   launchStave,
+  openLensSurface,
   seedRepository,
   type StaveApp,
 } from "./harness/stave-app";
@@ -227,4 +228,59 @@ test("real CDP diagnostics capture a console marker and request metadata", async
       resourceType: "xhr",
       captureSource: "cdp",
     });
+});
+
+test("console and network details attach to the active task and show removable chips", async ({}, testInfo) => {
+  const { page } = stave;
+  await openLensSurface(page);
+  await page.getByRole("button", { name: "Create new pane tab" }).click();
+  await page.getByRole("menuitem", { name: "New task", exact: true }).click();
+  const taskTab = page.locator('[data-pane-tab-chip^="task:"]').last();
+  const taskId = (await taskTab.getAttribute("data-pane-tab-chip"))!.slice("task:".length);
+  const readLogs = () => page.evaluate(async ({ workspaceId, taskId }) => {
+    const shell = (await window.api.persistence?.loadWorkspaceShell?.({ workspaceId }))?.shell;
+    return shell?.promptDraftByTask?.[taskId]?.attachments.filter((item) => item.kind === "lens-log") ?? [];
+  }, { workspaceId: E2E_WORKSPACE_ID, taskId });
+
+  await page.locator('[data-pane-tab-chip="lens:default"]').click();
+  const marker = "Task draft console error";
+  const result = await callTool("stave_lens_evaluate", {
+    expression: `console.error(${JSON.stringify(marker)}); fetch("/api/diagnostic?attach=1").then((response) => response.text())`,
+  });
+  expect(result.isError, result.text).toBe(false);
+
+  await page.getByRole("button", { name: /^Show console/ }).click();
+  await page.getByTestId("lens-console-entry-list").getByRole("button", { name: new RegExp(marker) }).click();
+  const consoleDetail = page.getByTestId("lens-console-entry-detail");
+  await consoleDetail.getByRole("button", { name: "Add to chat", exact: true }).click();
+  await expect.poll(readLogs).toMatchObject([{ kind: "lens-log", entries: [{ kind: "console" }], content: expect.stringContaining(marker) }]);
+
+  await page.getByRole("button", { name: /^Show network/ }).click();
+  await page.getByTestId("lens-network-entry-list").getByRole("button", { name: /diagnostic\?attach=1/ }).click();
+  await page.getByTestId("lens-network-entry-detail").getByRole("button", { name: "Add to chat", exact: true }).click();
+  await expect.poll(readLogs).toMatchObject([
+    { entries: [{ kind: "console" }] },
+    { entries: [{ kind: "network" }], content: expect.stringContaining("/api/diagnostic?attach=1") },
+  ]);
+
+  await taskTab.click();
+  const chips = page.getByTestId("lens-log-chip");
+  await expect(chips).toHaveCount(2);
+  for (const colorScheme of ["light", "dark"] as const) {
+    await page.evaluate(() => window.dispatchEvent(new CustomEvent("stave:open-settings", { detail: { section: "theme" } })));
+    const settings = page.getByRole("dialog");
+    await settings.getByRole("button", { name: colorScheme === "dark" ? "Dark" : "Light", exact: true }).click();
+    await settings.getByRole("button", { name: "Back to app", exact: true }).click();
+    await expect.poll(() => page.locator("html").evaluate((root) => root.classList.contains("dark"))).toBe(colorScheme === "dark");
+    const consoleChip = chips.filter({ hasText: marker });
+    await expect(consoleChip).toBeVisible();
+    const remove = consoleChip.getByRole("button", { name: /^Remove Lens console entry/ });
+    const chipBounds = (await consoleChip.boundingBox())!;
+    const buttonBounds = (await remove.boundingBox())!;
+    expect(Math.abs(chipBounds.y + chipBounds.height / 2 - buttonBounds.y - buttonBounds.height / 2)).toBeLessThanOrEqual(1);
+    await consoleChip.screenshot({ path: testInfo.outputPath(`lens-log-chip-${colorScheme}.png`) });
+  }
+  await chips.filter({ hasText: marker }).getByRole("button", { name: /^Remove Lens console entry/ }).click();
+  await expect(chips).toHaveCount(1);
+  await expect.poll(readLogs).toMatchObject([{ entries: [{ kind: "network" }] }]);
 });

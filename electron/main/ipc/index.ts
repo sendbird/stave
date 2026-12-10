@@ -1,3 +1,4 @@
+import { registerSharedMcpHandlers } from "./shared-mcp";
 import { registerExternalSessionsHandlers } from "./external-sessions";
 import { registerFilesystemHandlers } from "./filesystem";
 import { registerInlineCompletionHandlers } from "./inline-completion";
@@ -86,6 +87,7 @@ export function registerHandlers() {
   registerStorageHandlers();
   registerNotificationHandlers();
   registerLocalMcpHandlers();
+  registerSharedMcpHandlers();
   registerCraneConnectorHandlers();
   registerJiraConnectorHandlers();
   registerTrackerIssuesHandlers();

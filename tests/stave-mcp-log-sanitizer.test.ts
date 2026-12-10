@@ -19,6 +19,19 @@ describe("sanitizeMcpLogValue", () => {
       workerKey: "[redacted]",
     });
   });
+  test("redacts Lens prompt answers in MCP request arguments", () => {
+    const result = sanitizeMcpLogValue({
+      method: "tools/call",
+      params: {
+        name: "stave_lens_click",
+        arguments: { dialog: "accept", promptText: "private answer" },
+      },
+    });
+    expect(result).toMatchObject({
+      params: { arguments: { dialog: "accept", promptText: "[redacted]" } },
+    });
+  });
+
   test("redacts nested Lens saved-account passwords", () => {
     expect(
       sanitizeMcpLogValue({

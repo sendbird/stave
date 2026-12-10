@@ -9,7 +9,7 @@ import {
   type ReactNode,
 } from "react";
 import * as stylex from "@stylexjs/stylex";
-import { Check, Code2, Copy, Download, Maximize2, Minimize2, X } from "lucide-react";
+import { Check, Code2, Copy, Download, Maximize2, MessageSquarePlus, Minimize2, X } from "lucide-react";
 import { i18n, useTranslation } from "@/i18n";
 import { Button } from "@/components/aui/components/Button";
 import { Tooltip } from "@/components/aui/components/Tooltip";
@@ -29,6 +29,12 @@ import {
   type InlineRenderReference,
 } from "@/lib/inline-render/inline-render";
 import { inlineRenderViewMemory } from "@/lib/inline-render/inline-render-frame-pool";
+import {
+  buildInlineRenderCommentMode,
+  InlineRenderCommentAttachmentSchema,
+  type InlineRenderCommentTarget,
+} from "@/lib/inline-render/inline-render-comment";
+import { InlineRenderCommentEditor } from "./inline-render-comment-editor";
 import { layers } from "@/lib/ui-layers.stylex";
 import { useAppStore } from "@/store/app.store";
 import { inlineRenderContextRuntime } from "@/store/inline-render-context-runtime";
@@ -68,6 +74,8 @@ type Availability = "checking" | "ready" | "missing" | "unavailable";
 export const InlineHtmlRender = memo(function InlineHtmlRender(props: {
   reference: InlineRenderReference;
   taskId: string;
+  turnId?: string;
+  readOnly?: boolean;
   toolInput?: string;
 }) {
   useTranslation();
@@ -149,6 +157,32 @@ export const InlineHtmlRender = memo(function InlineHtmlRender(props: {
 
   const frameRef = useRef<HTMLIFrameElement>(null);
   const frameHost = useConversationFrameHost();
+  const [pickId, setPickId] = useState<string | null>(null);
+  const [target, setTarget] = useState<InlineRenderCommentTarget | null>(null);
+  const commentWorkspace = useRef<string | null>(null);
+  const resetComment = () => {
+    setPickId(null);
+    setTarget(null);
+    commentWorkspace.current = null;
+  };
+  const addComment = (comment: string) => {
+    const store = useAppStore.getState();
+    if (!target || !commentWorkspace.current || store.activeWorkspaceId !== commentWorkspace.current ||
+        !store.openTaskTabIds.includes(taskId) || !store.tasks.some((task) => task.id === taskId)) return;
+    const attachment = InlineRenderCommentAttachmentSchema.safeParse({
+      kind: "inline-render-comment",
+      id: crypto.randomUUID(),
+      renderId: reference.renderId,
+      title: reference.title,
+      turnId: props.turnId ?? null,
+      target,
+      comment,
+    });
+    if (!attachment.success) return;
+    const attachments = store.promptDraftByTask[taskId]?.attachments ?? [];
+    store.updatePromptDraft({ taskId, patch: { attachments: [...attachments, attachment.data] } });
+    resetComment();
+  };
   const onSize = useCallback(
     (next: number) => {
       inlineRenderViewMemory.set(reference.renderId, { height: next });
@@ -166,27 +200,36 @@ export const InlineHtmlRender = memo(function InlineHtmlRender(props: {
     onSize,
     onScrollIntent: frameHost?.markUserScrollIntent,
     onUse,
+    onCommentTarget: ({ requestId, selector, snippet }) => {
+      if (requestId !== pickId) return;
+      setPickId(null);
+      setTarget({ selector, snippet });
+    },
   });
   // A frame waiting on the reader's answer stays live, so the answer reaches
   // the page that asked.
   const slot = useInlineRenderFrameSlot({
     slotRef,
     scrollContainer: frameHost?.scrollContainer ?? null,
-    pinned: expanded || messageRequest !== null,
+    pinned: expanded || messageRequest !== null || pickId !== null || target !== null,
   });
   useEffect(() => {
     touchRef.current = slot.touch;
   }, [slot.touch]);
 
-  const postTheme = useCallback(() => {
+  const postHostState = () => {
     frameRef.current?.contentWindow?.postMessage(
       buildInlineRenderHostContextMessage(themeRef.current),
       "*",
     );
-  }, []);
+    frameRef.current?.contentWindow?.postMessage(buildInlineRenderCommentMode(pickId), "*");
+  };
   useEffect(() => {
     frameRef.current?.contentWindow?.postMessage(buildInlineRenderHostContextMessage(theme), "*");
   }, [theme]);
+  useEffect(() => {
+    frameRef.current?.contentWindow?.postMessage(buildInlineRenderCommentMode(pickId), "*");
+  }, [pickId]);
 
   const modelContext = useSyncExternalStore(
     useCallback(
@@ -270,7 +313,7 @@ export const InlineHtmlRender = memo(function InlineHtmlRender(props: {
         referrerPolicy="no-referrer"
         allow=""
         loading="lazy"
-        onLoad={postTheme}
+        onLoad={postHostState}
         {...stylex.props(
           styles.frame,
           expanded ? styles.frameExpanded : dynamic.frameHeight(height),
@@ -336,6 +379,22 @@ export const InlineHtmlRender = memo(function InlineHtmlRender(props: {
                 </Button>
               </Tooltip>
             ) : null}
+            {availability === "ready" && !props.readOnly ? (
+              <IconAction
+                label={i18n.t("session:inlineRender.comment")}
+                pressed={pickId !== null || target !== null}
+                onClick={() => {
+                  if (pickId !== null || target) {
+                    resetComment();
+                  } else {
+                    commentWorkspace.current = useAppStore.getState().activeWorkspaceId;
+                    setPickId(crypto.randomUUID());
+                  }
+                }}
+              >
+                <MessageSquarePlus aria-hidden />
+              </IconAction>
+            ) : null}
             <IconAction label={sourceLabel} pressed={sourceOpen} onClick={toggleSource}>
               <Code2 aria-hidden />
             </IconAction>
@@ -350,7 +409,9 @@ export const InlineHtmlRender = memo(function InlineHtmlRender(props: {
           </span>
         </figcaption>
         <div className={sx(styles.canvas, expanded && styles.canvasExpanded)}>
+          {pickId ? <p className={sx(styles.notice)} role="status">{i18n.t("session:inlineRender.pickCommentTarget")}</p> : null}
           {body}
+          {target ? <InlineRenderCommentEditor target={target} onAdd={addComment} onCancel={resetComment} /> : null}
           {sourceOpen ? (
             <div className={sx(styles.source, expanded && styles.sourceExpanded)}>
               <pre className={sx(styles.sourceText)}>
@@ -383,6 +444,8 @@ export const InlineHtmlRender = memo(function InlineHtmlRender(props: {
   previous.reference.title === next.reference.title &&
   previous.reference.height === next.reference.height &&
   previous.taskId === next.taskId &&
+  previous.turnId === next.turnId &&
+  previous.readOnly === next.readOnly &&
   previous.toolInput === next.toolInput,
 );
 
@@ -413,6 +476,8 @@ function IconAction(props: {
 export function InlineHtmlRenderList(props: {
   renders: ReadonlyArray<{ key: string; reference: InlineRenderReference; toolInput?: string }>;
   taskId: string;
+  turnId?: string;
+  readOnly?: boolean;
   xstyle?: StyleXValue;
 }) {
   return (
@@ -422,6 +487,8 @@ export function InlineHtmlRenderList(props: {
           key={render.key}
           reference={render.reference}
           taskId={props.taskId}
+          turnId={props.turnId}
+          readOnly={props.readOnly}
           toolInput={render.toolInput}
         />
       ))}

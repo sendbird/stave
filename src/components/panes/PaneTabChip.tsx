@@ -12,6 +12,7 @@ import {
   Pin,
   SplitSquareHorizontal,
   SquareTerminal,
+  PanelsTopLeft,
   X,
 } from "lucide-react";
 import {
@@ -124,6 +125,8 @@ function PaneChipIcon(args: {
   switch (surface.kind) {
     case "terminal":
       return <SquareTerminal className={sx(c.icon)} />;
+    case "mcp-app":
+      return <PanelsTopLeft className={sx(c.icon)} />;
     case "lens":
       return args.lensState.loading ? (
         <Loader
@@ -289,7 +292,9 @@ export const PaneTabChip = memo(function PaneTabChip(
       state.tasks.find((task) => task.id === surface.taskId) ?? null,
     );
   });
+  const activeWorkspaceId = useAppStore((state) => state.activeWorkspaceId);
   const lensState = useLensTabState(
+    activeWorkspaceId,
     surface?.kind === "lens" ? surface.lensSessionId : null,
   );
   const title = usePaneChipTitle(
@@ -411,7 +416,13 @@ export const PaneTabChip = memo(function PaneTabChip(
           onMouseDown={(event) => event.stopPropagation()}
         />
       ) : (
-        <span className={sx(c.title)}>{title}</span>
+        <span
+          className={sx(c.title)}
+          // Pages often share a title; the address tells same-named Lens tabs apart.
+          title={surface.kind === "lens" && lensState.url && lensState.url !== title ? `${title}\n${lensState.url}` : undefined}
+        >
+          {title}
+        </span>
       )}
       {surface.kind === "task" && !isEditing ? (
         <TaskChipBadgesSlot taskId={surface.taskId} />

@@ -1,3 +1,4 @@
+import type { WorkspaceMcpAppTab } from "@/lib/panes/mcp-app-tab";
 import type { TaskProviderSessionState } from "@/lib/db/workspaces.db";
 import type {
   PaneDockLayout,
@@ -41,6 +42,7 @@ type ActiveWorkspaceProjectionState = {
   activeSurface: WorkspaceActiveSurface;
   openTaskTabIds: string[];
   lensTabs: WorkspaceLensTab[];
+  mcpAppTabs: WorkspaceMcpAppTab[];
   paneTabMeta: Record<string, PaneTabMeta>;
   dockLayout: PaneDockLayout | null;
   activeTurnIdsByTask: Record<string, string | undefined>;
@@ -74,6 +76,7 @@ export type ActiveWorkspaceStatePatch = Pick<
   | "activeSurface"
   | "openTaskTabIds"
   | "lensTabs"
+  | "mcpAppTabs"
   | "paneTabMeta"
   | "dockLayout"
   | "activeTurnIdsByTask"
@@ -110,6 +113,7 @@ export function createWorkspaceSessionStateFromAppState(
     activeSurface: state.activeSurface,
     openTaskTabIds: state.openTaskTabIds,
     lensTabs: state.lensTabs,
+    mcpAppTabs: state.mcpAppTabs,
     paneTabMeta: state.paneTabMeta,
     dockLayout: state.dockLayout,
     activeTurnIdsByTask: state.activeTurnIdsByTask,
@@ -139,6 +143,7 @@ export function createActiveWorkspaceStatePatch(
     activeSurface: session.activeSurface,
     openTaskTabIds: session.openTaskTabIds,
     lensTabs: session.lensTabs,
+    mcpAppTabs: session.mcpAppTabs,
     paneTabMeta: session.paneTabMeta,
     dockLayout: session.dockLayout,
     activeTurnIdsByTask: session.activeTurnIdsByTask,
@@ -321,6 +326,7 @@ export function saveActiveWorkspaceRuntimeCache(args: {
     | "activeSurface"
     | "openTaskTabIds"
     | "lensTabs"
+    | "mcpAppTabs"
     | "paneTabMeta"
     | "dockLayout"
     | "activeTurnIdsByTask"

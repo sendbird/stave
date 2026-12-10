@@ -1,3 +1,4 @@
+import { SHARED_MCP_IPC, type SharedMcpAction } from "../src/lib/providers/shared-mcp";
 import type { PrPublishSource, ScmCommitArgs, ScmStatusArgs } from "../src/lib/scm-pr-source";
 import type { TaskMessagePageQuery } from "../src/lib/db/task-message-page";
 import type { FilesystemSearchRequest, FilesystemSearchResponse, FilesystemSearchScope } from "../src/lib/fs/content-search";
@@ -40,6 +41,7 @@ import type { AgentHistoryRequest, AgentHistoryResponse } from "../src/lib/provi
 import type { WorkspaceExecutionArgs, WorkspaceExecutionResult, WorkspaceExecutionState } from "../src/lib/performance/workspace-execution";
 import type { PromptEnhancementContext } from "../src/lib/providers/prompt-enhancement-context";
 import type { RepositoryMemoryControlsApi } from "../src/lib/repository-memory-settings";
+import type { LensFindShortcutPayload } from "../src/lib/lens/lens-find-shortcut";
 import type {
   LensGuestViewportRequest,
   LensGuestViewportResult,
@@ -1148,6 +1150,7 @@ ipcRenderer.on(
 );
 
 contextBridge.exposeInMainWorld("api", {
+  sharedMcp: (action: SharedMcpAction) => ipcRenderer.invoke(SHARED_MCP_IPC, action),
   platform: process.platform,
   runs: {
     claimSecondary: (
@@ -3171,8 +3174,13 @@ contextBridge.exposeInMainWorld("api", {
         ok: boolean;
       }>,
     getHostZoomFactor: () => webFrame.getZoomFactor(),
-    setViewportWidth: (args: LensViewportArgs) =>
-      ipcRenderer.invoke("lens:set-viewport-width", args) as Promise<{ ok: boolean; viewport?: LensViewport }>,
+    setViewportSize: (args: LensViewportArgs) =>
+      ipcRenderer.invoke("lens:set-viewport-size", args) as Promise<{ ok: boolean; viewport?: LensViewport }>,
+    subscribeFindShortcut: (listener: (payload: LensFindShortcutPayload) => void) => {
+      const handler = (_event: Electron.IpcRendererEvent, payload: LensFindShortcutPayload) => listener(payload);
+      ipcRenderer.on("lens:find-shortcut", handler);
+      return () => { ipcRenderer.removeListener("lens:find-shortcut", handler); };
+    },
     subscribeGuestViewport: (listener: (payload: LensGuestViewportRequest) => void) => {
       const handler = (_event: Electron.IpcRendererEvent, payload: LensGuestViewportRequest) => listener(payload);
       ipcRenderer.on("lens:guest-viewport", handler);
@@ -3263,6 +3271,7 @@ contextBridge.exposeInMainWorld("api", {
       ipcRenderer.invoke("lens:screenshot", args) as Promise<{
         ok: boolean;
         dataUrl?: string;
+        redactions?: number;
         documentId?: string;
         message?: string;
       }>,
@@ -3439,7 +3448,7 @@ contextBridge.exposeInMainWorld("api", {
     startAnnotationMode: (args: {
       workspaceId: string;
       lensSessionId?: string;
-      options?: { extractDebugSource?: boolean };
+      options?: { extractDebugSource?: boolean; pinFloor?: number };
     }) =>
       ipcRenderer.invoke("lens:start-annotation-mode", args) as Promise<{
         ok: boolean;

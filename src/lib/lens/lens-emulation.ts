@@ -18,7 +18,7 @@
  * Emulating the media features below is unaffected, because
  * `Emulation.setEmulatedMedia` does not touch the widget at all. The honest
  * split is to keep appearance here and size the actual guest element in
- * lens-guest-host.ts for fixed-width responsive checks.
+ * lens-guest-host.ts for fixed-size responsive checks.
  *
  * The policy is pure so the CDP sequence can be tested without a browser, and
  * so the one property that trips people up is stated once: **emulation lives on

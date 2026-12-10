@@ -14,9 +14,11 @@ import {
   type VisualCommentShortcut,
 } from "@/lib/visual-comment-shortcuts";
 import { useAppStore } from "@/store/app.store";
+import { getLensDraftPinFloor } from "@/lib/lens/lens-annotation-attachment";
 
 /** The three overlay modes a Lens panel can drive inside the guest document. */
 export type LensOverlayModesHandle = {
+  canStartAnnotation: boolean;
   isAnnotationModeActive: boolean;
   isBoxInspectActive: boolean;
   isPickerActive: boolean;
@@ -65,6 +67,11 @@ export function useLensOverlayModes(args: {
     if (!workspaceId || !hasLensApi) {
       return;
     }
+    const hasDestination = () => {
+      const state = useAppStore.getState();
+      return state.activeWorkspaceId === workspaceId && state.openTaskTabIds.includes(state.activeTaskId);
+    };
+    if (!hasDestination()) return;
 
     if (isAnnotationModeActive) {
       return;
@@ -76,18 +83,27 @@ export function useLensOverlayModes(args: {
       await window.api?.lens?.stopBoxInspect?.({ workspaceId, lensSessionId });
       setIsBoxInspectActive(false);
     }
+    if (!hasDestination()) return;
 
     const result = await window.api?.lens?.startAnnotationMode?.({
       workspaceId,
       lensSessionId,
       options: {
         extractDebugSource: sourceMappingConfig.reactDebugSource,
+        pinFloor: getLensDraftPinFloor(useAppStore.getState().promptDraftByTask, {
+          workspaceId,
+          lensSessionId,
+        }),
       },
     });
     if (!result?.ok) {
       toast.error(i18n.t("lens:useLensOverlayModes.annotationModeFailed"), {
         description: result?.message ?? i18n.t("lens:useLensOverlayModes.lensCouldNotStartAnnotationMode"),
       });
+      return;
+    }
+    if (!hasDestination()) {
+      await window.api?.lens?.stopAnnotationMode?.({ workspaceId, lensSessionId });
       return;
     }
     setIsAnnotationModeActive(true);
@@ -125,6 +141,10 @@ export function useLensOverlayModes(args: {
     }
     await startAnnotationMode();
   }, [isAnnotationModeActive, startAnnotationMode, stopAnnotationMode]);
+
+  useEffect(() => {
+    if (!activeTaskId && isAnnotationModeActive) void stopAnnotationMode();
+  }, [activeTaskId, isAnnotationModeActive, stopAnnotationMode]);
 
   const toggleBoxInspect = useCallback(async () => {
     if (!workspaceId || !hasLensApi) {
@@ -347,6 +367,7 @@ export function useLensOverlayModes(args: {
   ]);
 
   return {
+    canStartAnnotation: Boolean(activeTaskId),
     isAnnotationModeActive,
     isBoxInspectActive,
     isPickerActive,

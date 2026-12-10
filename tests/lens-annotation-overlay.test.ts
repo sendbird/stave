@@ -26,6 +26,22 @@ describe("Lens annotation guest scripts", () => {
     expect(script).toContain('panel.setAttribute("role", "dialog")');
   });
 
+  it("continues pins above the session floor and never reuses them after a clear", () => {
+    const script = getAnnotationOverlayScript({
+      documentId: "document-2",
+      nonce: "nonce-2",
+      pinFloor: 4,
+    });
+
+    expect(() => new Function(script)).not.toThrow();
+    expect(script).toContain("let nextPin = 4 + 1;");
+    expect(script).toContain("__staveRaiseAnnotationPinFloor");
+    expect(script).not.toContain("nextPin = 1;");
+    expect(
+      getAnnotationOverlayScript({ documentId: "document-3", nonce: "nonce-3" }),
+    ).toContain("let nextPin = 0 + 1;");
+  });
+
   it("builds a syntactically valid element picker with page context", () => {
     const script = getElementPickerScript({
       documentId: "document-1",

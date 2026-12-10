@@ -7,6 +7,7 @@ function fakeClient(args: {
   fail: (call: StartCall) => string | undefined;
 }) {
   const calls: StartCall[] = [];
+  const reloads: boolean[] = [];
   const client = {
     async request<T>(method: string, params: unknown): Promise<T> {
       const model =
@@ -27,12 +28,13 @@ function fakeClient(args: {
       return { thread: { id: threadId ?? `thread-${calls.length}` }, model } as T;
     },
     threadLifetime: {
-      async acquire() {
+      async acquire(_threadId: string, options?: { reload?: boolean }) {
+        reloads.push(options?.reload ?? false);
         return () => {};
       },
     },
   };
-  return { calls, client };
+  return { calls, client, reloads };
 }
 
 function start(taskId: string, model: string, client: ReturnType<typeof fakeClient>["client"]) {
@@ -64,6 +66,18 @@ test("Codex keeps its thread and refreshes MCP instructions once when candidates
   expect(refreshed.instructionRefresh).toBeNull();
   expect(disabled.instructionRefresh).toBeTruthy();
   expect(disabled.instructionRefresh).not.toContain("MCP candidates");
+});
+
+test("Codex reloads the same thread when shared MCP entries are added or removed", async () => {
+  const { client, calls, reloads } = fakeClient({ fail: () => undefined });
+  const args = { client, executablePath: "/tmp/fake-codex", cwd: "/repo", taskId: "shared-mcp-thread-reload" };
+  const initial = await ensureCodexThread({ ...args, sharedMcpEntryIds: [] });
+  for (const sharedMcpEntryIds of [["entry"], ["entry"], []]) {
+    const resumed = await ensureCodexThread({ ...args, sharedMcpEntryIds });
+    expect(resumed.threadId).toBe(initial.threadId);
+  }
+  expect(calls.map(({ method }) => method)).toEqual(["thread/start", "thread/resume", "thread/resume", "thread/resume"]);
+  expect(reloads).toEqual([false, true, false, true]);
 });
 
 describe("Codex same-rung model fallback", () => {

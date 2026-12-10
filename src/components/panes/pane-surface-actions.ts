@@ -153,10 +153,13 @@ export function closePaneSurface(surface: PaneSurfaceDescriptor) {
             // Session teardown is best-effort; the tab closes regardless.
           });
       }
-      clearLensTabState(surface.lensSessionId);
+      clearLensTabState(workspaceId, surface.lensSessionId);
       store.closeLensTab({ lensSessionId: surface.lensSessionId });
       return;
     }
+    case "mcp-app":
+      store.closeMcpAppTab(surface.viewId);
+      return;
     case "editor": {
       const closeRequest = getEditorTabCloseRequest({
         editorTabs: store.editorTabs,

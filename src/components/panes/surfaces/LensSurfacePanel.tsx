@@ -7,15 +7,17 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { useShallow } from "zustand/react/shallow";
 import { TooltipProvider, toast } from "@/components/ui";
 import {
-  type LensDownloadEntry,
-  type LensDownloadEventPayload,
   type LensSourceMappingConfig,
 } from "@/lib/lens/lens.types";
 import {
   matchesSession,
-  mergeDownloadEntry,
   type LensPanelTab,
 } from "@/lib/lens/lens-log-format";
+import { buildLensLogAttachment, type LensLogSelection } from "@/lib/lens/lens-log-attachment";
+import { useLensCapture } from "./lens/useLensCapture";
+import { LensFindBar } from "./lens/LensFindBar";
+import { isLensFindShortcut } from "@/lib/lens/lens-find-shortcut";
+import { resolveKeybindingPlatform } from "@/lib/keybindings/key-chord";
 import { LensFeedbackTray } from "./lens/LensFeedbackTray";
 import { LensAutomationStatus } from "./lens/LensAutomationStatus";
 import { LensChrome } from "@/components/panes/surfaces/lens/LensChrome";
@@ -34,8 +36,8 @@ import { useLensDomSurfaceHost } from "@/components/panes/surfaces/lens/useLensD
 import { useLensPanelOwnerWorkspaceId } from "@/components/panes/surfaces/lens/useLensPanelOwnerWorkspaceId";
 import { useLensFullView } from "@/components/panes/surfaces/lens/useLensFullView";
 import { useLensPageLinks } from "@/components/panes/surfaces/lens/useLensPageLinks";
-import { getLensGuestViewportWidth, subscribeLensGuestViewport } from "@/lib/lens/lens-guest-host";
-import type { LensViewportWidth } from "@/lib/lens/lens-viewport";
+import { getLensGuestFindTarget, getLensGuestViewportSize, subscribeLensGuestViewport } from "@/lib/lens/lens-guest-host";
+import type { LensViewportSize } from "@/lib/lens/lens-viewport";
 import { parsePanePanelId } from "@/lib/panes/types";
 import { useAppStore } from "@/store/app.store";
 
@@ -75,7 +77,7 @@ function LensSessionSurface(args: {
   const [
     activeWorkspaceId,
     repositoryPath,
-    activeTaskId,
+    openActiveTaskId,
     lensSourceMappingHeuristic,
     lensSourceMappingReactDebugSource,
     lensSessionScope,
@@ -86,7 +88,7 @@ function LensSessionSurface(args: {
         [
           state.activeWorkspaceId,
           state.repositoryPath,
-          state.activeTaskId,
+          state.openTaskTabIds.includes(state.activeTaskId) ? state.activeTaskId : null,
           state.settings.lensSourceMappingHeuristic,
           state.settings.lensSourceMappingReactDebugSource,
           state.settings.lensSessionScope,
@@ -100,6 +102,18 @@ function LensSessionSurface(args: {
   // that id would make it address another workspace's session of the same
   // name for a frame.
   const workspaceId = useLensPanelOwnerWorkspaceId(activeWorkspaceId);
+  const activeTaskId = activeWorkspaceId === workspaceId ? openActiveTaskId : null;
+  const addLogToChat = (selection: LensLogSelection) => {
+    const store = useAppStore.getState();
+    if (!activeTaskId || store.activeWorkspaceId !== workspaceId ||
+        store.activeTaskId !== activeTaskId || !store.openTaskTabIds.includes(activeTaskId)) return;
+    const attachments = store.promptDraftByTask[activeTaskId]?.attachments ?? [];
+    const attachment = buildLensLogAttachment(workspaceId, lensSessionId, selection);
+    if (!attachments.some((item) => item.kind === "lens-log" && item.id === attachment.id)) {
+      store.updatePromptDraft({ taskId: activeTaskId, patch: { attachments: [...attachments, attachment] } });
+    }
+    toast.success(i18n.t("lens:lensLogDetail.addedToChat"));
+  };
   // Whether this session's tab still exists in the store. It flips to false
   // when the tab is closed (possibly via a path that bypassed
   // `closePaneSurface`), which is the cue to tear down the backing session.
@@ -120,14 +134,15 @@ function LensSessionSurface(args: {
   );
 
   const hasLensApi = Boolean(window.api?.lens);
-  const viewportWidth = useSyncExternalStore(
+  const viewportSize = useSyncExternalStore(
     subscribeLensGuestViewport,
-    () => workspaceId ? getLensGuestViewportWidth({ workspaceId, lensSessionId }) : "fit",
+    () => workspaceId ? getLensGuestViewportSize({ workspaceId, lensSessionId }) : "fit",
   );
-  const setViewportWidth = async (width: LensViewportWidth) => {
+  const setViewportSize = async (size: LensViewportSize) => {
     if (!workspaceId) return;
+    const dimensions = size === "fit" ? { width: size } : size;
     try {
-      const result = await window.api?.lens?.setViewportWidth?.({ workspaceId, lensSessionId, width });
+      const result = await window.api?.lens?.setViewportSize?.({ workspaceId, lensSessionId, ...dimensions });
       if (result?.ok) return;
     } catch {
       // IPC can fail while the session or window closes.
@@ -135,11 +150,11 @@ function LensSessionSurface(args: {
     toast.error(i18n.t("lens:lensChrome.viewportResizeFailed"));
   };
 
-  const [downloads, setDownloads] = useState<LensDownloadEntry[]>([]);
+  const [findRequest, setFindRequest] = useState(0);
+  const closeFind = useCallback(() => setFindRequest(0), []);
   const [lensPanelTab, setLensPanelTab] = useState<LensPanelTab>("preview");
 
-  const { setAnnotations } = useLensAnnotationSync({
-    activeTaskId,
+  useLensAnnotationSync({
     hasLensApi,
     lensSessionId,
     sourceMappingConfig,
@@ -181,12 +196,12 @@ function LensSessionSurface(args: {
   const resetDiagnosticsRef = useRef<() => void>(() => {});
 
   const handleSessionReset = useCallback(() => {
-    setAnnotations([]);
+    closeFind();
     setIsAnnotationModeActive(false);
     setIsBoxInspectActive(false);
     resetDiagnosticsRef.current();
     setLensPanelTab("preview");
-  }, [setAnnotations, setIsAnnotationModeActive, setIsBoxInspectActive]);
+  }, [closeFind, setIsAnnotationModeActive, setIsBoxInspectActive]);
 
   const handleSessionRestored = useCallback(
     (state: LensRestoredSessionState) => {
@@ -201,21 +216,19 @@ function LensSessionSurface(args: {
     isTabOpen,
     lensSessionId,
     lensSessionScope,
-    onAnnotationsRestored: setAnnotations,
     onSessionReset: handleSessionReset,
     onSessionRestored: handleSessionRestored,
     repositoryPath,
     surface,
     workspaceId,
   });
-  const { isLoading, lastLoadError, setLastLoadError, url } = session;
+  const { isLoading, lastLoadError, url } = session;
   const blankPreview = useLensBlankPreview({ workspaceId, lensSessionId, session, previewShown: hasLensApi && lensPanelTab === "preview" });
 
   const diagnostics = useLensDiagnosticsLog({
     hasLensApi,
     lensPanelTab,
     lensSessionId,
-    setLastLoadError,
     url,
     workspaceId,
   });
@@ -227,96 +240,26 @@ function LensSessionSurface(args: {
     networkEntries,
   } = diagnostics;
 
-  useEffect(() => {
-    setDownloads([]);
-    if (!workspaceId || !hasLensApi) {
-      return;
-    }
-
-    let cancelled = false;
-    void window.api?.lens
-      ?.listDownloads?.({ workspaceId, lensSessionId })
-      .then((result) => {
-        if (!cancelled && result?.ok && result.entries) {
-          setDownloads(result.entries.slice(-20));
-        }
-      });
-
-    const unsubscribe = window.api?.lens?.subscribeDownloadEvents?.(
-      (payload: LensDownloadEventPayload) => {
-        if (!matchesSession(payload, workspaceId, lensSessionId)) {
-          return;
-        }
-        setDownloads((current) => mergeDownloadEntry(current, payload.entry));
-      },
-    );
-
-    return () => {
-      cancelled = true;
-      unsubscribe?.();
-    };
-  }, [hasLensApi, lensSessionId, workspaceId]);
-
-  const saveScreenshot = useCallback(
-    async (fullPage: boolean) => {
-      if (!workspaceId || !hasLensApi) {
-        return;
-      }
-
-      const result = await window.api?.lens?.saveScreenshot?.({
-        workspaceId,
-        lensSessionId,
-        options: { fullPage },
-      });
-
-      if (!result?.ok) {
-        toast.error(i18n.t("lens:lensSurfacePanel.screenshotFailed"), {
-          description: result?.message ?? i18n.t("lens:lensSurfacePanel.lensCouldNotSaveTheScreenshot"),
-        });
-        return;
-      }
-
-      toast.success(i18n.t("lens:lensSurfacePanel.screenshotSaved"), {
-        description: result.path,
-      });
-    },
-    [hasLensApi, lensSessionId, workspaceId],
-  );
-
-  const downloadPageAssets = useCallback(async () => {
-    if (!workspaceId || !hasLensApi) {
-      return;
-    }
-
-    const result = await window.api?.lens?.downloadPageAssets?.({
-      workspaceId,
-      lensSessionId,
-    });
-
-    if (!result?.ok) {
-      toast.error(i18n.t("lens:lensSurfacePanel.downloadFailed"), {
-        description: result?.message ?? i18n.t("lens:lensSurfacePanel.lensCouldNotDownloadPageAssets"),
-      });
-      return;
-    }
-
-    const count = result.entries?.length ?? 0;
-    const failed = result.errors?.length ?? 0;
-    toast.success(i18n.t("lens:lensSurfacePanel.pageAssetsDownloaded"), {
-      description:
-        failed > 0
-          ? i18n.t("lens:lensSurfacePanel.savedSkipped", { value1: count, value2: failed })
-          : i18n.t("lens:lensSurfacePanel.assetSaved", { count: count }),
-    });
-  }, [hasLensApi, lensSessionId, workspaceId]);
-
-  const openDownloadInFinder = useCallback((savePath: string) => {
-    void window.api?.shell?.showInFinder?.({ path: savePath });
-  }, []);
+  const capture = useLensCapture({ workspaceId, lensSessionId, hasLensApi });
 
   const pageLinks = useLensPageLinks(url);
 
   const lensPageActionDisabled = !hasLensApi || url === "about:blank";
+  const canFind = !lensPageActionDisabled && surface.isPresented;
+  const openFind = useCallback(() => {
+    if (canFind) setFindRequest((request) => request + 1);
+  }, [canFind]);
+  useEffect(() => {
+    if (!canFind) closeFind();
+  }, [canFind, closeFind]);
+  useEffect(() => window.api?.lens?.subscribeFindShortcut?.((payload) => {
+    if (!matchesSession(payload, workspaceId, lensSessionId)) return;
+    if (payload.action === "dismiss") closeFind();
+    else openFind();
+  }), [closeFind, lensSessionId, openFind, workspaceId]);
+  const findTarget = canFind && findRequest > 0
+    ? getLensGuestFindTarget({ workspaceId, lensSessionId })
+    : undefined;
   const pickerDisabled = lensPageActionDisabled || !activeTaskId;
   const pickerTooltip = useMemo(() => {
     if (overlayModes.isPickerActive) {
@@ -340,14 +283,18 @@ function LensSessionSurface(args: {
         className={sx(styles.root)}
         data-testid="lens-surface-panel"
         data-lens-session-id={lensSessionId}
+        onKeyDown={(event) => {
+          if (!canFind || event.defaultPrevented || !isLensFindShortcut({
+            code: event.code, key: event.key, control: event.ctrlKey, meta: event.metaKey,
+            alt: event.altKey, shift: event.shiftKey, isComposing: event.nativeEvent.isComposing,
+          }, resolveKeybindingPlatform() === "mac")) return;
+          event.preventDefault();
+          event.stopPropagation();
+          openFind();
+        }}
       >
         <LensChrome
-          capture={{
-            downloadPageAssets,
-            downloads,
-            openDownloadInFinder,
-            saveScreenshot,
-          }}
+          capture={capture}
           consoleEntryCount={consoleEntries.length + consoleBufferedCount}
           fullView={fullView}
           pageLinks={pageLinks}
@@ -355,14 +302,19 @@ function LensSessionSurface(args: {
           lensPageActionDisabled={lensPageActionDisabled}
           navigation={session}
           networkEntryCount={networkEntries.length + networkBufferedCount}
-          onFloatingSurfaceOpenChange={surface.setFloatingSurfaceOpen}
-          onPanelTabChange={setLensPanelTab}
+          blockPopupPointer={surface.blockPopupPointer}
+          onFindInPage={openFind}
+          onPanelTabChange={(tab) => {
+            if (tab !== "preview") closeFind();
+            setLensPanelTab(tab);
+          }}
           overlayModes={overlayModes}
           panelTab={lensPanelTab}
-          viewport={{ width: viewportWidth, setWidth: setViewportWidth }}
+          viewport={{ size: viewportSize, setSize: setViewportSize }}
           picker={{ disabled: pickerDisabled, tooltip: pickerTooltip }}
         />
 
+        {findTarget ? <LensFindBar target={findTarget} focusRequest={findRequest} onClose={closeFind} /> : null}
         <LensAutomationStatus key={workspaceId} workspaceId={workspaceId} lensSessionId={lensSessionId} />
         {/*
           Carries the page background behind the guest, so the moment before a
@@ -386,11 +338,13 @@ function LensSessionSurface(args: {
           ) : lensPanelTab === "console" ? (
             <LensConsoleWorkbench
               diagnostics={diagnostics}
+              onAddToChat={activeTaskId ? addLogToChat : undefined}
               lensPageActionDisabled={lensPageActionDisabled}
             />
           ) : (
             <LensNetworkWorkbench
               diagnostics={diagnostics}
+              onAddToChat={activeTaskId ? addLogToChat : undefined}
               lensPageActionDisabled={lensPageActionDisabled}
             />
           )}

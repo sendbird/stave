@@ -2,6 +2,7 @@ import { i18n, useTranslation } from "@/i18n";
 import { useRef } from "react";
 import { Button as AuiButton } from "@/components/aui/components/Button";
 import { Tooltip as AuiTooltip } from "@/components/aui/components/Tooltip";
+import { getLensLogLabel } from "@/lib/lens/lens-log-attachment";
 import { FileText, Paperclip, X } from "lucide-react";
 import { Button } from "@/components/ui";
 import { isPastedTextAttachment, type Attachment, type PastedTextAttachment } from "@/types/chat";
@@ -227,6 +228,33 @@ export function PromptInputAttachmentsRow(args: {
         </div>
       ))}
       {(attachments ?? []).map((item) => {
+        if (item.kind === "lens-log" || item.kind === "inline-render-comment") {
+          const isHtmlComment = item.kind === "inline-render-comment";
+          const label = isHtmlComment ? i18n.t("session:inlineRender.commentAttachment") : getLensLogLabel(item);
+          const summary = isHtmlComment ? item.comment : item.summary;
+          const removeLabel = isHtmlComment
+            ? i18n.t("session:inlineRender.removeComment", { comment: summary })
+            : i18n.t("lens:lensLogDetail.removeAttachment", { label, summary });
+          return (
+            <div key={item.id} data-testid={isHtmlComment ? "inline-render-comment-chip" : "lens-log-chip"} title={summary} className={sx(
+              promptInputStyles.fileChip,
+              minimal ? promptInputStyles.fileChipMinimal : promptInputStyles.fileChipDefault,
+            )}>
+              <span className={sx(promptInputStyles.truncMedium)}>{label} · {summary}</span>
+              <Button
+                type="button" size="xs" iconOnly variant="ghost"
+                disabled={interactionsDisabled}
+                aria-label={removeLabel}
+                onClick={() => onAttachmentsChange?.({
+                  attachments: (current) => current.filter((candidate) => candidate.kind !== item.kind || candidate.id !== item.id),
+                })}
+                xstyle={promptInputStyles.fileRemoveButton}
+              >
+                <X />
+              </Button>
+            </div>
+          );
+        }
         if (isPastedTextAttachment(item) && filePaths.has(item.filePath)) {
           const { preview, sizeBytes } = item.pastedText;
           return (

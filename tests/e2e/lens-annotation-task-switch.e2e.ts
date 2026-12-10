@@ -5,7 +5,9 @@ type Api = { add: () => void; remove: () => void; clear: () => void; releaseShot
 
 /**
  * Mounts the real annotation hook against the app store, with a guest event
- * stream the test drives and a screenshot the test releases late.
+ * stream the test drives and a screenshot the test releases late. Switching
+ * tasks changes the store's active task, which is what the hook reads when a
+ * comment is added.
  */
 async function mountLensHarness(page: Page) {
   await page.goto("/?stavePreview=aui-regressions&theme=light");
@@ -39,10 +41,10 @@ async function mountLensHarness(page: Page) {
       }
       return result;
     };
+    useAppStore.setState({ activeWorkspaceId: "ws-a", activeTaskId: "task-a", openTaskTabIds: ["task-a", "task-b"] });
+    Object.assign(window, { switchTask: (taskId: string) => useAppStore.setState({ activeTaskId: taskId }) });
     function Harness() {
-      const [activeTaskId, setActiveTaskId] = React.useState("task-a");
-      Object.assign(window, { switchTask: setActiveTaskId });
-      useLensAnnotationSync({ workspaceId: "ws-a", lensSessionId: "lens-a", hasLensApi: true, activeTaskId, sourceMappingConfig: { heuristic: true, reactDebugSource: false } });
+      useLensAnnotationSync({ workspaceId: "ws-a", lensSessionId: "lens-a", hasLensApi: true, sourceMappingConfig: { heuristic: true, reactDebugSource: false } });
       return null;
     }
     createRoot(host).render(React.createElement(Harness));
@@ -89,19 +91,34 @@ test("a Lens comment made in Task A lands in A once when the capture finishes af
   expect(await call("drafts")).toEqual(capturedInA);
 });
 
-/** Deleting or clearing a comment made in A, while B is shown, takes it out of A's draft too; B stays as it was. */
-for (const action of ["remove", "clear"] as const) {
-  test(`a Lens comment made in Task A leaves A's draft when it is ${action === "remove" ? "deleted" : "cleared"} while Task B is shown`, async ({ page }) => {
-    const { call, switchTask } = await mountLensHarness(page);
-    await call("add");
-    await call("releaseShot");
-    await expect.poll(() => call("drafts")).toEqual(capturedInA);
-    await switchTask("task-b");
-    await call(action);
-    await page.waitForTimeout(200);
-    const empty = { "task-a": { kinds: [], images: [] }, "task-b": { kinds: [], images: [] } };
-    expect(await call("drafts")).toEqual(empty);
-    await switchTask("task-a");
-    expect(await call("drafts")).toEqual(empty);
-  });
-}
+/** Deleting a comment made in A, while B is shown, takes it out of A's draft too; B stays as it was. */
+test("a Lens comment made in Task A leaves A's draft when it is deleted while Task B is shown", async ({ page }) => {
+  const { call, switchTask } = await mountLensHarness(page);
+  await call("add");
+  await call("releaseShot");
+  await expect.poll(() => call("drafts")).toEqual(capturedInA);
+  await switchTask("task-b");
+  await call("remove");
+  await page.waitForTimeout(200);
+  const empty = { "task-a": { kinds: [], images: [] }, "task-b": { kinds: [], images: [] } };
+  expect(await call("drafts")).toEqual(empty);
+  await switchTask("task-a");
+  expect(await call("drafts")).toEqual(empty);
+});
+
+/**
+ * Clearing the page's pins (or leaving the page) only removes live pins. The
+ * draft owns the comment it captured, so A keeps it and B stays empty.
+ */
+test("clearing the page's pins while Task B is shown leaves the comment in A's draft", async ({ page }) => {
+  const { call, switchTask } = await mountLensHarness(page);
+  await call("add");
+  await call("releaseShot");
+  await expect.poll(() => call("drafts")).toEqual(capturedInA);
+  await switchTask("task-b");
+  await call("clear");
+  await page.waitForTimeout(200);
+  expect(await call("drafts")).toEqual(capturedInA);
+  await switchTask("task-a");
+  expect(await call("drafts")).toEqual(capturedInA);
+});

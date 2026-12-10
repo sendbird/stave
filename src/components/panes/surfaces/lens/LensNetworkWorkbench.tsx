@@ -1,3 +1,4 @@
+import { useId } from "react";
 import { i18n, useTranslation } from "@/i18n";
 import { Button as AuiButton } from "@/components/aui/components/Button";
 import { Tooltip } from "@/components/aui/components/Tooltip";
@@ -47,9 +48,11 @@ import {
  */
 export function LensNetworkWorkbench(props: {
   diagnostics: LensDiagnosticsLog;
+  onAddToChat?: (selection: import("@/lib/lens/lens-log-attachment").LensLogSelection) => void;
   lensPageActionDisabled: boolean;
 }) {
   useTranslation();
+  const detailId = useId();
   const { lensPageActionDisabled } = props;
   const {
     autoScrollLogs,
@@ -149,7 +152,7 @@ export function LensNetworkWorkbench(props: {
             networkDetailsOpen ? i18n.t("lens:lensNetworkWorkbench.hideNetworkDetails") : i18n.t("lens:lensNetworkWorkbench.showNetworkDetails")
           }
           aria-expanded={networkDetailsOpen}
-          aria-controls="lens-network-entry-detail"
+          aria-controls={detailId}
         >
           <PanelRightOpen {...stylex.props(w.icon)} />
           {i18n.t("lens:lensNetworkWorkbench.details")}
@@ -217,7 +220,7 @@ export function LensNetworkWorkbench(props: {
                       aria-pressed={selected}
                       aria-expanded={selected ? networkDetailsOpen : undefined}
                       aria-controls={
-                        selected ? "lens-network-entry-detail" : undefined
+                        selected ? detailId : undefined
                       }
                       onClick={() => {
                         setSelectedNetworkEntryId(entry.entryId);
@@ -267,6 +270,7 @@ export function LensNetworkWorkbench(props: {
         {selectedNetworkEntry && networkDetailsOpen ? (
           <LensLogEntryDetail
             ariaLabel={i18n.t("lens:lensNetworkWorkbench.networkEntryDetails")}
+            id={detailId}
             testId="lens-network-entry-detail"
             fields={[
               {
@@ -499,6 +503,7 @@ export function LensNetworkWorkbench(props: {
             activeTabId={networkDetailTab}
             onActiveTabChange={setNetworkDetailTab}
             onCopy={copySelectedNetworkEntry}
+            onAddToChat={props.onAddToChat ? () => props.onAddToChat?.({ kind: "network", entry: selectedNetworkEntry }) : undefined}
             onClose={() => setNetworkDetailsOpen(false)}
           />
         ) : null}

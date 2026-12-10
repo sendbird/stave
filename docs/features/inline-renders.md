@@ -77,6 +77,26 @@ Scrolling with the mouse wheel or trackpad over a page works like scrolling
 the conversation: if the page itself cannot scroll, the conversation does, and
 it stops following new text until you scroll back to the bottom.
 
+### Comment On An Element
+
+Choose **Comment** in the page header, click an element, type your feedback,
+and choose **Add to draft**. The selected click is used for picking, so it does
+not activate a button or follow a link. The **HTML comment** chip in the task's
+composer can be removed before sending. On send, the agent receives the render
+title and ID, the source turn, the element selector and text snippet, and your
+comment. Element descriptions come from the page and are marked as untrusted
+data.
+
+The sandboxed frame uses the existing JSON-RPC 2.0 `postMessage` bridge. The host
+sends `stave/inline-render/comment-mode` with `{ requestId }` to arm one pick
+or `{ requestId: null }` to clear it. The bootstrap reports
+`stave/inline-render/comment-target` with `{ requestId, selector, snippet }`
+after a trusted click. The host matches the source frame and active request,
+checks user activation and bounds the strings. The render and turn identities
+come from the conversation. Only **Add to draft** in the host creates the
+attachment. Selecting elements requires the same sandbox and network settings
+as the page itself.
+
 ### Sending A Message From A Page
 
 A page can offer buttons such as "Explain this spike" or "Apply this layout".
@@ -217,6 +237,14 @@ result under the view, with a **Copy** button, for a view that shows nothing
 or less than you need. It opens by itself when the view has no data to draw:
 the call's result carries no structured content (for example a failed call
 whose server left it empty) or its input could not be read.
+
+Choose **Open beside task** in the inline view's header to open it in a pane
+to the right of the task. The conversation shows **Opened beside task** while
+the pane runs the view. Close its tab or choose **Show here** to return the view
+to the conversation. Stave restores the pane and its layout after a reload.
+Moving the view or reloading starts a new frame session from the saved tool
+input and result, so transient state in the frame, such as filters, can reset.
+The provider's capabilities and approval rules apply in either location.
 
 **Settings → Chat → Inline HTML pages → Show MCP App views** turns this on or
 off (on by default). Off shows those tools as plain text.

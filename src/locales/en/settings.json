@@ -422,7 +422,7 @@
       "description": "Choose how a hidden Lens session appears when an agent starts visual inspection or page interaction. Navigation, DOM reads, and diagnostics alone stay hidden.",
       "splitRight": {
         "label": "Show beside task",
-        "description": "Open Lens in a right split without taking focus from the task."
+        "description": "Use an existing Lens tab group, or open a right split the first time. Keep focus on the task."
       },
       "backgroundTab": {
         "label": "Background tab",
@@ -478,6 +478,11 @@
       "hostHelp": "Enter a hostname or URL. Ports and paths are ignored, so <code>localhost</code> covers <code>localhost:3000</code>, <code>localhost:8899</code>, and other localhost ports.",
       "removeHost": "Remove {{host}}",
       "noHosts": "No hosts are pre-approved. Lens prompts for hosts that need CDP approval."
+    },
+    "siteTools": {
+      "title": "Site tools (WebMCP)",
+      "enable": "Allow agents to use site tools",
+      "description": "Allow agents to run tools provided by Lens pages. Reload an open page after enabling this setting."
     },
     "siteAccess": {
       "title": "Site access",

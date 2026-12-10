@@ -115,6 +115,8 @@ export const DENIED_READ_ONLY_DELEGATION_STAVE_TOOLS = [
   "stave_lens_click",
   "stave_lens_type",
   "stave_lens_evaluate",
+  "stave_lens_call_site_tool",
+  "stave_lens_list_site_tools",
   "stave_lens_download",
   "stave_lens_list_downloads",
   "stave_lens_set_viewport",

@@ -12,6 +12,7 @@ import {
   MessageSquarePlus,
   MoreHorizontal,
   Ruler,
+  Search,
   ScrollText,
 } from "lucide-react";
 import {
@@ -48,6 +49,7 @@ export function LensChromeMenu(props: {
    */
   onPreview: boolean;
   openDevTools: () => void;
+  onFindInPage?: () => void;
   overlayModes: LensOverlayModesHandle;
   pageLinks: LensChromePageLinks;
   capture: LensChromeCapture;
@@ -77,6 +79,7 @@ export function LensChromeMenu(props: {
                 variant="ghost"
                 xstyle={chromeStyles.toolInactive}
                 disabled={!hasLensApi}
+                data-lens-tools-menu=""
                 aria-label={i18n.t("lens:lensChrome.moreBrowserTools")}
               />
             }
@@ -87,6 +90,12 @@ export function LensChromeMenu(props: {
         <TooltipContent>{i18n.t("lens:lensChrome.moreBrowserTools")}</TooltipContent>
       </Tooltip>
       <DropdownMenuContent align="end" xstyle={chromeStyles.downloadsMenu}>
+        {props.onFindInPage ? (
+          <DropdownMenuItem disabled={!hasPage || !onPreview} onSelect={props.onFindInPage}>
+            <Search aria-hidden className={LENS_TOOL_ICON_CLASS} />
+            {i18n.t("lens:lensFind.title")}
+          </DropdownMenuItem>
+        ) : null}
         {pageTools ? (
           <>
             <DropdownMenuItem
@@ -175,10 +184,15 @@ export function LensChromeMenu(props: {
               <DropdownMenuItem
                 key={entry.id}
                 className={sx(chromeStyles.downloadRow)}
+                disabled={!entry.savePath}
                 onSelect={() => openDownloadInFinder(entry.savePath)}
               >
                 <span className={sx(chromeStyles.downloadName)}>{entry.filename}</span>
-                <span className={sx(chromeStyles.downloadSize)}>{entry.state}</span>
+                <span className={sx(chromeStyles.downloadSize)}>{entry.state === "denied"
+                  ? i18n.t("lens:lensDownloadApproval.denied")
+                  : entry.state === "awaiting-approval"
+                    ? i18n.t("lens:lensDownloadApproval.pending")
+                    : entry.state}</span>
               </DropdownMenuItem>
             ))
         ) : (

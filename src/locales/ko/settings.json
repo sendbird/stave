@@ -419,7 +419,7 @@
       "description": "에이전트가 시각적 검사나 페이지 조작을 시작할 때 숨겨진 Lens 세션을 어떻게 표시할지 선택합니다. 탐색, DOM 읽기, 진단만 하는 경우에는 계속 숨겨 둡니다.",
       "splitRight": {
         "label": "작업 옆에 표시",
-        "description": "작업에서 포커스를 가져오지 않고 오른쪽 분할 화면에 Lens를 엽니다."
+        "description": "기존 Lens 탭 그룹을 사용합니다. 그룹이 없으면 오른쪽에 열고, 작업 포커스는 유지합니다."
       },
       "backgroundTab": {
         "label": "백그라운드 탭",
@@ -475,6 +475,11 @@
       "hostHelp": "호스트 이름이나 URL을 입력합니다. 포트와 경로는 무시되므로 <code>localhost</code> 하나로 <code>localhost:3000</code>, <code>localhost:8899</code> 등 모든 localhost 포트가 포함됩니다.",
       "removeHost": "{{host}} 호스트 제거",
       "noHosts": "미리 승인된 호스트가 없습니다. CDP 승인이 필요한 호스트에 접근하면 승인 요청이 표시됩니다."
+    },
+    "siteTools": {
+      "title": "사이트 도구(WebMCP)",
+      "enable": "에이전트의 사이트 도구 사용 허용",
+      "description": "에이전트가 Lens 페이지에서 제공하는 도구를 실행할 수 있게 합니다. 이 설정을 켠 뒤 열려 있는 페이지를 새로고침하세요."
     },
     "siteAccess": {
       "title": "사이트 접근",

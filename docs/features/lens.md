@@ -43,8 +43,9 @@
 
 - Address bar: loads local or remote pages into the current workspace session.
 - Back, forward, reload: standard navigation for the current workspace browser. While loading, the reload button stops the load. After a page crash exhausts automatic recovery, Reload creates a fresh page in the same tab. Entering an address can also retry a missing session.
-- Preview, Console, Network: compact view switcher below the address bar. Preview is the primary Lens surface; Console and Network are diagnostic views.
-- Viewport width: choose **Fit**, **390 px**, **820 px**, or **1280 px** in Preview. Fit follows the pane. A wider fixed viewport is scaled down for display so the whole page width stays visible. The selection stays with the Lens session in memory.
+- Preview, Console, Network: view switcher in the toolbar. In narrow panes, the address stays with navigation on the first row and the view switcher and page tools move to the second. Pick Element and Annotate are available under **More browser tools** there. Preview is the primary Lens surface; Console and Network are diagnostic views.
+- Find in page: use **More browser tools > Find in page** or press `Cmd/Ctrl+F` while Lens is focused. Enter text, press `Enter` for the next match or `Shift+Enter` for the previous one, and press `Escape` to close even when the page is focused. Leaving the preview also closes search.
+- Viewport size: in Preview, open the phone icon and choose **Fit**, **Phone** (390 × 844), **Tablet** (820 × 1180), or **Desktop** (1280 × 800). To test a custom breakpoint, enter a width and height from 240 to 2560 CSS pixels and select **Apply**. **Rotate** swaps and applies the two dimensions. Lens scales the preview to fit the pane while the page keeps the requested CSS viewport. **Fit** follows the pane again. The choice stays with the Lens session.
 - Pick Element: captures selector, position, accessibility identity, bounded ancestor and nearby context, key text/styles, and source hints, then appends a compact summary to the active task draft. An optional element screenshot follows through the existing screenshot permission flow; refusing it preserves the text. The picker exits on click, `Escape`, or timeout.
 - Annotate: places numbered visual comments on elements or selected areas. Each comment records an intent (`fix`, `change`, `question`, or `approve`) and a priority (`low`, `medium`, or `high`) before it is sent to the active task draft.
 - More browser tools > Measure spacing: hover any element to see a box-model overlay (content, padding, border, margin) with a measurement tooltip. Click an element to pin it, then hover another element to read the pixel gap between them. `Escape` clears the pinned element. Inspect and Annotate are mutually exclusive.
@@ -102,13 +103,15 @@ Usernames and passwords are encrypted through Electron `safeStorage`, backed by 
 ### Configure Agent Activity
 
 1. Open `Settings > Browser > Lens`.
-2. Choose `Show beside task` to reveal visual inspection or page interaction in a right split without taking focus from the task.
-3. Choose `Background tab` to attach the session as an inactive Lens tab.
+2. Choose `Show beside task` to show the preview in a separate group that already contains a Lens tab. If only the active group contains Lens tabs, or there are none, the preview opens in a right split. The task keeps focus.
+3. Choose `Background tab` to add an inactive tab to the existing Lens group or, if Lens is absent, to the current group.
 4. Choose `Agent decides` to keep MCP-created sessions hidden until the agent explicitly calls `stave_lens_present_session`.
 
 Navigation, redirects, DOM reads, console/network diagnostics, and page-driven loading do not reveal a hidden session by themselves. Once a session is attached to a Lens tab, later navigation stays in that tab without reopening or refocusing it.
 
-Automatic presentation is limited to actions that are inherently visual or interactive: screenshot, element inspect/measure, click, type, live style edit, and saved-account fill. A click may navigate, but the click presents the session before the action; the resulting route change does not create another presentation request. Generic JavaScript evaluation stays classified as diagnostics because its intent is ambiguous.
+Clicking or typing in the page yourself while an agent is driving it (clicking, typing, navigating, reloading, running script, changing styles or calling a site tool), or within 5 seconds of its last such action, stops the agent's page actions. The control then reads `You used the page · agent actions paused`; choose `Resume agent access` to hand control back. Until then the agent can still read, inspect and capture the page, but any page action returns an error saying you took over. `Pause agent access` stops every agent tool, reads included. The agent's own clicks and typing never count as your input; a click or key press of yours while an agent click is being delivered still does. Adding visual comments does not count either, because comment mode does not operate the page. Browsing a page the agent only read, or after it stopped driving the page, pauses nothing.
+
+Automatic presentation is limited to actions that are inherently visual or interactive: screenshot, element inspect/measure, click, type, live style edit, saved-account fill, and site tool calls. A click may navigate, but the click presents the session before the action; the resulting route change does not create another presentation request. Generic JavaScript evaluation stays classified as diagnostics because its intent is ambiguous.
 
 ### Configure Site Access And CDP
 
@@ -118,6 +121,37 @@ Automatic presentation is limited to actions that are inherently visual or inter
 4. `Skip CDP prompts for local development` is on by default. With CDP tools enabled, `localhost`, `*.localhost`, `127.0.0.1`, `::1`, and active Orbit service hosts assigned to the current workspace can use CDP without prompting. Turn off the setting to apply the usual approval rules to those hosts.
 5. When Lens asks for CDP access, choose `Allow once`, `Always allow`, or `Deny`. The dialog appears app-wide and does not require the originating Lens tab to be visible.
 6. `Allow once` grants access to that hostname in the current workspace for 15 minutes after its last approved CDP action. Each use renews the 15-minute window. `Always allow` saves the hostname in Approved CDP Hosts. Ports and paths are ignored.
+
+### Site tools (WebMCP)
+
+Enable **Settings > Browser > Lens > Site tools (WebMCP)** and reload any page
+that was already open. The setting is off by default. Turning it off immediately
+blocks discovery and new calls. Reload to remove the registration API from the page.
+
+A secure top-level page can register a tool with
+`document.modelContext.registerTool({ name, description, inputSchema, execute })`.
+Lens also exposes the same registry as `navigator.modelContext`, including
+`provideContext({ tools })` for pages using the earlier API. Agents discover
+tools in the current tab with `stave_lens_list_site_tools` and pass the listed
+name, origin, and registration ID to `stave_lens_call_site_tool`. Reloading or
+replacing the document requires a fresh list.
+
+Lens applies Site Access and agent pause to both tools. Calls count as page
+actions for Agent Activity. Tool metadata and results are untrusted page
+content, and callbacks can change the page or send requests using the site's
+current session. Run a callback only for a user-authorized action.
+
+This prototype supports imperative registration in a secure HTTP(S) main
+document, including loopback for local development. It has no iframe or
+declarative form support and does not bridge a native WebMCP implementation if
+the browser already exposes one. Lens accepts JSON Schema objects with a
+top-level `type: "object"` and common property, scalar, and array constraints.
+It excludes references, regex, and combinators. Each page can register up to
+24 tools with at most 8 KiB of schema each. Calls accept and return up to 64 KiB
+of JSON. Larger results fail. The callback receives an abort signal after five
+seconds, or as soon as you take over the page or pause agent access; the call
+then fails. A timeout or takeover cannot undo side effects or forcibly stop page
+JavaScript that ignores the signal.
 
 ### Inspect A Page And Send A Fix Request
 
@@ -129,12 +163,18 @@ Automatic presentation is limited to actions that are inherently visual or inter
 
 ### Add Visual Comments
 
-1. Open Lens and navigate to the target page.
-2. Turn on `Annotate`.
-3. Add comments to elements or page areas and choose an intent and priority for each comment.
+1. Open a task, then open Lens and navigate to the target page.
+2. Turn on `Annotate` to add feedback to the task draft.
+3. Click an element or Shift-drag a page area. While drafting an element comment, hold Cmd (macOS) or Ctrl (Windows/Linux) and click up to seven more elements. All targets share one pin number. Click an additional target with the modifier again to deselect it, or press Escape to discard the draft comment. Choose an intent and priority for each comment. Each comment and its capture stay in the selected task's draft when you navigate or reopen Lens. Each draft holds up to 50 comments per Lens tab. Close that task's tab to stop adding comments until you select an open task.
 4. You can revise intent and priority from the comment strip in the task composer.
 5. Optionally use the style editor on an element comment to record live before/after style edits.
-6. Click `Send` in the comment list to append the formatted visual comments to the active task draft.
+6. Paste an image into the comment field to attach it. A new paste replaces the previous image. Lens resizes and compresses it to JPEG, up to 1,600 pixels on the longest side and 96 KB as an encoded attachment. The thumbnail appears in the comment and the feedback tray. Image-capable providers receive it as an image alongside the comment. Other providers can still use the comment and target details.
+7. Review the feedback in the task composer and send it with the task message.
+8. An agent can read the comments still waiting in task drafts with `stave_lens_get_annotations` and `scope: "drafts"` (or `"all"` for drafts plus the current page). Stave first asks the window to save drafts; `draftsFresh: false` means that save did not confirm and the result may miss the newest comment.
+
+### Attach A Console Or Network Entry
+
+Open a task, switch Lens to **Console** or **Network**, and select an entry. Choose **Add to chat** in its details. The entry appears as a removable chip in the task composer. Lens attaches up to 8 KiB of diagnostic details per entry. Network attachments use sanitized URLs and summary metadata. Headers and bodies stay in the inspector. The agent receives the attachment as untrusted page evidence.
 
 ### Check A Fix Against Sent Feedback
 
@@ -142,8 +182,9 @@ After visual comments are sent, the feedback tray keeps the task's latest sent f
 
 1. Open the captured page in the same Lens session.
 2. Click `Compare current target`. Lens captures the same target at the recorded viewport and shows it with the original image: side by side, slider, onion skin or difference.
-3. Click `Confirm fixed` or `Needs re-check`. Either saves a Lens review record for the task.
-4. The record stays after you navigate, reload or restart Stave. A confirmation holds only for the page document it was captured from, at the same address, query and hash route; once the page changes, the record shows `Needs re-check` with the time it was confirmed. Click `Compare again` to check the current page.
+3. If only the preview size changed, Lens offers `Match <width>×<height> and check again`. It restores the recorded width and height and compares again once the page measures that size.
+4. Click `Confirm fixed` or `Needs re-check`. Either saves a Lens review record for the task.
+5. The record stays after you navigate, reload or restart Stave. A confirmation holds only for the page document it was captured from, at the same address, query and hash route; once the page changes, the record shows `Needs re-check` with the time it was confirmed. Click `Compare again` to check the current page.
 
 ### Compare the same state before and after a fix
 
@@ -153,10 +194,13 @@ focus state with the pair. List the visible differences you expect the fix to
 produce. If a capture fails or the state has changed, record the difference
 before drawing conclusions from the pair.
 
-### Save Screenshots And Downloads
+### Screenshots And Downloads
 
-- Use the Screenshot menu to save viewport or full-page PNG captures.
+- Use the Screenshot menu to save unredacted viewport or full-page PNG captures locally.
+- Lens paints opaque black over password fields, payment/one-time-code autocomplete fields, elements marked `data-stave-redact`, and cross-origin iframe boxes in agent screenshots, action previews, and images attached to visual comments or element selections. A sensitive element's mask also covers content its descendants draw outside its box, such as positioned children, overflowing text and `::before`/`::after` content. Lens can only bound generated content that starts at the element's top-left content edge. If it could be drawn left of or above that edge, Lens cannot measure it and fails the capture instead. That covers content that is positioned or offset, floated or transformed, or uses negative margins, indents or spacing. It also covers right-to-left, vertical, centered or end-aligned layouts, reversed flex lines, and custom outside list markers. It also checks accessible same-origin frame documents and open shadow roots. A screenshot request that cannot measure its sensitive regions returns an error without an image. Optional previews and attachments are omitted when that measurement fails.
+- `stave_lens_screenshot` reports `redactions` for the returned PNG. A full-page capture counts regions painted in each captured tile.
 - Use the Downloads menu to inspect recent saved files or download page assets.
+- Stave asks you to approve downloads during an agent tool call or within five seconds after an agent action in the same Lens tab. This covers downloads that start after the browser receives a response. An approval applies to one file and expires after 60 seconds. Denied and expired requests are cancelled and appear as `denied` in `stave_lens_list_downloads`. Taking over the page or pausing agent access does not shorten that window, so a download the agent's last action set off still asks, even if you click first. Direct downloads during manual use save without approval.
 - Saved files live under Stave's app data directory in `lens-downloads/<workspace-id>/`. Closing the Lens panel does not delete them.
 
 ### Use Lens From An External Agent
@@ -174,6 +218,43 @@ A screenshot an agent takes with `stave_lens_screenshot` also appears as a
 thumbnail in that step of the conversation. Stave keeps a copy under its user
 data folder in `tool-images/`, so the thumbnail works for every provider, and
 removes it when the workspace is archived.
+
+### Read What An Agent Action Did
+
+Page actions return `effects` with their existing result fields. This includes
+click, type, evaluate, style, viewport, appearance,
+navigate, and reload.
+
+| Field | Meaning |
+| --- | --- |
+| `navigated?: { from, to }` | A change in the committed main-frame URL, including redirects, hash changes, and `history.pushState`. |
+| `popups?: [{ url, outcome }]` | Popup request URLs and what Lens did with them. `opened` means Lens created a sign-in window, `denied` means it blocked the request, and `routed-external` means it handed the URL to the existing external opener. |
+| `dialog?: { type, message, handled }` | The first JavaScript dialog handled during the action. `type` is `alert`, `confirm`, `prompt`, or `beforeunload`. `handled` is `accepted` or `dismissed`. Chromium leaves the `beforeunload` message empty. |
+| `domChanged: boolean` | A main document replacement or observed DOM mutation. A property-only change such as an input value or scroll position can leave this false. |
+
+Lens observes a short window after the action. When main-frame navigation is
+already pending, it waits up to about three seconds for commit. Work the page
+schedules after the observation window may appear in a later snapshot.
+
+Click and type accept `expectUrl`. Use the exact, case-sensitive committed URL,
+or append `*` to a literal URL prefix. For example,
+`https://example.com/orders/*` matches any URL starting with
+`https://example.com/orders/`. A mismatch reports both URLs as a tool error.
+The action has already run when this check fails.
+
+Lens accepts alerts and dismisses confirms, prompts, and beforeunload dialogs
+during agent tools. If a dialog opens during a read or after action settling
+while a tool is still running, Lens reports it with the same dialog fields.
+Reads that report a dialog leave `domChanged` false because they do not observe
+DOM mutations. Pass `dialog: "accept"` or `dialog: "dismiss"` on a page
+action to override that default. For an accepted prompt, `promptText` supplies
+the answer. If omitted, Lens uses the page's default prompt value. The override
+and `promptText` apply only to dialogs from the main frame of the tab the action
+ran in, while that tab is still on the origin the action started on. A sign-in
+window, or the tab after it moves to another origin, gets the defaults and never
+receives `promptText`. When no
+agent tool is running for the session, Electron handles dialogs as usual.
+Dialog handling itself requires no extra Developer Mode or host approval.
 
 ## Files And Data
 
@@ -283,7 +364,7 @@ The safe attribute allowlist is `alt`, `aria-describedby`, `aria-label`, `aria-l
 
 ### Navigation Semantics
 
-- A top-level document navigation rotates the document id and annotation nonce, clears main-process annotation state immediately, and emits a clear event. A previous document's comments cannot reappear after the new page loads.
+- A top-level document navigation rotates the document id and annotation nonce, clears main-process annotation state immediately, and emits a clear event. The old page's pins disappear and any feedback already attached to a task remains in its draft.
 - A same-document URL update keeps the document id, then re-resolves element selectors. Missing element anchors are removed. Area comments survive only when their original scroll position still matches and their bounds intersect the viewport.
 - Screenshot capture, comment removal, and annotation-linked style edits compare document identity before and after asynchronous work so navigation races fail closed.
 
@@ -295,7 +376,7 @@ The safe attribute allowlist is `alt`, `aria-describedby`, `aria-label`, `aria-l
 - `stave_lens_set_appearance` emulates `prefers-color-scheme` and `prefers-reduced-motion` so a dark theme or a reduced-motion layout can be checked without changing the user's machine settings. It is incremental, survives a reload, and is dropped when a session is rebuilt. Every snapshot reports the emulation in force, so a forced dark theme is never read as the page's real one.
 - Lens keeps hidden pages paintable during screenshots and action previews without showing the tab or sending it pointer input. If Lens cannot prepare a frame, the screenshot fails promptly with guidance to show the tab and retry. Navigation, reload, showing the tab, and guest replacement invalidate older captures. A running native copy keeps its slot until it settles or the guest is destroyed. Idle throttling then returns. Preview failures do not fail a completed action.
 - Screenshot requests and viewport recovery are serialized per page. A page takes one screenshot at a time; a later request waits for the earlier one to finish, and reports a timeout instead of starting beside it, because overlapping captures used to leave the page stuck at a stale size and offset that a reload did not clear. Element and area screenshots are cropped from a viewport capture, so they show what is on screen even when the page is scrolled; an area entirely outside the visible part of the page is refused. Full-page screenshots assemble viewport frames at CSS-pixel resolution and restore the original scroll position and temporary scroll styles. They are limited to 32 million pixels and 64 frames; a page that changes size during capture fails rather than returning a partial image. Lazy loading and scroll-triggered effects can run, and fixed or sticky content can appear in multiple frames. Requests check page identity and site access after waiting; expired preparation cannot start a capture. Element coordinates are measured after waiting, and a changed viewport or scroll position rejects the crop.
-- Call `stave_lens_set_viewport` with `width: 390`, `820`, `1280`, or `"fit"` to choose the same layout width as the toolbar. The tool, snapshots, and screenshots report the page's measured `viewport.innerWidth` and `viewport.innerHeight` in CSS pixels. Use these widths for responsive layout checks. The browser keeps its usual user agent and input capabilities.
+- Call `stave_lens_set_viewport` with `width` and `height` in CSS pixels (240–2560 per axis) to set the layout size. Omit `height` to constrain width alone, or pass `width: "fit"` to follow the pane on both axes. The tool, snapshots, and screenshots report the page's measured `viewport.innerWidth` and `viewport.innerHeight` in CSS pixels. Use these dimensions for responsive layout checks. At non-default page zoom, Chromium can round the measured viewport by one CSS pixel. The browser keeps its usual user agent and input capabilities.
 - Automatic account use fills visible username and password fields but does not submit. JavaScript-heavy pages that render the form later can use `stave_lens_fill_saved_account` on demand.
 - Operational MCP tools acquire a session automatically. With no explicit id they prefer the visible/recent UI tab, then the hidden `default`; if none exists they create `default` hidden.
 - `stave_lens_navigate` reports the committed main-frame URL, including redirects. If the requested page does not commit or finish loading within the deadline, the tool reports a timeout.

@@ -1,10 +1,11 @@
+import { loadSharedMcpRegistry, recordSharedMcpSession } from "../shared-mcp-runtime";
 import { inspectOptionalProviderTooling } from "../optional-provider-tooling";
 import { toolingAllowsProviderReads } from "../../../src/lib/providers/provider-readiness";
 import path from "node:path";
 import { resolveBoundSecretEnv } from "../../main/browser/secret-service";
 import {
   resolveAcpEmbeddedStaveLocalMcpServers,
-  resolveAcpTurnMcpServers,
+  buildAcpMcpSessionConfig,
 } from "../acp/acp-shared-mcp";
 import {
   extractRuntimeVersion,
@@ -109,11 +110,12 @@ export async function streamKiroWithAcp(
     await resolveAcpEmbeddedStaveLocalMcpServers({
       turnGrants: args.staveTurnGrants,
     });
-  const mcpServers = await resolveAcpTurnMcpServers({
+  const { mcpServers, selection } = await buildAcpMcpSessionConfig({
     targetProvider: "kiro",
     cwd: runtimeCwd,
     env: { ...process.env, ...secretEnv },
     staveLocalMcpServers,
+    sharedEntries: await loadSharedMcpRegistry(),
   });
   return streamAcpProviderTurn({
     turn: args,
@@ -140,6 +142,7 @@ export async function streamKiroWithAcp(
         fallback: KIRO_APPROVAL_TIMEOUT_DEFAULT_MS,
       }),
       ...(mcpServers.length > 0 ? { mcpServers } : {}),
+      onSessionOpened: () => recordSharedMcpSession("kiro", selection),
       createExtensionRuntime: createKiroExtensionRuntime,
     },
   });

@@ -18,7 +18,7 @@ test("composer keeps its draft through model inspection and records input respon
     await stave.page.getByRole("button", { name: "Open", exact: true }).click();
     await expect(stave.page.getByTestId("workspace-welcome")).toHaveCount(0);
     await stave.page
-      .getByRole("button", { name: "New Task", exact: true })
+      .getByRole("button", { name: "New task", exact: true })
       .click();
     const editor = stave.page.locator('[data-prompt-lexical-editor="true"]');
     await editor.fill("Review the research and explain the next action. ");

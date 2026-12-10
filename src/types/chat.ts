@@ -2,6 +2,8 @@ import type { QuestionReply } from "@/lib/question-reply";
 import type { McpAppViewReference } from "@/lib/mcp-app/mcp-app-view";
 import type { AgentTurnProvenance } from "../lib/agents/turn-provenance";
 import type { ModelExecution } from "@/lib/providers/model-execution";
+import type { InlineRenderCommentAttachment } from "@/lib/inline-render/inline-render-comment";
+import type { LensLogAttachment } from "@/lib/lens/lens-log-attachment";
 import type { LensAnnotation } from "@/lib/lens/lens.types";
 // Type-only, and `provider.types` imports this module the same way, so the
 // cycle is erased at compile time rather than existing at runtime.
@@ -29,6 +31,8 @@ export type MessagePartType =
   | "system_event";
 
 export type Attachment =
+  | LensLogAttachment
+  | InlineRenderCommentAttachment
   | { kind: "file"; filePath: string; pastedText?: { preview: string; sizeBytes: number } }
   | {
       kind: "image";

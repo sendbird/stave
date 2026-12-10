@@ -1,6 +1,8 @@
+import type { SharedMcpApi } from "@/lib/providers/shared-mcp";
 import type { ReplayTextMessage, TaskMessagePage, TaskMessagePageQuery } from "../lib/db/task-message-page";
 import type { FilesystemSearchRequest, FilesystemSearchResponse, FilesystemSearchScope } from "../lib/fs/content-search";
 import type { BackgroundTaskRequest, BackgroundTaskResponse } from "@/lib/providers/background-tasks";
+import type { LensFindShortcutPayload } from "@/lib/lens/lens-find-shortcut";
 import type {
   LensGuestViewportRequest,
   LensGuestViewportResult,
@@ -2447,6 +2449,7 @@ interface LensNavigationState {
   canGoForward: boolean;
   isLoading: boolean;
   faviconUrl?: string;
+  loadError?: string | null;
 }
 
 interface LensNavigationEventPayload {
@@ -2482,6 +2485,7 @@ interface LensSecurityConfig {
   developerModeCdp: boolean;
   cdpLocalHostExemption: boolean;
   cdpApprovedHosts: string[];
+  siteToolsEnabled?: boolean;
 }
 
 interface LensCdpApprovalRequestPayload {
@@ -2492,6 +2496,7 @@ interface LensCdpApprovalRequestPayload {
   url: string;
   host: string;
   reason: string;
+  kind?: "download";
   /** Epoch milliseconds when main will stop accepting this response. */
   expiresAt?: number;
 }
@@ -2511,7 +2516,7 @@ interface LensSessionProfileArgs {
 }
 
 type LensDownloadState =
-  "progressing" | "completed" | "cancelled" | "interrupted";
+  "awaiting-approval" | "progressing" | "completed" | "cancelled" | "interrupted" | "denied";
 
 interface LensDownloadEntry {
   id: string;
@@ -2691,8 +2696,9 @@ interface WindowSecretsApi {
 
 interface WindowLensApi extends LensReviewApi {
   getHostZoomFactor?: () => number;
-  /** `viewport`: the page's measured size once it laid out at the width. */
-  setViewportWidth?: (args: LensViewportArgs) => Promise<{ ok: boolean; viewport?: LensViewport }>;
+  /** `viewport`: the page's measured size once it laid out at the requested size. */
+  setViewportSize?: (args: LensViewportArgs) => Promise<{ ok: boolean; viewport?: LensViewport }>;
+  subscribeFindShortcut?: (listener: (payload: LensFindShortcutPayload) => void) => () => void;
   subscribeGuestViewport?: (listener: (payload: LensGuestViewportRequest) => void) => () => void;
   reportGuestViewport?: (payload: LensGuestViewportResult) => void;
   listCredentials?: () => Promise<{
@@ -2825,6 +2831,7 @@ interface WindowLensApi extends LensReviewApi {
   }) => Promise<{
     ok: boolean;
     dataUrl?: string;
+    redactions?: number;
     documentId?: string;
     message?: string;
   }>;
@@ -2969,7 +2976,7 @@ interface WindowLensApi extends LensReviewApi {
   startAnnotationMode?: (args: {
     workspaceId: string;
     lensSessionId?: string;
-    options?: { extractDebugSource?: boolean };
+    options?: { extractDebugSource?: boolean; pinFloor?: number };
   }) => Promise<{ ok: boolean; message?: string }>;
   stopAnnotationMode?: (args: {
     workspaceId: string;
@@ -3075,6 +3082,7 @@ interface WindowInlineCompletionApi {
 }
 
 interface WindowApi {
+  sharedMcp?: SharedMcpApi;
   workspaceCleanup?: import("@/lib/workspace-cleanup-contract").WorkspaceCleanupApi;
   workspaceExecution?: {
     status: () => Promise<import("@/lib/performance/workspace-execution").WorkspaceExecutionState[]>;

@@ -1,5 +1,5 @@
-import { LensViewportArgsSchema } from "../../../src/lib/lens/lens-viewport";
-import { resolveLensGuestViewport, setLensViewportWidth } from "../browser/browser-viewport";
+import { LensViewportArgsSchema, lensViewportSizeFromArgs } from "../../../src/lib/lens/lens-viewport";
+import { resolveLensGuestViewport, setLensViewportSize } from "../browser/browser-viewport";
 import { resolveLensCapturePaint } from "../browser/browser-capture-paint";
 import { registerLensReviewHandlers } from "./lens-review";
 import { readLensComponentContext } from "../browser/browser-component-context";
@@ -9,7 +9,10 @@ import { LensSleepArgsSchema } from "./schemas";
 // IPC handlers for the built-in Lens feature
 // ---------------------------------------------------------------------------
 
+import { handleLensAgentPrompt } from "../browser/browser-agent-dialogs";
+import { LENS_AGENT_PROMPT_CHANNEL } from "../browser/browser-agent-prompt-channel";
 import { ipcMain } from "electron";
+import { LENS_SITE_TOOLS_ENABLED_CHANNEL } from "../../../src/lib/lens/lens-site-tools";
 import { randomUUID } from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -18,6 +21,7 @@ import {
   clearBrowserSessionData,
   destroyBrowserSession,
   getBrowserSession,
+  getSessionIdentityForWebContentsId,
   getWebContentsForSession,
   listBrowserSessions,
   releaseHiddenLensGuestsForWorkspace,
@@ -46,6 +50,7 @@ import {
   readNormalizedPageAnnotations,
 } from "../browser/browser-annotation-ingestion";
 import { executeInLensAnnotationWorld } from "../browser/browser-annotation-world";
+import { raiseLensAnnotationPinFloor } from "../browser/browser-annotation-state";
 import {
   deriveDownloadFilename,
   enumeratePageAssets,
@@ -55,6 +60,7 @@ import {
 } from "../browser/browser-downloads";
 import {
   assertCdpAllowedForWebContentsId,
+  captureRedactedScreenshot,
   captureScreenshot,
   ensureDebuggerAttached,
   getDocumentHTML,
@@ -75,6 +81,7 @@ import { getElementPickerScript } from "../browser/browser-element-picker";
 import {
   assertNavigationAllowed,
   respondCdpApproval,
+  getLensSecurityConfig,
   setLensSecurityConfig,
 } from "../browser/browser-security";
 import { normalizeLensUrl } from "../browser/browser-url";
@@ -111,6 +118,7 @@ import type {
   LensSessionProfileArgs,
 } from "../../../src/lib/lens/lens.types";
 import { getMainWindow } from "../window";
+import { respondLensDownloadApproval } from "../browser/browser-download-approval";
 import { isTrustedLensRenderer } from "./lens-ipc-authorization";
 
 // ---------------------------------------------------------------------------
@@ -184,6 +192,16 @@ function handleLens(
 }
 
 export function registerBrowserHandlers() {
+  ipcMain.on(LENS_AGENT_PROMPT_CHANNEL, handleLensAgentPrompt);
+  // The guest needs the setting before inline page scripts can register tools.
+  // Only a bound Lens webview's main-frame preload can query it.
+  ipcMain.on(LENS_SITE_TOOLS_ENABLED_CHANNEL, (event) => {
+    event.returnValue =
+      getLensSecurityConfig().siteToolsEnabled === true &&
+      event.sender.getType() === "webview" &&
+      event.senderFrame?.parent === null &&
+      getSessionIdentityForWebContentsId(event.sender.id) !== undefined;
+  });
   ipcMain.on("lens:capture-paint-result", (event, payload: unknown) => {
     if (!isTrustedLensRenderer(event, getMainWindow()?.webContents)) return;
     resolveLensCapturePaint(payload, event.sender.id);
@@ -192,15 +210,15 @@ export function registerBrowserHandlers() {
     if (!isTrustedLensRenderer(event, getMainWindow()?.webContents)) return;
     resolveLensGuestViewport(payload);
   });
-  handleLens("lens:set-viewport-width", async (_event, args: unknown) => {
+  handleLens("lens:set-viewport-size", async (_event, args: unknown) => {
     const parsed = LensViewportArgsSchema.safeParse(args);
     if (!parsed.success) return { ok: false };
-    const { workspaceId, lensSessionId, width } = parsed.data;
+    const { workspaceId, lensSessionId } = parsed.data;
     const session = getBrowserSession(workspaceId, lensSessionId);
     if (!session) return { ok: false };
     try {
       // The measured size lets a caller check the page really laid out at it before relying on it.
-      const viewport = await setLensViewportWidth(session, width);
+      const viewport = await setLensViewportSize(session, lensViewportSizeFromArgs(parsed.data));
       return { ok: true, viewport: { innerWidth: viewport.innerWidth, innerHeight: viewport.innerHeight } };
     } catch {
       return { ok: false };
@@ -278,7 +296,7 @@ export function registerBrowserHandlers() {
   handleLens(
     "lens:respond-cdp-approval",
     async (_event, args: LensCdpApprovalResponse) => ({
-      ok: respondCdpApproval(args),
+      ok: respondLensDownloadApproval(args) || respondCdpApproval(args),
     }),
   );
 
@@ -677,7 +695,7 @@ export function registerBrowserHandlers() {
       assertLensDocumentIdentity(session, args.options?.documentId);
       const captureDocumentId = session.documentId;
       const { documentId: _documentId, ...captureOptions } = args.options ?? {};
-      const dataUrl = await captureScreenshot(
+      const { dataUrl, redactions } = await captureRedactedScreenshot(
         session.webContents.id,
         captureOptions,
         {
@@ -695,7 +713,7 @@ export function registerBrowserHandlers() {
         },
       );
       assertLensDocumentIdentity(session, captureDocumentId);
-      return { ok: true, dataUrl, documentId: captureDocumentId };
+      return { ok: true, dataUrl, documentId: captureDocumentId, redactions };
     } catch (err) {
       return {
         ok: false,
@@ -1231,13 +1249,24 @@ export function registerBrowserHandlers() {
       const session = getBrowserSession(args.workspaceId, args.lensSessionId);
       if (!session) return { ok: false, message: "No browser session" };
 
+      // Drafts can outlive this main process (restart) or this document. Base
+      // the session on them so the next pin never repeats a number a draft holds.
+      // Never lowered: the live page and pending sends may still hold numbers.
+      const pinFloor = raiseLensAnnotationPinFloor(
+        session,
+        args.options?.pinFloor,
+      );
       try {
         if (session.annotationOverlayActive) {
+          await executeInLensAnnotationWorld(
+            session.webContents,
+            `window.__staveRaiseAnnotationPinFloor?.(${pinFloor})`,
+          ).catch(() => undefined);
           return { ok: true };
         }
         const revivedExistingOverlay = await executeInLensAnnotationWorld(
           session.webContents,
-          "window.__staveSetAnnotationCaptureActive?.(true) === true",
+          `(window.__staveRaiseAnnotationPinFloor?.(${pinFloor}), window.__staveSetAnnotationCaptureActive?.(true) === true)`,
         ).catch(() => false);
         if (revivedExistingOverlay && session.annotationNonce) {
           session.annotationOverlayActive = true;
@@ -1397,6 +1426,8 @@ export function registerBrowserHandlers() {
     }
   });
 
+  // Clears only the current document's live pins. Task drafts own captured
+  // comments and ignore the resulting "clear" event, so this never empties a draft.
   handleLens("lens:clear-annotations", async (event, input: unknown) => {
     if (!isTrustedLensRenderer(event, getMainWindow()?.webContents)) {
       return { ok: false, message: "Unauthorized Lens renderer" };

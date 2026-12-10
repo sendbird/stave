@@ -50,6 +50,17 @@ function createPayload(
     activeSurface: { kind: "task", taskId: "task-1" },
     openTaskTabIds: ["task-1"],
     lensTabs: [{ id: "lens-1" }],
+    mcpAppTabs: [{
+      taskId: "task-1",
+      reference: {
+        version: 1,
+        viewId: "fedcba9876543210-0f0e0d0c-0b0a-4908-8706-050403020100",
+        provider: "codex",
+        server: "fixture",
+        tool: "show",
+        resourceUri: "ui://fixture/show",
+      },
+    }],
     paneTabMeta: { "tab-1": { pinned: true } },
     dockLayout: { left: 240 },
     workspaceInformation: { notes: "user notes" },
@@ -73,6 +84,7 @@ const RENDERER_OWNED_FIELDS = [
   "activeSurface",
   "openTaskTabIds",
   "lensTabs",
+  "mcpAppTabs",
   "paneTabMeta",
   "dockLayout",
   "workspaceInformation",
@@ -314,6 +326,7 @@ describe("carryRendererOwnedShellFields", () => {
       reviewCommentsByTask: persistedShell.reviewCommentsByTask,
       openTaskTabIds: ["task-1"],
       lensTabs: persistedShell.lensTabs,
+      mcpAppTabs: persistedShell.mcpAppTabs,
       paneTabMeta: persistedShell.paneTabMeta,
       dockLayout: persistedShell.dockLayout,
     });

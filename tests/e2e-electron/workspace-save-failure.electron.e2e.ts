@@ -14,7 +14,7 @@ test("a rejected workspace write stays visible and retry saves the current draft
     await stave.page.getByPlaceholder("~/projects/my-app").fill(repositoryPath);
     await stave.page.getByRole("button", { name: "Open", exact: true }).click();
     await expect(stave.page.getByTestId("workspace-welcome")).toHaveCount(0);
-    await stave.page.getByRole("button", { name: "New Task", exact: true }).click();
+    await stave.page.getByRole("button", { name: "New task", exact: true }).click();
     const editor = stave.page.locator('[data-prompt-lexical-editor="true"]');
     await expect(editor).toBeVisible();
     const workspaceId = await stave.page.evaluate(async () =>

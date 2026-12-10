@@ -15,7 +15,7 @@ test("large persisted outputs remain available after bounded restore and older-p
     await stave.page.getByPlaceholder("~/projects/my-app").fill(repositoryPath);
     await stave.page.getByRole("button", { name: "Open", exact: true }).click();
     await expect(stave.page.getByTestId("workspace-welcome")).toHaveCount(0);
-    await stave.page.getByRole("button", { name: "New Task", exact: true }).click();
+    await stave.page.getByRole("button", { name: "New task", exact: true }).click();
     const scope = await stave.page.evaluate(async () => {
       const { rows } = await window.api.persistence!.listWorkspaces!();
       return { workspaceId: rows[0]!.id };

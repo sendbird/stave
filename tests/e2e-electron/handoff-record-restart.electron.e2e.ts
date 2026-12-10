@@ -67,7 +67,7 @@ test("the handoff record reaches a starting provider ahead of the conversation a
     await page.getByPlaceholder("~/projects/my-app").fill(repositoryPath);
     await page.getByRole("button", { name: "Open", exact: true }).click();
     await expect(page.getByTestId("workspace-welcome")).toHaveCount(0);
-    await page.getByRole("button", { name: "New Task", exact: true }).click();
+    await page.getByRole("button", { name: "New task", exact: true }).click();
     const workspaceId = await page.evaluate(async () => (await window.api.persistence!.listWorkspaces!()).rows[0]!.id);
     await expect.poll(async () => page.evaluate(async (id) =>
       (await window.api.persistence!.loadWorkspaceShell!({ workspaceId: id })).shell?.activeTaskId ?? "", workspaceId)).not.toBe("");

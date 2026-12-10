@@ -177,6 +177,7 @@ export interface AcpProviderRuntimeProfile {
   requestIdScope?: string;
   /** Client-supplied MCP servers connected for both new and resumed sessions. */
   mcpServers?: readonly unknown[];
+  onSessionOpened?: () => void;
   createExtensionRuntime?: (args: {
     emit: (event: BridgeEvent) => void;
     createRequestId: (
@@ -668,6 +669,7 @@ export async function streamAcpProviderTurn(args: {
         mcpServers: profile.mcpServers,
       });
     }
+    profile.onSessionOpened?.();
     activeSessionId = session.sessionId;
     acceptLiveSessionUpdates = true;
     emit({

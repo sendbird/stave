@@ -1,6 +1,14 @@
+import { bindLensAgentDialogs } from "./browser-agent-dialogs";
+import { recordLensPopup } from "./browser-action-effects";
+import {
+  isLensFindDismissShortcut,
+  isLensFindShortcut,
+  type LensFindShortcutPayload,
+} from "../../../src/lib/lens/lens-find-shortcut";
 import { lensMemoryBudgetKB, lensReopenCooldownUntil } from "../../../src/lib/lens/lens-memory-policy";
 import { isCdpPageSleeping, setCdpPageSleeping } from "./browser-cdp-controller";
-import { forgetLensAutomation } from "./browser-automation-control";
+import { forgetLensAutomation, noteLensDirectInput } from "./browser-automation-control";
+import { consumeLensSyntheticInput, type LensSyntheticInputKind } from "./browser-synthetic-input";
 import { LensResourceHistory, type LensResourceEvent } from "../../../src/lib/lens/lens-resource-history";
 import { isLensKeptActive, setLensKeptActive } from "./lens-resource-preferences";
 import { lensCaptureLane } from "./browser-capture-lane";
@@ -24,7 +32,7 @@ import { randomUUID } from "node:crypto";
 import { attachPartitionDownloadHandler } from "./browser-downloads";
 import { isDevToolsShortcut } from "../keyboard-shortcuts";
 import type { LensGuestViewportRequest } from "../../../src/lib/lens/lens-viewport";
-import { getLensViewportWidth, rememberLensViewportWidth } from "./browser-viewport-state";
+import { getLensViewportSize, rememberLensViewportSize } from "./browser-viewport-state";
 import { nextZoomFactor, zoomActionFromInput } from "../zoom-shortcut";
 import { getMainWindow, toggleMainWindowDevTools } from "../window";
 import { openExternalWithFallback } from "../utils/external-url";
@@ -173,6 +181,8 @@ export interface BrowserSessionState {
   documentId: string;
   audioInputGrantedDocumentId?: string;
   annotations: LensAnnotation[];
+  /** Highest annotation pin issued in this session; never lowered by navigation. */
+  annotationPinFloor: number;
   /** True when the box-model inspect overlay is active for this session. */
   boxInspectActive: boolean;
   /** True when the session was opened only for MCP/headless inspection. */
@@ -489,17 +499,21 @@ function openLensAuthPopup(args: {
   url: string;
   workspaceId: string;
   lensSessionId: string;
-  ownerWebContentsId: number;
+  owner: Electron.WebContents;
 }): Electron.WindowOpenHandlerResponse {
+  const deny = (outcome: "denied" | "routed-external" = "denied") => {
+    recordLensPopup(args.owner, args.url, outcome);
+    return { action: "deny" as const };
+  };
   const ownerSession = sessions.get(
     sessionKey(args.workspaceId, args.lensSessionId),
   );
   if (
     !ownerSession ||
-    ownerSession.webContentsId !== args.ownerWebContentsId ||
+    ownerSession.webContents !== args.owner ||
     !isCurrentBrowserSession(ownerSession)
   ) {
-    return { action: "deny" };
+    return deny();
   }
   if (ownerSession.authPopups.size >= MAX_LENS_AUTH_POPUPS) {
     pushGuestConsoleEntry(
@@ -512,12 +526,12 @@ function openLensAuthPopup(args: {
       },
       args.lensSessionId,
     );
-    return { action: "deny" };
+    return deny();
   }
 
   if (args.url !== "about:blank" && !isHttpOrHttpsUrl(args.url)) {
     void openExternalWithFallback({ url: args.url });
-    return { action: "deny" };
+    return deny("routed-external");
   }
 
   try {
@@ -533,7 +547,7 @@ function openLensAuthPopup(args: {
       },
       args.lensSessionId,
     );
-    return { action: "deny" };
+    return deny();
   }
 
   return {
@@ -561,6 +575,8 @@ function openLensAuthPopup(args: {
 
       const session = ownerSession;
       const popupWebContentsId = popup.webContents.id;
+      bindLensAgentDialogs(popup.webContents, args.owner, session);
+      recordLensPopup(args.owner, args.url, "opened");
       session.authPopups.add(popup);
       webContentsSessionIndex.set(popupWebContentsId, session);
       popup.on("closed", () => {
@@ -867,9 +883,34 @@ function wireBrowserSession(args: {
   // A `<webview>` guest is a separate frame tree with its own focus, so keys
   // pressed in the page are delivered to the guest and never reach the host
   // document's listeners — the relay is what carries app shortcuts back.
+  // Direct input on the page takes control back from an active agent. Input
+  // while visual comments are on drafts feedback instead of driving the page.
+  const noteDirectInput = (synthetic?: LensSyntheticInputKind) => {
+    if (synthetic && consumeLensSyntheticInput(webContents.id, synthetic)) return;
+    const owner = getSessionForWebContentsId(webContents.id);
+    if (owner && !owner.annotationOverlayActive) noteLensDirectInput({ workspaceId, lensSessionId });
+  };
+  webContents.on("before-mouse-event", (_event, mouse) => {
+    if (mouse.type === "mouseDown") noteDirectInput("mouseDown");
+  });
   webContents.on("before-input-event", (event, input) => {
     const owner = getSessionForWebContentsId(webContents.id);
     if (!owner || !isCurrentBrowserSession(owner)) {
+      return;
+    }
+    const findAction = input.type === "keyDown" && (
+      isLensFindShortcut(input, process.platform === "darwin") ? "open" :
+        isLensFindDismissShortcut(input) ? "dismiss" : null
+    );
+    if (findAction) {
+      const renderer = getMainWindow()?.webContents;
+      if (renderer && !renderer.isDestroyed()) {
+        // Escape may also dismiss page UI. Only consume the app's open shortcut.
+        if (findAction === "open") event.preventDefault();
+        renderer.send("lens:find-shortcut", {
+          workspaceId, lensSessionId, action: findAction,
+        } satisfies LensFindShortcutPayload);
+      }
       return;
     }
     if (isVisualCommentShortcutCandidate(input)) {
@@ -899,20 +940,22 @@ function wireBrowserSession(args: {
         webContents.setZoomFactor(
           nextZoomFactor(webContents.getZoomFactor(), zoomAction),
         );
-        const width = getLensViewportWidth(workspaceId, lensSessionId);
+        const size = getLensViewportSize(workspaceId, lensSessionId);
         const renderer = getMainWindow()?.webContents;
-        if (width !== "fit" && renderer && !renderer.isDestroyed()) {
+        if (size !== "fit" && renderer && !renderer.isDestroyed()) {
           renderer.send("lens:guest-viewport", {
             workspaceId,
             lensSessionId,
             webContentsId: webContents.id,
-            width,
+            size,
           } satisfies LensGuestViewportRequest);
         }
       }
       return;
     }
     if (!isDevToolsShortcut(input)) {
+      // Only keys the page receives count; the app shortcuts above do not operate it.
+      if (input.type === "keyDown" && !["Shift", "Control", "Alt", "Meta"].includes(input.key)) noteDirectInput();
       return;
     }
     event.preventDefault();
@@ -982,16 +1025,20 @@ function wireBrowserSession(args: {
   registerPartitionNetworkDispatch(ses, sessionProfile.partition);
   ensurePartitionDownloadDispatch(ses, sessionProfile.partition);
 
+  bindLensAgentDialogs(webContents, webContents, { workspaceId, lensSessionId });
   webContents.setWindowOpenHandler(({ url }) => {
     const parent = getMainWindow();
-    if (!parent) return { action: "deny" };
+    if (!parent) {
+      recordLensPopup(webContents, url, "denied");
+      return { action: "deny" };
+    }
     return openLensAuthPopup({
       parent,
       session: ses,
       url,
       workspaceId,
       lensSessionId,
-      ownerWebContentsId: webContents.id,
+      owner: webContents,
     });
   });
 
@@ -1012,6 +1059,7 @@ function wireBrowserSession(args: {
     annotationExtractDebugSource: false,
     documentId: randomUUID(),
     annotations: [],
+    annotationPinFloor: 0,
     boxInspectActive: false,
     managedByMcp: false,
     visible: false,
@@ -1652,7 +1700,7 @@ export function destroyBrowserSession(
   if (reason !== "evicted") {
     forgetLensAutomation({ workspaceId, lensSessionId: normalizedLensSessionId });
     forgetLensSessionUrl(workspaceId, normalizedLensSessionId);
-    rememberLensViewportWidth(workspaceId, normalizedLensSessionId, "fit");
+    rememberLensViewportSize(workspaceId, normalizedLensSessionId, "fit");
   }
   const pendingClose = closingSessions.get(closingKey);
   if (pendingClose) return pendingClose;

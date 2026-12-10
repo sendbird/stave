@@ -11,7 +11,7 @@ test("a pasted file and its preview survive a renderer reload", async () => {
   try {
     const { page } = stave;
     await seedRepository(page, { repositoryPath });
-    await page.getByRole("button", { name: "New Task", exact: true }).click();
+    await page.getByRole("button", { name: "New task", exact: true }).click();
     const editor = page.locator("[data-prompt-lexical-editor]");
     const chip = page.locator("[data-pasted-text-chip]");
     await editor.focus();

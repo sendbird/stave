@@ -1,4 +1,4 @@
-import type { LensViewportWidth } from "./lens-viewport";
+import type { LensViewportSize } from "./lens-viewport";
 import type { LensBounds } from "./lens.types";
 
 /**
@@ -99,16 +99,21 @@ export function resolveLensGuestStyle(
  */
 export function resolveLensFixedGuestStyle(
   pane: LensGuestStyle,
-  width: Exclude<LensViewportWidth, "fit">,
+  size: Exclude<LensViewportSize, "fit">,
   zoomRatio: number,
-): { left: string; width: string; transform: string } {
+): Pick<LensGuestStyle, "left" | "top" | "width" | "height"> & { transform: string } {
   const paneWidth = Number.parseFloat(pane.width);
-  const guestWidth = width * zoomRatio;
-  const scale = Math.min(1, paneWidth / guestWidth);
-  const inset = Math.max(0, (paneWidth - guestWidth) / 2);
+  const paneHeight = Number.parseFloat(pane.height);
+  const guestWidth = size.width * zoomRatio;
+  const guestHeight = size.height === undefined ? paneHeight : size.height * zoomRatio;
+  const scale = Math.min(1, paneWidth / guestWidth, paneHeight / guestHeight);
+  const insetX = Math.max(0, (paneWidth - guestWidth * scale) / 2);
+  const insetY = size.height === undefined ? 0 : Math.max(0, (paneHeight - guestHeight * scale) / 2);
   return {
-    left: `${Number.parseFloat(pane.left) + inset}px`,
+    left: `${Number.parseFloat(pane.left) + insetX}px`,
+    top: `${Number.parseFloat(pane.top) + insetY}px`,
     width: `${guestWidth}px`,
+    height: `${guestHeight}px`,
     transform: scale < 1 ? `scale(${scale})` : "",
   };
 }

@@ -1287,6 +1287,7 @@ export function createWorkspaceHydrationActions(args: {
         activeSurface: state.activeSurface,
         openTaskTabIds: state.openTaskTabIds,
         lensTabs: state.lensTabs,
+        mcpAppTabs: state.mcpAppTabs,
         paneTabMeta: state.paneTabMeta,
         dockLayout: state.dockLayout,
         providerSessionByTask: state.providerSessionByTask,

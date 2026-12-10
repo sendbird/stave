@@ -1,4 +1,14 @@
 {
+  "lensDownloadApproval": {
+    "title": "Lens 다운로드를 허용할까요?",
+    "description": "에이전트가 Lens에서 다운로드를 시작했습니다.",
+    "file": "파일",
+    "hint": "허용하면 파일을 이 워크스페이스의 Lens 다운로드 폴더에 저장합니다. 승인 요청은 60초 후 만료됩니다.",
+    "expired": "다운로드 승인 요청이 만료되었습니다",
+    "responseFailed": "다운로드 승인에 응답하지 못했습니다",
+    "denied": "거부됨",
+    "pending": "승인 대기"
+  },
   "lensCdpApprovalDialog": {
     "cDPApprovalExpired": "CDP 승인 만료됨",
     "retryTheLensActionToShowA": "Lens 동작을 다시 시도해 새 승인 요청을 표시하거나 설정 > 브라우저 > Lens > 개발자 모드 > 고급 옵션 > 승인된 CDP 호스트에 호스트를 추가하세요.",
@@ -22,6 +32,8 @@
     "downloadFailed": "다운로드 실패",
     "lensCouldNotDownloadPageAssets": "Lens가 페이지 자산을 다운로드하지 못했습니다.",
     "pageAssetsDownloaded": "페이지 자산 다운로드됨",
+    "someAssetsDownloaded": "일부 페이지 자산 다운로드됨",
+    "noPageAssets": "다운로드할 페이지 자산이 없습니다",
     "savedSkipped": "{{value1}}개 저장됨, {{value2}}개 건너뜀.",
     "pickModeIsActiveClickAnElement": "선택 모드가 활성화되었습니다. 페이지 요소를 클릭하거나 Escape로 취소하세요.",
     "lensIsOnlyAvailableInTheElectron": "Lens는 Electron 데스크톱 런타임에서만 사용할 수 있습니다.",
@@ -37,6 +49,7 @@
     "lensBrowserControl": "Lens 브라우저 제어",
     "stoppingBrowserActions": "브라우저 동작 중지 중…",
     "directInteractionAgentActionsPaused": "직접 조작 · 에이전트 동작 일시 중지됨",
+    "pausedByPageInput": "페이지를 직접 조작해 에이전트 동작을 멈췄습니다",
     "agentIsUsingThisBrowser": "에이전트가 이 브라우저를 사용 중입니다",
     "browserReady": "브라우저 준비됨",
     "resumeAgentAccess": "에이전트 접근 재개",
@@ -47,12 +60,29 @@
     "couldNotChangeBrowserControl": "브라우저 제어를 변경하지 못했습니다.",
     "latestCapture": "최근 세션 캡처 · {{time}}. 이 도구 호출을 재생한 결과가 아닙니다."
   },
+  "lensFind": {
+    "title": "페이지에서 찾기",
+    "matchCount": "{{total}}개 중 {{position}}번째",
+    "noMatches": "일치 항목 없음",
+    "previous": "이전 일치 항목",
+    "next": "다음 일치 항목",
+    "close": "페이지 검색 닫기"
+  },
   "lensChrome": {
     "viewportFit": "맞춤",
     "viewportPixels": "{{width}}픽셀",
-    "viewportWidth": "뷰포트 너비",
-    "viewportWidthControl": "뷰포트 너비: {{width}}",
-    "viewportResizeFailed": "Lens 뷰포트 너비를 변경하지 못했습니다.",
+    "viewportWidth": "너비(px)",
+    "viewportHeight": "높이(px)",
+    "viewportSize": "화면 크기",
+    "viewportWidthControl": "화면 크기: {{width}}",
+    "viewportDimensions": "{{width}} × {{height}}픽셀",
+    "viewportPhone": "휴대폰",
+    "viewportTablet": "태블릿",
+    "viewportDesktop": "데스크톱",
+    "viewportRotate": "회전",
+    "viewportApply": "적용",
+    "viewportRange": "너비와 높이에 {{min}}~{{max}} 사이의 정수를 입력하세요.",
+    "viewportResizeFailed": "Lens에서 화면 크기를 변경하지 못했습니다.",
     "goBack": "뒤로 이동",
     "back": "뒤로",
     "goForward": "앞으로 이동",
@@ -68,6 +98,7 @@
     "show": "{{value1}} 표시",
     "pickElement": "요소 선택",
     "toggleVisualComments": "시각적 댓글 전환",
+    "selectTaskForVisualComments": "시각적 댓글을 초안에 저장할 작업을 먼저 여세요.",
     "visualCommentsActive": "시각적 댓글 활성화됨",
     "visualComments": "시각적 댓글",
     "openDeveloperTools": "개발자 도구 열기",
@@ -143,16 +174,8 @@
     "captureFailed": "캡처에 실패했습니다.",
     "matchSize": "{{width}}×{{height}}으로 맞추고 다시 확인",
     "matchingSize": "크기 맞추는 중…",
-    "sizeStillDiffers": "페이지가 {{width}}×{{height}}이 아니라 {{currentWidth}}×{{currentHeight}}입니다. 창 높이를 맞춘 뒤 비교하세요.",
+    "sizeStillDiffers": "페이지가 {{width}}×{{height}}이 아니라 {{currentWidth}}×{{currentHeight}}입니다. 창 크기를 맞춘 뒤 비교하세요.",
     "sizeNotSettable": "{{width}}×{{height}}은 Lens가 맞출 수 없는 크기입니다. 창 크기를 맞춘 뒤 비교하세요."
-  },
-  "lensFeedbackSelection": {
-    "remove": "삭제",
-    "removalUpdatesTheDraftAndPagePins": "삭제하면 초안과 페이지 핀이 업데이트됩니다. 남은 댓글은 작업 입력창에서 보내세요.",
-    "couldNotRemoveTheCommentThePage": "댓글을 삭제하지 못했습니다. 페이지가 바뀌었을 수 있습니다.",
-    "couldNotUpdateTheSelection": "선택 항목을 업데이트하지 못했습니다.",
-    "commentCount": "유지할 댓글 선택 ({{count}}개)",
-    "removeCount_other": "선택하지 않은 댓글 {{count}}개 삭제"
   },
   "lensFeedbackTray": {
     "sentVisualFeedback": "보낸 시각적 피드백",
@@ -163,7 +186,9 @@
     "openCapturedPage": "캡처한 페이지 열기",
     "reloadToCheckChanges": "변경 사항 확인을 위해 새로고침",
     "reloadPreview": "미리보기 새로고침",
-    "selectedPageTargets": "선택한 페이지 대상",
+    "commentList": "댓글",
+    "removeComment": "{{label}} 댓글 삭제: {{comment}}",
+    "commentAddedAt": "{{comment}} ({{time}} 추가)",
     "area": "영역",
     "enlargeCapturedTarget": "캡처한 대상 {{value1}} 확대",
     "capturedTarget": "캡처한 대상 {{value1}}",
@@ -179,6 +204,11 @@
     "draftSummary_other": "{{task}}의 초안에 있는 선택 {{count}}개"
   },
   "lensLogDetail": {
+    "addToChat": "채팅에 추가",
+    "addedToChat": "작업 초안에 추가했어요",
+    "consoleAttachment": "Lens 콘솔 항목",
+    "networkAttachment": "Lens 네트워크 요청",
+    "removeAttachment": "{{label}} 삭제 ({{summary}})",
     "additionalPropertiesWereOmittedByTheCapture": "캡처 제한으로 추가 속성을 생략했습니다.",
     "loadingProperties": "속성 불러오는 중…",
     "noEnumerableProperties": "열거 가능한 속성이 없습니다.",
@@ -295,6 +325,8 @@
     "restoreRetry": "원래 주소로 다시 시도"
   },
   "useLensAnnotationSync": {
+    "draftCommentLimit": "이 초안에 Lens 댓글이 {{limit}}개 있습니다. 새 댓글을 추가하려면 기존 댓글을 보내거나 삭제하세요.",
+    "draftCommentNumberInUse": "이 초안에 이미 {{pin}}번 댓글이 있습니다. 댓글을 보내거나 삭제한 뒤 시각적 댓글을 껐다 켜서 계속하세요.",
     "visualComment": "시각적 댓글 {{value1}}"
   },
   "useLensDiagnosticsLog": {
@@ -361,6 +393,12 @@
     "done": "완료됨"
   },
   "annotations": {
+    "pastedImage": "붙여넣은 이미지",
+    "removePastedImage": "붙여넣은 이미지 삭제",
+    "pasteFailed": "클립보드 이미지를 첨부하지 못했어요.",
+    "targetLimit_other": "요소는 최대 {{count}}개까지 선택할 수 있어요.",
+    "pastedImageForPin": "시각적 댓글 {{pin}}번에 붙여넣은 이미지",
+    "targets": "대상: {{targets}}",
     "title": "Lens 댓글",
     "displayTitle": "[Lens 시각적 댓글]",
     "displaySummary_other": "라이브 페이지에 시각적 댓글 {{count}}개를 남겼습니다. 각 댓글에 선택한 영역의 스크린샷을 첨부했습니다.",

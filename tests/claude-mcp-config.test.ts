@@ -1,9 +1,15 @@
 import { afterEach, describe, expect, test } from "bun:test";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import type { Options } from "@anthropic-ai/claude-agent-sdk";
 import {
+  CLAUDE_MCP_CONFIG_DIR_PREFIX,
+  moveClaudeMcpServersToConfigFile,
+  sweepStaleClaudeMcpConfigDirs,
   resolveClaudeMcpServers,
+  withClaudeMcpConfigFile,
   type ClaudeMcpConfigDiagnostic,
 } from "../electron/providers/claude-mcp-config";
 
@@ -210,5 +216,206 @@ describe("Claude MCP config merging", () => {
       },
     ]);
     expect(JSON.stringify(diagnostics)).not.toContain("<private-value>");
+  });
+});
+
+describe("Claude MCP config file", () => {
+  const inProcess = {
+    type: "sdk" as const,
+    name: "in-process",
+    instance: {} as never,
+  };
+  const servers = {
+    remote: {
+      type: "http" as const,
+      url: "https://mcp.example.invalid/mcp?token=<url-token>",
+      // A literal credential next to a variable reference stays whole.
+      headers: { Authorization: "Bearer <header-token> ${OWN_SUFFIX}" },
+    },
+    local: {
+      type: "stdio" as const,
+      command: "node",
+      args: ["server.js", "--api-key=<arg-token>"],
+      env: { API_TOKEN: "<env-token>" },
+    },
+    inProcess,
+  };
+  const readConfig = (options: Options) => {
+    const file = String(options.extraArgs?.["mcp-config"]);
+    return { file, config: JSON.parse(readFileSync(file, "utf8")) as unknown };
+  };
+
+  test("moves process servers into a private file and passes only its path", async () => {
+    const tempRoot = await makeTempDirectory();
+    const input: Options = { mcpServers: servers, extraArgs: { "no-chrome": null }, env: { KEEP: "1" } };
+
+    const { options, dispose } = moveClaudeMcpServersToConfigFile(input, tempRoot);
+    const { file, config } = readConfig(options);
+
+    expect(config).toEqual({ mcpServers: { remote: servers.remote, local: servers.local } });
+    expect(options.mcpServers).toEqual({ inProcess });
+    expect(options.mcpServers?.inProcess).toBe(inProcess);
+    expect(options.extraArgs?.["no-chrome"]).toBeNull();
+    expect(options.env).toEqual({ KEEP: "1" });
+    for (const token of ["<url-token>", "<header-token>", "<arg-token>", "<env-token>"]) {
+      expect(JSON.stringify(options)).not.toContain(token);
+    }
+    expect(path.dirname(file).startsWith(path.join(tempRoot, CLAUDE_MCP_CONFIG_DIR_PREFIX))).toBe(true);
+    if (process.platform !== "win32") {
+      expect(statSync(file).mode & 0o777).toBe(0o600);
+      expect(statSync(path.dirname(file)).mode & 0o777).toBe(0o700);
+    }
+    expect(input.mcpServers).toBe(servers);
+
+    dispose();
+    expect(existsSync(path.dirname(file))).toBe(false);
+  });
+
+  test("leaves options without process servers unchanged", async () => {
+    const tempRoot = await makeTempDirectory();
+    const input: Options = { mcpServers: { inProcess } };
+    expect(moveClaudeMcpServersToConfigFile(input, tempRoot).options).toBe(input);
+    expect(moveClaudeMcpServersToConfigFile({}, tempRoot).options).toEqual({});
+    expect(readdirSync(tempRoot)).toEqual([]);
+  });
+
+  test("the wrapped query removes the file once the CLI reports its first message", async () => {
+    const tempRoot = await makeTempDirectory();
+    let seenFile = "";
+    const query = withClaudeMcpConfigFile(({ options }) => {
+      seenFile = String(options?.extraArgs?.["mcp-config"]);
+      expect(existsSync(seenFile)).toBe(true);
+      return (async function* () {
+        yield { type: "system", subtype: "init" };
+        yield { type: "result" };
+      })();
+    }, tempRoot);
+
+    const stream = query({ prompt: "hi", options: { mcpServers: servers } });
+    expect(existsSync(seenFile)).toBe(true);
+    const messages: unknown[] = [];
+    for await (const message of stream) {
+      messages.push(message);
+      expect(existsSync(seenFile)).toBe(false);
+    }
+    expect(messages).toHaveLength(2);
+    expect(readdirSync(tempRoot)).toEqual([]);
+  });
+
+  test("the wrapped query also releases the file through a separate for-await iterator", async () => {
+    const tempRoot = await makeTempDirectory();
+    // Like the SDK `Query`, `for await` receives an inner iterator.
+    const inner = (async function* () {
+      yield { type: "system", subtype: "init" };
+    })();
+    const query = withClaudeMcpConfigFile(() => ({
+      next: () => inner.next(),
+      return: () => inner.return(undefined),
+      throw: (error: unknown) => inner.throw(error),
+      [Symbol.asyncIterator]: () => inner,
+    }) as unknown as AsyncGenerator<unknown, void>, tempRoot);
+
+    const stream = query({ prompt: "hi", options: { mcpServers: servers } });
+    expect(readdirSync(tempRoot)).toHaveLength(1);
+    for await (const message of stream) {
+      expect(message).toEqual({ type: "system", subtype: "init" });
+      expect(readdirSync(tempRoot)).toEqual([]);
+    }
+  });
+
+  test("the wrapped query works with a stream that only offers an async iterator", async () => {
+    const tempRoot = await makeTempDirectory();
+    const iteratorOnly = () => ({
+      async *[Symbol.asyncIterator]() {
+        yield { type: "system", subtype: "init" };
+      },
+    }) as unknown as AsyncGenerator<unknown, void>;
+    // With no process servers the stream passes through untouched.
+    const untouched = iteratorOnly();
+    expect(withClaudeMcpConfigFile(() => untouched, tempRoot)({ prompt: "hi", options: { mcpServers: { inProcess } } })).toBe(untouched);
+
+    const stream = withClaudeMcpConfigFile(iteratorOnly, tempRoot)({ prompt: "hi", options: { mcpServers: servers } });
+    expect(readdirSync(tempRoot)).toHaveLength(1);
+    const messages: unknown[] = [];
+    for await (const message of stream) messages.push(message);
+    expect(messages).toEqual([{ type: "system", subtype: "init" }]);
+    expect(readdirSync(tempRoot)).toEqual([]);
+  });
+
+  test("the wrapped query removes the file when the query fails to start or is closed early", async () => {
+    const tempRoot = await makeTempDirectory();
+    const failing = withClaudeMcpConfigFile(() => {
+      throw new Error("spawn failed");
+    }, tempRoot);
+    expect(() => failing({ prompt: "hi", options: { mcpServers: servers } })).toThrow("spawn failed");
+    expect(readdirSync(tempRoot)).toEqual([]);
+
+    const query = withClaudeMcpConfigFile(() => (async function* () {
+      yield { type: "system" };
+    })(), tempRoot);
+    const stream = query({ prompt: "hi", options: { mcpServers: servers } });
+    expect(readdirSync(tempRoot)).toHaveLength(1);
+    await stream.return(undefined);
+    expect(readdirSync(tempRoot)).toEqual([]);
+  });
+
+  test("sweeps config directories whose owning process is gone, and only those", async () => {
+    const tempRoot = await makeTempDirectory();
+    const crashed = path.join(tempRoot, `${CLAUDE_MCP_CONFIG_DIR_PREFIX}111-abc`);
+    const otherLive = path.join(tempRoot, `${CLAUDE_MCP_CONFIG_DIR_PREFIX}222-abc`);
+    const samePidBefore = path.join(tempRoot, `${CLAUDE_MCP_CONFIG_DIR_PREFIX}${process.pid}-old`);
+    const unrelated = path.join(tempRoot, "other-app-dir");
+    const unowned = path.join(tempRoot, `${CLAUDE_MCP_CONFIG_DIR_PREFIX}noowner`);
+    for (const dir of [crashed, otherLive, samePidBefore, unrelated, unowned]) {
+      mkdirSync(dir);
+      writeFileSync(path.join(dir, "mcp-config.json"), "{}");
+    }
+    const running = new Set([222, process.pid]);
+    const isRunning = (pid: number) => running.has(pid);
+
+    // A crash right before this start is swept at once; another running
+    // process keeps its directory however long its session takes to start.
+    expect(sweepStaleClaudeMcpConfigDirs(tempRoot, isRunning)).toBe(2);
+    expect(readdirSync(tempRoot).sort()).toEqual([
+      "other-app-dir",
+      `${CLAUDE_MCP_CONFIG_DIR_PREFIX}222-abc`,
+      `${CLAUDE_MCP_CONFIG_DIR_PREFIX}noowner`,
+    ]);
+
+    // A live directory of this process is never swept; it carries this pid.
+    const { options, dispose } = moveClaudeMcpServersToConfigFile({ mcpServers: servers }, tempRoot);
+    const live = path.dirname(String(options.extraArgs?.["mcp-config"]));
+    expect(path.basename(live).startsWith(`${CLAUDE_MCP_CONFIG_DIR_PREFIX}${process.pid}-`)).toBe(true);
+    expect(sweepStaleClaudeMcpConfigDirs(tempRoot, isRunning)).toBe(0);
+    expect(existsSync(live)).toBe(true);
+    dispose();
+  });
+
+  test("treats a process it may not signal as running", () => {
+    const tempRoot = path.join(tmpdir(), `stave-sweep-${process.pid}-${Date.now()}`);
+    mkdirSync(path.join(tempRoot, `${CLAUDE_MCP_CONFIG_DIR_PREFIX}1-root`), { recursive: true });
+    // pid 1 belongs to the system: kill(1, 0) fails with EPERM, not ESRCH.
+    expect(sweepStaleClaudeMcpConfigDirs(tempRoot)).toBe(0);
+    expect(readdirSync(tempRoot)).toEqual([`${CLAUDE_MCP_CONFIG_DIR_PREFIX}1-root`]);
+    rmSync(tempRoot, { recursive: true, force: true });
+  });
+
+  test("keeps the Stave server token off the command line and out of the environment", async () => {
+    const cwd = await makeTempDirectory();
+    const claudeConfigDir = await makeTempDirectory();
+    const tempRoot = await makeTempDirectory();
+    const resolved = await resolveClaudeMcpServers({
+      cwd,
+      claudeConfigDir,
+      staveServers,
+      strict: true,
+    });
+    expect(JSON.stringify(resolved)).toContain("<stave-token>");
+
+    const { options, dispose } = moveClaudeMcpServersToConfigFile({ mcpServers: resolved }, tempRoot);
+
+    expect(JSON.stringify(options)).not.toContain("<stave-token>");
+    expect(JSON.stringify(readConfig(options).config)).toContain("<stave-token>");
+    dispose();
   });
 });

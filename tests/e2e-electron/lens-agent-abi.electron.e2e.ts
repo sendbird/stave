@@ -19,7 +19,7 @@ import {
 /**
  * The agent ABI, driven the way an agent drives it.
  *
- * Every assertion here is about one property: **an action addressed by `ref`
+ * Snapshot ref assertions focus on one property: **an action addressed by `ref`
  * either happens to the element the snapshot described, or fails loudly.** That
  * is the whole difference from a CSS selector, which is re-resolved against the
  * live document on every use and so reports success whether it matched the
@@ -54,6 +54,13 @@ const FORM_HTML = `<!doctype html>
     <input id="email" type="text" />
     <button id="disabled-action" type="button" disabled>Cannot press</button>
     <a href="/other" id="away">Go elsewhere</a>
+    <a href="/slow-other" id="slow-away">Go to slow page</a>
+    <a href="/other" id="popup" target="_blank">Open popup</a>
+    <button id="hash" type="button" onclick="location.hash = 'fixture'">Change hash</button>
+    <button id="push" type="button" onclick="history.pushState({}, '', '?fixture=pushed')">Push state</button>
+    <button id="alert" type="button" onclick="alert('Fixture alert')">Show alert</button>
+    <button id="confirm" type="button" onclick="document.querySelector('#log').textContent = String(confirm('Continue?'))">Show confirm</button>
+    <button id="prompt" type="button" onclick="document.querySelector('#log').textContent = String(prompt('Name?', 'default value'))">Show prompt</button>
     <p id="log">idle</p>
     <!--
       Filler, so the node budget has something to cut. A fixture small enough to
@@ -81,8 +88,15 @@ const OTHER_HTML = `<!doctype html>
 
 async function startFixtureServer(): Promise<void> {
   server = createServer((request, response) => {
-    response.writeHead(200, { "content-type": "text/html; charset=utf-8" });
-    response.end(request.url?.startsWith("/other") ? OTHER_HTML : FORM_HTML);
+    const send = (html: string) => {
+      response.writeHead(200, { "content-type": "text/html; charset=utf-8" });
+      response.end(html);
+    };
+    if (request.url === "/slow-other") {
+      setTimeout(() => send(OTHER_HTML), 350);
+    } else {
+      send(request.url?.startsWith("/other") ? OTHER_HTML : FORM_HTML);
+    }
   });
   await new Promise<void>((resolve) => {
     server.listen(0, "127.0.0.1", resolve);
@@ -231,9 +245,11 @@ test("typing by ref lands in that field, not wherever focus was", async () => {
   const result = await callTool("stave_lens_type", {
     target: refFor(payload.snapshot, 'textbox "Email"'),
     text: "someone@example.test",
+    expectUrl: `${origin}/form`,
   });
 
   expect(result.isError, result.text).toBe(false);
+  expect(result.structuredContent).toMatchObject({ ok: true, effects: { domChanged: false } });
   const value = await callTool("stave_lens_evaluate", {
     expression: "document.getElementById('email').value",
   });
@@ -412,4 +428,181 @@ test("reset returns the page to the machine's own settings", async () => {
     appearance?: unknown;
   };
   expect(payload.appearance).toBeUndefined();
+});
+
+
+async function openActionFixture(): Promise<void> {
+  const result = await callTool("stave_lens_navigate", { url: `${origin}/form` });
+  expect(result.isError, result.text).toBe(false);
+}
+
+test("click effects include a delayed navigation commit and a new document", async () => {
+  await openActionFixture();
+  const result = await callTool("stave_lens_click", {
+    target: "#slow-away",
+    expectUrl: `${origin}/slow-*`,
+  });
+  expect(result.isError, result.text).toBe(false);
+  expect(result.structuredContent).toEqual({
+    ok: true,
+    effects: { navigated: { from: `${origin}/form`, to: `${origin}/slow-other` }, domChanged: true },
+  });
+});
+
+test("expectUrl mismatch names the expected and actual committed URL", async () => {
+  await openActionFixture();
+  const result = await callTool("stave_lens_click", {
+    target: "#away",
+    expectUrl: `${origin}/expected`,
+  });
+  expect(result.isError).toBe(true);
+  expect(result.text).toContain(`${origin}/expected`);
+  expect(result.text).toContain(`${origin}/other`);
+  expect((await snapshot()).url).toBe(`${origin}/other`);
+});
+
+test("click reports same-document hash and pushState changes", async () => {
+  await openActionFixture();
+  const hash = await callTool("stave_lens_click", { target: "#hash" });
+  expect(hash.isError, hash.text).toBe(false);
+  expect(hash.structuredContent).toEqual({
+    ok: true, effects: { navigated: { from: `${origin}/form`, to: `${origin}/form#fixture` }, domChanged: false },
+  });
+  const push = await callTool("stave_lens_click", { target: "#push" });
+  expect(push.isError, push.text).toBe(false);
+  expect(push.structuredContent).toEqual({
+    ok: true, effects: { navigated: { from: `${origin}/form#fixture`, to: `${origin}/form?fixture=pushed` }, domChanged: false },
+  });
+});
+
+test("a popup keeps the existing popup policy and appears in click effects", async () => {
+  await openActionFixture();
+  const result = await callTool("stave_lens_click", { target: "#popup" });
+  expect(result.isError, result.text).toBe(false);
+  expect(result.structuredContent).toEqual({
+    ok: true,
+    effects: { popups: [{ url: `${origin}/other`, outcome: "opened" }], domChanged: false },
+  });
+  expect((await snapshot()).url).toBe(`${origin}/form`);
+  await stave.app.evaluate(({ BrowserWindow }) => {
+    BrowserWindow.getAllWindows().find((window) => window.getTitle() === "Lens Sign-in" || window.webContents.getURL().endsWith("/other"))?.close();
+  });
+});
+
+test("agent alerts are accepted and the next click can mutate the DOM", async () => {
+  await openActionFixture();
+  const alert = await callTool("stave_lens_click", { target: "#alert" });
+  expect(alert.isError, alert.text).toBe(false);
+  expect(alert.structuredContent).toEqual({
+    ok: true,
+    effects: { dialog: { type: "alert", message: "Fixture alert", handled: "accepted" }, domChanged: false },
+  });
+
+  const next = await callTool("stave_lens_click", { target: "#act" });
+  expect(next.isError, next.text).toBe(false);
+  expect(next.structuredContent).toEqual({ ok: true, effects: { domChanged: true } });
+  expect(await pageText("#log")).toBe("clicked");
+});
+
+test("agent confirm defaults to dismissal and can be accepted", async () => {
+  await openActionFixture();
+  for (const dialog of [undefined, "accept"] as const) {
+    const result = await callTool("stave_lens_click", { target: "#confirm", dialog });
+    expect(result.isError, result.text).toBe(false);
+    expect(result.structuredContent).toEqual({
+      ok: true,
+      effects: {
+        dialog: { type: "confirm", message: "Continue?", handled: dialog ? "accepted" : "dismissed" },
+        domChanged: true,
+      },
+    });
+    expect(await pageText("#log")).toBe(dialog ? "true" : "false");
+  }
+});
+
+test("an accepted prompt returns the chosen text to the page", async () => {
+  await openActionFixture();
+  const result = await callTool("stave_lens_click", {
+    target: "#prompt", dialog: "accept", promptText: "Lens value",
+  });
+  expect(result.isError, result.text).toBe(false);
+  expect(result.structuredContent).toMatchObject({
+    effects: { dialog: { type: "prompt", message: "Name?", handled: "accepted" }, domChanged: true },
+  });
+  expect(await pageText("#log")).toBe("Lens value");
+});
+
+test("beforeunload stays on the page by default and can be accepted", async () => {
+  await openActionFixture();
+  const setup = await callTool("stave_lens_evaluate", {
+    expression: "window.onbeforeunload = () => 'Stay?'; true",
+  });
+  expect(setup.isError, setup.text).toBe(false);
+  const blocked = await callTool("stave_lens_click", { target: "#away" });
+  expect(blocked.isError, blocked.text).toBe(false);
+  expect(blocked.structuredContent).toEqual({
+    ok: true,
+    effects: { dialog: { type: "beforeunload", message: "", handled: "dismissed" }, domChanged: false },
+  });
+  const accepted = await callTool("stave_lens_click", { target: "#away", dialog: "accept" });
+  expect(accepted.isError, accepted.text).toBe(false);
+  expect(accepted.structuredContent).toEqual({
+    ok: true,
+    effects: {
+      dialog: { type: "beforeunload", message: "", handled: "accepted" },
+      navigated: { from: `${origin}/form`, to: `${origin}/other` },
+      domChanged: true,
+    },
+  });
+});
+
+test("a JavaScript dialog opened during a page read is answered and reported", async () => {
+  await openActionFixture();
+  const setup = await callTool("stave_lens_evaluate", {
+    expression: `Object.defineProperty(document.querySelector('#log'), 'outerHTML', {
+      get() {
+        alert('Read alert');
+        return '<p>read completed</p>';
+      },
+    }); true`,
+  });
+  expect(setup.isError, setup.text).toBe(false);
+
+  const read = await callTool("stave_lens_get_html", { selector: "#log" });
+  expect(read.isError, read.text).toBe(false);
+  expect(read.structuredContent).toMatchObject({
+    html: "<p>read completed</p>",
+    effects: {
+      domChanged: false,
+      dialog: { type: "alert", message: "Read alert", handled: "accepted" },
+    },
+  });
+  expect(read.text).toContain("Read alert");
+});
+
+test("outside agent tools Electron still supplies the confirm dialog and rejects prompt", async () => {
+  await openActionFixture();
+  const direct = await stave.app.evaluate(async ({ dialog, webContents }, url) => {
+    const guest = webContents.getAllWebContents().find((contents) => contents.getURL() === url);
+    if (!guest) throw new Error("Missing Lens guest");
+    const original = dialog.showMessageBox;
+    const presented: string[] = [];
+    // Replace only the OS UI. Electron must still invoke its native default listener.
+    dialog.showMessageBox = (async (...args: unknown[]) => {
+      const options = args.at(-1) as { message: string };
+      presented.push(options.message);
+      return { response: 0, checkboxChecked: false };
+    }) as typeof dialog.showMessageBox;
+    try {
+      const answers = await guest.executeJavaScript(`(() => {
+        const confirmed = confirm('Direct confirm');
+        try { return [confirmed, prompt('Direct prompt')]; }
+        catch (error) { return [confirmed, error.message]; }
+      })()`);
+      return { answers, presented };
+    } finally {
+      dialog.showMessageBox = original;
+    }
+  }, `${origin}/form`);
+  expect(direct).toEqual({ answers: [true, "prompt() is not supported."], presented: ["Direct confirm"] });
 });

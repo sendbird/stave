@@ -1,3 +1,4 @@
+import { useId } from "react";
 import { i18n, useTranslation } from "@/i18n";
 import { Button as AuiButton } from "@/components/aui/components/Button";
 import { Tooltip } from "@/components/aui/components/Tooltip";
@@ -38,9 +39,11 @@ import {
  */
 export function LensConsoleWorkbench(props: {
   diagnostics: LensDiagnosticsLog;
+  onAddToChat?: (selection: import("@/lib/lens/lens-log-attachment").LensLogSelection) => void;
   lensPageActionDisabled: boolean;
 }) {
   useTranslation();
+  const detailId = useId();
   const { lensPageActionDisabled } = props;
   const {
     autoScrollLogs,
@@ -154,7 +157,7 @@ export function LensConsoleWorkbench(props: {
             consoleDetailsOpen ? i18n.t("lens:lensConsoleWorkbench.hideConsoleDetails") : i18n.t("lens:lensConsoleWorkbench.showConsoleDetails")
           }
           aria-expanded={consoleDetailsOpen}
-          aria-controls="lens-console-entry-detail"
+          aria-controls={detailId}
         >
           <PanelRightOpen {...stylex.props(w.icon)} />
           {i18n.t("lens:lensConsoleWorkbench.details")}
@@ -211,7 +214,7 @@ export function LensConsoleWorkbench(props: {
                     aria-pressed={selected}
                     aria-expanded={selected ? consoleDetailsOpen : undefined}
                     aria-controls={
-                      selected ? "lens-console-entry-detail" : undefined
+                      selected ? detailId : undefined
                     }
                     onClick={() => {
                       setSelectedConsoleEntryId(entry.id);
@@ -247,6 +250,7 @@ export function LensConsoleWorkbench(props: {
         {selectedConsoleEntry && consoleDetailsOpen ? (
           <LensLogEntryDetail
             ariaLabel={i18n.t("lens:lensConsoleWorkbench.consoleEntryDetails")}
+            id={detailId}
             testId="lens-console-entry-detail"
             fields={[
               {
@@ -383,6 +387,7 @@ export function LensConsoleWorkbench(props: {
             activeTabId={consoleDetailTab}
             onActiveTabChange={setConsoleDetailTab}
             onCopy={copySelectedConsoleEntry}
+            onAddToChat={props.onAddToChat ? () => props.onAddToChat?.({ kind: "console", entry: selectedConsoleEntry }) : undefined}
             onClose={() => setConsoleDetailsOpen(false)}
           />
         ) : null}

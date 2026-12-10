@@ -80,6 +80,8 @@ test.beforeAll(async () => {
     return window.api.persistence?.upsertWorkspace?.({ id: workspaceId, name: "e2e", snapshot: {
       ...snapshot,
       activeTaskId: taskId,
+      // Lens attaches feedback only to a task whose tab is open.
+      openTaskTabIds: [taskId],
       tasks: [{ id: taskId, title: "Lens review fixture task", provider: "codex" as const, updatedAt: "2026-10-22T01:00:00.000Z", unread: false }],
       messagesByTask: { ...snapshot.messagesByTask, [taskId]: [message] },
       messageCountByTask: { ...(snapshot.messageCountByTask ?? {}), [taskId]: 1 },
@@ -88,7 +90,10 @@ test.beforeAll(async () => {
     } as never });
   }, { workspaceId: E2E_WORKSPACE_ID, taskId: TASK_ID, displayParts });
   expect(seeded?.ok).toBe(true);
-  await stave.page.reload({ waitUntil: "domcontentloaded" });
+  // A reload lets the renderer write back its own pane state (no open task
+  // tab), so restart without that write to load the seeded workspace.
+  stave.app.process().kill("SIGKILL");
+  stave = await launchStave({ userDataDir: profileDir });
   await expect(stave.page.getByTestId("workspace-pane-host")).toBeVisible({ timeout: 30_000 });
   await openLensSurface(stave.page);
   await expect.poll(navigate, { timeout: 30_000 }).toBe(true);

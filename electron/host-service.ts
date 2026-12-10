@@ -1,3 +1,7 @@
+import { createSharedMcpHostBroker, type SharedMcpHostRequest, type SharedMcpHostResponse } from "./host-service/shared-mcp-transport";
+import { setSharedMcpRegistryPorts } from "./providers/shared-mcp-runtime";
+import { getSharedMcpImportMap, parseSharedMcpImport, readSharedMcpImportFiles } from "./providers/shared-mcp-import";
+import { buildClaudeEnv } from "./providers/claude-sdk-runtime";
 import { isUsageLimitReservationId } from "../src/lib/providers/usage-limit-reservation";
 import { requestClaudeBackgroundTask } from "./providers/claude-background-tasks";
 import { getPullRequestStack, retargetPullRequestStack } from "./host-service/pull-request-stack-runtime";
@@ -274,6 +278,7 @@ const hostServiceStdout = claimHostServiceStdout();
 
 type HostServiceOutboundMessage =
   | HostGatewayCredentialRequest
+  | SharedMcpHostRequest
   | AnyHostServiceResponseEnvelope
   | {
       type: "ready";
@@ -315,7 +320,7 @@ let fatalHostServiceError: Error | null = null;
 let shutdownTriggered = false;
 
 function describeOutboundMessage(message: HostServiceOutboundMessage) {
-  if (message.type === "gateway-credential-request") return "gateway-credential-request";
+  if (message.type === "gateway-credential-request" || message.type === "shared-mcp-request") return message.type;
   if (message.type === "ready") {
     return "ready";
   }
@@ -328,6 +333,17 @@ function describeOutboundMessage(message: HostServiceOutboundMessage) {
 const isDevBuild = !!process.env.STAVE_DEV;
 const gatewayCredentialBroker = createHostGatewayCredentialBroker((request) => writeMessage(request));
 setHostGatewayCredentialBroker(gatewayCredentialBroker);
+const sharedMcpBroker = createSharedMcpHostBroker((request) => writeMessage(request));
+setSharedMcpRegistryPorts({
+  load: () => sharedMcpBroker.request(),
+  record: (provider, outcomes) => {
+    try {
+      ensureHostServicePersistenceReady().saveSharedMcpSessionStatus(provider, outcomes);
+    } catch {
+      // A Settings observation must not interrupt a provider session.
+    }
+  },
+});
 
 function logHostServiceQueue(message: string) {
   if (!isDevBuild) return;
@@ -1583,6 +1599,7 @@ async function respondError(id: number, error: unknown) {
 
 async function shutdown() {
   gatewayCredentialBroker.close();
+  sharedMcpBroker.close();
   setWorkspaceScriptEventListener(null);
   localMcpRuntime.setLocalMcpEventListener(null);
   automationRuntime.stop();
@@ -2136,6 +2153,30 @@ async function handleAccountRequest(request: AnyHostServiceRequestEnvelope) {
     case "provider.list-codex-configured-mcp-names":
       await respond(request.id, await listCodexConfiguredMcpNames(request.params));
       return;
+    case "shared-mcp.status":
+      await respond(request.id, ensureHostServicePersistenceReady().loadSharedMcpSessionStatus(request.params.ids));
+      return;
+    case "shared-mcp.import-preview": {
+      const params = request.params;
+      let servers;
+      try {
+        if (params.source === "codex") {
+          const client = getCodexAppServerClientFromRuntimeOptions({ runtimeOptions: { codexBinaryPath: params.codexBinaryPath } });
+          const reply = await client.request<Record<string, unknown>>("config/read", { cwd: params.cwd });
+          servers = getSharedMcpImportMap("codex", reply);
+        } else {
+          const claudeConfigDir = params.source === "claude"
+            ? buildClaudeEnv({ executablePath: params.claudeBinaryPath ?? "", cwd: params.cwd }).CLAUDE_CONFIG_DIR
+            : undefined;
+          servers = await readSharedMcpImportFiles(params, { claudeConfigDir });
+        }
+      } catch {
+        // A provider's parse error may quote the source, including credentials.
+        throw new Error("Could not read the MCP import source.");
+      }
+      await respond(request.id, parseSharedMcpImport(params.source, servers));
+      return;
+    }
     case "provider.list-mcp-server-configs":
       await respond(request.id, await listMcpServerConfigs(request.params));
       return;
@@ -2669,10 +2710,14 @@ async function main() {
         continue;
       }
       void (async () => {
-        let request: AnyHostServiceRequestEnvelope | import("./provider-accounts/host-gateway-credentials").HostGatewayCredentialResponse;
+        let request: AnyHostServiceRequestEnvelope | SharedMcpHostResponse | import("./provider-accounts/host-gateway-credentials").HostGatewayCredentialResponse;
         try {
           request = JSON.parse(message) as typeof request;
         } catch {
+          return;
+        }
+        if (request.type === "shared-mcp-response") {
+          sharedMcpBroker.receive(request);
           return;
         }
         if (request.type === "gateway-credential-response") {

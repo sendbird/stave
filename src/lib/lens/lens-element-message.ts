@@ -437,6 +437,14 @@ export function formatAnnotationsForChat(
       ...formatAnchorEvidence(review.anchor),
     );
 
+    for (const target of annotation.additionalTargets ?? []) {
+      const { x, y, width, height } = target.bounds;
+      lines.push(`- **Additional target:** ${formatUntrustedValue(target.selector)} at (${x}, ${y}) ${width}x${height}`);
+    }
+    if (annotation.pastedImage) {
+      lines.push(`**Clipboard image:** attached for visual comment ${annotation.pin}. If the image input is unavailable, use the comment and target details.`);
+    }
+
     if (review.evidence.styleEdits.length > 0) {
       lines.push(
         `**Style evidence (before → after):**`,
@@ -522,6 +530,12 @@ export function formatAnnotationsDisplayForChat(
       i18n.t("lens:annotations.intent", { intent: formatFeedbackValue(review.feedback.intent) }),
       i18n.t("lens:annotations.priority", { priority: formatFeedbackValue(review.feedback.priority) }),
     );
+    if (annotation.additionalTargets?.length) {
+      lines.push(i18n.t("lens:annotations.targets", {
+        targets: [review.anchor.selector, ...annotation.additionalTargets.map(({ selector }) => selector)].filter(Boolean).join(", "),
+      }));
+    }
+    if (annotation.pastedImage) lines.push(i18n.t("lens:annotations.pastedImage"));
 
     if (review.evidence.styleEdits.length > 0) {
       lines.push(

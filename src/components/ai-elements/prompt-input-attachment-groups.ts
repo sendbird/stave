@@ -75,8 +75,9 @@ export function usePromptInputAttachmentGroups(args: {
       ...workspaceInformationAttachments,
       ...taskContextAttachments,
       ...documentContextAttachments,
+      ...(attachments ?? []).filter((item) => item.kind === "lens-log" || item.kind === "inline-render-comment"),
     ],
-    [documentContextAttachments, taskContextAttachments, workspaceInformationAttachments],
+    [attachments, documentContextAttachments, taskContextAttachments, workspaceInformationAttachments],
   );
   const currentAttachmentCount =
     attachedFilePaths.length +

@@ -493,6 +493,7 @@ export function LensDiagnosticsCaptureControls(props: {
 
 export function LensLogEntryDetail(props: {
   ariaLabel: string;
+  id: string;
   testId: string;
   fields: Array<{ label: string; value: string }>;
   tabs: LensLogDetailTab[];
@@ -500,10 +501,12 @@ export function LensLogEntryDetail(props: {
   onActiveTabChange: (tabId: string) => void;
   onClose: () => void;
   onCopy: () => void;
+  onAddToChat?: () => void;
 }) {
   useTranslation();
   const {
     ariaLabel,
+    id,
     testId,
     fields,
     tabs,
@@ -511,6 +514,7 @@ export function LensLogEntryDetail(props: {
     onActiveTabChange,
     onClose,
     onCopy,
+    onAddToChat,
   } = props;
   const activeTab =
     tabs.find((tab) => tab.id === activeTabId) ?? tabs[0] ?? null;
@@ -537,12 +541,12 @@ export function LensLogEntryDetail(props: {
       return;
     }
     onActiveTabChange(nextTab.id);
-    document.getElementById(`${testId}-${nextTab.id}-tab`)?.focus();
+    event.currentTarget.parentElement?.querySelectorAll<HTMLButtonElement>('[role="tab"]')[nextIndex]?.focus();
   };
 
   return (
     <section
-      id={testId}
+      id={id}
       aria-label={ariaLabel}
       data-testid={testId}
       data-lens-inspector-placement="right"
@@ -554,6 +558,11 @@ export function LensLogEntryDetail(props: {
             {i18n.t("lens:lensLogDetail.entryDetails")}
           </span>
           <div className={sx(d.actions)}>
+            {onAddToChat ? (
+              <AuiButton type="button" size="xs" variant="quiet" onClick={onAddToChat}>
+                {i18n.t("lens:lensLogDetail.addToChat")}
+              </AuiButton>
+            ) : null}
             <Tooltip content={i18n.t("lens:lensLogDetail.copy", { value1: ariaLabel.toLowerCase() })}>
               <Button
                 type="button"
@@ -588,11 +597,11 @@ export function LensLogEntryDetail(props: {
             return (
               <AuiButton layout="host"
                 key={tab.id}
-                id={`${testId}-${tab.id}-tab`}
+                id={`${id}-${tab.id}-tab`}
                 type="button"
                 role="tab"
                 aria-selected={selected}
-                aria-controls={`${testId}-${tab.id}-panel`}
+                aria-controls={`${id}-${tab.id}-panel`}
                 tabIndex={selected ? 0 : -1}
                 xstyle={[d.tab, transition.colors, focusRing.ringInset, selected && d.selectedTab]}
                 onClick={() => onActiveTabChange(tab.id)}
@@ -619,9 +628,9 @@ export function LensLogEntryDetail(props: {
         </dl>
         {activeTab ? (
           <div
-            id={`${testId}-${activeTab.id}-panel`}
+            id={`${id}-${activeTab.id}-panel`}
             role="tabpanel"
-            aria-labelledby={`${testId}-${activeTab.id}-tab`}
+            aria-labelledby={`${id}-${activeTab.id}-tab`}
             tabIndex={0}
             className={sx(d.spacedStack, focusRing.ringInset)}
           >

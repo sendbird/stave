@@ -1,8 +1,8 @@
 import { toast } from "@/components/ui";
 import { i18n } from "@/i18n";
 import type { ApprovalRedirectMode } from "@/store/approval-redirect-send";
-import { useAppStore } from "@/store/app.store";
 import { submitApprovalRedirect } from "./approval-redirect-submit";
+import { sendComposerDraft } from "./send-composer-draft";
 
 export interface ComposerDraftText {
   taskId: string;
@@ -65,7 +65,6 @@ export async function sendComposerSubmission(args: {
   imageContexts: Array<{ dataUrl: string; label: string; mimeType: string }>;
   approvalRedirectMode: ApprovalRedirectMode | null;
   draft: SubmittedDraft;
-  clearLensAnnotations: () => void;
 }): Promise<void> {
   const imageContexts =
     args.imageContexts.length > 0 ? args.imageContexts : undefined;
@@ -76,14 +75,10 @@ export async function sendComposerSubmission(args: {
       text: args.text,
       imageContexts,
       isDraftCurrent: args.draft.isCurrent,
-      clearDraft: () => {
-        args.clearLensAnnotations();
-        args.draft.clear();
-      },
+      clearDraft: args.draft.clear,
     });
   }
-  args.clearLensAnnotations();
-  const result = await useAppStore.getState().sendUserMessage({
+  const result = await sendComposerDraft({
     taskId: args.taskId,
     content: args.text,
     imageContexts,

@@ -11,6 +11,7 @@ import {
   setLensSurfaceSuppressed,
 } from "@/lib/lens/lens-instrumentation";
 import {
+  blockLensGuestPopupPointer,
   claimLensGuestPresenter,
   getLensGuestChromeLayer,
   setLensGuestPlacement,
@@ -42,9 +43,9 @@ const TRACKING_SETTLE_FRAMES = 20;
  * The guest is a `<webview>` in the window's flat surface root, so this hook
  * does one thing: keep that element over the panel's placeholder. There is no
  * bounds IPC, no device-pixel conversion, no inward rounding, no single-flight
- * dedupe with dropped frames, and no occlusion detection — a dialog, a tooltip,
- * or a dropdown over a Lens preview is now ordinary z-index and needs no
- * cooperation from this module at all.
+ * dedupe with dropped frames, and no paint occlusion detection. Toolbar popups
+ * block guest hits while open because a scaled native guest can take pointer
+ * events through the popup.
  *
  * What remains is genuinely about presentation:
  *
@@ -474,14 +475,17 @@ export function useLensDomSurfaceHost(args: {
     reportPresented(false);
   }, [lensSessionId, reportPresented, stopTracking, workspaceId]);
 
+  const blockPopupPointer = useCallback(
+    () => blockLensGuestPopupPointer({ workspaceId, lensSessionId }),
+    [workspaceId, lensSessionId],
+  );
+
   return {
     attachGuest,
     chromeLayer,
     detachGuest,
     isPresented,
     placeholderRef,
-    // Panel chrome no longer has to be traded against the page: it paints over
-    // the guest like any other DOM content.
-    setFloatingSurfaceOpen: () => {},
+    blockPopupPointer,
   };
 }

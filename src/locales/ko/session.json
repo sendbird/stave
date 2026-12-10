@@ -788,6 +788,14 @@
     "commandResult4": "출력이 없습니다."
   },
   "inlineRender": {
+    "comment": "댓글",
+    "pickCommentTarget": "렌더링된 페이지에서 요소를 선택하세요.",
+    "commentTarget": "선택한 요소: {{target}}",
+    "commentText": "선택한 요소에 댓글 작성",
+    "cancelComment": "취소",
+    "addComment": "초안에 추가",
+    "commentAttachment": "HTML 댓글",
+    "removeComment": "HTML 댓글 삭제: {{comment}}",
     "viewSource": "소스 보기",
     "hideSource": "소스 숨기기",
     "save": "HTML 파일로 저장",
@@ -814,6 +822,10 @@
     "messageConfirmSend": "메시지 보내기"
   },
   "mcpAppView": {
+    "openBesideTask": "작업 옆에 열기",
+    "openedBesideTask": "작업 옆에 열림",
+    "showHere": "여기서 보기",
+    "paneTitle": "MCP 앱",
     "title": "{{server}}의 {{tool}}",
     "loading": "뷰를 불러오는 중…",
     "missing": "이 뷰는 더 이상 사용할 수 없습니다.",

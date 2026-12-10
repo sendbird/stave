@@ -1,6 +1,6 @@
 import { i18n } from "@/i18n/runtime";
 import type { LensAnnotation } from "./lens.types";
-import { LENS_VIEWPORT_WIDTHS, type LensViewportWidth } from "./lens-viewport";
+import { LensViewportDimensionSchema } from "./lens-viewport";
 
 /** A page's viewport as a capture measured it: CSS pixels and device pixel ratio. */
 export interface LensMeasuredViewport { width: number; height: number; devicePixelRatio: number }
@@ -17,11 +17,14 @@ export function lensViewportDifference(original: LensMeasuredViewport, current: 
 }
 
 /**
- * The Lens width preset that restores a capture's width through the existing
- * resize action; null when the capture's width is not one Lens can set.
+ * The size that restores a capture's viewport through Lens's own resize
+ * action; null when its width or height is outside what Lens can set.
  */
-export function lensResizeWidthFor(original: Pick<LensMeasuredViewport, "width">): Exclude<LensViewportWidth, "fit"> | null {
-  return LENS_VIEWPORT_WIDTHS.find((width): width is Exclude<LensViewportWidth, "fit"> => width !== "fit" && width === original.width) ?? null;
+export function lensResizeSizeFor(original: Pick<LensMeasuredViewport, "width" | "height">): { width: number; height: number } | null {
+  return LensViewportDimensionSchema.safeParse(original.width).success &&
+    LensViewportDimensionSchema.safeParse(original.height).success
+    ? { width: original.width, height: original.height }
+    : null;
 }
 
 /** Whether a measured viewport is exactly the captured one: only then can a comparison run again. */

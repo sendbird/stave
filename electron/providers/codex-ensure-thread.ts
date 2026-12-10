@@ -33,7 +33,7 @@ import type { StreamTurnArgs } from "./types";
 // refresh block on the next turn instead of rotating the thread (in-memory).
 const instructionProfileByThreadKey = new Map<string, string>();
 const freshCodexThreadExecutables = new Set<string>();
-const browserProfileByThreadKey = new Map<
+const mcpProfileByThreadKey = new Map<
   string,
   { threadId: string; profile: string }
 >();
@@ -78,7 +78,7 @@ export function forgetCodexInstructionProfilesForExecutable(
     providerAccountKey("codex", executablePath),
   )) {
     instructionProfileByThreadKey.delete(threadKey);
-    browserProfileByThreadKey.delete(threadKey);
+    mcpProfileByThreadKey.delete(threadKey);
   }
   freshCodexThreadExecutables.add(providerAccountKey("codex", executablePath));
 }
@@ -86,7 +86,7 @@ export function forgetCodexInstructionProfilesForExecutable(
 export function forgetCodexInstructionProfilesForTask(taskId: string) {
   for (const threadKey of forgetCodexThreadSessionsForTask(taskId)) {
     instructionProfileByThreadKey.delete(threadKey);
-    browserProfileByThreadKey.delete(threadKey);
+    mcpProfileByThreadKey.delete(threadKey);
   }
 }
 
@@ -105,6 +105,7 @@ export async function ensureCodexThread(args: {
    */
   fresh?: boolean;
   configOverrides?: CodexConfigOverrides;
+  sharedMcpEntryIds?: readonly string[];
   boundSecretFingerprint?: string;
   /**
    * A secondary read-only run must not delegate to a Worker-mode subagent: it is
@@ -164,20 +165,20 @@ export async function ensureCodexThread(args: {
     CODEX_NATIVE_BROWSER_PLUGIN_ID,
     CODEX_CUA_PLUGIN_ID,
   ].map((id) => args.configOverrides?.[`plugins.${id}.enabled`]);
-  const browserProfile = browserOverrides.some((value) => value !== undefined)
-    ? JSON.stringify(browserOverrides)
+  const mcpProfile = args.sharedMcpEntryIds !== undefined || browserOverrides.some((value) => value !== undefined)
+    ? JSON.stringify({ browserOverrides, sharedMcpEntryIds: args.sharedMcpEntryIds ?? [] })
     : undefined;
-  const previousBrowserProfile = browserProfileByThreadKey.get(threadKey);
+  const previousMcpProfile = mcpProfileByThreadKey.get(threadKey);
   // A warm App Server resume retains the loaded thread's MCP inventory even
   // when config overrides change. Unsubscribe before cold-resuming the same
-  // conversation when browser access changes (or after an app restart).
-  const reloadBrowser =
-    browserProfile !== undefined &&
-    (previousBrowserProfile?.threadId !== resumeThreadId ||
-      previousBrowserProfile?.profile !== browserProfile);
+  // conversation when browser access or shared MCP changes (or after an app restart).
+  const reloadMcp =
+    mcpProfile !== undefined &&
+    (previousMcpProfile?.threadId !== resumeThreadId ||
+      previousMcpProfile?.profile !== mcpProfile);
   let releaseThread = resumeThreadId
     ? await args.client.threadLifetime.acquire(resumeThreadId, {
-        reload: reloadBrowser,
+        reload: reloadMcp,
       })
     : undefined;
   try {
@@ -216,10 +217,10 @@ export async function ensureCodexThread(args: {
     releaseThread ??= await args.client.threadLifetime.acquire(threadId);
     let instructionRefresh: string | null = null;
     if (!args.ephemeral) {
-      if (browserProfile !== undefined) {
-        browserProfileByThreadKey.set(threadKey, {
+      if (mcpProfile !== undefined) {
+        mcpProfileByThreadKey.set(threadKey, {
           threadId,
-          profile: browserProfile,
+          profile: mcpProfile,
         });
       }
       rememberCodexThreadSession({

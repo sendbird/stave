@@ -1,3 +1,4 @@
+import type { LensCaptureRect } from "../../../src/lib/lens/lens-screenshot-crop";
 import { nativeImage, type NativeImage } from "electron";
 import { sendCdpCommandIfAttached } from "./browser-cdp-controller";
 import {
@@ -18,12 +19,20 @@ type Geometry = {
 };
 
 /** Capture actual viewport frames; oversized guest surfaces can repeat a tile. */
+/** Frames a full-page capture waits for the page size to hold before it starts. */
+export const LENS_FULL_PAGE_SETTLE_FRAMES = 10;
+
+function sameSize(left: Geometry, right: Geometry): boolean {
+  return left.width === right.width && left.height === right.height &&
+    left.viewportWidth === right.viewportWidth && left.viewportHeight === right.viewportHeight;
+}
+
 export async function captureFullPage(
   id: number,
   command: Command,
   assertDocument: () => void,
   waitForFrame: () => Promise<void>,
-  captureFrame: () => Promise<NativeImage>,
+  captureFrame: (clip: LensCaptureRect) => Promise<NativeImage>,
 ): Promise<string> {
   const tree = (await command("Page.getFrameTree")) as {
     frameTree: { frame: { id: string } };
@@ -85,9 +94,17 @@ export async function captureFullPage(
     objectId = prepared.result?.objectId;
     if (prepared.exceptionDetails || !objectId)
       throw new Error("Lens could not prepare the full-page screenshot.");
-    const initial = await invoke<Geometry>(
+    let initial = await invoke<Geometry>(
       "function() { return this.prepare(); }",
     );
+    // A page still settling from a viewport or zoom change would fail the
+    // stitch below, so start only once its size holds for a frame.
+    for (let frame = 0; frame < LENS_FULL_PAGE_SETTLE_FRAMES; frame++) {
+      await waitForFrame();
+      const next = await invoke<Geometry>("function() { return this.geometry(); }");
+      if (sameSize(next, initial)) break;
+      initial = next;
+    }
     const width = Math.ceil(initial.width),
       height = Math.ceil(initial.height);
     assertLensScreenshotRect({ x: 0, y: 0, width, height }, "full-page");
@@ -110,16 +127,20 @@ export async function captureFullPage(
         );
         await waitForFrame();
         const at = await invoke<Geometry>("function() { return this.geometry(); }");
-        const stable = (g: Geometry) =>
-          g.width === initial.width &&
-          g.height === initial.height &&
-          g.viewportWidth === initial.viewportWidth &&
-          g.viewportHeight === initial.viewportHeight;
+        const stable = (g: Geometry) => sameSize(g, initial);
         if (!stable(at))
           throw new Error(
             "Lens page resized during full-page capture; retry after it settles.",
           );
-        const image = await captureFrame();
+        // Paint each frame in viewport coordinates and count only regions
+        // intersecting the part that will be stitched into the output.
+        const sourceX = Math.round(left - at.x);
+        const sourceY = Math.round(top - at.y);
+        const copyWidth = Math.min(tileWidth, width - left);
+        const copyHeight = Math.min(tileHeight, height - top);
+        const image = await captureFrame({
+          x: sourceX, y: sourceY, width: copyWidth, height: copyHeight,
+        });
         const after = await invoke<Geometry>(
           "function() { return this.geometry(); }",
         );
@@ -132,10 +153,6 @@ export async function captureFullPage(
         const bitmap = image
           .resize({ width: tileWidth, height: tileHeight, quality: "best" })
           .toBitmap();
-        const sourceX = Math.round(left - at.x),
-          sourceY = Math.round(top - at.y);
-        const copyWidth = Math.min(tileWidth, width - left),
-          copyHeight = Math.min(tileHeight, height - top);
         if (
           sourceX < 0 ||
           sourceY < 0 ||

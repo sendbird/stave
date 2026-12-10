@@ -691,9 +691,7 @@ test("Lens buffers paused logs, reveals entry details, and clears persisted hist
     state.resolveNetworkSnapshot();
   });
 
-  const addressInput = page.getByPlaceholder(
-    "http://localhost:3000 or https://example.com",
-  );
+  const addressInput = page.getByRole("textbox", { name: "Page address" });
   const addressGeometryBeforeFocus = await addressInput.evaluate((input) => {
     const group = input.closest<HTMLElement>("[data-slot='input-group']");
     if (!group) {

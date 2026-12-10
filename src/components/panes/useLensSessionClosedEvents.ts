@@ -39,7 +39,7 @@ export function useLensSessionClosedEvents(): void {
         ) {
           return;
         }
-        clearLensTabState(payload.lensSessionId);
+        clearLensTabState(payload.workspaceId, payload.lensSessionId);
         store.closeLensTab({ lensSessionId: payload.lensSessionId });
       },
     );

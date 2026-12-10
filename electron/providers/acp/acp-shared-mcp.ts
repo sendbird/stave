@@ -1,3 +1,7 @@
+import type { SharedMcpRuntimeEntry } from "../../main/browser/shared-mcp-vault";
+import { selectSharedMcpServers } from "../shared-mcp-runtime";
+import { readOptionalMcpJson } from "../shared-mcp-import";
+import { OPENCODE_CONFIG_CONTENT_ENV, parseOpenCodeConfigContent } from "../opencode/opencode-turn-config";
 import type { StaveTurnGrants } from "../stave-turn-grants";
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
@@ -423,7 +427,7 @@ function getTargetNativeMcpPaths(args: {
 }) {
   const homeDirectory = args.homeDirectory ?? homedir();
   if (args.targetProvider === "opencode") {
-    // OpenCode reads its own `mcp` config; nothing is projected onto it.
+    // OpenCode uses a separate JSONC configuration layout.
     return [];
   }
   if (args.targetProvider === "cursor") {
@@ -440,6 +444,41 @@ function getTargetNativeMcpPaths(args: {
     path.join(kiroHome, "settings", "mcp.json"),
     path.join(args.cwd, ".kiro", "settings", "mcp.json"),
   ];
+}
+
+async function readOpenCodeMcpNames(args: {
+  cwd: string;
+  env?: Record<string, string | undefined>;
+  homeDirectory?: string;
+}) {
+  const env = args.env ?? process.env;
+  const home = args.homeDirectory ?? homedir();
+  const configRoot = path.join(env.XDG_CONFIG_HOME || path.join(home, ".config"), "opencode");
+  const dirs = new Set([configRoot]);
+  if (process.platform === "darwin") dirs.add("/Library/Application Support/opencode");
+  if (process.platform === "linux") dirs.add("/etc/opencode");
+  if (process.platform === "win32" && env.ProgramData) dirs.add(path.join(env.ProgramData, "opencode"));
+  if (env.OPENCODE_CONFIG_DIR) dirs.add(path.resolve(args.cwd, env.OPENCODE_CONFIG_DIR));
+  if (!["true", "1"].includes(env.OPENCODE_DISABLE_PROJECT_CONFIG ?? "")) {
+    for (let dir = args.cwd; ; dir = path.dirname(dir)) {
+      dirs.add(dir);
+      dirs.add(path.join(dir, ".opencode"));
+      if (dir === path.dirname(dir)) break;
+    }
+  }
+  const files = [...dirs].flatMap((dir) => ["opencode.json", "opencode.jsonc"].map((file) => path.join(dir, file)));
+  if (env.OPENCODE_CONFIG) files.push(path.resolve(args.cwd, env.OPENCODE_CONFIG));
+  const documents = await Promise.all(files.map((file) => readOptionalMcpJson(file, true)));
+  const inline = env[OPENCODE_CONFIG_CONTENT_ENV];
+  if (inline) documents.push(parseOpenCodeConfigContent(inline));
+  return documents.flatMap((document) => {
+    if (document.mcp === undefined) return [];
+    if (!document.mcp || typeof document.mcp !== "object" || Array.isArray(document.mcp)) {
+      throw new Error("Invalid native OpenCode MCP configuration.");
+    }
+    const mcp = asUnknownRecord(document.mcp);
+    return [...Object.keys(mcp), ...Object.keys(asUnknownRecord(mcp.servers))];
+  });
 }
 
 /**
@@ -595,7 +634,7 @@ export async function resolveAcpEmbeddedStaveLocalMcpServers(args?: {
   };
 }
 
-export async function resolveAcpTurnMcpServers(args: {
+export async function buildAcpMcpSessionConfig(args: {
   targetProvider: AcpMcpTargetProvider;
   cwd: string;
   env?: Record<string, string | undefined>;
@@ -603,37 +642,44 @@ export async function resolveAcpTurnMcpServers(args: {
   codexHome?: string;
   homeDirectory?: string;
   staveLocalMcpServers?: readonly AcpMcpServerDescriptor[];
-}): Promise<AcpMcpServerDescriptor[]> {
-  if (args.targetProvider === "opencode") {
-    // OpenCode connects the servers in its own config itself. Stave only adds
-    // its Local MCP, so Claude and Codex server definitions (and the env
-    // values they reference) are never copied into an OpenCode session.
-    return mergeAcpMcpServers([...(args.staveLocalMcpServers ?? [])]);
-  }
+  sharedEntries?: readonly SharedMcpRuntimeEntry[];
+}) {
+  const entries = args.sharedEntries ?? [];
+  const local = args.staveLocalMcpServers ?? [];
+  let nativeNames: string[] | null = null;
+  let portable: AcpMcpServerDescriptor[] = [];
   try {
-    const [shared, nativeRoutes] = await Promise.all([
-      resolveAcpSharedMcpServers({
-        cwd: args.cwd,
-        env: args.env,
-        claudeConfigDir: args.claudeConfigDir,
-        codexHome: args.codexHome,
-      }),
-      resolveNativeMcpRouteIndex({
-        targetProvider: args.targetProvider,
-        cwd: args.cwd,
-        env: args.env,
-        homeDirectory: args.homeDirectory,
-      }),
-    ]);
-    const portable = filterAcpMcpServersForNativeRoutes({
-      servers: shared,
-      nativeRoutes,
-    });
-    return mergeAcpMcpServers([
-      ...portable,
-      ...(args.staveLocalMcpServers ?? []),
-    ]);
+    if (args.targetProvider === "opencode") {
+      nativeNames = entries.length ? await readOpenCodeMcpNames(args) : [];
+    } else {
+      const nativeRoutes = await resolveNativeMcpRouteIndex(args);
+      nativeNames = [...nativeRoutes.names];
+      portable = filterAcpMcpServersForNativeRoutes({
+        servers: await resolveAcpSharedMcpServers(args),
+        nativeRoutes,
+      });
+    }
   } catch {
-    return [...(args.staveLocalMcpServers ?? [])];
+    // Unreadable native routes cannot establish precedence.
   }
+
+  const selection = selectSharedMcpServers(entries, nativeNames, args.cwd);
+  const direct = selection.selected.map(({ name, config }): AcpMcpServerDescriptor =>
+    config.type === "http"
+      ? { type: "http", name, url: config.url, headers: toEnvEntries(config.headers) }
+      : { name, command: config.command, args: config.args, env: toEnvEntries(config.env) },
+  );
+  // Shared entries are explicit installs, so identity deduplication applies
+  // only to the older automatic Claude/Codex projection.
+  const directNames = new Set(direct.map((server) => normalizeServerName(server.name)));
+  const directFingerprints = new Set(direct.map(getAcpMcpServerFingerprint).filter(Boolean));
+  const legacy = mergeAcpMcpServers([...portable, ...local]).filter((server) =>
+    !directNames.has(normalizeServerName(server.name)) &&
+    !directFingerprints.has(getAcpMcpServerFingerprint(server)),
+  );
+  return { selection, mcpServers: [...direct, ...legacy] };
+}
+
+export async function resolveAcpTurnMcpServers(args: Parameters<typeof buildAcpMcpSessionConfig>[0]) {
+  return (await buildAcpMcpSessionConfig(args)).mcpServers;
 }

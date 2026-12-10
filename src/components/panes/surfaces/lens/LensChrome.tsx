@@ -1,6 +1,5 @@
 import { Loader } from "@/components/ui";
 import { i18n, useTranslation } from "@/i18n";
-import { formatNumber } from "@/i18n/format";
 import { chromeStyles } from "./lens-chrome.styles";
 import { transition } from "@/components/aui/recipes/transition";
 import { sx } from "../../../aui/utils/stylex";
@@ -8,7 +7,6 @@ import { layoutShellStyles } from "@/components/layout/layout-shell.styles";
 import {
   ArrowLeft,
   ArrowRight,
-  ChevronDown,
   Crosshair,
   Globe,
   Maximize2,
@@ -30,11 +28,6 @@ import {
 } from "react";
 import {
   Button,
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
-  DropdownMenuTrigger,
   InputGroup,
   InputGroupAddon,
   InputGroupButton,
@@ -44,12 +37,13 @@ import {
   TooltipTrigger,
 } from "@/components/ui";
 import { LENS_TOOL_ICON_CLASS } from "@/components/panes/surfaces/lens/LensLogDetail";
+import { LensViewportControl } from "./LensViewportControl";
 import { LensChromeMenu } from "@/components/panes/surfaces/lens/LensChromeMenu";
 import { useLensChromeCompact } from "@/components/panes/surfaces/lens/useLensChromeCompact";
 import type { LensOverlayModesHandle } from "@/components/panes/surfaces/lens/useLensOverlayModes";
 import { formatLensAddressForDisplay } from "@/lib/lens/lens-address";
 import { LENS_LOG_LIMIT, type LensPanelTab } from "@/lib/lens/lens-log-format";
-import { LENS_VIEWPORT_WIDTHS, LensViewportWidthSchema, type LensViewportWidth } from "@/lib/lens/lens-viewport";
+import type { LensViewportSize } from "@/lib/lens/lens-viewport";
 import type { LensDownloadEntry } from "@/lib/lens/lens.types";
 
 /**
@@ -103,10 +97,9 @@ export type LensChromeCapture = {
 /**
  * Toolbar for one Lens session, in one row: navigation, the address bar, then
  * the page tools — element picker, visual comments, the preview/console/network
- * switch, the overflow menu, and full view. A pane too narrow for one row wraps
- * the tools onto a second row rather than squeezing the address bar; a pane
- * narrower still moves the picker and comments into the overflow menu so the
- * tools keep one row.
+ * switch, viewport settings, the overflow menu, and full view. Narrow panes
+ * keep navigation and the address together, then show the view switch and
+ * page tools on a second row. The picker and comments move into overflow.
  *
  * The picker and comments act on the page the user is looking at, so they
  * wait for the preview tab. An active comment mode can still be turned off
@@ -116,10 +109,7 @@ export type LensChromeCapture = {
  * performs no IPC, so the guest can change from a composited native view to a
  * DOM element without this file moving.
  *
- * `onFloatingSurfaceOpenChange` is the one exception and it is temporary: both
- * dropdowns here paint over the preview, which today means the guest has to be
- * hidden for as long as they are open. It disappears with the rest of the
- * suppression path.
+ * A popup keeps the guest visible but temporarily owns pointer input.
  */
 export function LensChrome(props: {
   hasLensApi: boolean;
@@ -141,10 +131,11 @@ export function LensChrome(props: {
   capture: LensChromeCapture;
   pageLinks: LensChromePageLinks;
   fullView: LensChromeFullView;
-  onFloatingSurfaceOpenChange: (open: boolean) => void;
+  onFindInPage?: () => void;
+  blockPopupPointer?: () => () => void;
   viewport: {
-    width: LensViewportWidth;
-    setWidth: (width: LensViewportWidth) => void;
+    size: LensViewportSize;
+    setSize: (size: LensViewportSize) => void;
   };
 }) {
   useTranslation();
@@ -160,7 +151,7 @@ export function LensChrome(props: {
     capture,
     pageLinks,
     fullView,
-    onFloatingSurfaceOpenChange: setFloatingSurfaceOpen,
+    blockPopupPointer,
   } = props;
   const { disabled: pickerDisabled, tooltip: pickerTooltip } = picker;
   const {
@@ -188,6 +179,12 @@ export function LensChrome(props: {
   } = overlayModes;
 
   const [isAddressFocused, setIsAddressFocused] = useState(false);
+  const [viewportOpen, setViewportOpen] = useState(false);
+  const [toolsOpen, setToolsOpen] = useState(false);
+  const popupOpen = viewportOpen || toolsOpen;
+  useLayoutEffect(() => {
+    if (popupOpen) return blockPopupPointer?.();
+  }, [popupOpen, blockPopupPointer]);
   const { ref: toolbarRef, compact } = useLensChromeCompact();
   // Focus swaps the shortened address for the full one, and React replacing
   // the value drops the selection. Select after that commit so a click or
@@ -202,17 +199,15 @@ export function LensChrome(props: {
   }, [isAddressFocused, urlInputRef]);
   const hasPage = !lensPageActionDisabled;
   const onPreview = lensPanelTab === "preview";
-  const viewportWidth = props.viewport.width;
-  const viewportLabel = (width: LensViewportWidth) =>
-    width === "fit"
-      ? i18n.t("lens:lensChrome.viewportFit")
-      : i18n.t("lens:lensChrome.viewportPixels", {
-        width: formatNumber(width, { useGrouping: false }),
-      });
   const previewOnlyTooltip = i18n.t("lens:lensChrome.availableInPreview");
   const pickerUnavailable = pickerDisabled || !onPreview;
-  const commentsUnavailable =
-    lensPageActionDisabled || (!onPreview && !isAnnotationModeActive);
+  const commentsUnavailable = lensPageActionDisabled ||
+    (!isAnnotationModeActive && (!onPreview || !overlayModes.canStartAnnotation));
+  const commentTooltip = isAnnotationModeActive
+    ? i18n.t("lens:lensChrome.visualCommentsActive")
+    : !overlayModes.canStartAnnotation
+      ? i18n.t("lens:lensChrome.selectTaskForVisualComments")
+      : onPreview ? i18n.t("lens:lensChrome.visualComments") : previewOnlyTooltip;
   const modeTabs = [
     {
       id: "preview" as const,
@@ -315,7 +310,7 @@ export function LensChrome(props: {
         </Tooltip>
       </div>
 
-      <form onSubmit={handleSubmit} className={sx(chromeStyles.addressForm)}>
+      <form onSubmit={handleSubmit} className={sx(chromeStyles.addressForm, compact && chromeStyles.compactAddress)}>
         <InputGroup
           xstyle={[
             chromeStyles.address,
@@ -335,6 +330,7 @@ export function LensChrome(props: {
           </InputGroupAddon>
           <InputGroupInput
             ref={urlInputRef}
+            data-lens-address=""
             type="text"
             inputMode="url"
             spellCheck={false}
@@ -391,7 +387,7 @@ export function LensChrome(props: {
         </InputGroup>
       </form>
 
-      <div className={sx(chromeStyles.group, chromeStyles.trailing)}>
+      <div className={sx(chromeStyles.group, chromeStyles.trailing, compact && chromeStyles.compactTools)}>
         {compact ? null : (
           <>
             <Tooltip>
@@ -441,17 +437,12 @@ export function LensChrome(props: {
                   }}
                   aria-label={i18n.t("lens:lensChrome.toggleVisualComments")}
                   aria-pressed={isAnnotationModeActive}
+                  data-lens-visual-comments-toggle=""
                 >
                   <MessageSquarePlus className={LENS_TOOL_ICON_CLASS} />
                 </Button>
               </TooltipTrigger>
-              <TooltipContent>
-                {isAnnotationModeActive
-                  ? i18n.t("lens:lensChrome.visualCommentsActive")
-                  : onPreview
-                    ? i18n.t("lens:lensChrome.visualComments")
-                    : previewOnlyTooltip}
-              </TooltipContent>
+              <TooltipContent>{commentTooltip}</TooltipContent>
             </Tooltip>
           </>
         )}
@@ -475,7 +466,7 @@ export function LensChrome(props: {
                   render={
                     <Button
                       type="button"
-                      size={count ? "xs" : "icon-xs"}
+                      size={count && !compact ? "xs" : "icon-xs"}
                       variant="ghost"
                       xstyle={[
                         chromeStyles.modeTab,
@@ -495,7 +486,7 @@ export function LensChrome(props: {
                   }
                 >
                   <Icon className={LENS_TOOL_ICON_CLASS} />
-                  {count ? (
+                  {count && !compact ? (
                     <span aria-hidden className={sx(chromeStyles.modeCount)}>
                       {count}
                     </span>
@@ -514,58 +505,20 @@ export function LensChrome(props: {
           })}
         </div>
 
-        <DropdownMenu onOpenChange={setFloatingSurfaceOpen}>
-          {/* The sibling tools' ink and hover name; the wrapper keeps the tooltip on a disabled trigger. */}
-          <Tooltip>
-            <TooltipTrigger render={<span className={sx(layoutShellStyles.inlineFlex)} />}>
-              <DropdownMenuTrigger
-                render={
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="ghost"
-                    xstyle={chromeStyles.toolInactive}
-                    disabled={!hasLensApi || !hasPage || !onPreview}
-                    aria-label={i18n.t("lens:lensChrome.viewportWidthControl", {
-                      width: viewportLabel(viewportWidth),
-                    })}
-                    data-testid="lens-viewport-width"
-                  />
-                }
-              >
-                {viewportLabel(viewportWidth)}
-                <ChevronDown aria-hidden className={sx(chromeStyles.compactIcon)} />
-              </DropdownMenuTrigger>
-            </TooltipTrigger>
-            <TooltipContent>
-              {onPreview ? i18n.t("lens:lensChrome.viewportWidth") : previewOnlyTooltip}
-            </TooltipContent>
-          </Tooltip>
-          <DropdownMenuContent align="end">
-            <DropdownMenuRadioGroup
-              aria-label={i18n.t("lens:lensChrome.viewportWidth")}
-              value={String(viewportWidth)}
-              onValueChange={(value) => {
-                const width = LensViewportWidthSchema.parse(
-                  value === "fit" ? value : Number(value),
-                );
-                props.viewport.setWidth(width);
-              }}
-            >
-              {LENS_VIEWPORT_WIDTHS.map((width) => (
-                <DropdownMenuRadioItem key={width} value={String(width)} closeOnClick>
-                  {viewportLabel(width)}
-                </DropdownMenuRadioItem>
-              ))}
-            </DropdownMenuRadioGroup>
-          </DropdownMenuContent>
-        </DropdownMenu>
+        <LensViewportControl
+          {...props.viewport}
+          compact={compact}
+          disabled={!hasLensApi || !hasPage || !onPreview}
+          tooltip={onPreview ? i18n.t("lens:lensChrome.viewportSize") : previewOnlyTooltip}
+          onOpenChange={setViewportOpen}
+        />
 
         <LensChromeMenu
           capture={capture}
           hasLensApi={hasLensApi}
           hasPage={hasPage}
-          onOpenChange={setFloatingSurfaceOpen}
+          onFindInPage={props.onFindInPage}
+          onOpenChange={setToolsOpen}
           onPreview={onPreview}
           openDevTools={openDevTools}
           overlayModes={overlayModes}

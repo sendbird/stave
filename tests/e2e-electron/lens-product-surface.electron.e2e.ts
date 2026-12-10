@@ -171,7 +171,7 @@ test.beforeAll(async () => {
   await openLensSurface(stave.page);
   await expect(stave.page.getByRole("region", { name: "Get started with Lens" })).toBeVisible();
   await stave.page.getByRole("button", { name: "Enter a page address", exact: true }).click();
-  await expect(stave.page.getByPlaceholder("http://localhost:3000 or https://example.com")).toBeFocused();
+  await expect(stave.page.getByRole("textbox", { name: "Page address", exact: true })).toBeFocused();
   await stave.page.screenshot({ path: test.info().outputPath("lens-start-guide.png") });
 
   /*
@@ -567,7 +567,7 @@ test("pane chrome that must be seen shares the guest's plane, not the pane's", a
 
 test("split dividers remain visible beside a real Lens guest in both themes", async () => {
   await stave.page.getByRole("button", { name: "Create new pane tab" }).click();
-  await stave.page.getByRole("menuitem", { name: "New Task", exact: true }).click();
+  await stave.page.getByRole("menuitem", { name: "New task", exact: true }).click();
   const taskTab = stave.page.locator('[data-pane-tab-chip^="task:"]');
   const lensTab = stave.page.locator('[data-pane-tab-chip^="lens:"]');
   await expect(taskTab).toHaveCount(1);

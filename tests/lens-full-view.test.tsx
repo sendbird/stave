@@ -84,11 +84,12 @@ function renderChrome(fullView: LensChromeFullView, url = "http://localhost:5173
           isUrlInputFocused,
         },
         panelTab: "preview",
-        viewport: { width: "fit", setWidth: noop },
+        viewport: { size: "fit", setSize: noop },
         onPanelTabChange: noop,
         consoleEntryCount: 4,
         networkEntryCount: 0,
         overlayModes: {
+          canStartAnnotation: true,
           isAnnotationModeActive: false,
           isBoxInspectActive: false,
           isPickerActive: false,
@@ -107,7 +108,6 @@ function renderChrome(fullView: LensChromeFullView, url = "http://localhost:5173
         },
         pageLinks: { copyAddress: noop, openInBrowser: noop },
         fullView,
-        onFloatingSurfaceOpenChange: noop,
       }),
     );
   }

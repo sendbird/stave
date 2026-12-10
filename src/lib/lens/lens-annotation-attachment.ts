@@ -10,6 +10,7 @@ import {
   formatAnnotationsForChat,
   resolveLensAnnotationReview,
 } from "@/lib/lens/lens-element-message";
+import { LENS_CAPTURE_LIMITS } from "@/lib/lens/lens-annotation-schema";
 
 export const LENS_COMMENT_IMAGE_ID_PREFIX = "lens-comment-image:";
 
@@ -85,6 +86,30 @@ export function removeLensCommentImageAttachments(args: {
   );
 }
 
+/** Drop orphaned captures when the draft has an authoritative list of comments. */
+export function retainLensAnnotationImages(args: {
+  attachments: readonly Attachment[];
+  workspaceId: string;
+  lensSessionId: string;
+  annotationIds: readonly string[];
+  restored: boolean;
+}): readonly Attachment[] {
+  if (!args.restored) return args.attachments;
+  const { workspaceId, lensSessionId } = args;
+  const imageIds = new Set<string>();
+  for (const annotationId of args.annotationIds) {
+    imageIds.add(getLensCommentImageId({ workspaceId, lensSessionId, annotationId }));
+    if (lensSessionId === DEFAULT_LENS_SESSION_ID) {
+      imageIds.add(getLensCommentImageId({ workspaceId, annotationId }));
+    }
+  }
+  return args.attachments.filter((attachment) =>
+    attachment.kind !== "image" ||
+    !isLensCommentImageAttachment(attachment, workspaceId, lensSessionId) ||
+    imageIds.has(attachment.id),
+  );
+}
+
 export function shouldIncludeImageAttachmentAsProviderContext(
   attachment: Attachment,
   includeLensCommentImages: boolean,
@@ -141,6 +166,63 @@ export function isTargetLensAnnotationsAttachment(
   );
 }
 
+type LensPinDraft = {
+  attachments: readonly Attachment[];
+  promptBatch?: readonly { attachments?: readonly Attachment[] }[];
+};
+
+/**
+ * Comments of one Lens session that a draft already queued in its prompt
+ * batch. They are sent with the draft, so their pins stay taken.
+ */
+export function getLensBatchedAnnotations(
+  draft: LensPinDraft | undefined,
+  target: { workspaceId: string; lensSessionId?: string },
+): LensAnnotation[] {
+  return (draft?.promptBatch ?? []).flatMap((item) =>
+    (item.attachments ?? []).flatMap((attachment) =>
+      isTargetLensAnnotationsAttachment(attachment, target) ? attachment.annotations ?? [] : []));
+}
+
+/**
+ * Highest pin any task draft holds for one Lens session, its prompt batch
+ * included. Annotation mode seeds the page with it so a draft that spans
+ * documents or an app restart keeps unique numbers.
+ */
+export function getLensDraftPinFloor(
+  drafts: Readonly<Record<string, LensPinDraft | undefined>>,
+  target: { workspaceId: string; lensSessionId?: string },
+): number {
+  let floor = 0;
+  for (const draft of Object.values(drafts)) {
+    const annotations = [
+      ...(draft?.attachments ?? []).flatMap((attachment) =>
+        isTargetLensAnnotationsAttachment(attachment, target) ? attachment.annotations ?? [] : []),
+      ...getLensBatchedAnnotations(draft, target),
+    ];
+    for (const annotation of annotations) {
+      if (Number.isFinite(annotation.pin)) floor = Math.max(floor, Math.floor(annotation.pin));
+    }
+  }
+  return Math.min(floor, LENS_CAPTURE_LIMITS.pin);
+}
+
+/**
+ * True when a new comment would reuse a number the draft already shows. The
+ * session counter prevents this; the check covers drafts saved by older
+ * builds and a main process restarted without them.
+ */
+export function isLensDraftPinTaken(
+  draft: readonly LensAnnotation[],
+  annotation: LensAnnotation,
+): boolean {
+  return draft.some((entry) =>
+    entry.pin === annotation.pin &&
+    !(entry.id === annotation.id &&
+      entry.review.page.documentId === annotation.review.page.documentId),
+  );
+}
+
 function preserveExistingAnnotationFeedback(args: {
   existing?: Extract<Attachment, { kind: "lens-annotations" }>;
   annotations: readonly LensAnnotation[];
@@ -180,10 +262,12 @@ export function upsertLensAnnotationsAttachment(args: {
   annotations: readonly LensAnnotation[];
   sourceMappingConfig: LensSourceMappingConfig;
 }) {
-  const existingAttachment = args.attachments.find((attachment) =>
+  const existingIndex = args.attachments.findIndex((attachment) =>
     isTargetLensAnnotationsAttachment(attachment, args),
   );
-  const nextAttachments = args.attachments.filter(
+  const existing = args.attachments[existingIndex];
+  const existingAttachment = existing?.kind === "lens-annotations" ? existing : undefined;
+  const nextAttachments: Attachment[] = args.attachments.filter(
     (attachment) => !isTargetLensAnnotationsAttachment(attachment, args),
   );
   if (args.annotations.length === 0) {
@@ -193,54 +277,56 @@ export function upsertLensAnnotationsAttachment(args: {
     existing: existingAttachment,
     annotations: args.annotations,
   });
-  return [
-    ...nextAttachments,
-    buildLensAnnotationsAttachment({
-      id: existingAttachment?.id,
-      workspaceId: args.workspaceId,
-      lensSessionId: args.lensSessionId,
-      annotations,
-      sourceMappingConfig: args.sourceMappingConfig,
-    }),
-  ];
+  const next = buildLensAnnotationsAttachment({
+    id: existingAttachment?.id,
+    workspaceId: args.workspaceId,
+    lensSessionId: args.lensSessionId,
+    annotations,
+    sourceMappingConfig: args.sourceMappingConfig,
+  });
+  if (!existingAttachment) return [...nextAttachments, next];
+  // Preserve order and identity of equivalent entries so callers can compare
+  // the draft without serializing image attachments.
+  nextAttachments.splice(existingIndex, 0,
+    JSON.stringify(existingAttachment) === JSON.stringify(next) ? existingAttachment : next,
+  );
+  return nextAttachments;
 }
 
-export interface LensAnnotationSessionTarget {
+export function replaceLensDraftAnnotations(
+  args: Parameters<typeof upsertLensAnnotationsAttachment>[0] & { lensSessionId: string },
+) {
+  return upsertLensAnnotationsAttachment({
+    ...args,
+    attachments: retainLensAnnotationImages({
+      ...args,
+      annotationIds: args.annotations.map((annotation) => annotation.id),
+      restored: true,
+    }),
+  });
+}
+
+interface LensAnnotationRemovalTarget {
   workspaceId: string;
   lensSessionId?: string;
+  annotationId: string;
+  documentId: string;
 }
 
-/** Resolves and de-duplicates the Lens sessions cleared after prompt submit. */
-export function resolveLensAnnotationClearTargets(args: {
+/** Sending one draft removes only the pins that draft owns. */
+export function resolveLensAnnotationRemovalTargets(args: {
   attachments: readonly Attachment[];
   fallbackWorkspaceId?: string;
-}): LensAnnotationSessionTarget[] {
-  const targets: LensAnnotationSessionTarget[] = [];
-  const seen = new Set<string>();
-
-  for (const attachment of args.attachments) {
-    if (attachment.kind !== "lens-annotations") {
-      continue;
-    }
+}): LensAnnotationRemovalTarget[] {
+  return args.attachments.flatMap((attachment) => {
+    if (attachment.kind !== "lens-annotations") return [];
     const workspaceId = attachment.workspaceId ?? args.fallbackWorkspaceId;
-    if (!workspaceId) {
-      continue;
-    }
-    const key = `${workspaceId}\u0000${attachment.lensSessionId ?? ""}`;
-    if (seen.has(key)) {
-      continue;
-    }
-    seen.add(key);
-    targets.push({
+    if (!workspaceId) return [];
+    return (attachment.annotations ?? []).map((annotation) => ({
       workspaceId,
-      ...(attachment.lensSessionId
-        ? { lensSessionId: attachment.lensSessionId }
-        : {}),
-    });
-  }
-
-  if (targets.length === 0 && args.fallbackWorkspaceId) {
-    return [{ workspaceId: args.fallbackWorkspaceId }];
-  }
-  return targets;
+      lensSessionId: attachment.lensSessionId,
+      annotationId: annotation.id,
+      documentId: resolveLensAnnotationReview(annotation).page.documentId,
+    }));
+  });
 }

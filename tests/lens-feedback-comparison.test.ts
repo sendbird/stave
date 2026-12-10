@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { runInNewContext } from "node:vm";
-import { comparisonScript, lensResizeWidthFor, lensViewportDifference, lensViewportMatches } from "@/lib/lens/lens-feedback-comparison";
+import { comparisonScript, lensResizeSizeFor, lensViewportDifference, lensViewportMatches } from "@/lib/lens/lens-feedback-comparison";
 import { normalizeLensAnnotationPayload } from "@/lib/lens/lens-annotation-schema";
 
 const annotation = normalizeLensAnnotationPayload({
@@ -43,10 +43,12 @@ describe("restoring the captured size", () => {
     expect(lensViewportDifference(captured, { width: 390, height: 600, devicePixelRatio: 2 })).toBe("density");
     expect(lensViewportDifference(captured, { ...captured })).toBe("none");
   });
-  test("the existing resize action is offered only for a width Lens can set", () => {
-    expect(lensResizeWidthFor({ width: 820 })).toBe(820);
-    expect(lensResizeWidthFor({ width: 1280 })).toBe(1280);
-    expect(lensResizeWidthFor({ width: 1200 })).toBeNull();
+  test("the existing resize action is offered only for a size Lens can set", () => {
+    expect(lensResizeSizeFor({ width: 820, height: 600 })).toEqual({ width: 820, height: 600 });
+    expect(lensResizeSizeFor({ width: 1200, height: 900 })).toEqual({ width: 1200, height: 900 });
+    expect(lensResizeSizeFor({ width: 200, height: 600 })).toBeNull();
+    expect(lensResizeSizeFor({ width: 820, height: 4000 })).toBeNull();
+    expect(lensResizeSizeFor({ width: 820.5, height: 600 })).toBeNull();
   });
   test("comparing resumes only once the measured size is exactly the captured one", () => {
     expect(lensViewportMatches(captured, { width: 820, height: 600 })).toBe(true);

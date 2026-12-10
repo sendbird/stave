@@ -1,5 +1,8 @@
-import type { LensViewportWidth } from "@/lib/lens/lens-viewport";
-import { useLayoutEffect, useRef, useState } from "react";
+import { LensLogEntryDetail } from "@/components/panes/surfaces/lens/LensLogDetail";
+import { LensFindBar } from "@/components/panes/surfaces/lens/LensFindBar";
+import type { LensFindTarget } from "@/lib/lens/lens-guest-host";
+import type { LensViewportSize } from "@/lib/lens/lens-viewport";
+import { useId, useLayoutEffect, useRef, useState } from "react";
 import {
   DockviewReact,
   type DockviewReadyEvent,
@@ -52,6 +55,11 @@ const CASES: Array<{
 ];
 
 function noop() {}
+// This renderer preview has no Electron webview. Native search is checked in
+// the desktop tests; this target only lets us render the real search controls.
+const previewFindTarget = Object.assign(new EventTarget(), {
+  findInPage: () => 1, stopFindInPage: noop, focus: noop, isConnected: true,
+}) as unknown as LensFindTarget;
 async function asyncNoop() {}
 
 type PreviewCaseProps = (typeof CASES)[number] & {
@@ -61,11 +69,12 @@ type PreviewCaseProps = (typeof CASES)[number] & {
 
 function PreviewCase(props: PreviewCaseProps) {
   const [inputUrl, setInputUrl] = useState(props.url === "about:blank" ? "" : props.url);
+  const [findOpen, setFindOpen] = useState(params.get("find") === props.id);
   const [panelTab, setPanelTab] = useState<LensPanelTab>(props.tab ?? "preview");
   const [maximized, setMaximized] = useState(Boolean(props.maximized));
   const urlInputRef = useRef<HTMLInputElement | null>(null);
   const isUrlInputFocused = useRef(false);
-  const [viewportWidth, setViewportWidth] = useState<LensViewportWidth>("fit");
+  const [viewportSize, setViewportSize] = useState<LensViewportSize>("fit");
   const navigation: LensChromeNavigation = {
     url: props.url,
     inputUrl,
@@ -84,6 +93,7 @@ function PreviewCase(props: PreviewCaseProps) {
     isUrlInputFocused,
   };
   const overlayModes: LensOverlayModesHandle = {
+    canStartAnnotation: true,
     isAnnotationModeActive: Boolean(props.annotation),
     isBoxInspectActive: false,
     isPickerActive: false,
@@ -115,11 +125,10 @@ function PreviewCase(props: PreviewCaseProps) {
           lensPageActionDisabled={blank}
           navigation={navigation}
           networkEntryCount={props.counts?.[1] ?? 3}
-          onFloatingSurfaceOpenChange={noop}
           onPanelTabChange={setPanelTab}
           overlayModes={overlayModes}
           panelTab={panelTab}
-          viewport={{ width: viewportWidth, setWidth: setViewportWidth }}
+          viewport={{ size: viewportSize, setSize: setViewportSize }}
           picker={{ disabled: blank, tooltip: "Pick an element" }}
           fullView={props.fullViewOverride ?? {
             available: Boolean(props.canMaximize),
@@ -127,6 +136,9 @@ function PreviewCase(props: PreviewCaseProps) {
             toggle: () => setMaximized((current) => !current),
           }}
         />
+        {findOpen ? (
+          <LensFindBar target={previewFindTarget} focusRequest={1} onClose={() => setFindOpen(false)} />
+        ) : null}
         <div className={sx(styles.page)} />
       </div>
     </section>
@@ -173,6 +185,27 @@ function DockCase() {
   );
 }
 
+function PreviewLogDetail({ label }: { label: string }) {
+  const id = useId();
+  const [activeTabId, setActiveTabId] = useState("summary");
+  return (
+    <LensLogEntryDetail
+      ariaLabel={label}
+      id={id}
+      testId="lens-console-entry-detail"
+      fields={[]}
+      tabs={[
+        { id: "summary", label: "Summary", content: "Fixture summary" },
+        { id: "stack", label: "Stack", content: "Fixture stack" },
+      ]}
+      activeTabId={activeTabId}
+      onActiveTabChange={setActiveTabId}
+      onCopy={noop}
+      onClose={noop}
+    />
+  );
+}
+
 export function LensChromePreview() {
   const theme = params.get("theme");
   const builtinTheme = BUILTIN_CUSTOM_THEMES.find((candidate) => candidate.id === theme) ?? null;
@@ -188,6 +221,12 @@ export function LensChromePreview() {
           <PreviewCase key={entry.id} {...entry} />
         ))}
         <DockCase />
+        {params.has("logDetails") ? (
+          <>
+            <PreviewLogDetail label="First console entry" />
+            <PreviewLogDetail label="Second console entry" />
+          </>
+        ) : null}
       </main>
     </TooltipProvider>
   );

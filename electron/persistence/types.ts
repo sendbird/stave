@@ -1,3 +1,4 @@
+import type { WorkspaceMcpAppTab } from "../../src/lib/panes/mcp-app-tab";
 import type { TurnTerminalReceipt } from "./turn-terminal-receipt";
 import type { ChatMessage, EditorTabContentState, PromptDraft } from "../../src/types/chat";
 import type { AppNotificationKind } from "../../src/lib/notifications/notification.types";
@@ -99,6 +100,7 @@ export interface PersistenceWorkspaceSnapshot {
    */
   openTaskTabIds?: string[];
   lensTabs?: WorkspaceLensTab[];
+  mcpAppTabs?: WorkspaceMcpAppTab[];
   paneTabMeta?: Record<string, PaneTabMeta>;
   dockLayout?: PaneDockLayout | null;
   workspaceInformation?: WorkspaceInformationState;
@@ -140,6 +142,7 @@ export interface PersistenceWorkspaceShell {
    */
   openTaskTabIds?: string[];
   lensTabs?: WorkspaceLensTab[];
+  mcpAppTabs?: WorkspaceMcpAppTab[];
   paneTabMeta?: Record<string, PaneTabMeta>;
   dockLayout?: PaneDockLayout | null;
   workspaceInformation?: WorkspaceInformationState;

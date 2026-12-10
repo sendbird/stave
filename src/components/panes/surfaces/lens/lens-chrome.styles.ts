@@ -55,6 +55,8 @@ export const chromeStyles = stylex.create({
     flexBasis: "14rem",
     minWidth: "min(14rem, 100%)",
   },
+  compactAddress: { flexBasis: 0, minWidth: 0 },
+  compactTools: { flexBasis: "100%", justifyContent: "flex-start" },
   address: {
     height: vars["--aui-control-height-sm"],
     overflow: "hidden",

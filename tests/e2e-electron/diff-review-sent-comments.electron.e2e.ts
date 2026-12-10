@@ -45,7 +45,7 @@ test("sent review comments show which anchored lines changed and resolve by hand
     await page.getByPlaceholder("~/projects/my-app").fill(repositoryPath);
     await page.getByRole("button", { name: "Open", exact: true }).click();
     await expect(page.getByTestId("workspace-welcome")).toHaveCount(0);
-    await page.getByRole("button", { name: "New Task", exact: true }).click();
+    await page.getByRole("button", { name: "New task", exact: true }).click();
     await page.getByRole("button", { name: "Source Control", exact: true }).click();
     await page.getByRole("button", { name: /^sample\.ts/ }).first().click();
     const modified = page.locator(".monaco-diff-editor .editor.modified");

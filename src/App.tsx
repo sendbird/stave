@@ -45,6 +45,7 @@ function buildLensSecurityConfig(): LensSecurityConfig {
     developerModeCdp: settings.lensDeveloperModeCdp,
     cdpLocalHostExemption: settings.lensCdpLocalHostExemption,
     cdpApprovedHosts: settings.lensCdpApprovedHosts,
+    siteToolsEnabled: settings.lensSiteToolsEnabled,
   };
 }
 
@@ -281,6 +282,8 @@ export default function App() {
           prevState.settings.lensDeveloperModeCdp &&
         state.settings.lensCdpLocalHostExemption ===
           prevState.settings.lensCdpLocalHostExemption &&
+        state.settings.lensSiteToolsEnabled ===
+          prevState.settings.lensSiteToolsEnabled &&
         state.settings.lensCdpApprovedHosts ===
           prevState.settings.lensCdpApprovedHosts
       ) {

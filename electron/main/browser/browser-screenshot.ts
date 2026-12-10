@@ -1,6 +1,7 @@
 import { captureFullPage } from "./browser-full-page-capture";
 import { acquireLensCapturePaint } from "./browser-capture-paint";
 import { webContents, type NativeImage } from "electron";
+import { captureRedactedLensSurface } from "./browser-screenshot-redaction";
 import { captureLensSurface } from "./browser-surface-capture";
 import type { BrowserScreenshotOptions } from "../../../src/lib/lens/lens.types";
 import {
@@ -77,6 +78,23 @@ export async function captureScreenshot(
   options: CaptureOptions = {},
   lifecycle: CaptureLifecycle = {},
 ): Promise<string> {
+  return (await captureScreenshotImage(id, options, lifecycle, false)).dataUrl;
+}
+
+export function captureRedactedScreenshot(
+  id: number,
+  options: CaptureOptions = {},
+  lifecycle: CaptureLifecycle = {},
+): Promise<{ dataUrl: string; redactions: number }> {
+  return captureScreenshotImage(id, options, lifecycle, true);
+}
+
+async function captureScreenshotImage(
+  id: number,
+  options: CaptureOptions,
+  lifecycle: CaptureLifecycle,
+  redact: boolean,
+): Promise<{ dataUrl: string; redactions: number }> {
   if (options.fullPage && (options.clip || options.selector)) {
     throw new Error(
       "Full-page and selected-area screenshots cannot be combined.",
@@ -101,9 +119,14 @@ export async function captureScreenshot(
         return result;
       };
       const waitForFrame = () => waitForCaptureFrame(command, context.signal);
-      const captureFrame = async () => {
+      let redactions = 0;
+      const captureFrame = async (clip?: Rect) => {
         assertCurrent();
-        const image = await captureLensSurface(wc);
+        const capture = redact
+          ? await captureRedactedLensSurface(wc, assertCurrent, clip)
+          : { image: await captureLensSurface(wc), redactions: 0 };
+        const { image } = capture;
+        redactions += capture.redactions;
         assertCurrent();
         assertLensScreenshotRect({ x: 0, y: 0, ...image.getSize() }, "image");
         return image;
@@ -127,21 +150,23 @@ export async function captureScreenshot(
           assertLensScreenshotRect(clip, "full-page");
           await assertCdpAllowedForWebContentsId(id, "capture screenshot");
           assertCurrent();
-          return await captureFullPage(
+          const dataUrl = await captureFullPage(
             id,
             command,
             assertDocument,
             waitForFrame,
             captureFrame,
           );
+          return { dataUrl, redactions };
         }
-        return await captureViewport(
+        const dataUrl = await captureViewport(
           id,
           options,
           command,
           assertCurrent,
           captureFrame,
         );
+        return { dataUrl, redactions };
       } finally {
         try {
           assertDocument();
@@ -233,7 +258,7 @@ async function captureViewport(
   options: CaptureOptions,
   command: Command,
   assertCurrent: () => void,
-  captureFrame: () => Promise<NativeImage>,
+  captureFrame: (clip?: Rect) => Promise<NativeImage>,
 ): Promise<string> {
   const region = options.clip || options.selector !== undefined;
   // Target lookup belongs inside the lane: an earlier capture can temporarily
@@ -243,7 +268,7 @@ async function captureViewport(
   if (clip) assertLensScreenshotRect(clip, "selected-area");
   await assertCdpAllowedForWebContentsId(id, "capture screenshot");
   assertCurrent();
-  const image = await captureFrame();
+  const image = await captureFrame(clip ?? undefined);
   if (!before || !clip) return `data:image/png;base64,${image.toPNG().toString("base64")}`;
   const after = await measure(command, options.selector);
   if (JSON.stringify(before) !== JSON.stringify(after)) {

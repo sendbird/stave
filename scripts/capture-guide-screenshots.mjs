@@ -419,13 +419,17 @@ async function openApp(page, locale, scenario = {}) {
         }],
         followUps: [], activity: [], records: [],
       }) } } : {}),
+      sharedMcp: async () => ({ ok: true, rows: [{
+        id: "guide-shared-mcp", name: "team-docs", enabled: true, type: "http",
+        status: { "claude-code": "included", codex: "collision" },
+      }] }),
       provider: {
         streamTurn: async () => [],
         respondApproval: ok,
         checkAvailability: async () => ({ ok: true, available: true }),
         getModelCatalog: async ({ providerId }) => ({ providerId, ok: true, detail: "", models: [] }),
         getCodexModelCatalog: async () => ({ ok: true, models: [], detail: "" }),
-        // Settings → MCP: no provider-native servers, so the Local MCP card leads.
+        // The shared registry has fixture data and the native list is empty.
         discoverMcpServers: async () => ({ ok: true, servers: [], errors: [], discoveredAt: Date.now() }),
         listMcpServerConfigs: async () => ({ ok: true, detail: "", servers: [], errors: [], loadedAt: Date.now() }),
         getClaudeMcpStatus: async () => ({ ok: true, detail: "", servers: [], checkedAt: Date.now() }),
@@ -912,7 +916,7 @@ const SHOTS = [
       await openApp(page, locale);
       await quietChrome(page);
       const dialog = await openSettings(page, "mcp");
-      const title = dialog.getByText(await t("settings:developerSection.localMcp.title"), { exact: true }).first();
+      const title = dialog.getByRole("heading", { name: await t("settingsProviders:sharedMcp.title"), exact: true });
       await title.evaluate((element) => element.scrollIntoView({ block: "start" }));
       await blur(page);
       await settle(page);
@@ -969,7 +973,7 @@ const SHOTS = [
   {
     name: "lens",
     async capture({ page, locale, file }) {
-      await openPreview(page, locale, "lens-chrome&theme=dark");
+      await openPreview(page, locale, "lens-chrome&theme=dark&find=wide");
       // The browser build has no webview, so only the toolbar is real: show the
       // full-pane case without the preview's caption.
       const frame = page.locator('[data-preview-case="wide"] > div').last();

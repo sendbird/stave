@@ -117,6 +117,8 @@ Screens: [Settings > Providers](https://github.com/sendbird/stave/blob/main/docs
 | Agents   | Accounts, Providers, Models, Presets & Macros, Prompts & Skills, MCP, Integrations, Secrets | Sign-in accounts, permission presets, default models and Auto, skills, MCP servers, Jira and Crane, secrets |
 | System   | Developer (Developer mode only), Changelog                              | Diagnostics and release notes                                                    |
 
+In **Settings > MCP > Shared with all providers**, add a stdio or Streamable HTTP server or use **Import from…** to copy selected servers from Claude, Codex, Cursor, or VS Code. Stave encrypts connection data with the OS keychain. Enable, disable, or remove a server for new sessions. The last session status shows whether each provider received the server or skipped it because a native server has the same name. Set up OAuth through the provider's own controls.
+
 In **Settings > Accounts**, a Claude account's **Check connections for [account]** shows connected MCP servers, servers that need sign-in on that account, and connection failures. It sends no model prompt. Connected names and the check time are remembered for up to 12 hours, including after restart. The list uses saved configuration when there is no recent check.
 
 **Cross-account MCP for Codex** is an app-wide option and starts off. Turn on **Let Codex tasks use MCP servers from a Claude account**, then choose the Claude account (initially **System default**). The list shows the additional servers Codex can use through that account. After an account subagent answers, it stays open for follow-up for up to 24 hours.
@@ -1390,9 +1392,19 @@ Screens: [Notification bell](https://github.com/sendbird/stave/blob/main/docs/sc
 | Inline HTML pages | Shown by an agent in the conversation                      | See charts, tables and mockups in the chat; **View source**, **Save as HTML file**    |
 | Data views        | Shown by an agent in the conversation                      | Tables, charts, stat tiles, timelines and heatmaps drawn in your theme; sort, **Filter rows**, page and **Export CSV** a table |
 | Standalone CLI    | **Open Standalone CLI** in the top bar                     | Opens a CLI outside any workspace; set its folder in Settings > General              |
-| MCP               | Settings > MCP                                             | **Add server**, then **Review change** and **Apply change**. The **Local MCP Server** card |
+| MCP               | Settings > MCP                                             | **Shared with all providers** for Stave sessions. **Add server** for provider files. **Local MCP Server** for Stave tools. |
 
 Agents show a data view without being asked when a reply holds a table, numbers across groups or over time, headline metrics or a schedule, and an inline HTML page when it explains a flow, architecture or layout or needs a bespoke or interactive page. A data view holds its data inline (up to 256 KB; a table up to 500 rows, 10 per page) and runs nothing; a `stave-view` code block in a reply draws the same view. Page text starts at 14 pixels, the size of the reply around it. A tool from an MCP server you added can show its own view in its tool row; **Show text result** in the view's header opens the tool's plain text result with **Copy**, and it opens by itself when the view has no data to draw, such as after a failed call. Inline HTML pages accept up to 5,120,000 characters, including the agent’s pre-display check. Workspace `.html` and `.htm` file previews accept up to 10 MiB (10,485,760 bytes) without a dev server; the editable limit for other text files is 1 MiB.
+
+In an HTML page shown in the conversation, choose **Comment**, select an
+element, write feedback and choose **Add to draft**. The composer shows a
+removable **HTML comment** chip. The agent receives the comment and its element
+reference when you send the draft.
+
+In an MCP App view, choose **Open beside task** to keep the app visible next
+to the conversation. Close its pane or choose **Show here** in the tool row
+to return it to the conversation. Stave restores the pane after a reload.
+Moving or reloading the view starts a new session from the saved tool result.
 
 In the desktop app, open a PDF from Explorer or a chat link. The read-only
 viewer shows the page count and renders pages near the visible area. Use
@@ -1404,7 +1416,15 @@ tail** to keep the newest output in view. Chat links with a line number jump to
 that line. Terminal color codes are stripped. If the file changes while you
 browse, choose **Reload** to start reading the latest revision.
 
-In Lens Preview, open the **Fit** menu and choose **390 px**, **820 px**, or **1280 px** to check a responsive layout. Lens scales wider previews to fit the pane. Select **Fit** to follow the pane width again.
+Use **More browser tools > Find in page** or press `Cmd/Ctrl+F` while Lens is focused. Type to highlight matches. Press `Enter` or `Shift+Enter` to move between matches and `Escape` to close search even when the page is focused. Leaving the preview also closes search.
+
+In Lens Preview, select the phone icon to open **Viewport size**. Choose **Phone**, **Tablet**, or **Desktop**, or enter a width and height and select **Apply**. **Rotate** swaps the dimensions to check the other orientation. Lens scales the preview to fit the pane and keeps the requested CSS layout size. Select **Fit** to follow the pane again. In narrow panes, use **More browser tools** to find **Pick element** and **Visual comments**.
+
+With **Show beside task** enabled, agent previews reuse a separate group with Lens tabs or open a right split. The task keeps focus.
+
+Open a task before turning on **Visual comments**. Comments and captures stay in the draft of the task selected when you add them, including when you navigate or reopen Lens. Each draft holds up to 50 comments per Lens tab. Closing that task's tab stops visual comments until you select an open task. When you compare sent feedback and only the preview size changed, use **Match <width>×<height> and check again** to restore the captured size and compare.
+
+While drafting a visual comment, use Cmd/Ctrl+click to select up to eight elements with one pin number. Paste an image into the comment field to add a thumbnail to the feedback tray. To attach a diagnostic entry, open **Console** or **Network**, select the entry and choose **Add to chat**. You can remove the attachment in the task composer.
 
 An empty Lens lists **Running in this workspace**, the servers this workspace's own processes listen on; select one to open it. A reopened Lens tab whose page did not load offers **Try the original address again** in the same tab. When you compare sent feedback at a different page size, **Match W×H and check again** resizes to a preset width first. In Review, a saved Lens check offers **Show comparison** for the earlier record and **Check the current screen again**, which opens the page in Lens only while this workspace's own server serves that address; otherwise it says why, and the earlier verdict never applies to the new screen. A visual comment stays with the task you made it in, even if you switch tasks before its capture finishes.
 
@@ -1412,6 +1432,8 @@ Screens: [Command palette](https://github.com/sendbird/stave/blob/main/docs/scre
 
 ```callout tip "Keep the Local MCP Server on"
 The AI can use Stave features such as the Information panel, workspace documents, schedules and Lens only while **Settings > MCP > Local MCP Server** is on. Agent runs need it too.
+
+In **Settings > Browser > Lens > Site tools (WebMCP)**, allow agents to run tools that the current page registers. The setting is off by default. Reload an open page after enabling it. Site Access and agent pause still apply, and a tool can change the page using the site’s current session.
 
 With Lens CDP tools enabled, loopback addresses and active Orbit service hosts for the current workspace skip approval by default. Change this in **Settings > Browser > Lens > Developer Mode > Advanced options** under **Skip CDP prompts for local development**. When prompted, **Allow once** grants access in that workspace for 15 minutes after the last CDP action on that host.
 ```
@@ -1422,7 +1444,11 @@ In the desktop app, **Workspace Tools > Processes > Listening ports** shows loca
 
 Lens opens only in the desktop app. Closing a CLI tab ends its process.
 
+Lens tells the agent when a page action changes the URL, opens a popup, handles a JavaScript dialog, or changes the DOM. The agent can check the expected URL and choose how to answer a dialog. Lens accepts alerts and dismisses confirmation, prompt, and leave-page dialogs by default while the agent is working. When you drive Lens directly, dialogs use the browser’s usual behavior.
+
 An agent can take a Lens screenshot while the tab is hidden. If Lens cannot prepare a frame, show the Lens tab and retry the screenshot.
+
+Lens masks passwords, payment and one-time-code fields, and cross-origin frames in agent screenshots and visual-comment images. The Screenshot menu saves the original image locally. Stave asks you to approve a download during an agent tool call or within five seconds of an agent action in the same Lens tab. An approval applies to a single file. Stave cancels the download if you deny it or leave the request unanswered for 60 seconds.
 
 ## Common shortcuts
 

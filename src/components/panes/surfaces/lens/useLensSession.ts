@@ -5,18 +5,15 @@ import {
   useEffect,
   useRef,
   useState,
-  type Dispatch,
   type FormEvent,
   type KeyboardEvent,
   type RefObject,
-  type SetStateAction,
 } from "react";
 import { toast } from "@/components/ui";
 import { matchesSession } from "@/lib/lens/lens-log-format";
 import {
   type BrowserNavigationEventPayload,
   type BrowserNavigationState,
-  type LensAnnotation,
   type LensSessionScope,
 } from "@/lib/lens/lens.types";
 import type { LensSurfaceHostHandle } from "@/components/panes/surfaces/lens/lens-surface-host";
@@ -27,6 +24,10 @@ import { useAppStore } from "@/store/app.store";
 const MAX_REBUILD_ATTEMPTS = 4;
 /** How long a session must stay open before its rebuild budget resets. */
 const STABLE_MS = 4_000;
+
+function getLensKeepsClosingToastId(workspaceId: string, lensSessionId: string) {
+  return `lens-keeps-closing:${workspaceId}:${lensSessionId}`;
+}
 
 export const DEFAULT_LENS_NAVIGATION_STATE: BrowserNavigationState = {
   url: "about:blank",
@@ -61,7 +62,6 @@ export type LensSessionHandle = {
   isUrlInputFocused: RefObject<boolean>;
   /** Last navigation failure, cleared whenever a load starts. */
   lastLoadError: string | null;
-  setLastLoadError: Dispatch<SetStateAction<string | null>>;
 };
 
 /**
@@ -98,8 +98,6 @@ export function useLensSession(args: {
   onSessionReset: () => void;
   /** Adopt the overlay-mode flags main reports for an already-live session. */
   onSessionRestored: (state: LensRestoredSessionState) => void;
-  /** Adopt annotations main already holds for the page being restored. */
-  onAnnotationsRestored: (annotations: LensAnnotation[]) => void;
 }): LensSessionHandle {
   useTranslation();
   const {
@@ -112,7 +110,6 @@ export function useLensSession(args: {
     surface,
     onSessionReset,
     onSessionRestored,
-    onAnnotationsRestored,
   } = args;
 
   const urlInputRef = useRef<HTMLInputElement>(null);
@@ -145,7 +142,9 @@ export function useLensSession(args: {
       setInputUrl(state.url === "about:blank" ? "" : state.url);
     }
     setIsLoading(state.isLoading);
-    if (state.isLoading) {
+    if (state.loadError !== undefined) {
+      setLastLoadError(state.loadError);
+    } else if (state.isLoading) {
       setLastLoadError(null);
     }
     setCanGoBack(state.canGoBack);
@@ -158,12 +157,10 @@ export function useLensSession(args: {
   const callbacksRef = useRef({
     onSessionReset,
     onSessionRestored,
-    onAnnotationsRestored,
   });
   callbacksRef.current = {
     onSessionReset,
     onSessionRestored,
-    onAnnotationsRestored,
   };
 
   const { attachGuest, detachGuest, isPresented } = surface;
@@ -295,16 +292,6 @@ export function useLensSession(args: {
           boxInspectModeActive: Boolean(stateResult.boxInspectModeActive),
         });
       }
-
-      const annotationsResult = await lensApi?.getAnnotations?.({
-        workspaceId,
-        lensSessionId,
-      });
-      if (!cancelled && annotationsResult?.ok) {
-        callbacksRef.current.onAnnotationsRestored(
-          annotationsResult.annotations ?? [],
-        );
-      }
     })().catch((error: unknown) => {
       if (!cancelled) {
         sessionReadyRef.current = false;
@@ -421,6 +408,7 @@ export function useLensSession(args: {
         }
         if (!scheduleRebuild(0) && isTabOpenRef.current) {
           toast.error(i18n.t("lens:useLensSession.lensKeepsClosing"), {
+            id: getLensKeepsClosingToastId(workspaceId, lensSessionId),
             description:
               i18n.t("lens:useLensSession.thePageEndedRepeatedlyRightAfterOpening"),
           });
@@ -461,11 +449,13 @@ export function useLensSession(args: {
   }, [applyNavigationState, hasLensApi, lensSessionId, workspaceId]);
 
   const retrySession = useCallback(() => {
+    // A user retry answers the exhausted-recovery error; do not leave it beside a healthy page.
+    toast.dismiss(getLensKeepsClosingToastId(workspaceId, lensSessionId));
     rebuildAttemptsRef.current = 0;
     deferredRebuildRef.current = false;
     setLastLoadError(null);
     setSessionGeneration((generation) => generation + 1);
-  }, []);
+  }, [lensSessionId, workspaceId]);
 
   const navigate = useCallback(
     async (targetUrl: string) => {
@@ -583,7 +573,6 @@ export function useLensSession(args: {
     stop,
     openDevTools,
     setInputUrl,
-    setLastLoadError,
     url,
     urlInputRef,
   };

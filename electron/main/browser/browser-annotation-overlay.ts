@@ -1,3 +1,5 @@
+import { i18n } from "../../../src/i18n/runtime";
+import { LENS_CAPTURE_LIMITS } from "../../../src/lib/lens/lens-annotation-schema";
 import { getLensPointerScript } from "./browser-pointer";
 import { getLensStyleCaptureScript } from "./browser-style-capture";
 import type { LensAnnotation } from "../../../src/lib/lens/lens.types";
@@ -8,6 +10,8 @@ interface AnnotationOverlayOptions {
   extractDebugSource?: boolean;
   initialAnnotations?: LensAnnotation[];
   nonce: string;
+  /** Highest pin already issued in the session; new pins continue above it. */
+  pinFloor?: number;
 }
 
 export function getAnnotationOverlayScript(
@@ -17,12 +21,23 @@ export function getAnnotationOverlayScript(
   const initialAnnotations = JSON.stringify(options.initialAnnotations ?? []);
   const nonce = JSON.stringify(options.nonce);
   const documentId = JSON.stringify(options.documentId);
+  const pinFloor = Number.isFinite(options.pinFloor)
+    ? Math.max(0, Math.floor(options.pinFloor!))
+    : 0;
+
+  const pasteLabels = JSON.stringify({
+    image: i18n.t("lens:annotations.pastedImage"),
+    remove: i18n.t("lens:annotations.removePastedImage"),
+    failed: i18n.t("lens:annotations.pasteFailed"),
+    targetLimit: i18n.t("lens:annotations.targetLimit", { count: LENS_CAPTURE_LIMITS.additionalTargets + 1 }),
+  });
 
   return `
 (function staveAnnotationOverlay() {
   const nonce = ${nonce};
   const documentId = ${documentId};
   const initialAnnotations = ${initialAnnotations};
+  const labels = ${pasteLabels};
   const BEACON_PREFIX = "__STAVE_ANN__" + nonce;
   if (window.__staveTeardownAnnotations) {
     window.__staveTeardownAnnotations();
@@ -86,10 +101,14 @@ export function getAnnotationOverlayScript(
 
   const annotations = new Map();
   const pins = new Map();
-  let nextPin = 1;
+  // Pins continue across documents in one session; clearing the page does not reuse them.
+  let nextPin = ${pinFloor} + 1;
   let hoverElement = null;
   let pendingInput = null;
   let pendingFocusReturn = null;
+  let pendingResize = null;
+  const pendingTargets = new Map();
+  let pendingTargetStatus = null;
   let dragStart = null;
   let captureActive = true;
 
@@ -178,13 +197,37 @@ export function getAnnotationOverlayScript(
     };
   }
 
+  function outlineTarget(bounds) {
+    const outline = hover.cloneNode(false);
+    Object.assign(outline.style, {
+      left: bounds.x + "px",
+      top: bounds.y + "px",
+      width: bounds.width + "px",
+      height: bounds.height + "px",
+      display: "block",
+    });
+    return outline;
+  }
+
   function createPin(annotation) {
+    const group = document.createElement("div");
+    group.appendChild(createTargetPin(annotation, annotation.rect, true));
+    for (const target of annotation.additionalTargets || []) {
+      group.prepend(outlineTarget(target.bounds));
+      group.appendChild(createTargetPin(annotation, target.bounds, false));
+    }
+    if (annotation.additionalTargets?.length) group.prepend(outlineTarget(annotation.rect));
+    pinLayer.appendChild(group);
+    pins.set(annotation.id, group);
+  }
+
+  function createTargetPin(annotation, bounds, primary) {
     const wrap = document.createElement("div");
     wrap.dataset.annotationId = annotation.id;
     Object.assign(wrap.style, {
       position: "fixed",
-      left: Math.max(4, annotation.rect.x) + "px",
-      top: Math.max(4, annotation.rect.y) + "px",
+      left: Math.max(4, bounds.x) + "px",
+      top: Math.max(4, bounds.y) + "px",
       display: "inline-flex",
       alignItems: "center",
       gap: "2px",
@@ -218,6 +261,9 @@ export function getAnnotationOverlayScript(
       cursor: "pointer",
     });
 
+    wrap.appendChild(badge);
+    if (!primary) return wrap;
+
     const del = document.createElement("button");
     del.type = "button";
     del.textContent = "×";
@@ -244,10 +290,8 @@ export function getAnnotationOverlayScript(
       removeAnnotation(annotation.id);
     });
 
-    wrap.appendChild(badge);
     wrap.appendChild(del);
-    pinLayer.appendChild(wrap);
-    pins.set(annotation.id, wrap);
+    return wrap;
   }
 
   function addAnnotation(annotation) {
@@ -342,8 +386,19 @@ export function getAnnotationOverlayScript(
         ${String(extractDebugSource)},
       );
       anchor.computedStyles = staveComputedStylesForElement(element);
+      const additionalTargets = annotation.additionalTargets?.flatMap((target) => {
+        try {
+          const extra = document.querySelector(target.selector);
+          return extra && !isOverlayNode(extra)
+            ? [{ ...target, bounds: staveRectToPlain(extra.getBoundingClientRect()) }]
+            : [];
+        } catch (_) {
+          return [];
+        }
+      });
       replaceAnnotation({
         ...annotation,
+        additionalTargets,
         rect: anchor.bounds,
         selector: anchor.selector,
         tagName: anchor.element.tagName,
@@ -379,7 +434,6 @@ export function getAnnotationOverlayScript(
       pin.remove();
     }
     pins.clear();
-    nextPin = 1;
     clearPendingInput();
     hover.style.display = "none";
     label.style.display = "none";
@@ -391,9 +445,14 @@ export function getAnnotationOverlayScript(
 
   function clearPendingInput() {
     const focusReturn = pendingFocusReturn;
+    pendingResize?.disconnect();
+    pendingResize = null;
     pendingInput?.remove();
     pendingInput = null;
     pendingFocusReturn = null;
+    pendingTargetStatus = null;
+    for (const outline of pendingTargets.values()) outline.remove();
+    pendingTargets.clear();
     if (
       focusReturn instanceof HTMLElement &&
       focusReturn.isConnected
@@ -427,6 +486,8 @@ export function getAnnotationOverlayScript(
 
   function showCommentInput(rect, onSubmit, focusReturn) {
     clearPendingInput();
+    hover.style.display = "none";
+    label.style.display = "none";
     pendingFocusReturn =
       focusReturn instanceof HTMLElement ? focusReturn : null;
     const panel = document.createElement("div");
@@ -434,13 +495,13 @@ export function getAnnotationOverlayScript(
     panel.setAttribute("aria-label", "Add visual comment");
     Object.assign(panel.style, {
       position: "fixed",
-      left: Math.min(window.innerWidth - 292, Math.max(8, rect.x)) + "px",
+      left: Math.max(8, Math.min(window.innerWidth - 308, rect.x)) + "px",
       top:
         Math.min(
           window.innerHeight - 108,
           Math.max(8, rect.y + rect.height + 6),
         ) + "px",
-      width: "280px",
+      width: "min(280px, calc(100vw - 32px))",
       zIndex: "2147483647",
       pointerEvents: "auto",
       display: "grid",
@@ -534,6 +595,92 @@ export function getAnnotationOverlayScript(
       cursor: "pointer",
     });
 
+    let pastedImage;
+    let pasteGeneration = 0;
+    const pastePreview = document.createElement("div");
+    pastePreview.hidden = true;
+    // Drawing to canvas keeps the preview visible under the page's img-src CSP.
+    const thumbnail = document.createElement("canvas");
+    thumbnail.setAttribute("role", "img");
+    thumbnail.setAttribute("aria-label", labels.image);
+    Object.assign(thumbnail.style, {
+      maxWidth: "100%",
+      maxHeight: "48px",
+      verticalAlign: "middle",
+    });
+    const removeImage = document.createElement("button");
+    removeImage.type = "button";
+    removeImage.textContent = "×";
+    removeImage.setAttribute("aria-label", labels.remove);
+    removeImage.addEventListener("click", (event) => {
+      if (!isTrustedOverlayEvent(event)) return;
+      pastedImage = undefined;
+      thumbnail.width = 0;
+      thumbnail.height = 0;
+      pastePreview.hidden = true;
+      input.focus();
+    });
+    pastePreview.append(thumbnail, removeImage);
+    const pasteStatus = document.createElement("div");
+    pasteStatus.setAttribute("role", "status");
+    pasteStatus.hidden = true;
+    const targetStatus = document.createElement("div");
+    targetStatus.setAttribute("role", "status");
+    targetStatus.hidden = true;
+    pendingTargetStatus = targetStatus;
+
+    input.addEventListener("paste", async (event) => {
+      if (!isTrustedOverlayEvent(event)) return;
+      const file = Array.from(event.clipboardData?.files || []).find((item) => item.type.startsWith("image/"));
+      if (!file) return;
+      event.preventDefault();
+      event.stopPropagation();
+      const generation = ++pasteGeneration;
+      add.disabled = true;
+      removeImage.disabled = true;
+      pasteStatus.hidden = true;
+      try {
+        if (file.size > 16 * 1024 * 1024) throw new Error();
+        const bitmap = await createImageBitmap(file);
+        try {
+          if (pendingInput !== panel || generation !== pasteGeneration) return;
+          const canvas = document.createElement("canvas");
+          const context = canvas.getContext("2d", { alpha: false });
+          if (!context) throw new Error();
+          let scale = Math.min(1, ${LENS_CAPTURE_LIMITS.pastedImageDimension} / Math.max(bitmap.width, bitmap.height));
+          for (let attempt = 0; attempt < 10; attempt++) {
+            canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+            canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+            context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+            const dataUrl = canvas.toDataURL("image/jpeg", 0.82);
+            if (dataUrl.length <= ${LENS_CAPTURE_LIMITS.pastedImageDataUrlBytes}) {
+              pastedImage = dataUrl;
+              const previewScale = Math.min(1, 48 / canvas.height, 200 / canvas.width);
+              thumbnail.width = Math.max(1, Math.round(canvas.width * previewScale));
+              thumbnail.height = Math.max(1, Math.round(canvas.height * previewScale));
+              thumbnail.getContext("2d")?.drawImage(canvas, 0, 0, thumbnail.width, thumbnail.height);
+              pastePreview.hidden = false;
+              return;
+            }
+            scale *= 0.75;
+          }
+          throw new Error();
+        } finally {
+          bitmap.close();
+        }
+      } catch (_) {
+        if (pendingInput === panel && generation === pasteGeneration) {
+          pasteStatus.textContent = labels.failed;
+          pasteStatus.hidden = false;
+        }
+      } finally {
+        if (generation === pasteGeneration) {
+          add.disabled = false;
+          removeImage.disabled = false;
+        }
+      }
+    });
+
     let trustedComment = "";
     let trustedIntent = "fix";
     let trustedPriority = "medium";
@@ -555,18 +702,19 @@ export function getAnnotationOverlayScript(
     });
 
     function submitComment(event) {
-      if (event && !event.isTrusted) return;
+      if (!isTrustedOverlayEvent(event) || add.disabled) return;
       const comment = trustedComment.trim();
       if (!comment) {
         input.focus();
         return;
       }
+      const targets = [...pendingTargets.keys()];
       clearPendingInput();
-      onSubmit(comment, trustedIntent, trustedPriority);
+      onSubmit(comment, trustedIntent, trustedPriority, pastedImage, targets);
     }
 
     input.addEventListener("keydown", (event) => {
-      if (!event.isTrusted) return;
+      if (!event.isTrusted || event.isComposing) return;
       if (event.key === "Escape") {
         event.preventDefault();
         clearPendingInput();
@@ -585,10 +733,17 @@ export function getAnnotationOverlayScript(
     advanced.appendChild(priority);
     controls.appendChild(advanced);
     controls.appendChild(add);
-    panel.appendChild(input);
-    panel.appendChild(controls);
+    panel.append(input, pastePreview, pasteStatus, targetStatus, controls);
+    const fitPanel = () => {
+      const top = Math.min(Math.max(8, window.innerHeight - panel.offsetHeight - 8), Math.max(8, rect.y + rect.height + 6));
+      panel.style.top = top + "px";
+    };
+    const resize = new ResizeObserver(fitPanel);
+    resize.observe(panel);
     pendingInput = panel;
+    pendingResize = resize;
     shadowRoot.appendChild(panel);
+    fitPanel();
     input.focus();
   }
 
@@ -618,7 +773,7 @@ export function getAnnotationOverlayScript(
   function onMouseDown(event) {
     if (!event.isTrusted) return;
     if (!captureActive) return;
-    if (!event.shiftKey || isOverlayNode(event.target)) return;
+    if (pendingInput || !event.shiftKey || isOverlayNode(event.target)) return;
     event.preventDefault();
     event.stopPropagation();
     dragStart = { x: event.clientX, y: event.clientY };
@@ -665,8 +820,9 @@ export function getAnnotationOverlayScript(
     if (rect.width < 8 || rect.height < 8) return;
     showCommentInput(
       rect,
-      (comment, intent, priority) => {
-        addAnnotation(makeAreaAnnotation(rect, comment, intent, priority));
+      (comment, intent, priority, pastedImage) => {
+        const annotation = makeAreaAnnotation(rect, comment, intent, priority);
+        addAnnotation({ ...annotation, pastedImage });
       },
       document.activeElement,
     );
@@ -675,26 +831,62 @@ export function getAnnotationOverlayScript(
   function onClick(event) {
     if (!event.isTrusted) return;
     if (!captureActive) return;
-    if (isOverlayNode(event.target) || pendingInput || dragStart) return;
+    if (isOverlayNode(event.target) || dragStart) return;
     event.preventDefault();
     event.stopPropagation();
     const el = staveElementAtPoint(event.clientX, event.clientY, event.altKey);
     if (!el || isOverlayNode(el)) return;
     const rect = staveRectToPlain(el.getBoundingClientRect());
+    if (pendingInput) {
+      if ((event.metaKey || event.ctrlKey) && pendingTargets.size && el !== pendingFocusReturn) {
+        const outline = pendingTargets.get(el);
+        if (outline) {
+          outline.remove();
+          pendingTargets.delete(el);
+          pendingTargetStatus.hidden = true;
+        } else if (pendingTargets.size <= ${LENS_CAPTURE_LIMITS.additionalTargets}) {
+          markPendingTarget(el, rect);
+        } else {
+          pendingTargetStatus.textContent = labels.targetLimit;
+          pendingTargetStatus.hidden = false;
+        }
+      }
+      pendingInput.querySelector("input").focus({ preventScroll: true });
+      return;
+    }
     showCommentInput(
       rect,
-      (comment, intent, priority) => {
-        addAnnotation(makeElementAnnotation(el, comment, intent, priority));
+      (comment, intent, priority, pastedImage, targets) => {
+        if (!el.isConnected) return;
+        const annotation = makeElementAnnotation(el, comment, intent, priority);
+        const additionalTargets = targets.slice(1).filter((target) => target.isConnected).map((target) => ({
+          selector: staveBuildSelector(target).slice(0, ${LENS_CAPTURE_LIMITS.selectorBytes}),
+          bounds: staveRectToPlain(target.getBoundingClientRect()),
+        }));
+        addAnnotation({ ...annotation, additionalTargets, pastedImage });
       },
       el,
     );
+    markPendingTarget(el, rect);
+  }
+
+  function markPendingTarget(element, rect) {
+    const outline = outlineTarget(rect);
+    shadowRoot.appendChild(outline);
+    pendingTargets.set(element, outline);
   }
 
   function onKeyDown(event) {
     if (!event.isTrusted) return;
     if (!captureActive) return;
     if (event.key === "Escape") {
+      if (pendingInput || dragStart) {
+        event.preventDefault();
+        event.stopPropagation();
+      }
       clearPendingInput();
+      dragStart = null;
+      areaBox.style.display = "none";
     }
   }
 
@@ -720,6 +912,7 @@ export function getAnnotationOverlayScript(
   }
 
   function teardown() {
+    clearPendingInput();
     pointer.dispose();
     document.removeEventListener("mousemove", onMouseMove, true);
     document.removeEventListener("mousedown", onMouseDown, true);
@@ -736,6 +929,7 @@ export function getAnnotationOverlayScript(
     delete window.__staveSetAnnotationCaptureActive;
     delete window.__staveSetAnnotationScreenshotCaptureActive;
     delete window.__staveReconcileAnnotations;
+    delete window.__staveRaiseAnnotationPinFloor;
     delete window.__staveTeardownAnnotations;
   }
 
@@ -749,6 +943,11 @@ export function getAnnotationOverlayScript(
   window.__staveSetAnnotationCaptureActive = setCaptureActive;
   window.__staveSetAnnotationScreenshotCaptureActive = setScreenshotCaptureActive;
   window.__staveReconcileAnnotations = reconcileAnnotations;
+  window.__staveRaiseAnnotationPinFloor = function(floor) {
+    const value = Number(floor);
+    if (Number.isFinite(value)) nextPin = Math.max(nextPin, Math.floor(value) + 1);
+    return nextPin;
+  };
   window.__staveTeardownAnnotations = teardown;
 
   for (const annotation of initialAnnotations) {

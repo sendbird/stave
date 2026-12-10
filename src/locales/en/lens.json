@@ -1,4 +1,14 @@
 {
+  "lensDownloadApproval": {
+    "title": "Allow Lens download?",
+    "description": "An agent started a download in Lens.",
+    "file": "File",
+    "hint": "Approval saves this file to the workspace’s Lens downloads. The request expires after 60 seconds.",
+    "expired": "Download approval expired",
+    "responseFailed": "Could not answer the download approval",
+    "denied": "Denied",
+    "pending": "Awaiting approval"
+  },
   "lensCdpApprovalDialog": {
     "cDPApprovalExpired": "CDP approval expired",
     "retryTheLensActionToShowA": "Retry the Lens action to show a new approval request, or add the host in Settings > Browser > Lens > Developer mode > Advanced options > Approved CDP hosts.",
@@ -22,6 +32,8 @@
     "downloadFailed": "Download failed",
     "lensCouldNotDownloadPageAssets": "Lens could not download page assets.",
     "pageAssetsDownloaded": "Page assets downloaded",
+    "someAssetsDownloaded": "Some page assets downloaded",
+    "noPageAssets": "No downloadable page assets found",
     "savedSkipped": "{{value1}} saved, {{value2}} skipped.",
     "pickModeIsActiveClickAnElement": "Pick mode is active. Click an element in the page or press Escape to cancel.",
     "lensIsOnlyAvailableInTheElectron": "Lens is only available in the Electron desktop runtime.",
@@ -38,6 +50,7 @@
     "lensBrowserControl": "Lens browser control",
     "stoppingBrowserActions": "Stopping browser actions…",
     "directInteractionAgentActionsPaused": "Direct interaction · agent actions paused",
+    "pausedByPageInput": "You used the page · agent actions paused",
     "agentIsUsingThisBrowser": "Agent is using this browser",
     "browserReady": "Browser ready",
     "resumeAgentAccess": "Resume agent access",
@@ -48,12 +61,29 @@
     "couldNotChangeBrowserControl": "Could not change browser control.",
     "latestCapture": "Latest session capture · {{time}}. Not a replay of this tool call."
   },
+  "lensFind": {
+    "title": "Find in page",
+    "matchCount": "{{position}} of {{total}}",
+    "noMatches": "No matches",
+    "previous": "Previous match",
+    "next": "Next match",
+    "close": "Close page search"
+  },
   "lensChrome": {
     "viewportFit": "Fit",
     "viewportPixels": "{{width}} px",
-    "viewportWidth": "Viewport width",
-    "viewportWidthControl": "Viewport width: {{width}}",
-    "viewportResizeFailed": "Lens could not change the viewport width.",
+    "viewportWidth": "Width (px)",
+    "viewportHeight": "Height (px)",
+    "viewportSize": "Viewport size",
+    "viewportWidthControl": "Viewport size: {{width}}",
+    "viewportDimensions": "{{width}} × {{height}} px",
+    "viewportPhone": "Phone",
+    "viewportTablet": "Tablet",
+    "viewportDesktop": "Desktop",
+    "viewportRotate": "Rotate",
+    "viewportApply": "Apply",
+    "viewportRange": "Enter a whole number from {{min}} to {{max}} for each dimension.",
+    "viewportResizeFailed": "Lens could not change the viewport size.",
     "goBack": "Go back",
     "back": "Back",
     "goForward": "Go forward",
@@ -69,6 +99,7 @@
     "show": "Show {{value1}}",
     "pickElement": "Pick element",
     "toggleVisualComments": "Toggle visual comments",
+    "selectTaskForVisualComments": "Open a task to save visual comments to its draft.",
     "visualCommentsActive": "Visual comments active",
     "visualComments": "Visual comments",
     "openDeveloperTools": "Open developer tools",
@@ -146,17 +177,8 @@
     "captureFailed": "Capture failed.",
     "matchSize": "Match {{width}}×{{height}} and check again",
     "matchingSize": "Matching size…",
-    "sizeStillDiffers": "The page measures {{currentWidth}}×{{currentHeight}}, not {{width}}×{{height}}. Resize the pane to that height, then compare.",
+    "sizeStillDiffers": "The page measures {{currentWidth}}×{{currentHeight}}, not {{width}}×{{height}}. Resize the pane to that size, then compare.",
     "sizeNotSettable": "Lens can't set {{width}}×{{height}} for you. Resize the pane to that size, then compare."
-  },
-  "lensFeedbackSelection": {
-    "remove": "Remove",
-    "removalUpdatesTheDraftAndPagePins": "Removal updates the draft and page pins. Send the remaining comments from the task composer.",
-    "couldNotRemoveTheCommentThePage": "Could not remove the comment. The page may have changed.",
-    "couldNotUpdateTheSelection": "Could not update the selection.",
-    "commentCount": "Choose comments to keep ({{count}})",
-    "removeCount_one": "Remove {{count}} unchecked comment",
-    "removeCount_other": "Remove {{count}} unchecked comments"
   },
   "lensFeedbackTray": {
     "sentVisualFeedback": "Sent visual feedback",
@@ -167,7 +189,9 @@
     "openCapturedPage": "Open captured page",
     "reloadToCheckChanges": "Reload to check changes",
     "reloadPreview": "Reload preview",
-    "selectedPageTargets": "Selected page targets",
+    "commentList": "Comments",
+    "removeComment": "Remove comment {{label}}: {{comment}}",
+    "commentAddedAt": "{{comment}} (added {{time}})",
     "area": "Area",
     "enlargeCapturedTarget": "Enlarge captured target {{value1}}",
     "capturedTarget": "Captured target {{value1}}",
@@ -185,6 +209,11 @@
     "draftSummary_other": "{{count}} selections in the draft for {{task}}."
   },
   "lensLogDetail": {
+    "addToChat": "Add to chat",
+    "addedToChat": "Added to the task draft",
+    "consoleAttachment": "Lens console entry",
+    "networkAttachment": "Lens network request",
+    "removeAttachment": "Remove {{label}} ({{summary}})",
     "additionalPropertiesWereOmittedByTheCapture": "Additional properties were omitted by the capture limit.",
     "loadingProperties": "Loading properties…",
     "noEnumerableProperties": "No enumerable properties.",
@@ -301,6 +330,8 @@
     "restoreRetry": "Try the original address again"
   },
   "useLensAnnotationSync": {
+    "draftCommentLimit": "This draft has {{limit}} Lens comments. Send or remove a comment before adding another.",
+    "draftCommentNumberInUse": "This draft already has comment {{pin}}. Send or remove comments, then turn visual comments off and on to continue.",
     "visualComment": "Visual comment {{value1}}"
   },
   "useLensDiagnosticsLog": {
@@ -367,6 +398,13 @@
     "done": "Done"
   },
   "annotations": {
+    "pastedImage": "Pasted image",
+    "removePastedImage": "Remove pasted image",
+    "pasteFailed": "Could not attach the clipboard image.",
+    "targetLimit_other": "Choose up to {{count}} elements.",
+    "pastedImageForPin": "Pasted image for visual comment {{pin}}",
+    "targets": "Targets: {{targets}}",
+    "targetLimit_one": "Choose up to {{count}} element.",
     "title": "Lens comments",
     "displayTitle": "[Lens Visual Comments]",
     "displaySummary_one": "The user left {{count}} visual comment on the live page. Each comment is paired with an attached screenshot of the selected region.",

@@ -34,7 +34,7 @@ test("native approval action reaches the host responder and settles the in-app c
     await page.getByPlaceholder("~/projects/my-app").fill(repositoryPath);
     await page.getByRole("button", { name: "Open", exact: true }).click();
     await expect(page.getByTestId("workspace-welcome")).toHaveCount(0);
-    await page.getByRole("button", { name: "New Task", exact: true }).click();
+    await page.getByRole("button", { name: "New task", exact: true }).click();
     await page.getByRole("button", { name: /^Claude Auto:/ }).click();
     await page.getByRole("radio", { name: /^Guided/ }).click();
     const composer = page.locator('[data-prompt-lexical-editor="true"]');

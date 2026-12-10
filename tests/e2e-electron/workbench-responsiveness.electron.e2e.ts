@@ -121,7 +121,7 @@ test("retained workspaces and tasks remain input-ready under bounded switching",
     await stave.page.getByRole("button", { name: "Open", exact: true }).click();
     await expect(stave.page.getByTestId("workspace-welcome")).toHaveCount(0);
     await stave.page
-      .getByRole("button", { name: "New Task", exact: true })
+      .getByRole("button", { name: "New task", exact: true })
       .click();
 
     const workspaceId = await stave.page.evaluate(async () => {

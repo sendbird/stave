@@ -904,6 +904,7 @@ export function createWorkspaceManagementActions(args: {
           },
           openTaskTabIds: shell.openTaskTabIds,
           lensTabs: shell.lensTabs,
+          mcpAppTabs: shell.mcpAppTabs,
           paneTabMeta: shell.paneTabMeta,
           dockLayout: shell.dockLayout,
           providerSessionByTask: shell.providerSessionByTask,

@@ -24,7 +24,7 @@ test("persisted Codex capacity failure stays visible and offers manual recovery 
     await stave.page.getByRole("button", { name: "Open", exact: true }).click();
     await expect(stave.page.getByTestId("workspace-welcome")).toHaveCount(0);
     await stave.page
-      .getByRole("button", { name: "New Task", exact: true })
+      .getByRole("button", { name: "New task", exact: true })
       .click();
 
     const workspaceId = await stave.page.evaluate(async () => {

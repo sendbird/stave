@@ -23,6 +23,7 @@ let endpoint: StaveMcpEndpoint;
 let directory: string;
 let server: Server;
 let origin: string;
+let agentNavigatedAt = 0;
 
 test.beforeAll(async () => {
   directory = await mkdtemp(path.join(tmpdir(), "lens-fixed-width-"));
@@ -48,6 +49,7 @@ test.beforeAll(async () => {
   endpoint = await waitForStaveMcpEndpoint(stave.userDataDir);
   const navigated = await callTool("stave_lens_navigate", { url: origin });
   expect(navigated.isError, navigated.text).toBe(false);
+  agentNavigatedAt = Date.now();
   await expect.poll(() => stave.app.windows().some((page) => page.url().startsWith(origin))).toBe(true);
 });
 
@@ -74,23 +76,57 @@ function guestViewport() {
   return guestPage().evaluate(() => ({ width: innerWidth, height: innerHeight }));
 }
 
-test("fixed-width checks resize the live guest through the toolbar and MCP", async () => {
-  const pickWidth = async (label: string) => {
-    await stave.page.getByTestId("lens-viewport-width").click();
-    await stave.page.getByRole("menuitemradio", { name: label, exact: true }).click();
-  };
+test("viewport checks resize both axes of the live guest through the toolbar and MCP", async () => {
+  const viewportControl = stave.page.getByTestId("lens-viewport-width");
   const guest = stave.page.locator(`webview[data-lens-session-id="${SESSION_ID}"]`);
+  const pickPreset = async (label: RegExp) => {
+    await viewportControl.click();
+    await expect(guest).toHaveCSS("pointer-events", "none");
+    await expect(guest).toHaveCSS("opacity", "1");
+    await stave.page.getByRole("button", { name: label }).click();
+    await expect(guest).toHaveCSS("pointer-events", "auto");
+  };
   await expect(guest).toHaveCSS("opacity", "1");
   const invalid = await callTool("stave_lens_set_viewport", { width: "390" });
   expect(invalid.isError).toBe(true);
+  const invalidFit = await callTool("stave_lens_set_viewport", { width: "fit", height: 844 });
+  expect(invalidFit.isError).toBe(true);
 
-  await pickWidth("390 px");
-  await expect.poll(async () => (await guestViewport()).width).toBe(390);
+  await pickPreset(/^Phone/);
+  await expect.poll(guestViewport).toEqual({ width: 390, height: 844 });
+  const guestBox = (await guest.boundingBox())!;
+  await guestPage().waitForFunction(() => matchMedia("(orientation: portrait)").matches);
+  // The page renders at its true CSS size while its smaller presentation still takes hits.
+  await guestPage().evaluate(() => {
+    document.body.style.margin = "0";
+    document.body.innerHTML = '<button style="position:fixed;inset:0;width:100%">Tap</button>';
+    document.querySelector("button")!.onclick = () => { document.title = "Tapped"; };
+  });
+  // A tap within 5 s of the agent's navigation would be a takeover and pause
+  // the reload below; this check is about hit testing, so tap as a later user.
+  await expect.poll(() => Date.now() - agentNavigatedAt >= 5_000, { timeout: 7_000 }).toBe(true);
+  await stave.page.mouse.click(guestBox.x + guestBox.width / 2, guestBox.y + guestBox.height / 2);
+  await expect(guestPage()).toHaveTitle("Tapped");
+
+  await viewportControl.click();
+  await stave.page.getByRole("button", { name: "Rotate", exact: true }).click();
+  await expect.poll(guestViewport).toEqual({ width: 844, height: 390 });
+  await guestPage().waitForFunction(() => matchMedia("(orientation: landscape)").matches);
+
+  await viewportControl.click();
+  await stave.page.getByRole("spinbutton", { name: "Width (px)" }).fill("412");
+  await stave.page.getByRole("spinbutton", { name: "Height (px)" }).fill("915");
+  await stave.page.getByRole("button", { name: "Apply", exact: true }).click();
+  await expect.poll(guestViewport).toEqual({ width: 412, height: 915 });
+
+  const heightOnly = await callTool("stave_lens_set_viewport", { width: 412, height: 740 });
+  expect(heightOnly.isError, heightOnly.text).toBe(false);
+  expect(heightOnly.structuredContent).toMatchObject({ viewport: { innerWidth: 412, innerHeight: 740 } });
 
   const result = await callTool("stave_lens_set_viewport", { width: 820 });
   expect(result.isError, result.text).toBe(false);
   expect(result.structuredContent).toMatchObject({ viewport: { innerWidth: 820 } });
-  await expect(stave.page.getByTestId("lens-viewport-width")).toHaveText("820 px");
+  await expect(viewportControl).toHaveAccessibleName("Viewport size: 820 px");
   expect((await guestViewport()).width).toBe(820);
 
   await stave.app.evaluate(({ BrowserWindow }) => {
@@ -98,8 +134,9 @@ test("fixed-width checks resize the live guest through the toolbar and MCP", asy
     const [, height] = main.getContentSize();
     main.setContentSize(840, height);
   });
-  await pickWidth("1280 px");
-  await expect.poll(async () => (await guestViewport()).width).toBe(1280);
+  await stave.page.waitForFunction(() => innerWidth === 840);
+  await pickPreset(/^Desktop/);
+  await expect.poll(guestViewport).toEqual({ width: 1280, height: 800 });
   const pane = stave.page.locator(`[data-lens-guest-chrome][data-lens-session-id="${SESSION_ID}"]`);
   const widthDifference = async () =>
     (await guest.boundingBox())!.width - (await pane.boundingBox())!.width;
@@ -113,7 +150,7 @@ test("fixed-width checks resize the live guest through the toolbar and MCP", asy
     callTool("stave_lens_reload", {}),
   ]);
   expect(reloaded.isError, reloaded.text).toBe(false);
-  await expect.poll(async () => (await guestViewport()).width).toBe(1280);
+  await expect.poll(guestViewport).toEqual({ width: 1280, height: 800 });
 
   const { width: innerWidth, height: innerHeight } = await guestViewport();
   for (const name of ["stave_lens_snapshot", "stave_lens_screenshot"]) {
@@ -128,31 +165,45 @@ test("fixed-width checks resize the live guest through the toolbar and MCP", asy
     }, { origin, factor });
   await setGuestZoom(1.25);
   try {
-    const zoomed = await callTool("stave_lens_set_viewport", { width: 390 });
+    const zoomed = await callTool("stave_lens_set_viewport", { width: 390, height: 844 });
     expect(zoomed.isError, zoomed.text).toBe(false);
-    expect((await guestViewport()).width).toBe(390);
+    expect(await guestViewport()).toEqual({ width: 390, height: 844 });
+  } finally {
+    await setGuestZoom(1);
+  }
+
+  await setGuestZoom(0.5);
+  try {
+    const rounded = await callTool("stave_lens_set_viewport", { width: 391, height: 843 });
+    expect(rounded.isError, rounded.text).toBe(false);
+    const measured = await guestViewport();
+    expect(Math.abs(measured.width - 391)).toBeLessThanOrEqual(1);
+    expect(Math.abs(measured.height - 843)).toBeLessThanOrEqual(1);
+    expect(rounded.structuredContent).toMatchObject({
+      viewport: { innerWidth: measured.width, innerHeight: measured.height },
+    });
   } finally {
     await setGuestZoom(1);
   }
 
   const reset = await callTool("stave_lens_set_viewport", { width: "fit" });
   expect(reset.isError, reset.text).toBe(false);
-  await expect(stave.page.getByTestId("lens-viewport-width")).toHaveText("Fit");
+  await expect(viewportControl).toHaveAccessibleName("Viewport size: Fit");
   expect((await guestViewport()).width).toBeLessThan(840);
   await expect(guest).toHaveCSS("transform", "none");
   await expect.poll(widthDifference).toBeCloseTo(0, 0);
 });
 
-test("a hidden Lens session has its own width and resets on close", async () => {
+test("a hidden Lens session has its own viewport and resets on close", async () => {
   const lensSessionId = "hidden-width-check";
-  const setWidth = (width: number | "fit") =>
-    callTool("stave_lens_set_viewport", { lensSessionId, width });
+  const setSize = (width: number, height: number) =>
+    callTool("stave_lens_set_viewport", { lensSessionId, width, height });
   const hidden = stave.page.locator(`webview[data-lens-session-id="${lensSessionId}"]`);
   const before = await guestViewport();
 
-  const fixed = await setWidth(390);
+  const fixed = await setSize(390, 844);
   expect(fixed.isError, fixed.text).toBe(false);
-  expect(fixed.structuredContent).toMatchObject({ viewport: { innerWidth: 390 } });
+  expect(fixed.structuredContent).toMatchObject({ viewport: { innerWidth: 390, innerHeight: 844 } });
   await expect(hidden).toHaveCSS("opacity", "0");
   expect(await guestViewport()).toEqual(before);
 

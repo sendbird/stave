@@ -11,7 +11,7 @@ test("schedule controls persist without executing and returning from Schedules p
     await stave.page.getByTestId("workspace-welcome").getByRole("button", { name: "Open a project" }).click();
     await stave.page.getByPlaceholder("~/projects/my-app").fill(repositoryPath);
     await stave.page.getByRole("button", { name: "Open", exact: true }).click();
-    await stave.page.getByRole("button", { name: "New Task", exact: true }).click();
+    await stave.page.getByRole("button", { name: "New task", exact: true }).click();
     const editor = stave.page.locator('[data-prompt-lexical-editor="true"]');
     await editor.fill("Draft a document describing the release changes.");
     const input = {

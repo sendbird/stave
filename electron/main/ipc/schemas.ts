@@ -1,3 +1,4 @@
+export { SharedMcpActionSchema } from "../../../src/lib/providers/shared-mcp";
 import { GIT_OID_PATTERN } from "../../../src/lib/scm-pr-source";
 export { BackgroundTaskRequestSchema } from "../../../src/lib/providers/background-tasks";
 export { GitHubPrActivityArgsSchema } from "../../../src/lib/github-pr-activity";
@@ -299,6 +300,8 @@ export const LensAnnotationStartArgsSchema = LensSessionTargetArgsSchema.extend(
     options: z
       .object({
         extractDebugSource: z.boolean().optional(),
+        /** Highest pin the renderer's drafts already hold for this session. */
+        pinFloor: z.number().int().min(0).max(LENS_CAPTURE_LIMITS.pin).optional(),
       })
       .strict()
       .optional(),

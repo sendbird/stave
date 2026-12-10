@@ -9,6 +9,7 @@ import type {
   LensStyleEdit,
 } from "../../../src/lib/lens/lens.types";
 import { getSessionIdentityForWebContentsId } from "./browser-manager";
+import { withLensSyntheticInput } from "./browser-synthetic-input";
 import {
   borrowLensGuestFocus,
   releaseLensGuestFocus,
@@ -36,7 +37,12 @@ async function sendCommand(
   method: string,
   params?: Record<string, unknown>,
 ): Promise<unknown> {
-  return sendCdpCommand(webContentsId, method, params);
+  // A pressed mouse reaches the guest as one mouse down; `Input.insertText`
+  // commits text without key events, so it claims none.
+  const produces = method === "Input.dispatchMouseEvent" && params?.type === "mousePressed"
+    ? (["mouseDown"] as const)
+    : [];
+  return withLensSyntheticInput(webContentsId, produces, () => sendCdpCommand(webContentsId, method, params));
 }
 
 /**
@@ -61,7 +67,7 @@ async function releaseLensTargetObject(
   }
 }
 
-export { captureScreenshot, healLensViewportEmulation } from "./browser-screenshot";
+export { captureRedactedScreenshot, captureScreenshot, healLensViewportEmulation } from "./browser-screenshot";
 
 // ---------------------------------------------------------------------------
 // DOM queries (via Runtime.evaluate – avoids enabling the heavy DOM domain)
@@ -490,7 +496,10 @@ export async function clickElement(
         button: "left",
         clickCount: 1,
       });
-      await sendCommand(webContentsId, "Input.dispatchMouseEvent", {
+      // A press the page already received is always released, even when the
+      // user took over meanwhile; a lone press leaves the page mid-click with
+      // a held button or a stuck drag. The pause still stops the next action.
+      await sendCdpCommandIfAttached(webContentsId, "Input.dispatchMouseEvent", {
         type: "mouseReleased",
         x: pt.x,
         y: pt.y,

@@ -1175,5 +1175,56 @@
     "title": "Run at most N agent turns at once",
     "description": "Off by default. User messages go before automatic starts. Existing helper limits still apply.",
     "maximum": "Maximum concurrent turns (1–16)"
+  },
+  "sharedMcp": {
+    "title": "Shared with all providers",
+    "description": "Shared servers are added when a Stave session opens. A provider’s own server takes priority when names match. OAuth sign-in is unsupported for shared servers.",
+    "add": "Add shared server",
+    "import": "Import from…",
+    "refresh": "Refresh session status",
+    "empty": "No shared servers.",
+    "loading": "Loading shared servers…",
+    "desktopOnly": "Shared servers are available in the desktop app.",
+    "disabled": "Disabled for new sessions",
+    "remove": "Remove",
+    "removeHint": "Remove {{name}} from new sessions?",
+    "toggle": "Enable {{name}} for new sessions",
+    "cancel": "Cancel",
+    "name": "Server name",
+    "transport": "Transport",
+    "stdio": "Stdio",
+    "http": "Streamable HTTP",
+    "command": "Command",
+    "url": "Server URL",
+    "args": "Arguments (optional JSON array)",
+    "env": "Environment variables (optional JSON object)",
+    "headers": "Static headers (optional JSON object)",
+    "valuesHint": "Use string values, for example {\"HEADER_NAME\":\"value\"}. Stave encrypts this field with the OS keychain.",
+    "formHint": "Add a server for new Stave sessions. Use a command or endpoint you trust.",
+    "importHint": "Read user and workspace configuration for the selected source. Choose trusted servers to copy into Stave. Source files stay intact.",
+    "source": "Configuration source",
+    "selectSource": "Choose a source",
+    "read": "Read servers",
+    "search": "Search import candidates",
+    "noCandidates": "No matching servers.",
+    "importSelected_one": "Import {{count}} server",
+    "importSelected_other": "Import {{count}} servers",
+    "status": {
+      "next": "{{provider}} · Next session",
+      "included": "{{provider}} · Included in last session",
+      "collision": "{{provider}} · Skipped because a provider server has the same name",
+      "unavailable": "{{provider}} · Unavailable in last session"
+    },
+    "issues": {
+      "oauth": "OAuth unsupported",
+      "unsupported": "Unsupported configuration",
+      "duplicate": "Already shared"
+    },
+    "errors": {
+      "invalid": "Check the name, transport, and JSON values.",
+      "duplicate": "A shared server with that name already exists.",
+      "unavailable": "Shared MCP could not be loaded or saved. Check the source configuration and the system credential store.",
+      "expired": "Read the import source again before selecting servers."
+    }
   }
 }

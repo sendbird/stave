@@ -23,6 +23,11 @@ export const LENS_REDACTED_VALUE = "[REDACTED]";
 export const LENS_CAPTURE_LIMITS = {
   annotations: 50,
   annotationEventBytes: 256_000,
+  additionalTargets: 7,
+  pastedImageDimension: 1600,
+  // ASCII data URL, including base64 overhead. Leave room for target evidence
+  // and JSON escaping in the existing annotation beacon.
+  pastedImageDataUrlBytes: 96_000,
   annotationIdBytes: 160,
   documentIdBytes: 160,
   commentBytes: 2_048,
@@ -56,7 +61,9 @@ export const LENS_CAPTURE_LIMITS = {
   viewportSize: 100_000,
   scrollCoordinate: 10_000_000,
   devicePixelRatio: 16,
-  pin: 10_000,
+  // Pins only grow within a Lens session so a draft never repeats one; the
+  // cap is a sanity bound no session reaches (drafts hold 50 comments).
+  pin: 1_000_000_000,
 } as const;
 
 const SAFE_ATTRIBUTE_NAMES = new Set([
@@ -217,6 +224,12 @@ const AnnotationInputSchema = z
     intent: z.enum(LENS_FEEDBACK_INTENTS).optional(),
     priority: z.enum(LENS_FEEDBACK_PRIORITIES).optional(),
     review: VisualReviewInputSchema.optional(),
+    additionalTargets: z.array(z.object({
+      selector: z.string(),
+      bounds: LensRectInputSchema,
+    }).strict()).max(LENS_CAPTURE_LIMITS.additionalTargets).optional(),
+    pastedImage: z.string().max(LENS_CAPTURE_LIMITS.pastedImageDataUrlBytes)
+      .regex(/^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]+={0,2}$/).optional(),
   })
   .strict();
 
@@ -878,6 +891,13 @@ export function normalizeLensAnnotationPayload(
       { redact: false },
     ),
     kind: raw.kind,
+    ...(raw.additionalTargets?.length ? {
+      additionalTargets: raw.additionalTargets.map((target) => ({
+        selector: normalizeString(target.selector, LENS_CAPTURE_LIMITS.selectorBytes, { compact: false }),
+        bounds: normalizeRect(target.bounds),
+      })),
+    } : {}),
+    ...(raw.pastedImage ? { pastedImage: raw.pastedImage } : {}),
     pin: Math.round(clamp(raw.pin, 1, LENS_CAPTURE_LIMITS.pin)),
     rect: anchor.bounds,
     comment,

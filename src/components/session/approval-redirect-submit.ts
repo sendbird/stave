@@ -12,6 +12,7 @@ import {
 import { isAutoRoutingUnavailableForSend } from "@/store/auto-routing-dispatch";
 import { EMPTY_PROMPT_DRAFT } from "./chat-input.utils";
 import { findPendingApprovals } from "@/store/provider-message.utils";
+import { sendComposerDraft } from "./send-composer-draft";
 
 /**
  * Which redirect the composer offers. While approvals wait on a running turn,
@@ -111,7 +112,7 @@ export async function submitApprovalRedirect(args: {
           ? { status: "blocked", reason: "auto-routing-disabled" }
           : null,
       send: ({ intent, declinePendingApprovals }) =>
-        store().sendUserMessage({
+        sendComposerDraft({
           taskId: args.taskId,
           content: args.text,
           imageContexts: args.imageContexts,

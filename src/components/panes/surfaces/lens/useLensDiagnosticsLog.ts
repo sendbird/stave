@@ -6,8 +6,6 @@ import {
   useMemo,
   useRef,
   useState,
-  type Dispatch,
-  type SetStateAction,
 } from "react";
 import { toast } from "@/components/ui";
 import { copyTextToClipboard } from "@/lib/clipboard";
@@ -51,7 +49,6 @@ export function useLensDiagnosticsLog(args: {
   hasLensApi: boolean;
   url: string;
   lensPanelTab: LensPanelTab;
-  setLastLoadError: Dispatch<SetStateAction<string | null>>;
 }) {
   useTranslation();
   const {
@@ -60,7 +57,6 @@ export function useLensDiagnosticsLog(args: {
     hasLensApi,
     url,
     lensPanelTab,
-    setLastLoadError,
   } = args;
   const [consoleEntries, setConsoleEntries] = useState<BrowserConsoleEntry[]>(
     [],
@@ -157,7 +153,6 @@ export function useLensDiagnosticsLog(args: {
     setConsoleDetailsOpen(false);
     setConsoleEntryDetail(null);
     setConsoleDetailError(null);
-    setLastLoadError(null);
     if (!workspaceId || !hasLensApi) {
       return;
     }
@@ -191,13 +186,7 @@ export function useLensDiagnosticsLog(args: {
           setConsoleEntries((current) =>
             upsertConsoleEntriesLimited(entries, current),
           );
-          const latestError = entries
-            .slice()
-            .reverse()
-            .find((entry) => entry.level === "error");
-          if (latestError?.text.startsWith("Navigation failed:")) {
-            setLastLoadError(latestError.text);
-          }
+
         }
       });
 
@@ -209,9 +198,6 @@ export function useLensDiagnosticsLog(args: {
         if (payload.entry.diagnosticsCaptureState) {
           diagnosticsCaptureStateRevisionRef.current.supersede();
           setDiagnosticsCaptureState(payload.entry.diagnosticsCaptureState);
-        }
-        if (payload.entry.text.startsWith("Navigation failed:")) {
-          setLastLoadError(payload.entry.text);
         }
         pendingConsoleEntries.push([payload.entry]);
         if (consoleFrame === null) {
@@ -713,7 +699,6 @@ export function useLensDiagnosticsLog(args: {
     setConsoleDetailsOpen(false);
     setConsoleEntryDetail(null);
     setConsoleDetailError(null);
-    setLastLoadError(null);
 
     const clear = window.api?.lens?.clearConsoleLog;
     if (!clear) {
