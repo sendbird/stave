@@ -144,7 +144,7 @@ import {
 import { REPLY_LANGUAGE_CONTEXT_SOURCE_ID, REPLY_LANGUAGE_RULE, statesReplyLanguage } from "../../src/lib/supervision/reply-language";
 import { withManagedApprovalDeadline } from "./managed-approval-deadline";
 import { ensureHostServicePersistenceReady } from "./persistence";
-import { upsertRegisteredRepository, withCreatedWorkspace, withDefaultWorkspace } from "./repository-registry-update";
+import { findWorkspaceRegistration, upsertRegisteredRepository, withCreatedWorkspace, withDefaultWorkspace } from "./repository-registry-update";
 import { recordTurnWorkspaceDocuments } from "./turn-workspace-documents";
 import {
   RepositoryMemoryContentSchema,
@@ -489,6 +489,8 @@ function queueWorkspaceSessionPersist(args: {
   return tracked;
 }
 
+export { findWorkspaceRegistration };
+
 export async function loadNormalizedRepositories() {
   const store = ensureHostServicePersistenceReady();
   return {
@@ -506,28 +508,6 @@ function findRepositoryByPath(
   return (
     repositories.find((repository) => repository.repositoryPath === repositoryPath) ?? null
   );
-}
-
-export function findWorkspaceRegistration(args: {
-  repositories: RecentRepositoryState[];
-  workspaceId: string;
-}) {
-  for (const repository of args.repositories) {
-    const workspace =
-      repository.workspaces.find((item) => item.id === args.workspaceId) ?? null;
-    if (!workspace) {
-      continue;
-    }
-    return {
-      project: repository,
-      workspace,
-      workspacePath:
-        repository.workspacePathById[workspace.id] ?? repository.repositoryPath,
-      branch:
-        repository.workspaceBranchById[workspace.id] ?? repository.defaultBranch,
-    };
-  }
-  return null;
 }
 
 async function ensureRepositoryRegistryEntry(args: {
@@ -2685,12 +2665,8 @@ export async function respondUserInput(args: HostUserInputArgs) {
 
 /** The checkout path of a known workspace, or null when no repository lists it. */
 export async function resolveKnownWorkspacePath(workspaceId: string): Promise<string | null> {
-  const repositories = await listKnownRepositories();
-  for (const repository of repositories) {
-    const workspace = repository.workspaces.find((candidate) => candidate.id === workspaceId);
-    if (workspace) return workspace.path;
-  }
-  return null;
+  const { repositories } = await loadNormalizedRepositories();
+  return findWorkspaceRegistration({ repositories, workspaceId })?.workspacePath ?? null;
 }
 
 export async function listKnownRepositories() {

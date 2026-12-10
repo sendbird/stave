@@ -168,9 +168,9 @@ list for a new piece of work. Stave does not delete the files:
   recreated at the same path in the meantime is kept, and its archived copy
   stays in the archive folder. An agent's reset through Local MCP has no Undo;
   move the files back by hand.
-- File names are matched case-sensitively, like the list: `PLAN.MD` is neither
-  listed nor archived. A symbolic link is listed but never moved, so it stays
-  in the folder.
+- Only files with the lowercase .md extension appear in the list and qualify
+  for archiving. Symbolic links can appear in the list and stay in the original
+  folder during a reset.
 
 ## Limitations And Advanced Options
 

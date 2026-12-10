@@ -88,3 +88,25 @@ export function withCreatedWorkspace(repository: RecentRepositoryState, workspac
     archivedWorkspacePaths: mergeArchivedWorkspacePaths({ current: repository.archivedWorkspacePaths, remove: [path] }),
   };
 }
+
+export function findWorkspaceRegistration(args: {
+  repositories: RecentRepositoryState[];
+  workspaceId: string;
+}) {
+  for (const repository of args.repositories) {
+    const workspace =
+      repository.workspaces.find((item) => item.id === args.workspaceId) ?? null;
+    if (!workspace) {
+      continue;
+    }
+    return {
+      project: repository,
+      workspace,
+      workspacePath:
+        repository.workspacePathById[workspace.id] ?? repository.repositoryPath,
+      branch:
+        repository.workspaceBranchById[workspace.id] ?? repository.defaultBranch,
+    };
+  }
+  return null;
+}
