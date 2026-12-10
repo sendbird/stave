@@ -47,7 +47,10 @@ async function listPlanFiles(absoluteDirectory: string) {
   const names = await readdir(absoluteDirectory);
   const files: string[] = [];
   for (const name of names.sort()) {
-    if (!name.toLowerCase().endsWith(".md")) continue;
+    // Case-sensitive, like the Plans list, so the archive moves exactly the
+    // files the panel shows. Symlinks are skipped for safety even though the
+    // list (which follows them) shows them.
+    if (!name.endsWith(".md")) continue;
     const stat = await lstat(path.join(absoluteDirectory, name));
     if (stat.isFile()) files.push(name);
   }

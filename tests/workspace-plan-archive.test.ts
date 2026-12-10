@@ -73,6 +73,15 @@ describe("workspace plan archive", () => {
     expect(files.filter((entry) => entry.name.endsWith(".md"))).toEqual([]);
   });
 
+  test("matches the plan listing's case-sensitive .md filter", async () => {
+    const root = workspace();
+    put(root, `${WORKSPACE_PLANS_DIRECTORY}/a.md`, "A");
+    put(root, `${WORKSPACE_PLANS_DIRECTORY}/LOUD.MD`, "B");
+    const result = await archiveWorkspacePlanFiles({ workspaceRoot: root, now: NOW });
+    expect(result.moves.map((move) => move.from)).toEqual([".stave/context/plans/a.md"]);
+    expect(existsSync(path.join(root, WORKSPACE_PLANS_DIRECTORY, "LOUD.MD"))).toBe(true);
+  });
+
   test("returns no moves when there is nothing to archive", async () => {
     const root = workspace();
     expect(await archiveWorkspacePlanFiles({ workspaceRoot: root, now: NOW })).toEqual({
