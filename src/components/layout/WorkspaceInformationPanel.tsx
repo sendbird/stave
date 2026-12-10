@@ -438,6 +438,11 @@ export function WorkspaceInformationPanel() {
         ] as const,
     ),
   );
+  // Bumped when a reset or its undo changes the stored draft; remounting the
+  // editor makes it reload the draft instead of keeping a stale copy.
+  const directionDraftEpoch = useAppStore(
+    (state) => state.directionDraftEpochByWorkspace[state.activeWorkspaceId] ?? 0,
+  );
 
   const [openSections, setOpenSections] = useState<
     WorkspaceInformationSectionId[]
@@ -809,7 +814,9 @@ export function WorkspaceInformationPanel() {
       style={infoPanelScale !== 1 ? { zoom: infoPanelScale } : undefined}
     >
       <div className={sx(styles.body)}>
-        <WorkspaceResumeBrief key={activeWorkspaceId} workspaceId={activeWorkspaceId} brief={workspaceInformation.resumeBrief} />
+        <WorkspaceResumeBrief
+          key={`${activeWorkspaceId}:${directionDraftEpoch}`}
+          workspaceId={activeWorkspaceId} brief={workspaceInformation.resumeBrief} />
         <SectionDragSuppressionContext.Provider value={suppressSectionClickRef}>
           <SectionReorderContext.Provider value={moveSectionForKeyboard}>
             <SectionVisibilityContext.Provider value={visibleSections}>

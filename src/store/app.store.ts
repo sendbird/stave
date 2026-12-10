@@ -1120,6 +1120,7 @@ export const useAppStore = create<AppState>()(
       providerGoalByTask: {},
       turnVerificationByWorkspace: {},
       turnIntentComplianceByWorkspace: {},
+      directionDraftEpochByWorkspace: {},
       workspaceRuntimeCacheById: {},
       taskWorkspaceIdById: {},
       persistenceBootstrapPhase: "idle",

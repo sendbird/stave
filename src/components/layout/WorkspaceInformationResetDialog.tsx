@@ -50,6 +50,8 @@ const storeResetDeps: WorkspaceInformationResetDeps = {
   restoreWorkspacePlans,
   loadDirectionDraft,
   saveDirectionDraft,
+  notifyDirectionDraftChanged: (workspaceId) =>
+    useAppStore.getState().bumpDirectionDraftEpoch({ workspaceId }),
 };
 
 type PlanCount = number | "loading" | "error";

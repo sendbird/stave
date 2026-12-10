@@ -30,6 +30,8 @@ export interface WorkspaceInformationResetDeps {
     workspaceId: string,
     draft: WorkspaceResumeBriefDraft | null,
   ) => Promise<void>;
+  /** The stored draft changed outside the editor; the editor must reload it. */
+  notifyDirectionDraftChanged: (workspaceId: string) => void;
 }
 
 export interface WorkspaceInformationResetOutcome {
@@ -97,6 +99,7 @@ async function rollBack(args: {
       () => false,
     );
     if (!saved) ok = false;
+    deps.notifyDirectionDraftChanged(workspaceId);
   }
   return ok;
 }
@@ -140,8 +143,12 @@ export async function runWorkspaceInformationReset(args: {
         () => true,
         () => false,
       );
-      if (cleared) clearedDraft = loaded.draft;
-      else directionDraftClearFailed = true;
+      if (cleared) {
+        clearedDraft = loaded.draft;
+        deps.notifyDirectionDraftChanged(workspaceId);
+      } else {
+        directionDraftClearFailed = true;
+      }
     }
   }
 
@@ -219,6 +226,7 @@ export async function undoWorkspaceInformationReset(args: {
     const current = await deps.loadDirectionDraft(workspaceId).catch(() => undefined);
     if (current === null) {
       await deps.saveDirectionDraft(workspaceId, outcome.directionDraft).catch(() => {});
+      deps.notifyDirectionDraftChanged(workspaceId);
     }
   }
 

@@ -50,6 +50,7 @@ type TaskCoreActionKey =
   | "clearTaskProviderSession"
   | "updateWorkspaceInformation"
   | "applyExternalWorkspaceInformationUpdate"
+  | "bumpDirectionDraftEpoch"
   | "clearPromptDraft"
   | "createTask"
   | "renameTask"
@@ -555,6 +556,14 @@ export function createTaskCoreActions(args: {
         };
       });
     },
+    bumpDirectionDraftEpoch: ({ workspaceId }) => {
+      set((state) => ({
+        directionDraftEpochByWorkspace: {
+          ...state.directionDraftEpochByWorkspace,
+          [workspaceId]: (state.directionDraftEpochByWorkspace[workspaceId] ?? 0) + 1,
+        },
+      }));
+    },
     applyExternalWorkspaceInformationUpdate: ({
       workspaceId,
       workspaceInformation,
@@ -607,7 +616,11 @@ export function createTaskCoreActions(args: {
         get().clearWorkspaceIntentCompliance({ workspaceId });
       }
       if (previousInformation.resumeBrief && !workspaceInformation.resumeBrief) {
-        void saveDirectionDraft(workspaceId, null).catch(() => {});
+        // Remount the open editor once storage is cleared, so it does not keep
+        // showing (and re-saving) the old draft from its React state.
+        void saveDirectionDraft(workspaceId, null)
+          .catch(() => {})
+          .then(() => get().bumpDirectionDraftEpoch({ workspaceId }));
       }
     },
     clearPromptDraft: ({ taskId }) => {

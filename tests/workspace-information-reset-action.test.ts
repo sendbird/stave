@@ -87,6 +87,9 @@ function createHarness(options: {
         calls.push(`saveDirectionDraft:${workspaceId}:${next === null ? "null" : "draft"}`);
         savedDraft = next;
       },
+      notifyDirectionDraftChanged: (workspaceId) => {
+        calls.push(`notifyDirectionDraftChanged:${workspaceId}`);
+      },
     } satisfies WorkspaceInformationResetDeps,
   };
   return harness;
@@ -114,6 +117,7 @@ test("archives plans, clears the direction draft and resets state", async () => 
     "archiveWorkspacePlans:/repo",
     "loadDirectionDraft:ws-1",
     "saveDirectionDraft:ws-1:null",
+    "notifyDirectionDraftChanged:ws-1",
     "updateWorkspaceInformation",
     "clearWorkspaceIntentCompliance:ws-1",
     "notifyWorkspacePlansChanged",
@@ -342,4 +346,60 @@ test("a plans-only reset leaves the panel state untouched", async () => {
   expect(harness.calls).not.toContain("updateWorkspaceInformation");
   expect(outcome.snapshot.sections).toEqual([]);
   expect(outcome.planMoves).toEqual(moves);
+});
+
+test("the editor is told to reload the draft on reset, undo and rollback", async () => {
+  const harness = createHarness();
+  const outcome = await runWorkspaceInformationReset({
+    workspaceId: "ws-1",
+    workspacePath: "/repo",
+    sections: ["direction"],
+    includePlans: false,
+    deps: harness.deps,
+  });
+  const resetCalls = [...harness.calls];
+  expect(resetCalls.indexOf("notifyDirectionDraftChanged:ws-1")).toBeGreaterThan(
+    resetCalls.indexOf("saveDirectionDraft:ws-1:null"),
+  );
+
+  harness.calls.length = 0;
+  await undoWorkspaceInformationReset({
+    workspaceId: "ws-1",
+    workspacePath: "/repo",
+    outcome,
+    deps: harness.deps,
+  });
+  expect(harness.calls.slice(-1)).toEqual(["notifyDirectionDraftChanged:ws-1"]);
+  expect(harness.calls).toContain("saveDirectionDraft:ws-1:draft");
+
+  const aborting = createHarness();
+  aborting.deps.updateWorkspaceInformation = () => {
+    throw new Error("boom");
+  };
+  await runWorkspaceInformationReset({
+    workspaceId: "ws-1",
+    workspacePath: "/repo",
+    sections: ["direction"],
+    includePlans: false,
+    deps: aborting.deps,
+  }).catch(() => {});
+  expect(aborting.savedDraft).toBe(draft);
+  expect(
+    aborting.calls.filter((call) => call === "notifyDirectionDraftChanged:ws-1"),
+  ).toHaveLength(2);
+  expect(aborting.calls.at(-1)).toBe("notifyDirectionDraftChanged:ws-1");
+});
+
+test("no reload is requested when there was no stored draft", async () => {
+  const harness = createHarness();
+  await harness.deps.saveDirectionDraft("ws-1", null);
+  harness.calls.length = 0;
+  await runWorkspaceInformationReset({
+    workspaceId: "ws-1",
+    workspacePath: "/repo",
+    sections: ["direction"],
+    includePlans: false,
+    deps: harness.deps,
+  });
+  expect(harness.calls).not.toContain("notifyDirectionDraftChanged:ws-1");
 });

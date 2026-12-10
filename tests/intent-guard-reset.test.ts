@@ -21,7 +21,12 @@ const brief = { summary: "x" } as unknown as WorkspaceInformationState["resumeBr
 
 function harness(state: Record<string, unknown>) {
   const clear = mock((_args: { workspaceId: string }) => {});
-  const full = { ...state, clearWorkspaceIntentCompliance: clear } as unknown as AppState;
+  const bump = mock((_args: { workspaceId: string }) => {});
+  const full = {
+    ...state,
+    clearWorkspaceIntentCompliance: clear,
+    bumpDirectionDraftEpoch: bump,
+  } as unknown as AppState;
   const set = ((updater: unknown) => {
     const patch =
       typeof updater === "function"
@@ -34,7 +39,7 @@ function harness(state: Record<string, unknown>) {
     get: () => full,
     incrementWorkspaceSnapshotVersion: () => 1,
   } as never);
-  return { actions, clear, full };
+  return { actions, clear, bump, full };
 }
 
 const withAnchor = (): WorkspaceInformationState => ({
@@ -122,6 +127,29 @@ describe("external information update clears intent state", () => {
       workspaceInformation: { ...createEmptyWorkspaceInformation(), resumeBrief: null },
     });
     expect(saveDirectionDraft).toHaveBeenCalledWith("w1", null);
+  });
+
+  test("the external draft clear bumps the editor epoch after storage is cleared", async () => {
+    const h = harness({
+      activeWorkspaceId: "w1",
+      workspaceInformation: { ...createEmptyWorkspaceInformation(), resumeBrief: brief },
+      workspaceRuntimeCacheById: {},
+    });
+    h.actions.applyExternalWorkspaceInformationUpdate({
+      workspaceId: "w1",
+      workspaceInformation: { ...createEmptyWorkspaceInformation(), resumeBrief: null },
+    });
+    expect(h.bump).not.toHaveBeenCalled();
+    for (let i = 0; i < 5; i += 1) await Promise.resolve();
+    expect(h.bump).toHaveBeenCalledWith({ workspaceId: "w1" });
+  });
+
+  test("bumpDirectionDraftEpoch counts per workspace", () => {
+    const h = harness({ directionDraftEpochByWorkspace: {} });
+    h.actions.bumpDirectionDraftEpoch({ workspaceId: "w1" });
+    h.actions.bumpDirectionDraftEpoch({ workspaceId: "w1" });
+    h.actions.bumpDirectionDraftEpoch({ workspaceId: "w2" });
+    expect(h.full.directionDraftEpochByWorkspace).toEqual({ w1: 2, w2: 1 });
   });
 });
 
