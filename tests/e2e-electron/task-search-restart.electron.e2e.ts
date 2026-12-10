@@ -39,7 +39,7 @@ test("a task in a never-opened workspace is found by title after a restart and o
     await page.getByRole("button", { name: "Open", exact: true }).click();
     await expect(page.getByTestId("workspace-welcome")).toHaveCount(0);
     // Refresh Workspaces registers the repository's worktree; the window stays on the Default workspace.
-    await expect(page.getByRole("button", { name: "New Task", exact: true })).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByRole("button", { name: "New task", exact: true })).toBeVisible({ timeout: 30_000 });
     await page.keyboard.press("ControlOrMeta+Shift+P");
     await page.keyboard.type("Refresh Workspaces");
     await page.keyboard.press("Enter");
@@ -78,7 +78,7 @@ test("a task in a never-opened workspace is found by title after a restart and o
   second.page.on("pageerror", (error) => errors.push(error.message));
   try {
     const page = second.page;
-    await expect(page.getByRole("button", { name: "New Task", exact: true })).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByRole("button", { name: "New task", exact: true })).toBeVisible({ timeout: 30_000 });
     await expect(page.getByText(TITLE)).toHaveCount(0);
     await page.keyboard.press("ControlOrMeta+Shift+P");
     await page.locator('[data-task-scope="all"]').click();

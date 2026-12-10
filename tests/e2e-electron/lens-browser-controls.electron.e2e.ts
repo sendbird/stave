@@ -89,7 +89,7 @@ test("visual comments require a task draft", async () => {
   const toggle = stave.page.getByRole("button", { name: "Toggle visual comments" });
   await expect(toggle).toBeDisabled();
   await stave.page.getByRole("button", { name: "Create new pane tab" }).click();
-  await stave.page.getByRole("menuitem", { name: "New Task", exact: true }).click();
+  await stave.page.getByRole("menuitem", { name: "New task", exact: true }).click();
   const task = stave.page.locator('[data-pane-tab-chip^="task:"]');
   const panelId = (await task.getAttribute("data-pane-tab-chip"))!;
   await stave.page.locator('[data-pane-tab-chip="lens:default"]').click();
@@ -254,7 +254,7 @@ test("find in page handles matches, navigation and the guest shortcut", async ()
   await stave.page.getByRole("menuitem", { name: "Find in page" }).click();
   await input.fill("LensMatch");
   await stave.page.getByRole("button", { name: "Create new pane tab" }).click();
-  await stave.page.getByRole("menuitem", { name: "New Task", exact: true }).click();
+  await stave.page.getByRole("menuitem", { name: "New task", exact: true }).click();
   await expect(find).toHaveCount(0);
   await stave.page.locator('[data-pane-tab-chip^="lens:"]').click();
   await expect(stave.page.getByTestId("lens-surface-panel")).toBeVisible();
@@ -389,7 +389,7 @@ test("reload rebuilds the guest after automatic crash recovery is exhausted", as
 
 test("agent Lens sessions reuse the group beside the task without taking focus", async ({}, testInfo) => {
   await stave.page.getByRole("button", { name: "Create new pane tab" }).click();
-  await stave.page.getByRole("menuitem", { name: "New Task", exact: true }).click();
+  await stave.page.getByRole("menuitem", { name: "New task", exact: true }).click();
   const groups = stave.page.locator(".dv-groupview");
   const panelId = (await stave.page.locator('[data-pane-tab-chip^="task:"]').last().getAttribute("data-pane-tab-chip"))!;
   const task = stave.page.locator(`[data-pane-tab-chip="${panelId}"]`);
@@ -404,7 +404,7 @@ test("agent Lens sessions reuse the group beside the task without taking focus",
   }
   await existingLensTab.click();
   await lensGroup.getByRole("button", { name: "Create new pane tab" }).click();
-  await stave.page.getByRole("menuitem", { name: "New Task", exact: true }).click();
+  await stave.page.getByRole("menuitem", { name: "New task", exact: true }).click();
   const sideTask = lensGroup.locator('[data-pane-tab-chip^="task:"]');
   await expect(sideTask).toHaveCount(1);
   await expect(sideTask.locator('xpath=ancestor::*[@role="tab"]')).toHaveAttribute("aria-selected", "true");

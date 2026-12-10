@@ -19,7 +19,7 @@ async function openFixtureTask(page: Page, directory: string, themeMode: "light"
   await mkdir(repositoryPath, { recursive: true });
   execFileSync("git", ["init", "-q", "-b", "main", repositoryPath]);
   await seedRepository(page, { repositoryPath, settings: { themeMode, language: "en" } });
-  await page.getByRole("button", { name: "New Task", exact: true }).click();
+  await page.getByRole("button", { name: "New task", exact: true }).click();
   const readOwner = () => page.evaluate(async () => {
     const persistence = window.api.persistence!;
     const { rows } = await persistence.listWorkspaces!();

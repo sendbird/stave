@@ -21,7 +21,7 @@ test("first-run project action and task examples remain keyboard accessible", as
     await stave.page.getByRole("button", { name: "Open", exact: true }).click();
     await expect(welcome).toHaveCount(0);
     await stave.page
-      .getByRole("button", { name: "New Task", exact: true })
+      .getByRole("button", { name: "New task", exact: true })
       .click();
     const guide = stave.page.getByTestId("task-start-guide");
     await expect(guide).toBeVisible();

@@ -567,7 +567,7 @@ test("pane chrome that must be seen shares the guest's plane, not the pane's", a
 
 test("split dividers remain visible beside a real Lens guest in both themes", async () => {
   await stave.page.getByRole("button", { name: "Create new pane tab" }).click();
-  await stave.page.getByRole("menuitem", { name: "New Task", exact: true }).click();
+  await stave.page.getByRole("menuitem", { name: "New task", exact: true }).click();
   const taskTab = stave.page.locator('[data-pane-tab-chip^="task:"]');
   const lensTab = stave.page.locator('[data-pane-tab-chip^="lens:"]');
   await expect(taskTab).toHaveCount(1);

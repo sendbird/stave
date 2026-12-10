@@ -91,7 +91,7 @@ test("Show in conversation pages an unloaded step in, opens its trace and focuse
     await page.getByPlaceholder("~/projects/my-app").fill(repositoryPath);
     await page.getByRole("button", { name: "Open", exact: true }).click();
     await expect(page.getByTestId("workspace-welcome")).toHaveCount(0);
-    await page.getByRole("button", { name: "New Task", exact: true }).click();
+    await page.getByRole("button", { name: "New task", exact: true }).click();
     const workspaceId = await page.evaluate(async () => (await window.api.persistence!.listWorkspaces!()).rows[0]!.id);
     await expect.poll(async () => page.evaluate(async (id) =>
       (await window.api.persistence!.loadWorkspaceShell!({ workspaceId: id })).shell?.tasks.length ?? 0, workspaceId)).toBe(1);

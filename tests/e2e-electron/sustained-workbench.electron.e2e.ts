@@ -88,7 +88,7 @@ test("sustained workbench workload records native lifecycle evidence", async ({}
     await stave.page.getByRole("button", { name: "Open", exact: true }).click();
     await expect(stave.page.getByTestId("workspace-welcome")).toHaveCount(0);
     await stave.page
-      .getByRole("button", { name: "New Task", exact: true })
+      .getByRole("button", { name: "New task", exact: true })
       .click();
     const persistence = await stave.page.evaluate(async () => {
       const { rows } = await window.api.persistence!.listWorkspaces!();

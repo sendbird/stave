@@ -121,7 +121,7 @@ test.beforeAll(async () => {
   // Open a real task so both the renderer and the persisted shell have the
   // same draft destination when the Lens tab takes focus.
   await stave.page.getByRole("button", { name: "Create new pane tab" }).click();
-  await stave.page.getByRole("menuitem", { name: "New Task", exact: true }).click();
+  await stave.page.getByRole("menuitem", { name: "New task", exact: true }).click();
   await expect.poll(async () => {
     const shell = await stave.page.evaluate(async (workspaceId) =>
       (await window.api.persistence?.loadWorkspaceShell?.({ workspaceId }))?.shell,
@@ -285,7 +285,7 @@ test("a real visual comment becomes a task draft attachment", async ({}, testInf
   await tray.screenshot({ path: testInfo.outputPath("lens-feedback-draft.png") });
 
   await stave.page.getByRole("button", { name: "Create new pane tab" }).click();
-  await stave.page.getByRole("menuitem", { name: "New Task", exact: true }).click();
+  await stave.page.getByRole("menuitem", { name: "New task", exact: true }).click();
   const otherTaskTab = stave.page.locator('[data-pane-tab-chip^="task:"]').last();
   const otherTaskId = (await otherTaskTab.getAttribute("data-pane-tab-chip"))!.slice("task:".length);
   expect(otherTaskId).not.toBe(taskId);

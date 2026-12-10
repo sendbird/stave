@@ -234,7 +234,7 @@ test("console and network details attach to the active task and show removable c
   const { page } = stave;
   await openLensSurface(page);
   await page.getByRole("button", { name: "Create new pane tab" }).click();
-  await page.getByRole("menuitem", { name: "New Task", exact: true }).click();
+  await page.getByRole("menuitem", { name: "New task", exact: true }).click();
   const taskTab = page.locator('[data-pane-tab-chip^="task:"]').last();
   const taskId = (await taskTab.getAttribute("data-pane-tab-chip"))!.slice("task:".length);
   const readLogs = () => page.evaluate(async ({ workspaceId, taskId }) => {

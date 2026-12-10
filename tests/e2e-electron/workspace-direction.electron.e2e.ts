@@ -25,7 +25,7 @@ test("maintained direction and an unsaved draft survive a full application resta
     await stave.page.getByRole("button", { name: "Open", exact: true }).click();
     await expect(stave.page.getByTestId("workspace-welcome")).toHaveCount(0);
     await stave.page
-      .getByRole("button", { name: "New Task", exact: true })
+      .getByRole("button", { name: "New task", exact: true })
       .click();
     await expect(stave.page.getByTestId("task-start-guide")).toBeVisible();
     await stave.page

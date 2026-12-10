@@ -49,7 +49,7 @@ test("ordinary direct work and an inherited read-only delegation persist across 
     await expect(stave.page.getByTestId("workspace-welcome")).toHaveCount(0);
     await expect(stave.page.getByRole("button", { name: "Lens", exact: true })).toBeEnabled();
     const parentWorkspaceId: string = await stave.page.evaluate(() => JSON.parse(localStorage.getItem("stave-store")!).state.activeWorkspaceId);
-    await stave.page.getByRole("button", { name: "New Task", exact: true }).click();
+    await stave.page.getByRole("button", { name: "New task", exact: true }).click();
     const editor = stave.page.locator('[data-prompt-lexical-editor="true"]');
     await editor.fill(`Reply with exactly ${directMarker}. Do not use tools, edit files, delegate, or take external actions.`);
     await editor.press("Enter");

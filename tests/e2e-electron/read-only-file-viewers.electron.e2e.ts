@@ -60,7 +60,7 @@ test("opens chat and tool matches in the large log reader, searches and follows 
   const { page } = stave;
   try {
     await seedRepository(page, { repositoryPath });
-    await page.getByRole("button", { name: "New Task", exact: true }).first().click();
+    await page.getByRole("button", { name: "New task", exact: true }).first().click();
     await expect.poll(() =>
       page.evaluate(async (workspaceId) =>
         (await window.api!.persistence!.loadWorkspaceShell!({ workspaceId })).shell?.tasks.length ?? 0,

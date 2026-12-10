@@ -42,7 +42,7 @@ test("a host-started turn records real files and restore can be undone after res
     await page.getByPlaceholder("~/projects/my-app").fill(repositoryPath);
     await page.getByRole("button", { name: "Open", exact: true }).click();
     await expect(page.getByTestId("workspace-welcome")).toHaveCount(0);
-    await page.getByRole("button", { name: "New Task", exact: true }).click();
+    await page.getByRole("button", { name: "New task", exact: true }).click();
     const workspaceId = await page.evaluate(async () => (await window.api.persistence!.listWorkspaces!()).rows[0]!.id);
     await expect.poll(() => page.evaluate(async (workspaceId) =>
       (await window.api.persistence!.loadWorkspaceShell!({ workspaceId })).shell?.activeTaskId ?? "", workspaceId)).not.toBe("");

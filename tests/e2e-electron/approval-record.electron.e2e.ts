@@ -43,7 +43,7 @@ test("one turn's approvals are counted by who decided them, in Activity and Revi
     await page.getByPlaceholder("~/projects/my-app").fill(repositoryPath);
     await page.getByRole("button", { name: "Open", exact: true }).click();
     await expect(page.getByTestId("workspace-welcome")).toHaveCount(0);
-    await page.getByRole("button", { name: "New Task", exact: true }).click();
+    await page.getByRole("button", { name: "New task", exact: true }).click();
 
     // Guided: edits pass by the permission mode, shell commands ask.
     await page.getByRole("button", { name: /^Claude Auto:/ }).click();
