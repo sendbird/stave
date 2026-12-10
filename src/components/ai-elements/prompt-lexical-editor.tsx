@@ -568,6 +568,15 @@ function deletePromptTokenBeforeSelection() {
   if (!deletion) {
     return false;
   }
+  // Backspace over the space after a link chip deletes only that space, like
+  // plain text; the URL is then trailing again and turns back into editable
+  // text instead of disappearing with the chip.
+  if (
+    deletion.tokenNode.getDescriptor().kind === "link" &&
+    deletion.textCharactersBeforeCaret > 0
+  ) {
+    return false;
+  }
 
   const selectionRange = getSelectionRangeFromEditorState();
   const tokenCharacterCount = deletion.tokenNode.getTextContentSize();
@@ -831,6 +840,7 @@ export const PromptLexicalEditor = forwardRef<
       allowGenericCommandTokens: false,
       allowGenericSkillTokens: false,
       allowGenericLinkTokens: true,
+      deferTrailingLinkTokens: true,
       pastedTextBlocks: props.pastedTextBlocks,
     }),
     [

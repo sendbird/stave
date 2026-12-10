@@ -215,8 +215,10 @@ export function MessageResponse({
         : [],
     [content, tokenizePromptTokens],
   );
+  // Link tokens alone keep markdown: its link renderer already draws service
+  // badges, and switching to raw text would drop lists, emphasis and code.
   const hasPromptTokenSegments = tokenSegments.some(
-    (segment) => segment.type === "token",
+    (segment) => segment.type === "token" && segment.descriptor.kind !== "link",
   );
 
   function resolveFileLink(args: {

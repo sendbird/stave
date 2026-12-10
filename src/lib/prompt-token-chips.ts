@@ -2,6 +2,7 @@ import { i18n } from "@/i18n/runtime";
 import type { CommandPaletteItem } from "@/lib/commands";
 import { stripTrailingUrlPunctuation } from "@/lib/external-links";
 import {
+  formatGenericLinkLabel,
   resolveServiceLinkBadge,
   type ServiceLinkKind,
 } from "@/lib/service-link-badges";
@@ -39,12 +40,14 @@ export interface PromptTokenParseOptions {
   workspaceInformationReferenceOptions?: readonly WorkspaceInformationReferenceOption[];
   allowGenericCommandTokens?: boolean;
   allowGenericSkillTokens?: boolean;
-  /**
-   * Also chip http(s) URLs that match no known service, labeled by host and
-   * path. A URL chips once text follows it, so one still being typed at the
-   * end of the prompt stays editable.
-   */
+  /** Also chip http(s) URLs that match no known service, labeled by host and path. */
   allowGenericLinkTokens?: boolean;
+  /**
+   * Chip a URL only once non-URL text follows it (whitespace, a quote, a
+   * pasted block). A URL still being typed at the end of the prompt, including
+   * one ending in `:`, `.` or `?`, stays plain text and editable.
+   */
+  deferTrailingLinkTokens?: boolean;
   /** Pasted text to show as one collapsed chip. Matched before other tokens. */
   pastedTextBlocks?: readonly PastedTextBlock[];
 }
@@ -161,78 +164,53 @@ function resolveInformationDescriptor(args: {
   };
 }
 
-const GENERIC_LINK_LABEL_MAX_LENGTH = 48;
-
-/** `https://docs.example.com/guide/setup?x=1` → `docs.example.com/guide/setup`. */
-export function formatGenericLinkLabel(value: string) {
-  let url: URL;
-  try {
-    url = new URL(value);
-  } catch {
-    return null;
-  }
-  if (url.protocol !== "http:" && url.protocol !== "https:") {
-    return null;
-  }
-  const host = url.host.replace(/^www\./, "");
-  if (!host.includes(".") && !/^localhost(?::\d+)?$/i.test(host)) {
-    return null;
-  }
-  const segments = url.pathname.split("/").filter(Boolean).map((segment) => {
-    try {
-      return decodeURIComponent(segment);
-    } catch {
-      return segment;
-    }
-  });
-  const path = segments.length ? `/${segments.join("/")}` : "";
-  if (host.length + path.length <= GENERIC_LINK_LABEL_MAX_LENGTH) {
-    return `${host}${path}`;
-  }
-  const last = segments[segments.length - 1] ?? "";
-  return segments.length > 1 ? `${host}/…/${last}` : `${host}${path}`;
-}
-
-function resolveLinkDescriptor(
-  slice: string,
-  allowGeneric: boolean,
-): {
+function resolveLinkDescriptor(args: {
+  slice: string;
+  options: PromptTokenParseOptions;
+  textFollowsSlice: boolean;
+}): {
   descriptor: PromptTokenDescriptor;
   length: number;
 } | null {
-  const raw = slice.match(LINK_TOKEN_PATTERN)?.[0];
+  const raw = args.slice.match(LINK_TOKEN_PATTERN)?.[0];
   if (!raw) {
     return null;
   }
-  const { candidate } = stripTrailingUrlPunctuation(raw);
-  const badge = candidate ? resolveServiceLinkBadge(candidate) : null;
-  if (!badge) {
-    const label =
-      allowGeneric && slice.length > candidate.length
-        ? formatGenericLinkLabel(candidate)
-        : null;
-    return label
-      ? {
-          descriptor: {
-            kind: "link",
-            token: candidate,
-            label,
-            detail: candidate,
-          },
-          length: candidate.length,
-        }
-      : null;
+  // `raw` already swallows trailing `.`, `:` or `?`, so a URL counts as
+  // finished only when something outside the URL pattern follows it.
+  if (
+    args.options.deferTrailingLinkTokens &&
+    raw.length === args.slice.length &&
+    !args.textFollowsSlice
+  ) {
+    return null;
   }
-  return {
-    descriptor: {
-      kind: "link",
-      token: candidate,
-      label: badge.label,
-      detail: candidate,
-      serviceLink: badge.kind,
-    },
-    length: candidate.length,
-  };
+  const { candidate } = stripTrailingUrlPunctuation(raw);
+  if (!candidate) {
+    return null;
+  }
+  const badge = resolveServiceLinkBadge(candidate);
+  if (badge) {
+    return {
+      descriptor: {
+        kind: "link",
+        token: candidate,
+        label: badge.label,
+        detail: candidate,
+        serviceLink: badge.kind,
+      },
+      length: candidate.length,
+    };
+  }
+  const label = args.options.allowGenericLinkTokens
+    ? formatGenericLinkLabel(candidate)
+    : null;
+  return label
+    ? {
+        descriptor: { kind: "link", token: candidate, label, detail: candidate },
+        length: candidate.length,
+      }
+    : null;
 }
 
 function resolveDescriptorAt(args: {
@@ -242,6 +220,8 @@ function resolveDescriptorAt(args: {
   skillMap: Map<string, SkillCatalogEntry>;
   informationMap: Map<string, WorkspaceInformationReferenceOption>;
   options: PromptTokenParseOptions;
+  /** More prompt text (e.g. a pasted block) comes after `text`. */
+  textFollows: boolean;
 }): { descriptor: PromptTokenDescriptor; end: number } | null {
   const slice = args.text.slice(args.index);
   const first = slice[0];
@@ -284,10 +264,11 @@ function resolveDescriptorAt(args: {
   }
 
   if (first === "h" || first === "H") {
-    const resolved = resolveLinkDescriptor(
+    const resolved = resolveLinkDescriptor({
       slice,
-      Boolean(args.options.allowGenericLinkTokens),
-    );
+      options: args.options,
+      textFollowsSlice: args.textFollows,
+    });
     return resolved
       ? { descriptor: resolved.descriptor, end: args.index + resolved.length }
       : null;
@@ -321,19 +302,21 @@ export function parsePromptTokenSegments(
     return [];
   }
   if (!options.pastedTextBlocks?.length) {
-    return parseInlineTokenSegments(text, options);
+    return parseInlineTokenSegments(text, options, false);
   }
-  return splitPastedTextBlocks(text, options.pastedTextBlocks).flatMap(
-    (part): PromptTokenSegment[] =>
+  const parts = splitPastedTextBlocks(text, options.pastedTextBlocks);
+  return parts.flatMap(
+    (part, index): PromptTokenSegment[] =>
       part.type === "pasted"
         ? [{ type: "token", descriptor: describePastedTextBlock(part.block) }]
-        : parseInlineTokenSegments(part.text, options),
+        : parseInlineTokenSegments(part.text, options, index < parts.length - 1),
   );
 }
 
 function parseInlineTokenSegments(
   text: string,
   options: PromptTokenParseOptions,
+  textFollows: boolean,
 ): PromptTokenSegment[] {
   const commandMap = buildCommandMap(options.commandPaletteItems);
   const skillMap = buildSkillMap(options.skillPaletteItems);
@@ -357,6 +340,7 @@ function parseInlineTokenSegments(
         skillMap,
         informationMap,
         options,
+        textFollows,
       });
       if (resolved) {
         if (textStart < index) {

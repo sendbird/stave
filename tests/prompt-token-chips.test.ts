@@ -284,17 +284,53 @@ describe("parsePromptTokenSegments", () => {
     ]);
   });
 
-  test("keeps a generic URL still being typed at the end of the prompt as text", () => {
+  test("defers every link chip until non-URL text follows it", () => {
+    const composer = { allowGenericLinkTokens: true, deferTrailingLinkTokens: true };
+    for (const typing of [
+      "Open https://example.com/pa",
+      "Open http://localhost:",
+      "Open https://docs.example.",
+      "Open https://example.com/search?",
+      "Open https://github.com",
+      "Open https://github.com/acme/rpo",
+      "See (https://company.atlassian.net/browse/DFE-7).",
+    ]) {
+      expect(parsePromptTokenSegments(typing, composer)).toEqual([
+        { type: "text", text: typing },
+      ]);
+    }
     expect(
-      parsePromptTokenSegments("Open https://example.com/pa", {
-        allowGenericLinkTokens: true,
-      }),
-    ).toEqual([{ type: "text", text: "Open https://example.com/pa" }]);
+      parsePromptTokenSegments("Open https://github.com/acme/repo now", composer),
+    ).toMatchObject([
+      { type: "text", text: "Open " },
+      { type: "token", descriptor: { label: "acme/repo", serviceLink: "github" } },
+      { type: "text", text: " now" },
+    ]);
     expect(
-      parsePromptTokenSegments("Open https://e x", {
+      parsePromptTokenSegments("Open http://localhost:3000/x\nnext", composer),
+    ).toMatchObject([
+      { type: "text", text: "Open " },
+      { type: "token", descriptor: { label: "localhost:3000/x" } },
+      { type: "text", text: "\nnext" },
+    ]);
+  });
+
+  test("chips a URL that ends right before a pasted text block", () => {
+    const block = { id: 1, text: "\nline".repeat(30), lineCount: 31 };
+    const segments = parsePromptTokenSegments(
+      `Read https://example.com/log${block.text}`,
+      {
         allowGenericLinkTokens: true,
-      }),
-    ).toEqual([{ type: "text", text: "Open https://e x" }]);
+        deferTrailingLinkTokens: true,
+        pastedTextBlocks: [block],
+      },
+    );
+
+    expect(segments).toMatchObject([
+      { type: "text", text: "Read " },
+      { type: "token", descriptor: { kind: "link", label: "example.com/log" } },
+      { type: "token", descriptor: { kind: "pasted" } },
+    ]);
   });
 
   test("shortens long generic link labels to host and last path segment", () => {

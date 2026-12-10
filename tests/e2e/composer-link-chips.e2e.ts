@@ -47,3 +47,28 @@ test("keeps a URL being typed at the end editable until text follows it", async 
   await editor(page).press("Enter");
   expect(await lastSubmit(page)).toBe("Open https://example.com/path now");
 });
+
+test("keeps a service URL being typed editable so a typo can be fixed", async ({ page }) => {
+  await openComposer(page);
+  await editor(page).focus();
+  await page.keyboard.type("Open https://github.com/acme/rpo");
+  await expect(editor(page)).toHaveText("Open https://github.com/acme/rpo");
+  await page.keyboard.press("Backspace");
+  await page.keyboard.press("Backspace");
+  await page.keyboard.type("epo now");
+  await expect(linkChip(page, "https://github.com/acme/repo")).toHaveText("acme/repo");
+  await editor(page).press("Enter");
+  expect(await lastSubmit(page)).toBe("Open https://github.com/acme/repo now");
+});
+
+test("backspace after a link chip and its space deletes only the space", async ({ page }) => {
+  await openComposer(page);
+  await editor(page).focus();
+  await page.keyboard.type("Open https://example.com/path ");
+  await expect(linkChip(page, "https://example.com/path")).toHaveText("example.com/path");
+  await page.keyboard.press("Backspace");
+  await expect(linkChip(page, "https://example.com/path")).toHaveCount(0);
+  await expect(editor(page)).toHaveText("Open https://example.com/path");
+  await page.keyboard.press("Backspace");
+  await expect(editor(page)).toHaveText("Open https://example.com/pat");
+});

@@ -95,6 +95,43 @@ function badge(kind: ServiceLinkKind, label?: string | null) {
   return { kind, label: label?.trim() || SERVICE_LINK_NAMES[kind] };
 }
 
+const GENERIC_LINK_LABEL_MAX_LENGTH = 48;
+
+/**
+ * `https://docs.example.com/guide/setup?x=1` → `docs.example.com/guide/setup`;
+ * long paths keep the host and last segment. Returns null for non-http URLs
+ * and single-label hosts other than `localhost`, which are usually a URL
+ * still being typed.
+ */
+export function formatGenericLinkLabel(value: string) {
+  const url = parseHttpUrl(value);
+  if (!url) {
+    return null;
+  }
+  const host = url.host.replace(/^www\./, "");
+  if (!host.includes(".") && !/^localhost(?::\d+)?$/i.test(host)) {
+    return null;
+  }
+  const segments = pathSegments(url);
+  const path = segments.length ? `/${segments.join("/")}` : "";
+  if (host.length + path.length <= GENERIC_LINK_LABEL_MAX_LENGTH) {
+    return `${host}${path}`;
+  }
+  const last = segments[segments.length - 1] ?? "";
+  return segments.length > 1 ? `${host}/…/${last}` : `${host}${path}`;
+}
+
+/**
+ * A service page that is not one specific resource (docs, settings, lists)
+ * shows its `host/path`, or the service name at the site root.
+ */
+function pageBadge(kind: ServiceLinkKind, url: URL) {
+  return badge(
+    kind,
+    pathSegments(url).length ? formatGenericLinkLabel(url.href) : "",
+  );
+}
+
 /**
  * Turn a `Page-Title-0123abcd…` slug (Notion, Loom, Linear) into "Page Title",
  * dropping the trailing opaque id. Returns "" when only the id is left.
@@ -120,7 +157,6 @@ const GITHUB_RESERVED_OWNERS = new Set([
   "marketplace",
   "new",
   "notifications",
-  "orgs",
   "pricing",
   "pulls",
   "search",
@@ -135,13 +171,26 @@ function resolveGitHubBadge(url: URL): ServiceLinkBadgeInfo {
     return badge("github", "Gist");
   }
   const [owner, repo, section, ...rest] = pathSegments(url);
+  // github.com/users/<name>/projects/<n> and github.com/orgs/<name>/…
+  if ((owner === "users" || owner === "orgs") && repo) {
+    return badge(
+      "github",
+      section === "projects" && /^\d+$/.test(rest[0] ?? "")
+        ? `${repo}/projects/${rest[0]}`
+        : repo,
+    );
+  }
   if (!owner || GITHUB_RESERVED_OWNERS.has(owner.toLowerCase())) {
-    return badge("github");
+    return pageBadge("github", url);
   }
   if (!repo) {
     return badge("github", owner);
   }
   const first = rest[0] ?? "";
+  // github.com/<owner>/<repo>/pull/new/<branch> opens a PR for a branch.
+  if (section === "pull" && first === "new" && rest.length > 1) {
+    return badge("github", `${repo}:${rest.slice(1).join("/")}`);
+  }
   switch (section) {
     case "pull":
     case "pulls":
@@ -185,6 +234,31 @@ function resolveGitHubBadge(url: URL): ServiceLinkBadgeInfo {
   }
 }
 
+// Top-level vercel.com pages that are not a team dashboard.
+const VERCEL_RESERVED_PATHS = new Set([
+  "account",
+  "ai",
+  "blog",
+  "changelog",
+  "contact",
+  "customers",
+  "dashboard",
+  "docs",
+  "enterprise",
+  "guides",
+  "integrations",
+  "kb",
+  "legal",
+  "login",
+  "marketplace",
+  "new",
+  "pricing",
+  "products",
+  "signup",
+  "solutions",
+  "templates",
+]);
+
 function resolveGitLabBadge(url: URL): ServiceLinkBadgeInfo {
   const segments = pathSegments(url);
   const separator = segments.indexOf("-");
@@ -214,7 +288,8 @@ function resolveLinearBadge(url: URL): ServiceLinkBadgeInfo {
   if (section === "project" && id) {
     return badge("linear", humanizeSlugWithTrailingId(id));
   }
-  return badge("linear", slug ? humanizeSlugWithTrailingId(slug) : "");
+  const title = slug ? humanizeSlugWithTrailingId(slug) : "";
+  return title ? badge("linear", title) : pageBadge("linear", url);
 }
 
 function resolveSlackBadge(url: URL, value: string): ServiceLinkBadgeInfo {
@@ -244,7 +319,7 @@ function resolveSlackBadge(url: URL, value: string): ServiceLinkBadgeInfo {
   if (segments[0] === "docs" || segments[0] === "canvas") {
     return badge("slack", i18n.t("ui:serviceLinkBadge.slackCanvas"));
   }
-  return badge("slack");
+  return pageBadge("slack", url);
 }
 
 function resolveGoogleBadge(url: URL, host: string): ServiceLinkBadgeInfo | null {
@@ -260,12 +335,9 @@ function resolveGoogleBadge(url: URL, host: string): ServiceLinkBadgeInfo | null
   }
   if (host === "meet.google.com") {
     const [code] = pathSegments(url);
-    return badge(
-      "google-meet",
-      code && /^[a-z]{3,4}-[a-z]{4}-[a-z]{3,4}$/i.test(code)
-        ? `Meet ${code}`
-        : "",
-    );
+    return code && /^[a-z]{3,4}-[a-z]{4}-[a-z]{3,4}$/i.test(code)
+      ? badge("google-meet", `Meet ${code}`)
+      : pageBadge("google-meet", url);
   }
   return null;
 }
@@ -279,7 +351,9 @@ function resolveStorybookBadge(url: URL): ServiceLinkBadgeInfo | null {
     (url.pathname.endsWith("/iframe.html")
       ? url.searchParams.get("id")?.trim()
       : undefined);
-  if (!storyId) {
+  // Story ids always join the component and story with `--`; requiring it
+  // keeps unrelated `?path=/docs/…` or `iframe.html?id=…` URLs out.
+  if (!storyId || !storyId.includes("--")) {
     return null;
   }
   // `components-button--primary` → "Components Button / Primary". Story ids
@@ -387,33 +461,26 @@ export function resolveServiceLinkBadge(
 
   if (isHostOrSubdomain(host, "zoom.us")) {
     const [section, meetingId] = pathSegments(url);
-    return badge(
-      "zoom",
-      (section === "j" || section === "my") && meetingId
-        ? `Zoom ${meetingId}`
-        : "",
-    );
+    return (section === "j" || section === "my") && meetingId
+      ? badge("zoom", `Zoom ${meetingId}`)
+      : pageBadge("zoom", url);
   }
 
   if (host === "loom.com") {
     const [section, slug] = pathSegments(url);
-    return badge(
-      "loom",
-      (section === "share" || section === "embed") && slug
-        ? humanizeSlugWithTrailingId(slug)
-        : "",
-    );
+    return (section === "share" || section === "embed") && slug
+      ? badge("loom", humanizeSlugWithTrailingId(slug))
+      : pageBadge("loom", url);
   }
 
   if (isHostOrSubdomain(host, "sentry.io")) {
     const segments = pathSegments(url);
-    const issueId = segments[segments.indexOf("issues") + 1];
-    return badge(
-      "sentry",
-      segments.includes("issues") && issueId && /^\d+$/.test(issueId)
-        ? `Sentry #${issueId}`
-        : "",
-    );
+    const issueId = segments.includes("issues")
+      ? segments[segments.indexOf("issues") + 1]
+      : undefined;
+    return issueId && /^\d+$/.test(issueId)
+      ? badge("sentry", `Sentry #${issueId}`)
+      : pageBadge("sentry", url);
   }
 
   if (
@@ -421,7 +488,7 @@ export function resolveServiceLinkBadge(
     isHostOrSubdomain(host, "datadoghq.eu") ||
     isHostOrSubdomain(host, "ddog-gov.com")
   ) {
-    return badge("datadog");
+    return pageBadge("datadog", url);
   }
 
   if (host.endsWith(".vercel.app")) {
@@ -429,7 +496,10 @@ export function resolveServiceLinkBadge(
   }
   if (host === "vercel.com") {
     const [team, project] = pathSegments(url);
-    return badge("vercel", project ? `${team}/${project}` : "");
+    if (!team || VERCEL_RESERVED_PATHS.has(team.toLowerCase())) {
+      return pageBadge("vercel", url);
+    }
+    return badge("vercel", project ? `${team}/${project}` : team);
   }
 
   const amplifyReference = extractAmplifyLinkReference(value);
