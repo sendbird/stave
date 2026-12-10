@@ -957,6 +957,8 @@
     "undo": "Undo",
     "failed": "Could not reset the Information panel.",
     "workspaceChanged": "The workspace changed before the reset finished, so nothing was reset.",
+    "rollbackFailed": "The reset stopped before changing the panel, but some plan files or the shared-instructions draft could not be put back. Check the plans archive folder.",
+    "directionDraftClearFailed": "The unsaved shared-instructions draft could not be cleared and may reappear.",
     "planArchiveFailed": "Plan files could not be archived and were left in place.",
     "undoFailed": "Could not undo the Information panel reset.",
     "undoWorkspaceChanged": "The panel contents were not restored because another workspace is open.",

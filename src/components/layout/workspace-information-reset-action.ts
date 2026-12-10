@@ -37,22 +37,33 @@ export interface WorkspaceInformationResetOutcome {
   planMoves: WorkspacePlanFileMove[];
   directionDraft: WorkspaceResumeBriefDraft | null;
   planArchiveFailed: boolean;
+  /** The stored shared-instructions draft could not be read or cleared, so it may reappear. */
+  directionDraftClearFailed: boolean;
 }
 
-/** Thrown when the user switched workspaces while the reset was running. */
-export class WorkspaceInformationResetWorkspaceChangedError extends Error {
-  constructor() {
-    super("The active workspace changed before the reset finished.");
-    this.name = "WorkspaceInformationResetWorkspaceChangedError";
+/**
+ * The reset stopped before changing the panel state. `rollbackFailed` is true
+ * when plan files or the draft could not be put back.
+ */
+export class WorkspaceInformationResetAbortedError extends Error {
+  constructor(
+    readonly reason: "workspaceChanged" | "failed",
+    readonly rollbackFailed: boolean,
+    options?: { cause?: unknown },
+  ) {
+    super(
+      reason === "workspaceChanged"
+        ? "The active workspace changed before the reset finished."
+        : "The Information panel reset failed.",
+      options,
+    );
+    this.name = "WorkspaceInformationResetAbortedError";
   }
 }
 
-const EMPTY_SNAPSHOT: WorkspaceInformationResetSnapshot = {
-  sections: [],
-  previous: {},
-  removedAnchorIds: [],
-  turnSummary: undefined,
-};
+function emptySnapshot(): WorkspaceInformationResetSnapshot {
+  return { sections: [], previous: {}, removedAnchorIds: [], turnSummary: undefined };
+}
 
 async function archivePlans(deps: WorkspaceInformationResetDeps, workspacePath: string) {
   try {
@@ -63,10 +74,39 @@ async function archivePlans(deps: WorkspaceInformationResetDeps, workspacePath: 
   }
 }
 
+/** Puts archived plans and a cleared draft back; returns false when any part failed. */
+async function rollBack(args: {
+  deps: WorkspaceInformationResetDeps;
+  workspaceId: string;
+  workspacePath: string;
+  planMoves: WorkspacePlanFileMove[];
+  clearedDraft: WorkspaceResumeBriefDraft | null;
+}): Promise<boolean> {
+  const { deps, workspaceId, workspacePath, planMoves, clearedDraft } = args;
+  let ok = true;
+  if (planMoves.length > 0) {
+    const result = await deps
+      .restoreWorkspacePlans(workspacePath, planMoves)
+      .catch(() => null);
+    if (!result?.ok || result.skipped.length > 0) ok = false;
+    deps.notifyWorkspacePlansChanged();
+  }
+  if (clearedDraft) {
+    const saved = await deps.saveDirectionDraft(workspaceId, clearedDraft).then(
+      () => true,
+      () => false,
+    );
+    if (!saved) ok = false;
+  }
+  return ok;
+}
+
 /**
  * Archives plan files, clears the shared-instructions draft and resets the
  * chosen sections of the active workspace's Information panel. A failed plan
- * archive does not stop the state reset; it is reported in the outcome.
+ * archive or draft clear does not stop the state reset; both are reported in
+ * the outcome. If the state cannot be reset, the files and draft are put back
+ * and `WorkspaceInformationResetAbortedError` is thrown.
  */
 export async function runWorkspaceInformationReset(args: {
   workspaceId: string;
@@ -82,6 +122,9 @@ export async function runWorkspaceInformationReset(args: {
     : { moves: [] as WorkspacePlanFileMove[], failed: false };
 
   let directionDraft: WorkspaceResumeBriefDraft | null = null;
+  let directionDraftClearFailed = false;
+  // Set only once the stored draft is actually gone, so a rollback re-saves it.
+  let clearedDraft: WorkspaceResumeBriefDraft | null = null;
   if (sections.includes("direction")) {
     // When the draft cannot be read, leave it in storage: clearing an unread
     // draft would make it unrecoverable by undo.
@@ -89,36 +132,49 @@ export async function runWorkspaceInformationReset(args: {
       (draft) => ({ ok: true as const, draft }),
       () => ({ ok: false as const }),
     );
-    if (loaded.ok) {
+    if (!loaded.ok) {
+      directionDraftClearFailed = true;
+    } else if (loaded.draft) {
       directionDraft = loaded.draft;
-      if (directionDraft) {
-        await deps.saveDirectionDraft(workspaceId, null).catch(() => {});
-      }
+      const cleared = await deps.saveDirectionDraft(workspaceId, null).then(
+        () => true,
+        () => false,
+      );
+      if (cleared) clearedDraft = loaded.draft;
+      else directionDraftClearFailed = true;
     }
   }
+
+  const abort = async (reason: "workspaceChanged" | "failed", cause?: unknown) => {
+    const rolledBack = await rollBack({
+      deps,
+      workspaceId,
+      workspacePath,
+      planMoves: plans.moves,
+      clearedDraft,
+    });
+    return new WorkspaceInformationResetAbortedError(reason, !rolledBack, { cause });
+  };
 
   // The store only edits the active workspace. If the user switched away while
   // the files were moving, put everything back instead of resetting the wrong one.
   if (deps.getActiveWorkspaceId() !== workspaceId) {
-    if (plans.moves.length > 0) {
-      await deps.restoreWorkspacePlans(workspacePath, plans.moves).catch(() => null);
-      deps.notifyWorkspacePlansChanged();
-    }
-    if (directionDraft) {
-      await deps.saveDirectionDraft(workspaceId, directionDraft).catch(() => {});
-    }
-    throw new WorkspaceInformationResetWorkspaceChangedError();
+    throw await abort("workspaceChanged");
   }
 
-  let snapshot = EMPTY_SNAPSHOT;
+  let snapshot = emptySnapshot();
   let anchorsCleared = false;
   if (sections.length > 0) {
-    deps.updateWorkspaceInformation((current) => {
-      const result = resetWorkspaceInformationState({ state: current, sections });
-      snapshot = result.snapshot;
-      anchorsCleared = result.anchorsCleared;
-      return result.state;
-    });
+    try {
+      deps.updateWorkspaceInformation((current) => {
+        const result = resetWorkspaceInformationState({ state: current, sections });
+        snapshot = result.snapshot;
+        anchorsCleared = result.anchorsCleared;
+        return result.state;
+      });
+    } catch (error) {
+      throw await abort("failed", error);
+    }
   }
   if (anchorsCleared) {
     deps.clearWorkspaceIntentCompliance(workspaceId);
@@ -132,6 +188,7 @@ export async function runWorkspaceInformationReset(args: {
     planMoves: plans.moves,
     directionDraft,
     planArchiveFailed: plans.failed,
+    directionDraftClearFailed,
   };
 }
 

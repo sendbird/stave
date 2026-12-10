@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import type { WorkspacePlanFileMove } from "../electron/shared/workspace-plan-archive";
 import {
+  WorkspaceInformationResetAbortedError,
   runWorkspaceInformationReset,
   undoWorkspaceInformationReset,
   type WorkspaceInformationResetDeps,
@@ -225,4 +226,120 @@ test("stops before touching the state when the workspace changed", async () => {
   expect(harness.information.todos).toHaveLength(1);
   expect(harness.savedDraft).toBe(draft);
   expect(harness.calls).toContain("restoreWorkspacePlans:/repo:2");
+});
+
+test("flags a direction draft that could not be cleared", async () => {
+  const harness = createHarness();
+  harness.deps.saveDirectionDraft = async () => {
+    throw new Error("storage down");
+  };
+  const outcome = await runWorkspaceInformationReset({
+    workspaceId: "ws-1",
+    workspacePath: "/repo",
+    sections: ["direction"],
+    includePlans: false,
+    deps: harness.deps,
+  });
+
+  expect(outcome.directionDraftClearFailed).toBe(true);
+  expect(harness.information.resumeBrief).toBeNull();
+});
+
+test("flags a direction draft that could not be read", async () => {
+  const harness = createHarness();
+  harness.deps.loadDirectionDraft = async () => {
+    throw new Error("storage down");
+  };
+  const outcome = await runWorkspaceInformationReset({
+    workspaceId: "ws-1",
+    workspacePath: "/repo",
+    sections: ["direction"],
+    includePlans: false,
+    deps: harness.deps,
+  });
+
+  expect(outcome.directionDraftClearFailed).toBe(true);
+  expect(harness.savedDraft).toBe(draft);
+});
+
+test("puts plans and the draft back when the state update throws", async () => {
+  const harness = createHarness();
+  harness.deps.updateWorkspaceInformation = () => {
+    throw new Error("store failed");
+  };
+
+  const error = await runWorkspaceInformationReset({
+    workspaceId: "ws-1",
+    workspacePath: "/repo",
+    sections: ["todo", "direction"],
+    includePlans: true,
+    deps: harness.deps,
+  }).catch((caught: unknown) => caught);
+
+  expect(error).toBeInstanceOf(WorkspaceInformationResetAbortedError);
+  expect((error as WorkspaceInformationResetAbortedError).reason).toBe("failed");
+  expect((error as WorkspaceInformationResetAbortedError).rollbackFailed).toBe(false);
+  expect(harness.calls).toContain("restoreWorkspacePlans:/repo:2");
+  expect(harness.savedDraft).toBe(draft);
+});
+
+test("reports a failed rollback when the workspace changed", async () => {
+  const harness = createHarness();
+  harness.deps.archiveWorkspacePlans = async () => {
+    harness.activeWorkspaceId = "ws-2";
+    return { ok: true as const, archiveDirectory: "archive/t", moves };
+  };
+  harness.deps.restoreWorkspacePlans = async () => ({ ok: false as const, stderr: "boom" });
+
+  const error = await runWorkspaceInformationReset({
+    workspaceId: "ws-1",
+    workspacePath: "/repo",
+    sections: ["todo"],
+    includePlans: true,
+    deps: harness.deps,
+  }).catch((caught: unknown) => caught);
+
+  expect(error).toBeInstanceOf(WorkspaceInformationResetAbortedError);
+  expect((error as WorkspaceInformationResetAbortedError).reason).toBe("workspaceChanged");
+  expect((error as WorkspaceInformationResetAbortedError).rollbackFailed).toBe(true);
+});
+
+test("undo keeps a draft written after the reset", async () => {
+  const harness = createHarness();
+  const outcome = await runWorkspaceInformationReset({
+    workspaceId: "ws-1",
+    workspacePath: "/repo",
+    sections: ["direction"],
+    includePlans: false,
+    deps: harness.deps,
+  });
+  const newer = { marker: "newer" } as unknown as WorkspaceResumeBriefDraft;
+  await harness.deps.saveDirectionDraft("ws-1", newer);
+
+  await undoWorkspaceInformationReset({
+    workspaceId: "ws-1",
+    workspacePath: "/repo",
+    outcome,
+    deps: harness.deps,
+  });
+
+  expect(harness.savedDraft).toBe(newer);
+  expect(harness.information.resumeBrief).toBe(brief);
+});
+
+test("a plans-only reset leaves the panel state untouched", async () => {
+  const harness = createHarness();
+  const before = harness.information;
+  const outcome = await runWorkspaceInformationReset({
+    workspaceId: "ws-1",
+    workspacePath: "/repo",
+    sections: [],
+    includePlans: true,
+    deps: harness.deps,
+  });
+
+  expect(harness.information).toBe(before);
+  expect(harness.calls).not.toContain("updateWorkspaceInformation");
+  expect(outcome.snapshot.sections).toEqual([]);
+  expect(outcome.planMoves).toEqual(moves);
 });

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Checkbox } from "@/components/aui/components/Checkbox";
 import { sx } from "@/components/aui/utils/stylex";
 import { Button } from "@/components/ui";
@@ -29,7 +29,7 @@ import {
 } from "@/lib/workspace-plan-archive-client";
 import { useAppStore } from "@/store/app.store";
 import {
-  WorkspaceInformationResetWorkspaceChangedError,
+  WorkspaceInformationResetAbortedError,
   runWorkspaceInformationReset,
   undoWorkspaceInformationReset,
   type WorkspaceInformationResetDeps,
@@ -61,8 +61,17 @@ export function WorkspaceInformationResetDialog(props: {
   workspacePath: string;
 }) {
   const { t } = useTranslation(["workspace", "common"]);
+  // While a reset runs, Escape and the overlay must not unmount the body: the
+  // run would lose its toasts and a second reset could start.
+  const busyRef = useRef(false);
   return (
-    <Dialog open={props.open} onOpenChange={props.onOpenChange}>
+    <Dialog
+      open={props.open}
+      onOpenChange={(next) => {
+        if (!next && busyRef.current) return;
+        props.onOpenChange(next);
+      }}
+    >
       <DialogContent>
         <DialogHeader>
           <DialogTitle>{t("workspace:workspaceInformationReset.title")}</DialogTitle>
@@ -74,6 +83,7 @@ export function WorkspaceInformationResetDialog(props: {
           <WorkspaceInformationResetBody
             workspaceId={props.workspaceId}
             workspacePath={props.workspacePath}
+            busyRef={busyRef}
             onClose={() => props.onOpenChange(false)}
           />
         ) : null}
@@ -85,9 +95,10 @@ export function WorkspaceInformationResetDialog(props: {
 function WorkspaceInformationResetBody(props: {
   workspaceId: string;
   workspacePath: string;
+  busyRef: { current: boolean };
   onClose: () => void;
 }) {
-  const { workspaceId, workspacePath, onClose } = props;
+  const { workspaceId, workspacePath, busyRef, onClose } = props;
   const { t } = useTranslation(["workspace", "common"]);
   const information = useAppStore((state) => state.workspaceInformation);
   const counts = useMemo(
@@ -139,6 +150,8 @@ function WorkspaceInformationResetBody(props: {
       : WORKSPACE_INFORMATION_SECTION_LABELS[section];
 
   const reset = async () => {
+    if (busyRef.current) return;
+    busyRef.current = true;
     setBusy(true);
     let outcome: WorkspaceInformationResetOutcome;
     try {
@@ -150,21 +163,29 @@ function WorkspaceInformationResetBody(props: {
         deps: storeResetDeps,
       });
     } catch (error) {
+      busyRef.current = false;
       setBusy(false);
       onClose();
+      const aborted = error instanceof WorkspaceInformationResetAbortedError ? error : null;
       toast.error(
         t(
-          error instanceof WorkspaceInformationResetWorkspaceChangedError
-            ? "workspace:workspaceInformationReset.workspaceChanged"
-            : "workspace:workspaceInformationReset.failed",
+          aborted?.rollbackFailed
+            ? "workspace:workspaceInformationReset.rollbackFailed"
+            : aborted?.reason === "workspaceChanged"
+              ? "workspace:workspaceInformationReset.workspaceChanged"
+              : "workspace:workspaceInformationReset.failed",
         ),
       );
       return;
     }
+    busyRef.current = false;
     setBusy(false);
     onClose();
     if (outcome.planArchiveFailed) {
       toast.error(t("workspace:workspaceInformationReset.planArchiveFailed"));
+    }
+    if (outcome.directionDraftClearFailed) {
+      toast.error(t("workspace:workspaceInformationReset.directionDraftClearFailed"));
     }
     if (outcome.snapshot.sections.length === 0 && outcome.planMoves.length === 0) {
       return;
