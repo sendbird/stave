@@ -360,8 +360,12 @@ for (const zoom of [1, 1.25]) {
         },
         { url: origin, factor },
       );
+    const pixelRatio = () => guestPage().evaluate(() => window.devicePixelRatio);
+    const baseRatio = await pixelRatio();
     await setZoom(zoom);
     try {
+      // The zoom reaches the page asynchronously; capture only once it has.
+      await expect.poll(pixelRatio).toBeCloseTo(baseRatio * zoom, 2);
       await guestPage().evaluate(() => window.scrollTo(0, 0));
       const before = await guestViewport();
       const geometry = await guestPage().evaluate(() => {
