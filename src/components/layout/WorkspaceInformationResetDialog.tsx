@@ -22,6 +22,7 @@ import {
   countWorkspaceInformationResetItems,
   type WorkspaceInformationResetSection,
 } from "@/lib/workspace-information-reset";
+import { listWorkspaceDocumentFilePaths } from "@/lib/workspace-document-file-paths";
 import { WORKSPACE_INFORMATION_SECTION_LABELS } from "@/lib/workspace-information-sections";
 import {
   archiveWorkspacePlans,
@@ -36,7 +37,6 @@ import {
   type WorkspaceInformationResetOutcome,
 } from "./workspace-information-reset-action";
 import { workspaceInformationResetDialogStyles as styles } from "./workspace-information-reset-dialog.styles";
-import { listWorkspaceDocumentFilePaths } from "./WorkspacePlansSection";
 
 const storeResetDeps: WorkspaceInformationResetDeps = {
   getActiveWorkspaceId: () => useAppStore.getState().activeWorkspaceId,
