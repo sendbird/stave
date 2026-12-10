@@ -25,6 +25,7 @@ import {
   AutomationInformationResourceCreateInputSchema,
   AutomationUpsertInputSchema,
 } from "../../src/lib/automations";
+import { WORKSPACE_INFORMATION_RESET_SECTIONS } from "../../src/lib/workspace-information-reset";
 import { WakeUpUpsertInputSchema } from "../../src/lib/supervision/wake-up-policy";
 import {
   REPOSITORY_MEMORY_CONTENT_MAX_CHARS,
@@ -109,6 +110,7 @@ import {
   addWorkspaceTodo,
   appendWorkspaceNotes,
   clearWorkspaceNotes,
+  resetWorkspaceInformation,
   createWorkspace,
   forgetRepositoryMemory,
   getWorkspaceInformation,
@@ -1365,6 +1367,27 @@ function createToolServer(options?: {
         result: await clearWorkspaceNotes({
           workspaceId,
         }),
+      }),
+  );
+
+  server.registerTool(
+    "stave_reset_workspace_information",
+    {
+      description:
+        "Clears the Information panel for a new piece of work; plan files move to an archive folder; requires user approval. Omit sections to reset every section and the plan files.",
+      inputSchema: {
+        workspaceId: z.string().min(1).describe("Workspace id."),
+        sections: z
+          .array(z.enum([...WORKSPACE_INFORMATION_RESET_SECTIONS, "plans"]))
+          .optional()
+          .describe(
+            "Sections to reset (todo, note, direction, github, jira, crane, confluence, storybook, amplify, slack, figma, custom, plans). Defaults to all.",
+          ),
+      },
+    },
+    async ({ workspaceId, sections }) =>
+      toStructuredResult({
+        result: await resetWorkspaceInformation({ workspaceId, sections }),
       }),
   );
 

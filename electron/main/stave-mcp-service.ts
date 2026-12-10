@@ -161,6 +161,18 @@ export async function clearWorkspaceNotes(args: { workspaceId: string }) {
   }>("clear-workspace-notes", args);
 }
 
+export async function resetWorkspaceInformation(args: {
+  workspaceId: string;
+  sections?: Array<
+    | import("../../src/lib/workspace-information-reset").WorkspaceInformationResetSection
+    | "plans"
+  >;
+}) {
+  return invokeLocalMcp<
+    import("../host-service/local-mcp-workspace-information").WorkspaceInformationResetToolResult
+  >("reset-workspace-information", args);
+}
+
 export async function addWorkspaceTodo(args: {
   workspaceId: string;
   text: string;

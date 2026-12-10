@@ -18,6 +18,11 @@ import {
   type WorkspaceTodoStatus,
 } from "../../src/lib/workspace-information";
 import {
+  WORKSPACE_INFORMATION_RESET_SECTIONS,
+  resetWorkspaceInformationState,
+  type WorkspaceInformationResetSection,
+} from "../../src/lib/workspace-information-reset";
+import {
   WORKSPACE_INFORMATION_RESOURCE_KINDS,
   type WorkspaceInformationResourceKind,
 } from "../../src/lib/local-mcp";
@@ -33,6 +38,19 @@ export interface LocalMcpWorkspaceInformationDependencies {
     workspaceId: string;
     updater: (current: WorkspaceInformationState) => WorkspaceInformationState;
   }) => Promise<WorkspaceInformationMutationResult>;
+  /** Moves the workspace's plan files into the archive folder. Absent where plans are not reachable. */
+  archiveWorkspacePlans?: (args: { workspaceId: string }) => Promise<{
+    archiveDirectory: string | null;
+    moves: readonly unknown[];
+  }>;
+}
+
+export type WorkspaceInformationMcpResetSection = WorkspaceInformationResetSection | "plans";
+
+export interface WorkspaceInformationResetToolResult extends WorkspaceInformationMutationResult {
+  resetSections: string[];
+  archivedPlanDirectory: string | null;
+  archivedPlanFiles: number;
 }
 
 
@@ -224,6 +242,7 @@ function withUrlDerivedResourceLabels(args: {
 export function createLocalMcpWorkspaceInformation({
   getWorkspaceInformation,
   updateWorkspaceInformationState,
+  archiveWorkspacePlans,
 }: LocalMcpWorkspaceInformationDependencies) {
   async function replaceWorkspaceNotes(args: { workspaceId: string; notes: string }) {
     return updateWorkspaceInformationState({
@@ -251,6 +270,39 @@ export function createLocalMcpWorkspaceInformation({
       workspaceId: args.workspaceId,
       updater: (current) => ({ ...current, notes: "" }),
     });
+  }
+
+  async function resetWorkspaceInformation(args: {
+    workspaceId: string;
+    sections?: readonly WorkspaceInformationMcpResetSection[];
+  }): Promise<WorkspaceInformationResetToolResult> {
+    const requested = args.sections ?? [...WORKSPACE_INFORMATION_RESET_SECTIONS, "plans" as const];
+    const includePlans = requested.includes("plans");
+    const stateSections = WORKSPACE_INFORMATION_RESET_SECTIONS.filter((section) =>
+      requested.includes(section),
+    );
+    // Archive first: if it throws, nothing has changed and the agent sees the error.
+    let archiveDirectory: string | null = null;
+    let archivedFiles = 0;
+    if (includePlans) {
+      if (!archiveWorkspacePlans) {
+        throw new Error("Workspace plan archiving is not available here.");
+      }
+      const archived = await archiveWorkspacePlans({ workspaceId: args.workspaceId });
+      archiveDirectory = archived.archiveDirectory;
+      archivedFiles = archived.moves.length;
+    }
+    const updated = await updateWorkspaceInformationState({
+      workspaceId: args.workspaceId,
+      updater: (current) =>
+        resetWorkspaceInformationState({ state: current, sections: stateSections }).state,
+    });
+    return {
+      ...updated,
+      resetSections: includePlans ? [...stateSections, "plans"] : [...stateSections],
+      archivedPlanDirectory: archiveDirectory,
+      archivedPlanFiles: archivedFiles,
+    };
   }
 
   async function addWorkspaceTodo(args: { workspaceId: string; text: string }) {
@@ -675,6 +727,7 @@ export function createLocalMcpWorkspaceInformation({
     replaceWorkspaceNotes,
     appendWorkspaceNotes,
     clearWorkspaceNotes,
+    resetWorkspaceInformation,
     addWorkspaceTodo,
     updateWorkspaceTodo,
     removeWorkspaceTodo,

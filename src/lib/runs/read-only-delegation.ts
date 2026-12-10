@@ -79,6 +79,7 @@ export const READ_ONLY_STAVE_METADATA_TOOLS = [
  */
 export const DENIED_READ_ONLY_DELEGATION_STAVE_TOOLS = [
   "stave_clear_workspace_notes",
+  "stave_reset_workspace_information",
   "stave_replace_workspace_notes",
   "stave_remove_workspace_custom_field",
   "stave_remove_workspace_resource",

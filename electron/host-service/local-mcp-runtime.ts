@@ -1,4 +1,5 @@
 import { ProviderDecisionDeliveryError } from "../providers/provider-decision-delivery-error";
+import { archiveWorkspacePlanFiles } from "../shared/workspace-plan-archive";
 import { createGitWorktree, runWorkspaceGit } from "../shared/git-worktree-create";
 import { WorktreeCreationError, type WorktreeCreationFailure } from "../../src/lib/git-worktree-creation";
 import { NotificationTaskStatusArgsSchema } from "../../src/lib/notifications/native-notification-contract";
@@ -846,6 +847,7 @@ export const {
   replaceWorkspaceNotes,
   appendWorkspaceNotes,
   clearWorkspaceNotes,
+  resetWorkspaceInformation,
   addWorkspaceTodo,
   updateWorkspaceTodo,
   removeWorkspaceTodo,
@@ -860,6 +862,13 @@ export const {
 } = createLocalMcpWorkspaceInformation({
   getWorkspaceInformation,
   updateWorkspaceInformationState,
+  archiveWorkspacePlans: async ({ workspaceId }) => {
+    const workspaceRoot = await resolveKnownWorkspacePath(workspaceId);
+    if (!workspaceRoot) {
+      throw new Error("Workspace root is not known; plan files cannot be archived.");
+    }
+    return archiveWorkspacePlanFiles({ workspaceRoot });
+  },
 });
 
 export interface RepositoryMemoryRememberToolResult {
@@ -2672,6 +2681,16 @@ export async function respondUserInput(args: HostUserInputArgs) {
     load: (workspaceId, taskId) => loadTaskInteractionSession(workspaceId, taskId, args.expectedMessageId != null), respond: providerRuntime.respondUserInput,
     cache: cacheWorkspaceSession, persist: queueWorkspaceSessionPersist,
   });
+}
+
+/** The checkout path of a known workspace, or null when no repository lists it. */
+export async function resolveKnownWorkspacePath(workspaceId: string): Promise<string | null> {
+  const repositories = await listKnownRepositories();
+  for (const repository of repositories) {
+    const workspace = repository.workspaces.find((candidate) => candidate.id === workspaceId);
+    if (workspace) return workspace.path;
+  }
+  return null;
 }
 
 export async function listKnownRepositories() {

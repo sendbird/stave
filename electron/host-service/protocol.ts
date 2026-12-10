@@ -504,6 +504,7 @@ export type HostLocalMcpAction =
   | "append-workspace-notes"
   | "write-workspace-plan-file"
   | "clear-workspace-notes"
+  | "reset-workspace-information"
   | "add-workspace-todo"
   | "update-workspace-todo"
   | "remove-workspace-todo"
