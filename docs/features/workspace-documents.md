@@ -151,6 +151,27 @@ keeps the last complete view and prompts you to **Reload**.
   it with `@`. Across all deleted workspaces, the 200 most recently updated
   documents are kept.
 
+### Archived Plans
+
+**Reset panel…** in the Information panel's section menu (and the
+`stave_reset_workspace_information` Local MCP tool) can clear the Documents
+list for a new piece of work. Stave does not delete the files:
+
+- The Markdown files directly in `.stave/context/plans/` and the legacy
+  `.stave/plans/` move into `.stave/context/plans/archive/<timestamp>/`, for
+  example `.stave/context/plans/archive/2026-12-10T01-02-03/`. A legacy file
+  whose name is already taken gets a `legacy-` prefix.
+- Archived documents leave the Documents list, because the list shows only
+  files directly in the document folders. Their recorded revisions stay in
+  Stave's database.
+- **Undo** on the toast after a reset moves the files back. A file you
+  recreated at the same path in the meantime is kept, and its archived copy
+  stays in the archive folder. An agent's reset through Local MCP has no Undo;
+  move the files back by hand.
+- File names are matched case-sensitively, like the list: `PLAN.MD` is neither
+  listed nor archived. A symbolic link is listed but never moved, so it stays
+  in the folder.
+
 ## Limitations And Advanced Options
 
 - Only Markdown files directly inside the document folders are documents.

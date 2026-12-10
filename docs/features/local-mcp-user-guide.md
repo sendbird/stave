@@ -155,6 +155,7 @@ For workspace Information panel management, also use:
 - `stave_replace_workspace_notes`
 - `stave_append_workspace_notes`
 - `stave_clear_workspace_notes`
+- `stave_reset_workspace_information` — `{ workspaceId, sections? }`; clears the Information panel for a new piece of work, the same reset as **Reset panel…** in the panel's section menu. `sections` picks what to clear from `todo`, `note`, `direction` (the saved shared instructions; an unsaved draft of them is discarded too), `github`, `jira`, `crane`, `confluence`, `storybook`, `amplify`, `slack`, `figma`, `custom` and `plans`; leave it out to clear everything, and an empty list is rejected. `plans` moves the Markdown files directly under `.stave/context/plans/` and `.stave/plans/` into `.stave/context/plans/archive/<timestamp>/` instead of deleting them (see [Workspace documents](workspace-documents.md#archived-plans)). The result is the updated panel plus `resetSections`, `archivedPlanDirectory` and `archivedPlanFiles`. Clearing every intent-guard anchor also drops the intent-guard verdict. A plans-only call leaves the panel state, including the latest turn summary, untouched. Unlike the dialog, there is no Undo toast for an agent's reset; restore archived plans by moving them back by hand. It is not on the always-allowed list, so it asks for approval unless the task runs in a prompt-free permission mode, and read-only runs cannot call it
 - `stave_add_workspace_todo`
 - `stave_update_workspace_todo`
 - `stave_remove_workspace_todo`
