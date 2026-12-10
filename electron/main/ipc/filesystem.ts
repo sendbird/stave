@@ -5,6 +5,8 @@ import os from "node:os";
 import path from "node:path";
 import { z } from "zod";
 import {
+  ArchiveWorkspacePlansArgsSchema,
+  RestoreWorkspacePlansArgsSchema,
   FilesystemCreateDirectoryArgsSchema,
   FilesystemCreateFileArgsSchema,
   FilesystemDeleteDirectoryArgsSchema,
@@ -18,6 +20,10 @@ import {
   OpenExternalArgsSchema,
   OpenPathArgsSchema,
 } from "./schemas";
+import {
+  archiveWorkspacePlanFiles,
+  restoreArchivedWorkspacePlanFiles,
+} from "../../shared/workspace-plan-archive";
 import { readFilePreviewRange } from "../utils/file-preview-range";
 import { openExternalWithFallback } from "../utils/external-url";
 import {
@@ -407,6 +413,35 @@ export function registerFilesystemHandlers(
         stderr: String(error),
         ...(error instanceof DirectoryNotFoundError ? { missing: true } : {}),
       };
+    }
+  });
+
+  ipcMain.handle("fs:archive-workspace-plans", async (_event, args: unknown) => {
+    const parsed = ArchiveWorkspacePlansArgsSchema.safeParse(args);
+    if (!parsed.success) {
+      return { ok: false, stderr: "Invalid plan archive request." };
+    }
+    try {
+      const result = await archiveWorkspacePlanFiles({ workspaceRoot: parsed.data.rootPath });
+      return { ok: true, ...result };
+    } catch (error) {
+      return { ok: false, stderr: String(error) };
+    }
+  });
+
+  ipcMain.handle("fs:restore-workspace-plans", async (_event, args: unknown) => {
+    const parsed = RestoreWorkspacePlansArgsSchema.safeParse(args);
+    if (!parsed.success) {
+      return { ok: false, stderr: "Invalid plan restore request." };
+    }
+    try {
+      const result = await restoreArchivedWorkspacePlanFiles({
+        workspaceRoot: parsed.data.rootPath,
+        moves: parsed.data.moves,
+      });
+      return { ok: true, ...result };
+    } catch (error) {
+      return { ok: false, stderr: String(error) };
     }
   });
 

@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, 
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { listDirectoryEntries } from "../electron/main/utils/filesystem";
+import { ArchiveWorkspacePlansArgsSchema, RestoreWorkspacePlansArgsSchema } from "../electron/main/ipc/schemas";
 import {
   archiveWorkspacePlanFiles,
   restoreArchivedWorkspacePlanFiles,
@@ -146,5 +147,26 @@ describe("workspace plan archive", () => {
     await expect(
       restoreArchivedWorkspacePlanFiles({ workspaceRoot: root, moves: [{ from: "src/x.md", to: `${ARCHIVE}/x.md` }] }),
     ).rejects.toThrow();
+  });
+});
+
+describe("workspace plan archive IPC schemas", () => {
+  const move = { from: ".stave/plans/a.md", to: ".stave/plans/archive/a.md" };
+
+  test("restore schema accepts valid input and rejects 501 moves or NUL in rootPath", () => {
+    expect(RestoreWorkspacePlansArgsSchema.safeParse({ rootPath: "/tmp/ws", moves: [move] }).success).toBe(true);
+    expect(
+      RestoreWorkspacePlansArgsSchema.safeParse({ rootPath: "/tmp/ws", moves: Array.from({ length: 500 }, () => move) }).success,
+    ).toBe(true);
+    expect(
+      RestoreWorkspacePlansArgsSchema.safeParse({ rootPath: "/tmp/ws", moves: Array.from({ length: 501 }, () => move) }).success,
+    ).toBe(false);
+    expect(RestoreWorkspacePlansArgsSchema.safeParse({ rootPath: "/tmp/w\0s", moves: [move] }).success).toBe(false);
+  });
+
+  test("archive schema requires a clean rootPath", () => {
+    expect(ArchiveWorkspacePlansArgsSchema.safeParse({ rootPath: "/tmp/ws" }).success).toBe(true);
+    expect(ArchiveWorkspacePlansArgsSchema.safeParse({ rootPath: "/tmp/w\0s" }).success).toBe(false);
+    expect(ArchiveWorkspacePlansArgsSchema.safeParse({ rootPath: "" }).success).toBe(false);
   });
 });

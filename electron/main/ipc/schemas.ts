@@ -1427,6 +1427,32 @@ export const FilesystemRootArgsSchema = z
   })
   .strict();
 
+const WorkspacePlanArchiveRootPathSchema = FilesystemRootPathSchema.refine(
+  (value) => !value.includes("\0"),
+);
+
+export const ArchiveWorkspacePlansArgsSchema = z
+  .object({
+    rootPath: WorkspacePlanArchiveRootPathSchema,
+  })
+  .strict();
+
+export const RestoreWorkspacePlansArgsSchema = z
+  .object({
+    rootPath: WorkspacePlanArchiveRootPathSchema,
+    moves: z
+      .array(
+        z
+          .object({
+            from: FilesystemFilePathSchema,
+            to: FilesystemFilePathSchema,
+          })
+          .strict(),
+      )
+      .max(500),
+  })
+  .strict();
+
 export const FilesystemSearchScopeSchema = z
   .object({
     workspaceId: z.string().min(1).max(200),

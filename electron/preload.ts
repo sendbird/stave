@@ -1902,6 +1902,12 @@ contextBridge.exposeInMainWorld("api", {
       ipcRenderer.invoke("fs:list-files", args),
     listDirectory: (args: { rootPath: string; directoryPath?: string }) =>
       ipcRenderer.invoke("fs:list-directory", args),
+    archiveWorkspacePlans: (args: { rootPath: string }) =>
+      ipcRenderer.invoke("fs:archive-workspace-plans", args),
+    restoreWorkspacePlans: (args: {
+      rootPath: string;
+      moves: import("./shared/workspace-plan-archive").WorkspacePlanFileMove[];
+    }) => ipcRenderer.invoke("fs:restore-workspace-plans", args),
     readFile: (args: { rootPath: string; filePath: string; pastedText?: true }) =>
       ipcRenderer.invoke("fs:read-file", args),
     readPreviewRange: (args: import("../src/lib/fs/file-preview-reader").FilePreviewRangeRequest) =>
