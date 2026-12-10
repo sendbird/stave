@@ -496,7 +496,10 @@ export async function clickElement(
         button: "left",
         clickCount: 1,
       });
-      await sendCommand(webContentsId, "Input.dispatchMouseEvent", {
+      // A press the page already received is always released, even when the
+      // user took over meanwhile; a lone press leaves the page mid-click with
+      // a held button or a stuck drag. The pause still stops the next action.
+      await sendCdpCommandIfAttached(webContentsId, "Input.dispatchMouseEvent", {
         type: "mouseReleased",
         x: pt.x,
         y: pt.y,

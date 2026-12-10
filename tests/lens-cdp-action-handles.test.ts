@@ -21,6 +21,8 @@ const cleanupCommands: Array<{
 let callFailure: unknown = null;
 let boxFailure: unknown = null;
 let attachedForCleanup = true;
+let pauseAfterPress = false;
+let paused = false;
 let pendingScreenshot: Promise<void> | null = null;
 const crops: Array<{ x: number; y: number; width: number; height: number }> =
   [];
@@ -95,12 +97,14 @@ mock.module("../electron/main/browser/browser-cdp-controller", () => ({
     method: string,
     params?: Record<string, unknown>,
   ) => {
+    if (paused) throw new Error("Lens agent access is paused");
     if (
       method === "Page.enable" ||
       (method === "Runtime.evaluate" && params?.awaitPromise)
     )
       return { result: { value: true } };
     commands.push({ method, params });
+    if (pauseAfterPress && params?.type === "mousePressed") paused = true;
     if (method === "Runtime.callFunctionOn" && callFailure) {
       throw callFailure;
     }
@@ -156,6 +160,8 @@ beforeEach(() => {
   callFailure = null;
   boxFailure = null;
   attachedForCleanup = true;
+  pauseAfterPress = false;
+  paused = false;
   pendingScreenshot = null;
   crops.length = 0;
 });
@@ -201,10 +207,27 @@ test("click releases its resolved wrapper after dispatch", async () => {
   ).resolves.toBeUndefined();
 
   expect(
-    commands.filter(({ method }) => method === "Input.dispatchMouseEvent"),
-  ).toHaveLength(2);
+    commands.filter(({ method }) => method === "Input.dispatchMouseEvent")
+      .map(({ params }) => params?.type),
+  ).toEqual(["mousePressed"]);
   expect(cleanupCommands).toEqual([
+    {
+      method: "Input.dispatchMouseEvent",
+      params: { type: "mouseReleased", x: 20, y: 30, button: "left", clickCount: 1 },
+    },
     { method: "Runtime.releaseObject", params: { objectId: "ref-object-1" } },
+  ]);
+});
+
+test("click releases a delivered press even after the user takes over", async () => {
+  // The user takes over right after the press reaches the page: every later
+  // automated command is refused, but the press is still released.
+  pauseAfterPress = true;
+  const click = cdp.clickElement(webContents.id, "d1e1");
+  await expect(click).resolves.toBeUndefined();
+  expect(cleanupCommands.map(({ params }) => params?.type ?? params?.objectId)).toEqual([
+    "mouseReleased",
+    "ref-object-1",
   ]);
 });
 
@@ -236,8 +259,9 @@ test("cleanup never reattaches a closing debugger", async () => {
     cdp.clickElement(webContents.id, "d1e1"),
   ).resolves.toBeUndefined();
 
-  expect(cleanupCommands).toEqual([
-    { method: "Runtime.releaseObject", params: { objectId: "ref-object-1" } },
+  expect(cleanupCommands.map(({ method }) => method)).toEqual([
+    "Input.dispatchMouseEvent",
+    "Runtime.releaseObject",
   ]);
   expect(
     commands.some(({ method }) => method === "Runtime.releaseObject"),
