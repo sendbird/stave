@@ -93,6 +93,9 @@ export const McpAppView = memo(function McpAppView(props: McpAppViewProps) {
   const beside = useAppStore((state) =>
     state.mcpAppTabs.some((tab) => tab.reference.viewId === reference.viewId),
   );
+  // A view opens beside its task's tab. Until that tab is restored (or when
+  // the transcript shows outside one), there is nothing to open it beside.
+  const taskTabOpen = useAppStore((state) => state.openTaskTabIds.includes(taskId));
   const close = () => useAppStore.getState().closeMcpAppTab(reference.viewId);
   const open = () => {
     useAppStore.getState().openMcpAppTab({ reference, taskId, toolUseId: props.toolUseId });
@@ -113,7 +116,7 @@ export const McpAppView = memo(function McpAppView(props: McpAppViewProps) {
     );
   }
 
-  return <McpAppFrame {...props} onOpenBeside={inPane ? undefined : open} />;
+  return <McpAppFrame {...props} onOpenBeside={inPane || !taskTabOpen ? undefined : open} />;
 }, (previous, next) =>
   previous.reference.viewId === next.reference.viewId &&
   previous.taskId === next.taskId &&

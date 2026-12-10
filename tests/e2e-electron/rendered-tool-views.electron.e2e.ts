@@ -62,14 +62,11 @@ async function seedToolResult(page: Page, owner: { workspaceId: string; taskId: 
     });
   }, { ...owner, turnId: TURN_ID, at: AT, part });
   expect(result.ok).toBe(true);
-  await reloadWithTaskTab(page, owner.taskId);
+  // No wait for the task tab: "Open beside task" appears only once it is open.
+  await page.reload({ waitUntil: "domcontentloaded" });
 }
 
-/**
- * Reload, then wait for the task's tab to be restored: the transcript can
- * render before the pane state hydrates, and a view opened beside a task
- * whose tab is not open yet is ignored.
- */
+/** Reload, then wait for the task's tab and the views beside it to be restored. */
 async function reloadWithTaskTab(page: Page, taskId: string) {
   await page.reload({ waitUntil: "domcontentloaded" });
   await expect(page.locator(`[data-pane-tab-chip="task:${taskId}"]`)).toBeVisible({ timeout: 30_000 });
