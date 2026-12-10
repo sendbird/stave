@@ -324,6 +324,25 @@ describe("Claude MCP config file", () => {
     }
   });
 
+  test("the wrapped query works with a stream that only offers an async iterator", async () => {
+    const tempRoot = await makeTempDirectory();
+    const iteratorOnly = () => ({
+      async *[Symbol.asyncIterator]() {
+        yield { type: "system", subtype: "init" };
+      },
+    }) as unknown as AsyncGenerator<unknown, void>;
+    // With no process servers the stream passes through untouched.
+    const untouched = iteratorOnly();
+    expect(withClaudeMcpConfigFile(() => untouched, tempRoot)({ prompt: "hi", options: { mcpServers: { inProcess } } })).toBe(untouched);
+
+    const stream = withClaudeMcpConfigFile(iteratorOnly, tempRoot)({ prompt: "hi", options: { mcpServers: servers } });
+    expect(readdirSync(tempRoot)).toHaveLength(1);
+    const messages: unknown[] = [];
+    for await (const message of stream) messages.push(message);
+    expect(messages).toEqual([{ type: "system", subtype: "init" }]);
+    expect(readdirSync(tempRoot)).toEqual([]);
+  });
+
   test("the wrapped query removes the file when the query fails to start or is closed early", async () => {
     const tempRoot = await makeTempDirectory();
     const failing = withClaudeMcpConfigFile(() => {

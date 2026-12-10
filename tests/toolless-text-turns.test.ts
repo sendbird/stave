@@ -14,12 +14,19 @@ import type { BridgeEvent } from "../electron/providers/types";
  */
 
 const claudeOptions: Array<Record<string, unknown>> = [];
+/** Server names Claude received, in-process ones and those in its private `--mcp-config` file. */
+const claudeMcpServerNames: string[][] = [];
 const actualCliPathEnv = await import("../electron/providers/cli-path-env");
 const actualStaveLocalMcpManifest = await import("../electron/main/stave-local-mcp-manifest");
 
 mock.module("@anthropic-ai/claude-agent-sdk", () => ({
   query: (args: { options: Record<string, unknown> }) => {
     claudeOptions.push(args.options);
+    const configFile = (args.options.extraArgs as Record<string, unknown> | undefined)?.["mcp-config"];
+    const fileServers = typeof configFile === "string"
+      ? (JSON.parse(readFileSync(configFile, "utf8")) as { mcpServers: Record<string, unknown> }).mcpServers
+      : {};
+    claudeMcpServerNames.push(Object.keys({ ...(args.options.mcpServers as Record<string, unknown> | undefined), ...fileServers }));
     return {
       async *[Symbol.asyncIterator]() {
         yield { type: "system", subtype: "init", session_id: "session-1", permissionMode: "dontAsk", tools: [], mcp_servers: [] };
@@ -49,6 +56,7 @@ const { requestInlineCompletion } = await import("../electron/providers/inline-c
 const directories: string[] = [];
 afterEach(() => {
   claudeOptions.length = 0;
+  claudeMcpServerNames.length = 0;
   disposeAllCodexAppServerClients();
   for (const directory of directories.splice(0)) rmSync(directory, { recursive: true, force: true });
 });
@@ -103,7 +111,7 @@ describe("a tool-less Claude turn", () => {
     });
     expect(claudeOptions).toHaveLength(1);
     expect(claudeOptions[0]?.tools).toBeUndefined();
-    expect(Object.keys((claudeOptions[0]?.mcpServers as Record<string, unknown> | undefined) ?? {})).not.toEqual([]);
+    expect(claudeMcpServerNames[0]).not.toEqual([]);
   });
 });
 

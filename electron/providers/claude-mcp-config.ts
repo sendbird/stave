@@ -545,7 +545,10 @@ export function withClaudeMcpConfigFile<Q extends AsyncGenerator<unknown, void>>
   tempRoot?: string,
 ): (params: ClaudeQueryParams) => Q {
   return (params) => {
-    const { options, dispose } = moveClaudeMcpServersToConfigFile(params.options ?? {}, tempRoot);
+    const input = params.options ?? {};
+    const { options, dispose } = moveClaudeMcpServersToConfigFile(input, tempRoot);
+    // Nothing moved to a file, so there is nothing to release.
+    if (options === input) return queryFn(params as { prompt: never; options?: Options });
     let stream: Q;
     try {
       stream = queryFn({ ...params, options } as { prompt: never; options?: Options });
@@ -554,8 +557,10 @@ export function withClaudeMcpConfigFile<Q extends AsyncGenerator<unknown, void>>
       throw error;
     }
     // The SDK `Query` hands `for await` a separate iterator, so both it and
-    // the stream's own methods release the file.
+    // the stream's own methods release the file. Only methods an iterator
+    // actually has are wrapped.
     const release = (iterator: AsyncIterator<unknown>) => {
+      if (typeof iterator.next !== "function") return iterator;
       const next = iterator.next.bind(iterator);
       const finish = iterator.return?.bind(iterator);
       const fail = iterator.throw?.bind(iterator);
@@ -580,11 +585,13 @@ export function withClaudeMcpConfigFile<Q extends AsyncGenerator<unknown, void>>
       }
       return iterator;
     };
-    const iterate = stream[Symbol.asyncIterator].bind(stream);
-    stream[Symbol.asyncIterator] = () => {
-      const iterator = iterate();
-      return (iterator === stream ? stream : release(iterator)) as Q;
-    };
+    const iterate = stream[Symbol.asyncIterator];
+    if (typeof iterate === "function") {
+      stream[Symbol.asyncIterator] = () => {
+        const iterator = iterate.call(stream);
+        return (iterator === stream ? stream : release(iterator)) as Q;
+      };
+    }
     release(stream as AsyncIterator<unknown>);
     const close = (stream as { close?: () => void }).close;
     if (typeof close === "function") {
