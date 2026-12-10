@@ -1,6 +1,6 @@
 import { i18n, useTranslation } from "@/i18n";
-import { RotateCcw, Settings2 } from "lucide-react";
-import { useMemo } from "react";
+import { Eraser, RotateCcw, Settings2 } from "lucide-react";
+import { useMemo, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import {
   Button,
@@ -24,6 +24,7 @@ import {
 import { useAppStore } from "@/store/app.store";
 import { layoutShellStyles } from "./layout-shell.styles";
 import { workspaceInformationSectionMenuStyles as styles } from "./workspace-information-section-menu.styles";
+import { WorkspaceInformationResetDialog } from "./WorkspaceInformationResetDialog";
 
 export function WorkspaceInformationSectionMenu() {
   const { t: tI18n } = useTranslation(["workspace"]);
@@ -37,6 +38,11 @@ export function WorkspaceInformationSectionMenu() {
         state.updateSettings,
       ]),
     );
+  const activeWorkspaceId = useAppStore((state) => state.activeWorkspaceId);
+  const workspacePath = useAppStore(
+    (state) => state.workspacePathById[state.activeWorkspaceId] ?? "",
+  );
+  const [resetOpen, setResetOpen] = useState(false);
   const visibleSections = useMemo(
     () =>
       new Set(
@@ -51,77 +57,94 @@ export function WorkspaceInformationSectionMenu() {
   );
 
   return (
-    <DropdownMenu>
-      <Tooltip content={tI18n("workspace:workspaceInformationSectionMenu.configureInformationPanelSections")}>
-        <span className={sx(layoutShellStyles.inlineFlex)}>
-          <DropdownMenuTrigger
-            render={
-              <Button
-                variant="ghost"
-                size="icon"
-                xstyle={styles.trigger}
-                aria-label={tI18n("workspace:workspaceInformationSectionMenu.configureInformationPanelSections")}
-              />
-            }
-          >
-            <Settings2 className={sx(styles.triggerIcon)} />
-          </DropdownMenuTrigger>
-        </span>
-      </Tooltip>
-      <DropdownMenuContent align="end" xstyle={styles.content}>
-        <DropdownMenuLabel>{tI18n("workspace:workspaceInformationSectionMenu.visibleSections")}</DropdownMenuLabel>
-        {WORKSPACE_INFORMATION_SECTION_IDS.filter(
-          (id) =>
-            id !== "overview" &&
-            // Integration-gated sections stay out of the menu entirely while
-            // their integration is off and they hold nothing.
-            isWorkspaceInformationSectionAvailable({
-              id,
-              information,
-              craneConnectorEnabled,
-            }),
-        ).map((id) => {
-          // Plans live on the filesystem, so the menu cannot cheaply know
-          // whether they exist; skip the hint instead of showing a stale one.
-          const hasContent =
-            id !== "plans" &&
-            workspaceInformationSectionHasContent({
-              id,
-              information,
-            });
-          return (
-            <DropdownMenuCheckboxItem
-              key={id}
-              checked={visibleSections.has(id)}
-              onCheckedChange={(checked) =>
-                updateSettings({
-                  patch: {
-                    infoPanelSectionVisibility: {
-                      ...visibility,
-                      [id]: checked === true,
-                    },
-                  },
-                })
+    <>
+      <DropdownMenu>
+        <Tooltip content={tI18n("workspace:workspaceInformationSectionMenu.configureInformationPanelSections")}>
+          <span className={sx(layoutShellStyles.inlineFlex)}>
+            <DropdownMenuTrigger
+              render={
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  xstyle={styles.trigger}
+                  aria-label={tI18n("workspace:workspaceInformationSectionMenu.configureInformationPanelSections")}
+                />
               }
             >
-              <span className={sx(styles.itemLabel)}>
-                {WORKSPACE_INFORMATION_SECTION_LABELS[id]}
-              </span>
-              {hasContent ? (
-                <span className={sx(styles.itemHint)}>{tI18n("workspace:workspaceInformationSectionMenu.filled")}</span>
-              ) : null}
-            </DropdownMenuCheckboxItem>
-          );
-        })}
-        <DropdownMenuSeparator />
-        <DropdownMenuItem
-          onSelect={() =>
-            updateSettings({ patch: { infoPanelSectionVisibility: {} } })
-          }
-        >
-          <RotateCcw className={sx(styles.resetIcon)} />
-          {tI18n("workspace:workspaceInformationSectionMenu.resetToDefaults")}</DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
+              <Settings2 className={sx(styles.triggerIcon)} />
+            </DropdownMenuTrigger>
+          </span>
+        </Tooltip>
+        <DropdownMenuContent align="end" xstyle={styles.content}>
+          <DropdownMenuLabel>{tI18n("workspace:workspaceInformationSectionMenu.visibleSections")}</DropdownMenuLabel>
+          {WORKSPACE_INFORMATION_SECTION_IDS.filter(
+            (id) =>
+              id !== "overview" &&
+              // Integration-gated sections stay out of the menu entirely while
+              // their integration is off and they hold nothing.
+              isWorkspaceInformationSectionAvailable({
+                id,
+                information,
+                craneConnectorEnabled,
+              }),
+          ).map((id) => {
+            // Plans live on the filesystem, so the menu cannot cheaply know
+            // whether they exist; skip the hint instead of showing a stale one.
+            const hasContent =
+              id !== "plans" &&
+              workspaceInformationSectionHasContent({
+                id,
+                information,
+              });
+            return (
+              <DropdownMenuCheckboxItem
+                key={id}
+                checked={visibleSections.has(id)}
+                onCheckedChange={(checked) =>
+                  updateSettings({
+                    patch: {
+                      infoPanelSectionVisibility: {
+                        ...visibility,
+                        [id]: checked === true,
+                      },
+                    },
+                  })
+                }
+              >
+                <span className={sx(styles.itemLabel)}>
+                  {WORKSPACE_INFORMATION_SECTION_LABELS[id]}
+                </span>
+                {hasContent ? (
+                  <span className={sx(styles.itemHint)}>{tI18n("workspace:workspaceInformationSectionMenu.filled")}</span>
+                ) : null}
+              </DropdownMenuCheckboxItem>
+            );
+          })}
+          <DropdownMenuSeparator />
+          <DropdownMenuItem
+            onSelect={() =>
+              updateSettings({ patch: { infoPanelSectionVisibility: {} } })
+            }
+          >
+            <RotateCcw className={sx(styles.resetIcon)} />
+            {tI18n("workspace:workspaceInformationSectionMenu.resetToDefaults")}</DropdownMenuItem>
+          <DropdownMenuItem
+            disabled={!activeWorkspaceId || !workspacePath}
+            onSelect={() => setResetOpen(true)}
+          >
+            <Eraser className={sx(styles.resetIcon)} />
+            {tI18n("workspace:workspaceInformationSectionMenu.resetPanel")}
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+      {activeWorkspaceId && workspacePath ? (
+        <WorkspaceInformationResetDialog
+          open={resetOpen}
+          onOpenChange={setResetOpen}
+          workspaceId={activeWorkspaceId}
+          workspacePath={workspacePath}
+        />
+      ) : null}
+    </>
   );
 }

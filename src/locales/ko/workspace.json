@@ -920,7 +920,25 @@
     "configureInformationPanelSections": "정보 패널 섹션 구성",
     "visibleSections": "표시할 섹션",
     "filled": "내용 있음",
-    "resetToDefaults": "기본값으로 초기화"
+    "resetToDefaults": "기본값으로 초기화",
+    "resetPanel": "패널 내용 초기화…"
+  },
+  "workspaceInformationReset": {
+    "title": "정보 패널 초기화",
+    "description": "이 워크스페이스에서 선택한 섹션의 내용을 지웁니다. 계획 파일은 삭제하지 않고 보관 폴더로 옮깁니다. 초기화 직후에는 실행 취소할 수 있습니다.",
+    "direction": "공유 지침",
+    "plansLoading": "…",
+    "plansUnavailable": "—",
+    "reset": "초기화",
+    "done": "정보 패널을 초기화했습니다",
+    "undo": "실행 취소",
+    "failed": "정보 패널을 초기화하지 못했습니다.",
+    "workspaceChanged": "초기화가 끝나기 전에 워크스페이스가 바뀌어 아무것도 초기화하지 않았습니다.",
+    "planArchiveFailed": "계획 파일을 보관하지 못해 그대로 두었습니다.",
+    "undoFailed": "정보 패널 초기화를 실행 취소하지 못했습니다.",
+    "undoWorkspaceChanged": "다른 워크스페이스가 열려 있어 패널 내용은 되돌리지 않았습니다.",
+    "undoPlansFailed": "계획 파일을 되돌리지 못했습니다. 파일은 보관 폴더에 남아 있습니다.",
+    "undoSkippedPlans_other": "같은 이름의 파일이 있거나 보관본이 없어 계획 파일 {{count}}개를 되돌리지 못했습니다."
   },
   "workspacePlansSection": {
     "couldNotLoadPlans": "문서를 불러오지 못했습니다.",
