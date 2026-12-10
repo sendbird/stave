@@ -91,3 +91,15 @@ test("a question answered elsewhere is reported as settled only for the same mes
     .rejects.toMatchObject({ reason: undefined });
   expect(persisted).toHaveLength(0);
 });
+
+test("a recorded async decline fails when the saved card cannot be written", async () => {
+  const session = sessionWith("async");
+  const part = session.messagesByTask["task-1"]![0]!.parts[0] as { requestId: string };
+  part.requestId = "codex-async:call_1";
+  const { ports } = harness(session);
+  const writes: Array<boolean | undefined> = [];
+  ports.persist = async ({ rejectOnError }) => { writes.push(rejectOnError); if (rejectOnError) throw new Error("SQLITE_BUSY"); };
+  await expect(respondHostUserInput({ workspaceId: "ws", taskId: "task-1", requestId: "codex-async:call_1", expectedMessageId: "m1", denied: true, answerDelivered: true }, ports)).rejects.toThrow("SQLITE_BUSY");
+  // Only the record-only answer asks the write to fail loudly.
+  expect(writes).toEqual([true]);
+});
