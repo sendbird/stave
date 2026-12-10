@@ -74,11 +74,14 @@
     "label": "Plan a feature",
     "label2": "Fix an issue",
     "label3": "Review the code",
+    "starterPromptFeature": "Help me plan and implement a new feature in this workspace.",
+    "starterPromptFix": "Investigate and fix an issue in this workspace.",
+    "starterPromptReview": "Review the current code and suggest the most valuable improvements.",
     "ariaLabel": "Task starting points",
-    "chatAreaImpl": "Open a Repository",
+    "chatAreaImpl": "Open a repository",
     "chatAreaImpl2": "Select a local repository folder to get started.",
     "chatAreaImpl3": "Select Folder",
-    "chatAreaImpl4": "Pick a Workspace",
+    "chatAreaImpl4": "Pick a workspace",
     "chatAreaImpl5": "Select a workspace from the left sidebar to continue.",
     "archivedOn": "Archived on {{date}} · Restore to continue.",
     "archivedUndated": "Archived. Restore to continue.",
@@ -218,7 +221,9 @@
     "conversationTurnActions3": "Roll back to this response?",
     "conversationTurnActions4": "Stave will remove every later message from this task. Any later Codex turns will also be removed from its thread. Workspace file changes are not reverted.",
     "conversationTurnActions5": "Cancel",
-    "conversationTurnActions6": "Roll back conversation"
+    "conversationTurnActions6": "Roll back conversation",
+    "tarsFollowUp": "Tars follow-up",
+    "tarsFollowUpHint": "Open a Tars draft with this message as context"
   },
   "conversationTurnRail": {
     "ariaLabel": "Conversation turn navigator",
@@ -262,10 +267,10 @@
     "emptySplash": "Create a task to start a conversation, or open a CLI session for workspace work.",
     "emptySplash2": "New task",
     "ariaLabel": "Keyboard shortcut {{value1}} N",
-    "createTaskButton": "New Task",
+    "createTaskButton": "New task",
     "ariaLabel2": "Keyboard shortcut {{value1}} N",
-    "cliSessionDropdown": "New CLI Session",
-    "cliSessionDropdown2": "Start Here",
+    "cliSessionDropdown": "New CLI session",
+    "cliSessionDropdown2": "Start here",
     "copy": "{{value1}} is unavailable in this environment",
     "copy2": "Use the current workspace context",
     "emptySplash3": "Ready",
@@ -285,6 +290,12 @@
     "label2": "Dismiss",
     "tooltip2": "Drop this message without sending it",
     "failedOutgoingMessageBubble3": "Dismiss",
+    "editLabel": "Edit",
+    "editTooltip": "Move this message into the composer to change it",
+    "editCopied": "Message copied",
+    "editCopiedDescription": "The composer already has a draft, so it was left as it is. Paste the message where you want it.",
+    "editCopyFailed": "Couldn't copy the message",
+    "dismissed": "Message dismissed",
     "copy": "Couldn't send this message yet",
     "description": "The task is busy or waiting on a reply. Try again once it settles.",
     "sentence44": "Not sent — {{value1}}"
@@ -413,7 +424,7 @@
       "all": "All",
       "needsYou": "Needs you",
       "failed": "Failed",
-      "running": "Running",
+      "running": "Working",
       "done": "Done",
       "stopped": "Stopped"
     },
@@ -505,16 +516,8 @@
     "ariaLabel2": "Remove {{value1}}"
   },
   "taskStartGuide": {
-    "title": "Understand or decide",
-    "description": "Explore code, investigate a problem, or compare options.",
-    "title2": "Build or fix",
-    "description2": "Turn a concrete goal into a change you can review.",
-    "title3": "Research or write",
-    "description3": "Create a report, plan, or document using your work context.",
     "taskStartGuide": "What would you like to work on?",
     "taskStartGuide2": "Describe the outcome you want, or choose a starting point.",
-    "ariaLabel": "Use prompt: {{value1}}",
-    "copy": "Use prompt",
     "taskStartGuide3": "Review shared instructions",
     "taskStartGuide4": "Add shared instructions"
   },
@@ -652,6 +655,19 @@
     "fileChangeSummaryBlock_other": "{{value1}} files changed",
     "reviewTurn": "Review",
     "reviewTurnLabel": "Review this turn's changes"
+  },
+  "attachmentDelivery": {
+    "content": "Content included",
+    "image": "Image included",
+    "path": "Path only",
+    "excluded": "Excluded from send",
+    "reasonContent": "The file's text was included in the request.",
+    "reasonTooLarge": "Too large to include. The agent reads it from the workspace by path.",
+    "reasonBinary": "Not a text file. The agent reads it from the workspace by path.",
+    "reasonImage": "Sent by path: this model or image format takes no image input. The agent opens it from the workspace.",
+    "reasonImageNative": "Sent to the model as an image.",
+    "reasonPastedPreview": "A preview was included. The agent reads the full text from the saved file.",
+    "reasonMissing": "The file no longer existed when this message was sent, so the request left it out."
   },
   "chatPanelMessageParts": {
     "label": "Copy",
@@ -900,12 +916,12 @@
     "getTurnActivityStatusLabel2": "Failed",
     "getTurnActivityStatusLabel3": "Waiting",
     "getTurnActivityStatusLabel4": "Queued",
-    "getTurnActivityStatusLabel5": "Running",
+    "getTurnActivityStatusLabel5": "Working",
     "turnActivityStatusIcon": "Done",
     "turnActivityStatusIcon2": "Failed",
     "turnActivityStatusIcon3": "Waiting",
     "turnActivityStatusIcon4": "Queued",
-    "turnActivityStatusIcon5": "Running"
+    "turnActivityStatusIcon5": "Working"
   },
   "turnActivityUtils": {
     "describeRetainedTurnHeadline": "Turn failed",
@@ -924,7 +940,7 @@
     "title7": "Activity paused",
     "detail5": "No updates for {{value1}}",
     "detail6": "Waiting for the provider",
-    "label": "Waiting for approval",
+    "label": "Awaiting approval",
     "label2": "Waiting for your input",
     "label3": "Activity paused",
     "label5": "1 activity failed",
@@ -1320,7 +1336,8 @@
     "nextRemaining": "Next: {{text}}",
     "actionRequest": "Show request",
     "actionReview": "Review outputs",
-    "actionFailure": "See what failed",
+    "actionFailureMessage": "View failed message",
+    "actionFailurePanel": "Open task panel",
     "actionStall": "Check activity",
     "actionRun": "Open run progress",
     "actionSideQuestion": "Ask a side question",
@@ -1398,6 +1415,28 @@
   "forkReturn": {
     "sendResult": "Send result to original"
   },
+  "handoffFollowUp": {
+    "action": "New task from handoff",
+    "title": "New task from handoff items",
+    "description": "Choose what the new task starts with. Only the checked items of handoff revision {{revision}} go into its draft, with a link back to this task. The conversation is not copied.",
+    "choose": "Items to carry over",
+    "previewLabel": "Draft preview",
+    "create": "Create task draft",
+    "created": "New task drafted from the handoff items.",
+    "failed": "Could not create the task",
+    "sourceGone": "The source task is no longer open in this workspace.",
+    "recordChanged": "The handoff record was saved again. Open this again to review the current items.",
+    "nothingChosen": "Choose at least one item.",
+    "createFailed": "The new task could not be created.",
+    "taskTitle": "Follow-up: {{title}}",
+    "draftIntro": "Continuing from “{{title}}” (handoff revision {{revision}}).",
+    "sections": {
+      "goal": "Goal",
+      "decisions": "Decisions",
+      "verified": "Verified",
+      "remaining": "Remaining"
+    }
+  },
   "turnFiles": {
     "restore": "Restore files to before this turn",
     "restoreShort": "Restore files",
@@ -1425,9 +1464,9 @@
   "taskState": {
     "working": "Working",
     "onHold": "Waiting",
-    "waiting": "Waiting for you",
+    "waiting": "Needs you",
     "blocked": "Blocked",
-    "finished": "Finished",
+    "finished": "Done",
     "stopped": "Stopped",
     "stoppedByYou": "You stopped it."
   },
@@ -1545,5 +1584,10 @@
       "kindDelegatedTask": "Delegated task",
       "kindReview": "Review"
     }
+  },
+  "submittedArtifacts": {
+    "groupLabel": "Open the saved pages this answer submitted",
+    "open": "Saved by this answer · Open {{label}}",
+    "missing": "{{count}} saved page(s) from this answer are no longer kept"
   }
 }

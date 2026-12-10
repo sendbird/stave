@@ -9,6 +9,7 @@ import { TextShimmer } from "@/components/aui/components/TextShimmer";
 import { Tooltip } from "@/components/aui/components/Tooltip";
 import { sx } from "@/components/aui/utils/stylex";
 import { formatFileSize } from "@/lib/fs/file-preview-limits";
+import type { TarsSavedMarkdown } from "@/lib/tars/saved-markdown";
 import type { AttachmentContext } from "@/lib/providers/attachment-context";
 import { tarsAttachmentSummary, type TarsAttachmentSummary, type TarsMessageView } from "@/lib/tars/conversation";
 import { describeTarsMessageFailure } from "@/lib/tars/detail";
@@ -61,7 +62,9 @@ function useAttachmentMeta() {
  * a chip with its type, name and size. An image the bridge cannot read stays a
  * chip. Any image opens larger, with the message's other images beside it.
  */
-export function TarsMessageAttachments({ messageId, attachments, workingChanges }: { messageId: string; attachments: readonly TarsAttachmentSummary[]; workingChanges: boolean }) {
+export function TarsMessageAttachments({ messageId, attachments, workingChanges, unsentMarkdown }: {
+  messageId: string; attachments: readonly TarsAttachmentSummary[]; workingChanges: boolean; unsentMarkdown?: readonly TarsSavedMarkdown[];
+}) {
   const { t } = useTranslation(["shell"]);
   const meta = useAttachmentMeta();
   const saved = useTarsSavedImages(messageId, attachments.flatMap((summary, index) => summary.kind === "image" ? [index] : []));
@@ -80,7 +83,8 @@ export function TarsMessageAttachments({ messageId, attachments, workingChanges 
         return <li key={index} className={sx(styles.fileItem)} data-tars-attachment-kind={summary.kind}>
           {src ? <TarsImageTile image={{ name: summary.name, src }} onOpen={() => setOpen(index)} />
             : src === undefined ? <TarsImagePending name={summary.name} />
-            : <Attachment name={<ChipName>{summary.name}</ChipName>} meta={<ChipMeta>{meta(summary)}</ChipMeta>} icon={<AttachmentIcon summary={summary} />} xstyle={styles.chip} title={summary.name} />}
+            : <Attachment name={<ChipName>{summary.name}</ChipName>} meta={<ChipMeta>{unsentMarkdown?.some((ref) => ref.name === summary.name)
+              ? t("shell:tars.conversation.attachments.noFollowUp") : meta(summary)}</ChipMeta>} icon={<AttachmentIcon summary={summary} />} xstyle={styles.chip} title={summary.name} />}
         </li>;
       })}
     </ul> : null}
@@ -96,11 +100,14 @@ export function TarsMessageAttachments({ messageId, attachments, workingChanges 
  * the same tile it becomes in the sent message, which opens larger, and each
  * file as a chip. Every one has its remove button while the composer is enabled.
  */
-export function TarsComposerAttachments({ parts, nameOf, onRemove }: {
+export function TarsComposerAttachments({ parts, nameOf, onRemove, textOnlyTo, savedMarkdown }: {
   parts: readonly AttachmentContext[];
   nameOf: (part: AttachmentContext) => string;
   /** Absent while the composer is disabled: the files stay as they are. */
   onRemove?: (name: string) => void;
+  /** With selected work, show which files travel with the follow-up. */
+  textOnlyTo?: string | null;
+  savedMarkdown?: readonly TarsSavedMarkdown[];
 }) {
   const { t } = useTranslation(["shell"]);
   const meta = useAttachmentMeta();
@@ -108,6 +115,7 @@ export function TarsComposerAttachments({ parts, nameOf, onRemove }: {
   if (!parts.length) return null;
   const images = parts.flatMap((part) => part.type === "image_context" ? [{ name: nameOf(part), src: part.dataUrl }] : []);
   return <div role="group" aria-label={t("shell:tars.conversation.attachments.draft")} className={sx(styles.composerFiles)} data-tars-composer-attachments="">
+    {textOnlyTo && parts.some((part) => !savedMarkdown?.some((ref) => ref.name === nameOf(part))) ? <p className={sx(styles.composerFilesDelivery)} data-tars-attachment-delivery="textOnly">{t("shell:tars.conversation.attachments.textOnly", { work: textOnlyTo })}</p> : null}
     {parts.map((part) => {
       const name = nameOf(part);
       const removeLabel = t("shell:tars.conversation.attachments.remove", { name });
@@ -117,7 +125,8 @@ export function TarsComposerAttachments({ parts, nameOf, onRemove }: {
           onRemove={onRemove ? () => onRemove(name) : undefined} removeLabel={removeLabel} />;
       }
       const summary = tarsAttachmentSummary(part);
-      return <Attachment key={name} name={<ChipName>{name}</ChipName>} meta={<ChipMeta>{meta(summary)}</ChipMeta>} xstyle={styles.chip} title={name}
+      return <Attachment key={name} name={<ChipName>{name}</ChipName>} meta={<ChipMeta>{textOnlyTo && savedMarkdown?.some((ref) => ref.name === name)
+        ? <span data-tars-attachment-delivery="sent">{t("shell:tars.conversation.attachments.sentWithRequest")}</span> : meta(summary)}</ChipMeta>} xstyle={styles.chip} title={name}
         icon={<AttachmentIcon summary={summary} />} onRemove={onRemove ? () => onRemove(name) : undefined} removeLabel={removeLabel} />;
     })}
     <TarsImageViewer images={images} index={open} onIndexChange={setOpen} />

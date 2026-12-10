@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { AgentTable, Figures, OutcomeStrip, Reasons, outcomeColor } from "../src/components/results/ResultsParts";
-import { ResultsFailure, beginResultsLoad } from "../src/components/results/ResultsView";
+import { ResultsFailure, ResultsStaleNotice, beginResultsLoad, failResultsLoad } from "../src/components/results/ResultsView";
 import { aggregateAgentRunInsights, type ResultSample } from "../src/lib/agent-runs/insights";
 
 const NOW = Date.parse("2026-10-02T12:00:00.000Z");
@@ -81,6 +81,31 @@ describe("results reload", () => {
   test("a period switch keeps the figures on the page and marks them as reloading", () => {
     const next = beginResultsLoad({ status: "ready", insights, reloading: false });
     expect(next).toEqual({ status: "ready", insights, reloading: true });
+  });
+
+  test("a failed switch keeps the last figures, marked with the period they were read for", () => {
+    const shown = { status: "ready" as const, insights, reloading: true };
+    expect(failResultsLoad(shown, "locked")).toEqual({ status: "ready", insights, reloading: false, error: "locked" });
+    // The figures are the 30-day ones whatever period is selected now.
+    expect(insights.days).toBe(30);
+    // A retry keeps them (and the notice) on the page while it reads.
+    expect(beginResultsLoad({ status: "ready", insights, reloading: false, error: "locked" })).toEqual({
+      status: "ready", insights, reloading: true, error: "locked",
+    });
+    // With nothing on the page a failure is the whole page.
+    expect(failResultsLoad({ status: "loading" }, "locked")).toEqual({ status: "failed", message: "locked" });
+  });
+
+  test("the stale notice says why, which period the figures cover, and offers a retry", () => {
+    const html = renderToStaticMarkup(createElement(ResultsStaleNotice, { message: "The database is locked.", days: 30, onRetry: () => {} }));
+    expect(html).toContain('role="alert"');
+    expect(html).toContain("Agent performance could not be read");
+    expect(html).toContain("The database is locked.");
+    expect(html).toContain("The figures shown are the last ones read, for 30 days.");
+    expect(html).toContain("Try again");
+    const retrying = renderToStaticMarkup(createElement(ResultsStaleNotice, { message: "x", days: 1, retrying: true, onRetry: () => {} }));
+    expect(retrying).toContain("for 1 day.");
+    expect(retrying).toMatch(/<button[^>]*disabled=""/);
   });
 
   test("with nothing on the page yet it reads from scratch", () => {

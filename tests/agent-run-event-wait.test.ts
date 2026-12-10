@@ -390,7 +390,7 @@ describe("event waits: asking to wait", () => {
     expect(aggregate.agentRun.turnCount).toBe(1);
     // Shown as running, waiting on the event.
     const status = describeAgentRunStatus(await harness.detail(id));
-    expect(status).toMatchObject({ badge: "running", waiting: true, label: "Running", subtitle: "Waiting · Scheduled time" });
+    expect(status).toMatchObject({ badge: "running", waiting: true, label: "Working", subtitle: "Waiting · Scheduled time" });
     expect(describeAgentRunStatusLine(await harness.detail(id)).detail).toBe(status.reason);
     expect(agentRunWorkQueueLane({ state: "running", pauseReason: null, currentStageStatus: "running", hasOpenPullRequestAwaitingReview: false })).toBe("in-progress");
   });
@@ -924,7 +924,7 @@ describe("event waits: surfaces and report", () => {
     const waiting = renderToStaticMarkup(createElement(AgentRunLineView, {
       detail: await harness.detail(id), now: harness.now().getTime(), nowPhrase: null, reducedMotion: true,
     }));
-    expect(waiting).toContain("Running · Waiting · PR checks");
+    expect(waiting).toContain("Working · Waiting · PR checks");
     expect(waiting).toContain("Waiting for the checks on PR #7 to finish.");
     harness.advance(61 * MINUTE);
     await harness.tick();

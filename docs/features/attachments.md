@@ -122,6 +122,27 @@ If your clipboard contains image data and file references at the same time, Stav
 - File references become workspace-file attachments.
 - Short plain text stays in the composer. Long plain text becomes a file chip in clipboard order alongside image thumbnails.
 
+## How Each File Was Sent
+
+A sent message's file list labels every file with text, an icon and a reason
+tooltip, not color alone:
+
+- **Content included**: the file's text went into the request.
+- **Image included**: a PNG, JPEG, GIF or WebP image went to the model as an
+  image. Claude sends these as image blocks; Codex sends them as local images
+  when the selected model takes image input (its `model/list` entry), the same
+  check the Codex runtime makes.
+- **Path only**: the file was too large, not text, an image the model or
+  provider takes no image input for, or a pasted preview, so the agent reads it
+  from the workspace by path. Cursor and Kiro images keep this label, because
+  those agents report image support only when the turn starts; OpenCode sends
+  no native images.
+- **Excluded from send**: the file no longer existed when the message was sent.
+  Excluded files are listed even when nothing else is.
+
+Files you attach as task context, Agent first runs and scheduled sends carry no
+labels. Messages sent before this change have none either.
+
 ## Tips
 
 - Keep attachments focused. One or two targeted files usually beats a dozen vaguely related ones.

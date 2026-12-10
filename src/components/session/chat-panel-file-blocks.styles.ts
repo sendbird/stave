@@ -86,6 +86,19 @@ export const chatPanelFileBlocksStyles = stylex.create({
     borderRadius: vars["--aui-radius-full"],
     backgroundColor: vars["--aui-color-warning"],
   },
+  deliveryIcon: {
+    width: vars["--aui-control-icon-size-xs"],
+    height: vars["--aui-control-icon-size-xs"],
+    flexShrink: 0,
+  },
+  deliveryRow: {
+    display: "flex",
+    width: "100%",
+    alignItems: "center",
+    gap: vars["--aui-space-8"],
+    paddingInline: vars["--aui-space-12"],
+    paddingBlock: vars["--aui-space-8"],
+  },
   chevron: {
     width: 16,
     height: 16,

@@ -58,7 +58,21 @@ export const workspaceProgressTaskTreeStyles = stylex.create({
     flex: 1,
   },
   progress: { gridColumn: "2 / -1" },
+  // "2 queued · paused" under the title, like a running task's progress.
+  queued: {
+    gridColumn: "2 / -1",
+    color: vars["--aui-color-text-muted"],
+    fontSize: vars["--aui-font-size-caption"],
+    lineHeight: vars["--aui-line-height-tight"],
+    minWidth: 0,
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+  },
   disclosure: {
+    display: "flex",
+    flexWrap: "wrap",
+    columnGap: vars["--aui-space-8"],
     width: "100%",
     textAlign: "start",
     paddingBlock: vars["--aui-space-2"],
@@ -67,6 +81,8 @@ export const workspaceProgressTaskTreeStyles = stylex.create({
     color: vars["--aui-color-text-muted"],
     fontSize: vars["--aui-font-size-caption"],
   },
+  // Folded tasks' queued messages: the reason to expand, read in full ink.
+  disclosureQueued: { color: vars["--aui-color-text"] },
   titleWithUnread: { display: "flex", alignItems: "center", minWidth: 0, gap: vars["--aui-space-4"] },
   rowTitle: {
     flex: 1,

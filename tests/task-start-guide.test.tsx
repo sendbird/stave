@@ -32,16 +32,11 @@ describe("TaskStartGuide", () => {
   test("renders the shared-instructions action as an outline button", async () => {
     const { useAppStore } = await import("../src/store/app.store");
     useAppStore.setState(useAppStore.getInitialState());
-    useAppStore.setState((state) => ({
-      settings: { ...state.settings, showTaskStartExamples: true },
-    }));
 
     const { TaskStartGuide } = await import(
       "../src/components/session/TaskStartGuide"
     );
-    const html = renderToStaticMarkup(
-      createElement(TaskStartGuide, { onSelect: () => {} }),
-    );
+    const html = renderToStaticMarkup(createElement(TaskStartGuide));
 
     expect(html).toContain("What would you like to work on?");
     expect(html).not.toContain("Browse workflows, macros");
@@ -50,6 +45,8 @@ describe("TaskStartGuide", () => {
       /data-variant="outlined"[^>]*>[\s\S]*Add shared instructions/,
     );
     expect(html).toContain('data-testid="task-start-guide"');
+    // The starters live once, in the start panel's chip row.
+    expect(html).not.toContain("Use prompt");
   });
 
   test("lifts the empty-task cluster and separates the shared-instructions action from the chips", () => {

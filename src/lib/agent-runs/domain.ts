@@ -1,4 +1,4 @@
-import { MAX_RETAINED_REPORT_ARTIFACTS, ReportArtifactInputSchema, ReportArtifactSchema } from "./artifacts";
+import { MAX_REPORT_SUBMISSIONS, MAX_RETAINED_REPORT_ARTIFACTS, ReportArtifactInputSchema, ReportArtifactSchema, ReportSubmissionSchema } from "./artifacts";
 import { AgentRunInitialContextSchema } from "./initial-context";
 import { i18n } from "@/i18n/runtime";
 /**
@@ -320,6 +320,8 @@ const reportStamp = {
   turnRevision: z.number().int().min(1).max(AGENT_RUN_LIMITS.maxReportRevisions).optional(),
   /** The turn the report was recorded in, when the host knows it. */
   turnId: IdSchema.nullable(),
+  /** Saved pages each earlier accepted report of this attempt submitted, by turn. Older records omit it. */
+  submissions: z.array(ReportSubmissionSchema).max(MAX_REPORT_SUBMISSIONS).optional(),
 };
 
 const IndependentReviewSchema = z.object({
@@ -342,6 +344,8 @@ export const StageReportSchema = z.discriminatedUnion("outcome", [
   }).strict(),
   StageBlockReportFieldsSchema.extend({
     outcome: z.literal("blocked"),
+    /** Saved pages the stage's earlier reports kept, carried by the host so earlier answers still open them; a blocked report submits none. */
+    artifacts: z.array(ReportArtifactSchema).max(MAX_RETAINED_REPORT_ARTIFACTS).optional(),
     ...reportStamp,
   }).strict(),
 ]);

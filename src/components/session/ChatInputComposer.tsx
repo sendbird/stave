@@ -110,6 +110,7 @@ import { RenderProfiler } from "@/lib/render-profiler";
 import type {
   Attachment,
   PromptDraft,
+  PromptDraftQueuedTurn,
   PromptDraftRuntimeOverrides,
   TaskControlOwner,
   TaskSourceContext,
@@ -138,6 +139,7 @@ import {
 } from "./chat-input.attachments";
 import { ComposerShelf } from "./composer-shelf/ComposerShelf";
 import { reorderQueuedTurns } from "./composer-shelf/composer-shelf.utils";
+import { editTaskQueuedTurn, removeTaskQueuedTurnsWithUndo } from "./composer-shelf/queued-turn-store-actions";
 import type { QueuedTurnMove } from "./composer-shelf/ShelfQueue";
 import { useComposerShelfQueue } from "./composer-shelf/use-composer-shelf-queue";
 import {
@@ -957,21 +959,24 @@ export function ChatInputComposer(args: ChatInputComposerProps) {
     });
   }
 
-  function updateQueuedTurn(args: { itemId: string; content: string }) {
-    updateNonTextPromptDraft({
-      queuedTurns: queuedTurns
-        .map((item) =>
-          item.id === args.itemId ? { ...item, content: args.content,
-            questionReply: args.content === item.content ? item.questionReply : undefined } : item,
-        )
-        .filter((item) => item.content.trim().length > 0),
+  function updateQueuedTurn(edit: { itemId: string; content: string }) {
+    const write = (queuedTurns: PromptDraftQueuedTurn[]) => updateNonTextPromptDraft({ queuedTurns });
+    return editTaskQueuedTurn({ taskId: args.providerSelectionTarget, edit, write });
+  }
+
+  function removeQueuedTurnsWithUndo(itemIds: readonly string[] | "all") {
+    const taskId = args.providerSelectionTarget;
+    removeTaskQueuedTurnsWithUndo({ taskId, itemIds,
+      write: (queuedTurns) => updateNonTextPromptDraft({ queuedTurns }),
+      clearAll: (next) => {
+        cancelPendingDraftSave();
+        updatePromptDraft({ taskId, patch: { queuedNextTurn: undefined, queuedTurns: next.length > 0 ? next : undefined } });
+      },
     });
   }
 
   function removeQueuedTurn(itemId: string) {
-    updateNonTextPromptDraft({
-      queuedTurns: queuedTurns.filter((item) => item.id !== itemId),
-    });
+    removeQueuedTurnsWithUndo([itemId]);
   }
 
   // Reorders what is queued now, read from the store, so a dispatch that
@@ -1090,13 +1095,7 @@ export function ChatInputComposer(args: ChatInputComposerProps) {
       useAppStore.getState().releaseQueuedTurnEditHold({ taskId, queuedTurnId: itemId }),
     pause: queuePause,
     onResume: () => void resumePausedTaskWork({ taskId: args.activeTaskId }),
-    onClearAll: () => {
-      cancelPendingDraftSave();
-      updatePromptDraft({
-        taskId: args.providerSelectionTarget,
-        patch: { queuedNextTurn: undefined, queuedTurns: undefined },
-      });
-    },
+    onClearAll: () => removeQueuedTurnsWithUndo("all"),
   });
   const runStartDraft = useRunStartDraft(draftText, promptDraft);
   const composerShelf = (

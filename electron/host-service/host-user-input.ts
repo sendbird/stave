@@ -26,6 +26,8 @@ export interface HostUserInputPorts {
   persist: (args: {
     workspaceId: string; workspaceName: string; session: WorkspaceSessionState;
     taskId: string; changedMessagesByTask: Record<string, ChatMessage[]>;
+    /** Fail the call when the write fails instead of only logging it. */
+    rejectOnError?: boolean;
   }) => Promise<unknown>;
 }
 
@@ -85,7 +87,11 @@ export async function respondHostUserInput(args: HostUserInputArgs, ports: HostU
       answers: args.answers,
       denied: args.denied,
     });
-    await persistMessages(args, ports, session, nextMessagesState.messagesByTask, userInput.messageId);
+    // An async answer reaches the task by its own follow-up message, so the
+    // saved card is the only record that it was answered: when that write
+    // fails the caller must hear it and keep the question open.
+    await persistMessages(args, ports, session, nextMessagesState.messagesByTask, userInput.messageId,
+      userInput.part.delivery === "async");
     return null;
   });
   if (!runQuestion) return result;
@@ -118,11 +124,11 @@ async function endMootRunQuestion(args: HostUserInputArgs, ports: HostUserInputP
  * Write only the answered task's changed message. The cached session's other
  * tasks can be older than what the renderer saved since.
  */
-async function persistMessages(args: HostUserInputArgs, ports: HostUserInputPorts, session: WorkspaceSessionState, messagesByTask: WorkspaceSessionState["messagesByTask"], messageId: string) {
+async function persistMessages(args: HostUserInputArgs, ports: HostUserInputPorts, session: WorkspaceSessionState, messagesByTask: WorkspaceSessionState["messagesByTask"], messageId: string, rejectOnError = false) {
   const nextSession = ports.cache(args.workspaceId, { ...session, messagesByTask });
   const changed = (nextSession.messagesByTask[args.taskId] ?? []).filter((message) => message.id === messageId);
   await ports.persist({
     workspaceId: args.workspaceId, workspaceName: ports.workspaceName, session: nextSession,
-    taskId: args.taskId, changedMessagesByTask: { [args.taskId]: changed },
+    taskId: args.taskId, changedMessagesByTask: { [args.taskId]: changed }, rejectOnError,
   });
 }

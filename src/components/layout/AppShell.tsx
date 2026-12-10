@@ -1034,7 +1034,7 @@ export function AppShell() {
       <Toaster />
       <FleetAttentionProducer />
       <TaskReturnTracker />
-      <ConfirmDialog
+      <ConfirmDialog tone="neutral"
         open={showCloseConfirm}
         title={i18n.t("shell:appShell.closeStave")}
         description={i18n.t("shell:appShell.areYouSureYouWantToClose")}

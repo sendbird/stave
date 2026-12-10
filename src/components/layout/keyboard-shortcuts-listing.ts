@@ -64,6 +64,7 @@ function translate(key: I18nKey, values?: Record<string, string>): string {
 const SCOPE_LABEL_KEYS: Partial<Record<KeybindingScope, I18nKey>> = {
   workspace: "shell:keybindings.ui.scope.workspace",
   fleet: "shell:keybindings.ui.scope.fleet",
+  tars: "shell:keybindings.ui.scope.tars",
   issues: "shell:keybindings.ui.scope.issues",
   schedules: "shell:keybindings.ui.scope.schedules",
   agents: "shell:keybindings.ui.scope.agents",

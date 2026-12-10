@@ -1,3 +1,4 @@
+import type { HandoffFollowUpSectionId } from "@/lib/task-context/handoff-follow-up";
 import type { TaskAttentionTarget } from "@/lib/fleet/task-attention";
 import type { InterruptedTask, RestartRecovery } from "@/store/restart-continuation";
 import type {
@@ -53,7 +54,10 @@ import type {
 import type { AppSettings } from "@/store/app-settings";
 import type { AutoRoutingDecisionRecord } from "@/lib/routing/auto-routing";
 import type { AppActiveSurface, AppSurfaceActions } from "@/store/app-surface";
-import type { FailedOutgoingSendsByTask } from "@/store/failed-send-recovery";
+import type {
+  FailedOutgoingSend,
+  FailedOutgoingSendsByTask,
+} from "@/store/failed-send-recovery";
 import type { LayoutState } from "@/store/layout.utils";
 import type { RecentRepositoryState } from "@/store/repository.utils";
 import type {
@@ -361,7 +365,7 @@ export interface AppState
   openRepositoryFromPath: (args: {
     inputPath: string;
   }) => Promise<{ ok: boolean; stderr?: string }>;
-  openRepository: (args: { repositoryPath: string }) => Promise<void>;
+  openRepository: (args: { repositoryPath: string; stayOnSurface?: AbortSignal }) => Promise<void>;
   removeRepositoryFromList: (args: { repositoryPath: string }) => Promise<void>;
   moveRepositoryInList: (args: {
     repositoryPath: string;
@@ -431,7 +435,7 @@ export interface AppState
     onlyIfInactive?: boolean;
     /** Resolves without a value when nothing was archived. */
   }) => Promise<{ leftoverFiles: boolean } | undefined>;
-  switchWorkspace: (args: { workspaceId: string }) => Promise<void>;
+  switchWorkspace: (args: { workspaceId: string; stayOnSurface?: AbortSignal }) => Promise<void>;
   renameWorkspace: (args: {
     repositoryPath?: string;
     workspaceId: string;
@@ -509,6 +513,8 @@ export interface AppState
     workspaceId?: string;
     repositoryPath?: string;
     refreshFromPersistence?: boolean;
+    /** Preserve the overlay while loading and abort if its owner leaves. */
+    stayOnSurface?: AbortSignal;
     messageId?: string;
     searchQuery?: string;
     searchSnippet?: string;
@@ -523,7 +529,7 @@ export interface AppState
   }) => void;
   /** Scroll the transcript to a message (a turn's reply), loading older pages as needed. */
   focusTranscriptMessage: (args: { taskId: string; messageId: string }) => void;
-  selectTask: (args: { taskId: string; allowArchived?: boolean }) => void;
+  selectTask: (args: { taskId: string; allowArchived?: boolean; stayOnSurface?: AbortSignal }) => void;
   loadTaskMessages: (args: {
     taskId: string;
     mode?: "latest" | "older" | "newer";
@@ -572,6 +578,17 @@ export interface AppState
   restoreTask: (args: { taskId: string }) => void;
   duplicateTask: (args: { taskId: string }) => Promise<void>;
   sendForkResultToOriginal: (args: { taskId: string }) => Promise<ConversationThreadActionResult>;
+  /**
+   * A new task in the source's workspace whose draft holds only the chosen
+   * items of the handoff record revision the person reviewed, and a link to
+   * the source task. Refused when the saved record moved past that revision.
+   */
+  createTaskFromHandoffItems: (args: {
+    taskId: string;
+    workspaceId: string;
+    revision: number;
+    sections: readonly HandoffFollowUpSectionId[];
+  }) => Promise<ConversationThreadActionResult>;
   forkConversationFromMessage: (args: {
     taskId: string;
     messageId: string;
@@ -822,6 +839,17 @@ export interface AppState
    * dismissing is the user saying they no longer want to send it.
    */
   dismissFailedSend: (args: { taskId: string; id: string }) => void;
+  /** Put a dismissed failed message back at `index` (Undo after Dismiss). */
+  restoreFailedSend: (args: { send: FailedOutgoingSend; index: number }) => void;
+  /**
+   * Edit a failed message: move its text and attachments into the task's
+   * composer and drop the bubble. Refused with "composer-busy" when the
+   * composer already holds something, which is never overwritten.
+   */
+  moveFailedSendToComposer: (args: {
+    taskId: string;
+    id: string;
+  }) => "moved" | "composer-busy" | null;
   /**
    * Hold a task's work after a usage limit stopped its turn or refused to
    * start one. The queue waits; the composer shelf offers to resume.
@@ -858,6 +886,16 @@ export interface AppState
     taskId: string;
     queuedTurnId: string;
   }) => void;
+  /**
+   * A send has taken this queued message: a steer checking usage, waiting for
+   * (or unsure of) the provider's answer, or already delivered; an agent run
+   * starting from it; or a send reserved across a usage limit. Removing it from
+   * the queue cannot stop that send, so Undo never offers it back.
+   */
+  isQueuedTurnSendClaimed: (args: {
+    taskId: string;
+    queuedTurnId: string;
+  }) => boolean;
   /** Arm or disarm resuming on its own when the usage limit resets. */
   setUsageLimitAutoResume: (args: { taskId: string; enabled: boolean }) => void;
   /** Forget a usage-limit pause without resuming anything. */

@@ -89,7 +89,7 @@ export function StandaloneCliAccountSelect(props: {
           ))}
         </SelectContent>
       </Select>
-      <ConfirmDialog
+      <ConfirmDialog tone="danger"
         open={pendingAccountId !== null}
         title={t("standaloneCli.accountSelect.confirm.title")}
         description={

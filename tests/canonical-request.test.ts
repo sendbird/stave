@@ -1,3 +1,5 @@
+import { prepareCodexImageAwareTurnInput } from "../electron/providers/native-image-input";
+import { buildProviderTurnPromptWithHistoryReplay } from "@/lib/providers/provider-request-translators";
 import { describe, expect, test } from "bun:test";
 import {
   MAX_FILE_CONTEXT_CONTENT_CHARS,
@@ -598,5 +600,23 @@ test("provider IPC forwards prior cursors and validates the bounds on resume his
     expect(StreamTurnArgsSchema.safeParse({
       ...ipcInput, conversation: { ...request, resume: { ...request.resume, ...invalid } },
     }).success).toBe(false);
+  }
+});
+
+test("Claude and Codex format a pinned Markdown context exactly once in the receiving turn", async () => {
+  const prompt = "Use the saved report.";
+  const contents = "# Pinned report revision";
+  for (const providerId of ["claude-code", "codex"] as const) {
+    const conversation = buildCanonicalConversationRequest({
+      turnId: "pinned", taskId: "task", workspaceId: "workspace", providerId, model: "test-model", history: [],
+      userInput: prompt, mode: "chat", fileContexts: [{ filePath: "report.md", language: "markdown", content: contents }],
+    });
+    const inputs = { providerId, prompt, conversation, activeResumeSessionId: null };
+    const formatted = providerId === "codex"
+      ? await prepareCodexImageAwareTurnInput({ ...inputs, cwd: ".", hasEmbeddedStaveLocalMcp: false, request: async () => {
+        throw new Error("Markdown uses the text prompt without a native image request.");
+      } })
+      : buildProviderTurnPromptWithHistoryReplay(inputs);
+    expect(formatted.prompt.split(contents)).toHaveLength(2);
   }
 });

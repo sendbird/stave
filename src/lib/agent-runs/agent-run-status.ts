@@ -1,6 +1,6 @@
 import { isPinnedReviewerStage, matchingIndependentReview, stageReviewVerdict } from "./review-finalization";
 import { describeAgentRunUsageLimit } from "./usage-limit";
-import { activeEventWait, describeEventWaitDetail, describeEventWaitLabel, eventWaitTargetLabel, type AgentRunEventWait } from "./event-wait";
+import { activeEventWait, describeEventWaitDetail, describeEventWaitLabel, eventWaitChecksLink, eventWaitTargetLabel, type AgentRunEventWait, type EventWaitChecksLink } from "./event-wait";
 import { getStageDisplayTitle } from "@/lib/agent-runs/stage-display";
 import { findTaskPendingDecision } from "@/lib/fleet/task-status";
 import { i18n } from "@/i18n/runtime";
@@ -149,6 +149,17 @@ export interface AgentRunStatus {
 /** `Halted · Blocked`: the badge and its subtitle, as one run of words. */
 export function formatAgentRunBadge(status: Pick<AgentRunStatus, "label" | "subtitle">): string {
   return status.subtitle ? `${status.label} · ${status.subtitle}` : status.label;
+}
+
+/**
+ * The Checks page of the pull request a running run sits waiting on, when the
+ * host confirmed which one (`eventWaitChecksLink`); null for any other state.
+ */
+export function agentRunWaitChecksLink(detail: AgentRunDetail): EventWaitChecksLink | null {
+  const { agentRun } = detail;
+  const stage = agentRun.workflow.stages[agentRun.currentStageIndex];
+  const record = stage ? latestStageRecord(detail.stages, stage.id) : undefined;
+  return eventWaitChecksLink(activeEventWait(agentRun, record));
 }
 
 /**

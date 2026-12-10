@@ -80,9 +80,10 @@ describe("start screen examples", () => {
     expect(suggestions.map((entry) => entry.kind)).toEqual(["needsYou", "blocked", "report", "progress"]);
     const shown = examplesIn(render(info(), suggestions));
     for (const id of ["status", "options", "report"]) expect(shown).not.toContain(id);
-    expect(shown).toEqual(["delegate", "bulkControl", "pause", "workspace", "queue", "answerWaiting", "changes", "openScreen", "publish", "clearConversation", "clearDone", "cleanup"]);
-    // Without chips every example is back.
-    expect(examplesIn(render(info()))).toEqual(TARS_START_EXAMPLES.map((example) => example.id));
+    expect(shown).toEqual(["delegate", "pause", "bulkControl", "answerWaiting", "changes", "openScreen", "publish", "clearDone", "cleanup"]);
+    // The same model still provides the other examples for the disclosure.
+    expect(render(info())).toContain('data-tars-start-more=""');
+    expect(examplesIn(render(info()))).toEqual(["delegate", "status", "pause", "answerWaiting", "options", "report", "changes", "publish", "clearDone", "cleanup"]);
     // No start example and chip put the same words in the message box.
     const chipPrompts = new Set(Object.values(en.tars.suggestions).flatMap((entry) => typeof entry === "string" ? [] : Object.entries(entry).filter(([key]) => key.startsWith("prompt")).map(([, value]) => value)));
     for (const example of TARS_START_EXAMPLES) expect(chipPrompts.has(en.tars.start.examples[example.id].prompt)).toBe(false);
@@ -141,7 +142,7 @@ describe("start screen", () => {
     const html = render(info({ counts }));
     expect(html).toContain("data-tars-start-now");
     expect(html).toMatch(/data-tars-start-count="needsYou" data-tars-start-count-value="1"[^>]*>.*?1 needs you/);
-    expect(html).toContain("2 running");
+    expect(html).not.toContain('data-tars-start-count="running"');
     expect(html).toContain("2 finished today");
     // Each count says where it opens, as its description.
     expect(html).toContain(en.tars.start.now.open.finishedToday);

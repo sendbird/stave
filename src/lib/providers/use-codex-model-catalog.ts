@@ -43,6 +43,8 @@ type CodexModelCatalogCacheEntry = {
   status: "ready" | "error";
   models: string[];
   entries: CodexModelCatalogEntry[];
+  /** Every `model/list` entry, hidden ones too, as the runtime reads them. */
+  catalog: CodexModelCatalogEntry[];
   detail: string;
   dynamic: boolean;
   fetchedAt: number;
@@ -94,6 +96,7 @@ async function loadCodexModelCatalog(args: {
         status: "ready",
         models: FALLBACK_CODEX_MODELS,
         entries: [],
+        catalog: [],
         detail:
           i18n.t("providers:useCodexModelCatalog.usingStaveFallbackCodexModelList"),
         dynamic: false,
@@ -163,6 +166,7 @@ async function loadCodexModelCatalog(args: {
             ? mergeCodexModelsWithCatalog(models)
             : FALLBACK_CODEX_MODELS,
         entries: visibleEntries,
+        catalog: result.models,
         detail:
           result.detail ||
           i18n.t("providers:useCodexModelCatalog.loadedCodexModelCatalogFromThe"),
@@ -176,6 +180,7 @@ async function loadCodexModelCatalog(args: {
         status: "error",
         models: FALLBACK_CODEX_MODELS,
         entries: [],
+        catalog: [],
         detail:
           error instanceof Error
             ? error.message
@@ -192,6 +197,18 @@ async function loadCodexModelCatalog(args: {
 
   codexModelCatalogInflight.set(cacheKey, promise);
   return promise;
+}
+
+/**
+ * The Codex model catalog the runtime checks image input against, or null when
+ * it could not be read (the runtime then sends images by path, too).
+ */
+export async function readCodexModelCatalogEntries(args: {
+  binaryPath?: string | null;
+  accountProfileId?: string;
+}): Promise<CodexModelCatalogEntry[] | null> {
+  const entry = await loadCodexModelCatalog(args);
+  return entry.status === "ready" ? entry.catalog : null;
 }
 
 export interface CodexModelCatalogState {

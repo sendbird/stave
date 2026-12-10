@@ -55,7 +55,8 @@ export type ReturnStop =
 export type ReturnNext =
   | { kind: "answer" }
   | { kind: "review" }
-  | { kind: "inspect-failure" }
+  /** The failed reply, when one in this task's loaded conversation matches the failed turn. */
+  | { kind: "inspect-failure"; messageId?: string }
   | { kind: "check-stall" }
   | { kind: "open-run" }
   | { kind: "remaining"; text: string }
@@ -339,7 +340,38 @@ function resolveStop(args: {
   };
 }
 
-function resolveNext(stop: ReturnStop, record: TaskHandoffRecord | null): ReturnNext {
+/**
+ * The reply that failed: for a failed run Fleet reported, the reply of the
+ * turn it names (the message it names when that reply belongs to the turn);
+ * for a conversation whose last reply failed, that reply. None when the turn
+ * is not loaded or the attention item names no turn, so an older failure in
+ * the same task is never taken for it.
+ */
+function findFailedReplyId(args: {
+  messages: readonly ChatMessage[];
+  need: FleetAttentionItem | null;
+  stop: ReturnStop;
+}): string | undefined {
+  if (args.stop.kind === "need") {
+    const turnId = args.need?.turnId;
+    if (!turnId) return undefined;
+    const replies = args.messages.filter((message) => message.role === "assistant" && message.turnId === turnId);
+    const named = args.need?.messageId ? replies.find((message) => message.id === args.need?.messageId) : undefined;
+    return (named ?? replies.at(-1))?.id;
+  }
+  if (args.stop.kind !== "failed") return undefined;
+  return [...args.messages].reverse().find((message) => message.role === "assistant" && !message.isStreaming)?.id;
+}
+
+function inspectFailure(messageId: string | undefined): ReturnNext {
+  return messageId ? { kind: "inspect-failure", messageId } : { kind: "inspect-failure" };
+}
+
+function resolveNext(
+  stop: ReturnStop,
+  record: TaskHandoffRecord | null,
+  failure: { messages: readonly ChatMessage[]; need: FleetAttentionItem | null },
+): ReturnNext {
   if (stop.kind === "need") {
     switch (stop.need) {
       case "approval":
@@ -348,7 +380,7 @@ function resolveNext(stop: ReturnStop, record: TaskHandoffRecord | null): Return
       case "result-ready":
         return { kind: "review" };
       case "run-failed":
-        return { kind: "inspect-failure" };
+        return inspectFailure(findFailedReplyId({ ...failure, stop }));
       case "turn-stalled":
         return { kind: "check-stall" };
       case "agent-run-sign-off":
@@ -359,7 +391,7 @@ function resolveNext(stop: ReturnStop, record: TaskHandoffRecord | null): Return
         break;
     }
   }
-  if (stop.kind === "failed") return { kind: "inspect-failure" };
+  if (stop.kind === "failed") return inspectFailure(findFailedReplyId({ ...failure, stop }));
   const remaining = record?.sections.remaining?.text ? firstListLine(record.sections.remaining.text) : null;
   if (remaining) return { kind: "remaining", text: remaining };
   if (stop.kind === "running") return { kind: "wait" };
@@ -381,7 +413,7 @@ export function buildReturnSummary(args: {
     changes: countChangesSince(args.messages, args.baseline),
     turns: listTurnsSince(args.messages, args.baseline),
     stop,
-    next: resolveNext(stop, args.record),
+    next: resolveNext(stop, args.record, { messages: args.messages, need: args.need }),
   };
 }
 

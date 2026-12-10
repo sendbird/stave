@@ -394,3 +394,11 @@ test("a user CI question returns only cited evidence even when model output prop
   expect(f.responsibilities.snapshot().responsibilities).toEqual([]);
   f.database.close();
 });
+
+test("a planner cannot supply a saved revision reference for a control", () => {
+  const input = { text: "Use this revision.", savedMarkdown: [{ artifactId: "f".repeat(16) + ":review.md", revision: "b".repeat(24), name: "review.md" }] };
+  const control = { kind: "control", responsibilityId: "target", expectedRevision: 1, operation: "message", input };
+  const plan = parseTarsDecisionOutput(JSON.stringify({ reply: "Use it.", actions: [control] }));
+  expect(plan.actions).toEqual([]);
+  expect(plan.dropped?.[0]).toMatchObject({ kind: "control", reason: "invalid" });
+});

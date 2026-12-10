@@ -1,3 +1,5 @@
+import { TarsControlRejection } from "./tars-control";
+import { readTarsSavedMarkdown, tarsPinnedContinuationTurnId } from "./tars-saved-markdown";
 import { recoverTarsHelper } from "./tars-helper-recovery";
 import { hasEndedTarsExecution, tarsContinuationBranch, tarsExecutionScope } from "../../src/lib/tars/continuation";
 import { WorkspacePreparationError } from "./workspace-preparation";
@@ -22,7 +24,7 @@ import * as tasks from "./local-mcp-runtime";
 import { createTarsRuntime } from "./tars-runtime";
 import {
   assertTarsAssignment, assertTarsControl, assertTarsRun, controlTarsRun, tarsTaskRunToFollow, TarsDetailError, TarsOwnershipLostError, TarsRequestUnavailableError,
-  TarsRunEndedError, TarsRunRefusedError, TarsStageChangedError, TarsTaskBusyError, tarsRunControlApplied, withTarsRunCommand,
+  TarsRunEndedError, TarsRunHeldError, TarsRunRefusedError, TarsStageChangedError, TarsTaskBusyError, tarsRunControlApplied, withTarsRunCommand,
 } from "./tars-ownership";
 import { isTarsStorageBusy } from "../persistence/tars-conversation-store";
 import { currentStageRecord } from "../../src/lib/agent-runs/domain";
@@ -419,7 +421,7 @@ export function createHostTarsRuntime(args: {
      * checks, only once the task is free: no turn running, no approval or
      * question waiting, and the run's stage able to take a reply.
      */
-    async deliverMessage(row, text, turnId) {
+    async deliverMessage(row, text, turnId, pinned) {
       const latest = persistence.agentRuns.getLatestAgentRunForTask(row.taskId!);
       if (!latest) throw new TarsDetailError("ownershipUnverified", "This task's execution ownership could not be verified.");
       const guard = (run: Parameters<typeof assertTarsControl>[1]) => {
@@ -435,11 +437,24 @@ export function createHostTarsRuntime(args: {
       // A paused run, or a stage that cannot take a reply now (waiting for sign-off), keeps it queued.
       if (!aggregate || latest.state !== "running" || !["running", "blocked", "stuck"].includes(currentStageRecord(aggregate).status)) return "busy";
       // Started as the turn the delivery saved, so the run's record of that turn says whether it reached the task.
-      await args.agentRuns.replyAsUser({ agentRunId: latest.id, prompt: text, turnId }, guard);
-      return "sent";
+      if (pinned) await validateScope({ ...row, workspaceId: row.executionWorkspaceId! });
+      const fileContexts = pinned ? await readTarsSavedMarkdown(row, pinned.refs) : undefined;
+      await args.agentRuns.replyAsUser({ agentRunId: latest.id, prompt: text, turnId, fileContexts }, (run) => {
+        if (pinned) {
+          pinned.assertAdmitted();
+          const current = persistence.tars.get(row.id);
+          const receivingRun = persistence.agentRuns.getLatestAgentRunForTask(row.taskId!);
+          if (!current || current.agentRunId !== run.id || current.taskId !== row.taskId ||
+              current.executionWorkspaceId !== row.executionWorkspaceId || receivingRun?.id !== run.id)
+            throw new TarsOwnershipLostError("The pinned delivery's target changed before the turn started.");
+        }
+        guard(run);
+      });
+      return pinned && !persistence.hasTaskUserTurn({ workspaceId: row.executionWorkspaceId!, taskId: row.taskId!, turnId })
+        ? "busy" : "sent";
     },
     reconcileContinuation: async (row, continuation) => (await readContinuation(row, continuation, true)).existingRunId,
-    async continueWork(row, continuation, assertAdmitted) {
+    async continueWork(row, continuation, assertAdmitted, savedMarkdown) {
       let startRequested = false;
       try {
         const { task, scope, workflow, existingRunId, executionPath } = await readContinuation(row, continuation);
@@ -452,13 +467,15 @@ export function createHostTarsRuntime(args: {
           leftBehind: previous.report.leftBehind.slice(0, 12) } : null;
         if (!executionPath) throw new TarsRunRefusedError("The execution workspace could not be located.");
         await verifyContinuationCheckout(row, executionPath);
+        const firstTurnFiles = savedMarkdown ? { turnId: tarsPinnedContinuationTurnId(continuation.requestId),
+          files: await readTarsSavedMarkdown(row, savedMarkdown) } : undefined;
         assertAdmitted?.();
         startRequested = true;
         const detail = await args.agentRuns.startAgentRun({
           workspaceId: row.executionWorkspaceId!, leadTaskId: row.taskId!, origin: "agent",
           ...buildTarsExecutionResources(row), workflow,
           assignment: scope.instruction, maxTurns: row.maxTurns,
-          initialContext: { retrievedContextParts: [{ type: "retrieved_context", sourceId: "tars:continuation",
+          initialContext: { firstTurnFiles, retrievedContextParts: [{ type: "retrieved_context", sourceId: "tars:continuation",
             title: "Previous execution and original delegation", // i18n-ignore: model-facing context
             content: JSON.stringify({ originalRequest: row.request, originalInstruction: row.instruction,
               previousRunId: continuation.previousRunId, previousInstruction: continuation.previousInstruction, previousReport,
@@ -480,12 +497,15 @@ export function createHostTarsRuntime(args: {
       } catch (error) {
         // No start was requested: a failed read cannot hide a committed continuation.
         if (!startRequested && !isTarsStorageBusy(error) && !(error instanceof TarsDetailError) &&
-            !(error instanceof TarsOwnershipLostError) && !(error instanceof TarsRunEndedError))
+            !(error instanceof TarsOwnershipLostError) && !(error instanceof TarsRunEndedError) &&
+            !(error instanceof TarsControlRejection) && !(error instanceof TarsRunHeldError))
           throw new TarsRunRefusedError(error instanceof Error ? error.message : "Continuation preparation failed before start.");
         throw error;
       }
     },
-    hasUserTurn: (agentRunId, turnId) => persistence.agentRuns.hasUserTurn(agentRunId, turnId),
+    hasUserTurn: (agentRunId, turnId, target) => target
+      ? persistence.hasTaskUserTurn({ ...target, turnId })
+      : persistence.agentRuns.hasUserTurn(agentRunId, turnId),
     // Older work's brief reads its admitting message back, without the message's attachments.
     readRequest: (messageId) => persistence.tarsConversations.workRequestOf(messageId),
     onError: (error) => console.error("[tars] reconciliation failed", error),

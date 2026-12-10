@@ -59,6 +59,14 @@ export function pendingDelegatedQuestionAnswer<T>(attemptKey: string): T | undef
   return sentFollowUps.get(attemptKey)?.answer as T | undefined;
 }
 
+/**
+ * Stop waiting on the unconfirmed follow-up for `attemptKey`. A decline ends
+ * the question without the earlier answer's confirmation.
+ */
+export function forgetDelegatedQuestionFollowUp(attemptKey: string) {
+  sentFollowUps.delete(attemptKey);
+}
+
 /** Test helper: forget the follow-ups this window sent. */
 export function resetDelegatedQuestionFollowUps() {
   sentFollowUps.clear();
@@ -82,6 +90,11 @@ export async function sendDelegatedQuestionFollowUp(args: {
   /** What the caller records once the answer is delivered; kept with an unconfirmed attempt. */
   answer?: unknown;
   accounts?: ProviderAccountSelection;
+  /**
+   * `false` reports `sent` once the delegation accepts the follow-up, without
+   * waiting for the child's turn. For a reply nothing waits on, such as a decline.
+   */
+  confirm?: boolean;
   /** For tests: how long to wait for the child's turn, and how often to look. */
   turnEvidenceWaitMs?: number;
   turnEvidencePollMs?: number;
@@ -133,7 +146,7 @@ export async function sendDelegatedQuestionFollowUp(args: {
       const refusal = resolveDelegatedTaskActionError(response);
       if (refusal) return { status: "refused", message: refusal };
       // A supervised child's Run took the reply before the delegation answered.
-      if (child.lifecycle === "supervised") return { status: "sent" };
+      if (child.lifecycle === "supervised" || args.confirm === false) return { status: "sent" };
       pending = { previousTurnId: child.delegatedTurnId, answer: args.answer };
       sentFollowUps.set(args.attemptKey, pending);
     }

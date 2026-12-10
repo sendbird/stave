@@ -215,6 +215,10 @@
     "extraCopy60": "켜짐",
     "extraCopy61": "꺼짐"
   },
+  "modelPinScope": {
+    "pinned": "지금부터 {{model}} 고정 · Auto로 바꿀 때까지 · 하위 작업은 실행 시 따로 결정",
+    "agentFixed": "이 에이전트 설정으로 {{model}} 고정 · 하위 작업은 실행 시 따로 결정"
+  },
   "modelEffortSelectorUtils": {
     "label": "없음",
     "heading": "모델",
@@ -309,6 +313,7 @@
   },
   "promptInputQueuedTurn": {
     "findModelOptionLabel": "자동",
+    "staveAuto": "Stave Auto",
     "caption": "{{value2}} 대신 {{value1}} 모델로 전송",
     "caption2": "{{value1}} 모델로 전송",
     "caption3": "작업의 현재 모델로 전송"
@@ -564,7 +569,9 @@
     "movedTo": "{{total}}개 중 {{position}}번째로 이동함",
     "deliveryHeld": "편집하는 동안 보류되며, 저장하거나 취소할 때까지 보내지 않습니다.",
     "deliveryNextTurn": "다음 턴을 기다립니다.",
-    "deliverySteerable": "다음 턴을 기다립니다. 방향 조정하면 현재 응답에 전달됩니다."
+    "deliverySteerable": "다음 턴을 기다립니다. 방향 조정하면 현재 응답에 전달됩니다.",
+    "removedToast_other": "대기 메시지 {{count}}개를 삭제했습니다",
+    "emptyEditHint": "대기 메시지에는 내용이 있어야 합니다. 없애려면 삭제하세요."
   },
   "shelfReviews": {
     "ariaLabel": "리뷰",

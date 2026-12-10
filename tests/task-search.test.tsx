@@ -178,7 +178,7 @@ describe("the palette's task scope", () => {
     expect(html).toContain("Tasks in all repositories");
     expect(html.match(/data-task-search-result/g)).toHaveLength(2);
     expect(html).toContain("shop › search (feat/search)");
-    expect(html).toContain("Running");
+    expect(html).toContain("Working");
     expect(html).toContain("Failed");
     applyAppLocale("ko");
     expect(render()).toContain("모든 저장소의 작업");

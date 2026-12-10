@@ -27,6 +27,11 @@ import {
 import { toBaseName } from "@/lib/message-file-links";
 import { sx } from "@/components/aui/utils/stylex";
 import { chatPanelFileBlocksStyles as styles } from "./chat-panel-file-blocks.styles";
+import {
+  AttachmentDeliveryBadge,
+  useAttachmentDelivery,
+  useExcludedAttachments,
+} from "./attachment-delivery-badge";
 import { useDiffLineHighlighter } from "./message/diff-highlighter";
 import {
   DIFF_CONTEXT_LINES,
@@ -495,9 +500,23 @@ export function FileChangeToolBlock(args: { input: string }) {
   return <FileChangeSummaryBlock rows={rows} />;
 }
 
-export function ReferencedFilesBlock(args: { parts: FileContextPart[] }) {
+function ReferencedFileDelivery(args: { filePath: string }) {
+  const record = useAttachmentDelivery(args.filePath);
+  return record ? <AttachmentDeliveryBadge record={record} /> : null;
+}
+
+/**
+ * `showExcluded` adds the files a send left out. Only the block that draws a
+ * whole message's files passes it, so a per-part render does not repeat them.
+ */
+export function ReferencedFilesBlock(args: {
+  parts: FileContextPart[];
+  showExcluded?: boolean;
+}) {
   useTranslation();
   const { parts } = args;
+  const excludedRecords = useExcludedAttachments();
+  const excluded = args.showExcluded ? excludedRecords : [];
   const openFileFromTree = useAppStore((state) => state.openFileFromTree);
   const workspaceCwd = useAppStore(
     (state) =>
@@ -531,7 +550,7 @@ export function ReferencedFilesBlock(args: { parts: FileContextPart[] }) {
       <div className={sx(styles.cardHeader)}>
         <div className={sx(styles.cardHeaderInfo)}>
           <span className={sx(styles.headerTitleSmall)}>
-            {i18n.t("session:chatPanelFileBlocks.referencedFiles", { count: parts.length })}
+            {i18n.t("session:chatPanelFileBlocks.referencedFiles", { count: parts.length + excluded.length })}
           </span>
         </div>
         <Button
@@ -568,6 +587,7 @@ export function ReferencedFilesBlock(args: { parts: FileContextPart[] }) {
                 onClick={() => toggleRow(index)}
               >
                 <span className={sx(styles.filePath)}>{displayFilePath}</span>
+                <ReferencedFileDelivery filePath={part.filePath} />
                 <Badge variant="outline" className={sx(styles.shrink0)}>
                   {part.language || toBaseName(openFilePath)}
                 </Badge>
@@ -613,6 +633,25 @@ export function ReferencedFilesBlock(args: { parts: FileContextPart[] }) {
             </div>
           );
         })}
+        {excluded.map((record, index) => (
+          <div
+            key={`excluded-${record.filePath}`}
+            data-testid="excluded-attachment-row"
+            className={sx(
+              styles.rowWrapper,
+              parts.length === 0 && index === 0 && styles.rowWrapperFirst,
+              styles.deliveryRow,
+            )}
+          >
+            <span className={sx(styles.filePath)}>
+              {formatWorkspaceFilePathForDisplay({
+                filePath: record.filePath,
+                workspacePath: workspaceCwd,
+              })}
+            </span>
+            <AttachmentDeliveryBadge record={record} focusable />
+          </div>
+        ))}
       </div>
     </Card>
   );

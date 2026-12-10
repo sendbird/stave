@@ -30,8 +30,8 @@ const NOTIFICATION_CONTEXT = { repositoryPath: "/tmp/repo", repositoryName: "rep
 
 describe("agent run state", () => {
   test("names the agent and its badge", () => {
-    expect(describeAgentRunStatus(runs.working)).toMatchObject({ agentName: "Implementer", badge: "running", label: "Running", recovery: null });
-    expect(describeAgentRunStatus(runs.ready)).toMatchObject({ badge: "completed", label: "Completed", tone: "success" });
+    expect(describeAgentRunStatus(runs.working)).toMatchObject({ agentName: "Implementer", badge: "running", label: "Working", recovery: null });
+    expect(describeAgentRunStatus(runs.ready)).toMatchObject({ badge: "completed", label: "Done", tone: "success" });
     expect(describeAgentRunStatus(runs.stopped)).toMatchObject({ badge: "stopped", label: "Stopped" });
   });
 
@@ -409,7 +409,7 @@ test("usage wait is localized with its reset time, without Needs you or a blocke
       await i18n.changeLanguage(language);
       const status = describeAgentRunStatus(runs.waiting);
       expect(status).toMatchObject({ badge: "running", waiting: true, tone: "neutral", recovery: null });
-      expect(status.label).toBe(language === "en" ? "Running" : "실행 중");
+      expect(status.label).toBe(language === "en" ? "Working" : "작업 중");
       expect(status.subtitle).toContain(formatDateTime(runs.waiting.agentRun.usageLimit!.resumeAt!));
       expect(status.reason).toContain(formatDateTime(runs.waiting.agentRun.usageLimit!.resetsAt!));
       expect(describeAgentRunHeadline(runs.waiting)).toMatchObject({ tone: "waiting", text: status.reason });

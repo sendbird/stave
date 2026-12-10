@@ -7,7 +7,7 @@ import {
   isStaleActiveTurnDraft,
   mergePromptSuggestionWithDraft,
   shouldEnablePromptInputWindowShortcuts,
-  shouldHandleApprovalEnterShortcut,
+  shouldHandleApprovalAllowShortcut,
 } from "@/components/session/chat-input.utils";
 
 describe("canApplyPromptEnhancementResult", () => {
@@ -249,39 +249,50 @@ describe("shouldEnablePromptInputWindowShortcuts", () => {
   });
 });
 
-describe("shouldHandleApprovalEnterShortcut", () => {
-  test("accepts plain Enter on non-interactive targets", () => {
-    expect(shouldHandleApprovalEnterShortcut({
+describe("shouldHandleApprovalAllowShortcut", () => {
+  test("accepts Cmd/Ctrl+Enter on non-interactive targets", () => {
+    expect(shouldHandleApprovalAllowShortcut({
       key: "Enter",
+      metaKey: true,
+      targetTagName: "div",
+    })).toBe(true);
+    expect(shouldHandleApprovalAllowShortcut({
+      key: "Enter",
+      ctrlKey: true,
       targetTagName: "div",
     })).toBe(true);
   });
 
-  test("rejects Enter when modifiers or composition are active", () => {
-    expect(shouldHandleApprovalEnterShortcut({
+  test("rejects a plain Enter, other modifiers, a held key and composition", () => {
+    expect(shouldHandleApprovalAllowShortcut({
+      key: "Enter",
+      targetTagName: "div",
+    })).toBe(false);
+    for (const extra of [{ shiftKey: true }, { altKey: true }, { repeat: true }, { isComposing: true }]) {
+      expect(shouldHandleApprovalAllowShortcut({
+        key: "Enter",
+        metaKey: true,
+        ...extra,
+        targetTagName: "div",
+      })).toBe(false);
+    }
+  });
+
+  test("rejects Cmd/Ctrl+Enter from editable or interactive controls", () => {
+    expect(shouldHandleApprovalAllowShortcut({
+      key: "Enter",
+      metaKey: true,
+      targetTagName: "textarea",
+    })).toBe(false);
+    expect(shouldHandleApprovalAllowShortcut({
       key: "Enter",
       metaKey: true,
       targetTagName: "div",
-    })).toBe(false);
-    expect(shouldHandleApprovalEnterShortcut({
-      key: "Enter",
-      isComposing: true,
-      targetTagName: "div",
-    })).toBe(false);
-  });
-
-  test("rejects Enter from editable or interactive controls", () => {
-    expect(shouldHandleApprovalEnterShortcut({
-      key: "Enter",
-      targetTagName: "textarea",
-    })).toBe(false);
-    expect(shouldHandleApprovalEnterShortcut({
-      key: "Enter",
-      targetTagName: "div",
       targetRole: "button",
     })).toBe(false);
-    expect(shouldHandleApprovalEnterShortcut({
+    expect(shouldHandleApprovalAllowShortcut({
       key: "Enter",
+      metaKey: true,
       targetTagName: "div",
       targetIsContentEditable: true,
     })).toBe(false);

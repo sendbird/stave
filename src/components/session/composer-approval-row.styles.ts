@@ -113,9 +113,6 @@ export const composerApprovalRowStyles = stylex.create({
     display: "flex",
     gap: vars["--aui-space-8"],
   },
-  allowKey: {
-    marginInlineStart: vars["--aui-space-4"],
-  },
   details: {
     borderTopColor: vars["--aui-color-border-subtle"],
     borderTopStyle: "solid",

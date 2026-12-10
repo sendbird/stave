@@ -90,6 +90,8 @@ export const tarsMessageStyles = stylex.create({
   imageRemove: { position: "absolute", insetBlockStart: vars["--aui-space-4"], insetInlineEnd: vars["--aui-space-4"] },
   /** The composer's picked files, between the words and the controls, like the task composer's. */
   composerFiles: { display: "flex", flexWrap: "wrap", alignItems: "center", gap: vars["--aui-space-4"], minWidth: 0 },
+  /** What the picked files reach when the draft goes to existing work: one quiet line above them. */
+  composerFilesDelivery: { flexBasis: "100%", margin: 0, minWidth: 0, color: vars["--aui-color-text-muted"], fontSize: vars["--aui-font-size-caption"], overflowWrap: "anywhere" },
   /** Where Tars's reply will be: what the message is doing now, one quiet line. */
   status: {
     display: "flex", alignItems: "center", gap: vars["--aui-space-8"], minWidth: 0, minHeight: vars["--aui-control-height-2xs"],

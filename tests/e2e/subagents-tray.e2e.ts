@@ -24,7 +24,7 @@ test("a subagent waiting on the user reads as needing you, and the tray filters 
   await expect(asking.locator('[data-exchange-status="running"]')).toHaveCount(0);
 
   const filters = page.getByRole("group", { name: "Show subagents" });
-  await expect(filters.getByRole("button")).toHaveText([/^All\s*6$/, /^Needs you\s*2$/, /^Failed\s*2$/, /^Running\s*1$/, /^Done\s*1$/]);
+  await expect(filters.getByRole("button")).toHaveText([/^All\s*6$/, /^Needs you\s*2$/, /^Failed\s*2$/, /^Working\s*1$/, /^Done\s*1$/]);
   await expect(filters.getByRole("button", { name: /^All/ })).toHaveAttribute("aria-pressed", "true");
 
   await filters.getByRole("button", { name: /^Failed/ }).click();

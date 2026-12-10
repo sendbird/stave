@@ -1,7 +1,19 @@
 import { useEffect, useRef, useState } from "react";
+import {
+  beginApprovalDelivery,
+  settleApprovalDelivery,
+  type ApprovalDeliveryPhase,
+} from "@/components/session/approval-delivery-guard";
 import type { FleetInboxEntry } from "@/lib/fleet/inbox-model";
+import type { AppState, InteractionAnswerOutcome } from "@/store/app-store.types";
 import { useAppStore } from "@/store/app.store";
-import { answerFromBell, readBellRequest, settleBellRequest, type BellAnswer } from "@/store/bell-quick-answer";
+import {
+  answerFromBell,
+  readBellRequest,
+  readBellRequestTarget,
+  settleBellRequest,
+  type BellAnswer,
+} from "@/store/bell-quick-answer";
 
 export const BELL_ANSWER_FEEDBACK_MS = 2_000;
 /** `deliveredEarlier`: an earlier answer to the question was delivered instead of this one. */
@@ -12,6 +24,42 @@ type AnswerFeedback = {
   index: number;
   status: BellAnswerStatus;
 };
+
+/**
+ * Answer from the bell through the approval delivery guard the composer uses,
+ * so one approval request gets at most one decision on its way. Null when a
+ * decision for the request is already on its way (or unconfirmed within the
+ * guard): nothing is sent. A failed delivery keeps the guard, since the
+ * provider may still have the decision; it lets go once the request settles.
+ */
+export async function deliverBellAnswer(
+  getState: () => AppState,
+  entry: FleetInboxEntry,
+  answer: BellAnswer,
+): Promise<InteractionAnswerOutcome | null> {
+  const target = "approved" in answer ? readBellRequestTarget(entry) : null;
+  if (target && !beginApprovalDelivery(target.taskId, target.requestId)) return null;
+  const outcome = await answerFromBell(getState, entry, answer);
+  if (target && outcome.status !== "failed") settleApprovalDelivery(target.taskId, target.requestId);
+  return outcome;
+}
+
+/**
+ * How a bell approval row stands with its delivery:
+ * - `waiting`: a decision for the request is within the guard; no choices.
+ * - `unconfirmed`: the bell's delivery failed or went unconfirmed and the same
+ *   request is still pending; the choices come back with a note.
+ * - `closed`: the bell's delivery failed and the request is no longer pending.
+ */
+export function resolveBellApprovalDelivery(args: {
+  feedback?: BellAnswerStatus;
+  requestPending: boolean;
+  deliveryPhase: ApprovalDeliveryPhase | null;
+}): "none" | "waiting" | "unconfirmed" | "closed" {
+  if (!args.requestPending) return args.feedback === "failed" ? "closed" : "none";
+  if (args.deliveryPhase === "sending") return "waiting";
+  return args.deliveryPhase === "unconfirmed" || args.feedback === "failed" ? "unconfirmed" : "none";
+}
 
 export function useBellAnswerFeedback() {
   const [feedback, setFeedback] = useState<ReadonlyMap<string, AnswerFeedback>>(() => new Map());
@@ -45,7 +93,12 @@ export function useBellAnswerFeedback() {
         else show("failed");
         return;
       }
-      const outcome = await answerFromBell(useAppStore.getState, entry, answer);
+      const outcome = await deliverBellAnswer(useAppStore.getState, entry, answer);
+      if (!outcome) {
+        // Another decision for this request is on its way; the row shows it.
+        remove();
+        return;
+      }
       const status = outcome.status === "delivered" && outcome.earlierAnswer ? "deliveredEarlier" : outcome.status;
       show(status);
       if (status !== "failed") {

@@ -113,6 +113,8 @@ import type { ClaudeFileRewindResponse } from "@/lib/providers/provider.types";
 import { useShallow } from "zustand/react/shallow";
 import { CopyButton, toProviderWaveHueClass } from "./chat-panel-message-parts";
 import { ConversationTurnActions } from "./ConversationTurnActions";
+import { HandoffFollowUpAction } from "./HandoffFollowUpAction";
+import { TarsFollowUpAction } from "./TarsFollowUpAction";
 import {
   MessageUsageSummary,
   providerMayOmitTurnUsage,
@@ -700,7 +702,14 @@ const MessageRow = memo(function MessageRow(args: MessageRowProps) {
                     previousTurn={previousAssistantTurn}
                   />
                 ) : null}
-                {message.role === "assistant" && !threadActionState ? <TurnFileActions taskId={taskId} messageId={message.id} /> : null}
+                {message.role === "assistant" && !threadActionState ? (
+                  <>
+                    <TurnFileActions taskId={taskId} messageId={message.id} />
+                    {/* Providers without thread actions still offer the handoff and Tars follow-ups. */}
+                    <HandoffFollowUpAction taskId={taskId} messageId={message.id} />
+                    <TarsFollowUpAction taskId={taskId} messageId={message.id} />
+                  </>
+                ) : null}
                 {message.role === "assistant" && threadActionState ? (
                   <ConversationTurnActions
                     taskId={taskId}

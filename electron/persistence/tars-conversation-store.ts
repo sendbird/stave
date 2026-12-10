@@ -390,7 +390,7 @@ export class TarsConversationStore {
         if (row.count >= maxOutstanding) throw new Error("Too many outstanding messages. Wait or cancel queued work before sending another.");
       }
       // Hash the original send for acknowledgement retries across upgrades. A URL read has no workspace owner.
-      const scopedInput = !origin && tarsCiPullRequest(input.text) ? { ...input, target: undefined, includeWorkingChanges: false } : input;
+      const scopedInput = !origin && tarsCiPullRequest(input.text) ? { ...input, target: undefined, savedMarkdown: undefined, includeWorkingChanges: false } : input;
       const message = TarsMessageSchema.parse({ ...scopedInput, ...settings, id: randomUUID(), revision: 1, state: "queued",
         reply: null, error: null, decision: null, ...(origin ? { origin } : {}), createdAt: now, updatedAt: now });
       this.db.prepare(`INSERT INTO tars_messages (id, request_id, request_hash, revision, state, created_at, body_json)
@@ -433,6 +433,15 @@ export class TarsConversationStore {
   answer(id: string, expectedRevision: number, rawDecision: TarsDecision, now: string): TarsMessage {
     const decision = TarsDecisionSchema.parse(rawDecision);
     if (decision.actions.some((action) => action.kind === "inspect")) throw new Error("An inspection is not a final work decision.");
+    const message = this.requireRevision(id, expectedRevision);
+    if (message.savedMarkdown && message.target && !message.origin) {
+      const index = decision.actions.findIndex((action) => action.kind === "control" && action.operation === "message" &&
+        action.responsibilityId === message.target!.responsibilityId);
+      const action = decision.actions[index];
+      // Pin one lead message before saving the decision that its receipt and confirmation must match.
+      if (action?.kind === "control" && action.input)
+        decision.actions[index] = { ...action, input: { ...action.input, savedMarkdown: message.savedMarkdown } };
+    }
     return this.transition(id, expectedRevision, ["reasoning"], { state: "answered", reply: decision.reply, error: null, decision }, now);
   }
 
@@ -887,7 +896,7 @@ export class TarsConversationStore {
    * a control settled it first).
    */
   transitionDelivery(requestId: string, from: readonly TarsMessageDeliveryStatus[],
-    next: { status: TarsMessageDeliveryStatus; agentRunId?: string; turnId?: string; reason?: TarsControlReason; error?: string; withdrawRequestedAt?: string; continuedFrom?: string }, now: string,
+    next: { status: TarsMessageDeliveryStatus; agentRunId?: string; turnId?: string; reason?: TarsControlReason; error?: string; withdrawRequestedAt?: string | null; continuedFrom?: string }, now: string,
     effect?: () => void): TarsActionRecord | null {
     return this.write(() => {
       const current = this.getAction(requestId);
@@ -896,7 +905,7 @@ export class TarsConversationStore {
       const delivery: TarsMessageDelivery = { ...current.delivery, status: next.status,
         ...(next.turnId !== undefined ? { turnId: next.turnId } : {}),
         ...(next.agentRunId !== undefined ? { agentRunId: next.agentRunId } : {}),
-        ...(next.withdrawRequestedAt !== undefined ? { withdrawRequestedAt: next.withdrawRequestedAt } : {}),
+        ...(next.withdrawRequestedAt !== undefined ? { withdrawRequestedAt: next.withdrawRequestedAt ?? undefined } : {}),
         ...(next.continuedFrom !== undefined ? { continuedFrom: next.continuedFrom } : {}),
         reason: settledOtherwise ? next.reason ?? "unknown" : null, error: settledOtherwise ? (next.error ?? "The message was not delivered.").slice(0, 2_000) : null, updatedAt: now };
       const record = TarsActionRecordSchema.parse({ ...current, delivery, revision: current.revision + 1, updatedAt: now });
@@ -990,12 +999,12 @@ export class TarsConversationStore {
    * message waits for when its task was busy: the record is applied with its
    * words queued for delivery (`TarsMessageDelivery`) instead of said now.
    */
-  applyAction(requestId: string, apply: () => void | TarsActionUndo, now: string, proposal?: TarsProposalRef, queue?: { agentRunId: string }): TarsActionRecord {
+  applyAction(requestId: string, apply: () => void | TarsActionUndo, now: string, proposal?: TarsProposalRef, queue?: Pick<TarsMessageDelivery, "agentRunId" | "target">): TarsActionRecord {
     return this.write(() => {
       const current = this.getAction(requestId);
       if (current?.status === "applied") return current;
       const undo = apply();
-      const record = this.settleRecord(requestId, { status: "applied", ...(queue ? { undo: { kind: "delivery" as const } } : undo ? { undo } : {}), ...(queue ? { delivery: { status: "queued", agentRunId: queue.agentRunId,
+      const record = this.settleRecord(requestId, { status: "applied", ...(queue ? { undo: { kind: "delivery" as const } } : undo ? { undo } : {}), ...(queue ? { delivery: { status: "queued", ...queue,
         reason: null, error: null, queuedAt: now, updatedAt: now } } : {}) }, now);
       if (proposal) this.settleProposal(proposal, { status: "applied", responsibilityId: record.action.kind === "workspace" ? null : record.action.responsibilityId }, now);
       return record;

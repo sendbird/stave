@@ -45,6 +45,12 @@ function getRequestIdentity(entry: FleetInboxEntry) {
   };
 }
 
+/** The task and request a bell row answers, or null when it cannot answer one. */
+export function readBellRequestTarget(entry: FleetInboxEntry) {
+  const identity = getRequestIdentity(entry);
+  return identity ? { taskId: identity.taskId, requestId: identity.requestId } : null;
+}
+
 type BellRequest =
   | { status: "open" | "stale"; part?: undefined }
   | { status: "pending"; part: ApprovalPart | UserInputPart };

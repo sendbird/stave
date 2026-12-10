@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
 /** Opens the running work's timeline from its card: the composer's status line opens the tray on that card, whose detail holds Timeline. */
@@ -641,4 +642,60 @@ test("an earlier image finishing its read keeps the viewer on the image the user
   await page.keyboard.press("Escape");
   await expect(viewer).toBeHidden();
   await expect(sent.getByRole("button", { name: `Open ${NAMES[1]} full size`, exact: true })).toBeFocused();
+});
+
+for (const theme of ["light", "dark"]) for (const lang of ["en", "ko"]) {
+  test(`Tars pinned Markdown chip fits the composer in ${theme} ${lang}`, async ({ page }) => {
+    await page.addInitScript((runKey) => sessionStorage.setItem("stave-preview-draft", JSON.stringify({
+      requestId: null, text: "Use the saved revision.", includeWorkingChanges: false,
+      target: { responsibilityId: "preview-responsibility" },
+      pinnedFiles: [{ type: "file_context", filePath: "saved-review.md", language: "md", content: "# Saved review" }],
+      savedMarkdown: [{ artifactId: runKey + ":saved-review.md", revision: "b".repeat(24), name: "saved-review.md" }],
+    })), createHash("sha256").update("stave-report-files:preview-run").digest("hex").slice(0, 16));
+    await page.goto(`/?stavePreview=tars&theme=${theme}&lang=${lang}`);
+    const notice = page.locator('[data-tars-attachment-delivery="sent"]');
+    const composer = page.locator("[data-tars-composer]");
+    await expect(notice).toHaveText(lang === "ko" ? "함께 전달됨" : "Sent with the request");
+    await page.evaluate(() => document.fonts.ready);
+    for (const width of [390, 1440]) {
+      await page.setViewportSize({ width, height: 900 });
+      const [chip, draft] = await Promise.all([notice.boundingBox(), composer.boundingBox()]);
+      expect(chip!.x).toBeGreaterThanOrEqual(draft!.x - 1);
+      expect(chip!.x + chip!.width).toBeLessThanOrEqual(draft!.x + draft!.width + 1);
+    }
+  });
+}
+
+test("a saved report from other work stays with Tars while the selected task receives the follow-up text", async ({ page }) => {
+  await page.addInitScript(() => sessionStorage.setItem("stave-preview-draft", JSON.stringify({
+    requestId: null, text: "Continue the selected work.", includeWorkingChanges: false,
+    target: { responsibilityId: "preview-responsibility" },
+    pinnedFiles: [{ type: "file_context", filePath: "foreign.md", language: "md", content: "# Other work" }],
+    savedMarkdown: [{ artifactId: "f".repeat(16) + ":foreign.md", revision: "b".repeat(24), name: "foreign.md" }],
+  })));
+  await page.goto("/?stavePreview=tars");
+  const composer = page.locator("[data-tars-composer]");
+  await expect(composer.locator('[data-tars-attachment-delivery="textOnly"]')).toContainText("Text only");
+  await expect(composer.locator('[data-tars-attachment-delivery="sent"]')).toHaveCount(0);
+  await composer.getByRole("button", { name: "Send", exact: true }).click();
+  const { messages } = await page.evaluate(() => JSON.parse(sessionStorage.getItem("stave-preview-conversation")!));
+  expect(messages[0]).toMatchObject({ text: "Continue the selected work.", target: { responsibilityId: "preview-responsibility" },
+    attachments: [{ filePath: "foreign.md", content: "# Other work" }] });
+  expect(messages[0]).not.toHaveProperty("savedMarkdown");
+});
+
+test("long Markdown attachment names retain their extension when shortened and disambiguated", async ({ page }) => {
+  await page.goto("/?stavePreview=tars");
+  const composer = page.locator("[data-tars-composer]");
+  const picker = composer.locator('input[type="file"]');
+  const name = "a".repeat(500) + ".md";
+  for (const [index, content] of ["first", "second"].entries()) {
+    await picker.setInputFiles({ name, mimeType: "text/markdown", buffer: Buffer.from(content) });
+    await expect(composer.getByRole("button", { name: /^Remove attached file a/ })).toHaveCount(index + 1);
+  }
+  await composer.getByRole("button", { name: "Send", exact: true }).click();
+  const { messages } = await page.evaluate(() => JSON.parse(sessionStorage.getItem("stave-preview-conversation")!));
+  expect(messages[0].attachments.map((file: { filePath: string }) => file.filePath)).toEqual([
+    "a".repeat(497) + ".md", "a".repeat(493) + " (2).md",
+  ]);
 });

@@ -13,6 +13,8 @@ import {
   buildWorkspaceProgressTaskItems,
   selectCompactWorkspaceTaskRows,
   WORKSPACE_TASK_ROW_LIMIT,
+  parseTaskQueuedTurnEntries,
+  readTaskQueuedTurnEntries,
   buildVisibleWorkspaceShortcutTargets,
   formatWorkQueueWorkspaceLabel,
   getWorkspaceHoverActionVisibilityStyle,
@@ -1034,5 +1036,56 @@ describe("compact workspace task rows", () => {
     expect(compact.rows.map(item => item.taskId)).toEqual(["ask", "r1", "r2", "pin"].slice(0, WORKSPACE_TASK_ROW_LIMIT));
     expect(compact.hiddenCount).toBe(items.length - compact.rows.length);
     expect(WORKSPACE_TASK_ROW_LIMIT).toBeLessThanOrEqual(3);
+  });
+
+  test("a folded task's paused queue is summed on the disclosure, even as the workspace's only task", () => {
+    const queuedByTask = new Map([["read", { count: 2, paused: true }]]);
+    const compact = selectCompactWorkspaceTaskRows({ items: [row("read")], unreadTaskIds: none, expanded: false, queuedByTask });
+    expect(compact).toEqual({ rows: [], hiddenCount: 1, hiddenQueued: { count: 2, pausedCount: 2 } });
+    // Expanded, the task shows; its row carries its own count.
+    expect(selectCompactWorkspaceTaskRows({ items: [row("read")], unreadTaskIds: none, expanded: true, queuedByTask }))
+      .toEqual({ rows: [row("read")], hiddenCount: 0 });
+  });
+
+  test("with the visible rows full, the folded queue is still found on the disclosure", () => {
+    const items = [row("ask", "waiting-approval"), row("r1", "running"), row("r2", "running"), row("held"), row("plain")];
+    const queuedByTask = new Map([
+      ["held", { count: 2, paused: true }],
+      ["r1", { count: 1, paused: false }],
+    ]);
+    const compact = selectCompactWorkspaceTaskRows({ items, unreadTaskIds: none, expanded: false, queuedByTask });
+    expect(compact.rows.map((item) => item.taskId)).toEqual(["ask", "r1", "r2"]);
+    // Only the folded task counts here; a shown row says its own.
+    expect(compact.hiddenQueued).toEqual({ count: 2, pausedCount: 2 });
+    expect(selectCompactWorkspaceTaskRows({ items, unreadTaskIds: none, expanded: false, queuedByTask: new Map([["r1", { count: 1, paused: false }]]) }).hiddenQueued)
+      .toBeUndefined();
+  });
+
+  test("queued messages are read only from a loaded session, with the composer's pause rule", () => {
+    const sessionStartedAt = Date.parse("2026-08-01T00:10:00.000Z");
+    const item = (id: string, queuedAt: string) => ({ id, queuedAt, content: id, attachedFilePaths: [], attachments: [] });
+    const drafts = {
+      restored: { queuedTurns: [item("a", "2026-08-01T00:00:00.000Z"), item("b", "2026-08-01T00:00:01.000Z")] },
+      released: { queuedTurns: [item("c", "2026-08-01T00:00:00.000Z")] },
+      limited: { queuedTurns: [item("d", "2026-08-01T00:20:00.000Z")] },
+      live: { queuedTurns: [item("e", "2026-08-01T00:20:00.000Z")] },
+      empty: { queuedTurns: [] },
+    };
+    const entries = readTaskQueuedTurnEntries({
+      promptDraftByTask: drafts,
+      usageLimitPauseByTask: { limited: { workspaceId: "ws", providerId: "codex", stoppedTurn: false, pausedAt: 0, resetsAt: null } },
+      restoredQueueReleasedByTask: { released: true },
+      sessionStartedAt,
+    });
+    expect(entries).toEqual([
+      ["limited", 1, true],
+      ["live", 1, false],
+      ["released", 1, false],
+      ["restored", 2, true],
+    ]);
+    expect(parseTaskQueuedTurnEntries(JSON.stringify(entries)).get("restored")).toEqual({ count: 2, paused: true });
+    // A workspace whose session is not loaded here confirms nothing.
+    expect(readTaskQueuedTurnEntries({ promptDraftByTask: undefined, usageLimitPauseByTask: {}, restoredQueueReleasedByTask: {} })).toEqual([]);
+    expect(parseTaskQueuedTurnEntries("").size).toBe(0);
   });
 });

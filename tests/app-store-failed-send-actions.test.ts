@@ -181,3 +181,85 @@ describe("dismissFailedSend", () => {
     );
   });
 });
+
+function withComposer(
+  harness: ReturnType<typeof buildHarness>,
+  draft: { text: string; attachedFilePaths?: string[] },
+) {
+  const state = harness.state as unknown as Record<string, unknown>;
+  state.activeWorkspaceId = "ws-1";
+  state.taskWorkspaceIdById = { "task-1": "ws-1" };
+  state.workspaceRuntimeCacheById = {};
+  state.promptFocusNonce = 0;
+  state.promptDraftByTask = {
+    "task-1": { text: draft.text, attachedFilePaths: draft.attachedFilePaths ?? [], attachments: [] },
+  };
+  state.updatePromptDraft = ({ taskId, patch }: { taskId: string; patch: Record<string, unknown> }) => {
+    const drafts = state.promptDraftByTask as Record<string, Record<string, unknown>>;
+    state.promptDraftByTask = { ...drafts, [taskId]: { ...drafts[taskId], ...patch } };
+  };
+  return harness;
+}
+
+const neverSends = async (): Promise<SendUserMessageResult> => {
+  throw new Error("must not send");
+};
+
+describe("moveFailedSendToComposer", () => {
+  test("an empty composer receives the text and attachments and the bubble goes", () => {
+    const { actions, state } = withComposer(buildHarness({ sendUserMessage: neverSends }), { text: "  " });
+    expect(actions.moveFailedSendToComposer({ taskId: "task-1", id: "failed-1" })).toBe("moved");
+    expect(state.promptDraftByTask["task-1"]).toMatchObject({
+      text: "Fix the login form",
+      attachedFilePaths: ["src/app.ts"],
+      attachments: [{ kind: "file", filePath: "src/app.ts" }],
+    });
+    expect(state.failedSendsByTask["task-1"]).toBeUndefined();
+    expect(state.promptFocusNonce).toBe(1);
+  });
+
+  test("a composer with text is never overwritten and the bubble stays", () => {
+    const { actions, state } = withComposer(buildHarness({ sendUserMessage: neverSends }), {
+      text: "something typed after the failure",
+    });
+    expect(actions.moveFailedSendToComposer({ taskId: "task-1", id: "failed-1" })).toBe("composer-busy");
+    expect(state.promptDraftByTask["task-1"]?.text).toBe("something typed after the failure");
+    expect(state.failedSendsByTask["task-1"]).toHaveLength(1);
+  });
+
+  test("a composer holding only an attachment counts as in use", () => {
+    const { actions, state } = withComposer(buildHarness({ sendUserMessage: neverSends }), {
+      text: "",
+      attachedFilePaths: ["notes.md"],
+    });
+    expect(actions.moveFailedSendToComposer({ taskId: "task-1", id: "failed-1" })).toBe("composer-busy");
+    expect(state.promptDraftByTask["task-1"]?.attachedFilePaths).toEqual(["notes.md"]);
+  });
+
+  test("a bubble that is already gone does nothing", () => {
+    const { actions } = withComposer(buildHarness({ sendUserMessage: neverSends }), { text: "" });
+    expect(actions.moveFailedSendToComposer({ taskId: "task-1", id: "missing" })).toBeNull();
+  });
+});
+
+describe("restoreFailedSend", () => {
+  test("Undo after Dismiss puts the failed message back in its place", () => {
+    const { actions, state, parked } = buildHarness({ sendUserMessage: neverSends });
+    const later = buildFailedOutgoingSend({
+      id: "failed-2",
+      taskId: "task-1",
+      failedAt: "2026-09-04T00:01:00.000Z",
+      draft: { text: "Second", attachedFilePaths: [], attachments: [] },
+      error: new Error("offline"),
+    });
+    state.failedSendsByTask = appendFailedOutgoingSend(state.failedSendsByTask, later);
+
+    actions.dismissFailedSend({ taskId: "task-1", id: "failed-1" });
+    expect(state.failedSendsByTask["task-1"]?.map((send) => send.id)).toEqual(["failed-2"]);
+    actions.restoreFailedSend({ send: parked, index: 0 });
+    expect(state.failedSendsByTask["task-1"]?.map((send) => send.id)).toEqual(["failed-1", "failed-2"]);
+    // A second Undo for the same message adds nothing.
+    actions.restoreFailedSend({ send: parked, index: 0 });
+    expect(state.failedSendsByTask["task-1"]).toHaveLength(2);
+  });
+});

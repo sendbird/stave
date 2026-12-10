@@ -83,8 +83,10 @@ export function createRepositoryActions(args: {
     repositoryName: string;
     files: string[];
     defaultBranch: string;
+    stayOnSurface?: AbortSignal;
   }) => {
     await get().flushActiveWorkspaceSnapshot();
+    args.stayOnSurface?.throwIfAborted();
     const stateBeforeSwitch = get();
     const rememberedRepositories = captureCurrentRepositoryState({
       recentRepositories: stateBeforeSwitch.recentRepositories,
@@ -175,6 +177,7 @@ export function createRepositoryActions(args: {
       files: args.files,
     });
 
+    args.stayOnSurface?.throwIfAborted();
     if (existingRepository) {
       const nextRepository = {
         ...cloneRecentRepositoryState(existingRepository),
@@ -222,7 +225,7 @@ export function createRepositoryActions(args: {
           // through switchWorkspace, so stamp it here too or the workspace people
           // actually use would look dormant to Fleet.
           workspaceLastActiveAtById,
-          activeAppSurface: WORKSPACE_APP_SURFACE,
+          ...(args.stayOnSurface ? {} : { activeAppSurface: WORKSPACE_APP_SURFACE }),
           repositoryPath: args.repositoryRootPath,
           recentRepositories: upsertRecentRepositoryState({
             repositories: rememberedRepositories,
@@ -355,6 +358,7 @@ export function createRepositoryActions(args: {
       (workspace) => workspace.id,
     );
 
+    args.stayOnSurface?.throwIfAborted();
     set((state) => {
       const workspaceLastActiveAtById = stampWorkspaceActive({
         current: state.workspaceLastActiveAtById,
@@ -378,7 +382,7 @@ export function createRepositoryActions(args: {
         workspaces: nextRepository.workspaces,
         activeWorkspaceId: nextRepository.activeWorkspaceId,
         workspaceLastActiveAtById,
-        activeAppSurface: WORKSPACE_APP_SURFACE,
+        ...(args.stayOnSurface ? {} : { activeAppSurface: WORKSPACE_APP_SURFACE }),
         repositoryPath: args.repositoryRootPath,
         recentRepositories: upsertRecentRepositoryState({
           repositories: rememberedRepositories,
@@ -504,7 +508,8 @@ export function createRepositoryActions(args: {
       });
       return { ok: true };
     },
-    openRepository: async ({ repositoryPath }) => {
+    openRepository: async ({ repositoryPath, stayOnSurface }) => {
+      stayOnSurface?.throwIfAborted();
       const normalizedRepositoryPath = repositoryPath.trim();
       if (!normalizedRepositoryPath) {
         return;
@@ -533,7 +538,9 @@ export function createRepositoryActions(args: {
         files,
       });
 
+      stayOnSurface?.throwIfAborted();
       await activateRepository({
+        stayOnSurface,
         repositoryRootPath: normalizedRepositoryPath,
         repositoryName,
         files,

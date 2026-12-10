@@ -1,7 +1,6 @@
 import { runWorkspaceCleanupAction } from "@/lib/workspace-cleanup-activity";
 import { continueWorkspaceOnNewBranch } from "@/store/workspace-continue-here";
 import { i18n } from "@/i18n/runtime";
-import { toast } from "@/lib/notifications/toast";
 import type { StoreApi } from "zustand";
 import { stampWorkspaceActive } from "@/lib/fleet/workspace-activity";
 import { describeWorktreeCreationFailure } from "@/lib/git-worktree-creation";
@@ -49,12 +48,15 @@ import {
   isWorkspaceCreationActive,
   runWorkspaceCreationSteps,
   WorkspaceCreationStepError,
+  WorkspaceFirstTaskHeldError,
   useWorkspaceCreationStore,
 } from "@/store/workspace-creation-progress";
 import { runWorkspaceKickoff, type KickoffWorkspaceResult } from "@/store/workspace-kickoff-actions";
 import {
+  getWorkspaceSessionForState,
   saveActiveWorkspaceRuntimeCacheWithLensCleanup,
 } from "@/store/workspace-runtime-state";
+import { usePendingAutoRoutingStore } from "@/store/pending-auto-routing-store";
 import {
   buildWorkspaceSessionState,
   createEmptyWorkspaceState,
@@ -84,10 +86,23 @@ type StoreGet = StoreApi<AppState>["getState"];
 async function registerCreatedWorkspace(get: StoreGet, workspaceId: string) {
   try {
     await get().flushRepositoryRegistry();
+    return true;
   } catch (error) {
     // The worktree and its snapshot exist; App's debounced autosave tries again.
     console.error("[workspace-create] repository registry save failed", { workspaceId }, error);
+    return false;
   }
+}
+
+/** The task already has a turn or a run on its way, so a held first send must not go. */
+function firstTaskMayHaveStarted(get: StoreGet, target: { workspaceId: string; taskId: string }) {
+  const session = getWorkspaceSessionForState({ state: get(), workspaceId: target.workspaceId });
+  return Boolean(
+    usePendingAutoRoutingStore.getState().byTaskId[target.taskId] ||
+      session?.activeTurnIdsByTask[target.taskId] ||
+      (session?.messagesByTask[target.taskId]?.length ?? 0) > 0 ||
+      (session?.messageCountByTask[target.taskId] ?? 0) > 0,
+  );
 }
 
 export function createWorkspaceCreateActions(args: {
@@ -353,17 +368,24 @@ export function createWorkspaceCreateActions(args: {
       onWorkspacePreparing?.(workspaceId);
       let checkoutCreated = false;
       let linkedDependencies = false;
+      let registered = false;
+      // The task step's one-time work (opening the workspace, its hook) ran;
+      // a retry of a held first task only saves the registry and starts it.
+      let taskPrepared = false;
+      let firstTaskHeld = false;
       const taskStartup: { result?: KickoffWorkspaceResult } = {};
       const target = { workspaceId, taskId: seededTask.id };
-      // Set once a failed step answered this request. A retry that later reaches the first
-      // task has no caller left to show its warning, such as a deferred send, so it shows it.
-      let answeredWithFailure = false;
       const recordTaskStartup = (startup: KickoffWorkspaceResult) => {
         taskStartup.result = startup;
-        if (answeredWithFailure && startup.noticeLevel === "warning" && startup.message) {
-          toast.warning(i18n.t("workspace:createDialog.toasts.createdWithWarning"), { description: startup.message });
-        }
         return startup;
+      };
+      // A retry finishes after this request answered with its failure, so the
+      // retry returns the first task's warning (blocked, unconfirmed, deferred).
+      const retryOutcome = () => {
+        const startup = taskStartup.result;
+        return startup?.noticeLevel === "warning" && startup.message
+          ? { ...target, noticeLevel: "warning" as const, message: startup.message }
+          : target;
       };
       try {
         await runWorkspaceCreationSteps(progress, {
@@ -479,7 +501,7 @@ export function createWorkspaceCreateActions(args: {
           },
           copy: async () => {
             if (publishAfterCheckout) publishWorkspace(false);
-            await registerCreatedWorkspace(get, workspaceId);
+            registered = await registerCreatedWorkspace(get, workspaceId);
             if (pr) {
               if (get().repositoryPath === repositoryPath) void get().fetchWorkspacePrStatus({ workspaceId });
               return { status: "skipped" };
@@ -533,42 +555,55 @@ export function createWorkspaceCreateActions(args: {
             });
           },
           task: async () => {
-            if (background && startInitialTask) {
-              set((state) => {
-                if (state.activeWorkspaceId === workspaceId || state.workspaceRuntimeCacheById[workspaceId]) return state;
-                return {
-                  workspaceRuntimeCacheById: {
-                    ...state.workspaceRuntimeCacheById,
-                    [workspaceId]: buildWorkspaceSessionState({
-                      snapshot: { ...snapshot, workspaceInformation: workspaceInformation ?? snapshot.workspaceInformation },
+            if (!taskPrepared) {
+              taskPrepared = true;
+              if (background && startInitialTask) {
+                set((state) => {
+                  if (state.activeWorkspaceId === workspaceId || state.workspaceRuntimeCacheById[workspaceId]) return state;
+                  return {
+                    workspaceRuntimeCacheById: {
+                      ...state.workspaceRuntimeCacheById,
+                      [workspaceId]: buildWorkspaceSessionState({
+                        snapshot: { ...snapshot, workspaceInformation: workspaceInformation ?? snapshot.workspaceInformation },
+                      }),
+                    },
+                  };
+                });
+              }
+              if (publishAfterCheckout && !background) {
+                const stillOnSource = () => get().repositoryPath === repositoryPath &&
+                  get().activeWorkspaceId === current.activeWorkspaceId;
+                if (stillOnSource()) {
+                  await get().flushActiveWorkspaceSnapshot();
+                  if (stillOnSource()) activateWorkspace();
+                }
+                onWorkspaceReady?.(workspaceId);
+              }
+              if (get().activeWorkspaceId === workspaceId && workspaceFsAdapter.getRootPath?.() === workspacePath) {
+                void workspaceFsAdapter.listFiles().then((files) => {
+                  set((state) => state.activeWorkspaceId === workspaceId ? {
+                    repositoryFiles: files,
+                    workspaceFileCacheByPath: rememberCachedWorkspaceFiles({
+                      workspaceFileCacheByPath: state.workspaceFileCacheByPath, workspacePath, files, retainPaths: [repositoryPath],
                     }),
-                  },
-                };
+                  } : state);
+                }).catch(() => {});
+              }
+              if (!pr) runScriptHookInBackground({
+                workspaceId, trigger: "task.created", taskId: seededTask.id, taskTitle: seededTask.title,
               });
             }
-            if (publishAfterCheckout && !background) {
-              const stillOnSource = () => get().repositoryPath === repositoryPath &&
-                get().activeWorkspaceId === current.activeWorkspaceId;
-              if (stillOnSource()) {
-                await get().flushActiveWorkspaceSnapshot();
-                if (stillOnSource()) activateWorkspace();
-              }
-              onWorkspaceReady?.(workspaceId);
-            }
-            if (get().activeWorkspaceId === workspaceId && workspaceFsAdapter.getRootPath?.() === workspacePath) {
-              void workspaceFsAdapter.listFiles().then((files) => {
-                set((state) => state.activeWorkspaceId === workspaceId ? {
-                  repositoryFiles: files,
-                  workspaceFileCacheByPath: rememberCachedWorkspaceFiles({
-                    workspaceFileCacheByPath: state.workspaceFileCacheByPath, workspacePath, files, retainPaths: [repositoryPath],
-                  }),
-                } : state);
-              }).catch(() => {});
-            }
-            if (!pr) runScriptHookInBackground({
-              workspaceId, trigger: "task.created", taskId: seededTask.id, taskTitle: seededTask.title,
-            });
             if (!startInitialTask) return { status: "skipped" };
+            // The host finds the task only through the saved registry, so an
+            // unsaved one would refuse the first run. Hold it, unsent, until a
+            // retry saves the registry; a task already started is never sent again.
+            if (!registered) registered = await registerCreatedWorkspace(get, workspaceId);
+            if (!registered) {
+              const reason = i18n.t("workspace:creationProgress.registryHeld");
+              firstTaskHeld = true;
+              throw new WorkspaceFirstTaskHeldError(reason, reason);
+            }
+            if (firstTaskHeld && firstTaskMayHaveStarted(get, target)) return { status: "skipped" };
             if (!background && publishAfterCheckout && get().activeWorkspaceId !== workspaceId) {
               // The user moved to another workspace during preparation. This workspace's task is
               // not loaded there, so a send could land in the open workspace instead.
@@ -579,9 +614,8 @@ export function createWorkspaceCreateActions(args: {
             // Kickoff surfaces a failed or unconfirmed send through its warning.
             if (startup.startup !== "started" && startup.startup !== "queued") return { status: "skipped" };
           },
-        });
+        }, retryOutcome);
       } catch (error) {
-        answeredWithFailure = true;
         return { ok: false, ...target, message: error instanceof Error ? error.message : String(error) };
       }
       const notice = buildWorkspaceCreationNotice({ notices: creationNotices });

@@ -1,4 +1,4 @@
-import { MAX_RETAINED_REPORT_ARTIFACTS, retainSavedReportArtifacts } from "./artifacts";
+import { MAX_RETAINED_REPORT_ARTIFACTS, recordReportSubmission, retainSavedReportArtifacts } from "./artifacts";
 import { i18n } from "@/i18n/runtime";
 /**
  * User commands on an agent run, as pure transitions. Each one either returns an
@@ -461,6 +461,11 @@ export function recordStageReport(args: {
       i18n.t("agentRuns:commands.extraCopy246", { value1: AGENT_RUN_LIMITS.maxReportRevisions }),
     );
   }
+  // What this report itself submitted, before it merges with the stage's earlier pages.
+  const submissions = args.report.outcome === "complete"
+    ? recordReportSubmission({ previous: record.report?.submissions, submitted: args.report.artifacts ?? [], turnId: args.turnId, turnRevision: turnRevision + 1, reportRevision: record.reportRevision + 1 })
+    : record.report?.submissions;
+  const keptPages = args.report.outcome === "blocked" ? retainSavedReportArtifacts(record.report?.artifacts ?? [], []) : [];
   const report =
     args.report.outcome === "complete"
       ? ({
@@ -469,14 +474,17 @@ export function recordStageReport(args: {
           ...(args.independentReview ? { independentReview: args.independentReview } : {}),
           decisions: args.report.decisions ?? [],
           evidence: args.report.evidence ?? [],
-          artifacts: retainSavedReportArtifacts(args.aggregate.stages.filter((stage) => stage.stageId === record.stageId).flatMap((stage) => stage.report?.outcome === "complete" ? stage.report.artifacts : []), args.report.artifacts ?? []),
+          artifacts: retainSavedReportArtifacts(args.aggregate.stages.filter((stage) => stage.stageId === record.stageId).flatMap((stage) => stage.report?.artifacts ?? []), args.report.artifacts ?? []),
           reportedAt: args.now.toISOString(),
           turnRevision: turnRevision + 1,
           turnId: args.turnId,
+          ...(submissions?.length ? { submissions } : {}),
         } satisfies CompleteStageReport)
-      : { ...args.report, reportedAt: args.now.toISOString(), turnId: args.turnId, turnRevision: turnRevision + 1 };
+      : { ...args.report, reportedAt: args.now.toISOString(), turnId: args.turnId, turnRevision: turnRevision + 1, ...(submissions?.length ? { submissions } : {}),
+          // The saved pages earlier reports kept stay with the stage, so the answers that submitted them still open them.
+          ...(keptPages.length ? { artifacts: keptPages } : {}) };
   if (report.outcome === "complete") {
-    const urls = new Set([...args.aggregate.stages.flatMap((stage) => stage.report?.outcome === "complete" ? stage.report.artifacts.map((artifact) => artifact.url) : []), ...report.artifacts.map((artifact) => artifact.url)]);
+    const urls = new Set([...args.aggregate.stages.flatMap((stage) => (stage.report?.artifacts ?? []).map((artifact) => artifact.url)), ...report.artifacts.map((artifact) => artifact.url)]);
     if (urls.size > MAX_RETAINED_REPORT_ARTIFACTS) throw new Error("This run already holds 100 report artifacts. Start a new run for additional comparisons.");
   }
   return {

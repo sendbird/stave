@@ -4,6 +4,7 @@ import type { BackgroundTaskRequest, BackgroundTaskResponse } from "@/lib/provid
 import type {
   LensGuestViewportRequest,
   LensGuestViewportResult,
+  LensViewport,
   LensViewportArgs,
 } from "@/lib/lens/lens-viewport";
 import type { GitHubPrActivityRequest } from "@/lib/github-pr-activity";
@@ -2690,7 +2691,8 @@ interface WindowSecretsApi {
 
 interface WindowLensApi extends LensReviewApi {
   getHostZoomFactor?: () => number;
-  setViewportWidth?: (args: LensViewportArgs) => Promise<{ ok: boolean }>;
+  /** `viewport`: the page's measured size once it laid out at the width. */
+  setViewportWidth?: (args: LensViewportArgs) => Promise<{ ok: boolean; viewport?: LensViewport }>;
   subscribeGuestViewport?: (listener: (payload: LensGuestViewportRequest) => void) => () => void;
   reportGuestViewport?: (payload: LensGuestViewportResult) => void;
   listCredentials?: () => Promise<{

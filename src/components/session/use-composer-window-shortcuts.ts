@@ -17,15 +17,19 @@ import {
 } from "@/components/session/composer-effort-step";
 import {
   EMPTY_MESSAGES,
-  shouldHandleApprovalEnterShortcut,
+  shouldHandleApprovalAllowShortcut,
   shouldHandleApprovalTabShortcut,
 } from "@/components/session/chat-input.utils";
+import {
+  beginApprovalDelivery,
+  settleApprovalDelivery,
+} from "@/components/session/approval-delivery-guard";
 import { useAppStore } from "@/store/app.store";
 import type { AppState } from "@/store/app-store.types";
 import type { ApprovalPart } from "@/types/chat";
 
 /**
- * The composer's window-level keys: Enter and Tab on a pending approval, and
+ * The composer's window-level keys: Cmd/Ctrl+Enter and Tab on a pending approval, and
  * the "Increase effort" / "Decrease effort" commands. Each answers only for
  * the composer of the active task (`windowShortcutsEnabled`), so split panels
  * and a task hidden behind Review never act on a key meant for another.
@@ -40,6 +44,7 @@ function approvalShortcutEvent(event: KeyboardEvent) {
     metaKey: event.metaKey,
     shiftKey: event.shiftKey,
     isComposing: event.isComposing,
+    repeat: event.repeat,
     targetTagName: target?.tagName,
     targetRole: target?.getAttribute("role"),
     targetIsContentEditable: target?.isContentEditable,
@@ -47,9 +52,13 @@ function approvalShortcutEvent(event: KeyboardEvent) {
 }
 
 /**
- * Enter allows the pending approval once; Tab moves to its guidance field.
- * The returned handler gives the composer's own editor the same keys while it
- * is empty; it is `null` when no approval is pending.
+ * Cmd/Ctrl+Enter allows the pending approval once, the key every approval card
+ * answers; Tab moves to its guidance field. The returned handler gives the
+ * composer's own editor the same keys while it is empty (`"Enter"` stands for
+ * the allow key); it is `null` when no approval is pending.
+ *
+ * The decision goes through the row's delivery guard, so a key press while a
+ * decision for the request is on its way sends nothing.
  */
 export function useComposerApprovalShortcuts(args: {
   activeTaskId: string;
@@ -72,12 +81,24 @@ export function useComposerApprovalShortcuts(args: {
         onFocusGuidanceRef.current();
         return true;
       }
-      void resolveApproval({
-        taskId: activeTaskId,
-        messageId: pendingApproval.messageId,
-        requestId: pendingApproval.part.requestId,
-        approved: true,
-      });
+      const { requestId } = pendingApproval.part;
+      if (!beginApprovalDelivery(activeTaskId, requestId)) {
+        return true;
+      }
+      void Promise.resolve(
+        resolveApproval({
+          taskId: activeTaskId,
+          messageId: pendingApproval.messageId,
+          requestId,
+          approved: true,
+        }),
+      ).then(
+        (outcome) => {
+          // Recorded, or nothing left to answer: the request leaves pending.
+          if (outcome?.status !== "failed") settleApprovalDelivery(activeTaskId, requestId);
+        },
+        () => {},
+      );
       return true;
     },
     [activeTaskId, pendingApproval, resolveApproval],
@@ -92,7 +113,7 @@ export function useComposerApprovalShortcuts(args: {
       if (event.defaultPrevented) {
         return;
       }
-      // Window-level Enter/Tab approval shortcuts act on the GLOBAL active
+      // Window-level allow/Tab approval shortcuts act on the GLOBAL active
       // task; other visible split panels with their own pending approvals
       // must not also resolve them.
       if (useAppStore.getState().activeTaskId !== activeTaskId) {
@@ -101,7 +122,7 @@ export function useComposerApprovalShortcuts(args: {
       const details = approvalShortcutEvent(event);
       const key = shouldHandleApprovalTabShortcut(details)
         ? "Tab"
-        : shouldHandleApprovalEnterShortcut(details)
+        : shouldHandleApprovalAllowShortcut(details)
           ? "Enter"
           : null;
       if (key && handleApprovalKey(key)) {

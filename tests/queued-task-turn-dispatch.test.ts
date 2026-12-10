@@ -5,6 +5,11 @@ import {
 } from "@/store/queued-task-turn-dispatch";
 import type { WorkspaceSessionState } from "@/store/workspace-session-state";
 import type { PromptDraft } from "@/types/chat";
+import { resolveQueuedTurnPauseHold } from "@/store/task-work-pause";
+import {
+  parseTaskQueuedTurnEntries,
+  readTaskQueuedTurnEntries,
+} from "@/components/layout/RepositoryWorkspaceSidebar.utils";
 
 function buildSessionWithDraft(draft: PromptDraft | undefined) {
   return {
@@ -26,6 +31,83 @@ function buildQueuedTurn(id: string, content: string, queuedAt: string) {
 const TARGET = { workspaceId: "ws-1", taskId: "task-1" };
 
 describe("queued task turn dispatcher", () => {
+  test("a resumed restart-paused queue counts 2, then 1, then none, sending each item once", async () => {
+    // Two items restored from the previous run: the queue waits paused.
+    const sessionStartedAt = Date.parse("2026-08-01T00:10:00.000Z");
+    const draft: PromptDraft = {
+      text: "", attachedFilePaths: [], attachments: [],
+      queuedTurns: [
+        buildQueuedTurn("first", "First", "2026-08-01T00:00:00.000Z"),
+        buildQueuedTurn("second", "Second", "2026-08-01T00:00:01.000Z"),
+      ],
+    };
+    const session = buildSessionWithDraft(draft);
+    let restoredQueueReleased: true | undefined;
+    const summary = () =>
+      parseTaskQueuedTurnEntries(JSON.stringify(readTaskQueuedTurnEntries({
+        promptDraftByTask: session.promptDraftByTask,
+        usageLimitPauseByTask: {},
+        restoredQueueReleasedByTask: { [TARGET.taskId]: restoredQueueReleased },
+        sessionStartedAt,
+      }))).get(TARGET.taskId) ?? null;
+    const sent: string[] = [];
+    let finishSend: (() => void) | null = null;
+    const dispatch = createQueuedTaskTurnDispatcher({
+      getSession: () => session,
+      getActions: () => ({
+        sendUserMessage: ({ queuedTurnId }) => {
+          sent.push(queuedTurnId);
+          // The send takes the item off the queue, then registers its turn later.
+          draft.queuedTurns = draft.queuedTurns!.filter((item) => item.id !== queuedTurnId);
+          return new Promise((resolve) => {
+            finishSend = () => {
+              session.activeTurnIdsByTask[TARGET.taskId] = `turn-${queuedTurnId}`;
+              resolve({ status: "started" });
+            };
+          });
+        },
+      }),
+      getAutoDispatchHold: (target) =>
+        resolveQueuedTurnPauseHold({
+          item: target,
+          usageLimitPause: undefined,
+          restoredQueueReleased,
+          sessionStartedAt,
+        }),
+    });
+
+    dispatch(TARGET);
+    expect(sent).toEqual([]);
+    expect(summary()).toEqual({ count: 2, paused: true });
+
+    // Resume: the head goes, and a second completion signal while it is
+    // mid-flight starts nothing.
+    restoredQueueReleased = true;
+    dispatch(TARGET);
+    dispatch(TARGET);
+    expect(sent).toEqual(["first"]);
+    expect(summary()).toEqual({ count: 1, paused: false });
+    finishSend!();
+    await Promise.resolve();
+    await Promise.resolve();
+    // A late completion of an older turn while "first" runs sends nothing.
+    dispatch(TARGET);
+    expect(sent).toEqual(["first"]);
+
+    // "first" completes: the next item goes, once.
+    session.activeTurnIdsByTask[TARGET.taskId] = undefined as never;
+    dispatch(TARGET);
+    dispatch(TARGET);
+    expect(sent).toEqual(["first", "second"]);
+    expect(summary()).toBeNull();
+    finishSend!();
+    await Promise.resolve();
+    await Promise.resolve();
+    session.activeTurnIdsByTask[TARGET.taskId] = undefined as never;
+    dispatch(TARGET);
+    expect(sent).toEqual(["first", "second"]);
+  });
+
   test("leaves the queue alone when a previous completion arrives during a newer turn", () => {
     const session = buildSessionWithDraft({
       text: "", attachedFilePaths: [], attachments: [],

@@ -7,6 +7,8 @@ import { Breadcrumb, type BreadcrumbItem } from "./Breadcrumb";
 
 export type PageHeaderProps = Omit<React.ComponentProps<"header">, "title"> & {
   actions?: React.ReactNode;
+  /** Give header actions their space first and truncate the title if needed. */
+  compactTitle?: boolean;
   breadcrumbs?: BreadcrumbItem[];
   description?: React.ReactNode;
   /**
@@ -33,6 +35,7 @@ export function PageHeader({
   breadcrumbs,
   children,
   className,
+  compactTitle,
   description,
   meta,
   tabs,
@@ -46,16 +49,16 @@ export function PageHeader({
         <Breadcrumb density="compact" items={breadcrumbs} />
       ) : null}
       <div className={sx(styles.pageHeaderRow)}>
-        <div className={sx(styles.pageHeaderCopy)}>
+        <div className={sx(styles.pageHeaderCopy, compactTitle && styles.compactCopy)}>
           {titleIcon ? (
             <span className={sx(styles.pageTitleRow)}>
               <span aria-hidden className={sx(styles.pageTitleIcon)}>
                 {titleIcon}
               </span>
-              <h1 className={sx(styles.pageTitle)}>{title}</h1>
+              <h1 className={sx(styles.pageTitle, compactTitle && styles.compactTitle)}>{title}</h1>
             </span>
           ) : (
-            <h1 className={sx(styles.pageTitle)}>{title}</h1>
+            <h1 className={sx(styles.pageTitle, compactTitle && styles.compactTitle)}>{title}</h1>
           )}
           {description ? (
             <p className={sx(styles.pageDescription)}>{description}</p>
@@ -112,6 +115,8 @@ const styles = stylex.create({
     justifyItems: "start",
     minInlineSize: 0,
   },
+  compactCopy: { flexBasis: 0 },
+  compactTitle: { minInlineSize: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
   pageTitle: {
     color: vars["--aui-color-text"],
     fontSize: vars["--aui-font-size-heading"],

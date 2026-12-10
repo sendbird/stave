@@ -1,5 +1,7 @@
 import { TurnFileActions } from "./TurnFileActions";
 import { ForkReturnAction } from "./ForkReturnAction";
+import { HandoffFollowUpAction } from "./HandoffFollowUpAction";
+import { TarsFollowUpAction } from "./TarsFollowUpAction";
 import { i18n, useTranslation } from "@/i18n";
 import { useState } from "react";
 import { transition } from "@/components/aui/recipes/transition";
@@ -156,6 +158,8 @@ export function ConversationTurnActions(props: {
           <TurnFileActions taskId={props.taskId} messageId={props.messageId} variant="inline" />
         )}
         <ForkReturnAction taskId={props.taskId} messageId={props.messageId} variant={preview ? "preview" : "inline"} />
+        <HandoffFollowUpAction taskId={props.taskId} messageId={props.messageId} variant={preview ? "preview" : "inline"} />
+        <TarsFollowUpAction taskId={props.taskId} messageId={props.messageId} variant={preview ? "preview" : "inline"} />
       </div>
 
       <Dialog open={rollbackOpen} onOpenChange={setRollbackDialogOpen}>

@@ -434,7 +434,7 @@ export function CompareRunPanel(props: CompareRunPanelProps) {
 
   return (
     <div className={sx(styles.root)}>
-      <ConfirmDialog
+      <ConfirmDialog tone="danger"
         open={Boolean(keepTarget)}
         title={t("compare:compareRunPanel.keepThisCandidate")}
         description={t("compare:compareRunPanel.theSelectedCandidateWorkspaceWillStay")}
@@ -444,7 +444,7 @@ export function CompareRunPanel(props: CompareRunPanelProps) {
         onCancel={() => setKeepTarget(null)}
         onConfirm={() => void confirmKeepVariant()}
       />
-      <ConfirmDialog
+      <ConfirmDialog tone="danger"
         open={cancelConfirmOpen}
         title={t("compare:compareRunPanel.discardAllCandidates")}
         description={t("compare:compareRunPanel.everyCandidateWorkspaceInThisComparison")}

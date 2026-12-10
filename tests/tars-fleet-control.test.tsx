@@ -428,8 +428,12 @@ describe("tars:act source contract", () => {
       const input = { requestId: "fleet:1", responsibilityId: "goal", expectedRevision: 1, operation: "takeover" };
       await handlers.get("tars:act")(null, { ...input, source: "fleet" });
       await handlers.get("tars:act")(null, { ...input, requestId: "task:1", source: "task" });
+      const savedMarkdown = [{ artifactId: "f".repeat(16) + ":review.md", revision: "b".repeat(24), name: "review.md" }];
+      const pinned = { ...input, requestId: "pinned", source: "click", operation: "message", input: { text: "Use this revision.", savedMarkdown } };
+      await handlers.get("tars:act")(null, pinned);
       let refused = 0;
-      for (const invalid of [{ ...input, source: "tray" }, { ...input, source: "Fleet" }, { ...input }]) {
+      for (const invalid of [{ ...input, source: "tray" }, { ...input, source: "Fleet" }, { ...input },
+        { ...pinned, operation: "requestChanges" }, { ...pinned, input: { ...pinned.input, savedMarkdown: [{ ...savedMarkdown[0], revision: "latest" }] } }]) {
         try { await handlers.get("tars:act")(null, invalid); } catch { refused++; }
       }
       console.log(JSON.stringify({ calls, refused }));
@@ -437,8 +441,9 @@ describe("tars:act source contract", () => {
     const result = Bun.spawnSync({ cmd: [process.execPath, "--eval", source], cwd: path.join(import.meta.dir, ".."), stdout: "pipe", stderr: "pipe" });
     expect(result.exitCode, result.stderr.toString()).toBe(0);
     const output = JSON.parse(result.stdout.toString());
-    expect(output.refused).toBe(3);
-    expect(output.calls.map((call: [string, TarsActInput]) => [call[0], call[1].source])).toEqual([["tars.act", "fleet"], ["tars.act", "task"]]);
+    expect(output.refused).toBe(5);
+    expect(output.calls.map((call: [string, TarsActInput]) => [call[0], call[1].source])).toEqual([["tars.act", "fleet"], ["tars.act", "task"], ["tars.act", "click"]]);
+    expect(output.calls[2][1].input.savedMarkdown).toEqual([{ artifactId: "f".repeat(16) + ":review.md", revision: "b".repeat(24), name: "review.md" }]);
   });
 });
 

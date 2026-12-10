@@ -6,10 +6,17 @@ import {
   buildFailedOutgoingSend,
   getFailedOutgoingSend,
   removeFailedOutgoingSend,
+  restoreFailedOutgoingSend,
 } from "@/store/failed-send-recovery";
 import { buildRecentTimestamp } from "@/store/chat-state-helpers";
+import { questionReplyDisplayText } from "@/lib/question-reply";
+import { hasPromptDraftPayload, selectTaskPromptDraft } from "@/store/prompt-draft-state";
 
-type FailedSendActionKey = "retryFailedSend" | "dismissFailedSend";
+type FailedSendActionKey =
+  | "retryFailedSend"
+  | "dismissFailedSend"
+  | "restoreFailedSend"
+  | "moveFailedSendToComposer";
 
 type FailedSendActions = Pick<AppState, FailedSendActionKey>;
 
@@ -93,6 +100,43 @@ export function createFailedSendActions(args: {
           id,
         }),
       }));
+    },
+    restoreFailedSend: ({ send, index }) => {
+      set((state) => ({
+        failedSendsByTask: restoreFailedOutgoingSend(
+          state.failedSendsByTask,
+          send,
+          index,
+        ),
+      }));
+    },
+    moveFailedSendToComposer: ({ taskId, id }) => {
+      const state = get();
+      const send = getFailedOutgoingSend(state.failedSendsByTask, { taskId, id });
+      if (!send) {
+        return null;
+      }
+      const draft = selectTaskPromptDraft(state, taskId);
+      // Never write over what the user has in the composer.
+      if (draft && (hasPromptDraftPayload(draft) || draft.questionReply)) {
+        return "composer-busy";
+      }
+      state.updatePromptDraft({
+        taskId,
+        patch: {
+          text: send.text || (send.questionReply ? questionReplyDisplayText(send.questionReply) : ""),
+          attachedFilePaths: [...send.attachedFilePaths],
+          attachments: [...send.attachments],
+        },
+      });
+      set((current) => ({
+        failedSendsByTask: removeFailedOutgoingSend(current.failedSendsByTask, {
+          taskId,
+          id,
+        }),
+        promptFocusNonce: current.promptFocusNonce + 1,
+      }));
+      return "moved";
     },
   };
 }

@@ -37,6 +37,11 @@ test("declining the Done lane's cleanup closes it and reopening reuses one previ
   const card = page.locator('[data-tars-batch-card]');
   await expect(card).toBeVisible();
   const first = await card.getAttribute("data-tars-batch-card");
+  await card.focus();
+  await page.keyboard.press("Escape");
+  await expect(card).not.toBeFocused();
+  await expect(card).toBeVisible();
+  await expect(page.locator('[data-tars-batch-record]')).toHaveCount(0);
   await page.reload();
   await open.click();
   await expect(card).toHaveAttribute("data-tars-batch-card", first!);
@@ -53,6 +58,10 @@ test("cancel has danger treatment and no Enter default", async ({ page }) => {
   await expect(card).toBeVisible();
   await card.focus(); await card.press("Enter");
   await expect(card).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(card).not.toBeFocused();
+  await expect(card).toBeVisible();
+  await expect(page.locator('[data-tars-batch-record]')).toHaveCount(0);
   await expect(card.locator('[data-tars-batch-confirm]')).not.toHaveAttribute("aria-keyshortcuts", "Enter");
 });
 

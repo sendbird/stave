@@ -22,6 +22,7 @@ import { LensChrome } from "@/components/panes/surfaces/lens/LensChrome";
 import { LensConsoleWorkbench } from "@/components/panes/surfaces/lens/LensConsoleWorkbench";
 import { LensNetworkWorkbench } from "@/components/panes/surfaces/lens/LensNetworkWorkbench";
 import { LensPreviewSurface } from "@/components/panes/surfaces/lens/LensPreviewSurface";
+import { useLensBlankPreview } from "@/components/panes/surfaces/lens/useLensBlankPreview";
 import { useLensAnnotationSync } from "@/components/panes/surfaces/lens/useLensAnnotationSync";
 import { useLensDiagnosticsLog } from "@/components/panes/surfaces/lens/useLensDiagnosticsLog";
 import { useLensOverlayModes } from "@/components/panes/surfaces/lens/useLensOverlayModes";
@@ -208,6 +209,7 @@ function LensSessionSurface(args: {
     workspaceId,
   });
   const { isLoading, lastLoadError, setLastLoadError, url } = session;
+  const blankPreview = useLensBlankPreview({ workspaceId, lensSessionId, session, previewShown: hasLensApi && lensPanelTab === "preview" });
 
   const diagnostics = useLensDiagnosticsLog({
     hasLensApi,
@@ -373,9 +375,7 @@ function LensSessionSurface(args: {
               hasLensApi={hasLensApi}
               isLoading={isLoading}
               lastLoadError={lastLoadError}
-              isBlank={!url || url === "about:blank"}
-              onEnterAddress={() => session.urlInputRef.current?.focus()}
-              onRetry={session.reload}
+              {...blankPreview}
               onOpenTools={() => {
                 const state = useAppStore.getState();
                 if (state.activeWorkspaceId !== workspaceId) return;

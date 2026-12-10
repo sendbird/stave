@@ -552,6 +552,22 @@ export const ChatMessageSchema = z.object({
     .strict()
     .optional()
     .catch(undefined),
+  // A malformed record drops to undefined: the row renders without labels.
+  attachmentDelivery: z
+    .array(
+      z
+        .object({
+          filePath: z.string().min(1),
+          delivery: z.enum(["content", "image", "path", "excluded"]),
+          reason: z
+            .enum(["too-large", "binary", "image", "pasted-preview", "missing"])
+            .optional(),
+        })
+        .strict(),
+    )
+    .max(500)
+    .optional()
+    .catch(undefined),
 });
 
 const TaskSourceContextSchema = z

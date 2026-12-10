@@ -217,6 +217,10 @@
     "extraCopy60": "On",
     "extraCopy61": "Off"
   },
+  "modelPinScope": {
+    "pinned": "{{model}} pinned from now · until you switch to Auto · helpers pick their model when they run",
+    "agentFixed": "{{model}} fixed by this agent · helpers pick their model when they run"
+  },
   "modelEffortSelectorUtils": {
     "label": "None",
     "heading": "Models",
@@ -311,6 +315,7 @@
   },
   "promptInputQueuedTurn": {
     "findModelOptionLabel": "Auto",
+    "staveAuto": "Stave Auto",
     "caption": "Sends as {{value1}}, not {{value2}}",
     "caption2": "Sends as {{value1}}",
     "caption3": "Sends with the task's current model"
@@ -569,7 +574,10 @@
     "movedTo": "Moved to position {{position}} of {{total}}",
     "deliveryHeld": "Held while you edit it; it does not send until you save or cancel.",
     "deliveryNextTurn": "Waits for the next turn.",
-    "deliverySteerable": "Waits for the next turn; steering delivers it to the current response."
+    "deliverySteerable": "Waits for the next turn; steering delivers it to the current response.",
+    "removedToast_one": "Queued message deleted",
+    "removedToast_other": "{{count}} queued messages deleted",
+    "emptyEditHint": "A queued message needs text. Delete it to remove it."
   },
   "shelfReviews": {
     "ariaLabel": "Reviews",
@@ -619,7 +627,7 @@
   },
   "composerShelfUtils": {
     "describeTurnRunLabel": "Working",
-    "describeTurnRunLabel2": "Waiting for approval",
+    "describeTurnRunLabel2": "Awaiting approval",
     "describeTurnRunLabel3": "Waiting for your input",
     "describeTurnRunLabel4": "Steering",
     "describeTurnRunLabel5": "Stalled",

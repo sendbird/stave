@@ -471,10 +471,11 @@ export function createWorkspaceManagementActions(args: {
       }
       return { leftoverFiles };
     },
-    switchWorkspace: async ({ workspaceId }) => {
+    switchWorkspace: async ({ workspaceId, stayOnSurface }) => {
+      stayOnSurface?.throwIfAborted();
       const current = get();
       if (workspaceId === current.activeWorkspaceId) {
-        if (current.activeAppSurface.kind !== "workspace") {
+        if (!stayOnSurface && current.activeAppSurface.kind !== "workspace") {
           set(() => ({
             activeAppSurface: WORKSPACE_APP_SURFACE,
           }));
@@ -543,6 +544,7 @@ export function createWorkspaceManagementActions(args: {
         workspaceShellPromise,
         cacheRefreshPromise,
       ]);
+      stayOnSurface?.throwIfAborted();
       if (
         !isCurrentWorkspaceIdentityRequest(workspaceIdentityRequestToken) ||
         !isWorkspaceTargetCurrent({
@@ -563,6 +565,7 @@ export function createWorkspaceManagementActions(args: {
       ).then(() => {
         setRootResolvedAt = getWorkspaceSwitchMetricNow();
       });
+      stayOnSurface?.throwIfAborted();
       if (
         !isCurrentWorkspaceIdentityRequest(workspaceIdentityRequestToken) ||
         !isWorkspaceTargetCurrent({
@@ -631,7 +634,7 @@ export function createWorkspaceManagementActions(args: {
             current: state.workspaceLastActiveAtById,
             workspaceId,
           }),
-          activeAppSurface: WORKSPACE_APP_SURFACE,
+          ...(stayOnSurface ? {} : { activeAppSurface: WORKSPACE_APP_SURFACE }),
           workspaceSnapshotVersion: 0,
           promptDraftPersistenceVersion: 0,
           taskMessagesLoadingByTask: {},

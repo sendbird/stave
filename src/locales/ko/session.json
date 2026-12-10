@@ -71,6 +71,9 @@
     "label": "기능 계획",
     "label2": "문제 수정",
     "label3": "코드 리뷰",
+    "starterPromptFeature": "이 워크스페이스에서 새 기능을 계획하고 구현하도록 도와주세요.",
+    "starterPromptFix": "이 워크스페이스의 문제를 조사하고 수정해 주세요.",
+    "starterPromptReview": "현재 코드를 리뷰하고 가장 가치 있는 개선점을 제안해 주세요.",
     "ariaLabel": "작업 시작점",
     "chatAreaImpl": "저장소 열기",
     "chatAreaImpl2": "시작하려면 로컬 저장소 폴더를 선택하세요.",
@@ -215,7 +218,9 @@
     "conversationTurnActions3": "이 응답으로 되돌리시겠습니까?",
     "conversationTurnActions4": "Stave가 이 작업의 이후 메시지를 모두 삭제합니다. 이후 Codex 턴도 스레드에서 삭제됩니다. 워크스페이스 파일 변경 사항은 되돌리지 않습니다.",
     "conversationTurnActions5": "취소",
-    "conversationTurnActions6": "대화 되돌리기"
+    "conversationTurnActions6": "대화 되돌리기",
+    "tarsFollowUp": "Tars 후속 초안",
+    "tarsFollowUpHint": "이 메시지를 맥락으로 Tars 초안 열기"
   },
   "conversationTurnRail": {
     "ariaLabel": "대화 턴 탐색기",
@@ -282,6 +287,12 @@
     "label2": "닫기",
     "tooltip2": "보내지 않고 이 메시지 삭제",
     "failedOutgoingMessageBubble3": "닫기",
+    "editLabel": "편집",
+    "editTooltip": "이 메시지를 입력창으로 옮겨 수정",
+    "editCopied": "메시지를 복사했습니다",
+    "editCopiedDescription": "입력창에 이미 초안이 있어 그대로 두었습니다. 원하는 위치에 붙여 넣으세요.",
+    "editCopyFailed": "메시지를 복사하지 못했습니다",
+    "dismissed": "메시지를 닫았습니다",
     "copy": "아직 이 메시지를 보내지 못했습니다",
     "description": "작업이 진행 중이거나 응답을 기다리는 중입니다. 안정된 후 다시 시도하세요.",
     "sentence44": "전송 안 됨 — {{value1}}"
@@ -408,7 +419,7 @@
       "all": "전체",
       "needsYou": "확인 필요",
       "failed": "실패",
-      "running": "실행 중",
+      "running": "작업 중",
       "done": "완료",
       "stopped": "중지됨"
     },
@@ -495,16 +506,8 @@
     "ariaLabel2": "{{value1}} 삭제"
   },
   "taskStartGuide": {
-    "title": "이해 또는 결정",
-    "description": "코드를 탐색하거나 문제를 조사하거나 선택지를 비교합니다.",
-    "title2": "구현 또는 수정",
-    "description2": "구체적인 목표를 리뷰할 수 있는 변경 사항으로 만듭니다.",
-    "title3": "조사 또는 작성",
-    "description3": "작업 컨텍스트를 사용하여 보고서, 계획 또는 문서를 작성합니다.",
     "taskStartGuide": "어떤 작업을 하시겠습니까?",
     "taskStartGuide2": "원하는 결과를 설명하거나 시작점을 선택하세요.",
-    "ariaLabel": "프롬프트 사용: {{value1}}",
-    "copy": "프롬프트 사용",
     "taskStartGuide3": "공통 지침 리뷰",
     "taskStartGuide4": "공통 지침 추가"
   },
@@ -635,6 +638,19 @@
     "fileChangeSummaryBlock_other": "{{value1}} 파일 변경됨",
     "reviewTurn": "검토",
     "reviewTurnLabel": "이 턴의 변경 검토"
+  },
+  "attachmentDelivery": {
+    "content": "내용 포함",
+    "image": "이미지 포함",
+    "path": "경로만",
+    "excluded": "전송에서 제외",
+    "reasonContent": "파일 내용을 요청에 넣었습니다.",
+    "reasonTooLarge": "파일이 커서 내용 대신 경로를 보냈습니다. 에이전트가 Workspace에서 읽습니다.",
+    "reasonBinary": "텍스트 파일이 아니어서 경로를 보냈습니다. 에이전트가 Workspace에서 읽습니다.",
+    "reasonImage": "이 모델이나 이미지 형식은 이미지 입력을 받지 않아 경로를 보냈습니다. 에이전트가 Workspace에서 엽니다.",
+    "reasonImageNative": "모델에 이미지로 보냈습니다.",
+    "reasonPastedPreview": "미리보기만 넣었습니다. 전체 텍스트는 에이전트가 저장된 파일에서 읽습니다.",
+    "reasonMissing": "보낼 때 파일이 없어 요청에서 뺐습니다."
   },
   "chatPanelMessageParts": {
     "label": "복사",
@@ -861,12 +877,12 @@
     "getTurnActivityStatusLabel2": "실패함",
     "getTurnActivityStatusLabel3": "대기 중",
     "getTurnActivityStatusLabel4": "대기열에 추가됨",
-    "getTurnActivityStatusLabel5": "실행 중",
+    "getTurnActivityStatusLabel5": "작업 중",
     "turnActivityStatusIcon": "완료됨",
     "turnActivityStatusIcon2": "실패함",
     "turnActivityStatusIcon3": "대기 중",
     "turnActivityStatusIcon4": "대기열에 추가됨",
-    "turnActivityStatusIcon5": "실행 중"
+    "turnActivityStatusIcon5": "작업 중"
   },
   "turnActivityUtils": {
     "describeRetainedTurnHeadline": "턴 실패함",
@@ -1260,7 +1276,8 @@
     "nextRemaining": "다음: {{text}}",
     "actionRequest": "요청 보기",
     "actionReview": "산출물 검토",
-    "actionFailure": "실패 내용 보기",
+    "actionFailureMessage": "실패한 메시지 보기",
+    "actionFailurePanel": "작업 패널 열기",
     "actionStall": "활동 확인",
     "actionRun": "실행 진행 보기",
     "actionSideQuestion": "곁질문하기",
@@ -1333,6 +1350,28 @@
   "forkReturn": {
     "sendResult": "원래 작업에 결과 전달"
   },
+  "handoffFollowUp": {
+    "action": "인계 항목으로 새 Task",
+    "title": "인계 항목으로 새 Task 만들기",
+    "description": "새 Task가 이어받을 항목을 고르세요. 인계 기록 리비전 {{revision}}에서 체크한 항목만 초안에 들어가고, 이 Task로 돌아오는 링크가 함께 붙습니다. 대화는 복사하지 않습니다.",
+    "choose": "이어받을 항목",
+    "previewLabel": "초안 미리보기",
+    "create": "Task 초안 만들기",
+    "created": "인계 항목으로 새 Task 초안을 만들었습니다.",
+    "failed": "Task를 만들지 못했습니다",
+    "sourceGone": "원본 Task가 이 Workspace에 더 이상 열려 있지 않습니다.",
+    "recordChanged": "인계 기록이 다시 저장됐습니다. 다시 열어 현재 항목을 확인하세요.",
+    "nothingChosen": "항목을 하나 이상 고르세요.",
+    "createFailed": "새 Task를 만들지 못했습니다.",
+    "taskTitle": "후속: {{title}}",
+    "draftIntro": "“{{title}}”에서 이어갑니다 (인계 기록 리비전 {{revision}}).",
+    "sections": {
+      "goal": "목표",
+      "decisions": "결정",
+      "verified": "검증",
+      "remaining": "남은 일"
+    }
+  },
   "turnFiles": {
     "restore": "이 턴 이전으로 파일 복원",
     "restoreShort": "파일 복원",
@@ -1360,7 +1399,7 @@
   "taskState": {
     "working": "작업 중",
     "onHold": "대기 중",
-    "waiting": "사용자 확인 대기 중",
+    "waiting": "사용자 확인 필요",
     "blocked": "막힘",
     "finished": "완료",
     "stopped": "중지됨",
@@ -1477,5 +1516,10 @@
       "kindDelegatedTask": "위임 작업",
       "kindReview": "리뷰"
     }
+  },
+  "submittedArtifacts": {
+    "groupLabel": "이 답변이 제출한 저장본 열기",
+    "open": "이 답변이 제출한 저장본 · {{label}} 열기",
+    "missing": "이 답변의 저장본 {{count}}개는 더 이상 보관되지 않습니다"
   }
 }

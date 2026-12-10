@@ -31,8 +31,8 @@ export interface PromptEditorKeyDownContext {
 /**
  * The prompt editor's keydown handling, in priority order: model shortcuts,
  * palette navigation and acceptance, Escape (dismiss a palette or stop the
- * turn), prompt history, Enter or Tab in an empty editor when the host takes
- * them, Tab to steer or queue, the comment shortcut, and Enter to send.
+ * turn), prompt history, Cmd/Ctrl+Enter or Tab in an empty editor when the
+ * host takes them, Tab to steer or queue, the comment shortcut, and Enter to send.
  */
 export function handlePromptEditorKeyDown(
   event: ReactKeyboardEvent<HTMLDivElement>,
@@ -337,16 +337,22 @@ export function handlePromptEditorKeyDown(
       return;
     }
   }
+  // A pending approval's keys from the empty editor: Tab, and Cmd/Ctrl+Enter
+  // for "Allow once" (the approval cards' key; a plain Enter never allows).
+  const emptyEditorKey =
+    event.key === "Tab" && !event.ctrlKey && !event.metaKey
+      ? "Tab"
+      : event.key === "Enter" && (event.ctrlKey || event.metaKey) && !event.repeat
+        ? "Enter"
+        : null;
   if (
     context.onEmptyEditorKey &&
     activePalette === null &&
-    (event.key === "Enter" || event.key === "Tab") &&
+    emptyEditorKey !== null &&
     !event.shiftKey &&
     !event.altKey &&
-    !event.ctrlKey &&
-    !event.metaKey &&
     !event.nativeEvent.isComposing &&
-    context.onEmptyEditorKey(event.key)
+    context.onEmptyEditorKey(emptyEditorKey)
   ) {
     event.preventDefault();
     return;

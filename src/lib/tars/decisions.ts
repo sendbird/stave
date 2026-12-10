@@ -71,6 +71,40 @@ export function describeTarsControlInput(control: ControlRequest, row: Pick<Tars
     truncated: request?.truncated === true, source: request ? { taskId: request.taskId, workspaceId: request.workspaceId } : null };
 }
 
+/**
+ * The one waiting request an ask's options answer in a task (approve, deny or
+ * answer, named by `requestRef`): its work and ref. Null when no option
+ * answers a request or the options name more than one, so a card never shows
+ * one request's place for another's answer.
+ */
+export function tarsAskRequestRef(options: readonly TarsDecisionOption[]): { responsibilityId: string; ref: string } | null {
+  let found: { responsibilityId: string; ref: string } | null = null;
+  for (const option of options) {
+    const ref = option.kind === "control" ? option.control.input?.requestRef : undefined;
+    if (option.kind !== "control" || !ref) continue;
+    if (found && (found.responsibilityId !== option.control.responsibilityId || found.ref !== ref)) return null;
+    found = { responsibilityId: option.control.responsibilityId, ref };
+  }
+  return found;
+}
+
+/**
+ * Why the host held an automatic answer to this exact request, when it
+ * recorded one: the user's "never do" rules it matched on a held `answer`
+ * for the same work and `ref`. Null when nothing was recorded for that ref;
+ * a reason is never read from the question's or the options' wording.
+ */
+export function tarsRecordedHoldReason(views: readonly Pick<TarsDecisionView, "kind" | "options" | "matchedRules">[],
+  target: { responsibilityId: string; ref: string }): readonly TarsNeverRuleMatch[] | null {
+  for (const view of views) {
+    if (view.kind !== "confirm" || !view.matchedRules?.length) continue;
+    const option = view.options[0];
+    if (option?.kind === "control" && option.control.operation === "answer" && option.control.responsibilityId === target.responsibilityId
+      && option.control.input?.requestRef === target.ref) return view.matchedRules;
+  }
+  return null;
+}
+
 /** Actions held by the shared proposal path: new work, priority changes and workspace information edits. */
 export type TarsWorkProposalAction = Extract<TarsDecisionAction, { kind: "delegate" | "reprioritize" | "workspace" }>;
 
@@ -314,15 +348,19 @@ export function projectTarsDecisions(sources: TarsDecisionSources): TarsDecision
       const targets = new Map<string, number>();
       for (const option of action.options) if (option.effect.kind === "control" && !targets.has(option.effect.responsibilityId))
         targets.set(option.effect.responsibilityId, option.effect.expectedRevision);
-      const retiredBy = !answer && retiredBySibling(receipt, id) ? "settled" : null;
+      const options = action.options.map((option): TarsDecisionOption => option.effect.kind === "control"
+        ? { kind: "control", control: { responsibilityId: option.effect.responsibilityId, expectedRevision: option.effect.expectedRevision,
+          operation: option.effect.operation, ...(option.effect.input ? { input: option.effect.input } : {}) }, label: option.label, rationale: option.rationale }
+        : option.effect.kind === "prReview" ? { kind: "prReview", effect: option.effect, label: option.label, rationale: option.rationale }
+        : { kind: "reply", label: option.label, rationale: option.rationale });
+      // The request it answers is no longer listed in its task: answered or closed there, so it is never answered again here.
+      const request = rows ? tarsAskRequestRef(options) : null;
+      const closed = request !== null && !rows?.get(request.responsibilityId)?.pendingRequests?.some((entry) => entry.ref === request.ref);
+      const retiredBy = !answer && (closed || retiredBySibling(receipt, id)) ? "settled" : null;
       const preview = previewTarsQuestion(action);
       views.push(settle({ id, kind: "ask", messageId: receipt.messageId, actionIndex: receipt.actionIndex, question: action.question,
         targets: [...targets].map(([responsibilityId, expectedRevision]) => ({ responsibilityId, expectedRevision })),
-        options: action.options.map((option): TarsDecisionOption => option.effect.kind === "control"
-          ? { kind: "control", control: { responsibilityId: option.effect.responsibilityId, expectedRevision: option.effect.expectedRevision,
-            operation: option.effect.operation, ...(option.effect.input ? { input: option.effect.input } : {}) }, label: option.label, rationale: option.rationale }
-          : option.effect.kind === "prReview" ? { kind: "prReview", effect: option.effect, label: option.label, rationale: option.rationale }
-          : { kind: "reply", label: option.label, rationale: option.rationale }),
+        options,
         recommended: preview.recommended, priorEvidence: preview.priorEvidence, answer, record: null, since: receipt.updatedAt }, retiredBy, message.origin, later));
     }
   }

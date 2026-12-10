@@ -1,5 +1,33 @@
 import { i18n } from "@/i18n/runtime";
 import type { LensAnnotation } from "./lens.types";
+import { LENS_VIEWPORT_WIDTHS, type LensViewportWidth } from "./lens-viewport";
+
+/** A page's viewport as a capture measured it: CSS pixels and device pixel ratio. */
+export interface LensMeasuredViewport { width: number; height: number; devicePixelRatio: number }
+
+/**
+ * How the current viewport differs from the one the feedback was captured at:
+ * `size` when only the width or height differ, so matching the size can make
+ * the two comparable; `density` when the device pixel ratio differs, which no
+ * resize fixes. `none` when they match.
+ */
+export function lensViewportDifference(original: LensMeasuredViewport, current: LensMeasuredViewport): "none" | "size" | "density" {
+  if (original.devicePixelRatio !== current.devicePixelRatio) return "density";
+  return original.width !== current.width || original.height !== current.height ? "size" : "none";
+}
+
+/**
+ * The Lens width preset that restores a capture's width through the existing
+ * resize action; null when the capture's width is not one Lens can set.
+ */
+export function lensResizeWidthFor(original: Pick<LensMeasuredViewport, "width">): Exclude<LensViewportWidth, "fit"> | null {
+  return LENS_VIEWPORT_WIDTHS.find((width): width is Exclude<LensViewportWidth, "fit"> => width !== "fit" && width === original.width) ?? null;
+}
+
+/** Whether a measured viewport is exactly the captured one: only then can a comparison run again. */
+export function lensViewportMatches(original: LensMeasuredViewport, measured: Pick<LensMeasuredViewport, "width" | "height">) {
+  return measured.width === original.width && measured.height === original.height;
+}
 
 export function comparisonScript(annotation: LensAnnotation): string {
   const messages = {
@@ -14,7 +42,7 @@ export function comparisonScript(annotation: LensAnnotation): string {
     const original = ${JSON.stringify(annotation.review)};
     const area = ${JSON.stringify(annotation.kind === "area")};
     if (innerWidth !== original.page.viewport.width || innerHeight !== original.page.viewport.height || devicePixelRatio !== original.page.viewport.devicePixelRatio)
-      return { error: messages.viewportMismatch };
+      return { error: messages.viewportMismatch, viewport: { width: innerWidth, height: innerHeight, devicePixelRatio } };
     let rect = original.anchor.bounds;
     if (!area) {
       const nodes = document.querySelectorAll(original.anchor.selector || "");

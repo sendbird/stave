@@ -169,6 +169,10 @@ if (preview === "agent-progress") {
   void import("@/dev/sidebar-run-states-preview").then(({ SidebarRunStatesPreview }) => {
     root.render(<StrictMode><StaveDesignProvider><SidebarRunStatesPreview /></StaveDesignProvider></StrictMode>);
   });
+} else if (preview === "pane-tab-states") {
+  void import("@/dev/pane-tab-states-preview").then(({ PaneTabStatesPreview }) => {
+    root.render(<StrictMode><StaveDesignProvider><PaneTabStatesPreview /></StaveDesignProvider></StrictMode>);
+  });
 } else if (preview === "task-panel") {
   void import("@/dev/task-panel-preview").then(({ TaskPanelPreview }) => {
     root.render(

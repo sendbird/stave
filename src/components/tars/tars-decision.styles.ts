@@ -45,6 +45,8 @@ export const tarsDecisionStyles = stylex.create({
   title: { margin: 0, minWidth: 0, color: vars["--aui-color-text"], fontSize: TEXT, fontWeight: vars["--aui-font-weight-medium"], lineHeight: TEXT_LEADING, overflowWrap: "anywhere" },
   /** The work the decision is about: a question's "About …" line, a confirmation's work chip. */
   subtitle: { margin: 0, maxWidth: "100%", minWidth: 0, color: vars["--aui-color-text-muted"], fontSize: SECONDARY, lineHeight: LEADING, overflowWrap: "anywhere" },
+  /** A question's recorded hold reason, or that none was recorded: quieter than where the request waits. */
+  holdReason: { color: vars["--aui-color-text-subtle"] },
   tags: { display: "flex", flexWrap: "wrap", alignItems: "center", gap: vars["--aui-space-4"], flex: "0 1 auto", minWidth: 0, marginInlineStart: "auto" },
   /** What will happen, in the messages' own size: the sentence the decision turns on. */
   effect: { margin: 0, minWidth: 0, color: vars["--aui-color-text"], fontSize: TEXT, lineHeight: TEXT_LEADING, overflowWrap: "anywhere" },

@@ -250,6 +250,8 @@ export interface AgentRunRuntimeDependencies extends WorkspaceCheckDependencies 
     workspaceId: string;
     taskId: string;
   }) => Promise<TaskSupervisionSnapshot>;
+  /** The user message can commit before the turn is linked to the run. */
+  hasTaskUserTurn?: (args: { workspaceId: string; taskId: string; turnId: string }) => boolean;
   /** The lead task's turns, newest first, straight from the turns table. */
   listRecentTurns: (args: {
     workspaceId: string;
@@ -260,6 +262,7 @@ export interface AgentRunRuntimeDependencies extends WorkspaceCheckDependencies 
     gatewayCredentials?: import("../../provider-accounts/gateway-runtime").GatewayCredentials;
     /** A reply or an answer the user sent through the run: admitted as a user turn. */
     admissionPriority?: "user";
+    beforePromptPersist?: () => void;
     workspaceId: string;
     taskId: string;
     parentTaskId?: string;
@@ -463,7 +466,7 @@ export interface AgentRunRuntime {
    * runs between turns. Tars only; refused while a turn or a request is open.
    */
   /** `turnId` names the reply's turn when the caller must find it later (a Tars delivery after a restart). */
-  replyAsUser: (args: { agentRunId: string; prompt: string; turnId?: string }, guard?: (run: AgentRun) => void) => Promise<void>;
+  replyAsUser: (args: { agentRunId: string; prompt: string; turnId?: string; fileContexts?: AgentRunInitialContext["fileContexts"] }, guard?: (run: AgentRun) => void) => Promise<void>;
   reply: (args: AgentRunRequestChangesArgs, guard?: (run: AgentRun) => void) => Promise<AgentRunDetail>;
   skipStage: (args: AgentRunStageRef, guard?: (run: AgentRun) => void) => Promise<AgentRunDetail>;
   retryStage: (args: AgentRunStageRef, guard?: (run: AgentRun) => void) => Promise<AgentRunDetail>;
@@ -1461,9 +1464,11 @@ export function createAgentRunRuntime(deps: AgentRunRuntimeDependencies): AgentR
    * the first turn only: the source is read for that turn and merged into its
    * file and image contexts, and a later turn carries neither.
    */
-  function turnInitialContext(agentRun: AgentRun, isContinuation: boolean): AgentRunInitialContext | undefined {
-    if (!agentRun.initialContext) return undefined;
-    const { fullAssignment: _assignment, attachmentSource: source, ...rest } = agentRun.initialContext;
+  function turnInitialContext(agentRun: AgentRun, isContinuation: boolean,
+    replyFiles?: AgentRunInitialContext["fileContexts"]): AgentRunInitialContext | undefined {
+    const { fullAssignment: _assignment, attachmentSource: source, firstTurnFiles: _pinned, ...rest } = agentRun.initialContext ?? {};
+    if (replyFiles?.length) rest.fileContexts = [...(rest.fileContexts ?? []), ...replyFiles];
+    if (!agentRun.initialContext && !replyFiles?.length) return undefined;
     if (isContinuation) return rest.questionReply ? { ...rest, questionReply: undefined } : rest;
     if (!source) return rest;
     // i18n-ignore: run diagnostic recorded with the turn that could not start
@@ -1496,6 +1501,7 @@ export function createAgentRunRuntime(deps: AgentRunRuntimeDependencies): AgentR
     userReply = false,
     beforeDispatch?: () => void,
     requestedTurnId?: string,
+    replyFiles?: AgentRunInitialContext["fileContexts"],
   ) {
     const { agentRun } = aggregate;
     const assignment = agentRunTurnAssignment(agentRun);
@@ -1630,16 +1636,10 @@ export function createAgentRunRuntime(deps: AgentRunRuntimeDependencies): AgentR
     if (observed?.catalog?.catalog.ok === false || (adaptive && catalogModels && !catalogModels.some((entry) => entry.model === adaptive.model))) {
       await markStartFailure(agentRun.id, "Cached account observations report this provider unavailable. Refresh it and retry; this Run cannot switch providers."); return;
     }
-    if (resources && !store.consumeResourceTurn?.(agentRun.id, turnKey, now())) {
-      if (resources.link && stopHelperOutOfTurns(aggregate)) return;
-      await markStartFailure(agentRun.id, "The shared turn budget is unavailable. Wait for helpers to finish or stop one, or start a new Run.");
-      return;
-    }
-    if (adaptive?.decision) recordEvent(agentRun, { kind: "resource-decision", idempotencyKey: `${agentRun.id}:resource-decision:${adaptive.requestSequence ?? `auto:${agentRun.turnCount}`}`, detail: adaptive.decision });
     const routeSelection = AgentRunRouteSelectionSchema.safeParse(routed?.selection);
     // The turn count, the stage record and the keyed `turn-started` event are
     // written together, before the turn exists.
-    const started = applyChange({
+    const startChange: AgentRunChange = {
       ...change,
       upserts: change.upserts.map((record) =>
         record.stageId === before.stageId && record.attempt === before.attempt
@@ -1668,7 +1668,26 @@ export function createAgentRunRuntime(deps: AgentRunRuntimeDependencies): AgentR
           },
         },
       ],
-    });
+    };
+    const recordStart = () => {
+      if (resources && !store.consumeResourceTurn?.(agentRun.id, turnKey, now())) return null;
+      if (adaptive?.decision) recordEvent(agentRun, { kind: "resource-decision", idempotencyKey: `${agentRun.id}:resource-decision:${adaptive.requestSequence ?? `auto:${agentRun.turnCount}`}`, detail: adaptive.decision });
+      return applyChange(startChange);
+    };
+    const pinnedReply = Boolean(replyFiles?.length);
+    const budgetUnavailable = "The shared turn budget is unavailable. Wait for helpers to finish or stop one, or start a new Run.";
+    // Pinned replies prepare their context without touching the run. Charge the turn
+    // only at prompt persistence, after both the task gate and the delivery guard.
+    const started = pinnedReply ? { agentRun: startChange.agentRun, stages: [
+      ...aggregate.stages.filter((record) => !startChange.upserts.some((next) => stageKey(next) === stageKey(record))),
+      ...startChange.upserts,
+    ] } : recordStart();
+    if (!started) {
+      if (resources?.link && stopHelperOutOfTurns(aggregate)) return;
+      await markStartFailure(agentRun.id, budgetUnavailable);
+      return;
+    }
+    let startRecorded = !pinnedReply;
     const identity = { agentRunId: agentRun.id, stageId: before.stageId, attempt: before.attempt };
     // The wait as it stood before this turn: a wake or an expired wait is gone from `started`.
     const priorWait = currentEventWait(agentRun, before);
@@ -1689,6 +1708,11 @@ export function createAgentRunRuntime(deps: AgentRunRuntimeDependencies): AgentR
     const browserRequested = agentRunBrowserRequested({ assignment, delegated: !!delegation,
       events: store.listEventsByKind(agentRun.id, ["turn-linked"]) });
     try {
+      const pinned = agentRun.initialContext?.firstTurnFiles;
+      const initialFiles = pinned && !requestedTurnId && !(deps.hasTaskUserTurn?.({
+        workspaceId: agentRun.workspaceId, taskId: agentRun.leadTaskId, turnId: pinned.turnId,
+      }) ?? isContinuation) ? pinned : undefined;
+      const turnId = requestedTurnId ?? initialFiles?.turnId;
       const resumedDelegatedEffort = AgentResourceRequestObjectSchema.shape.effort.safeParse(resumeEffort?.claudeEffort ?? resumeEffort?.codexReasoningEffort).data;
       const runtimeOptions: ProviderRuntimeOptions = { ...(delegation ? buildDelegatedTaskRuntimeOptions({
           providerId: agentRun.fingerprint.providerId, model: routed?.fingerprint.model ?? agentRun.fingerprint.model,
@@ -1699,14 +1723,19 @@ export function createAgentRunRuntime(deps: AgentRunRuntimeDependencies): AgentR
           ...(browserRequested ? { providerBrowserAlwaysOn: true } : {}),
         }), ...runAccountOptions(agentRun, resources), ...(resetContinuation ? usageLimitAccounts(resetContinuation.fingerprint, resetContinuation.accountProfileId, {}) : {}) };
       const turn = await deps.runSupervisedTurn({
-        ...(requestedTurnId ? { turnId: requestedTurnId } : {}),
+        ...(turnId ? { turnId } : {}),
         ...(resetContinuation || deps.prepareGatewayCredentials ? { gatewayCredentials: gatewayCredentials ?? {} } : {}),
         workspaceId: agentRun.workspaceId,
         taskId: agentRun.leadTaskId,
         ...(delegation ? { parentTaskId: delegation.parentTaskId } : {}),
         prompt,
         // Read here, inside the turn's start: attachments that cannot be read fail this turn's start.
-        initialContext: turnInitialContext(agentRun, isContinuation),
+        initialContext: turnInitialContext(agentRun, isContinuation, replyFiles ?? initialFiles?.files),
+        ...(pinnedReply ? { beforePromptPersist: () => {
+          beforeDispatch?.();
+          if (!recordStart()) refuse(budgetUnavailable);
+          startRecorded = true;
+        } } : {}),
         fingerprint: routed?.fingerprint ?? agentRun.fingerprint,
         runtimeOptions,
         retrievedContextParts: [buildAgentRunTurnContextPart({ aggregate: started, reason }), ...(resources ? [teamLimitsContextPart(resources.policy, store.readResources?.(agentRun.id) ?? null, turnKey,
@@ -1734,6 +1763,7 @@ export function createAgentRunRuntime(deps: AgentRunRuntimeDependencies): AgentR
         detail: { ...identity, turnId: turn.turnId, browserRequested, ...(Object.keys(effort).length ? { effort } : {}) },
       });
     } catch (error) {
+      if (!startRecorded) throw error;
       const detail = describeError(error, "The provider did not start the turn.");
       recordEvent(started.agentRun, {
         kind: "turn-failed",
@@ -2683,7 +2713,7 @@ export function createAgentRunRuntime(deps: AgentRunRuntimeDependencies): AgentR
           now: now(),
         });
       }),
-    replyAsUser: ({ agentRunId, prompt, turnId }, guard) => enqueueRun(agentRunId, async () => {
+    replyAsUser: ({ agentRunId, prompt, turnId, fileContexts }, guard) => enqueueRun(agentRunId, async () => {
       const aggregate = requireAggregate(agentRunId);
       guard?.(aggregate.agentRun);
       const run = aggregate.agentRun, record = currentStageRecord(aggregate);
@@ -2706,13 +2736,14 @@ export function createAgentRunRuntime(deps: AgentRunRuntimeDependencies): AgentR
       if (guard && (record.status === "blocked" || record.status === "stuck")) {
         await startAgentRunTurn(aggregate, { action: "start-stage-turn", stageIndex: run.currentStageIndex,
           attempt: record.attempt, reason: "continue-after-user" }, "continue-after-user", text, true,
-          () => guard(requireAggregate(agentRunId).agentRun), turnId);
+          () => guard(requireAggregate(agentRunId).agentRun), turnId, fileContexts);
         return;
       }
       // A plain chat turn on the lead task: provider admission links it to the stage as the user's reply (`prepareUserTurn`).
       await deps.runSupervisedTurn({ workspaceId: run.workspaceId, taskId: run.leadTaskId, prompt: text, admissionPriority: "user", ...(turnId ? { turnId } : {}),
         fingerprint: { providerId: snapshot.providerId, model: snapshot.model } as AgentRunFingerprint,
-        runtimeOptions: runAccountOptions(run, store.resourceConfig?.(run.id)), retrievedContextParts: [] });
+        runtimeOptions: runAccountOptions(run, store.resourceConfig?.(run.id)), retrievedContextParts: [],
+        ...(fileContexts?.length ? { initialContext: { fileContexts }, beforePromptPersist: () => guard?.(requireAggregate(agentRunId).agentRun) } : {}) });
     }),
     reply: (args, guard) => enqueueRun(args.agentRunId, async () => {
       const aggregate = requireAggregate(args.agentRunId);

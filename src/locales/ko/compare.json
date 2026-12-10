@@ -141,6 +141,7 @@
     "period": "기간",
     "closeResults": "에이전트 성과 닫기",
     "tryAgain": "다시 시도",
+    "showingLastRead_other": "지금 보이는 수치는 마지막으로 읽은 {{count}}일 결과입니다.",
     "daysVariant5fcc6aa0": "7일",
     "daysVariantddb84c3a": "30일",
     "daysVariant1b1dafc0": "90일"

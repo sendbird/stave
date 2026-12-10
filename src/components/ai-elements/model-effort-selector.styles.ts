@@ -288,6 +288,24 @@ export const modelEffortSelectorStyles = stylex.create({
     color: vars["--aui-color-text-muted"],
   },
 
+  // The pin's reach, under the list: muted text with a leading pin mark.
+  pinScope: {
+    display: "flex",
+    flexShrink: 0,
+    alignItems: "flex-start",
+    gap: vars["--aui-space-8"],
+    paddingInline: vars["--aui-space-12"],
+    paddingBlock: vars["--aui-space-8"],
+    borderBlockStartWidth: vars["--aui-border-width-hairline"],
+    borderBlockStartStyle: "solid",
+    borderBlockStartColor: vars["--aui-color-border"],
+    fontSize: vars["--aui-font-size-caption"],
+    lineHeight: vars["--aui-line-height-caption"],
+    color: vars["--aui-color-text-muted"],
+  },
+  // As tall as one caption line so the 14px glyph centres on the first line.
+  pinScopeIcon: { width: vars["--aui-control-icon-size-sm"], height: vars["--aui-line-height-caption"], flexShrink: 0 },
+
   /* ---- catalog notices ---- */
   notice: {
     display: "flex",

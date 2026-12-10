@@ -204,8 +204,13 @@ function delegatedChild(args: {
   afterFollowUp?: Partial<import("../src/lib/runs/delegated-task").DelegatedTaskSummary>;
   /** What the child's turn emits once the follow-up is taken; by default the provider answers with text. */
   turnUpdates?: Array<Partial<import("../src/lib/local-mcp/task-turn-update").LocalMcpTaskTurnUpdate>>;
+  /** The child's own turn, when it is working. */
+  activeTurnId?: string;
+  hostResult?: { ok: boolean; message?: string };
 }) {
   const { sends, hostCalls } = setup({
+    activeTurnId: args.activeTurnId,
+    hostResult: args.hostResult,
     task: { controlMode: "managed", controlOwner: "external", parentTaskId: "parent-1" },
     send: async () => { throw new Error("Only the delegation may send to a managed child"); },
   });
@@ -288,12 +293,57 @@ test("declining a child's question whose delegation ended closes it without send
 });
 
 test("an answer to a child that is still working can be sent again later", async () => {
-  const { followUps } = delegatedChild({ delegation: { phase: "running" } });
+  const { followUps } = delegatedChild({ delegation: { phase: "running" }, activeTurnId: "turn-1" });
   const outcome = await useAppStore.getState().resolveUserInput({ ...answer, onUnanswerable: "close" });
   expect(outcome).toMatchObject({ status: "failed" });
+  expect(outcome.status === "failed" && outcome.message).toContain("still working");
   expect(outcome.status === "failed" && outcome.unanswerable).toBeFalsy();
   expect(followUps).toEqual([]);
   expect(card()).toMatchObject({ state: "input-requested" });
+});
+
+test("an answer to an idle child whose delegation still reads as running says how to get past it", async () => {
+  const { followUps, hostCalls } = delegatedChild({ delegation: { phase: "running", lifecycle: "supervised" } });
+  const outcome = await useAppStore.getState().resolveUserInput({ ...answer, onUnanswerable: "close" });
+  expect(outcome).toMatchObject({ status: "failed" });
+  expect(outcome.status === "failed" && outcome.message).toContain("no turn running");
+  expect(outcome.status === "failed" && outcome.message).not.toContain("still working");
+  expect(followUps).toEqual([]);
+  expect(hostCalls).toEqual([]);
+  expect(card()).toMatchObject({ state: "input-requested" });
+});
+
+// The question did not pause the child, so nothing waits on a decline.
+for (const [name, delegation, activeTurnId] of [
+  ["is still working", { phase: "running" }, "turn-1"],
+  ["is idle while its delegation reads as running", { phase: "running", lifecycle: "supervised" }, undefined],
+  ["ended", { phase: "cancelled" }, undefined],
+] as const) {
+  test(`declining a question from a child that ${name} closes it without sending anything`, async () => {
+    const { sends, hostCalls, followUps } = delegatedChild({ delegation, activeTurnId });
+    const outcome = await useAppStore.getState().resolveUserInput({
+      taskId: "task-1", messageId: "m1", requestId: "codex-async:call_1", denied: true, onUnanswerable: "close",
+    });
+    expect(outcome).toEqual({ status: "delivered" });
+    expect(sends).toEqual([]);
+    expect(followUps).toEqual([]);
+    expect(hostCalls).toEqual([{ ...hostRecord, answers: undefined, denied: true }]);
+    expect(card()).toMatchObject({ state: "input-denied" });
+  });
+}
+
+test("declining a question whose follow-up the delegation refuses still closes it", async () => {
+  const { hostCalls, followUps } = delegatedChild({
+    delegation: { phase: "waiting", lifecycle: "detached" },
+    followUp: { accepted: false, duplicate: false, reason: "stale-execution", message: "The child moved on.", child: null },
+  });
+  const outcome = await useAppStore.getState().resolveUserInput({
+    taskId: "task-1", messageId: "m1", requestId: "codex-async:call_1", denied: true, onUnanswerable: "close",
+  });
+  expect(outcome).toEqual({ status: "delivered" });
+  expect(followUps).toHaveLength(1);
+  expect(hostCalls).toEqual([{ ...hostRecord, answers: undefined, denied: true }]);
+  expect(card()).toMatchObject({ state: "input-denied" });
 });
 
 test("a refused follow-up keeps the question open and says why", async () => {
@@ -354,6 +404,99 @@ test("an answer recorded for the child's new turn counts as delivered without it
   const outcome = await useAppStore.getState().resolveUserInput({ ...answer, onUnanswerable: "close" });
   expect(outcome).toEqual({ status: "delivered" });
   expect(hostCalls).toEqual([hostRecord]);
+});
+
+const decline = { taskId: "task-1", messageId: "m1", requestId: "codex-async:call_1", denied: true, onUnanswerable: "close" } as const;
+
+test("a decline the delegation can carry is sent without waiting on the child's turn", async () => {
+  const { followUps, hostCalls } = delegatedChild({
+    delegation: { phase: "waiting", mcpAnswerAt: "2026-01-01T00:00:00.000Z" },
+    // The child's turn never shows output; a decline must not wait for it.
+    turnUpdates: [{ eventType: "started" }],
+  });
+  const { delegatedQuestionTiming } = await import("../src/lib/runs/delegated-question-follow-up");
+  const timing = { ...delegatedQuestionTiming };
+  Object.assign(delegatedQuestionTiming, { waitMs: 60_000, pollMs: 5 });
+  try {
+    const started = Date.now();
+    expect(await useAppStore.getState().resolveUserInput(decline)).toEqual({ status: "delivered" });
+    expect(Date.now() - started).toBeLessThan(1_000);
+  } finally {
+    Object.assign(delegatedQuestionTiming, timing);
+  }
+  expect(followUps).toHaveLength(1);
+  expect(hostCalls).toEqual([{ ...hostRecord, answers: undefined, denied: true }]);
+  expect(card()).toMatchObject({ state: "input-denied" });
+});
+
+test("declining while an earlier answer is unconfirmed closes the question at once", async () => {
+  const { followUps, hostCalls } = delegatedChild({
+    delegation: { phase: "waiting", mcpAnswerAt: "2026-01-01T00:00:00.000Z" },
+    turnUpdates: [{ eventType: "started" }],
+  });
+  const { delegatedQuestionTiming, pendingDelegatedQuestionAnswer, resetDelegatedQuestionFollowUps } = await import("../src/lib/runs/delegated-question-follow-up");
+  resetDelegatedQuestionFollowUps();
+  const timing = { ...delegatedQuestionTiming };
+  Object.assign(delegatedQuestionTiming, { waitMs: 0, pollMs: 0 });
+  try {
+    expect(await useAppStore.getState().resolveUserInput({ ...answer, onUnanswerable: "close" })).toMatchObject({ status: "failed" });
+    expect(pendingDelegatedQuestionAnswer("task-1:codex-async:call_1")).toBeDefined();
+    // Waiting on the earlier answer's turn would keep the card open for minutes.
+    Object.assign(delegatedQuestionTiming, { waitMs: 60_000, pollMs: 5 });
+    const started = Date.now();
+    expect(await useAppStore.getState().resolveUserInput(decline)).toEqual({ status: "delivered" });
+    expect(Date.now() - started).toBeLessThan(1_000);
+  } finally {
+    Object.assign(delegatedQuestionTiming, timing);
+    resetDelegatedQuestionFollowUps();
+  }
+  expect(card()).toMatchObject({ state: "input-denied" });
+  expect(hostCalls).toEqual([{ ...hostRecord, answers: undefined, denied: true }]);
+  expect(followUps).toHaveLength(2);
+});
+
+test("a decline the host could not record keeps the question open and sends nothing", async () => {
+  const { followUps } = delegatedChild({
+    delegation: { phase: "waiting", mcpAnswerAt: "2026-01-01T00:00:00.000Z" },
+    hostResult: { ok: false, message: "Session is busy." },
+  });
+  const outcome = await useAppStore.getState().resolveUserInput(decline);
+  expect(outcome).toMatchObject({ status: "failed" });
+  expect(outcome.status === "failed" && outcome.message).toContain("Session is busy.");
+  expect(followUps).toEqual([]);
+  expect(card()).toMatchObject({ state: "input-requested" });
+});
+
+test("a decline the host could not record keeps an unconfirmed earlier answer tracked", async () => {
+  const { followUps } = delegatedChild({
+    delegation: { phase: "waiting", mcpAnswerAt: "2026-01-01T00:00:00.000Z" },
+    turnUpdates: [{ eventType: "started" }],
+    hostResult: { ok: false, message: "Session is busy." },
+  });
+  const { delegatedQuestionTiming, pendingDelegatedQuestionAnswer, resetDelegatedQuestionFollowUps } = await import("../src/lib/runs/delegated-question-follow-up");
+  resetDelegatedQuestionFollowUps();
+  const timing = { ...delegatedQuestionTiming };
+  Object.assign(delegatedQuestionTiming, { waitMs: 0, pollMs: 0 });
+  try {
+    expect(await useAppStore.getState().resolveUserInput({ ...answer, onUnanswerable: "close" })).toMatchObject({ status: "failed" });
+    expect(await useAppStore.getState().resolveUserInput(decline)).toMatchObject({ status: "failed" });
+    // A later answer still waits on the earlier one instead of sending a second follow-up.
+    expect(pendingDelegatedQuestionAnswer("task-1:codex-async:call_1")).toEqual({ answers: { "question-0": "Focused" }, denied: undefined });
+    expect(followUps).toHaveLength(1);
+    expect(card()).toMatchObject({ state: "input-requested" });
+  } finally {
+    Object.assign(delegatedQuestionTiming, timing);
+    resetDelegatedQuestionFollowUps();
+  }
+});
+
+test("a decline still closes when the delegation cannot be read", async () => {
+  const { hostCalls } = delegatedChild({ delegation: { phase: "waiting", mcpAnswerAt: "2026-01-01T00:00:00.000Z" } });
+  const api = (globalThis.window as unknown as { api: { runs: Record<string, unknown> } }).api;
+  api.runs.getDelegatedTaskLink = async () => { throw new Error("IPC unavailable"); };
+  expect(await useAppStore.getState().resolveUserInput(decline)).toEqual({ status: "delivered" });
+  expect(hostCalls).toEqual([{ ...hostRecord, answers: undefined, denied: true }]);
+  expect(card()).toMatchObject({ state: "input-denied" });
 });
 
 test("an unconfirmed answer is not sent again: answering again waits on the same turn", async () => {

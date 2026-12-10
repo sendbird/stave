@@ -1,7 +1,8 @@
+import type { TarsSavedMarkdown } from "../../src/lib/tars/saved-markdown";
 import { tarsWorkResetPlan } from "../../src/lib/tars/clearing";
 import { isTarsPublicationUnfinished } from "../../src/lib/tars/publication";
 import { WorkspacePreparationError } from "./workspace-preparation";
-import { createTarsWithdrawal, tarsContinuationRunPatch } from "./tars-withdrawal";
+import { createTarsWithdrawal, tarsContinuationDelivery, tarsContinuationRunPatch } from "./tars-withdrawal";
 import { canContinueTarsControl, hasEndedTarsExecution, tarsExecutionScope } from "../../src/lib/tars/continuation";
 import { randomUUID } from "node:crypto";
 import {
@@ -12,12 +13,12 @@ import {
 } from "../../src/lib/tars/types";
 import { buildTarsBrief, resolveTarsWorkRequest, TarsBriefInputSchema } from "../../src/lib/tars/brief";
 import { isTarsObservingUserRun } from "../../src/lib/tars/ownership";
-import { tarsDetailFromError, TarsDetailError, TarsOwnershipLostError, TarsRunEndedError, TarsRunRefusedError } from "./tars-ownership";
+import { tarsDetailFromError, TarsDetailError, TarsOwnershipLostError, TarsRunEndedError, TarsRunHeldError, TarsRunRefusedError } from "./tars-ownership";
 import type { TarsStore } from "../persistence/tars-store";
 import { isTarsStorageBusy, type TarsConversationStore } from "../persistence/tars-conversation-store";
 import { TARS_WAIT_FOLLOW_UP_MS, tarsEndedResultBrake } from "../../src/lib/tars/events";
 import type { TarsEventInbox } from "../persistence/tars-event-inbox";
-import { parseTarsConfirmationRequestId, type TarsActionRecord, type TarsControlReason, type TarsMessageDelivery } from "../../src/lib/tars/conversation";
+import { parseTarsConfirmationRequestId, type TarsActionRecord, type TarsDeliveryTarget, type TarsControlReason, type TarsMessageDelivery } from "../../src/lib/tars/conversation";
 import {
   admitTarsControl, tarsActionLedger, tarsControlRejection, TarsControlRejection, TARS_CONTROL_STALE, TARS_GRANTING_OPERATIONS, TARS_STOPPING_OPERATIONS,
   type TarsControlLedger, type TarsControlRequest,
@@ -91,9 +92,9 @@ export interface TarsRuntimePorts {
    * the user turn `turnId`, after rechecking ownership, once no turn runs and
    * nothing waits there: "busy" when it must wait (it says nothing then).
    */
-  deliverMessage?: (row: TarsResponsibility, text: string, turnId: string) => Promise<"sent" | "busy">;
+  deliverMessage?: (row: TarsResponsibility, text: string, turnId: string, pinned?: { refs: readonly TarsSavedMarkdown[]; assertAdmitted(): void }) => Promise<"sent" | "busy">;
   /** Reconcile or start one confirmed follow-up after completion, in the existing task only. */
-  continueWork?: (row: TarsResponsibility, continuation: TarsContinuation, assertAdmitted?: () => void) => Promise<string | "busy">;
+  continueWork?: (row: TarsResponsibility, continuation: TarsContinuation, assertAdmitted?: () => void, savedMarkdown?: readonly TarsSavedMarkdown[]) => Promise<string | "busy">;
   /**
    * The brake on automatic continuations of ended work, read where such a Run
    * would start: the results earlier automatic starts began from since the
@@ -107,7 +108,7 @@ export interface TarsRuntimePorts {
    * reached its task only if its own turn is there; the run's other user turns
    * (the user typing in the task) say nothing about it.
    */
-  hasUserTurn?: (agentRunId: string, turnId: string) => boolean;
+  hasUserTurn?: (agentRunId: string, turnId: string, target?: TarsDeliveryTarget) => boolean;
   /**
    * Reads one conversation message as a work request, without its
    * attachments; the brief of work admitted before Stave saved its request
@@ -409,7 +410,7 @@ export function createTarsRuntime(ports: TarsRuntimePorts) {
   function reachedTask(requestId: string, delivery: TarsMessageDelivery): boolean | null {
     if (saidDeliveries.has(requestId)) return true;
     if (!delivery.turnId) return false;
-    try { return ports.hasUserTurn?.(delivery.agentRunId, delivery.turnId) ?? null; } catch { return null; }
+    try { return ports.hasUserTurn?.(delivery.agentRunId, delivery.turnId, delivery.target) ?? null; } catch { return null; }
   }
   /**
    * Why words for this run can never be said: the work ended or left Tars, or
@@ -460,7 +461,38 @@ export function createTarsRuntime(ports: TarsRuntimePorts) {
       }
       // Words for work the user continued in its task go to the run the user started there.
       if (row && !held.has(id) && !inflight.has(id)) row = followTaskRun(row);
+      const refs = action.input?.savedMarkdown;
+      const sameContinuation = row?.continuation?.requestId === requestId && row?.continuation?.previousRunId === delivery.agentRunId;
+      const continuedInTask = row && !isTarsObservingUserRun(row) && row.previousRunIds?.includes(delivery.agentRunId);
+      const pinnedTargetChanged = refs && (!delivery.target || row?.taskId !== delivery.target.taskId ||
+        row?.executionWorkspaceId !== delivery.target.workspaceId ||
+        (row?.agentRunId !== delivery.agentRunId && !sameContinuation && !continuedInTask));
+      if (pinnedTargetChanged) {
+        // i18n-ignore: the delivery record shows the localized reason
+        move(["queued", "delivering"], { status: "cancelled", reason: "ownershipLost", error: "The pinned delivery's target changed." });
+        return;
+      }
       const ended = deliveryEnded(row, delivery);
+      const continuationStarted = row?.continuation?.requestId === requestId &&
+        row.agentRunId && row.agentRunId !== row.continuation.previousRunId && !isTarsObservingUserRun(row);
+      if (continuationStarted) {
+        if (refs && (ended || hasEndedTarsExecution(row!))) {
+          const receipt = tarsContinuationDelivery(record!, row!.agentRunId!);
+          const reached = reachedTask(requestId, { ...delivery, ...receipt });
+          if (reached !== null) move(["queued", "delivering"], { ...receipt, ...(reached
+            ? { status: "delivered" }
+            : { status: "cancelled", reason: ended ?? "ended", error: QUEUED_MESSAGE_CANCELLED }) });
+          return;
+        }
+        if (ended) { cancelOpenDeliveries(id, ended); return; }
+        if (!refs || delivery.status === "queued" || delivery.agentRunId !== row!.agentRunId)
+          move(["queued", "delivering"], { ...tarsContinuationDelivery(record!, row!.agentRunId!), continuedFrom: "?" });
+        return;
+      }
+      const assertAdmitted = () => {
+        withdrawal.assertAdmitted(requestId);
+        if (refs && (stopped || held.has(id))) throw new TarsRunHeldError("stop pending");
+      };
       // Starting the same scope is recoverable by its saved identity, including a lost run-start acknowledgement.
       if (!ended && ports.continueWork && row && (hasEndedTarsExecution(row) ||
           row.continuation?.requestId === requestId && row.agentRunId === row.continuation.previousRunId)) {
@@ -490,11 +522,11 @@ export function createTarsRuntime(ports: TarsRuntimePorts) {
         row = patch(row, { continuation, executionPending: true });
         let runId: string;
         try {
-          const result = await ports.continueWork(row, continuation, () => withdrawal.assertAdmitted(requestId));
+          const result = await ports.continueWork(row, continuation, assertAdmitted, refs);
           if (result === "busy") { patch(row, { executionPending: false }); return; }
           runId = result;
         } catch (error) {
-          if (withdrawal.requested(requestId) || isTarsStorageBusy(error)) return;
+          if (withdrawal.requested(requestId) || isTarsStorageBusy(error) || refs && error instanceof TarsRunHeldError) return;
           const rejection = tarsControlRejection(error);
           // A prior failed receipt may have rolled back with its reservation release. Reconcile before retaining that slot.
           if (uncertainStart && rejection.reason === "runRefused" && ports.reconcileContinuation) {
@@ -504,7 +536,7 @@ export function createTarsRuntime(ports: TarsRuntimePorts) {
             if (withdrawal.requested(requestId)) return;
             if (existing) {
               row = patch(row, tarsContinuationRunPatch(row, continuation, existing));
-              move(["queued", "delivering"], { status: "delivered", agentRunId: existing, continuedFrom }); return;
+              move(["queued", "delivering"], { ...tarsContinuationDelivery(record!, existing), continuedFrom }); return;
             }
             uncertainStart = false;
           }
@@ -518,13 +550,8 @@ export function createTarsRuntime(ports: TarsRuntimePorts) {
         }
         // A persisted scope and the run's own identity reconcile a crash before this acknowledgement.
         row = patch(row, tarsContinuationRunPatch(row, continuation, runId));
-        move(["queued", "delivering"], { status: "delivered", agentRunId: runId, continuedFrom });
+        move(["queued", "delivering"], { ...tarsContinuationDelivery(record!, runId), continuedFrom });
         return;
-      }
-      // The new run was saved but the delivery acknowledgement was lost: only a run this
-      // continuation started is that evidence, never a run the user started in the task.
-      if (!ended && row?.continuation?.requestId === requestId && row.agentRunId !== row.continuation.previousRunId && !isTarsObservingUserRun(row)) {
-        move(["queued", "delivering"], { status: "delivered", agentRunId: row.agentRunId!, continuedFrom: "?" }); return;
       }
       if (delivery.status === "delivering") {
         const reached = reachedTask(requestId, delivery);
@@ -544,10 +571,12 @@ export function createTarsRuntime(ports: TarsRuntimePorts) {
       const started = move(["queued"], { status: "delivering", turnId, agentRunId: row!.agentRunId! });
       if (!started?.delivery) return;
       let result: "sent" | "busy";
-      try { result = await ports.deliverMessage!(row!, text, turnId); }
+      try { result = await ports.deliverMessage!(row!, text, turnId, refs ? { refs, assertAdmitted } : undefined); }
       catch (error) {
         // A lock wait after the effect leaves it under way; the next pass settles it from its own turn.
         if (isTarsStorageBusy(error)) return;
+        if (refs && withdrawal.requested(requestId)) return;
+        if (refs && error instanceof TarsRunHeldError) { move(["delivering"], { status: "queued" }); return; }
         if (error instanceof TarsRunEndedError && ports.continueWork) {
           // Re-read the actual outcome: an ended run may be blocked rather than eligible for continuation.
           await reconcile(row!);
@@ -555,10 +584,12 @@ export function createTarsRuntime(ports: TarsRuntimePorts) {
           if (observed?.executionPending) return;
           if (observed && hasEndedTarsExecution(observed)) { move(["delivering"], { status: "queued" }); return; }
         }
-        if (reachedTask(requestId, started.delivery) === true) { move(["delivering"], { status: "delivered" }); return; }
+        const reached = reachedTask(requestId, started.delivery);
+        if (reached === null) return;
+        if (reached) { move(["delivering"], { status: "delivered" }); return; }
         const { reason, error: text } = tarsControlRejection(error);
         // A run that ended or changed owner cannot take it any more; anything else the run refused.
-        const gone = error instanceof TarsOwnershipLostError || error instanceof TarsRunEndedError;
+        const gone = reason === "ownershipLost" || error instanceof TarsRunEndedError;
         move(["delivering"], { status: gone ? "cancelled" : "failed", reason, error: text });
         return;
       }
@@ -690,10 +721,12 @@ export function createTarsRuntime(ports: TarsRuntimePorts) {
             const runId = await ports.reconcileContinuation(row, row.continuation);
             if (runId) row = patch(row, tarsContinuationRunPatch(row, row.continuation, runId));
           }
-          // A reconciled continuation already received its assignment, even when this control stops its Run.
-          if (request.operation === "cancel" && row.agentRunId && row.continuation && row.agentRunId !== row.continuation.previousRunId)
-            ports.messages?.transitionDelivery(row.continuation.requestId, ["queued", "delivering"],
-              { status: "delivered", agentRunId: row.agentRunId }, now());
+          // Track the reconciled run before cancellation checks whether its prompt already landed.
+          if (request.operation === "cancel" && row.agentRunId && row.continuation && row.agentRunId !== row.continuation.previousRunId) {
+            const continuationRecord = ports.messages?.getAction(row.continuation.requestId);
+            if (continuationRecord) ports.messages?.transitionDelivery(continuationRecord.requestId, ["queued", "delivering"],
+              tarsContinuationDelivery(continuationRecord, row.agentRunId), now());
+          }
           // Preparation may have recorded an execution identity while this control waited.
           if (!row.agentRunId && row.taskId && row.executionWorkspaceId) {
             const agentRunId = await ports.findRun(row);
@@ -712,6 +745,9 @@ export function createTarsRuntime(ports: TarsRuntimePorts) {
           // A task operation answers in the task once; a retry of the same request only records it.
           // Words for a task whose turn is running are kept with the request and said once the turn ends.
           // New words wait behind words already kept for the work, so they are never said before them.
+          const pinned = request.input?.savedMarkdown;
+          if (pinned && (!row.agentRunId || !row.taskId || !row.executionWorkspaceId || !ledger.queue || !ports.messages))
+            throw new TarsControlRejection("savedMarkdownUnavailable", "This task cannot receive the pinned Markdown revision.");
           if (repair) {
             if (!ledger.queue || !ports.messages || !ports.continueWork) throw new TarsRunRefusedError("Repair continuation is unavailable. Open the existing task to continue verification.");
             queued = true;
@@ -719,7 +755,7 @@ export function createTarsRuntime(ports: TarsRuntimePorts) {
             if (!sent) {
               const message = request.operation === "message";
               // Lead messages use the delivery queue; helper recovery stays on its guarded delegated stage.
-              const helperRecovery = message && row.state === "waiting" && row.stageAsksUser && row.waitingTaskId && row.waitingTaskId !== row.taskId && row.stageWait?.kind !== "signOff" && !row.pendingRequests?.length;
+              const helperRecovery = message && !pinned && row.state === "waiting" && row.stageAsksUser && row.waitingTaskId && row.waitingTaskId !== row.taskId && row.stageWait?.kind !== "signOff" && !row.pendingRequests?.length;
               queued = message && !helperRecovery && Boolean(ledger.queue && ports.messages);
               if (!queued) queued = await ports.respondTask(row, request, { canQueue: false, commandId: ledger.key,
                 queueBehind: message && ports.messages?.hasOpenDelivery(id) === true }) === "queued";
@@ -770,7 +806,9 @@ export function createTarsRuntime(ports: TarsRuntimePorts) {
           const ends = ENDS_QUEUED_MESSAGES.get(request.operation);
           if (ends) cancelOpenDeliveries(id, ends);
         };
-        const outcome = queued ? ledger.queue!(effect, row.agentRunId!) : ledger.apply(effect);
+        const deliveryTarget = request.input?.savedMarkdown && row.taskId && row.executionWorkspaceId
+          ? { taskId: row.taskId, workspaceId: row.executionWorkspaceId } : undefined;
+        const outcome = queued ? ledger.queue!(effect, row.agentRunId!, deliveryTarget) : ledger.apply(effect);
         if (TARS_GRANTING_OPERATIONS.has(request.operation)) held.delete(id);
         // Start now prepares and starts the run next on its responsibility queue, bypassing
         // the configured admission limit. It runs after this control settles, so a pause or cancel clicked

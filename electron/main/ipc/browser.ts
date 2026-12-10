@@ -199,8 +199,9 @@ export function registerBrowserHandlers() {
     const session = getBrowserSession(workspaceId, lensSessionId);
     if (!session) return { ok: false };
     try {
-      await setLensViewportWidth(session, width);
-      return { ok: true };
+      // The measured size lets a caller check the page really laid out at it before relying on it.
+      const viewport = await setLensViewportWidth(session, width);
+      return { ok: true, viewport: { innerWidth: viewport.innerWidth, innerHeight: viewport.innerHeight } };
     } catch {
       return { ok: false };
     }

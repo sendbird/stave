@@ -193,7 +193,8 @@
   },
   "fleetAgentRunStrip": {
     "ariaLabel": "Run {{value1}}: {{value2}}{{value3}}. Open the task.",
-    "ariaLabel2": "{{value1}}: {{value2}}. Open the task."
+    "ariaLabel2": "{{value1}}: {{value2}}. Open the task.",
+    "openChecks": "Open PR #{{number}} checks in browser"
   },
   "signOffCard": {
     "describeSignOffQuestion": "Ready to start {{value1}}?",
@@ -1012,11 +1013,11 @@
     "waitedFor": "Waited {{time}}"
   },
   "badge": {
-    "running": "Running",
+    "running": "Working",
     "needsAnswer": "Needs your answer",
     "paused": "Paused",
     "halted": "Halted",
-    "completed": "Completed",
+    "completed": "Done",
     "stopped": "Stopped",
     "question": "Question",
     "approval": "Approval",

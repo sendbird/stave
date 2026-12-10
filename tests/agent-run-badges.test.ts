@@ -49,15 +49,15 @@ const stopped = { badge: "stopped", tone: "neutral", mark: { state: "stopped", t
 /** Spec 7.1 and A.2: every stored state, as the six badges read it. */
 const ROWS: Row[] = [
   { name: "paused at the old turn limit", detail: pausedFor("limit-reached"), expected: { ...halted, recovery: "resume" }, en: ["Halted", "Limit reached"], ko: ["멈춤", "한도 도달"] },
-  { name: "completed", detail: runs.ready, expected: { badge: "completed", tone: "success", mark: { state: "ready", tone: "done" }, waiting: false, recovery: null }, en: ["Completed", null], ko: ["완료", null] },
+  { name: "completed", detail: runs.ready, expected: { badge: "completed", tone: "success", mark: { state: "ready", tone: "done" }, waiting: false, recovery: null }, en: ["Done", null], ko: ["완료", null] },
   { name: "cancelled by the user", detail: runs.stopped, expected: stopped, en: ["Stopped", null], ko: ["중지됨", null] },
   { name: "stopped by Stave as a likely loop", detail: runs.failed, expected: { ...stopped, recovery: "new-run" }, en: ["Stopped", null], ko: ["중지됨", null] },
   {
     name: "paused at a usage limit with a resume time",
     detail: runs.waiting,
     expected: waiting,
-    en: ["Running", () => `Waiting · Usage limit (resumes ${formatDateTime(resumeAt)})`],
-    ko: ["실행 중", () => `대기 · 사용량 한도 (${formatDateTime(resumeAt)} 재개)`],
+    en: ["Working", () => `Waiting · Usage limit (resumes ${formatDateTime(resumeAt)})`],
+    ko: ["작업 중", () => `대기 · 사용량 한도 (${formatDateTime(resumeAt)} 재개)`],
   },
   { name: "paused at a usage limit without a reset", detail: runs.usageUnknown, expected: halted, en: ["Halted", "Usage limit"], ko: ["멈춤", "사용량 한도"] },
   { name: "paused after a wait expired", detail: runs.waitExpired, expected: halted, en: ["Halted", "Wait expired"], ko: ["멈춤", "대기 만료"] },
@@ -70,8 +70,8 @@ const ROWS: Row[] = [
   { name: "running with a question open", detail: runs.working, decision: "question", expected: needsAnswer, en: ["Needs your answer", "Question"], ko: ["답변 필요", "질문"] },
   { name: "running with an approval open", detail: runs.working, decision: "approval", expected: approval, en: ["Needs your answer", "Approval"], ko: ["답변 필요", "승인"] },
   { name: "a stage waiting for a sign-off", detail: runs.signOff, expected: approval, en: ["Needs your answer", "Approval"], ko: ["답변 필요", "승인"] },
-  { name: "running, waiting for an event", detail: runs.eventWait, expected: waiting, en: ["Running", "Waiting · PR checks"], ko: ["실행 중", "대기 · PR 검사"] },
-  { name: "running", detail: runs.working, expected: running, en: ["Running", null], ko: ["실행 중", null] },
+  { name: "running, waiting for an event", detail: runs.eventWait, expected: waiting, en: ["Working", "Waiting · PR checks"], ko: ["작업 중", "대기 · PR 검사"] },
+  { name: "running", detail: runs.working, expected: running, en: ["Working", null], ko: ["작업 중", null] },
 ];
 
 afterEach(() => applyRuntimeLocale("en"));
@@ -138,7 +138,7 @@ describe("agent run badges: the projection table", () => {
 
   test("the badge and its subtitle read as one run of words", () => {
     expect(formatAgentRunBadge(describeAgentRunStatus(runs.blocked))).toBe("Halted · Blocked");
-    expect(formatAgentRunBadge(describeAgentRunStatus(runs.working))).toBe("Running");
+    expect(formatAgentRunBadge(describeAgentRunStatus(runs.working))).toBe("Working");
   });
 });
 

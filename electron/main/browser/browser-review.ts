@@ -1,4 +1,4 @@
-import { comparisonScript } from "../../../src/lib/lens/lens-feedback-comparison";
+import { comparisonScript, type LensMeasuredViewport } from "../../../src/lib/lens/lens-feedback-comparison";
 import type { LensAnnotation } from "../../../src/lib/lens/lens.types";
 import { sanitizeLensPageUrl } from "../../../src/lib/lens/lens-annotation-schema";
 import { lensPageKey } from "../../persistence/lens-review-record-store";
@@ -14,7 +14,10 @@ export async function compareLensAnnotation(session: BrowserSessionState, annota
   const result = await evaluateExpression(session.webContents.id, comparisonScript(annotation)) as {
     error?: string;
     rect?: { x: number; y: number; width: number; height: number };
+    viewport?: LensMeasuredViewport;
   };
+  // A viewport that differs is reported with its measured size, so the window can offer to restore a size that only differs.
+  if (result.error && result.viewport) return { ok: false, code: "viewport" as const, message: result.error, viewport: result.viewport };
   if (result.error || !result.rect) throw new Error(result.error ?? "Select the target again.");
   if (session.documentId !== documentId) throw new Error("The page changed. Compare again.");
   const dataUrl = await captureScreenshot(session.webContents.id, { clip: result.rect });

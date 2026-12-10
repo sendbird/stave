@@ -8,7 +8,7 @@ test("shows the pane watermark when project is not selected", async ({
 
   await expect(page.getByTestId("workspace-pane-host")).toBeVisible();
   await expect(page.getByTestId("pane-watermark")).toBeVisible();
-  await expect(page.getByText("Pick a Workspace")).toBeVisible();
+  await expect(page.getByText("Pick a workspace")).toBeVisible();
   await expect(page.locator("[data-pane-tab-chip]")).toHaveCount(0);
 });
 
@@ -46,7 +46,7 @@ test.fixme("shows the pick-a-workspace watermark when project exists without sel
   await page.goto("/");
 
   await expect(page.getByTestId("pane-watermark")).toBeVisible();
-  await expect(page.getByText("Pick a Workspace")).toBeVisible();
+  await expect(page.getByText("Pick a workspace")).toBeVisible();
 });
 
 test("settings models persist after reload", async ({ page }) => {
@@ -129,7 +129,7 @@ test("new task button creates a visible task item", async ({ page }) => {
   await expect(taskChips).toHaveCount(0);
   await page
     .getByTestId("pane-watermark")
-    .getByRole("button", { name: "New Task" })
+    .getByRole("button", { name: "New task" })
     .click();
   await expect(taskChips).toHaveCount(1);
 });
@@ -182,7 +182,7 @@ test("prompt input is focused after creating a task", async ({ page }) => {
 
   await page
     .getByTestId("pane-watermark")
-    .getByRole("button", { name: "New Task" })
+    .getByRole("button", { name: "New task" })
     .click();
 
   await expect(page.getByRole("textbox", { name: "Prompt" })).toBeFocused();
@@ -1471,7 +1471,7 @@ test("terminal sessions stream output over push channel when available", async (
     .getByRole("button", { name: "Create new pane tab" })
     .first()
     .click();
-  await page.getByRole("menuitem", { name: "New Terminal" }).click();
+  await page.getByRole("menuitem", { name: "New terminal" }).click();
   await expect(
     page.locator('[data-pane-tab-chip^="term:"]').filter({
       hasText: "stave-project 2",

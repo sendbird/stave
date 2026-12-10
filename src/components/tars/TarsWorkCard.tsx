@@ -28,7 +28,7 @@ import type { TarsControlOperation, TarsResponsibility } from "@/lib/tars/types"
 import { TASK_USER_STATE_LABELS, taskUserStateToWorkState, type TaskUserStatus } from "@/lib/task-user-state";
 import { TarsDiagnosticDetail } from "./TarsDiagnosticDetail";
 import { TarsGoalSummary } from "./TarsGoalSummary";
-import { TarsLiveLine, TarsRecentProgress, tarsLiveLineShows } from "./TarsLiveProgress";
+import { TarsLiveLine, TarsRecentProgress, tarsLiveLineShows, tarsUnobservedProgressKey } from "./TarsLiveProgress";
 import { TarsPublishEntry } from "./TarsPublishEntry";
 import { TarsRunStages, TarsStepCount, TarsWorkViews } from "./TarsRunMonitor";
 import type { TarsTrayActions } from "./TarsTray";
@@ -184,7 +184,7 @@ export function TarsTrayCard({ card, actions, grip }: { card: TarsTrayCardModel;
     : liveSentence ? <TarsLiveLine row={row} live={live} now={now} />
       : <p className={sx(styles.cardSentence)}>{current
         ? current.attempt > 1 ? t("shell:tars.tray.monitor.currentAttempt", { title: current.title, attempt: current.attempt }) : t("shell:tars.tray.monitor.current", { title: current.title })
-        : t("shell:tars.live.notStarted")}</p>;
+        : t(tarsUnobservedProgressKey(row))}</p>;
 
   const modelSelection = describeTarsModelSelection(row, card.run);
   const detail = describeTarsResponsibilityDetail(row);

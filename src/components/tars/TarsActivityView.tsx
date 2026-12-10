@@ -5,6 +5,7 @@ import { formatDate, formatTime } from "@/i18n/format";
 import { Button } from "@/components/ui";
 import { Button as LinkButton } from "@/components/aui/components/Button";
 import { Tooltip } from "@/components/aui/components/Tooltip";
+import { useShortcutHint } from "@/components/system/ShortcutKeys";
 import { ToggleGroup } from "@/components/aui/components/ToggleGroup";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from "@/components/ui/sheet";
 import { sx } from "@/components/aui/utils/stylex";
@@ -116,8 +117,9 @@ export function TarsActivityPanel({ open, onOpenChange, ...props }: Parameters<t
 }) {
   const { t } = useTranslation(["shell"]);
   const textScale = useTarsTextScale();
+  const shortcut = useShortcutHint("tars.open-activity");
   return <>
-    <Tooltip content={t("shell:tars.activityView.shortcut")}><Button variant="ghost" size="icon-sm" aria-label={t("shell:tars.activityView.title")} aria-keyshortcuts="Control+Shift+A Meta+Shift+A" aria-expanded={open} onClick={() => onOpenChange(true)} data-tars-activity-button=""><History aria-hidden /></Button></Tooltip>
+    <Tooltip content={t("shell:keybindings.entries.tarsOpenActivity.title")} shortcut={shortcut}><Button variant="ghost" size="icon-sm" aria-label={t("shell:tars.activityView.title")} aria-keyshortcuts="Control+Shift+A Meta+Shift+A" aria-expanded={open} onClick={() => onOpenChange(true)} data-tars-activity-button=""><History aria-hidden /></Button></Tooltip>
     <Sheet open={open} onOpenChange={onOpenChange}><SheetContent xstyle={styles.sheet} style={textScale} data-tars-activity-sheet="">
       <SheetHeader><SheetTitle>{t("shell:tars.activityView.title")}</SheetTitle><SheetDescription>{t("shell:tars.activityView.description")}</SheetDescription></SheetHeader>
       {open ? <TarsActivityView {...props}

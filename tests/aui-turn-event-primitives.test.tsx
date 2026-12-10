@@ -119,7 +119,7 @@ describe("FileChangeSummary", () => {
     ).toContain("Skipped");
     expect(
       renderToStaticMarkup(<FileChangeSummary path="a.ts" state="canceled" />),
-    ).toContain("Canceled");
+    ).toContain("Cancelled");
   });
 });
 

@@ -1,3 +1,4 @@
+import { reportFileArchiveRunIdentity } from "../../../src/lib/tars/saved-markdown";
 import { createHash, randomUUID } from "node:crypto";
 import { promises as fs } from "node:fs";
 import { tmpdir } from "node:os";
@@ -31,7 +32,7 @@ export function resolveReportFileArchiveRoot(env: NodeJS.ProcessEnv = process.en
 }
 
 export function reportFileArchiveRunKey(agentRunId: string) {
-  return createHash("sha256").update(`stave-report-files:${agentRunId}`).digest("hex").slice(0, 16);
+  return createHash("sha256").update(reportFileArchiveRunIdentity(agentRunId)).digest("hex").slice(0, 16);
 }
 
 function insideFolder(root: string, candidate: string) {

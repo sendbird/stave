@@ -1,4 +1,22 @@
+import type { AppState } from "@/store/app-store.types";
 import type { PromptDraft } from "@/types/chat";
+
+/** A task's stored draft, wherever its workspace's session lives now. */
+export function selectTaskPromptDraft(
+  state: Pick<
+    AppState,
+    | "activeWorkspaceId"
+    | "taskWorkspaceIdById"
+    | "promptDraftByTask"
+    | "workspaceRuntimeCacheById"
+  >,
+  taskId: string,
+): PromptDraft | undefined {
+  const workspaceId = state.taskWorkspaceIdById[taskId] ?? state.activeWorkspaceId;
+  return workspaceId && workspaceId !== state.activeWorkspaceId
+    ? state.workspaceRuntimeCacheById[workspaceId]?.promptDraftByTask[taskId]
+    : state.promptDraftByTask[taskId];
+}
 
 export function hasPromptDraftPayload(
   draft: Pick<PromptDraft, "text" | "attachedFilePaths" | "attachments"> &
