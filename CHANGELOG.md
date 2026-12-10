@@ -1,3 +1,19 @@
+## [0.36.10](https://github.com/sendbird/stave/compare/v0.36.9...v0.36.10) (2026-12-10)
+
+### Changes
+
+- Lens offers responsive viewport controls, clearer visual feedback, and safer agent actions with user takeover, sensitive-content masking, download approval and scoped dialog handling.
+- MCP servers can be shared across provider sessions; MCP Apps and commented HTML renders stay connected to their task context.
+- The composer labels common work links and other URLs while preserving their original text when sent, with more predictable keyboard editing and selection.
+- Task workflows handle queued-message recovery, approval delivery, saved Tars follow-ups and workspace setup failures more clearly.
+- Local MCP clients can list workspace tasks and stop only turns they started, with ownership and approval checks.
+
+### References
+
+- [PR #1137](https://github.com/sendbird/stave/pull/1137)
+- [PR #1138](https://github.com/sendbird/stave/pull/1138)
+- [PR #1139](https://github.com/sendbird/stave/pull/1139)
+- [PR #1140](https://github.com/sendbird/stave/pull/1140)
 ## [0.36.9](https://github.com/sendbird/stave/compare/v0.36.8...v0.36.9) (2026-12-08)
 
 ### Changes
