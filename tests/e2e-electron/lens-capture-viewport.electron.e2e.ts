@@ -364,8 +364,15 @@ for (const zoom of [1, 1.25]) {
     const baseRatio = await pixelRatio();
     await setZoom(zoom);
     try {
-      // The zoom reaches the page asynchronously; capture only once it has.
+      // The zoom reaches the page asynchronously and its layout follows; the
+      // capture guards fail a page that is still resizing, so wait for both.
       await expect.poll(pixelRatio).toBeCloseTo(baseRatio * zoom, 2);
+      const size = () => guestPage().evaluate(() => `${innerWidth}x${innerHeight}`);
+      await expect.poll(async () => {
+        const before = await size();
+        await new Promise((resolve) => setTimeout(resolve, 250));
+        return before === await size();
+      }).toBe(true);
       await guestPage().evaluate(() => window.scrollTo(0, 0));
       const before = await guestViewport();
       const geometry = await guestPage().evaluate(() => {
