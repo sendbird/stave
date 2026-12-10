@@ -411,6 +411,25 @@ export async function getTaskStatus(args: {
   >("get-task-status", NotificationTaskStatusArgsSchema.parse(args));
 }
 
+export async function listWorkspaceTasks(args: {
+  workspaceId: string;
+  includeArchived?: boolean;
+  includeSubagents?: boolean;
+  limit?: number;
+}) {
+  return invokeLocalMcp<Awaited<ReturnType<
+    typeof import("../host-service/local-mcp-runtime").listWorkspaceTasks
+  >>>("list-workspace-tasks", args);
+}
+
+/** Local MCP stop: only a task an external client drives, never a delegated one. */
+export async function stopExternalTask(args: { workspaceId: string; taskId: string }) {
+  return invokeLocalMcp<import("../host-service/protocol").HostTaskStopResult>(
+    "stop-external-task",
+    args,
+  );
+}
+
 /**
  * Clears the delegation link on a detached delegated task so it reappears in
  * ordinary workspace task listings instead of staying hidden forever.

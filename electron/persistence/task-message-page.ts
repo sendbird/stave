@@ -33,3 +33,30 @@ export function readTaskReplayTextRows(db: Database.Database, args: PageQuery): 
     role, model, providerId: provider_id, content,
   }));
 }
+
+/**
+ * The latest `limit` messages of each task, oldest first, from one read of the
+ * workspace payload. `loadTaskMessagesPage` parses that payload on every call,
+ * so a listing that reads many tasks (`stave_list_tasks`) uses this instead.
+ * A legacy snapshot holds its messages inline; otherwise each task is one
+ * bounded query on the messages table. Tasks with no messages map to [], and a
+ * task whose rows cannot be read maps to null without failing the others.
+ */
+export function readTaskMessageTails<T>(
+  db: Database.Database,
+  args: { workspaceId: string; taskIds: readonly string[]; limit: number },
+  payload: object,
+  mapRow: (taskId: string, row: WorkspaceMessageRow) => T,
+): Record<string, unknown[] | null> {
+  const limit = Math.max(1, Math.min(500, Math.trunc(args.limit)));
+  const inline = "messagesByTask" in payload ? (payload as { messagesByTask: Record<string, unknown[] | undefined> }).messagesByTask : null;
+  const tail = (taskId: string): unknown[] | null => {
+    if (inline) return (inline[taskId] ?? []).slice(-limit);
+    try {
+      return readTaskMessageRows(db, { workspaceId: args.workspaceId, taskId, limit, offset: 0 }).reverse().map((row) => mapRow(taskId, row));
+    } catch {
+      return null;
+    }
+  };
+  return Object.fromEntries(args.taskIds.map((taskId) => [taskId, tail(taskId)]));
+}

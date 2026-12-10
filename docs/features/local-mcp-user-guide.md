@@ -129,6 +129,11 @@ If `Codex` auto-registration is enabled, Stave also keeps the current loopback U
    - `stave_run_task`
    - `stave_get_task` — `{ workspaceId, taskId, turnId? }`; `turnId` reads the answer of that turn instead of the latest
    - `stave_respond_user_input` when the task asks a question
+   - `stave_stop_task` — `{ workspaceId, taskId }`; stops the running turn of a task a Local MCP client started. The conversation stays, so `stave_run_task` with the same `taskId` continues it. Stave refuses, with a `reason`, a task that runs in Stave itself — yours, or one an agent run, schedule or tracker kickoff started (`notManaged`) — a task Stave holds managed control of (`notExternal`), a subagent (`delegated`; use `stave_stop_delegated_task`), the calling turn's own task (`self`) and a task with no running turn (`notRunning`). It asks for approval like `stave_run_task`, and read-only runs cannot call it
+
+To find a task you did not start yourself, such as one of your tasks waiting on an answer, use:
+
+- `stave_list_tasks` — `{ workspaceId?, includeArchived?, includeSubagents?, limit? }`; read only. Lists one workspace's tasks, most recently updated first (20 by default, up to 100), with `control` (`interactive` for a task that runs in Stave itself, including agent runs and schedules; `external` for one a Local MCP client or a subagent delegation drives; `stave` for one Stave holds managed control of), `activeTurnId`, and `pendingApprovalCount` and `pendingUserInputCount` from the task's latest 40 messages (`null` when its history cannot be read; `stave_get_task` reads 120 messages). Inside a Stave turn `workspaceId` defaults to the calling workspace. Archived tasks and subagents are left out unless you ask for them; `total` counts every match, `shown` the rows returned
 
 To clean up finished workspaces, use:
 

@@ -281,6 +281,8 @@ export interface HostTaskStopResult {
   taskId: string;
   stopped: boolean;
   turnId?: string;
+  /** Set only for an external-only stop that left the task running. */
+  reason?: import("./local-mcp-task-list").ManagedTaskStopRefusal;
 }
 
 export interface HostProviderReadStreamResult {
@@ -492,6 +494,8 @@ export type HostLocalMcpAction =
   | "resolve-caller-grant"
   | "sync-delegation-permission-settings"
   | "get-task-status"
+  | "list-workspace-tasks"
+  | "stop-external-task"
   | "release-task-parent"
   | "respond-approval"
   | "respond-user-input"

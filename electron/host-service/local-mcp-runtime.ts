@@ -119,6 +119,7 @@ import {
   findPendingUserInputMessageByRequestId,
 } from "../../src/store/provider-message.utils";
 import { describePendingRequests, findPendingApprovals, findPendingUserInputs, type HostApprovalArgs } from "./local-mcp-pending";
+import { managedTaskStopRefusal, summarizeWorkspaceTasks, WORKSPACE_TASK_LIST_PENDING_SCAN, type ManagedTaskStopRefusal, type WorkspaceTaskListArgs } from "./local-mcp-task-list";
 import type {
   ChatMessage,
   Task,
@@ -1766,6 +1767,8 @@ async function runTaskImpl(args: {
     throw new Error("The delegated task was taken over; its controller cannot reclaim it.");
   }
   if (task) taskControlGate.assertCurrent(task.id, controlGeneration);
+  // Before any control change: a refused start must not leave a running task marked as the caller's.
+  if (task && session.activeTurnIdsByTask[task.id]) throw new Error(`Task already has an active turn: ${task.id}`);
   const requestedControlMode = args.controlMode ?? "managed";
   const requestedControlOwner = args.controlOwner ?? "external";
   // Only durable sources (a ticket, a PR log) stay on the task; a part that
@@ -1834,10 +1837,6 @@ async function runTaskImpl(args: {
         ),
       });
     }
-  }
-
-  if (session.activeTurnIdsByTask[task.id]) {
-    throw new Error(`Task already has an active turn: ${task.id}`);
   }
 
   session = ensureResidentTaskMessages({
@@ -2155,6 +2154,19 @@ export async function runLocallyApprovedCraneKickoff(
     controlMode: "interactive",
     controlOwner: "stave",
   });
+}
+
+/** Lists one workspace's tasks for `stave_list_tasks`; the rules live in `local-mcp-task-list.ts`. */
+export async function listWorkspaceTasks(args: WorkspaceTaskListArgs) {
+  const { repositories } = await loadNormalizedRepositories();
+  if (!findWorkspaceRegistration({ repositories, workspaceId: args.workspaceId })) throw new Error(`Workspace not found: ${args.workspaceId}`);
+  const session = await loadWorkspaceSession(args.workspaceId);
+  const store = ensureHostServicePersistenceReady();
+  return summarizeWorkspaceTasks({ ...args, tasks: session.tasks, activeTurnIdsByTask: session.activeTurnIdsByTask,
+    readMessages: (taskIds) => {
+      const tails = store.loadTaskMessageTails({ workspaceId: args.workspaceId, taskIds, limit: WORKSPACE_TASK_LIST_PENDING_SCAN });
+      return (taskId) => { const raw = tails ? tails[taskId] : session.messagesByTask[taskId] ?? []; if (!raw) throw new Error(`Task history is unreadable: ${taskId}`); return decodeTaskMessages(raw); };
+    } });
 }
 
 export async function getTaskStatus(args: {
@@ -2475,7 +2487,9 @@ export function releaseLocallyManagedTaskControl(args: {
 export async function stopManagedTaskTurn(args: {
   workspaceId: string;
   taskId: string;
-}) {
+  /** Local MCP only: refuse a task no external client drives or a delegation owns; checked in the queue. */
+  externalOnly?: boolean;
+}): Promise<{ workspaceId: string; taskId: string; stopped: boolean; turnId?: string; reason?: ManagedTaskStopRefusal }> {
   const { repositories } = await loadNormalizedRepositories();
   const registration = findWorkspaceRegistration({
     repositories,
@@ -2492,22 +2506,9 @@ export async function stopManagedTaskTurn(args: {
     if (!task) {
       throw new Error(`Task not found: ${args.taskId}`);
     }
-    if (!isTaskManaged(task)) {
-      return {
-        workspaceId: args.workspaceId,
-        taskId: task.id,
-        stopped: false,
-      };
-    }
-
-    const activeTurnId = session.activeTurnIdsByTask[task.id];
-    if (!activeTurnId) {
-      return {
-        workspaceId: args.workspaceId,
-        taskId: task.id,
-        stopped: false,
-      };
-    }
+    const refusal = managedTaskStopRefusal({ task, activeTurnId: session.activeTurnIdsByTask[task.id], externalOnly: args.externalOnly });
+    if (refusal) return { workspaceId: args.workspaceId, taskId: task.id, stopped: false, ...(args.externalOnly ? { reason: refusal } : {}) };
+    const activeTurnId = session.activeTurnIdsByTask[task.id]!;
 
     providerRuntime.abortTurn({ turnId: activeTurnId });
     providerRuntime.cleanupTask({ taskId: task.id });

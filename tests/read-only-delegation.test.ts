@@ -178,6 +178,7 @@ describe("read-only delegation access", () => {
       "electron/main/browser/browser-tools.ts",
       "electron/main/stave-workspace-cleanup-tools.ts",
       "electron/main/stave-pr-tools.ts",
+      "electron/main/stave-task-tools.ts",
     ].map((file) => readFileSync(file, "utf8")).join("\n");
     const registered = new Set([
       ...[...sources.matchAll(/registerTool\(\s*"(stave_[a-z_]+)"/g)].map((match) => match[1]!),
