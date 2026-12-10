@@ -72,3 +72,21 @@ test("backspace after a link chip and its space deletes only the space", async (
   await page.keyboard.press("Backspace");
   await expect(editor(page)).toHaveText("Open https://example.com/pat");
 });
+
+test("a URL typed mid-prompt stays editable until the caret leaves it", async ({ page }) => {
+  await openComposer(page);
+  await editor(page).focus();
+  await page.keyboard.type("Look at  please");
+  for (let i = 0; i < " please".length; i++) await page.keyboard.press("ArrowLeft");
+  await page.keyboard.type("https://github.com/acme/rpo");
+  await expect(editor(page)).toHaveText("Look at https://github.com/acme/rpo please");
+  await page.keyboard.press("Backspace");
+  await page.keyboard.press("Backspace");
+  await page.keyboard.type("epo");
+  await expect(editor(page)).toHaveText("Look at https://github.com/acme/repo please");
+  await page.keyboard.press("End");
+  await expect(linkChip(page, "https://github.com/acme/repo")).toHaveText("acme/repo");
+  await editor(page).press("Enter");
+  expect(await lastSubmit(page)).toBe("Look at https://github.com/acme/repo please");
+});
+

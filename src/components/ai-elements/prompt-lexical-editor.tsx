@@ -284,6 +284,16 @@ function editorSegments(value: string, options: EditorTokenParseOptions) {
   return options.plainText ? [{ type: "text" as const, text: value }] : parsePromptTokenSegments(value, options);
 }
 
+/** Keep the link under the caret as text while the user is typing or editing it. */
+function withEditingRange(
+  options: EditorTokenParseOptions,
+  selection: PromptLexicalEditorSelectionRange,
+): EditorTokenParseOptions {
+  return options.deferTrailingLinkTokens
+    ? { ...options, editingRange: selection }
+    : options;
+}
+
 function writePromptTextToEditor(
   value: string,
   options: EditorTokenParseOptions,
@@ -727,9 +737,17 @@ function PromptLexicalExternalSyncPlugin(args: {
       tokenSignature: getPromptTokenSignatureInEditor(),
       selection: getSelectionRangeFromEditorState(),
     }));
+    const nextSelection =
+      snapshot.text === args.value
+        ? snapshot.selection
+        : (args.selectionRange ?? {
+            start: args.value.length,
+            end: args.value.length,
+          });
+    const tokenOptions = withEditingRange(args.tokenOptions, nextSelection);
     const expectedTokenSignature = getPromptTokenSignatureForText(
       args.value,
-      args.tokenOptions,
+      tokenOptions,
     );
 
     if (
@@ -739,16 +757,9 @@ function PromptLexicalExternalSyncPlugin(args: {
       return;
     }
 
-    const nextSelection =
-      snapshot.text === args.value
-        ? snapshot.selection
-        : (args.selectionRange ?? {
-            start: args.value.length,
-            end: args.value.length,
-          });
     editor.update(
       () => {
-        writePromptTextToEditor(args.value, args.tokenOptions);
+        writePromptTextToEditor(args.value, tokenOptions);
         setSelectionFromCharacterRange(nextSelection.start, nextSelection.end);
       },
       { tag: PROMPT_SYNC_TAG },
@@ -802,9 +813,15 @@ function PromptLexicalChangePlugin(args: {
           onChangeRef.current(snapshot.text);
         }
 
+        // Runs on selection-only changes too, so a link chips once the caret
+        // leaves it and opens back into text when the caret returns.
+        const tokenOptions = withEditingRange(
+          tokenOptionsRef.current,
+          snapshot.selection,
+        );
         const expectedTokenSignature = getPromptTokenSignatureForText(
           snapshot.text,
-          tokenOptionsRef.current,
+          tokenOptions,
         );
         if (snapshot.tokenSignature === expectedTokenSignature) {
           return;
@@ -812,7 +829,7 @@ function PromptLexicalChangePlugin(args: {
 
         editor.update(
           () => {
-            writePromptTextToEditor(snapshot.text, tokenOptionsRef.current);
+            writePromptTextToEditor(snapshot.text, tokenOptions);
             setSelectionFromCharacterRange(
               snapshot.selection.start,
               snapshot.selection.end,

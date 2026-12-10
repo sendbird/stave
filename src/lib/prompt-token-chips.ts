@@ -48,6 +48,12 @@ export interface PromptTokenParseOptions {
    * one ending in `:`, `.` or `?`, stays plain text and editable.
    */
   deferTrailingLinkTokens?: boolean;
+  /**
+   * The editor's selection as character offsets into the prompt. A URL with a
+   * selection endpoint inside it or at its end stays plain text, so a URL
+   * typed or edited mid-prompt is not chipped until the caret leaves it.
+   */
+  editingRange?: { start: number; end: number };
   /** Pasted text to show as one collapsed chip. Matched before other tokens. */
   pastedTextBlocks?: readonly PastedTextBlock[];
 }
@@ -164,10 +170,26 @@ function resolveInformationDescriptor(args: {
   };
 }
 
+function isBeingEdited(
+  range: PromptTokenParseOptions["editingRange"],
+  start: number,
+  end: number,
+) {
+  if (!range) {
+    return false;
+  }
+  // `start < offset`: a caret right before the URL is not editing it.
+  return [range.start, range.end].some(
+    (offset) => start < offset && offset <= end,
+  );
+}
+
 function resolveLinkDescriptor(args: {
   slice: string;
   options: PromptTokenParseOptions;
   textFollowsSlice: boolean;
+  /** Offset of `slice` in the whole prompt. */
+  offset: number;
 }): {
   descriptor: PromptTokenDescriptor;
   length: number;
@@ -183,6 +205,9 @@ function resolveLinkDescriptor(args: {
     raw.length === args.slice.length &&
     !args.textFollowsSlice
   ) {
+    return null;
+  }
+  if (isBeingEdited(args.options.editingRange, args.offset, args.offset + raw.length)) {
     return null;
   }
   const { candidate } = stripTrailingUrlPunctuation(raw);
@@ -220,8 +245,7 @@ function resolveDescriptorAt(args: {
   skillMap: Map<string, SkillCatalogEntry>;
   informationMap: Map<string, WorkspaceInformationReferenceOption>;
   options: PromptTokenParseOptions;
-  /** More prompt text (e.g. a pasted block) comes after `text`. */
-  textFollows: boolean;
+  part: InlinePart;
 }): { descriptor: PromptTokenDescriptor; end: number } | null {
   const slice = args.text.slice(args.index);
   const first = slice[0];
@@ -267,7 +291,8 @@ function resolveDescriptorAt(args: {
     const resolved = resolveLinkDescriptor({
       slice,
       options: args.options,
-      textFollowsSlice: args.textFollows,
+      textFollowsSlice: args.part.textFollows,
+      offset: args.part.offset + args.index,
     });
     return resolved
       ? { descriptor: resolved.descriptor, end: args.index + resolved.length }
@@ -302,21 +327,34 @@ export function parsePromptTokenSegments(
     return [];
   }
   if (!options.pastedTextBlocks?.length) {
-    return parseInlineTokenSegments(text, options, false);
+    return parseInlineTokenSegments(text, options, { offset: 0, textFollows: false });
   }
   const parts = splitPastedTextBlocks(text, options.pastedTextBlocks);
-  return parts.flatMap(
-    (part, index): PromptTokenSegment[] =>
-      part.type === "pasted"
-        ? [{ type: "token", descriptor: describePastedTextBlock(part.block) }]
-        : parseInlineTokenSegments(part.text, options, index < parts.length - 1),
-  );
+  let offset = 0;
+  return parts.flatMap((part, index): PromptTokenSegment[] => {
+    const partOffset = offset;
+    offset += part.type === "pasted" ? part.block.text.length : part.text.length;
+    return part.type === "pasted"
+      ? [{ type: "token", descriptor: describePastedTextBlock(part.block) }]
+      : parseInlineTokenSegments(part.text, options, {
+          offset: partOffset,
+          textFollows: index < parts.length - 1,
+        });
+  });
+}
+
+/** Where an inline text part sits in the whole prompt. */
+interface InlinePart {
+  /** Offset of the part's first character in the prompt. */
+  offset: number;
+  /** More prompt text (e.g. a pasted block) comes after the part. */
+  textFollows: boolean;
 }
 
 function parseInlineTokenSegments(
   text: string,
   options: PromptTokenParseOptions,
-  textFollows: boolean,
+  part: InlinePart,
 ): PromptTokenSegment[] {
   const commandMap = buildCommandMap(options.commandPaletteItems);
   const skillMap = buildSkillMap(options.skillPaletteItems);
@@ -340,7 +378,7 @@ function parseInlineTokenSegments(
         skillMap,
         informationMap,
         options,
-        textFollows,
+        part,
       });
       if (resolved) {
         if (textStart < index) {

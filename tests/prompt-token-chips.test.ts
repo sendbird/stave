@@ -315,6 +315,52 @@ describe("parsePromptTokenSegments", () => {
     ]);
   });
 
+  test("keeps the link under the caret as text until the caret leaves it", () => {
+    const composer = { allowGenericLinkTokens: true, deferTrailingLinkTokens: true };
+    const text = "Look at https://github.com/acme/rpo please";
+    const urlStart = text.indexOf("https");
+    const urlEnd = urlStart + "https://github.com/acme/rpo".length;
+    for (const caret of [urlEnd, urlEnd - 2, urlStart + 1]) {
+      expect(
+        parsePromptTokenSegments(text, { ...composer, editingRange: { start: caret, end: caret } }),
+      ).toEqual([{ type: "text", text }]);
+    }
+    for (const caret of [urlStart, urlEnd + 1, text.length]) {
+      expect(
+        parsePromptTokenSegments(text, { ...composer, editingRange: { start: caret, end: caret } }),
+      ).toMatchObject([
+        { type: "text", text: "Look at " },
+        { type: "token", descriptor: { label: "acme/rpo" } },
+        { type: "text", text: " please" },
+      ]);
+    }
+    // A selection that only covers the URL from outside still shows the chip.
+    expect(
+      parsePromptTokenSegments(text, { ...composer, editingRange: { start: 0, end: text.length } }),
+    ).toHaveLength(3);
+  });
+
+  test("measures the caret against the whole prompt when pasted blocks split it", () => {
+    const block = { id: 1, text: "\nline".repeat(30), lineCount: 31 };
+    const text = `${block.text} see https://example.com/a now`;
+    const urlEnd = text.indexOf(" now");
+    const options = {
+      allowGenericLinkTokens: true,
+      deferTrailingLinkTokens: true,
+      pastedTextBlocks: [block],
+    };
+    expect(
+      parsePromptTokenSegments(text, { ...options, editingRange: { start: urlEnd, end: urlEnd } })
+        .filter((segment) => segment.type === "token")
+        .map((segment) => segment.type === "token" && segment.descriptor.kind),
+    ).toEqual(["pasted"]);
+    expect(
+      parsePromptTokenSegments(text, { ...options, editingRange: { start: text.length, end: text.length } })
+        .filter((segment) => segment.type === "token")
+        .map((segment) => segment.type === "token" && segment.descriptor.kind),
+    ).toEqual(["pasted", "link"]);
+  });
+
   test("chips a URL that ends right before a pasted text block", () => {
     const block = { id: 1, text: "\nline".repeat(30), lineCount: 31 };
     const segments = parsePromptTokenSegments(
