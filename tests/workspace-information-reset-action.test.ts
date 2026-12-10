@@ -403,3 +403,26 @@ test("no reload is requested when there was no stored draft", async () => {
   });
   expect(harness.calls).not.toContain("notifyDirectionDraftChanged:ws-1");
 });
+
+test("a draft-only Direction reset clears the draft and undo brings it back", async () => {
+  const harness = createHarness();
+  harness.deps.updateWorkspaceInformation((current) => ({ ...current, resumeBrief: null }));
+  const outcome = await runWorkspaceInformationReset({
+    workspaceId: "ws-1",
+    workspacePath: "/repo",
+    sections: ["direction"],
+    includePlans: false,
+    deps: harness.deps,
+  });
+  expect(outcome.directionDraft).toBe(draft);
+  expect(harness.savedDraft).toBeNull();
+
+  await undoWorkspaceInformationReset({
+    workspaceId: "ws-1",
+    workspacePath: "/repo",
+    outcome,
+    deps: harness.deps,
+  });
+  expect(harness.savedDraft).toBe(draft);
+  expect(harness.information.resumeBrief).toBeNull();
+});

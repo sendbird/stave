@@ -103,10 +103,13 @@ function WorkspaceInformationResetBody(props: {
   const { workspaceId, workspacePath, busyRef, onClose } = props;
   const { t } = useTranslation(["workspace", "common"]);
   const information = useAppStore((state) => state.workspaceInformation);
-  const counts = useMemo(
-    () => countWorkspaceInformationResetItems(information),
-    [information],
-  );
+  // A stored shared-instructions draft counts as Direction content even when
+  // nothing has been saved yet, so a draft-only workspace can still reset it.
+  const [hasStoredDraft, setHasStoredDraft] = useState(false);
+  const counts = useMemo(() => {
+    const base = countWorkspaceInformationResetItems(information);
+    return hasStoredDraft && base.direction === 0 ? { ...base, direction: 1 } : base;
+  }, [information, hasStoredDraft]);
   // Every section starts checked; empty ones are disabled and skipped below.
   const [selected, setSelected] = useState<ReadonlySet<WorkspaceInformationResetSection>>(
     () => new Set(WORKSPACE_INFORMATION_RESET_SECTIONS),
@@ -129,6 +132,21 @@ function WorkspaceInformationResetBody(props: {
       live = false;
     };
   }, [workspacePath]);
+
+  useEffect(() => {
+    let live = true;
+    loadDirectionDraft(workspaceId).then(
+      (draft) => {
+        if (live) setHasStoredDraft(draft !== null);
+      },
+      () => {
+        // An unreadable draft is left alone by the reset anyway.
+      },
+    );
+    return () => {
+      live = false;
+    };
+  }, [workspaceId]);
 
   const sections = WORKSPACE_INFORMATION_RESET_SECTIONS.filter(
     (section) => selected.has(section) && counts[section] > 0,
@@ -189,7 +207,11 @@ function WorkspaceInformationResetBody(props: {
     if (outcome.directionDraftClearFailed) {
       toast.error(t("workspace:workspaceInformationReset.directionDraftClearFailed"));
     }
-    if (outcome.snapshot.sections.length === 0 && outcome.planMoves.length === 0) {
+    if (
+      outcome.snapshot.sections.length === 0 &&
+      outcome.planMoves.length === 0 &&
+      !outcome.directionDraft
+    ) {
       return;
     }
     offerUndoToast(t("workspace:workspaceInformationReset.done"), {
