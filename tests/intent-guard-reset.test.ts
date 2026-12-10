@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, mock, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, mock, test } from "bun:test";
 import type { AppState } from "@/store/app-store.types";
 import type { TurnIntentComplianceResult } from "@/lib/source-control-review";
 import {
@@ -53,7 +53,11 @@ describe("clearWorkspaceIntentCompliance", () => {
     const retained = new Map([["w1", verdict], ["w2", verdict]]);
     const setState = ((u: unknown) =>
       Object.assign(state, (u as (s: AppState) => Partial<AppState>)(state))) as never;
-    const clear = createClearWorkspaceIntentCompliance({ setState, retainedByWorkspace: retained });
+    const clear = createClearWorkspaceIntentCompliance({
+      setState,
+      retainedByWorkspace: retained,
+      clearGenerationByWorkspace: new Map(),
+    });
     clear({ workspaceId: "w1" });
     expect(Object.keys(state.turnIntentComplianceByWorkspace)).toEqual(["w2"]);
     expect([...retained.keys()]).toEqual(["w2"]);
@@ -118,5 +122,83 @@ describe("external information update clears intent state", () => {
       workspaceInformation: { ...createEmptyWorkspaceInformation(), resumeBrief: null },
     });
     expect(saveDirectionDraft).toHaveBeenCalledWith("w1", null);
+  });
+});
+
+describe("intent guard run racing a clear", () => {
+  const originalWindow = (globalThis as { window?: unknown }).window;
+  afterEach(() => {
+    (globalThis as { window?: unknown }).window = originalWindow;
+  });
+
+  async function setup() {
+    const { createClearWorkspaceIntentCompliance, createIntentGuardRunner } =
+      await import("@/store/intent-guard-runtime");
+    let resolveReview!: (value: { ok: true; findings: [] }) => void;
+    const reviewDiff = mock(
+      () =>
+        new Promise<{ ok: true; findings: [] }>((resolve) => {
+          resolveReview = resolve;
+        }),
+    );
+    (globalThis as { window?: unknown }).window = {
+      ...((globalThis as { window?: object }).window ?? {}),
+      api: { provider: { reviewDiff } },
+    };
+    const state = {
+      activeWorkspaceId: "w1",
+      workspaceInformation: { ...withAnchor(), notes: "Ship the reset dialog" },
+      workspaceRuntimeCacheById: {},
+      turnIntentComplianceByWorkspace: {},
+      rateLimitsSnapshot: null,
+      settings: {
+        auxiliaryInferencePolicy: {
+          intentGuard: { enabled: true, onlyAfterFileEdits: false },
+        },
+        blockTurnsWhenAccountLimitReached: false,
+      },
+    } as unknown as AppState;
+    const setState = ((u: unknown) =>
+      Object.assign(
+        state,
+        typeof u === "function" ? (u as (s: AppState) => Partial<AppState>)(state) : u,
+      )) as never;
+    const retained = new Map<string, TurnIntentComplianceResult>();
+    const generations = new Map<string, number>();
+    const runner = createIntentGuardRunner({
+      getState: () => state,
+      setState,
+      turnIdsWithFileEdits: new Set(),
+      retainedByWorkspace: retained,
+      clearGenerationByWorkspace: generations,
+    });
+    const clear = createClearWorkspaceIntentCompliance({
+      setState,
+      retainedByWorkspace: retained,
+      clearGenerationByWorkspace: generations,
+    });
+    const settle = async () => {
+      resolveReview({ ok: true, findings: [] });
+      for (let i = 0; i < 5; i += 1) await Promise.resolve();
+    };
+    return { runner, clear, state, retained, reviewDiff, settle };
+  }
+
+  test("a verdict from a run that finishes after the clear is dropped", async () => {
+    const h = await setup();
+    h.runner.runIntentGuardForTurn({ workspaceId: "w1", workspacePath: "/w1" });
+    expect(h.reviewDiff).toHaveBeenCalledTimes(1);
+    h.clear({ workspaceId: "w1" });
+    await h.settle();
+    expect(h.state.turnIntentComplianceByWorkspace.w1).toBeUndefined();
+    expect(h.retained.has("w1")).toBe(false);
+  });
+
+  test("a run that finishes without a clear still records its verdict", async () => {
+    const h = await setup();
+    h.runner.runIntentGuardForTurn({ workspaceId: "w1", workspacePath: "/w1" });
+    await h.settle();
+    expect(h.state.turnIntentComplianceByWorkspace.w1).toBeDefined();
+    expect(h.retained.has("w1")).toBe(true);
   });
 });

@@ -334,6 +334,7 @@ export const useAppStore = create<AppState>()(
       string,
       TurnIntentComplianceResult
     >();
+    const intentComplianceClearGenerationByWorkspace = new Map<string, number>();
     const MAX_TRACKED_FILE_EDIT_TURN_IDS = 200;
     const recordTurnFileEdits = (turnId: string) => {
       turnIdsWithFileEdits.add(turnId);
@@ -351,11 +352,13 @@ export const useAppStore = create<AppState>()(
       setState: set,
       turnIdsWithFileEdits,
       retainedByWorkspace: retainedIntentComplianceByWorkspace,
+      clearGenerationByWorkspace: intentComplianceClearGenerationByWorkspace,
     });
 
     const clearWorkspaceIntentCompliance = createClearWorkspaceIntentCompliance({
       setState: set,
       retainedByWorkspace: retainedIntentComplianceByWorkspace,
+      clearGenerationByWorkspace: intentComplianceClearGenerationByWorkspace,
     });
 
     const runScriptHookInBackground = (args: {
