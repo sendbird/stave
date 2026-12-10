@@ -60,7 +60,10 @@ import {
   loadHostTaskTurn,
 } from "@/store/host-task-turn-sync";
 import { createQueuedTaskTurnDispatcher } from "@/store/queued-task-turn-dispatch";
-import { createIntentGuardRunner } from "@/store/intent-guard-runtime";
+import {
+  createClearWorkspaceIntentCompliance,
+  createIntentGuardRunner,
+} from "@/store/intent-guard-runtime";
 import {
   createProviderTurnStallTimerScheduler,
   createStalledProviderTurnAborter,
@@ -347,6 +350,11 @@ export const useAppStore = create<AppState>()(
       getState: get,
       setState: set,
       turnIdsWithFileEdits,
+      retainedByWorkspace: retainedIntentComplianceByWorkspace,
+    });
+
+    const clearWorkspaceIntentCompliance = createClearWorkspaceIntentCompliance({
+      setState: set,
       retainedByWorkspace: retainedIntentComplianceByWorkspace,
     });
 
@@ -1260,6 +1268,7 @@ export const useAppStore = create<AppState>()(
       ...createAppSurfaceActions<AppState>(set),
       ...compareActions,
       ...taskCoreActions,
+      clearWorkspaceIntentCompliance,
       ...conversationThreadActions,
       ...failedSendActions,
       ...taskPauseActions,

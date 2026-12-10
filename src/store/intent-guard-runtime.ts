@@ -13,6 +13,27 @@ import { buildIntentGuardContextInput } from "@/lib/workspace-information";
 import { isAccountUsageBlockingFromState } from "@/store/account-usage-guard";
 import type { AppState } from "@/store/app-store.types";
 
+/**
+ * Drops a workspace's intent-guard verdict from both the live badge state and
+ * the retained copy, so a reset Information panel never resurrects it.
+ */
+export function createClearWorkspaceIntentCompliance(deps: {
+  setState: StoreApi<AppState>["setState"];
+  retainedByWorkspace: Map<string, TurnIntentComplianceResult>;
+}): AppState["clearWorkspaceIntentCompliance"] {
+  return ({ workspaceId }) => {
+    deps.retainedByWorkspace.delete(workspaceId);
+    deps.setState((state) => {
+      if (state.turnIntentComplianceByWorkspace[workspaceId] === undefined) {
+        return state;
+      }
+      const next = { ...state.turnIntentComplianceByWorkspace };
+      delete next[workspaceId];
+      return { turnIntentComplianceByWorkspace: next };
+    });
+  };
+}
+
 export function createIntentGuardRunner(deps: {
   getState: StoreApi<AppState>["getState"];
   setState: StoreApi<AppState>["setState"];

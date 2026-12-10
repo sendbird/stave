@@ -1,3 +1,4 @@
+import { saveDirectionDraft } from "@/lib/workspace-direction-draft-client";
 import { focusTaskAttentionTarget } from "./task-attention-focus";
 import { openArchivedSearchView, restoreArchivedSearchView, useArchivedSearchView } from "./archived-search-view";
 import { i18n } from "@/i18n/runtime";
@@ -558,6 +559,12 @@ export function createTaskCoreActions(args: {
       workspaceId,
       workspaceInformation,
     }) => {
+      const before = get();
+      const previousInformation =
+        workspaceId === before.activeWorkspaceId
+          ? before.workspaceInformation
+          : before.workspaceRuntimeCacheById[workspaceId]?.workspaceInformation;
+
       set((state) => {
         const cachedSession = state.workspaceRuntimeCacheById[workspaceId];
         const nextRuntimeCacheById = cachedSession
@@ -586,6 +593,22 @@ export function createTaskCoreActions(args: {
 
         return state;
       });
+
+      // A reset arrives here from the MCP path. Without a known previous
+      // state we cannot tell a reset from a first load, so leave the verdict
+      // and draft alone.
+      if (!previousInformation) {
+        return;
+      }
+      if (
+        (previousInformation.intentAnchorIds?.length ?? 0) > 0 &&
+        (workspaceInformation.intentAnchorIds?.length ?? 0) === 0
+      ) {
+        get().clearWorkspaceIntentCompliance({ workspaceId });
+      }
+      if (previousInformation.resumeBrief && !workspaceInformation.resumeBrief) {
+        void saveDirectionDraft(workspaceId, null).catch(() => {});
+      }
     },
     clearPromptDraft: ({ taskId }) => {
       set((state) => {

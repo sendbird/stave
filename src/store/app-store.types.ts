@@ -547,6 +547,8 @@ export interface AppState
   updateWorkspaceInformation: (args: {
     updater: (current: WorkspaceInformationState) => WorkspaceInformationState;
   }) => void;
+  /** Drops the intent-guard verdict (live and retained) for one workspace. */
+  clearWorkspaceIntentCompliance: (args: { workspaceId: string }) => void;
   applyExternalWorkspaceInformationUpdate: (args: {
     workspaceId: string;
     workspaceInformation: WorkspaceInformationState;
