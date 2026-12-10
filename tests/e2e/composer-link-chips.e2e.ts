@@ -163,3 +163,21 @@ test("backspace after a link chip at the end of a line keeps the caret on that l
   await editor(page).press("Enter");
   expect(await lastSubmit(page)).toBe("see Q\nNow");
 });
+
+test("a link chip followed by punctuation stays a chip while the caret and selection move past it", async ({ page }) => {
+  await openComposer(page);
+  await paste(page, `see ${github}, now`);
+  await expect(linkChip(page, github)).toHaveText("stave#1138");
+
+  await press(page, "End");
+  await press(page, "ArrowLeft", " now".length);
+  await expect(linkChip(page, github)).toHaveText("stave#1138");
+  await press(page, "ArrowLeft", 2);
+  await expect(linkChip(page, github)).toHaveText("stave#1138");
+
+  await press(page, "Shift+ArrowRight", 2);
+  await expect(linkChip(page, github)).toHaveText("stave#1138");
+  await page.keyboard.type("Z");
+  await editor(page).press("Enter");
+  expect(await lastSubmit(page)).toBe("see Z now");
+});

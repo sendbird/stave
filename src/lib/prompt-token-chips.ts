@@ -54,6 +54,12 @@ export interface PromptTokenParseOptions {
    * typed or edited mid-prompt is not chipped until the caret leaves it.
    */
   editingRange?: { start: number; end: number };
+  /**
+   * Start offsets of links the editor already shows as chips. When only the
+   * selection moved, these stay chips even if a selection end touches them or
+   * the punctuation after them, so arrow keys and Shift+arrow step over a link.
+   */
+  keepLinkChipsAt?: readonly number[];
   /** Pasted text to show as one collapsed chip. Matched before other tokens. */
   pastedTextBlocks?: readonly PastedTextBlock[];
 }
@@ -207,7 +213,10 @@ function resolveLinkDescriptor(args: {
   ) {
     return null;
   }
-  if (isBeingEdited(args.options.editingRange, args.offset, args.offset + raw.length)) {
+  if (
+    !args.options.keepLinkChipsAt?.includes(args.offset) &&
+    isBeingEdited(args.options.editingRange, args.offset, args.offset + raw.length)
+  ) {
     return null;
   }
   const { candidate } = stripTrailingUrlPunctuation(raw);

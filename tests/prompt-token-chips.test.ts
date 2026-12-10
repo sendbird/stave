@@ -340,6 +340,29 @@ describe("parsePromptTokenSegments", () => {
     ).toHaveLength(3);
   });
 
+  test("keeps links already shown as chips when only the selection moved", () => {
+    const composer = { allowGenericLinkTokens: true, deferTrailingLinkTokens: true };
+    const text = "see https://github.com/acme/repo, now";
+    const urlStart = text.indexOf("https");
+    const afterComma = text.indexOf(",") + 1;
+    const caret = { start: afterComma, end: afterComma };
+    // A caret after the comma still counts as editing a URL that is text.
+    expect(parsePromptTokenSegments(text, { ...composer, editingRange: caret })).toEqual([
+      { type: "text", text },
+    ]);
+    expect(
+      parsePromptTokenSegments(text, { ...composer, editingRange: caret, keepLinkChipsAt: [urlStart] }),
+    ).toMatchObject([
+      { type: "text", text: "see " },
+      { type: "token", descriptor: { label: "acme/repo" } },
+      { type: "text", text: ", now" },
+    ]);
+    // Only a link that starts at a listed offset is kept.
+    expect(
+      parsePromptTokenSegments(text, { ...composer, editingRange: caret, keepLinkChipsAt: [urlStart + 1] }),
+    ).toEqual([{ type: "text", text }]);
+  });
+
   test("measures the caret against the whole prompt when pasted blocks split it", () => {
     const block = { id: 1, text: "\nline".repeat(30), lineCount: 31 };
     const text = `${block.text} see https://example.com/a now`;

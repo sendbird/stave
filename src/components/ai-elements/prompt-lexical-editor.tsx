@@ -295,30 +295,22 @@ interface SelectionOffsets {
 
 /**
  * Keep the link under a selection end as text while the user is typing or
- * editing it. A selection end that only moved onto the end of a link chip
- * (arrow keys, Shift+arrow, a click) is listed in `linkChipEnds` and leaves the
- * chip closed; opening it there would trap navigation and selection in the URL.
+ * editing it. When only the selection moved (arrow keys, Shift+arrow, a click),
+ * pass the links already shown as chips in `keepLinkChipsAt` so they stay
+ * closed; opening one would trap navigation and selection inside its URL.
  */
 function withEditingRange(
   options: EditorTokenParseOptions,
   selection: SelectionOffsets,
-  linkChipEnds: readonly number[] = [],
+  keepLinkChipsAt: readonly number[] = [],
 ): EditorTokenParseOptions {
   if (!options.deferTrailingLinkTokens) {
     return options;
   }
-  const editingEnds = [selection.anchor, selection.focus].filter(
-    (offset) => !linkChipEnds.includes(offset),
-  );
-  if (editingEnds.length === 0) {
-    return options;
-  }
   return {
     ...options,
-    editingRange: {
-      start: Math.min(...editingEnds),
-      end: Math.max(...editingEnds),
-    },
+    editingRange: toSelectionRange(selection),
+    keepLinkChipsAt,
   };
 }
 
@@ -441,28 +433,31 @@ function getCharacterOffsetForSelectionPoint(args: {
   return null;
 }
 
-function isPointAfterLinkChip(point: PointType): boolean {
-  const node = point.getNode();
-  const previous = $isTextNode(node)
-    ? point.offset === 0
-      ? node.getPreviousSibling()
-      : null
-    : $isElementNode(node)
-      ? node.getChildAtIndex(point.offset - 1)
-      : null;
-  return $isPromptTokenNode(previous) && previous.getDescriptor().kind === "link";
+/** Start offsets of the link chips in the editor, counted like selection offsets. */
+function getLinkChipStartOffsets(): number[] {
+  const starts: number[] = [];
+  let consumed = 0;
+  const visit = (element: ElementNode) => {
+    for (const child of element.getChildren()) {
+      if ($isElementNode(child)) {
+        visit(child);
+        continue;
+      }
+      if ($isPromptTokenNode(child) && child.getDescriptor().kind === "link") {
+        starts.push(consumed);
+      }
+      consumed += child.getTextContentSize();
+    }
+  };
+  visit($getRoot());
+  return starts;
 }
 
-interface PromptSelectionSnapshot extends SelectionOffsets {
-  /** Offsets of the selection ends that sit right after a link chip. */
-  linkChipEnds: number[];
-}
-
-function getSelectionSnapshotFromEditorState(): PromptSelectionSnapshot {
+function getSelectionSnapshotFromEditorState(): SelectionOffsets {
   const selection = $getSelection();
   const textLength = getEditorTextContent().length;
   if (!$isRangeSelection(selection)) {
-    return { anchor: textLength, focus: textLength, linkChipEnds: [] };
+    return { anchor: textLength, focus: textLength };
   }
   const root = $getRoot();
   const offsetOf = (point: PointType) => {
@@ -478,9 +473,6 @@ function getSelectionSnapshotFromEditorState(): PromptSelectionSnapshot {
   return {
     anchor: offsetOf(selection.anchor),
     focus: offsetOf(selection.focus),
-    linkChipEnds: [selection.anchor, selection.focus]
-      .filter(isPointAfterLinkChip)
-      .map(offsetOf),
   };
 }
 
@@ -791,6 +783,7 @@ function PromptLexicalExternalSyncPlugin(args: {
       text: getEditorTextContent(),
       tokenSignature: getPromptTokenSignatureInEditor(),
       selection: getSelectionSnapshotFromEditorState(),
+      linkChipStarts: getLinkChipStartOffsets(),
     }));
     const textUnchanged = snapshot.text === args.value;
     const externalRange = args.selectionRange ?? {
@@ -803,7 +796,7 @@ function PromptLexicalExternalSyncPlugin(args: {
     const tokenOptions = withEditingRange(
       args.tokenOptions,
       nextSelection,
-      textUnchanged ? snapshot.selection.linkChipEnds : [],
+      textUnchanged ? snapshot.linkChipStarts : [],
     );
     const expectedTokenSignature = getPromptTokenSignatureForText(
       args.value,
@@ -867,6 +860,7 @@ function PromptLexicalChangePlugin(args: {
           text: getEditorTextContent(),
           tokenSignature: getPromptTokenSignatureInEditor(),
           selection: getSelectionSnapshotFromEditorState(),
+          linkChipStarts: getLinkChipStartOffsets(),
         }));
         const textChanged = snapshot.text !== valueRef.current;
         onSelectionChangeRef.current?.(toSelectionRange(snapshot.selection));
@@ -879,7 +873,7 @@ function PromptLexicalChangePlugin(args: {
         const tokenOptions = withEditingRange(
           tokenOptionsRef.current,
           snapshot.selection,
-          textChanged ? [] : snapshot.selection.linkChipEnds,
+          textChanged ? [] : snapshot.linkChipStarts,
         );
         const expectedTokenSignature = getPromptTokenSignatureForText(
           snapshot.text,
