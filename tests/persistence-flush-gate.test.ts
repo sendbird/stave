@@ -152,6 +152,8 @@ function stripComments(source: string) {
     .replace(/(^|[^:])\/\/.*$/gm, "$1");
 }
 
+const LENS_GUEST_PRELOAD = "electron/lens-guest-preload.ts";
+
 async function findOffenders(args: {
   roots: string[];
   pattern: RegExp;
@@ -190,7 +192,21 @@ describe("blocking sync persistence bridge is gone", () => {
       extensions: "ts",
       pattern: /ipcRenderer\s*\.\s*sendSync\s*\(/,
     });
-    expect(offenders).toEqual([]);
+    // The Lens guest preload runs in a web page, not in the Stave renderer.
+    // window.prompt must answer synchronously, and site tools must be decided
+    // before inline page scripts run. Both main handlers are in-memory lookups.
+    expect(offenders.filter((path) => path !== LENS_GUEST_PRELOAD)).toEqual([]);
+  });
+
+  test("the Lens guest preload blocks only on its two in-memory lookups", async () => {
+    const code = stripComments(await Bun.file(LENS_GUEST_PRELOAD).text());
+    const channels = [
+      ...code.matchAll(/ipcRenderer\s*\.\s*sendSync\s*\(\s*([^,)\s]+)/g),
+    ].map((match) => match[1]);
+    expect(channels).toEqual([
+      "LENS_AGENT_PROMPT_CHANNEL",
+      "LENS_SITE_TOOLS_ENABLED_CHANNEL",
+    ]);
   });
 
   test("main gates quit cleanup on the renderer flush", async () => {
