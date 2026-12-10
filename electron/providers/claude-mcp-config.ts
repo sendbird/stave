@@ -428,18 +428,33 @@ export const CLAUDE_MCP_CONFIG_DIR_PREFIX = "stave-claude-mcp-";
 
 type ClaudeQueryParams = { prompt: unknown; options?: Options };
 
-/**
- * A config directory lives only from a session's start until its first
- * message, so one this old was left by a process that crashed or was killed.
- */
-export const CLAUDE_MCP_CONFIG_STALE_MS = 10 * 60_000;
-
 const liveMcpConfigDirs = new Set<string>();
 let exitSweepInstalled = false;
 const sweptTempRoots = new Set<string>();
 
-/** Remove config directories an earlier Stave process left behind. */
-export function sweepStaleClaudeMcpConfigDirs(tempRoot: string = tmpdir(), now = Date.now()): number {
+/** `<prefix><owner pid>-<random>`: the owner pid tells a leftover from a live one. */
+const OWNED_CONFIG_DIR = new RegExp(`^${CLAUDE_MCP_CONFIG_DIR_PREFIX}(\\d+)-`);
+
+function isProcessRunning(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    // EPERM: the process exists but belongs to another user.
+    return (error as NodeJS.ErrnoException).code === "EPERM";
+  }
+}
+
+/**
+ * Remove config directories whose owning Stave process is gone. A directory
+ * of another running process is kept however long its session takes to start.
+ * One of this process that is not live came from an earlier process that had
+ * the same pid.
+ */
+export function sweepStaleClaudeMcpConfigDirs(
+  tempRoot: string = tmpdir(),
+  isRunning: (pid: number) => boolean = isProcessRunning,
+): number {
   let removed = 0;
   let entries: string[];
   try {
@@ -448,16 +463,17 @@ export function sweepStaleClaudeMcpConfigDirs(tempRoot: string = tmpdir(), now =
     return 0;
   }
   for (const entry of entries) {
-    if (!entry.startsWith(CLAUDE_MCP_CONFIG_DIR_PREFIX)) continue;
+    const owner = OWNED_CONFIG_DIR.exec(entry);
+    if (!owner) continue;
     const dir = path.join(tempRoot, entry);
-    if (liveMcpConfigDirs.has(dir)) continue;
+    const pid = Number(owner[1]);
+    if (liveMcpConfigDirs.has(dir) || (pid !== process.pid && isRunning(pid))) continue;
     try {
-      const stat = lstatSync(dir);
-      if (!stat.isDirectory() || now - stat.mtimeMs < CLAUDE_MCP_CONFIG_STALE_MS) continue;
+      if (!lstatSync(dir).isDirectory()) continue;
       rmSync(dir, { recursive: true, force: true });
       removed++;
     } catch {
-      // Another process may own or have removed it.
+      // Another process may have removed it first.
     }
   }
   return removed;
@@ -483,9 +499,10 @@ function removeMcpConfigDir(dir: string) {
  * directory and the CLI receives only its path. The CLI reads the file once at
  * startup and keeps the config in memory (reconnects included), so the file is
  * removed as soon as the CLI reports its first message, and in any case when
- * the query ends or this process exits; directories a crashed process left
- * are swept on the next start. In-process `sdk` servers stay in
- * `mcpServers`, which the SDK serves over its control channel.
+ * the query ends or this process exits. A directory whose owning process is
+ * gone (it crashed or was killed) is swept when this process first writes one.
+ * In-process `sdk` servers stay in `mcpServers`, which the SDK serves over its
+ * control channel.
  */
 export function moveClaudeMcpServersToConfigFile(
   options: Options,
@@ -504,7 +521,7 @@ export function moveClaudeMcpServersToConfigFile(
     sweepStaleClaudeMcpConfigDirs(tempRoot);
   }
 
-  const dir = mkdtempSync(path.join(tempRoot, CLAUDE_MCP_CONFIG_DIR_PREFIX));
+  const dir = mkdtempSync(path.join(tempRoot, `${CLAUDE_MCP_CONFIG_DIR_PREFIX}${process.pid}-`));
   liveMcpConfigDirs.add(dir);
   if (!exitSweepInstalled) {
     exitSweepInstalled = true;

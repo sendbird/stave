@@ -1,12 +1,11 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, utimesSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import type { Options } from "@anthropic-ai/claude-agent-sdk";
 import {
   CLAUDE_MCP_CONFIG_DIR_PREFIX,
-  CLAUDE_MCP_CONFIG_STALE_MS,
   moveClaudeMcpServersToConfigFile,
   sweepStaleClaudeMcpConfigDirs,
   resolveClaudeMcpServers,
@@ -360,30 +359,45 @@ describe("Claude MCP config file", () => {
     expect(readdirSync(tempRoot)).toEqual([]);
   });
 
-  test("sweeps config directories a crashed process left, and only those", async () => {
+  test("sweeps config directories whose owning process is gone, and only those", async () => {
     const tempRoot = await makeTempDirectory();
-    const now = Date.now();
-    const old = new Date(now - CLAUDE_MCP_CONFIG_STALE_MS - 1_000);
-    const leftover = path.join(tempRoot, `${CLAUDE_MCP_CONFIG_DIR_PREFIX}crashed`);
-    const starting = path.join(tempRoot, `${CLAUDE_MCP_CONFIG_DIR_PREFIX}starting`);
+    const crashed = path.join(tempRoot, `${CLAUDE_MCP_CONFIG_DIR_PREFIX}111-abc`);
+    const otherLive = path.join(tempRoot, `${CLAUDE_MCP_CONFIG_DIR_PREFIX}222-abc`);
+    const samePidBefore = path.join(tempRoot, `${CLAUDE_MCP_CONFIG_DIR_PREFIX}${process.pid}-old`);
     const unrelated = path.join(tempRoot, "other-app-dir");
-    for (const dir of [leftover, starting, unrelated]) {
+    const unowned = path.join(tempRoot, `${CLAUDE_MCP_CONFIG_DIR_PREFIX}noowner`);
+    for (const dir of [crashed, otherLive, samePidBefore, unrelated, unowned]) {
       mkdirSync(dir);
       writeFileSync(path.join(dir, "mcp-config.json"), "{}");
     }
-    utimesSync(leftover, old, old);
-    utimesSync(unrelated, old, old);
+    const running = new Set([222, process.pid]);
+    const isRunning = (pid: number) => running.has(pid);
 
-    expect(sweepStaleClaudeMcpConfigDirs(tempRoot, now)).toBe(1);
-    expect(readdirSync(tempRoot).sort()).toEqual(["other-app-dir", `${CLAUDE_MCP_CONFIG_DIR_PREFIX}starting`]);
+    // A crash right before this start is swept at once; another running
+    // process keeps its directory however long its session takes to start.
+    expect(sweepStaleClaudeMcpConfigDirs(tempRoot, isRunning)).toBe(2);
+    expect(readdirSync(tempRoot).sort()).toEqual([
+      "other-app-dir",
+      `${CLAUDE_MCP_CONFIG_DIR_PREFIX}222-abc`,
+      `${CLAUDE_MCP_CONFIG_DIR_PREFIX}noowner`,
+    ]);
 
-    // A live directory of this process is never swept, however old.
+    // A live directory of this process is never swept; it carries this pid.
     const { options, dispose } = moveClaudeMcpServersToConfigFile({ mcpServers: servers }, tempRoot);
     const live = path.dirname(String(options.extraArgs?.["mcp-config"]));
-    utimesSync(live, old, old);
-    expect(sweepStaleClaudeMcpConfigDirs(tempRoot, now)).toBe(0);
+    expect(path.basename(live).startsWith(`${CLAUDE_MCP_CONFIG_DIR_PREFIX}${process.pid}-`)).toBe(true);
+    expect(sweepStaleClaudeMcpConfigDirs(tempRoot, isRunning)).toBe(0);
     expect(existsSync(live)).toBe(true);
     dispose();
+  });
+
+  test("treats a process it may not signal as running", () => {
+    const tempRoot = path.join(tmpdir(), `stave-sweep-${process.pid}-${Date.now()}`);
+    mkdirSync(path.join(tempRoot, `${CLAUDE_MCP_CONFIG_DIR_PREFIX}1-root`), { recursive: true });
+    // pid 1 belongs to the system: kill(1, 0) fails with EPERM, not ESRCH.
+    expect(sweepStaleClaudeMcpConfigDirs(tempRoot)).toBe(0);
+    expect(readdirSync(tempRoot)).toEqual([`${CLAUDE_MCP_CONFIG_DIR_PREFIX}1-root`]);
+    rmSync(tempRoot, { recursive: true, force: true });
   });
 
   test("keeps the Stave server token off the command line and out of the environment", async () => {
