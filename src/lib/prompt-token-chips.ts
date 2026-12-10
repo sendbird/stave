@@ -39,6 +39,12 @@ export interface PromptTokenParseOptions {
   workspaceInformationReferenceOptions?: readonly WorkspaceInformationReferenceOption[];
   allowGenericCommandTokens?: boolean;
   allowGenericSkillTokens?: boolean;
+  /**
+   * Also chip http(s) URLs that match no known service, labeled by host and
+   * path. A URL chips once text follows it, so one still being typed at the
+   * end of the prompt stays editable.
+   */
+  allowGenericLinkTokens?: boolean;
   /** Pasted text to show as one collapsed chip. Matched before other tokens. */
   pastedTextBlocks?: readonly PastedTextBlock[];
 }
@@ -155,7 +161,42 @@ function resolveInformationDescriptor(args: {
   };
 }
 
-function resolveLinkDescriptor(slice: string): {
+const GENERIC_LINK_LABEL_MAX_LENGTH = 48;
+
+/** `https://docs.example.com/guide/setup?x=1` → `docs.example.com/guide/setup`. */
+export function formatGenericLinkLabel(value: string) {
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    return null;
+  }
+  if (url.protocol !== "http:" && url.protocol !== "https:") {
+    return null;
+  }
+  const host = url.host.replace(/^www\./, "");
+  if (!host.includes(".") && !/^localhost(?::\d+)?$/i.test(host)) {
+    return null;
+  }
+  const segments = url.pathname.split("/").filter(Boolean).map((segment) => {
+    try {
+      return decodeURIComponent(segment);
+    } catch {
+      return segment;
+    }
+  });
+  const path = segments.length ? `/${segments.join("/")}` : "";
+  if (host.length + path.length <= GENERIC_LINK_LABEL_MAX_LENGTH) {
+    return `${host}${path}`;
+  }
+  const last = segments[segments.length - 1] ?? "";
+  return segments.length > 1 ? `${host}/…/${last}` : `${host}${path}`;
+}
+
+function resolveLinkDescriptor(
+  slice: string,
+  allowGeneric: boolean,
+): {
   descriptor: PromptTokenDescriptor;
   length: number;
 } | null {
@@ -166,7 +207,21 @@ function resolveLinkDescriptor(slice: string): {
   const { candidate } = stripTrailingUrlPunctuation(raw);
   const badge = candidate ? resolveServiceLinkBadge(candidate) : null;
   if (!badge) {
-    return null;
+    const label =
+      allowGeneric && slice.length > candidate.length
+        ? formatGenericLinkLabel(candidate)
+        : null;
+    return label
+      ? {
+          descriptor: {
+            kind: "link",
+            token: candidate,
+            label,
+            detail: candidate,
+          },
+          length: candidate.length,
+        }
+      : null;
   }
   return {
     descriptor: {
@@ -229,7 +284,10 @@ function resolveDescriptorAt(args: {
   }
 
   if (first === "h" || first === "H") {
-    const resolved = resolveLinkDescriptor(slice);
+    const resolved = resolveLinkDescriptor(
+      slice,
+      Boolean(args.options.allowGenericLinkTokens),
+    );
     return resolved
       ? { descriptor: resolved.descriptor, end: args.index + resolved.length }
       : null;

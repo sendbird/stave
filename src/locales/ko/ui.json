@@ -254,7 +254,11 @@
     "close": "닫기"
   },
   "serviceLinkBadge": {
-    "openIn": "{{service}}에서 열기 — {{href}}"
+    "openIn": "{{service}}에서 열기 — {{href}}",
+    "slackChannel": "Slack 채널",
+    "slackThread": "Slack 스레드",
+    "slackMessage": "Slack 메시지",
+    "slackCanvas": "Slack 캔버스"
   },
   "diffViewer": {
     "expandUnchanged_other": "변경되지 않은 줄 {{count}}개 펼치기"

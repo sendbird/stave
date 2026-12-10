@@ -208,17 +208,105 @@ describe("parsePromptTokenSegments", () => {
     ]);
   });
 
-  test("leaves unrecognized URLs as plain text", () => {
+  test("leaves unrecognized URLs as plain text unless generic links are enabled", () => {
     const segments = parsePromptTokenSegments(
-      "Check https://github.com/org/repo/pull/1 and http://example.com",
+      "Check http://example.com/docs and https://example.org",
     );
 
     expect(segments).toEqual([
       {
         type: "text",
-        text: "Check https://github.com/org/repo/pull/1 and http://example.com",
+        text: "Check http://example.com/docs and https://example.org",
       },
     ]);
+  });
+
+  test("parses Slack and GitHub links into service chips", () => {
+    const segments = parsePromptTokenSegments(
+      "From https://sendbird.slack.com/archives/C0123ABCD/p1733800000123456 fix https://github.com/org/stave/pull/1138 now",
+    );
+
+    expect(segments).toEqual([
+      { type: "text", text: "From " },
+      {
+        type: "token",
+        descriptor: {
+          kind: "link",
+          token: "https://sendbird.slack.com/archives/C0123ABCD/p1733800000123456",
+          label: "Slack message",
+          detail: "https://sendbird.slack.com/archives/C0123ABCD/p1733800000123456",
+          serviceLink: "slack",
+        },
+      },
+      { type: "text", text: " fix " },
+      {
+        type: "token",
+        descriptor: {
+          kind: "link",
+          token: "https://github.com/org/stave/pull/1138",
+          label: "stave#1138",
+          detail: "https://github.com/org/stave/pull/1138",
+          serviceLink: "github",
+        },
+      },
+      { type: "text", text: " now" },
+    ]);
+  });
+
+  test("chips other URLs by host and path when generic links are enabled", () => {
+    const segments = parsePromptTokenSegments(
+      "Read https://docs.example.com/guide/setup?tab=1, then http://localhost:5173/settings now",
+      { allowGenericLinkTokens: true },
+    );
+
+    expect(segments).toEqual([
+      { type: "text", text: "Read " },
+      {
+        type: "token",
+        descriptor: {
+          kind: "link",
+          token: "https://docs.example.com/guide/setup?tab=1",
+          label: "docs.example.com/guide/setup",
+          detail: "https://docs.example.com/guide/setup?tab=1",
+        },
+      },
+      { type: "text", text: ", then " },
+      {
+        type: "token",
+        descriptor: {
+          kind: "link",
+          token: "http://localhost:5173/settings",
+          label: "localhost:5173/settings",
+          detail: "http://localhost:5173/settings",
+        },
+      },
+      { type: "text", text: " now" },
+    ]);
+  });
+
+  test("keeps a generic URL still being typed at the end of the prompt as text", () => {
+    expect(
+      parsePromptTokenSegments("Open https://example.com/pa", {
+        allowGenericLinkTokens: true,
+      }),
+    ).toEqual([{ type: "text", text: "Open https://example.com/pa" }]);
+    expect(
+      parsePromptTokenSegments("Open https://e x", {
+        allowGenericLinkTokens: true,
+      }),
+    ).toEqual([{ type: "text", text: "Open https://e x" }]);
+  });
+
+  test("shortens long generic link labels to host and last path segment", () => {
+    const segments = parsePromptTokenSegments(
+      "https://developer.mozilla.org/en-US/docs/Web/API/Intl/DateTimeFormat \n",
+      { allowGenericLinkTokens: true },
+    );
+
+    expect(segments[0]).toMatchObject({
+      type: "token",
+      descriptor: { label: "developer.mozilla.org/…/DateTimeFormat" },
+    });
   });
 
   test("does not tokenize URL-shaped text without a preceding boundary", () => {

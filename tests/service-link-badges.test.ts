@@ -59,6 +59,9 @@ describe("resolveServiceLinkBadge", () => {
   test("does not treat issue-key-shaped tokens on arbitrary hosts as Jira", () => {
     expect(
       resolveServiceLinkBadge("https://github.com/org/repo/tree/feat/ABC-42"),
+    ).toEqual({ kind: "github", label: "repo:feat/ABC-42" });
+    expect(
+      resolveServiceLinkBadge("https://example.com/tickets/ABC-42"),
     ).toBeNull();
   });
 
@@ -88,9 +91,69 @@ describe("resolveServiceLinkBadge", () => {
 
   test("returns null for plain external links", () => {
     expect(resolveServiceLinkBadge("https://example.com/docs")).toBeNull();
-    expect(
-      resolveServiceLinkBadge("https://github.com/org/repo/pull/1"),
-    ).toBeNull();
+    expect(resolveServiceLinkBadge("https://notslack.com/archives/C1/p1")).toBeNull();
+    expect(resolveServiceLinkBadge("https://docs.google.com/forms/d/abc")).toBeNull();
+  });
+
+  test.each([
+    // Slack
+    ["https://team.slack.com/archives/C0123ABCD/p1733800000123456", "slack", "Slack message"],
+    [
+      "https://team.slack.com/archives/C0123ABCD/p1733800000123456?thread_ts=1733790000.000100&cid=C0123ABCD",
+      "slack",
+      "Slack thread",
+    ],
+    ["https://team.slack.com/archives/C0123ABCD", "slack", "Slack channel"],
+    ["https://app.slack.com/client/T0123/C0123ABCD", "slack", "Slack channel"],
+    ["https://app.slack.com/client/T0123/C0123ABCD/thread/C0123ABCD-1733800000.123456", "slack", "Slack thread"],
+    ["https://team.slack.com/docs/T0123/F0123", "slack", "Slack canvas"],
+    ["https://slack.com/intl/en-gb", "slack", "Slack"],
+    // GitHub
+    ["https://github.com/org/stave/pull/1138", "github", "stave#1138"],
+    ["https://github.com/org/stave/pull/1138/files", "github", "stave#1138"],
+    ["https://github.com/org/stave/issues/42", "github", "stave#42"],
+    ["https://github.com/org/stave/discussions/7", "github", "stave#7"],
+    ["https://github.com/org/stave/commit/c8ba7ff28abcdef", "github", "stave@c8ba7ff"],
+    ["https://github.com/org/stave/actions/runs/123456", "github", "stave Actions #123456"],
+    ["https://github.com/org/stave/releases/tag/v0.36.9", "github", "stave v0.36.9"],
+    ["https://github.com/org/stave/compare/main...feat", "github", "stave main...feat"],
+    ["https://github.com/org/stave/blob/main/src/lib/service-link-badges.ts#L10", "github", "service-link-badges.ts"],
+    ["https://github.com/org/stave/tree/main", "github", "stave:main"],
+    ["https://github.com/org/stave", "github", "org/stave"],
+    ["https://github.com/org", "github", "org"],
+    ["https://github.com/notifications", "github", "GitHub"],
+    ["https://gist.github.com/someone/abc123", "github", "Gist"],
+    // GitLab
+    ["https://gitlab.com/group/sub/app/-/merge_requests/12", "gitlab", "app!12"],
+    ["https://gitlab.example.com/group/app/-/issues/3", "gitlab", "app#3"],
+    ["https://gitlab.com/group/app", "gitlab", "group/app"],
+    // Linear
+    ["https://linear.app/acme/issue/ENG-123/fix-the-thing", "linear", "ENG-123"],
+    ["https://linear.app/acme/project/composer-chips-1a2b3c4d5e6f", "linear", "composer chips"],
+    // Notion
+    ["https://www.notion.so/acme/Weekly-Sync-Notes-0123456789abcdef0123456789abcdef", "notion", "Weekly Sync Notes"],
+    ["https://acme.notion.site/0123456789abcdef0123456789abcdef", "notion", "Notion"],
+    // Google Workspace
+    ["https://docs.google.com/document/d/abc/edit", "google-docs", "Google Docs"],
+    ["https://docs.google.com/spreadsheets/d/abc/edit#gid=0", "google-sheets", "Google Sheets"],
+    ["https://docs.google.com/presentation/d/abc/edit", "google-slides", "Google Slides"],
+    ["https://drive.google.com/drive/folders/abc", "google-drive", "Google Drive"],
+    ["https://meet.google.com/abc-defg-hij", "google-meet", "Meet abc-defg-hij"],
+    // Meetings, recordings, monitoring, deploys
+    ["https://acme.zoom.us/j/1234567890?pwd=x", "zoom", "Zoom 1234567890"],
+    ["https://www.loom.com/share/Composer-chip-demo-0123456789abcdef0123456789abcdef", "loom", "Composer chip demo"],
+    ["https://acme.sentry.io/issues/4567/?project=1", "sentry", "Sentry #4567"],
+    ["https://app.datadoghq.com/dashboard/abc-def", "datadog", "Datadog"],
+    ["https://stave-git-feat-chips-acme.vercel.app/settings", "vercel", "stave-git-feat-chips-acme"],
+    ["https://vercel.com/acme/stave", "vercel", "acme/stave"],
+    ["https://main.d123abc456.amplifyapp.com", "amplify", "Amplify main"],
+    // Atlassian fallback
+    ["https://acme.atlassian.net/jira/software/projects/DFE/boards/1", "jira", "Jira"],
+    // Storybook (any host)
+    ["https://storybook.example.com/?path=/story/components-button--primary", "storybook", "Components Button / Primary"],
+    ["https://storybook.example.com/iframe.html?id=forms-date-picker--default", "storybook", "Forms Date Picker / Default"],
+  ])("resolves %s", (url, kind, label) => {
+    expect(resolveServiceLinkBadge(url)).toEqual({ kind, label } as never);
   });
 
   test("returns null for non-http protocols and invalid input", () => {

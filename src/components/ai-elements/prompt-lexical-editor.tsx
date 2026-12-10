@@ -830,6 +830,7 @@ export const PromptLexicalEditor = forwardRef<
         props.workspaceInformationReferenceOptions,
       allowGenericCommandTokens: false,
       allowGenericSkillTokens: false,
+      allowGenericLinkTokens: true,
       pastedTextBlocks: props.pastedTextBlocks,
     }),
     [
