@@ -234,8 +234,10 @@ class PromptTokenNode extends DecoratorNode<ReactNode> {
     return true;
   }
 
+  // Lexical stops the caret at an isolated decorator, so arrow keys could not
+  // move past a chip; a non-isolated one is stepped over as a single unit.
   isIsolated(): boolean {
-    return true;
+    return false;
   }
 
   isKeyboardSelectable(): boolean {
@@ -284,12 +286,17 @@ function editorSegments(value: string, options: EditorTokenParseOptions) {
   return options.plainText ? [{ type: "text" as const, text: value }] : parsePromptTokenSegments(value, options);
 }
 
-/** Keep the link under the caret as text while the user is typing or editing it. */
+/**
+ * Keep the link under the caret as text while the user is typing or editing it.
+ * A caret that only moved to the end of a link chip (arrow keys, a click) steps
+ * past the chip; opening it there would trap arrow navigation inside the URL.
+ */
 function withEditingRange(
   options: EditorTokenParseOptions,
   selection: PromptLexicalEditorSelectionRange,
+  caretMovedOntoLinkChip = false,
 ): EditorTokenParseOptions {
-  return options.deferTrailingLinkTokens
+  return options.deferTrailingLinkTokens && !caretMovedOntoLinkChip
     ? { ...options, editingRange: selection }
     : options;
 }
@@ -504,6 +511,23 @@ function setSelectionFromCharacterRange(start: number, end: number) {
   $setSelection(selection);
 }
 
+function isLinkChipBeforeCaret(): boolean {
+  const selection = $getSelection();
+  if (!$isRangeSelection(selection) || !selection.isCollapsed()) {
+    return false;
+  }
+  const { anchor } = selection;
+  const node = anchor.getNode();
+  const previous = $isTextNode(node)
+    ? anchor.offset === 0
+      ? node.getPreviousSibling()
+      : null
+    : $isElementNode(node)
+      ? node.getChildAtIndex(anchor.offset - 1)
+      : null;
+  return $isPromptTokenNode(previous) && previous.getDescriptor().kind === "link";
+}
+
 function getPromptTokenDeletionBeforeSelection(): {
   tokenNode: PromptTokenNode;
   textNodeBeforeCaret?: TextNode;
@@ -579,8 +603,8 @@ function deletePromptTokenBeforeSelection() {
     return false;
   }
   // Backspace over the space after a link chip deletes only that space, like
-  // plain text; the URL is then trailing again and turns back into editable
-  // text instead of disappearing with the chip.
+  // plain text; the edit leaves the caret at the end of the URL, which turns
+  // it back into editable text instead of disappearing with the chip.
   if (
     deletion.tokenNode.getDescriptor().kind === "link" &&
     deletion.textCharactersBeforeCaret > 0
@@ -736,15 +760,20 @@ function PromptLexicalExternalSyncPlugin(args: {
       text: getEditorTextContent(),
       tokenSignature: getPromptTokenSignatureInEditor(),
       selection: getSelectionRangeFromEditorState(),
+      linkChipBeforeCaret: isLinkChipBeforeCaret(),
     }));
-    const nextSelection =
-      snapshot.text === args.value
-        ? snapshot.selection
-        : (args.selectionRange ?? {
-            start: args.value.length,
-            end: args.value.length,
-          });
-    const tokenOptions = withEditingRange(args.tokenOptions, nextSelection);
+    const textUnchanged = snapshot.text === args.value;
+    const nextSelection = textUnchanged
+      ? snapshot.selection
+      : (args.selectionRange ?? {
+          start: args.value.length,
+          end: args.value.length,
+        });
+    const tokenOptions = withEditingRange(
+      args.tokenOptions,
+      nextSelection,
+      textUnchanged && snapshot.linkChipBeforeCaret,
+    );
     const expectedTokenSignature = getPromptTokenSignatureForText(
       args.value,
       tokenOptions,
@@ -807,17 +836,20 @@ function PromptLexicalChangePlugin(args: {
           text: getEditorTextContent(),
           tokenSignature: getPromptTokenSignatureInEditor(),
           selection: getSelectionRangeFromEditorState(),
+          linkChipBeforeCaret: isLinkChipBeforeCaret(),
         }));
+        const textChanged = snapshot.text !== valueRef.current;
         onSelectionChangeRef.current?.(snapshot.selection);
-        if (snapshot.text !== valueRef.current) {
+        if (textChanged) {
           onChangeRef.current(snapshot.text);
         }
 
-        // Runs on selection-only changes too, so a link chips once the caret
-        // leaves it and opens back into text when the caret returns.
+        // Runs on selection-only changes too, so a link the user typed chips
+        // once the caret leaves it. Moving the caret back to a chip keeps it.
         const tokenOptions = withEditingRange(
           tokenOptionsRef.current,
           snapshot.selection,
+          !textChanged && snapshot.linkChipBeforeCaret,
         );
         const expectedTokenSignature = getPromptTokenSignatureForText(
           snapshot.text,

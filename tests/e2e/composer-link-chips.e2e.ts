@@ -13,6 +13,15 @@ async function openComposer(page: Page) {
   await expect(editor(page)).toBeVisible();
 }
 
+// Wait for the editor to read each selection change, as it does between real
+// keystrokes; back-to-back presses reach the browser before the editor sees them.
+async function press(page: Page, key: string, times = 1) {
+  for (let i = 0; i < times; i++) {
+    await page.keyboard.press(key);
+    await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  }
+}
+
 async function paste(page: Page, text: string) {
   await editor(page).focus();
   await editor(page).evaluate((element, text) => {
@@ -90,3 +99,40 @@ test("a URL typed mid-prompt stays editable until the caret leaves it", async ({
   expect(await lastSubmit(page)).toBe("Look at https://github.com/acme/repo please");
 });
 
+
+test("arrow keys step over link chips in one press without opening them", async ({ page }) => {
+  await openComposer(page);
+  await paste(page, `see ${github} and ${slack} now`);
+  await expect(linkChip(page, github)).toHaveText("stave#1138");
+  await expect(linkChip(page, slack)).toHaveText("Slack message");
+
+  await press(page, "Home");
+  await press(page, "ArrowRight", "see ".length + 1);
+  await expect(linkChip(page, github)).toHaveText("stave#1138");
+  await press(page, "ArrowRight");
+  await page.keyboard.type("1 ");
+
+  await press(page, "End");
+  await press(page, "ArrowLeft", " now".length);
+  await expect(linkChip(page, slack)).toHaveText("Slack message");
+  await press(page, "ArrowLeft");
+  await page.keyboard.type("2 ");
+
+  await expect(linkChip(page, github)).toHaveText("stave#1138");
+  await expect(linkChip(page, slack)).toHaveText("Slack message");
+  await editor(page).press("Enter");
+  expect(await lastSubmit(page)).toBe(`see ${github} 1 and 2 ${slack} now`);
+});
+
+test("backspace right after a link chip reached by arrow keys removes the chip", async ({ page }) => {
+  await openComposer(page);
+  await paste(page, `Open ${github} now`);
+  await expect(linkChip(page, github)).toHaveText("stave#1138");
+  await press(page, "End");
+  await press(page, "ArrowLeft", " now".length);
+  await expect(linkChip(page, github)).toHaveText("stave#1138");
+  await press(page, "Backspace");
+  await expect(linkChip(page, github)).toHaveCount(0);
+  await editor(page).press("Enter");
+  expect(await lastSubmit(page)).toBe("Open  now");
+});
