@@ -2,6 +2,7 @@ import { i18n } from "@/i18n/runtime";
 import type { CommandPaletteItem } from "@/lib/commands";
 import { stripTrailingUrlPunctuation } from "@/lib/external-links";
 import {
+  formatGenericLinkLabel,
   resolveServiceLinkBadge,
   type ServiceLinkKind,
 } from "@/lib/service-link-badges";
@@ -39,6 +40,26 @@ export interface PromptTokenParseOptions {
   workspaceInformationReferenceOptions?: readonly WorkspaceInformationReferenceOption[];
   allowGenericCommandTokens?: boolean;
   allowGenericSkillTokens?: boolean;
+  /** Also chip http(s) URLs that match no known service, labeled by host and path. */
+  allowGenericLinkTokens?: boolean;
+  /**
+   * Chip a URL only once non-URL text follows it (whitespace, a quote, a
+   * pasted block). A URL still being typed at the end of the prompt, including
+   * one ending in `:`, `.` or `?`, stays plain text and editable.
+   */
+  deferTrailingLinkTokens?: boolean;
+  /**
+   * The editor's selection as character offsets into the prompt. A URL with a
+   * selection endpoint inside it or at its end stays plain text, so a URL
+   * typed or edited mid-prompt is not chipped until the caret leaves it.
+   */
+  editingRange?: { start: number; end: number };
+  /**
+   * Start offsets of links the editor already shows as chips. When only the
+   * selection moved, these stay chips even if a selection end touches them or
+   * the punctuation after them, so arrow keys and Shift+arrow step over a link.
+   */
+  keepLinkChipsAt?: readonly number[];
   /** Pasted text to show as one collapsed chip. Matched before other tokens. */
   pastedTextBlocks?: readonly PastedTextBlock[];
 }
@@ -155,29 +176,75 @@ function resolveInformationDescriptor(args: {
   };
 }
 
-function resolveLinkDescriptor(slice: string): {
+function isBeingEdited(
+  range: PromptTokenParseOptions["editingRange"],
+  start: number,
+  end: number,
+) {
+  if (!range) {
+    return false;
+  }
+  // `start < offset`: a caret right before the URL is not editing it.
+  return [range.start, range.end].some(
+    (offset) => start < offset && offset <= end,
+  );
+}
+
+function resolveLinkDescriptor(args: {
+  slice: string;
+  options: PromptTokenParseOptions;
+  textFollowsSlice: boolean;
+  /** Offset of `slice` in the whole prompt. */
+  offset: number;
+}): {
   descriptor: PromptTokenDescriptor;
   length: number;
 } | null {
-  const raw = slice.match(LINK_TOKEN_PATTERN)?.[0];
+  const raw = args.slice.match(LINK_TOKEN_PATTERN)?.[0];
   if (!raw) {
     return null;
   }
-  const { candidate } = stripTrailingUrlPunctuation(raw);
-  const badge = candidate ? resolveServiceLinkBadge(candidate) : null;
-  if (!badge) {
+  // `raw` already swallows trailing `.`, `:` or `?`, so a URL counts as
+  // finished only when something outside the URL pattern follows it.
+  if (
+    args.options.deferTrailingLinkTokens &&
+    raw.length === args.slice.length &&
+    !args.textFollowsSlice
+  ) {
     return null;
   }
-  return {
-    descriptor: {
-      kind: "link",
-      token: candidate,
-      label: badge.label,
-      detail: candidate,
-      serviceLink: badge.kind,
-    },
-    length: candidate.length,
-  };
+  if (
+    !args.options.keepLinkChipsAt?.includes(args.offset) &&
+    isBeingEdited(args.options.editingRange, args.offset, args.offset + raw.length)
+  ) {
+    return null;
+  }
+  const { candidate } = stripTrailingUrlPunctuation(raw);
+  if (!candidate) {
+    return null;
+  }
+  const badge = resolveServiceLinkBadge(candidate);
+  if (badge) {
+    return {
+      descriptor: {
+        kind: "link",
+        token: candidate,
+        label: badge.label,
+        detail: candidate,
+        serviceLink: badge.kind,
+      },
+      length: candidate.length,
+    };
+  }
+  const label = args.options.allowGenericLinkTokens
+    ? formatGenericLinkLabel(candidate)
+    : null;
+  return label
+    ? {
+        descriptor: { kind: "link", token: candidate, label, detail: candidate },
+        length: candidate.length,
+      }
+    : null;
 }
 
 function resolveDescriptorAt(args: {
@@ -187,6 +254,7 @@ function resolveDescriptorAt(args: {
   skillMap: Map<string, SkillCatalogEntry>;
   informationMap: Map<string, WorkspaceInformationReferenceOption>;
   options: PromptTokenParseOptions;
+  part: InlinePart;
 }): { descriptor: PromptTokenDescriptor; end: number } | null {
   const slice = args.text.slice(args.index);
   const first = slice[0];
@@ -229,7 +297,12 @@ function resolveDescriptorAt(args: {
   }
 
   if (first === "h" || first === "H") {
-    const resolved = resolveLinkDescriptor(slice);
+    const resolved = resolveLinkDescriptor({
+      slice,
+      options: args.options,
+      textFollowsSlice: args.part.textFollows,
+      offset: args.part.offset + args.index,
+    });
     return resolved
       ? { descriptor: resolved.descriptor, end: args.index + resolved.length }
       : null;
@@ -263,19 +336,34 @@ export function parsePromptTokenSegments(
     return [];
   }
   if (!options.pastedTextBlocks?.length) {
-    return parseInlineTokenSegments(text, options);
+    return parseInlineTokenSegments(text, options, { offset: 0, textFollows: false });
   }
-  return splitPastedTextBlocks(text, options.pastedTextBlocks).flatMap(
-    (part): PromptTokenSegment[] =>
-      part.type === "pasted"
-        ? [{ type: "token", descriptor: describePastedTextBlock(part.block) }]
-        : parseInlineTokenSegments(part.text, options),
-  );
+  const parts = splitPastedTextBlocks(text, options.pastedTextBlocks);
+  let offset = 0;
+  return parts.flatMap((part, index): PromptTokenSegment[] => {
+    const partOffset = offset;
+    offset += part.type === "pasted" ? part.block.text.length : part.text.length;
+    return part.type === "pasted"
+      ? [{ type: "token", descriptor: describePastedTextBlock(part.block) }]
+      : parseInlineTokenSegments(part.text, options, {
+          offset: partOffset,
+          textFollows: index < parts.length - 1,
+        });
+  });
+}
+
+/** Where an inline text part sits in the whole prompt. */
+interface InlinePart {
+  /** Offset of the part's first character in the prompt. */
+  offset: number;
+  /** More prompt text (e.g. a pasted block) comes after the part. */
+  textFollows: boolean;
 }
 
 function parseInlineTokenSegments(
   text: string,
   options: PromptTokenParseOptions,
+  part: InlinePart,
 ): PromptTokenSegment[] {
   const commandMap = buildCommandMap(options.commandPaletteItems);
   const skillMap = buildSkillMap(options.skillPaletteItems);
@@ -299,6 +387,7 @@ function parseInlineTokenSegments(
         skillMap,
         informationMap,
         options,
+        part,
       });
       if (resolved) {
         if (textStart < index) {

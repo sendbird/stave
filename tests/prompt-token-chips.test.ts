@@ -208,17 +208,210 @@ describe("parsePromptTokenSegments", () => {
     ]);
   });
 
-  test("leaves unrecognized URLs as plain text", () => {
+  test("leaves unrecognized URLs as plain text unless generic links are enabled", () => {
     const segments = parsePromptTokenSegments(
-      "Check https://github.com/org/repo/pull/1 and http://example.com",
+      "Check http://example.com/docs and https://example.org",
     );
 
     expect(segments).toEqual([
       {
         type: "text",
-        text: "Check https://github.com/org/repo/pull/1 and http://example.com",
+        text: "Check http://example.com/docs and https://example.org",
       },
     ]);
+  });
+
+  test("parses Slack and GitHub links into service chips", () => {
+    const segments = parsePromptTokenSegments(
+      "From https://sendbird.slack.com/archives/C0123ABCD/p1733800000123456 fix https://github.com/org/stave/pull/1138 now",
+    );
+
+    expect(segments).toEqual([
+      { type: "text", text: "From " },
+      {
+        type: "token",
+        descriptor: {
+          kind: "link",
+          token: "https://sendbird.slack.com/archives/C0123ABCD/p1733800000123456",
+          label: "Slack message",
+          detail: "https://sendbird.slack.com/archives/C0123ABCD/p1733800000123456",
+          serviceLink: "slack",
+        },
+      },
+      { type: "text", text: " fix " },
+      {
+        type: "token",
+        descriptor: {
+          kind: "link",
+          token: "https://github.com/org/stave/pull/1138",
+          label: "stave#1138",
+          detail: "https://github.com/org/stave/pull/1138",
+          serviceLink: "github",
+        },
+      },
+      { type: "text", text: " now" },
+    ]);
+  });
+
+  test("chips other URLs by host and path when generic links are enabled", () => {
+    const segments = parsePromptTokenSegments(
+      "Read https://docs.example.com/guide/setup?tab=1, then http://localhost:5173/settings now",
+      { allowGenericLinkTokens: true },
+    );
+
+    expect(segments).toEqual([
+      { type: "text", text: "Read " },
+      {
+        type: "token",
+        descriptor: {
+          kind: "link",
+          token: "https://docs.example.com/guide/setup?tab=1",
+          label: "docs.example.com/guide/setup",
+          detail: "https://docs.example.com/guide/setup?tab=1",
+        },
+      },
+      { type: "text", text: ", then " },
+      {
+        type: "token",
+        descriptor: {
+          kind: "link",
+          token: "http://localhost:5173/settings",
+          label: "localhost:5173/settings",
+          detail: "http://localhost:5173/settings",
+        },
+      },
+      { type: "text", text: " now" },
+    ]);
+  });
+
+  test("defers every link chip until non-URL text follows it", () => {
+    const composer = { allowGenericLinkTokens: true, deferTrailingLinkTokens: true };
+    for (const typing of [
+      "Open https://example.com/pa",
+      "Open http://localhost:",
+      "Open https://docs.example.",
+      "Open https://example.com/search?",
+      "Open https://github.com",
+      "Open https://github.com/acme/rpo",
+      "See (https://company.atlassian.net/browse/DFE-7).",
+    ]) {
+      expect(parsePromptTokenSegments(typing, composer)).toEqual([
+        { type: "text", text: typing },
+      ]);
+    }
+    expect(
+      parsePromptTokenSegments("Open https://github.com/acme/repo now", composer),
+    ).toMatchObject([
+      { type: "text", text: "Open " },
+      { type: "token", descriptor: { label: "acme/repo", serviceLink: "github" } },
+      { type: "text", text: " now" },
+    ]);
+    expect(
+      parsePromptTokenSegments("Open http://localhost:3000/x\nnext", composer),
+    ).toMatchObject([
+      { type: "text", text: "Open " },
+      { type: "token", descriptor: { label: "localhost:3000/x" } },
+      { type: "text", text: "\nnext" },
+    ]);
+  });
+
+  test("keeps the link under the caret as text until the caret leaves it", () => {
+    const composer = { allowGenericLinkTokens: true, deferTrailingLinkTokens: true };
+    const text = "Look at https://github.com/acme/rpo please";
+    const urlStart = text.indexOf("https");
+    const urlEnd = urlStart + "https://github.com/acme/rpo".length;
+    for (const caret of [urlEnd, urlEnd - 2, urlStart + 1]) {
+      expect(
+        parsePromptTokenSegments(text, { ...composer, editingRange: { start: caret, end: caret } }),
+      ).toEqual([{ type: "text", text }]);
+    }
+    for (const caret of [urlStart, urlEnd + 1, text.length]) {
+      expect(
+        parsePromptTokenSegments(text, { ...composer, editingRange: { start: caret, end: caret } }),
+      ).toMatchObject([
+        { type: "text", text: "Look at " },
+        { type: "token", descriptor: { label: "acme/rpo" } },
+        { type: "text", text: " please" },
+      ]);
+    }
+    // A selection that only covers the URL from outside still shows the chip.
+    expect(
+      parsePromptTokenSegments(text, { ...composer, editingRange: { start: 0, end: text.length } }),
+    ).toHaveLength(3);
+  });
+
+  test("keeps links already shown as chips when only the selection moved", () => {
+    const composer = { allowGenericLinkTokens: true, deferTrailingLinkTokens: true };
+    const text = "see https://github.com/acme/repo, now";
+    const urlStart = text.indexOf("https");
+    const afterComma = text.indexOf(",") + 1;
+    const caret = { start: afterComma, end: afterComma };
+    // A caret after the comma still counts as editing a URL that is text.
+    expect(parsePromptTokenSegments(text, { ...composer, editingRange: caret })).toEqual([
+      { type: "text", text },
+    ]);
+    expect(
+      parsePromptTokenSegments(text, { ...composer, editingRange: caret, keepLinkChipsAt: [urlStart] }),
+    ).toMatchObject([
+      { type: "text", text: "see " },
+      { type: "token", descriptor: { label: "acme/repo" } },
+      { type: "text", text: ", now" },
+    ]);
+    // Only a link that starts at a listed offset is kept.
+    expect(
+      parsePromptTokenSegments(text, { ...composer, editingRange: caret, keepLinkChipsAt: [urlStart + 1] }),
+    ).toEqual([{ type: "text", text }]);
+  });
+
+  test("measures the caret against the whole prompt when pasted blocks split it", () => {
+    const block = { id: 1, text: "\nline".repeat(30), lineCount: 31 };
+    const text = `${block.text} see https://example.com/a now`;
+    const urlEnd = text.indexOf(" now");
+    const options = {
+      allowGenericLinkTokens: true,
+      deferTrailingLinkTokens: true,
+      pastedTextBlocks: [block],
+    };
+    expect(
+      parsePromptTokenSegments(text, { ...options, editingRange: { start: urlEnd, end: urlEnd } })
+        .filter((segment) => segment.type === "token")
+        .map((segment) => segment.type === "token" && segment.descriptor.kind),
+    ).toEqual(["pasted"]);
+    expect(
+      parsePromptTokenSegments(text, { ...options, editingRange: { start: text.length, end: text.length } })
+        .filter((segment) => segment.type === "token")
+        .map((segment) => segment.type === "token" && segment.descriptor.kind),
+    ).toEqual(["pasted", "link"]);
+  });
+
+  test("chips a URL that ends right before a pasted text block", () => {
+    const block = { id: 1, text: "\nline".repeat(30), lineCount: 31 };
+    const segments = parsePromptTokenSegments(
+      `Read https://example.com/log${block.text}`,
+      {
+        allowGenericLinkTokens: true,
+        deferTrailingLinkTokens: true,
+        pastedTextBlocks: [block],
+      },
+    );
+
+    expect(segments).toMatchObject([
+      { type: "text", text: "Read " },
+      { type: "token", descriptor: { kind: "link", label: "example.com/log" } },
+      { type: "token", descriptor: { kind: "pasted" } },
+    ]);
+  });
+
+  test("shortens long generic link labels to host and last path segment", () => {
+    const segments = parsePromptTokenSegments(
+      "https://developer.mozilla.org/en-US/docs/Web/API/Intl/DateTimeFormat \n",
+      { allowGenericLinkTokens: true },
+    );
+
+    expect(segments[0]).toMatchObject({
+      type: "token",
+      descriptor: { label: "developer.mozilla.org/…/DateTimeFormat" },
+    });
   });
 
   test("does not tokenize URL-shaped text without a preceding boundary", () => {

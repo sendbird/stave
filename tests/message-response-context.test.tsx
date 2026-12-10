@@ -27,4 +27,18 @@ describe("MessageResponse file context", () => {
     expect(html).toContain("src/example.ts");
     expect(html).toContain('href="https://example.com/docs"');
   });
+  test("user messages with only link tokens keep markdown and render service badges", () => {
+    const html = renderToStaticMarkup(createElement(MessageResponse, { tokenizePromptTokens: true }, "Review https://github.com/acme/stave/pull/12\n\n- **first**\n- second\n\n```ts\nconst x = 1;\n```"));
+    expect(html).toContain('data-service-link-badge="github"');
+    expect(html).toContain(">stave#12</span>");
+    expect(html).toMatch(/<strong[^>]*>first<\/strong>/);
+    expect(html).toMatch(/<li[^>]*>second<\/li>/);
+    expect(html).toContain("<code>const x = 1;</code>");
+    expect(html).not.toContain("```");
+  });
+  test("user messages with a command token still render tokens", () => {
+    const html = renderToStaticMarkup(createElement(MessageResponse, { tokenizePromptTokens: true }, "/review https://github.com/acme/stave/pull/12"));
+    expect(html).toContain("/review");
+    expect(html).toContain('data-service-link-badge="github"');
+  });
 });

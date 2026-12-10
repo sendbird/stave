@@ -45,6 +45,7 @@ import {
   type LexicalEditor,
   type LexicalNode,
   type NodeKey,
+  type PointType,
   type SerializedLexicalNode,
   type Spread,
   type TextNode,
@@ -234,8 +235,10 @@ class PromptTokenNode extends DecoratorNode<ReactNode> {
     return true;
   }
 
+  // Lexical stops the caret at an isolated decorator, so arrow keys could not
+  // move past a chip; a non-isolated one is stepped over as a single unit.
   isIsolated(): boolean {
-    return true;
+    return false;
   }
 
   isKeyboardSelectable(): boolean {
@@ -282,6 +285,33 @@ type EditorTokenParseOptions = PromptTokenParseOptions & { plainText?: boolean }
 
 function editorSegments(value: string, options: EditorTokenParseOptions) {
   return options.plainText ? [{ type: "text" as const, text: value }] : parsePromptTokenSegments(value, options);
+}
+
+/** Character offsets of the selection ends; `anchor` comes after `focus` when the selection runs backward. */
+interface SelectionOffsets {
+  anchor: number;
+  focus: number;
+}
+
+/**
+ * Keep the link under a selection end as text while the user is typing or
+ * editing it. When only the selection moved (arrow keys, Shift+arrow, a click),
+ * pass the links already shown as chips in `keepLinkChipsAt` so they stay
+ * closed; opening one would trap navigation and selection inside its URL.
+ */
+function withEditingRange(
+  options: EditorTokenParseOptions,
+  selection: SelectionOffsets,
+  keepLinkChipsAt: readonly number[] = [],
+): EditorTokenParseOptions {
+  if (!options.deferTrailingLinkTokens) {
+    return options;
+  }
+  return {
+    ...options,
+    editingRange: toSelectionRange(selection),
+    keepLinkChipsAt,
+  };
 }
 
 function writePromptTextToEditor(
@@ -379,13 +409,9 @@ function getCharacterOffsetForSelectionPoint(args: {
   let consumed = 0;
   for (const child of args.element.getChildren()) {
     const size = child.getTextContentSize();
-    if (child.getKey() === args.key) {
-      if ($isTextNode(child)) {
-        return consumed + Math.max(0, Math.min(args.offset, size));
-      }
-      return consumed + (args.offset > 0 ? size : 0);
-    }
     if ($isElementNode(child)) {
+      // Recurse even when the point is on this element: an element point
+      // counts only the children before its offset, not the whole element.
       const nestedOffset = getCharacterOffsetForSelectionPoint({
         element: child,
         key: args.key,
@@ -395,6 +421,11 @@ function getCharacterOffsetForSelectionPoint(args: {
       if (nestedOffset !== null) {
         return consumed + nestedOffset;
       }
+    } else if (child.getKey() === args.key) {
+      if ($isTextNode(child)) {
+        return consumed + Math.max(0, Math.min(args.offset, size));
+      }
+      return consumed + (args.offset > 0 ? size : 0);
     }
     consumed += size;
   }
@@ -402,33 +433,58 @@ function getCharacterOffsetForSelectionPoint(args: {
   return null;
 }
 
-function getSelectionRangeFromEditorState(): PromptLexicalEditorSelectionRange {
+/** Start offsets of the link chips in the editor, counted like selection offsets. */
+function getLinkChipStartOffsets(): number[] {
+  const starts: number[] = [];
+  let consumed = 0;
+  const visit = (element: ElementNode) => {
+    for (const child of element.getChildren()) {
+      if ($isElementNode(child)) {
+        visit(child);
+        continue;
+      }
+      if ($isPromptTokenNode(child) && child.getDescriptor().kind === "link") {
+        starts.push(consumed);
+      }
+      consumed += child.getTextContentSize();
+    }
+  };
+  visit($getRoot());
+  return starts;
+}
+
+function getSelectionSnapshotFromEditorState(): SelectionOffsets {
   const selection = $getSelection();
   const textLength = getEditorTextContent().length;
   if (!$isRangeSelection(selection)) {
-    return { start: textLength, end: textLength };
+    return { anchor: textLength, focus: textLength };
   }
   const root = $getRoot();
-  const start =
-    getCharacterOffsetForSelectionPoint({
-      element: root,
-      key: selection.anchor.key,
-      offset: selection.anchor.offset,
-      type: selection.anchor.type,
-    }) ?? textLength;
-  const end =
-    getCharacterOffsetForSelectionPoint({
-      element: root,
-      key: selection.focus.key,
-      offset: selection.focus.offset,
-      type: selection.focus.type,
-    }) ?? textLength;
-  const normalizedStart = Math.max(0, Math.min(start, textLength));
-  const normalizedEnd = Math.max(0, Math.min(end, textLength));
-  return {
-    start: Math.min(normalizedStart, normalizedEnd),
-    end: Math.max(normalizedStart, normalizedEnd),
+  const offsetOf = (point: PointType) => {
+    const offset =
+      getCharacterOffsetForSelectionPoint({
+        element: root,
+        key: point.key,
+        offset: point.offset,
+        type: point.type,
+      }) ?? textLength;
+    return Math.max(0, Math.min(offset, textLength));
   };
+  return {
+    anchor: offsetOf(selection.anchor),
+    focus: offsetOf(selection.focus),
+  };
+}
+
+function toSelectionRange(selection: SelectionOffsets): PromptLexicalEditorSelectionRange {
+  return {
+    start: Math.min(selection.anchor, selection.focus),
+    end: Math.max(selection.anchor, selection.focus),
+  };
+}
+
+function getSelectionRangeFromEditorState(): PromptLexicalEditorSelectionRange {
+  return toSelectionRange(getSelectionSnapshotFromEditorState());
 }
 
 function resolvePointAtCharacterOffset(
@@ -480,13 +536,14 @@ function resolvePointAtCharacterOffset(
   };
 }
 
-function setSelectionFromCharacterRange(start: number, end: number) {
+/** Places the anchor at `anchorOffset` and the focus at `focusOffset`, so a backward selection stays backward. */
+function setSelectionFromCharacterRange(anchorOffset: number, focusOffset: number) {
   const root = $getRoot();
   const textLength = getEditorTextContent().length;
-  const clampedStart = Math.max(0, Math.min(start, textLength));
-  const clampedEnd = Math.max(0, Math.min(end, textLength));
-  const anchor = resolvePointAtCharacterOffset(root, clampedStart);
-  const focus = resolvePointAtCharacterOffset(root, clampedEnd);
+  const clampedAnchor = Math.max(0, Math.min(anchorOffset, textLength));
+  const clampedFocus = Math.max(0, Math.min(focusOffset, textLength));
+  const anchor = resolvePointAtCharacterOffset(root, clampedAnchor);
+  const focus = resolvePointAtCharacterOffset(root, clampedFocus);
   const selection = $createRangeSelection();
 
   selection.anchor.set(anchor.key, anchor.offset, anchor.type);
@@ -566,6 +623,15 @@ function getPromptTokenDeletionBeforeSelection(): {
 function deletePromptTokenBeforeSelection() {
   const deletion = getPromptTokenDeletionBeforeSelection();
   if (!deletion) {
+    return false;
+  }
+  // Backspace over the space after a link chip deletes only that space, like
+  // plain text; the edit leaves the caret at the end of the URL, which turns
+  // it back into editable text instead of disappearing with the chip.
+  if (
+    deletion.tokenNode.getDescriptor().kind === "link" &&
+    deletion.textCharactersBeforeCaret > 0
+  ) {
     return false;
   }
 
@@ -716,11 +782,25 @@ function PromptLexicalExternalSyncPlugin(args: {
     const snapshot = editor.getEditorState().read(() => ({
       text: getEditorTextContent(),
       tokenSignature: getPromptTokenSignatureInEditor(),
-      selection: getSelectionRangeFromEditorState(),
+      selection: getSelectionSnapshotFromEditorState(),
+      linkChipStarts: getLinkChipStartOffsets(),
     }));
+    const textUnchanged = snapshot.text === args.value;
+    const externalRange = args.selectionRange ?? {
+      start: args.value.length,
+      end: args.value.length,
+    };
+    const nextSelection: SelectionOffsets = textUnchanged
+      ? snapshot.selection
+      : { anchor: externalRange.start, focus: externalRange.end };
+    const tokenOptions = withEditingRange(
+      args.tokenOptions,
+      nextSelection,
+      textUnchanged ? snapshot.linkChipStarts : [],
+    );
     const expectedTokenSignature = getPromptTokenSignatureForText(
       args.value,
-      args.tokenOptions,
+      tokenOptions,
     );
 
     if (
@@ -730,17 +810,10 @@ function PromptLexicalExternalSyncPlugin(args: {
       return;
     }
 
-    const nextSelection =
-      snapshot.text === args.value
-        ? snapshot.selection
-        : (args.selectionRange ?? {
-            start: args.value.length,
-            end: args.value.length,
-          });
     editor.update(
       () => {
-        writePromptTextToEditor(args.value, args.tokenOptions);
-        setSelectionFromCharacterRange(nextSelection.start, nextSelection.end);
+        writePromptTextToEditor(args.value, tokenOptions);
+        setSelectionFromCharacterRange(nextSelection.anchor, nextSelection.focus);
       },
       { tag: PROMPT_SYNC_TAG },
     );
@@ -786,16 +859,25 @@ function PromptLexicalChangePlugin(args: {
         const snapshot = editorState.read(() => ({
           text: getEditorTextContent(),
           tokenSignature: getPromptTokenSignatureInEditor(),
-          selection: getSelectionRangeFromEditorState(),
+          selection: getSelectionSnapshotFromEditorState(),
+          linkChipStarts: getLinkChipStartOffsets(),
         }));
-        onSelectionChangeRef.current?.(snapshot.selection);
-        if (snapshot.text !== valueRef.current) {
+        const textChanged = snapshot.text !== valueRef.current;
+        onSelectionChangeRef.current?.(toSelectionRange(snapshot.selection));
+        if (textChanged) {
           onChangeRef.current(snapshot.text);
         }
 
+        // Runs on selection-only changes too, so a link the user typed chips
+        // once the caret leaves it. Moving or selecting back onto a chip keeps it.
+        const tokenOptions = withEditingRange(
+          tokenOptionsRef.current,
+          snapshot.selection,
+          textChanged ? [] : snapshot.linkChipStarts,
+        );
         const expectedTokenSignature = getPromptTokenSignatureForText(
           snapshot.text,
-          tokenOptionsRef.current,
+          tokenOptions,
         );
         if (snapshot.tokenSignature === expectedTokenSignature) {
           return;
@@ -803,10 +885,10 @@ function PromptLexicalChangePlugin(args: {
 
         editor.update(
           () => {
-            writePromptTextToEditor(snapshot.text, tokenOptionsRef.current);
+            writePromptTextToEditor(snapshot.text, tokenOptions);
             setSelectionFromCharacterRange(
-              snapshot.selection.start,
-              snapshot.selection.end,
+              snapshot.selection.anchor,
+              snapshot.selection.focus,
             );
           },
           { tag: PROMPT_TOKENIZE_TAG },
@@ -830,6 +912,8 @@ export const PromptLexicalEditor = forwardRef<
         props.workspaceInformationReferenceOptions,
       allowGenericCommandTokens: false,
       allowGenericSkillTokens: false,
+      allowGenericLinkTokens: true,
+      deferTrailingLinkTokens: true,
       pastedTextBlocks: props.pastedTextBlocks,
     }),
     [

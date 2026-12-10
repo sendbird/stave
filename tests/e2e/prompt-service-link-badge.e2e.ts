@@ -108,6 +108,9 @@ test("pasted Figma link tokenizes into a badge chip in the prompt input", async 
   await expect(editor).toBeVisible();
   await editor.click();
   await page.keyboard.insertText(FIGMA_BOARD_URL);
+  // A URL at the end may still be typed, so it stays text until text follows.
+  await expect(editor).toHaveText(FIGMA_BOARD_URL);
+  await page.keyboard.type(" ");
 
   // The URL becomes a chip whose label is the humanized Figma file title.
   await expect(editor).toContainText(

@@ -254,7 +254,11 @@
     "close": "Close"
   },
   "serviceLinkBadge": {
-    "openIn": "Open in {{service}} — {{href}}"
+    "openIn": "Open in {{service}} — {{href}}",
+    "slackChannel": "Slack channel",
+    "slackThread": "Slack thread",
+    "slackMessage": "Slack message",
+    "slackCanvas": "Slack canvas"
   },
   "diffViewer": {
     "expandUnchanged_one": "Expand {{count}} unchanged line",
