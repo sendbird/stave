@@ -136,3 +136,30 @@ test("backspace right after a link chip reached by arrow keys removes the chip",
   await editor(page).press("Enter");
   expect(await lastSubmit(page)).toBe("Open  now");
 });
+
+test("shift+arrow selects a link chip as one unit and keeps extending the same way", async ({ page }) => {
+  await openComposer(page);
+  await paste(page, `see ${github} now`);
+  await expect(linkChip(page, github)).toHaveText("stave#1138");
+  await press(page, "End");
+  await press(page, "ArrowLeft", " now".length);
+  await press(page, "Shift+ArrowLeft");
+  await expect(linkChip(page, github)).toHaveText("stave#1138");
+  await press(page, "Shift+ArrowLeft");
+  await page.keyboard.type("Z");
+  await editor(page).press("Enter");
+  expect(await lastSubmit(page)).toBe("seeZ now");
+});
+
+test("backspace after a link chip at the end of a line keeps the caret on that line", async ({ page }) => {
+  await openComposer(page);
+  await paste(page, `see ${github}\nNow`);
+  await expect(linkChip(page, github)).toHaveText("stave#1138");
+  await press(page, "ArrowUp");
+  await press(page, "End");
+  await press(page, "Backspace");
+  await expect(linkChip(page, github)).toHaveCount(0);
+  await page.keyboard.type("Q");
+  await editor(page).press("Enter");
+  expect(await lastSubmit(page)).toBe("see Q\nNow");
+});
