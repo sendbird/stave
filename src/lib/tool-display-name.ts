@@ -35,6 +35,8 @@ const FRIENDLY_TOOL_DISPLAY_NAMES: Record<string, string> = {
   stave_tidy_workspaces: "Tidy finished workspaces",
   stave_run_task: "Run task",
   stave_get_task: "Open task",
+  stave_list_tasks: "View tasks",
+  stave_stop_task: "Stop task",
   stave_delegate_task: "Start subagent",
   stave_list_delegated_tasks: "View subagents",
   stave_follow_up_delegated_task: "Send subagent follow-up",

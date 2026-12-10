@@ -33,6 +33,7 @@ import {
 import { registerAgentRunTools } from "./stave-agent-run-tools";
 import { registerPrTools } from "./stave-pr-tools";
 import { registerWorkspaceCleanupTools } from "./stave-workspace-cleanup-tools";
+import { registerTaskTools } from "./stave-task-tools";
 import { runningExternalAgentWorktrees } from "./ipc/external-sessions";
 import { invokeHostService } from "./host-service-client";
 import {
@@ -114,6 +115,7 @@ import {
   getTaskStatus,
   listKnownRepositories,
   listRepositoryMemories,
+  listWorkspaceTasks,
   rememberRepositoryMemory,
   removeWorkspaceCustomField,
   removeWorkspaceResource,
@@ -123,6 +125,7 @@ import {
   respondUserInput,
   runTask,
   setWorkspaceCustomField,
+  stopExternalTask,
   updateWorkspaceStorybookResourceAccess,
   updateWorkspaceTodo,
   writeWorkspacePlanFile,
@@ -704,6 +707,17 @@ function createToolServer(options?: {
     if (!workspaceId) return undefined;
     const repositories = await listKnownRepositories();
     return repositories.flatMap(repository => repository.workspaces).find(workspace => workspace.id === workspaceId)?.path;
+  });
+
+  registerTaskTools(server, {
+    list: listWorkspaceTasks,
+    stop: stopExternalTask,
+    caller: async () => {
+      const caller = await resolveStaveMcpCaller(turnGrants);
+      return caller.kind === "turn"
+        ? { workspaceId: caller.grant.workspaceId, taskId: caller.grant.taskId }
+        : null;
+    },
   });
 
   registerWorkspaceCleanupTools(server, {

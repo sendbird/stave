@@ -884,6 +884,15 @@ async function invokeLocalMcpAction(action: HostLocalMcpAction, args: unknown) {
       return localMcpRuntime.getTaskStatus(
         args as Parameters<typeof localMcpRuntime.getTaskStatus>[0],
       );
+    case "list-workspace-tasks":
+      return localMcpRuntime.listWorkspaceTasks(
+        args as Parameters<typeof localMcpRuntime.listWorkspaceTasks>[0],
+      );
+    case "stop-external-task":
+      return localMcpRuntime.stopManagedTaskTurn({
+        ...(args as { workspaceId: string; taskId: string }),
+        externalOnly: true,
+      });
     case "release-task-parent":
       return localMcpRuntime.releaseTaskParent(
         args as Parameters<typeof localMcpRuntime.releaseTaskParent>[0],
