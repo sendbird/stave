@@ -29,6 +29,34 @@ for (const lang of ["en", "ko"] as const) {
     await page.screenshot({ path: testInfo.outputPath(`agent-performance-${lang}.png`), fullPage: true, animations: "disabled" });
   });
 
+  test(`agent performance: a failed switch keeps the last figures with their period, and Retry recovers (${lang})`, async ({ page }, testInfo) => {
+    await page.goto(`/?stavePreview=results&lang=${lang}&failOnce=7,report`);
+    const outcomes = page.getByRole("region", { name: ko ? "완료율" : "Completion rate" });
+    await expect(outcomes).toContainText(ko ? "종료된 실행 22개 중 17개 완료" : "17 of 22 ended runs completed");
+    await page.getByRole("radio", { name: ko ? "7일" : "7 days", exact: true }).click();
+    const notice = page.locator("[data-results-stale]");
+    await expect(notice).toBeVisible();
+    await expect(notice).toContainText("The run database is locked.");
+    await expect(notice).toContainText(ko ? "마지막으로 읽은 30일 결과" : "the last ones read, for 30 days");
+    // The 30-day figures stay, not passed off as 7-day ones.
+    await expect(outcomes).toContainText(ko ? "종료된 실행 22개 중 17개 완료" : "17 of 22 ended runs completed");
+    await page.screenshot({ path: testInfo.outputPath(`agent-performance-stale-${lang}.png`), fullPage: true, animations: "disabled" });
+    await notice.getByRole("button", { name: ko ? "다시 시도" : "Try again" }).click();
+    await expect(notice).toHaveCount(0);
+    await expect(outcomes).toContainText(ko ? "종료된 실행 14개 중 10개 완료" : "10 of 14 ended runs completed");
+
+    // A report that could not be read is tried again in the dialog.
+    await page.getByRole("button", { name: /^Reviewer/ }).click();
+    await page.getByRole("button", { name: ko ? /^Reviewer 보고서 열기/ : /^Open Reviewer report/ }).first().click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog.locator("[data-report-failed]")).toContainText("The report file is busy.");
+    await page.screenshot({ path: testInfo.outputPath(`agent-performance-report-failed-${lang}.png`), animations: "disabled" });
+    await dialog.getByRole("button", { name: ko ? "다시 시도" : "Try again" }).click();
+    await expect(dialog.locator("[data-report-failed]")).toHaveCount(0);
+    await expect(dialog.getByText(ko ? "보고서 읽는 중…" : "Reading the report…")).toHaveCount(0);
+    await expect(dialog).not.toContainText("The report file is busy.");
+  });
+
   for (const theme of ["light", "dark"] as const) {
     test(`task outputs: read and draft-only follow-up, with no review marks (${lang}, ${theme}, 320px)`, async ({ page }, testInfo) => {
       await page.goto(`/?stavePreview=task-panel&panelWidth=320&lang=${lang}&theme=${theme}`);

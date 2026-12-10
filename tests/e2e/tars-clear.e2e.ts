@@ -6,6 +6,11 @@ const view = (page: Page) => page.getByTestId("tars-view");
 const tray = (page: Page) => view(page).locator("[data-tars-tray-panel]");
 const lane = (page: Page, name: string) => tray(page).locator(`[data-tars-tray-lane="${name}"]`);
 const laneCount = (page: Page, name: string) => lane(page, name).locator("[data-tars-lane-count]").first();
+const clearAction = (page: Page) => page.getByRole("menuitem", { name: "Clear conversation", exact: true });
+async function openClear(page: Page, lang = "en") {
+  await view(page).getByRole("button", { name: lang === "ko" ? "더 보기" : "More actions", exact: true }).click();
+  await page.getByRole("menuitem", { name: lang === "ko" ? "대화 정리" : "Clear conversation", exact: true }).click();
+}
 async function send(page: Page, text: string) {
   await editor(page).fill(text);
   await editor(page).press("Enter");
@@ -47,20 +52,22 @@ test.describe("Tars clear, retention and suggestions", () => {
     await page.goto("/?stavePreview=tars&tray=true");
     await send(page, "Keep an eye on the billing export.");
     await expect(view(page).locator("[data-tars-message]")).toHaveCount(2);
-    await view(page).locator("[data-tars-clear-conversation]").click();
+    await openClear(page);
     const dialog = page.getByRole("dialog");
     await expect(dialog).toContainText("Clear the conversation?");
     await expect(dialog).toContainText("Hide 2 messages from this view");
     await dialog.getByRole("button", { name: "Not now" }).click();
     await expect(view(page).locator("[data-tars-message]")).toHaveCount(2);
 
-    await view(page).locator("[data-tars-clear-conversation]").click();
+    await openClear(page);
     await page.getByRole("dialog").getByRole("button", { name: "Clear conversation" }).click();
     await expect(view(page).locator("[data-tars-message]")).toHaveCount(0);
     await expect(view(page).locator("[data-tars-welcome]")).toBeVisible();
     await expect(view(page).locator('[data-tars-clear-scopes="conversation"]')).toContainText("2 messages");
     // Work is still in the tray, so Clear stays available for a Work reset.
-    await expect(view(page).locator("[data-tars-clear-conversation]")).toBeEnabled();
+    await view(page).getByRole("button", { name: "More actions", exact: true }).click();
+    await expect(clearAction(page)).toBeEnabled();
+    await page.keyboard.press("Escape");
     // The tray's work is not part of the conversation.
     await expect(laneCount(page, "running")).toHaveText("2");
 
@@ -74,7 +81,7 @@ test.describe("Tars clear, retention and suggestions", () => {
 
   test("resetting Work says what it cancels and keeps, cancels Tars's work, keeps paused and taken-over work, and stays after a reload", async ({ page }) => {
     await page.goto("/?stavePreview=tars&tray=true");
-    await view(page).locator("[data-tars-clear-conversation]").click();
+    await openClear(page);
     const dialog = page.getByRole("dialog");
     await dialog.getByRole("checkbox", { name: "Also reset Work" }).click();
     const plan = dialog.locator("[data-tars-clear-work-plan]");
@@ -123,7 +130,7 @@ test.describe("Tars clear, retention and suggestions", () => {
     await page.goto("/?stavePreview=tars&tray=true");
     await send(page, "Clear finished work");
     await expect(view(page).locator("[data-tars-clear-card]")).toBeVisible();
-    await view(page).locator("[data-tars-clear-conversation]").click();
+    await openClear(page);
     await page.getByRole("dialog").getByRole("button", { name: "Clear conversation" }).click();
     await expect(view(page).locator('[data-tars-clear-scopes="conversation"]')).toBeVisible();
     const card = view(page).locator("[data-tars-clear-card]");
@@ -139,7 +146,7 @@ test.describe("Tars clear, retention and suggestions", () => {
     await openLane(page, "done");
     await lane(page, "done").locator('[data-tars-lane-clear="done"]').click();
     await expect(laneCount(page, "done")).toHaveText("0");
-    await view(page).locator("[data-tars-clear-conversation]").click();
+    await openClear(page);
     await page.getByRole("dialog").getByRole("button", { name: "Clear conversation" }).click();
     await expect(view(page).locator("[data-tars-message]")).toHaveCount(0);
     await lane(page, "done").locator('[data-tars-lane-undo="done"]').click();
@@ -226,7 +233,7 @@ for (const width of [800, 1440]) for (const lang of ["en", "ko"]) {
   test(`Work reset dialog contains its plan and uses token spacing at ${width}px / ${lang}`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
     await page.goto(`/?stavePreview=tars&tray=true&lang=${lang}&theme=${lang === "ko" ? "dark" : "light"}&density=${width === 800 ? "compact" : "regular"}`);
-    await view(page).locator("[data-tars-clear-conversation]").click();
+    await openClear(page, lang);
     const dialog = page.getByRole("dialog");
     await dialog.getByRole("checkbox").click();
     await page.evaluate(() => document.fonts.ready);

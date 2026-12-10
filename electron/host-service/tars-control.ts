@@ -1,10 +1,11 @@
+import { TaskControlChangedError } from "./task-control-gate";
 import { canAcceptTarsCompletion } from "../../src/lib/tars/completion";
 import { captureTarsControlUndo } from "../../src/lib/tars/action-undo";
 import { canContinueTarsControl, hasEndedTarsExecution } from "../../src/lib/tars/continuation";
 import type { TarsStore } from "../persistence/tars-store";
 import {
   parseTarsConfirmationRequestId, TarsActInputSchema, type TarsActInput, type TarsActResult, type TarsActionRecord,
-  type TarsControlAction, type TarsControlOperation, type TarsControlReason,
+  type TarsDeliveryTarget, type TarsControlAction, type TarsControlOperation, type TarsControlReason,
 } from "../../src/lib/tars/conversation";
 import type { TarsResponsibility, TarsSnapshot } from "../../src/lib/tars/types";
 import { isTarsStorageBusy, TarsStorageBusyError, type TarsConversationStore, type TarsProposalRef } from "../persistence/tars-conversation-store";
@@ -38,7 +39,7 @@ export interface TarsControlLedger<R> {
    * said once the task's running turn ends (`TarsMessageDelivery`). Absent on
    * ledgers that cannot show a queued delivery: a busy task is then refused.
    */
-  queue?(effect: () => void, agentRunId: string): R;
+  queue?(effect: () => void, agentRunId: string, target?: TarsDeliveryTarget): R;
   reject(rejection: TarsControlRejectionOutcome): R;
 }
 
@@ -156,7 +157,7 @@ export function admitTarsControl(row: TarsResponsibility | null, request: TarsCo
 /** Classify any failure into a stable reason plus a bounded English diagnostic. */
 export function tarsControlRejection(error: unknown): TarsControlRejectionOutcome {
   const reason: TarsControlReason = error instanceof TarsControlRejection ? error.reason
-    : error instanceof TarsOwnershipLostError ? "ownershipLost"
+    : error instanceof TarsOwnershipLostError || error instanceof TaskControlChangedError ? "ownershipLost"
       : error instanceof TarsRunEndedError ? "runEnded" : error instanceof TarsRunHeldError ? "runHeld"
         : error instanceof TarsStageChangedError ? "stale"
           : error instanceof TarsRequestUnavailableError ? "requestUnavailable" : error instanceof TarsTaskBusyError ? "taskBusy"
@@ -186,7 +187,7 @@ export function tarsActionLedger(conversations: TarsConversationStore, requestId
       effect();
       return captureTarsControlUndo(record.action, before, responsibilities?.get(record.action.responsibilityId) ?? null);
     }, now(), proposal),
-    queue: (effect, agentRunId) => conversations.applyAction(requestId, effect, now(), proposal, { agentRunId }),
+    queue: (effect, agentRunId, target) => conversations.applyAction(requestId, effect, now(), proposal, { agentRunId, target }),
     reject: ({ reason, error }) => conversations.rejectAction(requestId, reason, error, now(), proposal),
   };
 }

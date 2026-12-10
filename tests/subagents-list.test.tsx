@@ -91,7 +91,7 @@ describe("SubagentsList", () => {
     // One filter per state with rows, each named with its count; every row sits under one.
     const filters = [...html.matchAll(/aria-pressed="(true|false)"[^>]*>(.*?)<\/button>/g)]
       .map(([, pressed, label]) => `${label!.replace(/<[^>]+>/g, "")}${pressed === "true" ? " (pressed)" : ""}`);
-    expect(filters).toEqual(["All 6 (pressed)", "Needs you 1", "Failed 2", "Running 2", "Done 1"]);
+    expect(filters).toEqual(["All 6 (pressed)", "Needs you 1", "Failed 2", "Working 2", "Done 1"]);
     expect(html).toMatch(/title="writer: [^"]+"[^>]*>.*Open writer/s);
     // The asking child is first in the list too.
     expect(html.indexOf('data-needs-user="true"')).toBeLessThan(html.indexOf('data-subagent-kind="subagent"'));

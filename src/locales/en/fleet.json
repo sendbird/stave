@@ -145,7 +145,7 @@
   },
   "taskExecutionSummary": {
     "derivedFromPersistedAssistantMessageTimestamps": "Derived from persisted assistant message timestamps.",
-    "waitingForApproval": "Waiting for approval",
+    "waitingForApproval": "Awaiting approval",
     "approvalAnswered": "Approval answered",
     "approvalDenied": "Approval denied",
     "approvalInterrupted": "Approval interrupted",
@@ -168,7 +168,7 @@
   "workspaceActivity": {
     "active": "Active",
     "workedInRecently": "Worked in recently",
-    "running": "Running",
+    "running": "Working",
     "anAgentTurnIsInFlight": "An agent turn is in flight",
     "waitingOnYou": "Waiting on you",
     "all": "All",

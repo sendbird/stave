@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { runInNewContext } from "node:vm";
-import { comparisonScript } from "@/lib/lens/lens-feedback-comparison";
+import { comparisonScript, lensResizeSizeFor, lensViewportDifference, lensViewportMatches } from "@/lib/lens/lens-feedback-comparison";
 import { normalizeLensAnnotationPayload } from "@/lib/lens/lens-annotation-schema";
 
 const annotation = normalizeLensAnnotationPayload({
@@ -26,5 +26,33 @@ describe("Lens comparison evidence", () => {
     expect(compare({ innerWidth: 400 }).error).toContain("viewport");
     expect(compare({ devicePixelRatio: 2 }).error).toContain("viewport");
     expect(compare({}, [{ ...element, getBoundingClientRect: () => ({ x: -1, y: 0, width: 100, height: 40 }) }]).error).toContain("Scroll");
+  });
+  test("a viewport mismatch reports what the page measured, never a capture", () => {
+    const result = compare({ innerWidth: 390, innerHeight: 600 });
+    expect(result.rect).toBeUndefined();
+    expect(result.viewport).toEqual({ width: 390, height: 600, devicePixelRatio: 1 });
+    expect(compare({ devicePixelRatio: 2 }).viewport).toEqual({ width: 800, height: 600, devicePixelRatio: 2 });
+  });
+});
+
+describe("restoring the captured size", () => {
+  const captured = { width: 820, height: 600, devicePixelRatio: 1 };
+  test("only a width or height difference can be restored; a pixel ratio difference still needs a re-check", () => {
+    expect(lensViewportDifference(captured, { width: 390, height: 600, devicePixelRatio: 1 })).toBe("size");
+    expect(lensViewportDifference(captured, { width: 820, height: 500, devicePixelRatio: 1 })).toBe("size");
+    expect(lensViewportDifference(captured, { width: 390, height: 600, devicePixelRatio: 2 })).toBe("density");
+    expect(lensViewportDifference(captured, { ...captured })).toBe("none");
+  });
+  test("the existing resize action is offered only for a size Lens can set", () => {
+    expect(lensResizeSizeFor({ width: 820, height: 600 })).toEqual({ width: 820, height: 600 });
+    expect(lensResizeSizeFor({ width: 1200, height: 900 })).toEqual({ width: 1200, height: 900 });
+    expect(lensResizeSizeFor({ width: 200, height: 600 })).toBeNull();
+    expect(lensResizeSizeFor({ width: 820, height: 4000 })).toBeNull();
+    expect(lensResizeSizeFor({ width: 820.5, height: 600 })).toBeNull();
+  });
+  test("comparing resumes only once the measured size is exactly the captured one", () => {
+    expect(lensViewportMatches(captured, { width: 820, height: 600 })).toBe(true);
+    expect(lensViewportMatches(captured, { width: 820, height: 640 })).toBe(false);
+    expect(lensViewportMatches(captured, { width: 819, height: 600 })).toBe(false);
   });
 });

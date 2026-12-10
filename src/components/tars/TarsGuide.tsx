@@ -1,13 +1,12 @@
-import { Tooltip } from "@/components/aui/components/Tooltip";
 import * as stylex from "@stylexjs/stylex";
-import { ChevronRight, CircleHelp } from "lucide-react";
-import { useId, useRef, useState } from "react";
+import { ChevronRight } from "lucide-react";
+import { useId, useRef, useState, type RefObject } from "react";
 import { CollapsiblePanel, CollapsibleRoot, CollapsibleTrigger } from "@/components/aui/headless/collapsible";
 import { transition } from "@/components/aui/recipes/transition";
 import { textWrap } from "@/components/aui/recipes/text-wrap";
 import { vars } from "@/components/aui/tokens/tokens.stylex";
 import { sx } from "@/components/aui/utils/stylex";
-import { Button, Popover, PopoverContent, PopoverTrigger } from "@/components/ui";
+import { Button, PopoverContent } from "@/components/ui";
 import { useTranslation } from "@/i18n";
 
 const STEPS = [1, 2, 3] as const;
@@ -60,19 +59,12 @@ export function TarsGuide({ onExample }: { onExample?: (text: string) => void })
   </div>;
 }
 
-/** The header's help button: the same guide in a popover, so it stays reachable once the conversation has history. */
-export function TarsGuideButton({ onExample }: { onExample?: (text: string) => void }) {
+export function TarsGuidePopup({ onExample, returnFocus }: { onExample: (text: string) => void; returnFocus: RefObject<HTMLButtonElement | null> }) {
   const { t } = useTranslation(["shell"]);
-  const label: string = t("shell:tars.guide.help");
   const popupRef = useRef<HTMLDivElement>(null);
-  return <Popover>
-    <PopoverTrigger render={(props) => <Tooltip content={label}><Button {...props} variant="ghost" size="icon-sm" aria-label={label} data-tars-guide-open="" /></Tooltip>}>
-      <CircleHelp />
-    </PopoverTrigger>
-    <PopoverContent ref={popupRef} initialFocus={popupRef} align="end" xstyle={styles.popover} aria-label={label}>
-      <TarsGuide onExample={onExample} />
-    </PopoverContent>
-  </Popover>;
+  return <PopoverContent ref={popupRef} initialFocus={popupRef} finalFocus={returnFocus} align="end" xstyle={styles.popover} aria-label={t("shell:tars.guide.help")}>
+    <TarsGuide onExample={onExample} />
+  </PopoverContent>;
 }
 
 const styles = stylex.create({

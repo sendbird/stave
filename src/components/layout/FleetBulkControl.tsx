@@ -226,7 +226,7 @@ export function FleetBulkControl({ rows, loading = false, onOpenTask }: { loadin
       </ToolbarButtonGroup> : null}
       {more.length ? <DropdownMenu trigger={<Button size="xs" variant="quiet" disabled={busy || waiting}>{t("fleet:bulk.more")}</Button>} groups={[{items:more}]} /> : null}
     </Toolbar> : null}
-    <ConfirmDialog open={Boolean(confirmation)} defaultFocus="cancel" loading={busy} title={confirmation ? confirmation.operation === "read" ? t("fleet:bulk.readConfirm") : t(`fleet:bulk.${confirmation.operation}Confirm`,{count:confirmation.targets.length}) : ""} description={confirmation?.operation === "delete" ? [t("fleet:bulk.irreversible"),confirmation.description].filter(Boolean).join(" ") : confirmation?.description} onCancel={() => {previewSequence.current++;setConfirmation(null);}} onConfirm={() => {
+    <ConfirmDialog tone={confirmation?.operation === "archive" || confirmation?.operation === "read" ? "neutral" : "danger"} open={Boolean(confirmation)} defaultFocus="cancel" loading={busy} title={confirmation ? confirmation.operation === "read" ? t("fleet:bulk.readConfirm") : t(`fleet:bulk.${confirmation.operation}Confirm`,{count:confirmation.targets.length}) : ""} description={confirmation?.operation === "delete" ? [t("fleet:bulk.irreversible"),confirmation.description].filter(Boolean).join(" ") : confirmation?.description} onCancel={() => {previewSequence.current++;setConfirmation(null);}} onConfirm={() => {
       if (!confirmation) return;
       if (confirmation.operation === "read") {
         setConfirmation(null);

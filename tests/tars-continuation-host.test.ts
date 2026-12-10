@@ -19,8 +19,13 @@ test("actual host continuation reuses execution identity, persists a separate wo
     import { BUILTIN_AGENTS } from "./src/lib/agents/starters";
     import { compileAgentRunStagePrompt } from "./src/lib/agent-runs/briefing";
     import { compileTaskAgentRole } from "./src/lib/agents/runtime-options";
+    import { pathToFileURL, fileURLToPath } from "node:url";
+    import { archiveReportFileArtifact } from "./electron/host-service/supervision/report-file-artifacts";
+    import { tarsPinnedContinuationTurnId } from "./electron/host-service/tars-saved-markdown";
+    import { tarsSavedMarkdownFromPath } from "./src/lib/tars/saved-markdown";
     import { tarsWorkflow } from "./electron/host-service/tars-execution";
     const directory = mkdtempSync(path.join(tmpdir(), "stave-host-continuation-"));
+    process.env.STAVE_USER_DATA_PATH = directory;
     const execution = path.join(directory, "execution");
     const git = (...args) => execFileSync("git", ["-C", directory, ...args], { stdio: "pipe" });
     git("init", "-b", "main");
@@ -117,15 +122,27 @@ test("actual host continuation reuses execution identity, persists a separate wo
     catch { raceRefused = true; }
     beforeAdmission = null;
     const startsBeforeActual = starts;
-    const id = await ports.continueWork(owned, scope);
-    const replay = await ports.continueWork(owned, scope);
+    const markdown = path.join(execution, "report.md");
+    writeFileSync(markdown, "# Chosen revision");
+    const copy = await archiveReportFileArtifact({ url: pathToFileURL(markdown).href, workspacePath: execution,
+      agentRunId: owned.agentRunId, archiveRoot: path.join(directory, "report-files") });
+    const archivePath = fileURLToPath(copy.url);
+    const pinned = tarsSavedMarkdownFromPath(archivePath, "report.md");
+    writeFileSync(markdown, "# Later edit");
+    let inaccessible;
+    try { await ports.continueWork(owned, scope, undefined, [{ ...pinned, revision: "a".repeat(24) }]); }
+    catch (error) { inaccessible = error.reason; }
+    const id = await ports.continueWork(owned, scope, undefined, [pinned]);
+    rmSync(archivePath);
+    const replay = await ports.continueWork(owned, scope, undefined, [pinned]);
+    const expectedTurn = tarsPinnedContinuationTurnId(scope.requestId);
     const reconciled = await ports.reconcileContinuation(owned, scope);
     const next = persistence.agentRuns.getAgentRun(id);
     const savedAssignment = persistence.agentAssignments.getByTaskId(owned.taskId);
     const stagePrompt = compileAgentRunStagePrompt(persistence.agentRuns.getAggregate(id));
     const agentPrompt = compileTaskAgentRole({ agent: savedAssignment.agent, providerId: provider,
       standards: savedAssignment.standards, role: savedAssignment.role ?? "primary" });
-    console.log(JSON.stringify({ results, id, replay, starts, next, beforeStart, raceRefused, startsBeforeActual, reconciled, stagePrompt, agentPrompt, savedAssignmentText: savedAssignment.assignment, original: persistence.agentRuns.getAgentRun("old-success"),
+    console.log(JSON.stringify({ results, id, replay, starts, next, inaccessible, expectedTurn, beforeStart, raceRefused, startsBeforeActual, reconciled, stagePrompt, agentPrompt, savedAssignmentText: savedAssignment.assignment, original: persistence.agentRuns.getAgentRun("old-success"),
       artifact: readFileSync(path.join(directory, "artifact.txt"), "utf8") }));
     db.close(); rmSync(directory, { recursive: true, force: true });
   `;
@@ -138,6 +155,10 @@ test("actual host continuation reuses execution identity, persists a separate wo
   expect(output.reconciled).toBe(output.id);
   expect(output.next).toMatchObject({ workspaceId: "execution", leadTaskId: "success-task", assignment: "Add and verify error handling" });
   expect(output.next.workflow.stages.map((stage: { id: string }) => stage.id)).toEqual(["work", "review", "fix-review"]);
+  expect(output.inaccessible).toBe("savedMarkdownUnavailable");
+  expect(output.next.initialContext.firstTurnFiles).toEqual({
+    turnId: output.expectedTurn, files: [{ filePath: "report.md", language: "markdown", content: "# Chosen revision" }],
+  });
   expect(output.original).toMatchObject({ state: "completed", assignment: "Original delegation" });
   expect(output.artifact).toBe("existing artifact");
   expect(output.savedAssignmentText).toBe("Original delegation");

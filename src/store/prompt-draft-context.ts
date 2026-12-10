@@ -15,6 +15,8 @@ import type { WorkspaceSessionState } from "@/store/workspace-session-state";
 import { isPastedTextAttachment } from "@/types/chat";
 import type {
   Attachment,
+  AttachmentDeliveryReason,
+  AttachmentDeliveryRecord,
   PromptDraft,
   PromptDraftQueuedTurn,
 } from "@/types/chat";
@@ -248,13 +250,37 @@ export function getDraftImageContexts(args: {
   return contexts;
 }
 
-export async function getDraftFileContexts(args: {
+type DraftFileContextArgs = {
   promptDraft: PromptDraft;
   session: Pick<WorkspaceSessionState, "editorTabs">;
   workspaceRootPath?: string | null;
   fileContexts?: DraftFileContext[];
-}): Promise<DraftFileContext[]> {
+};
+
+export async function getDraftFileContexts(
+  args: DraftFileContextArgs,
+): Promise<DraftFileContext[]> {
+  return (await resolveDraftFileContexts(args)).fileContexts;
+}
+
+/**
+ * The file contexts a send carries, plus how each attached workspace file went
+ * in: as text, as a path, or left out because it no longer exists. Contexts a
+ * caller supplied are not draft attachments and get no record.
+ */
+export async function resolveDraftFileContexts(args: DraftFileContextArgs): Promise<{
+  fileContexts: DraftFileContext[];
+  delivery: AttachmentDeliveryRecord[];
+}> {
   const nextFileContexts: DraftFileContext[] = [];
+  const delivery: AttachmentDeliveryRecord[] = [];
+  const record = (
+    filePath: string,
+    kind: AttachmentDeliveryRecord["delivery"],
+    reason?: AttachmentDeliveryReason,
+  ) => {
+    delivery.push({ filePath, delivery: kind, ...(reason ? { reason } : {}) });
+  };
   const seenFilePaths = new Set<string>();
   const readFile = window.api?.fs?.readFile;
   for (const context of args.fileContexts ?? []) {
@@ -284,6 +310,7 @@ export async function getDraftFileContexts(args: {
         language: "plaintext",
         instruction: "This is a preview of pasted text. Read the workspace file for the complete text.",
       });
+      record(filePath, "path", "pasted-preview");
       continue;
     }
 
@@ -298,12 +325,14 @@ export async function getDraftFileContexts(args: {
         instruction:
           "Inspect the attached workspace image with an available image or file tool.",
       });
+      record(filePath, "path", "image");
       continue;
     }
 
     // Binary files (PDF, archives, office documents) cannot be inlined as text.
     if (isBinaryAttachmentPath(filePath)) {
       nextFileContexts.push(buildPathBackedFileContext(filePath));
+      record(filePath, "path", "binary");
       continue;
     }
 
@@ -319,6 +348,7 @@ export async function getDraftFileContexts(args: {
         content: openTab.content,
         language: openTab.language,
       });
+      record(filePath, "content");
       continue;
     }
 
@@ -333,6 +363,7 @@ export async function getDraftFileContexts(args: {
     if (!result.ok && result.tooLarge) {
       // Too large to inline; the agent reads it from the workspace by path instead.
       nextFileContexts.push(buildPathBackedFileContext(filePath));
+      record(filePath, "path", "too-large");
       continue;
     }
     if (!result.ok) {
@@ -340,6 +371,7 @@ export async function getDraftFileContexts(args: {
       // existing send behavior for stale paths; surface read/size failures
       // while the selected file still exists.
       if (result.stderr?.toLowerCase().includes("not found")) {
+        record(filePath, "excluded", "missing");
         continue;
       }
       throw new Error(
@@ -349,6 +381,7 @@ export async function getDraftFileContexts(args: {
 
     if (result.content.includes("\u0000")) {
       nextFileContexts.push(buildPathBackedFileContext(filePath));
+      record(filePath, "path", "binary");
       continue;
     }
 
@@ -357,9 +390,10 @@ export async function getDraftFileContexts(args: {
       content: result.content,
       language: resolveLanguage({ filePath }),
     });
+    record(filePath, "content");
   }
 
-  return nextFileContexts;
+  return { fileContexts: nextFileContexts, delivery };
 }
 
 /** Extensions whose bytes are not text, so the file is attached by path instead of inlined. */

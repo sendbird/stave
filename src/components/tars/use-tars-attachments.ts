@@ -1,11 +1,38 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "@/i18n";
 import { readClipboardImage } from "@/components/ai-elements/prompt-input.clipboard";
+import { reportFileArchiveRunIdentity, tarsSavedMarkdownFromPath } from "@/lib/tars/saved-markdown";
 import { AttachmentContextsSchema, type AttachmentContext } from "@/lib/providers/attachment-context";
 import { finishTarsDraftRead, setTarsDraftAttachments, startTarsDraftRead, useTarsDraftStore } from "@/store/tars-draft-store";
 
+import { tarsRunIds } from "@/lib/tars/continuation";
+import type { TarsResponsibility } from "@/lib/tars/types";
+
+const NO_RUN_KEYS: ReadonlySet<string> = new Set();
+
+/** Resolve the archive namespaces for the selected work, including continued runs. */
+export function useTarsAttachmentRunKeys(row: TarsResponsibility | undefined, hasSavedMarkdown: boolean) {
+  const scope = row && hasSavedMarkdown ? JSON.stringify(tarsRunIds(row)) : "[]";
+  const [resolved, setResolved] = useState<{ scope: string; keys: ReadonlySet<string> }>();
+  useEffect(() => {
+    if (scope === "[]") return;
+    let current = true;
+    const ids: string[] = JSON.parse(scope);
+    const encoder = new TextEncoder();
+    void Promise.all(ids.map(async (id) => {
+      const bytes = await crypto.subtle.digest("SHA-256", encoder.encode(reportFileArchiveRunIdentity(id)));
+      return Array.from(new Uint8Array(bytes, 0, 8), (byte) => byte.toString(16).padStart(2, "0")).join("");
+    })).then(
+      (keys) => { if (current) setResolved({ scope, keys: new Set(keys) }); },
+      () => { if (current) setResolved({ scope, keys: NO_RUN_KEYS }); },
+    );
+    return () => { current = false; };
+  }, [scope]);
+  return scope === "[]" ? NO_RUN_KEYS : resolved?.scope === scope ? resolved.keys : null;
+}
+
 const IMAGE_TYPES = new Set(["image/png", "image/jpeg", "image/gif", "image/webp"]);
-const TEXT_EXTENSIONS = /\.(?:txt|md|mdx|csv|tsv|json|jsonl|ya?ml|xml|html?|css|scss|[cm]?[jt]sx?|py|rb|rs|go|java|kt|swift|sh|sql|toml|ini|log|diff|patch|svg)$/i;
+const TEXT_EXTENSIONS = /\.(?:txt|md|markdown|mdx|csv|tsv|json|jsonl|ya?ml|xml|html?|css|scss|[cm]?[jt]sx?|py|rb|rs|go|java|kt|swift|sh|sql|toml|ini|log|diff|patch|svg)$/i;
 export const attachmentName = (part: AttachmentContext) => part.type === "file_context" ? part.filePath : part.label;
 
 /** Read selected bytes once, before send. Retries and replay use the same snapshot. */
@@ -47,22 +74,32 @@ export function useTarsAttachments() {
     if (!finishTarsDraftRead(read)) return;
     try {
       if (!added) throw new Error("Unreadable files.");
-      const next = [...useTarsDraftStore.getState().attachments];
+      const current = useTarsDraftStore.getState();
+      const next = [...current.attachments];
+      const savedMarkdown = [...(current.savedMarkdown ?? [])];
       const names = new Set(next.map(attachmentName));
-      for (const part of added) {
+      for (const [index, part] of added.entries()) {
+        const file = files[index]!;
+        const ref = part.type === "file_context"
+          ? tarsSavedMarkdownFromPath(window.api?.fs?.getPathForFile?.(file) ?? "", file.name) : undefined;
+        if (ref && savedMarkdown.some((saved) => saved.artifactId === ref.artifactId && saved.revision === ref.revision)) continue;
         const original = attachmentName(part).trim();
         const dot = original.lastIndexOf(".");
         const extension = dot > 0 ? original.slice(dot) : "";
         const stem = extension ? original.slice(0, dot) : original;
-        let name = original;
-        for (let number = 2; names.has(name); number++) {
-          const suffix = ` (${number})${extension}`;
-          name = suffix.length < 500 ? `${stem.slice(0, 500 - suffix.length)}${suffix}` : `${original.slice(0, 480)} (${number})`;
-        }
+        const withSuffix = (suffix: string) => {
+          const ending = suffix + extension;
+          return ending.length < 500
+            ? stem.slice(0, 500 - ending.length) + ending
+            : original.slice(0, 500 - suffix.length) + suffix;
+        };
+        let name = withSuffix("");
+        for (let number = 2; names.has(name); number++) name = withSuffix(` (${number})`);
         names.add(name);
+        if (ref) savedMarkdown.push({ ...ref, name });
         next.push(part.type === "file_context" ? { ...part, filePath: name } : { ...part, label: name });
       }
-      setTarsDraftAttachments(AttachmentContextsSchema.parse(next));
+      setTarsDraftAttachments(AttachmentContextsSchema.parse(next), savedMarkdown);
     } catch { setError(t("shell:tars.conversation.attachments.failed")); }
   }
   return { parts, reading, error, picker, add,

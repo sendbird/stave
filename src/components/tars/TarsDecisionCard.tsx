@@ -22,7 +22,8 @@ import { focusRing } from "@/components/aui/recipes/focus-ring";
 import { cx, sx } from "@/components/aui/utils/stylex";
 import type { TarsAnswerSource, TarsDecisionAnswer, TarsDismissInput } from "@/lib/tars/conversation";
 import { tarsControlReasonKey } from "@/lib/tars/control-reasons";
-import { describeTarsControlInput, isIrreversibleOption, tarsDecisionKeyChoice, tarsQuestionKeyAction, type TarsDecisionOption, type TarsDecisionView } from "@/lib/tars/decisions";
+import type { TarsNeverRuleMatch } from "@/lib/tars/autonomy";
+import { describeTarsControlInput, isIrreversibleOption, tarsAskRequestRef, tarsDecisionKeyChoice, tarsQuestionKeyAction, type TarsDecisionOption, type TarsDecisionView } from "@/lib/tars/decisions";
 import { describeTarsDecisionOption, tarsOptionRationale } from "@/lib/tars/decision-option-copy";
 import type { TarsControlOperation, TarsResponsibility } from "@/lib/tars/types";
 import { QuestionOptionRow, questionOptionRowStyles } from "@/components/ai-elements/question-option-row";
@@ -129,10 +130,29 @@ export function describeTarsDecisionTarget(decision: TarsDecisionView, context: 
   };
 }
 
+/**
+ * The request a question answers in a task, as the host last observed it by
+ * `ref`: the workspace and task it waits in, and the "never do" rules the
+ * host recorded when it held an automatic answer to that same request (null
+ * when none was recorded). Null when the question answers no listed request.
+ */
+export function describeTarsQuestionRequest(decision: TarsDecisionView, context: Pick<TarsDecisionCardContext, "rowOf" | "workspaceNameOf" | "holdReasonOf">, titleOf?: TitleOf) {
+  const target = tarsAskRequestRef(decision.options);
+  const row = target ? context.rowOf?.(target.responsibilityId) : undefined;
+  const request = target ? row?.pendingRequests?.find((entry) => entry.ref === target.ref) : undefined;
+  if (!target || !row || !request) return null;
+  // The work's own task carries the work's title; a helper's task is named as one, never by a guessed title.
+  const task = request.taskId === row.taskId ? titleOf?.(row.id) ?? row.title : i18n.t("shell:tars.decision.card.helperTask");
+  return { ref: target.ref, workspace: context.workspaceNameOf?.(request.workspaceId) ?? request.workspaceId, task,
+    holdRules: context.holdReasonOf?.(target) ?? null };
+}
+
 /** What a decision card can show about its target, and where Esc leaves it. */
 export interface TarsDecisionCardContext {
   rowOf?: (responsibilityId: string) => TarsResponsibility | undefined;
   workspaceNameOf?: (workspaceId: string) => string | undefined;
+  /** The "never do" rules the host recorded holding an automatic answer to this exact request; null or absent when none was recorded. */
+  holdReasonOf?: (target: { responsibilityId: string; ref: string }) => readonly TarsNeverRuleMatch[] | null;
   /** "Not now" and Esc: the decision keeps waiting and focus goes here. Absent: no dismiss, Esc reaches what is around the card. */
   onDismiss?: () => void;
   /** Dismiss: closes the card for good without an option (`dismissed`); nothing applies. Absent: the card offers no Dismiss. */
@@ -182,7 +202,7 @@ export function handleTarsQuestionKey(event: Pick<KeyboardEvent<HTMLElement>, "k
  * number key, and answers the chosen one with Answer or Enter. Answered,
  * invalid or retired, it folds to its record row.
  */
-export function TarsDecisionCard({ decision, titleOf, busy = false, onAnswer, error, rowOf, workspaceNameOf, onDismiss, onDismissDecision, onOpenTask }: TarsDecisionCardProps) {
+export function TarsDecisionCard({ decision, titleOf, busy = false, onAnswer, error, rowOf, workspaceNameOf, holdReasonOf, onDismiss, onDismissDecision, onOpenTask }: TarsDecisionCardProps) {
   const { t } = useTranslation(["shell"]);
   const control = decision.options[0]?.kind === "control" ? decision.options[0].control : undefined;
   const branch = useTarsContinuationBranch(control && ["message", "retryStage", "requestChanges"].includes(control.operation) ? rowOf?.(control.responsibilityId) : undefined);
@@ -324,13 +344,24 @@ export function TarsDecisionCard({ decision, titleOf, busy = false, onAnswer, er
   const checking = decision.checked ? null : <Badge size="md" tone="neutral" data-tars-decision-checking="">{t("shell:tars.decision.card.checking")}</Badge>;
   if (decision.kind === "ask") {
     const about = decision.targets[0] ? titleFor(decision, titleOf) : null;
+    const requestTarget = describeTarsQuestionRequest(decision, { rowOf, workspaceNameOf, holdReasonOf }, titleOf);
     return <section ref={cardRef} {...common} role="group" tabIndex={0} aria-labelledby={questionId} aria-describedby={hintId}
       className={sx(styles.card, focusRing.ring)} onKeyDown={onKeyDown}>
       <div className={sx(styles.confirmHeader)}>
         <IconTile size="sm" tone="warning" xstyle={styles.icon}><MessageCircleQuestion aria-hidden size={iconTileGlyphSizes.sm} /></IconTile>
         <div className={sx(styles.heading)}>
           <p id={questionId} className={sx(styles.title)}>{subject}</p>
-          {about ? <p className={sx(styles.subtitle)}>{t("shell:tars.decision.card.about", { title: about })}</p> : null}
+          {requestTarget
+            // The request it answers, where it waits, and why Tars did not answer it itself only when the host recorded why for this request.
+            ? <p className={sx(styles.subtitle)} data-tars-decision-request={requestTarget.ref}>
+              <span data-tars-decision-request-place="">{t("shell:tars.decision.card.requestPlace", { workspace: requestTarget.workspace, task: requestTarget.task })}</span>
+              {" · "}
+              <span className={sx(styles.holdReason)} data-tars-decision-hold={requestTarget.holdRules ? "recorded" : "none"}>
+                {requestTarget.holdRules ? t("shell:tars.decision.card.holdReason", { rules: requestTarget.holdRules.map((match) => match.rule).join(", ") })
+                  : t("shell:tars.decision.card.holdReasonNone")}
+              </span>
+            </p>
+            : about ? <p className={sx(styles.subtitle)}>{t("shell:tars.decision.card.about", { title: about })}</p> : null}
         </div>
         {checking ? <div className={sx(styles.tags)}>{checking}</div> : null}
       </div>

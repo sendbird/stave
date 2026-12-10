@@ -25,6 +25,10 @@ import { Tooltip } from "@/components/aui/components/Tooltip";
 import { VisuallyHidden } from "@/components/aui/components/VisuallyHidden";
 import { sx } from "@/components/aui/utils/stylex";
 import { describeQueuedTurnDispatch } from "@/components/ai-elements/prompt-input-queued-turn";
+import {
+  findComposerEditor,
+  removeAndRestoreFocus,
+} from "@/components/ai-elements/focus-restore";
 import type { ModelSelectorOption } from "@/components/ai-elements/model-selector.utils";
 import { ShortcutKeys } from "@/components/system/ShortcutKeys";
 import { Textarea } from "@/components/ui";
@@ -49,6 +53,7 @@ import {
   type QueuedTurnDelivery,
   type QueuedTurnMove,
 } from "./composer-shelf.utils";
+import { canSaveQueuedTurnEdit } from "./queued-turn-removal";
 import { shelfStyles as styles } from "./composer-shelf.styles";
 
 export type { QueuedTurnMove } from "./composer-shelf.utils";
@@ -68,7 +73,11 @@ export interface ComposerShelfQueueProps {
   modelOptions: readonly ModelSelectorOption[];
   onSteer: (itemId: string) => void;
   onSend: (itemId: string) => void;
-  onUpdate: (args: { itemId: string; content: string }) => void;
+  /**
+   * Save an edit. Returns false when the edit is refused (it would leave the
+   * message with nothing to send); the editor then stays open.
+   */
+  onUpdate: (args: { itemId: string; content: string }) => boolean | void;
   onRemove: (itemId: string) => void;
   /**
    * Called when a row's editor opens and closes (Save, Cancel, the item
@@ -101,6 +110,7 @@ export const ShelfQueue = memo(function ShelfQueue(props: ComposerShelfQueueProp
   const [open, setOpen] = useState(props.defaultOpen ?? false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editingContent, setEditingContent] = useState("");
+  const rootRef = useRef<HTMLDivElement | null>(null);
   // An item that left the queue (sent by hand, removed) takes its editor with it.
   const openEditorId =
     editingId != null && props.items.some((item) => item.id === editingId)
@@ -136,8 +146,34 @@ export const ShelfQueue = memo(function ShelfQueue(props: ComposerShelfQueueProp
   const editing = openEditorId != null;
   const expanded = open || editing;
   const listId = `composer-shelf-queue-${props.listId}`;
+  // Closing the editor puts focus back on the row's Edit button; when the row
+  // is gone (sent meanwhile), on the composer.
+  const closeEditor = (itemId: string) => {
+    setEditingId(null);
+    setEditingContent("");
+    requestAnimationFrame(() => {
+      const root = rootRef.current;
+      const editButton = root?.querySelector<HTMLElement>(
+        `[data-queued-turn-id="${CSS.escape(itemId)}"] [data-queue-edit]`,
+      );
+      (editButton ?? findComposerEditor(root))?.focus();
+    });
+  };
+  // Deleting a row moves focus to the next row's Delete (or the previous
+  // one's), and to the composer once the queue is empty.
+  const removeItem = (itemId: string, control: HTMLElement) => {
+    const root = rootRef.current;
+    removeAndRestoreFocus({
+      controls: Array.from(
+        root?.querySelectorAll<HTMLElement>("[data-queue-delete]") ?? [],
+      ),
+      removedControl: control,
+      fallback: findComposerEditor(root),
+      remove: () => props.onRemove(itemId),
+    });
+  };
   return (
-    <div data-testid="composer-shelf-queue">
+    <div ref={rootRef} data-testid="composer-shelf-queue">
       <div className={sx(styles.line)} role="group" aria-label={i18n.t("composer:shelfQueue.ariaLabel")}>
         <span className={sx(styles.mark)}>
           <CornerDownRight aria-hidden className={sx(styles.queueIcon)} />
@@ -169,7 +205,19 @@ export const ShelfQueue = memo(function ShelfQueue(props: ComposerShelfQueueProp
                 <QueueResumeButton onResume={props.onResume} />
               ) : null}
               {props.onClearAll ? (
-                <Button variant="quiet" size="xs" onClick={props.onClearAll} xstyle={styles.quiet}>
+                <Button
+                  variant="quiet"
+                  size="xs"
+                  onClick={() => {
+                    // The queue leaves with its button; focus goes back to the composer.
+                    const editor = findComposerEditor(rootRef.current);
+                    props.onClearAll?.();
+                    requestAnimationFrame(() => {
+                      if (editor?.isConnected) editor.focus();
+                    });
+                  }}
+                  xstyle={styles.quiet}
+                >
                   {i18n.t("composer:shelfQueue.shelfQueue2")}</Button>
               ) : null}
             </>
@@ -232,14 +280,17 @@ export const ShelfQueue = memo(function ShelfQueue(props: ComposerShelfQueueProp
             setEditingContent(item.content);
           }}
           onCancelEdit={() => {
-            setEditingId(null);
-            setEditingContent("");
+            if (editingId) closeEditor(editingId);
           }}
           onSaveEdit={(itemId) => {
-            props.onUpdate({ itemId, content: editingContent.trim() });
-            setEditingId(null);
-            setEditingContent("");
+            // The owner refuses an edit that would leave nothing to send; the
+            // editor stays open so the text is not lost to a stray Enter.
+            if (props.onUpdate({ itemId, content: editingContent.trim() }) === false) {
+              return;
+            }
+            closeEditor(itemId);
           }}
+          onRemoveItem={removeItem}
         />
       ) : null}
     </div>
@@ -270,6 +321,7 @@ interface QueueListProps extends ComposerShelfQueueProps {
   onStartEdit: (item: PromptDraftQueuedTurn) => void;
   onCancelEdit: () => void;
   onSaveEdit: (itemId: string) => void;
+  onRemoveItem: (itemId: string, control: HTMLElement) => void;
 }
 
 function QueueList(props: QueueListProps) {
@@ -388,8 +440,10 @@ function QueueItem(
   });
   const isEditing = props.editingId === item.id;
   if (isEditing) {
+    const canSave = canSaveQueuedTurnEdit(item, props.editingContent);
+    const hintId = `queued-turn-edit-hint-${item.id}`;
     return (
-      <li className={sx(styles.item, styles.itemEditing)}>
+      <li className={sx(styles.item, styles.itemEditing)} data-queued-turn-id={item.id}>
         <span className={sx(styles.itemSlot)}>
           <span className={sx(styles.itemIndex)}>{index + 1}</span>
         </span>
@@ -397,6 +451,8 @@ function QueueItem(
           <Textarea
             value={props.editingContent}
             aria-label={i18n.t("composer:shelfQueue.ariaLabel8", { value1: index + 1 })}
+            aria-describedby={canSave ? undefined : hintId}
+            aria-invalid={canSave ? undefined : true}
             autoFocus
             onChange={(event) => props.onEditingContentChange(event.target.value)}
             onKeyDown={(event) => {
@@ -418,11 +474,23 @@ function QueueItem(
             }}
             xstyle={styles.editTextarea}
           />
-          <p className={sx(styles.itemDelivery)}>{i18n.t("composer:shelfQueue.deliveryHeld")}</p>
+          {canSave ? (
+            <p className={sx(styles.itemDelivery)}>{i18n.t("composer:shelfQueue.deliveryHeld")}</p>
+          ) : (
+            <p id={hintId} className={sx(styles.itemCaution)} data-queue-edit-empty="">
+              {i18n.t("composer:shelfQueue.emptyEditHint")}
+            </p>
+          )}
           <div className={sx(styles.editActions)}>
             <Button variant="quiet" size="xs" onClick={props.onCancelEdit}>
               {i18n.t("composer:shelfQueue.queueItem")}</Button>
-            <Button variant="primary" size="xs" onClick={() => props.onSaveEdit(item.id)}>
+            <Button
+              variant="primary"
+              size="xs"
+              disabled={!canSave}
+              aria-describedby={canSave ? undefined : hintId}
+              onClick={() => props.onSaveEdit(item.id)}
+            >
               {i18n.t("composer:shelfQueue.queueItem2")}</Button>
           </div>
         </div>
@@ -530,6 +598,7 @@ function QueueItem(
             size="xs"
             iconOnly
             aria-label={i18n.t("composer:shelfQueue.ariaLabel11", { value1: position })}
+            data-queue-edit=""
             onClick={() => props.onStartEdit(item)}
             xstyle={styles.quiet}
           >
@@ -542,7 +611,8 @@ function QueueItem(
             size="xs"
             iconOnly
             aria-label={i18n.t("composer:shelfQueue.ariaLabel12", { value1: position })}
-            onClick={() => props.onRemove(item.id)}
+            data-queue-delete=""
+            onClick={(event) => props.onRemoveItem(item.id, event.currentTarget)}
             xstyle={styles.itemDanger}
           >
             <Trash2 aria-hidden />

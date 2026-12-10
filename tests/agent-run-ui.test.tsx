@@ -123,7 +123,7 @@ describe("agent run result card", () => {
   test("a ready run closes the conversation with its result", () => {
     const html = card(runs.ready);
     expect(html).toContain('data-testid="agent-run-result"');
-    expect(html).toContain("Completed");
+    expect(html).toContain("Done");
     expect(html).toContain("Implementer · 23m");
     expect(html).toContain("Checked by Stave");
     expect(html).toContain("Met · agent reported");
@@ -179,7 +179,7 @@ describe("agent run in the Progress tab", () => {
     const html = panel(runs.ready);
     expect(html).toContain('data-testid="agent-run-panel"');
     expect(html).toContain("Implementer");
-    expect(html).toContain("Completed");
+    expect(html).toContain("Done");
     expect(html).toContain("Done when");
     expect(html).toContain("Checked by Stave");
     expect(html).toContain("Run report");
@@ -394,6 +394,6 @@ test("an unknown usage reset reads as Halted · Usage limit with the reason and 
   expect(html).toContain("Halted · Usage limit");
   expect(html).toContain("reset time is unknown");
   expect(html).toContain("Resume now");
-  expect(html).not.toContain("Running · Waiting");
+  expect(html).not.toContain("Working · Waiting");
   expect(card(unknown)).toBe("");
 });

@@ -1,18 +1,27 @@
 import { describe, expect, test } from "bun:test";
 import {
   buildApprovalGuidancePrompt,
-  shouldHandleApprovalEnterShortcut,
+  shouldHandleApprovalAllowShortcut,
   shouldHandleApprovalTabShortcut,
 } from "@/components/session/chat-input.utils";
 
 describe("approval shortcuts", () => {
-  test("accepts Enter on neutral targets", () => {
-    expect(shouldHandleApprovalEnterShortcut({
+  test("accepts Cmd/Ctrl+Enter on neutral targets, never a plain Enter", () => {
+    for (const modifier of [{ metaKey: true }, { ctrlKey: true }]) {
+      expect(shouldHandleApprovalAllowShortcut({
+        key: "Enter",
+        ...modifier,
+        targetTagName: "DIV",
+        targetRole: null,
+        targetIsContentEditable: false,
+      })).toBe(true);
+    }
+    expect(shouldHandleApprovalAllowShortcut({
       key: "Enter",
       targetTagName: "DIV",
       targetRole: null,
       targetIsContentEditable: false,
-    })).toBe(true);
+    })).toBe(false);
   });
 
   test("blocks Tab guidance shortcut inside editable targets", () => {

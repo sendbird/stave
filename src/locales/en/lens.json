@@ -166,8 +166,6 @@
   "lensFeedbackComparison": {
     "capturing": "Capturing…",
     "compareCurrentTarget": "Compare current target",
-    "applyCapturedSize": "Apply captured size",
-    "capturedSizeApplied": "Preview resized to the captured viewport.",
     "noOriginalImageWasCapturedSelectThe": "No original image was captured. Select the target again to start a visual comparison.",
     "originalTarget": "Original target",
     "before": "Before",
@@ -176,7 +174,11 @@
     "confirmThisIsTheSameTargetAnd": "Confirm this is the same target and inspect the change. Matching a selector does not prove the issue is fixed.",
     "thePageChangedCaptureItAgainTo": "The page changed. Capture it again to review.",
     "couldNotCaptureTheCurrentTarget": "Could not capture the current target.",
-    "captureFailed": "Capture failed."
+    "captureFailed": "Capture failed.",
+    "matchSize": "Match {{width}}×{{height}} and check again",
+    "matchingSize": "Matching size…",
+    "sizeStillDiffers": "The page measures {{currentWidth}}×{{currentHeight}}, not {{width}}×{{height}}. Resize the pane to that size, then compare.",
+    "sizeNotSettable": "Lens can't set {{width}}×{{height}} for you. Resize the pane to that size, then compare."
   },
   "lensFeedbackTray": {
     "sentVisualFeedback": "Sent visual feedback",
@@ -310,6 +312,8 @@
     "openADevelopmentPreviewOrAWeb": "Open a development preview or a web page. Point to what needs attention and send the element, image, or comment to your active task.",
     "enterAPageAddress": "Enter a page address",
     "startADevServer": "Start a dev server",
+    "runningInThisWorkspace": "Running in this workspace",
+    "openRunningServer": "Open {{address}} in Lens",
     "inspectComment": "Inspect & comment.",
     "selectAnElementOrMarkAnArea": "Select an element or mark an area to give an agent precise context.",
     "checkBehavior": "Check behavior.",
@@ -319,7 +323,11 @@
     "loadingPage": "Loading page",
     "thePageCouldNotBeLoaded": "The page could not be loaded.",
     "retryLoading": "Retry loading",
-    "checkTheAddress": "Check the address"
+    "checkTheAddress": "Check the address",
+    "restoreFailedTitle": "The page could not be opened.",
+    "restoreSessionFailed": "Lens could not start for this tab, so {{url}} was not restored.",
+    "restoreNavigationFailed": "{{url}} did not load in this tab.",
+    "restoreRetry": "Try the original address again"
   },
   "useLensAnnotationSync": {
     "draftCommentLimit": "This draft has {{limit}} Lens comments. Send or remove a comment before adding another.",

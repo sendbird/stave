@@ -12,6 +12,7 @@ import { vars } from "@/components/aui/tokens/tokens.stylex";
 import { sx, type StyleXValue } from "@/components/aui/utils/stylex";
 import { describeApprovalDecider } from "@/components/approvals/ApprovalRecord";
 import { getToolTitle } from "@/components/session/message/assistant-trace.utils";
+import { APPROVAL_DELIVERY_GUARD_MS } from "@/components/session/approval-delivery-guard";
 import { formatTime } from "@/i18n/format";
 import { readApprovalDeadline } from "@/lib/approvals/approval-expiry";
 import type { ApprovalRisk } from "@/lib/approvals/approval-resolution";
@@ -30,12 +31,7 @@ import {
 import { useAppStore } from "@/store/app.store";
 import type { ApprovalPart } from "@/types/chat";
 
-/**
- * How long a sent decision keeps the controls blocked while the part is still
- * pending: just past the provider's 30 s acknowledgement, so a delivery that
- * failed silently can be retried instead of leaving the card locked.
- */
-export const APPROVAL_DELIVERY_GUARD_MS = 32_000;
+export { APPROVAL_DELIVERY_GUARD_MS };
 
 export interface ToolApprovalDecision {
   approved: boolean;
@@ -77,6 +73,24 @@ export function ApprovalExpiryNote(props: { part: Pick<ApprovalPart, "expiresAt"
         i18nKey="approval.autoDeniesAt"
         components={{ time: <time dateTime={deadline.toISOString()}>{formatTime(deadline)}</time> }}
       />
+    </span>
+  );
+}
+
+/**
+ * "Couldn't confirm delivery": the delivery guard passed while the request is
+ * still pending. Shown only then, so a confirmed answer never reopens the
+ * decisions; choosing again answers the same request.
+ */
+export function ApprovalDeliveryUnconfirmedNote(props: { xstyle?: StyleXValue }) {
+  useTranslation();
+  return (
+    <span
+      className={sx(styles.actionNote, props.xstyle)}
+      data-approval-delivery-unconfirmed=""
+      role="status"
+    >
+      {i18n.t("ui:approval.deliveryUnconfirmed")}
     </span>
   );
 }
@@ -129,7 +143,7 @@ export function toToolApprovalDecision(
  * shortcut list, its docs and the card agree: Cmd+Enter on macOS, Ctrl+Enter
  * elsewhere. The keycaps are decoration; `aria-keyshortcuts` carries it.
  */
-function useAllowOnceShortcut() {
+export function useAllowOnceShortcut() {
   return useMemo(() => {
     const platform = resolveKeybindingPlatform();
     const [keys = "mod+enter"] = getDefaultKeybindingKeys(getKeybinding("approval.allow-once"), platform);
@@ -218,6 +232,11 @@ export type ToolApprovalCardProps = {
   density?: "default" | "compact";
   /** Controlled in-flight state; omit to let the card track its own. */
   busy?: boolean;
+  /**
+   * With a controlled `busy`: the caller's delivery guard passed while the
+   * request is still pending. Ignored when the card tracks its own.
+   */
+  deliveryUnconfirmed?: boolean;
   /** Blocks the decisions without claiming one is being recorded. */
   disabled?: boolean;
   /** Why the controls are blocked, shown after the decision set. */
@@ -262,8 +281,9 @@ export type ToolApprovalCardProps = {
  * honors it and the answer goes straight to it, "Deny"), answers Cmd/Ctrl+Enter
  * as "Allow once" while the card holds focus, and blocks the decision set from
  * the moment one is sent until the part leaves pending or the delivery guard
- * passes. A surface that coordinates several cards passes `busy` itself;
- * otherwise the card keeps its own.
+ * passes; then, with the request still pending, it says delivery could not be
+ * confirmed and offers the decisions again. A surface that coordinates
+ * several cards passes `busy` itself; otherwise the card keeps its own.
  */
 export function ToolApprovalCard(props: ToolApprovalCardProps) {
   useTranslation();
@@ -272,6 +292,7 @@ export function ToolApprovalCard(props: ToolApprovalCardProps) {
     onDecide,
     density = "default",
     busy: controlledBusy,
+    deliveryUnconfirmed,
     disabled = false,
     note,
     actions,
@@ -280,31 +301,43 @@ export function ToolApprovalCard(props: ToolApprovalCardProps) {
     ...rest
   } = props;
   const pending = part.state === "approval-requested";
-  const [sentRequestId, setSentRequestId] = useState<string | null>(null);
-  const ownBusy = pending && sentRequestId === part.requestId;
+  // The decision this card sent, and whether the guard passed before the
+  // request left pending. Both read against the current part, so a card
+  // reused for another request starts clean.
+  const [sent, setSent] = useState<{
+    requestId: string;
+    phase: "sending" | "unconfirmed";
+  } | null>(null);
+  const ownSent = pending && sent?.requestId === part.requestId ? sent.phase : null;
+  const ownBusy = ownSent === "sending";
   const allowOnceShortcut = useAllowOnceShortcut();
 
   useEffect(() => {
     if (!ownBusy) {
       return;
     }
+    const requestId = part.requestId;
     const timer = window.setTimeout(
-      () => setSentRequestId(null),
+      () => setSent({ requestId, phase: "unconfirmed" }),
       APPROVAL_DELIVERY_GUARD_MS,
     );
     return () => window.clearTimeout(timer);
-  }, [ownBusy]);
+  }, [ownBusy, part.requestId]);
 
   const busy = controlledBusy ?? ownBusy;
+  const unconfirmed = pending && !busy && (
+    controlledBusy === undefined ? ownSent === "unconfirmed" : deliveryUnconfirmed === true
+  );
   const offersAllowAlways = part.supportsAllowAlways === true && allowAlways !== false;
   const shellScope = pending && offersAllowAlways
     ? describeShellAlwaysAllowScope(part.trustedToolEntry)
     : undefined;
   const expires = pending && readApprovalDeadline(part.expiresAt) !== null;
   const hostActions =
-    note != null || actions != null || expires || shellScope ? (
+    note != null || actions != null || expires || shellScope || unconfirmed ? (
       <>
         {actions}
+        {unconfirmed ? <ApprovalDeliveryUnconfirmedNote /> : null}
         {note}
         {expires ? <ApprovalExpiryNote part={part} /> : null}
         {shellScope ? <span className={sx(styles.actionNote)}>{shellScope}</span> : null}
@@ -364,7 +397,7 @@ export function ToolApprovalCard(props: ToolApprovalCardProps) {
               if (busy) {
                 return;
               }
-              setSentRequestId(part.requestId);
+              setSent({ requestId: part.requestId, phase: "sending" });
               onDecide(toToolApprovalDecision(decision));
             }
       }

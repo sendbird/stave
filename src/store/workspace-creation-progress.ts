@@ -9,10 +9,22 @@ type StepState = {
   detail?: string;
   /** The one line that names a failure, shown while its full `detail` log is closed. */
   reason?: string;
-  retry?: () => Promise<void>;
+  retry?: () => Promise<WorkspaceCreationRetryOutcome | undefined>;
   /** When the step last started and ended (`Date.now()`), for its elapsed time. */
   startedAt?: number;
   endedAt?: number;
+};
+/**
+ * What a retry that finished preparation reports: the workspace and its first
+ * task, with the first task's warning when its run did not start (blocked,
+ * unconfirmed). The original request already answered with the failure, so
+ * whoever retried shows this.
+ */
+export type WorkspaceCreationRetryOutcome = {
+  workspaceId: string;
+  taskId: string;
+  noticeLevel?: "warning";
+  message?: string;
 };
 export type WorkspaceCreationProgress = {
   taskTitle: string;
@@ -87,6 +99,12 @@ export class WorkspaceCreationStepError extends Error {
 }
 
 /**
+ * The first task held before anything was sent, so retrying it cannot send
+ * twice. Any other failure of the task step may have sent and is never retried.
+ */
+export class WorkspaceFirstTaskHeldError extends WorkspaceCreationStepError {}
+
+/**
  * The line that names a failed step: its reason, else the log's first error line (Git
  * prints "Preparing worktree" before its "fatal:"), else the log's first line.
  */
@@ -101,6 +119,7 @@ type CreationStepResult = Omit<StepState, "retry" | "status"> & { status: "compl
 export function runWorkspaceCreationSteps(
   progress: ReturnType<typeof beginWorkspaceCreation>,
   handlers: Record<WorkspaceCreationStep, () => Promise<CreationStepResult | void>>,
+  retryOutcome?: () => WorkspaceCreationRetryOutcome | undefined,
 ) {
   let running = false;
   const runFrom = async (start: number) => {
@@ -119,10 +138,12 @@ export function runWorkspaceCreationSteps(
           progress.update(step, {
             status: "failed", detail, startedAt, endedAt: Date.now(),
             reason: error instanceof WorkspaceCreationStepError ? error.reason : undefined,
-            // A first send with an unknown outcome must never be replayed.
-            retry: step === "task" ? undefined : async () => {
-              if (progress.current()?.steps[step].status !== "failed") return;
+            // A first send with an unknown outcome must never be replayed;
+            // one held before it was sent can be.
+            retry: step === "task" && !(error instanceof WorkspaceFirstTaskHeldError) ? undefined : async () => {
+              if (progress.current()?.steps[step].status !== "failed") return undefined;
               await runFrom(index).catch(() => {});
+              return progress.current() ? undefined : retryOutcome?.();
             },
           });
           throw error;

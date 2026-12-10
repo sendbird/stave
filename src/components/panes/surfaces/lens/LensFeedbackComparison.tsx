@@ -6,8 +6,8 @@ import { AsyncBoundary } from "@/components/system/AsyncBoundary";
 import { ReviewVersionCompare } from "@/components/system/ReviewVersionCompare";
 import type { LensAnnotation } from "@/lib/lens/lens.types";
 import { getLensCommentImageId } from "@/lib/lens/lens-annotation-attachment";
-import { LensViewportDimensionSchema } from "@/lib/lens/lens-viewport";
 import { matchesSession } from "@/lib/lens/lens-log-format";
+import { lensResizeSizeFor, lensViewportDifference, lensViewportMatches } from "@/lib/lens/lens-feedback-comparison";
 import type { LensReviewRecord, LensReviewVerdict } from "@/lib/lens/lens-review-record";
 import { feedbackStyles as styles } from "./lens-feedback.styles";
 import { LensReviewRecordView } from "./LensReviewRecordView";
@@ -32,7 +32,9 @@ export function LensFeedbackComparison({ taskId, workspaceId, lensSessionId, ann
   const saved = useLensReviewRecord({ taskId, annotationId: annotation.id });
   const [capture, setCapture] = useState<{ dataUrl: string; documentId: string; pageKey: string }>();
   const [message, setMessage] = useState<string>();
-  const [busy, setBusy] = useState<"compare" | "viewport" | "save" | null>(null);
+  const [busy, setBusy] = useState<"compare" | "save" | "resize" | null>(null);
+  /** The page's measured viewport when only its size differs from the capture's. */
+  const [sizeGap, setSizeGap] = useState<{ width: number; height: number; devicePixelRatio: number }>();
   const generation = useRef(0);
   const hasCapture = useRef(false);
   hasCapture.current = capture !== undefined;
@@ -45,42 +47,55 @@ export function LensFeedbackComparison({ taskId, workspaceId, lensSessionId, ann
       // An undecided capture is of a document that is gone; a saved record stays and is read again.
       if (hasCapture.current) setMessage(i18n.t("lens:lensFeedbackComparison.thePageChangedCaptureItAgainTo"));
       setCapture(undefined);
+      setSizeGap(undefined);
       refreshSaved();
     });
     return () => { generation.current++; unsubscribe?.(); };
   }, [workspaceId, lensSessionId, refreshSaved]);
 
-  const { width, height } = annotation.review.page.viewport;
-  const canApplyCapturedSize = Boolean(window.api?.lens?.setViewportSize) &&
-    LensViewportDimensionSchema.safeParse(width).success &&
-    LensViewportDimensionSchema.safeParse(height).success;
-
-  async function applyCapturedSize() {
-    const token = ++generation.current;
-    setBusy("viewport");
-    setMessage(undefined);
-    try {
-      const result = await window.api?.lens?.setViewportSize?.({ workspaceId, lensSessionId, width, height });
-      if (token === generation.current) setMessage(i18n.t(result?.ok
-        ? "lens:lensFeedbackComparison.capturedSizeApplied"
-        : "lens:lensChrome.viewportResizeFailed"));
-    } catch {
-      if (token === generation.current) setMessage(i18n.t("lens:lensChrome.viewportResizeFailed"));
-    } finally {
-      if (token === generation.current) setBusy(null);
-    }
-  }
-
   async function compare() {
     const token = ++generation.current;
-    setBusy("compare"); setMessage(undefined); setCapture(undefined);
+    setBusy("compare"); setMessage(undefined); setCapture(undefined); setSizeGap(undefined);
     try {
       const result = await window.api?.lens?.compareAnnotation({ workspaceId, lensSessionId, annotation });
       if (token !== generation.current) return;
+      // Only the size differs: the capture's size can be restored and compared again. Pixel ratio or page state still need a re-check.
+      if (result?.code === "viewport" && result.viewport && lensViewportDifference(annotation.review.page.viewport, result.viewport) === "size") {
+        setSizeGap(result.viewport);
+        setMessage(result.message);
+        return;
+      }
       if (!result?.ok || !result.dataUrl || !result.documentId || !result.pageKey) throw new Error(result?.message ?? i18n.t("lens:lensFeedbackComparison.couldNotCaptureTheCurrentTarget"));
       setCapture({ dataUrl: result.dataUrl, documentId: result.documentId, pageKey: result.pageKey });
     } catch (error) { if (token === generation.current) setMessage(error instanceof Error ? error.message : i18n.t("lens:lensFeedbackComparison.captureFailed")); }
     finally { if (token === generation.current) setBusy(null); }
+  }
+
+  /**
+   * Restores the capture's size with Lens's own resize action, then compares
+   * again only when the page measures exactly the captured size; otherwise it
+   * says what the page measured and leaves the comparison stopped.
+   */
+  async function matchSizeAndCompare(size: NonNullable<ReturnType<typeof lensResizeSizeFor>>) {
+    const token = ++generation.current;
+    const target = annotation.review.page.viewport;
+    setBusy("resize"); setMessage(undefined);
+    let measured: { width: number; height: number } | null = null;
+    try {
+      const result = await window.api?.lens?.setViewportSize?.({ workspaceId, lensSessionId, ...size });
+      if (token !== generation.current) return;
+      if (result?.ok && result.viewport) measured = { width: result.viewport.innerWidth, height: result.viewport.innerHeight };
+    } catch { /* The session or window may close mid-resize; reported below. */ }
+    if (token !== generation.current) return;
+    setBusy(null);
+    if (!measured) { setMessage(i18n.t("lens:lensChrome.viewportResizeFailed")); return; }
+    if (!lensViewportMatches(target, measured)) {
+      setSizeGap({ ...measured, devicePixelRatio: target.devicePixelRatio });
+      setMessage(i18n.t("lens:lensFeedbackComparison.sizeStillDiffers", { width: target.width, height: target.height, currentWidth: measured.width, currentHeight: measured.height }));
+      return;
+    }
+    setSizeGap(undefined);
+    await compare();
   }
 
   async function decide(verdict: LensReviewVerdict) {
@@ -114,17 +129,21 @@ export function LensFeedbackComparison({ taskId, workspaceId, lensSessionId, ann
 
   const aspectRatio = targetAspectRatio(annotation);
   const hasRecord = saved.state.status === "ready" && saved.state.data.record !== null;
+  const captured = annotation.review.page.viewport;
+  // Only a size Lens can set is offered; until the page measures it, comparing stays off.
+  const resizeSize = sizeGap && window.api?.lens?.setViewportSize ? lensResizeSizeFor(captured) : null;
   return <div className={sx(styles.editor)}>
     <div className={sx(styles.actions)}>
-      <Button size="xs" disabled={busy !== null || !original} onClick={() => void compare()}>
+      <Button size="xs" disabled={busy !== null || !original || resizeSize !== null} onClick={() => void compare()}>
         {busy === "compare" ? i18n.t("lens:lensFeedbackComparison.capturing") : hasRecord ? i18n.t("lens:lensReviewRecord.compareAgain") : i18n.t("lens:lensFeedbackComparison.compareCurrentTarget")}
       </Button>
-      {original && canApplyCapturedSize && !capture ? (
-        <Button size="xs" variant="quiet" disabled={busy !== null} onClick={() => void applyCapturedSize()}>
-          {i18n.t("lens:lensFeedbackComparison.applyCapturedSize")}
-        </Button>
-      ) : null}
+      {resizeSize !== null ? <Button size="xs" variant="primary" disabled={busy !== null || !original} data-lens-compare-match-size={`${captured.width}x${captured.height}`}
+        onClick={() => void matchSizeAndCompare(resizeSize)}>
+        {busy === "resize" ? i18n.t("lens:lensFeedbackComparison.matchingSize") : i18n.t("lens:lensFeedbackComparison.matchSize", { width: captured.width, height: captured.height })}
+      </Button> : null}
     </div>
+    {sizeGap && resizeSize === null ? <p className={sx(styles.hint)} data-lens-compare-size-manual="">
+      {i18n.t("lens:lensFeedbackComparison.sizeNotSettable", { width: captured.width, height: captured.height })}</p> : null}
     {!original ? <p className={sx(styles.hint)}>{i18n.t("lens:lensFeedbackComparison.noOriginalImageWasCapturedSelectThe")}</p> : null}
     {capture && original ? (
       <section className={sx(styles.record)} aria-label={i18n.t("lens:lensReviewRecord.pendingRegion")}>

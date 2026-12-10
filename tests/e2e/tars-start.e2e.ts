@@ -25,9 +25,9 @@ test.describe("Tars start screen", () => {
     await open(page, "start=true&tray=true");
     const controls = start(page).getByRole("button");
     const total = await controls.count();
-    // Counts first, then the examples by group.
+    // Counts first, then the disclosure and examples by group.
     expect(await controls.evaluateAll((nodes) => nodes.map((node) => (node as HTMLElement).dataset.tarsStartCount ? "count" : (node as HTMLElement).dataset.tarsStartExample ? "example" : "other")))
-      .toEqual([...Array(await start(page).locator("[data-tars-start-count]").count()).fill("count"), ...Array(await start(page).locator("[data-tars-start-example]").count()).fill("example")]);
+      .toEqual([...Array(await start(page).locator("[data-tars-start-count]").count()).fill("count"), "other", ...Array(await start(page).locator("[data-tars-start-example]").count()).fill("example")]);
     expect(total).toBeGreaterThan(6);
     await controls.first().focus();
     for (let index = 0; index < total; index++) {
@@ -89,12 +89,16 @@ test.describe("Tars start screen", () => {
 
   test("each Right now count opens its lane in the work list", async ({ page }) => {
     await open(page, "start=true&tray=true");
+    const running = view(page).locator("[data-tars-running-status]");
     await expect(count(page, "needsYou")).toHaveText("1 needs you");
     await expect(count(page, "finishedToday")).toHaveText(/finished today/);
     await count(page, "needsYou").click();
     await expect.poll(() => holdsFocus(page, '[data-tars-tray-lane="needsYou"]')).toBe(true);
-    await count(page, "running").click();
-    await expect.poll(() => holdsFocus(page, '[data-tars-tray-lane="running"]')).toBe(true);
+    await expect(count(page, "running")).toHaveCount(0);
+    await expect(view(page).locator("[data-tars-tray-indicator]")).not.toContainText("in progress");
+    await expect(running).toHaveCount(1);
+    await running.click();
+    await expect(lane(page, "running").locator('[data-tars-card="billing"] [data-tars-card-title]')).toBeFocused();
     // Done is folded until asked for: the count opens it at the work that finished.
     await expect(lane(page, "done").locator("button[aria-expanded]").first()).toHaveAttribute("aria-expanded", "false");
     await count(page, "finishedToday").click();
@@ -103,7 +107,7 @@ test.describe("Tars start screen", () => {
     // Narrow, the work list is a popover: the count opens it on its lane.
     await page.setViewportSize({ width: 390, height: 844 });
     await page.keyboard.press("Escape");
-    await count(page, "running").click();
+    await running.click();
     await expect(page.getByRole("dialog")).toBeVisible();
     await expect.poll(() => holdsFocus(page, '[role="dialog"] [data-tars-tray-lane="running"]')).toBe(true);
   });
@@ -114,9 +118,48 @@ test.describe("Tars start screen", () => {
     await expect(start(page).locator("[data-tars-start-repositories-more]")).toHaveText("+3 more");
     await expect(example(page, "delegate")).toBeVisible();
     await open(page, "start=true&noRepositories=true");
-    await expect(start(page).locator("[data-tars-start-no-repositories]")).toContainText("Open repository");
+    const addRepository = start(page).locator("[data-tars-start-no-repositories]").getByRole("button", { name: "Open repository" });
     await expect(example(page, "delegate")).toHaveCount(0);
     await expect(start(page).locator("[data-tars-start-repository]")).toHaveCount(0);
+    await page.evaluate(() => {
+      Object.assign(window.api!, { fs: { ...window.api?.fs, resolvePath: async ({ inputPath }: { inputPath: string }) =>
+        inputPath === "/tmp/added-repository"
+          ? { ok: true, rootPath: inputPath, rootName: "added-repository", files: [] }
+          : { ok: false, stderr: "Invalid path." },
+      } });
+    });
+    await addRepository.click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByRole("textbox").fill("/tmp/invalid");
+    await dialog.getByRole("textbox").press("Enter");
+    await expect(dialog.getByText("Invalid path.")).toBeVisible();
+    await dialog.getByRole("textbox").fill("/tmp/added-repository");
+    await dialog.getByRole("textbox").press("Enter");
+    await expect(dialog).toHaveCount(0);
+    await expect(addRepository).toHaveCount(0);
+    await expect(start(page).locator("[data-tars-start-repository]")).toHaveText("added-repository");
+    await expect(example(page, "delegate")).toBeVisible();
+  });
+
+  test("keeps more examples behind a keyboard disclosure at 820px", async ({ page }) => {
+    await page.setViewportSize({ width: 820, height: 900 });
+    for (const [lang, theme, done, archive] of [
+      ["en", "light", "Empty the Done list", "Archive finished workspaces"],
+      ["ko", "dark", "완료 목록 비우기", "완료된 워크스페이스 보관"],
+    ]) {
+      await open(page, `start=true&tray=true&lang=${lang}&theme=${theme}`);
+      await expect(example(page, "clearDone")).toHaveAccessibleName(done!);
+      await expect(example(page, "cleanup")).toHaveAccessibleName(archive!);
+      await expect(example(page, "queue")).toHaveCount(0);
+      const disclosure = start(page).locator("[data-tars-start-more]");
+      await disclosure.press("Enter");
+      await expect(disclosure).toHaveAttribute("aria-expanded", "true");
+      await expect(example(page, "queue")).toBeVisible();
+      expect(await start(page).evaluate((node) => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(1);
+      await disclosure.press("Enter");
+      await expect(disclosure).toBeFocused();
+      await expect(example(page, "queue")).toHaveCount(0);
+    }
   });
 
   test("a window too short for it shows it from its top, and the transcript follows again once it fits or a message is sent", async ({ page }) => {

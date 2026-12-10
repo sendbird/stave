@@ -1,7 +1,9 @@
-import { createContext, useContext, useEffect, useId, useRef } from "react";
+import { createContext, useContext, useEffect, useId, useRef, useState } from "react";
 import { FolderGit2 } from "lucide-react";
 import { useTranslation } from "@/i18n";
 import { Button } from "@/components/ui";
+import { OpenPathDialog } from "@/components/layout/OpenPathDialog";
+import { useAppStore } from "@/store/app.store";
 import { VisuallyHidden } from "@/components/aui/components/VisuallyHidden";
 import { textWrap } from "@/components/aui/recipes/text-wrap";
 import { sx } from "@/components/aui/utils/stylex";
@@ -24,6 +26,7 @@ export interface TarsStartInfo {
 
 /** Without a Tars view around it (a test, a story) the start screen shows the greeting and the examples that need nothing. */
 const NO_INFO: TarsStartInfo = { counts: [], onOpenCount: () => undefined, repositories: null, canPublish: false, canClear: false };
+const SECONDARY_EXAMPLES = new Set(["bulkControl", "workspace", "queue", "clearConversation"]);
 
 /** The Tars view publishes the start screen's facts here, so the conversation only places the screen. */
 export const TarsStartContext = createContext<TarsStartInfo>(NO_INFO);
@@ -82,6 +85,8 @@ export function TarsStart({ name, info, suggestions, onExample }: {
   const { t } = useTranslation(["shell", "workspace"]);
   const id = useId();
   const root = useRef<HTMLElement>(null);
+  const [moreExamples, setMoreExamples] = useState(false);
+  const [repositoryDialogOpen, setRepositoryDialogOpen] = useState(false);
   // A transcript holds to its end, which would open a start screen taller than the window on its last lines. It is read from its
   // top, so once the transcript has settled (two frames) it is shown from there; a transcript that fits does not move.
   useEffect(() => {
@@ -100,7 +105,10 @@ export function TarsStart({ name, info, suggestions, onExample }: {
       requestAnimationFrame(() => requestAnimationFrame(sync));
     };
   }, []);
-  const groups = buildTarsStartGroups({ repositories: info.repositories ? info.repositories.length : null, canPublish: info.canPublish, canClear: info.canClear, suggestions });
+  const groups = buildTarsStartGroups({ repositories: info.repositories ? info.repositories.length : null, canPublish: info.canPublish, canClear: info.canClear, suggestions })
+    .map((group) => ({ ...group, examples: group.examples.toSorted((a, b) => Number(SECONDARY_EXAMPLES.has(a.id)) - Number(SECONDARY_EXAMPLES.has(b.id))) }));
+  const canExpand = groups.some((group) => group.examples.length > 2);
+  const counts = info.counts.filter((entry) => entry.kind !== "running");
   const shown = info.repositories?.slice(0, TARS_START_REPOSITORIES_MAX) ?? [];
   const more = (info.repositories?.length ?? 0) - shown.length;
   return <section ref={root} className={sx(styles.root, textWrap.keepAll)} aria-labelledby={`${id}-greeting`} data-tars-welcome="" data-tars-start="">
@@ -108,10 +116,10 @@ export function TarsStart({ name, info, suggestions, onExample }: {
       <h2 id={`${id}-greeting`} className={sx(styles.greeting)}>{t("shell:tars.start.greeting", { name })}</h2>
       <p className={sx(styles.description)}>{t("shell:tars.start.intro")}</p>
     </div>
-    {info.counts.length ? <section className={sx(styles.line)} aria-labelledby={`${id}-now`} data-tars-start-now="">
+    {counts.length ? <section className={sx(styles.line)} aria-labelledby={`${id}-now`} data-tars-start-now="">
       <h3 id={`${id}-now`} className={sx(styles.heading, styles.besideControls)}>{t("shell:tars.start.now.title")}</h3>
       <ul className={sx(styles.row)}>
-        {info.counts.map((entry) => <li key={entry.kind} className={sx(styles.item)}>
+        {counts.map((entry) => <li key={entry.kind} className={sx(styles.item)}>
           <Button type="button" variant="secondary" size="xs" xstyle={styles.button} aria-describedby={`${id}-open-${entry.kind}`}
             title={t(`shell:tars.start.now.open.${entry.kind}`)} data-tars-start-count={entry.kind} data-tars-start-count-value={entry.count} onClick={() => info.onOpenCount(entry)}>
             <span className={sx(styles.buttonLabel)}>{t(`shell:tars.start.now.${entry.kind}`, { count: entry.count })}</span>
@@ -122,11 +130,16 @@ export function TarsStart({ name, info, suggestions, onExample }: {
     </section> : null}
     {groups.length ? <section className={sx(styles.section)} aria-labelledby={`${id}-examples`} data-tars-start-examples="">
       <h3 id={`${id}-examples`} className={sx(styles.heading)}>{t("shell:tars.start.examples.title")}</h3>
-      <div className={sx(styles.groups)}>
+      {canExpand ? <Button type="button" variant="ghost" size="xs" xstyle={[styles.button, styles.disclosure]}
+        aria-expanded={moreExamples} aria-controls={`${id}-example-groups`} data-tars-start-more=""
+        onClick={() => setMoreExamples((expanded) => !expanded)}>
+        {t(moreExamples ? "shell:tars.start.examples.showFewer" : "shell:tars.start.examples.showMore")}
+      </Button> : null}
+      <div id={`${id}-example-groups`} className={sx(styles.groups)}>
         {groups.map((group) => <div key={group.id} role="group" className={sx(styles.group)} aria-labelledby={`${id}-group-${group.id}`} data-tars-start-group={group.id}>
           <p id={`${id}-group-${group.id}`} className={sx(styles.groupName)}>{t(`shell:tars.start.examples.groups.${group.id}`)}</p>
           <ul className={sx(styles.row, styles.groupExamples)}>
-            {group.examples.map((example) => {
+            {(moreExamples ? group.examples : group.examples.slice(0, 2)).map((example) => {
               const prompt = t(`shell:tars.start.examples.${example.id}.prompt`);
               return <li key={example.id} className={sx(styles.item)}>
                 <Button type="button" variant="secondary" size="xs" xstyle={styles.button} title={prompt} data-tars-start-example={example.id}
@@ -146,9 +159,25 @@ export function TarsStart({ name, info, suggestions, onExample }: {
           <FolderGit2 aria-hidden="true" className={sx(styles.repositoryIcon)} /><span className={sx(styles.repositoryName)}>{repository}</span>
         </li>)}
         {more > 0 ? <li className={sx(styles.more)} data-tars-start-repositories-more={more}>{t("shell:tars.start.repositories.more", { count: more })}</li> : null}
-      </ul> : <p className={sx(styles.note)} data-tars-start-no-repositories="">
-        {t("shell:tars.start.repositories.none", { name, action: t("workspace:emptyState.noRepositories.action") })}</p>}
+      </ul> : <div className={sx(styles.repositoryEmpty)} data-tars-start-no-repositories="">
+        <p className={sx(styles.note)}>{t("shell:tars.start.repositories.none", { name })}</p>
+        <Button type="button" variant="secondary" size="xs" xstyle={[styles.button, styles.disclosure]} onClick={() => setRepositoryDialogOpen(true)}>
+          {t("workspace:emptyState.noRepositories.action")}
+        </Button>
+      </div>}
     </section> : null}
+    <OpenPathDialog open={repositoryDialogOpen} onOpenChange={setRepositoryDialogOpen}
+      onSubmitPath={async (inputPath) => {
+        const result = await useAppStore.getState().openRepositoryFromPath({ inputPath });
+        if (result.ok) useAppStore.getState().openTars();
+        return result;
+      }}
+      onBrowse={async () => {
+        const before = useAppStore.getState().repositoryPath;
+        await useAppStore.getState().createRepository({});
+        const after = useAppStore.getState();
+        if (after.repositoryPath && after.repositoryPath !== before) after.openTars();
+      }} />
   </section>;
 }
 

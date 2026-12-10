@@ -270,6 +270,8 @@ export const workbenchStyles = stylex.create({
     color: vars["--aui-color-text-muted"],
   },
   actions: { display: "flex", flexWrap: "wrap", gap: vars["--aui-space-8"] },
+  /** The empty Lens's "Running in this workspace" ports: a caption over their buttons. */
+  runningServers: { display: "flex", flexDirection: "column", gap: vars["--aui-space-4"] },
   onboardingList: {
     display: "flex",
     flexDirection: "column",

@@ -41,6 +41,29 @@ function findModelOptionLabel(args: {
   );
 }
 
+/**
+ * "Codex GPT-5.5": the provider, then the model, once. Catalog names often
+ * carry the provider already ("Claude Opus 5.5"), so the prefix is only added
+ * when the model label does not start with it.
+ */
+function withProviderLabel(providerId: ProviderId, modelLabel: string) {
+  const providerLabel = getProviderLabel({ providerId });
+  const label = modelLabel.trim();
+  const lowerLabel = label.toLowerCase();
+  const lowerProvider = providerLabel.toLowerCase();
+  if (
+    lowerLabel === lowerProvider ||
+    lowerLabel.startsWith(`${lowerProvider} `)
+  ) {
+    return label;
+  }
+  return `${providerLabel} ${label}`;
+}
+
+function staveAutoLabel() {
+  return i18n.t("composer:promptInputQueuedTurn.staveAuto");
+}
+
 export function formatQueuedTurnTargetLabel(args: {
   queuedTurn: QueuedTurnTarget;
   modelOptions?: readonly Pick<
@@ -49,32 +72,26 @@ export function formatQueuedTurnTargetLabel(args: {
   >[];
 }) {
   if (args.queuedTurn.autoRouting) {
-    return "Stave Auto";
+    return staveAutoLabel();
   }
   if (!args.queuedTurn.providerId) {
     return null;
   }
-  const providerLabel = getProviderLabel({
-    providerId: args.queuedTurn.providerId,
-  });
   const modelLabel = findModelOptionLabel({
     providerId: args.queuedTurn.providerId,
     model: args.queuedTurn.model ?? "",
     modelOptions: args.modelOptions,
   });
-  return `${providerLabel} ${modelLabel}`;
+  return withProviderLabel(args.queuedTurn.providerId, modelLabel);
 }
 
 export function formatComposerSelectionLabel(args: {
   selection: ComposerSelection;
 }) {
   if (args.selection.isAuto) {
-    return "Stave Auto";
+    return staveAutoLabel();
   }
-  const providerLabel = getProviderLabel({
-    providerId: args.selection.providerId,
-  });
-  return `${providerLabel} ${args.selection.label}`;
+  return withProviderLabel(args.selection.providerId, args.selection.label);
 }
 
 export function queuedTurnMismatchesComposer(args: {

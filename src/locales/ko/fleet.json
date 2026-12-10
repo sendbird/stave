@@ -162,7 +162,7 @@
   "workspaceActivity": {
     "active": "활성",
     "workedInRecently": "최근 작업함",
-    "running": "실행 중",
+    "running": "작업 중",
     "anAgentTurnIsInFlight": "에이전트 턴 실행 중",
     "waitingOnYou": "응답 대기 중",
     "all": "전체",

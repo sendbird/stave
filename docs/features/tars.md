@@ -45,6 +45,15 @@ including plan files under `.stave/context/plans/` (32 KB total text limit).
 To share a document by link, paste the link into the message. Edit your
 direction and send; opening a draft starts no work and preserves existing draft
 text and attachments.
+On a task's reply or your own message, **Tars follow-up** drafts a
+follow-up in Tars with a bounded excerpt of that message, marked as untrusted
+context. Above the message box, **Context from:** names the source task (title
+and project) and **Sends to:** the work the draft goes to; they are
+separate lines. When the selected work is not the one the source task runs,
+or the selection changed after the import, nothing is sent until you choose:
+**Keep target**, **Choose again** (clears the selection; send waits for an
+explicit pick) or **Cancel import** (restores the draft's earlier text, files,
+selected work and working-changes choice). Importing starts no work.
 Pasted Slack thread links stay source links. The execution lead is instructed
 to read them read-only with your Slack tools, or ask you to paste the text if
 access is unavailable. Stave has no Slack token flow.
@@ -515,7 +524,7 @@ An empty conversation, and one you cleared, shows a start screen:
   how many more there are, or, with none, how to add one (**Open repository**
   in the sidebar).
 
-The help button in the Tars header shows what Tars can do and its limits in
+**⋯ → How Tars works** in the header shows what Tars can do and its limits in
 short form at any time.
 
 ### 2. Answer decisions
@@ -650,9 +659,15 @@ A follow-up does not resume paused, cancelled, taken-over or user-owned work.
 Use the existing ownership controls first where available. If the execution
 task, workspace or assignment cannot be reused, delivery reports a reason;
 Stave never silently falls back to the source or a replacement workspace.
-Follow-up text uses the existing 8,000-character message limit. Attachments on
-a new conversation message are not forwarded by this text-only control; add
-needed files in the execution task.
+Follow-up text uses the existing 8,000-character message limit. Select the work
+and attach a saved Markdown report copy from that task's report archive. Its
+chip shows **Sent with the request**. Tars sends the selected revision once,
+with the next available turn or the new continuation's first turn. If the
+revision is missing or has changed, the delivery record explains why the
+follow-up was not sent. Reports from other work and other files are marked
+**Text only to** the selected work. Attach those files in the execution task
+when it needs them. If opening a task fails, choose **Retry opening task** or
+**Close**. Leaving Tars clears the failure and cancels any pending task opening.
 
 A request that is no longer waiting, or a set of requests that changed since
 you saw it, is refused instead of answering something else. These answers are
@@ -863,7 +878,7 @@ Clearing hides; it never deletes. Every clear leaves a record with **Undo**
 (for the conversation, **Restore**), and survives a restart. Resetting Work is
 the one clear that also changes work: it cancels Tars's unfinished work.
 
-- **Conversation.** **Clear conversation** (the eraser in the header) asks
+- **Conversation.** **⋯ → Clear conversation** in the header asks
   first, then hides the conversation so far: the start screen returns and Tars's
   recent conversation memory starts fresh, so its next reply does not draw on
   the hidden messages. Your work, the requests that admitted it, decisions and
@@ -1123,8 +1138,8 @@ follows in the order it will start. The more-actions menu in a queued card's
 detail offers **Do first** (move it ahead of the queued work before it) and
 **Do later** (behind the work after it), each only where it applies. The grip
 leading the card's state line moves it too:
-drag it to another queued card, or focus the grip and press **Alt+Up** or
-**Alt+Down**. Asking in words ("do the search fix first") still works and sets
+drag it to another queued card, or focus the grip and press **Alt/Option+Up** or
+**Alt/Option+Down**. Asking in words ("do the search fix first") still works and sets
 the priority Tars proposes.
 
 A move goes through the same host check as words: the work must be yours to
@@ -1499,7 +1514,12 @@ One waiting decision at a time appears above the message box, whatever asked it:
   a short label and a one-line reason, and a recommended option when Tars has
   one. An option either controls one responsibility at the revision Tars saw,
   or sends the option back to Tars as your answer. A question grants nothing
-  by itself; choosing an option takes the same host check as a click.
+  by itself; choosing an option takes the same host check as a click. When
+  the question is about one request waiting in a task, its card names where
+  that request waits (workspace and task, or **Helper task**) and why Tars did
+  not answer it itself: the **Never do** rules a held answer for that same
+  request recorded, or **No reason recorded**. Once that request is no longer
+  waiting, the question closes as settled.
 
 While it waits, the card has a full attention outline. A question's options
 (an ask, or Stave's choice for a completion it could not verify) are a radio
@@ -1908,8 +1928,8 @@ cross-workspace attention inbox.
 
 ## What Tars knows, and usage
 
-The book button in the conversation header (**Knowledge and usage**) opens two
-read-mostly views beside the conversation. Opening them changes nothing and is
+In the header’s **⋯** menu, choose **What Tars knows** or **Usage** to open
+its view beside the conversation. Opening them changes nothing and is
 not recorded in the conversation.
 
 ### What Tars knows
@@ -2047,6 +2067,17 @@ reports keep their original links; a stopped localhost server cannot be recovere
 without the source files. Report artifacts remain in local app data until that
 app data is removed; clearing an Outputs view hides entries, not their saved files.
 
+Each accepted stage report also records, by turn and report revision, which
+saved pages that report itself submitted, before they join the stage's retained
+set. The answer of that turn shows **Saved by this answer · Open <label>** and
+opens it in the same preview. So when one attempt reports comparison A and a
+later turn reports comparison B, each answer opens its own page. A corrected
+report in the same turn replaces that turn's pages; a page reused by identical
+content opens from every answer that submitted it; a page the answer already
+previews inline is not repeated; a page the run no longer keeps is counted, not
+linked. The record is part of the saved report, so it survives a restart.
+Reports recorded before this change have no record and show nothing extra.
+
 The preview identifies agent-reported actual component renders, example data,
 captures, or an unspecified source. These labels are declarations, not a Stave
 verification of the page's contents. A static comparison cannot prove that the
@@ -2098,6 +2129,7 @@ Ask Tars to open a task, a registered workspace, Fleet or Activity. Navigation
 applies immediately and is recorded without granting authority or changing work.
 Task navigation requires the exact task ID of Tars work; workspace navigation
 requires a registered workspace ID. Unknown or ambiguous targets are refused.
+If opening a task fails, choose **Retry opening task** to open the same task.
 
 
 ## Bulk control and cleanup

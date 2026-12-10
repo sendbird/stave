@@ -355,10 +355,9 @@ export function createAppStorePersistenceOptions() {
       const legacySettings = state.settings as unknown as Record<string, unknown>;
       delete legacySettings.showCollaborationShortcut;
       delete legacySettings.showCollaborationStatus;
-      state.settings.showTaskStartExamples =
-        typeof raw.showTaskStartExamples === "boolean"
-          ? raw.showTaskStartExamples
-          : defaultSettings.showTaskStartExamples;
+      // The task-start examples toggle was never shown in Settings; the one
+      // starter set is always offered now.
+      delete legacySettings.showTaskStartExamples;
       state.settings.turnActivityPlacement = normalizeTurnActivityPlacement(
         raw.turnActivityPlacement,
       );

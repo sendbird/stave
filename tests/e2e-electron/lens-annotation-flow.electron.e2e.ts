@@ -563,15 +563,19 @@ test("comparison restores the captured size and validates the target", async ({}
   expect(sizeChanged.ok).toBe(true);
   await expect.poll(async () => (await viewport()).width).toBe(temporaryWidth);
   const review = stave.page.getByRole("region", { name: "Sent visual feedback" });
-  const restore = review.getByRole("button", { name: "Apply captured size" });
-  await restore.focus();
-  await restore.press("Enter");
-  await expect(review.getByRole("status")).toHaveText("Preview resized to the captured viewport.");
-  await expect.poll(viewport).toEqual(recorded);
+  // Comparing at another size offers to restore the captured one, then compares again.
+  await review.getByRole("button", { name: /^Compare (current target|again)$/ }).click();
+  const restore = review.getByRole("button", { name: `Match ${recorded.width}×${recorded.height} and check again` });
+  await expect(restore).toBeVisible();
   const restoreBox = await restore.boundingBox();
   const reviewBox = await review.boundingBox();
   expect(restoreBox!.x + restoreBox!.width).toBeLessThanOrEqual(reviewBox!.x + reviewBox!.width);
   await review.screenshot({ path: testInfo.outputPath("lens-captured-size.png") });
+  await restore.focus();
+  await restore.press("Enter");
+  await expect.poll(viewport).toEqual(recorded);
+  await expect(review.getByRole("region", { name: "New comparison" })).toBeVisible();
+  await expect(restore).toHaveCount(0);
   const target = { workspaceId: E2E_WORKSPACE_ID, lensSessionId: E2E_LENS_SESSION_ID, annotation };
   const result = await stave.page.evaluate(async (args) => window.api.lens!.compareAnnotation(args), target);
   expect(result.ok, result.message + " expected=" + JSON.stringify(annotation.review.page.viewport) + " current=" + JSON.stringify(await viewport())).toBe(true);

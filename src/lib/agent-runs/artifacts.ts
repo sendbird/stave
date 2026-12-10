@@ -43,3 +43,31 @@ export function retainSavedReportArtifacts(previous: readonly ReportArtifact[], 
   if (artifacts.size > MAX_RETAINED_REPORT_ARTIFACTS) throw new Error("This run already holds 100 report artifacts. Start a new run for additional comparisons.");
   return [...artifacts.values()];
 }
+
+export const MAX_REPORT_SUBMISSIONS = 50;
+/**
+ * The saved pages one accepted report submitted in its turn, recorded before
+ * they join the stage's retained set, so each answer opens its own version
+ * after later reports add more.
+ */
+export const ReportSubmissionSchema = z.object({
+  turnId: z.string().min(1).max(300).nullable(),
+  turnRevision: z.number().int().min(1),
+  reportRevision: z.number().int().min(1),
+  htmlIds: z.array(z.string().min(1).max(300)).max(MAX_RETAINED_REPORT_ARTIFACTS),
+}).strict();
+export type ReportSubmission = z.infer<typeof ReportSubmissionSchema>;
+
+/** A corrected report in the same turn replaces that turn's entry; other turns keep theirs. */
+export function recordReportSubmission(args: {
+  previous: readonly ReportSubmission[] | undefined;
+  submitted: readonly ReportArtifact[];
+  turnId: string | null;
+  turnRevision: number;
+  reportRevision: number;
+}): ReportSubmission[] {
+  const htmlIds = [...new Set(args.submitted.flatMap((artifact) => savedHtmlReference(artifact.url) ?? []))];
+  const kept = (args.previous ?? []).filter((entry) => args.turnId === null || entry.turnId !== args.turnId);
+  const next = htmlIds.length ? [...kept, { turnId: args.turnId, turnRevision: args.turnRevision, reportRevision: args.reportRevision, htmlIds }] : kept;
+  return next.slice(-MAX_REPORT_SUBMISSIONS);
+}

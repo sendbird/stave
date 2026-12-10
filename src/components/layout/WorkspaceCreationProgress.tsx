@@ -9,10 +9,12 @@ import { Button } from "@/components/ui";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "@/i18n";
 import { formatDuration } from "@/i18n/format";
+import { toast } from "@/lib/notifications/toast";
 import {
   WORKSPACE_CREATION_STEPS,
   summarizeWorkspaceCreationFailure,
   type WorkspaceCreationProgress,
+  type WorkspaceCreationRetryOutcome,
   type WorkspaceCreationStep,
 } from "@/store/workspace-creation-progress";
 
@@ -49,7 +51,7 @@ function useNow(running: boolean) {
 export function WorkspaceCreationPanel({ progress, inDialog = false, onRetry, xstyle }: {
   progress: WorkspaceCreationProgress;
   inDialog?: boolean;
-  onRetry?: (retry: () => Promise<void>) => void;
+  onRetry?: (retry: () => Promise<WorkspaceCreationRetryOutcome | undefined>) => void;
 } & XstyleProp) {
   const { t } = useTranslation(["workspace", "common"]);
   const [openLogs, setOpenLogs] = useState<WorkspaceCreationStep | null>(null);
@@ -164,7 +166,12 @@ export function WorkspaceCreationPanel({ progress, inDialog = false, onRetry, xs
                         const retry = state.retry;
                         if (!retry) return;
                         if (onRetry) onRetry(retry);
-                        else void retry();
+                        // No caller to report it: show a finished retry's first-task warning here.
+                        else void retry().then((outcome) => {
+                          if (outcome?.noticeLevel === "warning") {
+                            toast.warning(t("createDialog.toasts.createdWithWarning"), { description: outcome.message });
+                          }
+                        });
                       }}>
                         {t("common:actions.retry")}
                       </Button>

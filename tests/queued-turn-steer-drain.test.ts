@@ -5,6 +5,7 @@ import type {
   ProviderTurnRequest,
 } from "@/lib/providers/provider.types";
 import { getWorkspaceSessionForState } from "@/store/workspace-runtime-state";
+import { emptyRateLimitsSnapshot } from "@/lib/providers/account-usage-block";
 
 interface StorageLike {
   getItem: (key: string) => string | null;
@@ -438,5 +439,188 @@ describe("queued turn draining around a steer that races turn completion", () =>
     expect(
       useAppStore.getState().promptDraftByTask["task-a"]?.queuedTurns ?? [],
     ).toEqual([]);
+  });
+});
+
+describe("undoing a queue removal while a steer holds the item", () => {
+  test("the steered item is not restored, so it is delivered once", async () => {
+    const {
+      useAppStore,
+      startPushTurnCalls,
+      completeRunningTurn,
+      settleSteer,
+      queuedTurnId,
+    } = await setupTaskWithQueuedFollowUp();
+    const {
+      offerQueuedTurnRemovalUndo,
+      removeQueuedTurns,
+    } = await import("../src/components/session/composer-shelf/queued-turn-removal");
+    const { clearPendingUndos, runPendingUndo } = await import(
+      "../src/lib/notifications/pending-undo"
+    );
+    const readQueue = () =>
+      useAppStore.getState().promptDraftByTask["task-a"]?.queuedTurns ?? [];
+
+    const steering = useAppStore.getState().sendUserMessage({
+      taskId: "task-a",
+      content: "queued follow-up",
+      queuedTurnId,
+      submitIntent: "steer",
+    });
+    await Bun.sleep(5);
+    expect(
+      useAppStore.getState().isQueuedTurnSendClaimed({ taskId: "task-a", queuedTurnId }),
+    ).toBe(true);
+
+    // Clear all while the provider is deciding on the steer.
+    const { next, removed } = removeQueuedTurns({
+      queuedTurns: readQueue(),
+      itemIds: "all",
+      isClaimed: (id) =>
+        useAppStore.getState().isQueuedTurnSendClaimed({ taskId: "task-a", queuedTurnId: id }),
+    });
+    useAppStore.getState().updatePromptDraft({ taskId: "task-a", patch: { queuedTurns: next } });
+    expect(removed).toEqual([]);
+    offerQueuedTurnRemovalUndo({
+      removed,
+      read: readQueue,
+      write: (restored) =>
+        useAppStore.getState().updatePromptDraft({ taskId: "task-a", patch: { queuedTurns: restored } }),
+    });
+
+    settleSteer({ ok: true });
+    await expect(steering).resolves.toMatchObject({ status: "steered" });
+    expect(runPendingUndo()).toBe(false);
+    completeRunningTurn();
+    await Bun.sleep(20);
+
+    expect(readQueue()).toEqual([]);
+    // Only the first message started a turn; the steer delivered the follow-up.
+    expect(startPushTurnCalls).toHaveLength(1);
+    // Delivered stays claimed, so no later Undo can bring it back either.
+    expect(
+      useAppStore.getState().isQueuedTurnSendClaimed({ taskId: "task-a", queuedTurnId }),
+    ).toBe(true);
+    clearPendingUndos();
+  });
+
+  test("an unclaimed item comes back after Undo and sends once at turn end", async () => {
+    const { useAppStore, startPushTurnCalls, completeRunningTurn, queuedTurnId } =
+      await setupTaskWithQueuedFollowUp();
+    const { offerQueuedTurnRemovalUndo, removeQueuedTurns } = await import(
+      "../src/components/session/composer-shelf/queued-turn-removal"
+    );
+    const { runPendingUndo } = await import("../src/lib/notifications/pending-undo");
+    const readQueue = () =>
+      useAppStore.getState().promptDraftByTask["task-a"]?.queuedTurns ?? [];
+
+    const { next, removed } = removeQueuedTurns({
+      queuedTurns: readQueue(),
+      itemIds: [queuedTurnId],
+      isClaimed: (id) =>
+        useAppStore.getState().isQueuedTurnSendClaimed({ taskId: "task-a", queuedTurnId: id }),
+    });
+    useAppStore.getState().updatePromptDraft({ taskId: "task-a", patch: { queuedTurns: next } });
+    offerQueuedTurnRemovalUndo({
+      removed,
+      read: readQueue,
+      write: (restored) =>
+        useAppStore.getState().updatePromptDraft({ taskId: "task-a", patch: { queuedTurns: restored } }),
+    });
+    expect(runPendingUndo()).toBe(true);
+    expect(readQueue().map((item) => item.id)).toEqual([queuedTurnId]);
+
+    completeRunningTurn();
+    await Bun.sleep(20);
+    expect(startPushTurnCalls).toHaveLength(2);
+    expect(startPushTurnCalls[1]?.prompt).toContain("queued follow-up");
+    expect(readQueue()).toEqual([]);
+  });
+});
+
+describe("a steer still checking account usage already holds its queued item", () => {
+  /** Steering waits on a usage read for the account the running turn uses. */
+  async function steerWaitingOnUsageRead() {
+    const setup = await setupTaskWithQueuedFollowUp();
+    const { useAppStore } = setup;
+    const state = useAppStore.getState();
+    const activeTurnId = state.activeTurnIdsByTask["task-a"];
+    useAppStore.setState({
+      settings: { ...state.settings, midTurnSteeringEnabled: true, blockTurnsWhenAccountLimitReached: true },
+      messagesByTask: {
+        ...state.messagesByTask,
+        "task-a": (state.messagesByTask["task-a"] ?? []).map((message) =>
+          message.role === "assistant"
+            ? { ...message, turnId: activeTurnId, nativeProviderSessionId: "native", nativeAccountProfileId: "former-account", model: "gpt-5.5" }
+            : message),
+      },
+    });
+    let answerUsageRead: (snapshot: unknown) => void = () => {};
+    const usageRead = new Promise((resolve) => {
+      answerUsageRead = resolve;
+    });
+    window.api!.provider!.getRateLimitsSnapshot = (() => usageRead) as never;
+    const steering = useAppStore.getState().sendUserMessage({
+      taskId: "task-a",
+      content: "queued follow-up",
+      queuedTurnId: setup.queuedTurnId,
+      submitIntent: "steer",
+    });
+    return { ...setup, steering, answerUsageRead };
+  }
+
+  test("deleting it during the usage read offers no Undo, so it is delivered once", async () => {
+    const { useAppStore, queuedTurnId, steering, answerUsageRead, settleSteer, completeRunningTurn, startPushTurnCalls } =
+      await steerWaitingOnUsageRead();
+    const { removeTaskQueuedTurnsWithUndo } = await import(
+      "../src/components/session/composer-shelf/queued-turn-store-actions"
+    );
+    const { clearPendingUndos, runPendingUndo } = await import("../src/lib/notifications/pending-undo");
+    expect(useAppStore.getState().isQueuedTurnSendClaimed({ taskId: "task-a", queuedTurnId })).toBe(true);
+
+    const write = (queuedTurns: import("@/types/chat").PromptDraftQueuedTurn[]) =>
+      useAppStore.getState().updatePromptDraft({ taskId: "task-a", patch: { queuedTurns } });
+    removeTaskQueuedTurnsWithUndo({ taskId: "task-a", itemIds: [queuedTurnId], write, clearAll: write });
+    answerUsageRead(null);
+    await Bun.sleep(1);
+    settleSteer({ ok: true });
+    await expect(steering).resolves.toMatchObject({ status: "steered" });
+
+    expect(runPendingUndo()).toBe(false);
+    completeRunningTurn();
+    await Bun.sleep(30);
+    expect(useAppStore.getState().promptDraftByTask["task-a"]?.queuedTurns ?? []).toEqual([]);
+    expect(startPushTurnCalls).toHaveLength(1);
+    clearPendingUndos();
+  });
+
+  test("a turn ending during the usage read does not start the item the steer holds", async () => {
+    const { useAppStore, queuedTurnId, steering, answerUsageRead, settleSteer, completeRunningTurn, startPushTurnCalls } =
+      await steerWaitingOnUsageRead();
+    completeRunningTurn();
+    await Bun.sleep(5);
+    expect(startPushTurnCalls).toHaveLength(1);
+    answerUsageRead(null);
+    await Bun.sleep(1);
+    settleSteer({ ok: false, delivery: "rejected", message: "turn is no longer steerable" });
+    await expect(steering).resolves.toMatchObject({ status: "steer-unavailable" });
+    await Bun.sleep(30);
+    // The refused steer hands the item back to the queue, which runs it once.
+    expect(startPushTurnCalls).toHaveLength(2);
+    expect(useAppStore.getState().isQueuedTurnSendClaimed({ taskId: "task-a", queuedTurnId })).toBe(false);
+  });
+
+  test("a steer the usage check refuses lets go of the item", async () => {
+    const { useAppStore, queuedTurnId, steering, answerUsageRead } = await steerWaitingOnUsageRead();
+    answerUsageRead({
+      ...emptyRateLimitsSnapshot(),
+      codex: { source: "rpc" as const, error: null, buckets: [{
+        limitId: "codex", limitName: null, planType: null, credits: null, individualLimit: null,
+        secondary: null, primary: { usedPercent: 100, resetsAt: null, windowDurationMins: 300 },
+      }] },
+    });
+    await expect(steering).resolves.toMatchObject({ status: "blocked" });
+    expect(useAppStore.getState().isQueuedTurnSendClaimed({ taskId: "task-a", queuedTurnId })).toBe(false);
+    expect(useAppStore.getState().promptDraftByTask["task-a"]?.queuedTurns?.map((item) => item.id)).toEqual([queuedTurnId]);
   });
 });

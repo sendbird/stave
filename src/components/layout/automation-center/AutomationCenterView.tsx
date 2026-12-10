@@ -1277,7 +1277,7 @@ export function AutomationCenterView() {
         </div>
       )}
 
-      <ConfirmDialog
+      <ConfirmDialog tone="danger"
         open={Boolean(deleteAutomation)}
         title={tI18n("automation:automationCenterView.deleteSchedule")}
         description={
@@ -1290,7 +1290,7 @@ export function AutomationCenterView() {
         onCancel={() => setDeleteAutomation(null)}
         onConfirm={() => void confirmDelete()}
       />
-      <ConfirmDialog
+      <ConfirmDialog tone="danger"
         open={Boolean(removeCheckBack)}
         title={tI18n("automation:automationCenterView.removeSchedule")}
         description={tI18n("automation:automationCenterView.removeThisCheckBackAndItsHistory")}

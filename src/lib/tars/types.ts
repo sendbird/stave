@@ -1,3 +1,4 @@
+import { TarsSavedMarkdownListSchema } from "./saved-markdown";
 import type { TarsUndoActionInput } from "./action-undo";
 import type { TarsUndoActionResult } from "./conversation";
 import { z } from "zod";
@@ -138,6 +139,7 @@ export const TarsControlInputSchema = z.object({
     // i18n-ignore: schema diagnostic, not user-facing copy
     .refine((answers) => Object.keys(answers).length >= 1 && Object.keys(answers).length <= 12, "Answer 1 to 12 questions.").optional(),
   text: z.string().trim().min(1).max(TARS_TASK_TEXT_MAX_CHARS).optional(),
+  savedMarkdown: TarsSavedMarkdownListSchema.optional(),
 }).strict();
 export type TarsControlInput = z.infer<typeof TarsControlInputSchema>;
 
@@ -147,7 +149,7 @@ export function tarsControlInputProblem(operation: TarsControlOperation, input: 
   if (!input) return "This control needs input."; // i18n-ignore: schema diagnostic
   const needs = operation === "answer" ? ["requestRef", "answers"] : operation === "approve" || operation === "deny" ? ["requestRef"] : ["text"];
   const present = Object.entries(input).filter(([, value]) => value !== undefined).map(([key]) => key);
-  return needs.every((key) => present.includes(key)) && present.every((key) => needs.includes(key))
+  return needs.every((key) => present.includes(key)) && present.every((key) => needs.includes(key) || operation === "message" && key === "savedMarkdown")
     ? null : `This control takes exactly: ${needs.join(", ")}.`; // i18n-ignore: schema diagnostic
 }
 

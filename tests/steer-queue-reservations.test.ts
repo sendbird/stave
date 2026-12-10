@@ -117,4 +117,29 @@ describe("steer queue reservations", () => {
     steer.settle({ ok: true, delivery: "accepted" });
     await expect(submission).resolves.toMatchObject({ ok: true });
   });
+
+  test("a send takes its item before its first await and remembers a delivery", async () => {
+    const reservations = createSteerQueueReservations();
+    expect(reservations.reserve(TARGET)).toBe(true);
+    expect(reservations.reserve(TARGET)).toBe(false);
+    expect(reservations.getAutoDispatchHold(TARGET)).toBe("wait");
+    reservations.release(TARGET);
+    expect(reservations.getAutoDispatchHold(TARGET)).toBeUndefined();
+
+    let release: () => void = () => {};
+    const starting = reservations.holdWhile(TARGET, () => new Promise<string>((resolve) => {
+      release = () => resolve("run-started");
+    }));
+    expect(reservations.blocksDispatch(TARGET)).toBe(true);
+    release();
+    await expect(starting).resolves.toBe("run-started");
+    expect(reservations.blocksDispatch(TARGET)).toBe(false);
+
+    const steer = createDeferredSteer();
+    const delivery = reservations.submitSteer({ ...TARGET, request: REQUEST, send: steer.send });
+    steer.settle({ ok: true, delivery: "accepted" });
+    await delivery;
+    expect(reservations.wasDelivered(TARGET)).toBe(true);
+    expect(reservations.wasDelivered({ ...TARGET, queuedTurnId: "queued-2" })).toBe(false);
+  });
 });

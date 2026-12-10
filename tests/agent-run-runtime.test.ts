@@ -1,3 +1,5 @@
+import { TaskControlGate } from "../electron/host-service/task-control-gate";
+import { TarsOwnershipLostError, TarsRunHeldError } from "../electron/host-service/tars-ownership";
 import { AGENT_RUN_REPLY_LANGUAGE_REMINDER } from "../src/lib/supervision/reply-language";
 import { resolveScriptsForWorkspace } from "../electron/main/workspace-scripts/config-loader";
 import { workspaceScriptDefinitionHash } from "../electron/host-service/supervision/workspace-script-definition";
@@ -180,6 +182,7 @@ function createHarness(options: {
       runCalls.push(args);
       if (options.hangTurnStarts) return await new Promise<never>(() => {});
       if (runError) throw runError;
+      args.beforePromptPersist?.();
       turnCounter += 1;
       const turnId = `${turnPrefix}-${turnCounter}`;
       advance();
@@ -3246,8 +3249,31 @@ test("Tars's reply as the user starts one plain turn on the lead task, and is re
   expect(turns[0]!.questionAnswer).toBeUndefined();
   expect(turns[0]).not.toHaveProperty("turnId");
   // A caller that saved the turn's ID first (a Tars delivery) starts the reply as exactly that turn.
-  await h.runtime.replyAsUser({ agentRunId: id, prompt: "Then add a regression test.", turnId: "delivery-turn" });
-  expect(turns[1]).toMatchObject({ prompt: "Then add a regression test.", turnId: "delivery-turn" });
+  const fileContexts = [{ filePath: "report.md", language: "markdown", content: "# Saved revision" }];
+  await h.runtime.replyAsUser({ agentRunId: id, prompt: "Then add a regression test.", turnId: "delivery-turn", fileContexts });
+  expect(turns[1]).toMatchObject({ prompt: "Then add a regression test.", turnId: "delivery-turn", initialContext: { fileContexts } });
+  await h.runtime.replyAsUser({ agentRunId: id, prompt: "Continue." });
+  expect(turns[2]).not.toHaveProperty("initialContext");
+  h.runtime.stop();
+});
+
+test("a continuation dispatches the pin on its reserved turn and skips it once that prompt is durable", async () => {
+  const fileContexts = [{ filePath: "report.md", language: "markdown", content: "# Saved revision" }];
+  let persisted = false;
+  const h = createHarness({ extra: {
+    hasTaskUserTurn: ({ turnId }) => persisted && turnId === "pinned-continuation",
+  } });
+  const id = await startedAgentRun(h, {
+    ...startInput({ origin: "agent", workflow: workflow([DRAFT]) }),
+    initialContext: { firstTurnFiles: { turnId: "pinned-continuation", files: fileContexts } },
+  });
+  expect(h.runCalls[0]).toMatchObject({ turnId: "pinned-continuation", initialContext: { fileContexts } });
+  persisted = true;
+  h.endTurn("turn-1");
+  await h.tick();
+  expect(h.runCalls).toHaveLength(2);
+  expect(h.runCalls[1]?.initialContext?.fileContexts).toBeUndefined();
+  expect(h.runCalls[1]?.turnId).toBeUndefined();
   h.runtime.stop();
 });
 
@@ -3947,6 +3973,42 @@ test("dispatch exhaustion persists a wake reservation without spending a turn an
   expect(h.store.readResources(id)?.spent).toBe(1);
 });
 
+test.each(["hold", "ownership", "task control"] as const)("a pinned stage reply rejected at prompt admission preserves the run (%s)", async (kind) => {
+  const gate = new TaskControlGate();
+  const rejection = kind === "hold" ? new TarsRunHeldError("stop pending") : new TarsOwnershipLostError("Changed owner");
+  let first = true;
+  let atPersist = false;
+  let gateError: unknown;
+  const h = createHarness({ extra: { runSupervisedTurn: async ({ taskId, beforePromptPersist }) => {
+    if (first) { first = false; throw new Error("Provider unavailable"); }
+    if (kind === "task control") {
+      const generation = gate.capture(taskId);
+      gate.beginTakeover(taskId)();
+      try { gate.assertCurrent(taskId, generation); } catch (error) { gateError = error; throw error; }
+    }
+    atPersist = true;
+    beforePromptPersist!();
+    throw new Error("The guard did not stop the prompt.");
+  } } });
+  const id = await startedAgentRun(h);
+  expect(h.current(id).status).toBe("stuck");
+  const before = h.aggregate(id);
+  const events = h.store.listEventsByKind(id, ["turn-started", "turn-failed"]);
+  const notifications = [...h.notifications];
+  const result = h.runtime.replyAsUser({ agentRunId: id, prompt: "Continue.", turnId: "pinned",
+    fileContexts: [{ filePath: "report.md", language: "markdown", content: "# Saved" }] },
+  () => { if (atPersist) throw rejection; });
+  if (kind === "task control") {
+    await expect(result).rejects.toThrow("Task control changed");
+    await expect(result).rejects.toBe(gateError);
+  } else {
+    await expect(result).rejects.toBe(rejection);
+  }
+  expect(h.aggregate(id)).toEqual(before);
+  expect(h.store.listEventsByKind(id, ["turn-started", "turn-failed"])).toEqual(events);
+  expect(h.notifications).toEqual(notifications);
+});
+
 test("Tars recovery continues a blocked independent review through supervised admission", async () => {
   const h = createHarness({ extra: { routeAgentTurn: async ({ agentRun }) => ({
     fingerprint: agentRun.currentStageIndex === 1 ? { providerId: "codex", model: "gpt-5" } : agentRun.fingerprint,
@@ -3961,7 +4023,9 @@ test("Tars recovery continues a blocked independent review through supervised ad
   const stage = h.current(id);
   const args = { agentRunId: id, stageId: stage.stageId, attempt: stage.attempt, feedback: "Continue reviewing the committed diff." };
   await expect(h.runtime.reply(args)).rejects.toThrow();
-  await h.runtime.replyAsUser({ agentRunId: id, prompt: args.feedback, turnId: "saved-delivery" }, () => {});
+  const fileContexts = [{ filePath: "report.md", language: "markdown", content: "# Saved revision" }];
+  await h.runtime.replyAsUser({ agentRunId: id, prompt: args.feedback, turnId: "saved-delivery", fileContexts }, () => {});
+  expect(h.runCalls[2]?.initialContext).toEqual({ fileContexts });
   expect(h.runCalls).toHaveLength(3);
   expect(h.runCalls[2]?.agentRunStage?.stageId).toBe("review");
   expect(h.runCalls[2]?.turnId).toBe("saved-delivery");

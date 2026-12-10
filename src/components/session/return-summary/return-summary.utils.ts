@@ -163,7 +163,11 @@ function describeAction(summary: ReturnSummary): Pick<ReturnStatus, "action" | "
     case "review":
       return { next: null, action: action("session:returnSummary.actionReview", { kind: "panel" }) };
     case "inspect-failure":
-      return { next: null, action: action("session:returnSummary.actionFailure", { kind: "panel" }) };
+      // The failed reply when it is known, as a failed turn's row opens it;
+      // otherwise the Task panel, under a name that says so.
+      return next.messageId
+        ? { next: null, action: action("session:returnSummary.actionFailureMessage", { kind: "message", messageId: next.messageId }) }
+        : { next: null, action: action("session:returnSummary.actionFailurePanel", { kind: "panel" }) };
     case "check-stall":
       return { next: null, action: action("session:returnSummary.actionStall", { kind: "panel" }) };
     case "open-run":

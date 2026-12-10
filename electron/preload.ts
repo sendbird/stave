@@ -45,6 +45,7 @@ import type { LensFindShortcutPayload } from "../src/lib/lens/lens-find-shortcut
 import type {
   LensGuestViewportRequest,
   LensGuestViewportResult,
+  LensViewport,
   LensViewportArgs,
 } from "../src/lib/lens/lens-viewport";
 import { contextBridge, ipcRenderer, webFrame, webUtils } from "electron";
@@ -859,6 +860,7 @@ const tarsApi: TarsBridgeApi = {
   cancelMessage: async (input) => TarsMessageViewSchema.parse(await ipcRenderer.invoke(TARS_IPC.cancelMessage, CancelTarsMessageInputSchema.parse(input))),
   get: async () => TarsSnapshotSchema.parse(await ipcRenderer.invoke(TARS_IPC.get)),
   create: async (input) => TarsSnapshotSchema.parse(await ipcRenderer.invoke(TARS_IPC.create, CreateTarsResponsibilityInputSchema.parse(input))),
+  // Parses the pinned revision reference on control messages before sending it to main.
   act: async (input) => TarsActResultSchema.parse(await ipcRenderer.invoke(TARS_IPC.act, TarsActInputSchema.parse(input))),
   answer: async (input) => TarsAnswerResultSchema.parse(await ipcRenderer.invoke(TARS_IPC.answer, TarsAnswerInputSchema.parse(input))),
   dismissDecision: async (input) => TarsAnswerResultSchema.parse(await ipcRenderer.invoke(TARS_IPC.dismissDecision, TarsDismissInputSchema.parse(input))),
@@ -3173,7 +3175,7 @@ contextBridge.exposeInMainWorld("api", {
       }>,
     getHostZoomFactor: () => webFrame.getZoomFactor(),
     setViewportSize: (args: LensViewportArgs) =>
-      ipcRenderer.invoke("lens:set-viewport-size", args) as Promise<{ ok: boolean }>,
+      ipcRenderer.invoke("lens:set-viewport-size", args) as Promise<{ ok: boolean; viewport?: LensViewport }>,
     subscribeFindShortcut: (listener: (payload: LensFindShortcutPayload) => void) => {
       const handler = (_event: Electron.IpcRendererEvent, payload: LensFindShortcutPayload) => listener(payload);
       ipcRenderer.on("lens:find-shortcut", handler);

@@ -79,7 +79,10 @@ export function TarsBatchCard({ record, busy, error, onConfirm, onRestore, onDec
   return <section className={sx(styles.card)} role="region" aria-labelledby={titleId} tabIndex={0} data-tars-batch-card={record.id} aria-busy={busy} onKeyDown={event => {
     if (event.target !== event.currentTarget) return;
     if (event.key === "Enter" && !danger && !busy && included) { event.preventDefault(); onConfirm(); }
-    if (event.key === "Escape" && !busy) onDecline();
+    if (event.key === "Escape") {
+      event.preventDefault();
+      event.currentTarget.blur();
+    }
   }}>
     <p id={titleId} className={sx(styles.title)}>{t(`shell:tars.batch.verb.${verb}`)} · {t("shell:tars.batch.count", { count: included, skipped })}</p>
     <p className={sx(styles.effect)}>{t("shell:tars.batch.effect")}</p>

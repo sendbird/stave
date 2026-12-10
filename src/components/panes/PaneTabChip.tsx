@@ -71,7 +71,7 @@ function resolveProviderToneClass(providerId: ProviderId): string {
   return toProviderWaveHueClass({ providerId });
 }
 
-interface TaskChipState {
+export interface TaskChipState {
   title: string;
   isResponding: boolean;
   isStalled: boolean;
@@ -190,22 +190,31 @@ function CliSessionChipIcon(args: { cliSessionTabId: string }) {
   );
 }
 
-function TaskChipIcon(args: { taskChip: TaskChipState }) {
+/**
+ * One status glyph per state, in the order the tab's accessible name reads
+ * them (`resolvePaneTabTaskStatus`): a turn waiting on a person draws its
+ * still state mark, a stalled turn the halted mark, a working turn the pulse
+ * loader, and an idle task its provider.
+ */
+export function TaskChipIcon(args: { taskChip: TaskChipState }) {
   useTranslation();
   const { taskChip } = args;
+  const status = resolvePaneTabTaskStatus(taskChip);
   return (
-    <span className={sx(c.taskIconWrap)}>
-      {taskChip.isResponding ? (
-        taskChip.isStalled ? (
-          <AgentRunMark kind="stalled" />
-        ) : (
-          <Loader
-            aria-hidden
-            className={taskChip.toneClass}
-            size="xs"
-            variant="pulse"
-          />
-        )
+    <span className={sx(c.taskIconWrap)} data-pane-tab-status={status ?? "idle"}>
+      {status === "awaitingApproval" ? (
+        <AgentRunMark kind="approval" />
+      ) : status === "awaitingInput" ? (
+        <AgentRunMark kind="needs-you" />
+      ) : status === "stalled" ? (
+        <AgentRunMark kind="stalled" />
+      ) : status === "working" ? (
+        <Loader
+          aria-hidden
+          className={taskChip.toneClass}
+          size="xs"
+          variant="pulse"
+        />
       ) : taskChip.provider ? (
         <ModelIcon providerId={taskChip.provider} className={sx(c.icon)} />
       ) : null}
@@ -232,19 +241,21 @@ function EditorDirtyIndicator(args: { editorTabId: string }) {
       false,
   );
   return isDirty ? (
-    <span className={sx(c.dirtyDot)} aria-label={i18n.t("panes:paneTabChip.unsavedChanges")} />
+    <span
+      role="img"
+      data-editor-dirty={args.editorTabId}
+      className={sx(c.dirtyDot)}
+      aria-label={i18n.t("panes:paneTabChip.unsavedChanges")}
+    />
   ) : null;
 }
 
-function TaskChipBadges(args: { taskChip: TaskChipState }) {
+export function TaskChipBadges(args: { taskChip: TaskChipState }) {
   useTranslation();
+  // The run state is the icon's alone (`TaskChipIcon`); badges carry facts
+  // about the task, not a second copy of its state.
   return (
     <>
-      {args.taskChip.isStalled ? (
-        <Badge variant="warning" className={sx(c.statusBadge)}>
-          {i18n.t("panes:paneTabChip.stalled")}
-        </Badge>
-      ) : null}
       {args.taskChip.isManaged ? (
         <Badge variant="secondary" className={sx(c.statusBadge)}>
           {i18n.t("panes:paneTabChip.managed")}
@@ -265,6 +276,7 @@ export const PaneTabChip = memo(function PaneTabChip(
   const [editValue, setEditValue] = useState("");
   const inputRef = useRef<HTMLInputElement | null>(null);
   const rootRef = useRef<HTMLDivElement | null>(null);
+  const renameSettledRef = useRef(false);
   const renamePaneTab = useAppStore((state) => state.renamePaneTab);
   const pinned = useAppStore((state) =>
     Boolean(state.paneTabMeta[panelId]?.pinned),
@@ -317,6 +329,7 @@ export const PaneTabChip = memo(function PaneTabChip(
     if (!isEditing) {
       return;
     }
+    renameSettledRef.current = false;
     setEditValue(title);
     const timer = window.setTimeout(() => {
       inputRef.current?.focus();
@@ -331,10 +344,23 @@ export const PaneTabChip = memo(function PaneTabChip(
     return null;
   }
 
-  function commitRename() {
+  /**
+   * Ends a rename once. Enter and Escape hand focus back to the tab before the
+   * input unmounts, so the keyboard stays on the renamed tab; the blur that
+   * move causes finds the rename already settled and cannot commit an Escape.
+   * A blur from clicking elsewhere commits and leaves focus where it went.
+   */
+  function finishRename(args: { commit: boolean; restoreFocus: boolean }) {
+    if (renameSettledRef.current) {
+      return;
+    }
+    renameSettledRef.current = true;
     const nextTitle = editValue.trim();
+    if (args.restoreFocus) {
+      rootRef.current?.closest<HTMLElement>('[role="tab"]')?.focus();
+    }
     setIsEditing(false);
-    if (!nextTitle || nextTitle === title) {
+    if (!args.commit || !nextTitle || nextTitle === title) {
       return;
     }
     renamePaneTab({ panelId, title: nextTitle });
@@ -375,16 +401,16 @@ export const PaneTabChip = memo(function PaneTabChip(
           xstyle={c.renameInput}
           value={editValue}
           onChange={(event) => setEditValue(event.target.value)}
-          onBlur={commitRename}
+          onBlur={() => finishRename({ commit: true, restoreFocus: false })}
           onKeyDown={(event) => {
             event.stopPropagation();
             if (event.key === "Enter") {
               event.preventDefault();
-              commitRename();
+              finishRename({ commit: true, restoreFocus: true });
             }
             if (event.key === "Escape") {
               event.preventDefault();
-              setIsEditing(false);
+              finishRename({ commit: false, restoreFocus: true });
             }
           }}
           onMouseDown={(event) => event.stopPropagation()}
@@ -402,9 +428,12 @@ export const PaneTabChip = memo(function PaneTabChip(
         <TaskChipBadgesSlot taskId={surface.taskId} />
       ) : null}
       {/* In this order: Dockview rewrites the tab's label when the title changes. */}
-      <PanelTitleSync api={props.api} title={title} rootRef={rootRef} nameTab={surface.kind !== "task"} />
+      <PanelTitleSync api={props.api} title={title} rootRef={rootRef} nameTab={surface.kind !== "task" && surface.kind !== "editor"} />
       {surface.kind === "task" ? (
         <TaskTabAccessibleName taskId={surface.taskId} title={title} rootRef={rootRef} />
+      ) : null}
+      {surface.kind === "editor" ? (
+        <EditorTabAccessibleName editorTabId={surface.editorTabId} title={title} rootRef={rootRef} />
       ) : null}
       {surface.kind === "editor" && !isEditing ? (
         <EditorDirtyIndicator editorTabId={surface.editorTabId} />
@@ -521,6 +550,25 @@ function TaskTabAccessibleName(args: {
   const workspaceId = useAppStore(state => state.activeWorkspaceId);
   const unread = useTaskUnread(workspaceId, args.taskId);
   const name = describePaneTabAccessibleName({ title: args.title, provider, status, unread });
+  useLayoutEffect(() => setTabAccessibleName(args.rootRef, name), [args.rootRef, name]);
+  return null;
+}
+
+/** An editor tab says it has unsaved edits, as its ring mark shows. */
+function EditorTabAccessibleName(args: {
+  editorTabId: string;
+  title: string;
+  rootRef: RefObject<HTMLElement | null>;
+}) {
+  useTranslation();
+  const isDirty = useAppStore(
+    (state) =>
+      state.editorTabs.find((tab) => tab.id === args.editorTabId)?.isDirty ??
+      false,
+  );
+  const name = isDirty
+    ? i18n.t("panes:paneTabChip.unsavedName", { name: args.title })
+    : args.title;
   useLayoutEffect(() => setTabAccessibleName(args.rootRef, name), [args.rootRef, name]);
   return null;
 }

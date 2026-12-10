@@ -70,6 +70,54 @@ describe("WorkspaceProgressTaskTreeView", () => {
     expect(html).toBe("");
   });
 
+  test("a folded task's queued messages read on the disclosure, and a shown task's on its row", () => {
+    const folded = renderToStaticMarkup(
+      createElement(WorkspaceProgressTaskTreeView, {
+        items: [],
+        hiddenCount: 1,
+        hiddenQueued: { count: 2, pausedCount: 2 },
+        onToggleExpanded: () => {},
+        onOpenTask: () => {},
+      }),
+    );
+    // No visible row, yet the workspace says what waits and offers to expand.
+    expect(folded).toContain('data-workspace-progress-disclosure="true"');
+    expect(folded).toContain('aria-expanded="false"');
+    expect(folded).toContain('data-workspace-progress-hidden-queued="2"');
+    expect(folded).toContain("2 queued · paused");
+    expect(folded).toContain("+1 more task");
+
+    const mixed = renderToStaticMarkup(
+      createElement(WorkspaceProgressTaskTreeView, {
+        items: [],
+        hiddenCount: 2,
+        hiddenQueued: { count: 3, pausedCount: 2 },
+        onToggleExpanded: () => {},
+        onOpenTask: () => {},
+      }),
+    );
+    expect(mixed).toContain("3 queued · 2 paused");
+
+    const expanded = renderToStaticMarkup(
+      createElement(WorkspaceProgressTaskTreeView, {
+        items: [
+          { taskId: "task-held", title: "Payments", status: "idle", providerId: "codex" },
+          { taskId: "task-plain", title: "Docs", status: "idle", providerId: "codex" },
+        ],
+        expanded: true,
+        hiddenQueued: { count: 2, pausedCount: 2 },
+        queuedByTask: new Map([["task-held", { count: 2, paused: true }]]),
+        onToggleExpanded: () => {},
+        onOpenTask: () => {},
+      }),
+    );
+    expect(expanded).toContain('data-workspace-progress-queued="2"');
+    expect(expanded).toContain('aria-label="Payments, Idle, 2 queued · paused"');
+    expect(expanded.match(/data-workspace-progress-queued=/g)).toHaveLength(1);
+    // Expanded, the disclosure is "Show fewer" alone: the rows say the counts.
+    expect(expanded).not.toContain("data-workspace-progress-hidden-queued");
+  });
+
   describe("a running task's progress line", () => {
     // Server rendering reads the store's initial state, so the case writes there.
     const initial = useAppStore.getInitialState();

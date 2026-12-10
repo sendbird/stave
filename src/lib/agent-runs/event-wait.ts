@@ -204,6 +204,50 @@ export function eventWaitPullRequest(wait: Pick<AgentRunEventWait, "target" | "w
   return seen ? { number: seen.number, repository: seenRepository } : null;
 }
 
+/** The Checks page of the pull request a checks wait is on, and the wait it was read from. */
+export interface EventWaitChecksLink {
+  waitId: string;
+  number: number;
+  /** `host/owner/repo`, lowercase. */
+  repository: string;
+  url: string;
+}
+
+/**
+ * The Checks page for a run's active checks wait, only for a pull request the
+ * host confirmed: its watch read one whose page names the wait's number and,
+ * when the wait named a repository, that repository. A wait the host has not
+ * read yet (a bare number names no repository), another kind of wait, an
+ * ended one or a watch on another pull request has none, so no guess opens.
+ * Pass the active wait (`activeEventWait`), not any stored one.
+ */
+export function eventWaitChecksLink(wait: AgentRunEventWait | null | undefined): EventWaitChecksLink | null {
+  if (!wait || wait.kind !== "pull_request_checks" || wait.status !== "waiting") return null;
+  const seen = wait.watch?.pullRequest;
+  if (!seen) return null;
+  const page = PULL_REQUEST_URL.exec(seen.url.trim());
+  const seenRef = parsePullRequestRef(seen.url);
+  if (!page || !/^https:\/\//i.test(seen.url.trim()) || !seenRef?.repository || seenRef.number !== seen.number) return null;
+  const named = wait.target ? parsePullRequestRef(wait.target) : null;
+  if (wait.target && !named) return null;
+  if (named && (named.number !== seen.number || (named.repository !== null && named.repository !== seenRef.repository))) return null;
+  return {
+    waitId: wait.id,
+    number: seen.number,
+    repository: seenRef.repository,
+    url: `https://${page[1]}/${page[2]}/${page[3]}/pull/${seen.number}/checks`,
+  };
+}
+
+/**
+ * Whether a link shown earlier still names the run's active wait as it is
+ * now: the same wait, on the same pull request. A replaced, changed or ended
+ * wait never opens the page shown for it.
+ */
+export function isCurrentEventWaitChecksLink(shown: EventWaitChecksLink, current: EventWaitChecksLink | null): boolean {
+  return current !== null && current.waitId === shown.waitId && current.url === shown.url;
+}
+
 /**
  * Whether a new request names the pull request an earlier wait is on: both
  * on the branch's pull request, or the same number in the same repository.

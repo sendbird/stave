@@ -5,11 +5,17 @@ import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, ShieldAlert } from "
 import { Button as AuiButton } from "@/components/aui/components/Button";
 import { Tooltip } from "@/components/aui/components/Tooltip";
 import {
-  APPROVAL_DELIVERY_GUARD_MS,
   ApprovalExpiryNote,
   describeApprovalRisk,
   describeShellAlwaysAllowScope,
+  useAllowOnceShortcut,
 } from "@/components/session/ToolApprovalCard";
+import {
+  beginApprovalDelivery,
+  readApprovalDeliveryPhase,
+  settleApprovalDeliveriesExcept,
+  useApprovalDeliveryVersion,
+} from "@/components/session/approval-delivery-guard";
 import { getToolTitle } from "@/components/session/message/assistant-trace.utils";
 import { Loader } from "@/components/ui/loader";
 import { Kbd } from "@/components/ui/kbd";
@@ -37,9 +43,9 @@ interface ChatInputApprovalQueueProps {
   disabledReason?: string;
   guidanceFocusNonce?: number;
   /**
-   * The request the row shows. Controlled by the composer so its Enter and Tab
-   * shortcuts answer the request the row names; omit it to let the row track
-   * its own step.
+   * The request the row shows. Controlled by the composer so its Cmd/Ctrl+Enter
+   * and Tab shortcuts answer the request the row names; omit it to let the row
+   * track its own step.
    */
   shownRequestId?: string | null;
   onShownRequestChange?: (requestId: string | null) => void;
@@ -69,13 +75,17 @@ interface ChatInputApprovalQueueProps {
 
 /**
  * The current task's pending approvals, shown once, as a row attached to the
- * composer: the tool and what it would run, then Allow once (Enter), Always
- * allow wherever the runtime honors it (the same rule as the approval card),
- * and Deny. The description, the
+ * composer: the tool and what it would run, then Allow once (Cmd/Ctrl+Enter,
+ * the key every approval card answers), Always allow wherever the runtime
+ * honors it (the same rule as the approval card), and Deny. The description, the
  * full input and the other ways to answer sit behind the disclosure, which
  * scrolls inside a bounded height so the transcript keeps its room. Several
  * requests read as "1 of N" and are stepped through one at a time; every
  * decision names the request on the row.
+ *
+ * A sent decision blocks the row until its request leaves pending or the
+ * delivery guard passes. Then, only while that request is still pending, the
+ * row says delivery could not be confirmed and offers the decisions again.
  */
 export function ChatInputApprovalQueue(args: ChatInputApprovalQueueProps) {
   useTranslation();
@@ -105,9 +115,16 @@ export function ChatInputApprovalQueue(args: ChatInputApprovalQueueProps) {
     requestId: string;
   } | null>(null);
   const [guidanceText, setGuidanceText] = useState("");
-  const [pendingDecisionRequestId, setPendingDecisionRequestId] = useState<
-    string | null
-  >(null);
+  // Delivery state lives outside the row: the composer's window shortcut
+  // sends through the same guard, so neither answers a request twice.
+  useApprovalDeliveryVersion();
+  const deliveryTaskId = args.taskId ?? "";
+  const sendingRequestId =
+    approvals.find(
+      (approval) =>
+        readApprovalDeliveryPhase(deliveryTaskId, approval.part.requestId) === "sending",
+    )?.part.requestId ?? null;
+  const allowOnceShortcut = useAllowOnceShortcut();
   const guidanceTextareaRef = useRef<HTMLTextAreaElement>(null);
   const pendingGuidanceFocusRef = useRef(false);
   const handledGuidanceFocusNonceRef = useRef(0);
@@ -143,7 +160,11 @@ export function ChatInputApprovalQueue(args: ChatInputApprovalQueueProps) {
     guidanceTarget !== null &&
     guidanceTarget.messageId === latestMessageId &&
     guidanceTarget.requestId === latestRequestId;
-  const decisionPending = pendingDecisionRequestId !== null;
+  const decisionPending = sendingRequestId !== null;
+  const unconfirmed =
+    !decisionPending &&
+    latestRequestId !== null &&
+    readApprovalDeliveryPhase(deliveryTaskId, latestRequestId) === "unconfirmed";
 
   function resolveApproval(decision: {
     messageId: string;
@@ -151,7 +172,10 @@ export function ChatInputApprovalQueue(args: ChatInputApprovalQueueProps) {
     approved: boolean;
     scope?: "once" | "always";
   }) {
-    if (disabled || pendingDecisionRequestId) {
+    if (disabled || sendingRequestId) {
+      return;
+    }
+    if (!beginApprovalDelivery(deliveryTaskId, decision.requestId)) {
       return;
     }
     // The pressed button is disabled next; hand focus to the status line so a
@@ -159,7 +183,6 @@ export function ChatInputApprovalQueue(args: ChatInputApprovalQueueProps) {
     reclaimFocusRef.current = Boolean(
       document.activeElement?.closest?.("[data-composer-approval-actions]"),
     );
-    setPendingDecisionRequestId(decision.requestId);
     onResolveApproval({
       messageId: decision.messageId,
       requestId: decision.requestId,
@@ -205,29 +228,18 @@ export function ChatInputApprovalQueue(args: ChatInputApprovalQueueProps) {
     }
   }, [approvals, guidanceTarget, latestMessageId]);
 
+  // A request that left pending was answered or withdrawn: its delivery
+  // state goes with it, so the row never reopens it and a later request
+  // that reuses the id starts clean.
+  const pendingRequestKey = JSON.stringify(
+    approvals.map((approval) => approval.part.requestId),
+  );
   useEffect(() => {
-    if (
-      pendingDecisionRequestId &&
-      !approvals.some(
-        (approval) => approval.part.requestId === pendingDecisionRequestId,
-      )
-    ) {
-      setPendingDecisionRequestId(null);
-      return;
-    }
-    if (!pendingDecisionRequestId) {
-      return;
-    }
-
-    // The provider acknowledgement is bounded to 30 seconds. Re-enable the
-    // decision controls just after that deadline so a failed delivery can be
-    // retried instead of leaving the approval surface permanently disabled.
-    const timeoutId = window.setTimeout(
-      () => setPendingDecisionRequestId(null),
-      APPROVAL_DELIVERY_GUARD_MS,
+    settleApprovalDeliveriesExcept(
+      deliveryTaskId,
+      new Set(JSON.parse(pendingRequestKey) as string[]),
     );
-    return () => window.clearTimeout(timeoutId);
-  }, [approvals, pendingDecisionRequestId]);
+  }, [deliveryTaskId, pendingRequestKey]);
 
   useEffect(() => {
     if (!decisionPending || !reclaimFocusRef.current) {
@@ -273,7 +285,7 @@ export function ChatInputApprovalQueue(args: ChatInputApprovalQueueProps) {
   const { part } = current;
   const count = approvals.length;
   const live = !disabled && !decisionPending;
-  const busy = pendingDecisionRequestId === part.requestId;
+  const busy = sendingRequestId === part.requestId;
   const toolTitle = getToolTitle(part.toolName);
   const summary = summarizeApprovalRequest(part);
   const offersAllowAlways = part.supportsAllowAlways === true && args.allowAlways !== false;
@@ -379,16 +391,14 @@ export function ChatInputApprovalQueue(args: ChatInputApprovalQueueProps) {
             data-composer-approval-actions=""
           >
             <AuiButton
-              aria-keyshortcuts={live ? "Enter" : undefined}
+              aria-keyshortcuts={live ? allowOnceShortcut.ariaKeyShortcuts : undefined}
               disabled={!live}
               onClick={() => decide({ approved: true, scope: "once" })}
               size="sm"
               variant="primary"
             >
               {i18n.t("ui:approval.allowOnce")}
-              {live ? (
-                <Kbd aria-hidden className={sx(styles.allowKey)}>↵</Kbd>
-              ) : null}
+              {live ? allowOnceShortcut.hint : null}
             </AuiButton>
             {offersAllowAlways ? (
               <AuiButton
@@ -517,16 +527,25 @@ export function ChatInputApprovalQueue(args: ChatInputApprovalQueueProps) {
         </div>
       ) : null}
 
-      {decisionPending ? (
+      {/* One status line from sending to unconfirmed, so the change is
+          announced where focus already is. */}
+      {decisionPending || unconfirmed ? (
         <p
           aria-live="polite"
           className={sx(styles.footer)}
+          data-approval-delivery-unconfirmed={unconfirmed ? "" : undefined}
           ref={statusRef}
           role="status"
           tabIndex={-1}
         >
-          <Loader aria-hidden size="xs" variant="signal" />
-          {i18n.t("session:chatInputApprovalQueue.chatInputApprovalQueue")}
+          {unconfirmed ? (
+            i18n.t("ui:approval.deliveryUnconfirmed")
+          ) : (
+            <>
+              <Loader aria-hidden size="xs" variant="signal" />
+              {i18n.t("session:chatInputApprovalQueue.chatInputApprovalQueue")}
+            </>
+          )}
         </p>
       ) : null}
       {blockedReason ? (

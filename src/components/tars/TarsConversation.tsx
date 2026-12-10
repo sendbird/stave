@@ -10,7 +10,7 @@ import { tarsSelectionStyles as selectionStyles } from "./tars-selection.styles"
 import { setTarsDraftTarget } from "@/store/tars-draft-store";
 import { useEffect, useId, useImperativeHandle, useMemo, useRef, useState, type ReactNode, type Ref } from "react";
 import { Clock, FileDiff, MessageCircleQuestion, RefreshCw } from "lucide-react";
-import { useTarsAttachments, attachmentName } from "./use-tars-attachments";
+import { useTarsAttachments, useTarsAttachmentRunKeys, attachmentName } from "./use-tars-attachments";
 import { useTranslation } from "@/i18n";
 import { Toggle } from "@/components/aui/components/Toggle";
 import { Tooltip } from "@/components/aui/components/Tooltip";
@@ -27,7 +27,7 @@ import { PromptInput } from "@/components/ai-elements/prompt-input";
 import { buildModelSelectorValue } from "@/components/ai-elements/model-selector";
 import type { TarsActionRecord, TarsActionReceipt, TarsAnswerInput, TarsAnswerResult, TarsAnswerSource, TarsConversationSettings, TarsDismissInput, TarsMessageView } from "@/lib/tars/conversation";
 import {
-  bindTarsShortAnswer, projectTarsDecisions, selectAnswerableTarsDecisions, tarsUnverifiedDecisionId, type TarsDecisionView,
+  bindTarsShortAnswer, projectTarsDecisions, selectAnswerableTarsDecisions, tarsRecordedHoldReason, tarsUnverifiedDecisionId, type TarsDecisionView,
 } from "@/lib/tars/decisions";
 import { TARS_MESSAGE_MAX_CHARS, type TarsResponsibility } from "@/lib/tars/types";
 import type { TarsConversationState } from "./use-tars-conversation";
@@ -52,6 +52,10 @@ import type { TarsBridgeApi } from "@/lib/tars/types";
 import {
   appendTarsDraft, beginTarsDraftSend, flushTarsDraft, hydrateTarsDraft, setTarsDraftText, setTarsDraftWorkingChanges, settleTarsDraftSend, useTarsDraftStore,
 } from "@/store/tars-draft-store";
+import {
+  cancelTarsIntake, chooseTarsIntakeTargetAgain, clearTarsIntakeSource, keepTarsIntakeTarget, tarsIntakeHoldsSend, tarsIntakeStatus,
+} from "@/store/tars-intake";
+import { TarsIntakeSourceHeader } from "./TarsIntakeSource";
 import {
   TarsComposerAttachments, TarsConversationError, TarsMessageAttachments, TarsMessageFailure, TarsMessageStatus, useTarsTextScale,
 } from "./TarsMessageChrome";
@@ -214,7 +218,9 @@ export function TarsConversationMessage({ message, receipts, name, busy, onCance
           // The user's words sit on the trailing side in a bubble no wider than they need, under what came with them; Tars's reply reads full-width.
           : <Message from="user" aria-label={t("shell:tars.conversation.you")} data-tars-user-message=""><div className={sx(chrome.userColumn)}>
             {message.target ? <p className={sx(selectionStyles.messageTarget)} data-tars-message-target={message.target.responsibilityId}>{t("shell:tars.selection.messageTarget", { title: titleOf?.(message.target.responsibilityId) ?? message.target.responsibilityId })}</p> : null}
-            <TarsMessageAttachments messageId={message.id} attachments={message.attachments ?? []} workingChanges={Boolean(message.includeWorkingChanges)} />
+            <TarsMessageAttachments messageId={message.id} attachments={message.attachments ?? []} workingChanges={Boolean(message.includeWorkingChanges)}
+              unsentMarkdown={message.state === "answered" && !message.decision?.actions.some((action) =>
+                action.kind === "control" && action.input?.savedMarkdown) ? message.savedMarkdown : undefined} />
             {/* The time sits beside the bubble on its last line, shown on hover or focus. */}
             {bubble ? <div className={sx(transcriptStyles.bubbleRow)}><TarsEdgeTime at={message.createdAt} />{bubble}</div> : null}
           </div></Message>}
@@ -283,7 +289,15 @@ export function TarsConversation({ state, name, initialSettings, titleOf, rowOf,
   const { t } = useTranslation(["shell"]);
   // The draft outlives this view (see `tars-draft-store`): leaving Tars and coming back, or restarting, shows it again. Its files stay for this window.
   const text = useTarsDraftStore((draft) => draft.text);
+  const savedMarkdown = useTarsDraftStore((draft) => draft.savedMarkdown);
   const target = useTarsDraftStore((draft) => draft.target);
+  // An imported Task message: where it came from, apart from the work the draft sends to. A mismatch holds every send until the user chooses.
+  const intake = useTarsDraftStore((draft) => draft.intake);
+  const rowById = (id: string) => rowOf?.(id) ?? responsibilities?.find((row) => row.id === id);
+  const targetRow = target ? rowById(target.responsibilityId) : undefined;
+  const attachmentRunKeys = useTarsAttachmentRunKeys(targetRow, Boolean(savedMarkdown?.length));
+  const deliverableMarkdown = savedMarkdown?.filter((ref) => attachmentRunKeys?.has(ref.artifactId.slice(0, 16)));
+  const intakeStatus = tarsIntakeStatus(intake, target, rowById);
   const workMentionOptions = useMemo(() => (responsibilities ?? []).map((row) => ({
     id: row.id, title: row.title,
     description: `${t(`shell:tars.states.${row.state}`)} · ${row.repositoryPath} · ${row.id}`,
@@ -340,7 +354,7 @@ export function TarsConversation({ state, name, initialSettings, titleOf, rowOf,
     + decisions.map((view) => `${view.id}:${view.state}`).join("|") + (publish?.proposals ?? []).map((view) => `${view.requestId}:${view.state}`).join("|")
     + (publish?.open ? `|open:${publish.open.id}` : "");
   const tooLong = text.length > TARS_MESSAGE_LIMIT;
-  const composerDisabled = !state.available || !state.conversation || state.busy || !draftReady || attached.reading;
+  const composerDisabled = !state.available || !state.conversation || state.busy || !draftReady || attached.reading || attachmentRunKeys === null;
   const focusComposer = () => composerRef.current?.querySelector<HTMLElement>("[contenteditable='true'], textarea")?.focus();
   const verifyRequest = (responsibilityId: string) => t("shell:tars.decision.verifyRequest", { title: titleOf?.(responsibilityId) ?? responsibilityId });
   /**
@@ -385,7 +399,9 @@ export function TarsConversation({ state, name, initialSettings, titleOf, rowOf,
     }).finally(() => setAnswering(false));
   } : undefined;
   // Esc on a waiting card leaves it waiting and hands focus back to the message box; Dismiss closes it.
-  const cardContext: TarsDecisionCardContext = { rowOf, workspaceNameOf, onDismiss: focusComposer, onDismissDecision: dismissDecision, onOpenTask };
+  // A question names why Tars did not answer its request itself only from the host's own hold of an answer to that same request.
+  const holdReasonOf = (target: { responsibilityId: string; ref: string }) => tarsRecordedHoldReason(decisions, target);
+  const cardContext: TarsDecisionCardContext = { rowOf, workspaceNameOf, holdReasonOf, onDismiss: focusComposer, onDismissDecision: dismissDecision, onOpenTask };
   // A record's work chip opens the work's brief in the side view; without a side view it stays a plain value.
   const openSide = flows?.onOpenSide;
   const openWork = useMemo(() => openSide ? (responsibilityId: string) => openSide({ responsibilityId, kind: "brief" }) : null, [openSide]);
@@ -406,6 +422,8 @@ export function TarsConversation({ state, name, initialSettings, titleOf, rowOf,
   /** The composer's send, also what Retry runs after a send that failed: the same draft is the same request. */
   const submit = async (submitted: string) => {
     if (composerDisabled || (!submitted.trim() && !attached.parts.length) || submitted.length > TARS_MESSAGE_LIMIT) return;
+    // Imported context and selected work differ, or another work is being chosen: nothing goes out until the user decides.
+    if (tarsIntakeHoldsSend(intakeStatus)) return;
     // A short answer binds to the one waiting decision; anything else is a message to Tars.
     const bound = onAnswer && !target && !attached.parts.length ? bindTarsShortAnswer(submitted, selectAnswerableTarsDecisions(decisions)) : null;
     if (bound) {
@@ -421,10 +439,13 @@ export function TarsConversation({ state, name, initialSettings, titleOf, rowOf,
     const sending = await beginTarsDraftSend();
     // The request ID could not be saved with the draft, so nothing was sent: the words stay and the send shows as failed.
     if (!sending) { setSendFailed(true); state.reportSendFailure(); return; }
+    const pinned = sending.savedMarkdown?.filter((ref) =>
+      sending.target?.responsibilityId === targetRow?.id && attachmentRunKeys?.has(ref.artifactId.slice(0, 16)));
     const message = await state.send({ requestId: sending.requestId, text: submitted, ...(sending.attachments.length ? { attachments: [...sending.attachments] } : {}),
-      ...(sending.includeWorkingChanges ? { includeWorkingChanges: true } : {}), ...(sending.target ? { target: sending.target } : {}) }, initialSettings);
+      ...(pinned?.length ? { savedMarkdown: pinned } : {}), ...(sending.includeWorkingChanges ? { includeWorkingChanges: true } : {}), ...(sending.target ? { target: sending.target } : {}) }, initialSettings);
     setSendFailed(!message);
     settleTarsDraftSend({ ...sending, outcome: !message ? "unsent" : message.state === "failed" ? "failed" : "sent" });
+    if (message && message.state !== "failed") clearTarsIntakeSource();
   };
   /** A failed message's words (and its working-changes choice) back in the message box, after any draft, to edit and send as a new message. */
   const resend = (message: TarsMessageView) => {
@@ -516,6 +537,9 @@ export function TarsConversation({ state, name, initialSettings, titleOf, rowOf,
         <TarsDecisionDock items={dockItems} controller={dockRef} preferredId={publish?.open?.id} busy={state.busy || answering || Boolean(publish?.busyId)}
           onEmptyFocus={focusSettled} onDismiss={focusComposer} />
       </TarsRecordOpenWorkContext>
+      <TarsIntakeSourceHeader source={intake?.source ?? null} target={target} status={intakeStatus} rowOf={rowById} disabled={composerDisabled}
+        onKeep={() => { keepTarsIntakeTarget(); focusComposer(); }} onChoose={() => { chooseTarsIntakeTargetAgain(); focusComposer(); }}
+        onCancel={() => { cancelTarsIntake(); focusComposer(); }} />
       {/* Suggestions only fill an empty message box; they never send. */}
       <div className={sx(selectionStyles.toolbar)} data-tars-selection-toolbar="">
         {suggestions && !text.trim() && !composerDisabled ? <TarsSuggestionChips state={suggestions.state} xstyle={selectionStyles.suggestions} onRetry={suggestions.retry} onPick={(words) => { setTarsDraftText(words); focusComposer(); }} /> : null}
@@ -533,6 +557,7 @@ export function TarsConversation({ state, name, initialSettings, titleOf, rowOf,
         selectedModel={buildModelSelectorValue({ providerId: settings.providerId, model: settings.model })} modelOptions={[]} onModelSelect={() => undefined}
         attachedFilePaths={attached.parts.map(attachmentName)} plainText allowPlainTextAttachments
         attachmentsRow={<TarsComposerAttachments parts={attached.parts} nameOf={attachmentName}
+          savedMarkdown={deliverableMarkdown} textOnlyTo={target && attachmentRunKeys !== null ? targetRow?.title ?? t("shell:tars.selection.unavailable", { id: target.responsibilityId }) : null}
           onRemove={composerDisabled ? undefined : (removed) => attached.keep(attached.parts.map(attachmentName).filter((name) => name !== removed))} />}
         onAttachFilesChange={({ filePaths }) => attached.keep(filePaths)} onOpenFileSelector={() => attached.picker.current?.click()}
         onPasteFiles={({ files }) => attached.add(files)} windowShortcutsEnabled={false}

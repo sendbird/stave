@@ -262,7 +262,7 @@ describe("turn run line", () => {
     expect(
       resolveTurnRunState({ ...base, pendingInteraction: "approval", isStalled: true, steering: true }),
     ).toBe("waiting");
-    expect(describeTurnRunLabel("waiting", "approval")).toBe("Waiting for approval");
+    expect(describeTurnRunLabel("waiting", "approval")).toBe("Awaiting approval");
     expect(describeTurnRunLabel("waiting", "user_input")).toBe("Waiting for your input");
     expect(describeTurnRunLabel("active", null)).toBe("Working");
     expect(describeTurnRunLabel("stalled", null)).toBe("Stalled");

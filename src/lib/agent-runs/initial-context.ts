@@ -2,17 +2,24 @@ import { MAX_PROVIDER_TEXT_FIELD_CHARS } from "@/lib/file-context-sanitization";
 import { QuestionReplySchema } from "@/lib/question-reply";
 import { z } from "zod";
 
+const FileContextsSchema = z.array(z.object({
+  filePath: z.string().max(4096),
+  content: z.string().max(500_000),
+  language: z.string().max(200),
+  instruction: z.string().max(5000).optional(),
+}).strict()).max(32);
+
 /** A snapshot captured at run start, replayed without resolving sources again. */
 export const AgentRunInitialContextSchema = z.object({
   /** The user request when it exceeds the assignment kept in Run history, bounded as a chat message is. */
   fullAssignment: z.string().trim().min(1).max(MAX_PROVIDER_TEXT_FIELD_CHARS).optional(),
   questionReply: QuestionReplySchema.optional(),
-  fileContexts: z.array(z.object({
-    filePath: z.string().max(4096),
-    content: z.string().max(500_000),
-    language: z.string().max(200),
-    instruction: z.string().max(5000).optional(),
-  }).strict()).max(32).optional(),
+  fileContexts: FileContextsSchema.optional(),
+  /** Pinned follow-up files travel with the continuation's first turn only. */
+  firstTurnFiles: z.object({
+    turnId: z.string().min(1).max(300),
+    files: FileContextsSchema,
+  }).strict().optional(),
   imageContexts: z.array(z.object({
     dataUrl: z.string().max(10_000_000),
     label: z.string().max(500),

@@ -194,8 +194,6 @@ export interface AppSettings extends WorkspaceKickoffSettings {
   showInterimMessages: boolean;
   /** Show the conversation turn rail beside eligible task histories. */
   showConversationTurnRail: boolean;
-  /** Show optional examples and saved-context links when starting a task. */
-  showTaskStartExamples: boolean;
   /**
    * Open a run's details when it starts (the list under the composer shelf's
    * run line, or the floating card) instead of the one-line summary alone.
@@ -755,7 +753,6 @@ export const defaultSettings: AppSettings = {
   mcpAppViewsEnabled: true,
   showInterimMessages: false,
   showConversationTurnRail: true,
-  showTaskStartExamples: true,
   turnActivityExpandedByDefault: false,
   turnActivityPlacement: "docked",
   composerLayout: "framed",

@@ -13,7 +13,7 @@ import {
 } from "@/lib/providers/turn-status";
 import { i18n } from "@/i18n/runtime";
 import { formatAsyncQuestionAnswer } from "@/lib/async-question-answer";
-import { pendingDelegatedQuestionAnswer, sendDelegatedQuestionFollowUp } from "@/lib/runs/delegated-question-follow-up";
+import { forgetDelegatedQuestionFollowUp, pendingDelegatedQuestionAnswer, sendDelegatedQuestionFollowUp } from "@/lib/runs/delegated-question-follow-up";
 import { isTaskManaged } from "@/lib/tasks";
 import {
   approvalInteractionId,
@@ -838,6 +838,37 @@ export function createProviderInteractionActions(args: {
         }
         const key = `${taskId}:${userInputPart.requestId}`;
         if (pendingAsyncAnswers.has(key)) return alreadyAnswering;
+        // The question did not pause the child, so nothing waits on a decline:
+        // it ends the question at once, whatever the delegation can carry now
+        // and whether an earlier answer is still unconfirmed.
+        if (parentTaskId && denied) {
+          pendingAsyncAnswers.add(key);
+          try {
+            const host = window.api?.localMcp?.respondUserInput;
+            if (workspaceId && host) {
+              // Recorded on the host first: a decline the host did not keep
+              // would bring the question back when the task is read again.
+              const recorded = await host({ workspaceId, taskId, requestId: userInputPart.requestId,
+                expectedMessageId: messageId, denied: true, answerDelivered: true })
+                .catch((error: unknown) => ({ ok: false, message: String(error) }));
+              if (!recorded.ok) {
+                return reportFailure(i18n.t("notifications:asyncQuestionAnswer.declineNotRecorded", { detail: recorded.message ?? "unknown" }));
+              }
+            }
+            // Only a recorded decline ends the question; until then an
+            // unconfirmed earlier answer stays the one a later answer waits on.
+            forgetDelegatedQuestionFollowUp(key);
+            applyUserInputResponse(userInputPart.requestId);
+            // Tells a child that can take a reply now, without waiting on its turn.
+            await sendDelegatedQuestionFollowUp({
+              parentTaskId, taskId, attemptKey: key, confirm: false, accounts: get().settings,
+              prompt: formatAsyncQuestionAnswer({ questions: userInputPart.questions, denied: true }),
+            }).catch(() => undefined);
+            return { status: "delivered" };
+          } finally {
+            pendingAsyncAnswers.delete(key);
+          }
+        }
         // An earlier answer to this question went to the child and is not
         // confirmed yet. Answering again waits on that turn, so it is the
         // earlier answer that gets recorded: it is what the child received.
@@ -899,9 +930,7 @@ export function createProviderInteractionActions(args: {
               answer: { answers, denied },
               accounts: get().settings,
             });
-            // The question did not pause the child, so a decline that no
-            // delegation can carry still ends it: nothing waits on the answer.
-            if (followUp.status === "sent" || (denied && followUp.status === "closed")) {
+            if (followUp.status === "sent") {
               await recordAnswer(true);
               return { status: "delivered" };
             }
@@ -921,9 +950,14 @@ export function createProviderInteractionActions(args: {
             if (followUp.status === "unconfirmed") {
               return reportFailure(i18n.t("notifications:asyncQuestionAnswer.delegationUnconfirmed"));
             }
-            return reportFailure(followUp.status === "running"
-              ? i18n.t("notifications:asyncQuestionAnswer.delegationRunning")
-              : i18n.t("notifications:asyncQuestionAnswer.delegationRefused", { detail: followUp.message }));
+            if (followUp.status === "running") {
+              // An idle child whose delegation still reads as running is held
+              // by its parent's Run; waiting for it to stop would not help.
+              return reportFailure(activeTurnId
+                ? i18n.t("notifications:asyncQuestionAnswer.delegationRunning")
+                : i18n.t("notifications:asyncQuestionAnswer.delegationHeld"));
+            }
+            return reportFailure(i18n.t("notifications:asyncQuestionAnswer.delegationRefused", { detail: followUp.message }));
           } catch (error) {
             return fail(String(error));
           } finally {

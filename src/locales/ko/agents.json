@@ -10,7 +10,7 @@
     "waitingInput": "응답 필요",
     "waitingApproval": "승인 필요",
     "error": "완료하지 못함",
-    "running": "실행 중",
+    "running": "작업 중",
     "idle": "대기 중",
     "all": "전체",
     "started": "시작됨",
@@ -344,7 +344,7 @@
   },
   "flowView": {
     "waiting": "대기 중",
-    "running": "실행 중",
+    "running": "작업 중",
     "actionRequired": "동작 필요",
     "done": "완료됨",
     "failed": "실패함",

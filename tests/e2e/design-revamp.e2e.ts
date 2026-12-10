@@ -298,7 +298,7 @@ test("Fleet View exposes its operating model at a glance", async ({
   await expect(attentionRail).toContainText("No action required");
 
   // The board is filtered by workspace activity rather than task status.
-  for (const label of ["Active", "Running", "Blocked", "All"]) {
+  for (const label of ["Active", "Working", "Blocked", "All"]) {
     await expect(
       page.getByRole("button", { name: label, exact: true }),
     ).toBeVisible();

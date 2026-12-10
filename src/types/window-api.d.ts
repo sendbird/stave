@@ -6,6 +6,7 @@ import type { LensFindShortcutPayload } from "@/lib/lens/lens-find-shortcut";
 import type {
   LensGuestViewportRequest,
   LensGuestViewportResult,
+  LensViewport,
   LensViewportArgs,
 } from "@/lib/lens/lens-viewport";
 import type { GitHubPrActivityRequest } from "@/lib/github-pr-activity";
@@ -2695,7 +2696,8 @@ interface WindowSecretsApi {
 
 interface WindowLensApi extends LensReviewApi {
   getHostZoomFactor?: () => number;
-  setViewportSize?: (args: LensViewportArgs) => Promise<{ ok: boolean }>;
+  /** `viewport`: the page's measured size once it laid out at the requested size. */
+  setViewportSize?: (args: LensViewportArgs) => Promise<{ ok: boolean; viewport?: LensViewport }>;
   subscribeFindShortcut?: (listener: (payload: LensFindShortcutPayload) => void) => () => void;
   subscribeGuestViewport?: (listener: (payload: LensGuestViewportRequest) => void) => () => void;
   reportGuestViewport?: (payload: LensGuestViewportResult) => void;

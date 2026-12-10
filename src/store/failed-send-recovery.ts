@@ -91,6 +91,27 @@ export function appendFailedOutgoingSend(
   };
 }
 
+/**
+ * Put a dismissed failed send back where it was. A send already parked again
+ * (same id) is left alone; the per-task limit still applies.
+ */
+export function restoreFailedOutgoingSend(
+  sendsByTask: FailedOutgoingSendsByTask,
+  entry: FailedOutgoingSend,
+  index: number,
+): FailedOutgoingSendsByTask {
+  const existing = sendsByTask[entry.taskId] ?? [];
+  if (existing.some((item) => item.id === entry.id)) {
+    return sendsByTask;
+  }
+  const next = [...existing];
+  next.splice(Math.max(0, Math.min(index, next.length)), 0, entry);
+  return {
+    ...sendsByTask,
+    [entry.taskId]: next.slice(-FAILED_OUTGOING_SEND_LIMIT),
+  };
+}
+
 export function getFailedOutgoingSend(
   sendsByTask: FailedOutgoingSendsByTask,
   args: { taskId: string; id: string },

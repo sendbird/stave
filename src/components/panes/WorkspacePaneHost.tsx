@@ -1,6 +1,7 @@
 import { WorkspaceCreationPanel } from "@/components/layout/WorkspaceCreationProgress";
 import { isWorkspacePreparing, useWorkspaceCreationStore } from "@/store/workspace-creation-progress";
-import { changeTaskReadState } from "@/components/session/TaskReadIndicator";
+import { changeTaskReadState, taskReadAction } from "@/components/session/TaskReadIndicator";
+import { readLoadedTaskUnread } from "@/lib/task-read-state-client";
 import { i18n, useTranslation } from "@/i18n";
 import * as stylex from "@stylexjs/stylex";
 import { sx } from "@/components/aui/utils/stylex";
@@ -538,8 +539,8 @@ function buildTabContextMenuItems(
 
   if (surface.kind === "task") {
     items.push("separator");
-    items.push({ label: i18n.t("panes:taskReading.markRead"), action: () => { void changeTaskReadState(store.activeWorkspaceId, surface.taskId, true); } });
-    items.push({ label: i18n.t("panes:taskReading.markUnread"), action: () => { void changeTaskReadState(store.activeWorkspaceId, surface.taskId, false); } });
+    const readAction = taskReadAction(readLoadedTaskUnread({ workspaceId: store.activeWorkspaceId, taskId: surface.taskId }));
+    items.push({ label: readAction.label, action: () => { void changeTaskReadState(store.activeWorkspaceId, surface.taskId, readAction.read); } });
     items.push({
       label: i18n.t("panes:workspacePaneHost.openTaskPanel"),
       action: () => openTaskInspection(store.activeWorkspaceId, surface.taskId),
@@ -1210,7 +1211,7 @@ function WorkspacePaneDock() {
         getAnnouncement={announcePaneChange}
         onReady={handleReady}
       />
-      <ConfirmDialog
+      <ConfirmDialog tone="danger"
         open={cliSessionsToClose.length > 0}
         title={
           cliSessionsToClose.length > 1
@@ -1232,7 +1233,7 @@ function WorkspacePaneDock() {
           setCliSessionsToClose([]);
         }}
       />
-      <ConfirmDialog
+      <ConfirmDialog tone="danger"
         open={Boolean(editorTabsToClose) && cliSessionsToClose.length === 0}
         title={editorTabsToClose?.title ?? i18n.t("panes:workspacePaneHost.closeEditorTabs")}
         description={editorTabsToClose?.description ?? ""}

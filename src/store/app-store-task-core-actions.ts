@@ -138,14 +138,17 @@ export function createTaskCoreActions(args: {
         workspaceId,
         repositoryPath,
         refreshFromPersistence = false,
+        stayOnSurface,
         workspaceArchived = false,
         messageId,
         searchQuery,
         searchSnippet,
       }) => {
+        stayOnSurface?.throwIfAborted();
         const stateBefore = get();
         if (repositoryPath && repositoryPath !== stateBefore.repositoryPath) {
-          await stateBefore.openRepository({ repositoryPath });
+          await stateBefore.openRepository({ repositoryPath, ...(stayOnSurface ? { stayOnSurface } : {}) });
+          stayOnSurface?.throwIfAborted();
         }
 
         let stateAfterRepositoryOpen = get();
@@ -169,6 +172,7 @@ export function createTaskCoreActions(args: {
         ) {
           // Host-created worktrees appear in git before this renderer list.
           await stateAfterRepositoryOpen.refreshWorkspaces();
+          stayOnSurface?.throwIfAborted();
           stateAfterRepositoryOpen = get();
         }
 
@@ -178,13 +182,17 @@ export function createTaskCoreActions(args: {
         ) {
           await stateAfterRepositoryOpen.switchWorkspace({
             workspaceId: resolvedWorkspaceId,
+            ...(stayOnSurface ? { stayOnSurface } : {}),
           });
+          stayOnSurface?.throwIfAborted();
         }
 
+        if (stayOnSurface && get().activeWorkspaceId !== resolvedWorkspaceId) return;
         if (refreshFromPersistence && resolvedWorkspaceId) {
           const shell = await loadWorkspaceShellForRestore({
             workspaceId: resolvedWorkspaceId,
           });
+          stayOnSurface?.throwIfAborted();
           const persistedTask =
             shell?.tasks.find((task) => task.id === taskId) ?? null;
           if (persistedTask) {
@@ -234,7 +242,7 @@ export function createTaskCoreActions(args: {
         }
 
         const stateAfterWorkspaceOpen = get();
-        stateAfterWorkspaceOpen.selectTask({ taskId, allowArchived: Boolean(messageId || searchQuery) });
+        stateAfterWorkspaceOpen.selectTask({ taskId, allowArchived: Boolean(messageId || searchQuery), ...(stayOnSurface ? { stayOnSurface } : {}) });
         if (target) {
           const selected = get();
           if (selected.activeTaskId === taskId && selected.activeWorkspaceId === resolvedWorkspaceId) {
@@ -300,7 +308,8 @@ export function createTaskCoreActions(args: {
         },
       }));
     },
-    selectTask: ({ taskId, allowArchived }) => {
+    selectTask: ({ taskId, allowArchived, stayOnSurface }) => {
+      stayOnSurface?.throwIfAborted();
       const stateBefore = get();
       const targetTask =
         stateBefore.tasks.find((task) => task.id === taskId) ?? null;
@@ -341,7 +350,7 @@ export function createTaskCoreActions(args: {
       set((state) => ({
         activeTaskId: taskId,
         focusAgentRunRequest: state.activeTaskId === taskId ? state.focusAgentRunRequest : null,
-        activeAppSurface: WORKSPACE_APP_SURFACE,
+        ...(stayOnSurface ? {} : { activeAppSurface: WORKSPACE_APP_SURFACE }),
         activeSurface: { kind: "task", taskId },
         openTaskTabIds: state.openTaskTabIds.includes(taskId)
           ? state.openTaskTabIds

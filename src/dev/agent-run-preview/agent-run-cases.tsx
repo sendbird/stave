@@ -51,11 +51,22 @@ export function agentRunFleetDetails(): Record<string, AgentRunDetail> {
     ...detail,
     agentRun: { ...detail.agentRun, id, workspaceId },
   });
+  // Checks waits the host read: the same number in two repositories, each on its own page.
+  const checksWait = (detail: AgentRunDetail, target: string, url: string): AgentRunDetail => ({
+    ...detail,
+    agentRun: { ...detail.agentRun, eventWait: { ...detail.agentRun.eventWait!, target, watch: {
+      pullRequest: { number: 612, url, title: "Fix the export crash" }, lastCheckedAt: new Date(Date.now() - 60_000).toISOString(),
+      lastSeen: { state: "OPEN", failingChecks: 0, conflicting: false, reviewComments: 0, checksPending: true },
+      consecutiveReadFailures: 0, lastReadError: null, pendingSince: null,
+    } } },
+  });
   return {
     "fleet-agent-working": as(runs.working, "fleet-agent-working", "fleet-d"),
     "fleet-agent-needs": as(runs.blocked, "fleet-agent-needs", "fleet-e"),
     "fleet-agent-workflow": as(runs.workflow, "fleet-agent-workflow", "fleet-f"),
     "fleet-agent-event-wait": as(runs.eventWait, "fleet-agent-event-wait", "fleet-g"),
+    "fleet-agent-checks-app": as(checksWait(runs.eventWait, "612", "https://github.com/acme/app/pull/612"), "fleet-agent-checks-app", "fleet-j"),
+    "fleet-agent-checks-web": as(checksWait(runs.eventWait, "https://github.com/acme/web/pull/612", "https://github.com/acme/web/pull/612"), "fleet-agent-checks-web", "fleet-k"),
     "fleet-agent-taken-over": as(runs.takenOver, "fleet-agent-taken-over", "fleet-h"),
     "fleet-agent-usage-unknown": as(runs.usageUnknown, "fleet-agent-usage-unknown", "fleet-i"),
   };
@@ -76,6 +87,8 @@ const FLEET_CARDS = [
   ["fleet-e", "csv-export", null],
   ["fleet-f", "export-crash", null],
   ["fleet-g", "pr-checks", null],
+  ["fleet-j", "pr-checks · acme/app, read by the host", null],
+  ["fleet-k", "pr-checks · acme/web, read by the host", null],
   ["fleet-h", "taken-over", null],
   ["fleet-i", "usage-limit", null],
 ] as const;

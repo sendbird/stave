@@ -128,7 +128,7 @@ describe("the return summary's facts", () => {
       record: null, need: null, running: false, baseline: SEEN_AT_U2,
     });
     expect(failed.stop).toMatchObject({ kind: "failed" });
-    expect(failed.next).toEqual({ kind: "inspect-failure" });
+    expect(failed.next).toEqual({ kind: "inspect-failure", messageId: "a4" });
     expect(buildReturnSummary({ messages: MESSAGES, record: null, need: null, running: true, baseline: SEEN_AT_U2 }).next).toEqual({ kind: "wait" });
   });
 
@@ -180,6 +180,35 @@ describe("the return summary's facts", () => {
     ]);
     expect(view.rows[0]).toMatchObject({ title: "Now the docs.", detail: "Failed", state: "failed" });
     expect(view.rows[1]).toMatchObject({ title: "Still working", action: { target: { kind: "side-question" } } });
+  });
+
+  test("the primary failure action opens the failed reply of the same turn, else the Task panel under that name", () => {
+    // An older failure, a later turn that finished, then the failure that stopped the task.
+    const messages = [
+      ...MESSAGES,
+      user("u3", 92, "Try the import."), reply("old", 93, [], { terminalStopReason: "runtime_failure" }),
+      user("u4", 94, "Again with logs."), reply("fine", 96, []),
+      user("u5", 97, "Ship it."), reply("latest", 100, [], { terminalStopReason: "runtime_failure" }),
+    ];
+    const now = Date.parse(at(220));
+    // Caught up on the turns, the card's one row is the failure and its action.
+    const status = (need: FleetAttentionItem | null) => describeReturnSummary(
+      buildReturnSummary({ messages, record: null, need, running: false, baseline: captureReturnBaseline(messages) }), now,
+    ).rows.find((row) => row.id === "status");
+    expect(status(null)?.action).toEqual({ label: "View failed message", target: { kind: "message", messageId: "latest" } });
+    // Fleet's failed run names its turn: the action goes to that turn's reply, not the newest one.
+    const runFailed = { ...APPROVAL_NEED, kind: "run-failed", detail: null } as FleetAttentionItem;
+    expect(status({ ...runFailed, turnId: "turn-old" })?.action).toEqual({
+      label: "View failed message", target: { kind: "message", messageId: "old" },
+    });
+    // A named message outside that turn is not taken for it.
+    expect(status({ ...runFailed, turnId: "turn-old", messageId: "latest" })?.action?.target).toEqual({ kind: "message", messageId: "old" });
+    // No turn, or a turn not loaded: the panel, named for where it goes.
+    expect(status(runFailed)?.action).toEqual({ label: "Open task panel", target: { kind: "panel" } });
+    expect(status({ ...runFailed, turnId: "turn-unloaded" })?.action).toEqual({ label: "Open task panel", target: { kind: "panel" } });
+    applyAppLocale("ko");
+    expect(status(null)?.action?.label).toBe("실패한 메시지 보기");
+    expect(status(runFailed)?.action?.label).toBe("작업 패널 열기");
   });
 
   test("with nothing waiting, working or finished, one row says where it stands and offers its next step quietly", () => {

@@ -24,6 +24,20 @@
    it reruns their affected checks before relying on prior results. It acts on
    remaining work only when your current request calls for it.
 
+### Start A Follow-Up Task From Chosen Items
+
+1. On a task with a saved record, choose **New task from handoff** in the
+   newest finished reply's actions.
+2. Check the goal, decisions, verified results or remaining work you need. The
+   preview shows the draft.
+3. Choose **Create task draft**. Stave creates a task in the same workspace whose
+   draft holds only the checked items of that record revision and a
+   `stave://` link to the source task. It does not send. The link is not a task
+   reference, so the source conversation is not added to the request.
+
+If the record was saved again after you opened the dialog, the source task was
+removed or you switched workspace, nothing is created. Fork is unchanged.
+
 ## Files And Data
 
 - The record is stored in the app database with the task, one per task. It is

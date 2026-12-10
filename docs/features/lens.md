@@ -181,8 +181,8 @@ Open a task, switch Lens to **Console** or **Network**, and select an entry. Cho
 After visual comments are sent, the feedback tray keeps the task's latest sent feedback beside the live page.
 
 1. Open the captured page in the same Lens session.
-2. If the preview size changed, click `Apply captured size` to restore the recorded width and height.
-3. Click `Compare current target`. Lens captures the same target at the recorded viewport and shows it with the original image: side by side, slider, onion skin or difference.
+2. Click `Compare current target`. Lens captures the same target at the recorded viewport and shows it with the original image: side by side, slider, onion skin or difference.
+3. If only the preview size changed, Lens offers `Match <width>×<height> and check again`. It restores the recorded width and height and compares again once the page measures that size.
 4. Click `Confirm fixed` or `Needs re-check`. Either saves a Lens review record for the task.
 5. The record stays after you navigate, reload or restart Stave. A confirmation holds only for the page document it was captured from, at the same address, query and hash route; once the page changes, the record shows `Needs re-check` with the time it was confirmed. Click `Compare again` to check the current page.
 

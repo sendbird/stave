@@ -1,21 +1,23 @@
 import { i18n, useTranslation } from "@/i18n";
-import {
-  useEffect,
-  useId,
-  useRef,
-  type FormEvent,
-  type KeyboardEvent,
-  type ReactNode,
-} from "react";
-import { createPortal } from "react-dom";
-import { overlaySurface } from "@/components/aui/recipes/overlay-surface";
-import { cx, sx } from "@/components/aui/utils/stylex";
+import { useEffect, useRef, type FormEvent, type ReactNode } from "react";
+import { Dialog } from "@/components/aui/components/Dialog";
+import type { Tone } from "@/components/aui/utils/tone";
 import { Button, Loader } from "@/components/ui";
 import { UI_LAYER_CLASS } from "@/lib/ui-layers";
-import { confirmDialogStyles } from "./confirm-dialog.styles";
+
+/**
+ * How much a confirmation can cost. `danger` loses work or data that cannot
+ * be brought back (delete, discard, reset, stop a running process): the
+ * confirm button is the destructive one and Cancel holds the focus. `neutral`
+ * is reversible or keeps the work (archive, close a window, remove from a
+ * list): the confirm button is the primary one and holds the focus.
+ */
+export type ConfirmDialogTone = Extract<Tone, "danger" | "neutral">;
 
 interface ConfirmDialogProps {
   open: boolean;
+  tone: ConfirmDialogTone;
+  /** Overrides the tone's default: Cancel for `danger`, the confirm button for `neutral`. */
   defaultFocus?: "cancel" | "confirm";
   title: string;
   description?: string;
@@ -28,83 +30,74 @@ interface ConfirmDialogProps {
   onCancel: () => void;
 }
 
+type ShownContent = Pick<ConfirmDialogProps, "title" | "description" | "confirmLabel" | "cancelLabel" | "children" | "tone">;
+
+/**
+ * A confirmation on the AUI Dialog, which keeps Tab inside it while it is
+ * open and gives focus back to the control that opened it when it closes.
+ * Escape, the backdrop and Cancel all cancel; none of them can while the
+ * confirmed action is running (`loading`).
+ */
 export function ConfirmDialog(args: ConfirmDialogProps) {
   useTranslation();
-  const {
-    open,
-    title,
-    description,
-    confirmLabel = i18n.t("shell:confirmDialog.confirm"),
-    cancelLabel = i18n.t("shell:confirmDialog.cancel"),
-    loading = false,
-    children,
-    onConfirm,
-    onCancel,
-  } = args;
+  const { open, loading = false, onConfirm, onCancel } = args;
   const cancelButtonRef = useRef<HTMLButtonElement | null>(null);
   const confirmButtonRef = useRef<HTMLButtonElement | null>(null);
-  const titleId = useId();
-  const descriptionId = useId();
-
+  // Callers clear the content as they close; the closing dialog keeps what it showed.
+  const shownRef = useRef<ShownContent>(args);
+  if (open) {
+    shownRef.current = args;
+  }
+  const shown = shownRef.current;
+  const focus = args.defaultFocus ?? (args.tone === "danger" ? "cancel" : "confirm");
+  // The dialog's initial focus follows `focus` on open; this follows it while
+  // open, when the caller changes what is at stake or a confirm attempt ends.
   useEffect(() => {
     if (!open || loading) {
       return;
     }
-    (args.defaultFocus === "cancel" ? cancelButtonRef : confirmButtonRef).current?.focus();
-  }, [args.defaultFocus, loading, open]);
-
-  if (!open) {
-    return null;
-  }
+    (focus === "cancel" ? cancelButtonRef : confirmButtonRef).current?.focus();
+  }, [focus, loading, open]);
+  const confirmLabel = shown.confirmLabel ?? i18n.t("shell:confirmDialog.confirm");
+  const cancelLabel = shown.cancelLabel ?? i18n.t("shell:confirmDialog.cancel");
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (loading || (args.defaultFocus === "cancel" && document.activeElement !== confirmButtonRef.current)) {
+    // When Cancel holds the focus, Enter confirms only from the confirm button itself.
+    if (loading || (focus === "cancel" && document.activeElement !== confirmButtonRef.current)) {
       return;
     }
     onConfirm();
   }
 
-  function handleKeyDown(event: KeyboardEvent<HTMLFormElement>) {
-    if (event.key === "Escape" && !loading) {
-      event.preventDefault();
-      onCancel();
-    }
-  }
-
-  const dialog = (
-    <div
-      className={cx(UI_LAYER_CLASS.dialog, sx(confirmDialogStyles.backdrop))}
-      onMouseDown={loading ? undefined : onCancel}
+  return (
+    <Dialog.Root
+      open={open}
+      onOpenChange={(next) => {
+        if (!next && !loading) {
+          onCancel();
+        }
+      }}
     >
-      <section
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-        aria-describedby={description ? descriptionId : undefined}
-        className={sx(
-          overlaySurface.modal,
-          overlaySurface.modalRounded,
-          confirmDialogStyles.panel,
-        )}
-        onMouseDown={(event) => event.stopPropagation()}
-      >
-        <form onSubmit={handleSubmit} onKeyDown={handleKeyDown}>
-          <h3 id={titleId} className={sx(confirmDialogStyles.title)}>
-            {title}
-          </h3>
-          {description ? (
-            <p
-              id={descriptionId}
-              className={sx(confirmDialogStyles.description)}
-            >
-              {description}
-            </p>
-          ) : null}
-          {children ? (
-            <div className={sx(confirmDialogStyles.extra)}>{children}</div>
-          ) : null}
-          <div className={sx(confirmDialogStyles.actions)}>
+      <Dialog.Portal>
+        <Dialog.Backdrop className={UI_LAYER_CLASS.dialog} />
+        <Dialog.Popup
+          width="sm"
+          data-confirm-tone={shown.tone}
+          className={UI_LAYER_CLASS.dialog}
+          initialFocus={focus === "cancel" ? cancelButtonRef : confirmButtonRef}
+          render={<form onSubmit={handleSubmit} />}
+        >
+          <Dialog.Header>
+            <Dialog.HeaderContent>
+              <Dialog.Title>{shown.title}</Dialog.Title>
+              {shown.description ? (
+                <Dialog.Description>{shown.description}</Dialog.Description>
+              ) : null}
+            </Dialog.HeaderContent>
+          </Dialog.Header>
+          {shown.children ? <Dialog.Body>{shown.children}</Dialog.Body> : null}
+          <Dialog.Footer>
             <Button
               ref={cancelButtonRef}
               type="button"
@@ -117,7 +110,7 @@ export function ConfirmDialog(args: ConfirmDialogProps) {
             <Button
               ref={confirmButtonRef}
               type="submit"
-              variant="destructive"
+              variant={shown.tone === "danger" ? "destructive" : "default"}
               disabled={loading}
             >
               {loading ? (
@@ -125,18 +118,9 @@ export function ConfirmDialog(args: ConfirmDialogProps) {
               ) : null}
               {confirmLabel}
             </Button>
-          </div>
-        </form>
-      </section>
-    </div>
+          </Dialog.Footer>
+        </Dialog.Popup>
+      </Dialog.Portal>
+    </Dialog.Root>
   );
-
-  // Confirmations can be opened from nested chrome such as the top bar.
-  // Portal to the document root so those local stacking contexts never sit
-  // below session chrome like the prompt input.
-  if (typeof document === "undefined" || !document.body) {
-    return dialog;
-  }
-
-  return createPortal(dialog, document.body);
 }
