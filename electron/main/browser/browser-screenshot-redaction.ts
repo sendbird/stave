@@ -54,20 +54,46 @@ export const lensRedactionMeasurementScript = `(() => {
       own.push(box);
       push(box);
     };
-    // Generated content has no box of its own to measure. In flow it is laid
-    // out inside its element, so the element's box grown by its overflow
-    // covers it; out of flow or transformed it can land anywhere.
+    // Generated content has no box of its own to measure. Laid out in flow
+    // from the element's top-left content edge, it stays inside the element's
+    // box grown right and down by its overflow, which is what gets covered.
+    // Anything that can draw it left of or above that edge fails closed:
+    // leaving flow, offsets, transforms, negative margins or spacing,
+    // right-to-left, vertical or end/center alignment, reversed flex lines,
+    // and outside list markers.
+    const px = (value) => parseFloat(value) || 0;
+    const startAligned = (value) => value === undefined || /^(auto|normal|start|flex-start|self-start|left|stretch|legacy|baseline|first baseline)$/.test(value);
+    const flowsForward = (style) =>
+      style.direction === "ltr" && style.writingMode === "horizontal-tb" &&
+      /^(start|left|justify|-webkit-left)$/.test(style.textAlign) && px(style.textIndent) >= 0;
+    const lineStartsAtEdge = (style) =>
+      flowsForward(style) && !/reverse$/.test(style.flexDirection) &&
+      style.flexWrap !== "wrap-reverse" &&
+      [style.justifyContent, style.alignContent, style.alignItems, style.justifyItems].every(startAligned);
+    const staysInFlow = (style) =>
+      (style.position === "static" || (style.position === "relative" &&
+        [style.top, style.left, style.right, style.bottom].every((side) => side === "auto" || px(side) === 0))) &&
+      style.transform === "none" && style.translate === "none" && style.rotate === "none" &&
+      style.scale === "none" && style.float === "none" && !/list-item/.test(style.display) &&
+      px(style.marginTop) >= 0 && px(style.marginLeft) >= 0 &&
+      px(style.letterSpacing) >= 0 && px(style.wordSpacing) >= 0 &&
+      startAligned(style.alignSelf) && startAligned(style.justifySelf) && flowsForward(style);
+    const unmeasurable = () => new Error("Sensitive generated content cannot be measured");
     const addGenerated = (node) => {
       const view = (node.ownerDocument ?? document).defaultView ?? window;
+      let host;
+      const marker = view.getComputedStyle(node, "::marker");
+      const hostStyle = () => (host ??= view.getComputedStyle(node));
+      if (/list-item/.test(hostStyle().display) && hostStyle().listStylePosition === "outside" &&
+          ((marker.content !== "normal" && marker.content !== "none") ||
+           /^["']/.test(hostStyle().listStyleType ?? ""))) {
+        throw unmeasurable();
+      }
       for (const pseudo of ["::before", "::after"]) {
         const style = view.getComputedStyle(node, pseudo);
         if (style.content === "none" || style.content === "normal") continue;
         if (style.display === "none") continue;
-        if (style.position === "absolute" || style.position === "fixed" ||
-            style.position === "sticky" || style.transform !== "none" ||
-            style.translate !== "none" || style.float !== "none") {
-          throw new Error("Sensitive generated content cannot be measured");
-        }
+        if (!lineStartsAtEdge(hostStyle()) || !staysInFlow(style)) throw unmeasurable();
         for (const rect of node.getClientRects()) {
           add({ left: rect.left, top: rect.top,
             right: Math.max(rect.right, rect.left + node.scrollWidth),

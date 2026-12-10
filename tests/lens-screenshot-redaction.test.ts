@@ -83,6 +83,7 @@ class FakeElement {
   readonly localName: string;
   readonly type: string;
   readonly pseudoStyles: Record<string, Record<string, string>> = {};
+  hostStyle: Record<string, string> = {};
   scrollWidth = 0;
   scrollHeight = 0;
 
@@ -123,9 +124,17 @@ class FakeShadowRoot {
 class FakeDocument {
   readonly documentElement: FakeElement;
   readonly defaultView = {
+    // Chromium's computed defaults for every property the measurement reads.
     getComputedStyle: (node: FakeElement, pseudo?: string) => ({
-      content: "none", display: "inline", position: "static", transform: "none", translate: "none", float: "none",
-      ...(pseudo ? node.pseudoStyles[pseudo] : {}),
+      content: pseudo === "::marker" ? "normal" : "none", display: "inline", position: "static",
+      top: "auto", left: "auto", right: "auto", bottom: "auto",
+      transform: "none", translate: "none", rotate: "none", scale: "none", float: "none",
+      marginTop: "0px", marginLeft: "0px", letterSpacing: "normal", wordSpacing: "0px",
+      direction: "ltr", writingMode: "horizontal-tb", textAlign: "start", textIndent: "0px",
+      flexDirection: "row", flexWrap: "nowrap", justifyContent: "normal", alignContent: "normal",
+      alignItems: "normal", justifyItems: "normal", alignSelf: "auto", justifySelf: "auto",
+      listStylePosition: "outside", listStyleType: "disc",
+      ...(pseudo ? node.pseudoStyles[pseudo] : node.hostStyle),
     }),
   };
   constructor() { this.documentElement = new FakeElement(this, "html"); }
@@ -220,6 +229,78 @@ test("fails closed when sensitive generated content is out of flow or transforme
       new FakeElement(document, "div", { "data-stave-redact": "" }, [box(0, 0, 4, 4)]).append(child),
     );
     expect(() => measure(document)).toThrow("Sensitive generated content cannot be measured");
+  }
+});
+
+test("fails closed when sensitive generated content can be drawn left of or above its element", () => {
+  const pseudoStyles: Record<string, string>[] = [
+    { position: "relative", left: "-40px" },
+    { position: "relative", top: "-40px" },
+    { position: "relative", right: "40px" },
+    { position: "relative", bottom: "40px" },
+    { display: "block", marginTop: "-40px" },
+    { marginLeft: "-40px" },
+    { letterSpacing: "-20px" },
+    { display: "block", textIndent: "-40px" },
+    { display: "block", direction: "rtl" },
+    { display: "block", textAlign: "right" },
+    { rotate: "180deg" },
+    { scale: "-1" },
+    { alignSelf: "center" },
+    { display: "list-item" },
+  ];
+  const hostStyles: Record<string, string>[] = [
+    { direction: "rtl" },
+    { writingMode: "vertical-rl" },
+    { textAlign: "center" },
+    { textIndent: "-40px" },
+    { display: "flex", justifyContent: "flex-end" },
+    { display: "flex", flexDirection: "row-reverse" },
+    { display: "flex", flexWrap: "wrap-reverse" },
+    { display: "flex", alignItems: "center" },
+    { display: "grid", alignContent: "end" },
+  ];
+  const cases = [
+    ...pseudoStyles.map((pseudo) => ({ pseudo, host: {} })),
+    ...hostStyles.map((host) => ({ pseudo: {}, host })),
+  ];
+  for (const { pseudo, host } of cases) {
+    const document = new FakeDocument();
+    const redacted = new FakeElement(document, "div", { "data-stave-redact": "" }, [box(40, 40, 44, 44)]);
+    redacted.hostStyle = host;
+    redacted.pseudoStyles["::before"] = { content: "\"1234\"", ...pseudo };
+    document.documentElement.append(redacted);
+    expect(() => measure(document), JSON.stringify({ pseudo, host })).toThrow(
+      "Sensitive generated content cannot be measured",
+    );
+  }
+});
+
+test("keeps measuring generated content that stays at its element's start edge", () => {
+  for (const pseudo of [{ position: "relative" }, { position: "relative", left: "0px" }, { display: "block", textAlign: "justify" }]) {
+    const document = new FakeDocument();
+    const redacted = new FakeElement(document, "div", { "data-stave-redact": "" }, [box(1, 1, 4, 2)]);
+    redacted.hostStyle = { display: "flex", alignItems: "baseline" };
+    redacted.pseudoStyles["::after"] = { content: "\"1234\"", ...pseudo };
+    document.documentElement.append(redacted);
+    expect(measure(document).rects).toEqual([{ x: 1, y: 1, width: 3, height: 1 }]);
+  }
+});
+
+test("fails closed for a custom outside list marker but measures a plain one", () => {
+  for (const [marker, host, fails] of [
+    [{ content: "\"1234\"" }, {}, true],
+    [{}, { listStyleType: "\"1234\"" }, true],
+    [{}, {}, false],
+    [{ content: "\"1234\"" }, { listStylePosition: "inside" }, false],
+  ] as const) {
+    const document = new FakeDocument();
+    const item = new FakeElement(document, "li", { "data-stave-redact": "" }, [box(1, 1, 4, 2)]);
+    item.hostStyle = { display: "list-item", ...host };
+    item.pseudoStyles["::marker"] = { ...marker };
+    document.documentElement.append(item);
+    if (fails) expect(() => measure(document)).toThrow("Sensitive generated content cannot be measured");
+    else expect(measure(document).rects).toEqual([{ x: 1, y: 1, width: 3, height: 1 }]);
   }
 });
 
