@@ -292,11 +292,17 @@ export function createLocalMcpWorkspaceInformation({
       archiveDirectory = archived.archiveDirectory;
       archivedFiles = archived.moves.length;
     }
-    const updated = await updateWorkspaceInformationState({
-      workspaceId: args.workspaceId,
-      updater: (current) =>
-        resetWorkspaceInformationState({ state: current, sections: stateSections }).state,
-    });
+    // A plans-only reset must not run the updater: every update also drops
+    // the turn summary, which this reset did not ask to touch.
+    const updated =
+      stateSections.length > 0
+        ? await updateWorkspaceInformationState({
+            workspaceId: args.workspaceId,
+            updater: (current) =>
+              resetWorkspaceInformationState({ state: current, sections: stateSections })
+                .state,
+          })
+        : await getWorkspaceInformation({ workspaceId: args.workspaceId });
     return {
       ...updated,
       resetSections: includePlans ? [...stateSections, "plans"] : [...stateSections],

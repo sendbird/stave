@@ -1379,6 +1379,7 @@ function createToolServer(options?: {
         workspaceId: z.string().min(1).describe("Workspace id."),
         sections: z
           .array(z.enum([...WORKSPACE_INFORMATION_RESET_SECTIONS, "plans"]))
+          .min(1)
           .optional()
           .describe(
             "Sections to reset (todo, note, direction, github, jira, crane, confluence, storybook, amplify, slack, figma, custom, plans). Defaults to all.",
