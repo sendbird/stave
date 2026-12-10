@@ -201,3 +201,31 @@ test("sends, shows and restores a batched visual comment and a later comment fro
     },
   ]);
 });
+
+test("shows the saved text of a visual comment whose pins could not be restored", () => {
+  // A saved draft keeps the comment text when its structured pins are lost.
+  const restored = {
+    kind: "lens-annotations" as const,
+    id: "lens-annotations:workspace-1:default",
+    workspaceId: "workspace-1",
+    lensSessionId: "default",
+    label: "Lens comments",
+    count: 1,
+    summary: "1. Fix spacing",
+    content: "Model text: Fix spacing",
+    displayContent: "1. Fix spacing",
+  };
+  for (const draft of [
+    { text: "Look", attachedFilePaths: [], attachments: [restored] },
+    {
+      text: "", attachedFilePaths: [], attachments: [],
+      promptBatch: [{ id: "batch-1", createdAt: new Date(0).toISOString(), content: "Look", attachedFilePaths: [], attachments: [restored] }],
+    },
+  ] satisfies PromptDraft[]) {
+    expect(buildPromptDraftContentForSend(draft)).toBe("Look\n\nModel text: Fix spacing");
+    expect(buildPromptDraftDisplayPartsForSend(draft)).toEqual([
+      { type: "text", text: "Look" },
+      { type: "text", text: "1. Fix spacing" },
+    ]);
+  }
+});

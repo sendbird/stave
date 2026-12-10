@@ -110,7 +110,14 @@ function pushLensAnnotationParts(parts: MessagePart[], attachments: readonly Att
   for (const attachment of attachments) {
     if (attachment.kind !== "lens-annotations") continue;
     hasLensAnnotation = true;
-    for (const annotation of attachment.annotations ?? []) {
+    // A saved draft keeps the comment text even when its pins could not be
+    // restored; show that text, which the agent receives too.
+    if (!attachment.annotations?.length) {
+      const text = (attachment.displayContent ?? attachment.content).trim();
+      if (text) parts.push({ type: "text", text });
+      continue;
+    }
+    for (const annotation of attachment.annotations) {
       const lensFeedback = attachment.workspaceId ? { workspaceId: attachment.workspaceId, lensSessionId: attachment.lensSessionId, annotation } : undefined;
       if (annotation.pastedImage) {
         parts.push({
