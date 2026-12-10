@@ -10,9 +10,9 @@ export const TASK_TOOL_NAMES = ["stave_list_tasks", "stave_stop_task"] as const;
 const LIST_DEFAULT_LIMIT = 20;
 const LIST_MAX_LIMIT = 100;
 
-/** The calling Stave turn, when there is one. External clients have none. */
+/** The calling Stave turn, when there is one. External clients have none; a turn's grant may carry no workspace. */
 export interface TaskToolCaller {
-  workspaceId: string;
+  workspaceId: string | null;
   taskId: string;
 }
 
@@ -66,7 +66,7 @@ export function registerTaskTools(server: McpServer, deps: TaskToolDeps) {
     "stave_list_tasks",
     {
       description:
-        "List a workspace's tasks, most recently updated first, with who drives each one (interactive: runs in Stave itself, including agent runs and schedules; external: a Local MCP client or subagent delegation; stave: Stave holds managed control), its running turn and how many approvals and questions wait on it. Use it to find a task id for stave_get_task or stave_respond_user_input. Archived tasks and subagents are left out unless asked for. Read-only.",
+        "List a workspace's tasks, most recently updated first, with who drives each one (interactive: runs in Stave itself, including agent runs and schedules; external: a Local MCP client or subagent delegation; stave: Stave holds managed control), its running turn and how many approvals and questions wait in its latest 40 messages (stave_get_task reads further back). Use it to find a task id for stave_get_task or stave_respond_user_input. Archived tasks and subagents are left out unless asked for. Read-only.",
       inputSchema: {
         workspaceId: z
           .string()

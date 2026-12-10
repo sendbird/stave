@@ -44,6 +44,10 @@ describe("task MCP tools", () => {
     const external = setup();
     await expect(external.tools.get("stave_list_tasks")!({})).rejects.toThrow("Supply a workspaceId");
     expect(external.lists).toEqual([]);
+    // A turn whose grant names no workspace needs one too.
+    const noWorkspace = setup({ caller: { workspaceId: null, taskId: "t-turn" } });
+    await expect(noWorkspace.tools.get("stave_list_tasks")!({})).rejects.toThrow("Supply a workspaceId");
+    expect(noWorkspace.lists).toEqual([]);
   });
 
   test("a turn cannot stop its own task; the host is not asked", async () => {

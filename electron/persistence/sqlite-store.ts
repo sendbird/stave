@@ -33,7 +33,7 @@ import { randomUUID } from "node:crypto";
 import path from "node:path";
 import { mkdirSync, rmSync, statfsSync } from "node:fs";
 import { boundReplayText, projectReplayTextMessage, type ReplayTextMessage, type TaskMessagePage, type TaskMessagePageQuery } from "../../src/lib/db/task-message-page";
-import { readTaskMessageRows, readTaskReplayTextRows, type WorkspaceMessageRow } from "./task-message-page";
+import { readTaskMessageRows, readTaskMessageTails, readTaskReplayTextRows, type WorkspaceMessageRow } from "./task-message-page";
 import Database from "better-sqlite3";
 import { WorkspaceInformationStore } from "./workspace-information-store";
 import {
@@ -1586,6 +1586,7 @@ export class SqliteStore {
 
   searchTaskContent(args: SearchTaskContentArgs) { return this.contentSearch?.search(args) ?? {ok:true as const,results:[],nextOffset:null,indexing:{indexed:0,total:0,complete:false}}; }
 
+  loadTaskMessageTails(args: { workspaceId: string; taskIds: readonly string[]; limit: number }) { const entry = this.readWorkspacePayload(args); return entry ? readTaskMessageTails(this.db, args, entry.payload, (taskId, row) => this.mapTaskMessageRow({ workspaceId: args.workspaceId, taskId, row })) : null; }
   loadTaskMessagesPage(args: TaskMessagePageQuery & { projection: "replay-text" }): TaskMessagePage<ReplayTextMessage<string>> | null;
   loadTaskMessagesPage(args: TaskMessagePageQuery & { projection?: undefined }): PersistenceTaskMessagesPage | null;
   loadTaskMessagesPage(args: TaskMessagePageQuery): TaskMessagePage<ReplayTextMessage<string>> | null;

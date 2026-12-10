@@ -133,7 +133,7 @@ If `Codex` auto-registration is enabled, Stave also keeps the current loopback U
 
 To find a task you did not start yourself, such as one of your tasks waiting on an answer, use:
 
-- `stave_list_tasks` — `{ workspaceId?, includeArchived?, includeSubagents?, limit? }`; read only. Lists one workspace's tasks, most recently updated first (20 by default, up to 100), with `control` (`interactive` for a task that runs in Stave itself, including agent runs and schedules; `external` for one a Local MCP client or a subagent delegation drives; `stave` for one Stave holds managed control of), `activeTurnId`, `pendingApprovalCount` and `pendingUserInputCount`. Inside a Stave turn `workspaceId` defaults to the calling workspace. Archived tasks and subagents are left out unless you ask for them; `total` counts every match, `shown` the rows returned
+- `stave_list_tasks` — `{ workspaceId?, includeArchived?, includeSubagents?, limit? }`; read only. Lists one workspace's tasks, most recently updated first (20 by default, up to 100), with `control` (`interactive` for a task that runs in Stave itself, including agent runs and schedules; `external` for one a Local MCP client or a subagent delegation drives; `stave` for one Stave holds managed control of), `activeTurnId`, and `pendingApprovalCount` and `pendingUserInputCount` from the task's latest 40 messages (`null` when its history cannot be read; `stave_get_task` reads 120 messages). Inside a Stave turn `workspaceId` defaults to the calling workspace. Archived tasks and subagents are left out unless you ask for them; `total` counts every match, `shown` the rows returned
 
 To clean up finished workspaces, use:
 

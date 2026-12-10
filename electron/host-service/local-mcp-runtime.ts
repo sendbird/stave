@@ -1767,6 +1767,8 @@ async function runTaskImpl(args: {
     throw new Error("The delegated task was taken over; its controller cannot reclaim it.");
   }
   if (task) taskControlGate.assertCurrent(task.id, controlGeneration);
+  // Before any control change: a refused start must not leave a running task marked as the caller's.
+  if (task && session.activeTurnIdsByTask[task.id]) throw new Error(`Task already has an active turn: ${task.id}`);
   const requestedControlMode = args.controlMode ?? "managed";
   const requestedControlOwner = args.controlOwner ?? "external";
   // Only durable sources (a ticket, a PR log) stay on the task; a part that
@@ -1835,10 +1837,6 @@ async function runTaskImpl(args: {
         ),
       });
     }
-  }
-
-  if (session.activeTurnIdsByTask[task.id]) {
-    throw new Error(`Task already has an active turn: ${task.id}`);
   }
 
   session = ensureResidentTaskMessages({
@@ -2165,8 +2163,10 @@ export async function listWorkspaceTasks(args: WorkspaceTaskListArgs) {
   const session = await loadWorkspaceSession(args.workspaceId);
   const store = ensureHostServicePersistenceReady();
   return summarizeWorkspaceTasks({ ...args, tasks: session.tasks, activeTurnIdsByTask: session.activeTurnIdsByTask,
-    readMessages: (taskId) => decodeTaskMessages(store.loadTaskMessagesPage({ workspaceId: args.workspaceId, taskId,
-      limit: WORKSPACE_TASK_LIST_PENDING_SCAN })?.messages ?? session.messagesByTask[taskId] ?? []) });
+    readMessages: (taskIds) => {
+      const tails = store.loadTaskMessageTails({ workspaceId: args.workspaceId, taskIds, limit: WORKSPACE_TASK_LIST_PENDING_SCAN });
+      return (taskId) => { const raw = tails ? tails[taskId] : session.messagesByTask[taskId] ?? []; if (!raw) throw new Error(`Task history is unreadable: ${taskId}`); return decodeTaskMessages(raw); };
+    } });
 }
 
 export async function getTaskStatus(args: {

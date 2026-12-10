@@ -38,28 +38,35 @@ export interface WorkspaceTaskListArgs {
 
 const DEFAULT_LIMIT = 20;
 const MAX_LIMIT = 100;
-/** Pending requests sit on the latest messages; older pages cannot hold an open one. */
+/**
+ * How many of a task's latest messages the pending counts scan: the same window
+ * the supervisors read (`getTaskSupervisionSnapshot`). An approval or question
+ * older than that is not counted here; `stave_get_task` reads 120 messages.
+ */
 export const WORKSPACE_TASK_LIST_PENDING_SCAN = 40;
 
 /**
  * One workspace's tasks, most recently updated first. Delegated subagents and
  * archived tasks are left out unless asked for, matching the task list the
- * user sees. Only the rows returned read their messages, and one unreadable
- * history leaves its counts unknown instead of failing the whole list.
+ * user sees. Only the rows returned read their messages, in one batch
+ * (`readMessages` receives their ids and returns a per-task decoder), and one
+ * unreadable history leaves its counts unknown instead of failing the list.
  */
 export function summarizeWorkspaceTasks(args: WorkspaceTaskListArgs & {
   tasks: readonly Task[];
   activeTurnIdsByTask: Readonly<Record<string, string | undefined>>;
-  readMessages: (taskId: string) => ChatMessage[];
+  readMessages: (taskIds: readonly string[]) => (taskId: string) => ChatMessage[];
 }) {
   const matched = args.tasks
     .filter((task) => (args.includeArchived || !task.archivedAt) && (args.includeSubagents || !task.parentTaskId))
     .sort((left, right) => (Date.parse(right.updatedAt) || 0) - (Date.parse(left.updatedAt) || 0));
   const limit = Math.min(Math.max(1, Math.trunc(args.limit ?? DEFAULT_LIMIT)), MAX_LIMIT);
-  const tasks = matched.slice(0, limit).map((task): WorkspaceTaskSummary => {
+  const shown = matched.slice(0, limit);
+  const decode = args.readMessages(shown.map((task) => task.id));
+  const tasks = shown.map((task): WorkspaceTaskSummary => {
     let messages: ChatMessage[] | null;
     try {
-      messages = args.readMessages(task.id);
+      messages = decode(task.id);
     } catch {
       messages = null;
     }
