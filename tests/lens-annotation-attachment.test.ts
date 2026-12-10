@@ -5,6 +5,7 @@ import { captureLensDraftAnnotation } from "@/components/panes/surfaces/lens/use
 import { useAppStore } from "@/store/app.store";
 import { createWorkspaceSessionStateFromAppState } from "@/store/workspace-runtime-state";
 import {
+  getLensBatchedAnnotations,
   getLensDraftPinFloor,
   isLensDraftPinTaken,
   buildLensAnnotationsAttachment,
@@ -411,6 +412,26 @@ test("the draft pin floor covers only one Lens session across task drafts", () =
   expect(getLensDraftPinFloor(drafts, { workspaceId: "ws-1", lensSessionId: "default" })).toBe(4);
   expect(getLensDraftPinFloor(drafts, { workspaceId: "ws-1", lensSessionId: "preview" })).toBe(9);
   expect(getLensDraftPinFloor(drafts, { workspaceId: "ws-2", lensSessionId: "default" })).toBe(0);
+});
+
+test("the draft pin floor and taken pins include comments queued in the prompt batch", () => {
+  // Pin 7 was queued in the batch, then the app restarted and the draft is empty.
+  const batched = buildLensAnnotationsAttachment({
+    workspaceId: "ws-1",
+    lensSessionId: "default",
+    annotations: [{ ...annotation, id: "batched-7", pin: 7 }],
+    sourceMappingConfig,
+  });
+  const draft = {
+    attachments: [],
+    promptBatch: [{ attachments: [batched] }],
+  };
+  const target = { workspaceId: "ws-1", lensSessionId: "default" };
+  expect(getLensDraftPinFloor({ "task-a": draft }, target)).toBe(7);
+  expect(getLensDraftPinFloor({ "task-a": draft }, { workspaceId: "ws-1", lensSessionId: "preview" })).toBe(0);
+  const queued = getLensBatchedAnnotations(draft, target);
+  expect(queued.map((entry) => entry.pin)).toEqual([7]);
+  expect(isLensDraftPinTaken(queued, { ...annotation, id: "new", pin: 7, review: { ...annotation.review, page: { ...annotation.review.page, documentId: "document-b" } } })).toBe(true);
 });
 
 test("a new comment cannot reuse a number its draft already shows", () => {

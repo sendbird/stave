@@ -3,6 +3,7 @@ import { useCallback, useEffect } from "react";
 import { toast } from "@/components/ui";
 import {
   getLensCommentImageId,
+  getLensBatchedAnnotations,
   isLensDraftPinTaken,
   isTargetLensAnnotationsAttachment,
   replaceLensDraftAnnotations,
@@ -147,13 +148,16 @@ export function useLensAnnotationSync({
           documentId: annotation.review.page.documentId,
         }).catch(() => undefined);
       };
+      const batched = getLensBatchedAnnotations(store.promptDraftByTask[taskId], { workspaceId, lensSessionId });
+      // Already queued to send with this draft; adding it again would show it twice.
+      if (batched.some((entry) => isSameAnnotation(entry, annotation))) return;
       const isKnown = current.some((entry) => isSameAnnotation(entry, annotation));
       if (current.length >= LENS_CAPTURE_LIMITS.annotations && !isKnown) {
         rejectLivePin(i18n.t("lens:useLensAnnotationSync.draftCommentLimit", { limit: LENS_CAPTURE_LIMITS.annotations }));
         return;
       }
       // A draft names each comment by its pin; never show one number twice.
-      if (!isKnown && isLensDraftPinTaken(current, annotation)) {
+      if (!isKnown && isLensDraftPinTaken([...current, ...batched], annotation)) {
         rejectLivePin(i18n.t("lens:useLensAnnotationSync.draftCommentNumberInUse", { pin: annotation.pin }));
         return;
       }

@@ -166,21 +166,42 @@ export function isTargetLensAnnotationsAttachment(
   );
 }
 
+type LensPinDraft = {
+  attachments: readonly Attachment[];
+  promptBatch?: readonly { attachments?: readonly Attachment[] }[];
+};
+
 /**
- * Highest pin any task draft holds for one Lens session. Annotation mode seeds
- * the page with it so a draft that spans documents keeps unique numbers.
+ * Comments of one Lens session that a draft already queued in its prompt
+ * batch. They are sent with the draft, so their pins stay taken.
+ */
+export function getLensBatchedAnnotations(
+  draft: LensPinDraft | undefined,
+  target: { workspaceId: string; lensSessionId?: string },
+): LensAnnotation[] {
+  return (draft?.promptBatch ?? []).flatMap((item) =>
+    (item.attachments ?? []).flatMap((attachment) =>
+      isTargetLensAnnotationsAttachment(attachment, target) ? attachment.annotations ?? [] : []));
+}
+
+/**
+ * Highest pin any task draft holds for one Lens session, its prompt batch
+ * included. Annotation mode seeds the page with it so a draft that spans
+ * documents or an app restart keeps unique numbers.
  */
 export function getLensDraftPinFloor(
-  drafts: Readonly<Record<string, { attachments: readonly Attachment[] } | undefined>>,
+  drafts: Readonly<Record<string, LensPinDraft | undefined>>,
   target: { workspaceId: string; lensSessionId?: string },
 ): number {
   let floor = 0;
   for (const draft of Object.values(drafts)) {
-    for (const attachment of draft?.attachments ?? []) {
-      if (!isTargetLensAnnotationsAttachment(attachment, target)) continue;
-      for (const annotation of attachment.annotations ?? []) {
-        if (Number.isFinite(annotation.pin)) floor = Math.max(floor, Math.floor(annotation.pin));
-      }
+    const annotations = [
+      ...(draft?.attachments ?? []).flatMap((attachment) =>
+        isTargetLensAnnotationsAttachment(attachment, target) ? attachment.annotations ?? [] : []),
+      ...getLensBatchedAnnotations(draft, target),
+    ];
+    for (const annotation of annotations) {
+      if (Number.isFinite(annotation.pin)) floor = Math.max(floor, Math.floor(annotation.pin));
     }
   }
   return Math.min(floor, LENS_CAPTURE_LIMITS.pin);
