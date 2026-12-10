@@ -62,7 +62,17 @@ async function seedToolResult(page: Page, owner: { workspaceId: string; taskId: 
     });
   }, { ...owner, turnId: TURN_ID, at: AT, part });
   expect(result.ok).toBe(true);
+  await reloadWithTaskTab(page, owner.taskId);
+}
+
+/**
+ * Reload, then wait for the task's tab to be restored: the transcript can
+ * render before the pane state hydrates, and a view opened beside a task
+ * whose tab is not open yet is ignored.
+ */
+async function reloadWithTaskTab(page: Page, taskId: string) {
   await page.reload({ waitUntil: "domcontentloaded" });
+  await expect(page.locator(`[data-pane-tab-chip="task:${taskId}"]`)).toBeVisible({ timeout: 30_000 });
 }
 
 const APP_HTML = `<!doctype html>
@@ -242,7 +252,7 @@ test("an MCP App runs in one beside-task pane, restores, and returns inline when
       const { shell } = await window.api.persistence!.loadWorkspaceShell!({ workspaceId });
       return Object.keys(shell?.dockLayout?.panels ?? {});
     }, owner.workspaceId)).toContain(`mcp-app:${reference.viewId}`);
-    await page.reload({ waitUntil: "domcontentloaded" });
+    await reloadWithTaskTab(page, owner.taskId);
     await expect(pane).toBeVisible();
     await openTrace();
     await expect(placeholder).toBeVisible();
