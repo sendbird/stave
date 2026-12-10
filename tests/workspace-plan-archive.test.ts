@@ -162,6 +162,8 @@ describe("workspace plan archive IPC schemas", () => {
       RestoreWorkspacePlansArgsSchema.safeParse({ rootPath: "/tmp/ws", moves: Array.from({ length: 501 }, () => move) }).success,
     ).toBe(false);
     expect(RestoreWorkspacePlansArgsSchema.safeParse({ rootPath: "/tmp/w\0s", moves: [move] }).success).toBe(false);
+    expect(RestoreWorkspacePlansArgsSchema.safeParse({ rootPath: "/tmp/ws", moves: [{ ...move, from: "a\0.md" }] }).success).toBe(false);
+    expect(RestoreWorkspacePlansArgsSchema.safeParse({ rootPath: "/tmp/ws", moves: [{ ...move, to: "a\0.md" }] }).success).toBe(false);
   });
 
   test("archive schema requires a clean rootPath", () => {

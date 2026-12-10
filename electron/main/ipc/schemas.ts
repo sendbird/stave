@@ -1444,8 +1444,8 @@ export const RestoreWorkspacePlansArgsSchema = z
       .array(
         z
           .object({
-            from: FilesystemFilePathSchema,
-            to: FilesystemFilePathSchema,
+            from: FilesystemFilePathSchema.refine((value) => !value.includes("\0")),
+            to: FilesystemFilePathSchema.refine((value) => !value.includes("\0")),
           })
           .strict(),
       )

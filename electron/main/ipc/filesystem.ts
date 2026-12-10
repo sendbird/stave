@@ -422,6 +422,9 @@ export function registerFilesystemHandlers(
       return { ok: false, stderr: "Invalid plan archive request." };
     }
     try {
+      if (!(await isKnownRoot(parsed.data.rootPath))) {
+        return { ok: false, stderr: "Not a known workspace folder." };
+      }
       const result = await archiveWorkspacePlanFiles({ workspaceRoot: parsed.data.rootPath });
       return { ok: true, ...result };
     } catch (error) {
@@ -435,6 +438,9 @@ export function registerFilesystemHandlers(
       return { ok: false, stderr: "Invalid plan restore request." };
     }
     try {
+      if (!(await isKnownRoot(parsed.data.rootPath))) {
+        return { ok: false, stderr: "Not a known workspace folder." };
+      }
       const result = await restoreArchivedWorkspacePlanFiles({
         workspaceRoot: parsed.data.rootPath,
         moves: parsed.data.moves,
