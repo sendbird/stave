@@ -205,7 +205,10 @@ export const TarsDetailCodeSchema = z.enum([
   "executionExists", "ownershipUnverified", "ownershipChanged", "taskUnavailable", "takenOverInTask",
   "admissionWithdrawn", "observationFailed", "unverifiedCompletion", "acceptedWithoutVerification", "workingChangesUnavailable",
   "runCancelled", "turnStartFailed", "dailyUsageLimit",
-  "followingUserRun", "userRunEnded", "finishedByUser",
+  "followingUserRun", "userRunEnded", "finishedByUser", "userRunAfterPublication",
+  // The user's own turn runs in the task (Tars waits for it to end), or the user stopped a turn there
+  // (Tars holds the run until their next turn there ends).
+  "userTurnInTask", "stoppedInTask",
 ]);
 export type TarsDetailCode = z.infer<typeof TarsDetailCodeSchema>;
 

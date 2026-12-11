@@ -1,11 +1,11 @@
 import { TaskControlChangedError } from "./task-control-gate";
 import { canAcceptTarsCompletion } from "../../src/lib/tars/completion";
 import { captureTarsControlUndo } from "../../src/lib/tars/action-undo";
-import { canContinueTarsControl, hasEndedTarsExecution } from "../../src/lib/tars/continuation";
+import { canContinueTarsControl, hasEndedTarsExecution, isTarsResumeByContinuation } from "../../src/lib/tars/continuation";
 import type { TarsStore } from "../persistence/tars-store";
 import {
   parseTarsConfirmationRequestId, TarsActInputSchema, type TarsActInput, type TarsActResult, type TarsActionRecord,
-  type TarsDeliveryTarget, type TarsControlAction, type TarsControlOperation, type TarsControlReason,
+  type TarsActSource, type TarsDeliveryTarget, type TarsControlAction, type TarsControlOperation, type TarsControlReason,
 } from "../../src/lib/tars/conversation";
 import type { TarsResponsibility, TarsSnapshot } from "../../src/lib/tars/types";
 import { isTarsStorageBusy, TarsStorageBusyError, type TarsConversationStore, type TarsProposalRef } from "../persistence/tars-conversation-store";
@@ -16,7 +16,10 @@ import { isTarsPublicationUnfinished } from "../../src/lib/tars/publication";
 import { tarsControlInputProblem } from "../../src/lib/tars/types";
 import { AGENT_RUN_LIMITS, AgentRunCommandError } from "../../src/lib/agent-runs/domain";
 
-export type TarsControlRequest = Pick<TarsControlAction, "responsibilityId" | "expectedRevision" | "operation" | "input">;
+export type TarsControlRequest = Pick<TarsControlAction, "responsibilityId" | "expectedRevision" | "operation" | "input"> & {
+  /** Where a direct control came from. A pause from the task view is a Stop there: it ends that turn only (`stoppedInTask`). */
+  source?: TarsActSource;
+};
 
 /**
  * Where one control request settles: a message receipt or a click record. Both
@@ -82,8 +85,10 @@ export function admitTarsControl(row: TarsResponsibility | null, request: TarsCo
   const userOwned = row.state === "takenOver";
   if (row.state === "resultReady" && !["acceptCompletion", "cancel", "message", "requestChanges", "retryStage"].includes(request.operation))
     refuse("runEnded", "The execution ended. Continue this work through the follow-up flow, or confirm its requested endpoint.");
+  // Work whose own run the user ended in its task resumes by a new run there (`isTarsResumeByContinuation`).
   if (row.state === "blocked" && hasEndedTarsExecution(row) &&
-      !["acceptCompletion", "cancel", "message", "requestChanges", "retryStage"].includes(request.operation))
+      !["acceptCompletion", "cancel", "message", "requestChanges", "retryStage"].includes(request.operation) &&
+      !(request.operation === "resume" && isTarsResumeByContinuation(row)))
     refuse("runEnded", "Its run already ended. Accept it as done, cancel it, or ask Tars for new verification work.");
   switch (request.operation) {
     case "pause":
@@ -139,8 +144,9 @@ export function admitTarsControl(row: TarsResponsibility | null, request: TarsCo
       return row;
     case "acceptCompletion":
       if (row.executionPending) refuse("runRefused", "The continuation outcome must be reconciled before accepting completion.");
-      // Only completion Stave could not verify waits for this decision.
-      if (row.completionGoal === "pullRequest" || row.completionGoal === "merge")
+      // Only completion Stave could not verify waits for this decision. Work whose own run the user ended in its
+      // task is theirs to call done for any goal: it is recorded as finished by them, never as a pull request or merge.
+      if ((row.completionGoal === "pullRequest" || row.completionGoal === "merge") && !canAcceptTarsCompletion(row))
         refuse("notAcceptable", "Accepting a result cannot establish an unobserved pull request or merge.");
       if (!canAcceptTarsCompletion(row))
         refuse("notAcceptable", "Only work whose completion Stave could not verify can be accepted as done.");

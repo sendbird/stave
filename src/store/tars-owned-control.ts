@@ -28,7 +28,9 @@ export type TarsOwnedControlOutcome =
 export function tarsOwnedOutcomeMessage(outcome: Exclude<TarsOwnedControlOutcome, { kind: "direct" | "held" }>) {
   if (outcome.kind === "applied") {
     const key = outcome.operation === "takeover" ? "shell:tars.owner.tookOver" as const
-      : outcome.operation === "resume" ? "shell:tars.owner.resumed" as const : "shell:tars.owner.paused" as const;
+      : outcome.operation === "resume" ? "shell:tars.owner.resumed" as const
+        // A Stop in the task ends that turn only: Tars keeps the work and goes on after the user's next turn there.
+        : outcome.record.source === "task" ? "shell:tars.owner.turnStopped" as const : "shell:tars.owner.paused" as const;
     return { tone: "success" as const, key };
   }
   return { tone: "error" as const, key: outcome.reasonKey };

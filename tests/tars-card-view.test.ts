@@ -265,7 +265,7 @@ describe("a Tars work card's state, sentence and action", () => {
       ({ ...row, followedRunId: row.agentRunId!, detailCode: code, detail: "The host's own English words.", detailParams: null, resultVerifiedRunId: null, resultUnverifiedRunId: null });
     // Running: the run works, so the card does; its sentence says the user drives it, which the live line cannot.
     expect(read(observed(billing(), "followingUserRun"), { runs: f.runs })).toEqual({ state: "working", waitingOn: null,
-      sentence: "You continued this work in its task. Tars follows your run and acts on it only when you confirm.", primary: { kind: "openTask" } });
+      sentence: "You are working in this task. Tars follows your run and continues the work when it ends.", primary: { kind: "openTask" } });
     const side = buildTarsSideViewFixtures(start);
     // Finished by the user: finished, and the sentence says Tars did not verify it, also over a pull request Tars had opened before.
     const checkout = observed(side.responsibilities.find((row) => row.id === "checkout")!, "finishedByUser");
@@ -275,12 +275,20 @@ describe("a Tars work card's state, sentence and action", () => {
     const published: TarsResponsibility = { ...checkout, publication: { state: "opened", failedStep: null, commit: "f00ba12", branch: "tars/checkout", base: "main",
       commitMessage: "fix: show the saved card first", title: checkout.title, url: "https://example.com/acme/shop/pull/42", number: 42, error: null, reason: null, updatedAt: start.toISOString() } };
     expect(read(published, { runs: side.runs })).toMatchObject({ state: "finished", sentence: "You finished this work in its task. Tars did not verify it.", primary: { kind: "openPullRequest", number: 42 } });
-    // The user's run ended short of the goal: blocked, and the card leads to the task its sentence says to continue in, not to a report Tars did not check.
+    // The user's run ended and Tars cannot tell where the work stands: blocked, and every way on is a working button, Resume first.
     const search = observed(side.responsibilities.find((row) => row.id === "search")!, "userRunEnded");
-    expect(cardOf(search, { runs: side.runs })).toMatchObject({ owner: "observed", controls: ["cancel"] });
+    expect(cardOf(search, { runs: side.runs })).toMatchObject({ owner: "observed", controls: ["resume", "acceptCompletion", "cancel"] });
     expect(cardOf(billing(), { runs: f.runs }).owner).toBe("tars");
     expect(read(search, { runs: side.runs })).toEqual({ state: "blocked", waitingOn: null,
-      sentence: "Your run in this task ended without reaching the goal. Tars did not verify it. Continue in the task, or cancel this work.", primary: { kind: "openTask" } });
+      sentence: "Your run in this task ended, and Tars cannot tell whether the work is done. Resume to let Tars check and continue it, accept it as done, or cancel this work.",
+      primary: { kind: "control", operation: "resume" } });
+    // The user's own turn in the task of Tars's run, and a turn the user stopped there: in progress and held by choice, never a problem.
+    const inTask: TarsResponsibility = { ...billing(), detailCode: "userTurnInTask", detail: "The host's own English words.", detailParams: null };
+    expect(read(inTask, { runs: f.runs })).toMatchObject({ state: "working", sentence: "You are working in this task. Tars continues when your turn ends." });
+    expect(cardOf(inTask, { runs: f.runs }).owner).toBe("tars");
+    const stoppedTurn: TarsResponsibility = { ...billing(), state: "paused", detailCode: "stoppedInTask", detail: "The host's own English words.", detailParams: null };
+    expect(read(stoppedTurn, { runs: f.runs })).toMatchObject({ state: "on-hold", primary: { kind: "control", operation: "resume" },
+      sentence: "You stopped a turn in this task. Tars continues after your next message there, or when you resume." });
   });
 
   test("cancelled work is stopped and says so", async () => {

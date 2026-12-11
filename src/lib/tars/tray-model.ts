@@ -151,7 +151,8 @@ export function tarsControlsFor(row: Pick<TarsResponsibility, "state" | "detailC
   if (isTarsResponsibilityTerminal(row)) return [];
   if (row.state === "resultReady") return canAcceptTarsCompletion(row) ? ["acceptCompletion", "cancel"] : ["cancel"];
   if (row.state === "takenOver") return ["handBack", "cancel"];
-  if (row.state === "blocked" && row.detailCode === "userRunEnded") return ["cancel"];
+  // The user's own run in the task ended and Tars cannot tell where the work stands: continue it, accept it as done, or cancel.
+  if (row.state === "blocked" && row.detailCode === "userRunEnded") return canAcceptTarsCompletion(row) ? ["resume", "acceptCompletion", "cancel"] : ["resume", "cancel"];
   // The run ended reporting success Stave could not verify: only the user's decision is left.
   if (row.state === "blocked" && row.detailCode === "unverifiedCompletion") return canAcceptTarsCompletion(row) ? ["acceptCompletion", "cancel"] : ["cancel"];
   if (row.state === "queued") return ["startNow", "pause", "takeover", "cancel"];

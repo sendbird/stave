@@ -131,8 +131,10 @@ export class TarsStore {
     // Older completion records establish an execution result, not a requested goal.
     // Read conservatively without rewriting history or its idempotency hash.
     const external = saved.completionGoal === "pullRequest" || saved.completionGoal === "merge";
-    // Work the user finished in its task was judged against its goal when it was recorded (`tarsUserRunObservation`).
-    const accepted = saved.detailCode === "finishedByUser" || !external && (saved.completionConfirmedAt || saved.detailCode === "acceptedWithoutVerification");
+    // Work the user finished in its task, or whose own pull request had reached the goal before the user's later run there,
+    // was judged against its goal when it was recorded (`tarsUserRunObservation`).
+    const accepted = saved.detailCode === "finishedByUser" || saved.detailCode === "userRunAfterPublication"
+      || !external && (saved.completionConfirmedAt || saved.detailCode === "acceptedWithoutVerification");
     return saved.state === "completed" && !tarsGoalReached(saved) && !accepted ? { ...saved, state: "resultReady" } : saved;
   }
 
@@ -278,7 +280,9 @@ export class TarsStore {
       if ("agentRunId" in patch && patch.agentRunId !== previous.agentRunId && previous.publication) {
         merged.publicationHistory = [...(previous.publicationHistory ?? []),
           { ...previous.publication, agentRunId: previous.publication.agentRunId ?? previous.agentRunId ?? undefined }];
-        if (previous.publication.state !== "opened" || !previous.publication.watch) delete merged.publication;
+        // A run the user started in the task never loses the work's open pull request, watched yet or not.
+        const followsUserRun = Boolean(patch.agentRunId) && patch.followedRunId === patch.agentRunId;
+        if (previous.publication.state !== "opened" || !(previous.publication.watch || followsUserRun)) delete merged.publication;
       }
       // A detail written without a code is free text, so it never keeps an earlier sentence's code.
       if ("detail" in patch) {

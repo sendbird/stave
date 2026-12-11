@@ -3,7 +3,7 @@ import { tarsWorkResetPlan } from "../../src/lib/tars/clearing";
 import { isTarsPublicationUnfinished } from "../../src/lib/tars/publication";
 import { WorkspacePreparationError } from "./workspace-preparation";
 import { createTarsWithdrawal, tarsContinuationDelivery, tarsContinuationRunPatch } from "./tars-withdrawal";
-import { canContinueTarsControl, hasEndedTarsExecution, tarsExecutionScope } from "../../src/lib/tars/continuation";
+import { canContinueTarsControl, hasEndedTarsExecution, isTarsContinuationControl, tarsExecutionScope } from "../../src/lib/tars/continuation";
 import { randomUUID } from "node:crypto";
 import {
   CreateTarsResponsibilityInputSchema, isTarsRunCommandOperation, isTarsTaskOperation,
@@ -12,8 +12,8 @@ import {
   type TarsStageWait, type TarsWorkRequest, type TarsContinuation,
 } from "../../src/lib/tars/types";
 import { buildTarsBrief, resolveTarsWorkRequest, TarsBriefInputSchema } from "../../src/lib/tars/brief";
-import { isTarsObservingUserRun } from "../../src/lib/tars/ownership";
-import { tarsDetailFromError, TarsDetailError, TarsOwnershipLostError, TarsRunEndedError, TarsRunHeldError, TarsRunRefusedError } from "./tars-ownership";
+import { isTarsFollowedRun } from "../../src/lib/tars/ownership";
+import { tarsDetailFromError, TarsDetailError, TarsOwnershipLostError, TarsRunEndedError, TarsRunHeldError, TarsRunRefusedError, TarsTaskBusyError } from "./tars-ownership";
 import type { TarsStore } from "../persistence/tars-store";
 import { isTarsStorageBusy, type TarsConversationStore } from "../persistence/tars-conversation-store";
 import { TARS_WAIT_FOLLOW_UP_MS, tarsEndedResultBrake } from "../../src/lib/tars/events";
@@ -68,6 +68,18 @@ export interface TarsRuntimePorts {
    * follows and Tars only observes (`tarsTaskRunToFollow`); null when there is none.
    */
   followTaskRun?: (row: TarsResponsibility) => string | null;
+  /**
+   * Whether the turn running in the work's task is the user's own. While it
+   * is, nothing of Tars's goes into the task: a run command is refused as
+   * busy, and words wait as they do behind any running turn.
+   */
+  userTurnActive?: (row: TarsResponsibility) => Promise<boolean>;
+  /**
+   * Whether a turn of the user's own ended in the work's task after `since`
+   * and the task is free now. It lifts the hold a Stop in the task left
+   * (`stoppedInTask`): Tars resumes the run and carries on.
+   */
+  userTurnEndedSince?: (row: TarsResponsibility, since: string) => Promise<boolean>;
   observe: (row: TarsResponsibility) => Promise<TarsExecutionObservation>;
   controlRun: (row: TarsResponsibility, operation: TarsRunControlOperation, commandId?: string) => Promise<void>;
   hasControlEffect?: (row: TarsResponsibility, commandId: string) => boolean;
@@ -134,6 +146,18 @@ const FOLLOWS = new Set([...OWNED, "resultReady", "completed"]);
  */
 const ENDS_QUEUED_MESSAGES: ReadonlyMap<string, "takenOver" | "ended"> = new Map([
   ["takeover", "takenOver"], ["handBack", "takenOver"], ["cancel", "ended"], ["acceptCompletion", "ended"]]);
+/**
+ * Run commands that start or move the run in the work's task. While the user's
+ * own turn runs there they are refused as busy, whoever asks: Tars never acts
+ * against a turn the user is in. Answers to a waiting request and words (which
+ * queue behind the turn) are not among them.
+ */
+const ENTERS_TASK: ReadonlySet<string> = new Set(["resume", "retryStage", "skipStage", "signOff", "requestChanges"]);
+/** A Stop in the task view: Tars holds the run for that turn only and goes on after the user's next turn there. */
+// i18n-ignore: persisted diagnostic; the interface translates the code
+const STOPPED_IN_TASK = { detail: "You stopped a turn in this work's task. Tars continues after your next turn there, or when you resume.", detailCode: "stoppedInTask", detailParams: null } as const;
+// i18n-ignore: model-facing instruction for a run that continues work after the user's own run in its task
+const RESUME_AFTER_USER_RUN = "The user worked in this task themselves and their run ended without a result Stave could read. Inspect the current state of the work, including what changed since the previous report, then finish and verify the original request. Preserve the user's changes, the branch, artifacts and previous reports.";
 // i18n-ignore: persisted diagnostic; the interface translates the reason code
 const QUEUED_MESSAGE_CANCELLED = "The work was taken over, cancelled or completed before its task's turn ended, so the message was not sent.";
 /** Works' next messages read per page, and pages per pass: each pass is bounded, and passes take turns through every work's. */
@@ -219,6 +243,31 @@ export function createTarsRuntime(ports: TarsRuntimePorts) {
       observedRevision: row.revision, observedState: row.state, attempt: row.agentRunId }, now());
   }
   const blocked = (row: TarsResponsibility, error: unknown) => patch(row, { state: "blocked", ...tarsDetailFromError(error) });
+  const stoppedInTask = (row: TarsResponsibility) => row.state === "paused" && row.detailCode === "stoppedInTask" && Boolean(row.agentRunId);
+  /**
+   * Lifts the hold a Stop in the task left, once a turn of the user's own
+   * ended there after it: the same guarded resume a Resume click makes, then
+   * the work is Tars's running work again. A Stop no user turn followed keeps
+   * the hold (Tars never restarts the turn the user stopped by itself), and
+   * so does a pause from anywhere else. A resume the run refuses leaves a
+   * plain pause with its reason, which only the user resumes.
+   */
+  async function liftTaskStop(initial: TarsResponsibility) {
+    if (stopped || inflight.has(initial.id) || !ports.userTurnEndedSince) return;
+    const row = ports.store.get(initial.id);
+    if (!row || row.revision !== initial.revision || !stoppedInTask(row)) return;
+    try {
+      if (!await ports.userTurnEndedSince(row, row.updatedAt)) return;
+      if (stopped || inflight.has(row.id) || ports.store.get(row.id)?.revision !== row.revision) return;
+      await ports.controlRun(row, "resume");
+    } catch (error) {
+      if (!isTarsStorageBusy(error)) patch(row, { ...tarsDetailFromError(error) });
+      return;
+    }
+    patch(row, { state: "running", detail: null });
+    held.delete(row.id);
+    requestTick();
+  }
   /**
    * After a task operation: the answered request leaves the list, and the run
    * goes on once nothing else waits; the next observation says exactly where.
@@ -330,7 +379,7 @@ export function createTarsRuntime(ports: TarsRuntimePorts) {
           let retry = true;
           for (const record of pending) {
             if (record.action.kind !== "control") continue;
-            try { await runtime.act(record.action, tarsActionLedger(ports.controls!, record.requestId, now, parseTarsConfirmationRequestId(record.requestId) ?? undefined, ports.store)); }
+            try { await runtime.act({ ...record.action, ...(record.source === "drag" ? {} : { source: record.source }) },tarsActionLedger(ports.controls!, record.requestId, now, parseTarsConfirmationRequestId(record.requestId) ?? undefined, ports.store)); }
             catch (error) { retry = false; ports.onError?.(error); }
           }
           if (retry) requestTick();
@@ -346,6 +395,11 @@ export function createTarsRuntime(ports: TarsRuntimePorts) {
     const limit = ports.concurrencyLimit?.() ?? 0;
     let active = rows.filter((row) => occupiesSlot(row) || row.state === "queued" && operations.has(row.id)).length;
     for (const row of rows) {
+      // A turn the user stopped in the task holds the run only until their next turn there ends.
+      if (stoppedInTask(row) && ports.userTurnEndedSince && !operations.has(row.id)) {
+        void enqueue(row.id, () => liftTaskStop(row)).catch((error) => ports.onError?.(error));
+        continue;
+      }
       if (operations.has(row.id) || held.has(row.id)) continue;
       if (!row.agentRunId && row.state !== "blocked") continue;
       if (!OWNED.has(row.state) && !taskRunToFollow(row)) continue;
@@ -422,7 +476,7 @@ export function createTarsRuntime(ports: TarsRuntimePorts) {
   function deliveryEnded(row: TarsResponsibility | null, delivery: TarsMessageDelivery): TarsControlReason | null {
     if (row?.state === "takenOver") return "takenOver";
     if (!row || !row.agentRunId || (row.agentRunId !== delivery.agentRunId &&
-      (isTarsObservingUserRun(row) || !row.previousRunIds?.includes(delivery.agentRunId)))) return "ownershipLost";
+      (isTarsFollowedRun(row) || !row.previousRunIds?.includes(delivery.agentRunId)))) return "ownershipLost";
     return row.state === "cancelled" || hasEndedTarsExecution(row) && !ports.continueWork ? "ended" : null;
   }
   /** Cancels every open message of a work at once; one under way is recorded as said only if its own turn is there. */
@@ -446,7 +500,8 @@ export function createTarsRuntime(ports: TarsRuntimePorts) {
       if (action?.kind !== "control" || !delivery ||
           !["queued", "delivering"].includes(delivery.status) || withdrawal.requested(requestId)) return;
       // i18n-ignore: model-facing repair instruction for an explicit retry of failed verification
-      const text = action.input?.text ?? (action.operation === "retryStage" ? "Repair and verify the existing result in this task. Preserve the branch, artifacts and previous reports." : "");
+      const text = action.input?.text ?? (action.operation === "retryStage" ? "Repair and verify the existing result in this task. Preserve the branch, artifacts and previous reports."
+        : action.operation === "resume" ? RESUME_AFTER_USER_RUN : "");
       if (!text) return;
       if (delivery.withdrawRequestedAt) {
         await withdrawal.withdraw({ requestId, expectedRevision: record!.revision }, true); return;
@@ -465,7 +520,7 @@ export function createTarsRuntime(ports: TarsRuntimePorts) {
       if (row && !held.has(id) && !inflight.has(id)) row = followTaskRun(row);
       const refs = action.input?.savedMarkdown;
       const sameContinuation = row?.continuation?.requestId === requestId && row?.continuation?.previousRunId === delivery.agentRunId;
-      const continuedInTask = row && !isTarsObservingUserRun(row) && row.previousRunIds?.includes(delivery.agentRunId);
+      const continuedInTask = row && !isTarsFollowedRun(row) && row.previousRunIds?.includes(delivery.agentRunId);
       const pinnedTargetChanged = refs && (!delivery.target || row?.taskId !== delivery.target.taskId ||
         row?.executionWorkspaceId !== delivery.target.workspaceId ||
         (row?.agentRunId !== delivery.agentRunId && !sameContinuation && !continuedInTask));
@@ -476,7 +531,7 @@ export function createTarsRuntime(ports: TarsRuntimePorts) {
       }
       const ended = deliveryEnded(row, delivery);
       const continuationStarted = row?.continuation?.requestId === requestId &&
-        row.agentRunId && row.agentRunId !== row.continuation.previousRunId && !isTarsObservingUserRun(row);
+        row.agentRunId && row.agentRunId !== row.continuation.previousRunId && !isTarsFollowedRun(row);
       if (continuationStarted) {
         if (refs && (ended || hasEndedTarsExecution(row!))) {
           const receipt = tarsContinuationDelivery(record!, row!.agentRunId!);
@@ -715,7 +770,7 @@ export function createTarsRuntime(ports: TarsRuntimePorts) {
         const handedBackAt = now();
         let ownershipLoss: TarsOwnershipLostError | null = null;
         let queued = false;
-        const repair = hasEndedTarsExecution(row) && ["message", "requestChanges", "retryStage"].includes(request.operation);
+        const repair = isTarsContinuationControl(row, request.operation);
         try {
           // A stop must find a run committed before a lost start acknowledgement, never leave it running invisibly.
           if (row.executionPending && row.continuation?.previousRunId === row.agentRunId && request.operation === "cancel") {
@@ -750,8 +805,12 @@ export function createTarsRuntime(ports: TarsRuntimePorts) {
           const pinned = request.input?.savedMarkdown;
           if (pinned && (!row.agentRunId || !row.taskId || !row.executionWorkspaceId || !ledger.queue || !ports.messages))
             throw new TarsControlRejection("savedMarkdownUnavailable", "This task cannot receive the pinned Markdown revision.");
+          // The user's own turn runs in the task: nothing of Tars's starts or moves its run until that turn ends.
+          if (!sent && !repair && row.agentRunId && ENTERS_TASK.has(request.operation) && await ports.userTurnActive?.(row)) throw new TarsTaskBusyError();
           if (repair) {
             if (!ledger.queue || !ports.messages || !ports.continueWork) throw new TarsRunRefusedError("Repair continuation is unavailable. Open the existing task to continue verification.");
+            // One Resume starts one run: a second click while the first still waits to start is refused.
+            if (!sent && request.operation === "resume" && ports.messages.hasOpenDelivery(id)) throw new TarsRunRefusedError("This work is already set to continue in its task.");
             queued = true;
           } else if (row.agentRunId && isTarsTaskOperation(request.operation)) {
             if (!sent) {
@@ -779,10 +838,14 @@ export function createTarsRuntime(ports: TarsRuntimePorts) {
           ownershipLoss = error;
         }
         const detail = ownershipLoss ? tarsDetailFromError(ownershipLoss) : { detail: null };
-        const value: TarsResponsibilityPatch = request.operation === "pause" ? { state: "paused", ...detail }
+        // A Stop in the task view ends that turn only: the run is held without being cancelled, and Tars goes on
+        // by itself after the user's next turn there (`liftTaskStop`). A pause from anywhere else stands until resumed.
+        const value: TarsResponsibilityPatch = request.operation === "pause" ? { state: "paused", ...(request.source === "task" && !ownershipLoss && row.agentRunId ? STOPPED_IN_TASK : detail) }
           : request.operation === "acceptCompletion"
             ? row.state === "resultReady" && row.resultVerifiedRunId === row.agentRunId
               ? { state: "completed", detail: null, completionConfirmedAt: now() }
+              // The user says what their own run did in the task finished the work: recorded as finished by them, with any publication kept.
+              : row.detailCode === "userRunEnded" ? { state: "completed", detail: "You finished this work in its task. Tars did not verify it.", detailCode: "finishedByUser" }
               : { state: "completed", detail: "You accepted this work as done without a Stave-verified check.", detailCode: "acceptedWithoutVerification" }
           : request.operation === "cancel" ? { state: "cancelled", ...detail }
             : request.operation === "takeover" ? { state: "takenOver", ...detail }

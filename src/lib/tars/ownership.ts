@@ -30,9 +30,23 @@ export function tarsWorkflowId(responsibilityId: string) {
  * the work follows (`followedRunId`). Tars only observes such a run: no
  * authority granted for a run Tars started (publishing, automatic answers,
  * controls, queued follow-ups) applies to it, so anything Tars would do there
- * waits for the user's confirmation, and its result is never Tars's verified one.
+ * waits for the user's confirmation. That lasts while the user's run goes on.
+ * Once it ended with a result Tars could evaluate (a ready result, a goal
+ * reached, or a completion Stave could not verify), the work is Tars's to
+ * carry on: it verifies, publishes and completes it as it does its own run's
+ * (`isTarsFollowedRun` still says whose run it was). Work the user finished
+ * themselves (`finishedByUser`) or whose run ended with nothing Tars could
+ * read (`userRunEnded`) stays the user's to decide.
  */
-export function isTarsObservingUserRun(row: Pick<TarsResponsibility, "agentRunId" | "followedRunId"> | null | undefined): boolean {
+export function isTarsObservingUserRun(row: Pick<TarsResponsibility, "agentRunId" | "followedRunId"> & Partial<Pick<TarsResponsibility, "state" | "detailCode">> | null | undefined): boolean {
+  if (!isTarsFollowedRun(row)) return false;
+  const tarsCarriesOn = row!.state === "resultReady" || (row!.state === "completed" && row!.detailCode !== "finishedByUser")
+    || (row!.state === "blocked" && row!.detailCode === "unverifiedCompletion");
+  return !tarsCarriesOn;
+}
+
+/** Whether the work's current run is one the user started in its task, whatever state it is in. */
+export function isTarsFollowedRun(row: Pick<TarsResponsibility, "agentRunId" | "followedRunId"> | null | undefined): boolean {
   return Boolean(row?.agentRunId && row.followedRunId === row.agentRunId);
 }
 

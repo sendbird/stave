@@ -35,8 +35,15 @@ export function tarsGoalNext(row: Pick<TarsResponsibility, "state" | "completion
   return "confirm";
 }
 
-/** The host and the UI use the same eligibility for accepting a reported completion. */
+/**
+ * The host and the UI use the same eligibility for accepting a reported
+ * completion. Work whose own run in its task the user ended (`userRunEnded`)
+ * can be accepted for any goal: the user says what they did there finished
+ * it, and the record keeps it as finished by them, never as Tars's verification.
+ */
 export function canAcceptTarsCompletion(row: Pick<TarsResponsibility, "state" | "detailCode" | "completionGoal" | "executionPending">) {
-  return !row.executionPending && row.completionGoal !== "pullRequest" && row.completionGoal !== "merge" &&
+  if (row.executionPending) return false;
+  if (row.state === "blocked" && row.detailCode === "userRunEnded") return true;
+  return row.completionGoal !== "pullRequest" && row.completionGoal !== "merge" &&
     (row.state === "resultReady" || (row.state === "blocked" && row.detailCode === "unverifiedCompletion"));
 }

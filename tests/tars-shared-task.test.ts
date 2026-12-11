@@ -318,17 +318,20 @@ describe("the host observes the user's run in the delegated task", () => {
     expect(steps.elsewhere).toMatchObject({ state: "completed", agentRunId: "tars-run-elsewhere" });
     expect(steps.userConsent).toBe("manual");
   });
-  test("the user's verified run never completes the delegation as Tars's verified result", () => {
+  test("the user's completed run is evaluated like any ended run: a result Stave verified completes the work", () => {
     const steps = hostScenario({ goal: "design", verified: true });
-    // Recorded as finished by the user, without Tars's verification.
-    expect(steps.ended).toMatchObject({ state: "completed", detailCode: "finishedByUser", agentRunId: "user-run", resultVerifiedRunId: null });
-    expect(steps.ended.completionConfirmedAt).toBeUndefined();
+    // The work stays Tars's: the ended run is read by the same rule as Tars's own, never parked as the user's.
+    expect(steps.ended).toMatchObject({ state: "completed", agentRunId: "user-run", followedRunId: "user-run", resultVerifiedRunId: "user-run" });
+    expect(steps.ended.detailCode).not.toBe("finishedByUser");
+    expect(steps.ended.detailCode).not.toBe("userRunEnded");
   });
-  test("a pull request goal is not published for the user's run: without the requested pull request it stays open", () => {
+  test("a pull request goal the user's run did not reach leaves a result Tars carries on to publish", () => {
     for (const pullRequest of [null, workPullRequest({ baseRefName: "release" }), workPullRequest({ headRefName: "someone-else" })]) {
       const steps = hostScenario({ goal: "pullRequest", pullRequest });
-      expect(steps.ended).toMatchObject({ state: "blocked", detailCode: "userRunEnded", agentRunId: "user-run", resultUnverifiedRunId: null, resultVerifiedRunId: null });
-      expect(steps.autoPublish).toBe(false);
+      // No longer blocked with only Cancel: the result is ready, unverified, and Tars may publish it as its goal asks.
+      expect(steps.ended).toMatchObject({ state: "resultReady", agentRunId: "user-run", resultUnverifiedRunId: "user-run", resultVerifiedRunId: null });
+      expect(steps.ended.detailCode).not.toBe("userRunEnded");
+      expect(steps.autoPublish).toBe(true);
     }
   });
   test("the pull request the user's run opened to the requested base from the work's branch finishes the work, by the user", () => {
@@ -369,7 +372,9 @@ describe("the host observes the user's run in the delegated task", () => {
     ];
     for (const options of denied) {
       const steps = hostScenario(options);
-      expect(steps.ended, JSON.stringify(options)).toMatchObject({ state: "blocked", detailCode: "userRunEnded", resultVerifiedRunId: null });
+      // Never finished by that pull request: the run's result stays unverified, for Tars to publish the work's own.
+      expect(steps.ended, JSON.stringify(options)).toMatchObject({ state: "resultReady", resultUnverifiedRunId: "user-run", resultVerifiedRunId: null });
+      expect(steps.ended.detailCode, JSON.stringify(options)).not.toBe("finishedByUser");
     }
   });
   test("a GitHub Enterprise pull request finishes the work when the origin is on the same host", () => {
@@ -386,8 +391,8 @@ describe("the host observes the user's run in the delegated task", () => {
     expect(merge.reads.filter((read: string) => read.includes("/pull/"))).toEqual(["/tmp/tars-shared-repository/.stave/execution https://github.com/example/repo/pull/1003"]);
     const open = hostScenario({ goal: "pullRequest", pullRequests: [closed, workPullRequest()] });
     expect(open.ended).toMatchObject({ state: "completed", detailCode: "finishedByUser", detailParams: { pullRequest: 1002 } });
-    // Only closed ones: the work stays open.
-    expect(hostScenario({ goal: "pullRequest", pullRequests: [closed] }).ended).toMatchObject({ state: "blocked", detailCode: "userRunEnded" });
+    // Only closed ones: the work is not finished by them, and its result is Tars's to publish.
+    expect(hostScenario({ goal: "pullRequest", pullRequests: [closed] }).ended).toMatchObject({ state: "resultReady", resultUnverifiedRunId: "user-run" });
   });
   test("up to ten distinct pull requests are read per look, newest mention first, until one is valid", () => {
     const other = (number: number) => workPullRequest({ number, url: `https://github.com/example/repo/pull/${number}`, state: "CLOSED" });
@@ -404,7 +409,7 @@ describe("the host observes the user's run in the delegated task", () => {
     expect(gh(oldest)).toEqual([3, 2, 1, 1003]);
     // An eleventh distinct candidate is not read: at most ten `gh` calls per look.
     const beyond = hostScenario({ goal: "merge", pullRequests: [merged, ...Array.from({ length: 10 }, (_, index) => other(index + 1))] });
-    expect(beyond.ended).toMatchObject({ state: "blocked", detailCode: "userRunEnded" });
+    expect(beyond.ended).toMatchObject({ state: "resultReady", resultUnverifiedRunId: "user-run" });
     expect(gh(beyond)).toEqual([10, 9, 8, 7, 6, 5, 4, 3, 2, 1]);
   });
   test("a pull request mentioned again after ten others is read by its last mention", () => {
@@ -421,7 +426,9 @@ describe("the host observes the user's run in the delegated task", () => {
   test("an open pull request is read again for a merge goal, and only every few minutes", () => {
     const merged = workPullRequest({ state: "MERGED" });
     const steps = hostScenario({ goal: "merge", pullRequest: workPullRequest(), later: [{ pullRequest: merged, afterMs: 60_000 }, { pullRequest: merged, afterMs: 5 * 60_000 }] });
-    expect(steps.ended).toMatchObject({ state: "blocked", detailCode: "userRunEnded" });
+    // The user's own open pull request is the work's: Tars opens no second one and waits for its merge.
+    expect(steps.ended).toMatchObject({ state: "blocked", detailCode: "userRunEnded", resultUnverifiedRunId: null });
+    expect(steps.autoPublish).toBe(false);
     // Within the recheck interval GitHub is not asked again.
     expect(steps.later[0]).toMatchObject({ state: "blocked", detailCode: "userRunEnded" });
     expect(steps.later[1]).toMatchObject({ state: "completed", detailCode: "finishedByUser", detailParams: { pullRequest: 1002 } });

@@ -47,11 +47,13 @@ const BADGE_OF: Record<TarsResponsibility["state"], AgentRunBadge> = {
 
 /**
  * Work that stands still because someone chose so: the user took it over, or
- * it was paused. Neither is a problem. A pause that ended with something
- * wrong (Tars lost the task while pausing) carries a detail code, and is a stop.
+ * it was paused, or they stopped a turn in its task (`stoppedInTask`: Tars
+ * goes on after their next turn there). None is a problem. A pause that ended
+ * with something wrong (Tars lost the task while pausing) carries another
+ * detail code, and is a stop.
  */
 function heldByChoice(row: Pick<TarsResponsibility, "state" | "detailCode">) {
-  return row.state === "takenOver" || (row.state === "paused" && !row.detailCode);
+  return row.state === "takenOver" || (row.state === "paused" && (!row.detailCode || row.detailCode === "stoppedInTask"));
 }
 
 function asksOf(card: Pick<TarsTrayCard, "row" | "attention">) {
@@ -166,11 +168,11 @@ export function describeTarsCardSentence(card: CardFacts, status: TaskUserStatus
       // What it waits for: its turn, its workspace, the user handing it back or resuming it, or when its run resumes in the run's own words.
       return status.reason ?? describeTarsResponsibilityDetail(row);
     case "working":
-      // A run the user started in the work's task works like any other; what only its card can say is that Tars follows it and acts only on a confirmation.
-      return isTarsWorkRunning(row) && row.detailCode !== "followingUserRun" ? null : describeTarsResponsibilityDetail(row);
+      // The user's own turn or run in the work's task works like any other; what only its card can say is that the user is working there and Tars goes on afterwards.
+      return isTarsWorkRunning(row) && row.detailCode !== "followingUserRun" && row.detailCode !== "userTurnInTask" ? null : describeTarsResponsibilityDetail(row);
     case "finished": {
       // Work the user finished in its task says so, and that Tars did not verify it, before a pull request Tars opened earlier.
-      if (row.detailCode === "finishedByUser") return describeTarsResponsibilityDetail(row);
+      if (row.detailCode === "finishedByUser" || row.detailCode === "userRunAfterPublication") return describeTarsResponsibilityDetail(row);
       const pullRequest = status.result?.pullRequest;
       if (pullRequest) return pullRequest.number ? i18n.t("shell:tars.publish.status.opened", { number: pullRequest.number }) : i18n.t("shell:tars.publish.status.openedUnnumbered");
       const summary = card.run ? tarsSummaryExcerpt(projectTarsReport(row, card.run).summary ?? "") : "";
@@ -239,8 +241,8 @@ export function tarsCardPrimary(card: CardFacts, status: TaskUserStatus, can: { 
       return request?.taskId ? { kind: "openTask", request: { taskId: request.taskId, workspaceId: request.workspaceId ?? row.executionWorkspaceId ?? row.workspaceId } } : openTask;
     }
     case "blocked": {
-      // A run the user started that ended short of the goal goes on where they left it: Tars checked nothing a report could show as unmet.
-      if (row.detailCode === "userRunEnded" && openTask) return openTask;
+      // The user's own run ended and Tars cannot tell where the work stands: Tars checked nothing a report could show as unmet, so the card offers to continue it.
+      if (row.detailCode === "userRunEnded" && card.controls.includes("resume")) return { kind: "control", operation: "resume" };
       // Work Tars could not finish is read before it is resumed: its report says what is unmet.
       if (row.state === "blocked" && openReport) return openReport;
       const operation = UNBLOCKING.find((candidate) => card.controls.includes(candidate));

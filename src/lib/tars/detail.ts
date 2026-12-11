@@ -37,6 +37,9 @@ const DETAIL_KEYS = {
   followingUserRun: "shell:tars.detail.followingUserRun",
   userRunEnded: "shell:tars.detail.userRunEnded",
   finishedByUser: "shell:tars.detail.finishedByUser",
+  userRunAfterPublication: "shell:tars.detail.userRunAfterPublication",
+  userTurnInTask: "shell:tars.detail.userTurnInTask",
+  stoppedInTask: "shell:tars.detail.stoppedInTask",
 } as const satisfies Record<TarsDetailCode, I18nKey>;
 
 /** A run's own pause reason, more specific than the generic "paused" sentence. */

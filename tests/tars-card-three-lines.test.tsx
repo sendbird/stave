@@ -110,7 +110,7 @@ describe("a Tars work card reads in three lines", () => {
     const card = Object.values(buildTarsTray({ responsibilities: [followed], attentionItems: [], runs: tray.runs }).lanes).flat()[0]!;
     const html = renderToStaticMarkup(createElement(TarsTrayCard, { card, actions }));
     const top = folded(html);
-    const sentence = "You continued this work in its task. Tars follows your run and acts on it only when you confirm.";
+    const sentence = "You are working in this task. Tars follows your run and continues the work when it ends.";
     expect(html).toContain('data-task-user-state="working"');
     expect(controls(top).length).toBe(2);
     expect(top).toContain(`>${sentence}<`);
