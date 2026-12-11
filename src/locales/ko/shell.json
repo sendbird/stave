@@ -2277,7 +2277,7 @@
       "card": {
         "title": "Draft PR을 만들까요?",
         "description": "Tars가 이 작업을 커밋하고 브랜치를 푸시한 뒤 Draft PR을 엽니다. 병합하거나 배포하지는 않습니다.",
-        "baseFallback": "origin에서 {{source}} 브랜치를 찾을 수 없어 원격 기본 브랜치인 {{base}}를 기준으로 선택했습니다.",
+        "baseFallback": "origin에 {{source}} 브랜치가 없습니다. PR의 새 기준은 원격 기본 브랜치 {{base}}입니다.",
         "draftTag": "Draft PR(초안)",
         "risk": "되돌릴 수 없음",
         "details": "게시할 내용",

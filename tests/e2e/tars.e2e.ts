@@ -946,7 +946,7 @@ for (const theme of ["light", "dark"]) for (const lang of ["en", "ko"]) {
     const proposal = view.locator("[data-tars-publish-card^='publish:']");
     await expect(proposal).toHaveAttribute("data-tars-publish-state", "waiting");
     const fallback = proposal.locator("[data-tars-publish-base-fallback]");
-    await expect(fallback).toContainText(lang === "ko" ? "원격 기본 브랜치인 main" : "main, the remote default");
+    await expect(fallback).toContainText(lang === "ko" ? "원격 기본 브랜치 main입니다" : "main, the remote default");
     await page.setViewportSize({ width: 420, height: 1000 });
     const fallbackGeometry = await fallback.evaluate((node) => ({ client: node.clientWidth, scroll: node.scrollWidth }));
     expect(fallbackGeometry.scroll).toBeLessThanOrEqual(fallbackGeometry.client + 1);
