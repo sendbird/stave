@@ -370,7 +370,7 @@ export function createHostTarsRuntime(args: {
       const detail = await args.agentRuns.get({ agentRunId: row.agentRunId });
       assertTarsRun(row, detail.agentRun);
       if (!hasAssignment(row)) throw new TarsDetailError("assignmentUnavailable", "This task's agent assignment is unavailable.");
-      // A run the user started in the task is only observed while it goes on, and judged by its own criteria once it ended.
+      // A run the user started in the task is only observed while it goes on. Its report must cover the original work's criteria.
       const observed = isTarsFollowedRun(row) ? tarsUserRunObservation(detail, row, await readUserPullRequest(row, detail))
         : tarsObservation(detail, tarsExecutionScope(row).acceptanceCriteria, row.reverifyAfter, row);
       const runResult = tarsRunResult(detail, observed);
