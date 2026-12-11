@@ -94,6 +94,24 @@ describe("persistent conversation UI", () => {
     // Without a resend handler (a follow-up Tars started), there is no action.
     expect(render({ ...message, state: "failed", error: "x" })).not.toContain("Edit and resend");
   });
+
+  test("a reasoning failure says why it stopped and what to do next, not one fixed sentence", async () => {
+    const failed = (cause: string) => renderToStaticMarkup(createElement(TarsConversationMessage, { message: { ...message, state: "failed",
+      error: `${TARS_MESSAGE_FAILURE_TEXT.reasoningFailed} Failed at model: The provider ended the reasoning turn failed (runtime_failure): ${cause}`,
+      errorCode: "reasoningFailed" }, receipts: [], name: "Tars", busy: false, onCancel() {}, onResend() {} }));
+    try {
+      await applyAppLocale("en");
+      const signedOut = failed("Not logged in. Run claude login.");
+      expect(signedOut).toContain("Tars could not answer");
+      expect(signedOut).toContain("The conversation model&#x27;s account is signed out or has no access.");
+      expect(signedOut).toContain("Edit and resend");
+      // The provider's own words stay out of the notice.
+      expect(signedOut).not.toContain("runtime_failure");
+      expect(failed("Claude usage limit reached.")).toContain("reached a usage limit");
+      await applyAppLocale("ko");
+      expect(failed("There's an issue with the selected model (x).")).toContain("Tars 설정에서 다른 대화 모델을 고른 뒤 다시 보내세요.");
+    } finally { await applyAppLocale("en"); }
+  });
   test("an older acknowledgement cannot revive a cancelled message and duplicate acknowledgements stay one row", () => {
     const cancelled = { ...message, state: "cancelled" as const, revision: 3 };
     const conversation = { settings: null, activity: [], messages: [cancelled], receipts: [] };
@@ -154,8 +172,30 @@ test("a queued message says why it waits, a retried one says it is trying once m
     dropped: [{ index: 0, kind: "publish", reason: "invalid", detail: "Did not match its schema at responsibilityId." }] } });
   expect(dropped).toContain('data-tars-dropped-actions="1"');
   expect(dropped).toContain("1 proposed action was not valid and was left out.");
+  // A conversation model that cannot be used: the message says the default model answers instead.
+  const moved = render({ ...message, state: "reasoning", revision: 3, retry: { attempt: 2, cause: "model", at: message.createdAt } });
+  expect(moved).toContain('data-tars-message-retry="model"');
+  expect(moved).toContain("Tars is answering with the provider&#x27;s default model.");
+  // Once answered, a note keeps saying the default model wrote it, whatever the reply says; other retries leave no note.
+  // It reads the recorded default model, not the last retry, which a later round may replace.
+  const answeredOnDefault = render({ ...message, state: "answered", revision: 4, reply, decision: { reply, actions: [] }, retry: { attempt: 2, cause: "timeout", at: message.createdAt },
+    defaultModel: { model: "gpt-default", at: message.createdAt } });
+  expect(answeredOnDefault).toContain("data-tars-message-default-model");
+  expect(answeredOnDefault).toContain("the provider&#x27;s default model wrote this answer");
+  expect(render({ ...message, state: "answered", revision: 4, reply, decision: { reply, actions: [] }, retry: { attempt: 2, cause: "timeout", at: message.createdAt } })).not.toContain("data-tars-message-default-model");
+  const bare = "I can’t help with that.";
+  const hinted = render({ ...message, state: "answered", revision: 4, reply: bare, decision: { reply: bare, actions: [] } });
+  expect(hinted).toContain("data-tars-no-next-step");
+  expect(hinted).toContain("Tars did not say why or what to try instead.");
+  for (const fine of [reply, "I can’t tell which one you mean. Which repository?"])
+    expect(render({ ...message, state: "answered", revision: 4, reply: fine, decision: { reply: fine, actions: [] } })).not.toContain("data-tars-no-next-step");
   await applyAppLocale("ko");
   expect(render({ ...message, state: "reasoning", revision: 3, retry: { attempt: 2, cause: "provider", at: message.createdAt } })).toContain("한 번 더 시도합니다");
+  expect(render({ ...message, state: "reasoning", revision: 3, retry: { attempt: 2, cause: "model", at: message.createdAt } })).toContain("기본 모델로 답하는 중입니다");
+  expect(render({ ...message, state: "answered", revision: 4, reply, decision: { reply, actions: [] }, defaultModel: { model: "gpt-default", at: message.createdAt } })).toContain("이 답은 프로바이더의 기본 모델이 썼습니다");
+  // A decline with no reason or way on still leaves the user one; a reply that has one, or proposes something, gets no hint.
+  const declined = "죄송하지만 답변하기 어렵습니다.";
+  expect(render({ ...message, state: "answered", revision: 4, reply: declined, decision: { reply: declined, actions: [] } })).toContain("내용을 더 적어 다시 보내거나");
   await applyAppLocale("en");
 });
 
