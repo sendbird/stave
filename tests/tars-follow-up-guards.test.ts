@@ -4,6 +4,8 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { admitTarsFollowUps, claimTarsMessage, releaseTarsFollowUpStart, supersedeStaleTarsFollowUp } from "../electron/main/tars-follow-up";
 import { processTarsMessage } from "../electron/main/tars-planner";
+import { tarsFollowUpRefusal } from "../electron/host-service/tars-follow-up-admission";
+import type { TarsDecisionAction } from "../src/lib/tars/conversation";
 import { TARS_FOLLOW_UP_WINDOW_CAP } from "../src/lib/tars/events";
 import { tarsTrayFollowUp, tarsTrayNextFollowUpChange } from "../src/lib/tars/tray-model";
 import type { TarsResponsibility } from "../src/lib/tars/types";
@@ -380,5 +382,65 @@ describe("a follow-up that ends before its model call releases its start", () =>
   test("an error before the call", async () => {
     const { f, message } = await endBeforeModel(() => { throw new Error("context unavailable"); });
     expect(f.conversations.get(message.id)?.state).toBe("failed");
+  });
+});
+
+describe("a follow-up question the user must answer reaches the user", () => {
+  const receipts = (f: Fixture, index = -1) => f.conversations.listReceipts(f.automatic().at(index)!.id).map((receipt) => [receipt.action.kind, receipt.status, receipt.reason]);
+  const asksFor = (f: Fixture, id: string) => f.responsibilities.snapshot().pendingDecisions.filter((decision) => decision.kind === "ask" && decision.responsibilityId === id);
+  /** Blocked work as the host's first look leaves it, so a question names the revision the user will see. */
+  const blockedWork = async (f: Fixture) => {
+    const created = f.responsibility("blocked", { detail: "The base branch is ambiguous." });
+    await hostTick(f);
+    return f.responsibilities.get(created.id)!;
+  };
+  const choose = (row: TarsResponsibility, revision = row.revision): TarsDecisionAction => ({ kind: "ask", question: "Which base should the fix target?", options: [
+    { label: "Use main", rationale: "The release branch is gone.", effect: { kind: "control", responsibilityId: row.id, expectedRevision: revision, operation: "message", input: { text: "Target main and verify again." } } },
+    { label: "Cancel the work", rationale: "The release branch was the point.", effect: { kind: "control", responsibilityId: row.id, expectedRevision: revision, operation: "cancel" } },
+    { label: "Another base", rationale: "Tell Tars which one.", effect: { kind: "reply" } }] });
+
+  test("a question whose options instruct the work's own run waits as a card, and the prompt asks for it", async () => {
+    const f = fixture();
+    const row = await blockedWork(f);
+    f.replies.push({ reply: "Please choose the base.", actions: [choose(row)] });
+    f.service.start(); await f.settle();
+    expect(f.planner).toHaveLength(1);
+    expect(f.planner[0]!.input.prompt).toContain("return that one ask instead of only telling the user to choose in reply");
+    expect(receipts(f)).toEqual([["ask", "proposed", null]]);
+    expect(asksFor(f, row.id)).toHaveLength(1);
+    expect(f.runControls).toEqual([]);
+  });
+
+  test("a later follow-up's question replaces the earlier one instead of stacking a second card", async () => {
+    const f = fixture();
+    const row = await blockedWork(f);
+    f.replies.push({ reply: "Please choose the base.", actions: [choose(row)] });
+    f.service.start(); await f.settle();
+    f.observations.set(row.id, { state: "running", detail: null }); await f.settle();
+    const again = f.responsibilities.get(row.id)!.revision + 1;
+    f.replies.push({ reply: "It stopped again; please choose.", actions: [choose(row, again)] });
+    f.observations.set(row.id, blocked()); await f.settle();
+    // The first question became invalid when the work moved on (Tars said so once); only the new one waits.
+    expect(f.automatic().map((message) => message.origin?.kind)).toEqual(["followUp", "reask", "followUp"]);
+    expect(receipts(f)).toEqual([["ask", "proposed", null]]);
+    expect(asksFor(f, row.id)).toMatchObject([{ messageId: f.automatic().at(-1)!.id, expectedRevision: again }]);
+  });
+
+  test("words for other work, an answer nothing waits for, and settling choices stay refused", () => {
+    const rows: Record<string, unknown> = { own: { state: "blocked", detailCode: null }, other: { state: "blocked", detailCode: null } };
+    const responsibilities = { get: (id: string) => rows[id] as never };
+    const origin = { kind: "followUp", responsibilityId: "own", observedRevision: 3, reason: "blocked", summary: "" } as never;
+    const ask = (responsibilityId: string, operation: "message" | "requestChanges" | "answer" | "acceptCompletion", input?: Record<string, unknown>): TarsDecisionAction => ({ kind: "ask", question: "What next?", options: [
+      { label: "Do it", rationale: "Moves on.", effect: { kind: "control", responsibilityId, expectedRevision: 3, operation, ...(input ? { input } : {}) } as never },
+      { label: "Wait", rationale: "Keeps it.", effect: { kind: "reply" } }] });
+    expect(tarsFollowUpRefusal(ask("own", "message", { text: "Verify again." }), origin, responsibilities)).toBeNull();
+    expect(tarsFollowUpRefusal(ask("own", "requestChanges", { text: "Cover the empty case." }), origin, responsibilities)).toBeNull();
+    expect(tarsFollowUpRefusal(ask("other", "message", { text: "Verify again." }), origin, responsibilities)).not.toBeNull();
+    expect(tarsFollowUpRefusal(ask("own", "answer", { requestRef: "gone", answers: { index: "new" } }), origin, responsibilities)).not.toBeNull();
+    expect(tarsFollowUpRefusal(ask("own", "acceptCompletion"), origin, responsibilities)).not.toBeNull();
+    // A complete question still waiting in the work's own task may be offered for the user to choose.
+    rows.own = { state: "waiting", detailCode: null, agentRunId: "run", pendingRequests: [{ ref: "q", kind: "question", toolName: "AskUserQuestion",
+      questions: [{ key: "Which index?", question: "Which index?", options: ["existing", "new"] }] }] };
+    expect(tarsFollowUpRefusal(ask("own", "answer", { requestRef: "q", answers: { "Which index?": "new" } }), origin, responsibilities)).toBeNull();
   });
 });

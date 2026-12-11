@@ -1773,7 +1773,11 @@ confirmation. A verified resultReady execution can also offer or open its
 PR under the publication rule. It never proposes
 skipping a stage or starting queued work now, and never answers in the task
 for you: for a waiting approval it can only ask you with **Approve** and
-**Deny** options, and your choice applies it. It never
+**Deny** options, and your choice applies it. When only you can decide what
+happens next, it asks a question whose options may send instructions or
+requested changes to its own work's run, or answer a complete question still
+waiting in that work's task; the card shows those words, and nothing is sent
+until you choose the option. It never
 changes a priority, because that applies at once; it can ask whether you want it. It never starts work by itself: to suggest new work it asks, for
 example "Start new work to fix it?", and only your answer can lead to it. It
 never pauses, takes over or hands back anything, never offers accept as done
