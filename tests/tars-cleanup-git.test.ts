@@ -21,3 +21,4 @@ function runFixture(fixture: string) {
 
 test("Tars cleanup eligibility and Restore use real Git and SQLite across restart", () => runFixture("tests/fixtures/tars-cleanup-host-check.ts"), 60_000);
 test("a 3-item cleanup among 20 workspaces looks up each candidate's pull request at most once", () => runFixture("tests/fixtures/tars-cleanup-lookups-check.ts"), 60_000);
+test("a merged work's execution workspace is archived once across restart, kept when blocked or shared, and nothing is deleted", () => runFixture("tests/fixtures/tars-merge-archive-host-check.ts"), 60_000);

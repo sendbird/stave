@@ -36,6 +36,8 @@ export const TarsBatchRecordSchema = z.object({ id: Id, action: TarsBatchActionS
   state: z.enum(["proposed", "executing", "interrupted", "applied", "restored", "declined"]), items: z.array(TarsBatchItemSchema).max(1000),
   /** In scope but left out of the list: ended work for a bulk control, unfinished work for a cleanup. */
   omitted: z.number().int().nonnegative().optional(),
+  /** Set on the record of an archive nobody confirmed: Tars archived the workspace after the work's pull request merged. */
+  origin: z.literal("mergeArchive").optional(),
   createdAt: z.iso.datetime() }).strict();
 export type TarsBatchRecord = z.infer<typeof TarsBatchRecordSchema>;
 export const TarsBatchRecordsSchema = z.array(TarsBatchRecordSchema);

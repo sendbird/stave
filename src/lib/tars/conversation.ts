@@ -91,6 +91,11 @@ export const TarsConversationSettingsSchema = z.object({
   neverDo: TarsNeverRulesSchema.optional(),
   /** Standing permissions, read from current settings at admission so removal takes effect immediately. */
   allowRules: TarsAllowRulesSchema.optional(),
+  /**
+   * Whether Tars archives a work's execution workspace once its pull request merged (`merge-archive.ts`).
+   * Absent: on. Read when the archive runs, so turning it off takes effect at once.
+   */
+  archiveMergedWorkspaces: z.boolean().optional(),
 }).strict();
 export type TarsConversationSettings = z.infer<typeof TarsConversationSettingsSchema>;
 

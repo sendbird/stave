@@ -358,7 +358,15 @@ test("observed merge completes only the verified matching execution's merge goal
     expect(f.get().state).toBe(merged ? "completed" : "resultReady");
     expect(tarsGoalReached(f.get())).toBe(merged);
     expect(f.calls.every(args => args[1] === "view")).toBe(true);
+    // Only the completion by merge asks for the execution workspace's archive, for the commit that merged.
+    if (merged) expect(f.get().mergeArchive).toEqual({ state: "pending", commit: SHA, attempts: 0, nextAt: f.now(), reason: null, updatedAt: f.now() });
+    else expect(f.get().mergeArchive).toBeUndefined();
   }
+  // Work that was already completed when its pull request merged was not completed by the merge.
+  const done = fixture(); done.live.state = "MERGED";
+  await done.watcher.tick();
+  expect(done.get()).toMatchObject({ state: "completed", publication: { watch: { stopped: "merged" } } });
+  expect(done.get().mergeArchive).toBeUndefined();
 });
 
 
@@ -414,6 +422,7 @@ test("a failed publication whose commit merged through another pull request is r
   expect(row.state).toBe("completed");
   expect(row.publication).toMatchObject({ state: "opened", number: 9, url: merged.url, base: "main", existing: true, failedStep: null, error: null, reason: null, watch: { stopped: "merged" } });
   expect(tarsGoalReached(row)).toBe(true);
+  expect(row.mergeArchive).toMatchObject({ state: "pending", commit: SHA, attempts: 0 });
   // A merged publication is settled: nothing reads it again.
   f.advance(3_600_000);
   await watcher.tick();

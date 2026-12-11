@@ -4,6 +4,7 @@ import { parseAgentRunTurnStartFailure } from "@/lib/agent-runs/turn-start-failu
 import { TARS_MESSAGE_FAILURE_TEXT, TarsMessageFailureCodeSchema, type TarsMessage, type TarsMessageFailureCode } from "./conversation";
 import { TarsDetailCodeSchema, type TarsDetailCode, type TarsResponsibility } from "./types";
 import { hasEndedTarsExecution } from "./continuation";
+import { tarsMergeArchiveKeptReasons } from "./merge-archive";
 import { classifyTarsMessageFailure, type TarsMessageFailureKind } from "./message-failure";
 
 /** The fields a detail line reads; a responsibility and an activity entry both carry them. */
@@ -158,4 +159,26 @@ export function describeTarsQueueWait(row: Pick<TarsResponsibility, "state" | "q
   if (ended && wait?.code === "unknown") return null;
   if (wait?.code === "capacity") return i18n.t("shell:tars.queueWait.capacity", { active: wait.active, limit: wait.limit });
   return i18n.t(wait?.code === "storageBusy" ? "shell:tars.queueWait.storageBusy" : "shell:tars.queueWait.unknown");
+}
+
+const MERGE_ARCHIVE_REASON_KEYS = {
+  requesterWorkspace: "shell:tars.mergeArchive.reasons.requesterWorkspace",
+  sharedWithActiveWork: "shell:tars.mergeArchive.reasons.sharedWithActiveWork",
+  otherOpenTask: "shell:tars.mergeArchive.reasons.otherOpenTask",
+} as const satisfies Record<string, I18nKey>;
+
+/**
+ * Why Tars left a work's execution workspace open after its pull request
+ * merged, and where to archive it by hand; null unless the workspace was kept
+ * (`merge-archive.ts`). A cleanup blocker reads as Clean up workspaces names
+ * it; a code neither list knows reads as a failed check.
+ */
+export function describeTarsMergeArchiveNote(row: Parameters<typeof tarsMergeArchiveKeptReasons>[0]): string | null {
+  const codes = tarsMergeArchiveKeptReasons(row);
+  if (!codes) return null;
+  const other = i18n.t("shell:tars.mergeArchive.reasons.other");
+  const reasons = codes.map((code) => Object.hasOwn(MERGE_ARCHIVE_REASON_KEYS, code)
+    ? i18n.t(MERGE_ARCHIVE_REASON_KEYS[code as keyof typeof MERGE_ARCHIVE_REASON_KEYS])
+    : i18n.t(`workspace:cleanupCenter.reasons.${code}`, { defaultValue: other }));
+  return i18n.t("shell:tars.mergeArchive.kept", { reasons: [...new Set(reasons.length ? reasons : [other])].join(", ") });
 }

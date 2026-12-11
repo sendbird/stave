@@ -1,5 +1,7 @@
 import { z } from "zod";
 import { TarsPrChecksSchema, TarsPrWatchSchema } from "./pr-checks";
+// Its own imports of the contracts are types only, so this adds no cycle.
+import { tarsMergeArchivePending, type TarsMergeArchive } from "./merge-archive";
 
 /**
  * Publishing a responsibility's verified work: commit, push and a draft pull
@@ -355,14 +357,15 @@ export interface TarsObservedPullRequest {
  *
  * Returns the patch that records what GitHub says: the publication as opened
  * and merged, and the work completed when its pull request or merge goal was
- * what kept its verified result waiting.
+ * what kept its verified result waiting. Work this merge completes also gets
+ * the record that archives its execution workspace (`merge-archive.ts`).
  */
 export function tarsPublicationSettledByMerge(
   row: { state: string; completionGoal?: string | null; agentRunId?: string | null; resultVerifiedRunId?: string | null; resultUnverifiedRunId?: string | null;
     executionPending?: boolean; publication?: TarsPublication },
   pr: TarsObservedPullRequest,
   at: string,
-): { publication: TarsPublication; state?: "completed" } | null {
+): { publication: TarsPublication; state?: "completed"; mergeArchive?: TarsMergeArchive } | null {
   const publication = row.publication;
   if (publication?.state !== "failed" || !publication.commit) return null;
   if (pr.state !== "MERGED" || pr.isCrossRepository === true || pr.headRefName !== publication.branch) return null;
@@ -375,5 +378,5 @@ export function tarsPublicationSettledByMerge(
   };
   const ends = row.state === "resultReady" && !row.executionPending && (row.completionGoal === "pullRequest" || row.completionGoal === "merge")
     && Boolean(row.agentRunId) && publication.agentRunId === row.agentRunId && tarsResultStanding(row) !== null;
-  return { publication: settled, ...(ends ? { state: "completed" as const } : {}) };
+  return { publication: settled, ...(ends ? { state: "completed" as const, mergeArchive: tarsMergeArchivePending(publication.commit, at) } : {}) };
 }

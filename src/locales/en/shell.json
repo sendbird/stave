@@ -3017,6 +3017,15 @@
         "cancel": "Cancel import"
       }
     },
+    "mergeArchive": {
+      "kept": "Merged. The workspace was kept: {{reasons}}. Use Clean up finished work to archive it.",
+      "reasons": {
+        "requesterWorkspace": "A request was made from this workspace",
+        "sharedWithActiveWork": "Other work is active in it",
+        "otherOpenTask": "Another task is open in it",
+        "other": "A safety check did not pass"
+      }
+    },
     "batch": {
       "verb": {
         "pause": "Pause",

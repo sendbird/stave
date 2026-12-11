@@ -16,6 +16,7 @@ import { SecondaryRunRuntimeHintsSchema } from "../runs/secondary-run";
 import { AGENT_RUN_LIMITS, STAGE_BLOCK_KINDS } from "../agent-runs/domain";
 import { TARS_BRANCH_NAME_MAX_CHARS, TARS_BRANCH_SUFFIX_CHARS } from "./branch-name";
 import { TarsPublicationSchema } from "./publication";
+import { TarsMergeArchiveSchema } from "./merge-archive";
 import type { TarsAwayState } from "./away-state";
 import { TarsTrayClearedSchema, type TarsClearInput, type TarsClearRecord, type TarsUndoClearInput, type TarsViewSettings } from "./clearing";
 
@@ -504,6 +505,11 @@ export const TarsResponsibilitySchema = CreateTarsResponsibilityInputSchema.exte
   /** Prior execution publications remain visible, never eligible as current completion evidence. */
   publicationHistory: z.array(TarsPublicationSchema).optional(),
   /**
+   * Host-only: the automatic archive of the execution workspace after the work's pull request merged
+   * (`merge-archive.ts`). Present only on work that completed because that merge was observed.
+   */
+  mergeArchive: TarsMergeArchiveSchema.optional(),
+  /**
    * The run's own current stage attempt (`stageId#attempt`) when last
    * observed, while the run is active. A stage command (retry, skip, sign off)
    * applies only to this attempt, so one confirmed for a stage never acts on
@@ -545,7 +551,7 @@ export const TarsResponsibilityPatchSchema = TarsResponsibilitySchema.pick({
   state: true, detail: true, detailCode: true, detailParams: true, taskId: true, executionWorkspaceId: true, agentRunId: true,
   priority: true, reverifyAfter: true, stageAsksUser: true, stageWait: true, observedTurns: true, observedStage: true, observedResult: true, waitingTaskId: true, publication: true,
   executionPending: true, resultVerifiedRunId: true, resultUnverifiedRunId: true, unchangedRunId: true, completionConfirmedAt: true, previousRunIds: true, followedRunId: true, continuation: true, publicationHistory: true,
-  activeStage: true, pendingRequests: true,
+  activeStage: true, pendingRequests: true, mergeArchive: true,
 }).partial().strict();
 export type TarsResponsibilityPatch = z.infer<typeof TarsResponsibilityPatchSchema>;
 

@@ -1,6 +1,7 @@
 import { readTarsPrFeedback } from "./tars-pr-feedback";
 import { parseTarsPrChecks, tarsPrWatchEpisode, TarsPrReviewInputSchema } from "../../src/lib/tars/pr-checks";
 import { parseTarsDecisionId } from "../../src/lib/tars/decisions";
+import { tarsMergeArchivePending } from "../../src/lib/tars/merge-archive";
 import { tarsPublicationSettledByMerge, tarsResultStanding, type TarsObservedPullRequest, type TarsPublication } from "../../src/lib/tars/publication";
 import type { TarsResponsibility } from "../../src/lib/tars/types";
 import type { TarsConversationStore } from "../persistence/tars-conversation-store";
@@ -116,7 +117,10 @@ export function createTarsPrWatcher(ports: Ports) {
     const current = ports.responsibilities.get(row.id);
     // A publish or continuation that raced this read wins; never overwrite it with an old response.
     if (!current || current.revision !== row.revision) return;
-    ports.responsibilities.patch(row.id, current.revision, { publication, ...(publication.watch?.stopped === "merged" && row.completionGoal === "merge" && row.state === "resultReady" && tarsResultStanding(row) !== null && publication.agentRunId === row.agentRunId ? { state: "completed" as const } : {}) }, now());
+    // A merge goal ends with the observed merge of the published commit; that completion also asks for the workspace's archive (`merge-archive.ts`).
+    const completes = publication.watch?.stopped === "merged" && row.completionGoal === "merge" && row.state === "resultReady" && tarsResultStanding(row) !== null && publication.agentRunId === row.agentRunId;
+    ports.responsibilities.patch(row.id, current.revision, { publication,
+      ...(completes ? { state: "completed" as const, ...(publication.commit ? { mergeArchive: tarsMergeArchivePending(publication.commit, now()) } : {}) } : {}) }, now());
   }
   async function poll() {
     for (const row of ports.responsibilities.snapshot().responsibilities) {

@@ -2950,6 +2950,15 @@
         "cancel": "가져오기 취소"
       }
     },
+    "mergeArchive": {
+      "kept": "병합되었습니다. 워크스페이스는 보관하지 않았습니다: {{reasons}}. 보관하려면 끝난 일 정리를 사용하세요.",
+      "reasons": {
+        "requesterWorkspace": "이 워크스페이스에서 요청한 일이 있음",
+        "sharedWithActiveWork": "다른 일이 진행 중",
+        "otherOpenTask": "다른 Task가 열려 있음",
+        "other": "안전 확인을 통과하지 못함"
+      }
+    },
     "batch": {
       "verb": {
         "pause": "일시정지",

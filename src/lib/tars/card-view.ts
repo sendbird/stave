@@ -4,7 +4,7 @@ import { resolveTaskUserState, type TaskStateFacts, type TaskUserStatus } from "
 import { isTarsPublicationFailed, tarsStateSignalId } from "./attention";
 import { tarsGoalNext } from "./completion";
 import { tarsSummaryExcerpt } from "./completion-summary";
-import { describeTarsQueueWait, describeTarsResponsibilityDetail } from "./detail";
+import { describeTarsMergeArchiveNote, describeTarsQueueWait, describeTarsResponsibilityDetail } from "./detail";
 import { isTarsWorkRunning } from "./live-progress";
 import { tarsRecordedChangeCount } from "./outputs-model";
 import { isTarsPublishable } from "./publish-model";
@@ -173,6 +173,9 @@ export function describeTarsCardSentence(card: CardFacts, status: TaskUserStatus
     case "finished": {
       // Work the user finished in its task says so, and that Tars did not verify it, before a pull request Tars opened earlier.
       if (row.detailCode === "finishedByUser" || row.detailCode === "userRunAfterPublication") return describeTarsResponsibilityDetail(row);
+      // Its pull request merged but Tars left the workspace open: why, and where to archive it by hand.
+      const kept = describeTarsMergeArchiveNote(row);
+      if (kept) return kept;
       const pullRequest = status.result?.pullRequest;
       if (pullRequest) return pullRequest.number ? i18n.t("shell:tars.publish.status.opened", { number: pullRequest.number }) : i18n.t("shell:tars.publish.status.openedUnnumbered");
       const summary = card.run ? tarsSummaryExcerpt(projectTarsReport(row, card.run).summary ?? "") : "";
