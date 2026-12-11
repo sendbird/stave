@@ -20,7 +20,7 @@ import { DelegationPolicyStore } from "./delegation-policy-store";
 import { DailyUsageStore } from "./daily-usage-store";
 import { keepUnseenWorkspaces } from "./repository-registry-merge";
 import { TarsStore } from "./tars-store";
-import { TarsConversationStore } from "./tars-conversation-store";
+import { TarsConversationStore } from "./tars-conversation-store"; import { TarsProfileStore } from "./tars-profile-store";
 import {
   insertTurnEventWithReceipt,
   finalizeTurnReceipt,
@@ -222,7 +222,7 @@ export class SqliteStore {
   readonly agentRuns: AgentRunStore;
   readonly agentAssignments: AgentAssignmentStore;
   readonly tars: TarsStore;
-  readonly tarsConversations: TarsConversationStore;
+  readonly tarsConversations: TarsConversationStore; readonly tarsProfiles: TarsProfileStore;
   private _closed = false;
   private readonly runMaintenance: boolean;
   private maintenanceStart: NodeJS.Immediate | null = null;
@@ -302,7 +302,7 @@ export class SqliteStore {
     this.repositoryMemories = new RepositoryMemoryStore(this.db);
     this.agentAssignments = new AgentAssignmentStore(this.db);
     this.tars = new TarsStore(this.db);
-    this.tarsConversations = new TarsConversationStore(this.db);
+    this.tarsConversations = new TarsConversationStore(this.db); this.tarsProfiles = new TarsProfileStore(this.db);
     this.workspaceInformation = new WorkspaceInformationStore(this.db);
     this.automationState = new AutomationStateStore(this.db);
     if (args.recoverInterruptedTaskNotifications) recoverInterruptedTaskNotifications(this, this.notifications);

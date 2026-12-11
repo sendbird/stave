@@ -24,6 +24,7 @@ import {
 } from "./autonomy";
 
 import { TarsActionUndoSchema, TarsUndoActionRefusalSchema } from "./action-undo";
+import { TarsProfileIdSchema } from "./profile-id";
 
 const IdSchema = z.string().trim().min(1).max(256);
 const RevisionSchema = z.number().int().min(1);
@@ -149,6 +150,8 @@ export const TarsDelegateReasonSchema = z.enum([
   "workingChangesUnavailable",
   // Tars gave the unit an attachment position the message does not have.
   "attachmentUnknown",
+  // The target repository is outside the profile's scope, and the user's own message did not ask for it there.
+  "outOfProfileScope",
 ]);
 export type TarsDelegateReason = z.infer<typeof TarsDelegateReasonSchema>;
 /** A publish proposal refused when it was made carries a `TarsPublishReason`; a refused or failed merge a `TarsMergeReason`. */
@@ -289,6 +292,13 @@ export const TarsWorkActionSchema = z.discriminatedUnion("kind", [
     kind: z.literal("delegate"),
     /** A request to run conversation tools in a task, held for explicit confirmation. */
     useConversationTools: z.literal(true).optional(),
+    /**
+     * The user's own message asked for this work in a repository outside the
+     * profile's scope. It grants nothing: the host accepts it only from a
+     * message the user wrote and always holds the work for their confirmation.
+     * Anything but `true` is dropped, so a stray value never fails the reply.
+     */
+    outsideProfileScope: z.preprocess((value) => value === true ? true : undefined, z.literal(true).optional()),
     workspaceId: IdSchema,
     title: z.string().trim().min(1).max(120),
     instruction: z.string().trim().min(1).max(8_000),
@@ -463,6 +473,8 @@ export const TarsMessageStateSchema = z.enum(["queued", "reasoning", "answered",
 const messageFields = {
   ...TarsConversationSettingsSchema.shape,
   id: IdSchema,
+  /** The profile whose conversation holds the message; absent is the default profile. Set once, never changed. */
+  profileId: TarsProfileIdSchema.optional(),
   state: TarsMessageStateSchema,
   revision: RevisionSchema,
   reply: z.string().max(TARS_REPLY_MAX_CHARS).nullable(),

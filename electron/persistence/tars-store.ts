@@ -26,6 +26,8 @@ import { TarsEventInbox } from "./tars-event-inbox";
 import { classifyTarsTransition, type TarsEvent, type TarsEventInput } from "../../src/lib/tars/events";
 import { readTarsTrayCleared, TarsViewStore } from "./tars-view-store";
 import { TARS_IDENTITY_UNSAVED_AT } from "../../src/lib/tars/default-instructions";
+import { TARS_DEFAULT_PROFILE_ID } from "../../src/lib/tars/profile-id";
+import { ensureTarsProfileColumn, TarsProfileStore } from "./tars-profile-store";
 
 interface TarsDatabase {
   exec(sql: string): unknown;
@@ -81,6 +83,7 @@ export class TarsStore {
       CREATE INDEX IF NOT EXISTS idx_tars_responsibilities_queue
         ON tars_responsibilities(priority DESC, created_at ASC, id ASC);
     `);
+    ensureTarsProfileColumn(this.db, "tars_responsibilities");
     this.db.prepare("INSERT OR IGNORE INTO tars_identity (id, body_json) VALUES ('personal', ?)")
       .run(JSON.stringify({ id: "personal", name: "Tars", instructions: "", updatedAt: TARS_IDENTITY_UNSAVED_AT }));
     this.events = new TarsEventInbox(this.db, this.changes);
@@ -228,9 +231,11 @@ export class TarsStore {
 
   /** Accepts an admitted agent only from host decision admission; the create IPC schema has no agent field. */
   create(rawInput: AdmittedTarsResponsibilityInput, now: string): TarsResponsibility {
-    const { agentId, ...input } = AdmittedTarsResponsibilityInputSchema.parse(rawInput);
-    // Without an agent the request hash keeps its earlier shape, so replays still match.
-    const normalized = { ...input, model: input.model ?? null, ...(agentId ? { agentId } : {}) };
+    const { agentId, profileId: rawProfileId, ...input } = AdmittedTarsResponsibilityInputSchema.parse(rawInput);
+    // The default profile's work names no profile, as work saved before profiles does.
+    const profileId = rawProfileId && rawProfileId !== TARS_DEFAULT_PROFILE_ID ? rawProfileId : undefined;
+    // Without an agent or a profile the request hash keeps its earlier shape, so replays still match.
+    const normalized = { ...input, model: input.model ?? null, ...(agentId ? { agentId } : {}), ...(profileId ? { profileId } : {}) };
     const canonicalRequest = Object.fromEntries(Object.entries(normalized).sort(([left], [right]) => left.localeCompare(right)));
     const requestHash = createHash("sha256").update(JSON.stringify(canonicalRequest)).digest("hex");
     return this.write(() => {
@@ -240,16 +245,18 @@ export class TarsStore {
         if (prior.request_hash !== requestHash) throw new Error("This request ID already names a different responsibility.");
         return this.readResponsibility(prior)!;
       }
+      // New work joins a saved, active profile only: work under an unknown one would show in no conversation.
+      if (profileId && TarsProfileStore.read(this.db, profileId)?.archivedAt !== null) throw new Error("This Tars profile is not available. Restore it or choose another.");
       const responsibility = TarsResponsibilitySchema.parse({
         ...normalized, agentId: agentId ?? null,
         id: randomUUID(), revision: 1, state: "queued", detail: null,
         taskId: null, executionWorkspaceId: null, agentRunId: null, reverifyAfter: null, createdAt: now, updatedAt: now,
       });
       this.db.prepare(`INSERT INTO tars_responsibilities
-        (id, request_id, request_hash, revision, priority, created_at, body_json)
-        VALUES (?, ?, ?, ?, ?, ?, ?)`)
+        (id, request_id, request_hash, revision, priority, created_at, body_json, profile_id)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)`)
         .run(responsibility.id, responsibility.requestId, requestHash, responsibility.revision,
-          responsibility.priority, responsibility.createdAt, JSON.stringify(responsibility));
+          responsibility.priority, responsibility.createdAt, JSON.stringify(responsibility), profileId ?? TARS_DEFAULT_PROFILE_ID);
       this.journal(responsibility, now);
       this.changes.emit("snapshot");
       return responsibility;

@@ -58,6 +58,7 @@ function runHostScenario() {
     import path from "node:path";
     import { TarsStore } from "./electron/persistence/tars-store";
     import { TarsConversationStore } from "./electron/persistence/tars-conversation-store";
+    import { TarsProfileStore } from "./electron/persistence/tars-profile-store";
     import { TEAM, helperAuthority, helperRunDetail, leadRunDetail } from "./tests/fixtures/tars-helper-runs";
     const directory = mkdtempSync(path.join(tmpdir(), "tars-helper-wait-"));
     const filename = path.join(directory, "store.sqlite");
@@ -75,7 +76,7 @@ function runHostScenario() {
       repositoryPath: TEAM.repositoryPath };
     const persistence = {
       tars,
-      tarsConversations: new TarsConversationStore(db),
+      tarsConversations: new TarsConversationStore(db), tarsProfiles: new TarsProfileStore(db),
       agentAssignments: { getByTaskId: () => assignment, getByRequestId: () => assignment },
       agentRuns: {
         getLatestAgentRunForTask: (task) => task === taskId ? lead().agentRun : null,

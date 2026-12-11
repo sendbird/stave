@@ -175,6 +175,9 @@ import { SaveTarsComposerDraftInputSchema, TarsComposerDraftSchema } from "../sr
 import { TarsClearInputSchema, TarsClearRecordSchema, TarsUndoClearInputSchema, TarsViewSettingsSchema } from "../src/lib/tars/clearing";
 import { TarsAwayStateSchema } from "../src/lib/tars/away-state";
 import { TarsSuggestInputSchema, TarsSuggestResultSchema } from "../src/lib/tars/suggestion-generation";
+import { TarsProfileScopeSchema, type TarsProfileScope } from "../src/lib/tars/profile-id";
+import { CreateTarsProfileInputSchema, ListTarsProfilesInputSchema, ReorderTarsProfilesInputSchema, TARS_PROFILE_IPC, TarsProfileListSchema,
+  TarsProfileRefSchema, TarsProfileResultSchema, UpdateTarsProfileInputSchema } from "../src/lib/tars/profiles";
 import {
   AGENT_RUN_IPC,
   type AgentRunChangedEvent,
@@ -853,34 +856,45 @@ ipcRenderer.on(TARS_IPC.changed, (_event, payload: unknown) => {
   for (const subscriber of tarsChangedSubscribers) subscriber(parsed.data);
 });
 
+/** The profile a Tars call names, checked here; a call without one sends none. */
+const scopeOf = (scope: TarsProfileScope | undefined) => scope === undefined ? undefined : TarsProfileScopeSchema.parse(scope);
+
 const tarsApi: TarsBridgeApi = {
+  profiles: {
+    list: async (input = {}) => TarsProfileListSchema.parse(await ipcRenderer.invoke(TARS_PROFILE_IPC.list, ListTarsProfilesInputSchema.parse(input))),
+    create: async (input) => TarsProfileResultSchema.parse(await ipcRenderer.invoke(TARS_PROFILE_IPC.create, CreateTarsProfileInputSchema.parse(input))),
+    update: async (input) => TarsProfileResultSchema.parse(await ipcRenderer.invoke(TARS_PROFILE_IPC.update, UpdateTarsProfileInputSchema.parse(input))),
+    archive: async (input) => TarsProfileResultSchema.parse(await ipcRenderer.invoke(TARS_PROFILE_IPC.archive, TarsProfileRefSchema.parse(input))),
+    restore: async (input) => TarsProfileResultSchema.parse(await ipcRenderer.invoke(TARS_PROFILE_IPC.restore, TarsProfileRefSchema.parse(input))),
+    reorder: async (input) => TarsProfileListSchema.parse(await ipcRenderer.invoke(TARS_PROFILE_IPC.reorder, ReorderTarsProfilesInputSchema.parse(input))),
+  },
   configureConversation: async (input) => TarsConversationSettingsSchema.parse(await ipcRenderer.invoke(TARS_IPC.configureConversation, TarsConversationSettingsSchema.parse(input))),
-  sendMessage: async (input) => TarsMessageViewSchema.parse(await ipcRenderer.invoke(TARS_IPC.sendMessage, TarsMessageInputSchema.parse(input))),
-  getConversation: async (input = {}) => TarsConversationSchema.parse(await ipcRenderer.invoke(TARS_IPC.getConversation, GetTarsConversationInputSchema.parse(input))),
-  cancelMessage: async (input) => TarsMessageViewSchema.parse(await ipcRenderer.invoke(TARS_IPC.cancelMessage, CancelTarsMessageInputSchema.parse(input))),
+  sendMessage: async (input, scope) => TarsMessageViewSchema.parse(await ipcRenderer.invoke(TARS_IPC.sendMessage, TarsMessageInputSchema.parse(input), scopeOf(scope))),
+  getConversation: async (input = {}, scope) => TarsConversationSchema.parse(await ipcRenderer.invoke(TARS_IPC.getConversation, GetTarsConversationInputSchema.parse(input), scopeOf(scope))),
+  cancelMessage: async (input, scope) => TarsMessageViewSchema.parse(await ipcRenderer.invoke(TARS_IPC.cancelMessage, CancelTarsMessageInputSchema.parse(input), scopeOf(scope))),
   get: async () => TarsSnapshotSchema.parse(await ipcRenderer.invoke(TARS_IPC.get)),
-  create: async (input) => TarsSnapshotSchema.parse(await ipcRenderer.invoke(TARS_IPC.create, CreateTarsResponsibilityInputSchema.parse(input))),
+  create: async (input, scope) => TarsSnapshotSchema.parse(await ipcRenderer.invoke(TARS_IPC.create, CreateTarsResponsibilityInputSchema.parse(input), scopeOf(scope))),
   // Parses the pinned revision reference on control messages before sending it to main.
-  act: async (input) => TarsActResultSchema.parse(await ipcRenderer.invoke(TARS_IPC.act, TarsActInputSchema.parse(input))),
-  answer: async (input) => TarsAnswerResultSchema.parse(await ipcRenderer.invoke(TARS_IPC.answer, TarsAnswerInputSchema.parse(input))),
-  dismissDecision: async (input) => TarsAnswerResultSchema.parse(await ipcRenderer.invoke(TARS_IPC.dismissDecision, TarsDismissInputSchema.parse(input))),
-  publish: async (input) => TarsPublishResultSchema.parse(await ipcRenderer.invoke(TARS_IPC.publish, TarsPublishInputSchema.parse(input))),
-  previewPublish: async (input) => TarsPublishPreviewSchema.parse(await ipcRenderer.invoke(TARS_IPC.publishPreview, TarsPublishPreviewInputSchema.parse(input))),
+  act: async (input, scope) => TarsActResultSchema.parse(await ipcRenderer.invoke(TARS_IPC.act, TarsActInputSchema.parse(input), scopeOf(scope))),
+  answer: async (input, scope) => TarsAnswerResultSchema.parse(await ipcRenderer.invoke(TARS_IPC.answer, TarsAnswerInputSchema.parse(input), scopeOf(scope))),
+  dismissDecision: async (input, scope) => TarsAnswerResultSchema.parse(await ipcRenderer.invoke(TARS_IPC.dismissDecision, TarsDismissInputSchema.parse(input), scopeOf(scope))),
+  publish: async (input, scope) => TarsPublishResultSchema.parse(await ipcRenderer.invoke(TARS_IPC.publish, TarsPublishInputSchema.parse(input), scopeOf(scope))),
+  previewPublish: async (input, scope) => TarsPublishPreviewSchema.parse(await ipcRenderer.invoke(TARS_IPC.publishPreview, TarsPublishPreviewInputSchema.parse(input), scopeOf(scope))),
   undoAction: async (input) => TarsUndoActionResultSchema.parse(await ipcRenderer.invoke(TARS_IPC.undoAction, TarsUndoActionInputSchema.parse(input))),
-  reprioritize: async (input) => TarsActResultSchema.parse(await ipcRenderer.invoke(TARS_IPC.reprioritize, TarsReprioritizeInputSchema.parse(input))),
-  getBrief: async (input) => TarsBriefSchema.parse(await ipcRenderer.invoke(TARS_IPC.getBrief, TarsBriefInputSchema.parse(input))),
-  getAttachmentImage: async (input) => TarsAttachmentImageSchema.parse(await ipcRenderer.invoke(TARS_IPC.getAttachmentImage, TarsAttachmentImageInputSchema.parse(input))),
+  reprioritize: async (input, scope) => TarsActResultSchema.parse(await ipcRenderer.invoke(TARS_IPC.reprioritize, TarsReprioritizeInputSchema.parse(input), scopeOf(scope))),
+  getBrief: async (input, scope) => TarsBriefSchema.parse(await ipcRenderer.invoke(TARS_IPC.getBrief, TarsBriefInputSchema.parse(input), scopeOf(scope))),
+  getAttachmentImage: async (input, scope) => TarsAttachmentImageSchema.parse(await ipcRenderer.invoke(TARS_IPC.getAttachmentImage, TarsAttachmentImageInputSchema.parse(input), scopeOf(scope))),
   getUsage: async (input) => TarsUsageReportSchema.parse(await ipcRenderer.invoke(TARS_IPC.getUsage, TarsUsageInputSchema.parse(input))),
-  getDraft: async () => TarsComposerDraftSchema.nullable().parse(await ipcRenderer.invoke(TARS_IPC.getDraft)),
-  saveDraft: async (input) => { await ipcRenderer.invoke(TARS_IPC.saveDraft, SaveTarsComposerDraftInputSchema.parse(input)); },
-  batch: async input => TarsBatchRecordSchema.parse(await ipcRenderer.invoke(TARS_IPC.batch, TarsBatchInputSchema.parse(input))),
+  getDraft: async (scope) => TarsComposerDraftSchema.nullable().parse(await ipcRenderer.invoke(TARS_IPC.getDraft, undefined, scopeOf(scope))),
+  saveDraft: async (input, scope) => { await ipcRenderer.invoke(TARS_IPC.saveDraft, SaveTarsComposerDraftInputSchema.parse(input), scopeOf(scope)); },
+  batch: async (input, scope) => TarsBatchRecordSchema.parse(await ipcRenderer.invoke(TARS_IPC.batch, TarsBatchInputSchema.parse(input), scopeOf(scope))),
   batches: async () => TarsBatchRecordsSchema.parse(await ipcRenderer.invoke(TARS_IPC.batches)),
-  clear: async (input) => TarsClearRecordSchema.parse(await ipcRenderer.invoke(TARS_IPC.clear, TarsClearInputSchema.parse(input))),
-  undoClear: async (input) => TarsClearRecordSchema.parse(await ipcRenderer.invoke(TARS_IPC.undoClear, TarsUndoClearInputSchema.parse(input))),
+  clear: async (input, scope) => TarsClearRecordSchema.parse(await ipcRenderer.invoke(TARS_IPC.clear, TarsClearInputSchema.parse(input), scopeOf(scope))),
+  undoClear: async (input, scope) => TarsClearRecordSchema.parse(await ipcRenderer.invoke(TARS_IPC.undoClear, TarsUndoClearInputSchema.parse(input), scopeOf(scope))),
   configureView: async (input) => TarsViewSettingsSchema.parse(await ipcRenderer.invoke(TARS_IPC.configureView, TarsViewSettingsSchema.parse(input))),
-  getAway: async () => TarsAwayStateSchema.parse(await ipcRenderer.invoke(TARS_IPC.getAway)),
+  getAway: async (scope) => TarsAwayStateSchema.parse(await ipcRenderer.invoke(TARS_IPC.getAway, undefined, scopeOf(scope))),
   suggest: async (input) => TarsSuggestResultSchema.parse(await ipcRenderer.invoke(TARS_IPC.suggest, TarsSuggestInputSchema.parse(input))),
-  saveAway: async (input) => TarsAwayStateSchema.parse(await ipcRenderer.invoke(TARS_IPC.saveAway, TarsAwayStateSchema.parse(input))),
+  saveAway: async (input, scope) => TarsAwayStateSchema.parse(await ipcRenderer.invoke(TARS_IPC.saveAway, TarsAwayStateSchema.parse(input), scopeOf(scope))),
   updateIdentity: async (input) => TarsSnapshotSchema.parse(await ipcRenderer.invoke(TARS_IPC.updateIdentity, UpdateTarsIdentityInputSchema.parse(input))),
   onChanged: (listener) => {
     tarsChangedSubscribers.add(listener);

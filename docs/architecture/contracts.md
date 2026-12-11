@@ -681,6 +681,8 @@ Agent run and provider paths:
   forwarding them to the host
 - `electron/host-service/protocol.ts` and `electron/host-service.ts` —
   `tars.invoke` request/result maps, awaited dispatch, startup and shutdown
+- `src/lib/tars/profiles.ts`, `src/lib/tars/profile-id.ts` — profiles and the
+  optional profile scope every call takes (see [Tars profiles](#tars-profiles))
 - `src/lib/tars/brief.ts` — the request view's read (`tars:get-brief` →
   `tars.brief`): the user's message and Tars's instruction a unit keeps from
   admission (`request`, `delegatedInstruction`), which `tarsSnapshotForWindow`
@@ -972,6 +974,85 @@ subsystem's error) is shown as written. The English `detail` stays the model's
 context. Tars records its assignments under `tars-<responsibility id>`; the
 Agents Work list passes `excludeTars` to `agents:list-assignments` to leave
 them out before the limit applies.
+
+### Tars profiles
+
+A profile is one always-on Tars: its own name, purpose, instructions,
+repository scope, autonomy and reasoning model (each `null` inherits the
+global setting), concurrent-work limit, conversation and portfolio.
+`src/lib/tars/profiles.ts` holds the schemas (`TarsProfileSchema`,
+`CreateTarsProfileInputSchema`, `UpdateTarsProfileInputSchema`,
+`TarsProfileResultSchema`) and the pure rules (scope cover, effective
+settings, what the planner is told); `src/lib/tars/profile-id.ts` holds the id,
+the default profile's id (`default`) and `TarsProfileScopeSchema`.
+
+Storage (`electron/persistence/tars-profile-store.ts`):
+
+- `tars_profiles(id, request_id UNIQUE, request_hash, name_key, position,
+  archived_at, created_at, body_json)` with the partial unique index
+  `idx_tars_profiles_active_name` on `name_key` for active rows. Nothing
+  deletes a profile; archiving sets `archived_at`.
+- A nullable `profile_id` column on the owning tables `tars_responsibilities`,
+  `tars_messages` and `tars_clears`, each with an `idx_<table>_profile` index.
+  Receipts, records, answers, follow-up events and publication watches belong
+  to the profile of the message or responsibility they hang from.
+- `tars_profile_drafts(profile_id, body_json)` and
+  `tars_profile_away(profile_id, body_json)` keep the composer draft and the
+  seen state of every profile but the default one, whose rows stay where they
+  were saved before profiles (`tars_composer_drafts`, `tars_view_settings`).
+
+The migration is expand-only and runs on every open: the column is added
+once, rows without a profile are assigned to `default`, and the default
+profile is created with the name saved in `tars_identity`. A row whose column
+is null reads as the default profile (`tarsProfileIdSql`). A default
+profile's rows keep the body and request hash they had, so a retry across the
+upgrade matches the saved row; other profiles' rows carry `profileId` in the
+body.
+
+IPC (`electron/main/ipc/tars.ts`, `window.api.tars`):
+
+- `tars:profiles:list | create | update | archive | restore | reorder`
+  (`TARS_PROFILE_IPC`, `window.api.tars.profiles`), handled in main by
+  `electron/main/tars-profile-service.ts`. Results are `TarsProfileResult`:
+  the saved profile, or a coded refusal (`nameTaken`, `unfinishedWork` with
+  the unfinished work and message count, `defaultProfile`, `archived`,
+  `unknownRepository`, `tooMany`, `notFound`). No planner action reaches these
+  channels.
+- Every other Tars call takes an optional second argument
+  `{ profileId }` (`TarsProfileScopeSchema`), validated in preload and again in
+  main. Conversation calls (`tars:send-message`, `tars:get-conversation`,
+  `tars:get-draft`, `tars:save-draft`, `tars:clear`, `tars:undo-clear`,
+  `tars:get-away`, `tars:save-away`, `tars:answer`, `tars:dismiss-decision`,
+  `tars:cancel-message`, `tars:get-attachment-image`) act as the default
+  profile without it. Calls that name a work (`tars:act`, `tars:publish`,
+  `tars:publish-preview`, `tars:reprioritize`, `tars:get-brief`) are refused
+  in main when the work belongs to another profile than the one named, and act
+  on the work wherever it belongs without a scope (Fleet and a task's own run
+  line). `tars:create` and a batch preview take the profile from the scope.
+- `tars:get` stays the one snapshot of every profile's work, each row naming
+  its profile (`profileId`, absent for the default one): Fleet, notifications
+  and the sidebar count read all of it, and the panel filters by the profile
+  it shows. A profile change is announced as the `profiles` change scope.
+
+Host admission (`electron/host-service/tars-decisions.ts`):
+
+- Work admitted from a message belongs to the message's profile.
+- A delegation to a repository outside the profile's scope is refused with
+  `outOfProfileScope` and a text that names the profiles covering it. It is
+  held as a proposal instead only when the action carries
+  `outsideProfileScope` and the message is the user's own (no `origin`); the
+  user's Confirm then admits it. A follow-up or a chosen option never does.
+- An action that names another profile's work is refused (`notOwned`).
+- The runtime's loops run over every profile's work. A queued unit starts when
+  its profile is under `maxConcurrentWork` (null sets no profile limit) and the
+  global `maxConcurrentResponsibilities` limit also has room
+  (`electron/host-service/tars-runtime.ts`).
+
+The planner's prompt (`electron/main/tars-planner.ts`) carries a `profile`
+block (name, purpose, instructions, scope, and the other profiles' names,
+purposes and scopes) and a portfolio, history and standing permissions of the
+message's profile only. A work's agents get the global standards followed by
+the profile's purpose and instructions.
 
 The source repository/workspace is immutable after admission. The execution
 workspace/task/run are separate stable references, recorded before their next

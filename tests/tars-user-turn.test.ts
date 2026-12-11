@@ -3,6 +3,7 @@ import path from "node:path";
 import { Database } from "bun:sqlite";
 import { TarsStore } from "../electron/persistence/tars-store";
 import { TarsConversationStore } from "../electron/persistence/tars-conversation-store";
+import { TarsProfileStore } from "../electron/persistence/tars-profile-store";
 import { createTarsRuntime, type TarsExecutionObservation, type TarsRuntimePorts } from "../electron/host-service/tars-runtime";
 import { actTars } from "../electron/host-service/tars-control";
 import { isTarsUserTurnInTask, tarsUserRunObservation } from "../electron/host-service/tars-execution";
@@ -334,6 +335,7 @@ function hostLook() {
     import { Database } from "bun:sqlite";
     import { TarsStore } from "./electron/persistence/tars-store";
     import { TarsConversationStore } from "./electron/persistence/tars-conversation-store";
+    import { TarsProfileStore } from "./electron/persistence/tars-profile-store";
     import { AgentRunStore } from "./electron/persistence/agent-run-store";
     import { AgentAssignmentStore } from "./electron/persistence/agent-assignment-store";
     import { createAssignRuntime } from "./electron/host-service/supervision/assign-runtime";
@@ -341,7 +343,7 @@ function hostLook() {
     import { BUILTIN_AGENTS } from "./src/lib/agents/starters";
     import { tarsWorkflow } from "./electron/host-service/tars-execution";
     const db = new Database(":memory:");
-    const persistence = { tars: new TarsStore(db), tarsConversations: new TarsConversationStore(db),
+    const persistence = { tars: new TarsStore(db), tarsConversations: new TarsConversationStore(db), tarsProfiles: new TarsProfileStore(db),
       agentAssignments: new AgentAssignmentStore(db), agentRuns: new AgentRunStore(db) };
     const assignments = createAssignRuntime({ store: persistence.agentAssignments });
     const repositoryPath = "/tmp/tars-user-turn-repository";

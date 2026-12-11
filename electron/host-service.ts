@@ -2559,7 +2559,7 @@ async function handleAccountRequest(request: AnyHostServiceRequestEnvelope) {
       const persistence = ensureHostServicePersistenceReady();
       // One set of ports: a held work proposal the user confirmed is admitted exactly as an unheld one.
       const ports: TarsDecisionPorts = {
-        conversations: persistence.tarsConversations, responsibilities: persistence.tars,
+        conversations: persistence.tarsConversations, responsibilities: persistence.tars, profiles: persistence.tarsProfiles,
         readRegistry: () => persistence.loadRepositoryRegistry(),
         agents: hostAgents, agentCatalogReady: hostAgentCatalogSynced,
         routeExecution: createTarsExecutionRouter({ fixedAgent: id => hostAgents().find(agent => agent.id === id)?.model.mode === "fixed",

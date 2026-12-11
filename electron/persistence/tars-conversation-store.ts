@@ -25,6 +25,10 @@ import { TarsComposerDraftSchema, type TarsComposerDraft } from "../../src/lib/t
 import { TarsChangeSignal, type TarsChangeListener } from "./tars-changes";
 import { readLatestTarsControls, readMovedOnTarsMessages, readSettledTarsTargets } from "./tars-proposals";
 import { dropRetiredTarsScheduleActions } from "./retired-tars-schedule-actions";
+import { TARS_DEFAULT_PROFILE_ID } from "../../src/lib/tars/profile-id";
+import { tarsProfileSettings } from "../../src/lib/tars/profiles";
+import { parseTarsDecisionId } from "../../src/lib/tars/decisions";
+import { ensureTarsProfileColumn, tarsProfileIdSql, TarsProfileStore } from "./tars-profile-store";
 
 interface ConversationDatabase {
   exec(sql: string): unknown;
@@ -113,7 +117,11 @@ export class TarsConversationStore {
         batch_id TEXT NOT NULL, item_index INTEGER NOT NULL, body_json TEXT NOT NULL,
         PRIMARY KEY (batch_id, item_index)
       );
+      CREATE TABLE IF NOT EXISTS tars_profile_drafts (
+        profile_id TEXT PRIMARY KEY, body_json TEXT NOT NULL
+      );
     `);
+    ensureTarsProfileColumn(this.db, "tars_messages");
     // temporary-migration: drop-retired-tars-schedule-actions
     dropRetiredTarsScheduleActions(this.db);
     // end temporary-migration: drop-retired-tars-schedule-actions
@@ -203,6 +211,41 @@ export class TarsConversationStore {
     return part.type === "image_context" ? part : null;
   }
 
+  /** The profile whose conversation holds a message; null when the message is gone. */
+  profileIdOf(messageId: string): string | null {
+    const row = this.db.prepare(`SELECT ${tarsProfileIdSql()} AS profile_id FROM tars_messages WHERE id = ?`).get(messageId) as { profile_id: string } | undefined;
+    return row?.profile_id ?? null;
+  }
+
+  /** The profile a responsibility belongs to, read on this connection; null when the table or the row is missing. */
+  private responsibilityProfile(responsibilityId: string): string | null {
+    if (!this.db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'tars_responsibilities'").get()) return null;
+    const row = this.db.prepare(`SELECT ${tarsProfileIdSql()} AS profile_id FROM tars_responsibilities WHERE id = ?`).get(responsibilityId) as { profile_id: string } | undefined;
+    return row?.profile_id ?? null;
+  }
+
+  /**
+   * The profile a new message joins: the one its sender names; else, for a
+   * message the user did not type, the profile of what it is about (the work
+   * an automatic follow-up looks at, the message whose question was answered
+   * or asked again); else the work it selects; else the default profile.
+   */
+  private resolveProfile(input: TarsMessageInput, origin: TarsMessageOrigin | undefined, profileId: string | undefined): string {
+    const target = input.target ? this.responsibilityProfile(input.target.responsibilityId) : null;
+    if (profileId) {
+      if (target && target !== profileId) throw new Error("The selected work belongs to another profile.");
+      return profileId;
+    }
+    if (origin?.kind === "followUp") return this.responsibilityProfile(origin.responsibilityId) ?? TARS_DEFAULT_PROFILE_ID;
+    if (origin) {
+      const decision = parseTarsDecisionId(origin.decisionId);
+      const owner = decision?.kind === "unverifiedCompletion" ? this.responsibilityProfile(decision.responsibilityId)
+        : decision ? this.profileIdOf(decision.messageId) : null;
+      if (owner) return owner;
+    }
+    return target ?? TARS_DEFAULT_PROFILE_ID;
+  }
+
   /** Return the most recent bounded window in conversation order. */
   list(limit = 100): TarsMessage[] {
     if (!Number.isInteger(limit) || limit < 1 || limit > 1_000) throw new Error("The message limit must be between 1 and 1000.");
@@ -215,10 +258,11 @@ export class TarsConversationStore {
    * summary (`TarsAttachmentSummary`) instead of its content. SQLite drops the
    * content and measures it, so an image's data is never loaded here.
    */
-  listViews(limit = 100): TarsMessageView[] {
+  listViews(limit = 100, profileId: string | null = null): TarsMessageView[] {
     if (!Number.isInteger(limit) || limit < 1 || limit > 1_000) throw new Error("The message limit must be between 1 and 1000.");
     return this.readViews(this.db.prepare(`SELECT id, json_remove(body_json, '$.attachments') AS body_json FROM tars_messages
-      ORDER BY created_at DESC, rowid DESC LIMIT ?`).all(limit) as ViewRow[]).reverse();
+      WHERE (? IS NULL OR ${tarsProfileIdSql()} = ?)
+      ORDER BY created_at DESC, rowid DESC LIMIT ?`).all(profileId, profileId, limit) as ViewRow[]).reverse();
   }
 
   /** When the answered messages in a period were sent, newest first: an indexed range read that loads no message. */
@@ -237,15 +281,17 @@ export class TarsConversationStore {
    * equal/shifted clocks. History is words only: attachments are summaries.
    * `after` (a conversation clear) keeps only messages saved or answered after
    * its time, plus the ones it saved as under way (`keep`), as the
-   * conversation view shows them.
+   * conversation view shows them. Only the message's own profile is read: one
+   * profile's conversation is never another's history.
    */
   listBefore(messageId: string, limit = 8, after: { at: string; keep: readonly string[] } | null = null): TarsMessageView[] {
     this.requireLimit(limit);
     const at = after?.at ?? null;
     return this.readViews(this.db.prepare(`SELECT id, json_remove(body_json, '$.attachments') AS body_json FROM tars_messages
       WHERE rowid < (SELECT rowid FROM tars_messages WHERE id = ?)
+        AND ${tarsProfileIdSql()} = (SELECT ${tarsProfileIdSql()} FROM tars_messages WHERE id = ?)
         AND (? IS NULL OR created_at > ? OR json_extract(body_json, '$.updatedAt') > ? OR id IN (SELECT value FROM json_each(?)))
-      ORDER BY rowid DESC LIMIT ?`).all(messageId, at, at, at, JSON.stringify(after?.keep ?? []), limit) as ViewRow[]).reverse();
+      ORDER BY rowid DESC LIMIT ?`).all(messageId, messageId, at, at, at, JSON.stringify(after?.keep ?? []), limit) as ViewRow[]).reverse();
   }
 
   /**
@@ -259,21 +305,33 @@ export class TarsConversationStore {
     const at = after?.at ?? null;
     const row = this.db.prepare(`SELECT json_extract(body_json, '$.text') AS text FROM tars_messages
       WHERE rowid < (SELECT rowid FROM tars_messages WHERE id = ?)
+        AND ${tarsProfileIdSql()} = (SELECT ${tarsProfileIdSql()} FROM tars_messages WHERE id = ?)
         AND json_extract(body_json, '$.origin') IS NULL
         AND (? IS NULL OR created_at > ? OR json_extract(body_json, '$.updatedAt') > ? OR id IN (SELECT value FROM json_each(?)))
-      ORDER BY rowid DESC LIMIT 1`).get(messageId, at, at, at, JSON.stringify(after?.keep ?? [])) as { text: unknown } | undefined;
+      ORDER BY rowid DESC LIMIT 1`).get(messageId, messageId, at, at, at, JSON.stringify(after?.keep ?? [])) as { text: unknown } | undefined;
     return typeof row?.text === "string" ? row.text : null;
   }
 
   /** Messages still queued or being answered: what a conversation clear saved now keeps in view whenever their replies land. */
-  listInProgressIds(): string[] {
-    return (this.db.prepare("SELECT id FROM tars_messages WHERE state IN ('queued', 'reasoning') ORDER BY rowid").all() as Array<{ id: string }>).map((row) => row.id);
+  listInProgressIds(profileId: string | null = null): string[] {
+    return (this.db.prepare(`SELECT id FROM tars_messages WHERE state IN ('queued', 'reasoning') AND (? IS NULL OR ${tarsProfileIdSql()} = ?) ORDER BY rowid`)
+      .all(profileId, profileId) as Array<{ id: string }>).map((row) => row.id);
+  }
+
+  /**
+   * How many of a profile's messages Tars has not finished with: queued, being
+   * answered, or answered with an action whose outcome is not saved yet.
+   */
+  countOutstanding(profileId: string): number {
+    return (this.db.prepare(`SELECT COUNT(*) AS count FROM tars_messages m
+      WHERE ${tarsProfileIdSql("m.")} = ? AND (m.state IN ('queued', 'reasoning') OR (${this.pendingActionsSql()}))`).get(profileId) as { count: number }).count;
   }
 
   /** Settled messages saved after `after` (any time when null) and at or before `through`: what a conversation clear at `through` hides. */
-  countSettledBetween(after: string | null, through: string): number {
+  countSettledBetween(after: string | null, through: string, profileId: string | null = null): number {
     return (this.db.prepare(`SELECT COUNT(*) AS count FROM tars_messages WHERE state NOT IN ('queued', 'reasoning')
-      AND created_at <= ? AND (? IS NULL OR created_at > ?)`).get(through, after, after) as { count: number }).count;
+      AND created_at <= ? AND (? IS NULL OR created_at > ?) AND (? IS NULL OR ${tarsProfileIdSql()} = ?)`)
+      .get(through, after, after, profileId, profileId) as { count: number }).count;
   }
 
   /**
@@ -330,8 +388,10 @@ export class TarsConversationStore {
   }
 
   /** The words being written to Tars, kept across views and restarts until a send saves them as a message. */
-  getDraft(): TarsComposerDraft | null {
-    const row = this.db.prepare("SELECT body_json FROM tars_composer_drafts WHERE id = 'personal'").get() as Pick<StoredRow, "body_json"> | undefined;
+  getDraft(profileId: string = TARS_DEFAULT_PROFILE_ID): TarsComposerDraft | null {
+    // The default profile's draft stays where it was saved before profiles; every other profile has its own row.
+    const row = (profileId === TARS_DEFAULT_PROFILE_ID ? this.db.prepare("SELECT body_json FROM tars_composer_drafts WHERE id = 'personal'").get()
+      : this.db.prepare("SELECT body_json FROM tars_profile_drafts WHERE profile_id = ?").get(profileId)) as Pick<StoredRow, "body_json"> | undefined;
     if (!row) return null;
     // An unreadable draft is dropped rather than blocking the composer.
     try {
@@ -346,15 +406,19 @@ export class TarsConversationStore {
    * renderer that wrote it already shows it, and announcing every keystroke
    * would make every surface read the conversation again.
    */
-  saveDraft(rawDraft: TarsComposerDraft | null): void {
+  saveDraft(rawDraft: TarsComposerDraft | null, profileId: string = TARS_DEFAULT_PROFILE_ID): void {
     const draft = rawDraft === null ? null : TarsComposerDraftSchema.parse(rawDraft);
+    const own = profileId === TARS_DEFAULT_PROFILE_ID;
     // A retry of a send whose acknowledgement was lost carries a request that is already a message: that draft is gone, not saved again.
     if (!draft || this.isSentRequest(draft.requestId)) {
-      this.db.prepare("DELETE FROM tars_composer_drafts WHERE id = 'personal'").run();
+      if (own) this.db.prepare("DELETE FROM tars_composer_drafts WHERE id = 'personal'").run();
+      else this.db.prepare("DELETE FROM tars_profile_drafts WHERE profile_id = ?").run(profileId);
       return;
     }
-    this.db.prepare(`INSERT INTO tars_composer_drafts (id, body_json) VALUES ('personal', ?)
+    if (own) this.db.prepare(`INSERT INTO tars_composer_drafts (id, body_json) VALUES ('personal', ?)
       ON CONFLICT(id) DO UPDATE SET body_json = excluded.body_json`).run(JSON.stringify(draft));
+    else this.db.prepare(`INSERT INTO tars_profile_drafts (profile_id, body_json) VALUES (?, ?)
+      ON CONFLICT(profile_id) DO UPDATE SET body_json = excluded.body_json`).run(profileId, JSON.stringify(draft));
   }
 
   private isSentRequest(requestId: string | null): boolean {
@@ -364,10 +428,16 @@ export class TarsConversationStore {
   /** The draft that sent this request is now a message; a draft with another or no request ID is newer and stays. */
   private clearSentDraft(requestId: string) {
     this.db.prepare("DELETE FROM tars_composer_drafts WHERE id = 'personal' AND json_extract(body_json, '$.requestId') = ?").run(requestId);
+    this.db.prepare("DELETE FROM tars_profile_drafts WHERE json_extract(body_json, '$.requestId') = ?").run(requestId);
   }
 
-  /** `origin` marks a message the user did not type (a chosen reply option, an automatic follow-up); its request id is its identity. */
-  create(rawInput: TarsMessageInput, now: string, maxOutstanding?: number, rawOrigin?: TarsMessageOrigin): TarsMessage {
+  /**
+   * `origin` marks a message the user did not type (a chosen reply option, an
+   * automatic follow-up); its request id is its identity. `profileId` names
+   * the profile whose conversation it joins (`resolveProfile` when absent);
+   * the message copies that profile's settings where it set its own.
+   */
+  create(rawInput: TarsMessageInput, now: string, maxOutstanding?: number, rawOrigin?: TarsMessageOrigin, profileId?: string): TarsMessage {
     const input = TarsMessageInputSchema.parse(rawInput);
     const origin = rawOrigin === undefined ? undefined : TarsMessageOriginSchema.parse(rawOrigin);
     // Zod emits the schema's field order, independent of caller object ordering.
@@ -380,8 +450,15 @@ export class TarsConversationStore {
         this.clearSentDraft(input.requestId);
         return this.readMessage(prior)!;
       }
-      const settings = this.getSettings();
-      if (!settings) throw new Error("Configure the representative model, account and turn limit before sending a message.");
+      const saved = this.getSettings();
+      if (!saved) throw new Error("Configure the representative model, account and turn limit before sending a message.");
+      const owner = this.resolveProfile(input, origin, profileId);
+      const profile = TarsProfileStore.read(this.db, owner);
+      // Only a store opened without profiles (a test of the conversation alone) has no default profile row.
+      if (!profile && owner !== TARS_DEFAULT_PROFILE_ID) throw new Error("The profile was not found.");
+      // The user's own message never joins an archived profile; what that profile's work still reports does.
+      if (profile?.archivedAt && !origin) throw new Error("This profile is archived. Restore it before sending a message.");
+      const settings = tarsProfileSettings(saved, profile);
       // Check retries first: saturation must never lose an existing request's acknowledgement.
       if (maxOutstanding !== undefined) {
         this.requireLimit(maxOutstanding);
@@ -391,11 +468,12 @@ export class TarsConversationStore {
       }
       // Hash the original send for acknowledgement retries across upgrades. A URL read has no workspace owner.
       const scopedInput = !origin && tarsCiPullRequest(input.text) ? { ...input, target: undefined, savedMarkdown: undefined, includeWorkingChanges: false } : input;
-      const message = TarsMessageSchema.parse({ ...scopedInput, ...settings, id: randomUUID(), revision: 1, state: "queued",
-        reply: null, error: null, decision: null, ...(origin ? { origin } : {}), createdAt: now, updatedAt: now });
-      this.db.prepare(`INSERT INTO tars_messages (id, request_id, request_hash, revision, state, created_at, body_json)
-        VALUES (?, ?, ?, ?, ?, ?, ?)`)
-        .run(message.id, message.requestId, requestHash, message.revision, message.state, now, JSON.stringify(message));
+      // The default profile's messages name no profile, as messages saved before profiles do.
+      const message = TarsMessageSchema.parse({ ...scopedInput, ...settings, id: randomUUID(), ...(owner !== TARS_DEFAULT_PROFILE_ID ? { profileId: owner } : {}),
+        revision: 1, state: "queued", reply: null, error: null, decision: null, ...(origin ? { origin } : {}), createdAt: now, updatedAt: now });
+      this.db.prepare(`INSERT INTO tars_messages (id, request_id, request_hash, revision, state, created_at, body_json, profile_id)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)`)
+        .run(message.id, message.requestId, requestHash, message.revision, message.state, now, JSON.stringify(message), owner);
       this.clearSentDraft(message.requestId);
       this.changes.emit("conversation");
       return message;

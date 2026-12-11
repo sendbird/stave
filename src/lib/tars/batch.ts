@@ -1,3 +1,4 @@
+import { TarsProfileIdSchema } from "./profile-id";
 import { z } from "zod";
 
 const Id = z.string().trim().min(1).max(4096);
@@ -12,7 +13,8 @@ export const TarsBatchActionSchema = z.discriminatedUnion("kind", [TarsBulkContr
 export type TarsBatchAction = z.infer<typeof TarsBatchActionSchema>;
 const Proposal = z.object({ messageId: Id, actionIndex: z.number().int().min(0).max(7) }).strict();
 export const TarsBatchInputSchema = z.discriminatedUnion("operation", [
-  z.object({ operation: z.literal("preview"), action: TarsBatchActionSchema, proposal: Proposal.optional() }).strict(),
+  // `profileId`: the profile whose work the scope is read from; a proposal's own message decides it instead. Absent: the default profile.
+  z.object({ operation: z.literal("preview"), action: TarsBatchActionSchema, proposal: Proposal.optional(), profileId: TarsProfileIdSchema.optional() }).strict(),
   z.object({ operation: z.literal("confirm"), id: Id }).strict(),
   z.object({ operation: z.literal("restore"), id: Id }).strict(),
   z.object({ operation: z.literal("decline"), id: Id }).strict(),

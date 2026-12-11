@@ -1,3 +1,4 @@
+import { tarsProfileIdOf } from "../../src/lib/tars/profile-id";
 import type { TarsSavedMarkdown } from "../../src/lib/tars/saved-markdown";
 import { tarsWorkResetPlan } from "../../src/lib/tars/clearing";
 import { isTarsPublicationUnfinished } from "../../src/lib/tars/publication";
@@ -85,7 +86,15 @@ export interface TarsRuntimePorts {
   hasControlEffect?: (row: TarsResponsibility, commandId: string) => boolean;
   controls?: TarsConversationStore;
   /** Live persisted setting: 0 or absent admits all independent responsibilities. */
+  /** Told the saved identity after a change, so the default profile keeps the name Tars has. */
+  identityUpdated?: (identity: { name: string }) => void;
   concurrencyLimit?: () => number;
+  /**
+   * How many of one profile's works may run at once; 0 or absent sets no
+   * limit of its own. Each profile's limit counts its own work only, and the
+   * global limit (`concurrencyLimit`) still counts every profile's together.
+   */
+  profileLimit?: (profileId: string) => number;
   onQueueChanged?: () => void;
   /**
    * Answers a request in the work's task, or sends the user's words to its run
@@ -193,14 +202,32 @@ export function createTarsRuntime(ports: TarsRuntimePorts) {
     return next;
   }
   const withdrawal = createTarsWithdrawal({ ports, enqueue, patch, reachedTask, now, requestTick });
+  /**
+   * The limit work that wants to start waits behind, if any: its own
+   * profile's first, then the global one. Work counts once it runs, is being
+   * prepared or was admitted in this pass, so each call sees the starts before it.
+   */
+  function capacityWait(row: TarsResponsibility, rows: readonly TarsResponsibility[]): Extract<TarsQueueWait, { code: "capacity" }> | null {
+    const counts = (item: TarsResponsibility) => occupiesSlot(item) || item.state === "queued" && operations.has(item.id);
+    const profileId = tarsProfileIdOf(row);
+    const own = ports.profileLimit?.(profileId) ?? 0;
+    if (own > 0) {
+      const active = rows.filter((item) => tarsProfileIdOf(item) === profileId && counts(item)).length;
+      if (active >= own) return { code: "capacity", active, limit: own };
+    }
+    const limit = ports.concurrencyLimit?.() ?? 0;
+    if (limit > 0) {
+      const active = rows.filter(counts).length;
+      if (active >= limit) return { code: "capacity", active, limit };
+    }
+    return null;
+  }
   function snapshot() {
     const value = tarsSnapshotForWindow(ports.store.snapshot());
     const open = new Set(ports.messages?.listOpenDeliveryResponsibilityIds() ?? []);
-    const limit = ports.concurrencyLimit?.() ?? 0;
-    const active = value.responsibilities.filter((row) => occupiesSlot(row) || row.state === "queued" && operations.has(row.id)).length;
     return { ...value, responsibilities: value.responsibilities.map((row) => row.state === "queued" || hasEndedTarsExecution(row) && open.has(row.id)
-      ? { ...row, queueWait: limit > 0 && active >= limit && !occupiesSlot(row) && !operations.has(row.id) ? { code: "capacity" as const, active, limit }
-        : queueWaits.get(row.id)?.code === "storageBusy" ? { code: "storageBusy" as const } : { code: "unknown" as const } } : row) };
+      ? { ...row, queueWait: (!occupiesSlot(row) && !operations.has(row.id) ? capacityWait(row, value.responsibilities) : null)
+        ?? (queueWaits.get(row.id)?.code === "storageBusy" ? { code: "storageBusy" as const } : { code: "unknown" as const }) } : row) };
   }
   function patch(row: TarsResponsibility, raw: TarsResponsibilityPatch, options: { recovered?: boolean } = {}) {
     // A detail written without a code is free text: it clears any earlier code.
@@ -394,8 +421,6 @@ export function createTarsRuntime(ports: TarsRuntimePorts) {
     const open = new Set(ports.messages?.listOpenDeliveryResponsibilityIds() ?? []);
     const queuedIds = new Set(rows.filter((row) => row.state === "queued" || hasEndedTarsExecution(row) && open.has(row.id)).map((row) => row.id));
     for (const id of queueWaits.keys()) if (!queuedIds.has(id)) queueWaits.delete(id);
-    const limit = ports.concurrencyLimit?.() ?? 0;
-    let active = rows.filter((row) => occupiesSlot(row) || row.state === "queued" && operations.has(row.id)).length;
     for (const row of rows) {
       // A turn the user stopped in the task holds the run only until their next turn there ends.
       if (stoppedInTask(row) && ports.userTurnEndedSince && !operations.has(row.id)) {
@@ -418,12 +443,12 @@ export function createTarsRuntime(ports: TarsRuntimePorts) {
       .sort((a, b) => b.priority - a.priority || a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
     for (const row of queued) {
       if (operations.has(row.id) || held.has(row.id)) continue;
-      const reserved = occupiesSlot(row);
-      if (!reserved && limit > 0 && active >= limit) {
-        queueWaits.set(row.id, { code: "capacity", active, limit });
+      // Each profile fills its own limit; one profile at its limit never holds another's queue.
+      const full = occupiesSlot(row) ? null : capacityWait(row, rows);
+      if (full) {
+        queueWaits.set(row.id, full);
         continue;
       }
-      if (!reserved) active++;
       queueWaits.delete(row.id);
       void enqueue(row.id, () => prepare(ports.store.get(row.id)!)).catch((error) => ports.onError?.(error)).finally(() => {
         if (stopped) return;
@@ -556,10 +581,9 @@ export function createTarsRuntime(ports: TarsRuntimePorts) {
       if (!ended && ports.continueWork && row && (hasEndedTarsExecution(row) ||
           row.continuation?.requestId === requestId && row.agentRunId === row.continuation.previousRunId)) {
         if (isTarsPublicationUnfinished(row.publication) || held.has(id) || inflight.has(id) || row.state === "paused" || row.state === "takenOver") return;
-        const limit = ports.concurrencyLimit?.() ?? 0;
-        const active = ports.store.snapshot().responsibilities.filter((item) => occupiesSlot(item) || item.state === "queued" && operations.has(item.id)).length;
-        if (!occupiesSlot(row) && limit > 0 && active >= limit) {
-          queueWaits.set(id, { code: "capacity", active, limit });
+        const full = occupiesSlot(row) ? null : capacityWait(row, ports.store.snapshot().responsibilities);
+        if (full) {
+          queueWaits.set(id, full);
           ports.onQueueChanged?.(); return;
         }
         queueWaits.delete(id);
@@ -709,7 +733,8 @@ export function createTarsRuntime(ports: TarsRuntimePorts) {
       });
     },
     updateIdentity: (raw: unknown) => enqueue("identity", () => {
-      ports.store.updateIdentity(UpdateTarsIdentityInputSchema.parse(raw), now());
+      const identity = ports.store.updateIdentity(UpdateTarsIdentityInputSchema.parse(raw), now());
+      ports.identityUpdated?.(identity);
       return snapshot();
     }),
     /** One responsibility's saved message and instruction, read from its row; like `get`, it need not queue. */

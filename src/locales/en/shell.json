@@ -1575,7 +1575,8 @@
       "agentModelConflict": "This agent cannot run on the pinned execution model. Choose Automatic or a matching model in Tars settings, then ask again.",
       "agentOverCap": "This agent would run with more permission than Tars's delegated work allows, so this work was not started.",
       "workingChangesUnavailable": "Stave could not save a copy of your working changes, so this work was not started. Check the workspace, then ask again.",
-      "attachmentUnknown": "Tars gave this work an attachment your message does not have, so this work was not started."
+      "attachmentUnknown": "Tars gave this work an attachment your message does not have, so this work was not started.",
+      "outOfProfileScope": "This repository is outside this profile's scope, so this work was not started. Ask in a profile that covers it, or ask here to do it in this profile anyway."
     },
     "owner": {
       "label": "Tars",

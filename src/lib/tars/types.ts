@@ -18,6 +18,7 @@ import { TARS_BRANCH_NAME_MAX_CHARS, TARS_BRANCH_SUFFIX_CHARS } from "./branch-n
 import { TarsPublicationSchema } from "./publication";
 import { TarsMergeArchiveSchema } from "./merge-archive";
 import type { TarsAwayState } from "./away-state";
+import { TarsProfileIdSchema, type TarsProfileScope } from "./profile-id";
 import { TarsTrayClearedSchema, type TarsClearInput, type TarsClearRecord, type TarsUndoClearInput, type TarsViewSettings } from "./clearing";
 
 /** The longest message the user can send Tars. */
@@ -77,10 +78,11 @@ export const TARS_IPC = Object.freeze({
 });
 
 /**
- * What changed: `snapshot` (identity, responsibilities, pending decisions) or
- * `conversation` (messages, settings, receipts, click records, activity).
+ * What changed: `snapshot` (identity, responsibilities, pending decisions),
+ * `conversation` (messages, settings, receipts, click records, activity) or
+ * `profiles` (a profile was created, changed, archived, restored or moved).
  */
-export const TarsChangeScopeSchema = z.enum(["snapshot", "conversation"]);
+export const TarsChangeScopeSchema = z.enum(["snapshot", "conversation", "profiles"]);
 export type TarsChangeScope = z.infer<typeof TarsChangeScopeSchema>;
 export const TarsChangedEventSchema = z.object({ scope: TarsChangeScopeSchema }).strict();
 export type TarsChangedEvent = z.infer<typeof TarsChangedEventSchema>;
@@ -289,6 +291,8 @@ export const CreateTarsResponsibilityInputSchema = z.object({
   runtimeHints: SecondaryRunRuntimeHintsSchema.optional(),
   priority: PrioritySchema.default(50),
   maxTurns: z.number().int().min(1).max(100).default(TARS_DEFAULT_MAX_TURNS),
+  /** The profile the work belongs to; absent is the default profile. Set once, never changed. */
+  profileId: TarsProfileIdSchema.optional(),
 }).strict();
 export type CreateTarsResponsibilityInput = z.input<typeof CreateTarsResponsibilityInputSchema>;
 
@@ -666,49 +670,65 @@ export const TarsSnapshotSchema = z.object({
 export type TarsSnapshot = z.infer<typeof TarsSnapshotSchema>;
 
 /** IPC rejects invalid input in both main and host; renderer state is only a mirror. */
+/** The profile management calls; absent on bridges that predate profiles, which show the one default Tars. */
+export interface TarsProfilesBridgeApi {
+  list(input?: import("./profiles").ListTarsProfilesInput): Promise<import("./profiles").TarsProfileList>;
+  create(input: import("./profiles").CreateTarsProfileInput): Promise<import("./profiles").TarsProfileResult>;
+  update(input: import("./profiles").UpdateTarsProfileInput): Promise<import("./profiles").TarsProfileResult>;
+  archive(input: import("./profiles").TarsProfileRef): Promise<import("./profiles").TarsProfileResult>;
+  restore(input: import("./profiles").TarsProfileRef): Promise<import("./profiles").TarsProfileResult>;
+  reorder(input: import("./profiles").ReorderTarsProfilesInput): Promise<import("./profiles").TarsProfileList>;
+}
+
+/**
+ * A call that takes a `scope` acts inside the profile it names; without one it
+ * acts as the default profile (a conversation call) or on the work wherever it
+ * belongs (a control from Fleet or a task).
+ */
 export interface TarsBridgeApi {
+  profiles?: TarsProfilesBridgeApi;
   /** Available on the desktop bridge; older/browser preview bridges may omit conversation support. */
   configureConversation?(input: TarsConversationSettings): Promise<TarsConversationSettings>;
   /** Returns the saved message as a window reads it: attachment summaries, never their content. */
-  sendMessage?(input: TarsMessageInput): Promise<TarsMessageView>;
-  getConversation?(input?: GetTarsConversationInput): Promise<TarsConversation>;
-  cancelMessage?(input: CancelTarsMessageInput): Promise<TarsMessageView>;
+  sendMessage?(input: TarsMessageInput, scope?: TarsProfileScope): Promise<TarsMessageView>;
+  getConversation?(input?: GetTarsConversationInput, scope?: TarsProfileScope): Promise<TarsConversation>;
+  cancelMessage?(input: CancelTarsMessageInput, scope?: TarsProfileScope): Promise<TarsMessageView>;
   get(): Promise<TarsSnapshot>;
-  create(input: CreateTarsResponsibilityInput): Promise<TarsSnapshot>;
+  create(input: CreateTarsResponsibilityInput, scope?: TarsProfileScope): Promise<TarsSnapshot>;
   /** Pause, resume, cancel, take over or hand back through the host's admitted control path. */
-  act(input: TarsActInput): Promise<TarsActResult>;
+  act(input: TarsActInput, scope?: TarsProfileScope): Promise<TarsActResult>;
   /** Answers a decision card; absent on bridges that predate decision cards. */
-  answer?(input: TarsAnswerInput): Promise<TarsAnswerResult>;
+  answer?(input: TarsAnswerInput, scope?: TarsProfileScope): Promise<TarsAnswerResult>;
   /** Dismisses a waiting decision card: it stops waiting and nothing applies; absent on bridges that predate dismissal. */
-  dismissDecision?(input: TarsDismissInput): Promise<TarsAnswerResult>;
+  dismissDecision?(input: TarsDismissInput, scope?: TarsProfileScope): Promise<TarsAnswerResult>;
   /** Confirms a publish card through the host's one publish path; absent on bridges that predate publishing. */
-  publish?(input: TarsPublishInput): Promise<TarsPublishResult>;
+  publish?(input: TarsPublishInput, scope?: TarsProfileScope): Promise<TarsPublishResult>;
   /** What a publish card shows, read by the host; absent on bridges that predate publishing. */
-  previewPublish?(input: TarsPublishPreviewInput): Promise<TarsPublishPreview>;
+  previewPublish?(input: TarsPublishPreviewInput, scope?: TarsProfileScope): Promise<TarsPublishPreview>;
   /** Restores host-snapshotted local changes only; absent on older bridges. */
   undoAction?(input: TarsUndoActionInput): Promise<TarsUndoActionResult>;
   /** Moves queued work and records the result; absent on older bridges. */
-  reprioritize?(input: TarsReprioritizeInput): Promise<TarsActResult>;
+  reprioritize?(input: TarsReprioritizeInput, scope?: TarsProfileScope): Promise<TarsActResult>;
   /** Reads one responsibility's saved message and instruction; absent on bridges that predate the request view. */
-  getBrief?(input: TarsBriefInput): Promise<TarsBrief>;
+  getBrief?(input: TarsBriefInput, scope?: TarsProfileScope): Promise<TarsBrief>;
   /** Reads one image of a saved message for its preview; absent on bridges that predate previews, which show the image as a file chip. */
-  getAttachmentImage?(input: TarsAttachmentImageInput): Promise<TarsAttachmentImage | null>;
+  getAttachmentImage?(input: TarsAttachmentImageInput, scope?: TarsProfileScope): Promise<TarsAttachmentImage | null>;
   /** Reads what Tars's work spent in a period; absent on bridges that predate the usage view, which then says so. */
   getUsage?(input: TarsUsageInput): Promise<TarsUsageReport>;
   /** The saved composer draft; absent on bridges that predate saved drafts, which keep it in memory only. */
-  getDraft?(): Promise<TarsComposerDraft | null>;
-  saveDraft?(input: SaveTarsComposerDraftInput): Promise<void>;
+  getDraft?(scope?: TarsProfileScope): Promise<TarsComposerDraft | null>;
+  saveDraft?(input: SaveTarsComposerDraftInput, scope?: TarsProfileScope): Promise<void>;
   /** Bulk control and cleanup batches; absent on bridges without them, which offer no batch card or Done-lane cleanup. */
-  batch?(input: import("./batch").TarsBatchInput): Promise<import("./batch").TarsBatchRecord>;
+  batch?(input: import("./batch").TarsBatchInput, scope?: TarsProfileScope): Promise<import("./batch").TarsBatchRecord>;
   batches?(): Promise<import("./batch").TarsBatchRecord[]>;
   /** Clears and restores; absent on bridges that predate clearing, which offer no Clear. */
-  clear?(input: TarsClearInput): Promise<TarsClearRecord>;
-  undoClear?(input: TarsUndoClearInput): Promise<TarsClearRecord>;
+  clear?(input: TarsClearInput, scope?: TarsProfileScope): Promise<TarsClearRecord>;
+  undoClear?(input: TarsUndoClearInput, scope?: TarsProfileScope): Promise<TarsClearRecord>;
   configureView?(input: TarsViewSettings): Promise<TarsViewSettings>;
   /** When the user last saw the conversation and the summary on screen; absent on bridges that predate it, which show no summary. */
-  getAway?(): Promise<TarsAwayState>;
+  getAway?(scope?: TarsProfileScope): Promise<TarsAwayState>;
   /** Saves it and returns what is saved now: the seen time never moves backward and a dismissed summary stays dismissed. */
-  saveAway?(input: TarsAwayState): Promise<TarsAwayState>;
+  saveAway?(input: TarsAwayState, scope?: TarsProfileScope): Promise<TarsAwayState>;
   updateIdentity(input: UpdateTarsIdentityInput): Promise<TarsSnapshot>;
   /** Suggested requests written by Tars's saved reasoning model; absent on bridges without it, which show no suggestions. */
   suggest?(input: import("./suggestion-generation").TarsSuggestInput): Promise<import("./suggestion-generation").TarsSuggestResult>;

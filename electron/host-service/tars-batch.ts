@@ -1,3 +1,4 @@
+import { TARS_DEFAULT_PROFILE_ID, tarsProfileIdOf } from "../../src/lib/tars/profile-id";
 import { canUndoTarsAction } from "../../src/lib/tars/action-undo";
 import { randomUUID } from "node:crypto";
 import { TarsBatchInputSchema, TarsBatchRecordSchema, tarsBatchContains, type TarsBatchAction, type TarsBatchRecord } from "../../src/lib/tars/batch";
@@ -75,8 +76,9 @@ export function createTarsBatchRuntime(ports: {
     return !pr.ok ? "prStatusUnavailable" : pr.pr?.state === "OPEN" ? "pullRequestOpen" : null;
   };
 
-  async function previewItems(action: TarsBatchAction): Promise<Pick<TarsBatchRecord, "items" | "omitted">> {
-    const inScope = ports.responsibilities().snapshot().responsibilities.filter(row => tarsBatchContains(action.scope, row));
+  /** A scope is read inside one profile: "all" is all of that profile's work, and an id of another profile's work is not in it. */
+  async function previewItems(action: TarsBatchAction, profileId: string): Promise<Pick<TarsBatchRecord, "items" | "omitted">> {
+    const inScope = ports.responsibilities().snapshot().responsibilities.filter(row => tarsProfileIdOf(row) === profileId && tarsBatchContains(action.scope, row));
     const accepts = (row: TarsResponsibility) => action.kind === "cleanup" ? ENDED.has(row.state) : bulkAccepts(action.operation, row.state);
     const rows = inScope.filter(accepts);
     const omitted = inScope.filter(row => action.kind === "cleanup" ? !ENDED.has(row.state) : ENDED.has(row.state)).length;
@@ -221,7 +223,8 @@ export function createTarsBatchRuntime(ports: {
       const action = input.action;
       // One open preview per cleanup or bulk control opened outside the conversation: refresh it instead of adding another.
       const open = input.proposal ? null : records().find(row => !row.proposal && row.state === "proposed" && JSON.stringify(row.action) === JSON.stringify(action));
-      const { items, omitted } = await previewItems(action);
+      const profileId = (input.proposal ? store().profileIdOf(input.proposal.messageId) : null) ?? input.profileId ?? TARS_DEFAULT_PROFILE_ID;
+      const { items, omitted } = await previewItems(action, profileId);
       const record: TarsBatchRecord = { id: open?.id ?? randomUUID(), action, ...(input.proposal ? { proposal: input.proposal } : {}), state: "proposed", items,
         ...(omitted ? { omitted } : {}), createdAt: new Date().toISOString() };
       store().writeBatchRecord(record);

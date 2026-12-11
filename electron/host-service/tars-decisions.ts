@@ -30,6 +30,9 @@ import { tarsFollowUpRefusal } from "./tars-follow-up-admission";
 import { tarsPublishProposalRefusal } from "./tars-publish";
 import { TarsMergeRejection, type TarsMerger } from "./tars-merge";
 import type { TarsMergeAction } from "../../src/lib/tars/merge";
+import { tarsProfileIdOf } from "../../src/lib/tars/profile-id";
+import { describeTarsScopeRefusal, tarsProfileCoversRepository, tarsProfileSettings, tarsProfilesCovering } from "../../src/lib/tars/profiles";
+import type { TarsProfileStore } from "../persistence/tars-profile-store";
 
 /** What admission asks the host to snapshot for a message that included the user's working changes. */
 export interface TarsWorkingChangesRequest {
@@ -77,7 +80,56 @@ export interface TarsDecisionPorts {
   /** The guarded pull request merge path (`tars-merge.ts`). Absent, a merge action is refused. */
   merge?: Pick<TarsMerger, "refusal" | "merge">;
   workspace?: TarsWorkspacePorts;
+  /**
+   * The saved profiles, on the same connection. A message acts for its own
+   * profile only: its settings, its scope and its work. Absent (a host opened
+   * without profiles), every message is the default profile's and nothing is scoped.
+   */
+  profiles?: Pick<TarsProfileStore, "resolve" | "list">;
   now?: () => string;
+}
+
+/** The work an action names, for the rule that a message acts on its own profile's work only. */
+function tarsActionWorkIds(action: TarsDecisionAction): string[] {
+  if (action.kind === "ask") return action.options.flatMap((option) => option.effect.kind === "control" ? [option.effect.responsibilityId] : []);
+  if (action.kind === "bulkControl" || action.kind === "cleanup") return action.scope.kind === "ids" ? [...action.scope.ids] : [];
+  return "responsibilityId" in action ? [action.responsibilityId] : [];
+}
+
+/**
+ * Refuses an action on work that belongs to another profile than the
+ * message's. The planner never sees that work, so an id of it came from the
+ * user's words or was invented; either way this conversation does not act on it.
+ */
+function tarsProfileWorkRefusal(ports: TarsDecisionPorts, message: TarsMessage, action: TarsDecisionAction): { error: string; reason?: "notOwned" } | null {
+  if (!ports.profiles) return null;
+  const own = tarsProfileIdOf(message);
+  const foreign = tarsActionWorkIds(action).map((id) => ports.responsibilities.get(id)).find((row) => row && tarsProfileIdOf(row) !== own);
+  if (!foreign) return null;
+  // Only the kinds whose receipts take a control reason carry the code; the others keep the diagnostic.
+  const coded = action.kind === "control" || action.kind === "ask" || action.kind === "show" || action.kind === "reprioritize";
+  return { error: `This work belongs to the profile "${ports.profiles.resolve(foreign.profileId).name}". Ask about it there.`, ...(coded ? { reason: "notOwned" as const } : {}) };
+}
+
+/**
+ * Whether a delegation's repository is inside the message's profile scope.
+ * - `inside`: yes, or no profile limits it.
+ * - `confirm`: outside, and the user's own message asked for it here
+ *   (`outsideProfileScope`): it may start only after their confirmation.
+ * - a refusal: outside without that request, or asked by anything but the
+ *   user's own words (an automatic follow-up, a chosen option).
+ */
+function tarsProfileScopeVerdict(ports: TarsDecisionPorts, message: TarsMessage, action: { outsideProfileScope?: true },
+  readTarget: () => { repositoryPath: string }): "inside" | "confirm" | TarsDelegateRejection {
+  if (!ports.profiles) return "inside";
+  const profile = ports.profiles.resolve(message.profileId);
+  // A profile that covers every repository needs no target, so the registry is not read for it.
+  if (!profile.repositoryScope.length) return "inside";
+  const target = readTarget();
+  if (tarsProfileCoversRepository(profile, target.repositoryPath)) return "inside";
+  if (action.outsideProfileScope && !message.origin) return "confirm";
+  return new TarsDelegateRejection("outOfProfileScope", describeTarsScopeRefusal(profile, tarsRepositoryName(target.repositoryPath) ?? target.repositoryPath,
+    tarsProfilesCovering(ports.profiles.list(), target.repositoryPath, profile.id)));
 }
 
 /** Thrown when the working changes a message asked for cannot be snapshotted; refused with its code. */
@@ -132,7 +184,9 @@ function boundedError(error: unknown): string {
  * Nothing a caller sends chooses the level.
  */
 function tarsAdmissionGuard(ports: TarsDecisionPorts, message: TarsMessage) {
-  const saved = ports.conversations.getSettings();
+  // The message's profile sets its own autonomy and standing permissions where it has them.
+  const global = ports.conversations.getSettings();
+  const saved = global && ports.profiles ? tarsProfileSettings(global, ports.profiles.resolve(message.profileId)) : global;
   const level = tarsEffectiveAutonomy(saved?.autonomy, message.autonomy);
   const rules = [...new Set([...(saved?.neverDo ?? []), ...(message.neverDo ?? [])])];
   // Origins share bounded run controls; follow-up scope is admitted separately.
@@ -218,6 +272,13 @@ async function admitTarsWork(ports: TarsDecisionPorts, message: TarsMessage, ind
       const verdict = guard?.(action, registry);
       if (verdict?.confirm) throw new TarsWorkProposalHeld(verdict.matches);
     };
+    // Judged before any routing or Git work, and again inside the transaction that admits the unit.
+    if (action.kind === "delegate") {
+      const early = tarsProfileScopeVerdict(ports, message, action, () => resolveTarsWorkspace(action.workspaceId, ports.readRegistry()));
+      if (early instanceof TarsDelegateRejection) throw early;
+      // Without a guard this is the user's confirmation of that held proposal.
+      if (early === "confirm" && guard) throw new TarsWorkProposalHeld([]);
+    }
     const executionRoute = action.kind === "delegate" && ports.routeExecution
       ? await ports.routeExecution(message, action.agentId) : null;
     let workingChanges: TarsWorkingChanges | undefined;
@@ -231,6 +292,9 @@ async function admitTarsWork(ports: TarsDecisionPorts, message: TarsMessage, ind
       const registry = ports.readRegistry();
       if (action.kind === "delegate") {
         const target = resolveTarsWorkspace(action.workspaceId, registry);
+        const scope = tarsProfileScopeVerdict(ports, admitted, action, () => target);
+        if (scope instanceof TarsDelegateRejection) throw scope;
+        if (scope === "confirm" && guard) throw new TarsWorkProposalHeld([]);
         hold(registry);
         const execution = executionRoute ?? tarsExecutionTarget(admitted);
         let agentId: string | undefined;
@@ -263,6 +327,8 @@ async function admitTarsWork(ports: TarsDecisionPorts, message: TarsMessage, ind
           ...(agentId ? { agentId } : {}),
           ...(workingChanges ? { workingChanges } : {}),
           ...(attachments ? { attachments } : {}),
+          // The work joins the profile whose conversation admitted it, for good.
+          ...(admitted.profileId ? { profileId: admitted.profileId } : {}),
         }, now());
         return { responsibilityId: row.id };
       }
@@ -392,6 +458,12 @@ export async function applyTarsDecision(rawInput: unknown, ports: TarsDecisionPo
       if (targetRefusal) {
         receipts.push(ports.conversations.settleReceipt(message.id, index, intent.revision,
           { status: "rejected", ...targetRefusal }, now()));
+        continue;
+      }
+      // A message acts on its own profile's work only; judged once, when its receipt first settles.
+      const foreign = intent.status === "pending" ? tarsProfileWorkRefusal(ports, message, action) : null;
+      if (foreign) {
+        receipts.push(ports.conversations.settleReceipt(message.id, index, intent.revision, { status: "rejected", ...foreign }, now()));
         continue;
       }
       // A follow-up Tars started by itself carries no user mandate: it may only ask.

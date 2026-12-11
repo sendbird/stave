@@ -39,6 +39,8 @@ import { isTarsResponsibilityTerminal } from "../../src/lib/tars/attention";
 import { parseTarsRequestMessageId } from "../../src/lib/tars/brief";
 import { isTarsFollowedRun } from "../../src/lib/tars/ownership";
 import { z } from "zod";
+import { TARS_DEFAULT_PROFILE_ID, tarsProfileIdOf } from "../../src/lib/tars/profile-id";
+import { TarsProfileRejection, type TarsProfile } from "../../src/lib/tars/profiles";
 
 /**
  * How long a pull request read for the user's run stands before the next look,
@@ -63,6 +65,21 @@ export function createHostTarsRuntime(args: {
     const notify = createTarsChangeBatcher((scope) => args.emitChanged!({ scope }));
     persistence.tars.onChange(notify);
     persistence.tarsConversations.onChange(notify);
+    persistence.tarsProfiles.onChange(notify);
+  }
+  /**
+   * Who a work's agent answers as and under which standing instructions: its
+   * profile's name, and the global instructions followed by the profile's own.
+   */
+  function workIdentity(row: TarsResponsibility): { name: string; instructions: string; profile: TarsProfile } {
+    const identity = persistence.tars.snapshot().identity;
+    const profile = persistence.tarsProfiles.resolve(row.profileId);
+    // i18n-ignore: model-facing standards for the work's agent
+    const own = [profile.purpose.trim() ? `Purpose of the profile "${profile.name}": ${profile.purpose.trim()}` : "", profile.instructions.trim()].filter(Boolean).join("\n");
+    // The standards have one bound: the profile's own text is kept whole and the global text takes what is left.
+    const global = identity.instructions.trim().slice(0, Math.max(0, 8_000 - own.length - 2));
+    const instructions = [global, own].filter(Boolean).join("\n\n").slice(0, 8_000);
+    return { name: profile.id === TARS_DEFAULT_PROFILE_ID ? identity.name : profile.name, instructions, profile };
   }
   const readPullRequest = args.readPullRequest ?? readTarsPullRequest;
   const workBranch = args.workBranch ?? tarsWorkBranch;
@@ -233,6 +250,12 @@ export function createHostTarsRuntime(args: {
     hasControlEffect: (row, id) => Boolean(row.agentRunId && tarsRunControlApplied(persistence.agentRuns.listEventsByKind(row.agentRunId, ["control-applied"]), id)),
     onQueueChanged: () => args.emitChanged?.({ scope: "snapshot" }),
     concurrencyLimit: () => persistence.tarsConversations.getSettings()?.maxConcurrentResponsibilities ?? 0,
+    profileLimit: (profileId) => persistence.tarsProfiles.get(profileId)?.maxConcurrentWork ?? 0,
+    identityUpdated: (identity) => {
+      // The default profile carries Tars's own name. A name another active profile holds stays theirs.
+      try { persistence.tarsProfiles.update({ id: TARS_DEFAULT_PROFILE_ID, name: identity.name.trim().slice(0, 40) }, new Date().toISOString()); }
+      catch (error) { if (!(error instanceof TarsProfileRejection)) throw error; }
+    },
     validateScope,
     async prepareWorkspace(row, signal) {
       await validateScope(row);
@@ -277,7 +300,7 @@ export function createHostTarsRuntime(args: {
         autoRouting: !row.model });
       const template = hostAgents().find((agent) => agent.id === TARS_EXECUTION_AGENT_ID);
       if (!template) throw new TarsDetailError("executionAgentUnavailable", "The Supervisor execution agent is unavailable.");
-      const identity = persistence.tars.snapshot().identity;
+      const identity = workIdentity(row);
       // This is a run snapshot. Later preference edits cannot silently widen admitted work.
       // Only the agent the host admitted for this responsibility joins the built-in callable list.
       // Agents that publish (push, pull requests) stay out: that needs a separate user request.
@@ -315,9 +338,9 @@ export function createHostTarsRuntime(args: {
     },
     async startRun(row, assertAdmitted) {
       if (!hasAssignment(row)) throw new TarsDetailError("assignmentUnavailable", "The task's agent assignment is unavailable.");
-      const identity = persistence.tars.snapshot().identity;
-      // Summaries are bounded context, never cross-task control grants or transcript copies.
-      const portfolio = persistence.tars.snapshot().responsibilities.filter((item) => item.id !== row.id && item.state !== "cancelled")
+      const identity = workIdentity(row);
+      // Summaries are bounded context, never cross-task control grants or transcript copies. Only the work's own profile's portfolio.
+      const portfolio = persistence.tars.snapshot().responsibilities.filter((item) => item.id !== row.id && item.state !== "cancelled" && tarsProfileIdOf(item) === tarsProfileIdOf(row))
         .slice(0, 12).map((item) => ({ title: item.title, state: item.state, priority: item.priority }));
       const detail = await args.agentRuns.startAgentRun({
         workspaceId: row.executionWorkspaceId!, leadTaskId: row.taskId!, origin: "agent",
