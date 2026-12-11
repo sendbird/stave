@@ -914,6 +914,63 @@ describe("a helper start or a reply that only has to wait is queued", () => {
     await h.coordinator.waitForInFlight();
   });
 
+  test("a run paused at the daily ceiling resumes and delivers queued replies in order", async () => {
+    let limited = false;
+    const h = harness("codex", { dailyUsageLimit: () => limited ? "Daily limit reached." : null });
+    const child = await h.start(), id = child.agentRunId!;
+    limited = true;
+    h.end("turn-1");
+    await h.runtime.requestTick();
+    const paused = await h.runtime.get({ agentRunId: id });
+    expect(paused.agentRun).toMatchObject({ state: "paused", pauseReason: "usage-limit", dailyUsageLimit: true });
+    const { stageId, attempt } = paused.stages[0]!;
+    const feedback = ["Use CSV.", "Keep the header."];
+    for (const text of feedback) await h.runtime.reply({ agentRunId: id, stageId, attempt, feedback: text });
+    await h.runtime.requestTick();
+    expect(replyQueue(h, id).map((detail) => detail.operation)).toEqual(["queued", "queued"]);
+    expect(h.calls).toHaveLength(1);
+
+    limited = false;
+    await h.runtime.requestTick();
+    expect((await h.runtime.get({ agentRunId: id })).agentRun).toMatchObject({ state: "running", pauseReason: null });
+    expect(h.calls).toHaveLength(2);
+    await h.runtime.requestTick();
+    expect(h.calls).toHaveLength(2);
+    h.end(h.turns[1]!.id);
+    await h.runtime.requestTick();
+    expect(h.calls).toHaveLength(3);
+    for (const [index, text] of feedback.entries()) {
+      expect((h.calls[index + 1] as { prompt?: string }).prompt).toContain(text);
+    }
+    expect(replyQueue(h, id).map((detail) => detail.operation)).toEqual(["queued", "queued", "delivered", "delivered"]);
+
+    await h.runtime.cancel({ agentRunId: id });
+    await h.coordinator.waitForInFlight();
+  });
+
+  test("a reply returns to the queue if the daily ceiling fills during preparation", async () => {
+    let readsBeforeLimit = Infinity;
+    const h = harness("codex", { dailyUsageLimit: () => readsBeforeLimit-- <= 0 ? "Daily limit reached." : null });
+    const child = await h.start(), id = child.agentRunId!;
+    await h.runtime.blockStage({ agentRunKey: "turn-1", block });
+    h.end("turn-1");
+    await h.runtime.requestTick();
+    const { stageId, attempt } = (await h.runtime.get({ agentRunId: id })).stages[0]!;
+    readsBeforeLimit = 1;
+    await h.runtime.reply({ agentRunId: id, stageId, attempt, feedback: "Use CSV." });
+    expect(h.calls).toHaveLength(1);
+    expect(replyQueue(h, id)).toMatchObject([{ operation: "queued", feedback: "Use CSV." }]);
+
+    readsBeforeLimit = Infinity;
+    await h.runtime.requestTick();
+    await h.runtime.requestTick();
+    expect(h.calls).toHaveLength(2);
+    expect((h.calls[1] as { prompt?: string }).prompt).toContain("Use CSV.");
+    expect(replyQueue(h, id).map((detail) => detail.operation)).toEqual(["queued", "delivered"]);
+    await h.runtime.cancel({ agentRunId: id });
+    await h.coordinator.waitForInFlight();
+  });
+
   test.each(["next tick", "restart"])("a failed delivery transaction does not dispatch the same queued reply twice (%s)", async (recovery) => {
     const feedback = "Use CSV.";
     const h = harness(), child = await h.start(), id = child.agentRunId!;

@@ -126,6 +126,8 @@ export interface AgentRunObservation {
   stageStuckAt?: string | null;
   /** The turns this stage attempt already started to retry after a provider failure. */
   providerRetries?: number;
+  /** The locally configured daily ceiling no longer blocks this provider. */
+  dailyUsageLimitCleared?: boolean;
   /**
    * With the pool off (or not applicable): what the limited account's own
    * usage read said this tick, right after its limit or at a due resume.
@@ -619,6 +621,7 @@ export function decideAgentRunAction(args: {
     };
   }
   if (agentRun.state === "paused" && agentRun.pauseReason === "usage-limit") {
+    if (agentRun.dailyUsageLimit) return { action: observation.dailyUsageLimitCleared ? "resume" : "idle" };
     const waiting = agentRun.usageLimit;
     // A due reset resumes whatever the lead task is doing. Resuming only
     // changes the run's state: steps 4 and 5 below still keep a turn from

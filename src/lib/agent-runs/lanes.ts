@@ -24,6 +24,7 @@ export interface AgentRunLaneInput {
   hasOpenPullRequestAwaitingReview: boolean;
   /** A usage-limit pause's reservation; without a resume time the run needs the user. */
   usageLimit?: AgentRun["usageLimit"] | null;
+  dailyUsageLimit?: AgentRun["dailyUsageLimit"];
 }
 
 /**
@@ -46,7 +47,7 @@ export function agentRunWorkQueueLane(input: AgentRunLaneInput): SidebarWorkQueu
         : "in-progress";
     case "paused":
       if (input.pauseReason === "usage-limit") {
-        return awaitsUsageReset({ usageLimit: input.usageLimit ?? undefined }) ? "in-progress" : "action-required";
+        return awaitsUsageReset({ usageLimit: input.usageLimit ?? undefined, dailyUsageLimit: input.dailyUsageLimit }) ? "in-progress" : "action-required";
       }
       // The event it waited for never came, or its turns ran out: the user decides how it goes on.
       if (input.pauseReason === "wait-expired" || input.pauseReason === "limit-reached") return "action-required";
@@ -91,6 +92,7 @@ export function agentRunLanesByWorkspace(details: Iterable<AgentRunDetail>): Rec
       currentStageStatus: currentStageRecord(detail).status,
       hasOpenPullRequestAwaitingReview: false,
       usageLimit: agentRun.usageLimit,
+      dailyUsageLimit: agentRun.dailyUsageLimit,
     });
     if (!lane) continue;
     const current = lanes[agentRun.workspaceId];

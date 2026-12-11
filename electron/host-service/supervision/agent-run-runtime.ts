@@ -796,10 +796,13 @@ export function createAgentRunRuntime(deps: AgentRunRuntimeDependencies): AgentR
     return store.listEventsByKind(agentRun.id, ["resumed"]).some((event) => event.detail.delegationActivated === true);
   }
 
+  const dailyUsageHold = (): DelegationQueueHold => ({ kind: "usage-limit", scope: "daily", resetsAt: dailyUsageWindow(now()).to });
+
   /** Why a reply to this delegated run's stage cannot be delivered now although it can be later; null when it can. */
   async function replyHold(agentRun: AgentRun): Promise<DelegationQueueHold | null> {
     const pausedHold = (run: AgentRun): DelegationQueueHold => run.pauseReason === "usage-limit"
-      ? { kind: "usage-limit", resetsAt: run.usageLimit?.resumeAt ?? null } : { kind: "run-paused" };
+      ? run.dailyUsageLimit ? dailyUsageHold() : { kind: "usage-limit", resetsAt: run.usageLimit?.resumeAt ?? null }
+      : { kind: "run-paused" };
     if (agentRun.state === "paused") return pausedHold(agentRun);
     const link = store.resourceConfig?.(agentRun.id)?.link;
     const root = link ? store.getAggregate(link.rootRunId)?.agentRun : null;
@@ -807,9 +810,7 @@ export function createAgentRunRuntime(deps: AgentRunRuntimeDependencies): AgentR
     const snapshot = await readSnapshot(agentRun);
     if (!snapshot.exists || snapshot.archived || snapshot.providerId !== agentRun.fingerprint.providerId) return null;
     if (snapshot.activeTurnId || snapshot.pendingApprovalCount || snapshot.pendingUserInputCount) return { kind: "turn-in-progress" };
-    if (deps.dailyUsageLimit?.(agentRun.fingerprint.providerId)) {
-      return { kind: "usage-limit", scope: "daily", resetsAt: dailyUsageWindow(now()).to };
-    }
+    if (deps.dailyUsageLimit?.(agentRun.fingerprint.providerId)) return dailyUsageHold();
     return null;
   }
 
@@ -1596,7 +1597,7 @@ export function createAgentRunRuntime(deps: AgentRunRuntimeDependencies): AgentR
     const detail = deps.dailyUsageLimit?.(providerId);
     if (!detail) return false;
     const change = applyAgentRunDecision({ aggregate, now: now(), decision: { action: "pause", reason: "usage-limit", detail } });
-    // A daily stop needs an explicit resume; discard any prior subscription reset reservation.
+    // A daily pause rechecks local usage on each tick instead of using the subscription reservation.
     change.agentRun.usageLimit = undefined;
     change.agentRun.dailyUsageLimit = true;
     applyChange(change);
@@ -1718,7 +1719,7 @@ export function createAgentRunRuntime(deps: AgentRunRuntimeDependencies): AgentR
     // The root runs on its own queue, so it may pause or end while its helper prepares: the helper then starts nothing now.
     if (resources?.link && store.getAggregate(resources.link.rootRunId)?.agentRun.state !== "running") return;
     const providerId = routed?.fingerprint.providerId ?? agentRun.fingerprint.providerId;
-    if (queuedReply ? deps.dailyUsageLimit?.(providerId) : pauseForDailyLimit(aggregate, providerId)) return;
+    if (queuedReply ? deps.dailyUsageLimit?.(providerId) : pauseForDailyLimit(aggregate, providerId)) return "daily-limit";
     const change = applyAgentRunDecision({ aggregate, decision, now: now() });
     if (delegation && !deps.delegatedExecutionCurrent?.(agentRun.id, agentRun.leadTaskId, delegation)) {
       applyChange(cancelAgentRun({ aggregate, now: now() }));
@@ -2029,7 +2030,11 @@ export function createAgentRunRuntime(deps: AgentRunRuntimeDependencies): AgentR
       const { observation, turns } = await observe(aggregate, signal);
       signal.throwIfAborted();
       observeUserWait(aggregate, observation);
-      const waiting = aggregate.agentRun.usageLimit;
+      const { agentRun } = aggregate;
+      if (agentRun.state === "paused" && agentRun.pauseReason === "usage-limit" && agentRun.dailyUsageLimit && deps.dailyUsageLimit) {
+        observation.dailyUsageLimitCleared = deps.dailyUsageLimit(agentRun.fingerprint.providerId) === null;
+      }
+      const waiting = agentRun.usageLimit;
       const limited = observation.lastEndedTurn?.usageLimited;
       const due = aggregate.agentRun.state === "paused" && aggregate.agentRun.pauseReason === "usage-limit" &&
         waiting && Date.parse(waiting.resumeAt ?? resolveUsageLimitRetryAt(new Date(aggregate.agentRun.updatedAt))) <= now().getTime();
@@ -2618,7 +2623,7 @@ export function createAgentRunRuntime(deps: AgentRunRuntimeDependencies): AgentR
       const run = store.getActiveAgentRunForTask(taskId);
       return run && store.resourceConfig?.(run.id) ? run.id : null;
     },
-    helperStartHoldForTask: (taskId) => store.helperStartHold?.(taskId) ?? null,
+    helperStartHoldForTask: (taskId) => store.helperStartHold?.(taskId, now()) ?? null,
     getActiveAgentRunForTask: (taskId) => store.getActiveAgentRunForTask(taskId),
     readDelegatedAgentRun: async (args) => store.getAggregate(args.agentRunId)
       ? { ...await getDetail(args), delegationActivated: delegatedRunActivated(requireAggregate(args.agentRunId).agentRun) }
@@ -2894,6 +2899,12 @@ export function createAgentRunRuntime(deps: AgentRunRuntimeDependencies): AgentR
         throw new AgentRunCommandError("stale-identity", "The delegated stage changed. Refresh before replying.");
       const authority = delegatedAuthority(agentRun);
       const feedback = args.feedback.trim();
+      const enqueueReply = (hold: DelegationQueueHold) => {
+        if (pendingQueuedReplies(store.listEventsByKind(agentRun.id, [REPLY_QUEUE_EVENT_KIND])).length >= MAX_QUEUED_REPLIES)
+          refuse(i18n.t("workspace:delegatedTask.replyQueueFull"));
+        recordEvent(requireAggregate(agentRun.id).agentRun, replyQueueEvent(agentRun.id, "queued", { key: randomUUID(), stageId: record.stageId,
+          attempt: record.attempt, feedback, reason: describeDelegationQueueHold(hold, now()) }));
+      };
       // A reply that only has to wait (a paused run, a busy turn or a usage limit) is queued and
       // delivered by the tick. A representative's reply keeps its own guarded path.
       if (!guard && authority && delegatedRunActivated(agentRun) && workflowStageAt(agentRun, agentRun.currentStageIndex).kind === "ai" &&
@@ -2901,10 +2912,7 @@ export function createAgentRunRuntime(deps: AgentRunRuntimeDependencies): AgentR
           (agentRun.state === "paused" || (agentRun.state === "running" && ["blocked", "stuck"].includes(record.status)))) {
         const hold = await replyHold(agentRun);
         if (hold) {
-          if (pendingQueuedReplies(store.listEventsByKind(agentRun.id, [REPLY_QUEUE_EVENT_KIND])).length >= MAX_QUEUED_REPLIES)
-            refuse(i18n.t("workspace:delegatedTask.replyQueueFull"));
-          recordEvent(agentRun, replyQueueEvent(agentRun.id, "queued", { key: randomUUID(), stageId: record.stageId, attempt: record.attempt,
-            feedback, reason: describeDelegationQueueHold(hold, now()) }));
+          enqueueReply(hold);
           return detailOf(agentRun.id);
         }
       }
@@ -2925,9 +2933,10 @@ export function createAgentRunRuntime(deps: AgentRunRuntimeDependencies): AgentR
         refuse("Answer the current request or wait for the active turn before replying to this stage.");
       if (!(await deps.isReportingAvailable({ fresh: true }))) refuse("Local reporting tools must be available before the delegated Agent continues.");
       guard?.(requireAggregate(agentRun.id).agentRun);
-      await startAgentRunTurn(aggregate, { action: "start-stage-turn", stageIndex: agentRun.currentStageIndex,
+      const result = await startAgentRunTurn(aggregate, { action: "start-stage-turn", stageIndex: agentRun.currentStageIndex,
         attempt: record.attempt, reason: "continue-after-user" }, "continue-after-user",
         `The ${guard ? "owning Tars representative" : "user"} replied to the blocked stage:\n${feedback}\n\nHandle this guidance once, continue the current stage, and report or block it using the stage tools. Do not restart the original assignment.`, true, { beforeDispatch: guard ? () => guard(requireAggregate(agentRun.id).agentRun) : undefined });
+      if (!guard && result === "daily-limit") enqueueReply(dailyUsageHold());
       return detailOf(agentRun.id);
     }),
     skipStage: (args, guard) =>

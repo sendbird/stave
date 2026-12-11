@@ -311,17 +311,19 @@ test("daily usage refuses new Runs, pauses at the next stage boundary and resume
   expect(harness.aggregate(id).agentRun).toMatchObject({ state: "paused", pauseReason: "usage-limit", dailyUsageLimit: true, reasonDetail: reason, turnCount: 1 });
   expect(harness.aggregate(id).agentRun.usageLimit).toBeUndefined();
   expect(harness.runCalls).toHaveLength(1);
-  // A restart preserves the pause, even if the local day has since rolled over.
-  const restored = createHarness({ store: harness.store, turns: harness.turns, extra: { dailyUsageLimit: () => null } });
+  const restored = createHarness({ store: harness.store, turns: harness.turns, extra: { dailyUsageLimit: () => limited ? reason : null } });
   await restored.tick();
   expect(restored.aggregate(id).agentRun.state).toBe("paused");
   expect(restored.runCalls).toHaveLength(0);
   limited = false;
-  await harness.runtime.resume({ agentRunId: id });
-  await harness.tick();
-  expect(harness.aggregate(id).agentRun.state).toBe("running");
-  expect(harness.aggregate(id).agentRun.dailyUsageLimit).toBeUndefined();
-  expect(harness.runCalls).toHaveLength(2);
+  await restored.tick();
+  expect(restored.aggregate(id).agentRun.state).toBe("running");
+  expect(restored.aggregate(id).agentRun.dailyUsageLimit).toBeUndefined();
+  expect(restored.runCalls).toHaveLength(1);
+  await restored.runtime.pause({ agentRunId: id });
+  await restored.tick();
+  expect(restored.aggregate(id).agentRun.pauseReason).toBe("paused-by-user");
+  expect(restored.runCalls).toHaveLength(1);
 });
 
 test("a report that paraphrases a required criterion is refused in the turn instead of halting the run", async () => {

@@ -865,7 +865,9 @@ Without a known reset time, Stave checks the same account every five minutes
 and resumes only after confirmed headroom. Existing reservations without a
 resume time recover the same way after restart. Quota exhaustion detected
 before a turn starts also saves a reservation without spending a team turn.
-Manual pauses, takeovers and local daily limits still need the user's action.
+A Run paused at the local daily limit resumes automatically when usage is
+below the ceiling, including after the local midnight reset. It delivers any
+queued replies in order. Manual pauses and takeovers still need your action.
 Manual resume keeps the account, model, effort and accumulated counters.
 
 The reservation survives an app restart. A due reservation is processed once,

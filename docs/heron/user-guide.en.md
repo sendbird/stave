@@ -770,8 +770,8 @@ local start date; limits reset at local midnight. Only reported usage counts;
 Tars conversation replies are excluded. At the limit, new work on that
 provider is refused. Active turns finish, then the run pauses before its next
 stage; concurrent turns may exceed the limit. **Change daily limit** opens
-Settings. Raise or disable it, or wait for tomorrow, then resume. Daily pauses
-stay paused across restart and do not resume automatically.
+Settings. A Run paused at the daily limit resumes automatically when the limit
+clears, including at local midnight or after an app restart.
 
 New queue-move records offer **Undo**, which restores the earlier priorities,
 including any neighboring work that the move renumbered. A pause or takeover
@@ -1818,4 +1818,4 @@ also says how many and whether they are paused, for example "2 queued ·
 paused", and the task's row shows its count once expanded. Task pins and tab
 pins are separate.
 
-If an independent review is blocked, Tars can send recovery guidance to that review while preserving its model, permissions and remaining budget. A provider usage limit saves a resume reservation. If the reset time is unknown, Stave checks usage every five minutes and resumes only when headroom is confirmed. Your manual pauses, takeovers, approvals and daily limits still require your action.
+If an independent review is blocked, Tars can send recovery guidance to that review while preserving its model, permissions and remaining budget. A provider usage limit saves a resume reservation. If the reset time is unknown, Stave checks usage every five minutes and resumes only when headroom is confirmed. A Run paused at the daily limit also resumes once the limit clears. Your manual pauses, takeovers and approvals still require your action.

@@ -21,11 +21,11 @@ export function resolveAgentRunUsageLimitResumeAt(resetsAt: string | null, now: 
 }
 
 /**
- * Whether a usage-limit pause resumes on its own: it holds a resume time.
+ * Daily pauses recheck local usage. Provider pauses with a resume time wait for it.
  * Older rows without one are re-armed by the host before the next quota check.
  */
-export function awaitsUsageReset(run: Pick<AgentRun, "usageLimit">): boolean {
-  return Boolean(run.usageLimit?.resumeAt);
+export function awaitsUsageReset(run: Pick<AgentRun, "usageLimit" | "dailyUsageLimit">): boolean {
+  return Boolean(run.dailyUsageLimit || run.usageLimit?.resumeAt);
 }
 
 export function describeAgentRunUsageLimit(run: Pick<AgentRun, "usageLimit"> & Partial<Pick<AgentRun, "accountPool" | "dailyUsageLimit">>): string {

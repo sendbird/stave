@@ -13,6 +13,7 @@
  */
 import { inWriteSavepoint, type WriteSavepointDatabase } from "./write-savepoint";
 import { randomUUID } from "node:crypto";
+import { dailyUsageWindow } from "../../src/lib/usage/daily-limit";
 import { TEAM_LIMITS, helperKeepsParentProvider, projectResourceBudget, readRunResourceConfig, type ResourceLink, type AgentResourceSnapshot } from "../../src/lib/agent-runs/resources";
 import {
   AGENT_RUN_LIMITS,
@@ -701,10 +702,13 @@ export class AgentRunStore {
    * running. Null when it can, and when the reason does not clear by itself
    * (`reserveChildResources` refuses that one).
    */
-  helperStartHold(parentTaskId: string): DelegationQueueHold | null {
+  helperStartHold(parentTaskId: string, now = new Date()): DelegationQueueHold | null {
     const parent = this.getActiveAgentRunForTask(parentTaskId);
     const config = parent ? this.resourceConfig(parent.id) : null;
     if (!parent || !config || config.link) return null;
+    if (parent.state === "paused" && parent.pauseReason === "usage-limit" && parent.dailyUsageLimit) {
+      return { kind: "usage-limit", scope: "daily", resetsAt: dailyUsageWindow(now).to };
+    }
     if (parent.state === "paused") return parent.pauseReason === "usage-limit"
       ? { kind: "usage-limit", resetsAt: parent.usageLimit?.resumeAt ?? null } : { kind: "run-paused" };
     if (parent.state !== "running") return null;
