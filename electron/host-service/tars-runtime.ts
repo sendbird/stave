@@ -308,7 +308,9 @@ export function createTarsRuntime(ports: TarsRuntimePorts) {
         waitingTaskId: waiting ? waitingTaskId : undefined }));
     } catch (error) {
       if (!isTarsStorageBusy(error)) {
-        if (error instanceof TarsOwnershipLostError) patch(initial, { state: "takenOver", ...tarsDetailFromError(error) });
+        // The host lost the task; the user took nothing over. It stops with its reason and asks the user,
+        // releases its slot, and is observed again, so a task that comes back continues by itself.
+        if (error instanceof TarsOwnershipLostError) patch(initial, { state: "blocked", executionPending: false, ...tarsDetailFromError(error) });
         else patch(initial, { state: "blocked", executionPending: true, ...tarsDetailFromError(error) });
       }
     }

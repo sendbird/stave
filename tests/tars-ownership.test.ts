@@ -10,6 +10,9 @@ import { compileStagePrompt } from "../src/lib/workflows/stage-prompt";
 import { createAgentRun } from "../src/lib/agent-runs/domain";
 import { getBuiltinAgent } from "../src/lib/agents/starters";
 import type { AgentRunDetail } from "../src/lib/agent-runs/api";
+import { createTarsRuntime, type TarsRuntimePorts } from "../electron/host-service/tars-runtime";
+import { collectTarsAttention, tarsLaneOf } from "../src/lib/tars/attention";
+import { tarsControlsFor } from "../src/lib/tars/tray-model";
 
 const NOW = "2026-11-05T00:00:00.000Z";
 function fixture() {
@@ -263,4 +266,55 @@ test("a stored extend control is refused because the loop ceiling is fixed", asy
       agentRuns: { get: async () => detail } };
     await expect(controlTarsRun(f.row, "extend", ports as never)).rejects.toThrow("turn limit");
   } finally { f.database.close(); }
+});
+
+describe("the host losing a task is not the user taking it over", () => {
+  function owned(observe: TarsRuntimePorts["observe"]) {
+    const database = new Database(":memory:");
+    const store = new TarsStore(database);
+    const created = store.create({ requestId: "one", title: "Fix search", instruction: "Fix and verify search.",
+      acceptanceCriteria: ["Search works"], repositoryPath: "/tmp/repository", workspaceId: "source", providerId: "codex" }, NOW);
+    const row = store.patch(created.id, created.revision, { taskId: `tars-${created.id}`, executionWorkspaceId: "execution", agentRunId: "owned-run", state: "running" }, NOW);
+    const runtime = createTarsRuntime({ store, now: () => NOW, concurrencyLimit: () => 1, validateScope: async () => {},
+      prepareWorkspace: async () => "execution", prepareTask: async () => {}, findRun: async () => null, startRun: async () => "owned-run",
+      observe, controlRun: async () => {} });
+    const tick = async () => { runtime.requestTick(); await runtime.drain(); await Promise.resolve(); };
+    return { database, store, row, tick };
+  }
+
+  test("work whose task the host can no longer use is blocked with its reason and asks the user", async () => {
+    let lost = true;
+    const f = owned(async () => {
+      if (lost) throw new TarsOwnershipLostError("The owned task is unavailable or its repository identity changed.", "taskUnavailable");
+      return { state: "running", detail: null };
+    });
+    await f.tick();
+    const blocked = f.store.get(f.row.id)!;
+    expect(blocked).toMatchObject({ state: "blocked", detailCode: "taskUnavailable", executionPending: false,
+      detail: "The owned task is unavailable or its repository identity changed." });
+    // It is in "needs you" with its own row, and offers a way on besides Cancel.
+    const signals = collectTarsAttention(f.store.snapshot());
+    expect(signals).toMatchObject([{ kind: "tars-blocked", responsibilityId: f.row.id }]);
+    expect(tarsLaneOf(blocked, new Set(signals.map((signal) => signal.responsibilityId)))).toBe("needsYou");
+    expect(tarsControlsFor(blocked)).toEqual(["resume", "takeover", "cancel"]);
+    // The same loss observed again changes nothing: no new revision, no second event.
+    await f.tick();
+    expect(f.store.get(f.row.id)!.revision).toBe(blocked.revision);
+    // A task that is available again continues without the user.
+    lost = false;
+    await f.tick();
+    expect(f.store.get(f.row.id)).toMatchObject({ state: "running", detail: null });
+    expect(f.store.get(f.row.id)!.detailCode ?? null).toBeNull();
+    f.database.close();
+  });
+
+  test("a run the user took over in its task is still the user's", async () => {
+    const f = owned(async () => ({ state: "takenOver", detail: "You took over." }));
+    await f.tick();
+    const taken = f.store.get(f.row.id)!;
+    expect(taken.state).toBe("takenOver");
+    expect(collectTarsAttention(f.store.snapshot())).toEqual([]);
+    expect(tarsControlsFor(taken)).toEqual(["handBack", "cancel"]);
+    f.database.close();
+  });
 });
