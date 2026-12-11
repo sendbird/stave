@@ -1,34 +1,31 @@
 /**
  * Reading the planner's raw output before its schema: whether it is a
  * decision object at all, and the top-level fields of one that is not valid
- * JSON. Only output that opens with the object (after an optional Markdown
- * fence) is a decision that can carry actions. A fenced object after one
- * short lead-in line ("Here is the decision.") keeps its reply, but its
- * actions are not read: the same shape is how an explanation quotes an
- * example. Any other prose, including prose that quotes an object or names
- * its fields, is prose and can never carry actions.
+ * JSON. Output is a decision only when all of it is one object, optionally
+ * inside a Markdown fence. Any text before or after the object makes the
+ * whole output prose, shown as written and never read for actions: an
+ * explanation that quotes an example decision looks the same as a decision
+ * with a lead-in or a closing note, and only the bare object is unambiguous.
  */
 
 /** A JSON (or unlabeled) Markdown fence around the whole output; a cut-short answer may lack the closing one. */
 const OPEN_FENCE = /^```(?:json)?[ \t]*\n?/i;
 const CLOSE_FENCE = /\n?[ \t]*```$/;
-/** One short line, then a fenced object that ends the output. */
-const LEAD_IN = /^([^\n`]{1,120})\n\s*```(?:json)?[ \t]*\n([\s\S]*?)\n?[ \t]*```$/i;
 
 export interface TarsDecisionBody {
   /** The object's text. */
   body: string;
-  /** Whether a lead-in line came before the object, so only its reply may be kept. */
-  leadIn: boolean;
+  /** Its top-level structure; `end` is null when the object was cut short and never closed. */
+  object: TarsTopLevelObject;
 }
 
-/** The decision object's text when the output is one, else null (the output is prose). */
+/** The decision object when the whole output is one, else null (the output is prose). */
 export function tarsDecisionBody(text: string): TarsDecisionBody | null {
   const trimmed = text.trim();
   const body = OPEN_FENCE.test(trimmed) ? trimmed.replace(OPEN_FENCE, "").replace(CLOSE_FENCE, "").trim() : trimmed;
-  if (body.startsWith("{")) return { body, leadIn: false };
-  const fenced = LEAD_IN.exec(trimmed)?.[2]?.trim();
-  return fenced?.startsWith("{") ? { body: fenced, leadIn: true } : null;
+  if (!body.startsWith("{")) return null;
+  const object = scanTarsTopLevelObject(body);
+  return object.end === null || object.end === body.length - 1 ? { body, object } : null;
 }
 
 function stringEnd(text: string, open: number): number {
@@ -96,19 +93,4 @@ export function tarsTopLevelArrayHasItems(body: string, object: TarsTopLevelObje
   if (start === undefined || body[start] !== "[") return false;
   const next = body[skipSpace(body, start + 1)];
   return next !== undefined && next !== "]";
-}
-
-// i18n-ignore: model output patterns, never rendered as product copy
-const BARE_DECLINE_EN = /^(?:(?:sorry|i'?m sorry|unfortunately)[,.!]?\s*)?(?:i|we)\s*(?:could not|couldn't|cannot|can't|can not|am unable to|'m unable to|was unable to|am not able to|'m not able to|won't|will not)\s+(?:decide|answer|respond|help|assist|comply|do (?:that|this|it)|proceed|continue)(?:\s+(?:with\s+)?(?:that|this|it|this request|that request|your request))?(?:\s+(?:right now|here|now))?\s*[.!]?$/i;
-// i18n-ignore: model output patterns, never rendered as product copy
-const BARE_DECLINE_KO = /^(?:죄송(?:합니다|하지만|해요)[.,]?\s*)?(?:(?:그건|그것은|이건|이것은|이 요청은|그 요청은|요청은)\s*)?(?:결정|판단|답변|대답|답|도움을 드릴|도와드릴|처리|진행)(?:을|를|해|하|해 드릴|해드릴|드릴)?\s*(?:할\s*)?수\s*(?:가\s*)?없(?:습니다|어요|네요)[.!]?$/;
-
-/**
- * A reply that only declines, naming neither what stopped it nor anything to
- * do instead ("I could not decide.", "도와드릴 수 없습니다."). A decline that
- * names its subject ("I can't deploy.") or goes on to say more is an answer.
- */
-export function isTarsBareDecline(reply: string): boolean {
-  const text = reply.trim();
-  return text.length <= 80 && (BARE_DECLINE_EN.test(text) || BARE_DECLINE_KO.test(text));
 }

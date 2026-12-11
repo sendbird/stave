@@ -1445,6 +1445,7 @@
         "model": "The selected conversation model could not be used. Tars is answering with the provider's default model."
       },
       "answeredOnDefaultModel": "The selected conversation model could not be used, so the provider's default model wrote this answer. You can choose another conversation model in Tars settings.",
+      "noNextStep": "Tars did not say why or what to try instead. Add details and send it again, or choose another conversation model in Tars settings.",
       "waiting": {
         "earlierAction": "Waiting for the result of an earlier action. It starts within a minute either way.",
         "earlierAnswer": "Waiting for delivery of an earlier answer. This message starts within a minute either way.",

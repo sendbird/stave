@@ -7,7 +7,6 @@ import { TarsStore } from "../electron/persistence/tars-store";
 import { RunLedgerStore } from "../electron/persistence/run-ledger-store";
 import { createSecondaryRunCoordinator } from "../electron/main/runs/secondary-run-coordinator";
 import { parseTarsDecisionOutput, processTarsMessage, readTarsDecisionOutput, TARS_PLANNER_MAX_EVENTS } from "../electron/main/tars-planner";
-import { isTarsBareDecline } from "../electron/main/tars-decision-text";
 import { executeSecondaryProviderRun } from "../electron/providers/secondary-run-executor";
 import type { SecondaryProviderExecutionRequest } from "../src/lib/runs/secondary-run";
 
@@ -145,9 +144,9 @@ test("a paid reply survives a Markdown fence, an over-long reply and an extra to
   const messages = outputs.map((_, index) => f.create(`tolerant-${index}`));
   for (const message of messages) await processTarsMessage(message.id, f.ports);
   const [fenced, truncated, extra] = messages.map((message) => f.conversations.get(message.id)!);
-  // A lead-in line before the fenced object keeps the reply; its actions are not read, since an explanation quoting an example looks the same.
-  expect(fenced).toMatchObject({ state: "answered", reply: "Fenced reply.", decision: { reply: "Fenced reply.", actions: [],
-    dropped: [{ index: 0, kind: null, reason: "invalid", detail: "Text came before the decision object, so only its reply was kept and none of its actions were read." }] } });
+  // Text around the object makes the whole output prose, shown as written: an explanation quoting an example looks the same.
+  expect(fenced).toMatchObject({ state: "answered", reply: outputs[0], decision: { reply: outputs[0], actions: [] } });
+  expect(fenced?.decision?.dropped).toBeUndefined();
   expect(truncated?.state).toBe("answered");
   expect(truncated?.reply).toHaveLength(8_000);
   expect(truncated?.reply?.startsWith("가".repeat(7_000))).toBe(true);
@@ -221,38 +220,33 @@ test("a model that answers outside the decision object still answers: its reply 
   expect(long.endsWith("\n\n[…]")).toBe(true);
 });
 
-test("only output that opens with the decision object can carry actions; quoted examples and field names stay prose", () => {
-  // An explanation that quotes an example decision is prose: the example's action is never proposed.
+test("only output that is entirely one decision object can carry actions; any text around it makes it prose", () => {
   const example = JSON.stringify({ reply: "Opening it.", actions: [{ kind: "open", responsibilityId: "r1" }] });
-  const explained = `Tars answers with one object, for example:\n\n\`\`\`json\n${example}\n\`\`\`\n\nThe reply is shown and each action waits for its card.`;
-  expect(readTarsDecisionOutput(explained)).toEqual({ format: "prose", decision: { reply: explained, actions: [] } });
-  expect(readTarsDecisionOutput(`Here it is: ${example}`).decision.actions).toEqual([]);
-  expect(readTarsDecisionOutput(`For example:\n\`\`\`json\n${example}\n\`\`\``)).toMatchObject({ format: "replyOnly", decision: { actions: [], dropped: [{ kind: null }] } });
+  // Whether the explanation comes before the example, after it, or both, the output is prose shown as written, and the example's action is never proposed.
+  for (const explained of [
+    `Tars answers with one object, for example:\n\n\`\`\`json\n${example}\n\`\`\`\n\nThe reply is shown and each action waits for its card.`,
+    `For example:\n\`\`\`json\n${example}\n\`\`\``,
+    `\`\`\`json\n${example}\n\`\`\`\n\nThis is only an example of the format.`,
+    `${example}\nThat is the shape of a decision.`,
+    `Here it is: ${example}`,
+  ]) expect(readTarsDecisionOutput(explained)).toEqual({ format: "prose", decision: { reply: explained, actions: [] } });
   // Naming a field in prose is not a broken decision.
   expect(readTarsDecisionOutput('Use the field "reply": it holds the response.')).toMatchObject({ format: "prose", decision: { reply: 'Use the field "reply": it holds the response.' } });
   // Only the object's own reply is kept from a broken decision, never a nested one.
   expect(() => readTarsDecisionOutput(`{"example": {"reply": "Not the answer."}, "actions": [}`)).toThrow("not readable");
   expect(readTarsDecisionOutput(`{"example": {"reply": "Not the answer."}, "reply": "The answer.", "actions": [}`).decision.reply).toBe("The answer.");
-  // A note after a valid object does not cost the decision its actions; an unclosed fence is still a decision attempt.
-  expect(readTarsDecisionOutput(`${JSON.stringify({ reply: "Fine.", actions: [action] })}\nLet me know.`)).toEqual({ format: "json", decision: { reply: "Fine.", actions: [action] } });
+  // The bare object, fenced or not, and one cut short before its closing fence, is the decision.
+  expect(readTarsDecisionOutput(`\`\`\`json\n${JSON.stringify({ reply: "Fine.", actions: [action] })}\n\`\`\``)).toEqual({ format: "json", decision: { reply: "Fine.", actions: [action] } });
   expect(readTarsDecisionOutput(`\`\`\`json\n${JSON.stringify({ reply: "Fenced.", actions: [] })}`).format).toBe("json");
   // Raw line breaks a model leaves inside a broken decision's reply are kept.
   expect(readTarsDecisionOutput('{"reply": "First line.\nSecond line.", "actions": [oops]}').decision).toMatchObject({ reply: "First line.\nSecond line.", actions: [] });
 });
 
-test("a reply that only declines, without a reason or a next step, fails so the notice gives both", () => {
-  for (const bare of ["I could not decide.", "Sorry, I can't help with that.", "I'm unable to answer", "죄송합니다. 결정할 수 없습니다.", "도와드릴 수 없습니다.", "이 요청은 처리할 수 없습니다."]) {
-    expect(isTarsBareDecline(bare)).toBe(true);
-    expect(() => readTarsDecisionOutput(bare)).toThrow("declined without a reason or a next step");
-    expect(() => readTarsDecisionOutput(JSON.stringify({ reply: bare, actions: [] }))).toThrow("declined without a reason or a next step");
+test("a reply that declines is still an answer; the conversation adds the way on when it gives none", () => {
+  for (const decline of ["I could not decide.", "I can’t help with that.", "죄송하지만 답변하기 어렵습니다."]) {
+    expect(readTarsDecisionOutput(decline)).toEqual({ format: "prose", decision: { reply: decline, actions: [] } });
+    expect(readTarsDecisionOutput(JSON.stringify({ reply: decline, actions: [] })).decision.reply).toBe(decline);
   }
-  // A decline that names what it cannot do, says why or offers a way on is an answer, and so is one with a proposal.
-  for (const answer of ["I can't deploy.", "배포는 진행할 수 없습니다.", "I can't merge pull requests, but I can open the review for you.",
-    "지금 진행 중인 작업은 없습니다.", "결정할 수 없습니다. 어느 저장소인지 알려 주세요."]) {
-    expect(isTarsBareDecline(answer)).toBe(false);
-    expect(readTarsDecisionOutput(answer).decision.reply).toBe(answer);
-  }
-  expect(readTarsDecisionOutput(JSON.stringify({ reply: "I could not decide.", actions: [action] })).decision.actions).toEqual([action]);
 });
 
 test("a null, empty or overlong branch proposal is dropped or cut, never failing the reply", () => {

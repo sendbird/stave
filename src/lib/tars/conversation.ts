@@ -463,6 +463,11 @@ const messageFields = {
   origin: TarsMessageOriginSchema.optional(),
   /** The one automatic retry of its planner turn, once it started; absent when the first attempt was the only one. */
   retry: z.object({ attempt: z.literal(2), cause: TarsRetryCauseSchema, at: TimestampSchema }).strict().optional(),
+  /**
+   * The provider's default model that took over when the selected conversation model could not be used.
+   * Kept apart from `retry`, which a later round's own retry replaces, so the answer always says which model wrote it.
+   */
+  defaultModel: z.object({ model: z.string().min(1).max(200), at: TimestampSchema }).strict().optional(),
   /** Only on a queued message: why it has not started yet (`TarsQueueWaitReason`). */
   waiting: z.object({ reason: TarsQueueWaitReasonSchema, since: TimestampSchema }).strict().optional(),
   /** Read status only; inspected content stays in the host. */

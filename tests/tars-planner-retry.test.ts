@@ -134,7 +134,19 @@ test("a conversation model that cannot be used answers once on the provider's de
   expect(f.seen[1]).toEqual({ state: "reasoning", retry: { attempt: 2, cause: "model", at: NOW } });
   expect(f.requests[1]!.runId).toBe(`tars-message:${message.id}:default-model`);
   expect(f.step(message.id)).toMatchObject({ status: "failed" });
-  expect(f.conversations.get(message.id)).toMatchObject({ state: "answered", reply: "기본 모델로 답합니다. 릴리스 확인은 마지막 단계입니다.", retry: { cause: "model" } });
+  expect(f.conversations.get(message.id)).toMatchObject({ state: "answered", reply: "기본 모델로 답합니다. 릴리스 확인은 마지막 단계입니다.", retry: { cause: "model" },
+    defaultModel: { model: DEFAULT_CODEX_MODEL, at: NOW } });
+});
+
+test("which model wrote the answer survives a later round's own retry", async () => {
+  // The selected model is unavailable, the default model reads first, and the next round times out once before answering.
+  const reading: Outcome = { status: "completed", text: JSON.stringify({ reply: "Reading.", actions: [{ kind: "inspect", responsibilityId: "missing", view: "report" }] }), truncated: false, stopReason: null, error: null };
+  const f = fixture([modelUnavailable, reading, timedOut, answered("The release check is on its last stage.")]);
+  const message = f.create();
+  const warn = console.warn; console.warn = () => {};
+  try { await processTarsMessage(message.id, f.ports); } finally { console.warn = warn; }
+  expect(f.requests.map((request) => request.input.model)).toEqual(["test-model", DEFAULT_CODEX_MODEL, DEFAULT_CODEX_MODEL, DEFAULT_CODEX_MODEL]);
+  expect(f.conversations.get(message.id)).toMatchObject({ state: "answered", retry: { cause: "timeout" }, defaultModel: { model: DEFAULT_CODEX_MODEL } });
 });
 
 test("the default model is tried at most once and never after a retry; a failure keeps its cause for the notice", async () => {

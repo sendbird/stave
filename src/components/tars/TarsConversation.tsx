@@ -1,5 +1,6 @@
 import { stageTarsPrCiFix } from "./ask-tars";
 import { tarsCiPullRequest } from "@/lib/tars/pr-ci";
+import { tarsReplyLacksNextStep } from "@/lib/tars/reply-next-step";
 import { Button } from "@/components/ui/button";
 import { isTarsBatchAction } from "@/lib/tars/batch";
 import { TarsBatchProposal, TarsBatchRecordEntry, useTarsBatchRecords } from "./TarsBatchCard";
@@ -190,9 +191,14 @@ export function TarsConversationMessage({ message, receipts, name, busy, onCance
       subject={t(`shell:tars.conversation.waiting.${message.waiting.reason}`)} data-tars-message-waiting={message.waiting.reason} /></TarsRecordList>
       : message.state === "reasoning" && message.retry ? <TarsRecordList key="retry"><TarsRecordRow state="info" icon={RefreshCw} at={message.retry.at}
         subject={t(`shell:tars.conversation.retrying.${message.retry.cause}`)} data-tars-message-retry={message.retry.cause} /></TarsRecordList>
-        // Whatever the reply says, the user can tell its answer came from the provider's default model.
-        : message.state === "answered" && message.retry?.cause === "model" ? <TarsRecordList key="defaultModel"><TarsRecordRow state="info" icon={RefreshCw}
-          subject={t("shell:tars.conversation.answeredOnDefaultModel")} data-tars-message-default-model="" /></TarsRecordList> : null,
+        : null,
+    // Whatever the reply says, and whatever a later round retried, the user can tell the provider's default model wrote the answer.
+    message.state === "answered" && message.defaultModel ? <TarsRecordList key="defaultModel"><TarsRecordRow state="info" icon={RefreshCw}
+      subject={t("shell:tars.conversation.answeredOnDefaultModel")} data-tars-message-default-model="" /></TarsRecordList> : null,
+    // A short decline that gives no reason or way on still leaves the user one.
+    message.state === "answered" && userWords && message.reply && !message.decision?.actions.length && tarsReplyLacksNextStep(message.reply)
+      ? <TarsRecordList key="noNextStep"><TarsRecordRow state="info" icon={MessageCircleQuestion}
+        subject={t("shell:tars.conversation.noNextStep")} data-tars-no-next-step="" /></TarsRecordList> : null,
     // Actions the model returned malformed were left out; the reply and the valid ones stay.
     message.decision?.dropped?.length ? <TarsRecordList key="dropped"><TarsRecordRow state="skipped"
       subject={t("shell:tars.conversation.droppedActions", { count: message.decision.dropped.length })} data-tars-dropped-actions={message.decision.dropped.length} /></TarsRecordList> : null,

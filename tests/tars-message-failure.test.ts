@@ -32,7 +32,9 @@ const CASES: Array<[TarsMessageFailureKind, string, Phase]> = [
   ["modelUnavailable", "The provider ended the reasoning turn failed (runtime_failure): Model not found", "model"],
   // A problem with the model's output is not an unavailable model.
   ["other", "The provider ended the reasoning turn failed (runtime_failure): The model response format is not supported.", "model"],
-  ["refused", "The representative declined without a reason or a next step.", "decision"],
+  ["modelUnavailable", "The provider ended the reasoning turn failed (runtime_failure): The model claude-opus-5-5[1m] is not available.", "model"],
+  // A setting or output problem that only mentions the model is not an unavailable model.
+  ["other", "The provider ended the reasoning turn failed (runtime_failure): The model configuration is invalid.", "model"],
   ["unavailable", "The provider ended the reasoning turn failed (runtime_failure): Provider turn timed out. timeout=300000ms", "model"],
   ["unavailable", "The provider ended the reasoning turn failed (runtime_failure): 529 Overloaded: the model is temporarily unavailable", "model"],
   ["refused", "The provider ended the reasoning turn failed (refusal): The request was refused.", "model"],

@@ -177,14 +177,25 @@ test("a queued message says why it waits, a retried one says it is trying once m
   expect(moved).toContain('data-tars-message-retry="model"');
   expect(moved).toContain("Tars is answering with the provider&#x27;s default model.");
   // Once answered, a note keeps saying the default model wrote it, whatever the reply says; other retries leave no note.
-  const answeredOnDefault = render({ ...message, state: "answered", revision: 4, reply, decision: { reply, actions: [] }, retry: { attempt: 2, cause: "model", at: message.createdAt } });
+  // It reads the recorded default model, not the last retry, which a later round may replace.
+  const answeredOnDefault = render({ ...message, state: "answered", revision: 4, reply, decision: { reply, actions: [] }, retry: { attempt: 2, cause: "timeout", at: message.createdAt },
+    defaultModel: { model: "gpt-default", at: message.createdAt } });
   expect(answeredOnDefault).toContain("data-tars-message-default-model");
   expect(answeredOnDefault).toContain("the provider&#x27;s default model wrote this answer");
   expect(render({ ...message, state: "answered", revision: 4, reply, decision: { reply, actions: [] }, retry: { attempt: 2, cause: "timeout", at: message.createdAt } })).not.toContain("data-tars-message-default-model");
+  const bare = "I can’t help with that.";
+  const hinted = render({ ...message, state: "answered", revision: 4, reply: bare, decision: { reply: bare, actions: [] } });
+  expect(hinted).toContain("data-tars-no-next-step");
+  expect(hinted).toContain("Tars did not say why or what to try instead.");
+  for (const fine of [reply, "I can’t tell which one you mean. Which repository?"])
+    expect(render({ ...message, state: "answered", revision: 4, reply: fine, decision: { reply: fine, actions: [] } })).not.toContain("data-tars-no-next-step");
   await applyAppLocale("ko");
   expect(render({ ...message, state: "reasoning", revision: 3, retry: { attempt: 2, cause: "provider", at: message.createdAt } })).toContain("한 번 더 시도합니다");
   expect(render({ ...message, state: "reasoning", revision: 3, retry: { attempt: 2, cause: "model", at: message.createdAt } })).toContain("기본 모델로 답하는 중입니다");
-  expect(render({ ...message, state: "answered", revision: 4, reply, decision: { reply, actions: [] }, retry: { attempt: 2, cause: "model", at: message.createdAt } })).toContain("이 답은 프로바이더의 기본 모델이 썼습니다");
+  expect(render({ ...message, state: "answered", revision: 4, reply, decision: { reply, actions: [] }, defaultModel: { model: "gpt-default", at: message.createdAt } })).toContain("이 답은 프로바이더의 기본 모델이 썼습니다");
+  // A decline with no reason or way on still leaves the user one; a reply that has one, or proposes something, gets no hint.
+  const declined = "죄송하지만 답변하기 어렵습니다.";
+  expect(render({ ...message, state: "answered", revision: 4, reply: declined, decision: { reply: declined, actions: [] } })).toContain("내용을 더 적어 다시 보내거나");
   await applyAppLocale("en");
 });
 

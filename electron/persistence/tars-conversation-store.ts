@@ -449,11 +449,13 @@ export class TarsConversationStore {
    * The one automatic retry of a reasoning turn starts: the message stays
    * `reasoning` and says so, so the conversation shows it is retrying, not stuck.
    */
-  markRetrying(id: string, expectedRevision: number, cause: TarsRetryCause, now: string): TarsMessage {
+  markRetrying(id: string, expectedRevision: number, cause: TarsRetryCause, now: string, defaultModel?: string): TarsMessage {
     return this.write(() => {
       const current = this.requireRevision(id, expectedRevision);
       if (current.state !== "reasoning") throw new Error("The message cannot make this state transition.");
-      const next = TarsMessageSchema.parse({ ...current, retry: { attempt: 2, cause, at: now }, revision: current.revision + 1, updatedAt: now });
+      // The default model that takes over is recorded once and outlives any later retry.
+      const next = TarsMessageSchema.parse({ ...current, retry: { attempt: 2, cause, at: now },
+        ...(defaultModel ? { defaultModel: { model: defaultModel, at: now } } : {}), revision: current.revision + 1, updatedAt: now });
       const result = this.db.prepare("UPDATE tars_messages SET revision = ?, body_json = ? WHERE id = ? AND revision = ?")
         .run(next.revision, JSON.stringify(next), id, expectedRevision);
       if (Number(result.changes ?? 0) !== 1) throw new Error("The message changed. Refresh before trying again.");

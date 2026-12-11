@@ -482,14 +482,17 @@ reports on the work.
   it, or the installed CLI does not support it yet), Tars answers that message
   once on the provider's default model, with the same account; the message says
   so while it runs, and a note under the answer keeps saying which model wrote
-  it. Cancelling the message also cancels that default-model attempt. When the
-  model answers in plain prose instead of Tars's structured reply, the prose is
-  kept as the reply and nothing is proposed from it, even when it quotes an
-  example of the structured reply. A second failure, a refusal, a reply that
-  only declines without a reason or a next step, or an account problem fails
-  the message, and its notice
-  says why and what to do next (send it again later, check the account, choose
-  another conversation model, or split a request that was too long).
+  it, even after a later retry. Cancelling the message also cancels that
+  default-model attempt. Actions are read only when the whole answer is one
+  structured reply, optionally inside one code fence. Any text before or after
+  it makes the whole answer prose: it is kept as the reply as written and
+  nothing is proposed from it, so an explanation that quotes an example of the
+  structured reply never proposes the example. A short answer that only
+  declines, with no reason, question or other way on, stays the answer, and a
+  note under it suggests adding details or choosing another conversation model.
+  A second failure, a refusal or an account problem fails the message, and its
+  notice says why and what to do next (send it again later, check the account,
+  choose another conversation model, or split a request that was too long).
   Before a Codex model turn starts, temporary workspace-routing discovery
   failures get up to two short retries. If starting still fails, Stave shows a
   short error so you can try again; it does not replay an executing turn.
