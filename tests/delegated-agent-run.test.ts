@@ -41,7 +41,7 @@ const request = (patch = {}) => ({ repositoryPath: "/tmp/stave", parentWorkspace
   delegationKey: "assignment", prompt: "Review and verify the change.", providerId: "codex", agentConfigId: agent.id,
   workspace: { mode: "same-workspace" }, access: "read-only", ...patch });
 
-function harness(providerId: "claude-code" | "codex" = "codex", options: { agent?: AgentConfig; adaptive?: boolean; accountProfileId?: string; routing?: boolean; explicitAuto?: boolean; pinnedRoot?: boolean; tarsRoot?: boolean; decisionMetadata?: boolean; beforeTaskCreated?: () => Promise<void>; workspacePath?: string } = {}) {
+function harness(providerId: "claude-code" | "codex" = "codex", options: { agent?: AgentConfig; adaptive?: boolean; accountProfileId?: string; routing?: boolean; explicitAuto?: boolean; pinnedRoot?: boolean; tarsRoot?: boolean; decisionMetadata?: boolean; beforeTaskCreated?: () => Promise<void>; workspacePath?: string; beforeTurnStart?: (prompt: string) => void; dailyUsageLimit?: () => string | null } = {}) {
   const savedAgent = options.agent ?? agent;
   const workspacePath = options.workspacePath ?? "/tmp/stave";
   const readHead = async () => options.workspacePath ? execFileSync("git", ["rev-parse", "HEAD"], { cwd: workspacePath, encoding: "utf8" }).trim() : "abc1234";
@@ -100,7 +100,7 @@ function harness(providerId: "claude-code" | "codex" = "codex", options: { agent
       ...(options.decisionMetadata ? { utility: { providerId: null, model: "moonshotai/jev", selectionReason: "explicit" as const, degraded: false, attempts: [],
         routing: { providerId: "gateway" as const, model: "moonshotai/jev", preferred: { mode: "gateway" as const, connectionId: "11111111-1111-4111-8111-111111111111", model: "moonshotai/jev" }, fallback: false, elapsedMs: 24, reportedCostUsd: 0.001 } } } : {}) }; } });
   const createRuntime = () => createAgentRunRuntime({
-    store: runs, delegatedAssignment: assignments.assignmentForTask,
+    store: runs, delegatedAssignment: assignments.assignmentForTask, dailyUsageLimit: options.dailyUsageLimit,
     ...(options.routing ? { routeConstrainedTurn: constrained } : {}),
     freezeResources,
     delegatedExecutionCurrent: (id, taskId, authority) => ledger.listAggregatesByOwnedTask({ taskId, limit: 50 }).some(({ run, step }) =>
@@ -117,6 +117,7 @@ function harness(providerId: "claude-code" | "codex" = "codex", options: { agent
     listRecentTurns: () => [...turns].reverse(),
     runSupervisedTurn: async args => {
       calls.push(args);
+      options.beforeTurnStart?.(args.prompt);
       const turnId = `turn-${calls.length}`;
       clock = new Date(clock.getTime() + 1000);
       turns.push({ id: turnId, createdAt: clock.toISOString(), completedAt: null });
@@ -183,7 +184,7 @@ function harness(providerId: "claude-code" | "codex" = "codex", options: { agent
   };
   const end = (id: string) => { clock = new Date(clock.getTime() + 1000); turns.find(t => t.id === id)!.completedAt = clock.toISOString(); grants.delete(id); };
   const report = async (id: string) => runtime.reportStage({ agentRunKey: id, report: { summary: "Reviewed and verified.", decisions: [], evidence: [], artifacts: [] } });
-  return { db, runs, assignments, ledger, get runtime() { return runtime; }, coordinator, createCoordinator, host, calls, policy, start, end, report, port,
+  return { db, runs, assignments, ledger, get runtime() { return runtime; }, coordinator, createCoordinator, host, calls, turns, policy, start, end, report, port,
     restartRuntime: () => { runtime.stop(); runtime = createRuntime(); }, setObservedModel: (model: string) => { observedModel = model; },
     get tasks() { return session.tasks; },
     get classified() { return classified; },
@@ -884,6 +885,65 @@ describe("a helper start or a reply that only has to wait is queued", () => {
     await h.report("turn-2"); h.end("turn-2"); await h.runtime.requestTick(); await h.coordinator.waitForInFlight();
     expect(h.calls).toHaveLength(2);
     expect((await h.coordinator.get(child))?.phase).toBe("completed");
+  });
+
+  test("a reply held by the daily usage limit waits for the limit to clear", async () => {
+    let limited = false;
+    const h = harness("codex", { dailyUsageLimit: () => limited ? "Daily limit reached." : null });
+    const child = await h.start(), id = child.agentRunId!;
+    await h.runtime.blockStage({ agentRunKey: "turn-1", block });
+    h.end("turn-1");
+    await h.runtime.requestTick();
+
+    limited = true;
+    const { stageId, attempt } = (await h.runtime.get({ agentRunId: id })).stages[0]!;
+    await h.runtime.reply({ agentRunId: id, stageId, attempt, feedback: "Use CSV." });
+    await h.runtime.requestTick();
+    expect(replyQueue(h, id)).toMatchObject([{ operation: "queued", reason: expect.stringContaining("daily usage limit resets at") }]);
+    expect(h.calls).toHaveLength(1);
+
+    limited = false;
+    await h.runtime.requestTick();
+    expect(h.calls).toHaveLength(2);
+    expect(replyQueue(h, id).map((detail) => detail.operation)).toEqual(["queued", "delivered"]);
+    await h.report("turn-2");
+    h.end("turn-2");
+    await h.runtime.requestTick();
+    await h.coordinator.waitForInFlight();
+  });
+
+  test("a queued reply survives a failed turn start and is delivered once after retrying", async () => {
+    const feedback = "Use CSV.";
+    let fail = true;
+    const h = harness("codex", { beforeTurnStart: (prompt) => {
+      if (fail && prompt.includes(feedback)) throw new Error("Prompt could not be saved.");
+    } });
+    const child = await h.start(), id = child.agentRunId!;
+    await h.runtime.blockStage({ agentRunKey: "turn-1", block });
+    h.end("turn-1");
+    await h.runtime.requestTick();
+    await h.runtime.pause({ agentRunId: id });
+    const { stageId, attempt } = (await h.runtime.get({ agentRunId: id })).stages[0]!;
+    await h.runtime.reply({ agentRunId: id, stageId, attempt, feedback });
+
+    await h.runtime.resume({ agentRunId: id });
+    await h.runtime.whenIdle();
+    expect(h.calls).toHaveLength(2);
+    expect(h.runs.listEventsByKind(id, ["turn-failed"])).toHaveLength(1);
+    expect(replyQueue(h, id).map((detail) => detail.operation)).toEqual(["queued"]);
+
+    fail = false;
+    await Promise.all([h.runtime.requestTick(), h.runtime.requestTick()]);
+    expect(h.calls).toHaveLength(3);
+    expect(h.turns.map((turn) => turn.id)).toEqual(["turn-1", "turn-3"]);
+    expect((h.calls[2] as { prompt?: string }).prompt).toContain(feedback);
+    expect(replyQueue(h, id).map((detail) => detail.operation)).toEqual(["queued", "delivered"]);
+
+    await h.report("turn-3");
+    h.end("turn-3");
+    await h.runtime.requestTick();
+    await h.coordinator.waitForInFlight();
+    expect(h.calls).toHaveLength(3);
   });
 
   test("a reply for a helper whose parent's run is paused waits for the parent, and is dropped with the reason if the helper ends first", async () => {

@@ -819,7 +819,10 @@ that reason. A queued helper is listed as **Queued** with the reason on its
 delegation card in Fleet, and it still counts as work the
 stage waits for. Stave starts queued helpers in the order they were queued,
 and delivers a queued reply as the helper's next turn, once the reason is gone.
-A request that arrives while earlier ones wait queues behind them.
+A request that arrives while earlier ones wait queues behind them. A reply held
+by a daily usage limit is delivered when the limit clears. If starting the
+reply's turn fails, the reply stays queued and the next pass retries it.
+Delivery is recorded once the reply's turn starts.
 
 The queue is saved: a helper as a run ledger row that has not started, a reply
 as events of the helper's run. Both survive an app restart, and no database

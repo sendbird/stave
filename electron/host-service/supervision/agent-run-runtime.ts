@@ -1,7 +1,8 @@
 import { resolveAgentRunUsageLimitResumeAt, resolveUsageLimitRetryAt } from "../../../src/lib/agent-runs/usage-limit";
+import { dailyUsageWindow } from "../../../src/lib/usage/daily-limit";
 import { agentRunBrowserRequested } from "./agent-run-browser";
 import { i18n } from "../../../src/i18n/runtime";
-import { REPLY_QUEUE_EVENT_KIND, pendingQueuedReplies, replyQueueEvent } from "../../../src/lib/agent-runs/reply-queue";
+import { REPLY_QUEUE_EVENT_KIND, pendingQueuedReplies, replyQueueEvent, type QueuedReply } from "../../../src/lib/agent-runs/reply-queue";
 import { describeDelegationQueueHold, type DelegationQueueHold } from "../../../src/lib/runs/delegated-task";
 import { buildTarsRunCommand } from "../tars-ownership";
 import { hasInheritedWorkspaceChecks, unmetInheritedWorkspaceChecks, unreportedStageCriteria } from "../../../src/lib/agent-runs/acceptance";
@@ -804,12 +805,17 @@ export function createAgentRunRuntime(deps: AgentRunRuntimeDependencies): AgentR
     const root = link ? store.getAggregate(link.rootRunId)?.agentRun : null;
     if (root?.state === "paused") return pausedHold(root);
     const snapshot = await readSnapshot(agentRun);
-    return snapshot.exists && (snapshot.activeTurnId || snapshot.pendingApprovalCount || snapshot.pendingUserInputCount) ? { kind: "turn-in-progress" } : null;
+    if (!snapshot.exists || snapshot.archived || snapshot.providerId !== agentRun.fingerprint.providerId) return null;
+    if (snapshot.activeTurnId || snapshot.pendingApprovalCount || snapshot.pendingUserInputCount) return { kind: "turn-in-progress" };
+    if (deps.dailyUsageLimit?.(agentRun.fingerprint.providerId)) {
+      return { kind: "usage-limit", scope: "daily", resetsAt: dailyUsageWindow(now()).to };
+    }
+    return null;
   }
 
   /**
    * Delivers the oldest queued reply as the run's next turn once nothing holds
-   * it, and drops the ones whose stage moved on. True when a turn was started.
+   * it, and drops the ones whose stage moved on. True when this tick belongs to the reply.
    */
   async function deliverQueuedReply(aggregate: AgentRunAggregate): Promise<boolean> {
     const { agentRun } = aggregate;
@@ -822,16 +828,15 @@ export function createAgentRunRuntime(deps: AgentRunRuntimeDependencies): AgentR
       if (!current.includes(reply)) recordEvent(agentRun, replyQueueEvent(agentRun.id, "dropped", reply, i18n.t("workspace:delegatedTask.replyDroppedStageMoved")));
     }
     const reply = current[0];
-    if (!reply || agentRun.state !== "running" || await replyHold(agentRun)) return false;
+    if (!reply || agentRun.state !== "running") return false;
+    const hold = await replyHold(agentRun);
+    if (hold) return hold.kind === "usage-limit" && hold.scope === "daily";
     const runaway = runawayTurnStop(agentRun);
     if (runaway?.action === "stop") { stopAtTurnCap(aggregate, runaway.detail); return true; }
     if (!(await deps.isReportingAvailable({ fresh: true }))) return false;
-    const startedBefore = store.listEventsByKind(agentRun.id, ["turn-started"]).at(-1)?.sequence ?? 0;
     await startAgentRunTurn(aggregate, { action: "start-stage-turn", stageIndex: agentRun.currentStageIndex, attempt: record.attempt, reason: "continue-after-user" },
-      "continue-after-user", `The user's reply to this stage waited in the queue and is delivered now:\n${reply.feedback}\n\nHandle this guidance once, continue the current stage, and report or block it using the stage tools. Do not restart the original assignment.`, true);
-    // A turn that did not start leaves the reply queued for the next tick.
-    if ((store.listEventsByKind(agentRun.id, ["turn-started"]).at(-1)?.sequence ?? 0) === startedBefore) return false;
-    recordEvent(agentRun, replyQueueEvent(agentRun.id, "delivered", reply, ""));
+      "continue-after-user", `The user's reply to this stage waited in the queue and is delivered now:\n${reply.feedback}\n\nHandle this guidance once, continue the current stage, and report or block it using the stage tools. Do not restart the original assignment.`, true,
+      { queuedReply: reply });
     return true;
   }
 
@@ -1581,10 +1586,14 @@ export function createAgentRunRuntime(deps: AgentRunRuntimeDependencies): AgentR
     reason: AgentRunTurnReason,
     actionPrompt?: string,
     userReply = false,
-    beforeDispatch?: () => void,
-    requestedTurnId?: string,
-    replyFiles?: AgentRunInitialContext["fileContexts"],
+    options: {
+      beforeDispatch?: () => void;
+      requestedTurnId?: string;
+      replyFiles?: AgentRunInitialContext["fileContexts"];
+      queuedReply?: QueuedReply;
+    } = {},
   ) {
+    const { beforeDispatch, requestedTurnId, replyFiles, queuedReply } = options;
     const { agentRun } = aggregate;
     const assignment = agentRunTurnAssignment(agentRun);
     const before = currentStageRecord(aggregate);
@@ -1682,7 +1691,8 @@ export function createAgentRunRuntime(deps: AgentRunRuntimeDependencies): AgentR
         currentStageRecord(latest).attempt !== before.attempt || currentStageRecord(latest).stageId !== before.stageId) return;
     // The root runs on its own queue, so it may pause or end while its helper prepares: the helper then starts nothing now.
     if (resources?.link && store.getAggregate(resources.link.rootRunId)?.agentRun.state !== "running") return;
-    if (pauseForDailyLimit(aggregate, routed?.fingerprint.providerId ?? agentRun.fingerprint.providerId)) return;
+    const providerId = routed?.fingerprint.providerId ?? agentRun.fingerprint.providerId;
+    if (queuedReply ? deps.dailyUsageLimit?.(providerId) : pauseForDailyLimit(aggregate, providerId)) return;
     const change = applyAgentRunDecision({ aggregate, decision, now: now() });
     if (delegation && !deps.delegatedExecutionCurrent?.(agentRun.id, agentRun.leadTaskId, delegation)) {
       applyChange(cancelAgentRun({ aggregate, now: now() }));
@@ -1839,11 +1849,18 @@ export function createAgentRunRuntime(deps: AgentRunRuntimeDependencies): AgentR
       userTurnIntents.delete(agentRun.id);
       // The effort is kept so a turn a usage limit ends resumes with it.
       const effort = turnEffortOf(runtimeOptions);
-      recordEvent(started.agentRun, {
+      const linked: AgentRunEventDraft = {
         kind: "turn-linked",
         idempotencyKey: buildAgentRunTurnOutcomeKey(turnKey, "linked"),
         detail: { ...identity, turnId: turn.turnId, browserRequested, ...(Object.keys(effort).length ? { effort } : {}) },
-      });
+      };
+      if (queuedReply) {
+        // Success links the durable turn and removes its reply in one transaction.
+        store.apply({ agentRun: started.agentRun, upserts: [], events: [
+          linked, replyQueueEvent(agentRun.id, "delivered", queuedReply, ""),
+        ] }, now());
+        emit(started.agentRun);
+      } else recordEvent(started.agentRun, linked);
     } catch (error) {
       if (!startRecorded) throw error;
       const detail = describeError(error, "The provider did not start the turn.");
@@ -2827,7 +2844,7 @@ export function createAgentRunRuntime(deps: AgentRunRuntimeDependencies): AgentR
       if (guard && (record.status === "blocked" || record.status === "stuck")) {
         await startAgentRunTurn(aggregate, { action: "start-stage-turn", stageIndex: run.currentStageIndex,
           attempt: record.attempt, reason: "continue-after-user" }, "continue-after-user", text, true,
-          () => guard(requireAggregate(agentRunId).agentRun), turnId, fileContexts);
+          { beforeDispatch: () => guard(requireAggregate(agentRunId).agentRun), requestedTurnId: turnId, replyFiles: fileContexts });
         return;
       }
       // A plain chat turn on the lead task: provider admission links it to the stage as the user's reply (`prepareUserTurn`).
@@ -2844,7 +2861,7 @@ export function createAgentRunRuntime(deps: AgentRunRuntimeDependencies): AgentR
         throw new AgentRunCommandError("stale-identity", "The delegated stage changed. Refresh before replying.");
       const authority = delegatedAuthority(agentRun);
       const feedback = args.feedback.trim();
-      // A reply that only has to wait (a paused run, a turn still going, a paused parent) is queued and
+      // A reply that only has to wait (a paused run, a busy turn or a usage limit) is queued and
       // delivered by the tick. A representative's reply keeps its own guarded path.
       if (!guard && authority && delegatedRunActivated(agentRun) && workflowStageAt(agentRun, agentRun.currentStageIndex).kind === "ai" &&
           feedback && feedback.length <= AGENT_RUN_LIMITS.maxFeedbackChars &&
@@ -2877,7 +2894,7 @@ export function createAgentRunRuntime(deps: AgentRunRuntimeDependencies): AgentR
       guard?.(requireAggregate(agentRun.id).agentRun);
       await startAgentRunTurn(aggregate, { action: "start-stage-turn", stageIndex: agentRun.currentStageIndex,
         attempt: record.attempt, reason: "continue-after-user" }, "continue-after-user",
-        `The ${guard ? "owning Tars representative" : "user"} replied to the blocked stage:\n${feedback}\n\nHandle this guidance once, continue the current stage, and report or block it using the stage tools. Do not restart the original assignment.`, true, guard ? () => guard(requireAggregate(agentRun.id).agentRun) : undefined);
+        `The ${guard ? "owning Tars representative" : "user"} replied to the blocked stage:\n${feedback}\n\nHandle this guidance once, continue the current stage, and report or block it using the stage tools. Do not restart the original assignment.`, true, { beforeDispatch: guard ? () => guard(requireAggregate(agentRun.id).agentRun) : undefined });
       return detailOf(agentRun.id);
     }),
     skipStage: (args, guard) =>

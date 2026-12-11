@@ -2,9 +2,9 @@ import type { AgentRunEvent, AgentRunEventDraft } from "./domain";
 
 /**
  * A reply to a delegated run's stage that could not be delivered yet, because
- * the run is paused, its turn is still going or its parent's run is paused. It
- * is kept as run events, so it survives a restart, and delivered as the run's
- * next turn once it can take one. A reply whose stage moved on, or whose run
+ * the run is paused, its turn is still going or a usage limit holds it. It
+ * is kept as run events, so it survives a restart. A successful turn start
+ * records delivery, and a failed start leaves the reply queued. A reply whose stage moved on, or whose run
  * ended, is dropped with the reason recorded.
  */
 export const REPLY_QUEUE_EVENT_KIND = "reply-queue" as const;
