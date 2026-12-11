@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { TarsStore } from "../electron/persistence/tars-store";
 import { TarsConversationStore } from "../electron/persistence/tars-conversation-store";
-import { createTarsPrWatcher, TARS_PR_WATCH_MS } from "../electron/host-service/tars-pr-watch";
+import { createTarsPrWatcher, TARS_PR_EXPIRED_RECHECK_MS, TARS_PR_WATCH_MS } from "../electron/host-service/tars-pr-watch";
 import { admitTarsFollowUps } from "../electron/main/tars-follow-up";
 import { tarsGoalReached } from "../src/lib/tars/completion";
 import { parseTarsPrChecks } from "../src/lib/tars/pr-checks";
@@ -437,4 +437,62 @@ test("a failed publication of cancelled work, or one read long after it failed, 
   await restarted.tick();
   expect(calls).toHaveLength(1);
   expect(f.get().publication?.state).toBe("failed");
+});
+
+test("an expired watch still reads for a merge at a low rate and completes a merge goal at the verified commit", async () => {
+  const f = fixture(":memory:", "merge"); f.patch({ state: "resultReady", resultVerifiedRunId: "run" });
+  await f.watcher.tick(); f.advance(TARS_PR_WATCH_MS); await f.watcher.tick();
+  expect(f.get()).toMatchObject({ state: "resultReady", publication: { watch: { stopped: "expired" } } });
+  const expired = f.calls.length;
+  // Not on the next ticks: the first merge read waits one slow interval.
+  f.advance(); await f.watcher.tick(); await f.watcher.tick();
+  expect(f.calls).toHaveLength(expired);
+  f.advance(TARS_PR_EXPIRED_RECHECK_MS[0]); await f.watcher.tick(); await f.watcher.tick();
+  expect(f.calls).toHaveLength(expired + 1);
+  // An open pull request changes nothing, and the next read is further away.
+  expect(f.get()).toMatchObject({ state: "resultReady", publication: { watch: { stopped: "expired" } } });
+  const revision = f.get().revision;
+  f.advance(TARS_PR_EXPIRED_RECHECK_MS[0]); await f.watcher.tick();
+  expect(f.calls).toHaveLength(expired + 1);
+  // A host start reads once, whatever the schedule was.
+  const restarted = createTarsPrWatcher(f.ports);
+  await restarted.tick(); await restarted.tick();
+  expect(f.calls).toHaveLength(expired + 2);
+  // Merged at another head is not this work's verified commit: nothing is completed.
+  f.live.state = "MERGED"; f.live.headRefOid = SHA2;
+  f.advance(TARS_PR_EXPIRED_RECHECK_MS[0]); await restarted.tick();
+  expect(f.calls).toHaveLength(expired + 3);
+  expect(f.get()).toMatchObject({ state: "resultReady", revision, publication: { watch: { stopped: "expired" } } });
+  // Merged at the published commit completes the work.
+  f.live.headRefOid = SHA;
+  f.advance(TARS_PR_EXPIRED_RECHECK_MS[1]); await restarted.tick();
+  expect(f.get()).toMatchObject({ state: "completed", publication: { commit: SHA, watch: { stopped: "merged" } } });
+  expect(tarsGoalReached(f.get())).toBe(true);
+  expect(f.calls.every((args) => args[1] === "view")).toBe(true);
+  // Settled: no further reads.
+  const settled = f.calls.length;
+  f.advance(TARS_PR_EXPIRED_RECHECK_MS[3]); await restarted.tick(); await createTarsPrWatcher(f.ports).tick();
+  expect(f.calls).toHaveLength(settled);
+});
+
+test("an expired watch records a pull request closed without a merge, and leaves completed or unreadable work alone", async () => {
+  const f = fixture(":memory:", "merge"); f.patch({ state: "resultReady", resultVerifiedRunId: "run" });
+  await f.watcher.tick(); f.advance(TARS_PR_WATCH_MS); await f.watcher.tick();
+  f.live.state = "CLOSED";
+  await createTarsPrWatcher(f.ports).tick();
+  expect(f.get()).toMatchObject({ state: "resultReady", publication: { watch: { stopped: "closed" } } });
+  // Completed work (a pull request goal reached when it opened) is never read after expiry, even at a host start.
+  const done = fixture(); await done.watcher.tick(); done.advance(TARS_PR_WATCH_MS); await done.watcher.tick();
+  const count = done.calls.length;
+  done.live.state = "MERGED";
+  await createTarsPrWatcher(done.ports).tick();
+  expect(done.calls).toHaveLength(count);
+  // A read that fails changes nothing and is tried again only on the slow schedule.
+  const down = fixture(":memory:", "merge"); down.patch({ state: "resultReady", resultVerifiedRunId: "run" });
+  await down.watcher.tick(); down.advance(TARS_PR_WATCH_MS); await down.watcher.tick();
+  const before = down.get().revision;
+  down.unavailable();
+  const restarted = createTarsPrWatcher(down.ports);
+  await restarted.tick(); await restarted.tick();
+  expect(down.get()).toMatchObject({ revision: before, publication: { watch: { stopped: "expired" } } });
 });

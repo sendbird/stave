@@ -11,6 +11,8 @@ import type { TarsPublishPorts } from "./tars-publish";
 export const TARS_PR_POLL_MS = [60_000, 120_000, 240_000, 300_000] as const;
 // Three hours bounds unattended reads, including across restarts; another head does not reset it.
 export const TARS_PR_WATCH_MS = 3 * 60 * 60_000;
+// After the window a result that still waits on its pull request is read only for a merge, this rarely.
+export const TARS_PR_EXPIRED_RECHECK_MS = [30 * 60_000, 60 * 60_000, 2 * 60 * 60_000, 4 * 60 * 60_000] as const;
 const FIELDS = "state,isDraft,headRefName,headRefOid,statusCheckRollup";
 const MERGED_FIELDS = "state,number,url,headRefName,headRefOid,baseRefName,isCrossRepository";
 
@@ -70,6 +72,34 @@ export function createTarsPrWatcher(ports: Ports) {
       return;
     }
   }
+  // When each expired watch is next read for a merge; in memory, so every host start reads once.
+  const expiredReads = new Map<string, { key: string; nextAt: number; polls: number }>();
+  const expiredKey = (publication: TarsPublication, startedAt: string) => `${publication.commit}:${startedAt}`;
+  /**
+   * An expired watch stops reading checks and review feedback, but a result
+   * that still waits on its pull request (a merge goal) would then never learn
+   * that the pull request merged. This reads the pull request once per host
+   * start and then on `TARS_PR_EXPIRED_RECHECK_MS`, and records only two
+   * outcomes: merged at the published commit, which completes a merge goal
+   * (`save`), or closed without a merge. An open pull request, a merge of
+   * another head and a failed read change nothing, and no check or feedback
+   * is saved, so this never starts a follow-up of its own.
+   */
+  async function settleExpired(row: TarsResponsibility, publication: TarsPublication, watch: NonNullable<TarsPublication["watch"]>) {
+    const at = Date.parse(now());
+    const key = expiredKey(publication, watch.startedAt);
+    const known = expiredReads.get(row.id);
+    const state = known?.key === key ? known : { key, nextAt: 0, polls: 0 };
+    if (state.nextAt > at) return;
+    expiredReads.set(row.id, { key, polls: state.polls + 1, nextAt: at + TARS_PR_EXPIRED_RECHECK_MS[Math.min(state.polls, TARS_PR_EXPIRED_RECHECK_MS.length - 1)]! });
+    let live: Awaited<ReturnType<typeof read>>;
+    try { live = await read(row); } catch { return; }
+    const sameHead = live.branch === publication.branch && live.checks.headSha === publication.commit;
+    if (live.merged && sameHead) save(row, { ...publication, watch: { ...watch, stopped: "merged" } });
+    else if (live.closed && !live.merged) save(row, { ...publication, watch: { ...watch, stopped: "closed" } });
+    else return;
+    expiredReads.delete(row.id);
+  }
   async function read(row: TarsResponsibility) {
     const workspace = await ports.resolveWorkspace(row);
     if (!workspace || !row.publication?.number) throw new Error("The published workspace is unavailable.");
@@ -104,11 +134,16 @@ export function createTarsPrWatcher(ports: Ports) {
       if (watch.stopped) {
         if (["expired", "unavailable"].includes(watch.stopped) && !watch.noticeAt)
           save(row, { ...publication, checks: { state: "unavailable", failing: [], checkedAt: at, headSha: publication.commit }, watch: { ...watch, noticeAt: at } });
+        // Only a result still waiting on this pull request is read again; completed or cancelled work needs nothing from it.
+        else if (watch.stopped === "expired" && row.state === "resultReady" && !row.executionPending) await settleExpired(row, publication, watch);
         continue;
       }
       if (Date.parse(watch.nextAt) > Date.parse(at)) continue;
       if (Date.parse(at) - Date.parse(watch.startedAt) >= TARS_PR_WATCH_MS) {
-        save(row, { ...publication, checks: { state: "unavailable", failing: [], checkedAt: at, headSha: publication.commit }, watch: { ...watch, stopped: "expired", noticeAt: at } }); continue;
+        save(row, { ...publication, checks: { state: "unavailable", failing: [], checkedAt: at, headSha: publication.commit }, watch: { ...watch, stopped: "expired", noticeAt: at } });
+        // It was read moments ago in this process: the first merge read waits one slow interval.
+        expiredReads.set(row.id, { key: expiredKey(publication, watch.startedAt), polls: 1, nextAt: Date.parse(at) + TARS_PR_EXPIRED_RECHECK_MS[0] });
+        continue;
       }
       try {
         const live = await read(row);
