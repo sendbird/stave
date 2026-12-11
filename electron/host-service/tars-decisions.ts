@@ -28,6 +28,8 @@ import { tarsWorkAttachmentsOf } from "../../src/lib/tars/work-attachments";
 import { TARS_ASSIGNMENT_MAX_CHARS, type TarsWorkingChanges } from "../../src/lib/tars/types";
 import { tarsFollowUpRefusal } from "./tars-follow-up-admission";
 import { tarsPublishProposalRefusal } from "./tars-publish";
+import { TarsMergeRejection, type TarsMerger } from "./tars-merge";
+import type { TarsMergeAction } from "../../src/lib/tars/merge";
 
 /** What admission asks the host to snapshot for a message that included the user's working changes. */
 export interface TarsWorkingChangesRequest {
@@ -72,6 +74,8 @@ export interface TarsDecisionPorts {
   /** Current run budget, read from the host ledger rather than the planner's observation. */
   /** The same guarded draft publication path as a confirmed card. */
   publish?: (input: TarsPublishInput) => Promise<TarsPublishResult>;
+  /** The guarded pull request merge path (`tars-merge.ts`). Absent, a merge action is refused. */
+  merge?: Pick<TarsMerger, "refusal" | "merge">;
   workspace?: TarsWorkspacePorts;
   now?: () => string;
 }
@@ -284,6 +288,37 @@ async function admitTarsWork(ports: TarsDecisionPorts, message: TarsMessage, ind
 }
 
 /**
+ * What a merge was asked about. Normally the pull request that was open when
+ * the message was created. A merge asked for together with the publication
+ * ("open the pull request and turn on auto-merge") is about the pull request
+ * that same message's own publish opened, so it counts from that publish.
+ */
+function tarsMergeRequestedAt(ports: TarsDecisionPorts, message: TarsMessage, index: number, action: TarsMergeAction): string {
+  const published = (message.decision?.actions ?? []).slice(0, index).flatMap((earlier, position) =>
+    earlier.kind === "publish" && earlier.responsibilityId === action.responsibilityId ? [ports.conversations.getReceipt(message.id, position)] : [])
+    .find((receipt) => receipt?.status === "applied");
+  return published?.updatedAt ?? message.createdAt;
+}
+
+/**
+ * Runs one admitted merge and says how its receipt settles. A refusal or a
+ * failed merge changed nothing about the work and carries its reason; a lock
+ * wait is not a verdict and leaves the intent as it was.
+ */
+async function runTarsMerge(ports: TarsDecisionPorts, message: TarsMessage, index: number, action: TarsMergeAction):
+  Promise<{ status: "applied"; responsibilityId: string } | { status: "rejected"; error: string; reason: TarsActionReason }> {
+  if (!ports.merge) return { status: "rejected", reason: "unknown", error: "This host cannot merge pull requests." };
+  try {
+    const { responsibilityId } = await ports.merge.merge({ responsibilityId: action.responsibilityId, expectedRevision: action.expectedRevision,
+      mode: action.mode, requestedAt: tarsMergeRequestedAt(ports, message, index, action) });
+    return { status: "applied", responsibilityId };
+  } catch (error) {
+    if (isTarsStorageBusy(error)) throw error;
+    return { status: "rejected", error: boundedError(error), reason: error instanceof TarsMergeRejection ? error.reason : "unknown" };
+  }
+}
+
+/**
  * The user's confirmation of a held work proposal. It names the saved receipt
  * only: the action applied is the one saved with the message, admitted again
  * now exactly as an unheld one is. A proposal that already settled is returned
@@ -298,6 +333,17 @@ export async function confirmTarsProposal(rawInput: unknown, ports: TarsDecision
   if (receipt.status !== "proposed") return receipt;
   const message = ports.conversations.get(ref.messageId);
   if (message?.state !== "answered" || !message.decision) throw new Error("The message has no saved decision to apply.");
+  // A merge a follow-up proposed waits on its card exactly so that the user decides it: their click is the authority.
+  if (receipt.action.kind === "merge") {
+    try {
+      const outcome = await runTarsMerge(ports, message, ref.actionIndex, receipt.action);
+      return outcome.status === "applied"
+        ? ports.conversations.applyProposal(ref, () => ({ responsibilityId: outcome.responsibilityId }), now())
+        : ports.conversations.rejectProposal(ref, outcome, now());
+    } catch (error) {
+      throw isTarsStorageBusy(error) ? new TarsStorageBusyError() : error;
+    }
+  }
   // Only the user's own message can hold work; an automatic follow-up's was refused when it was made.
   if (message.origin?.kind === "followUp" || message.origin?.kind === "reask") throw new Error("An automatic follow-up cannot start or reorder work.");
   await ports.refreshContext?.();
@@ -418,6 +464,19 @@ export async function applyTarsDecision(rawInput: unknown, ports: TarsDecisionPo
           title: tarsDefaultCommitSubject(ports.responsibilities.get(action.responsibilityId)!.title),
         });
         receipts.push(ports.conversations.getReceipt(message.id, index)!);
+        continue;
+      }
+      if (action.kind === "merge") {
+        // Refused now, with its reason, when the saved work cannot be merged: never a card with a dead button.
+        const refusal = ports.merge ? ports.merge.refusal({ ...action, requestedAt: tarsMergeRequestedAt(ports, message, index, action) })
+          : { reason: "unknown" as const, error: "This host cannot merge pull requests." };
+        const verdict = guard(action);
+        // Held by the level, by one of the user's rules, or because a follow-up never merges by itself: it waits on its card.
+        const outcome = refusal ? { status: "rejected" as const, ...refusal } : verdict.confirm ? proposed(verdict.matches) : await runTarsMerge(ports, message, index, action);
+        // A repeated admission that joined the same running merge finds the receipt already settled by the first.
+        const settledMerge = ports.conversations.getReceipt(message.id, index);
+        receipts.push(settledMerge && settledMerge.status !== "pending" ? settledMerge
+          : ports.conversations.settleReceipt(message.id, index, intent.revision, outcome, now()));
         continue;
       }
       if (action.kind === "bulkControl" || action.kind === "cleanup") {

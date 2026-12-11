@@ -663,7 +663,7 @@ export class TarsConversationStore {
       if (current.status !== "pending") throw new Error("The action receipt has already settled.");
       // An ask grants nothing itself: only an answer applies one of its options.
       if (outcome.status === "applied" && current.action.kind === "ask") throw new Error("A question is never applied by its receipt.");
-      if (outcome.status === "applied" && (current.action.kind === "control" || current.action.kind === "reprioritize" || current.action.kind === "show") &&
+      if (outcome.status === "applied" && (current.action.kind === "control" || current.action.kind === "reprioritize" || current.action.kind === "show" || current.action.kind === "merge") &&
         outcome.responsibilityId !== current.action.responsibilityId) throw new Error("The outcome names a different responsibility.");
       const next = TarsActionReceiptSchema.parse({ ...current, status: outcome.status,
         responsibilityId: outcome.status === "applied" ? outcome.responsibilityId : null,
@@ -1038,8 +1038,9 @@ export class TarsConversationStore {
   }
 
   /**
-   * Applies a held work proposal (a delegation or a priority change) once the
-   * user confirmed it: effect and receipt settle in one transaction. A
+   * Applies a held work proposal (a delegation, a priority change or a pull
+   * request merge the host already made) once the user confirmed it: effect
+   * and receipt settle in one transaction. A
    * proposal that already settled is returned unchanged and its effect never
    * runs again.
    */
@@ -1047,7 +1048,7 @@ export class TarsConversationStore {
     return this.write(() => {
       const current = this.getReceipt(ref.messageId, ref.actionIndex);
       if (!current) throw new Error("The action receipt was not found.");
-      if (current.action.kind !== "delegate" && current.action.kind !== "reprioritize") throw new Error("Only a held work proposal is applied this way.");
+      if (current.action.kind !== "delegate" && current.action.kind !== "reprioritize" && current.action.kind !== "merge") throw new Error("Only a held work proposal is applied this way.");
       if (current.status !== "proposed") return current;
       if (this.get(ref.messageId)?.state !== "answered") throw new Error("The message does not authorize action execution.");
       return this.settleProposal(ref, { status: "applied", responsibilityId: apply().responsibilityId }, now);
@@ -1254,7 +1255,7 @@ export class TarsConversationStore {
       const order = (id: string) => (this.db.prepare("SELECT rowid AS position FROM tars_messages WHERE id = ?").get(id) as { position: number } | undefined)?.position;
       const earlier = target && (order(target.messageId) ?? Infinity) < (order(messageId) ?? -Infinity);
       const kindMatches = target && (match[1] === "ask" ? target.action.kind === "ask"
-        : target.action.kind === "control" || target.action.kind === "delegate" || target.action.kind === "reprioritize" || target.action.kind === "workspace");
+        : target.action.kind === "control" || target.action.kind === "delegate" || target.action.kind === "reprioritize" || target.action.kind === "workspace" || target.action.kind === "merge");
       const refuse = (reason: TarsControlReason, error: string) => this.settleReceipt(messageId, actionIndex, expectedRevision, { status: "rejected", reason, error }, now);
       // i18n-ignore: diagnostic only; the interface translates the reason
       if (!target || !earlier || !kindMatches) return refuse("notOwned", "Tars can withdraw only a decision it proposed in an earlier message.");

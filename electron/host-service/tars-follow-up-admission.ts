@@ -22,6 +22,9 @@ export function tarsFollowUpRefusal(action: TarsDecisionAction, origin: FollowUp
     return "An automatic follow-up can only act on its own responsibility.";
   // Host publication admission checks verification, revision and branch; autonomy decides auto versus confirmation.
   if (action.kind === "publish") return null;
+  // Host merge admission checks the published commit and the pull request; autonomy keeps a follow-up's merge on a card
+  // (only an auto-merge of a merge goal applies, at the highest level).
+  if (action.kind === "merge") return null;
   // Clearing hides what the user may want to read; only their own words propose it.
   if (action.kind === "clear") return "An automatic follow-up cannot propose clearing; only the user's own request can.";
   const ci = origin.reason === "ciFailed" && responsibilities.get(origin.responsibilityId)?.publication?.checks?.state === "failed";

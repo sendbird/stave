@@ -1237,6 +1237,10 @@
           "label": "Open a draft PR for finished work",
           "prompt": "Open a draft PR for the date-picker work."
         },
+        "merge": {
+          "label": "Merge a PR Tars opened",
+          "prompt": "Merge the date-picker PR once its checks pass."
+        },
         "clearConversation": {
           "label": "Clear this conversation",
           "prompt": "Clear this conversation."
@@ -1403,7 +1407,9 @@
           "workspace": "Information updated",
           "open": "Screen opened",
           "bulkControl": "Bulk control applied",
-          "cleanup": "Cleanup applied"
+          "cleanup": "Cleanup applied",
+          "merge": "Merged",
+          "autoMerge": "Auto-merge turned on"
         }
       },
       "delegateAgent": "Agent: {{name}}",
@@ -1536,7 +1542,9 @@
         "withdrawDone": "Request withdrawn",
         "started": "This request already started. Use the current run's controls.",
         "withdrawUncertain": "Start status is unavailable. This request stays on hold until withdrawal can be checked."
-      }
+      },
+      "merge": "Merge the pull request",
+      "autoMerge": "Turn on auto-merge for the pull request"
     },
     "execution": {
       "model": "Execution model",
@@ -2305,7 +2313,7 @@
       "step3Text": "Read the report and changes beside the conversation.",
       "detailsTitle": "More about running tasks",
       "examplesTitle": "Try a request",
-      "limit1": "PRs open automatically for PR goals at Balanced or Hands-off. Verified work opens ready for review. Work Stave could not verify opens as a draft with a note in its description. Other publication asks first unless you saved an allow rule. Tars never merges or deploys.",
+      "limit1": "PRs open automatically for PR goals at Balanced or Hands-off. Verified work opens ready for review. Work Stave could not verify opens as a draft with a note in its description. Other publication asks first unless you saved an allow rule. Tars merges a pull request it published only when you ask, and never deploys.",
       "limit2": "Keep Stave open and this computer awake.",
       "limit3": "Tasks can run at the same time. Set a limit in Settings; 0 adds no task limit.",
       "limit4": "Work starts from the workspace branch. Turn on Include my working changes to include edits you haven't committed. Files ignored by Git are not copied.",
@@ -2324,7 +2332,7 @@
       "openHint": "Opens a confirmation card. Nothing is committed or pushed until you confirm it.",
       "card": {
         "title": "Open a pull request?",
-        "description": "Tars commits this work, pushes its branch and opens the pull request. It never merges or deploys.",
+        "description": "Tars commits this work, pushes its branch and opens the pull request. Publishing does not merge or deploy.",
         "updateTitle": "Update the pull request?",
         "updateDescription": "Tars pushes the verified commit to the existing PR branch and keeps the PR's current review status.",
         "baseFallback": "Tars selected {{base}}, the remote default, because {{source}} was unavailable on origin.",
@@ -2636,17 +2644,18 @@
         "approve": "approve a tool request",
         "publish": "commit, push and open a pull request",
         "workspaceEdit": "edit workspace information",
-        "workspaceReplace": "replace notes or remove information"
+        "workspaceReplace": "replace notes or remove information",
+        "merge": "merge a pull request it published, when you ask",
+        "autoMerge": "turn on auto-merge for a pull request it published, when you ask"
       },
       "unavailable": {
-        "merge": "merge",
         "deploy": "deploy",
         "forcePush": "force-push",
         "deleteBranches": "delete branches, worktrees or tasks",
         "spendMoney": "spend money",
         "contactOthers": "message other people"
       },
-      "footnote": "Balanced and Hands-off also apply to automatic follow-ups. Without a saved allow rule, publication without a verified PR goal asks first, and a run paused at an earlier version's turn limit always waits for your Resume. Saved allow rules never bypass Never-do rules or actions that always need confirmation. Resume and retry offer Undo to pause the same run; instructions already sent cannot be undone.",
+      "footnote": "Balanced and Hands-off also apply to automatic follow-ups. Without a saved allow rule, publication without a verified PR goal asks first, and a run paused at an earlier version's turn limit always waits for your Resume. Saved allow rules never bypass Never-do rules or actions that always need confirmation. Resume and retry offer Undo to pause the same run; instructions already sent cannot be undone. Merging cannot be undone, so a saved allow rule never applies it. A follow-up Tars starts by itself never merges on its own: it asks first, except that Hands-off turns on auto-merge for work whose goal is a merge.",
       "never": {
         "title": "Never do",
         "hint": "Add rules for what Tars must avoid. Matching proposals require confirmation; rules do not automatically block actions.",
@@ -2673,22 +2682,30 @@
         "title": {
           "delegate": "Start this work?",
           "reprioritize": "Change this work's priority?",
-          "workspace": "Edit workspace information?"
+          "workspace": "Edit workspace information?",
+          "merge": "Merge this pull request?",
+          "autoMerge": "Turn on auto-merge for this pull request?"
         },
         "effect": {
           "delegate": "Tars adds this work to its queue and starts it when there is room.",
           "reprioritize": "The work moves in the queue to priority {{priority}}.",
-          "workspace": "This edits the local Information panel and records Undo. Undo is refused if the information changes afterward."
+          "workspace": "This edits the local Information panel and records Undo. Undo is refused if the information changes afterward.",
+          "merge": "Tars merges the pull request now, at the commit it published. A draft is marked ready for review first. A merge cannot be undone.",
+          "autoMerge": "GitHub merges the pull request once its required checks pass, at the commit Tars published. A draft is marked ready for review first."
         },
         "subject": {
           "delegate": "Start {{title}}",
           "reprioritize": "Change the priority of {{title}}",
-          "workspace": "Edit information in {{title}}"
+          "workspace": "Edit information in {{title}}",
+          "merge": "Merge the pull request of {{title}}",
+          "autoMerge": "Turn on auto-merge for the pull request of {{title}}"
         },
         "action": {
           "delegate": "Start work",
           "reprioritize": "Change priority",
-          "workspace": "Confirm edit"
+          "workspace": "Confirm edit",
+          "merge": "Merge",
+          "autoMerge": "Turn on auto-merge"
         }
       },
       "detailsTitle": "Actions and confirmations",
@@ -3093,6 +3110,26 @@
         "targetUnavailable": "The selected work is unavailable. Select an existing work item or clear the target."
       },
       "hint": "Type after @ to search work. Use arrow keys and Enter to select; Escape closes."
+    },
+    "merge": {
+      "reason": {
+        "notOwned": "Tars does not hold this work.",
+        "notCompleted": "Only work with an ended result and an open pull request can be merged.",
+        "inProgress": "Follow-up work, a publication or another merge of this work is under way. Wait for it to finish.",
+        "stale": "The work's published result changed after this merge was asked for. Ask again to merge the current pull request.",
+        "noPullRequest": "Tars has not opened a pull request for this work. Publish it first.",
+        "resultNotPublished": "The pull request holds an earlier result of this work. Publish the current result before merging.",
+        "pullRequestClosed": "The pull request was closed without merging.",
+        "alreadyMerged": "The pull request is already merged.",
+        "headMoved": "The pull request no longer points at the commit Tars verified and published. Verify and publish the current work before merging.",
+        "notMergeable": "GitHub does not report the pull request mergeable: a conflict, a required review or a branch rule holds it.",
+        "checksNotPassed": "A check failed or is still running. Tars does not merge past it; turn on auto-merge to merge when the checks pass.",
+        "autoMergeUnavailable": "This repository does not allow auto-merge. Ask to merge the pull request instead.",
+        "ghUnavailable": "Stave could not use the GitHub CLI. Install it, run gh auth login in a terminal, then try again.",
+        "mergeFailed": "GitHub refused the merge.",
+        "notByFollowUp": "An automatic follow-up cannot propose this merge.",
+        "unknown": "The pull request could not be merged."
+      }
     }
   },
   "contentSearch": {

@@ -31,6 +31,7 @@ import { currentStageRecord } from "../../src/lib/agent-runs/domain";
 import { TARS_PENDING_REQUESTS_MAX, type TarsPendingRequest } from "../../src/lib/tars/types";
 import { createTarsPrWatcher } from "./tars-pr-watch";
 import { createTarsPublisher, type TarsPublishRunner } from "./tars-publish";
+import { createTarsMerger } from "./tars-merge";
 import { projectTarsReport } from "../../src/lib/tars/report-model";
 import { runCommandArgs } from "../main/utils/command";
 import { hasTarsSnapshotCommit, releaseTarsWorkingChangesRef } from "./tars-working-changes";
@@ -607,5 +608,8 @@ export function createHostTarsPublisher(args: { agentRuns: Pick<AgentRunRuntime,
     onError: (error) => console.error("[tars] publish bookkeeping failed", error),
   };
   const watcher = createTarsPrWatcher({ ...ports, responsibilities: persistence.tars, conversations: persistence.tarsConversations });
-  return { ...createTarsPublisher(ports), watcher };
+  // Merges the pull request this publisher opened, through the same runner; the watcher above records the observed merge.
+  const merger = createTarsMerger({ responsibilities: persistence.tars, conversations: persistence.tarsConversations,
+    resolveWorkspace: ports.resolveWorkspace, run: ports.run, onError: (error) => console.error("[tars] merge bookkeeping failed", error) });
+  return { ...createTarsPublisher(ports), watcher, merger };
 }

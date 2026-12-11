@@ -37,7 +37,7 @@ afterEach(async () => { applyAppLocale("en"); await i18n.changeLanguage("en"); }
 describe("start screen examples", () => {
   test("name only action kinds the planner's schema and prompt support, and every kind has an example", () => {
     const schemaKinds = [...new Set(TarsDecisionActionSchema.options.flatMap(option => "options" in option ? option.options : [option]).map((option) => (option as unknown as { shape: { kind: { value: string } } }).shape.kind.value))];
-    expect(schemaKinds.sort()).toEqual(["ask", "bulkControl", "cleanup", "clear", "control", "delegate", "inspect", "open", "publish", "reprioritize", "show", "withdraw", "workspace"].sort());
+    expect(schemaKinds.sort()).toEqual(["ask", "bulkControl", "cleanup", "clear", "control", "delegate", "inspect", "merge", "open", "publish", "reprioritize", "show", "withdraw", "workspace"].sort());
     const offered = new Set(TARS_START_EXAMPLES.map((example) => example.action));
     for (const kind of offered) if (kind !== "reply") expect(schemaKinds).toContain(kind);
     // Withdrawal and host inspection are internal planner actions, not user-started examples.
@@ -80,10 +80,10 @@ describe("start screen examples", () => {
     expect(suggestions.map((entry) => entry.kind)).toEqual(["needsYou", "blocked", "report", "progress"]);
     const shown = examplesIn(render(info(), suggestions));
     for (const id of ["status", "options", "report"]) expect(shown).not.toContain(id);
-    expect(shown).toEqual(["delegate", "pause", "bulkControl", "answerWaiting", "changes", "openScreen", "publish", "clearDone", "cleanup"]);
+    expect(shown).toEqual(["delegate", "pause", "bulkControl", "answerWaiting", "changes", "openScreen", "publish", "merge", "clearDone", "cleanup"]);
     // The same model still provides the other examples for the disclosure.
     expect(render(info())).toContain('data-tars-start-more=""');
-    expect(examplesIn(render(info()))).toEqual(["delegate", "status", "pause", "answerWaiting", "options", "report", "changes", "publish", "clearDone", "cleanup"]);
+    expect(examplesIn(render(info()))).toEqual(["delegate", "status", "pause", "answerWaiting", "options", "report", "changes", "publish", "merge", "clearDone", "cleanup"]);
     // No start example and chip put the same words in the message box.
     const chipPrompts = new Set(Object.values(en.tars.suggestions).flatMap((entry) => typeof entry === "string" ? [] : Object.entries(entry).filter(([key]) => key.startsWith("prompt")).map(([, value]) => value)));
     for (const example of TARS_START_EXAMPLES) expect(chipPrompts.has(en.tars.start.examples[example.id].prompt)).toBe(false);

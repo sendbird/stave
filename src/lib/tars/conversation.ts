@@ -17,6 +17,7 @@ import {
 } from "./types";
 import { TarsEventSchema, TarsFollowUpReasonSchema } from "./events";
 import { TarsPublishActionSchema, TarsPublishReasonSchema, TarsPublishRecordSchema } from "./publication";
+import { TarsMergeActionSchema, TarsMergeReasonSchema } from "./merge";
 import { TarsClearActionSchema, TarsClearRecordSchema, TarsConversationViewSchema } from "./clearing";
 import {
   TARS_CONFIRMED_OPERATIONS, TARS_IRREVERSIBLE_OPERATIONS, TarsAutonomyLevelSchema, TarsNeverRuleMatchSchema, TarsNeverRulesSchema, TarsAllowRulesSchema, tarsActionKey,
@@ -145,8 +146,8 @@ export const TarsDelegateReasonSchema = z.enum([
   "attachmentUnknown",
 ]);
 export type TarsDelegateReason = z.infer<typeof TarsDelegateReasonSchema>;
-/** A publish proposal refused when it was made carries a `TarsPublishReason`. */
-export const TarsActionReasonSchema = z.union([TarsSelectionReasonSchema, TarsControlReasonSchema, TarsDelegateReasonSchema, TarsPublishReasonSchema]);
+/** A publish proposal refused when it was made carries a `TarsPublishReason`; a refused or failed merge a `TarsMergeReason`. */
+export const TarsActionReasonSchema = z.union([TarsSelectionReasonSchema, TarsControlReasonSchema, TarsDelegateReasonSchema, TarsPublishReasonSchema, TarsMergeReasonSchema]);
 export type TarsActionReason = z.infer<typeof TarsActionReasonSchema>;
 
 /** Fixed across the host boundary: a saved agent cannot be judged until the renderer syncs the catalog. */
@@ -322,6 +323,7 @@ export const TarsWorkActionSchema = z.discriminatedUnion("kind", [
   TarsOpenActionSchema,
   TarsWithdrawActionSchema,
   TarsPublishActionSchema,
+  TarsMergeActionSchema,
   TarsClearActionSchema,
   TarsBulkControlActionSchema,
   TarsCleanupActionSchema,
@@ -367,6 +369,8 @@ export const TarsDecisionSchema = z.object({
     .refine((actions) => actions.filter((action) => action.kind === "open").length <= 1, "A reply opens at most one screen.")
     // i18n-ignore: schema diagnostic, not user-facing copy
     .refine((actions) => actions.filter((action) => action.kind === "publish").length <= 1, "A reply proposes at most one publish.")
+    // i18n-ignore: schema diagnostic, not user-facing copy
+    .refine((actions) => actions.filter((action) => action.kind === "merge").length <= 1, "A reply proposes at most one merge.")
     // i18n-ignore: schema diagnostic, not user-facing copy
     .refine((actions) => actions.filter((action) => action.kind === "clear").length <= 1, "A reply proposes at most one clear."),
   /** Optional so earlier decisions still parse; absent when every action the model returned was kept. */
@@ -572,6 +576,7 @@ export const TarsActionReceiptSchema = z.preprocess(closeRetiredExtend, z.object
   const coded = receipt.reason === null || (receipt.status === "rejected" && (receipt.reason === "notByFollowUp" || TarsSelectionReasonSchema.safeParse(receipt.reason).success || (receipt.action.kind === "control" || receipt.action.kind === "ask" || receipt.action.kind === "show" || receipt.action.kind === "open" || receipt.action.kind === "reprioritize" || receipt.action.kind === "withdraw"
     ? TarsControlReasonSchema.safeParse(receipt.reason).success
     : receipt.action.kind === "publish" ? TarsPublishReasonSchema.safeParse(receipt.reason).success
+    : receipt.action.kind === "merge" ? TarsMergeReasonSchema.safeParse(receipt.reason).success
       : receipt.action.kind === "delegate" && TarsDelegateReasonSchema.safeParse(receipt.reason).success)));
   const valid = coded &&
     (receipt.status === "proposed" || receipt.status === "pending" ? receipt.responsibilityId === null && receipt.error === null &&
