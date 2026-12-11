@@ -51,7 +51,9 @@ export function TaskSupervisionMarksView(props: {
   return (
     <span className={sx(styles.inline)}>
       {status ? (
-        <span data-badge={status.badge}>
+        // A flex box, like the row it sits in: as a plain span its mark would
+        // ride the text baseline and sit above the title and the other marks.
+        <span data-badge={status.badge} className={sx(styles.inline)}>
           <StateMark
             state={status.mark.state}
             icon={asksUser ? undefined : Target}
