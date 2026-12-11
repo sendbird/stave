@@ -29,7 +29,7 @@ import {
 } from "../../src/lib/agent-runs/domain";
 import { SECOND_AGENT_RUN_REFUSAL } from "../../src/lib/supervision/automatic-turn-owner";
 import { AGENT_RUN_CLOCK_EVENT_KINDS } from "../../src/lib/agent-runs/active-time";
-import type { DelegationQueueHold } from "../../src/lib/runs/delegated-task";
+import type { DelegationQueueHold } from "../../src/lib/agent-runs/queue-hold";
 
 interface AgentRunStatement {
   get: (...params: unknown[]) => unknown;
