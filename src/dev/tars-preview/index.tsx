@@ -25,7 +25,7 @@ import { useFleetAgentRunsStore } from "@/store/fleet-agent-runs-store";
 import { useFleetFocusStore } from "@/store/fleet-focus-store";
 import { publishTarsSnapshot } from "@/store/tars-snapshot-store";
 import { buildTarsTrayFixtures } from "./tars-fixtures";
-import { addTarsCardCases } from "./tars-card-fixtures";
+import { addTarsCardCases, addTarsMergeArchiveCases } from "./tars-card-fixtures";
 import { buildTarsBriefFixtures } from "./tars-brief-fixtures";
 import { buildTarsSideViewFixtures } from "./tars-side-fixtures";
 import { buildTarsFollowUpFixtures } from "./tars-follow-up-fixtures";
@@ -107,6 +107,9 @@ export function TarsPreview() {
     }
     // `cardStates=true`: work on hold, waiting on a helper's approval, running under review-only Fleet rows, asked about a ready result, and still being prepared (`tars-card-fixtures.ts`).
     if (fixtures && params.get("cardStates") === "true") addTarsCardCases(fixtures, new Date(now), params.get("lang") === "ko");
+    // `mergeArchive=true`: work whose pull request merged, one archived by Tars (with its record in the conversation) and one kept with its reason.
+    const mergeArchived = fixtures && params.get("mergeArchive") === "true" ? addTarsMergeArchiveCases(fixtures, new Date(now)) : null;
+    if (mergeArchived && !sessionStorage.getItem("tars-preview-batches")) sessionStorage.setItem("tars-preview-batches", JSON.stringify([mergeArchived]));
     // `workingChanges=true`: the running fix started from the user's working changes; queued work asked for them but there were none.
     if (fixtures && params.get("workingChanges") === "true") for (const row of fixtures.responsibilities) {
       if (row.id === "billing") row.workingChanges = { kind: "snapshot", commit: "3fa9c1d2e4b5a6978877665544332211aabbccdd", ref: "refs/stave/tars/message-delegate/0f1e2d3c4b5a6978" };
@@ -318,7 +321,7 @@ export function TarsPreview() {
     }
     if (params.get("suggestions") !== "noSettings") conversation.settings ??= { providerId: "codex", model: "preview-model", maxTurns: 6 };
     const bridge: TarsBridgeApi = {
-      ...(params.get("batch") === "true" ? createPreviewBatchBridge(snapshot, () => { for (const listener of changeListeners) listener({ scope: "conversation" }); }, { failOnce: params.get("batchFailure") === "once", missingWorkspace: params.get("batchMissing") === "true" }) : {}),
+      ...(params.get("batch") === "true" || mergeArchived ? createPreviewBatchBridge(snapshot, () => { for (const listener of changeListeners) listener({ scope: "conversation" }); }, { failOnce: params.get("batchFailure") === "once", missingWorkspace: params.get("batchMissing") === "true" }) : {}),
       undoAction: previewTarsActionUndo({ conversation, deliveryOutcome: params.get("withdrawal") === "pending" ? "pending" : params.get("withdrawal") === "started" ? "started" : undefined, getSnapshot: () => snapshot,
         setSnapshot: (next) => { snapshot = next; publishTarsSnapshot(structuredClone(next)); },
         changed: () => { saveConversation(); for (const listener of changeListeners) listener({ scope: "conversation" }); } }),

@@ -11,7 +11,8 @@ import { createAgentRun } from "../src/lib/agent-runs/domain";
 import { getBuiltinAgent } from "../src/lib/agents/starters";
 import type { AgentRunDetail } from "../src/lib/agent-runs/api";
 import { createTarsRuntime, type TarsRuntimePorts } from "../electron/host-service/tars-runtime";
-import { collectTarsAttention, tarsLaneOf } from "../src/lib/tars/attention";
+import { collectTarsAttention } from "../src/lib/tars/attention";
+import { tarsLaneOf } from "../src/lib/tars/next-step";
 import { tarsControlsFor } from "../src/lib/tars/tray-model";
 
 const NOW = "2026-11-05T00:00:00.000Z";
@@ -295,7 +296,7 @@ describe("the host losing a task is not the user taking it over", () => {
     // It is in "needs you" with its own row, and offers a way on besides Cancel.
     const signals = collectTarsAttention(f.store.snapshot());
     expect(signals).toMatchObject([{ kind: "tars-blocked", responsibilityId: f.row.id }]);
-    expect(tarsLaneOf(blocked, new Set(signals.map((signal) => signal.responsibilityId)))).toBe("needsYou");
+    expect(tarsLaneOf(blocked, signals)).toBe("needsYou");
     expect(tarsControlsFor(blocked)).toEqual(["resume", "takeover", "cancel"]);
     // The same loss observed again changes nothing: no new revision, no second event.
     await f.tick();

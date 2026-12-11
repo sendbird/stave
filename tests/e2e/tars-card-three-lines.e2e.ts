@@ -2,21 +2,33 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 
 /**
  * A Tars work card reads in three lines on the real components in the Tars
- * preview: its title, one sentence, then its state with one action. Everything
- * else is the card's detail, which the title opens. The same work's progress
- * is not repeated in the conversation or above the composer.
+ * preview: its title, which opens the work's task; one line that says who does
+ * what next; then the shortcuts to what the work made and the one button that
+ * line calls for. Everything else is the card's detail, which the chevron
+ * beside the title opens. The same work's progress is not repeated in the
+ * conversation or above the composer.
  */
 
 const POPOVER_BELOW = 1088;
 
-/** The cases, by fixture: `work` has a decision to confirm, running, queued and user-held work; `outputs` blocked work; `gallery` work finished with a pull request. */
+/**
+ * The cases, by fixture: `work` has a decision to confirm, running, queued and
+ * user-held work; `outputs` blocked work; `gallery` work finished with a pull
+ * request. `actor` is who the line names; `controls` every control a folded
+ * card shows, in order.
+ */
 const CASES = [
-  { fixture: "tray=true&live=true&queued=true", id: "release", state: "waiting", primary: "confirm" },
-  { fixture: "tray=true&live=true&queued=true", id: "billing", state: "working", primary: "openTask" },
-  { fixture: "tray=true&live=true&queued=true", id: "search-index", state: "on-hold", primary: "startNow" },
-  { fixture: "outputs=true", id: "search", state: "blocked", primary: "openReport" },
-  { fixture: "gallery=true", id: "docs", state: "finished", primary: "openPullRequest" },
+  { fixture: "tray=true&live=true&queued=true", id: "release", lane: "needsYou", actor: "you", next: "confirm", controls: ["title", "details", "shortcut:workspace", "confirm"] },
+  { fixture: "tray=true&live=true&queued=true", id: "billing", lane: "running", actor: "tars", next: "working", controls: ["title", "details", "shortcut:workspace"] },
+  // Work the user took over is in progress, with the way back as its one button.
+  { fixture: "tray=true&live=true&queued=true", id: "migration", lane: "running", actor: "waiting", next: "takenOver", controls: ["title", "details", "shortcut:workspace", "handBack"] },
+  // Queued work has no task yet: its title is text, and it has nothing to link to.
+  { fixture: "tray=true&live=true&queued=true", id: "search-index", lane: "running", actor: "waiting", next: "queueCapacity", controls: ["details", "startNow"] },
+  { fixture: "outputs=true", id: "search", lane: "needsYou", actor: "you", next: "unmet", controls: ["title", "details", "shortcut:changes", "shortcut:workspace", "openReport"] },
+  { fixture: "gallery=true", id: "docs", lane: "done", actor: "done", next: "donePullRequest", controls: ["title", "details", "shortcut:pullRequest", "shortcut:workspace", "openPullRequest"] },
 ] as const;
+
+const ACTOR_WORD = { en: { you: "You", tars: "Tars", waiting: "Waiting", done: "Done" }, ko: { you: "나", tars: "Tars", waiting: "대기", done: "끝남" } } as const;
 
 async function openTray(page: Page, query: string, width: number) {
   await page.setViewportSize({ width, height: 900 });
@@ -38,24 +50,35 @@ async function measure(card: Locator) {
   return card.evaluate((node) => {
     const visible = (element: Element) => element.checkVisibility() && element.getBoundingClientRect().height > 0;
     const box = (element: Element) => element.getBoundingClientRect();
+    const middle = (element: Element) => (box(element).top + box(element).bottom) / 2;
     const rows = [...node.children].filter(visible).map((child) => ({ top: box(child).top, bottom: box(child).bottom }));
     const title = node.querySelector("[data-tars-card-title]");
-    const sentence = node.querySelector("[data-tars-card-sentence]");
-    const state = node.querySelector("[data-tars-card-state]");
+    const line = node.querySelector("[data-tars-card-next] p");
+    const who = node.querySelector("[data-tars-next-who]");
     const primary = node.querySelector("[data-tars-card-primary]");
+    const shortcuts = [...node.querySelectorAll("[data-tars-shortcut]")].filter(visible);
     const controls = [...node.querySelectorAll("button, a")].filter(visible);
+    const name = (control: Element) => control.hasAttribute("data-tars-card-title") ? "title" : control.hasAttribute("data-tars-card-details") ? "details"
+      : control.hasAttribute("data-tars-queue-grip") ? "grip" : control.getAttribute("data-tars-card-primary")
+      ?? (control.getAttribute("data-tars-shortcut") ? `shortcut:${control.getAttribute("data-tars-shortcut")}` : "other");
     return {
       rows: rows.length,
       ordered: rows.every((row, index) => index === 0 || row.top >= rows[index - 1]!.bottom - 0.5),
-      controls: controls.map((control) => control.hasAttribute("data-tars-card-title") ? "title" : control.getAttribute("data-tars-card-primary") ?? control.getAttribute("data-tars-queue-grip") ?? "other"),
+      controls: controls.map(name),
+      // Every control says what it is: a visible label, or a name for the one icon button.
+      named: controls.every((control) => Boolean((control.textContent ?? "").trim() || control.getAttribute("aria-label"))),
       titleText: title?.textContent?.trim() ?? "",
-      sentenceText: sentence?.textContent?.trim() ?? "",
-      sentenceLines: sentence ? Math.round(box(sentence).height / Number.parseFloat(getComputedStyle(sentence.firstElementChild ?? sentence).lineHeight)) : 0,
-      stateText: state?.textContent?.trim() ?? "",
-      // The state and the one action share the third line.
-      sameLine: Boolean(state && primary) && Math.abs((box(state!).top + box(state!).bottom) / 2 - (box(primary!).top + box(primary!).bottom) / 2) <= 1.5,
+      titleKind: title?.getAttribute("data-tars-card-title") ?? "",
+      lineText: line?.textContent?.trim() ?? "",
+      who: who?.textContent ?? "",
+      lineLines: line ? Math.round(box(line).height / Number.parseFloat(getComputedStyle(line).lineHeight)) : 0,
+      // The shortcuts share one line, and the one button sits on it or, when the card is too narrow for both, on the line below.
+      shortcutsOneLine: shortcuts.every((shortcut) => Math.abs(middle(shortcut) - middle(shortcuts[0]!)) <= 1.5),
+      primaryBelowLine: !primary || !line || box(primary).top >= box(line).bottom - 0.5,
+      primaryBesideShortcuts: Boolean(primary && shortcuts.length) && Math.abs(middle(primary!) - middle(shortcuts[0]!)) <= 2,
       contained: controls.every((control) => box(control).right <= box(node).right + 0.5 && box(control).left >= box(node).left - 0.5),
-      height: box(node).height,
+      // Nothing a finger has to hit is smaller than the smallest control the design system makes.
+      smallest: Math.min(...controls.map((control) => Math.min(box(control).width, box(control).height))),
     };
   });
 }
@@ -70,19 +93,27 @@ for (const lang of ["en", "ko"] as const) for (const theme of ["light", "dark"] 
       if (entry.fixture !== fixture) { fixture = entry.fixture; await openTray(page, `${fixture}&lang=${lang}&theme=${theme}&density=${density}`, width); }
       const card = page.locator(`[data-tars-card="${entry.id}"]`);
       await expect(card, entry.id).toBeVisible();
-      await expect(card, entry.id).toHaveAttribute("data-task-user-state", entry.state);
+      await expect(card, entry.id).toHaveAttribute("data-tars-lane", entry.lane);
+      await expect(card, entry.id).toHaveAttribute("data-tars-next", entry.next);
+      await expect(card, entry.id).toHaveAttribute("data-tars-next-actor", entry.actor);
       await expect(card.locator("[data-tars-card-detail]"), entry.id).toBeHidden();
       const shown = await measure(card);
       expect(shown.rows, entry.id).toBe(3);
       expect(shown.ordered, entry.id).toBe(true);
-      // Exactly two controls: the title, which opens the detail, and the one action that fits the state.
-      expect(shown.controls, entry.id).toEqual(["title", entry.primary]);
+      expect(shown.controls, entry.id).toEqual([...entry.controls]);
+      expect(shown.named, entry.id).toBe(true);
       expect(shown.titleText.length, entry.id).toBeGreaterThan(0);
-      expect(shown.sentenceText.length, entry.id).toBeGreaterThan(0);
-      expect(shown.sentenceLines, entry.id).toBeLessThanOrEqual(2);
-      expect(shown.stateText.length, entry.id).toBeGreaterThan(0);
-      expect(shown.sameLine, entry.id).toBe(true);
+      expect(shown.titleKind, entry.id).toBe(entry.controls.includes("title" as never) ? "link" : "plain");
+      // The line begins with who acts, and that word alone is weighted.
+      expect(shown.who, entry.id).toBe(ACTOR_WORD[lang][entry.actor]);
+      expect(shown.lineText.startsWith(`${ACTOR_WORD[lang][entry.actor]}: `), entry.id).toBe(true);
+      expect(shown.lineLines, entry.id).toBeLessThanOrEqual(2);
+      expect(shown.shortcutsOneLine, entry.id).toBe(true);
+      expect(shown.primaryBelowLine, entry.id).toBe(true);
+      if (width === 1440 && entry.controls.some((control) => control.startsWith("shortcut:")) && entry.controls.length > entry.controls.findLastIndex((control) => control.startsWith("shortcut:")) + 1)
+        expect(shown.primaryBesideShortcuts, entry.id).toBe(true);
       expect(shown.contained, entry.id).toBe(true);
+      expect(shown.smallest, entry.id).toBeGreaterThanOrEqual(20);
     }
   });
 }
@@ -108,17 +139,17 @@ async function overflow(page: Page) {
       const inner = Number.parseFloat(getComputedStyle(lane).paddingInlineEnd);
       if (box(card).right > box(lane).right - inner + 0.5 || box(card).left < box(lane).left - 0.5) faults.push(`${id}: the card passes its lane by ${Math.round(box(card).right - (box(lane).right - inner))}px`);
       if (card.scrollWidth > card.clientWidth) faults.push(`${id}: content is ${card.scrollWidth - card.clientWidth}px wider than the card`);
-      // The title row keeps its chevron inside, the sentence its text, the state row its action; open, the detail keeps every control.
-      const parts: Array<[string, Element | null]> = [["chevron", card.querySelector("[data-tars-card-title] svg")], ["sentence", card.querySelector("[data-tars-card-sentence]")],
-        ["state", card.querySelector("[data-tars-card-state]")], ["action", card.querySelector("[data-tars-card-primary]")],
-        ...[...card.querySelectorAll("[data-tars-card-sentence] *, [data-tars-card-detail] button, [data-tars-card-detail] a, [data-tars-card-detail] p")].map((node): [string, Element] => ["part", node])];
+      // The title row keeps its chevron inside, the line its text, the last row its shortcuts and button; open, the detail keeps every control.
+      const parts: Array<[string, Element | null]> = [["title", card.querySelector("[data-tars-card-title]")], ["chevron", card.querySelector("[data-tars-card-details]")],
+        ["line", card.querySelector("[data-tars-card-next] p")], ["action", card.querySelector("[data-tars-card-primary]")],
+        ...[...card.querySelectorAll("[data-tars-shortcut], [data-tars-card-detail] button, [data-tars-card-detail] a, [data-tars-card-detail] p")].map((node): [string, Element] => ["part", node])];
       const edge = box(card).right - Number.parseFloat(getComputedStyle(card).paddingInlineEnd);
       for (const [name, part] of parts) {
         if (part && visible(part) && box(part).right > edge + 0.5) faults.push(`${id}: ${name} "${(part.textContent ?? "").trim().slice(0, 24)}" passes the card's edge by ${Math.round(box(part).right - edge)}px`);
       }
-      const sentence = card.querySelector("[data-tars-card-sentence]")!;
-      const lines = Math.round(box(sentence).height / Number.parseFloat(getComputedStyle(sentence.firstElementChild ?? sentence).lineHeight));
-      if (lines > 2) faults.push(`${id}: the sentence takes ${lines} lines`);
+      const line = card.querySelector("[data-tars-card-next] p")!;
+      const lines = Math.round(box(line).height / Number.parseFloat(getComputedStyle(line).lineHeight));
+      if (lines > 2) faults.push(`${id}: the line takes ${lines} lines`);
     }
     return { cards: cards.length, faults };
   });
@@ -129,82 +160,94 @@ for (const lang of ["en", "ko"] as const) for (const density of ["regular", "com
     test.setTimeout(90_000);
     // Every lane and every state rule at once; the running work under review rows carries the stale-progress line, the longest live sentence.
     await openTray(page, `tray=true&live=true&queue=true&cardStates=true&lang=${lang}&density=${density}`, width);
-    await expect(page.locator('[data-tars-card="card-signals"] [data-tars-live-freshness="stale"]')).toBeVisible();
+    await expect(page.locator('[data-tars-card="card-signals"]')).toHaveAttribute("data-tars-next", "working");
     const folded = await overflow(page);
     expect(folded.cards).toBeGreaterThanOrEqual(12);
     expect(folded.faults).toEqual([]);
-    for (const title of await page.locator("[data-tars-card] [data-tars-card-title]").all()) await title.click();
+    for (const details of await page.locator("[data-tars-card] [data-tars-card-details]").all()) await details.click();
     await expect(page.locator('[data-tars-card-open="false"]')).toHaveCount(0);
     // A chevron's box is wider than itself while it turns.
-    await page.evaluate(() => Promise.all([...document.querySelectorAll("[data-tars-card-title] svg")].flatMap((node) => node.getAnimations().map((animation) => animation.finished))));
+    await page.evaluate(() => Promise.all([...document.querySelectorAll("[data-tars-card-details] svg")].flatMap((node) => node.getAnimations().map((animation) => animation.finished))));
     expect((await overflow(page)).faults).toEqual([]);
   });
 }
 
 for (const [lang, width] of [["ko", 390], ["en", 1440]] as const) {
-  test(`each lane's header counts the cards the lane shows, and the indicator says the same numbers · ${lang} · ${width}px`, async ({ page }) => {
-    // Fleet lists six rows for the four pieces of work that need the user here: two review rows for one task, a question and a result review for another.
+  test(`the tray has exactly three groups, each header counts the cards it shows, and the indicator says the same numbers · ${lang} · ${width}px`, async ({ page }) => {
+    // Fleet lists rows for the work that needs the user here; work that runs under review-only rows, waits on a limit or was taken over stays in progress.
     const view = await openTray(page, `tray=true&live=true&cardStates=true&lang=${lang}`, width);
-    const lanes = await page.locator("[data-tars-tray-lane]").evaluateAll((nodes) => Object.fromEntries(nodes.filter((node) => node.getAttribute("data-tars-tray-lane") !== "outputs").map((node) => [
-      node.getAttribute("data-tars-tray-lane")!, { count: Number(node.querySelector("[data-tars-lane-count]")!.textContent), cards: node.querySelectorAll("[data-tars-card]").length }])));
-    expect(lanes).toEqual({ needsYou: { count: 4, cards: 4 }, running: { count: 4, cards: 4 }, done: { count: 1, cards: 1 } });
-    expect(await page.locator('[data-tars-tray-lane="needsYou"] [data-tars-attention]').count()).toBe(6);
-    await expect(view.locator("[data-tars-tray-indicator]")).toHaveText(lang === "ko" ? "확인 필요 4 · 진행 중 4 · 끝남 1" : "4 need you · 4 in progress · 1 done");
+    const lanes = await page.locator("[data-tars-tray-lane]").evaluateAll((nodes) => nodes.map((node) => [
+      node.getAttribute("data-tars-tray-lane")!, { count: Number(node.querySelector("[data-tars-lane-count]")!.textContent), cards: node.querySelectorAll("[data-tars-card]").length }]));
+    expect(lanes).toEqual([["needsYou", { count: 3, cards: 3 }], ["running", { count: 5, cards: 5 }], ["done", { count: 1, cards: 1 }]]);
+    await expect(page.locator("[data-tars-lane-head] button[aria-expanded]")).toHaveText(lang === "ko" ? [/^확인 필요\s*3$/, /^진행 중\s*5$/, /^끝남\s*1$/] : [/^Needs you\s*3$/, /^In progress\s*5$/, /^Done\s*1$/]);
+    // The outputs are no group of the tray; this fixture has none, so their button is not there either.
+    await expect(page.locator('[data-tars-tray-lane="outputs"], [data-tars-outputs-button]')).toHaveCount(0);
+    // A card's group is who its line names.
+    expect(await page.locator("[data-tars-card]").evaluateAll((nodes) => nodes.every((node) => {
+      const actor = node.getAttribute("data-tars-next-actor"), lane = node.getAttribute("data-tars-lane");
+      return actor === "you" ? lane === "needsYou" : actor === "done" ? lane === "done" : lane === "running";
+    }))).toBe(true);
+    await expect(view.locator("[data-tars-tray-indicator]")).toHaveText(lang === "ko" ? "확인 필요 3 · 진행 중 5 · 끝남 1" : "3 need you · 5 in progress · 1 done");
   });
 }
 
-test("the state is one of the task's words, in both languages, and only running work moves", async ({ page }) => {
-  for (const [lang, words] of [["en", { release: "Needs you", billing: "Working", "search-index": "Waiting", migration: "Waiting", docs: "Done" }],
-    ["ko", { release: "사용자 확인 필요", billing: "작업 중", "search-index": "대기 중", migration: "대기 중", docs: "완료" }]] as const) {
+test("the line names who acts in both languages, and only running work moves", async ({ page }) => {
+  for (const lang of ["en", "ko"] as const) {
     await openTray(page, `tray=true&live=true&queued=true&lang=${lang}`, 1440);
-    for (const [id, word] of Object.entries(words)) await expect(page.locator(`[data-tars-card="${id}"] [data-tars-card-state]`), id).toHaveText(word);
-    // Tars's own state words are not on a folded card.
-    for (const id of Object.keys(words)) await expect(page.locator(`[data-tars-card="${id}"] [data-tars-state]`), id).toHaveCount(0);
+    for (const [id, actor] of Object.entries({ release: "you", billing: "tars", "search-index": "waiting", migration: "waiting", docs: "done" } as const))
+      await expect(page.locator(`[data-tars-card="${id}"] [data-tars-next-who]`), id).toHaveText(ACTOR_WORD[lang][actor]);
   }
-  await expect(page.locator('[data-tars-card="billing"] [data-tars-card-state] [data-motion="moving"]')).toHaveCount(1);
-  await expect(page.locator('[data-tars-card="search-index"] [data-tars-card-state] [data-motion="moving"]')).toHaveCount(0);
+  await expect(page.locator('[data-tars-card="release"] [data-tars-card-next] p')).toHaveText("나: Tars의 재개 제안 확인");
+  await expect(page.locator('[data-tars-card="billing"] [data-tars-card-next] [data-motion="moving"]')).toHaveCount(1);
+  await expect(page.locator('[data-tars-card="search-index"] [data-tars-card-next] [data-motion="moving"]')).toHaveCount(0);
   // Work the user took over wears the neutral waiting mark, never the warning one, and keeps Hand back as its action.
   const taken = page.locator('[data-tars-card="migration"]');
-  await expect(taken.locator('[data-tars-card-state] [data-state="waiting"]')).toHaveCount(1);
-  await expect(taken.locator('[data-tars-card-state] [data-state="halted"]')).toHaveCount(0);
+  await expect(taken).toHaveAttribute("data-tars-lane", "running");
+  await expect(taken.locator('[data-tars-card-next] [data-state="waiting"]')).toHaveCount(1);
+  await expect(taken.locator('[data-tars-card-next] [data-state="halted"]')).toHaveCount(0);
   await expect(taken.locator('[data-tars-card-primary="handBack"]')).toBeVisible();
 });
 
 test("cases beyond the lanes read right: on hold, a helper's request, review-only rows, a question about a ready result, work being prepared", async ({ page }) => {
   test.setTimeout(90_000);
   const cases = [
-    { id: "card-hold", state: "on-hold", word: { en: "Waiting", ko: "대기 중" }, controls: ["title"] },
-    { id: "card-helper", state: "waiting", word: { en: "Needs you", ko: "사용자 확인 필요" }, controls: ["title", "openTask"] },
+    { id: "card-hold", lane: "running", actor: "waiting", rows: 3, controls: ["title", "details", "shortcut:workspace"] },
+    { id: "card-helper", lane: "needsYou", actor: "you", rows: 3, controls: ["title", "details", "shortcut:workspace", "openTask"] },
     // A pull request ready to merge and a quiet turn are Fleet's review rows: the work still runs.
-    { id: "card-signals", state: "working", word: { en: "Working", ko: "작업 중" }, controls: ["title", "openTask"] },
-    { id: "card-question", state: "waiting", word: { en: "Needs you", ko: "사용자 확인 필요" }, controls: ["title", "answer"] },
-    // Work that has not started waits, and says for what; it never reads as working.
-    { id: "card-preparing", state: "on-hold", word: { en: "Waiting", ko: "대기 중" }, controls: ["title"] },
+    { id: "card-signals", lane: "running", actor: "tars", rows: 3, controls: ["title", "details", "shortcut:workspace"] },
+    { id: "card-question", lane: "needsYou", actor: "you", rows: 3, controls: ["title", "details", "shortcut:workspace", "answer"] },
+    // Work that has not started has no task to open, no workspace to go to and no button: two lines.
+    { id: "card-preparing", lane: "running", actor: "tars", rows: 2, controls: ["details"] },
   ] as const;
   for (const lang of ["en", "ko"] as const) for (const width of [1440, 390] as const) {
     await openTray(page, `tray=true&cardStates=true&lang=${lang}`, width);
     for (const entry of cases) {
       const card = page.locator(`[data-tars-card="${entry.id}"]`);
-      await expect(card, entry.id).toHaveAttribute("data-task-user-state", entry.state);
-      await expect(card.locator("[data-tars-card-state]"), entry.id).toHaveText(entry.word[lang]);
+      await expect(card, entry.id).toHaveAttribute("data-tars-lane", entry.lane);
+      await expect(card, entry.id).toHaveAttribute("data-tars-next-actor", entry.actor);
       const shown = await measure(card);
-      expect(shown.rows, entry.id).toBe(3);
+      expect(shown.rows, entry.id).toBe(entry.rows);
       expect(shown.controls, entry.id).toEqual([...entry.controls]);
-      expect(shown.sentenceText.length, entry.id).toBeGreaterThan(0);
-      expect(shown.sentenceLines, entry.id).toBeLessThanOrEqual(2);
+      expect(shown.who, entry.id).toBe(ACTOR_WORD[lang][entry.actor]);
+      expect(shown.lineLines, entry.id).toBeLessThanOrEqual(2);
       expect(shown.contained, entry.id).toBe(true);
     }
-    if (lang !== "en") continue;
+    const line = (id: string) => page.locator(`[data-tars-card="${id}"] [data-tars-card-next] p`);
+    if (lang === "ko") {
+      await expect(line("card-question")).toHaveText("나: 질문에 답변 — “모바일에서도 저장된 카드를 맨 앞에 둘까요?”");
+      await expect(line("card-preparing")).toHaveText("Tars: 워크스페이스 준비 중");
+      continue;
+    }
     // On hold says when it resumes; a request and a question say themselves.
-    await expect(page.locator('[data-tars-card="card-hold"] [data-tars-card-sentence]')).toContainText("Waiting for usage reset at");
-    await expect(page.locator('[data-tars-card="card-helper"] [data-tars-card-sentence]')).toHaveText("Bash: bun run db:migrate --target invoices");
-    await expect(page.locator('[data-tars-card="card-question"] [data-tars-card-sentence]')).toHaveText("Tars asks: Should the saved card stay first on mobile too?");
-    await expect(page.locator('[data-tars-card="card-preparing"] [data-tars-card-sentence]')).toHaveText("Preparing the workspace. The work starts once it is ready.");
+    await expect(line("card-hold")).toContainText("Waiting: provider limit resets ");
+    await expect(line("card-helper")).toHaveText("You: approve Bash: bun run db:migrate --target invoices");
+    await expect(line("card-question")).toHaveText("You: answer “Should the saved card stay first on mobile too?”");
+    await expect(line("card-preparing")).toHaveText("Tars: preparing the workspace");
   }
 });
 
-test("Open task on a card that waits on a helper opens the helper's task in its workspace; the work's own task stays in the detail", async ({ page }) => {
-  await openTray(page, "tray=true&cardStates=true&lang=en", 1440);
+/** Replaces the store's task navigation with a recorder, and returns what it was last asked to open. */
+async function recordOpenedTask(page: Page) {
   await page.evaluate(async () => {
     const storeUrl = performance.getEntriesByType("resource").find((entry) => new URL(entry.name).pathname === "/src/store/app.store.ts")!.name;
     const { useAppStore } = await import(storeUrl);
@@ -212,26 +255,127 @@ test("Open task on a card that waits on a helper opens the helper's task in its 
       (window as unknown as { tarsOpened: unknown }).tarsOpened = target;
     } });
   });
-  const opened = () => page.evaluate(() => (window as unknown as { tarsOpened?: { taskId: string; workspaceId: string } }).tarsOpened ?? null);
+  return () => page.evaluate(() => (window as unknown as { tarsOpened?: { taskId: string; workspaceId: string } }).tarsOpened ?? null);
+}
+
+test("the title opens the work's own task, by click and by keyboard; Open task on a card that waits on a helper opens the helper's task", async ({ page }) => {
+  await openTray(page, "tray=true&cardStates=true&lang=en", 1440);
+  const opened = await recordOpenedTask(page);
   const card = page.locator('[data-tars-card="card-helper"]');
   await card.locator('[data-tars-card-primary="openTask"]').click();
   await expect.poll(opened).toMatchObject({ taskId: "task-card-helper-child", workspaceId: "exec-card-helper-child" });
-  await card.locator("[data-tars-card-title]").click();
-  await card.locator("[data-tars-card-detail]").getByRole("button", { name: "Open task", exact: true }).click();
+  const title = card.locator('[data-tars-card-title="link"]');
+  await expect(title).toHaveText("Migrate the invoices table");
+  await title.click();
   await expect.poll(opened).toMatchObject({ taskId: "task-card-helper", workspaceId: "exec-card-helper" });
+  // The title is a button in the tab order; Enter follows it and never opens the detail.
+  const other = page.locator('[data-tars-card="card-question"]');
+  await other.locator('[data-tars-card-title="link"]').focus();
+  await page.keyboard.press("Enter");
+  await expect.poll(opened).toMatchObject({ taskId: "task-card-question", workspaceId: "exec-card-question" });
+  await expect(other.locator("[data-tars-card-detail]")).toBeHidden();
+  // Work whose task does not exist yet shows its title as text, with nothing to follow.
+  const preparing = page.locator('[data-tars-card="card-preparing"]');
+  await expect(preparing.locator('[data-tars-card-title="plain"]')).toHaveText("Add retries to the webhook sender");
+  await expect(preparing.locator("[data-tars-open-task], [data-tars-card-shortcuts]")).toHaveCount(0);
 });
 
-test("the title opens the detail by click and by keyboard, and everything that left the card is there", async ({ page }) => {
+for (const [lang, theme, width] of [["en", "light", 1440], ["ko", "dark", 390]] as const) {
+  test(`a work chip in the conversation still opens the work beside it, and its icon button opens the task · ${lang} · ${theme} · ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto(`/?stavePreview=tars&outputs=true&lang=${lang}&theme=${theme}`);
+    const view = page.getByTestId("tars-view");
+    await expect(view.locator("[data-tars-tray-indicator]")).toBeVisible();
+    await page.evaluate(() => document.fonts.ready);
+    const opened = await recordOpenedTask(page);
+    const pair = view.locator("[data-tars-record-work-pair]").filter({ hasText: "Show the saved card first at checkout" }).first();
+    const chip = pair.locator('[data-tars-record-open="checkout"]');
+    const task = pair.locator('[data-tars-record-open-task="checkout"]');
+    await expect(task).toHaveAccessibleName(lang === "ko" ? "작업 열기: Show the saved card first at checkout" : "Open task: Show the saved card first at checkout");
+    // One pill: the icon button follows the chip on its line, at its height, and is wide enough to hit.
+    expect(await pair.evaluate((node) => {
+      const [lead, icon] = [...node.querySelectorAll("button")].map((button) => button.getBoundingClientRect());
+      return { level: Math.abs(lead!.top - icon!.top) <= 0.5 && Math.abs(lead!.height - icon!.height) <= 0.5, joined: Math.abs(icon!.left - lead!.right) <= 1.5, wide: icon!.width >= icon!.height - 0.5 };
+    })).toEqual({ level: true, joined: true, wide: true });
+    await task.hover();
+    await expect(page.getByRole("tooltip")).toHaveText(lang === "ko" ? "작업 열기: Show the saved card first at checkout" : "Open task: Show the saved card first at checkout");
+    await page.mouse.move(0, 0);
+    // The icon opens the task and leaves the side view shut.
+    await chip.focus();
+    await page.keyboard.press("Tab");
+    await expect(task).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect.poll(opened).toMatchObject({ taskId: "task-checkout" });
+    await expect(view.locator("[data-tars-side-view]")).toHaveCount(0);
+    // The chip itself keeps opening the work beside the conversation.
+    await chip.click();
+    await expect(page.locator("[data-tars-side-view]")).toBeVisible();
+  });
+}
+
+for (const width of [1440, 390] as const) {
+  test(`the shortcuts are labelled links to the pull request, the changes and the workspace, shown only when there is a target · ${width}px`, async ({ page }) => {
+    await openTray(page, "gallery=true&lang=en", width);
+    const published = page.locator('[data-tars-card="result-published"]');
+    const shortcuts = published.locator("[data-tars-card-shortcuts]");
+    await expect(shortcuts).toHaveAttribute("aria-label", /^Shortcuts for /);
+    // The pull request is a real link that opens outside Stave.
+    const pullRequest = shortcuts.locator('a[data-tars-shortcut="pullRequest"]');
+    await expect(pullRequest).toHaveText("PR #57");
+    await expect(pullRequest).toHaveAttribute("href", /^https:\/\//);
+    await expect(shortcuts.locator('button[data-tars-shortcut="changes"]')).toHaveText(/changed files?$/);
+    await expect(shortcuts.locator('button[data-tars-shortcut="workspace"]')).toHaveText("Workspace");
+    // Work with no pull request and no recorded change has neither link.
+    const plain = page.locator('[data-tars-card="gallery-onboarding"]');
+    await expect(plain.locator("[data-tars-shortcut]")).toHaveCount(1);
+    await expect(plain.locator('[data-tars-shortcut="workspace"]')).toBeVisible();
+    // Each is reachable by keyboard, in reading order after the chevron.
+    await published.locator("[data-tars-card-details]").focus();
+    for (const name of ["pullRequest", "changes", "workspace"]) {
+      await page.keyboard.press("Tab");
+      await expect(shortcuts.locator(`[data-tars-shortcut="${name}"]`)).toBeFocused();
+    }
+    // Changes opens the side view on the work's changes.
+    await shortcuts.locator('[data-tars-shortcut="changes"]').click();
+    await expect(page.locator('[data-tars-side-view][data-tars-side-kind="changes"], [data-tars-side-view="changes"]').first()).toBeVisible();
+  });
+}
+
+test("the workspace shortcut goes to the workspace the work runs in", async ({ page }) => {
+  await openTray(page, "tray=true&cardStates=true&lang=en", 1440);
+  await page.evaluate(async () => {
+    const storeUrl = performance.getEntriesByType("resource").find((entry) => new URL(entry.name).pathname === "/src/store/app.store.ts")!.name;
+    const { useAppStore } = await import(storeUrl);
+    // The navigation resolves the workspace against the registered projects, so the fixture registers the one the work runs in.
+    const state = useAppStore.getState();
+    const workspace = { id: "exec-card-hold", name: "pricing-copy", updatedAt: new Date().toISOString() };
+    useAppStore.setState({
+      recentRepositories: [{ ...(state.recentRepositories[0] ?? {}), repositoryPath: state.repositoryPath, workspaces: [workspace] }],
+      workspaces: [...state.workspaces, workspace],
+      refreshWorkspaces: async () => {},
+      exitToWorkspace: () => {},
+      switchWorkspace: async ({ workspaceId }: { workspaceId: string }) => {
+        (window as unknown as { tarsWorkspace: string }).tarsWorkspace = workspaceId;
+        useAppStore.setState({ activeWorkspaceId: workspaceId });
+      },
+    });
+  });
+  await page.locator('[data-tars-card="card-hold"] [data-tars-shortcut="workspace"]').click();
+  await expect.poll(() => page.evaluate(() => (window as unknown as { tarsWorkspace?: string }).tarsWorkspace ?? null)).toBe("exec-card-hold");
+});
+
+test("the chevron opens the detail by click and by keyboard, and everything that left the card is there", async ({ page }) => {
   await openTray(page, "tray=true&live=true&queued=true&lang=en", 1440);
   const card = page.locator('[data-tars-card="billing"]');
-  const title = card.locator("[data-tars-card-title]");
+  const chevron = card.locator("[data-tars-card-details]");
   const detail = card.locator("[data-tars-card-detail]");
-  await expect(title).toHaveAttribute("aria-expanded", "false");
-  await title.focus();
+  await expect(chevron).toHaveAccessibleName("Details of Fix the billing export on empty invoice lists");
+  await expect(chevron).toHaveAttribute("aria-expanded", "false");
+  await chevron.focus();
   await page.keyboard.press("Enter");
-  await expect(title).toHaveAttribute("aria-expanded", "true");
+  await expect(chevron).toHaveAttribute("aria-expanded", "true");
   await expect(detail).toBeVisible();
-  expect(await title.getAttribute("aria-controls")).toBe(await detail.getAttribute("id"));
+  expect(await chevron.getAttribute("aria-controls")).toBe(await detail.getAttribute("id"));
   // Owner, helpers, branch, model, stages, the goal, recent progress and the secondary controls; no turns left.
   await expect(detail.locator("[data-tars-facts]")).toHaveText("Owner: Tars · 2 helpers working");
   await expect(detail.locator("[data-tars-branch]")).toBeVisible();
@@ -245,6 +389,8 @@ test("the title opens the detail by click and by keyboard, and everything that l
   await expect(detail.locator("[data-tars-select-work]")).toBeVisible();
   await expect(detail.locator("[data-tars-monitor-brief]")).toBeVisible();
   await expect(detail.locator("[data-tars-monitor-timeline]")).toBeVisible();
+  // The task is the title's to open, so the detail repeats no Open task button.
+  await expect(detail.getByRole("button", { name: "Open task", exact: true })).toHaveCount(0);
   // Take over and Cancel work stay one menu away.
   await detail.locator("[data-tars-more-actions]").click();
   await expect(page.getByRole("menuitem", { name: "Take over" })).toBeVisible();
@@ -254,23 +400,24 @@ test("the title opens the detail by click and by keyboard, and everything that l
   const geometry = await card.evaluate((node) => {
     const box = (element: Element) => element.getBoundingClientRect();
     const detail = node.querySelector("[data-tars-card-detail]")!;
-    return { stateAbove: box(node.querySelector("[data-tars-card-state]")!).bottom <= box(detail).top + 0.5,
+    return { linesAbove: box(node.querySelector("[data-tars-card-foot]")!).bottom <= box(detail).top + 0.5,
       inside: [...detail.querySelectorAll("button")].every((button) => box(button).right <= box(node).right + 0.5) };
   });
-  expect(geometry).toEqual({ stateAbove: true, inside: true });
-  await title.click();
+  expect(geometry).toEqual({ linesAbove: true, inside: true });
+  await chevron.click();
   await expect(detail).toBeHidden();
-  await expect(title).toHaveAttribute("aria-expanded", "false");
+  await expect(chevron).toHaveAttribute("aria-expanded", "false");
 });
 
-test("a queued card keeps its reorder grip on the state line and its queue moves in the detail", async ({ page }) => {
+test("a queued card keeps its reorder grip on the line and its queue moves in the detail", async ({ page }) => {
   await openTray(page, "tray=true&queue=true&lang=en", 1440);
   const card = page.locator('[data-tars-card="queue-search"]');
-  await expect(card).toHaveAttribute("data-task-user-state", "on-hold");
+  await expect(card).toHaveAttribute("data-tars-next", "queueTurn");
   const shown = await measure(card);
   expect(shown.rows).toBe(3);
-  expect(shown.controls).toEqual(["title", "queue-search", "startNow"]);
-  await card.locator("[data-tars-card-title]").click();
+  expect(shown.controls).toEqual(["details", "grip", "startNow"]);
+  expect(shown.titleKind).toBe("plain");
+  await card.locator("[data-tars-card-details]").click();
   await card.locator("[data-tars-more-actions]").click();
   await expect(page.getByRole("menuitem", { name: "Do first" })).toBeVisible();
   await expect(page.getByRole("menuitem", { name: "Do later" })).toBeVisible();
@@ -279,8 +426,11 @@ test("a queued card keeps its reorder grip on the state line and its queue moves
 test("a card's progress is not repeated in the conversation or above the composer", async ({ page }) => {
   await openTray(page, "tray=true&live=true&lang=en", 1440);
   const view = page.getByTestId("tars-view");
-  // The card is the one place that says what the running work is doing.
-  await expect(page.locator('[data-tars-card="billing"] [data-tars-card-sentence]')).toContainText("Running the tests");
+  // The card is the one place that says what the running work is doing: its line names the stage, its detail the live activity.
+  const card = page.locator('[data-tars-card="billing"]');
+  await expect(card.locator("[data-tars-card-next] p")).toHaveText("Tars: on stage Cause, attempt 2");
+  await card.locator("[data-tars-card-details]").click();
+  await expect(card.locator("[data-tars-card-detail] [data-tars-live-line]")).toContainText("Running the tests");
   // The conversation keeps the delegation as a record: its title, no state, stage count or live line.
   const flow = view.locator('[data-tars-flow="billing"]');
   await expect(flow).toBeVisible();
@@ -329,7 +479,7 @@ for (const width of [1440, 390] as const) {
   test(`Answer on a card that waits on a question shows its decision card in the conversation · ${width}px`, async ({ page }) => {
     await openTray(page, "decision=unverified&lang=en", width);
     const card = page.locator('[data-tars-card="preview-responsibility"]');
-    await expect(card).toHaveAttribute("data-task-user-state", "waiting");
+    await expect(card).toHaveAttribute("data-tars-next-actor", "you");
     const answer = card.locator('[data-tars-card-primary="answer"]');
     await expect(answer).toHaveText("Answer");
     await answer.click();
@@ -341,18 +491,27 @@ for (const width of [1440, 390] as const) {
   });
 }
 
-test("an ended user run offers task navigation and cancellation in both tray layouts", async ({ page }) => {
-  for (const { lang, theme, density, width, owner } of [
-    { lang: "en", theme: "light", density: "regular", width: 1440, owner: "Owner: you · Tars observing" },
-    { lang: "ko", theme: "dark", density: "compact", width: 390, owner: "담당: 나 · Tars 관찰 중" },
+test("an ended user run asks for Resume first and keeps its other ways out in the detail, in both tray layouts", async ({ page }) => {
+  for (const { lang, theme, density, width, owner, line } of [
+    { lang: "en", theme: "light", density: "regular", width: 1440, owner: "Owner: you · Tars observing", line: "You: resume so Tars can check what your run did" },
+    { lang: "ko", theme: "dark", density: "compact", width: 390, owner: "담당: 나 · Tars 관찰 중", line: "나: 재개 — Tars가 직접 실행한 결과를 확인" },
   ]) {
     await openTray(page, `outputs=true&observed=true&lang=${lang}&theme=${theme}&density=${density}`, width);
     const card = page.locator('[data-tars-card="search"]');
-    await expect(card.locator('[data-tars-card-primary="openTask"]')).toBeVisible();
-    await card.locator("[data-tars-card-title]").click();
+    await expect(card).toHaveAttribute("data-tars-lane", "needsYou");
+    await expect(card.locator("[data-tars-card-next] p")).toHaveText(line);
+    // One primary button: Resume. The task is the title's to open.
+    await expect(card.locator("[data-tars-card-primary]")).toHaveCount(1);
+    await expect(card.locator('[data-tars-card-primary="resume"]')).toBeVisible();
+    await expect(card.locator('[data-tars-card-title="link"]')).toBeVisible();
+    await card.locator("[data-tars-card-details]").click();
     const detail = card.locator("[data-tars-card-detail]");
     await expect(detail).toContainText(owner);
-    await expect(detail.locator('[data-tars-action="cancel"]')).toBeVisible();
-    await expect(detail.locator('[data-tars-action="resume"], [data-tars-action="takeover"]')).toHaveCount(0);
+    // Accepting it as done and cancelling stay one menu away, never beside the primary.
+    await expect(detail.locator('[data-tars-action="resume"], [data-tars-action="takeover"], [data-tars-action="cancel"], [data-tars-action="acceptCompletion"]')).toHaveCount(0);
+    await detail.locator("[data-tars-more-actions]").click();
+    await expect(page.locator('[role="menuitem"][data-tars-action="acceptCompletion"], [role="menuitem"][data-tars-menu-action="acceptCompletion"]').or(page.getByRole("menuitem", { name: lang === "ko" ? /완료로 인정|인정/ : /Accept/ })).first()).toBeVisible();
+    await expect(page.getByRole("menuitem", { name: lang === "ko" ? /취소/ : /Cancel work/ })).toBeVisible();
+    await page.keyboard.press("Escape");
   }
 });

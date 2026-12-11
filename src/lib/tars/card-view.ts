@@ -1,146 +1,28 @@
-import { i18n } from "@/i18n/runtime";
-import { describeAgentRunStatus, type AgentRunBadge } from "@/lib/agent-runs/agent-run-status";
-import { resolveTaskUserState, type TaskStateFacts, type TaskUserStatus } from "@/lib/task-user-state";
-import { isTarsPublicationFailed, tarsStateSignalId } from "./attention";
-import { tarsGoalNext } from "./completion";
+import { i18n, type I18nKey } from "@/i18n/runtime";
+import { formatDuration, formatTime } from "@/i18n/format";
+import { describeAgentRunStatus } from "@/lib/agent-runs/agent-run-status";
+import type { AgentRunDetail } from "@/lib/agent-runs/api";
+import type { WorkState } from "@/components/aui/components/state-vocabulary";
 import { tarsSummaryExcerpt } from "./completion-summary";
-import { describeTarsMergeArchiveNote, describeTarsQueueWait, describeTarsResponsibilityDetail } from "./detail";
-import { isTarsWorkRunning } from "./live-progress";
+import { describeTarsMergeArchiveReasons } from "./detail";
+import type { TarsLiveProgress } from "./live-progress";
+import { TARS_NEXT_ACTOR, tarsNextStep, type TarsNextActor, type TarsNextCode } from "./next-step";
 import { tarsRecordedChangeCount } from "./outputs-model";
+import type { TarsPublishReason } from "./publication";
 import { isTarsPublishable } from "./publish-model";
 import { projectTarsReport } from "./report-model";
 import type { TarsTrayAttentionInput, TarsTrayAttentionRow, TarsTrayCard, TarsTrayDecision } from "./tray-model";
 import { isTarsTaskOperation, type TarsControlOperation, type TarsResponsibility } from "./types";
 
 /**
- * A Tars work card reads in three lines: the work's title, one sentence, and
- * the state with one action. This file decides the last two from what the
- * tray already knows about the work. The state is the task's user state
- * (`resolveTaskUserState`): Tars's own states and Fleet's rows are translated
- * into that function's facts here, so the card has no state words of its own.
+ * A Tars work card says one thing about its work: who has to do what next,
+ * with at most one button. `next-step.ts` decides the step as a code from the
+ * stored row and Fleet's rows; this file says that code as one translated
+ * line ("You: see which criteria are unmet") and picks the button, using what
+ * only this window knows (the run it read, the turn it observes).
  */
 
-type CardFacts = Pick<TarsTrayCard, "row" | "attention" | "controls" | "run">;
-
-/**
- * Fleet's kinds that reach the state. A request in the work's task asks the
- * user (a question, an approval, a stage sign-off); a stop says the work
- * cannot go on (Tars blocked it, its turn failed, its run's stage blocked or
- * got stuck). Fleet's review rows (a turn that went quiet while still active,
- * a pull request's status, a result to read) stop nothing and ask nothing, so
- * they never change the state; the card's detail still lists them.
- */
-const REQUEST_KINDS: ReadonlySet<string> = new Set(["user-input", "approval", "agent-run-sign-off"]);
-const HALT_KINDS: ReadonlySet<string> = new Set(["tars-blocked", "run-failed", "agent-run-blocked", "agent-run-stuck"]);
-
-/**
- * Each Tars state as the run badge it stands for. Queued, prepared and waiting
- * work is still in Tars's hands, and work the user took over is in theirs:
- * none of them stopped, so each is a run that goes on (`standbyOf` says what
- * the ones that do not run wait for). A pause is a held run unless it was
- * chosen (`heldByChoice`).
- */
-const BADGE_OF: Record<TarsResponsibility["state"], AgentRunBadge> = {
-  queued: "running", preparing: "running", running: "running", waiting: "running", takenOver: "running",
-  paused: "paused", blocked: "halted", resultReady: "needs-answer", completed: "completed", cancelled: "stopped",
-};
-
-/**
- * Work that stands still because someone chose so: the user took it over, or
- * it was paused, or they stopped a turn in its task (`stoppedInTask`: Tars
- * goes on after their next turn there). None is a problem. A pause that ended
- * with something wrong (Tars lost the task while pausing) carries another
- * detail code, and is a stop.
- */
-function heldByChoice(row: Pick<TarsResponsibility, "state" | "detailCode">) {
-  return row.state === "takenOver" || (row.state === "paused" && (!row.detailCode || row.detailCode === "stoppedInTask"));
-}
-
-function asksOf(card: Pick<TarsTrayCard, "row" | "attention">) {
-  // While work is held by choice, what Fleet lists for its task neither stops it nor asks anything new: it goes on when the user says.
-  const rows = heldByChoice(card.row) ? [] : card.attention;
-  const halt = rows.find((entry) => HALT_KINDS.has(entry.item.kind)) ?? null;
-  // The row Stave adds for a result that is ready is said by the state itself (a sign-off); a decision Tars proposed or asked is still one, and comes first.
-  const review = tarsStateSignalId(card.row);
-  const tars = card.attention.find((entry) => entry.item.kind === "tars-decision" && entry.item.id !== review) ?? null;
-  const task = rows.find((entry) => REQUEST_KINDS.has(entry.item.kind)) ?? null;
-  return { halt, tars, task };
-}
-
-/**
- * What the work's run waits for when nobody has to act: a usage reset with a
- * known time, or the outside event it asked to be woken by. The run's own
- * status words it, as on the Task panel; it is read only for a run that can
- * be waiting, so running work never walks its stage records here. Null when
- * the run works, needs someone, ended, or was not read by this window.
- */
-function holdOf(card: Pick<TarsTrayCard, "row" | "run">): string | null {
-  const run = card.run?.agentRun;
-  if (!run || card.row.state === "queued" || BADGE_OF[card.row.state] !== "running") return null;
-  if (!(run.state === "paused" && run.pauseReason === "usage-limit") && run.eventWait?.status !== "waiting") return null;
-  const status = describeAgentRunStatus(card.run!);
-  return status.waiting ? status.reason : null;
-}
-
-/**
- * Why work that does not run waits, when nothing is wrong with it and nobody
- * is asked to act: queued work waits for its turn (the scheduler's reason),
- * work being prepared waits for its workspace until its run exists, and work
- * held by choice waits until the user hands it back or resumes it. Null for
- * work in Tars's hands that started.
- */
-function standbyOf(row: TarsResponsibility): string | null {
-  if (heldByChoice(row)) return describeTarsResponsibilityDetail(row) ?? i18n.t(row.state === "paused" ? "shell:tars.detail.runPaused" : "shell:tars.detail.pauseReason.takenOver");
-  if (row.state === "queued") return describeTarsQueueWait(row);
-  return row.state === "preparing" && !row.agentRunId ? i18n.t("shell:tars.detail.preparingWorkspace") : null;
-}
-
-/** The Fleet row's own words, when it has some. */
-function wordsOf(entry: TarsTrayAttentionRow<TarsTrayAttentionInput> | null) {
-  return entry?.item.detail?.trim() || null;
-}
-
-/**
- * The work as `resolveTaskUserState` reads a task. A decision Tars itself
- * asks (a proposal to confirm, a question, an unverified completion) is the
- * live prompt, whatever the run does; a request left open in the work's task
- * is the task's pending decision; a row that says the work stopped is a halt.
- */
-export function tarsTaskStateFacts(card: CardFacts): TaskStateFacts {
-  const { row } = card;
-  const { halt, tars, task } = asksOf(card);
-  const taskAsk = !task ? null : task.item.kind === "approval" ? "approval" as const : "question" as const;
-  const signOff = task?.item.kind === "agent-run-sign-off";
-  // Work that waits with nothing wrong: it has not started, it is held by choice, or its run resumes on its own.
-  const hold = halt ? null : standbyOf(row) ?? holdOf(card);
-  const badge = heldByChoice(row) ? "running" : BADGE_OF[row.state];
-  const running = isTarsWorkRunning(row) && !halt && hold === null;
-  const opened = row.publication?.state === "opened" && row.publication.url ? row.publication : null;
-  return {
-    liveTurn: tars ? { pendingInteraction: tars.decision ? "approval" : "user_input" }
-      : running ? { pendingInteraction: signOff ? null : taskAsk === "approval" ? "approval" : taskAsk ? "user_input" : null } : null,
-    pendingDecision: signOff ? null : taskAsk,
-    agentRun: {
-      badge: halt && badge === "running" ? "halted" : signOff && badge === "running" ? "needs-answer" : badge,
-      reason: hold ?? describeTarsResponsibilityDetail(row) ?? wordsOf(halt),
-      waiting: hold !== null,
-      updatedAt: row.updatedAt,
-    },
-    lastTurn: null,
-    result: {
-      pullRequest: opened ? { url: opened.url!, ...(opened.number ? { number: opened.number } : {}), title: opened.title } : null,
-      // Only finished work shows a result. A card re-renders with every step its work streams, so nothing else walks the run's stage records for a count nobody reads.
-      changedFiles: card.run && row.state === "completed" ? tarsRecordedChangeCount(card.run) ?? 0 : 0,
-      answerMessageId: null,
-    },
-  };
-}
-
-/** The card's state: one of the task's user states. */
-export function tarsCardStatus(card: CardFacts): TaskUserStatus {
-  // The facts always carry a run badge, so the state is never unknown.
-  return resolveTaskUserState(tarsTaskStateFacts(card))!;
-}
+type CardFacts = Pick<TarsTrayCard, "row" | "attention" | "controls" | "run"> & Partial<Pick<TarsTrayCard, "followUp" | "progress">>;
 
 /** Why publishing a ready result failed, in the host's reason for it, and what the user can do. */
 export function describeTarsPublishFailure(row: Pick<TarsResponsibility, "publication">): string {
@@ -148,59 +30,23 @@ export function describeTarsPublishFailure(row: Pick<TarsResponsibility, "public
 }
 
 /**
- * The card's one sentence: what the work needs from the user, why it stands
- * still, or what came out. Null for work in progress whose words are what
- * Stave observes live (the card then shows its live line or the stage in hand).
- */
-export function describeTarsCardSentence(card: CardFacts, status: TaskUserStatus): string | null {
-  const { row } = card;
-  const { halt, tars, task } = asksOf(card);
-  switch (status.state) {
-    case "waiting":
-      if (tars?.decision) return i18n.t(`shell:tars.tray.decision.${tars.decision.operation}`);
-      if (tars) return wordsOf(tars) ?? i18n.t("shell:tars.tray.decision.answerInConversation");
-      if (isTarsPublicationFailed(row)) return describeTarsPublishFailure(row);
-      if (row.state === "resultReady") return i18n.t(`shell:tars.goal.next.${tarsGoalNext(row)}`);
-      return wordsOf(task) ?? i18n.t("shell:tars.detail.waitingForUser");
-    case "blocked":
-      return describeTarsResponsibilityDetail(row) ?? wordsOf(halt) ?? i18n.t("shell:tars.tray.blockedDetail");
-    case "on-hold":
-      // What it waits for: its turn, its workspace, the user handing it back or resuming it, or when its run resumes in the run's own words.
-      return status.reason ?? describeTarsResponsibilityDetail(row);
-    case "working":
-      // The user's own turn or run in the work's task works like any other; what only its card can say is that the user is working there and Tars goes on afterwards.
-      return isTarsWorkRunning(row) && row.detailCode !== "followingUserRun" && row.detailCode !== "userTurnInTask" ? null : describeTarsResponsibilityDetail(row);
-    case "finished": {
-      // Work the user finished in its task says so, and that Tars did not verify it, before a pull request Tars opened earlier.
-      if (row.detailCode === "finishedByUser" || row.detailCode === "userRunAfterPublication") return describeTarsResponsibilityDetail(row);
-      // Its pull request merged but Tars left the workspace open: why, and where to archive it by hand.
-      const kept = describeTarsMergeArchiveNote(row);
-      if (kept) return kept;
-      const pullRequest = status.result?.pullRequest;
-      if (pullRequest) return pullRequest.number ? i18n.t("shell:tars.publish.status.opened", { number: pullRequest.number }) : i18n.t("shell:tars.publish.status.openedUnnumbered");
-      const summary = card.run ? tarsSummaryExcerpt(projectTarsReport(row, card.run).summary ?? "") : "";
-      return describeTarsResponsibilityDetail(row) ?? (summary || i18n.t("shell:tars.goal.next.complete"));
-    }
-    case "stopped":
-      return describeTarsResponsibilityDetail(row) ?? i18n.t("shell:tars.detail.runCancelled");
-  }
-}
-
-/**
- * The one action a card shows beside its state. Confirm and a control go
+ * The one action a card shows beside its line. Confirm and a control go
  * through the host's own paths; the rest only open something: the decision in
- * the conversation, the work's task, its report, or its pull request.
+ * the conversation, a task, the report, the publish card, the pull request,
+ * the daily limit's setting, or the composer with this work selected.
  */
 export type TarsCardPrimary =
   | { kind: "confirm"; decision: TarsTrayDecision }
   | { kind: "control"; operation: TarsControlOperation }
   | { kind: "answer" }
-  /** `request`: the task a request waits in (the work's own or a helper's) and the workspace it runs in; absent, the work's own task. */
-  | { kind: "openTask"; request?: { taskId: string; workspaceId: string } }
+  /** `request`: the task a request waits in (the work's own or a helper's) and the workspace it runs in; absent, the work's own task. `review`: the task holds a stage to sign off. */
+  | { kind: "openTask"; request?: { taskId: string; workspaceId: string }; review?: boolean }
   | { kind: "openReport" }
-  /** Opens the publish confirmation card again for a result whose publication failed. */
-  | { kind: "retryPublish" }
-  | { kind: "openPullRequest"; url: string; number: number | null };
+  /** Opens the publish confirmation card; `retry` after a publication that failed. Nothing is pushed until the user confirms it there. */
+  | { kind: "publish"; retry: boolean }
+  | { kind: "openPullRequest"; url: string; number: number | null }
+  | { kind: "changeLimit" }
+  | { kind: "followUp" };
 
 /**
  * Whether the work's task can be opened. Preparation names the task before it
@@ -211,57 +57,298 @@ export function tarsTaskOpens(row: Pick<TarsResponsibility, "state" | "taskId" |
   return Boolean(row.taskId) && !(row.state === "preparing" && !row.agentRunId);
 }
 
-/** The controls that let blocked work go on, in the order they are offered. */
-const UNBLOCKING: readonly TarsControlOperation[] = ["resume", "acceptCompletion"];
-/** The controls that end a wait nothing is wrong with: queued work starts ahead of its turn, paused work resumes, work the user took over goes back to Tars. */
-const ENDS_WAIT: readonly TarsControlOperation[] = ["startNow", "resume", "handBack"];
+/** The glyph a line leads with, from the shared state vocabulary. */
+const MARK_OF = { you: "needs-you", tars: "working", waiting: "waiting", done: "ready" } as const satisfies Record<TarsNextActor, WorkState>;
+
+const ACTOR_KEY = {
+  you: "shell:tars.next.actor.you", tars: "shell:tars.next.actor.tars", waiting: "shell:tars.next.actor.waiting", done: "shell:tars.next.actor.done",
+} as const satisfies Record<TarsNextActor, I18nKey>;
+
+const CONFIRM_KEY = {
+  pause: "shell:tars.next.confirm.pause", resume: "shell:tars.next.confirm.resume", cancel: "shell:tars.next.confirm.cancel",
+  takeover: "shell:tars.next.confirm.takeover", handBack: "shell:tars.next.confirm.handBack", acceptCompletion: "shell:tars.next.confirm.acceptCompletion",
+  startNow: "shell:tars.next.confirm.startNow", extend: "shell:tars.next.confirm.extend", retryStage: "shell:tars.next.confirm.retryStage",
+  skipStage: "shell:tars.next.confirm.skipStage", signOff: "shell:tars.next.confirm.signOff", approve: "shell:tars.next.confirm.approve",
+  deny: "shell:tars.next.confirm.deny", answer: "shell:tars.next.confirm.answer", message: "shell:tars.next.confirm.message",
+  requestChanges: "shell:tars.next.confirm.requestChanges",
+} as const satisfies Record<TarsControlOperation, I18nKey>;
+
+const PUBLISH_REASON_KEY = {
+  notOwned: "shell:tars.next.publishReason.notOwned", notCompleted: "shell:tars.next.publishReason.notCompleted", notVerified: "shell:tars.next.publishReason.notVerified",
+  stale: "shell:tars.next.publishReason.stale", noWorkspace: "shell:tars.next.publishReason.noWorkspace", noChanges: "shell:tars.next.publishReason.noChanges",
+  noRemote: "shell:tars.next.publishReason.noRemote", baseUnavailable: "shell:tars.next.publishReason.baseUnavailable", ghUnavailable: "shell:tars.next.publishReason.ghUnavailable",
+  wrongBranch: "shell:tars.next.publishReason.wrongBranch", alreadyPublished: "shell:tars.next.publishReason.alreadyPublished", inProgress: "shell:tars.next.publishReason.inProgress",
+  publishFailed: "shell:tars.next.publishReason.publishFailed", notByFollowUp: "shell:tars.next.publishReason.notByFollowUp", unknown: "shell:tars.next.publishReason.unknown",
+} as const satisfies Record<TarsPublishReason, I18nKey>;
+
+/** The line of every code that needs no words from the work itself. */
+const FIXED_LINE = {
+  unverified: "shell:tars.next.unverified", taskRequest: "shell:tars.next.requestBare", repeatedQuestion: "shell:tars.next.repeatedQuestion",
+  resultConfirm: "shell:tars.next.resultConfirm", resultPublish: "shell:tars.next.resultPublish", resultPublishing: "shell:tars.next.resultPublishing",
+  resultFollowUpQueued: "shell:tars.next.resultFollowUpQueued", repeatedResult: "shell:tars.next.repeatedResult",
+  unmet: "shell:tars.next.unmet", loop: "shell:tars.next.loop", expired: "shell:tars.next.expired", stopped: "shell:tars.next.stopped",
+  taskGone: "shell:tars.next.taskGone", scopeGone: "shell:tars.next.scopeGone", notVerified: "shell:tars.next.notVerified", userRunEnded: "shell:tars.next.userRunEnded",
+  staleVerification: "shell:tars.next.staleVerification", preparationFailed: "shell:tars.next.preparationFailed", workingChangesGone: "shell:tars.next.workingChangesGone",
+  taskChanged: "shell:tars.next.taskChanged", agentUnavailable: "shell:tars.next.agentUnavailable", unreadable: "shell:tars.next.unreadable",
+  controlledElsewhere: "shell:tars.next.controlledElsewhere", turnStartFailed: "shell:tars.next.turnStartFailed", noReport: "shell:tars.next.noReport",
+  actionFailed: "shell:tars.next.actionFailed", dailyLimit: "shell:tars.next.dailyLimit", pausedTaskChanged: "shell:tars.next.pausedTaskChanged",
+  pausedRuntimeChanged: "shell:tars.next.pausedRuntimeChanged", pausedWaitExpired: "shell:tars.next.pausedWaitExpired", pausedLimitReached: "shell:tars.next.pausedLimitReached",
+  queueStorageBusy: "shell:tars.next.queueStorageBusy", queueTurn: "shell:tars.next.queueTurn", pausedByYou: "shell:tars.next.pausedByYou",
+  stoppedInTask: "shell:tars.next.stoppedInTask", takenOver: "shell:tars.next.takenOver", yourTurn: "shell:tars.next.yourTurn",
+  preparing: "shell:tars.next.preparing", helper: "shell:tars.next.helper", checkingExisting: "shell:tars.next.checkingExisting", followingUp: "shell:tars.next.followingUp",
+  doneAccepted: "shell:tars.next.doneAccepted", doneFinishedByUser: "shell:tars.next.doneFinishedByUser", doneCancelled: "shell:tars.next.doneCancelled",
+} as const satisfies Partial<Record<TarsNextCode, I18nKey>>;
+
+/** The codes whose line carries words from the work: a question, a stage, a reason, a time, a number. */
+type WordedCode = Exclude<TarsNextCode, keyof typeof FIXED_LINE>;
+
+/** What only this window knows about running work; absent, the line says what the row and the run say. */
+export interface TarsNextView {
+  live?: Pick<TarsLiveProgress, "running" | "freshness" | "observedAt" | "stage"> | null;
+  now?: number;
+}
+
+function wordsOf(entry: TarsTrayAttentionRow<TarsTrayAttentionInput> | undefined) {
+  return entry?.item.detail?.trim() || null;
+}
+
+function entryOf(card: CardFacts, kind: string) {
+  return card.attention.find((entry) => entry.item.kind === kind);
+}
+
+/** The request a card's line names, as the host last observed it in the work's task or a helper's. */
+function pendingOf(row: TarsResponsibility, kind: "approval" | "question") {
+  return row.state === "waiting" ? row.pendingRequests?.find((request) => request.kind === kind) : undefined;
+}
+
+function publicationOf(row: TarsResponsibility) {
+  return row.publication?.state === "opened" && row.publication.url ? row.publication : null;
+}
+
+/** The proposal the line and the button speak for: one that changes the work itself before one that answers in its task. */
+function proposalOf(card: CardFacts): TarsTrayDecision | null {
+  const decisions = card.attention.flatMap((entry) => entry.decision ? [entry.decision] : []);
+  return decisions.find((decision) => !isTarsTaskOperation(decision.operation)) ?? decisions[0] ?? null;
+}
+
+
+/** Running work: the stage in hand, or that nothing was observed, never a step it did not report. */
+function workingLine(card: CardFacts, view: TarsNextView) {
+  const { live, now = Date.now() } = view;
+  if (live?.running && live.freshness === "stale" && live.observedAt !== null)
+    return i18n.t("shell:tars.next.stale", { duration: formatDuration(Math.max(0, now - live.observedAt), { units: 1 }) });
+  const stage = live?.stage ?? card.progress?.current ?? null;
+  if (!stage) return i18n.t("shell:tars.next.working");
+  return stage.attempt > 1 ? i18n.t("shell:tars.next.stageAttempt", { title: stage.title, attempt: stage.attempt }) : i18n.t("shell:tars.next.stage", { title: stage.title });
+}
+
+function wordedLine(code: WordedCode, card: CardFacts, view: TarsNextView): string {
+  const { row } = card;
+  // The question a line quotes, or the line that says there is one when its words are not known here.
+  const asked = (question: string | null | undefined, bare: string) => question?.trim() ? i18n.t("shell:tars.next.answer", { question: question.trim() }) : bare;
+  const number = publicationOf(row)?.number ?? null;
+  switch (code) {
+    case "confirm": {
+      const proposal = proposalOf(card);
+      return proposal ? i18n.t(CONFIRM_KEY[proposal.operation]) : i18n.t("shell:tars.next.askBare");
+    }
+    case "ask":
+      // Fleet's row wraps the question in its own sentence; the line quotes the question itself, as Tars asked it.
+      return asked(card.attention.find((entry) => entry.question)?.question, i18n.t("shell:tars.next.askBare"));
+    case "approval": {
+      const pending = pendingOf(row, "approval");
+      const request = pending ? [pending.toolName.trim(), pending.summary.trim()].filter(Boolean).join(": ") : wordsOf(entryOf(card, "approval"));
+      return request ? i18n.t("shell:tars.next.approval", { request }) : i18n.t("shell:tars.next.requestBare");
+    }
+    case "question": {
+      const pending = pendingOf(row, "question");
+      return asked(pending ? pending.questions?.[0]?.question || pending.summary : wordsOf(entryOf(card, "user-input")), i18n.t("shell:tars.next.requestBare"));
+    }
+    case "stageQuestion":
+      return asked(row.stageWait?.missing, i18n.t("shell:tars.next.requestBare"));
+    case "signOff": {
+      const stage = view.live?.stage?.title ?? card.progress?.current?.title;
+      return stage ? i18n.t("shell:tars.next.signOff", { stage }) : i18n.t("shell:tars.next.signOffBare");
+    }
+    case "resultPublishFailed":
+      return i18n.t("shell:tars.next.resultPublishFailed", { reason: i18n.t(PUBLISH_REASON_KEY[row.publication?.reason ?? "unknown"]) });
+    case "resultReview":
+      return number ? i18n.t("shell:tars.next.resultReview", { number }) : i18n.t("shell:tars.next.resultReviewUnnumbered");
+    case "blocker": {
+      const missing = row.stageWait?.missing?.trim();
+      return missing ? i18n.t("shell:tars.next.blocker", { missing }) : i18n.t("shell:tars.next.blockerBare");
+    }
+    case "queueCapacity":
+      return row.queueWait?.code === "capacity" ? i18n.t("shell:tars.next.queueCapacity", { active: row.queueWait.active, limit: row.queueWait.limit }) : i18n.t("shell:tars.next.queueTurn");
+    case "providerLimit": {
+      const resumeAt = card.run?.agentRun.usageLimit?.resumeAt;
+      return resumeAt ? i18n.t("shell:tars.next.providerLimit", { time: formatTime(resumeAt) }) : i18n.t("shell:tars.next.providerLimitBare");
+    }
+    case "eventWait": {
+      const status = card.run ? describeAgentRunStatus(card.run) : null;
+      const event = status?.waiting ? status.reason?.trim() : null;
+      return event ? i18n.t("shell:tars.next.eventWait", { event }) : i18n.t("shell:tars.next.eventWaitBare");
+    }
+    case "nextCheck":
+      return card.followUp?.at ? i18n.t("shell:tars.next.nextCheck", { time: formatTime(card.followUp.at) }) : i18n.t("shell:tars.next.followingUp");
+    case "working":
+      return workingLine(card, view);
+    case "donePullRequest":
+      return number ? i18n.t("shell:tars.next.donePullRequest", { number }) : i18n.t("shell:tars.next.donePullRequestUnnumbered");
+    case "doneMerged": {
+      // A workspace Tars could not archive after the merge is the one thing left over from finished work, so the line says it.
+      const kept = describeTarsMergeArchiveReasons(row);
+      if (kept) return i18n.t("shell:tars.next.doneMergedKept", { reasons: kept });
+      return number ? i18n.t("shell:tars.next.doneMerged", { number }) : i18n.t("shell:tars.next.doneMergedUnnumbered");
+    }
+    case "doneLaterRun":
+      return number ? i18n.t("shell:tars.next.doneLaterRun", { number }) : i18n.t("shell:tars.next.doneLaterRunUnnumbered");
+    case "doneVerified": {
+      const summary = card.run ? tarsSummaryExcerpt(projectTarsReport(row, card.run).summary ?? "") : "";
+      return summary ? i18n.t("shell:tars.next.doneSummary", { summary }) : i18n.t("shell:tars.next.doneVerified");
+    }
+  }
+}
+
+/** What a code's button does when everything it needs is there; `resolvePrimary` falls back when it is not. */
+type PrimaryPlan = "confirm" | "answer" | "request" | "review" | "report" | "task" | "publish" | "retryPublish" | "pullRequest" | "resume" | "cancel"
+  | "retryStage" | "startNow" | "handBack" | "followUp" | "changeLimit" | "none";
+
+const PRIMARY_PLAN = {
+  confirm: "confirm", ask: "answer", unverified: "answer",
+  approval: "request", question: "request", stageQuestion: "request", signOff: "review", taskRequest: "request", repeatedQuestion: "request",
+  resultConfirm: "report", resultPublish: "publish", resultPublishing: "none", resultPublishFailed: "retryPublish", resultReview: "pullRequest",
+  resultFollowUpQueued: "none", repeatedResult: "report",
+  unmet: "report", loop: "report", expired: "report", stopped: "task", taskGone: "cancel", scopeGone: "cancel", notVerified: "report", userRunEnded: "resume",
+  // Its run ended, so the host refuses Resume: only new verification work, asked through Tars, checks it again.
+  staleVerification: "followUp", preparationFailed: "resume", workingChangesGone: "cancel", taskChanged: "followUp", agentUnavailable: "resume", unreadable: "task",
+  controlledElsewhere: "task", turnStartFailed: "retryStage", noReport: "retryStage", actionFailed: "report", blocker: "task", dailyLimit: "changeLimit",
+  pausedTaskChanged: "resume", pausedRuntimeChanged: "resume", pausedWaitExpired: "resume", pausedLimitReached: "resume",
+  queueCapacity: "startNow", queueStorageBusy: "startNow", queueTurn: "startNow", pausedByYou: "resume", stoppedInTask: "resume", takenOver: "handBack",
+  providerLimit: "none", eventWait: "none", yourTurn: "none", nextCheck: "none",
+  preparing: "none", working: "none", helper: "none", checkingExisting: "none", followingUp: "none",
+  donePullRequest: "pullRequest", doneMerged: "pullRequest", doneVerified: "report", doneAccepted: "report", doneFinishedByUser: "none", doneLaterRun: "pullRequest",
+  doneCancelled: "report",
+} as const satisfies Record<TarsNextCode, PrimaryPlan>;
+
+/** Which openers this view has; a card never offers a button that leads nowhere. */
+export interface TarsCardOpeners { answer: boolean; report: boolean; publish?: boolean; followUp?: boolean }
+
+function resolvePrimary(plan: PrimaryPlan, card: CardFacts, can: TarsCardOpeners): TarsCardPrimary | null {
+  const { row } = card;
+  // The card's title already opens the work's task, so the task is a button only where the line itself sends the user there.
+  const openTask: TarsCardPrimary | null = tarsTaskOpens(row) ? { kind: "openTask" } : null;
+  const ended = row.state === "completed" || row.state === "cancelled";
+  // Ended work opens its report only once this window has read the run the report comes from.
+  const openReport: TarsCardPrimary | null = can.report && row.agentRunId && (!ended || card.run) ? { kind: "openReport" } : null;
+  // A button this view cannot honour is left out: the line still says what to do.
+  const control = (operation: TarsControlOperation, admitted: boolean): TarsCardPrimary | null => admitted ? { kind: "control", operation } : null;
+  switch (plan) {
+    case "none": return null;
+    case "confirm": {
+      const proposal = proposalOf(card);
+      // An answer in the task (approve, answer, words) is confirmed only on the conversation card that shows it.
+      if (proposal && !isTarsTaskOperation(proposal.operation)) return { kind: "confirm", decision: proposal };
+      return can.answer ? { kind: "answer" } : null;
+    }
+    case "answer":
+      // A decision Tars asks is answered on its conversation card; a view without one leaves the task.
+      if (card.attention.some((entry) => entry.item.kind === "tars-decision")) return can.answer ? { kind: "answer" } : null;
+      // The stored row says a decision is due before the decision reached this window: the report shows what it is about.
+      return openReport ?? (card.controls.includes("acceptCompletion") ? { kind: "control", operation: "acceptCompletion" } : null);
+    case "request": case "review": {
+      // A request is answered where it waits: in its own task, which may be a helper's, in the workspace that task runs in.
+      const item = card.attention.find((entry) => entry.item.taskId && ["approval", "user-input", "agent-run-sign-off"].includes(entry.item.kind))?.item;
+      const pending = row.state === "waiting" ? row.pendingRequests?.[0] : undefined;
+      const taskId = item?.taskId ?? pending?.taskId ?? (row.state === "waiting" ? row.waitingTaskId : undefined);
+      const review = plan === "review" ? { review: true } : {};
+      if (taskId && taskId !== row.taskId) return { kind: "openTask", request: { taskId, workspaceId: item?.workspaceId ?? pending?.workspaceId ?? row.executionWorkspaceId ?? row.workspaceId }, ...review };
+      return openTask ? { ...openTask, ...review } : null;
+    }
+    case "report": return openReport;
+    case "task": return openTask;
+    case "publish": case "retryPublish":
+      return can.publish && isTarsPublishable(row) ? { kind: "publish", retry: plan === "retryPublish" } : openReport;
+    case "pullRequest": {
+      const publication = publicationOf(row);
+      return publication ? { kind: "openPullRequest", url: publication.url!, number: publication.number } : openReport;
+    }
+    // The host resumes paused or blocked work, and waiting work whose run paused.
+    case "resume": return control("resume", row.state === "paused" || row.state === "blocked" || (row.state === "waiting" && Boolean(row.agentRunId)));
+    case "retryStage": return control("retryStage", Boolean(row.agentRunId));
+    case "cancel": return control("cancel", card.controls.includes("cancel"));
+    case "startNow": return card.controls.includes("startNow") ? { kind: "control", operation: "startNow" } : null;
+    case "handBack": return card.controls.includes("handBack") ? { kind: "control", operation: "handBack" } : null;
+    case "followUp": return can.followUp ? { kind: "followUp" } : null;
+    case "changeLimit": return { kind: "changeLimit" };
+  }
+}
+
+export interface TarsNextAction {
+  code: TarsNextCode;
+  actor: TarsNextActor;
+  /** The actor's word, which the line begins with, so a surface can weight it. */
+  actorWord: string;
+  /** The whole line, "who: what": one translated sentence. */
+  line: string;
+  /** The glyph the line leads with. */
+  mark: WorkState;
+  primary: TarsCardPrimary | null;
+}
 
 /**
- * The action that fits the state: answer what waits, read why blocked work
- * stopped or let paused work go on, look at running work, open what finished
- * work produced. Work on hold goes on by itself, so it offers nothing, unless
- * the user can end the wait: start queued work ahead of its turn, resume work
- * that was paused, or hand back work they took over. A ready result whose
- * publication failed offers the retry first. `can` says which openers this view has; null when
- * none applies.
+ * The work's next action: one line and at most one button. `can` says which
+ * openers this view has; `view` carries what this window observes of running
+ * work. The lane the card sits in follows the same code (`tarsLaneOf`), read
+ * without the run, so the line and the group never disagree.
  */
-export function tarsCardPrimary(card: CardFacts, status: TaskUserStatus, can: { answer: boolean; report: boolean; publish?: boolean }): TarsCardPrimary | null {
+export function tarsNextAction(card: CardFacts, can: TarsCardOpeners, view: TarsNextView = {}): TarsNextAction {
+  const run = card.run?.agentRun;
+  const code = tarsNextStep({
+    row: card.row,
+    attention: card.attention.map((entry) => ({ id: entry.item.id, kind: entry.item.kind, confirms: entry.decision !== null })),
+    followUp: card.followUp?.status ?? null,
+    eventWait: run?.eventWait?.status === "waiting",
+  });
+  const actor = TARS_NEXT_ACTOR[code];
+  const line = Object.hasOwn(FIXED_LINE, code) ? i18n.t(FIXED_LINE[code as keyof typeof FIXED_LINE]) : wordedLine(code as WordedCode, card, view);
+  return {
+    code, actor, line, actorWord: i18n.t(ACTOR_KEY[actor]),
+    mark: code === "approval" ? "approval" : code === "doneCancelled" ? "stopped" : MARK_OF[actor],
+    primary: resolvePrimary(PRIMARY_PLAN[code], card, can),
+  };
+}
+
+/** A card's shortcut targets: each is offered only when it exists. */
+export interface TarsCardShortcuts {
+  pullRequest: { url: string; number: number | null } | null;
+  /** The files the run recorded as changed; `files` is null when the change has no usable count. */
+  changes: { files: number | null } | null;
+  /** The execution workspace Tars created for the work; never the workspace the request came from. */
+  workspace: { workspaceId: string } | null;
+}
+
+/** The count walks the run's stage records; a run this window read is one object until it changes, so it is counted once. */
+const changeCounts = new WeakMap<AgentRunDetail, number | null>();
+
+function changedFiles(run: AgentRunDetail): number | null {
+  if (!changeCounts.has(run)) changeCounts.set(run, tarsRecordedChangeCount(run));
+  return changeCounts.get(run) ?? null;
+}
+
+/**
+ * Where a card's shortcut line leads: the work's pull request once it is
+ * open, its changes once its run recorded some, and its own workspace once
+ * that exists. Work that is still being set up has none of them, and a
+ * workspace Tars archived after the merge is no longer there to go to.
+ */
+export function tarsCardShortcuts(card: Pick<TarsTrayCard, "row" | "run">): TarsCardShortcuts {
   const { row } = card;
-  const openTask: TarsCardPrimary | null = tarsTaskOpens(row) ? { kind: "openTask" } : null;
-  // Ended work opens its report only once this window has read the run the report comes from.
-  const ended = status.state === "finished" || status.state === "stopped";
-  const openReport: TarsCardPrimary | null = can.report && row.agentRunId && (!ended || card.run) ? { kind: "openReport" } : null;
-  switch (status.state) {
-    case "waiting": {
-      // An answer in the task (approve, answer, words) is confirmed only on the conversation card that shows it.
-      const proposal = card.attention.find((entry) => entry.decision && !isTarsTaskOperation(entry.decision.operation))?.decision;
-      if (proposal) return { kind: "confirm", decision: proposal };
-      if (asksOf(card).tars) return can.answer ? { kind: "answer" } : openTask;
-      if (can.publish && isTarsPublicationFailed(row) && isTarsPublishable(row)) return { kind: "retryPublish" };
-      if (row.state === "resultReady") return openReport ?? (card.controls.includes("acceptCompletion") ? { kind: "control", operation: "acceptCompletion" } : openTask);
-      // A request is answered where it waits: in its own task, which may be a helper's, in the workspace that task runs in.
-      const request = asksOf(card).task?.item;
-      return request?.taskId ? { kind: "openTask", request: { taskId: request.taskId, workspaceId: request.workspaceId ?? row.executionWorkspaceId ?? row.workspaceId } } : openTask;
-    }
-    case "blocked": {
-      // The user's own run ended and Tars cannot tell where the work stands: Tars checked nothing a report could show as unmet, so the card offers to continue it.
-      if (row.detailCode === "userRunEnded" && card.controls.includes("resume")) return { kind: "control", operation: "resume" };
-      // Work Tars could not finish is read before it is resumed: its report says what is unmet.
-      if (row.state === "blocked" && openReport) return openReport;
-      const operation = UNBLOCKING.find((candidate) => card.controls.includes(candidate));
-      return operation ? { kind: "control", operation } : openTask;
-    }
-    case "on-hold": {
-      const operation = ENDS_WAIT.find((candidate) => card.controls.includes(candidate));
-      return operation ? { kind: "control", operation } : null;
-    }
-    case "working":
-      return openTask;
-    case "finished": {
-      const pullRequest = status.result?.pullRequest;
-      return pullRequest ? { kind: "openPullRequest", url: pullRequest.url, number: pullRequest.number ?? null } : openReport ?? openTask;
-    }
-    case "stopped":
-      return openReport ?? openTask;
-  }
+  const publication = publicationOf(row);
+  const files = card.run && card.run.agentRun.id === row.agentRunId ? changedFiles(card.run) : 0;
+  return {
+    pullRequest: publication ? { url: publication.url!, number: publication.number } : null,
+    changes: files === 0 ? null : { files },
+    workspace: row.executionWorkspaceId && row.mergeArchive?.state !== "archived" ? { workspaceId: row.executionWorkspaceId } : null,
+  };
 }

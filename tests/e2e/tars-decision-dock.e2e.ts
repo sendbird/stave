@@ -198,7 +198,8 @@ test("publish edits survive queue navigation and its existing report opener sele
   await commit.fill("fix: keep my edited subject");
   await dock(page).locator("[data-tars-dock-previous]").click();
   // The report's original opener reuses the waiting proposal instead of creating another form.
-  await page.locator("[data-tars-output='report']").filter({ hasText: "Show the saved card first at checkout" }).getByRole("button").click();
+  await page.locator("[data-tars-outputs-button]").click();
+  await page.locator("[data-tars-outputs-panel] [data-tars-output='report']").filter({ hasText: "Show the saved card first at checkout" }).getByRole("button").click();
   await page.locator("[data-tars-report-publish] [data-tars-publish-open]").click();
   await expect(commit).toBeFocused();
   await expect(commit).toHaveValue("fix: keep my edited subject");

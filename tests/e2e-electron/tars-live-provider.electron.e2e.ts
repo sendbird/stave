@@ -224,11 +224,11 @@ async function trayAndFlow(page: Page, id: string, testInfo: TestInfo, name: str
   const card = page.locator(`[data-tars-card="${id}"]`);
   const result = {
     flowShown: await flow.first().isVisible({ timeout: 10_000 }).catch(() => false),
-    cardState: await card.first().getAttribute("data-task-user-state", { timeout: 10_000 }).catch(() => null),
+    cardState: await card.first().getAttribute("data-tars-next-actor", { timeout: 10_000 }).catch(() => null),
     cardLane: await card.first().getAttribute("data-tars-lane", { timeout: 10_000 }).catch(() => null),
     cardText: (await card.first().innerText({ timeout: 5_000 }).catch(() => ""))?.slice(0, 600),
     attention: await page.locator("[data-tars-attention]").count(),
-    outputs: await page.locator("[data-tars-output]").evaluateAll((nodes) => nodes.map((node) => node.getAttribute("data-tars-output"))),
+    outputs: await readOutputs(page),
     records: await view.locator("[data-tars-action-record]:visible").evaluateAll(nodes => nodes.map(node => ({
       lead: node.querySelector("[data-tars-record-lead]")?.textContent?.trim(),
       actor: node.querySelector("[data-tars-record-actor]")?.getAttribute("aria-label"),
@@ -263,8 +263,24 @@ async function fleetWhileRunning(page: Page, testInfo: TestInfo, name: string) {
   return { ...result, afterMs: Date.now() - startedAt };
 }
 
+/** Opens the list behind the tray's Outputs button, where the outputs live; the trigger's own state says whether it is open. */
+async function showOutputs(page: Page) {
+  const trigger = page.locator("[data-tars-outputs-button]").locator("xpath=ancestor-or-self::button");
+  if (await trigger.getAttribute("aria-expanded", { timeout: 2_000 }) !== "true") await trigger.click();
+  return page.locator("[data-tars-outputs-panel]");
+}
+
+/** The kinds of the listed outputs; empty when the tray has no Outputs button. The list is closed again so it covers nothing. */
+async function readOutputs(page: Page) {
+  const panel = await showOutputs(page).catch(() => null);
+  if (!panel) return [];
+  const kinds = await panel.locator("[data-tars-output]").evaluateAll((nodes) => nodes.map((node) => node.getAttribute("data-tars-output")));
+  await page.keyboard.press("Escape");
+  return kinds;
+}
+
 async function openReport(page: Page, testInfo: TestInfo, name: string) {
-  const output = page.locator('[data-tars-output="report"] button').first();
+  const output = (await showOutputs(page).catch(() => page.locator("[data-tars-outputs-panel]"))).locator('[data-tars-output="report"] button').first();
   if (!(await output.isVisible().catch(() => false))) return null;
   await output.click();
   await page.waitForTimeout(1_500);
@@ -374,7 +390,7 @@ test("A: words — Tars delegates real work that completes only on verified evid
     check(expectations, "the frozen report lists every delegated criterion", end.row.acceptanceCriteria.every((text) => criteria.some((item) => item.text === text)),
       { delegated: end.row.acceptanceCriteria, report: criteria });
     const ui = await trayAndFlow(page, id, testInfo, "A");
-    check(expectations, "the flow block and tray reflect the completion", ui.flowShown && ui.cardState === "finished" && ui.cardLane !== null && ui.outputs.includes("report"), ui);
+    check(expectations, "the flow block and tray reflect the completion", ui.flowShown && ui.cardState === "done" && ui.cardLane !== null && ui.outputs.includes("report"), ui);
     const reportText = await openReport(page, testInfo, "A");
     check(expectations, "the report shows criteria with their sources", Boolean(reportText && end.row.acceptanceCriteria.every((text) => reportText.includes(text))
       && /Verified by Stave|Provider result|Agent reported/.test(reportText)), reportText?.slice(0, 3_000) ?? null);

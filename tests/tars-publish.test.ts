@@ -17,7 +17,8 @@ import {
 import { buildTarsPublicationBody, tarsBaseChangeNote } from "../src/lib/tars/publication-body";
 import { projectTarsPublishProposals } from "../src/lib/tars/publish-model";
 import { buildTarsOutputs } from "../src/lib/tars/outputs-model";
-import { collectTarsAttention, tarsLaneOf } from "../src/lib/tars/attention";
+import { collectTarsAttention } from "../src/lib/tars/attention";
+import { tarsLaneOf } from "../src/lib/tars/next-step";
 import { tarsPublicationSettledByMerge } from "../src/lib/tars/publication";
 
 const NOW = "2026-11-05T00:00:00.000Z";
@@ -982,7 +983,7 @@ describe("a failed publication asks the user until it is settled", () => {
   };
   const lane = (f: ReturnType<typeof fixture>, id: string) => {
     const signals = collectTarsAttention(f.responsibilities.snapshot()).filter((signal) => signal.kind !== "result-ready");
-    return { signals, lane: tarsLaneOf(f.responsibilities.get(id)!, new Set(signals.map((signal) => signal.responsibilityId))) };
+    return { signals, lane: tarsLaneOf(f.responsibilities.get(id)!, signals.filter((signal) => signal.responsibilityId === id)) };
   };
   const automatic = (f: ReturnType<typeof fixture>, row: TarsResponsibility) => f.publisher.publish({ requestId: `auto:${row.id}:${row.revision}`, responsibilityId: row.id,
     expectedRevision: row.revision, commitMessage: "feat: show the saved card first at checkout", title: "feat: show the saved card first at checkout", source: "automatic" });
@@ -990,7 +991,8 @@ describe("a failed publication asks the user until it is settled", () => {
   test("a failed step keeps the result in Needs you with its reason until a retry opens the pull request", async () => {
     const f = fixture();
     const row = ready(f);
-    expect(lane(f, row.id)).toMatchObject({ signals: [], lane: "done" });
+    // A result that waits to be published is the user's to confirm, before anything failed.
+    expect(lane(f, row.id)).toMatchObject({ signals: [], lane: "needsYou" });
     f.repo.state.fail.create = 1;
     expect((await f.confirm(row)).record).toMatchObject({ status: "rejected", reason: "publishFailed" });
     expect(f.responsibilities.get(row.id)).toMatchObject({ state: "resultReady", publication: { state: "failed", failedStep: "pr" } });

@@ -25,8 +25,8 @@ test("Tars opens the selected run's progress from its work tray", async ({ page 
   await page.goto("/?stavePreview=tars&tray=true&live=true&fullShell");
   await page.locator("[data-tars-running-status]").click();
   const card = page.locator('[data-tars-card="billing"]');
-  const title = card.locator("[data-tars-card-title]");
-  if (await title.getAttribute("aria-expanded") !== "true") await title.click();
+  const details = card.locator("[data-tars-card-details]");
+  if (await details.getAttribute("aria-expanded") !== "true") await details.click();
   await card.getByRole("button", { name: "View progress" }).click();
   const panel = page.getByTestId("agent-progress-panel");
   await expectVisiblePanel(panel, "tars", "Fix the billing export on empty invoice lists");

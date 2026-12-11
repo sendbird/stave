@@ -5,9 +5,9 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 async function openRunTimeline(page: Page, view: Locator) {
   await view.locator("[data-tars-running-status]").click();
   const card = page.locator('[data-tars-card="billing"]');
-  const title = card.locator("[data-tars-card-title]");
-  await expect(title).toBeVisible();
-  if (await title.getAttribute("aria-expanded") !== "true") await title.click();
+  const details = card.locator("[data-tars-card-details]");
+  await expect(details).toBeVisible();
+  if (await details.getAttribute("aria-expanded") !== "true") await details.click();
   await card.locator("[data-tars-monitor-timeline]").click();
 }
 
@@ -309,8 +309,10 @@ test("Tars body, supporting copy, report and settings remain readable across lay
     await page.evaluate(() => document.fonts.ready);
     for (const width of [390, 1440]) {
       await page.setViewportSize({ width, height: 900 });
-      if (width === 390) await page.getByRole('button', { name: lang === 'ko' ? '확인 필요 1 · 끝남 1 · 산출물 6' : '1 needs you · 1 done · 6 outputs', exact: true }).click();
-      await page.locator('[data-tars-output="report"]').filter({ hasText: 'saved card' }).getByRole('button').click();
+      if (width === 390) await page.getByRole('button', { name: lang === 'ko' ? '확인 필요 1 · 끝남 1' : '1 needs you · 1 done', exact: true }).click();
+      // The outputs are listed behind their button in the Work title bar.
+      await page.locator("[data-tars-outputs-button]").click();
+      await page.locator('[data-tars-outputs-panel] [data-tars-output="report"]').filter({ hasText: 'saved card' }).getByRole('button').click();
       const report = page.locator('[data-tars-side-view="report"]');
       await expect(report).toBeVisible();
       await page.evaluate(async () => { await Promise.all(document.getAnimations().filter(a => a.effect?.getTiming().iterations !== Infinity).map(a => a.finished.catch(() => {}))); });

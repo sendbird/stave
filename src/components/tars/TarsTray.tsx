@@ -48,8 +48,10 @@ export interface TarsTrayActions {
   onViewProgress?: (row: TarsResponsibility, run: AgentRunDetail) => void;
   onAnswer?: (row: TarsResponsibility) => void;
   onShowInFleet: (target: FleetFocusTarget) => void;
-  /** Opens the side view; absent where there is none (a card then has no report, request or timeline link). */
+  /** Opens the side view; absent where there is none (a card then has no report, request, timeline or changes link). */
   onOpenSide?: (target: TarsSideViewTarget) => void;
+  /** Opens the execution workspace Tars created for the work; absent, a card offers no workspace shortcut. */
+  onOpenWorkspace?: (row: TarsResponsibility) => void;
   /** Opens completed work's publish confirmation card; absent on bridges without publishing. */
   onPublish?: (row: TarsResponsibility) => void;
   /** Moves queued work in the queue through the host; absent, queued cards offer no Do first, Do later or drag. */
@@ -59,7 +61,7 @@ export interface TarsTrayActions {
 /** One clearable lane: how many ended items a clear would hide now, how many are hidden, and the newest clear's Undo. */
 export interface TarsTrayLaneClearing { clearable: number; hidden: number; onUndo: (() => void) | null; error?: string | null }
 
-/** The Done and Outputs lanes' Clear; absent on bridges without clearing. */
+/** Clear for the Done lane and for the outputs list; absent on bridges without clearing. */
 export interface TarsTrayClearing {
   busy: boolean;
   done: TarsTrayLaneClearing;
@@ -68,10 +70,10 @@ export interface TarsTrayClearing {
 }
 
 /**
- * A clearable lane's controls on the end of its sticky header row: the newest
- * clear's Undo, and Clear, which hides the ended work the lane shows now. They
- * stay in reach however far the lane scrolls. Nothing appears while there is
- * nothing to do.
+ * A clearable list's controls: the newest clear's Undo, and Clear, which hides
+ * the ended work the list shows now. The Done lane has them on the end of its
+ * sticky header row, the outputs list in its title bar, so they stay in reach
+ * however far the list scrolls. Nothing appears while there is nothing to do.
  */
 function TarsLaneTools({ scope, clearing }: { scope: "done" | "outputs"; clearing: TarsTrayClearing }) {
   const { t } = useTranslation(["shell"]);
@@ -86,7 +88,7 @@ function TarsLaneTools({ scope, clearing }: { scope: "done" | "outputs"; clearin
   </div>;
 }
 
-/** Under a clearable lane's header: how many ended items it leaves out, and a failed clear's reason. */
+/** Under a clearable list's header: how many ended items it leaves out, and a failed clear's reason. */
 function TarsLaneNote({ scope, clearing }: { scope: "done" | "outputs"; clearing: TarsTrayClearing }) {
   const { t } = useTranslation(["shell"]);
   const lane = clearing[scope];
@@ -102,26 +104,26 @@ const QUEUE_LIST_ID = "tars-queue";
 /** The grip's keys, as `aria-keyshortcuts` names them. */
 const QUEUE_MOVE_ARIA_KEYS = "Alt+ArrowUp Alt+ArrowDown";
 
-const LANES: readonly TarsLane[] = ["needsYou", "running", "done"];
-type TarsTrayLaneId = TarsLane | "outputs";
-/** Done work is folded until asked for; what waits, what runs and what it produced stays in view, unless the lane is empty. */
-const OPEN_LANES: readonly TarsTrayLaneId[] = ["needsYou", "running", "outputs"];
+/** The tray's three groups, in the order it shows them. */
+export const TARS_TRAY_LANES: readonly TarsLane[] = ["needsYou", "running", "done"];
+const LANES = TARS_TRAY_LANES;
+/** Done work is folded until asked for; what waits and what runs stays in view, unless the lane is empty. */
+const OPEN_LANES: readonly TarsLane[] = ["needsYou", "running"];
 
 /**
- * "16 need you · 2 in progress · 4 done · 7 outputs": the lanes' own names and
- * the numbers their headers show (`tarsTrayLaneCount`), each part only when it
- * counts, so the indicator and the tray never disagree. Running work that
- * needs the user is in Needs you, and counted there. Before a successful read
- * the indicator says so instead of claiming there is no work.
+ * "16 need you · 2 in progress · 4 done": the lanes' own names and the
+ * numbers their headers show (`tarsTrayLaneCount`), each part only when it
+ * counts, so the indicator and the tray never disagree. Work that waits on
+ * the user is in Needs you, and counted there; what work produced is counted
+ * on the Outputs button. Before a successful read the indicator says so
+ * instead of claiming there is no work.
  */
-export function describeTarsTrayCounts(counts: TarsTrayModel["counts"], status: TarsTrayStatus = "ready", outputs = 0) {
+export function describeTarsTrayCounts(counts: TarsTrayModel["counts"], status: TarsTrayStatus = "ready") {
   if (status !== "ready") return i18n.t(`shell:tars.tray.indicator.${status}`);
   const parts = [
     counts.needsYou > 0 ? i18n.t("shell:tars.tray.indicator.needsYou", { count: counts.needsYou }) : null,
     counts.inProgress > 0 ? i18n.t("shell:tars.tray.indicator.inProgress", { count: counts.inProgress }) : null,
     counts.done > 0 ? i18n.t("shell:tars.tray.indicator.done", { count: counts.done }) : null,
-    // Outputs are what work produced, not work: counted only when there are some.
-    outputs > 0 ? i18n.t("shell:tars.tray.indicator.outputs", { count: outputs }) : null,
   ].filter((part): part is string => Boolean(part));
   return parts.length ? parts.join(" · ") : i18n.t("shell:tars.tray.indicator.empty");
 }
@@ -131,10 +133,10 @@ export function tarsTrayLaneCount(counts: TarsTrayModel["counts"], lane: TarsLan
   return lane === "needsYou" ? counts.needsYou : lane === "running" ? counts.inProgress : counts.done;
 }
 
-function IndicatorLabel({ counts, status, outputs }: { counts: TarsTrayModel["counts"]; status: TarsTrayStatus; outputs: number }) {
+function IndicatorLabel({ counts, status }: { counts: TarsTrayModel["counts"]; status: TarsTrayStatus }) {
   return <span className={sx(styles.indicator)} data-tars-tray-indicator={status}>
     {status === "ready" && counts.needsYou > 0 ? <StatusDot tone="warning" size="sm" /> : null}
-    {describeTarsTrayCounts(counts, status, outputs)}
+    {describeTarsTrayCounts(counts, status)}
   </span>;
 }
 
@@ -149,16 +151,16 @@ export function TarsTrayStatusNote({ status }: { status: Exclude<TarsTrayStatus,
  * the conversation; narrow, it opens the tray as a popover anchored under it,
  * which Esc and an outside click close, returning focus to the indicator.
  */
-export function TarsTrayToggle({ pinned, counts, status = "ready", outputs = 0, open, onOpenChange, panelId, children, headerActions }: {
-  pinned: boolean; counts: TarsTrayModel["counts"]; status?: TarsTrayStatus; outputs?: number; open: boolean; onOpenChange: (open: boolean) => void; panelId: string; children: ReactNode; headerActions?: ReactNode;
+export function TarsTrayToggle({ pinned, counts, status = "ready", open, onOpenChange, panelId, children, headerActions }: {
+  pinned: boolean; counts: TarsTrayModel["counts"]; status?: TarsTrayStatus; open: boolean; onOpenChange: (open: boolean) => void; panelId: string; children: ReactNode; headerActions?: ReactNode;
 }) {
   const { t } = useTranslation(["shell"]);
   if (pinned) {
     // The pinned tray is removed while folded, so the indicator points at it only while it is there.
     return <Button variant="secondary" size="sm" aria-expanded={open} aria-controls={open ? panelId : undefined} title={t(open ? "shell:tars.tray.indicator.hide" : "shell:tars.tray.indicator.show")}
-      onClick={() => onOpenChange(!open)}><IndicatorLabel counts={counts} status={status} outputs={outputs} /></Button>;
+      onClick={() => onOpenChange(!open)}><IndicatorLabel counts={counts} status={status} /></Button>;
   }
-  return <Popover open={open} onOpenChange={onOpenChange} trigger={<IndicatorLabel counts={counts} status={status} outputs={outputs} />} triggerProps={{ size: "sm" }} placement="bottom-end"
+  return <Popover open={open} onOpenChange={onOpenChange} trigger={<IndicatorLabel counts={counts} status={status} />} triggerProps={{ size: "sm" }} placement="bottom-end"
     padding={false} title={t("shell:tars.tray.title")} headerActions={headerActions} xstyle={styles.popover}>
     <div id={panelId} className={sx(styles.popoverBody, textWrap.keepAll)}>{children}</div>
   </Popover>;
@@ -168,7 +170,7 @@ export function TarsTrayToggle({ pinned, counts, status = "ready", outputs = 0, 
  * A queued card in the queue's drag-and-drop list. Its grip, leading the
  * card's state line, is the drag handle and, focused, the keyboard handle:
  * Alt+ArrowUp and Alt+ArrowDown do what Do first and Do later in its detail's
- * menu do.
+ * menu do. The grip leads the card's next-action line.
  */
 function TarsQueuedCardItem({ card, actions, sortable }: { card: TarsTrayCardModel; actions: TarsTrayActions; sortable: boolean }) {
   const { t } = useTranslation(["shell"]);
@@ -278,7 +280,7 @@ function TarsProjectGroups<T>({ items, pathOf, projects, render }: {
 }
 
 /** One lane's sticky header: the chevron leading, the lane's name and count, then its Clear and Undo. */
-function TarsLaneHeader({ lane, count, open, surface, tools }: { lane: TarsTrayLaneId; count: number; open: boolean; surface: TarsTraySurface; tools?: ReactNode }) {
+function TarsLaneHeader({ lane, count, open, surface, tools }: { lane: TarsLane; count: number; open: boolean; surface: TarsTraySurface; tools?: ReactNode }) {
   const { t } = useTranslation(["shell"]);
   return <div className={sx(styles.laneHead, surface === "raised" ? styles.laneHeadOnRaised : styles.laneHeadOnCanvas)} data-tars-lane-head={lane}>
     <Accordion.Header xstyle={styles.laneHeader}>
@@ -307,23 +309,56 @@ export function TarsTrayGroupingButton({ grouped, onChange }: { grouped: boolean
 }
 
 /**
- * Needs you, In progress and Done, each folding on its own, then the outputs;
- * the conversation beside it never moves. A lane opens by default unless it is
- * Done or empty; once the user folds or opens one, that choice holds for this
- * tray. Lane headers stay pinned while their lane scrolls.
+ * What Tars work produced, behind one button in the tray's title bar: the
+ * button says how many outputs there are and opens their list, with the
+ * list's Clear and Undo in its own title bar. The tray's body keeps to the
+ * three groups of work.
  */
-export function TarsTray({ model, actions, outputs, clearing, surface = "canvas", grouped }: {
-  model: TarsTrayModel; actions: TarsTrayActions; outputs?: readonly TarsOutput[]; clearing?: TarsTrayClearing; surface?: TarsTraySurface; grouped: boolean;
+export function TarsOutputsButton({ outputs, clearing, onOpenSide, grouped = false, pathOf }: {
+  outputs: readonly TarsOutput[]; clearing?: TarsTrayClearing; onOpenSide?: (target: TarsSideViewTarget) => void;
+  grouped?: boolean; pathOf?: (output: TarsOutput) => string | null | undefined;
 }) {
   const { t } = useTranslation(["shell"]);
+  const projects = useTarsTrayProjects();
+  const [open, setOpen] = useState(false);
+  // Opening an output in the side view leaves the list, as following a link does.
+  const openSide = onOpenSide ? (target: TarsSideViewTarget) => { setOpen(false); onOpenSide(target); } : undefined;
+  // Nothing to list and nothing cleared to bring back: no button.
+  if (!outputs.length && !clearing?.outputs.hidden) return null;
+  return <Popover open={open} onOpenChange={setOpen} placement="bottom-end" padding={false} title={t("shell:tars.tray.outputsButton.title")}
+    trigger={<span className={sx(styles.indicator)} data-tars-outputs-button={outputs.length}>{t("shell:tars.tray.outputsButton.label", { count: outputs.length })}</span>}
+    triggerProps={{ size: "sm" }} headerActions={clearing ? <TarsLaneTools scope="outputs" clearing={clearing} /> : undefined} xstyle={styles.popover}>
+    <div className={sx(styles.popoverBody, textWrap.keepAll)} data-tars-outputs-panel="">
+      {clearing ? <TarsLaneNote scope="outputs" clearing={clearing} /> : null}
+      {!outputs.length && clearing?.outputs.hidden ? null : grouped && pathOf && outputs.length > 0
+        ? <TarsProjectGroups items={outputs} pathOf={pathOf} projects={projects} render={(items) => <TarsOutputList outputs={items} onOpenSide={openSide} />} />
+        : <TarsOutputList outputs={outputs} onOpenSide={openSide} />}
+    </div>
+  </Popover>;
+}
+
+/** The projects the tray can group by: the registered repositories and the one open now. */
+function useTarsTrayProjects(): readonly TarsTrayProject[] {
   const registered = useAppStore((state) => state.recentRepositories);
   const repositoryPath = useAppStore((state) => state.repositoryPath);
   const repositoryName = useAppStore((state) => state.repositoryName);
-  const projects = repositoryPath ? [...registered, { repositoryPath, repositoryName: repositoryName ?? "" }] : registered;
-  const allCards = Object.values(model.lanes).flat();
-  const outputPath = (output: TarsOutput) => allCards.find((card) => card.row.id === output.responsibilityId)?.row.repositoryPath;
+  return repositoryPath ? [...registered, { repositoryPath, repositoryName: repositoryName ?? "" }] : registered;
+}
+
+/**
+ * Needs you, In progress and Done, each folding on its own; the conversation
+ * beside it never moves. A lane opens by default unless it is Done or empty;
+ * once the user folds or opens one, that choice holds for this tray. Lane
+ * headers stay pinned while their lane scrolls. What the work produced is the
+ * Outputs button in the tray's title bar (`TarsOutputsButton`).
+ */
+export function TarsTray({ model, actions, clearing, surface = "canvas", grouped }: {
+  model: TarsTrayModel; actions: TarsTrayActions; clearing?: TarsTrayClearing; surface?: TarsTraySurface; grouped: boolean;
+}) {
+  const { t } = useTranslation(["shell"]);
+  const projects = useTarsTrayProjects();
   // Only what the user chose is kept; every other lane follows the default rule as its count changes.
-  const [chosen, setChosen] = useState<Partial<Record<TarsTrayLaneId, boolean>>>({});
+  const [chosen, setChosen] = useState<Partial<Record<TarsLane, boolean>>>({});
   const queued = Object.values(model.lanes).flat().filter((card) => card.queue);
   // Reordering needs the host's move path and something to reorder with.
   const sortable = Boolean(actions.onMove) && queued.length > 1;
@@ -335,14 +370,11 @@ export function TarsTray({ model, actions, outputs, clearing, surface = "canvas"
       if (source && move && !actions.busy) actions.onMove?.(source.row, move, "drag");
     },
   });
-  const counts: Partial<Record<TarsTrayLaneId, number>> = Object.fromEntries(LANES.map((lane) => [lane, tarsTrayLaneCount(model.counts, lane)]));
-  if (outputs) counts.outputs = outputs.length;
-  const isOpen = (lane: TarsTrayLaneId) => chosen[lane] ?? (OPEN_LANES.includes(lane) && (counts[lane] ?? 0) > 0);
-  const lanes: TarsTrayLaneId[] = outputs ? [...LANES, "outputs"] : [...LANES];
-  const value = lanes.filter(isOpen);
+  const isOpen = (lane: TarsLane) => chosen[lane] ?? (OPEN_LANES.includes(lane) && tarsTrayLaneCount(model.counts, lane) > 0);
+  const value = LANES.filter(isOpen);
   const onValueChange = (next: unknown[]) => setChosen((previous) => {
     const updated = { ...previous };
-    for (const lane of lanes) if (next.includes(lane) !== value.includes(lane)) updated[lane] = next.includes(lane);
+    for (const lane of LANES) if (next.includes(lane) !== value.includes(lane)) updated[lane] = next.includes(lane);
     return updated;
   });
   const renderCards = (cards: readonly TarsTrayCardModel[]) => <ul className={sx(styles.cards)}>
@@ -352,9 +384,8 @@ export function TarsTray({ model, actions, outputs, clearing, surface = "canvas"
   return <Accordion.Root multiple value={value} onValueChange={onValueChange} data-tars-tray="">
     {LANES.map((lane) => {
       const cards = model.lanes[lane];
-      const count = counts[lane] ?? 0;
       return <Accordion.Item key={lane} value={lane} data-tars-tray-lane={lane}>
-        <TarsLaneHeader lane={lane} count={count} open={isOpen(lane)} surface={surface}
+        <TarsLaneHeader lane={lane} count={tarsTrayLaneCount(model.counts, lane)} open={isOpen(lane)} surface={surface}
           tools={lane === "done" && clearing ? <TarsLaneTools scope="done" clearing={clearing} /> : undefined} />
         <Accordion.Panel>
           {lane === "done" && clearing ? <TarsLaneNote scope="done" clearing={clearing} /> : null}
@@ -365,13 +396,5 @@ export function TarsTray({ model, actions, outputs, clearing, surface = "canvas"
         </Accordion.Panel>
       </Accordion.Item>;
     })}
-    {outputs ? <Accordion.Item value="outputs" data-tars-tray-lane="outputs">
-      <TarsLaneHeader lane="outputs" count={outputs.length} open={isOpen("outputs")} surface={surface}
-        tools={clearing ? <TarsLaneTools scope="outputs" clearing={clearing} /> : undefined} />
-      <Accordion.Panel>
-        {clearing ? <TarsLaneNote scope="outputs" clearing={clearing} /> : null}
-        {!outputs.length && clearing?.outputs.hidden ? null : grouped && outputs.length > 0 ? <TarsProjectGroups items={outputs} pathOf={outputPath} projects={projects} render={(items) => <TarsOutputList outputs={items} onOpenSide={actions.onOpenSide} />} /> : <TarsOutputList outputs={outputs} onOpenSide={actions.onOpenSide} />}
-      </Accordion.Panel>
-    </Accordion.Item> : null}
   </Accordion.Root>;
 }

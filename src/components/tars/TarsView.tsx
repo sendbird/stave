@@ -1,6 +1,6 @@
 import { TARS_DEFAULT_MAX_TURNS } from "@/lib/tars/types";
 import { TarsActivityPanel } from "./TarsActivityView";
-import { openTarsTask, resetTarsTaskOpen, useTarsOpenRequests, useTarsTaskOpenLifecycle } from "./use-tars-open";
+import { navigateTarsOpen, openTarsTask, resetTarsTaskOpen, useTarsOpenRequests, useTarsTaskOpenLifecycle } from "./use-tars-open";
 import { TarsAllowRulesProvider } from "./TarsAllowRules";
 import { ReportArtifactPreviewProvider } from "@/components/agent-runs/ReportArtifactLink";
 import { Tooltip } from "@/components/aui/components/Tooltip";
@@ -48,7 +48,9 @@ import { TarsBlockedNextSteps } from "./TarsBlockedNextSteps";
 import { TarsResultProvider } from "./TarsResultCard";
 import { useTarsExecutionPath, useTarsRunDetails } from "./use-tars-run-details";
 import { TarsSettings } from "./TarsSettings";
-import { TarsTray, TarsTrayGroupingButton, TarsTrayStatusNote, TarsTrayToggle, type TarsTrayActions } from "./TarsTray";
+import { TarsOutputsButton, TarsTray, TarsTrayGroupingButton, TarsTrayStatusNote, TarsTrayToggle, type TarsTrayActions } from "./TarsTray";
+import { TarsRecordOpenTaskContext } from "./TarsRecord";
+import { tarsTaskOpens } from "@/lib/tars/card-view";
 import { useTarsPublish } from "./use-tars-publish";
 import { TarsPublishEntry } from "./TarsPublishEntry";
 import { TarsRunningStrip } from "./TarsLiveProgress";
@@ -74,6 +76,10 @@ const NO_RESPONSIBILITIES: TarsResponsibility[] = [];
 /** The header indicator's button: the tray's own opener. */
 function trayIndicator() {
   return document.querySelector("[data-testid='tars-view'] [data-tars-tray-indicator]")?.closest("button") ?? null;
+}
+/** The button that lists the outputs, while the tray that holds it is on screen. */
+function outputsButton() {
+  return document.querySelector("[data-testid='tars-view'] [data-tars-outputs-button]")?.closest("button") ?? null;
 }
 
 /**
@@ -116,6 +122,7 @@ function TarsViewContent() {
   // The side view is view-only: opening, switching and closing are never recorded in the conversation.
   const [side, setSide] = useState<{ target: TarsSideViewTarget; takeFocus: boolean } | null>(null);
   const opener = useRef<HTMLElement | null>(null);
+  const openerInOutputs = useRef(false);
   const shown = useRef<ReadonlySet<string> | null>(null);
   const pendingShow = useRef<TarsPendingShow | null>(null);
   const trayId = useId();
@@ -160,16 +167,22 @@ function TarsViewContent() {
     // An opener in the narrow tray's popover goes away as the popover closes; its indicator stands in for it.
     // Opened by words, nothing was pressed: closing returns focus to the composer.
     opener.current = !takeFocus ? null : active?.closest("[role='dialog']") ? trayIndicator() : active;
+    // An output's row goes away with its list; the list's button stands in for it while the tray is pinned.
+    openerInOutputs.current = takeFocus && Boolean(active?.closest("[data-tars-outputs-panel]"));
     setTrayPopoverOpen(false);
     setSide({ target, takeFocus });
   }, []);
   const closeSide = useCallback(() => {
     setSide(null);
+    const fromOutputs = openerInOutputs.current;
     const back = opener.current;
     opener.current = null;
+    openerInOutputs.current = false;
     // An opener that has gone since (or is hidden), or none at all, hands focus to the composer.
     requestAnimationFrame(() => {
-      if (back?.isConnected && back.checkVisibility()) back.focus();
+      const outputs = fromOutputs ? outputsButton() : null;
+      if (outputs?.checkVisibility()) outputs.focus();
+      else if (back?.isConnected && back.checkVisibility()) back.focus();
       else controller.current?.focusComposer();
     });
   }, []);
@@ -346,14 +359,21 @@ function TarsViewContent() {
       openAgentProgress({ kind: "tars", runId: run.agentRun.id, snapshot: run, title: row.title });
     },
     onOpenTask: (row, request) => { if (request) openRequestTask({ responsibilityId: row.id, ...request }); else void open(row); }, onAnswer: (row) => { setTrayPopoverOpen(false); controller.current?.showDecision(row.id); }, onShowInFleet: openFleetAt, onOpenSide: openSide, onPublish: openPublish,
+    // The work's own workspace, the one Tars created for it; a workspace that is gone says so in the navigation bar.
+    onOpenWorkspace: (row) => { if (row.executionWorkspaceId) void navigateTarsOpen({ kind: "open", target: "workspace", id: row.executionWorkspaceId }, responsibilities, openActivity).catch(navigationFailed); },
     ...(api?.reprioritize ? { onMove: (row: TarsResponsibility, move: TarsQueueMove, source: TarsQueueMoveSource) => void moveInQueue(row, move, source) } : {}) };
   // "No work" only after a successful read; before it, or after a failed one, the tray says which.
   const trayBody = trayStatus !== "ready" ? <TarsTrayStatusNote status={trayStatus} />
-    : responsibilities.length ? <TarsTray model={tray} actions={trayActions} outputs={outputs} clearing={trayClearing} surface={pinned ? "canvas" : "raised"} grouped={trayGrouped} />
+    : responsibilities.length ? <TarsTray model={tray} actions={trayActions} clearing={trayClearing} surface={pinned ? "canvas" : "raised"} grouped={trayGrouped} />
       : <p className={sx(styles.text)}>{t("shell:tars.conversation.noWork")}</p>;
   // Wide, the side view takes the tray's column and the tray folds to its indicator until the side view closes.
   const trayOpen = pinned ? pinnedTrayOpen && !side : trayPopoverOpen;
-  const trayGrouping = trayStatus === "ready" && responsibilities.length > 0 ? <TarsTrayGroupingButton grouped={trayGrouped} onChange={setTrayGrouped} /> : null;
+  // The tray's title bar: what the work produced behind one button, then the grouping toggle.
+  const trayGrouping = trayStatus === "ready" && responsibilities.length > 0 ? <>
+    <TarsOutputsButton outputs={outputs} clearing={trayClearing} onOpenSide={openSide} grouped={trayGrouped} pathOf={(output) => rowOf(output.responsibilityId)?.repositoryPath} />
+    <TarsTrayGroupingButton grouped={trayGrouped} onChange={setTrayGrouped} /></> : null;
+  // A work chip's task button: there only once that work's task can be opened.
+  const taskOpenerOf = (id: string) => { const row = rowOf(id); return row && tarsTaskOpens(row) ? () => void open(row) : null; };
   const onTrayOpenChange = (next: boolean) => {
     if (!pinned) { setTrayPopoverOpen(next); return; }
     if (side) { closeSide(); setPinnedTrayOpen(true); } else setPinnedTrayOpen(next);
@@ -399,7 +419,7 @@ function TarsViewContent() {
   };
   return <div ref={viewRef} className={sx(styles.root, textWrap.keepAll)} data-testid="tars-view" data-tars-tray-pinned={pinned ? "true" : "false"} onKeyDown={onKeyDown}>
     <GlobalPageHeader compactTitle title={snapshot?.identity.name ?? t("shell:tars.title")} titleIcon={<TarsMark />} actions={<div className={sx(styles.actions)}>
-      <TarsTrayToggle pinned={pinned} counts={headerCounts} status={trayStatus} outputs={outputs.length} open={trayOpen} onOpenChange={onTrayOpenChange} panelId={trayId} headerActions={trayGrouping}>{trayBody}</TarsTrayToggle>
+      <TarsTrayToggle pinned={pinned} counts={headerCounts} status={trayStatus} open={trayOpen} onOpenChange={onTrayOpenChange} panelId={trayId} headerActions={trayGrouping}>{trayBody}</TarsTrayToggle>
       <TarsActivityPanel open={activityOpen} onOpenChange={setActivityOpen} conversation={conversation.conversation} responsibilities={snapshot ? responsibilities : null}
         onEditRequest={text => controller.current?.insert(text)} onOpenDecision={id => controller.current?.showDecisionById(id)}
         failed={Boolean(conversation.error)} onReload={() => void conversation.refresh()} onOpenWork={(id) => openSide({ responsibilityId: id, kind: "brief" })} />
@@ -428,7 +448,7 @@ function TarsViewContent() {
       <Button variant="secondary" size="xs" onClick={() => setNavigationError(false)}>{t("shell:tars.batch.close")}</Button></div> : null}
     <div className={sx(styles.workspace)}>
       {/* A notice for ended work reads the work, its run and the tray's handlers from here, to show its result card. */}
-      <TarsResultProvider responsibilities={responsibilities} runs={runs} activity={conversation.conversation?.activity} records={records} actions={trayActions}
+      <TarsRecordOpenTaskContext value={taskOpenerOf}><TarsResultProvider responsibilities={responsibilities} runs={runs} activity={conversation.conversation?.activity} records={records} actions={trayActions}
         agentNameOf={(id) => agentNames.get(id)}>
       <TarsAllowRulesProvider settings={conversation.conversation?.settings ?? initialSettings} configure={conversation.configure} busy={conversation.busy}
         repositoryOf={(id) => workspaces.some((workspace) => workspace.id === id) ? repositoryPath ?? undefined : registered.find((entry) => entry.workspaces.some((workspace) => workspace.id === id))?.repositoryPath}>
@@ -437,7 +457,7 @@ function TarsViewContent() {
         responsibilities={snapshot ? responsibilities : null} onAnswer={answer} onDismissDecision={dismissDecision} controller={controller} sidePanel={pinned ? null : sideView}
         onOpenPublish={openPublish} publish={publishing.available ? publishing.context : undefined} draftBridge={api} clear={clearing.available ? clearing : undefined} suggestions={suggestions}
         composerStatus={showRunningStrip ? <TarsRunningStrip items={running} onShowAll={showRunningWork} /> : null} /></TarsStartContext></TarsAllowRulesProvider>
-      </TarsResultProvider>
+      </TarsResultProvider></TarsRecordOpenTaskContext>
       {pinned ? sideView : null}
       {/* Folded, not removed, while the side view has its column: what opened the side view is still there to take focus back. */}
       {pinned && pinnedTrayOpen ? <aside id={trayId} hidden={Boolean(sideView)} className={sx(trayStyles.panel, Boolean(sideView) && trayStyles.panelFolded)} aria-labelledby={`${trayId}-title`} data-tars-tray-panel="">

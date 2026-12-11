@@ -3,7 +3,8 @@ import { buildTarsTray, tarsCardActions, tarsControlsFor, tarsPendingProposalKey
 import { buildTarsTrayFixtures } from "../src/dev/tars-preview/tars-fixtures";
 import { addTarsCardCases } from "../src/dev/tars-preview/tars-card-fixtures";
 import { collectFleetTarsAttentionItems } from "@/lib/fleet/attention-projection";
-import { collectTarsAttention, countTarsWorkNeedingUser } from "../src/lib/tars/attention";
+import { collectTarsAttention } from "../src/lib/tars/attention";
+import { countTarsWorkNeedingUser } from "../src/lib/tars/next-step";
 import type { TarsResponsibility } from "../src/lib/tars/types";
 
 const start = new Date("2026-11-05T00:00:00.000Z");
@@ -41,18 +42,24 @@ describe("Tars tray read model", () => {
   });
 
   test("the needs-you count is the cards the lane shows, in the tray and in the sidebar, however many rows Fleet lists for one piece of work", () => {
-    // The preview's state cases: four pieces of work need the user, and Fleet lists six rows for them
-    // (two review rows for one running task; a question and the result review for one ready result).
+    // The preview's state cases: three pieces of work need the user, and Fleet lists four rows for them
+    // (a question and the result review for one ready result). Two more rows are review notes for one
+    // running task, which stays in progress with both listed in its card's detail.
     const f = buildTarsTrayFixtures(start);
     addTarsCardCases(f, start, false);
     // Fleet's rows as the preview feeds them: the task rows as given, Tars's own from the snapshot.
     const attentionItems = [...f.attentionItems.filter((item) => !item.kind.startsWith("tars-")), ...collectFleetTarsAttentionItems(collectTarsAttention(f))];
     expect(attentionItems).toHaveLength(6);
     const model = buildTarsTray({ responsibilities: f.responsibilities, attentionItems, runs: f.runs, pendingDecisions: f.pendingDecisions });
-    expect(model.lanes.needsYou.map((value) => value.row.id)).toEqual(["release", "card-helper", "card-signals", "card-question"]);
-    expect(model.lanes.needsYou.flatMap((value) => value.attention)).toHaveLength(6);
-    expect(model.counts).toMatchObject({ needsYou: 4, inProgress: model.lanes.running.length, done: model.lanes.done.length });
-    expect(countTarsWorkNeedingUser(attentionItems, f.responsibilities)).toBe(4);
+    expect(model.lanes.needsYou.map((value) => value.row.id)).toEqual(["release", "card-helper", "card-question"]);
+    expect(model.lanes.needsYou.flatMap((value) => value.attention)).toHaveLength(4);
+    expect(model.lanes.running.find((value) => value.row.id === "card-signals")!.attention.map((entry) => entry.item.kind)).toEqual(["pr-ready-to-merge", "turn-stalled"]);
+    expect(model.counts).toMatchObject({ needsYou: 3, inProgress: model.lanes.running.length, done: model.lanes.done.length });
+    expect(countTarsWorkNeedingUser(attentionItems, f.responsibilities)).toBe(3);
+    // The tray has exactly three groups, and work the user holds by choice sits in the middle one.
+    expect(Object.keys(model.lanes)).toEqual(["needsYou", "running", "done"]);
+    expect(model.lanes.running.map((value) => value.row.id)).toContain("migration");
+    expect(model.lanes.running.find((value) => value.row.id === "migration")!.row.state).toBe("takenOver");
   });
 
   test("a card shows its workspace branch once the workspace exists, and queued work does not infer a blocking responsibility", () => {

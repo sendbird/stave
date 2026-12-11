@@ -1613,15 +1613,12 @@
         "show": "Show work",
         "hide": "Hide work",
         "checking": "Checking work…",
-        "unavailable": "Work unavailable",
-        "outputs_one": "{{count}} output",
-        "outputs_other": "{{count}} outputs"
+        "unavailable": "Work unavailable"
       },
       "lanes": {
         "needsYou": "Needs you",
         "running": "In progress",
-        "done": "Done",
-        "outputs": "Outputs"
+        "done": "Done"
       },
       "emptyLane": {
         "needsYou": "Nothing needs you right now.",
@@ -1755,6 +1752,30 @@
         "toggle": "Group by project",
         "unknown": "Unknown project",
         "queue": "Queued · order across all projects"
+      },
+      "details": "Details",
+      "detailsOf": "Details of {{title}}",
+      "openTaskNamed": "Open task: {{title}}",
+      "noTaskYet": "The task opens once the work starts.",
+      "shortcuts": {
+        "label": "Shortcuts for {{title}}",
+        "pullRequest": "PR #{{number}}",
+        "pullRequestUnnumbered": "Pull request",
+        "openPullRequest": "Open pull request #{{number}}",
+        "openPullRequestUnnumbered": "Open the pull request",
+        "changes_one": "{{count}} changed file",
+        "changes_other": "{{count}} changed files",
+        "changesUncounted": "Changes",
+        "openChanges_one": "Open changes ({{count}} file)",
+        "openChanges_other": "Open changes ({{count}} files)",
+        "openChangesUncounted": "Open changes",
+        "workspace": "Workspace",
+        "openWorkspace": "Open workspace"
+      },
+      "outputsButton": {
+        "label_one": "Outputs ({{count}})",
+        "label_other": "Outputs ({{count}})",
+        "title": "Outputs"
       }
     },
     "flow": {
@@ -1861,7 +1882,6 @@
       "admissionWithdrawn": "The work was paused or cancelled before its run started.",
       "observationFailed": "Tars could not check this work’s progress.",
       "preparationFailed": "Workspace preparation failed or timed out. Check its post-create command, then resume this work to retry.",
-      "preparingWorkspace": "Preparing the workspace. The work starts once it is ready.",
       "pauseReason": {
         "pausedByUser": "This work is paused. Resume it to continue.",
         "takenOver": "You took over this work. Hand it back to let Tars continue.",
@@ -2847,7 +2867,9 @@
       "general": "General",
       "models": "Models",
       "work": "Work",
-      "limits": "Work limits"
+      "limits": "Work limits",
+      "archiveMerged": "Archive the workspace after a merge",
+      "archiveMergedHint": "When a work's pull request merges, Tars archives the workspace it ran in. Nothing is deleted, and a workspace with unsaved changes or other open work is kept."
     },
     "completion": {
       "noSummary": "No final summary was recorded. Read the details for the reported result.",
@@ -3104,7 +3126,8 @@
         "cleanup": "Nothing here can be archived. To remove these cards from Work, use Clear in the Tars header and include Work.",
         "control": "Nothing here can be changed now."
       },
-      "close": "Close"
+      "close": "Close",
+      "mergeArchiveLead": "Archived the workspace after the merge"
     },
     "selection": {
       "choose": "Select work",
@@ -3144,6 +3167,128 @@
         "notByFollowUp": "An automatic follow-up cannot propose this merge.",
         "unknown": "The pull request could not be merged."
       }
+    },
+    "next": {
+      "actor": {
+        "you": "You",
+        "tars": "Tars",
+        "waiting": "Waiting",
+        "done": "Done"
+      },
+      "confirm": {
+        "pause": "You: confirm Tars's proposal to pause this work",
+        "resume": "You: confirm Tars's proposal to resume this work",
+        "cancel": "You: confirm Tars's proposal to cancel this work",
+        "takeover": "You: confirm Tars's proposal to hand this work to you",
+        "handBack": "You: confirm Tars's proposal to take this work back",
+        "acceptCompletion": "You: confirm Tars's proposal to accept this as done without a verified check",
+        "startNow": "You: confirm Tars's proposal to start this queued work now",
+        "extend": "You: confirm Tars's proposal to give this run more turns",
+        "retryStage": "You: confirm Tars's proposal to retry the current stage",
+        "skipStage": "You: confirm Tars's proposal to skip the current stage",
+        "signOff": "You: confirm Tars's proposal to sign off the waiting stage",
+        "approve": "You: confirm Tars's proposal to approve a request in the task",
+        "deny": "You: confirm Tars's proposal to deny a request in the task",
+        "answer": "You: confirm Tars's proposal to answer a question in the task",
+        "message": "You: confirm Tars's proposal to send your words to the task",
+        "requestChanges": "You: confirm Tars's proposal to request changes on the waiting stage"
+      },
+      "answer": "You: answer “{{question}}”",
+      "askBare": "You: answer Tars's question",
+      "unverified": "You: decide whether this is done — no check confirmed it",
+      "approval": "You: approve {{request}}",
+      "requestBare": "You: answer the request waiting in the task",
+      "signOff": "You: sign off the {{stage}} stage",
+      "signOffBare": "You: sign off the waiting stage",
+      "repeatedQuestion": "You: answer it yourself — the same question kept coming back",
+      "resultConfirm": "You: check the result and accept it",
+      "resultPublish": "You: confirm publishing to open a PR",
+      "resultPublishing": "Tars: opening the pull request",
+      "resultPublishFailed": "You: retry publishing — {{reason}}",
+      "resultReview": "You: review PR #{{number}}",
+      "resultReviewUnnumbered": "You: review the pull request",
+      "resultFollowUpQueued": "Waiting: your follow-up starts when a slot is free",
+      "repeatedResult": "You: decide how to continue — the same result kept coming back",
+      "unmet": "You: see which criteria are unmet",
+      "loop": "You: check the result — stopped as a likely loop",
+      "expired": "You: check the result — it ran too long",
+      "stopped": "You: see why it stopped",
+      "taskGone": "You: cancel and ask again — its task is gone",
+      "scopeGone": "You: cancel and ask again — its source workspace left the project",
+      "notVerified": "You: see what was not verified",
+      "userRunEnded": "You: resume so Tars can check what your run did",
+      "staleVerification": "You: ask Tars to check again — its last check is out of date",
+      "preparationFailed": "You: check the post-create command, then resume",
+      "workingChangesGone": "You: cancel and ask again — the saved copy of your changes is gone",
+      "taskChanged": "You: ask Tars to start this again — its task changed",
+      "agentUnavailable": "You: make the Supervisor agent available, then resume",
+      "unreadable": "You: check the task — Tars could not read it",
+      "controlledElsewhere": "You: continue in the task — it is controlled there now",
+      "turnStartFailed": "You: retry the stage — it could not start",
+      "noReport": "You: retry the stage — no report came back",
+      "actionFailed": "You: see what failed",
+      "blocker": "You: clear what blocks it: “{{missing}}”",
+      "blockerBare": "You: clear what blocks it",
+      "dailyLimit": "You: raise the daily limit, or wait for it to reset",
+      "pausedTaskChanged": "You: check the task, then resume",
+      "pausedRuntimeChanged": "You: resume to continue with the new provider settings",
+      "pausedWaitExpired": "You: resume, or tell Tars what to do — what it waited for did not happen",
+      "pausedLimitReached": "You: resume to continue past the old turn limit",
+      "queueCapacity": "Waiting: a free slot — {{active}} of {{limit}} running",
+      "queueStorageBusy": "Waiting: Stave is saving other changes — starts shortly",
+      "queueTurn": "Waiting: its turn in the queue",
+      "pausedByYou": "Waiting: paused by you",
+      "stoppedInTask": "Waiting: your next message in the task, or resume",
+      "takenOver": "Waiting: you took this over",
+      "providerLimit": "Waiting: provider limit resets {{time}}",
+      "providerLimitBare": "Waiting: the provider limit to reset",
+      "eventWait": "Waiting: {{event}}",
+      "eventWaitBare": "Waiting: an outside event",
+      "yourTurn": "Waiting: you are working in the task — Tars continues when you finish",
+      "nextCheck": "Waiting: Tars checks again at {{time}}",
+      "preparing": "Tars: preparing the workspace",
+      "stage": "Tars: on stage {{title}}",
+      "stageAttempt": "Tars: on stage {{title}}, attempt {{attempt}}",
+      "working": "Tars: working — no progress reported yet",
+      "stale": "Tars: working — nothing seen for {{duration}}",
+      "helper": "Tars: waiting for a helper to finish",
+      "checkingExisting": "Tars: checking the work already in this task",
+      "followingUp": "Tars: looking at the latest change",
+      "donePullRequest": "Done: PR #{{number}} open",
+      "donePullRequestUnnumbered": "Done: PR open",
+      "doneMerged": "Done: PR #{{number}} merged",
+      "doneMergedUnnumbered": "Done: PR merged",
+      "doneSummary": "Done: {{summary}}",
+      "doneVerified": "Done: the requested goal is complete",
+      "doneAccepted": "Done: accepted by you without a verified check",
+      "doneFinishedByUser": "Done: finished by you in the task — not verified by Tars",
+      "doneLaterRun": "Done: PR #{{number}} open — your later run left no result",
+      "doneLaterRunUnnumbered": "Done: PR open — your later run left no result",
+      "doneCancelled": "Done: cancelled — changes already made stay",
+      "publishReason": {
+        "notOwned": "Tars does not hold this work",
+        "notCompleted": "its run has not ended",
+        "notVerified": "the workspace does not match the verified revision",
+        "stale": "the work changed since the card was shown",
+        "noWorkspace": "its workspace is gone",
+        "noChanges": "there is nothing to publish",
+        "noRemote": "there is no GitHub remote named origin",
+        "baseUnavailable": "the base branch could not be read",
+        "ghUnavailable": "the GitHub CLI is not available",
+        "wrongBranch": "the workspace is not on the work's branch",
+        "alreadyPublished": "its pull request is already open",
+        "inProgress": "another publish is still running",
+        "publishFailed": "a publish step failed",
+        "notByFollowUp": "an automatic follow-up cannot publish",
+        "unknown": "it could not be published"
+      },
+      "button": {
+        "review": "Review",
+        "publish": "Publish",
+        "changeLimit": "Change limit",
+        "followUp": "Follow up"
+      },
+      "doneMergedKept": "Done: PR merged — the workspace was kept: {{reasons}}"
     }
   },
   "contentSearch": {

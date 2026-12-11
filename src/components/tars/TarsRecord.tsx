@@ -1,5 +1,5 @@
 import { Children, createContext, isValidElement, useContext, type HTMLAttributes, type ReactNode, type Ref } from "react";
-import { Ban, PanelRightOpen, UserRound, type LucideIcon } from "lucide-react";
+import { ArrowRight, Ban, PanelRightOpen, UserRound, type LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui";
 import { Badge, type BadgeTone } from "@/components/aui/components/Badge";
 import { StateMark } from "@/components/aui/components/StateMark";
@@ -44,6 +44,13 @@ const TarsRecordPosition = createContext<number | null>(null);
  */
 export const TarsRecordOpenWorkContext = createContext<((responsibilityId: string) => void) | null>(null);
 
+/**
+ * Opens the task of a piece of work from its chip. The Tars view provides it:
+ * given the work, it returns the opener, or null while that work has no task
+ * to open (the chip then has no task button).
+ */
+export const TarsRecordOpenTaskContext = createContext<((responsibilityId: string) => (() => void) | null) | null>(null);
+
 /** A state's mark alone, decorative: the row says its state in words. */
 export function TarsRecordMark({ state, icon, size = "sm" }: { state: TarsRecordState; icon?: LucideIcon; size?: "xs" | "sm" }) {
   const mark = MARK[state];
@@ -85,21 +92,35 @@ export function TarsRecordChip({ icon: Icon, tone = "neutral", hint, children, .
 /**
  * The work a record is about, as a chip. Where the conversation can open the
  * work (`TarsRecordOpenWorkContext`) it is a button that opens its brief in
- * the side view; elsewhere it is a plain value. A long title ellipsizes and
- * its tooltip gives it in full.
+ * the side view; elsewhere it is a plain value. Once the work has a task
+ * (`TarsRecordOpenTaskContext`), the chip ends in a second button that opens
+ * that task, so the two share one pill. A long title ellipsizes and its
+ * tooltip gives it in full.
  */
 export function TarsWorkChip({ title, responsibilityId }: { title: string; responsibilityId?: string }) {
   const { t } = useTranslation(["shell"]);
   const open = useContext(TarsRecordOpenWorkContext);
+  const taskOpener = useContext(TarsRecordOpenTaskContext);
   if (!open || !responsibilityId) return <TarsRecordChip hint={title} data-tars-record-work="">{title}</TarsRecordChip>;
-  return <Tooltip content={t("shell:tars.record.openWork", { title })}>
-    <Button type="button" variant="outline" size="2xs" layout="host" xstyle={styles.chipButton}
+  const openTask = taskOpener?.(responsibilityId) ?? null;
+  const view = <Tooltip content={t("shell:tars.record.openWork", { title })}>
+    <Button type="button" variant="outline" size="2xs" layout="host" xstyle={[styles.chipButton, openTask && styles.chipButtonLead]}
       data-tars-record-work="" data-tars-record-open={responsibilityId} aria-label={t("shell:tars.record.openWork", { title })}
       onClick={() => open(responsibilityId)}>
       <span className={sx(styles.chipText)}>{title}</span>
       <PanelRightOpen aria-hidden="true" className={sx(styles.chipIcon)} />
     </Button>
   </Tooltip>;
+  if (!openTask) return view;
+  return <span className={sx(styles.chipPair)} data-tars-record-work-pair="">
+    {view}
+    <Tooltip content={t("shell:tars.tray.openTaskNamed", { title })}>
+      <Button type="button" variant="outline" size="2xs" layout="host" xstyle={[styles.chipButton, styles.chipButtonTask]}
+        data-tars-record-open-task={responsibilityId} aria-label={t("shell:tars.tray.openTaskNamed", { title })} onClick={openTask}>
+        <ArrowRight aria-hidden="true" className={sx(styles.chipIcon)} />
+      </Button>
+    </Tooltip>
+  </span>;
 }
 
 export interface TarsRecordRowProps extends Omit<HTMLAttributes<HTMLDivElement>, "children"> {

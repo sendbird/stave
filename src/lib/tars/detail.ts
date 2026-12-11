@@ -169,16 +169,22 @@ const MERGE_ARCHIVE_REASON_KEYS = {
 
 /**
  * Why Tars left a work's execution workspace open after its pull request
- * merged, and where to archive it by hand; null unless the workspace was kept
+ * merged, as a list of reasons; null unless the workspace was kept
  * (`merge-archive.ts`). A cleanup blocker reads as Clean up workspaces names
  * it; a code neither list knows reads as a failed check.
  */
-export function describeTarsMergeArchiveNote(row: Parameters<typeof tarsMergeArchiveKeptReasons>[0]): string | null {
+export function describeTarsMergeArchiveReasons(row: Parameters<typeof tarsMergeArchiveKeptReasons>[0]): string | null {
   const codes = tarsMergeArchiveKeptReasons(row);
   if (!codes) return null;
   const other = i18n.t("shell:tars.mergeArchive.reasons.other");
   const reasons = codes.map((code) => Object.hasOwn(MERGE_ARCHIVE_REASON_KEYS, code)
     ? i18n.t(MERGE_ARCHIVE_REASON_KEYS[code as keyof typeof MERGE_ARCHIVE_REASON_KEYS])
     : i18n.t(`workspace:cleanupCenter.reasons.${code}`, { defaultValue: other }));
-  return i18n.t("shell:tars.mergeArchive.kept", { reasons: [...new Set(reasons.length ? reasons : [other])].join(", ") });
+  return [...new Set(reasons.length ? reasons : [other])].join(", ");
+}
+
+/** The same reasons as a sentence that also says where to archive the workspace by hand; the card's detail shows it. */
+export function describeTarsMergeArchiveNote(row: Parameters<typeof tarsMergeArchiveKeptReasons>[0]): string | null {
+  const reasons = describeTarsMergeArchiveReasons(row);
+  return reasons === null ? null : i18n.t("shell:tars.mergeArchive.kept", { reasons });
 }

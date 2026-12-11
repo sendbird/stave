@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { applyAppLocale, i18n } from "../src/i18n";
 import { splitTarsTranscriptDays, tarsDaysAgo, tarsLocalDayKey } from "../src/lib/tars/transcript-layout";
 import { layoutTarsTranscript, tarsClockLabel, tarsDayLabel } from "../src/components/tars/TarsTranscriptLayout";
-import { TarsRecordList, TarsRecordOpenWorkContext, TarsRecordRow, TarsWorkChip } from "../src/components/tars/TarsRecord";
+import { TarsRecordList, TarsRecordOpenTaskContext, TarsRecordOpenWorkContext, TarsRecordRow, TarsWorkChip } from "../src/components/tars/TarsRecord";
 import { TarsActionRecordLine } from "../src/components/tars/TarsActionRecordLine";
 import { TarsReceiptRow } from "../src/components/tars/TarsReceiptRow";
 import type { TarsActionReceipt, TarsActionRecord } from "../src/lib/tars/conversation";
@@ -106,6 +106,19 @@ describe("records on the rail", () => {
     const opened: string[] = [];
     const clickable = renderToStaticMarkup(<TarsRecordOpenWorkContext value={(id) => opened.push(id)}><TarsWorkChip title="Fix the upload" responsibilityId="w1" /></TarsRecordOpenWorkContext>);
     expect(clickable).toMatch(/<button type="button"[^>]*data-tars-record-open="w1"[^>]*aria-label="Open Fix the upload"/);
+    // No task to open: the chip stays one button.
+    expect(clickable).not.toContain("data-tars-record-open-task");
+    expect(renderToStaticMarkup(<TarsRecordOpenWorkContext value={(id) => opened.push(id)}><TarsRecordOpenTaskContext value={() => null}>
+      <TarsWorkChip title="Fix the upload" responsibilityId="w1" /></TarsRecordOpenTaskContext></TarsRecordOpenWorkContext>)).not.toContain("data-tars-record-open-task");
+    // With a task, the chip keeps opening the work beside the conversation and gains one named icon button that opens the task.
+    const asked: string[] = [];
+    const paired = renderToStaticMarkup(<TarsRecordOpenWorkContext value={(id) => opened.push(id)}>
+      <TarsRecordOpenTaskContext value={(id) => { asked.push(id); return () => {}; }}><TarsWorkChip title="Fix the upload" responsibilityId="w1" /></TarsRecordOpenTaskContext></TarsRecordOpenWorkContext>);
+    expect(asked).toEqual(["w1"]);
+    expect(paired).toMatch(/<button type="button"[^>]*data-tars-record-open="w1"[^>]*aria-label="Open Fix the upload"/);
+    expect(paired).toMatch(/<button type="button"[^>]*data-tars-record-open-task="w1"[^>]*aria-label="Open task: Fix the upload"/);
+    expect(paired.match(/<button /g)).toHaveLength(2);
+    expect(paired.indexOf("data-tars-record-open=")).toBeLessThan(paired.indexOf("data-tars-record-open-task="));
     // A record's priority is a value chip, not text in a meta run.
     const moved = renderToStaticMarkup(<TarsActionRecordLine title="Fix the upload" record={record("drag", {
       action: { kind: "move", responsibilityId: "w1", expectedRevision: 1, move: { direction: "earlier" } }, priority: 70 })} />);

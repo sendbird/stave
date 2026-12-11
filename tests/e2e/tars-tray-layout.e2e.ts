@@ -76,15 +76,15 @@ async function checkCards(page: Page) {
   for (const card of await cards.all()) {
     if (!(await card.isVisible())) continue;
     await card.scrollIntoViewIfNeeded();
-    const opener = card.locator("[data-tars-card-title]");
+    const opener = card.locator("[data-tars-card-details]");
     if (await opener.getAttribute("aria-expanded") !== "true") await opener.click();
     await expect(card.locator("[data-tars-card-detail]")).toBeVisible();
     // The chevron's box is wider than itself while it turns, so it is measured once it has.
-    await card.locator("[data-tars-card-title] svg").evaluate((node) => Promise.all(node.getAnimations().map((animation) => animation.finished)));
+    await card.locator("[data-tars-card-details] svg").evaluate((node) => Promise.all(node.getAnimations().map((animation) => animation.finished)));
     const geometry = await card.evaluate((node) => {
       const box = (element: Element) => element.getBoundingClientRect();
-      const title = node.querySelector("[data-tars-card-title] span")!;
-      const chevron = node.querySelector("[data-tars-card-title] svg")!;
+      const title = node.querySelector("[data-tars-card-title]")!;
+      const chevron = node.querySelector("[data-tars-card-details]")!;
       const rows = [...node.querySelectorAll("[data-tars-attention]")].map((row) => {
         const [head, text] = [row.firstElementChild!, row.lastElementChild!];
         // A Tars decision is one marked line: its mark on the text's first line, the text running to the row's end or its risk tag.
@@ -188,7 +188,10 @@ for (const lang of ["en", "ko"]) for (const width of [1280, 390]) {
     // The reviewed checkout work: verdict, findings and the evidence the reviewer cited, each its own part.
     await side.locator("[data-tars-side-bar] button").click();
     if (width < POPOVER_BELOW) await view.locator("[data-tars-tray-indicator]").click();
-    await page.locator('[data-tars-output="review"] button').first().click();
+    await page.locator("[data-tars-outputs-button]").click();
+    await page.locator('[data-tars-outputs-panel] [data-tars-output="review"] button').first().click();
+    // Following an output leaves the list.
+    await expect(page.locator("[data-tars-outputs-panel]")).toBeHidden();
     for (const gap of await sectionGaps(side.locator(VIEW_ROOT.review), "review")) expect(Math.abs(gap - rhythm), "review section gap").toBeLessThanOrEqual(0.5);
   });
 }
@@ -259,9 +262,14 @@ for (const [lang, theme] of [["en", "light"], ["ko", "dark"]] as const) for (con
     await done.click();
     await expect(done).toHaveAttribute("aria-expanded", "false");
 
-    // Retired proposals no longer move their work into Needs you. Lanes follow Fleet's live attention, and each header counts the cards under it:
-    // work with several of Fleet's rows is still one card.
+    // The tray has exactly three groups, in this order; the outputs are not one of them.
+    expect((await readHeads()).map((head) => head.lane)).toEqual(["needsYou", "running", "done"]);
+    // A card's group is who its line names, and each header counts the cards under it: work with several of Fleet's rows is still one card.
     const lanes = await readHeads();
+    expect(await page.locator("[data-tars-card]").evaluateAll((nodes) => nodes.filter((node) => {
+      const actor = node.getAttribute("data-tars-next-actor"), lane = node.closest("[data-tars-tray-lane]")!.getAttribute("data-tars-tray-lane");
+      return (actor === "you" ? "needsYou" : actor === "done" ? "done" : "running") !== lane;
+    }).map((node) => node.getAttribute("data-tars-card")))).toEqual([]);
     const expected = await page.evaluate(async () => {
       const { useTarsSnapshotStore } = await import("/src/store/tars-snapshot-store.ts");
       const { useFleetAttentionStore } = await import("/src/store/fleet-attention-store.ts");
@@ -275,20 +283,22 @@ for (const [lang, theme] of [["en", "light"], ["ko", "dark"]] as const) for (con
         const id = item.tarsResponsibilityId ?? (item.taskId ? byTask.get(item.taskId) : undefined);
         return id ? [id] : [];
       });
-      return { rows: attention.length, needsYou: rows.filter((row) => attention.includes(row.id)).length, running: live.filter((row) => !attention.includes(row.id)).length };
+      return { rows: attention.length, work: rows.length };
     });
-    expect(expected.rows).toBeGreaterThan(expected.needsYou);
-    expect(lanes.find((head) => head.lane === "needsYou")!.count).toBe(expected.needsYou);
-    await expect(page.locator('[data-tars-tray-lane="needsYou"] [data-tars-card]')).toHaveCount(expected.needsYou);
-    expect(lanes.find((head) => head.lane === "running")!.count).toBe(expected.running);
-    expect(expected.running).toBeGreaterThan(0);
-    await expect(page.locator('[data-tars-tray-lane="running"] [data-tars-card]')).toHaveCount(expected.running);
+    const needsYou = lanes.find((head) => head.lane === "needsYou")!.count, inProgress = lanes.find((head) => head.lane === "running")!.count;
+    expect(expected.rows).toBeGreaterThan(needsYou);
+    expect(needsYou).toBeGreaterThan(0);
+    await expect(page.locator('[data-tars-tray-lane="needsYou"] [data-tars-card]')).toHaveCount(needsYou);
+    expect(inProgress).toBeGreaterThan(0);
+    await expect(page.locator('[data-tars-tray-lane="running"] [data-tars-card]')).toHaveCount(inProgress);
+    // Every piece of work is in exactly one group.
+    expect(lanes.reduce((sum, head) => sum + head.count, 0)).toBe(expected.work);
 
     // The indicator says each lane's header number under the lane's own name, and nothing the lanes do not show.
     const chip = (await view.locator("[data-tars-tray-indicator]").textContent())!;
     const names = await page.evaluate(async () => {
       const { i18n } = await import("/src/i18n/index.ts");
-      return Object.fromEntries(["needsYou", "running", "done", "outputs"].map((lane) => [lane, i18n.t(`shell:tars.tray.lanes.${lane}`)]));
+      return Object.fromEntries(["needsYou", "running", "done"].map((lane) => [lane, i18n.t(`shell:tars.tray.lanes.${lane}`)]));
     });
     const parts = chip.split(" · ");
     for (const head of lanes) {
@@ -313,8 +323,33 @@ for (const [lang, theme] of [["en", "light"], ["ko", "dark"]] as const) for (con
     await expect(page.locator('[data-tars-group-projects]')).toBeVisible();
     expect(sticky.inHead).toBe(true);
     expect(sticky.background).toBe(sticky.surface);
-    // Clear stays in the Outputs header row.
-    await expect(page.locator('[data-tars-lane-head="outputs"] [data-tars-lane-clear="outputs"]')).toHaveCount(1);
+    // The outputs open from their button beside the grouping control, which says how many there are; Clear is in that list's own header.
+    const outputsButton = page.locator("[data-tars-outputs-button]");
+    const listed = Number(await outputsButton.getAttribute("data-tars-outputs-button"));
+    expect(listed).toBeGreaterThan(0);
+    await expect(outputsButton).toHaveText(lang === "ko" ? `산출물 (${listed})` : `Outputs (${listed})`);
+    expect(await page.locator("[data-tars-group-projects]").evaluate((node, button) => {
+      const a = node.getBoundingClientRect(), b = button!.closest("button")!.getBoundingClientRect();
+      return { level: Math.abs((a.top + a.bottom) / 2 - (b.top + b.bottom) / 2) <= 1, before: b.right <= a.left, sameHeight: Math.abs(a.height - b.height) <= 0.5 };
+    }, await outputsButton.elementHandle())).toEqual({ level: true, before: true, sameHeight: true });
+    await outputsButton.click();
+    const panel = page.locator("[data-tars-outputs-panel]");
+    await expect(panel.locator("[data-tars-output]")).toHaveCount(listed);
+    await expect(page.locator('[data-tars-lane-clear="outputs"]')).toHaveCount(1);
+    // The list stays inside the window and scrolls by itself when it is long: its last row can be brought into view and hit.
+    const last = panel.locator("[data-tars-output]").last();
+    await last.scrollIntoViewIfNeeded();
+    expect(await last.evaluate((node) => {
+      const box = node.getBoundingClientRect();
+      return { inside: box.left >= 0 && box.right <= innerWidth + 0.5 && box.bottom <= innerHeight + 0.5,
+        hit: document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2)?.closest("[data-tars-output]") === node };
+    })).toEqual({ inside: true, hit: true });
+    expect(await panel.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
+    await page.keyboard.press("Escape");
+    await expect(panel).toBeHidden();
+    // Closing the list leaves the tray open, and focus goes back to the button.
+    await expect(page.locator("[data-tars-tray]")).toBeVisible();
+    await expect(outputsButton.locator("xpath=ancestor-or-self::button")).toBeFocused();
 
     // A profile with no waiting work supplies a genuinely empty lane, independently of the gallery's cases.
     await page.goto(`/?stavePreview=tars&lang=${lang}&theme=${theme}`);
@@ -341,17 +376,24 @@ for (const [lang, theme] of [["en", "light"], ["ko", "dark"]] as const) for (con
     await openGallery(page, { lang, theme, width });
     const [decision, secondary] = [await tokenPx(page, "--aui-control-height-sm"), await tokenPx(page, "--aui-control-height-xs")];
     // Cards in a folded lane are out of layout. Every visible card opens its detail, where its other controls are.
-    for (const title of await page.locator("[data-tars-card-title]").all()) if (await title.isVisible()) await title.click();
+    for (const details of await page.locator("[data-tars-card-details]").all()) if (await details.isVisible()) await details.click();
     // Layout heights, so no entering transform skews them.
     const cards = await page.locator("[data-tars-card]").evaluateAll((nodes) => nodes.filter((node) => node.checkVisibility()).map((node) => ({
-      id: node.getAttribute("data-tars-card"), waiting: node.getAttribute("data-task-user-state") === "waiting",
+      id: node.getAttribute("data-tars-card"), waiting: node.getAttribute("data-tars-next-actor") === "you",
+      shortcuts: [...node.querySelectorAll<HTMLElement>("[data-tars-shortcut]")].map((shortcut) => ({ height: shortcut.offsetHeight, label: (shortcut.textContent ?? "").trim(), icon: shortcut.querySelectorAll("svg").length })),
       primaries: [...node.querySelectorAll<HTMLElement>("[data-tars-card-primary]")].map((primary) => primary.offsetHeight),
       others: [...node.querySelectorAll<HTMLElement>("[data-tars-card-actions] button")].map((button) => ({ height: button.offsetHeight, confirm: button.getAttribute("data-tars-action") === "confirm",
         name: button.getAttribute("aria-label") ?? button.textContent ?? "" })),
     })));
     expect(cards.length).toBeGreaterThan(4);
     for (const card of cards) {
-      // One action beside the state: the decision rung while it waits on the user, the in-surface rung otherwise.
+      // Shortcuts are labelled controls on the in-surface rung, each with one leading icon.
+      for (const shortcut of card.shortcuts) {
+        expect(Math.abs(shortcut.height - secondary), card.id!).toBeLessThanOrEqual(0.5);
+        expect(shortcut.label.length, card.id!).toBeGreaterThan(0);
+        expect(shortcut.icon, card.id!).toBe(1);
+      }
+      // At most one action under the line: the decision rung while it waits on the user, the in-surface rung otherwise.
       expect(card.primaries.length, card.id!).toBeLessThanOrEqual(1);
       for (const height of card.primaries) expect(Math.abs(height - (card.waiting ? decision : secondary)), card.id!).toBeLessThanOrEqual(0.5);
       for (const other of card.others) {
@@ -377,7 +419,8 @@ for (const [lang, theme] of [["en", "light"], ["ko", "dark"]] as const) for (con
     test.setTimeout(60_000);
     await openGallery(page, { lang, theme, width });
     const secondary = await tokenPx(page, "--aui-control-height-2xs");
-    const rows = page.locator("[data-tars-output]");
+    await page.locator("[data-tars-outputs-button]").click();
+    const rows = page.locator("[data-tars-outputs-panel] [data-tars-output]");
     const rowsSeen = await rows.count();
     expect(rowsSeen).toBeGreaterThan(0);
     for (let index = 0; index < rowsSeen; index += 1) {
@@ -515,7 +558,7 @@ test("project grouping keeps global queue moves, output ownership and clearing t
     const clientModule = await import(moduleUrl("react-dom_client"));
     const { createRoot } = clientModule.default ?? clientModule;
     // @ts-expect-error browser imports use Vite's served source URLs
-    const { TarsTray, TarsTrayGroupingButton } = await import("/src/components/tars/TarsTray.tsx");
+    const { TarsTray, TarsTrayGroupingButton, TarsOutputsButton } = await import("/src/components/tars/TarsTray.tsx");
     // @ts-expect-error browser imports use Vite's served source URLs
     const { buildTarsTray } = await import("/src/lib/tars/tray-model.ts");
     // @ts-expect-error browser imports use Vite's served source URLs
@@ -543,13 +586,15 @@ test("project grouping keeps global queue moves, output ownership and clearing t
     const log = (value: string) => { host.dataset.action = value; };
     const renderTray = (grouped: boolean) => createElement(TarsTray, { grouped,
       model: buildTarsTray({ responsibilities: rows.filter((row) => (!filtered || row.id !== "a") && (!cleared || row.id !== "done")), attentionItems: [], runs: {} }),
-      outputs: [{ kind: "changes", responsibilityId: "a", title: "Owned output", files: 1 }, { kind: "changes", responsibilityId: "missing", title: "Unknown output", files: 2 }],
       actions: { busy: false, onAct: (_row: unknown, op: string) => log(op), onMove: (row: { id: string }, move: { direction: string }) => log(`${row.id}:${move.direction}`),
         onConfirm: () => {}, onOpenTask: () => {}, onShowInFleet: () => {}, onOpenSide: (target: { responsibilityId: string }) => log(target.responsibilityId) },
       clearing: { busy: false, done: { clearable: cleared ? 0 : 1, hidden: cleared ? 1 : 0, onUndo: cleared ? () => { cleared = false; render(); } : null }, outputs: { clearable: 0, hidden: 0, onUndo: null },
         onClear: () => { cleared = true; render(); } },
     });
+    const outputs = [{ kind: "changes", responsibilityId: "a", title: "Owned output", files: 1 }, { kind: "changes", responsibilityId: "missing", title: "Unknown output", files: 2 }];
     const render = () => root.render(createElement(Fragment, null,
+      createElement(TarsOutputsButton, { outputs, grouped, onOpenSide: (target: { responsibilityId: string }) => log(target.responsibilityId),
+        pathOf: (output: { responsibilityId: string }) => rows.find((row) => row.id === output.responsibilityId)?.repositoryPath }),
       createElement(TarsTrayGroupingButton, { grouped, onChange: (next: boolean) => { grouped = next; render(); } }), renderTray(grouped)));
     const filter = document.createElement("button");
     filter.textContent = "Apply fixture filter";
@@ -566,9 +611,12 @@ test("project grouping keeps global queue moves, output ownership and clearing t
   await page.locator('[data-tars-queue-grip="q2"]').focus();
   await page.keyboard.press("Alt+ArrowUp");
   await expect(page.locator('[data-action]')).toHaveAttribute("data-action", "q2:earlier");
-  await page.locator('[data-tars-output]').first().locator('button').click();
+  // The outputs list groups by project too, and an output whose work is gone sits under the unknown project.
+  await page.locator("[data-tars-outputs-button]").click();
+  await expect(page.locator('[data-tars-outputs-panel] [data-tars-project="unknown"]')).toContainText('Unknown project');
+  await page.locator('[data-tars-outputs-panel] [data-tars-output]').first().locator('button').click();
   await expect(page.locator('[data-action]')).toHaveAttribute("data-action", "a");
-  await expect(page.locator('[data-tars-tray-lane="outputs"] [data-tars-project="unknown"]')).toContainText('Unknown project');
+  await expect(page.locator("[data-tars-outputs-panel]")).toBeHidden();
   await page.locator('[data-tars-lane-head="done"] button[aria-expanded]').click();
   await expect(page.locator('[data-tars-card="done"]')).toBeVisible();
   await page.locator('[data-tars-lane-clear="done"]').click();
@@ -592,7 +640,7 @@ for (const theme of ["light", "dark"]) for (const lang of ["en", "ko"]) for (con
       if (width < 1088) await page.locator("[data-tars-tray-indicator]").click();
       const card = page.locator('[data-tars-card="billing"]');
       // The model is in the card's detail, under its branch.
-      await card.locator("[data-tars-card-title]").click();
+      await card.locator("[data-tars-card-details]").click();
       const model = card.locator("[data-tars-model-selection]");
       await expect(model).toContainText("GPT-6.1 Sol");
       await expect(model).toContainText(" · ");

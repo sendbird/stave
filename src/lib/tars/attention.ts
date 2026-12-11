@@ -138,23 +138,13 @@ export function collectTarsAttention(
   return [...decisions, ...blocked];
 }
 
-/** Where a responsibility sits in the tray. */
+/** Where a responsibility sits in the tray; `tarsLaneOf` (`next-step.ts`) decides it from the work's next step. */
 export type TarsLane = "needsYou" | "running" | "done";
-
-/**
- * Any attention row on a responsibility (Fleet's own kinds on its task, or
- * Tars's kinds) puts it in "needs you"; otherwise ended work is done and the
- * rest, including paused and user-held work, is running. A ready result whose
- * publication failed has such a row (`collectTarsAttention`), so it is never
- * filed under done while the failure stands.
- */
-export function tarsLaneOf(row: TarsResponsibility, attentionResponsibilityIds: ReadonlySet<string>): TarsLane {
-  if (attentionResponsibilityIds.has(row.id)) return "needsYou";
-  return isTarsResponsibilityTerminal(row) || row.state === "resultReady" ? "done" : "running";
-}
 
 /** The fields of a Fleet attention row this rule reads. */
 export interface TarsAttentionRowLike {
+  /** Fleet's row id; a Tars decision's id says which decision it is (`tarsDecisionSignalId`). */
+  id?: string;
   kind?: string;
   taskId?: string;
   tarsResponsibilityId?: string;
@@ -169,7 +159,7 @@ export interface TarsAttentionRowLike {
 export function selectTarsAttentionRows<T extends TarsAttentionRowLike>(
   items: readonly T[],
   responsibilities: readonly TarsResponsibility[],
-): { rows: T[]; responsibilityIds: Set<string> } {
+): { rows: T[]; responsibilityIds: Set<string>; byResponsibility: Map<string, T[]> } {
   const live = responsibilities.filter((row) => !isTarsResponsibilityTerminal(row));
   const byTask = new Map([
     ...live.flatMap((row) => row.state === "waiting" && row.waitingTaskId ? [[row.waitingTaskId, row.id] as const] : []),
@@ -178,23 +168,14 @@ export function selectTarsAttentionRows<T extends TarsAttentionRowLike>(
   ]);
   const rows: T[] = [];
   const responsibilityIds = new Set<string>();
+  const byResponsibility = new Map<string, T[]>();
   for (const item of items) {
     if (item.tarsResponsibilityId && item.kind === "result-ready") continue;
     const id = item.tarsResponsibilityId ?? (item.taskId ? byTask.get(item.taskId) : undefined);
     if (!id) continue;
     rows.push(item);
     responsibilityIds.add(id);
+    byResponsibility.set(id, [...(byResponsibility.get(id) ?? []), item]);
   }
-  return { rows, responsibilityIds };
-}
-
-/**
- * How many pieces of Tars work need the user: the cards the tray's "needs
- * you" lane holds, one per piece of work however many rows Fleet lists for it
- * (a card's detail lists its rows). The lane header, the tray's indicator and
- * the sidebar's Tars entry all say this number.
- */
-export function countTarsWorkNeedingUser(items: readonly TarsAttentionRowLike[], responsibilities: readonly TarsResponsibility[]): number {
-  const { responsibilityIds } = selectTarsAttentionRows(items, responsibilities);
-  return responsibilities.filter((row) => responsibilityIds.has(row.id)).length;
+  return { rows, responsibilityIds, byResponsibility };
 }

@@ -1,5 +1,7 @@
 import type { AgentRunDetail } from "@/lib/agent-runs/api";
 import type { TarsTrayAttentionInput } from "@/lib/tars/tray-model";
+import type { TarsBatchRecord } from "@/lib/tars/batch";
+import type { TarsPublication } from "@/lib/tars/publication";
 import type { TarsPendingDecision, TarsResponsibility } from "@/lib/tars/types";
 
 /** What the tray fixtures hold that the card cases add to. */
@@ -66,4 +68,38 @@ export function addTarsCardCases(target: TarsCardCaseTarget, start: Date, korean
   const preparing = work(TARS_CARD_CASE_IDS.preparing, "Add retries to the webhook sender", { state: "preparing", taskId: "tars-card-preparing", executionWorkspaceId: null });
 
   target.responsibilities.push(hold, helper, signals, question, preparing);
+}
+
+/** The ids of the work `mergeArchive=true` adds. */
+export const TARS_MERGE_ARCHIVE_CASE_IDS = { archived: "merge-archived", kept: "merge-kept" } as const;
+
+/**
+ * `mergeArchive=true`: two pieces of work whose pull request merged.
+ *
+ * - `merge-archived`: Tars archived its execution workspace after the merge;
+ *   the returned record is what the conversation shows for it, with Restore.
+ * - `merge-kept`: the workspace still holds changed files, so it was kept and
+ *   the card says why.
+ *
+ * Returns the cleanup record of the archive, for the preview's batch bridge.
+ */
+export function addTarsMergeArchiveCases(target: Pick<TarsCardCaseTarget, "responsibilities">, start: Date): TarsBatchRecord {
+  const at = (minutes: number) => new Date(start.getTime() + minutes * 60_000).toISOString();
+  const base = target.responsibilities.find((row) => row.id === "billing")!;
+  const merged = (id: string, title: string, number: number, commit: string, mergeArchive: NonNullable<TarsResponsibility["mergeArchive"]>): TarsResponsibility => {
+    const publication: TarsPublication = { agentRunId: `run-${id}`, state: "opened", failedStep: null, commit, branch: `tars/${id}`, base: "main", commitMessage: `fix: ${title.toLowerCase()}`,
+      title, url: `https://github.com/example/web/pull/${number}`, number, error: null, reason: null, updatedAt: at(20),
+      watch: { startedAt: at(12), nextAt: at(20), polls: 3, stopped: "merged", fixRounds: 0 } };
+    return { ...base, id, requestId: `request-${id}`, title, agentId: null, branchName: `tars/${id}`, state: "completed", completionGoal: "merge", detail: null, detailCode: undefined,
+      executionWorkspaceId: `exec-${id}`, taskId: `task-${id}`, agentRunId: `run-${id}`, resultVerifiedRunId: `run-${id}`, revision: 6, createdAt: at(8), updatedAt: at(21), publication, mergeArchive };
+  };
+  const archived = merged(TARS_MERGE_ARCHIVE_CASE_IDS.archived, "Trim the invoice export columns", 31, "4c1f0a9d2e3b5a6978877665544332211aabbccd",
+    { state: "archived", commit: "4c1f0a9d2e3b5a6978877665544332211aabbccd", attempts: 1, reason: null, updatedAt: at(21) });
+  const kept = merged(TARS_MERGE_ARCHIVE_CASE_IDS.kept, "Cache the currency rates", 32, "9b2e7d1c3fa4b5a6978877665544332211aabbcc",
+    { state: "kept", commit: "9b2e7d1c3fa4b5a6978877665544332211aabbcc", attempts: 1, reason: "changedFiles", updatedAt: at(22) });
+  target.responsibilities.push(archived, kept);
+  return { id: `merge-archive:${archived.id}:${archived.mergeArchive!.commit}`, origin: "mergeArchive", state: "applied", createdAt: at(21),
+    action: { kind: "cleanup", scope: { kind: "ids", ids: [archived.id] }, deleteBranches: false, permanentlyDeleteArchived: false },
+    items: [{ responsibilityId: archived.id, revision: archived.revision, workspaceId: archived.executionWorkspaceId, name: archived.title, repositoryPath: archived.repositoryPath,
+      bytes: null, reason: null, action: "archive", status: "applied" }] };
 }

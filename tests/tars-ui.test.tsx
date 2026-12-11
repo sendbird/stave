@@ -57,8 +57,10 @@ describe("Tars UI", () => {
   });
   test("terminal responsibility keeps its task and Fleet row without active controls", () => {
     const done = renderRow(rowProps({ ...row, state: "completed" }));
-    expect(done.visible).toEqual(["Open task"]);
-    expect(done.labels).toEqual(["Open task", "Show in Fleet"]);
+    // The card's title opens the task, so the detail's controls hold no second "Open task".
+    expect(done.visible).toEqual([]);
+    expect(done.labels).toEqual(["Show in Fleet"]);
+    expect(done.html).toContain('data-tars-card-title="link"');
     expect(done.html).toContain('data-tars-lane="done"');
     expect(done.html).not.toContain("Cancel work");
   });
@@ -84,19 +86,20 @@ describe("Tars UI", () => {
     actions.openTars(); actions.closeTars(); expect(state.activeAppSurface.kind).toBe("workspace");
   });
   test("controls follow ownership: take over while Tars owns it, hand back after you took over", () => {
-    // In the detail's controls one main control and Open task stay visible; the rest is in "More actions", Cancel last.
+    // In the detail's controls one main control stays visible; the rest is in "More actions", Cancel last.
     const running = renderRow(rowProps(row));
-    expect(running.visible).toEqual(["Pause", "Open task"]);
-    expect(running.labels).toEqual(["Pause", "Open task", "Take over", "Show in Fleet", "Cancel work"]);
-    expect(renderRow(rowProps({ ...row, state: "paused" })).labels).toEqual(["Resume", "Open task", "Take over", "Show in Fleet", "Cancel work"]);
+    expect(running.visible).toEqual(["Pause"]);
+    expect(running.labels).toEqual(["Pause", "Take over", "Show in Fleet", "Cancel work"]);
+    expect(renderRow(rowProps({ ...row, state: "paused" })).labels).toEqual(["Resume", "Take over", "Show in Fleet", "Cancel work"]);
     const owned = renderRow(rowProps({ ...row, state: "takenOver" }));
-    expect(owned.labels).toEqual(["Hand back", "Open task", "Show in Fleet", "Cancel work"]);
-    // The card says it in the task's own state words and a sentence, not in a Tars state tag; its one action hands it back.
-    expect(owned.html).toContain('data-task-user-state="on-hold"');
+    expect(owned.labels).toEqual(["Hand back", "Show in Fleet", "Cancel work"]);
+    // The card says who it waits on in one line, in progress; its one action hands it back.
+    expect(owned.html).toContain('data-tars-lane="running"');
+    expect(owned.html).toContain('data-tars-next="takenOver"');
     // Taking over is the user's choice: the neutral waiting mark, never the warning one.
-    expect(owned.html).toContain('data-tars-card-state="on-hold"');
+    expect(owned.html).toContain('data-state="waiting"');
     expect(owned.html).not.toContain(">Blocked<");
-    expect(owned.html).toContain("You took over this work. Hand it back to let Tars continue.");
+    expect(owned.html).toContain(": you took this over");
     expect(owned.html).toContain('data-tars-card-primary="handBack"');
     expect(owned.html).not.toContain(">Taken over<");
     expect(owned.html).toContain("Owner: you");

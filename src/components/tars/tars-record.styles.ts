@@ -208,6 +208,18 @@ export const tarsRecordStyles = stylex.create({
     color: vars["--aui-color-text"], cursor: "pointer",
     fontSize: "inherit", lineHeight: "inherit", fontWeight: vars["--aui-font-weight-medium"],
   },
+  /**
+   * A work chip whose work has a task: the chip and its "open task" button
+   * are two halves of one pill, which wraps whole. The chip keeps the leading
+   * round end and the hairline between them; the task button takes the
+   * trailing round end.
+   */
+  chipPair: { display: "inline-flex", alignItems: "center", maxInlineSize: "100%", minWidth: 0 },
+  chipButtonLead: { borderStartEndRadius: 0, borderEndEndRadius: 0 },
+  chipButtonTask: {
+    flexShrink: 0, borderStartStartRadius: 0, borderEndStartRadius: 0, borderInlineStartWidth: 0,
+    paddingInlineStart: vars["--aui-space-4"], paddingInlineEnd: vars["--aui-space-8"],
+  },
 });
 
 /**

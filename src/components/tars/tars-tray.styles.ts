@@ -97,38 +97,50 @@ export const tarsTrayStyles = stylex.create({
   projectName: { flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", textAlign: "start" },
   cardItem: { minWidth: 0 },
   /**
-   * A work card reads in three lines on the run card's surface: its title,
-   * one sentence, then its state and one action. The rest of what Stave knows
-   * about the work is the card's detail, folded under them until asked for.
+   * A work card on the run card's surface: its title, which opens the work's
+   * task, one line that says who does what next, then the shortcuts to what
+   * the work made and the one button the line calls for. The rest of what
+   * Stave knows about the work is the card's detail, folded under them until
+   * asked for.
    */
   card: { gap: vars["--aui-space-4"], paddingBlockEnd: vars["--aui-space-12"] },
-  cardHeading: { margin: 0, minWidth: 0 },
+  /** Line one: the title, then the detail's chevron on the first line's end. */
+  cardHead: { display: "flex", alignItems: "flex-start", gap: vars["--aui-space-8"], minWidth: 0 },
+  cardHeading: { flex: 1, minWidth: 0, margin: 0 },
   /**
-   * Line one: the title is the detail's disclosure, so the whole line opens
-   * it. It wraps like the run card's title; the chevron keeps to the first line.
+   * The title is a link to the work's task. It wraps like the run card's
+   * title and keeps the card's text edge: the hover wash is the button's own.
    */
   cardTitle: {
-    display: "flex", alignItems: "flex-start", justifyContent: "flex-start", gap: vars["--aui-space-8"], width: "100%", minWidth: 0,
+    display: "flex", alignItems: "flex-start", justifyContent: "flex-start", width: "100%", minWidth: 0,
     paddingBlock: 0, paddingInline: 0, textAlign: "start", whiteSpace: "normal",
     color: vars["--aui-color-text"], fontSize: vars["--aui-font-size-body"], fontWeight: vars["--aui-font-weight-medium"], lineHeight: vars["--aui-line-height-control"],
   },
+  /** Work whose task does not exist yet: the same title, as text. */
+  cardTitlePlain: { minHeight: vars["--aui-control-height-xs"], alignItems: "center" },
   cardTitleText: { flex: 1, minWidth: 0, overflowWrap: "anywhere" },
-  cardChevronBox: { display: "flex", alignItems: "center", flexShrink: 0, height: vars["--aui-line-height-control"] },
   /**
-   * Line two's slot. The card is a grid, whose items are as wide as their
-   * longest unbroken line unless told otherwise; the live line is one such
-   * line, so the slot gives up its own minimum and the line ends in an
-   * ellipsis inside the card instead of widening it.
+   * Line two: the state's glyph, then "who: what" at the 13px row, two lines
+   * at most (its title has the full text). A queued card's grip leads it.
    */
-  cardSentenceSlot: { minWidth: 0 },
-  /** Line two: one sentence at the 13px row, two lines at most; the detail has the full text. */
-  cardSentence: {
-    margin: 0, minWidth: 0, color: vars["--aui-color-text-muted"], fontSize: vars["--aui-font-size-row"], lineHeight: vars["--aui-line-height-control"],
+  cardNext: { display: "flex", alignItems: "flex-start", gap: vars["--aui-space-8"], minWidth: 0 },
+  /** The glyph's box is the text's first line, so it centres on it however the text wraps. */
+  cardNextMark: { display: "flex", alignItems: "center", flexShrink: 0, height: vars["--aui-line-height-control"] },
+  cardNextText: {
+    flex: 1, margin: 0, minWidth: 0, color: vars["--aui-color-text-muted"], fontSize: vars["--aui-font-size-row"], lineHeight: vars["--aui-line-height-control"],
     overflowWrap: "anywhere", overflow: "hidden", display: "-webkit-box", WebkitBoxOrient: "vertical", WebkitLineClamp: 2,
   },
-  /** Line three: the state leads, the one action closes the line. */
-  cardStateLine: { display: "flex", alignItems: "center", gap: vars["--aui-space-8"], minWidth: 0, minHeight: vars["--aui-control-height-sm"], marginBlockStart: vars["--aui-space-4"] },
-  cardState: { flex: 1, minWidth: 0 },
+  /** A step that is the user's reads in the body ink; every other line stays muted. */
+  cardNextYours: { color: vars["--aui-color-text"] },
+  cardNextActor: { fontWeight: vars["--aui-font-weight-medium"], color: vars["--aui-color-text"] },
+  /**
+   * Line three: the shortcut line, then the one button on the end. A button
+   * too wide to share the line wraps under the shortcuts instead of squeezing them.
+   */
+  cardFoot: { display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "flex-end", rowGap: vars["--aui-space-4"], columnGap: vars["--aui-space-8"], minWidth: 0, marginBlockStart: vars["--aui-space-4"] },
+  /** The shortcuts are quiet buttons: the pull is their own inline pad, so their glyphs start on the card's text edge. */
+  cardShortcuts: { display: "flex", flexWrap: "wrap", alignItems: "center", flex: "1 1 auto", gap: vars["--aui-space-4"], minWidth: 0, marginInlineStart: `calc(-1 * ${vars["--aui-space-8"]})` },
+  cardFootEnd: { display: "flex", flexShrink: 0, marginInlineStart: "auto" },
   cardPrimary: { flexShrink: 0 },
   /** The detail under the three lines: the run card's own stack of rows. */
   cardDetail: { display: "grid", gap: vars["--aui-space-8"], minWidth: 0, marginBlockStart: vars["--aui-space-8"] },

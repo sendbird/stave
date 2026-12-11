@@ -1597,14 +1597,12 @@
         "show": "맡긴 일 보기",
         "hide": "맡긴 일 숨기기",
         "checking": "맡긴 일 확인 중…",
-        "unavailable": "맡긴 일을 불러오지 못함",
-        "outputs_other": "산출물 {{count}}"
+        "unavailable": "맡긴 일을 불러오지 못함"
       },
       "lanes": {
         "needsYou": "확인 필요",
         "running": "진행 중",
-        "done": "끝남",
-        "outputs": "산출물"
+        "done": "끝남"
       },
       "emptyLane": {
         "needsYou": "지금 확인할 일이 없습니다.",
@@ -1736,6 +1734,27 @@
         "toggle": "프로젝트별로 묶기",
         "unknown": "알 수 없는 프로젝트",
         "queue": "대기 중 · 모든 프로젝트의 실행 순서"
+      },
+      "details": "자세히",
+      "detailsOf": "{{title}} 자세히",
+      "openTaskNamed": "작업 열기: {{title}}",
+      "noTaskYet": "작업이 시작되면 열 수 있습니다.",
+      "shortcuts": {
+        "label": "{{title}} 바로가기",
+        "pullRequest": "PR #{{number}}",
+        "pullRequestUnnumbered": "PR 보기",
+        "openPullRequest": "PR #{{number}} 열기",
+        "openPullRequestUnnumbered": "PR 열기",
+        "changes_other": "변경 파일 {{count}}개",
+        "changesUncounted": "변경 사항",
+        "openChanges_other": "변경 사항 열기(파일 {{count}}개)",
+        "openChangesUncounted": "변경 사항 열기",
+        "workspace": "워크스페이스",
+        "openWorkspace": "워크스페이스 열기"
+      },
+      "outputsButton": {
+        "label_other": "산출물 ({{count}})",
+        "title": "산출물"
       }
     },
     "flow": {
@@ -1837,7 +1856,6 @@
       "admissionWithdrawn": "실행이 시작되기 전에 작업이 일시 정지되거나 취소되었습니다.",
       "observationFailed": "Tars가 이 작업의 진행 상황을 확인하지 못했습니다.",
       "preparationFailed": "워크스페이스 준비에 실패했거나 제한 시간을 넘겼습니다. 생성 후 실행 명령을 확인한 뒤 작업을 재개해 다시 시도하세요.",
-      "preparingWorkspace": "워크스페이스를 준비하고 있습니다. 준비되면 작업을 시작합니다.",
       "pauseReason": {
         "pausedByUser": "작업이 일시 정지되었습니다. 계속하려면 재개하세요.",
         "takenOver": "이 작업을 직접 맡았습니다. Tars가 이어서 하려면 다시 맡기세요.",
@@ -2781,7 +2799,9 @@
       "general": "기본",
       "models": "모델",
       "work": "작업 방식",
-      "limits": "작업 한도"
+      "limits": "작업 한도",
+      "archiveMerged": "병합 후 워크스페이스 보관",
+      "archiveMergedHint": "작업의 PR이 병합되면 Tars가 그 작업을 실행한 워크스페이스를 보관합니다. 아무것도 삭제하지 않으며, 저장하지 않은 변경이나 열려 있는 다른 작업이 있으면 그대로 둡니다."
     },
     "completion": {
       "noSummary": "기록된 최종 요약이 없습니다. 상세에서 보고된 결과를 확인하세요.",
@@ -3025,7 +3045,8 @@
         "cleanup": "보관할 수 있는 항목이 없습니다. Work에서 이 카드를 없애려면 Tars 상단의 정리에서 Work를 포함하세요.",
         "control": "지금 바꿀 수 있는 항목이 없습니다."
       },
-      "close": "닫기"
+      "close": "닫기",
+      "mergeArchiveLead": "병합 후 워크스페이스를 보관했습니다"
     },
     "selection": {
       "choose": "작업 선택",
@@ -3065,6 +3086,128 @@
         "notByFollowUp": "자동 후속 확인은 이 병합을 제안할 수 없습니다.",
         "unknown": "PR을 병합하지 못했습니다."
       }
+    },
+    "next": {
+      "actor": {
+        "you": "나",
+        "tars": "Tars",
+        "waiting": "대기",
+        "done": "끝남"
+      },
+      "confirm": {
+        "pause": "나: Tars의 일시 정지 제안 확인",
+        "resume": "나: Tars의 재개 제안 확인",
+        "cancel": "나: Tars의 취소 제안 확인",
+        "takeover": "나: Tars의 직접 맡기 제안 확인",
+        "handBack": "나: Tars의 다시 맡기기 제안 확인",
+        "acceptCompletion": "나: Tars의 검증 없이 완료 인정 제안 확인",
+        "startNow": "나: Tars의 지금 시작 제안 확인",
+        "extend": "나: Tars의 턴 추가 제안 확인",
+        "retryStage": "나: Tars의 단계 다시 시도 제안 확인",
+        "skipStage": "나: Tars의 단계 건너뛰기 제안 확인",
+        "signOff": "나: Tars의 대기 중인 단계 승인 제안 확인",
+        "approve": "나: Tars의 작업의 요청 승인 제안 확인",
+        "deny": "나: Tars의 작업의 요청 거절 제안 확인",
+        "answer": "나: Tars의 작업의 질문 답변 제안 확인",
+        "message": "나: Tars의 작업에 내 말 전달 제안 확인",
+        "requestChanges": "나: Tars의 대기 중인 단계 변경 요청 제안 확인"
+      },
+      "answer": "나: 질문에 답변 — “{{question}}”",
+      "askBare": "나: Tars의 질문에 답변",
+      "unverified": "나: 완료로 인정할지 결정 — 확인된 검사 없음",
+      "approval": "나: {{request}} 승인 여부 결정",
+      "requestBare": "나: 작업에서 기다리는 요청에 답변",
+      "signOff": "나: {{stage}} 단계 승인",
+      "signOffBare": "나: 대기 중인 단계 승인",
+      "repeatedQuestion": "나: 직접 답변 — 같은 질문이 반복됨",
+      "resultConfirm": "나: 결과 확인 후 완료 인정",
+      "resultPublish": "나: PR을 열도록 게시 확인",
+      "resultPublishing": "Tars: PR 여는 중",
+      "resultPublishFailed": "나: 다시 게시 — {{reason}}",
+      "resultReview": "나: PR #{{number}} 리뷰",
+      "resultReviewUnnumbered": "나: PR 리뷰",
+      "resultFollowUpQueued": "대기: 자리가 나면 후속 요청 시작",
+      "repeatedResult": "나: 어떻게 이어갈지 결정 — 같은 결과가 반복됨",
+      "unmet": "나: 충족하지 못한 기준 확인",
+      "loop": "나: 결과 확인 — 반복으로 보고 멈춤",
+      "expired": "나: 결과 확인 — 너무 오래 걸려 멈춤",
+      "stopped": "나: 멈춘 이유 확인",
+      "taskGone": "나: 취소 후 다시 요청 — 작업을 쓸 수 없음",
+      "scopeGone": "나: 취소 후 다시 요청 — 원본 워크스페이스가 프로젝트에 없음",
+      "notVerified": "나: 검증되지 않은 항목 확인",
+      "userRunEnded": "나: 재개 — Tars가 직접 실행한 결과를 확인",
+      "staleVerification": "나: Tars에게 다시 확인 요청 — 마지막 확인이 오래됨",
+      "preparationFailed": "나: 생성 후 실행 명령 확인 뒤 재개",
+      "workingChangesGone": "나: 취소 후 다시 요청 — 저장해 둔 변경 사항이 없음",
+      "taskChanged": "나: Tars에게 다시 시작 요청 — 작업이 바뀜",
+      "agentUnavailable": "나: Supervisor 에이전트를 사용할 수 있게 한 뒤 재개",
+      "unreadable": "나: 작업 확인 — Tars가 읽지 못함",
+      "controlledElsewhere": "나: 작업에서 계속 — 이제 그쪽에서 맡고 있음",
+      "turnStartFailed": "나: 단계 다시 시도 — 시작하지 못함",
+      "noReport": "나: 단계 다시 시도 — 보고가 오지 않음",
+      "actionFailed": "나: 실패한 내용 확인",
+      "blocker": "나: 막힌 원인 해결 — “{{missing}}”",
+      "blockerBare": "나: 막힌 원인 해결",
+      "dailyLimit": "나: 일일 한도를 올리거나 초기화를 기다림",
+      "pausedTaskChanged": "나: 작업 확인 뒤 재개",
+      "pausedRuntimeChanged": "나: 재개 — 새 프로바이더 설정으로 계속",
+      "pausedWaitExpired": "나: 재개하거나 Tars에게 지시 — 기다리던 일이 일어나지 않음",
+      "pausedLimitReached": "나: 재개 — 이전 턴 한도를 넘어 계속",
+      "queueCapacity": "대기: 빈 자리 — {{limit}}개 중 {{active}}개 실행 중",
+      "queueStorageBusy": "대기: Stave가 다른 변경을 저장 중 — 곧 시작",
+      "queueTurn": "대기: 대기열 순서",
+      "pausedByYou": "대기: 직접 일시 정지함",
+      "stoppedInTask": "대기: 작업에 다음 메시지를 보내거나 재개",
+      "takenOver": "대기: 직접 맡은 작업",
+      "providerLimit": "대기: {{time}}에 프로바이더 한도 초기화",
+      "providerLimitBare": "대기: 프로바이더 한도 초기화",
+      "eventWait": "대기: {{event}}",
+      "eventWaitBare": "대기: 외부 이벤트",
+      "yourTurn": "대기: 작업에서 직접 진행 중 — 끝나면 Tars가 이어감",
+      "nextCheck": "대기: {{time}}에 Tars가 다시 확인",
+      "preparing": "Tars: 워크스페이스 준비 중",
+      "stage": "Tars: {{title}} 단계 진행 중",
+      "stageAttempt": "Tars: {{title}} 단계 진행 중, {{attempt}}회 시도",
+      "working": "Tars: 작업 중 — 아직 보고된 진행 없음",
+      "stale": "Tars: 작업 중 — {{duration}}째 관찰된 활동 없음",
+      "helper": "Tars: 헬퍼가 끝나기를 기다리는 중",
+      "checkingExisting": "Tars: 이 작업에 이미 있는 진행을 확인 중",
+      "followingUp": "Tars: 최근 변화 확인 중",
+      "donePullRequest": "끝남: PR #{{number}} 열림",
+      "donePullRequestUnnumbered": "끝남: PR 열림",
+      "doneMerged": "끝남: PR #{{number}} 병합됨",
+      "doneMergedUnnumbered": "끝남: PR 병합됨",
+      "doneSummary": "끝남: {{summary}}",
+      "doneVerified": "끝남: 요청한 목표 완료",
+      "doneAccepted": "끝남: 검증 없이 직접 완료로 인정",
+      "doneFinishedByUser": "끝남: 작업에서 직접 마침 — Tars 검증 없음",
+      "doneLaterRun": "끝남: PR #{{number}} 열림 — 이후 직접 실행은 결과 없음",
+      "doneLaterRunUnnumbered": "끝남: PR 열림 — 이후 직접 실행은 결과 없음",
+      "doneCancelled": "끝남: 취소됨 — 이미 만든 변경은 남음",
+      "publishReason": {
+        "notOwned": "Tars가 맡은 작업이 아님",
+        "notCompleted": "실행이 아직 끝나지 않음",
+        "notVerified": "워크스페이스가 검증한 리비전과 다름",
+        "stale": "카드를 연 뒤 작업이 바뀜",
+        "noWorkspace": "워크스페이스를 찾을 수 없음",
+        "noChanges": "게시할 변경이 없음",
+        "noRemote": "origin이라는 GitHub 원격 저장소가 없음",
+        "baseUnavailable": "기준 브랜치를 읽지 못함",
+        "ghUnavailable": "GitHub CLI를 사용할 수 없음",
+        "wrongBranch": "워크스페이스가 작업 브랜치에 있지 않음",
+        "alreadyPublished": "PR이 이미 열려 있음",
+        "inProgress": "다른 게시가 진행 중",
+        "publishFailed": "게시 단계 실패",
+        "notByFollowUp": "자동 후속 확인은 게시할 수 없음",
+        "unknown": "게시하지 못함"
+      },
+      "button": {
+        "review": "검토",
+        "publish": "게시",
+        "changeLimit": "한도 변경",
+        "followUp": "이어서 요청"
+      },
+      "doneMergedKept": "끝남: PR 병합됨 — 워크스페이스 보관 안 함: {{reasons}}"
     }
   },
   "contentSearch": {
