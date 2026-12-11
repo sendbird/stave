@@ -41,7 +41,7 @@ import { tarsClearWorkRequestId, tarsWorkResetPlan } from "@/lib/tars/clearing";
 import { buildTarsInsightsFixtures } from "./tars-insights-fixtures";
 import { buildTarsStartRepositoryFixtures } from "./tars-start-fixtures";
 import { TARS_IDENTITY_UNSAVED_AT } from "@/lib/tars/default-instructions";
-import { assignTarsProfileFixtures, withTarsProfileFixtures } from "./tars-profile-fixtures";
+import { addTarsProfileSuggestionFixtures, assignTarsProfileFixtures, withTarsProfileFixtures } from "./tars-profile-fixtures";
 import { buildTarsAwayFixtures, createPreviewAwayBridge, syncTarsAwayPreview, TARS_AWAY_PREVIEW_GAP_MS } from "./tars-away-fixtures";
 
 /** UI-only fixture: session storage simulates reload, never real provider or host execution. */
@@ -178,8 +178,10 @@ export function TarsPreview() {
     }
     // `requests=…`: approvals and questions the agents of Tars-owned work ask the user (`tars-agent-request-fixtures.ts`).
     // `profiles=true`: three profiles, each with its own work, conversation and draft (`tars-profile-fixtures.ts`).
-    const profilesMode = params.get("profiles") === "true";
+    // `profiles=suggest` adds a habit of fixes for the New profile dialog to suggest from.
+    const profilesMode = params.get("profiles") === "true" || params.get("profiles") === "suggest";
     if (profilesMode) snapshot = assignTarsProfileFixtures(snapshot);
+    if (params.get("profiles") === "suggest") snapshot = addTarsProfileSuggestionFixtures(snapshot);
     const requestMode = params.get("requests");
     if (isTarsAgentRequestPreview(requestMode) && !sessionStorage.getItem(identityKey))
       snapshot = addTarsAgentRequestFixtures(snapshot, requestMode, { start: new Date(now), korean: params.get("lang") === "ko" });

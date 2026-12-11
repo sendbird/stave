@@ -9,7 +9,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { useProviderModelCatalogs } from "@/lib/providers/use-provider-model-catalogs";
 import { TARS_AUTONOMY_LEVELS, TARS_DEFAULT_AUTONOMY, TarsAutonomyLevelSchema, type TarsAutonomyLevel } from "@/lib/tars/autonomy";
 import { TARS_EXECUTION_PROVIDERS } from "@/lib/tars/conversation";
-import { EMPTY_TARS_PROFILE_DRAFT, tarsProfileDraftFromTemplate, tarsProfileDraftOf, tarsProfileDraftProblem, type TarsProfileDraft } from "@/lib/tars/profile-form";
+import { EMPTY_TARS_PROFILE_DRAFT, tarsProfileDraftFromTemplate, tarsProfileDraftOf, tarsProfileDraftProblem, type TarsProfileDraft, tarsProfileDraftFromSuggestion, type TarsProfileSuggestionChoice } from "@/lib/tars/profile-form";
 import { TARS_PROFILE_TEMPLATES, type TarsProfileTemplateId } from "@/lib/tars/profile-templates";
 import {
   TARS_PROFILE_INSTRUCTIONS_MAX_CHARS, TARS_PROFILE_MAX_CONCURRENT_WORK, TARS_PROFILE_NAME_MAX_CHARS, TARS_PROFILE_PURPOSE_MAX_CHARS, normalizeTarsRepositoryPath,
@@ -130,7 +130,7 @@ export function TarsProfileDialog({ open, profile, profiles, repositories, globa
   repositories: readonly TarsProfileRepository[];
   globalAutonomy?: TarsAutonomyLevel;
   /** Shown above the templates of a new profile. */
-  suggestions?: (pick: (draft: TarsProfileDraft, limited: boolean) => void) => ReactNode;
+  suggestions?: (pick: (choice: TarsProfileSuggestionChoice) => void, busy: boolean) => ReactNode;
   onClose: () => void;
   /** Saves the draft. `requestId` is the same for an unchanged retry, so a lost reply never creates a second profile. */
   onSave: (draft: TarsProfileDraft, requestId: string) => Promise<TarsProfileSaveFailure | null>;
@@ -145,7 +145,7 @@ export function TarsProfileDialog({ open, profile, profiles, repositories, globa
 
 function TarsProfileDialogBody({ profile, profiles, repositories, globalAutonomy, suggestions, onClose, onSave }: {
   profile: TarsProfile | null; profiles: readonly TarsProfile[]; repositories: readonly TarsProfileRepository[]; globalAutonomy: TarsAutonomyLevel;
-  suggestions?: (pick: (draft: TarsProfileDraft, limited: boolean) => void) => ReactNode;
+  suggestions?: (pick: (choice: TarsProfileSuggestionChoice) => void, busy: boolean) => ReactNode;
   onClose: () => void; onSave: (draft: TarsProfileDraft, requestId: string) => Promise<TarsProfileSaveFailure | null>;
 }) {
   const { t } = useTranslation(["shell"]);
@@ -187,7 +187,13 @@ function TarsProfileDialogBody({ profile, profiles, repositories, globalAutonomy
     </DialogHeader>
     <div className={sx(styles.body)}>
       {profile ? null : <>
-        {suggestions?.((next, nextLimited) => { setLimited(nextLimited); change(next); })}
+        {suggestions?.((choice) => {
+          const entry = TARS_PROFILE_TEMPLATES.find((candidate) => candidate.id === choice.template);
+          if (!entry) return;
+          setTemplate(entry.id);
+          setLimited(choice.repositoryScope.length > 0);
+          change(tarsProfileDraftFromSuggestion(choice, entry, translate, others, draft));
+        }, busy)}
         <div className={sx(base.field)}>
           <Select label={t("shell:tars.profiles.dialog.template")} size="sm" value={template} disabled={busy} data-tars-profile-template={template}
             onValueChange={(value) => { const id = TARS_PROFILE_TEMPLATES.find((entry) => entry.id === value)?.id; if (id) pick(id); }}

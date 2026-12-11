@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useRef } from "react";
+import { suggestTarsProfiles } from "@/lib/tars/profile-suggestions";
+import { TarsProfileSuggestions } from "./TarsProfileSuggestions";
 import { create } from "zustand";
 import { ChevronDown, Pencil, Plus, Settings2 } from "lucide-react";
 import { useTranslation } from "@/i18n";
@@ -13,7 +15,7 @@ import type { TarsProfile, TarsProfileResult } from "@/lib/tars/profiles";
 import type { TarsBridgeApi } from "@/lib/tars/types";
 import { useAppStore } from "@/store/app.store";
 import { useFleetAttentionStore } from "@/store/fleet-attention-store";
-import { publishTarsProfiles, refreshTarsProfiles, setActiveTarsProfile, useTarsProfilesStore } from "@/store/tars-profiles-store";
+import { dismissTarsProfileSuggestion, publishTarsProfiles, refreshTarsProfiles, setActiveTarsProfile, useTarsProfilesStore } from "@/store/tars-profiles-store";
 import { useTarsResponsibilities } from "@/store/tars-snapshot-store";
 import { TarsProfileDialog, type TarsProfileRepository, type TarsProfileSaveFailure } from "./TarsProfileDialog";
 import { TarsProfileManager, type TarsProfileManagerActions } from "./TarsProfileManager";
@@ -150,6 +152,15 @@ export function TarsProfilePanels({ bridge, activeId }: { bridge: TarsBridgeApi 
   const repositories = useTarsProfileRepositories();
   const shown = useShownTarsProfiles();
   const counts = useTarsProfileCounts(shown);
+  const responsibilities = useTarsResponsibilities();
+  const dismissed = useTarsProfilesStore((state) => state.dismissedSuggestions);
+  const creating = dialog?.kind === "create";
+  // Counted when the dialog opens, from the work already read; no model is asked.
+  const suggested = useMemo(() => creating && all ? suggestTarsProfiles({ responsibilities, profiles: all, now: Date.now(), dismissed }) : [],
+    [all, creating, dismissed, responsibilities]);
+  /** The suggestion the form was last filled from: creating that profile puts the suggestion away. */
+  const used = useRef<string | null>(null);
+  useEffect(() => { if (!creating) used.current = null; }, [creating]);
   // Left open, a dialog would come back with the next panel.
   useEffect(() => () => useTarsProfilePanels.setState({ dialog: null, managing: false }), []);
   const api = bridge?.profiles;
@@ -165,7 +176,10 @@ export function TarsProfilePanels({ bridge, activeId }: { bridge: TarsBridgeApi 
     if (!result) return "failed";
     if (result.refusal || !result.profile) return result.refusal ?? "failed";
     // A new profile is the one the user wants to talk to next.
-    if (!editing) setActiveTarsProfile(result.profile.id);
+    if (!editing) {
+      if (used.current) dismissTarsProfileSuggestion(used.current);
+      setActiveTarsProfile(result.profile.id);
+    }
     return null;
   };
   const actions: TarsProfileManagerActions = {
@@ -182,7 +196,9 @@ export function TarsProfilePanels({ bridge, activeId }: { bridge: TarsBridgeApi 
   const editing = dialog?.kind === "edit" ? all.find((profile) => profile.id === dialog.id) ?? null : null;
   return <>
     <TarsProfileDialog open={dialog !== null && (dialog.kind === "create" || editing !== null)} profile={editing} profiles={all} repositories={repositories} globalAutonomy={globalAutonomy}
-      onClose={() => useTarsProfilePanels.setState({ dialog: null })} onSave={save} />
+      onClose={() => useTarsProfilePanels.setState({ dialog: null })} onSave={save}
+      suggestions={(pick, busy) => <TarsProfileSuggestions suggestions={suggested} repositories={repositories} disabled={busy}
+        onUse={(suggestion, choice) => { used.current = suggestion.id; pick(choice); }} onDismiss={(suggestion) => dismissTarsProfileSuggestion(suggestion.id)} />} />
     <TarsProfileManager open={managing} profiles={all} activeId={activeId} counts={counts} onClose={() => useTarsProfilePanels.setState({ managing: false })} actions={actions} />
   </>;
 }

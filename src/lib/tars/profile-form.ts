@@ -40,6 +40,21 @@ export function tarsProfileDraftFromTemplate(template: TarsProfileTemplate, t: (
     maxConcurrentWork: template.maxConcurrentWork };
 }
 
+/** What a suggestion puts in the form: a template, the repositories it would work in, and a name when it has one of its own. */
+export interface TarsProfileSuggestionChoice {
+  template: TarsProfileTemplate["id"];
+  repositoryScope: string[];
+  name?: string;
+}
+
+/** The draft a suggestion fills: its template's texts, its repositories, and its own name made free among the active profiles. */
+export function tarsProfileDraftFromSuggestion(choice: TarsProfileSuggestionChoice, template: TarsProfileTemplate, t: (key: string) => string,
+  profiles: readonly Pick<TarsProfile, "name" | "archivedAt">[], current: TarsProfileDraft = EMPTY_TARS_PROFILE_DRAFT): TarsProfileDraft {
+  const draft = tarsProfileDraftFromTemplate(template, t, profiles, current);
+  return { ...draft, repositoryScope: [...choice.repositoryScope],
+    ...(choice.name ? { name: freeTarsProfileName(choice.name, profiles.filter((profile) => !profile.archivedAt).map((profile) => profile.name), TARS_PROFILE_NAME_MAX_CHARS) } : {}) };
+}
+
 export type TarsProfileDraftProblem = "nameMissing" | "nameTaken" | "scopeMissing";
 
 /**

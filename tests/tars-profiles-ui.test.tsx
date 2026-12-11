@@ -6,7 +6,9 @@ import { describeTarsNotifications, readTarsNotificationTarget } from "@/lib/tar
 import { createTarsNotificationSync } from "@/lib/tars/notification-sync";
 import { isTarsWorkRunning } from "@/lib/tars/live-progress";
 import { countTarsWorkNeedingUser } from "@/lib/tars/next-step";
-import { tarsProfileCreateInput, tarsProfileDraftFromTemplate, tarsProfileDraftProblem, EMPTY_TARS_PROFILE_DRAFT } from "@/lib/tars/profile-form";
+import { tarsProfileCreateInput, tarsProfileDraftFromSuggestion, tarsProfileDraftFromTemplate, tarsProfileDraftProblem, EMPTY_TARS_PROFILE_DRAFT } from "@/lib/tars/profile-form";
+import { TARS_PROFILE_SUGGESTION_KINDS } from "@/lib/tars/profile-suggestions";
+import { TarsProfileSuggestions } from "../src/components/tars/TarsProfileSuggestions";
 import { TARS_PROFILE_TEMPLATES, TARS_PROFILE_TEMPLATE_IDS, freeTarsProfileName, tarsProfileTemplateText } from "@/lib/tars/profile-templates";
 import { countTarsProfiles, resolveActiveTarsProfile, scopeTarsBridge, scopedTarsBridge, tarsBatchBelongsToProfile, tarsSnapshotForProfile } from "@/lib/tars/profile-view";
 import { CreateTarsProfileInputSchema, TARS_PROFILE_INSTRUCTIONS_MAX_CHARS, TARS_PROFILE_NAME_MAX_CHARS, TARS_PROFILE_PURPOSE_MAX_CHARS, type TarsProfile } from "@/lib/tars/profiles";
@@ -17,7 +19,7 @@ import { TarsProfileMenu } from "../src/components/tars/TarsProfileSwitcher";
 import { describeTarsNavStatus } from "../src/components/tars/TarsNavStatus";
 import { hydrateTarsDraft, flushTarsDraft, resetTarsDraftForTests, setTarsDraftText, useTarsDraftStore } from "@/store/tars-draft-store";
 import { clearTarsNotificationFocus, openTarsAt, requestTarsNotificationFocus, useTarsNotificationFocusStore } from "@/store/tars-notification-focus-store";
-import { publishTarsProfiles, setActiveTarsProfile, shownTarsProfileBridge, showTarsProfileOfWork, useTarsProfilesStore } from "@/store/tars-profiles-store";
+import { dismissTarsProfileSuggestion, publishTarsProfiles, setActiveTarsProfile, shownTarsProfileBridge, showTarsProfileOfWork, useTarsProfilesStore } from "@/store/tars-profiles-store";
 import { publishTarsSnapshot, useTarsSnapshotStore } from "@/store/tars-snapshot-store";
 import { tarsResponsibility, TARS_AT } from "./fixtures/tars-host-bridge";
 
@@ -46,7 +48,7 @@ const attention = () => snapshot().pendingDecisions.map((entry) => ({ id: `tars:
 beforeEach(() => applyAppLocale("en"));
 afterEach(() => {
   applyAppLocale("en");
-  useTarsProfilesStore.setState({ profiles: null, activeId: "default" });
+  useTarsProfilesStore.setState({ profiles: null, activeId: "default", dismissedSuggestions: [] });
   useTarsSnapshotStore.setState({ snapshot: null });
   useTarsNotificationFocusStore.setState({ request: null });
   resetTarsDraftForTests();
@@ -243,6 +245,54 @@ describe("starter templates", () => {
     expect(tarsProfileDraftProblem({ ...draft, repositoryScope: ["/repo/app"] }, { limited: true, others: PROFILES })).toBeNull();
     // A purpose pasted over several lines is saved as one.
     expect(tarsProfileCreateInput({ ...draft, purpose: "Keeps notes\n  and  \r\n lists" }, "profile-1").purpose).toBe("Keeps notes and lists");
+  });
+});
+
+describe("Suggested for you", () => {
+  const t = (key: string) => i18n.t(key as never) as string;
+  const repositories = [{ repositoryPath: "/repo/api", repositoryName: "api-server" }];
+  const render = (suggestions: Parameters<typeof TarsProfileSuggestions>[0]["suggestions"]) =>
+    renderToStaticMarkup(createElement(TarsProfileSuggestions, { suggestions, repositories, onUse: () => {}, onDismiss: () => {} }));
+
+  test("shows nothing without a suggestion", () => {
+    expect(render([])).toBe("");
+  });
+
+  for (const lang of ["en", "ko"] as const) {
+    test(`names each suggestion with the count it rests on (${lang})`, () => {
+      applyAppLocale(lang);
+      const html = render([
+        { id: "repository:/repo/api", template: "general", repositoryPath: "/repo/api", matched: 9, total: 16 },
+        ...TARS_PROFILE_SUGGESTION_KINDS.map((kind, index) => ({ id: `template:${kind}`, template: kind, matched: 4 + index, total: 16 })),
+      ]);
+      expect(html).toContain(`aria-label="${lang === "en" ? "Suggested for you" : "추천 프로필"}"`);
+      expect(html).toContain(lang === "en" ? "9 of the 16 pieces of work in the last 60 days were in api-server." : "최근 60일 동안 맡긴 일 16건 중 9건이 api-server 저장소의 일이었습니다.");
+      expect(html).toContain(lang === "en" ? "4 of the 16 pieces of work in the last 60 days were bug fixes." : "최근 60일 동안 맡긴 일 16건 중 4건이 버그 수정이었습니다.");
+      for (const kind of TARS_PROFILE_SUGGESTION_KINDS) {
+        expect(html).toContain(`data-tars-profile-suggestion="template:${kind}"`);
+        expect(html).toContain(t(`shell:tars.profiles.templates.${kind}.name`));
+      }
+      // Every evidence line is a written sentence, not a key.
+      expect(html).not.toContain("tars.profiles.suggestions");
+      expect(html).toContain(`aria-label="${lang === "en" ? "Dismiss the suggestion api-server" : "api-server 추천 닫기"}"`);
+    });
+  }
+
+  test("a repository suggestion fills a General profile for that repository, named after it", () => {
+    const general = TARS_PROFILE_TEMPLATES.find((entry) => entry.id === "general")!;
+    const draft = tarsProfileDraftFromSuggestion({ template: "general", repositoryScope: ["/repo/api"], name: "api-server" }, general, t, PROFILES);
+    expect(draft).toMatchObject({ name: "api-server", repositoryScope: ["/repo/api"], purpose: tarsProfileTemplateText("general", t).purpose, maxConcurrentWork: 1 });
+    expect(tarsProfileDraftFromSuggestion({ template: "general", repositoryScope: ["/repo/api"], name: "Bug fixer" }, general, t, PROFILES).name).toBe("Bug fixer 2");
+    // A kind of work keeps its template's own name and works everywhere.
+    const fixer = TARS_PROFILE_TEMPLATES.find((entry) => entry.id === "bugFixer")!;
+    expect(tarsProfileDraftFromSuggestion({ template: "bugFixer", repositoryScope: [] }, fixer, t, [DEFAULT])).toMatchObject({ name: "Bug fixer", repositoryScope: [] });
+  });
+
+  test("a dismissal is remembered once", () => {
+    dismissTarsProfileSuggestion("template:bugFixer");
+    dismissTarsProfileSuggestion("template:bugFixer");
+    dismissTarsProfileSuggestion("repository:/repo/api");
+    expect(useTarsProfilesStore.getState().dismissedSuggestions).toEqual(["template:bugFixer", "repository:/repo/api"]);
   });
 });
 

@@ -25,12 +25,28 @@ export function assignTarsProfileFixtures(snapshot: TarsSnapshot): TarsSnapshot 
   ] };
 }
 
+/**
+ * `profiles=suggest`: nine finished fixes given to the default profile in the
+ * last weeks, so the New profile dialog has a habit to suggest a profile from.
+ * Their times count back from the real clock, which the suggestion reads.
+ */
+export function addTarsProfileSuggestionFixtures(snapshot: TarsSnapshot): TarsSnapshot {
+  const base = snapshot.responsibilities.find((row) => row.id === "docs");
+  if (!base) return snapshot;
+  const titles = ["Fix the crash on an empty search", "Fix the broken avatar upload", "Fix the timezone bug in reminders", "Fix the login redirect loop", "Fix the duplicate invoice rows",
+    "Fix the stale cache after sign-out", "Fix the regression in CSV import", "Fix the misaligned totals", "Fix the retry storm on timeouts"];
+  return { ...snapshot, responsibilities: [...snapshot.responsibilities, ...titles.map((title, index) => {
+    const at = new Date(Date.now() - (index + 2) * 86_400_000).toISOString();
+    return { ...base, id: `habit-${index}`, requestId: `request-habit-${index}`, title, taskId: `task-habit-${index}`, agentRunId: null, executionWorkspaceId: `exec-habit-${index}`, createdAt: at, updatedAt: at };
+  })] };
+}
+
 function seedProfiles(now: string, korean: boolean): TarsProfile[] {
   const base = { instructions: "", repositoryScope: [], autonomy: null, model: null, pinned: false, createdAt: now, updatedAt: now, archivedAt: null };
   return [
     // As the host creates it: pinned first, with no limit of its own.
     { ...base, id: TARS_DEFAULT_PROFILE_ID, name: "Tars", purpose: "", maxConcurrentWork: null, position: 0, pinned: true },
-    { ...base, id: TARS_PREVIEW_PROFILE_IDS.bugs, name: korean ? "버그 해결" : "Bug fixer", position: 1, maxConcurrentWork: 1,
+    { ...base, id: TARS_PREVIEW_PROFILE_IDS.bugs, name: korean ? "버그 수정" : "Bug fixer", position: 1, maxConcurrentWork: 1,
       purpose: korean ? "버그를 재현하고 원인을 고친 뒤 테스트로 확인합니다." : "Reproduces a bug, fixes its cause and proves it with a test.",
       instructions: korean ? "코드를 바꾸기 전에 먼저 실패를 재현합니다." : "Reproduce the failure before changing code." },
     { ...base, id: TARS_PREVIEW_PROFILE_IDS.pulls, name: korean ? "PR 마무리" : "PR finisher", position: 2, maxConcurrentWork: 3, autonomy: "careful",

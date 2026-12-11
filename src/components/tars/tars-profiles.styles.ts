@@ -47,6 +47,13 @@ export const tarsProfileStyles = stylex.create({
   noticeRow: { display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: vars["--aui-space-8"], minWidth: 0 },
   noticeTitle: { margin: 0, fontSize: vars["--aui-font-size-body"], fontWeight: vars["--aui-font-weight-medium"], overflowWrap: "anywhere" },
   noticeList: { display: "flex", flexDirection: "column", gap: vars["--aui-space-2"], margin: 0, paddingInlineStart: vars["--aui-space-16"], fontSize: vars["--aui-font-size-row"], overflowWrap: "anywhere" },
+  /** "Suggested for you" in the New profile dialog: each suggestion with the count it rests on. */
+  suggestions: {
+    display: "flex", flexDirection: "column", gap: vars["--aui-space-8"], minWidth: 0, padding: vars["--aui-space-12"], borderRadius: vars["--aui-radius-control"],
+    backgroundColor: vars["--aui-color-surface-tint"],
+  },
+  suggestion: { display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", columnGap: vars["--aui-space-12"], rowGap: vars["--aui-space-4"], minWidth: 0, paddingBlock: vars["--aui-space-4"] },
+  suggestionCopy: { display: "flex", flexDirection: "column", gap: vars["--aui-space-2"], flex: "1 1 14rem", minWidth: 0 },
   /** The settings sheet's line that says which settings are the profile's own. */
   settingsNote: { display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: vars["--aui-space-8"], minWidth: 0, paddingInline: vars["--aui-space-16"], paddingBlockEnd: vars["--aui-space-8"] },
 });

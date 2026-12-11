@@ -3,6 +3,7 @@ import { expect, test, type Page } from "@playwright/test";
 
 // Playwright's ESM loader rejects JSON imports without an import attribute, so read the catalogs directly.
 interface ProfileCatalog {
+  suggestions: { title: string; evidence: Record<string, string> };
   switcher: Record<string, string>;
   dialog: Record<string, string>;
   manage: Record<string, string>;
@@ -160,6 +161,81 @@ test("Tars settings say they are shared and lead to the profile's own settings",
   await expect(dialog).toHaveCount(0);
   await expect(switcher(page)).toHaveAttribute("data-tars-profile-switcher", BUGS);
   await expect(switcher(page)).toContainText("Crash fixer");
+});
+
+const newProfile = async (page: Page, lang: "en" | "ko" = "en") => {
+  await switcher(page).click();
+  await page.getByRole("menuitem", { name: TEXT[lang].switcher.new!, exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: TEXT[lang].dialog.createTitle!, exact: true });
+  await expect(dialog).toBeVisible();
+  return dialog;
+};
+
+test("without a habit in the recent work nothing is suggested", async ({ page }) => {
+  await open(page);
+  const dialog = await newProfile(page);
+  await expect(dialog.locator("[data-tars-profile-name]")).toHaveValue("General");
+  await expect(dialog.locator("[data-tars-profile-suggestions]")).toHaveCount(0);
+});
+
+for (const [lang, theme] of [["en", "light"], ["ko", "dark"]] as const) {
+  test(`Suggested for you says what it counted, fills the form and creates nothing (${lang}, ${theme})`, async ({ page }) => {
+    const text = TEXT[lang];
+    await page.goto(`/?stavePreview=tars&tray=true&profiles=suggest&lang=${lang}&theme=${theme}`);
+    const dialog = await newProfile(page, lang);
+    const section = dialog.getByRole("region", { name: text.suggestions.title, exact: true });
+    await expect(section.locator("[data-tars-profile-suggestion]")).toHaveCount(1);
+    const fixes = section.locator('[data-tars-profile-suggestion="template:bugFixer"]');
+    await expect(fixes).toContainText(text.templates.bugFixer!.name);
+    // The evidence line carries the two counts: how many fixes, of how many pieces of work.
+    const evidence = text.suggestions.evidence.bugFixer!.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace("\\{\\{matched\\}\\}", "(\\d+)").replace("\\{\\{total\\}\\}", "(\\d+)");
+    const line = (await fixes.locator("p").nth(1).textContent()) ?? "";
+    const counts = new RegExp(`^${evidence}$`).exec(line);
+    expect(counts, line).not.toBeNull();
+    const numbers = counts!.slice(1).map(Number).sort((a, b) => a - b);
+    // Nine fixes of the fixture and the billing fix, of at least as many pieces of work; never under the sample of eight.
+    expect(numbers[0]).toBeGreaterThanOrEqual(9);
+    expect(numbers[1]).toBeGreaterThanOrEqual(numbers[0]!);
+    if (process.env.TARS_PROFILE_SHOTS) { await page.waitForTimeout(300); await page.screenshot({ path: `${process.env.TARS_PROFILE_SHOTS}/suggested-${lang}-${theme}.png` }); }
+
+    await fixes.locator("[data-tars-profile-suggestion-use]").click();
+    // "Bug fixer" is taken by a profile of the fixture, so the name is made free.
+    await expect(dialog.locator("[data-tars-profile-name]")).toHaveValue(`${text.templates.bugFixer!.name} 2`);
+    await expect(dialog.locator("[data-tars-profile-purpose]")).toHaveValue(text.templates.bugFixer!.purpose);
+    await expect(dialog.locator("[data-tars-profile-instructions]")).toHaveValue(text.templates.bugFixer!.instructions);
+    await switcherCount(page, 3);
+    // Using a suggestion without creating the profile keeps it for next time.
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
+    const again = await newProfile(page, lang);
+    await expect(again.locator('[data-tars-profile-suggestion="template:bugFixer"]')).toHaveCount(1);
+  });
+}
+
+test("a dismissed suggestion stays away after a reload, and so does one whose profile was created", async ({ page }) => {
+  await page.goto("/?stavePreview=tars&tray=true&profiles=suggest");
+  let dialog = await newProfile(page);
+  const dismiss = dialog.locator('[data-tars-profile-suggestion="template:bugFixer"] [data-tars-profile-suggestion-dismiss]');
+  await expect(dismiss).toHaveAccessibleName("Dismiss the suggestion Bug fixer");
+  await dismiss.click();
+  await expect(dialog.locator("[data-tars-profile-suggestions]")).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await page.reload();
+  dialog = await newProfile(page);
+  await expect(dialog.locator("[data-tars-profile-name]")).toHaveValue("General");
+  await expect(dialog.locator("[data-tars-profile-suggestions]")).toHaveCount(0);
+  await page.keyboard.press("Escape");
+
+  // Forgetting the dismissal brings the suggestion back; creating its profile puts it away again.
+  await page.evaluate(() => localStorage.removeItem("stave:tars:profile-suggestions-dismissed"));
+  await page.reload();
+  dialog = await newProfile(page);
+  await dialog.locator('[data-tars-profile-suggestion="template:bugFixer"] [data-tars-profile-suggestion-use]').click();
+  await dialog.locator("[data-tars-profile-submit]").click();
+  await expect(dialog).toHaveCount(0);
+  await expect(switcher(page)).toContainText("Bug fixer 2");
+  dialog = await newProfile(page);
+  await expect(dialog.locator("[data-tars-profile-suggestions]")).toHaveCount(0);
 });
 
 test("a name another profile has is refused before anything is saved", async ({ page }) => {

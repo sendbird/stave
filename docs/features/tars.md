@@ -172,6 +172,26 @@ Nothing is created until you press **Create**. A profile has:
   once (a new profile starts with one). More waits in that profile's queue.
   The limit across all profiles in Tars settings still applies.
 
+**Suggested for you.** When the work you gave the default profile points to a
+habit, the New profile dialog opens with up to three suggestions, each with
+the count it rests on ("10 of the 12 pieces of work in the last 60 days were
+bug fixes."). **Use** fills the form, which you can still change, and creates
+nothing; the X puts a suggestion away for good, and so does creating its
+profile. Stave counts this on your device from the saved work: no model is
+asked and nothing is sent anywhere. The rules are fixed:
+
+- Only work given to the default profile in the last 60 days counts, and
+  nothing is suggested under eight pieces of work.
+- A kind of work (bug fixes, pull requests and reviews, investigations,
+  documentation, interface work) is suggested when at least four pieces of
+  work and a quarter of them were of that kind. The kind is read from each
+  work's title, in English or Korean, and from a Debugger assignment.
+- A repository is suggested when the work spans more than one repository, at
+  least four pieces of work and half of them were in it, and no active
+  profile's repositories already include it. It fills a General profile for
+  that repository.
+- Dismissals are remembered on this device.
+
 **Manage.** **Manage profiles…** lists every profile with **Open**, **Edit**,
 move up and down, keep at the top, and **Archive**. Archiving hides a profile
 and keeps its whole history; **Restore** brings it back. A profile cannot be

@@ -3403,6 +3403,21 @@
         "failed": "The change could not be saved. Try again.",
         "close": "Close"
       },
+      "suggestions": {
+        "title": "Suggested for you",
+        "hint": "From the work you gave Tars in the last 60 days. It is counted on this device and sent nowhere.",
+        "use": "Use",
+        "useLabel": "Use the suggestion {{name}}",
+        "dismiss": "Dismiss the suggestion {{name}}",
+        "evidence": {
+          "bugFixer": "{{matched}} of the {{total}} pieces of work in the last 60 days were bug fixes.",
+          "prFinisher": "{{matched}} of the {{total}} pieces of work in the last 60 days were about pull requests and reviews.",
+          "researcher": "{{matched}} of the {{total}} pieces of work in the last 60 days were investigations.",
+          "docsKeeper": "{{matched}} of the {{total}} pieces of work in the last 60 days were about documentation.",
+          "uiPolisher": "{{matched}} of the {{total}} pieces of work in the last 60 days were about the interface.",
+          "repository": "{{matched}} of the {{total}} pieces of work in the last 60 days were in {{repository}}."
+        }
+      },
       "settingsNote": "These settings apply to every profile. The name, instructions, repositories, autonomy and reasoning model of \"{{name}}\" are in Edit this profile.",
       "templates": {
         "general": {

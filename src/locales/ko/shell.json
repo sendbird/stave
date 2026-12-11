@@ -3316,6 +3316,21 @@
         "failed": "변경을 저장하지 못했습니다. 다시 시도해 주세요.",
         "close": "닫기"
       },
+      "suggestions": {
+        "title": "추천 프로필",
+        "hint": "최근 60일 동안 Tars에 맡긴 일을 이 기기에서 세어 추천합니다. 어디로도 전송되지 않습니다.",
+        "use": "사용",
+        "useLabel": "{{name}} 추천 사용",
+        "dismiss": "{{name}} 추천 닫기",
+        "evidence": {
+          "bugFixer": "최근 60일 동안 맡긴 일 {{total}}건 중 {{matched}}건이 버그 수정이었습니다.",
+          "prFinisher": "최근 60일 동안 맡긴 일 {{total}}건 중 {{matched}}건이 PR과 리뷰에 관한 일이었습니다.",
+          "researcher": "최근 60일 동안 맡긴 일 {{total}}건 중 {{matched}}건이 조사였습니다.",
+          "docsKeeper": "최근 60일 동안 맡긴 일 {{total}}건 중 {{matched}}건이 문서에 관한 일이었습니다.",
+          "uiPolisher": "최근 60일 동안 맡긴 일 {{total}}건 중 {{matched}}건이 화면에 관한 일이었습니다.",
+          "repository": "최근 60일 동안 맡긴 일 {{total}}건 중 {{matched}}건이 {{repository}} 저장소의 일이었습니다."
+        }
+      },
       "settingsNote": "이 설정은 모든 프로필에 적용됩니다. \"{{name}}\" 프로필의 이름, 지침, 저장소, 스스로 진행하는 정도, 판단 모델은 이 프로필 편집에서 바꿉니다.",
       "templates": {
         "general": {

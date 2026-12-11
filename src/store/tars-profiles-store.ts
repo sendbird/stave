@@ -7,6 +7,16 @@ import type { TarsBridgeApi } from "@/lib/tars/types";
 import { useTarsSnapshotStore } from "./tars-snapshot-store";
 
 const ACTIVE_KEY = "stave:tars:active-profile";
+const DISMISSED_KEY = "stave:tars:profile-suggestions-dismissed";
+/** More than anyone dismisses; the oldest are dropped first. */
+const DISMISSED_MAX = 200;
+
+function readDismissed(): string[] {
+  try {
+    const saved: unknown = JSON.parse(globalThis.localStorage?.getItem(DISMISSED_KEY) ?? "[]");
+    return Array.isArray(saved) ? saved.filter((entry): entry is string => typeof entry === "string").slice(-DISMISSED_MAX) : [];
+  } catch { return []; }
+}
 
 function readSavedActive(): string {
   try { return globalThis.localStorage?.getItem(ACTIVE_KEY) || TARS_DEFAULT_PROFILE_ID; }
@@ -17,8 +27,22 @@ function readSavedActive(): string {
  * The profiles as last read (active first, then archived) and the one the
  * Tars panel shows. `profiles` is null before the first read and on a bridge
  * without profiles; the panel then shows the one Tars as before.
+ * `dismissedSuggestions` are the profile suggestions the user put away.
  */
-export const useTarsProfilesStore = create<{ profiles: TarsProfile[] | null; activeId: string }>(() => ({ profiles: null, activeId: readSavedActive() }));
+export const useTarsProfilesStore = create<{ profiles: TarsProfile[] | null; activeId: string; dismissedSuggestions: string[] }>(() => ({
+  profiles: null, activeId: readSavedActive(), dismissedSuggestions: readDismissed() }));
+
+/**
+ * Puts a profile suggestion away for good on this device: it was dismissed,
+ * or the profile it suggested was created.
+ */
+export function dismissTarsProfileSuggestion(id: string) {
+  const current = useTarsProfilesStore.getState().dismissedSuggestions;
+  if (current.includes(id)) return;
+  const next = [...current, id].slice(-DISMISSED_MAX);
+  useTarsProfilesStore.setState({ dismissedSuggestions: next });
+  try { globalThis.localStorage?.setItem(DISMISSED_KEY, JSON.stringify(next)); } catch { /* Remembered for this window only. */ }
+}
 
 /** Shows this profile in the Tars panel and remembers the choice on this device. */
 export function setActiveTarsProfile(id: string) {
