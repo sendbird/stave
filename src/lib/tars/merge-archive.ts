@@ -3,9 +3,12 @@
  *
  * The record is written `pending` by the same save that completes the work
  * because its pull request was observed merged at the published commit
- * (`tarsPublicationSettledByMerge`, the pull request watch). Work that ends
- * any other way (accepted or finished by the user, no pull request) never
- * gets one, so it is never archived automatically.
+ * (`tarsPublicationSettledByMerge`, the pull request watch), or by the save
+ * that records that merge for work whose goal was the pull request and which
+ * therefore completed when the pull request opened
+ * (`tarsMergeArchivesCompletedWork`). Work that ends any other way (accepted
+ * or finished by the user, no pull request) never gets one, so it is never
+ * archived automatically.
  *
  * `electron/host-service/tars-merge-archive.ts` then archives the workspace
  * through the cleanup runtime's automatic archive, which never forces past a
@@ -44,6 +47,24 @@ export type TarsMergeArchive = z.infer<typeof TarsMergeArchiveSchema>;
 /** The record a completion by merge starts with. */
 export function tarsMergeArchivePending(commit: string, at: string): TarsMergeArchive {
   return { state: "pending", commit, attempts: 0, nextAt: at, reason: null, updatedAt: at };
+}
+
+/** Endings the user made themselves; their workspace is theirs to keep or archive. */
+const USER_ENDED = new Set(["finishedByUser", "acceptedWithoutVerification", "userRunAfterPublication"]);
+
+/**
+ * Whether the merge the watch just read asks for the archive of work that was
+ * already complete: its goal was the pull request, the run that published is
+ * still the work's run, the merge is of the published commit, and no record
+ * exists yet. `next` is the publication about to be saved; `row` is the work
+ * as saved, so a merge that was already recorded starts nothing again.
+ */
+export function tarsMergeArchivesCompletedWork(row: Pick<ArchiveRow, "state" | "agentRunId" | "publication" | "mergeArchive">
+  & { completionGoal?: string | null; executionPending?: boolean; detailCode?: string | null }, next: TarsPublication): boolean {
+  return Boolean(row.state === "completed" && row.completionGoal === "pullRequest" && !row.executionPending && !row.mergeArchive
+    && !USER_ENDED.has(row.detailCode ?? "") && row.agentRunId && next.agentRunId === row.agentRunId
+    && next.state === "opened" && next.commit && next.watch?.stopped === "merged" && row.publication?.watch?.stopped !== "merged"
+    && next.checks?.headSha?.toLowerCase() === next.commit.toLowerCase());
 }
 
 /** Absent (profiles saved before the setting existed) is on. */

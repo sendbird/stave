@@ -32,6 +32,8 @@ export function TarsBatchCard({ record, busy, error, onConfirm, onRestore, onDec
   const included = record.items.filter(item => item.status === "included").length;
   const skipped = record.items.filter(item => item.status === "skipped").length;
   const counts = tarsBatchOutcomeCounts(record);
+  // The archive Tars made by itself after a merge says so; the lines under it name the work, so no count of one follows.
+  const mergeArchived = record.origin === "mergeArchive" && record.state === "applied";
   const parts: Array<{ key: "applied" | "archived" | "deleted" | "restored" | "undone" | "skipped" | "uncertain"; count: number }> = [
     ...(record.action.kind === "cleanup" ? [{ key: "archived" as const, count: counts.archived }, { key: "deleted" as const, count: counts.deleted }]
       : [{ key: "applied" as const, count: counts.applied }]),
@@ -73,7 +75,8 @@ export function TarsBatchCard({ record, busy, error, onConfirm, onRestore, onDec
     detail={<>{notes}{details}{alert}</>}
     actions={included ? <Button size="xs" variant="quiet" disabled={busy} onClick={onConfirm} data-tars-batch-continue="">{t("shell:tars.batch.continue")}</Button> : null} /></TarsRecordList>;
   if (record.state === "applied" || record.state === "restored") return <TarsRecordList><TarsRecordRow icon={Archive} state={counts.uncertain ? "skipped" : "applied"} data-tars-batch-record={record.id}
-    lead={t(record.action.kind === "cleanup" ? "shell:tars.batch.cleanupResultLead" : record.state === "restored" ? "shell:tars.clear.record.undone" : `shell:tars.batch.resultVerb.${verb}`)} subject={skippedReasons ? t("shell:tars.batch.outcomeWithReasons", { summary, reasons: skippedReasons }) : summary}
+    data-tars-batch-origin={record.origin}
+    lead={t(mergeArchived ? "shell:tars.batch.mergeArchiveLead" : record.action.kind === "cleanup" ? "shell:tars.batch.cleanupResultLead" : record.state === "restored" ? "shell:tars.clear.record.undone" : `shell:tars.batch.resultVerb.${verb}`)} subject={skippedReasons ? t("shell:tars.batch.outcomeWithReasons", { summary, reasons: skippedReasons }) : mergeArchived ? undefined : summary}
     detail={<>{notes}{details}{alert}</>}
     actions={record.items.some(item => (item.action === "archive" || item.undoable) && item.status === "applied") ? <Button size="xs" variant="quiet" disabled={busy} onClick={onRestore} data-tars-batch-restore="">{t(record.action.kind === "cleanup" ? "shell:tars.clear.restore" : "shell:tars.clear.undo")}</Button> : null} /></TarsRecordList>;
   return <section className={sx(styles.card)} role="region" aria-labelledby={titleId} tabIndex={0} data-tars-batch-card={record.id} aria-busy={busy} onKeyDown={event => {

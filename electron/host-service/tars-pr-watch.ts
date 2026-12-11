@@ -1,7 +1,7 @@
 import { readTarsPrFeedback } from "./tars-pr-feedback";
 import { parseTarsPrChecks, tarsPrWatchEpisode, TarsPrReviewInputSchema } from "../../src/lib/tars/pr-checks";
 import { parseTarsDecisionId } from "../../src/lib/tars/decisions";
-import { tarsMergeArchivePending } from "../../src/lib/tars/merge-archive";
+import { tarsMergeArchivePending, tarsMergeArchivesCompletedWork } from "../../src/lib/tars/merge-archive";
 import { tarsPublicationSettledByMerge, tarsResultStanding, type TarsObservedPullRequest, type TarsPublication } from "../../src/lib/tars/publication";
 import type { TarsResponsibility } from "../../src/lib/tars/types";
 import type { TarsConversationStore } from "../persistence/tars-conversation-store";
@@ -119,8 +119,10 @@ export function createTarsPrWatcher(ports: Ports) {
     if (!current || current.revision !== row.revision) return;
     // A merge goal ends with the observed merge of the published commit; that completion also asks for the workspace's archive (`merge-archive.ts`).
     const completes = publication.watch?.stopped === "merged" && row.completionGoal === "merge" && row.state === "resultReady" && tarsResultStanding(row) !== null && publication.agentRunId === row.agentRunId;
-    ports.responsibilities.patch(row.id, current.revision, { publication,
-      ...(completes ? { state: "completed" as const, ...(publication.commit ? { mergeArchive: tarsMergeArchivePending(publication.commit, now()) } : {}) } : {}) }, now());
+    // Work whose goal was the pull request completed when it opened; the merge of that commit asks for the same archive.
+    const archives = completes || tarsMergeArchivesCompletedWork(row, publication);
+    ports.responsibilities.patch(row.id, current.revision, { publication, ...(completes ? { state: "completed" as const } : {}),
+      ...(archives && publication.commit ? { mergeArchive: tarsMergeArchivePending(publication.commit, now()) } : {}) }, now());
   }
   async function poll() {
     for (const row of ports.responsibilities.snapshot().responsibilities) {

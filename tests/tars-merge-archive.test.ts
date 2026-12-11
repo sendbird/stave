@@ -7,7 +7,7 @@ import { createTarsMergeArchiver, type TarsMergeArchivePorts } from "../electron
 import { applyAppLocale } from "../src/i18n";
 import { TarsBatchRecordSchema } from "../src/lib/tars/batch";
 import { buildTarsTray } from "../src/lib/tars/tray-model";
-import { describeTarsCardSentence, tarsCardStatus } from "../src/lib/tars/card-view";
+import { tarsNextAction } from "../src/lib/tars/card-view";
 import { describeTarsMergeArchiveNote } from "../src/lib/tars/detail";
 import { TARS_MERGE_ARCHIVE_MAX_ATTEMPTS, TARS_MERGE_ARCHIVE_RETRY_MS } from "../src/lib/tars/merge-archive";
 import type { TarsResponsibility } from "../src/lib/tars/types";
@@ -69,9 +69,10 @@ function fixture(options: { completionGoal?: "pullRequest" | "merge"; sourceWork
     lists: () => lists, advance: (ms: number) => { at += ms; }, openTasks: (count: number) => { otherOpenTasks = count; } };
 }
 
+/** The completed card's one line. */
 const sentenceOf = (row: TarsResponsibility) => {
   const card = Object.values(buildTarsTray({ responsibilities: [row], attentionItems: [], runs: {}, pendingDecisions: [] }).lanes).flat()[0]!;
-  return describeTarsCardSentence(card, tarsCardStatus(card));
+  return tarsNextAction(card, { answer: true, report: true }).line;
 };
 
 test("an observed merge archives the execution workspace once, never forced, and records a restorable receipt", async () => {
@@ -103,9 +104,12 @@ test("uncommitted changes keep the workspace at once and the completed card says
   expect(f.workspace.archived).toBe(false);
   expect(f.get().mergeArchive).toMatchObject({ state: "kept", attempts: 1, reason: "changedFiles,unpushedCommits" });
   expect(f.receipts()).toEqual([]);
-  expect(sentenceOf(f.get())).toBe("Merged. The workspace was kept: Changed files, Unpushed commits. Use Clean up finished work to archive it.");
+  // The card's line says the workspace was kept and why; its detail adds where to archive it by hand.
+  expect(sentenceOf(f.get())).toBe("Done: PR merged — the workspace was kept: Changed files, Unpushed commits");
+  expect(describeTarsMergeArchiveNote(f.get())).toBe("Merged. The workspace was kept: Changed files, Unpushed commits. Use Clean up finished work to archive it.");
   await applyAppLocale("ko");
-  expect(sentenceOf(f.get())).toBe("병합되었습니다. 워크스페이스는 보관하지 않았습니다: 변경된 파일, 푸시하지 않은 커밋. 보관하려면 끝난 일 정리를 사용하세요.");
+  expect(sentenceOf(f.get())).toBe("끝남: PR 병합됨 — 워크스페이스 보관 안 함: 변경된 파일, 푸시하지 않은 커밋");
+  expect(describeTarsMergeArchiveNote(f.get())).toBe("병합되었습니다. 워크스페이스는 보관하지 않았습니다: 변경된 파일, 푸시하지 않은 커밋. 보관하려면 끝난 일 정리를 사용하세요.");
   await applyAppLocale("en");
   // Nothing is tried again, and the note goes once the user archived the workspace themselves.
   f.workspace.blockers = [];
@@ -114,7 +118,7 @@ test("uncommitted changes keep the workspace at once and the completed card says
   f.workspace.archived = true;
   await f.archiver.tick();
   expect(f.get().mergeArchive?.state).toBe("closed");
-  expect(sentenceOf(f.get())).toBe("PR #7 open");
+  expect(sentenceOf(f.get())).toBe("Done: PR #7 merged");
 });
 
 test("a pending question, an open terminal and an unknown refusal keep the workspace without a retry", async () => {
@@ -207,11 +211,11 @@ test("with the setting off nothing is archived and nothing is said, also when it
 });
 
 test("work that completed without an observed merge is never archived", async () => {
-  // A pull request goal completes when the pull request opens; its later merge completes nothing.
+  // A pull request goal completes when the pull request opens; while that pull request stays open nothing is archived.
   const opened = fixture({ completionGoal: "pullRequest" });
   opened.patch({ state: "completed" });
-  await opened.merge();
-  expect(opened.get()).toMatchObject({ state: "completed", publication: { watch: { stopped: "merged" } } });
+  await opened.watcher.tick();
+  expect(opened.get()).toMatchObject({ state: "completed", publication: { watch: { stopped: null } } });
   expect(opened.get().mergeArchive).toBeUndefined();
   // Accepted by the user while the pull request is open, then closed without a merge.
   const accepted = fixture();
@@ -227,6 +231,41 @@ test("work that completed without an observed merge is never archived", async ()
     expect(f.lists()).toBe(0);
     expect(f.workspace.archived).toBe(false);
   }
+});
+
+test("a pull request goal's workspace is archived when its pull request later merges, under the same rules and with the same receipt", async () => {
+  const f = fixture({ completionGoal: "pullRequest" });
+  f.patch({ state: "completed" });
+  await f.merge();
+  expect(f.get()).toMatchObject({ state: "completed", mergeArchive: { state: "pending", commit: SHA, attempts: 0 } });
+  await f.archiver.tick();
+  expect(f.acts).toEqual([{ args: { action: "archive", workspaceId: "execution", repositoryPath: "/tmp/project" }, automatic: true, unattended: true, keepIgnored: true }]);
+  expect(f.get().mergeArchive).toMatchObject({ state: "archived", attempts: 1, reason: null });
+  expect(f.receipts()).toMatchObject([{ origin: "mergeArchive", state: "applied", items: [{ responsibilityId: f.get().id, workspaceId: "execution", action: "archive", status: "applied" }] }]);
+  // A later read of the same merged pull request starts nothing again.
+  f.advance(3_600_000); await f.watcher.tick(); await f.archiver.tick();
+  expect(f.acts).toHaveLength(1);
+  // A blocker keeps the workspace and says why, as for a merge goal.
+  const kept = fixture({ completionGoal: "pullRequest" });
+  kept.patch({ state: "completed" }); kept.workspace.blockers = ["changedFiles"];
+  await kept.merge(); await kept.archiver.tick();
+  expect(kept.get().mergeArchive).toMatchObject({ state: "kept", reason: "changedFiles" });
+  expect(kept.workspace.archived).toBe(false);
+  // The requester's own workspace is never Tars's to archive.
+  const own = fixture({ completionGoal: "pullRequest", sourceWorkspaceId: "execution" });
+  own.patch({ state: "completed" });
+  await own.merge(); await own.archiver.tick();
+  expect(own.get().mergeArchive).toMatchObject({ state: "kept", reason: "requesterWorkspace" });
+  // The setting off closes the record without a read.
+  const off = fixture({ completionGoal: "pullRequest" });
+  off.patch({ state: "completed" }); off.conversations.configure({ ...SETTINGS, archiveMergedWorkspaces: false });
+  await off.merge(); await off.archiver.tick();
+  expect(off.get().mergeArchive?.state).toBe("closed");
+  expect(off.acts).toEqual([]);
+  // What the setting saves is what the archiver reads.
+  expect(off.conversations.getSettings()?.archiveMergedWorkspaces).toBe(false);
+  off.conversations.configure({ ...SETTINGS, archiveMergedWorkspaces: true });
+  expect(off.conversations.getSettings()?.archiveMergedWorkspaces).toBe(true);
 });
 
 test("a restart between completion and archive archives exactly once", async () => {

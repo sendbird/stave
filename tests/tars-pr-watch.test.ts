@@ -17,6 +17,7 @@ import { applyTarsDecision } from "../electron/host-service/tars-decisions";
 import { createTarsConversationService } from "../electron/main/tars-conversation-service";
 import { createTarsInspectionReader } from "../electron/main/tars-inspection-readers";
 import { createTarsRuntime } from "../electron/host-service/tars-runtime";
+import { tarsMergeArchivesCompletedWork } from "../src/lib/tars/merge-archive";
 import { applyAppLocale } from "../src/i18n";
 import { SETTINGS, REGISTRY } from "./tars-test-context";
 import type { TarsResponsibility } from "../src/lib/tars/types";
@@ -362,11 +363,45 @@ test("observed merge completes only the verified matching execution's merge goal
     if (merged) expect(f.get().mergeArchive).toEqual({ state: "pending", commit: SHA, attempts: 0, nextAt: f.now(), reason: null, updatedAt: f.now() });
     else expect(f.get().mergeArchive).toBeUndefined();
   }
-  // Work that was already completed when its pull request merged was not completed by the merge.
+});
+
+test("a pull request goal that completed when the pull request opened asks for the archive once its merge at the published commit is read", async () => {
   const done = fixture(); done.live.state = "MERGED";
   await done.watcher.tick();
   expect(done.get()).toMatchObject({ state: "completed", publication: { watch: { stopped: "merged" } } });
-  expect(done.get().mergeArchive).toBeUndefined();
+  expect(done.get().mergeArchive).toEqual({ state: "pending", commit: SHA, attempts: 0, nextAt: done.now(), reason: null, updatedAt: done.now() });
+  // An open pull request asks for nothing.
+  const open = fixture();
+  await open.watcher.tick();
+  expect(open.get().publication?.watch?.stopped).toBeNull();
+  expect(open.get().mergeArchive).toBeUndefined();
+  // A merge of another head is not the merge of what Tars published.
+  const moved = fixture(); moved.live.state = "MERGED"; moved.live.headRefOid = SHA2;
+  await moved.watcher.tick();
+  expect(moved.get().publication?.watch?.stopped).toBe("merged");
+  expect(moved.get().mergeArchive).toBeUndefined();
+  // Closed without a merge.
+  const closed = fixture(); closed.live.state = "CLOSED";
+  await closed.watcher.tick();
+  expect(closed.get().mergeArchive).toBeUndefined();
+  // Work the user ended themselves keeps its workspace.
+  for (const detailCode of ["finishedByUser", "acceptedWithoutVerification", "userRunAfterPublication"] as const) {
+    const theirs = fixture(); theirs.patch({ detailCode }); theirs.live.state = "MERGED";
+    await theirs.watcher.tick();
+    expect(theirs.get().publication?.watch?.stopped).toBe("merged");
+    expect(theirs.get().mergeArchive).toBeUndefined();
+  }
+  // The rule itself: only the publishing run's completed pull request goal, once, and never while a follow-up is queued.
+  const row = done.row;
+  const merged = { ...row.publication!, checks: { state: "passing" as const, failing: [], checkedAt: START, headSha: SHA }, watch: { startedAt: START, nextAt: START, polls: 1, stopped: "merged" as const, fixRounds: 0 } };
+  expect(tarsMergeArchivesCompletedWork(row, merged)).toBe(true);
+  expect(tarsMergeArchivesCompletedWork({ ...row, agentRunId: "later-run" }, merged)).toBe(false);
+  expect(tarsMergeArchivesCompletedWork({ ...row, executionPending: true }, merged)).toBe(false);
+  expect(tarsMergeArchivesCompletedWork({ ...row, completionGoal: "result" }, merged)).toBe(false);
+  expect(tarsMergeArchivesCompletedWork({ ...row, state: "resultReady" }, merged)).toBe(false);
+  expect(tarsMergeArchivesCompletedWork({ ...row, publication: merged }, merged)).toBe(false);
+  expect(tarsMergeArchivesCompletedWork({ ...row, mergeArchive: { state: "closed", commit: SHA, attempts: 0, reason: null, updatedAt: START } }, merged)).toBe(false);
+  expect(tarsMergeArchivesCompletedWork(row, { ...merged, watch: { ...merged.watch, stopped: "closed" } })).toBe(false);
 });
 
 
