@@ -150,8 +150,8 @@ export function tarsCanAutoPublish(row: TarsActionContext["responsibility"]): bo
 export function tarsActionMode(key: TarsActionKey, level: TarsAutonomyLevel | null | undefined,
   origin: TarsActionOrigin = "user", context: TarsActionContext = {}): TarsActionMode {
   if (isTarsObservingUserRun(context.responsibility)) return origin === "user" && (key === "pause" || key === "takeover") ? "auto" : "confirm";
-  // The result of a run the user started is published only on the user's confirmation, whatever the level or a saved rule.
-  if (key === "publish" && isTarsFollowedRun(context.responsibility)) return "confirm";
+  // The result of a run the user started needs separate confirmation for publication and merge.
+  if ((key === "publish" || TARS_MERGE_KEYS.has(key)) && isTarsFollowedRun(context.responsibility)) return "confirm";
   const chosen = TarsAutonomyLevelSchema.safeParse(level).success ? level! : TARS_DEFAULT_AUTONOMY;
   if (TARS_MERGE_KEYS.has(key)) return tarsMergeMode(key, chosen, origin, context);
   if (key === "answer" && chosen !== "careful" && context.ownedQuestion) return "auto";

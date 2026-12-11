@@ -471,10 +471,9 @@ export function isTarsWorkPullRequest(pullRequest: TarsUserPullRequest, work: { 
  *   in the work's own repository, carrying the work's commits
  *   (`isTarsWorkPullRequest`); merged for a merge goal): the user finished
  *   the work, which the record says without claiming Tars's verification;
- * - it completed with a full report: judged like any ended run of the work
- *   (`tarsObservation`, by the run's own criteria): a ready result Tars
- *   publishes or completes per the goal, or a completion Stave could not
- *   verify. A publication the work already has is kept either way;
+ * - it completed with a full report: a ready result or an unverified completion
+ *   still follows the usual gates. A result that would complete the work
+ *   waits for the user to accept it, since the run answers its own request;
  * - it was cancelled, stopped, or ended without a full report: Tars cannot
  *   tell where the work stands. Work whose own pull request already reached
  *   the goal stays done with it (`userRunAfterPublication`); any other is
@@ -496,7 +495,7 @@ export function tarsUserRunObservation(detail: AgentRunDetail, goal: Pick<TarsRe
     // The user's run already opened the work's pull request and it is not merged yet: Tars publishes no second one, and reads it again.
     const awaitsUserPullRequest = external && pullRequest !== null;
     const evaluated = run.state === "completed" && !awaitsUserPullRequest ? tarsObservation(detail, undefined, null, goal) : null;
-    if (evaluated && (evaluated.state !== "blocked" || evaluated.detailCode === "unverifiedCompletion")) return evaluated;
+    if (evaluated && evaluated.state !== "completed" && (evaluated.state !== "blocked" || evaluated.detailCode === "unverifiedCompletion")) return evaluated;
     // The work's own pull request already reached the goal before this run: it stays done with that pull request.
     const published = goal.publication?.state === "opened" && goal.publication.watch?.stopped !== "closed" &&
       (goal.completionGoal === "pullRequest" || (goal.completionGoal === "merge" && goal.publication.watch?.stopped === "merged"));
@@ -504,7 +503,9 @@ export function tarsUserRunObservation(detail: AgentRunDetail, goal: Pick<TarsRe
     if (published) return { state: "completed", detail: "Your later run in this work's task ended without a result Tars could read. The work's pull request stays as it is; Tars did not verify what that run changed.",
       detailCode: "userRunAfterPublication", ...unverified };
     // i18n-ignore: persisted diagnostic; the interface translates the code
-    return { state: "blocked", detail: "Your run in this work's task ended, and Tars cannot tell whether the work is done.", detailCode: "userRunEnded", ...unverified };
+    return evaluated?.state === "completed"
+      ? { state: "blocked", detail: "Your run reported completion. Confirm whether it finished this work.", detailCode: "userRunReportedCompletion", ...unverified }
+      : { state: "blocked", detail: "Your run in this work's task ended, and Tars cannot tell whether the work is done.", detailCode: "userRunEnded", ...unverified };
   }
   const observed = tarsObservation(detail, undefined, null, goal);
   // i18n-ignore: persisted diagnostic; the interface translates the code

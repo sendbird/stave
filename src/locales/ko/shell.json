@@ -1882,6 +1882,7 @@
       "dailyUsageLimit": "일일 한도에 도달했습니다. 설정 > 프로바이더에서 한도를 변경한 뒤 재개하세요.",
       "followingUserRun": "이 Task에서 직접 작업하고 계십니다. Tars는 그 실행을 지켜보다가 실행이 끝나면 작업을 이어 갑니다.",
       "userRunEnded": "Task에서 직접 진행한 실행이 끝났지만 Tars가 작업이 끝났는지 판단하지 못했습니다. 재개해 Tars가 확인하고 이어 가게 하거나, 완료로 인정하거나, 이 작업을 취소하세요.",
+      "userRunReportedCompletion": "직접 시작한 실행이 완료를 보고했습니다. 이 작업이 끝났다면 완료로 인정하세요. 재개해 Tars가 확인하고 이어 가게 하거나 작업을 취소할 수도 있습니다.",
       "userRunAfterPublication": "이 Task에서 나중에 직접 진행한 실행은 Tars가 읽을 수 있는 결과 없이 끝났습니다. 작업의 PR은 그대로 유지되며, 그 실행이 바꾼 내용은 Tars가 검증하지 않았습니다.",
       "userTurnInTask": "이 Task에서 직접 작업하고 계십니다. 턴이 끝나면 Tars가 이어 갑니다.",
       "stoppedInTask": "이 Task에서 턴을 멈추셨습니다. 이 Task에 다음 메시지를 보낸 뒤나 재개하면 Tars가 이어 갑니다.",

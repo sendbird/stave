@@ -1,3 +1,4 @@
+import { isTarsUserRunCompletionPending } from "./completion";
 import { tarsPublishHeadBranch } from "./publication";
 import type { TarsResponsibility } from "./types";
 
@@ -27,12 +28,12 @@ export function tarsContinuationBranch(row: Pick<TarsResponsibility, "id" | "bra
 
 /**
  * An execution can end while the user's delegated goal remains open. A run the
- * user started in the work's task that ended without a result Tars could read
- * (`userRunEnded`) is one: Tars still owns the work and continues it in that task.
+ * user started in the work's task may still need the user to accept its result.
+ * Tars still owns the work and can continue it in that task.
  */
 export function hasEndedTarsExecution(row: Pick<TarsResponsibility, "state" | "detailCode">): boolean {
-  return row.state === "completed" || row.state === "resultReady" || row.state === "blocked" &&
-    ["unverifiedCompletion", "incompleteReport", "staleVerification", "userRunEnded"].includes(row.detailCode ?? "");
+  return row.state === "completed" || row.state === "resultReady" || isTarsUserRunCompletionPending(row) || row.state === "blocked" &&
+    ["unverifiedCompletion", "incompleteReport", "staleVerification"].includes(row.detailCode ?? "");
 }
 
 /**
@@ -42,7 +43,7 @@ export function hasEndedTarsExecution(row: Pick<TarsResponsibility, "state" | "d
  * and verifies the original request.
  */
 export function isTarsResumeByContinuation(row: Pick<TarsResponsibility, "state" | "detailCode">): boolean {
-  return row.state === "blocked" && row.detailCode === "userRunEnded";
+  return isTarsUserRunCompletionPending(row);
 }
 
 /** Whether a control continues ended work by starting a new run in its task (`continueWork`). */

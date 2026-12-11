@@ -150,6 +150,7 @@ const CASES: Case[] = [
   { n: "36", row: { ...blocked("unverifiedCompletion"), completionGoal: "pullRequest" }, code: "notVerified", line: "You: see what was not verified", primary: { kind: "openReport" }, lane: "needsYou" },
   { n: "36b", row: { ...blocked("unverifiedCompletion"), completionGoal: "merge" }, code: "notVerified", line: "You: see what was not verified", primary: { kind: "openReport" }, lane: "needsYou" },
   { n: "37", row: blocked("userRunEnded"), code: "userRunEnded", line: "You: resume so Tars can check what your run did", primary: { kind: "control", operation: "resume" }, lane: "needsYou" },
+  { n: "37b", row: blocked("userRunReportedCompletion"), code: "userRunEnded", line: "You: resume so Tars can check what your run did", primary: { kind: "control", operation: "resume" }, lane: "needsYou" },
   // Corrected against the host: Resume is refused once the run ended, so the next step is a new check asked through Tars.
   { n: "38", row: blocked("staleVerification"), code: "staleVerification", line: "You: ask Tars to check again — its last check is out of date", primary: { kind: "followUp" }, lane: "needsYou" },
   { n: "39", row: blocked("preparationFailed"), code: "preparationFailed", line: "You: check the post-create command, then resume", primary: { kind: "control", operation: "resume" }, lane: "needsYou" },

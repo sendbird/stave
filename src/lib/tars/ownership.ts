@@ -31,13 +31,10 @@ export function tarsWorkflowId(responsibilityId: string) {
  * authority granted for a run Tars started (publishing, automatic answers,
  * controls, queued follow-ups) applies to it, so anything Tars would do there
  * waits for the user's confirmation. That lasts while the user's run goes on.
- * Once it ended with a result Tars could evaluate (a ready result, a goal
- * reached, or a completion Stave could not verify), the work is Tars's to
- * carry on: it verifies and completes it as it does its own run's, and
- * publishes it once the user confirms (`isTarsFollowedRun` still says whose
- * run it was, and `tarsCanAutoPublish` reads that). Work the user finished
- * themselves (`finishedByUser`) or whose run ended with nothing Tars could
- * read (`userRunEnded`) stays the user's to decide.
+ * Tars keeps the work when the run ends. A ready result can be published or
+ * merged with the user's confirmation. A run's report can only ask the user
+ * to accept completion, because it answers the run's own request.
+ * `isTarsFollowedRun` still identifies the run when its result is ready.
  */
 export function isTarsObservingUserRun(row: Pick<TarsResponsibility, "agentRunId" | "followedRunId"> & Partial<Pick<TarsResponsibility, "state" | "detailCode">> | null | undefined): boolean {
   if (!isTarsFollowedRun(row)) return false;

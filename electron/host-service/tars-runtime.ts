@@ -13,6 +13,7 @@ import {
   type TarsStageWait, type TarsWorkRequest, type TarsContinuation,
 } from "../../src/lib/tars/types";
 import { buildTarsBrief, resolveTarsWorkRequest, TarsBriefInputSchema } from "../../src/lib/tars/brief";
+import { isTarsUserRunCompletionPending } from "../../src/lib/tars/completion";
 import { isTarsFollowedRun } from "../../src/lib/tars/ownership";
 import { tarsDetailFromError, TarsDetailError, TarsOwnershipLostError, TarsRunEndedError, TarsRunHeldError, TarsRunRefusedError, TarsTaskBusyError } from "./tars-ownership";
 import type { TarsStore } from "../persistence/tars-store";
@@ -869,7 +870,7 @@ export function createTarsRuntime(ports: TarsRuntimePorts) {
             ? row.state === "resultReady" && row.resultVerifiedRunId === row.agentRunId
               ? { state: "completed", detail: null, completionConfirmedAt: now() }
               // The user says what their own run did in the task finished the work: recorded as finished by them, with any publication kept.
-              : row.detailCode === "userRunEnded" ? { state: "completed", detail: "You finished this work in its task. Tars did not verify it.", detailCode: "finishedByUser" }
+              : isTarsUserRunCompletionPending(row) ? { state: "completed", detail: "You finished this work in its task. Tars did not verify it.", detailCode: "finishedByUser" }
               : { state: "completed", detail: "You accepted this work as done without a Stave-verified check.", detailCode: "acceptedWithoutVerification" }
           : request.operation === "cancel" ? { state: "cancelled", ...detail }
             : request.operation === "takeover" ? { state: "takenOver", ...detail }

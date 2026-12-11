@@ -374,6 +374,18 @@ describe("an automatic follow-up never merges on its own", () => {
     }
   });
 
+  test.each(["merge", "autoMerge"] as const)("a followed result needs confirmation for %s", async mode => {
+    const f = fixture();
+    const published = f.published({ completionGoal: "merge" });
+    const row = f.responsibilities.patch(published.id, published.revision, { followedRunId: published.agentRunId }, NOW);
+    const origin = mode === "autoMerge" ? f.followUp(row) : undefined;
+    const request = f.words([f.merge(row, mode)], { autonomy: "handsOff", origin });
+    expect((await request.apply())[0]).toMatchObject({ status: "proposed" });
+    expect(f.github.calls).toEqual([]);
+    expect(await request.confirm()).toMatchObject({ status: "applied", responsibilityId: row.id });
+    expect(mode === "autoMerge" ? f.github.queued() : f.github.merges()).toHaveLength(1);
+  });
+
   test("a follow-up cannot merge another work's pull request, and a re-ask cannot act at all", async () => {
     const f = fixture();
     const row = f.published({ completionGoal: "merge" });

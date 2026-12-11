@@ -1,3 +1,4 @@
+import { tarsActionMode } from "../src/lib/tars/autonomy";
 import { describe, expect, test } from "bun:test";
 import path from "node:path";
 import { Database } from "bun:sqlite";
@@ -262,7 +263,7 @@ describe("work blocked because Tars cannot tell what the user's run left", () =>
   const blocked = (goal: TarsResponsibility["completionGoal"] = "design", extra: Partial<TarsResponsibility> = {}) => {
     const f = fixture("blocked", { agentRunId: "user-run", followedRunId: "user-run", previousRunIds: ["tars-run"],
       detail: "Your run in this work's task ended, and Tars cannot tell whether the work is done.", detailCode: "userRunEnded", ...extra }, { goal });
-    f.observe({ state: "blocked", detail: f.current().detail, detailCode: "userRunEnded", resultVerifiedRunId: null, resultUnverifiedRunId: null, unchangedRunId: null });
+    f.observe({ state: "blocked", detail: f.current().detail, detailCode: f.current().detailCode, resultVerifiedRunId: null, resultUnverifiedRunId: null, unchangedRunId: null });
     return f;
   };
   test("offers Resume, Accept as done and Cancel", () => {
@@ -272,8 +273,8 @@ describe("work blocked because Tars cannot tell what the user's run left", () =>
       f.close();
     }
   });
-  test("Resume starts one continuation in the same task, and a second click is refused", async () => {
-    const f = blocked();
+  test.each(["userRunEnded", "userRunReportedCompletion"] as const)("Resume starts one continuation in the same task, and a second click is refused (%s)", async detailCode => {
+    const f = blocked("design", { detailCode });
     const record = await f.act("resume");
     expect(record.status, `${record.reason} ${record.error}`).not.toBe("rejected");
     // The user's ended run is never resumed in place: a new run continues the work.
@@ -301,6 +302,23 @@ describe("work blocked because Tars cannot tell what the user's run left", () =>
       expect(f.current().state).toBe("completed");
       f.close();
     }
+  });
+  test("a followed run's reported completion offers the same controls and needs the user's acceptance", async () => {
+    const f = blocked("implementation", { detailCode: "userRunReportedCompletion" });
+    expect(tarsControlsFor(f.current())).toEqual(["resume", "acceptCompletion", "cancel"]);
+    expect((await f.act("acceptCompletion")).status).toBe("applied");
+    expect(f.current()).toMatchObject({ state: "completed", detailCode: "finishedByUser", resultVerifiedRunId: null });
+    f.close();
+  });
+  test("merging a publication from a followed run always asks, including with a saved allow rule", () => {
+    const f = fixture("resultReady", { agentRunId: "user-run", followedRunId: "user-run",
+      publication: { ...PUBLICATION, agentRunId: "user-run" } }, { goal: "merge" });
+    for (const key of ["merge", "autoMerge"] as const) for (const level of ["handsOff", "balanced", "careful"] as const) {
+      for (const origin of ["automatic", "user"] as const) {
+        expect(tarsActionMode(key, level, origin, { responsibility: f.current(), allowRules: [{ key, repositoryPath: null }] })).toBe("confirm");
+      }
+    }
+    f.close();
   });
   test("Cancel ends the work", async () => {
     const f = blocked();

@@ -358,12 +358,13 @@ left:
   head carries the branch's commits; merged, for a merge goal). The work is
   recorded as finished by you, with the pull request number, and the record
   says Tars did not verify it. Tars opens no second pull request.
-- **Your run completed with a report.** Tars reads it like the end of its own
-  run: a result Stave verified completes a design goal or becomes a ready
-  result; an unverified one is a ready result. For a pull request or merge
-  goal Tars then asks before it publishes: it did not assign that run, so the
-  result is published only when you confirm, at every autonomy level and for
-  every saved rule.
+- **Your run completed with a report.** If the report would complete the work,
+  the work waits for you to **Accept as done**, **Resume**, or **Cancel work**.
+  The report answers your run's own request, so you confirm whether it
+  finished the work Tars was given. A result ready for a pull request or
+  merge goal stays ready. Confirm before Tars publishes it, and confirm
+  separately before Tars merges it or enables auto-merge. This applies at
+  every autonomy level and for every saved rule.
 - **Your run opened the work's pull request and a merge goal still waits for
   the merge.** The work is **Blocked** with the choices below, and the pull
   request is read again every few minutes until it is merged.

@@ -1908,6 +1908,7 @@
       "dailyUsageLimit": "Daily limit reached. Change it in Settings > Providers, then resume.",
       "followingUserRun": "You are working in this task. Tars follows your run and continues the work when it ends.",
       "userRunEnded": "Your run in this task ended, and Tars cannot tell whether the work is done. Resume to let Tars check and continue it, accept it as done, or cancel this work.",
+      "userRunReportedCompletion": "Your run reported completion. If it finished this work, accept it as done. You can also resume so Tars can check and continue, or cancel the work.",
       "userRunAfterPublication": "Your later run in this task ended without a result Tars could read. The work's pull request stays as it is; Tars did not verify what that run changed.",
       "userTurnInTask": "You are working in this task. Tars continues when your turn ends.",
       "stoppedInTask": "You stopped a turn in this task. Tars continues after your next message there, or when you resume.",

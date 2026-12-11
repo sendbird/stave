@@ -180,7 +180,7 @@ describe("Tars and the user share a delegated task", () => {
  * gives the user's run a result Stave verified (unchanged work); `pullRequest`
  * is what GitHub says of the pull request the user's run reports.
  */
-function hostScenario(options: { goal: "design" | "pullRequest" | "merge"; verified?: boolean; pullRequest?: Record<string, unknown> | null;
+function hostScenario(options: { goal: "design" | "implementation" | "pullRequest" | "merge"; verified?: boolean; pullRequest?: Record<string, unknown> | null;
   /** The execution workspace's origin remote; null when it cannot be read. */
   origin?: string | null;
   /** Whether the pull request's head commit contains the work branch's commit. */
@@ -322,12 +322,9 @@ describe("the host observes the user's run in the delegated task", () => {
     expect(steps.elsewhere).toMatchObject({ state: "completed", agentRunId: "tars-run-elsewhere" });
     expect(steps.userConsent).toBe("manual");
   });
-  test("the user's completed run is evaluated like any ended run: a result Stave verified completes the work", () => {
-    const steps = hostScenario({ goal: "design", verified: true });
-    // The work stays Tars's: the ended run is read by the same rule as Tars's own, never parked as the user's.
-    expect(steps.ended).toMatchObject({ state: "completed", agentRunId: "user-run", followedRunId: "user-run", resultVerifiedRunId: "user-run" });
-    expect(steps.ended.detailCode).not.toBe("finishedByUser");
-    expect(steps.ended.detailCode).not.toBe("userRunEnded");
+  test.each(["design", "implementation"] as const)("a verified user run waits for acceptance of the %s goal", goal => {
+    const steps = hostScenario({ goal, verified: true });
+    expect(steps.ended).toMatchObject({ state: "blocked", detailCode: "userRunReportedCompletion", agentRunId: "user-run", followedRunId: "user-run", resultVerifiedRunId: null });
   });
   test("a pull request goal the user's run did not reach leaves a ready result Tars publishes once the user confirms", () => {
     for (const pullRequest of [null, workPullRequest({ baseRefName: "release" }), workPullRequest({ headRefName: "someone-else" })]) {

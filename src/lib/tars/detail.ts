@@ -37,6 +37,7 @@ const DETAIL_KEYS = {
   turnStartFailed: "shell:tars.detail.turnStartFailed",
   followingUserRun: "shell:tars.detail.followingUserRun",
   userRunEnded: "shell:tars.detail.userRunEnded",
+  userRunReportedCompletion: "shell:tars.detail.userRunReportedCompletion",
   finishedByUser: "shell:tars.detail.finishedByUser",
   userRunAfterPublication: "shell:tars.detail.userRunAfterPublication",
   userTurnInTask: "shell:tars.detail.userTurnInTask",

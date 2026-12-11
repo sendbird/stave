@@ -127,7 +127,7 @@ function codeStep(row: Pick<TarsNextRow, "state" | "detailCode" | "detailParams"
     case "runPaused": return reasonCode(PAUSE_REASON_CODE, reason) ?? "pausedByYou";
     case "incompleteReport": return "unmet";
     case "unverifiedCompletion": return canAcceptTarsCompletion(row) ? "unverified" : "notVerified";
-    case "userRunEnded": return "userRunEnded";
+    case "userRunReportedCompletion": case "userRunEnded": return "userRunEnded";
     case "staleVerification": return "staleVerification";
     case "preparationFailed": return "preparationFailed";
     case "workingChangesUnavailable": return "workingChangesGone";
