@@ -82,10 +82,11 @@ function fixture(settings: Partial<TarsConversationSettings> = {}, replies: Tars
   service.start();
   let made = 0;
   const responsibility = (state: TarsState, patch: Partial<TarsResponsibility> = {}) => {
+    const { useConversationTools, ...observed } = patch;
     const row = responsibilities.create({ requestId: `responsibility-${made++}`, title: "Release check", instruction: "Verify the release.",
-      acceptanceCriteria: ["Checks pass"], workspaceId: "source", repositoryPath: "/tmp/billing", providerId: "codex" }, NOW);
+      acceptanceCriteria: ["Checks pass"], workspaceId: "source", repositoryPath: "/tmp/billing", providerId: "codex", useConversationTools }, NOW);
     return state === "queued" && !Object.keys(patch).length ? row
-      : responsibilities.patch(row.id, row.revision, { state, taskId: `tars-${row.id}`, executionWorkspaceId: "execution", agentRunId: `run-${row.id}`, ...patch }, NOW);
+      : responsibilities.patch(row.id, row.revision, { state, taskId: `tars-${row.id}`, executionWorkspaceId: "execution", agentRunId: `run-${row.id}`, ...observed }, NOW);
   };
   /** A saved, answered message with this decision, admitted by the host; `origin` makes it one Tars started by itself. */
   const admit = async (actions: TarsDecisionAction[], origin?: TarsMessageOrigin, text = "Do what I asked.") => {
@@ -643,6 +644,35 @@ test.each(["careful", "balanced", "handsOff"] as const)("%s handles only a compl
     expect(f.conversations.listActions(10)[0]).toMatchObject({ source: "automatic", action: { operation: "answer" } });
   }
 });
+
+test.each([["balanced", "stageAsksUser"], ["handsOff", "waitExpired"]] as const)(
+  "%s keeps a conversation tool question pending after %s until the user answers", async (autonomy, reason) => {
+    const f = fixture({ autonomy });
+    const row = f.responsibility("waiting", { useConversationTools: true, pendingRequests: [{
+      kind: "question", ref: "thread-choice", requestId: "request", messageId: "message",
+      taskId: "tool-task", workspaceId: "execution", toolName: "request_user_input", summary: "Slack thread selection",
+      questions: [{ key: "thread", question: "Which thread should I summarize?", options: ["Incident A", "Incident B"] }],
+    }] });
+    const action = { kind: "control" as const, responsibilityId: row.id, expectedRevision: row.revision, operation: "answer" as const,
+      input: { requestRef: "thread-choice", answers: { thread: "Incident B" } } };
+    const automatic = await f.admit([action], { kind: "followUp", responsibilityId: row.id, eventKey: "thread-choice-event",
+      reason, observedRevision: row.revision, summary: "The tool task is waiting for a thread choice." });
+    expect(automatic.receipts[0]).toMatchObject({ status: "rejected", reason: "notByFollowUp" });
+    expect(f.runControls).toEqual([]);
+    expect(f.responsibilities.get(row.id)?.pendingRequests).toEqual(row.pendingRequests);
+    expect(testContext(f.responsibilities, REGISTRY).observation.responsibilities).toMatchObject([
+      { useConversationTools: true, pendingRequests: [{ ref: "thread-choice" }] },
+    ]);
+
+    const user = await f.admit([action], undefined, "Summarize Incident B.");
+    expect(user.receipts[0]?.status).toBe("proposed");
+    expect(f.runControls).toEqual([]);
+    expect(await f.service.answerDecision({ decisionId: tarsConfirmationRequestId(user.message.id, 0), optionIndex: 0, source: "click" }))
+      .toMatchObject({ refusal: null, answer: { status: "applied" } });
+    expect(f.runControls).toEqual(["answer"]);
+    expect(f.responsibilities.get(row.id)?.pendingRequests).toBeUndefined();
+  },
+);
 
 test("a recoverable waiting helper receives guidance without parking it behind the busy lead", async () => {
   const f = fixture({ autonomy: "balanced" }, [], { messageQueue: true });

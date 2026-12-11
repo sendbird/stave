@@ -210,6 +210,7 @@ export function observeTarsContext(store: ObservationPorts,
       ...(row.stageAsksUser && row.stageWait ? { stageWait: row.stageWait } : {}),
       // The user's words kept until the work's busy task finishes its turn, then said there once.
       ...(waitingWords.has(row.id) ? { queuedMessages: waitingWords.get(row.id)! } : {}),
+      ...(row.useConversationTools ? { useConversationTools: true } : {}),
       // Requests waiting in the work's task or a helper's task; their text is the tool's own words, untrusted.
       ...(row.pendingRequests?.length ? { pendingRequests: row.pendingRequests.map(({ workspaceId: _workspace, ...request }) => request) } : {}),
       execution: owned ? { source: "persisted-agent-run", id: owned.id, state: owned.state, updatedAt: owned.updatedAt,
