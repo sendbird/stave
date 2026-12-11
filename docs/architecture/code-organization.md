@@ -133,6 +133,14 @@ Focused checks are `tests/workspace-tidy.test.ts`,
 `tests/workspace-archive-keep-files.test.ts`,
 `tests/workspace-tidy-settings.test.tsx` and
 `tests/stave-workspace-cleanup-tools.test.ts`.
+The archive of a Tars work's execution workspace after its pull request merged
+is decided in `src/lib/tars/merge-archive.ts` (pure: the record a completion by
+merge saves, whose workspace it is, which refusals are retried) and run by
+`electron/host-service/tars-merge-archive.ts`, which archives only through the
+cleanup runtime's automatic action. Focused checks are
+`tests/tars-merge-archive.test.ts` and the real Git and SQLite fixture
+`tests/fixtures/tars-merge-archive-host-check.ts` run by
+`tests/tars-cleanup-git.test.ts`.
 The bar's shrink order (tokens, then usage detail, then the Resource Manager
 label, then clipping the strip's end) is `status-bar-shrink.ts`, with its
 container-query rules in `status-bar-shrink.styles.ts`;

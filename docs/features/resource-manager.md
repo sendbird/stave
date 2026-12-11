@@ -390,6 +390,13 @@ These rules are separate from **Tidy automatically**
 ([Tidy finished workspaces](#tidy-finished-workspaces)), which acts only on
 evidence that the work merged and has no inactivity rule.
 
+Tars also archives the execution workspace of work that completed because its
+pull request merged, without any rule being enabled
+([Archive after a merge](tars.md#archive-after-a-merge)). It uses the same
+automatic archive: every blocker above still protects the workspace, nothing is
+forced or deleted, the action appears in **Recent cleanup**, and Restore brings
+the workspace back.
+
 ## Limits
 
 Disk scans are informational and do not guarantee a particular amount of free
