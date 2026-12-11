@@ -1107,6 +1107,18 @@ returns to the message box when it is the only item. History keeps the question
 with **Review above message box**, then its settled record. Long cards scroll
 inside the dock while the message box stays reachable.
 
+Approvals and questions from the agents of work Tars owns wait in the same
+queue, oldest first, so you can answer them without opening the task. Each
+card names who asks and the work, with **Open source task**. An approval shows
+the request and **Deny** / **Approve once**; no key approves it. A question
+shows up to four options (and **Other answer** when the agent accepts your own
+words) or a text field, where **Enter** adds a line and **Cmd/Ctrl+Enter**
+sends. A request with more than four options, several choices at once or a
+typed value is answered in its task. After the answer is delivered the card
+leaves and a record line stays in the conversation. If delivery fails, the
+card stays with the reason and **Retry**. A request answered elsewhere, or
+whose work ended, leaves the queue by itself.
+
 When Tars needs you to choose, it shows a decision card above the message box:
 a question with two to four options, each with a short reason, and a
 recommended option when Tars has one. When Tars cites an earlier observation,

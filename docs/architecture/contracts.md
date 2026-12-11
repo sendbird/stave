@@ -719,6 +719,12 @@ Agent run and provider paths:
   `src/store/tars-owned-control.ts` — which task or run an active
   responsibility holds, the shared last-read snapshot, and the route other
   surfaces' stop and take-over intents take through `act`
+- `src/lib/tars/agent-requests.ts` and
+  `src/components/tars/use-tars-agent-requests.ts` — the approvals and
+  questions waiting in Tars-owned work that the Tars dock shows, read from
+  each responsibility's `pendingRequests`, and their answer through `act`
+  (`answerTarsOwnedRequest`), which the host checks against the requests that
+  responsibility currently lists
 - `src/store/agent-run-send.ts` (`cancelAgentRunBeforeStop`) — every turn Stop
   (`abortTaskTurn`) asks it before cancelling the task's agent run
 

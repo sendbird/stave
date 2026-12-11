@@ -1803,6 +1803,46 @@ again by itself, at most once per reply while its work has not been addressed.
 That follow-up can only ask; it cannot act. Stave's unverified-completion
 choice is not asked again: it simply stops waiting once the work changes.
 
+#### Requests from a work's agents
+
+An approval or a question waiting in a task of work Tars owns, or in one of
+that work's helper tasks, joins the same queue above the message box, so you
+can answer it without opening the task. Waiting items are ordered oldest
+first, Tars's decisions and agents' requests in one sequence under one count.
+Each card names who asks (the work's agent, or a helper task) and the work,
+with **Open source task** next to them.
+
+- **Approval** ("Allow this request?"): the request as a code block labelled
+  with its tool, then **Deny** and **Approve once**. It approves that one
+  request; a permanent grant is not offered here. No key approves or denies:
+  press the button.
+- **Question with options**: up to four options as a radio group, each with
+  its number key, and **Other answer** for your own words when the agent
+  accepts them. Nothing starts chosen. **Answer** or **Enter** sends the
+  choice; typed words replace a picked option.
+- **Question without options**: a text field. **Enter** adds a line;
+  **Cmd/Ctrl+Enter** or **Answer** sends.
+
+A request the dock cannot show in full (more than four options, several
+choices at once, a typed value such as a number, a link, or more questions
+than Tars keeps) says so and offers **Open source task** instead of a form.
+
+The answer takes the same route as an answer Tars gives in the task: `act`
+with the request's reference, checked by the host against the requests that
+work currently lists, then the task's own approval or question response. A
+request of work Tars does not own never appears, and a reference that the
+work does not list is refused. The card leaves once the host confirms
+delivery, and a record line in the conversation says what was answered. If
+delivery fails or is not confirmed, the card stays with the reason and
+**Retry**, which sends the same answer under the same request so it applies
+once. A request answered in its task, from the notification bell or by Tars
+leaves the queue without an error, and so does one whose work ended, paused
+or was taken over. A request stays listed while your own turn runs in that
+task. A new request never moves focus out of the message box.
+
+When Tars itself asks you about a request (see above), that question is the
+queue item for it; the request is not listed a second time.
+
 A waiting card also closes in three other ways, none of which applies anything:
 
 - **Dismiss.** Every waiting card has it. The card folds to one record line,
