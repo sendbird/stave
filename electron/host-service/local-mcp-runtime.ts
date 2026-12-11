@@ -1,4 +1,5 @@
 import { ProviderDecisionDeliveryError } from "../providers/provider-decision-delivery-error";
+import { archiveWorkspacePlanFiles } from "../shared/workspace-plan-archive";
 import { createGitWorktree, runWorkspaceGit } from "../shared/git-worktree-create";
 import { WorktreeCreationError, type WorktreeCreationFailure } from "../../src/lib/git-worktree-creation";
 import { NotificationTaskStatusArgsSchema } from "../../src/lib/notifications/native-notification-contract";
@@ -143,7 +144,7 @@ import {
 import { REPLY_LANGUAGE_CONTEXT_SOURCE_ID, REPLY_LANGUAGE_RULE, statesReplyLanguage } from "../../src/lib/supervision/reply-language";
 import { withManagedApprovalDeadline } from "./managed-approval-deadline";
 import { ensureHostServicePersistenceReady } from "./persistence";
-import { upsertRegisteredRepository, withCreatedWorkspace, withDefaultWorkspace } from "./repository-registry-update";
+import { findWorkspaceRegistration, upsertRegisteredRepository, withCreatedWorkspace, withDefaultWorkspace } from "./repository-registry-update";
 import { recordTurnWorkspaceDocuments } from "./turn-workspace-documents";
 import {
   RepositoryMemoryContentSchema,
@@ -488,6 +489,8 @@ function queueWorkspaceSessionPersist(args: {
   return tracked;
 }
 
+export { findWorkspaceRegistration };
+
 export async function loadNormalizedRepositories() {
   const store = ensureHostServicePersistenceReady();
   return {
@@ -505,28 +508,6 @@ function findRepositoryByPath(
   return (
     repositories.find((repository) => repository.repositoryPath === repositoryPath) ?? null
   );
-}
-
-export function findWorkspaceRegistration(args: {
-  repositories: RecentRepositoryState[];
-  workspaceId: string;
-}) {
-  for (const repository of args.repositories) {
-    const workspace =
-      repository.workspaces.find((item) => item.id === args.workspaceId) ?? null;
-    if (!workspace) {
-      continue;
-    }
-    return {
-      project: repository,
-      workspace,
-      workspacePath:
-        repository.workspacePathById[workspace.id] ?? repository.repositoryPath,
-      branch:
-        repository.workspaceBranchById[workspace.id] ?? repository.defaultBranch,
-    };
-  }
-  return null;
 }
 
 async function ensureRepositoryRegistryEntry(args: {
@@ -846,6 +827,7 @@ export const {
   replaceWorkspaceNotes,
   appendWorkspaceNotes,
   clearWorkspaceNotes,
+  resetWorkspaceInformation,
   addWorkspaceTodo,
   updateWorkspaceTodo,
   removeWorkspaceTodo,
@@ -860,6 +842,13 @@ export const {
 } = createLocalMcpWorkspaceInformation({
   getWorkspaceInformation,
   updateWorkspaceInformationState,
+  archiveWorkspacePlans: async ({ workspaceId }) => {
+    const workspaceRoot = await resolveKnownWorkspacePath(workspaceId);
+    if (!workspaceRoot) {
+      throw new Error("Workspace root is not known; plan files cannot be archived.");
+    }
+    return archiveWorkspacePlanFiles({ workspaceRoot });
+  },
 });
 
 export interface RepositoryMemoryRememberToolResult {
@@ -2672,6 +2661,12 @@ export async function respondUserInput(args: HostUserInputArgs) {
     load: (workspaceId, taskId) => loadTaskInteractionSession(workspaceId, taskId, args.expectedMessageId != null), respond: providerRuntime.respondUserInput,
     cache: cacheWorkspaceSession, persist: queueWorkspaceSessionPersist,
   });
+}
+
+/** The checkout path of a known workspace, or null when no repository lists it. */
+export async function resolveKnownWorkspacePath(workspaceId: string): Promise<string | null> {
+  const { repositories } = await loadNormalizedRepositories();
+  return findWorkspaceRegistration({ repositories, workspaceId })?.workspacePath ?? null;
 }
 
 export async function listKnownRepositories() {

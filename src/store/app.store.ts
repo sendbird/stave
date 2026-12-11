@@ -60,7 +60,10 @@ import {
   loadHostTaskTurn,
 } from "@/store/host-task-turn-sync";
 import { createQueuedTaskTurnDispatcher } from "@/store/queued-task-turn-dispatch";
-import { createIntentGuardRunner } from "@/store/intent-guard-runtime";
+import {
+  createClearWorkspaceIntentCompliance,
+  createIntentGuardRunner,
+} from "@/store/intent-guard-runtime";
 import {
   createProviderTurnStallTimerScheduler,
   createStalledProviderTurnAborter,
@@ -331,6 +334,7 @@ export const useAppStore = create<AppState>()(
       string,
       TurnIntentComplianceResult
     >();
+    const intentComplianceClearGenerationByWorkspace = new Map<string, number>();
     const MAX_TRACKED_FILE_EDIT_TURN_IDS = 200;
     const recordTurnFileEdits = (turnId: string) => {
       turnIdsWithFileEdits.add(turnId);
@@ -348,6 +352,13 @@ export const useAppStore = create<AppState>()(
       setState: set,
       turnIdsWithFileEdits,
       retainedByWorkspace: retainedIntentComplianceByWorkspace,
+      clearGenerationByWorkspace: intentComplianceClearGenerationByWorkspace,
+    });
+
+    const clearWorkspaceIntentCompliance = createClearWorkspaceIntentCompliance({
+      setState: set,
+      retainedByWorkspace: retainedIntentComplianceByWorkspace,
+      clearGenerationByWorkspace: intentComplianceClearGenerationByWorkspace,
     });
 
     const runScriptHookInBackground = (args: {
@@ -1109,6 +1120,7 @@ export const useAppStore = create<AppState>()(
       providerGoalByTask: {},
       turnVerificationByWorkspace: {},
       turnIntentComplianceByWorkspace: {},
+      directionDraftEpochByWorkspace: {},
       workspaceRuntimeCacheById: {},
       taskWorkspaceIdById: {},
       persistenceBootstrapPhase: "idle",
@@ -1260,6 +1272,7 @@ export const useAppStore = create<AppState>()(
       ...createAppSurfaceActions<AppState>(set),
       ...compareActions,
       ...taskCoreActions,
+      clearWorkspaceIntentCompliance,
       ...conversationThreadActions,
       ...failedSendActions,
       ...taskPauseActions,

@@ -343,6 +343,12 @@ export interface AppState
     string,
     TurnIntentComplianceResult | undefined
   >;
+  /**
+   * Bumped whenever a stored shared-instructions draft is cleared or restored
+   * outside the editor (panel reset, its undo, an MCP reset). The editor keys
+   * on it so it reloads the draft from storage instead of keeping a stale copy.
+   */
+  directionDraftEpochByWorkspace: Record<string, number>;
   workspaceRuntimeCacheById: Record<string, WorkspaceSessionState>;
   taskWorkspaceIdById: Record<string, string>;
   persistenceBootstrapPhase: PersistenceBootstrapPhase;
@@ -547,6 +553,10 @@ export interface AppState
   updateWorkspaceInformation: (args: {
     updater: (current: WorkspaceInformationState) => WorkspaceInformationState;
   }) => void;
+  /** Drops the intent-guard verdict (live and retained) for one workspace. */
+  clearWorkspaceIntentCompliance: (args: { workspaceId: string }) => void;
+  /** Makes the shared-instructions editor reload its draft from storage. */
+  bumpDirectionDraftEpoch: (args: { workspaceId: string }) => void;
   applyExternalWorkspaceInformationUpdate: (args: {
     workspaceId: string;
     workspaceInformation: WorkspaceInformationState;

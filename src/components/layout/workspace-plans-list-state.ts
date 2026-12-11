@@ -6,13 +6,12 @@
  */
 
 import { MAX_WORKSPACE_PLANS } from "@/lib/plans";
+import {
+  EMPTY_FILE_PATHS,
+  type WorkspaceDocumentFilePaths,
+} from "@/lib/workspace-document-file-paths";
 
-export interface WorkspaceDocumentFilePaths {
-  current: string[];
-  legacy: string[];
-}
-
-export const EMPTY_FILE_PATHS: WorkspaceDocumentFilePaths = { current: [], legacy: [] };
+export { EMPTY_FILE_PATHS, type WorkspaceDocumentFilePaths };
 
 export interface PlansListState {
   filePaths: WorkspaceDocumentFilePaths;

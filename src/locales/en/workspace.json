@@ -943,7 +943,28 @@
     "configureInformationPanelSections": "Configure information panel sections",
     "visibleSections": "Visible sections",
     "filled": "Filled",
-    "resetToDefaults": "Reset to defaults"
+    "resetToDefaults": "Reset to defaults",
+    "resetPanel": "Reset panel…"
+  },
+  "workspaceInformationReset": {
+    "title": "Reset Information panel",
+    "description": "Clears the selected sections of this workspace. Plan files move to an archive folder instead of being deleted. You can undo right after the reset.",
+    "direction": "Shared instructions",
+    "plansLoading": "…",
+    "plansUnavailable": "—",
+    "reset": "Reset",
+    "done": "Information panel reset",
+    "undo": "Undo",
+    "failed": "Could not reset the Information panel.",
+    "workspaceChanged": "The workspace changed before the reset finished, so nothing was reset.",
+    "rollbackFailed": "The reset stopped before changing the panel, but some plan files or the shared-instructions draft could not be put back. Check the plans archive folder.",
+    "directionDraftClearFailed": "The unsaved shared-instructions draft could not be cleared and may reappear.",
+    "planArchiveFailed": "Plan files could not be archived and were left in place.",
+    "undoFailed": "Could not undo the Information panel reset.",
+    "undoWorkspaceChanged": "The panel contents were not restored because another workspace is open.",
+    "undoPlansFailed": "Plan files could not be restored. They are still in the archive folder.",
+    "undoSkippedPlans_one": "{{count}} plan file was not restored because a file with the same name exists or the archive copy is missing.",
+    "undoSkippedPlans_other": "{{count}} plan files were not restored because a file with the same name exists or the archive copy is missing."
   },
   "workspacePlansSection": {
     "couldNotLoadPlans": "Could not load documents.",

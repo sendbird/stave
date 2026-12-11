@@ -1,3 +1,4 @@
+import { saveDirectionDraft } from "@/lib/workspace-direction-draft-client";
 import { focusTaskAttentionTarget } from "./task-attention-focus";
 import { openArchivedSearchView, restoreArchivedSearchView, useArchivedSearchView } from "./archived-search-view";
 import { i18n } from "@/i18n/runtime";
@@ -49,6 +50,7 @@ type TaskCoreActionKey =
   | "clearTaskProviderSession"
   | "updateWorkspaceInformation"
   | "applyExternalWorkspaceInformationUpdate"
+  | "bumpDirectionDraftEpoch"
   | "clearPromptDraft"
   | "createTask"
   | "renameTask"
@@ -554,10 +556,24 @@ export function createTaskCoreActions(args: {
         };
       });
     },
+    bumpDirectionDraftEpoch: ({ workspaceId }) => {
+      set((state) => ({
+        directionDraftEpochByWorkspace: {
+          ...state.directionDraftEpochByWorkspace,
+          [workspaceId]: (state.directionDraftEpochByWorkspace[workspaceId] ?? 0) + 1,
+        },
+      }));
+    },
     applyExternalWorkspaceInformationUpdate: ({
       workspaceId,
       workspaceInformation,
     }) => {
+      const before = get();
+      const previousInformation =
+        workspaceId === before.activeWorkspaceId
+          ? before.workspaceInformation
+          : before.workspaceRuntimeCacheById[workspaceId]?.workspaceInformation;
+
       set((state) => {
         const cachedSession = state.workspaceRuntimeCacheById[workspaceId];
         const nextRuntimeCacheById = cachedSession
@@ -586,6 +602,26 @@ export function createTaskCoreActions(args: {
 
         return state;
       });
+
+      // A reset arrives here from the MCP path. Without a known previous
+      // state we cannot tell a reset from a first load, so leave the verdict
+      // and draft alone.
+      if (!previousInformation) {
+        return;
+      }
+      if (
+        (previousInformation.intentAnchorIds?.length ?? 0) > 0 &&
+        (workspaceInformation.intentAnchorIds?.length ?? 0) === 0
+      ) {
+        get().clearWorkspaceIntentCompliance({ workspaceId });
+      }
+      if (previousInformation.resumeBrief && !workspaceInformation.resumeBrief) {
+        // Remount the open editor once storage is cleared, so it does not keep
+        // showing (and re-saving) the old draft from its React state.
+        void saveDirectionDraft(workspaceId, null)
+          .catch(() => {})
+          .then(() => get().bumpDirectionDraftEpoch({ workspaceId }));
+      }
     },
     clearPromptDraft: ({ taskId }) => {
       set((state) => {

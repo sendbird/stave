@@ -1,4 +1,8 @@
 import { describe, expect, test } from "bun:test";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { archiveWorkspacePlanFiles } from "../electron/shared/workspace-plan-archive";
 import { WORKSPACE_INFORMATION_RESOURCE_KINDS } from "@/lib/local-mcp";
 import { createEmptyWorkspaceInformation } from "@/lib/workspace-information";
 import {
@@ -173,6 +177,132 @@ describe("local MCP workspace Information owner", () => {
       expect(removed.workspaceInformation).toEqual(createEmptyWorkspaceInformation());
       await expect(api.removeWorkspaceResource({ workspaceId: "alpha", kind, itemId: added.resource.id }))
         .rejects.toThrow(`Workspace resource not found: ${added.resource.id}`);
+    }
+  });
+});
+
+
+describe("resetWorkspaceInformation", () => {
+  function resetHarness(options: { archiveFails?: boolean; noArchiver?: boolean } = {}) {
+    const root = mkdtempSync(path.join(tmpdir(), "stave-reset-info-"));
+    mkdirSync(path.join(root, ".stave/context/plans"), { recursive: true });
+    writeFileSync(path.join(root, ".stave/context/plans/plan.md"), "# plan");
+    let current = {
+      ...createEmptyWorkspaceInformation(),
+      notes: "keep?",
+      todos: [{ id: "t1", text: "a", completed: false }],
+      resumeBrief: { text: "brief" },
+    } as unknown as WorkspaceInformationMutationResult["workspaceInformation"];
+    let updateCalls = 0;
+    const api = createLocalMcpWorkspaceInformation({
+      getWorkspaceInformation: async ({ workspaceId }) => ({ workspaceId, workspaceInformation: current }),
+      updateWorkspaceInformationState: async ({ workspaceId, updater }) => {
+        updateCalls += 1;
+        current = updater(current);
+        return { workspaceId, workspaceInformation: current };
+      },
+      ...(options.noArchiver
+        ? {}
+        : {
+            archiveWorkspacePlans: async () => {
+              if (options.archiveFails) throw new Error("archive boom");
+              return archiveWorkspacePlanFiles({ workspaceRoot: root });
+            },
+          }),
+    });
+    return {
+      api,
+      root,
+      get state() {
+        return current;
+      },
+      get updateCalls() {
+        return updateCalls;
+      },
+    };
+  }
+
+  test("clears all sections by default and archives plans", async () => {
+    const h = resetHarness();
+    try {
+      const result = await h.api.resetWorkspaceInformation({ workspaceId: "w" });
+      expect(h.state.notes).toBe("");
+      expect(h.state.todos).toEqual([]);
+      expect(h.state.resumeBrief).toBeNull();
+      expect(result.resetSections).toContain("todo");
+      expect(result.resetSections).toContain("plans");
+      expect(result.archivedPlanFiles).toBe(1);
+      expect(result.archivedPlanDirectory).toContain(".stave/context/plans/archive/");
+      expect(existsSync(path.join(h.root, ".stave/context/plans/plan.md"))).toBe(false);
+    } finally {
+      rmSync(h.root, { recursive: true, force: true });
+    }
+  });
+
+  test("respects a sections subset", async () => {
+    const h = resetHarness();
+    try {
+      const result = await h.api.resetWorkspaceInformation({ workspaceId: "w", sections: ["todo"] });
+      expect(h.state.todos).toEqual([]);
+      expect(h.state.notes).toBe("keep?");
+      expect(result.resetSections).toEqual(["todo"]);
+      expect(result.archivedPlanDirectory).toBeNull();
+      expect(result.archivedPlanFiles).toBe(0);
+      expect(existsSync(path.join(h.root, ".stave/context/plans/plan.md"))).toBe(true);
+    } finally {
+      rmSync(h.root, { recursive: true, force: true });
+    }
+  });
+
+  test("aborts without changing state when archiving throws", async () => {
+    const h = resetHarness({ archiveFails: true });
+    try {
+      await expect(h.api.resetWorkspaceInformation({ workspaceId: "w" })).rejects.toThrow("archive boom");
+      expect(h.state.notes).toBe("keep?");
+      expect(h.state.todos.length).toBe(1);
+    } finally {
+      rmSync(h.root, { recursive: true, force: true });
+    }
+  });
+
+  test("a plans-only reset archives plans without running the state updater", async () => {
+    const h = resetHarness();
+    const before = h.state;
+    try {
+      const result = await h.api.resetWorkspaceInformation({ workspaceId: "w", sections: ["plans"] });
+      expect(h.updateCalls).toBe(0);
+      expect(h.state).toBe(before);
+      expect(result.workspaceInformation).toBe(before);
+      expect(result.resetSections).toEqual(["plans"]);
+      expect(result.archivedPlanFiles).toBe(1);
+      expect(existsSync(path.join(h.root, ".stave/context/plans/plan.md"))).toBe(false);
+    } finally {
+      rmSync(h.root, { recursive: true, force: true });
+    }
+  });
+
+  test("an empty sections list changes nothing", async () => {
+    const h = resetHarness();
+    try {
+      const result = await h.api.resetWorkspaceInformation({ workspaceId: "w", sections: [] });
+      expect(h.updateCalls).toBe(0);
+      expect(result.resetSections).toEqual([]);
+      expect(existsSync(path.join(h.root, ".stave/context/plans/plan.md"))).toBe(true);
+    } finally {
+      rmSync(h.root, { recursive: true, force: true });
+    }
+  });
+
+  test("throws before changing state when plans are requested but no archiver is wired", async () => {
+    const h = resetHarness({ noArchiver: true });
+    try {
+      await expect(h.api.resetWorkspaceInformation({ workspaceId: "w" })).rejects.toThrow(
+        "Workspace plan archiving is not available here.",
+      );
+      expect(h.updateCalls).toBe(0);
+      expect(h.state.todos.length).toBe(1);
+    } finally {
+      rmSync(h.root, { recursive: true, force: true });
     }
   });
 });

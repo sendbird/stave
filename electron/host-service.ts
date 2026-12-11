@@ -839,14 +839,7 @@ subscribeQuotaObservations((snapshot, metadata) => {
 });
 
 const writeWorkspacePlanFile = createWorkspacePlanFileWriter({
-  resolveWorkspacePath: async (workspaceId) => {
-    const repositories = await localMcpRuntime.listKnownRepositories();
-    for (const repository of repositories) {
-      const workspace = repository.workspaces.find((candidate) => candidate.id === workspaceId);
-      if (workspace) return workspace.path;
-    }
-    return null;
-  },
+  resolveWorkspacePath: (workspaceId) => localMcpRuntime.resolveKnownWorkspacePath(workspaceId),
 });
 
 async function invokeLocalMcpAction(action: HostLocalMcpAction, args: unknown) {
@@ -934,6 +927,10 @@ async function invokeLocalMcpAction(action: HostLocalMcpAction, args: unknown) {
     case "clear-workspace-notes":
       return localMcpRuntime.clearWorkspaceNotes(
         args as Parameters<typeof localMcpRuntime.clearWorkspaceNotes>[0],
+      );
+    case "reset-workspace-information":
+      return localMcpRuntime.resetWorkspaceInformation(
+        args as Parameters<typeof localMcpRuntime.resetWorkspaceInformation>[0],
       );
     case "add-workspace-todo":
       return localMcpRuntime.addWorkspaceTodo(

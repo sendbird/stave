@@ -52,11 +52,22 @@ const DRAFT_STATUS_KEYS = {
   "save-failed": "workspace:workspaceResumeBrief.draftStatusSaveFailed",
 } as const satisfies Record<DraftStatus, I18nKey>;
 
-/** Shared instructions in Information, retained across workspace tasks. */
-export function WorkspaceResumeBrief(props: {
+type WorkspaceResumeBriefProps = {
   workspaceId: string;
   brief?: WorkspaceResumeBrief | null;
-}) {
+};
+
+/** Shared instructions in Information, retained across workspace tasks. */
+export function WorkspaceResumeBrief(props: WorkspaceResumeBriefProps) {
+  const { workspaceId } = props;
+  const draftEpoch = useAppStore(
+    (state) => state.directionDraftEpochByWorkspace[workspaceId] ?? 0,
+  );
+  // Reset and Undo update draft storage. Remount the editor to load it again.
+  return <WorkspaceResumeBriefEditor key={draftEpoch} {...props} />;
+}
+
+function WorkspaceResumeBriefEditor(props: WorkspaceResumeBriefProps) {
   const { t: tI18n } = useTranslation(["workspace"]);
   const id = useId();
   const [openSections, setOpenSections] = useState<string[]>(["instructions"]);
