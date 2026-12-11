@@ -108,7 +108,7 @@ function mergeableNowRefusal(pr: GitHubPrPayload): { reason: TarsMergeReason; er
   }
   if (pr.checksRollup === "PENDING")
     return { reason: "checksNotPassed", error: "Checks are still running on the pull request. Turn on auto-merge to merge when they pass." };
-  if (pr.mergeable !== "MERGEABLE" || !["CLEAN", "HAS_HOOKS", "UNSTABLE"].includes(pr.mergeStateStatus))
+  if (pr.isDraft || pr.mergeable !== "MERGEABLE" || !["CLEAN", "HAS_HOOKS", "UNSTABLE"].includes(pr.mergeStateStatus))
     return { reason: "notMergeable", error: `GitHub does not report the pull request mergeable yet (${pr.mergeStateStatus.toLowerCase()}): a required review, a branch rule or an out-of-date branch may hold it.` };
   return null;
 }
@@ -149,14 +149,14 @@ export function createTarsMerger(ports: TarsMergePorts) {
           "Publish and verify the current work before merging.");
       return pr;
     };
-    let pr = pinned(await read());
-    if (pr.isDraft) {
+    if (pinned(await read()).isDraft) {
       const ready = await setScmPrReady({ cwd, prUrl, runCommand });
       if (!ready.ok) refuse(ghUnavailable(ready.stderr) ? "ghUnavailable" : "mergeFailed",
         `The draft pull request could not be marked ready for review: ${ready.stderr.trim() || "gh pr ready failed."}`);
-      pr = pinned(await read());
+      if (request.mode === "autoMerge") pinned(await read());
     }
-    const mergeNow = async (): Promise<TarsMergeOutcome> => {
+    const beforeMerge = async () => {
+      let pr = pinned(await read());
       // Mergeability right after a push or a ready mark reads UNKNOWN for a moment: read once more before refusing.
       if (pr.mergeable === "UNKNOWN" || pr.mergeStateStatus === "UNKNOWN" || pr.mergeStateStatus === "DRAFT") {
         await wait(MERGEABILITY_REFRESH_MS);
@@ -166,8 +166,10 @@ export function createTarsMerger(ports: TarsMergePorts) {
       if (blocked) refuse(blocked.reason, blocked.error);
       // The work must still be what was admitted before the one command that cannot be undone.
       admit();
+    };
+    const mergeNow = async (): Promise<TarsMergeOutcome> => {
       // No remote branch deletion: Tars removes nothing. No admin flag exists on this path.
-      const merged = await mergeScmPr({ cwd, prUrl, expectedHeadOid: publication.commit, deleteRemoteBranch: false, runCommand });
+      const merged = await mergeScmPr({ cwd, prUrl, expectedHeadOid: publication.commit, deleteRemoteBranch: false, runCommand, beforeMerge });
       if (!merged.ok) refuse(ghUnavailable(merged.stderr) ? "ghUnavailable" : "mergeFailed", merged.stderr.trim() || "GitHub refused the merge.");
       return { responsibilityId: row.id, outcome: "merged", commit: publication.commit };
     };
@@ -181,7 +183,7 @@ export function createTarsMerger(ports: TarsMergePorts) {
     if (queued.reason === "missing-gh" || queued.reason === "unauthenticated") refuse("ghUnavailable", "The GitHub CLI is missing or not signed in.");
     const detail = queued.detail ?? "";
     const failure = classifyAutoMergeFailure(detail);
-    // Nothing is pending, so GitHub refuses to queue a merge: the checks auto-merge waits for have passed, and it merges now.
+    // The queue refused because the PR was clean. Re-read it before attempting an immediate merge.
     if (failure === "clean-status") return mergeNow();
     if (failure === "unsupported") refuse("autoMergeUnavailable", "This repository does not allow auto-merge. Ask to merge the pull request instead.");
     return refuse("mergeFailed", `Auto-merge could not be turned on: ${detail || "gh pr merge --auto failed."}`);

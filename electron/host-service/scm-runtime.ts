@@ -2310,6 +2310,7 @@ export async function mergeScmPr(args: {
   prUrl?: string;
   deleteRemoteBranch?: boolean;
   runCommand?: ScmCommandRunner;
+  beforeMerge?: () => Promise<void>;
 }): Promise<DirectPullRequestMergeResult | { ok: false; stderr: string }> {
   if (args.prUrl !== undefined && !isPrActionUrl(args.prUrl)) {
     return { ok: false, stderr: "Invalid pull request URL." };
@@ -2328,6 +2329,7 @@ export async function mergeScmPr(args: {
     prUrl: args.prUrl,
     runCommand: args.runCommand,
   });
+  await args.beforeMerge?.();
   const result = await runDirectPullRequestMerge({
     method,
     cwd: args.cwd,

@@ -1783,7 +1783,8 @@ default merge method, and only under these checks:
   reason; Tars never uses an administrator override.
 - **Auto-merge** asks GitHub to merge once the required checks pass. A
   repository without auto-merge is refused with that reason. When GitHub has
-  nothing left to wait for, the pull request merges at once under the
+  nothing left to wait for, Tars reads the pull request again and merges it
+  only if it is still open at the published head and base and passes the
   merge-now checks.
 
 A draft pull request is marked ready for review first. The remote branch is

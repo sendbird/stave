@@ -41,6 +41,7 @@ function fakeGitHub() {
     autoMergeAllowed: true,
     /** How GitHub answers `gh pr merge --auto`. */
     queue: "ok" as "ok" | "clean" | "unsupported" | "fail",
+    beforeCleanRefusal: undefined as (() => void) | undefined,
     failMerge: null as string | null,
     failReady: false,
   };
@@ -60,7 +61,10 @@ function fakeGitHub() {
       return ok();
     }
     if (args[0] === "pr" && args[1] === "merge" && args.includes("--auto")) {
-      if (state.queue === "clean") return no("GraphQL: Pull request Pull request is in clean status (enablePullRequestAutoMerge)");
+      if (state.queue === "clean") {
+        state.beforeCleanRefusal?.();
+        return no("GraphQL: Pull request Pull request is in clean status (enablePullRequestAutoMerge)");
+      }
       if (state.queue === "unsupported") return no("GraphQL: Auto merge is not allowed for this repository (enablePullRequestAutoMerge)");
       return state.queue === "fail" ? no("GraphQL: Something went wrong") : ok();
     }
@@ -408,6 +412,19 @@ describe("Tars turns on auto-merge", () => {
     f.github.state.queue = "clean";
     expect((await f.words([f.merge(row, "autoMerge")]).apply())[0]).toMatchObject({ status: "applied" });
     expect(f.github.merges()).toEqual([["pr", "merge", f.github.url, "--squash", "--match-head-commit", SHA]]);
+  });
+
+  test.each(["headMoved", "checksNotPassed"] as const)("the immediate fallback refuses changed PR state: %s", async (reason) => {
+    const f = fixture();
+    const row = f.published();
+    f.github.state.queue = "clean";
+    f.github.state.beforeCleanRefusal = () => {
+      if (reason === "headMoved") f.github.state.pr.baseRefName = "release";
+      else f.github.state.pr.statusCheckRollup = [{ name: "ci", status: "IN_PROGRESS", conclusion: null }];
+    };
+    expect((await f.words([f.merge(row, "autoMerge")]).apply())[0]).toMatchObject({ status: "rejected", reason });
+    expect(f.github.queued()).toHaveLength(1);
+    expect(f.github.merges()).toEqual([]);
   });
 
   test("a repository without auto-merge, and a GitHub failure, are refused with their reasons", async () => {
