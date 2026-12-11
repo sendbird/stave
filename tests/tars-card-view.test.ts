@@ -234,7 +234,7 @@ describe("a Tars work card's state, sentence and action", () => {
       sentence: "Resolved both findings and reran the checks on the final revision.", primary: { kind: "openReport" } });
     const published: TarsResponsibility = { ...checkout, publication: { state: "opened", failedStep: null, commit: "f00ba12", branch: "tars/checkout", base: "main",
       commitMessage: "fix: show the saved card first", title: checkout.title, url: "https://example.com/acme/shop/pull/42", number: 42, error: null, reason: null, updatedAt: start.toISOString() } };
-    expect(read(published, { runs: side.runs })).toMatchObject({ state: "finished", sentence: "Draft PR #42 open", primary: { kind: "openPullRequest", url: "https://example.com/acme/shop/pull/42", number: 42 } });
+    expect(read(published, { runs: side.runs })).toMatchObject({ state: "finished", sentence: "PR #42 open", primary: { kind: "openPullRequest", url: "https://example.com/acme/shop/pull/42", number: 42 } });
     // A run this window has not read has no report to open yet.
     expect(read(checkout)).toMatchObject({ state: "finished", sentence: "Requested goal completed", primary: { kind: "openTask" } });
   });

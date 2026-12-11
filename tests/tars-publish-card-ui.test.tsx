@@ -56,8 +56,8 @@ function elements(node: ReactNode): ReactElement[] {
 describe("publish card", () => {
   test("shows where the work goes, the editable words, the body and its tags", () => {
     const { html } = rendered();
-    for (const text of ["Open a draft pull request?", "Show the saved card first at checkout", "example/web", "main", "feat/checkout-saved-card-3fa9c1", "2 files",
-      "Draft PR", "Can&#x27;t be undone", "Acceptance criteria", "Open draft PR", "Decline"]) expect(html).toContain(text);
+    for (const text of ["Open a pull request?", "Show the saved card first at checkout", "example/web", "main", "feat/checkout-saved-card-3fa9c1", "2 files",
+      "Draft PR", "Can&#x27;t be undone", "Acceptance criteria", "Open PR", "Decline"]) expect(html).toContain(text);
     // The body reads as rendered markdown first, with the switch to the raw text that is sent; no waiting badge.
     expect(html).toMatch(/data-tars-publish-body="" data-tars-publish-body-view="preview"/);
     expect(html).toMatch(/<h2[^>]*>Acceptance criteria<\/h2>/);
@@ -65,7 +65,7 @@ describe("publish card", () => {
     expect(html).toContain("data-tars-publish-body-toggle");
     for (const text of ["Preview", "Raw text"]) expect(html).toContain(text);
     expect(html).not.toContain("Awaiting your confirmation");
-    // Open draft PR is the card's primary action, in the danger tone because it can't be undone; Enter stays its key.
+    // Open PR is the card's primary action, in the danger tone because it can't be undone; Enter stays its key.
     const confirm = html.match(/<button[^>]*data-tars-publish-confirm=""[^>]*>/)?.[0] ?? "";
     for (const attribute of ['data-variant="primary"', 'data-tone="danger"', 'aria-keyshortcuts="Enter"']) expect(confirm).toContain(attribute);
     // Prefilled from the title as a Conventional Commit subject, in editable fields.
@@ -80,6 +80,14 @@ describe("publish card", () => {
     const { html } = rendered({ preview: preview({ sourceBase: "int970" }) });
     expect(html).toContain('data-tars-publish-base-fallback=""');
     expect(html).toContain("Tars selected main, the remote default, because int970 was unavailable on origin.");
+  });
+
+  test("shows ready for review only when the current execution was verified", () => {
+    const verified = rendered({ row: row({ resultVerifiedRunId: "run-checkout" }) }).html;
+    const older = rendered({ row: row({ resultVerifiedRunId: "older-run" }) }).html;
+    expect(verified).toContain("Ready for review");
+    expect(verified).not.toContain("data-tars-publish-draft-tag");
+    expect(older).toContain("data-tars-publish-draft-tag");
   });
 
   test("Enter publishes the words on the card, Esc declines, and both stay inside the card", () => {
@@ -145,7 +153,7 @@ describe("publish card", () => {
   test("Korean copy", async () => {
     applyAppLocale("ko"); await i18n.changeLanguage("ko");
     const { html } = rendered();
-    for (const text of ["Draft PR을 만들까요?", "기준 브랜치", "작업 브랜치", "파일 2개", "커밋 메시지", "PR 제목", "Draft PR 열기", "거절", "되돌릴 수 없음"]) expect(html).toContain(text);
+    for (const text of ["PR을 만들까요?", "기준 브랜치", "작업 브랜치", "파일 2개", "커밋 메시지", "PR 제목", "PR 열기", "거절", "되돌릴 수 없음"]) expect(html).toContain(text);
   });
 });
 
@@ -156,7 +164,7 @@ describe("publish record and entry", () => {
 
   test("folds to one line: the pull request it opened, or why it was not published with Retry", () => {
     const opened = renderToStaticMarkup(createElement(TarsPublishRecordLine, { record: record({}), title: "Checkout" }));
-    expect(tarsRecordText(opened)).toContain("Draft PR #12 opened Checkout PR #12");
+    expect(tarsRecordText(opened)).toContain("PR #12 opened Checkout PR #12");
     expect(opened).toContain('aria-label="You did this in Tars"');
     expect(opened).toContain('href="https://github.com/example/web/pull/12"');
     const failed = renderToStaticMarkup(createElement(TarsPublishRecordLine, { record: record({ status: "rejected", reason: "publishFailed", error: "fatal: unable to access remote", url: null, number: null }),
@@ -175,24 +183,24 @@ describe("publish record and entry", () => {
       error: "creation failed", reason: "publishFailed" as const, updatedAt: NOW };
     const verified = row({ resultVerifiedRunId: "run-checkout", publication });
     const html = renderToStaticMarkup(createElement(TarsPublishEntry, { row: verified, onPublish: () => {} }));
-    expect(html).toContain("Changes verified · Draft PR creation failed");
+    expect(html).toContain("Changes verified · PR creation failed");
     expect(html).toContain("Retry publishing");
-    expect(html).not.toContain("Create draft PR");
+    expect(html).not.toContain("Create PR");
     const readOnly = renderToStaticMarkup(createElement(TarsPublishEntry, { row: verified }));
-    expect(readOnly).toContain("Changes verified · Draft PR creation failed");
+    expect(readOnly).toContain("Changes verified · PR creation failed");
     expect(readOnly).not.toContain("Retry publishing");
     for (const other of [row({ publication }), row({ publication: { ...publication, agentRunId: "old" }, resultVerifiedRunId: "run-checkout" })]) {
       expect(renderToStaticMarkup(createElement(TarsPublishEntry, { row: other }))).not.toContain("Changes verified");
     }
   });
 
-  test("completed work offers Create draft PR until its pull request is open, then links it", () => {
+  test("completed work offers Create PR until its pull request is open, then links it", () => {
     const offer = renderToStaticMarkup(createElement(TarsPublishEntry, { row: row(), onPublish: () => {} }));
-    expect(offer).toContain("Create draft PR");
+    expect(offer).toContain("Create PR");
     const open = renderToStaticMarkup(createElement(TarsPublishEntry, { row: row({ publication: { state: "opened", failedStep: null, commit: "f00ba12", branch: "b", base: "main",
       commitMessage: "feat: x", title: "feat: x", url: "https://github.com/example/web/pull/12", number: 12, error: null, reason: null, updatedAt: NOW } }), onPublish: () => {} }));
-    expect(open).toContain("Draft PR #12 open");
-    expect(open).not.toContain("Create draft PR");
+    expect(open).toContain("PR #12 open");
+    expect(open).not.toContain("Create PR");
     expect(renderToStaticMarkup(createElement(TarsPublishEntry, { row: row({ state: "running" }), onPublish: () => {} }))).toBe("");
     expect(renderToStaticMarkup(createElement(TarsPublishEntry, { row: row({ detailCode: "acceptedWithoutVerification" }), onPublish: () => {} }))).toBe("");
   });

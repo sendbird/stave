@@ -570,9 +570,9 @@ Ask Tars to look up a Jira issue, summarize a Slack thread, or use another tool 
 
 From a pull request's menu, choose **Summarize CI failures in Tars**, or paste its GitHub PR link into Tars and send it. The reply identifies the checked commit and failed checks. If GitHub provides logs, use the linked checks to inspect the evidence. If access is missing or the commit changes during the read, the reply explains what to do next. Reading CI leaves the branch and checks untouched. When a check failed, choose **Draft a fix request** under that reply to prepare a follow-up for the same PR. Review the request before sending it.
 
-In a task Tars started, choose **Open original Tars request** in the task header to read what you asked for and find related work. A pending decision opens the proposal with its full context. If the request was refused before a task was created, open **Activity**, expand the request and edit its text to try again. If the changes were verified and only draft PR creation failed, choose **Retry publishing** to continue from that step.
+In a task Tars started, choose **Open original Tars request** in the task header to read what you asked for and find related work. A pending decision opens the proposal with its full context. If the request was refused before a task was created, open **Activity**, expand the request and edit its text to try again. If the changes were verified and only PR creation failed, choose **Retry publishing** to continue from that step.
 
-If the original base branch is missing from origin, the draft PR card shows origin's default branch for confirmation. You can also ask Tars whether the work branch reached origin to see its current remote commit, even before a PR exists.
+If the original base branch is missing from origin, the PR card shows origin's default branch for confirmation. You can also ask Tars whether the work branch reached origin to see its current remote commit, even before a PR exists.
 
 Screens: [Original request in a task](https://github.com/sendbird/stave/blob/main/docs/screenshots/guide/en/tars-task-request.png)
 
@@ -705,10 +705,10 @@ turn ceiling cannot be extended, and a run that reached it has stopped; a run
 paused at the turn limit of an earlier version resumes only when you confirm. Each action leaves a visible record. Resume and
 retry offer **Undo** to pause that execution; already sent instructions and
 consumed turns cannot be undone.
-Work that changes repository files ends at a draft PR unless you named another
+Work that changes repository files ends at a PR unless you named another
 endpoint or said not to publish. A result with a PR or merge goal opens a
-**draft PR** automatically at Balanced or Hands-off. When no check Stave ran and
-no independent review passed on the final revision, the draft still opens and
+**PR** automatically at Balanced or Hands-off. Verified work opens ready for review. When no check Stave ran and
+no independent review passed on the final revision, the PR opens as a draft and
 its description says **Not verified by Stave**, so you can judge it from its CI
 and review. Other publication asks
 "Open a PR?"; Careful always asks. The host rechecks the revision and branches,
@@ -719,7 +719,7 @@ Pause, take over and deny always apply immediately. Automatic follow-ups never
 start new work or reclaim work you paused or took over.
 **Always allow** on an eligible confirmation applies the action and saves a rule
 for its repository (up to 24). Balanced and Hands-off skip that confirmation
-for user requests and automatic follow-ups, including eligible draft PRs.
+for user requests and automatic follow-ups, including eligible PRs.
 Careful, always-confirmed actions and matching Never-do rules keep asking.
 The record's **Undo** and Settings' **Remove** delete only the saved rule;
 they do not revert the action.
@@ -777,7 +777,7 @@ conversation memory starts fresh, but a message still being answered, a
 decision or clear card still waiting for you and words waiting for a task stay
 in view, and **Done** and **Outputs** keep their **Undo**. Only
 ended work leaves **Done** and **Outputs**; running, waiting, blocked and
-taken-over work, and work whose draft PR is unfinished or waits for your
+taken-over work, and work whose PR is unfinished or waits for your
 confirmation, stay. Hidden work stays in Fleet and in its task.
 
 In the **Clear conversation** dialog, **Also reset Work** also empties the Work
@@ -788,7 +788,7 @@ the normal **Cancel**, so each run stops, and Tars's questions waiting on that
 work close instead of being asked again. Questions whose targets have all
 finished also close, including targets that finish during the reset; natural
 completion is not reported as cancellation. Work you took over or paused, and work
-still publishing a draft PR, stays as it is; a refused cancel keeps that work
+still publishing a PR, stays as it is; a refused cancel keeps that work
 and the record names it as kept; its waiting question stays visible. Retrying a
 failed reset keeps the original scope and work membership. A reset with more
 than 1,000 work items is refused before any cancellation. Asking "reset Work" or "In Progress 정리해줘"
@@ -888,7 +888,7 @@ not observed says "No progress information yet". When work stops or its step
 could not start, the card says so in your language and the detail keeps the
 tool's own message under **Technical details**. The detail also has the other
 controls: the state's own (such as **Pause** or **Resume**), **Open task**,
-**Follow up**, **Create draft PR** where the work can be published, and a
+**Follow up**, **Create PR** where the work can be published, and a
 more-actions menu with **Take over**, **Show in Fleet** and **Cancel work**.
 The step count such as "2/3" and the **Request** and **Timeline** icon
 buttons, named by their tooltips, close the detail; **Timeline** opens the
@@ -900,7 +900,7 @@ with the new priority. The conversation has a **While you were away** card: when
 come back ten minutes or more after you last saw the end of the conversation and
 something happened meanwhile, one card sits where you left. It counts and names
 the decisions waiting for you, work that is blocked or failed, work that
-finished and draft PRs that opened, each with a link to its report, timeline or
+finished and PRs that opened, each with a link to its report, timeline or
 decision. **Jump to first new item** moves to the first new entry, and
 **Dismiss** removes the card for good, also after a restart; the records under
 it stay as they are. Before the first read the tray says it is checking, and it
@@ -934,7 +934,7 @@ The detail header counts confirmed criteria; agent-only results say **2/2 report
 **Evidence & review** unfolds sources and stage-wide checks, with **Open review**.
 Only checks or reviews of the final version confirm an item. More space above
 Completed separates it from the preceding result. The card and **Report** open with a short final summary and the recorded output links. Expand the details for the full stage summaries, criteria, sources, revisions and evidence. Missing summaries are labeled explicitly. Unmet or unverified criteria, remaining work and explicit limitations in the summary stay visible, including completion accepted without a Stave check. Earlier-stage limitations appear as stage-labeled historical notes that may have changed later, rather than current unresolved warnings. Stop or cancellation reasons appear before the summary. Result text follows your chat font size; Report uses the panel font size. The card also shows **Open report**, the changed files with **View changes**,
-the review's result and the draft pull request. Blocked or failed work adds the reason,
+the review's result and the pull request. Blocked or failed work adds the reason,
 the tool's own message under **Technical details** and the controls it admits, such as
 **Resume**. A cancel stays one line. Updates arrive as soon as Tars saves them, without
 waiting for a refresh.
@@ -997,22 +997,23 @@ conversation.
   has not started yet or the work ended before one started.
 - **Review**: the reviewer's verdict and findings in its own words.
 
-Completed work that Stave verified can become a draft pull request. Choose
-**Create draft PR** in the detail of its card in **Done** or in its report, or ask Tars
-("open a draft PR for it"). At Balanced or Hands-off, a verified PR or merge
-goal opens a draft PR automatically. Otherwise a confirmation card shows the repository, the base
+Completed work that Stave verified can open a PR ready for review. Choose
+**Create PR** in the detail of its card in **Done** or in its report, or ask Tars
+("open a PR for it"). At Balanced or Hands-off, a verified PR or merge
+goal opens a PR automatically. Otherwise a confirmation card shows the repository, the base
 and head branch, the changed files, the commit message and pull request title
 (you can edit both and change the commit type) and the body built from the
 report, rendered as markdown; **Raw text** shows exactly what is sent. **Open
-draft PR** or Enter publishes; **Decline** or Esc publishes
-nothing. Stave then pushes the verified commit to the work's branch and opens a draft pull
-request; it never merges, deploys or force-pushes. After opening the PR,
+PR** or Enter publishes; **Decline** or Esc publishes
+nothing. Stave then pushes the verified commit to the work's branch and opens a pull
+request. If creation reports an error, Tars checks GitHub for a PR matching
+the repository, branches and commit before asking you to retry. It never merges, deploys or force-pushes. After opening the PR,
 Tars watches its checks for up to three hours, with one-to-five-minute intervals.
 At Balanced or Hands-off, it can continue the same work to fix CI at most twice
-and update the same PR after verification. Further failures ask you. When all
+and update the same PR after verification. Further failures ask you. For a draft PR, when all
 reported checks pass, choose **Mark ready for review** or **Keep as draft**;
 marking ready always requires your choice. If GitHub CLI is unavailable,
-Tars says so once and stops monitoring. The card folds to a record row such as "Draft PR #12 opened · the work · click", and the pull
+Tars says so once and stops monitoring. The card folds to a record row such as "PR #12 opened · the work · click", and the pull
 request appears in **Outputs** and the report. If a step fails, **Retry** opens
 the card again and continues from that step.
 

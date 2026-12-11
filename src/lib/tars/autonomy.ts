@@ -111,7 +111,7 @@ export function tarsHasAllowRule(key: TarsActionKey, context: TarsActionContext)
 }
 
 /**
- * The PR endpoint authorizes a draft PR for this exact execution's ended result: one Stave verified, or one the
+ * The PR endpoint authorizes opening a PR for this exact execution's ended result: one Stave verified, or one the
  * run reported complete that Stave could not verify, whose pull request body says so (`tarsResultStanding`).
  */
 export function tarsCanAutoPublish(row: TarsActionContext["responsibility"]): boolean {

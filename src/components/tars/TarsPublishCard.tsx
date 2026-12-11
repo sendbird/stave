@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
-import { GitPullRequestDraft } from "lucide-react";
+import { GitPullRequest, GitPullRequestDraft } from "lucide-react";
 import { useTranslation } from "@/i18n";
 import { Button, Input } from "@/components/ui";
 import { Button as AuiButton } from "@/components/aui/components/Button";
@@ -14,7 +14,7 @@ import { agentSurface } from "@/components/aui/recipes/agent-surface";
 import { focusRing } from "@/components/aui/recipes/focus-ring";
 import { sx } from "@/components/aui/utils/stylex";
 import {
-  parseTarsCommitSubject, tarsDefaultCommitSubject, withTarsCommitType, TARS_COMMIT_TYPES, TARS_PUBLISH_COMMIT_MESSAGE_MAX_CHARS,
+  parseTarsCommitSubject, tarsDefaultCommitSubject, tarsResultStanding, withTarsCommitType, TARS_COMMIT_TYPES, TARS_PUBLISH_COMMIT_MESSAGE_MAX_CHARS,
   TARS_PUBLISH_TITLE_MAX_CHARS, type TarsCommitType, type TarsPublishPreview, type TarsPublishSource,
 } from "@/lib/tars/publication";
 import { tarsPublishContinuesFrom } from "@/lib/tars/publish-model";
@@ -67,7 +67,7 @@ export function tarsPublishCardKey(event: Pick<KeyboardEvent<HTMLElement>, "key"
 }
 
 /**
- * One confirmation to commit, push and open a draft pull request for one
+ * One confirmation to commit, push and open a pull request for one
  * completed responsibility. It says where the work goes (repository, base
  * and head branch, changed files), lets the user edit the commit message and
  * the pull request title, and shows the body the host built from the frozen
@@ -90,6 +90,8 @@ export function TarsPublishCard({ id, row, preview, previewState, initial, busy 
   useEffect(() => { if (autoFocus) (committed ? titleRef : messageRef).current?.focus(); }, [autoFocus, committed]);
   const reason = previewState === "ready" ? preview?.reason ?? null : null;
   const ready = previewState === "ready" && preview !== null && reason === null;
+  const draft = tarsResultStanding(row) !== "verified";
+  const PullRequestIcon = draft ? GitPullRequestDraft : GitPullRequest;
   const type = parseTarsCommitSubject(commitMessage)?.type ?? "";
   const continuesFrom = tarsPublishContinuesFrom(row);
   const publish = (source: TarsPublishSource) => {
@@ -131,15 +133,14 @@ export function TarsPublishCard({ id, row, preview, previewState, initial, busy 
     role="group" tabIndex={-1} aria-labelledby={`${titleId} ${subtitleId}`} aria-describedby={hintId} aria-busy={busy || undefined}
     className={sx(styles.card, focusRing.ring)} onKeyDown={onKeyDown} data-tars-decision-risk="irreversible">
     <div className={sx(styles.confirmHeader)}>
-      <IconTile size="sm" tone="danger" xstyle={styles.icon}><GitPullRequestDraft aria-hidden size={iconTileGlyphSizes.sm} /></IconTile>
+      <IconTile size="sm" tone="danger" xstyle={styles.icon}><PullRequestIcon aria-hidden size={iconTileGlyphSizes.sm} /></IconTile>
       <div className={sx(styles.heading)}>
         <p id={titleId} className={sx(styles.title)}>{t("shell:tars.publish.card.title")}</p>
         {/* The work, as the chip every decision card names it with. */}
         <div id={subtitleId} className={sx(styles.subtitle)}><TarsWorkChip title={row.title} responsibilityId={row.id} /></div>
       </div>
-      {/* The buttons say the card waits; the tags say only what they do not: a draft, and that it can't be undone. */}
       <div className={sx(styles.tags)}>
-        <Badge size="md" variant="outlined" data-tars-publish-draft-tag="">{t("shell:tars.publish.card.draftTag")}</Badge>
+        <Badge size="md" variant="outlined" data-tars-publish-draft-tag={draft ? "" : undefined}>{t(draft ? "shell:tars.publish.card.draftTag" : "shell:tars.publish.card.readyTag")}</Badge>
         <Badge size="md" tone="danger" variant="outlined" data-tars-decision-risk-tag="">{t("shell:tars.publish.card.risk")}</Badge>
       </div>
     </div>

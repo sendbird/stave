@@ -308,8 +308,8 @@ export function tarsPullRequestNumber(url: string): number | null {
 /**
  * How the current run's ended result stands, or null when the row records none for it:
  * `verified` by Stave, or `unverified` when the run reported a pull request or merge
- * goal's work complete and Stave could not confirm it. Either may go to a draft pull
- * request; an unverified one says so in its body. A row restored from an older record
+ * goal's work complete and Stave could not confirm it. Verified work can open a ready PR. An unverified
+ * result opens as a draft and says so in its body. A row restored from an older record
  * names no run and is neither.
  */
 export function tarsResultStanding(row: { agentRunId?: string | null; resultVerifiedRunId?: string | null; resultUnverifiedRunId?: string | null }): "verified" | "unverified" | null {

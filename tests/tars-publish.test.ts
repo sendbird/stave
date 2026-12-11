@@ -55,15 +55,15 @@ function fakeRepository() {
         if (state.staleReads > 0) state.staleReads--;
         else state.existing = { ...state.existing, headRefOid: state.pushed };
       }
-      if (args[0] === "pr" && args[1] === "view") return ok(JSON.stringify({ state: state.existing ? "OPEN" : "CLOSED", headRefName: state.branch, ...state.existing }));
-      if (args[0] === "pr" && args[1] === "list") return ok(JSON.stringify(state.existing ? [{ state: "OPEN", headRefName: state.branch, ...state.existing }] : []));
+      if (args[0] === "pr" && args[1] === "view") return ok(JSON.stringify({ state: state.existing ? "OPEN" : "CLOSED", isCrossRepository: false, headRefName: state.branch, ...state.existing }));
+      if (args[0] === "pr" && args[1] === "list") return ok(JSON.stringify(state.existing ? [{ state: "OPEN", isCrossRepository: false, headRefName: state.branch, ...state.existing }] : []));
       if (args[0] === "pr" && args[1] === "create") {
         if (state.fail.create > 0) { state.fail.create--; return no("GraphQL: was submitted too quickly"); }
         // GitHub allows one open pull request per head and base.
         const base = args.find((arg) => arg.startsWith("--base="))!.slice(7);
         if (state.existing?.baseRefName === base) return no(`a pull request for branch "${HEAD}" into branch "${base}" already exists:\n${state.existing.url}`);
         state.existing = { url: URL, number: 12, baseRefName: args.find((arg) => arg.startsWith("--base="))!.slice(7), headRefOid: state.sha };
-        return ok(`Creating draft pull request for ${HEAD} into main in example/web\n\n${URL}\n`);
+        return ok(`Creating pull request for ${HEAD} into main in example/web\n\n${URL}\n`);
       }
       if (args[0] === "pr" && args[1] === "comment") {
         if (state.fail.comment > 0) { state.fail.comment--; return no("GraphQL: could not add the comment"); }
@@ -433,9 +433,10 @@ describe("Tars publish admission", () => {
 });
 
 describe("Tars publish steps", () => {
-  test("pushes the verified work's own branch without force and opens a draft pull request against the base", async () => {
+  test("pushes the verified work's own branch without force and opens a ready pull request against the base", async () => {
     const f = fixture();
-    const row = f.completed();
+    const completed = f.completed();
+    const row = f.responsibilities.patch(completed.id, completed.revision, { resultVerifiedRunId: completed.agentRunId }, NOW);
     const result = await f.confirm(row);
     expect(result.record).toMatchObject({ status: "applied", url: URL, number: 12, reason: null });
     expect(f.repo.commands("commit").map(([, args]) => args)).toEqual([]);
@@ -443,7 +444,8 @@ describe("Tars publish steps", () => {
     expect(push).toEqual([["push", "origin", `${SHA}:refs/heads/${HEAD}`]]);
     expect(push.flat().some((arg) => /^(--force|-f|--force-with-lease|\+)/.test(arg) || arg.includes(":refs/heads/main"))).toBe(false);
     const create = f.repo.commands("pr create").map(([, args]) => args)[0]!;
-    expect(create.slice(0, 6)).toEqual(["pr", "create", "--draft", "--base=main", `--head=${HEAD}`, "--title=feat: show the saved card first at checkout"]);
+    expect(create).not.toContain("--draft");
+    expect(create.slice(0, 5)).toEqual(["pr", "create", "--base=main", `--head=${HEAD}`, "--title=feat: show the saved card first at checkout"]);
     const body = create.find((arg) => arg.startsWith("--body="))!;
     expect(body).toContain("- [x] Checkout shows the saved card first. (met; check passed: test on f00ba12)");
     expect(body).toContain("- [ ] The checkout tests pass. (unmet)");
@@ -516,6 +518,49 @@ describe("Tars publish steps", () => {
     const verified = f.responsibilities.patch(row.id, row.revision, { resultVerifiedRunId: row.agentRunId }, NOW);
     expect((await f.confirm(verified)).record).toMatchObject({ status: "rejected", reason: "publishFailed" });
     expect(f.responsibilities.get(row.id)).toMatchObject({ state: "resultReady", publication: { state: "failed", url: null } });
+  });
+
+  test("reconciles a create error without a URL when the exact PR landed", async () => {
+    const f = fixture();
+    const run = f.ports.run;
+    f.ports.run = async (command, args, cwd) => {
+      const result = await run(command, args, cwd);
+      return command === "gh" && args[1] === "create"
+        ? { ok: false, code: 1, stdout: "", stderr: "Connection dropped while receiving the response" } : result;
+    };
+    expect((await f.confirm(f.completed())).record).toMatchObject({ status: "applied", number: 12, url: URL });
+    expect(f.repo.commands("pr create")).toHaveLength(1);
+    expect(f.repo.commands("push")).toHaveLength(1);
+  });
+
+  test("a read error immediately after create does not lose the published PR", async () => {
+    const f = fixture();
+    const run = f.ports.run;
+    let failOnce = true;
+    f.ports.run = async (command, args, cwd) => {
+      if (command === "gh" && args[0] === "pr" && args[1] === "view" && failOnce) {
+        failOnce = false;
+        return { ok: false, code: 1, stdout: "", stderr: "HTTP 502" };
+      }
+      return run(command, args, cwd);
+    };
+    expect((await f.confirm(f.completed())).record).toMatchObject({ status: "applied", number: 12, url: URL });
+    expect(f.repo.commands("pr create")).toHaveLength(1);
+  });
+
+  test("does not recover a failed create from a fork's otherwise matching pull request", async () => {
+    const f = fixture();
+    const run = f.ports.run;
+    f.ports.run = async (command, args, cwd) => {
+      const result = await run(command, args, cwd);
+      if (command === "gh" && args[1] === "create") return { ok: false, code: 1, stdout: "", stderr: "Connection dropped" };
+      if (command === "gh" && args[1] === "list" && f.repo.state.existing) {
+        return { ...result, stdout: JSON.stringify([{ ...f.repo.state.existing, state: "OPEN", headRefName: HEAD, isCrossRepository: true }]) };
+      }
+      return result;
+    };
+    expect((await f.confirm(f.completed())).record).toMatchObject({ status: "rejected", reason: "publishFailed", error: "Connection dropped" });
+    expect(f.repo.commands("pr create")).toHaveLength(1);
   });
 
   test.each([["push", { push: 1 }, 0, 2, 1], ["pr", { create: 1 }, 0, 1, 2]] as const)(
@@ -599,7 +644,7 @@ describe("Tars publish from words", () => {
     return { message, apply: () => applyTarsDecision({ messageId: message.id, expectedRevision: message.revision }, ports) };
   }
 
-  test("verified PR goals publish through the guarded draft path at both automatic levels and origins", async () => {
+  test("verified PR goals publish a ready PR at both automatic levels and origins", async () => {
     for (const level of ["careful", "balanced", "handsOff"] as const) for (const automatic of [false, true]) for (const completionGoal of ["pullRequest", "merge"] as const) {
       const f = fixture();
       const initial = f.completed({ completionGoal });
@@ -610,7 +655,7 @@ describe("Tars publish from words", () => {
       expect((await request.apply())[0]?.status).toBe(level === "careful" ? "proposed" : "applied");
       expect(f.repo.commands("pr create")).toHaveLength(level === "careful" ? 0 : 1);
       if (level === "careful") continue;
-      expect(f.repo.commands("pr create")[0]![1]).toContain("--draft");
+      expect(f.repo.commands("pr create")[0]![1]).not.toContain("--draft");
       expect(f.conversations.listPublishes()[0]).toMatchObject({ status: "applied", source: "automatic", url: URL });
       await request.apply();
       expect(f.repo.commands("push")).toHaveLength(1);

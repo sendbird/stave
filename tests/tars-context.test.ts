@@ -33,7 +33,8 @@ test("planner observes bounded persisted registry and shell summaries without re
   const message = conversations.create({ requestId: "general", text: "What should we discuss?" }, NOW);
   const prompt = buildTarsPlannerPrompt(message, { ...context, cwd: "/tmp/profile/representative", agents: BUILTIN_PLANNER_AGENTS }, []);
   expect(prompt).toContain("Never silently select the active workspace");
-  expect(prompt).toContain("Ordinary conversation, questions and status requests return actions:[]");
+  expect(prompt).toContain("Ordinary conversation and status requests return actions:[]");
+  expect(prompt).toContain("propose one delegate action with useConversationTools:true");
   expect(prompt).toContain("target is ambiguous"); expect(prompt).toContain("Treat manually owned tasks as read-only context");
   const supplied = JSON.parse(prompt.split("\n\n").at(-1)!);
   expect(supplied.currentMessage).not.toHaveProperty("workspaceId");

@@ -2257,14 +2257,14 @@
         "blocked_other": "{{count}} pieces of work are blocked or failed",
         "finished_one": "{{count}} piece of work finished",
         "finished_other": "{{count}} pieces of work finished",
-        "pullRequests_one": "{{count}} draft PR opened",
-        "pullRequests_other": "{{count}} draft PRs opened"
+        "pullRequests_one": "{{count}} PR opened",
+        "pullRequests_other": "{{count}} PRs opened"
       },
       "trouble": {
         "blocked": "Blocked",
         "cancelled": "Ended without finishing",
         "followUpLimit": "Tars stopped following up",
-        "publishFailed": "Draft PR not opened"
+        "publishFailed": "PR not opened"
       },
       "link": {
         "report": "Open report",
@@ -2295,7 +2295,7 @@
       "step3Text": "Read the report and changes beside the conversation.",
       "detailsTitle": "More about running tasks",
       "examplesTitle": "Try a request",
-      "limit1": "Draft PRs for work with a PR goal open automatically at Balanced or Hands-off; one Stave could not verify says so in its description. Other publication asks first unless you saved an allow rule. Tars never merges or deploys.",
+      "limit1": "PRs open automatically for PR goals at Balanced or Hands-off. Verified work opens ready for review. Work Stave could not verify opens as a draft with a note in its description. Other publication asks first unless you saved an allow rule. Tars never merges or deploys.",
       "limit2": "Keep Stave open and this computer awake.",
       "limit3": "Tasks can run at the same time. Set a limit in Settings; 0 adds no task limit.",
       "limit4": "Work starts from the workspace branch. Turn on Include my working changes to include edits you haven't committed. Files ignored by Git are not copied.",
@@ -2309,14 +2309,15 @@
       "exampleLabel3": "Pause and see changes"
     },
     "publish": {
-      "open": "Create draft PR",
+      "open": "Create PR",
       "retryPublication": "Retry publishing",
       "openHint": "Opens a confirmation card. Nothing is committed or pushed until you confirm it.",
       "card": {
-        "title": "Open a draft pull request?",
-        "description": "Tars commits this work, pushes its branch and opens a draft pull request. It never merges or deploys.",
+        "title": "Open a pull request?",
+        "description": "Tars commits this work, pushes its branch and opens the pull request. It never merges or deploys.",
         "baseFallback": "Tars selected {{base}}, the remote default, because {{source}} was unavailable on origin.",
         "draftTag": "Draft PR",
+        "readyTag": "Ready for review",
         "risk": "Can't be undone",
         "details": "What will be published",
         "rows": {
@@ -2336,11 +2337,11 @@
         "unknown": "Unknown",
         "loading": "Reading the workspace…",
         "previewFailed": "Stave could not read the workspace. Close the card and try again.",
-        "publish": "Open draft PR",
+        "publish": "Open PR",
         "decline": "Decline",
         "enterKey": "Enter",
         "escKey": "Esc",
-        "keysHint": "Enter confirms the commit, push and draft PR creation. Esc cancels this request.",
+        "keysHint": "Enter confirms the commit, push and PR creation. Esc cancels this request.",
         "bodyHint": "Drafted from the report saved when the task ended. This description is sent as shown.",
         "bodyView": {
           "label": "Show the pull request body as",
@@ -2351,7 +2352,7 @@
         "resumeStep": {
           "commit": "Commit",
           "push": "Push",
-          "pr": "Draft pull request"
+          "pr": "Pull request"
         },
         "failed": "Stave could not send the confirmation. Try again."
       },
@@ -2366,7 +2367,7 @@
         "baseUnavailable": "The pull request base could not be read. Check origin, fetch the base branch, and try again.",
         "ghUnavailable": "Stave could not use the GitHub CLI. Install it, run gh auth login in a terminal, then try again.",
         "wrongBranch": "The workspace is not on the work's own branch, or that branch is the base branch.",
-        "alreadyPublished": "Its draft pull request is already open.",
+        "alreadyPublished": "Its pull request is already open.",
         "inProgress": "Publication or follow-up work is pending. Wait for it to finish.",
         "publishFailed": "A publish step failed.",
         "notByFollowUp": "An automatic follow-up cannot propose publishing; only your own request can.",
@@ -2377,7 +2378,7 @@
           "pending": "Publishing…",
           "committing": "Publishing · committing",
           "committed": "Publishing · pushing the branch",
-          "pushed": "Publishing · opening the draft pull request",
+          "pushed": "Publishing · opening the pull request",
           "opened": "Publishing · finishing",
           "failed": "Publishing stopped"
         },
@@ -2385,28 +2386,28 @@
         "retry": "Retry",
         "view": "Open on GitHub",
         "outcome": {
-          "opened": "Draft PR #{{number}} opened",
-          "openedUnnumbered": "Draft PR opened",
-          "existing": "Draft PR #{{number}} was already open",
-          "existingUnnumbered": "A draft PR was already open",
+          "opened": "PR #{{number}} opened",
+          "openedUnnumbered": "PR opened",
+          "existing": "PR #{{number}} was already open",
+          "existingUnnumbered": "A PR was already open",
           "rejected": "Not published"
         },
         "pullRequest": "PR #{{number}}"
       },
       "proposal": {
-        "invalid": "This publish proposal is no longer valid: the work changed. Ask Tars again or use Create draft PR.",
+        "invalid": "This publish proposal is no longer valid: the work changed. Ask Tars again or use Create PR.",
         "declined": "Declined. Nothing was published."
       },
       "status": {
-        "opened": "Draft PR #{{number}} open",
-        "openedUnnumbered": "Draft PR open",
-        "verifiedPrFailed": "Changes verified · Draft PR creation failed",
+        "opened": "PR #{{number}} open",
+        "openedUnnumbered": "PR open",
+        "verifiedPrFailed": "Changes verified · PR creation failed",
         "failed": "Publishing stopped",
         "running": "Publishing…"
       },
       "outputs": {
-        "pullRequest": "Draft PR #{{number}}",
-        "pullRequestUnnumbered": "Draft pull request"
+        "pullRequest": "PR #{{number}}",
+        "pullRequestUnnumbered": "Pull request"
       }
     },
     "workingChanges": {
@@ -2434,7 +2435,7 @@
     "instructionsEmptyHint": "Without standing instructions, Tars follows only its built-in rules. The default is a starting point you can edit.",
     "retention": {
       "label": "Keep ended work in the panel",
-      "hint": "Hides ended work from this panel after the selected time. It stays in Fleet and its task. Work with an unfinished draft PR stays visible.",
+      "hint": "Hides ended work from this panel after the selected time. It stays in Fleet and its task. Work with unfinished PR publication stays visible.",
       "never": "Until I clear it",
       "days_one": "{{count}} day",
       "days_other": "{{count}} days"
@@ -2487,7 +2488,7 @@
         "confirm": "Clear",
         "declined": "Not cleared",
         "subtitleWork": "Tars's unfinished work is cancelled and its runs stop. Nothing is deleted; the record can show the hidden cards again.",
-        "keptWork": "Work you took over or paused, and work still publishing a draft pull request, stays as it is. Restore brings back cards, not cancelled runs.",
+        "keptWork": "Work you took over or paused, and work still publishing a pull request, stays as it is. Restore brings back cards, not cancelled runs.",
         "closeEmpty": "Close",
         "confirmWork": "Clear and cancel",
         "keptLabel": "Kept"
@@ -2554,8 +2555,8 @@
         "prompt_other": "Start all {{count}} queued work items now."
       },
       "publish": {
-        "label": "Open a draft PR for {{title}}",
-        "prompt": "Open a draft PR for “{{title}}”."
+        "label": "Open a PR for {{title}}",
+        "prompt": "Open a PR for “{{title}}”."
       },
       "report": {
         "label": "Show the report for {{title}}",
@@ -2580,7 +2581,7 @@
         },
         "balanced": {
           "label": "Balanced",
-          "description": "Default. Continue admitted work automatically within its budget; open requested draft PRs after verification."
+          "description": "Default. Continue admitted work automatically within its budget; open requested PRs after verification."
         },
         "handsOff": {
           "label": "Hands-off",
@@ -2620,7 +2621,7 @@
         "skipStage": "skip a stage",
         "acceptCompletion": "accept a completion Stave could not verify",
         "approve": "approve a tool request",
-        "publish": "commit, push and open a draft pull request",
+        "publish": "commit, push and open a pull request",
         "workspaceEdit": "edit workspace information",
         "workspaceReplace": "replace notes or remove information"
       },
@@ -2835,10 +2836,10 @@
         "execution": "Execution status shown separately",
         "complete": "Requested goal completed",
         "confirm": "Execution result ready; confirm the endpoint before closing",
-        "publish": "Result ready; confirm publication to create a draft PR",
+        "publish": "Result ready. Confirm publication to create a PR.",
         "publishFailed": "Publication failed; retry from its confirmation card",
         "mergeUnknown": "PR recorded; CI and merge are not confirmed",
-        "publishing": "Creating the draft PR; waiting for the recorded result"
+        "publishing": "Creating the PR and waiting for confirmation from GitHub"
       }
     },
     "workspaceAction": {

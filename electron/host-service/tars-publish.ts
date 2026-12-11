@@ -58,7 +58,7 @@ const refuse = (reason: TarsPublishReason, message: string): never => { throw ne
  * What the saved responsibility alone decides, at proposal and at
  * confirmation: Tars owns it, it completed with Stave's verification, the
  * revision is the one the user saw, it has an execution workspace and its
- * draft pull request is not open yet.
+ * pull request is not open yet.
  */
 export function admitTarsPublish(row: TarsResponsibility | null, request: { expectedRevision: number }): TarsResponsibility {
   if (!row) return refuse("notOwned", "The responsibility is not owned by the personal representative.");
@@ -71,7 +71,7 @@ export function admitTarsPublish(row: TarsResponsibility | null, request: { expe
   if (row.detailCode === "acceptedWithoutVerification")
     refuse("notVerified", "Stave did not verify this work; it was accepted as done without a check. Publish it yourself if you want it.");
   if (row.revision !== request.expectedRevision) refuse("stale", "The responsibility changed. Refresh before publishing.");
-  if (row.publication?.state === "opened" && !tarsCanUpdatePublication(row)) refuse("alreadyPublished", "Its draft pull request is already open.");
+  if (row.publication?.state === "opened" && !tarsCanUpdatePublication(row)) refuse("alreadyPublished", "Its pull request is already open.");
   if (!row.executionWorkspaceId) refuse("noWorkspace", "The work has no execution workspace.");
   return row;
 }
@@ -228,14 +228,14 @@ async function inspect(row: TarsResponsibility, ports: TarsPublishPorts): Promis
   if (row.publication?.number && row.publication.url) {
     const current = await ports.run("gh", [...tarsPublishCommands.view(row.publication.number), facts.repoFlag], workspace.path);
     const live = current.ok ? parsePullRequest(current.stdout) : null;
-    if (live?.state !== "OPEN" || live.headRefName !== facts.head || live.baseRefName !== facts.base || live.url !== row.publication.url)
+    if (live?.state !== "OPEN" || live.isCrossRepository !== false || live.headRefName !== facts.head || live.baseRefName !== facts.base || live.url !== row.publication.url)
       stop("alreadyPublished", "The original pull request is no longer open between the work's branch and its base branch.");
   }
   return facts;
 }
 
-/** The commands each step runs, as argument arrays: never a force push, always a draft, always the work's own base and head. */
-const PULL_REQUEST_FIELDS = "state,number,url,baseRefName,headRefName,headRefOid";
+/** The commands run against the work's own head and base, without a force push. */
+const PULL_REQUEST_FIELDS = "state,number,url,baseRefName,headRefName,headRefOid,isCrossRepository";
 
 export const tarsPublishCommands = {
   // The commit the card published, by its SHA: a branch that moved after the commit step is not what gets pushed.
@@ -245,18 +245,18 @@ export const tarsPublishCommands = {
   /** A comment on a pull request that is already open: its body was written for an earlier result and is not rewritten. */
   note: (number: number, body: string): string[] => ["pr", "comment", String(number), `--body=${body}`],
   // `--flag=value`, so a title or body that starts with "-" can never read as another flag.
-  create: (args: { base: string; head: string; title: string; body: string }): string[] =>
-    ["pr", "create", "--draft", `--base=${args.base}`, `--head=${args.head}`, `--title=${args.title}`, `--body=${args.body}`],
+  create: (args: { base: string; head: string; title: string; body: string; draft: boolean }): string[] =>
+    ["pr", "create", ...(args.draft ? ["--draft"] : []), `--base=${args.base}`, `--head=${args.head}`, `--title=${args.title}`, `--body=${args.body}`],
 };
 
-type LivePullRequest = { state?: string; number?: number; url?: string; baseRefName?: string; headRefName?: string; headRefOid?: string };
+type LivePullRequest = { state?: string; number?: number; url?: string; baseRefName?: string; headRefName?: string; headRefOid?: string; isCrossRepository?: boolean };
 
 function parsePullRequest(stdout: string): LivePullRequest | null {
   try { return JSON.parse(stdout); } catch { return null; }
 }
 
 function matchingPullRequest(pr: LivePullRequest | null, base: string, head: string, commit: string) {
-  if (pr?.state !== "OPEN" || pr.baseRefName !== base || pr.headRefName !== head || pr.headRefOid !== commit ||
+  if (pr?.state !== "OPEN" || pr.isCrossRepository !== false || pr.baseRefName !== base || pr.headRefName !== head || pr.headRefOid !== commit ||
       typeof pr.url !== "string" || !/^https?:\/\/\S+$/.test(pr.url)) return null;
   const number = tarsPullRequestNumber(pr.url);
   return number !== null && pr.number === number ? { url: pr.url, number } : null;
@@ -403,9 +403,12 @@ export function createTarsPublisher(ports: TarsPublishPorts) {
         advance({ state: "opened", url: openPr.url, number: openPr.number, existing: true });
         return publication;
       }
-      const listed = await gh(tarsPublishCommands.existing(head, base));
-      if (!listed.ok && (ghMissing(listed) || ghSignedOut(listed))) fail("ghUnavailable", diagnostic(listed, "GitHub CLI is unavailable."));
-      let opened = listed.ok ? findExistingPullRequest(listed.stdout, base, head, verifiedHead) : null;
+      const readExisting = async () => {
+        const listed = await gh(tarsPublishCommands.existing(head, base));
+        if (!listed.ok && (ghMissing(listed) || ghSignedOut(listed))) fail("ghUnavailable", diagnostic(listed, "GitHub CLI is unavailable."));
+        return listed.ok ? findExistingPullRequest(listed.stdout, base, head, verifiedHead) : null;
+      };
+      let opened = await readExisting();
       let existing = opened !== null;
       if (!opened) {
         await verify();
@@ -418,15 +421,16 @@ export function createTarsPublisher(ports: TarsPublishPorts) {
         if (remote?.commits.get(headRef) !== verifiedHead)
           fail("publishFailed", "The remote work branch does not point to the verified commit. Check the branch before retrying.");
         const body = buildTarsPublicationBody({ title: row.title, report, source: record.source, unverified: tarsResultStanding(row) === "unverified" });
-        const created = await gh(tarsPublishCommands.create({ base, head, title: record.title, body }));
-        const url = lastUrl(created.ok ? created.stdout : `${created.stderr}\n${created.stdout}`);
-        // A duplicate-create error can name an existing PR, but that URL alone is not evidence.
-        if (!created.ok && !(url && /already exists/i.test(created.stderr))) fail(ghMissing(created) || ghSignedOut(created) ? "ghUnavailable" : "publishFailed",
-          diagnostic(created, "gh pr create failed."));
-        if (!url) fail("publishFailed", "gh pr create did not print the pull request URL.");
+        const draft = tarsResultStanding(row) !== "verified";
+        const created = await gh(tarsPublishCommands.create({ base, head, title: record.title, body, draft }));
+        if (!created.ok && (ghMissing(created) || ghSignedOut(created))) fail("ghUnavailable", diagnostic(created, "GitHub CLI is unavailable."));
+        const url = created.ok || /already exists/i.test(created.stderr) ? lastUrl(`${created.stderr}\n${created.stdout}`) : null;
         existing = !created.ok;
-        opened = await verifyPullRequest(url!);
-        if (!opened) fail("publishFailed", `Could not verify an open pull request from ${head} into ${base} at the published commit.`);
+        // A lost response or concurrent creation can leave the exact PR open. Reconcile by reading GitHub before reporting a failure.
+        opened = (url ? await verifyPullRequest(url) : null) ?? await readExisting();
+        if (!opened) fail("publishFailed", created.ok
+          ? `Could not verify an open pull request from ${head} into ${base} at the published commit.`
+          : diagnostic(created, "gh pr create failed."));
       }
       // Found open, or created by someone else meanwhile: this publication did not write its body.
       if (existing) await noteUnverified(opened!.number);
