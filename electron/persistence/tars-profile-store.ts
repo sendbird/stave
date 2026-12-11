@@ -86,32 +86,51 @@ export class TarsProfileStore {
       );
       CREATE UNIQUE INDEX IF NOT EXISTS idx_tars_profiles_active_name ON tars_profiles(name_key) WHERE archived_at IS NULL;
     `);
-    this.ensureDefault((options.now ?? (() => new Date().toISOString()))());
+    const now = (options.now ?? (() => new Date().toISOString()))();
+    this.write(() => {
+      // temporary-migration: move-tars-identity-name
+      if (this.migrateDefaultName(now)) return;
+      // end temporary-migration: move-tars-identity-name
+      this.insertDefault(now);
+    });
   }
 
-  /**
-   * The default profile every earlier row belongs to. It takes the name the
-   * user gave Tars, sets no limit of its own and inherits every global
-   * setting, so nothing changes for work saved before profiles.
-   */
-  private ensureDefault(now: string) {
-    if (this.db.prepare("SELECT 1 FROM tars_profiles WHERE id = ?").get(TARS_DEFAULT_PROFILE_ID)) return;
-    let name = DEFAULT_PROFILE_NAME;
-    let createdAt = now;
-    if (tableExists(this.db, "tars_identity")) {
-      const row = this.db.prepare("SELECT body_json FROM tars_identity WHERE id = 'personal'").get() as Pick<StoredRow, "body_json"> | undefined;
-      try {
-        const identity = row ? JSON.parse(row.body_json) as { name?: unknown; updatedAt?: unknown } : null;
-        if (typeof identity?.name === "string" && identity.name.trim()) name = identity.name.trim().slice(0, TARS_DEFAULT_PROFILE_NAME_MAX_CHARS);
-        if (typeof identity?.updatedAt === "string" && identity.updatedAt !== TARS_IDENTITY_UNSAVED_AT && identity.updatedAt < now) createdAt = identity.updatedAt;
-      } catch { /* An unreadable identity keeps the default name. */ }
-    }
+  /** The default profile inherits the global settings and sets no work limit of its own. */
+  private insertDefault(createdAt: string, name = DEFAULT_PROFILE_NAME) {
     const profile = TarsProfileSchema.parse({ id: TARS_DEFAULT_PROFILE_ID, name, purpose: "", instructions: "", repositoryScope: [],
       autonomy: null, model: null, maxConcurrentWork: null, pinned: true, position: 0, createdAt, updatedAt: createdAt, archivedAt: null });
-    // The other process may create it at the same moment: the first row wins.
     this.db.prepare(`INSERT OR IGNORE INTO tars_profiles (id, request_id, request_hash, name_key, position, archived_at, created_at, body_json)
       VALUES (?, NULL, NULL, ?, 0, NULL, ?, ?)`).run(profile.id, tarsProfileNameKey(profile.name), profile.createdAt, JSON.stringify(profile));
   }
+
+  // temporary-migration: move-tars-identity-name
+  /** Moves the old settings name into the profile and consumes it in the same transaction. */
+  private migrateDefaultName(now: string): boolean {
+    if (!tableExists(this.db, "tars_identity")) return false;
+    const row = this.db.prepare("SELECT body_json FROM tars_identity WHERE id = 'personal'").get() as Pick<StoredRow, "body_json"> | undefined;
+    if (!row) return false;
+    let identity: { name?: unknown; updatedAt?: unknown } | null;
+    try { identity = JSON.parse(row.body_json); } catch { return false; }
+    if (typeof identity?.name !== "string") return false;
+    const current = this.get(TARS_DEFAULT_PROFILE_ID);
+    const { name: legacyName, ...standingIdentity } = identity;
+    const wasSaved = identity.updatedAt !== TARS_IDENTITY_UNSAVED_AT;
+    const savedName = legacyName.trim().slice(0, TARS_DEFAULT_PROFILE_NAME_MAX_CHARS);
+    if (!current || (wasSaved && savedName && savedName !== current.name)) {
+      const preferred = savedName || DEFAULT_PROFILE_NAME;
+      const taken = this.db.prepare("SELECT 1 FROM tars_profiles WHERE name_key = ? AND archived_at IS NULL AND id != ?");
+      let name = preferred;
+      for (let number = 2; taken.get(tarsProfileNameKey(name), TARS_DEFAULT_PROFILE_ID); number++) {
+        const suffix = ` (${number})`;
+        name = preferred.slice(0, TARS_DEFAULT_PROFILE_NAME_MAX_CHARS - suffix.length).trimEnd() + suffix;
+      }
+      if (current) TarsProfileStore.renameDefault(this.db, current, name, now);
+      else this.insertDefault(wasSaved && typeof identity.updatedAt === "string" && identity.updatedAt < now ? identity.updatedAt : now, name);
+    }
+    this.db.prepare("UPDATE tars_identity SET body_json = ? WHERE id = 'personal'").run(JSON.stringify(standingIdentity));
+    return true;
+  }
+  // end temporary-migration: move-tars-identity-name
 
   /** IMMEDIATE, as the other Tars stores: main and the host-service share this file and every unit reads before it writes. */
   private write<T>(work: () => T): T {

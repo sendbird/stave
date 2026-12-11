@@ -36,6 +36,18 @@
       "tests": [
         "tests/retired-tars-schedule-actions.test.ts"
       ]
+    },
+    {
+      "id": "move-tars-identity-name",
+      "description": "Move the old Tars settings name to the default profile in the same transaction that consumes it. Upgrades skipping this migration use the profile name already on disk, or the default name if no profile exists.",
+      "introducedAfter": "0.36.10",
+      "removeInVersion": "0.39.0",
+      "files": [
+        "electron/persistence/tars-profile-store.ts"
+      ],
+      "tests": [
+        "tests/tars-identity-name-migration.test.ts"
+      ]
     }
   ]
 }

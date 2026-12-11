@@ -41,7 +41,7 @@ const profileColumn = (database: Database, table: string) => (database.prepare(`
 function preProfileDatabase(filename: string) {
   const database = new Database(filename);
   const responsibilities = new TarsStore(database);
-  responsibilities.updateIdentity({ name: "Friday", instructions: "Answer briefly." }, NOW);
+  const identity = responsibilities.updateIdentity({ name: "Friday", instructions: "Answer briefly." }, NOW);
   const stores = open(database);
   stores.conversations.configure(SETTINGS);
   const first = stores.responsibilities.create(work("before-1"), NOW);
@@ -53,6 +53,7 @@ function preProfileDatabase(filename: string) {
     database.exec(`ALTER TABLE ${table} DROP COLUMN profile_id`);
   }
   database.exec("DROP TABLE tars_profiles; DROP TABLE tars_profile_drafts; DROP TABLE tars_profile_away;");
+  database.prepare("UPDATE tars_identity SET body_json = ? WHERE id = 'personal'").run(JSON.stringify(identity));
   for (const table of OWNING_TABLES) expect(columns(database, table)).not.toContain("profile_id");
   return { database, ids: { first: first.id, second: second.id, message: message.id } };
 }
