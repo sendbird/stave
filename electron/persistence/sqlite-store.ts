@@ -1771,7 +1771,7 @@ export class SqliteStore {
   claimRunStep(args: Parameters<RunLedgerStore["claimStep"]>[0]) {
     return this.runLedger.claimStep(args);
   }
-
+  queueRunStep(args: Parameters<RunLedgerStore["queueStep"]>[0]) { return this.runLedger.queueStep(args); }
   markRunStepWaiting(args: Parameters<RunLedgerStore["markStepWaiting"]>[0]) {
     return this.runLedger.markStepWaiting(args);
   }

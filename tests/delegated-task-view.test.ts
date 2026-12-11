@@ -3,6 +3,9 @@ import {
   DELEGATED_TASK_DETACHED_REASON,
   DELEGATED_TASK_STOPPED_REASON,
   delegatedTaskWaitingReason,
+  describeDelegationQueueHold,
+  isDelegatedTaskWorking,
+  isQueuedDelegatedTask,
   delegatedTaskWaitsForPerson,
   resolveDelegatedTaskControls,
   type DelegatedTaskActionResponse,
@@ -74,6 +77,28 @@ describe("describeDelegatedTaskPhase", () => {
   test("a detached helper whose turn ended reads as finished, not as waiting", () => {
     expect(describeDelegatedTaskPhase(buildChild({ phase: "waiting", turnEndedAt: "2026-08-10T00:00:01.000Z" })))
       .toEqual({ label: "Finished, open for follow-up", tone: "done", blocked: false });
+  });
+
+  test("a queued helper reads as queued, holds no slot's worth of controls, and its reason says what it waits for", () => {
+    const queued = buildChild({ phase: "pending", lifecycle: "one-turn", reason: describeDelegationQueueHold({ kind: "helper-slot" }) });
+    expect(describeDelegatedTaskPhase(queued)).toEqual({ label: "Queued", tone: "waiting", blocked: false });
+    expect(isQueuedDelegatedTask(queued)).toBe(true);
+    expect(isDelegatedTaskWorking(queued)).toBe(true);
+    expect(resolveDelegatedTaskControls(queued)).toMatchObject({ canStop: true, canFollowUp: false, canRetry: false });
+    const now = new Date("2026-08-10T09:00:00");
+    expect(describeDelegationQueueHold({ kind: "usage-limit", resetsAt: new Date("2026-08-10T14:00:00").toISOString() }, now))
+      .toMatch(/^Queued: the provider limit resets at 0?2:00\sPM\.$|^Queued: the provider limit resets at 14:00\.$/);
+    expect(describeDelegationQueueHold({ kind: "usage-limit", resetsAt: new Date("2026-08-12T14:00:00").toISOString() }, now)).toContain("Aug 12");
+    expect(describeDelegationQueueHold({ kind: "usage-limit", resetsAt: null }, now)).toBe("Queued: waiting for the provider limit to reset.");
+    expect(describeDelegationQueueHold({ kind: "run-paused" })).toBe("Queued: waiting for the paused run to resume.");
+    expect(describeDelegationQueueHold({ kind: "turn-in-progress" })).toBe("Queued: waiting for the turn in progress to end.");
+  });
+
+  test("a waiting supervised helper takes a follow-up whether it waits for a person or for a usage reset", () => {
+    const waiting = buildChild({ phase: "waiting", lifecycle: "supervised", agentRunId: "run-child" });
+    expect(resolveDelegatedTaskControls(waiting).canFollowUp).toBe(true);
+    expect(resolveDelegatedTaskControls({ ...waiting, waitsForPerson: true }).canFollowUp).toBe(true);
+    expect(resolveDelegatedTaskControls({ ...waiting, phase: "running" }).canFollowUp).toBe(false);
   });
 
   test("reads a detached delegation apart from a stopped one", () => {

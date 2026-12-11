@@ -161,6 +161,11 @@ export const RunStepRecordSchema = z
 export type RunStepRecord = z.infer<typeof RunStepRecordSchema>;
 
 export const RUN_RESPONSE_TEXT_MAX_CHARS = 4_000;
+/** A delegation's prompt is bounded at 100,000 characters; this leaves room for the rest of the request. */
+export const RUN_QUEUED_REQUEST_MAX_CHARS = 400_000;
+/** The receipt that holds a delegation in the queue, and the one that drops it from there. */
+export const RUN_QUEUED_CODE = "delegation-queued";
+export const RUN_QUEUE_DROPPED_CODE = "delegation-queue-dropped";
 
 export const RunReceiptDetailSchema = z
   .object({
@@ -215,6 +220,12 @@ export const RunReceiptDetailSchema = z
     reviewVerdict: z.enum(["passed", "changes-requested"]).optional(),
     /** A subagent turn's final answer, bounded, so the caller gets it without reading the child. */
     responseText: z.string().max(RUN_RESPONSE_TEXT_MAX_CHARS).optional(),
+    /**
+     * The request of a delegation held in the queue, as JSON, so it starts as
+     * asked once its wait clears, also after a restart. Only on the
+     * `delegation-queued` receipt.
+     */
+    queuedRequest: z.string().max(RUN_QUEUED_REQUEST_MAX_CHARS).optional(),
   })
   .strict();
 export type RunReceiptDetail = z.infer<typeof RunReceiptDetailSchema>;
@@ -371,6 +382,9 @@ export function sanitizeRunReceiptDetail(
     ...(reviewCompletedRevision.success ? { reviewCompletedRevision: reviewCompletedRevision.data } : {}),
     ...(reviewVerdict.success && reviewVerdict.data ? { reviewVerdict: reviewVerdict.data } : {}),
     ...(routingDecision.success ? { routingDecision: routingDecision.data } : {}),
+    // The request itself, not a diagnostic: kept as sent so it can be replayed.
+    ...(typeof candidate.queuedRequest === "string" && candidate.queuedRequest.length <= RUN_QUEUED_REQUEST_MAX_CHARS
+      ? { queuedRequest: candidate.queuedRequest } : {}),
   };
   return Object.keys(detail).length > 0
     ? RunReceiptDetailSchema.parse(detail)
@@ -628,6 +642,40 @@ export function claimRunStep(args: {
         idempotencyKey: args.idempotencyKey,
         timestamp: args.now,
         detail,
+      }),
+    ],
+  });
+}
+
+/**
+ * Hold a step that has not started in the queue, or record why it still
+ * waits. The step stays `pending` with no execution; `claimRunStep` starts it
+ * later. `detail.message` is the reason shown while it waits.
+ */
+export function queueRunStep(args: {
+  run: RunRecord;
+  step: RunStepRecord;
+  idempotencyKey: string;
+  detail?: unknown;
+  now: string;
+}): RunStepTransition {
+  const run = RunRecordSchema.parse(args.run);
+  const step = RunStepRecordSchema.parse(args.step);
+  if (step.runId !== run.id || run.status !== "pending" || step.status !== "pending" || step.executionId) {
+    return rejectTransition({ reason: step.status === "running" || step.status === "waiting" ? "already-active" : "invalid-state", run, step });
+  }
+  return acceptedTransition({
+    run: { ...run, updatedAt: args.now },
+    step: { ...step, updatedAt: args.now },
+    receipts: [
+      buildReceipt({
+        runId: run.id,
+        stepId: step.id,
+        type: "waiting",
+        executionId: null,
+        idempotencyKey: args.idempotencyKey,
+        timestamp: args.now,
+        detail: { ...(sanitizeRunReceiptDetail(args.detail) ?? {}), code: RUN_QUEUED_CODE },
       }),
     ],
   });

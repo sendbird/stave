@@ -1,6 +1,7 @@
 import {
   cancelRunStep,
   claimRunStep,
+  queueRunStep,
   completeRunStep,
   failRunStep,
   interruptRunStep,
@@ -604,6 +605,29 @@ export class RunLedgerStore {
       return transition;
     });
     // IMMEDIATE: it reads before it writes; see SqliteStore.persistTaskTurnDelta.
+    return tx.immediate();
+  }
+
+  /**
+   * Hold a new step in the queue, or record a new reason on one already held.
+   * A step that has started is refused: only `claimStep` starts a queued step.
+   */
+  queueStep(args: { run: RunRecord; step: RunStepRecord; idempotencyKey: string; detail?: unknown; now: string }): RunLedgerTransitionResult {
+    const incomingRun = RunRecordSchema.parse(args.run);
+    const incomingStep = RunStepRecordSchema.parse(args.step);
+    const tx = this.db.transaction<RunLedgerTransitionResult>(() => {
+      const run = this.getRun(incomingRun.id);
+      const step = this.getStep(incomingStep.id);
+      if ((run && hasRunIdentityConflict(run, incomingRun)) || (step && hasStepIdentityConflict(step, incomingStep)) || Boolean(run) !== Boolean(step))
+        return { accepted: false, reason: run && !step ? "step-conflict" : "run-conflict", run, step, receipts: [] };
+      const transition = queueRunStep({ run: run ?? incomingRun, step: step ?? incomingStep, idempotencyKey: args.idempotencyKey, detail: args.detail, now: args.now });
+      if (transition.accepted && !run) {
+        this.insertRun(incomingRun);
+        this.insertStep(incomingStep);
+      }
+      this.persistTransition(transition);
+      return transition;
+    });
     return tx.immediate();
   }
 

@@ -145,7 +145,7 @@ Agents block in Turn Activity and the agent tree:
 | --- | --- | --- |
 | **Needs you** (확인 필요) | Hand | It asked a question or an approval, or its run waits for a person. It goes nowhere until someone answers. |
 | **Waiting** (대기 중) | Clock | It sits between turns on its own (an outside event, a usage reset) and carries on without you. |
-| **Running** / **Queued** | Moving ring / dashed circle | It is working, or about to start. |
+| **Running** / **Queued** | Moving ring / dashed circle | It is working, or it waits in the queue to start and shows why. |
 | **Returned** | Check | It finished and sent its answer back. |
 | **Failed** / **Timed out** | Cross | It ended without an answer. |
 | **Cancelled** | Square | It was stopped. |
@@ -503,7 +503,13 @@ after the upgrade. The run ledger itself is unchanged, so earlier versions still
 read the database.
 
 Set `STAVE_DELEGATED_TASK_CONCURRENCY` to change how many children one parent task
-may have running at once (default 3, maximum 16).
+may have running at once (default 3, maximum 16). One more is not refused: it
+is queued with the reason `Queued: waiting for a free helper slot.` and starts
+by itself, in the order queued, when a child finishes. A queued child is a
+ledger row that has not started, with its request saved on its queue receipt,
+so the queue survives a restart. See
+[Queued helpers and replies](agent-runs.md#queued-helpers-and-replies) for the
+other reasons a helper or a reply waits and for when a queued one is dropped.
 
 ## Limitations And Advanced Options
 
@@ -628,10 +634,22 @@ not release it. That check runs again inside the archive.
 
 ### The delegation was refused with `concurrency-limit-reached`
 
-- Symptom: a new delegation is rejected while earlier ones still run.
-- Cause: the parent already has the maximum number of live children.
+- Symptom: a retry of a child that already ran is rejected while other children
+  still run. A new delegation in the same situation is queued, not refused.
+- Cause: the parent already has the maximum number of live children, and only a
+  first start is queued.
 - Fix: stop a child, wait for one to finish, or raise
-  `STAVE_DELEGATED_TASK_CONCURRENCY`.
+  `STAVE_DELEGATED_TASK_CONCURRENCY`, then retry.
+
+### A queued delegation ended as stopped
+
+- Symptom: a child listed as **Queued** shows **Stopped** with a reason that
+  starts with `Dropped from the queue:`.
+- Cause: the run that asked for it ended or was stopped before a slot was free,
+  or starting it was refused for a reason that waiting does not clear. The
+  reason names which.
+- Fix: delegate it again under a new key if the work is still needed. A stopped
+  key cannot be started again.
 
 ### A control was refused with `stale-identity`
 

@@ -1,6 +1,7 @@
 import { i18n } from "@/i18n/runtime";
 import { z } from "zod";
 import {
+  RUN_QUEUED_CODE,
   RUN_RESPONSE_TEXT_MAX_CHARS,
   RunIdSchema,
   RunRecordSchema,
@@ -544,6 +545,47 @@ export function isDelegatedTaskWorking(child: Pick<DelegatedTaskSummary, "phase"
   return isActiveDelegatedTaskPhase(child.phase) && !delegatedTaskFinishedAt(child);
 }
 
+/**
+ * Why a new helper or a reply waits in the queue: a condition that clears by
+ * itself. A condition that does not (a spent budget, a stopped run, a missing
+ * workspace, a model that is not allowed) is refused instead.
+ */
+export const DelegationQueueHoldSchema = z.discriminatedUnion("kind", [
+  z.strictObject({ kind: z.literal("helper-slot") }),
+  z.strictObject({ kind: z.literal("usage-limit"), resetsAt: z.string().datetime({ offset: true }).nullable() }),
+  z.strictObject({ kind: z.literal("run-paused") }),
+  z.strictObject({ kind: z.literal("turn-in-progress") }),
+]);
+export type DelegationQueueHold = z.infer<typeof DelegationQueueHoldSchema>;
+
+/** The reason a queued item shows while it waits, e.g. "Queued: the provider limit resets at 14:00." */
+export function describeDelegationQueueHold(hold: DelegationQueueHold, now: Date = new Date()): string {
+  switch (hold.kind) {
+    case "helper-slot": return i18n.t("workspace:delegatedTask.queuedHelperSlot");
+    case "run-paused": return i18n.t("workspace:delegatedTask.queuedRunPaused");
+    case "turn-in-progress": return i18n.t("workspace:delegatedTask.queuedTurnInProgress");
+    case "usage-limit": {
+      const at = hold.resetsAt ? new Date(hold.resetsAt) : null;
+      if (!at || Number.isNaN(at.getTime())) return i18n.t("workspace:delegatedTask.queuedLimitReset");
+      // The time alone when it is within a day, the day with it otherwise.
+      const time = at.toLocaleString(i18n.language, Math.abs(at.getTime() - now.getTime()) < 86_400_000
+        ? { hour: "2-digit", minute: "2-digit" } : { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+      return i18n.t("workspace:delegatedTask.queuedLimitResetsAt", { time });
+    }
+  }
+}
+
+/** A queued delegation's current reason: the latest queue receipt of a step that has not started. */
+function latestQueueReceipt(receipts: readonly RunReceiptRecord[], step: Pick<RunStepRecord, "executionId" | "status">) {
+  if (step.status !== "pending" || step.executionId) return null;
+  return receipts.findLast((receipt) => receipt.type === "waiting" && receipt.detail?.code === RUN_QUEUED_CODE) ?? null;
+}
+
+/** Whether a delegation waits in the queue: recorded, not started. */
+export function isQueuedDelegatedTask(child: Pick<DelegatedTaskSummary, "phase" | "attempt">) {
+  return child.phase === "pending" && child.attempt === 0;
+}
+
 /** A supervised child's run waits: for a person, or for a usage reset that resumes it on its own. */
 const CHILD_RUN_WAITING_CODES = new Set(["child-agent-run-waiting", "child-agent-run-usage-reset"]);
 
@@ -554,7 +596,7 @@ function latestChildRunWait(receipts: readonly RunReceiptRecord[], step: Pick<Ru
 }
 
 export function delegatedTaskWaitingReason(receipts: readonly RunReceiptRecord[], step: Pick<RunStepRecord, "executionId" | "status">): string | null {
-  return latestChildRunWait(receipts, step)?.detail?.message ?? null;
+  return (latestChildRunWait(receipts, step) ?? latestQueueReceipt(receipts, step))?.detail?.message ?? null;
 }
 
 /** Whether a supervised child's run waits for a person rather than a usage reset. */
@@ -874,9 +916,10 @@ export function describeDelegatedTaskRejection(reason: DelegatedTaskRejectionRea
 export function resolveDelegatedTaskControls(child: DelegatedTaskSummary) {
   const active = isActiveDelegatedTaskPhase(child.phase);
   return {
-    // A supervised child's Run that stopped for a person takes its manager's reply on that stage.
+    // A supervised child's Run that waits takes its manager's reply on that stage: at once when it stopped for a person and
+    // can take a turn, otherwise from the queue once its pause, its usage reset or its turn in progress has cleared.
     canFollowUp: child.phase === "waiting" && (child.lifecycle === "detached" || Boolean(child.mcpAnswerAt) ||
-      (child.lifecycle === "supervised" && child.waitsForPerson === true && Boolean(child.agentRunId))),
+      (child.lifecycle === "supervised" && Boolean(child.agentRunId))),
     canStop: active,
     canDetach: active && child.lifecycle !== "supervised",
     canRetry:

@@ -791,6 +791,42 @@ sample limits and examples of when each screen helps.
 - [Agent Platform Taxonomy](../architecture/agent-platform-taxonomy.md)
 
 
+## Queued helpers and replies
+
+A helper that cannot start yet, and a reply that cannot be delivered yet, is
+queued instead of refused when the reason clears by itself:
+
+| What waits | Why it waits | Reason shown |
+| --- | --- | --- |
+| A new helper | The Run waits for a usage reset | `Queued: the provider limit resets at 14:00.`, or `Queued: waiting for the provider limit to reset.` when the time is unknown |
+| A new helper | The Run is paused | `Queued: waiting for the paused run to resume.` |
+| A new helper | As many helpers as may run at once are running, or an earlier request still waits | `Queued: waiting for a free helper slot.` |
+| A reply to a supervised helper | The helper's run or its parent's Run is paused or waits for a usage reset | One of the reasons above |
+| A reply to a supervised helper | The helper's turn is in progress, or it waits for an approval or an answer | `Queued: waiting for the turn in progress to end.` |
+
+`stave_delegate_task` and `stave_follow_up_delegated_task` answer at once with
+that reason. A queued helper is listed as **Queued** with the reason on its
+delegation card in Fleet, and it still counts as work the
+stage waits for. Stave starts queued helpers in the order they were queued,
+and delivers a queued reply as the helper's next turn, once the reason is gone.
+A request that arrives while earlier ones wait queues behind them.
+
+The queue is saved: a helper as a run ledger row that has not started, a reply
+as events of the helper's run. Both survive an app restart, and no database
+migration is involved.
+
+A queued item is dropped, with the reason recorded on it, when it can no longer
+go ahead: the Run that asked for the helper ended or was stopped, the helper a
+reply was meant for ended, its stage moved on, or starting it is refused for a
+reason that does not clear. **Stop** removes a queued helper without stopping
+any task.
+
+Still refused with the reason, as before: the total helper budget or the team
+turn ceiling is used up, the Run was stopped, the workspace is gone, the model
+or provider is not allowed, the account's usage is exhausted, and a retry of a
+helper that already ran while no slot is free. A reply typed into a helper's
+own task while its parent's Run is paused is also still refused there.
+
 ## Waiting for a usage reset
 
 When a provider usage limit ends a Run turn, the Run waits for usage instead
@@ -808,6 +844,9 @@ A failed usage read keeps the Run waiting and retries after five minutes.
 The check does not wait for a turn you are running in the task: once usage is
 back the Run is running again, so its helpers keep taking turns, replies and
 new delegations, and the Run's own next turn starts after your turn ends.
+
+While the Run waits, a helper it asks for and a reply to one of its helpers are
+queued, not refused ([Queued helpers and replies](#queued-helpers-and-replies)).
 
 Without a known reset time, Stave checks the same account every five minutes
 and resumes only after confirmed headroom. Existing reservations without a

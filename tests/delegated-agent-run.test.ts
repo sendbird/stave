@@ -156,8 +156,9 @@ function harness(providerId: "claude-code" | "codex" = "codex", options: { agent
   };
   const createCoordinator = () => createDelegatedTaskCoordinator({
     ...(options.routing ? { resolveTurnRoute: constrained } : {}),
-    host, readHead, readResourceRoot: taskId => runtime.resourceRootForTask(taskId), concurrencyLimit: 3, getLedger: () => ({
-      getRunAggregate: a => ledger.getAggregate(a), claimRunStep: a => ledger.claimStep(a),
+    host, readHead, readResourceRoot: taskId => runtime.resourceRootForTask(taskId), readHelperHold: taskId => runtime.helperStartHoldForTask(taskId),
+    concurrencyLimit: 3, getLedger: () => ({
+      getRunAggregate: a => ledger.getAggregate(a), claimRunStep: a => ledger.claimStep(a), queueRunStep: a => ledger.queueStep(a),
       markRunStepWaiting: a => ledger.markStepWaiting(a), resumeRunStep: a => ledger.resumeStep(a),
       completeRunStep: a => ledger.completeStep(a), failRunStep: a => ledger.failStep(a), cancelRunStep: a => ledger.cancelStep(a),
       interruptRunStep: a => ledger.interruptStep(a), setRunStepTarget: a => ledger.setStepTarget(a),
@@ -805,4 +806,121 @@ for (const providerId of ["codex", "claude-code"] as const) test(`${providerId}:
     readHelpers: async () => [detail], readCurrent: id => h.runs.getAggregate(id), guardRoot: () => {}, reply: h.runtime.reply,
   })).rejects.toThrow("no longer waits");
   expect(h.calls).toHaveLength(2);
+});
+
+describe("a helper start or a reply that only has to wait is queued", () => {
+  const block = { kind: "input", missing: "Choose a target.", suggestedAction: "Reply in the child task." } as const;
+  const replyQueue = (h: ReturnType<typeof harness>, id: string) => h.runs.listEventsByKind(id, ["reply-queue"]).map((event) => event.detail);
+
+  test("a helper asked for while its parent's run is paused starts by itself once the run resumes", async () => {
+    const h = harness("codex", { adaptive: true });
+    await h.runtime.pause({ agentRunId: "root" });
+    expect(h.runtime.helperStartHoldForTask("parent")).toEqual({ kind: "run-paused" });
+    const queued = await h.coordinator.delegate(request({ model: "gpt-6-sol" }));
+    expect(queued).toMatchObject({ accepted: true, child: { phase: "pending", reason: "Queued: waiting for the paused run to resume." } });
+    await h.coordinator.processQueue();
+    expect(h.calls).toHaveLength(0);
+    expect(h.runs.readResources("root")).toMatchObject({ activeHelpers: 0, reserved: 0 });
+
+    await h.runtime.resume({ agentRunId: "root" });
+    expect(h.runtime.helperStartHoldForTask("parent")).toBeNull();
+    await h.coordinator.processQueue();
+    for (let i = 0; i < 100 && !h.calls.length; i++) await Bun.sleep(1);
+    expect(h.calls).toHaveLength(1);
+    const child = (await h.coordinator.get({ parentTaskId: "parent", delegationKey: "assignment" }))!;
+    expect(child).toMatchObject({ phase: "running", lifecycle: "supervised" });
+    await h.coordinator.stop({ parentTaskId: "parent", delegationKey: "assignment" }); await h.coordinator.waitForInFlight();
+  });
+
+  test("the run's helper cap holds one more helper in the queue instead of refusing it", async () => {
+    const h = harness("codex", { adaptive: true }), at = new Date("2026-10-09T00:00:00Z");
+    expect(h.runs.helperStartHold("parent")).toBeNull();
+    // Three helpers hold the run's three slots.
+    for (const key of ["a", "b", "c"]) h.runs.reserveChildResources({ parentTaskId: "parent", childRunId: `helper-${key}`, executionId: `execution-${key}`,
+      requestedTurns: 1, expectedRootRunId: "root", now: at });
+    expect(h.runs.readResources("root")).toMatchObject({ activeHelpers: 3 });
+    expect(h.runs.helperStartHold("parent")).toEqual({ kind: "helper-slot" });
+    const fourth = await h.coordinator.delegate(request({ model: "gpt-6-sol", delegationKey: "d", prompt: "Review part d." }));
+    expect(fourth).toMatchObject({ accepted: true, child: { phase: "pending", reason: "Queued: waiting for a free helper slot." } });
+    expect(h.calls).toHaveLength(0);
+    // A helper of a run that is not this task's is not held by it.
+    expect(h.runs.helperStartHold("another-task")).toBeNull();
+    await h.coordinator.stop({ parentTaskId: "parent", delegationKey: "d" });
+  });
+
+  test("a queued helper is dropped with the reason when its parent's run ends first", async () => {
+    const h = harness("codex", { adaptive: true });
+    await h.runtime.pause({ agentRunId: "root" });
+    await h.coordinator.delegate(request({ model: "gpt-6-sol" }));
+    await h.runtime.cancel({ agentRunId: "root" });
+    await h.coordinator.processQueue();
+    expect(await h.coordinator.get({ parentTaskId: "parent", delegationKey: "assignment" }))
+      .toMatchObject({ phase: "cancelled", reason: "Dropped from the queue: the run ended before this could go ahead." });
+    expect(h.calls).toHaveLength(0);
+  });
+
+  test("a follow-up to a paused helper is queued with the reason and delivered once, also across a restart, when it resumes", async () => {
+    const h = harness(), child = await h.start(), id = child.agentRunId!;
+    await h.runtime.blockStage({ agentRunKey: "turn-1", block });
+    h.end("turn-1"); await h.runtime.requestTick();
+    await h.runtime.pause({ agentRunId: id });
+    await h.coordinator.reconcile();
+    const followUp = { parentTaskId: child.parentTaskId, delegationKey: child.delegationKey, prompt: "Use CSV.",
+      expected: { delegatedTaskId: child.delegatedTaskId, delegatedWorkspaceId: child.delegatedWorkspaceId, attempt: child.attempt } };
+    const queued = await h.coordinator.followUp(followUp);
+    expect(queued.accepted).toBe(true);
+    expect(queued.message).toStartWith("Queued: waiting for the paused run to resume.");
+    expect(replyQueue(h, id)).toMatchObject([{ operation: "queued", feedback: "Use CSV.", reason: "Queued: waiting for the paused run to resume." }]);
+    await h.runtime.requestTick();
+    expect(h.calls).toHaveLength(1);
+
+    h.restartRuntime();
+    await h.runtime.resume({ agentRunId: id });
+    await h.runtime.requestTick();
+    expect(h.calls).toHaveLength(2);
+    expect((h.calls[1] as { prompt?: string }).prompt).toContain("Use CSV.");
+    expect(replyQueue(h, id).map((detail) => detail.operation)).toEqual(["queued", "delivered"]);
+    // Delivered once: the turn it started finishes the stage and nothing is sent again.
+    await h.report("turn-2"); h.end("turn-2"); await h.runtime.requestTick(); await h.coordinator.waitForInFlight();
+    expect(h.calls).toHaveLength(2);
+    expect((await h.coordinator.get(child))?.phase).toBe("completed");
+  });
+
+  test("a reply for a helper whose parent's run is paused waits for the parent, and is dropped with the reason if the helper ends first", async () => {
+    const h = harness("codex", { adaptive: true }), child = await h.start({ model: "gpt-6-sol", maxTurns: 5 }), id = child.agentRunId!;
+    await h.runtime.blockStage({ agentRunKey: "turn-1", block });
+    h.end("turn-1"); await h.runtime.requestTick();
+    await h.runtime.pause({ agentRunId: "root" });
+    const record = (await h.runtime.get({ agentRunId: id })).stages[0]!;
+    const reply = { agentRunId: id, stageId: record.stageId, attempt: record.attempt };
+    await h.runtime.reply({ ...reply, feedback: "Use CSV." });
+    await h.runtime.reply({ ...reply, feedback: "And keep the header row." });
+    await h.runtime.requestTick();
+    expect(h.calls).toHaveLength(1);
+
+    await h.runtime.resume({ agentRunId: "root" });
+    await h.runtime.requestTick();
+    expect(h.calls).toHaveLength(2);
+    expect((h.calls[1] as { prompt?: string }).prompt).toContain("Use CSV.");
+    // The second reply waits behind the turn the first one started, then loses its run.
+    await h.runtime.cancel({ agentRunId: id });
+    expect(replyQueue(h, id).map((detail) => [detail.operation, detail.feedback ?? detail.reason])).toEqual([
+      ["queued", "Use CSV."], ["queued", "And keep the header row."], ["delivered", ""],
+      ["dropped", "Dropped from the queue: the run ended before this could go ahead."],
+    ]);
+    await h.coordinator.waitForInFlight();
+  });
+
+  test("a reply that waiting cannot help is still refused, with the run's reason", async () => {
+    const h = harness(), child = await h.start(), id = child.agentRunId!;
+    await h.runtime.blockStage({ agentRunKey: "turn-1", block });
+    h.end("turn-1"); await h.runtime.requestTick();
+    await h.coordinator.reconcile();
+    const refused = await h.coordinator.followUp({ parentTaskId: child.parentTaskId, delegationKey: child.delegationKey, prompt: "x".repeat(2_001),
+      expected: { delegatedTaskId: child.delegatedTaskId, delegatedWorkspaceId: child.delegatedWorkspaceId, attempt: child.attempt } });
+    expect(refused).toMatchObject({ accepted: false, reason: "stale-execution" });
+    expect(refused.message).toContain("bounded guidance");
+    expect(replyQueue(h, id)).toHaveLength(0);
+    await h.coordinator.stop({ parentTaskId: child.parentTaskId, delegationKey: child.delegationKey }); await h.coordinator.waitForInFlight();
+  });
 });

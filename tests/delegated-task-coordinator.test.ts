@@ -50,6 +50,7 @@ function createLedgerPort(store: RunLedgerStore, delegatedAnswers?: DelegatedAns
   return {
     getRunAggregate: (args) => store.getAggregate(args),
     claimRunStep: (args) => store.claimStep(args),
+    queueRunStep: (args) => store.queueStep(args),
     markRunStepWaiting: (args) => store.markStepWaiting(args),
     completeRunStep: (args) => store.completeStep(args),
     failRunStep: (args) => store.failStep(args),
@@ -154,6 +155,7 @@ function createHarness(
     readHead?: (workspacePath: string) => Promise<string | null>;
     readWorkspaceRevision?: (workspacePath: string) => Promise<import("../src/lib/agent-runs/verification-contract").WorkspaceRevision>;
     readResourceRoot?: (parentTaskId: string) => string | null;
+    readHelperHold?: Parameters<typeof createDelegatedTaskCoordinator>[0]["readHelperHold"];
     readAgentModel?: Parameters<typeof createDelegatedTaskCoordinator>[0]["readAgentModel"];
     applyAgent?: Parameters<typeof createDelegatedTaskCoordinator>[0]["applyAgent"];
     resolveDelegationStrengths?: Parameters<typeof createDelegatedTaskCoordinator>[0]["resolveDelegationStrengths"];
@@ -185,6 +187,7 @@ function createHarness(
       readHead: options.readHead,
       readWorkspaceRevision: options.readWorkspaceRevision,
       readResourceRoot: options.readResourceRoot,
+      readHelperHold: options.readHelperHold,
       resolveTurnRoute: options.resolveTurnRoute, cancelTurnRoute: options.cancelTurnRoute,
       ...(options.readAgentModel ? { readAgentModel: options.readAgentModel } : {}),
       ...(options.applyAgent ? { applyAgent: options.applyAgent } : {}),
@@ -852,7 +855,7 @@ describe("delegated task coordinator", () => {
     expect(harness.runTaskCalls).toHaveLength(1);
   });
 
-  test("the concurrency limit bounds live children per parent", async () => {
+  test("the concurrency limit bounds live children per parent: one more is queued, not started", async () => {
     const harness = createHarness({
       readOnly: true,
       concurrencyLimit: 2,
@@ -865,8 +868,8 @@ describe("delegated task coordinator", () => {
       delegateArgs({ delegationKey: "three" }),
     );
 
-    expect(third.accepted).toBe(false);
-    expect(third.reason).toBe("concurrency-limit-reached");
+    expect(third).toMatchObject({ accepted: true, duplicate: false, child: { phase: "pending", reason: "Queued: waiting for a free helper slot." } });
+    expect(third.message).toStartWith("Queued: waiting for a free helper slot.");
     expect(harness.runTaskCalls).toHaveLength(2);
   });
 
@@ -1286,9 +1289,9 @@ describe("delegated task coordinator", () => {
       harness.coordinator.delegate(delegateArgs({ delegationKey: "three" })),
     ]);
 
-    expect(responses.filter((response) => response.accepted)).toHaveLength(2);
-    const refused = responses.find((response) => !response.accepted);
-    expect(refused?.reason).toBe("concurrency-limit-reached");
+    // The third is held in the queue instead of starting past the limit.
+    expect(responses.every((response) => response.accepted)).toBe(true);
+    expect(responses.filter((response) => response.child?.phase === "pending")).toHaveLength(1);
     expect(harness.runTaskCalls).toHaveLength(2);
   });
 
@@ -2380,7 +2383,7 @@ describe("a detached helper whose turn ended", () => {
     expect(isDelegatedTaskWorking(running)).toBe(true);
     expect(taskCompletionSignalOf(running)).toBeNull();
     expect(await harness.coordinator.delegate(delegateArgs({ delegationKey: "other", lifecycle: "detached" })))
-      .toMatchObject({ accepted: false, reason: "concurrency-limit-reached" });
+      .toMatchObject({ accepted: true, child: { phase: "pending" } });
 
     release();
     await harness.coordinator.waitForInFlight();
@@ -2391,7 +2394,9 @@ describe("a detached helper whose turn ended", () => {
     expect(taskCompletionSignalOf(finished)).toMatchObject({ status: "completed", completedAt: finished.turnEndedAt });
     // It stays open for a follow-up, and no longer holds the slot.
     expect(resolveDelegatedTaskControls(finished).canFollowUp).toBe(true);
-    expect((await harness.coordinator.delegate(delegateArgs({ delegationKey: "other", lifecycle: "detached" }))).accepted).toBe(true);
+    await harness.coordinator.processQueue();
+    expect((await harness.coordinator.get({ parentTaskId: PARENT_TASK, delegationKey: "other" }))!.phase).not.toBe("pending");
+    expect(harness.runTaskCalls).toHaveLength(2);
   });
 
   test("counts as work again while a follow-up turn runs, and stopping that turn still cancels", async () => {
@@ -2440,5 +2445,117 @@ describe("a detached helper whose turn ended", () => {
     expect(await restarted.followUp({ ...key, prompt: "Too late.",
       expected: { delegatedTaskId: finished.delegatedTaskId, delegatedWorkspaceId: finished.delegatedWorkspaceId, attempt: finished.attempt } }))
       .toMatchObject({ accepted: false, reason: "invalid-state" });
+  });
+});
+
+describe("a helper that cannot start yet waits in the queue", () => {
+  const keyOf = (delegationKey: string) => ({ parentTaskId: PARENT_TASK, delegationKey });
+  // Applies no agent snapshot, so admission refuses the supervised start itself once nothing holds it.
+  const applyAgent = async (args: DelegateTaskArgs) => ({ ok: true as const, args, agentContentHash: "agent-hash" });
+  /** A host whose turns end only when the test releases them, by task. */
+  const heldTurns = () => {
+    const releases = new Map<string, () => void>();
+    return { releases, runTask: async (args: { taskId: string; onStarted?: (turnId: string) => void }) => {
+      const turnId = `turn-${args.taskId}`;
+      args.onStarted?.(turnId);
+      await new Promise<void>((resolve) => { releases.set(args.taskId, resolve); });
+      return { turnId };
+    } };
+  };
+
+  test("queued helpers start in the order they were queued as slots free up, also after a restart", async () => {
+    const turns = heldTurns();
+    const harness = createHarness({ readOnly: true, concurrencyLimit: 1, runTask: turns.runTask });
+    const first = await harness.coordinator.delegate(delegateArgs({ delegationKey: "one" }));
+    const second = await harness.coordinator.delegate(delegateArgs({ delegationKey: "two", prompt: "Second." }));
+    const third = await harness.coordinator.delegate(delegateArgs({ delegationKey: "three", prompt: "Third." }));
+    expect([second.child?.phase, third.child?.phase]).toEqual(["pending", "pending"]);
+    // Sending the same key again answers with the queued row; nothing is queued twice.
+    expect(await harness.coordinator.delegate(delegateArgs({ delegationKey: "two", prompt: "Second." })))
+      .toMatchObject({ accepted: true, duplicate: true, child: { phase: "pending" } });
+    // The limit still holds: a pass over the queue starts nothing while the slot is taken.
+    await harness.coordinator.processQueue();
+    expect(harness.runTaskCalls).toHaveLength(1);
+    // A queued helper is work the parent still waits for.
+    expect(isDelegatedTaskWorking((await harness.coordinator.get(keyOf("two")))!)).toBe(true);
+
+    // The process ends while both wait. The next one reads the queue back from the ledger.
+    turns.releases.get(first.child!.delegatedTaskId)!();
+    await harness.coordinator.waitForInFlight();
+    const restarted = harness.restart();
+    await restarted.reconcile();
+    await restarted.processQueue();
+    expect(harness.runTaskCalls).toHaveLength(2);
+    expect(harness.runTaskCalls[1]).toMatchObject({ prompt: expect.stringContaining("Second.") });
+    expect((await restarted.get(keyOf("two")))?.phase).toBe("running");
+    expect((await restarted.get(keyOf("three")))?.phase).toBe("pending");
+
+    turns.releases.get(second.child!.delegatedTaskId)!();
+    await restarted.waitForInFlight();
+    await restarted.processQueue();
+    expect(harness.runTaskCalls[2]).toMatchObject({ prompt: expect.stringContaining("Third.") });
+    expect((await restarted.get(keyOf("three")))?.phase).toBe("running");
+  });
+
+  test("a request that arrives while others wait queues behind them even when a slot is free", async () => {
+    const turns = heldTurns();
+    const harness = createHarness({ readOnly: true, concurrencyLimit: 1, runTask: turns.runTask });
+    const first = await harness.coordinator.delegate(delegateArgs({ delegationKey: "one" }));
+    await harness.coordinator.delegate(delegateArgs({ delegationKey: "two", prompt: "Second." }));
+    turns.releases.get(first.child!.delegatedTaskId)!();
+    await harness.coordinator.waitForInFlight();
+    const late = await harness.coordinator.delegate(delegateArgs({ delegationKey: "late", prompt: "Late." }));
+    expect(late.child?.phase).toBe("pending");
+    await harness.coordinator.processQueue();
+    expect((await harness.coordinator.get(keyOf("two")))?.phase).toBe("running");
+    expect((await harness.coordinator.get(keyOf("late")))?.phase).toBe("pending");
+  });
+
+  test("the tool call answers at once with why it is queued instead of waiting for an answer", async () => {
+    const turns = heldTurns();
+    const harness = createHarness({ readOnly: true, concurrencyLimit: 1, runTask: turns.runTask, parentDefaults: { providerId: "codex" } });
+    const caller = { taskId: PARENT_TASK, workspaceId: PARENT_WORKSPACE };
+    await harness.coordinator.delegateFromTool({ prompt: "First.", access: "read-only", wait: false }, caller);
+    const queued = await harness.coordinator.delegateFromTool({ prompt: "Second.", access: "read-only" }, caller);
+    expect(queued).toMatchObject({ accepted: true, child: { phase: "pending" } });
+    expect(queued.message).toContain("Queued: waiting for a free helper slot.");
+    expect(queued.message).toContain("Do not send it again");
+  });
+
+  test("a supervised helper waits for its paused run, shows why, and is dropped with the reason when it can no longer start", async () => {
+    let hold: import("../src/lib/runs/delegated-task").DelegationQueueHold | null = { kind: "usage-limit", resetsAt: "2026-08-10T05:00:00.000Z" };
+    const harness = createHarness({ readHelperHold: () => hold, readResourceRoot: () => "root-run", applyAgent });
+    const queued = await harness.coordinator.delegate(delegateArgs({ delegationKey: "paused", lifecycle: "supervised", agentConfigId: "agent-1" }));
+    expect(queued).toMatchObject({ accepted: true, child: { phase: "pending" } });
+    expect(queued.child!.reason).toMatch(/^Queued: the provider limit resets at \d{2}:\d{2}/);
+    // The reset time became unknown: the row says so.
+    hold = { kind: "usage-limit", resetsAt: null };
+    await harness.coordinator.processQueue();
+    expect((await harness.coordinator.get(keyOf("paused")))?.reason).toBe("Queued: waiting for the provider limit to reset.");
+
+    // The pause cleared, and admission refuses it for a reason waiting does not clear.
+    hold = null;
+    await harness.coordinator.processQueue();
+    const dropped = (await harness.coordinator.get(keyOf("paused")))!;
+    expect(dropped.phase).toBe("cancelled");
+    expect(dropped.reason).toStartWith("Dropped from the queue: Supervised saved-Agent execution is unavailable.");
+    expect(harness.runTaskCalls).toHaveLength(0);
+  });
+
+  test("a queued helper is dropped with a recorded reason when its parent's run ends, and a stop removes one without stopping a task", async () => {
+    let root: string | null = "root-run";
+    const harness = createHarness({ readHelperHold: () => ({ kind: "run-paused" }), readResourceRoot: () => root, applyAgent });
+    await harness.coordinator.delegate(delegateArgs({ delegationKey: "ends", lifecycle: "supervised", agentConfigId: "agent-1" }));
+    await harness.coordinator.delegate(delegateArgs({ delegationKey: "stopped", lifecycle: "supervised", agentConfigId: "agent-1", prompt: "Other." }));
+    expect((await harness.coordinator.get(keyOf("ends")))?.reason).toBe("Queued: waiting for the paused run to resume.");
+    expect(await harness.coordinator.stop({ ...keyOf("stopped"), reason: "not needed" })).toMatchObject({ accepted: true, child: { phase: "cancelled", reason: "not needed" } });
+    expect(harness.stopTaskCalls).toHaveLength(0);
+
+    root = null;
+    await harness.coordinator.processQueue();
+    expect(await harness.coordinator.get(keyOf("ends"))).toMatchObject({ phase: "cancelled", reason: "Dropped from the queue: the run ended before this could go ahead." });
+    const receipts = harness.store.listReceipts({ runId: (await harness.coordinator.get(keyOf("ends")))!.runId });
+    expect(receipts.at(-1)).toMatchObject({ type: "cancelled", detail: { code: "delegation-queue-dropped" } });
+    expect(harness.runTaskCalls).toHaveLength(0);
   });
 });

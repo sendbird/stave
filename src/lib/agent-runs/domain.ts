@@ -822,6 +822,8 @@ export const AGENT_RUN_EVENT_KINDS = [
   "host-stopped",
   /** The host started with the run still active, after a stop or a crash. */
   "host-started",
+  /** A reply to a delegated run's stage was queued, delivered or dropped (`reply-queue.ts`). */
+  "reply-queue",
 ] as const;
 export type AgentRunEventKind = (typeof AGENT_RUN_EVENT_KINDS)[number];
 

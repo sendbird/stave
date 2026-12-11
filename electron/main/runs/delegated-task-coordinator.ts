@@ -48,6 +48,9 @@ import {
   DELEGATED_TURN_COMPLETED_CODE,
   delegatedTaskFinishedAt,
   delegatedTaskTurnEndedAt,
+  describeDelegationQueueHold,
+  isQueuedDelegatedTask,
+  type DelegationQueueHold,
   isReservedDelegationKey,
   resolveDelegatedTaskControls,
   toDelegatedTaskSummary,
@@ -68,6 +71,8 @@ import {
   createPendingRun,
   createPendingRunStep,
   RUN_LEDGER_SCHEMA_VERSION,
+  RUN_QUEUED_CODE,
+  RUN_QUEUE_DROPPED_CODE,
   type RunReceiptDetail,
   type RunReceiptRecord,
   type RunRecord,
@@ -93,6 +98,9 @@ import { getModelCapability } from "../../../src/lib/providers/model-catalog";
 import { admitDelegationUsage, type ProviderUsageSummary, type TeamProviderId } from "../../../src/lib/agent-runs/provider-usage";
 import { formatAgentRunReportMarkdown } from "../../../src/lib/agent-runs/report-markdown";
 import { currentStageRecord } from "../../../src/lib/agent-runs/domain";
+import { REPLY_QUEUE_EVENT_KIND } from "../../../src/lib/agent-runs/reply-queue";
+import { i18n } from "../../../src/i18n/runtime";
+import { z } from "zod";
 
 /**
  * The delegated-task half of the run ledger. It records delegation; it never
@@ -103,6 +111,8 @@ import { currentStageRecord } from "../../../src/lib/agent-runs/domain";
 
 export interface DelegatedTaskLedgerPort {
   resumeRunStep?: (args: { runId: string; stepId: string; executionId: string; idempotencyKey: string; now: string; detail?: unknown; reenter?: boolean }) => RunLedgerTransitionResult;
+  /** Holds a delegation that cannot start yet. Absent, such a delegation is refused as before. */
+  queueRunStep?: (args: { run: RunRecord; step: RunStepRecord; idempotencyKey: string; detail?: unknown; now: string }) => RunLedgerTransitionResult;
   getRunAggregate(args: { runId: string; stepId: string }): {
     run: RunRecord;
     step: RunStepRecord;
@@ -304,6 +314,14 @@ interface DelegatedTaskCoordinatorDependencies {
   host: DelegatedTaskHostPort;
   concurrencyLimit: number;
   readResourceRoot?: (parentTaskId: string) => string | null | Promise<string | null>;
+  /**
+   * Why the parent's agent run cannot start one more supervised helper right
+   * now although it will be able to later; null when it can, or when the
+   * reason will not clear by itself (that one is refused where it is found).
+   */
+  readHelperHold?: (parentTaskId: string) => DelegationQueueHold | null | Promise<DelegationQueueHold | null>;
+  /** How often a non-empty queue is looked at again. A wait can clear without any delegation changing. */
+  queuePollMs?: number;
   now?: () => string;
   createExecutionId?: () => string;
   onError?: (error: unknown, context: { scope: string; runId: string }) => void;
@@ -609,6 +627,8 @@ export function createDelegatedTaskCoordinator(
     } catch (error) {
       reportError(error, { scope: "notify-change", runId: parentTaskId });
     }
+    // A child that settled may have freed the slot a queued one waits for.
+    scheduleQueuePass();
   };
 
   const clearMcpFollowUpExpiry = (stepId: string) => {
@@ -682,6 +702,8 @@ export function createDelegatedTaskCoordinator(
     return ledger.listActiveRunAggregatesByStepKind({ kind: DELEGATED_TASK_STEP_KIND }).filter((aggregate) => {
       const target = aggregate.step.target;
       if (!target || aggregate.run.id === args.runId || target.workspaceId !== args.workspaceId) return false;
+      // A queued subagent has not started: it writes nothing yet.
+      if (aggregate.step.status === "pending" && !aggregate.step.executionId) return false;
       // A parked detached subagent is not writing between its turns.
       if (aggregate.step.status === "waiting" && !inFlightByStepId.has(aggregate.step.id) &&
           !acceptedReceiptForRun(ledger, aggregate.run.id, aggregate.step.attempt)?.detail?.agentRunId) return false;
@@ -1078,6 +1100,8 @@ export function createDelegatedTaskCoordinator(
       const summary = summaryFromAggregate(ledger, aggregate);
       const target = aggregate.step.target;
       const executionId = aggregate.step.executionId;
+      // Queued, not started: nothing to compare against a live task. The queue pass starts or drops it.
+      if (summary && aggregate.step.status === "pending" && !executionId) return;
       if (!summary || !target || !executionId) {
         const transition = ledger.interruptRunStep({
           runId: aggregate.run.id,
@@ -1249,6 +1273,8 @@ export function createDelegatedTaskCoordinator(
         notifyChanged(parentTaskId);
       }
     }
+    // After a restart, what an earlier process queued is looked at here.
+    scheduleQueuePass();
     return { reconciled, deferred };
   };
 
@@ -1405,8 +1431,65 @@ export function createDelegatedTaskCoordinator(
     return withParentDelegationLock(args.parentTaskId, () =>
       stoppingTasks.has(args.parentTaskId)
         ? Promise.resolve(rejected("invalid-state", null, "parent-stopping"))
-        : admitDelegation(args, agentContentHash, agentAssignment, effort, resourceRootRunId, defaults),
+        : admitDelegation(args, agentContentHash, agentAssignment, effort, resourceRootRunId, defaults, parsed.data),
     );
+  };
+
+  // ── Queue ───────────────────────────────────────────────────────────────
+  // A delegation that cannot start for a reason that clears by itself is
+  // recorded as a step that has not started, with its request on the queue
+  // receipt. It is started in the order it was queued once the reason is gone,
+  // also after a restart, and dropped with a recorded reason when it can no
+  // longer start.
+  const QueuedRequestSchema = z.object({ args: z.unknown(), defaults: z.record(z.string(), z.unknown()).optional(), resourceRootRunId: z.string().nullable().optional() });
+  const queuedRequestFor = (ledger: DelegatedTaskLedgerPort, runId: string) => {
+    const stored = ledger.listRunReceipts({ runId }).find((receipt) => receipt.detail?.code === RUN_QUEUED_CODE && receipt.detail.queuedRequest)?.detail?.queuedRequest;
+    try { return stored ? QueuedRequestSchema.parse(JSON.parse(stored)) : null; } catch { return null; }
+  };
+  const queuedSteps = (ledger: DelegatedTaskLedgerPort) => ledger.listActiveRunAggregatesByStepKind({ kind: DELEGATED_TASK_STEP_KIND })
+    .filter(({ step }) => step.status === "pending" && !step.executionId)
+    .sort((left, right) => left.run.createdAt.localeCompare(right.run.createdAt) || left.run.id.localeCompare(right.run.id));
+  const dropQueued = (ledger: DelegatedTaskLedgerPort, aggregate: { run: RunRecord; step: RunStepRecord }, reason: string) => {
+    const transition = ledger.cancelRunStep({ runId: aggregate.run.id, stepId: aggregate.step.id, idempotencyKey: `queue-dropped:${aggregate.step.id}`,
+      detail: { code: RUN_QUEUE_DROPPED_CODE, message: reason, providerId: aggregate.step.target?.providerId }, error: reason, now: now() });
+    if (transition.accepted && !transition.duplicate) notifyChanged(aggregate.run.origin.id);
+  };
+  let queueTimer: ReturnType<typeof setTimeout> | null = null;
+  let queuePass: Promise<void> | null = null;
+  // True until a pass finds the queue empty, so a queue left by an earlier process is looked at.
+  let queueMayHold = true;
+  const scheduleQueuePass = (delayMs = 0) => {
+    if (queueTimer || !queueMayHold) return;
+    queueTimer = setTimeout(() => { queueTimer = null; void drainQueue(); }, delayMs);
+    queueTimer.unref?.();
+  };
+  const drainQueue = (): Promise<void> => {
+    queuePass ??= (async () => {
+      const ledger = await getLedger();
+      for (const aggregate of queuedSteps(ledger)) {
+        const parentTaskId = aggregate.run.origin.id;
+        const queued = queuedRequestFor(ledger, aggregate.run.id);
+        // i18n-ignore: a ledger row written by another version; never shown as a choice
+        if (!queued) { dropQueued(ledger, aggregate, "The queued request could not be read back."); continue; }
+        if (queued.resourceRootRunId && dependencies.readResourceRoot) {
+          let root: string | null;
+          try { root = await dependencies.readResourceRoot(parentTaskId); } catch { continue; }
+          // The run that queued it ended or was stopped: its helper no longer has a run to work for.
+          if (queued.resourceRootRunId !== root) { dropQueued(ledger, aggregate, i18n.t("workspace:delegatedTask.queueDroppedRunEnded")); continue; }
+        }
+        const response = await delegateChild(queued.args, queued.defaults as DelegationDefaults | undefined);
+        const fresh = ledger.getRunAggregate({ runId: aggregate.run.id, stepId: aggregate.step.id });
+        // Refused for a reason that waiting does not clear. A host that cannot be reached yet, and a
+        // workspace another subagent is still writing in, are asked again.
+        if (!response.accepted && response.reason !== "workspace-unavailable" && response.reason !== "workspace-writer-busy" && fresh?.step.status === "pending")
+          dropQueued(ledger, fresh, i18n.t("workspace:delegatedTask.queueDropped", { reason: response.message ?? response.reason ?? "" }));
+      }
+      queueMayHold = queuedSteps(ledger).length > 0;
+    })().catch((error) => reportError(error, { scope: "queue", runId: "*" })).finally(() => {
+      queuePass = null;
+      scheduleQueuePass(dependencies.queuePollMs ?? 5_000);
+    });
+    return queuePass;
   };
 
   /**
@@ -1422,6 +1505,8 @@ export function createDelegatedTaskCoordinator(
     effort: DelegatedTaskEffort | undefined = args.effort,
     expectedResourceRoot?: string | null,
     defaults: DelegationDefaults = {},
+    /** The request as it was sent, kept with a queued delegation so it starts as asked. */
+    requested: DelegateTaskArgs = args,
   ): Promise<DelegatedTaskActionResponse> => {
     const runId = buildDelegatedTaskRunId({
       parentTaskId: args.parentTaskId,
@@ -1465,11 +1550,14 @@ export function createDelegatedTaskCoordinator(
     const existingSummary = existing
       ? summaryFromAggregate(ledger, existing)
       : null;
-    const existingDetail = existing ? acceptedReceiptForRun(ledger, runId, existing.step.attempt)?.detail : null;
-    if (existing && existingDetail?.targetAccountProfileId !== defaults.mcpTarget?.targetAccountProfileId) {
+    // The row this key already queued, which this call may now start. It has no claim yet.
+    const queuedRow = existing && existing.step.status === "pending" && !existing.step.executionId ? existing : null;
+    const started = queuedRow ? null : existing;
+    const existingDetail = started ? acceptedReceiptForRun(ledger, runId, started.step.attempt)?.detail : null;
+    if (started && existingDetail?.targetAccountProfileId !== defaults.mcpTarget?.targetAccountProfileId) {
       return rejected("invalid-request", null, "This delegation key already belongs to a different account selection.");
     }
-    const mcpTarget = existing ? existingDetail : defaults.mcpTarget;
+    const mcpTarget = started ? existingDetail : defaults.mcpTarget;
     const { targetAccountProfileId, targetAccountLabel, server } = mcpTarget ?? {};
     const mcpSource = mcpTarget?.mcpSource ?? defaults.mcpTarget?.mcpSource;
     if (existing && args.retry && targetAccountProfileId) {
@@ -1482,7 +1570,7 @@ export function createDelegatedTaskCoordinator(
     // Counted per parent task over live children only, and never against the
     // delegation being re-sent, so a retry of a finished child cannot be
     // blocked by its own row.
-    const activeOthers = ledger
+    const others = ledger
       .listRunAggregatesByOrigin({
         originKind: "task",
         originId: args.parentTaskId,
@@ -1491,13 +1579,22 @@ export function createDelegatedTaskCoordinator(
       .flatMap((aggregate) => {
         const summary = summaryFromAggregate(ledger, aggregate);
         return summary && summary.runId !== runId ? [summary] : [];
-      })
-      .filter(isDelegatedTaskWorking);
-    if (activeOthers.length >= dependencies.concurrencyLimit) {
-      return rejected("concurrency-limit-reached", existingSummary);
+      });
+    // A queued child holds no slot: it waits for one.
+    const activeOthers = others.filter((child) => isDelegatedTaskWorking(child) && !isQueuedDelegatedTask(child));
+    const canQueue = Boolean(ledger.queueRunStep) && (!existing || Boolean(queuedRow)) && !args.retry;
+    // Queued children start in the order they were queued, so nothing new passes one that still waits.
+    const queuedAhead = others.some((child) => isQueuedDelegatedTask(child) &&
+      (!queuedRow || child.createdAt < queuedRow.run.createdAt || (child.createdAt === queuedRow.run.createdAt && child.runId < runId)));
+    let hold: DelegationQueueHold | null = null;
+    if (activeOthers.length >= dependencies.concurrencyLimit || (canQueue && queuedAhead)) {
+      if (!canQueue) return rejected("concurrency-limit-reached", existingSummary);
+      hold = { kind: "helper-slot" };
+    } else if (canQueue && args.lifecycle === "supervised" && dependencies.readHelperHold) {
+      hold = await Promise.resolve(dependencies.readHelperHold(args.parentTaskId)).catch(() => null);
     }
 
-    if (existingSummary && !args.retry) {
+    if (existingSummary && !args.retry && !queuedRow) {
       // The same key always names the same child. Re-sending it reports the
       // child that exists instead of starting a second one.
       if (isActiveDelegatedTaskPhase(existingSummary.phase)) {
@@ -1509,7 +1606,7 @@ export function createDelegatedTaskCoordinator(
     // A model's new attempt does not start where the account cannot run it,
     // or where it would spend what the user's other tasks still need. A
     // re-sent key that starts nothing keeps its own answer.
-    if (defaults.usageCheck && (!existingSummary || args.retry)) {
+    if (defaults.usageCheck && (!existingSummary || args.retry || queuedRow)) {
       const usage = dependencies.readProviderUsage
         ? await dependencies.readProviderUsage(accounts).catch(() => null)
         : null;
@@ -1521,7 +1618,7 @@ export function createDelegatedTaskCoordinator(
       if (!admission.ok) return rejected("usage-limited", existingSummary, admission.message.slice(0, 500));
     }
 
-    if (dependencies.dailyUsageLimit && (!existingSummary || args.retry)) {
+    if (dependencies.dailyUsageLimit && (!existingSummary || args.retry || queuedRow)) {
       const dailyRefusal = await dependencies.dailyUsageLimit(args.providerId);
       if (dailyRefusal) return rejected("usage-limited", existingSummary, dailyRefusal);
     }
@@ -1553,6 +1650,33 @@ export function createDelegatedTaskCoordinator(
       turnId: null,
       providerId: args.providerId,
     };
+    if (hold && ledger.queueRunStep) {
+      const reason = describeDelegationQueueHold(hold, new Date(now()));
+      // Written once, and again only when the reason it waits for changed.
+      if (!queuedRow || existingSummary?.reason !== reason) {
+        const queuedAt = now();
+        const transition = ledger.queueRunStep({
+          run: createPendingRun({ id: runId, kind: DELEGATED_TASK_RUN_KIND, origin: { kind: "task", id: args.parentTaskId },
+            ownership: { repositoryPath: args.repositoryPath, workspaceId: delegatedWorkspaceId, taskId: delegatedTaskId },
+            policy: buildDelegatedTaskPolicy(args.lifecycle),
+            provenance: { createdBy: "delegated-task-coordinator", schemaVersion: RUN_LEDGER_SCHEMA_VERSION }, now: queuedAt }),
+          step: createPendingRunStep({ id: stepId, runId, kind: DELEGATED_TASK_STEP_KIND, target, dependencyIds: [],
+            inputHash: hashDelegatedTaskInput(args, agentContentHash, targetAccountProfileId), now: queuedAt }),
+          idempotencyKey: `${args.delegationKey}:queued:${queuedAt}:${hold.kind}`,
+          detail: { message: reason, providerId: args.providerId, ...(args.model ? { model: args.model } : {}),
+            ...(queuedRow ? {} : { queuedRequest: JSON.stringify({ args: requested, defaults, resourceRootRunId: expectedResourceRoot ?? null }) }) },
+          now: queuedAt,
+        });
+        if (!transition.accepted) return rejected(toRejectionReason(transition.reason), summaryFromTransition(ledger, transition) ?? existingSummary);
+        notifyChanged(args.parentTaskId);
+      }
+      queueMayHold = true;
+      scheduleQueuePass(dependencies.queuePollMs ?? 5_000);
+      const fresh = ledger.getRunAggregate({ runId, stepId });
+      // i18n-ignore: model-facing delegation response
+      return { ...accepted({ duplicate: Boolean(queuedRow), child: fresh ? summaryFromAggregate(ledger, fresh) : existingSummary }),
+        message: `${reason} Stave starts it by itself when that clears, in the order it was queued, and its answer arrives with a later turn. Do not send it again or wait in a loop.` };
+    }
     const permissionPolicy = await dependencies.resolvePermissionPolicy?.({ parentTaskId: args.parentTaskId, delegatedTaskId, providerId: args.providerId, permissionProfile: args.permissionProfile, ...(args.access ? { access: args.access } : {}), ...(args.requestedPermissionProfile ? { requestedProfile: args.requestedPermissionProfile } : {}), agentConfigId: args.agentConfigId, agentPermission: agentAssignment?.snapshot.agent.permission });
     if (args.lifecycle === "supervised" && (!agentAssignment || !permissionPolicy || !dependencies.host.runAgentRun))
       return rejected("agent-refused", existingSummary, "Supervised saved-Agent execution is unavailable. No one-turn fallback was started.");
@@ -1887,7 +2011,8 @@ export function createDelegatedTaskCoordinator(
       },
     );
     const waitSeconds = resolveDelegatedTaskWaitSeconds(input.wait, input.access, Boolean(mcpTarget));
-    if (!waitSeconds || !response.accepted || !response.child) return response;
+    // A queued subagent has not started: the call answers with why it waits.
+    if (!waitSeconds || !response.accepted || !response.child || isQueuedDelegatedTask(response.child)) return response;
     return waitWithAdmission(parentTaskId, response, waitSeconds);
   };
 
@@ -2023,7 +2148,8 @@ export function createDelegatedTaskCoordinator(
       clearMcpFollowUpExpiry(resolved.stepId);
       stoppingTasks.add(resolved.child.delegatedTaskId);
       try {
-        if (!transition.duplicate && target) {
+        // A queued child never started: there is no task to stop.
+        if (!transition.duplicate && target && !isQueuedDelegatedTask(resolved.child)) {
           if (requestId) void dependencies.cancelTurnRoute?.(requestId).catch(() => {});
           // Cancelling the ledger row is the durable half; asking the delegated task
           // to stop is best effort, because a child that already ended is a
@@ -2180,11 +2306,20 @@ export function createDelegatedTaskCoordinator(
         const detail = read && !("missing" in read) ? read : null;
         const stage = detail?.stages.filter((record) => record.stageId === detail.agentRun.workflow.stages[detail.agentRun.currentStageIndex]?.id).at(-1);
         if (!detail || !stage || !dependencies.host.replyAgentRun) return rejected("invalid-state", resolved.child);
+        const seenSequence = detail.events.at(-1)?.sequence ?? 0;
+        let replied: unknown;
         try {
-          await dependencies.host.replyAgentRun({ agentRunId, stageId: stage.stageId, attempt: stage.attempt, feedback: args.prompt });
-        } catch {
-          return rejected("stale-execution", resolved.child);
+          replied = await dependencies.host.replyAgentRun({ agentRunId, stageId: stage.stageId, attempt: stage.attempt, feedback: args.prompt });
+        } catch (error) {
+          // The run's own words say what does not clear by waiting.
+          return rejected("stale-execution", resolved.child, error instanceof Error && error.message ? error.message.slice(0, 500) : undefined);
         }
+        // The run could not take the reply yet and holds it in its queue.
+        const queued = (replied as Partial<AgentRunDetail> | null)?.events?.findLast((event) =>
+          event.kind === REPLY_QUEUE_EVENT_KIND && event.sequence > seenSequence && event.detail.operation === "queued");
+        // i18n-ignore: model-facing delegation response
+        if (queued) return { ...accepted({ duplicate: false, child: resolved.child }),
+          message: `${typeof queued.detail.reason === "string" ? queued.detail.reason : "Queued."} Stave delivers the reply by itself when that clears. Do not send it again or wait in a loop.` };
         return accepted({ duplicate: false, child: resolved.child });
       }
       if (inFlightByStepId.has(resolved.stepId)) {
@@ -2337,6 +2472,9 @@ export function createDelegatedTaskCoordinator(
     stop: stopChild,
 
     reconcile,
+
+    /** Start or drop what waits in the queue now; the coordinator also does this by itself. */
+    processQueue: () => drainQueue(),
 
     /**
      * Settle the delegations this process started but has not yet recorded a

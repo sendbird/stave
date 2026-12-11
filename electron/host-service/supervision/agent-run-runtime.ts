@@ -1,6 +1,8 @@
 import { resolveAgentRunUsageLimitResumeAt, resolveUsageLimitRetryAt } from "../../../src/lib/agent-runs/usage-limit";
 import { agentRunBrowserRequested } from "./agent-run-browser";
 import { i18n } from "../../../src/i18n/runtime";
+import { REPLY_QUEUE_EVENT_KIND, pendingQueuedReplies, replyQueueEvent } from "../../../src/lib/agent-runs/reply-queue";
+import { describeDelegationQueueHold, type DelegationQueueHold } from "../../../src/lib/runs/delegated-task";
 import { buildTarsRunCommand } from "../tars-ownership";
 import { hasInheritedWorkspaceChecks, unmetInheritedWorkspaceChecks, unreportedStageCriteria } from "../../../src/lib/agent-runs/acceptance";
 import { describeStageReportReceipt, isPinnedReviewerStage, matchingIndependentReview, skippableWorkReviewStage } from "../../../src/lib/agent-runs/review-finalization";
@@ -171,6 +173,8 @@ const AGENT_RUN_TICK_INTERVAL_MS = 5_000;
 const WAIT_OBSERVATION_ANNOUNCE_MS = 60_000;
 /** Decisions that need no I/O chain within one tick, up to this bound. */
 const MAX_DECISIONS_PER_EVALUATION = 8;
+/** Replies that may wait for one delegated run at a time. */
+const MAX_QUEUED_REPLIES = 5;
 const RECENT_TURN_LIMIT = 20;
 const DETAIL_EVENT_LIMIT = 200;
 /**
@@ -212,7 +216,7 @@ type AgentRunStorePort = Pick<
   | "listRecentEvents"
   | "listEventsByKind"
   | "latestEventSequence"
-> & Partial<Pick<AgentRunStore, "resourceConfig" | "readResources" | "reserveChildResources" | "consumeResourceTurn" | "releaseResourceReservation" | "helperTurnRefusal">>;
+> & Partial<Pick<AgentRunStore, "resourceConfig" | "readResources" | "reserveChildResources" | "consumeResourceTurn" | "releaseResourceReservation" | "helperTurnRefusal" | "helperStartHold">>;
 
 export interface AgentRunTurnRow {
   id: string;
@@ -439,6 +443,8 @@ export interface AgentRunRuntime {
     /** Set when the reply runs on another model than the composer sent, so its route line can say so. */
     routeNote?: AgentRunReplyRouteNote } | null;
   resourceRootForTask: (taskId: string) => string | null;
+  /** Why this task's run cannot start one more helper now although it can later; see `AgentRunStore.helperStartHold`. */
+  helperStartHoldForTask: (taskId: string) => import("../../../src/lib/runs/delegated-task").DelegationQueueHold | null;
   getActiveAgentRunForTask: (taskId: string) => AgentRun | null;
   readDelegatedAgentRun: (args: AgentRunIdArgs) => Promise<DelegatedAgentRunRead>;
   /**
@@ -787,6 +793,46 @@ export function createAgentRunRuntime(deps: AgentRunRuntimeDependencies): AgentR
     return store.listEventsByKind(agentRun.id, ["resumed"]).some((event) => event.detail.delegationActivated === true);
   }
 
+  /** Why a reply to this delegated run's stage cannot be delivered now although it can be later; null when it can. */
+  async function replyHold(agentRun: AgentRun): Promise<DelegationQueueHold | null> {
+    const pausedHold = (run: AgentRun): DelegationQueueHold => run.pauseReason === "usage-limit"
+      ? { kind: "usage-limit", resetsAt: run.usageLimit?.resumeAt ?? null } : { kind: "run-paused" };
+    if (agentRun.state === "paused") return pausedHold(agentRun);
+    const link = store.resourceConfig?.(agentRun.id)?.link;
+    const root = link ? store.getAggregate(link.rootRunId)?.agentRun : null;
+    if (root?.state === "paused") return pausedHold(root);
+    const snapshot = await readSnapshot(agentRun);
+    return snapshot.exists && (snapshot.activeTurnId || snapshot.pendingApprovalCount || snapshot.pendingUserInputCount) ? { kind: "turn-in-progress" } : null;
+  }
+
+  /**
+   * Delivers the oldest queued reply as the run's next turn once nothing holds
+   * it, and drops the ones whose stage moved on. True when a turn was started.
+   */
+  async function deliverQueuedReply(aggregate: AgentRunAggregate): Promise<boolean> {
+    const { agentRun } = aggregate;
+    const pending = pendingQueuedReplies(store.listEventsByKind(agentRun.id, [REPLY_QUEUE_EVENT_KIND]));
+    if (pending.length === 0) return false;
+    const record = currentStageRecord(aggregate);
+    const open = workflowStageAt(agentRun, agentRun.currentStageIndex).kind === "ai" && !["completed", "skipped", "cancelled"].includes(record.status);
+    const current = pending.filter((reply) => open && reply.stageId === record.stageId && reply.attempt === record.attempt);
+    for (const reply of pending) {
+      if (!current.includes(reply)) recordEvent(agentRun, replyQueueEvent(agentRun.id, "dropped", reply, i18n.t("workspace:delegatedTask.replyDroppedStageMoved")));
+    }
+    const reply = current[0];
+    if (!reply || agentRun.state !== "running" || await replyHold(agentRun)) return false;
+    const runaway = runawayTurnStop(agentRun);
+    if (runaway?.action === "stop") { stopAtTurnCap(aggregate, runaway.detail); return true; }
+    if (!(await deps.isReportingAvailable({ fresh: true }))) return false;
+    const startedBefore = store.listEventsByKind(agentRun.id, ["turn-started"]).at(-1)?.sequence ?? 0;
+    await startAgentRunTurn(aggregate, { action: "start-stage-turn", stageIndex: agentRun.currentStageIndex, attempt: record.attempt, reason: "continue-after-user" },
+      "continue-after-user", `The user's reply to this stage waited in the queue and is delivered now:\n${reply.feedback}\n\nHandle this guidance once, continue the current stage, and report or block it using the stage tools. Do not restart the original assignment.`, true);
+    // A turn that did not start leaves the reply queued for the next tick.
+    if ((store.listEventsByKind(agentRun.id, ["turn-started"]).at(-1)?.sequence ?? 0) === startedBefore) return false;
+    recordEvent(agentRun, replyQueueEvent(agentRun.id, "delivered", reply, ""));
+    return true;
+  }
+
   function applyChange(change: AgentRunChange): AgentRunAggregate {
     store.apply(change, now());
     scriptRunner.onChange(change);
@@ -816,6 +862,9 @@ export function createAgentRunRuntime(deps: AgentRunRuntimeDependencies): AgentR
         }
       }
       forgetEndedRun(change.agentRun.id);
+      // A reply still queued for a run that ended has nothing left to continue.
+      for (const reply of pendingQueuedReplies(store.listEventsByKind(change.agentRun.id, [REPLY_QUEUE_EVENT_KIND])))
+        store.recordEvent(change.agentRun.id, replyQueueEvent(change.agentRun.id, "dropped", reply, i18n.t("workspace:delegatedTask.queueDroppedRunEnded")), now());
     }
     emit(change.agentRun);
     return requireAggregate(change.agentRun.id);
@@ -1951,6 +2000,9 @@ export function createAgentRunRuntime(deps: AgentRunRuntimeDependencies): AgentR
       if (endAgentRunIfLeft(aggregate, observation)) return;
       aggregate = await observeRunEventWait(aggregate, observation, signal);
       signal.throwIfAborted();
+      // A queued reply goes first: it is the guidance the next turn was waiting for.
+      if (await deliverQueuedReply(aggregate)) return;
+      signal.throwIfAborted();
       const decision = decideAgentRunAction({ aggregate, observation, now: now() });
       if (decision.action === "complete-stage" && !store.resourceConfig?.(agentRunId)?.link && store.resourceConfig?.(agentRunId)) {
         if ((store.readResources?.(agentRunId)?.activeHelpers ?? 0) > 0) return;
@@ -2482,6 +2534,7 @@ export function createAgentRunRuntime(deps: AgentRunRuntimeDependencies): AgentR
       const run = store.getActiveAgentRunForTask(taskId);
       return run && store.resourceConfig?.(run.id) ? run.id : null;
     },
+    helperStartHoldForTask: (taskId) => store.helperStartHold?.(taskId) ?? null,
     getActiveAgentRunForTask: (taskId) => store.getActiveAgentRunForTask(taskId),
     readDelegatedAgentRun: async (args) => store.getAggregate(args.agentRunId)
       ? { ...await getDetail(args), delegationActivated: delegatedRunActivated(requireAggregate(args.agentRunId).agentRun) }
@@ -2757,6 +2810,20 @@ export function createAgentRunRuntime(deps: AgentRunRuntimeDependencies): AgentR
         throw new AgentRunCommandError("stale-identity", "The delegated stage changed. Refresh before replying.");
       const authority = delegatedAuthority(agentRun);
       const feedback = args.feedback.trim();
+      // A reply that only has to wait (a paused run, a turn still going, a paused parent) is queued and
+      // delivered by the tick. A representative's reply keeps its own guarded path.
+      if (!guard && authority && delegatedRunActivated(agentRun) && workflowStageAt(agentRun, agentRun.currentStageIndex).kind === "ai" &&
+          feedback && feedback.length <= AGENT_RUN_LIMITS.maxFeedbackChars &&
+          (agentRun.state === "paused" || (agentRun.state === "running" && ["blocked", "stuck"].includes(record.status)))) {
+        const hold = await replyHold(agentRun);
+        if (hold) {
+          if (pendingQueuedReplies(store.listEventsByKind(agentRun.id, [REPLY_QUEUE_EVENT_KIND])).length >= MAX_QUEUED_REPLIES)
+            refuse(i18n.t("workspace:delegatedTask.replyQueueFull"));
+          recordEvent(agentRun, replyQueueEvent(agentRun.id, "queued", { key: randomUUID(), stageId: record.stageId, attempt: record.attempt,
+            feedback, reason: describeDelegationQueueHold(hold, now()) }));
+          return detailOf(agentRun.id);
+        }
+      }
       if (!authority || !delegatedRunActivated(agentRun) || agentRun.state !== "running" ||
           workflowStageAt(agentRun, agentRun.currentStageIndex).kind !== "ai" || !["blocked", "stuck"].includes(record.status) ||
           !feedback || feedback.length > AGENT_RUN_LIMITS.maxFeedbackChars)
@@ -3071,7 +3138,8 @@ function dispatch(runtime: AgentRunRuntime, action: HostAgentRunAction, args: un
     case "report-stage":
       return runtime.reportStage(args as { agentRunKey: string; report: unknown });
     case "resources-for-task":
-      return { rootRunId: runtime.resourceRootForTask(String((args as { taskId?: string })?.taskId ?? "")) };
+      return { rootRunId: runtime.resourceRootForTask(String((args as { taskId?: string })?.taskId ?? "")),
+        helperHold: runtime.helperStartHoldForTask(String((args as { taskId?: string })?.taskId ?? "")) };
     case "request-resources":
       return runtime.requestResources(args as { agentRunKey: string; request: unknown });
     case "block-stage":
