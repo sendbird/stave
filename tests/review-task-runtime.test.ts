@@ -446,9 +446,11 @@ describe("bringing the result back", () => {
   });
 
   test("checking fixes sends the earlier findings to a new review on the same model", async () => {
+    const clean = { status: "known" as const, revision: "r", cleanCommit: "a".repeat(40) };
     const result = await recheckReviewTask({
       getState: useAppStore.getState,
       review: REVIEW_CHILD,
+      revision: { source: clean, completed: clean, current: { status: "unknown", reason: "changing" } },
       originalPrompt: "Review only the current uncommitted working tree.",
       report: {
         verdict: "request-changes",
@@ -470,6 +472,7 @@ describe("bringing the result back", () => {
       title: "Re-check · Review · Uncommitted changes · GPT-5.5",
     });
     expect(args.prompt).toContain("Do not review from scratch.");
+    expect(args.prompt).toContain(clean.cleanCommit);
     expect(args.prompt).toContain('"id":"F2"');
     const empty = await recheckReviewTask({
       getState: useAppStore.getState,

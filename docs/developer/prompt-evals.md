@@ -95,12 +95,12 @@ Do not add this command to the normal test scripts or CI workflows.
 ## Blind Clarify and Sharpen comparison
 
 ```sh
-bun run eval:prompts -- --suite prompt-enhancement --provider codex --model gpt-6-luna --samples 1 --max-calls 8
+bun run eval:prompts -- --suite prompt-enhancement --provider codex --model gpt-6-luna --samples 1 --max-calls 10
 ```
 
-The suite sends each of four synthetic drafts through both production prompt
+The suite sends each of five synthetic drafts through both production prompt
 builders and applies the production output parser. The cap covers both depths
-(2 English + 2 Korean drafts × 2 depths × sample count). The CLI saves the
+((2 English + 3 Korean drafts) × 2 depths × sample count). The wording-only draft checks whether a review-related label triggers unrequested engineering steps. The CLI saves the
 randomized A/B packet as `<timestamp>.blind.json` and the depth labels, raw
 responses, native model evidence and errors as `<timestamp>.key.json`. Both use
 the ignored results directory by default. Use `--output-dir` to override it.

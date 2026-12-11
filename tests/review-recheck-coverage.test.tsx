@@ -86,6 +86,35 @@ describe("re-check request coverage", () => {
     expect(context?.ok && context.findings.map((finding) => finding.id)).toEqual(["F2", "F3"]);
   });
 
+  test("successive checks retain the original assignment once and drop resolved findings", () => {
+    const scope = "Check the parser against the spec. Keep the ```text``` example.";
+    let originalPrompt = buildReviewRecheckPrompt({ originalPrompt: scope, report: originals });
+    const remaining = parse([{ id: "F1", status: "resolved" }]);
+    const sizes = new Set<number>();
+    for (let round = 0; round < 4; round++) {
+      originalPrompt = buildReviewRecheckPrompt({ originalPrompt, report: remaining });
+      expect(originalPrompt.split(scope)).toHaveLength(2);
+      expect(originalPrompt).not.toContain("Problem F1");
+      sizes.add(originalPrompt.length);
+    }
+    expect(sizes.size).toBe(1);
+  });
+
+  test("older nested requests recover the first scope and clipped ones fall back to the findings", () => {
+    const envelope = (body: string, fence: string) => [
+      "Re-check an earlier review of this workspace. Do not review from scratch.",
+      "Earlier reviewer's instructions, for scope:", fence + "text", body, fence, "",
+      "Answer with a short written summary first.",
+    ].join("\n");
+    const old = envelope(envelope("Verify the restore contract.", "````"), "`````");
+    const restored = buildReviewRecheckPrompt({ originalPrompt: old, report: originals });
+    expect(restored).toContain("Verify the restore contract.");
+    expect(restored.split("Earlier reviewer's instructions, for scope:")).toHaveLength(2);
+    const clipped = buildReviewRecheckPrompt({ originalPrompt: old.slice(0, 140), report: originals });
+    expect(clipped).toContain("Original review instructions unavailable");
+    expect(readReviewRecheckFindings(clipped)?.ok).toBe(true);
+  });
+
   test("a malformed re-check request fails safe, while a normal first review keeps its behavior", () => {
     const badPrompt = prompt.replace('"id":"F1"', '"id":"F2"');
     expect(parseReviewFindingsForPrompt(block([]), badPrompt)).toEqual({ ok: false, reason: "invalid" });
