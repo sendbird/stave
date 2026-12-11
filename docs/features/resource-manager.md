@@ -352,7 +352,17 @@ sub-agent worktrees. It reads Git, activity and disk data without archiving,
 removing or changing worktrees, branches, files or cleanup history.
 
 Each row shows blockers such as uncommitted changes, a running turn or an
-open terminal. `preview.dirty` reports changes Git sees, excluding Stave's
+open terminal. Work reasons say what state holds the workspace: work or a run
+that is executing, one that waits for you, one that is paused or taken over, a
+pull request that is still open, or a publish that did not finish. Once the
+workspace's pull request has merged the commit its branch is on, waiting,
+paused and taken-over work and a failed publish no longer hold it, and Stave
+records the merge on that work; work that is executing and local changes
+still do. When only waiting or paused work refuses an archive, **Archive
+anyway** archives it: the branch, the history and the work's record stay, and
+Restore brings the workspace back. It never overrules executing work,
+uncommitted or unpushed changes, an open terminal or a failed safety check.
+`preview.dirty` reports changes Git sees, excluding Stave's
 managed dependency link for registered workspaces. `preview.branchMerge` uses
 the local default branch and, for a workspace with a checkout, the squash-merge
 evidence above. Pull request status is reported separately for

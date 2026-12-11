@@ -1690,7 +1690,7 @@ workspaces**. Turn on **Tidy automatically** in the same menu or in **Settings
 default. Pull request evidence needs the GitHub CLI; without it, Tidy uses Git
 evidence only.
 
-Archived workspace history remains available in message search. Archived hits open read-only; Restore restores the workspace before editing. Bulk task archive skips archived workspaces until restored. Cleanup refuses work with unfinished turns, running children or active runs.
+Archived workspace history remains available in message search. Archived hits open read-only; Restore restores the workspace before editing. Bulk task archive skips archived workspaces until restored. Cleanup refuses work with unfinished turns, running children or active runs, and names what holds a workspace: work that is executing, waiting for you, paused or taken over, an open pull request, or a publish that did not finish. After the workspace's pull request merges the commit its branch is on, waiting or paused work and a failed publish no longer hold it. When only waiting or paused work refuses an archive, **Archive anyway** archives it and keeps the branch, the history and the work's record; it never overrules executing work, unsaved or unpushed changes or an open terminal.
 
 **Left by sub-agents** lists the worktrees Claude Code sub-agents left at
 `<project>/.claude/worktrees/agent-<id>`: "Worktrees left by Claude Code

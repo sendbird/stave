@@ -728,7 +728,7 @@ export function RepositoryWorkspaceSidebar(args: {
     });
   }
 
-  const archiveSelectedWorkspace = (keepWorktree = false) => {
+  const archiveSelectedWorkspace = (keepWorktree = false, force = false) => {
     if (!workspaceToClose) return;
     const target = workspaceToClose;
     setClosingWorkspaceId(target.id);
@@ -744,7 +744,7 @@ export function RepositoryWorkspaceSidebar(args: {
           return;
         }
       }
-      const outcome = await closeWorkspace({ workspaceId: target.id, preserveLocalWork: true, keepWorktree });
+      const outcome = await closeWorkspace({ workspaceId: target.id, preserveLocalWork: true, keepWorktree, force });
       // Archived either way; a leftover folder keeps the dialog open to say so.
       if (outcome?.leftoverFiles) setArchiveError("worktreeLeftoverFiles"); else setWorkspaceToClose(null);
     })().catch((error: unknown) => {
@@ -1858,6 +1858,7 @@ export function RepositoryWorkspaceSidebar(args: {
             path={workspaceToClose.path}
             busy={closingWorkspaceId !== null}
             keep={() => archiveSelectedWorkspace(true)}
+            force={() => archiveSelectedWorkspace(false, true)}
             trashTarget={currentRepositoryPath ? { workspaceId: workspaceToClose.id, repositoryPath: currentRepositoryPath } : undefined}
             onTrashed={() => setWorkspaceToClose(null)}
           />

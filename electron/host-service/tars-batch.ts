@@ -72,7 +72,7 @@ export function createTarsBatchRuntime(ports: {
     // A detached checkout has no branch to look up; inspection already read its opened publications.
     if (workspace.reasons.includes("prMerged") || isDetachedHead(workspace.branch)) return null;
     const pr = await (ports.pr ?? fetchGitHubPrStatus)({ cwd: workspace.repositoryPath, target: workspace.branch });
-    return !pr.ok ? "prStatusUnavailable" : pr.pr?.state === "OPEN" ? "publicationPending" : null;
+    return !pr.ok ? "prStatusUnavailable" : pr.pr?.state === "OPEN" ? "pullRequestOpen" : null;
   };
 
   async function previewItems(action: TarsBatchAction): Promise<Pick<TarsBatchRecord, "items" | "omitted">> {

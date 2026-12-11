@@ -204,7 +204,7 @@ export function createWorkspaceManagementActions(args: {
   } = args;
 
   return {
-    closeWorkspace: async ({ workspaceId, onlyIfInactive = false, preserveLocalWork = false, keepWorktree = false }) => {
+    closeWorkspace: async ({ workspaceId, onlyIfInactive = false, preserveLocalWork = false, keepWorktree = false, force = false }) => {
       const state = get();
       const workspace = state.workspaces.find(
         (item) => item.id === workspaceId,
@@ -244,6 +244,7 @@ export function createWorkspaceManagementActions(args: {
       const result = await runWorkspaceCleanupAction(cleanup, {
         action: "archive", workspaceId, repositoryPath,
         ...(preserveLocalWork ? { preserveLocalWork: true, ...(keepWorktree ? { keepWorktree: true } : { saveChanges: true }) } : {}),
+        ...(force ? { force: true } : {}),
       });
       if (!result.ok) throw new Error(result.reason ?? "Workspace archive was refused"); // i18n-ignore: diagnostic
       // Archived, but Git left files it could not delete in the worktree folder.

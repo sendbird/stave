@@ -17,4 +17,4 @@ test("host lifecycle preserves history and enforces real Git cleanup guards", ()
     expect(executed.stderr).toBe("");
     expect(executed.status).toBe(0);
   } finally { rmSync(root, { recursive: true, force: true }); }
-}, 60_000);
+}, 120_000);

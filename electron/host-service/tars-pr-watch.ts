@@ -1,7 +1,7 @@
 import { readTarsPrFeedback } from "./tars-pr-feedback";
 import { parseTarsPrChecks, tarsPrWatchEpisode, TarsPrReviewInputSchema } from "../../src/lib/tars/pr-checks";
 import { parseTarsDecisionId } from "../../src/lib/tars/decisions";
-import { tarsResultStanding, type TarsPublication } from "../../src/lib/tars/publication";
+import { tarsPublicationSettledByMerge, tarsResultStanding, type TarsObservedPullRequest, type TarsPublication } from "../../src/lib/tars/publication";
 import type { TarsResponsibility } from "../../src/lib/tars/types";
 import type { TarsConversationStore } from "../persistence/tars-conversation-store";
 import type { TarsStore } from "../persistence/tars-store";
@@ -12,6 +12,18 @@ export const TARS_PR_POLL_MS = [60_000, 120_000, 240_000, 300_000] as const;
 // Three hours bounds unattended reads, including across restarts; another head does not reset it.
 export const TARS_PR_WATCH_MS = 3 * 60 * 60_000;
 const FIELDS = "state,isDraft,headRefName,headRefOid,statusCheckRollup";
+const MERGED_FIELDS = "state,number,url,headRefName,headRefOid,baseRefName,isCrossRepository";
+
+/** The merged pull requests of one head branch, as `gh pr list --json` prints them; anything else reads as none. */
+function parseMergedPullRequests(stdout: string): TarsObservedPullRequest[] {
+  let rows: unknown;
+  try { rows = JSON.parse(stdout); } catch { return []; }
+  if (!Array.isArray(rows)) return [];
+  return rows.filter((row): row is TarsObservedPullRequest => typeof row === "object" && row !== null
+    && typeof (row as TarsObservedPullRequest).state === "string" && typeof (row as TarsObservedPullRequest).number === "number"
+    && typeof (row as TarsObservedPullRequest).url === "string" && typeof (row as TarsObservedPullRequest).headRefName === "string"
+    && typeof (row as TarsObservedPullRequest).headRefOid === "string");
+}
 class TerminalWatchError extends Error {}
 
 type Ports = Pick<TarsPublishPorts, "run" | "resolveWorkspace" | "now" | "onError"> & {
@@ -26,6 +38,38 @@ export function createTarsPrWatcher(ports: Ports) {
   let running: Promise<void> | null = null;
   let stopped = false;
   const confirming = new Map<string, Promise<void>>();
+  // When each failed publication is next read for a merge; in memory, so every host start reads once.
+  const mergeReads = new Map<string, { key: string; nextAt: number; polls: number }>();
+  /**
+   * A failed publication is not watched, so a pull request opened another way
+   * for the same commit could merge without Stave ever recording it: the work
+   * kept waiting on a publish that could only fail again. This reads the
+   * branch's merged pull requests on the watch's backoff, for the watch's
+   * window after the failure and once per host start after it, and records a
+   * merge of the published commit (`tarsPublicationSettledByMerge`).
+   */
+  async function settleMerged(row: TarsResponsibility, publication: TarsPublication) {
+    const at = Date.parse(now());
+    const key = `${publication.commit}:${publication.updatedAt}`;
+    const known = mergeReads.get(row.id);
+    const state = known?.key === key ? known : { key, nextAt: 0, polls: 0 };
+    if (state.nextAt > at) return;
+    if (state.polls > 0 && at - Date.parse(publication.updatedAt) >= TARS_PR_WATCH_MS) return;
+    mergeReads.set(row.id, { key, polls: state.polls + 1, nextAt: at + TARS_PR_POLL_MS[Math.min(state.polls, TARS_PR_POLL_MS.length - 1)]! });
+    const workspace = await ports.resolveWorkspace(row);
+    if (!workspace) return;
+    const listed = await ports.run("gh", ["pr", "list", `--head=${publication.branch}`, "--state=merged", `--json=${MERGED_FIELDS}`], workspace.path);
+    if (!listed.ok) return;
+    for (const pr of parseMergedPullRequests(listed.stdout)) {
+      const patch = tarsPublicationSettledByMerge(row, pr, now());
+      if (!patch) continue;
+      const current = ports.responsibilities.get(row.id);
+      // A retry or a continuation that raced this read wins.
+      if (current && current.revision === row.revision) ports.responsibilities.patch(row.id, current.revision, patch, now());
+      mergeReads.delete(row.id);
+      return;
+    }
+  }
   async function read(row: TarsResponsibility) {
     const workspace = await ports.resolveWorkspace(row);
     if (!workspace || !row.publication?.number) throw new Error("The published workspace is unavailable.");
@@ -48,6 +92,12 @@ export function createTarsPrWatcher(ports: Ports) {
     for (const row of ports.responsibilities.snapshot().responsibilities) {
       if (stopped) break;
       const publication = row.publication;
+      if (publication?.state === "failed" && publication.commit) {
+        // Cancelled work can no longer publish, so its failed record holds nothing back.
+        if (row.state === "cancelled") continue;
+        try { await settleMerged(row, publication); } catch (error) { ports.onError?.(error); }
+        continue;
+      }
       if (publication?.state !== "opened" || !publication.number || !publication.commit) continue;
       const at = now();
       const watch = publication.watch ?? { startedAt: at, nextAt: at, polls: 0, stopped: null, fixRounds: 0 };

@@ -1520,7 +1520,11 @@ and commit without changing its draft status. If the create command fails or
 its response is incomplete, Stave checks GitHub for that same PR before
 reporting a failure. If it cannot verify the match, the PR goal stays unfinished. Each step is saved on the work, so **Retry**
 continues where it stopped, and a restart in the middle turns it into a
-retryable stop. If the previous base disappeared before the PR opened,
+retryable stop. A failed publish whose commit reached a pull request another
+way and merged is recorded as published and merged, and work that only waited
+for that pull request completes: Stave reads the branch's merged pull requests
+for three hours after the failure, once at each start after that, and whenever
+you check the workspace for cleanup. If the previous base disappeared before the PR opened,
 the retry card explains why the remote default is the replacement base. A
 retry after a successful push checks the remote head. If the work branch was
 deleted, the retry pushes the saved verified commit again before creating the

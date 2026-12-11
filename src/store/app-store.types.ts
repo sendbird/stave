@@ -431,6 +431,8 @@ export interface AppState
     /** The user confirmed a manual archive that preserves local work. */
     preserveLocalWork?: boolean;
     keepWorktree?: boolean;
+    /** The user chose "Archive anyway" after a refusal that only named waiting or paused work. */
+    force?: boolean;
     /** Bulk cleanup must stop if the workspace becomes active or awaits input. */
     onlyIfInactive?: boolean;
     /** Resolves without a value when nothing was archived. */

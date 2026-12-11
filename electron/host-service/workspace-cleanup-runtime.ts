@@ -19,11 +19,12 @@ import { listWorkspaceShelfLinks, removeWorkspaceShelfLinks, restoreWorkspaceShe
 import { runWorkspacePreparation } from "./workspace-preparation";
 import { workspaceExecutionGate } from "../shared/workspace-execution-gate";
 import { getScriptStatuses } from "../main/workspace-scripts";
-import { isTarsTrayPinned } from "../../src/lib/tars/clearing";
-import { isNotificationPendingAttention } from "../../src/lib/notifications/notification.types";
+import { currentStageRecord } from "../../src/lib/agent-runs/domain";
+import { tarsPublicationSettledByMerge } from "../../src/lib/tars/publication";
+import { workCleanupBlockers, responsibilityCleanupBlockers } from "./workspace-cleanup-work";
 import { worktreeStatusHasMeaningfulChanges } from "../../src/lib/workspace-archive-status";
 import { isDetachedHead } from "../../src/lib/detached-head";
-import { DEFAULT_WORKSPACE_CLEANUP_POLICY, WorkspaceCleanupStateSchema, WorkspaceCleanupPolicySchema, WorkspaceCleanupActArgsSchema, SubAgentWorktreeRemoveArgsSchema, subAgentWorktreeDiskId, type SubAgentWorktreeRemoveArgs, type WorkspaceCleanupActArgs, type WorkspaceCleanupPolicy, type WorkspaceCleanupPreview, type WorkspaceCleanupResult, type WorkspaceCleanupRow, type WorkspaceTidyArgs } from "../../src/lib/workspace-cleanup-contract";
+import { DEFAULT_WORKSPACE_CLEANUP_POLICY, WORKSPACE_ARCHIVE_FORCEABLE_REASONS, WorkspaceCleanupStateSchema, WorkspaceCleanupPolicySchema, WorkspaceCleanupActArgsSchema, SubAgentWorktreeRemoveArgsSchema, subAgentWorktreeDiskId, type SubAgentWorktreeRemoveArgs, type WorkspaceCleanupActArgs, type WorkspaceCleanupPolicy, type WorkspaceCleanupPreview, type WorkspaceCleanupResult, type WorkspaceCleanupRow, type WorkspaceTidyArgs } from "../../src/lib/workspace-cleanup-contract";
 
 const DAY = 86400_000;
 /**
@@ -39,14 +40,7 @@ const canonical = (path: string) => { try { return realpathSync(path); } catch {
  */
 const gitLines = (text: string) => text.split("\n").map(line => line.endsWith("\r") ? line.slice(0, -1) : line);
 
-export function responsibilityCleanupBlocker(responsibilities: Array<{ executionWorkspaceId: string | null; state: string; publication?: { state: string; watch?: unknown; checks?: unknown } }>, workspaceId: string): string | null {
-  for (const work of responsibilities.filter(work => work.executionWorkspaceId === workspaceId)) {
-    if (!["completed", "cancelled"].includes(work.state)) return "responsibilityRunning";
-    // An opened publication is a draft until the host has verified it merged/closed.
-    if (work.publication && work.publication.state !== "opened") return "publicationPending";
-  }
-  return null;
-}
+export { responsibilityCleanupBlockers } from "./workspace-cleanup-work";
 
 export function createWorkspaceCleanupRuntime(ports: {
   store: () => SqliteStore;
@@ -74,6 +68,8 @@ export function createWorkspaceCleanupRuntime(ports: {
     restoredByUser: (repositoryPath, workspaceId) => saved().userRestoredAt?.[failureKey(repositoryPath, workspaceId)] !== undefined,
   });
   const mergedAtByWorkspace = new Map<string, number>();
+  /** Workspaces whose last inspection read their pull request as merged at the branch tip (`workspace-cleanup-work.ts`). */
+  const shippedWorkspaces = new Set<string>();
   const prSavedTips = new Map<string, "merged" | "saved">();
   /** For a tip whose pull request merged: the branch it merged into and the pull request's head commit. */
   const prMergedInto = new Map<string, { base: string; head: string }>();
@@ -147,7 +143,40 @@ export function createWorkspaceCleanupRuntime(ports: {
     if (stateReadable) ports.store().writeWorkspaceCleanupState(state);
     return state.policy;
   }
-  function hostBlockers(row: WorkspaceCleanupRow, action?: WorkspaceCleanupActArgs["action"]) {
+  /** The saved work rows of one workspace that `workCleanupBlockers` reads. */
+  function workState(workspaceId: string) {
+    const store = ports.store();
+    return {
+      workspaceId,
+      responsibilities: store.tars.snapshot().responsibilities.filter(work => work.executionWorkspaceId === workspaceId),
+      pendingPublish: new Set(store.listWorkspaceCleanupPendingPublications()),
+      runs: store.agentRuns.listActiveAgentRuns().filter(run => run.workspaceId === workspaceId).map(run => {
+        let stageStatus: string | null = null;
+        try { const aggregate = store.agentRuns.getAggregate(run.id); stageStatus = aggregate ? currentStageRecord(aggregate).status : null; } catch { /* Unreadable reads as executing. */ }
+        return { state: run.state, stageStatus };
+      }),
+      notifications: store.listNotifications().filter(notification => notification.workspaceId === workspaceId),
+    };
+  }
+  /**
+   * Records on a failed publication that GitHub merged its commit, so the work's
+   * card, its notification and this list all stop waiting for a retry.
+   */
+  function settleMergedPublications(workspaceId: string, pullRequest: { state: string; number: number; url: string; headRefName: string; headRefOid: string | null; baseRefName?: string }) {
+    const head = pullRequest.headRefOid;
+    if (!head) return;
+    const store = ports.store();
+    for (const work of store.tars.snapshot().responsibilities) {
+      if (work.executionWorkspaceId !== workspaceId) continue;
+      const at = new Date(now()).toISOString();
+      const patch = tarsPublicationSettledByMerge(work, { ...pullRequest, headRefOid: head }, at);
+      if (!patch) continue;
+      // The saved record is a convenience here; the archive decision already used the live reading.
+      try { store.tars.patch(work.id, work.revision, patch, at); } catch (error) { console.warn("[workspace-cleanup] a merged publication could not be recorded", error); }
+    }
+  }
+  /** `shipped` null leaves the work reasons out, for a caller that adds them after reading the pull request. */
+  function hostBlockers(row: WorkspaceCleanupRow, action?: WorkspaceCleanupActArgs["action"], shipped: boolean | null = shippedWorkspaces.has(row.id)) {
     const store = ports.store();
     const repository = store.loadRepositoryRegistry().find(repo => canonical(repo.repositoryPath) === canonical(row.repositoryPath));
     const reasons: string[] = [];
@@ -167,13 +196,7 @@ export function createWorkspaceCleanupRuntime(ports: {
     if (!row.branchOnly) reasons.push(...workspaceRunningCleanupBlockers(store, row.id));
     if (ports.hasTerminals(row.id)) reasons.push("terminalOpen");
     if (getScriptStatuses({ workspaceId: row.id }).some(script => script.running)) reasons.push("scriptRunning");
-    if (store.agentRuns.listActiveAgentRuns().some(run => run.workspaceId === row.id)) reasons.push("runningRun");
-    if (store.listNotifications().some(notification => notification.workspaceId === row.id && isNotificationPendingAttention(notification))) reasons.push("attention");
-    const responsibilities = store.tars.snapshot().responsibilities;
-    const pendingPublish = new Set(store.listWorkspaceCleanupPendingPublications());
-    if (responsibilities.some(work => work.executionWorkspaceId === row.id && isTarsTrayPinned(work, pendingPublish))) reasons.push("publicationPending");
-    const responsibility = responsibilityCleanupBlocker(responsibilities, row.id);
-    if (responsibility) reasons.push(responsibility);
+    if (shipped !== null) reasons.push(...workCleanupBlockers(workState(row.id), shipped));
     return reasons;
   }
   /**
@@ -324,7 +347,10 @@ export function createWorkspaceCleanupRuntime(ports: {
     signal?.throwIfAborted();
     const checkGit: typeof git = (cwd, args) => git(cwd, args, signal);
     if (row.leftoverFiles && !preview) return { ...row, blockers: ["worktreeLeftoverFiles"] };
-    const blockers = hostBlockers(row, action);
+    // Read as not shipped first: the pull request below may withdraw the work reasons.
+    const work = workState(row.id);
+    const workHolds = workCleanupBlockers(work, false);
+    const blockers = hostBlockers(row, action, null);
     const reasons: string[] = [...row.reasons];
     if (row.leftoverFiles) blockers.push("worktreeLeftoverFiles");
     let branchDeletable = false;
@@ -382,8 +408,11 @@ export function createWorkspaceCleanupRuntime(ports: {
     }
     const inactiveDays = row.lastActive ? Math.floor((now() - Date.parse(row.lastActive)) / DAY) : 0;
     if (inactiveDays > 0) reasons.push(`inactive:${inactiveDays}`);
-    const responsibilities = ports.store().tars.snapshot().responsibilities.filter(work => work.executionWorkspaceId === row.id);
-    if (responsibilities.length && !responsibilityCleanupBlocker(responsibilities, row.id)) reasons.push("responsibilityEnded");
+    const responsibilities = work.responsibilities;
+    // A pull request that is open, or whose state could not be read, still holds published work.
+    const unsettled = (status: Awaited<ReturnType<typeof readPr>>, samePullRequest = true) =>
+      !status.ok || !status.pr || !samePullRequest ? "prStatusUnavailable" : ["MERGED", "CLOSED"].includes(status.pr.state) ? null : "pullRequestOpen";
+    let shipped = false;
     // Publishing work is protected until the host reads the current PR state.
     // A detached checkout has no branch of its own, so each opened publication reads
     // its own pull request. Only a merge is final; a closed pull request can reopen.
@@ -392,10 +421,13 @@ export function createWorkspaceCleanupRuntime(ports: {
         if (publication?.state !== "opened" || publication.watch?.stopped === "merged") continue;
         const status = await readPr({ cwd: row.repositoryPath, target: publication.url ?? publication.branch }, signal);
         signal?.throwIfAborted();
-        const samePullRequest = publication.number === null || status.pr?.number === publication.number;
-        if (!status.ok || !status.pr || !samePullRequest || !["MERGED", "CLOSED"].includes(status.pr.state)) { blockers.push("publicationPending"); break; }
+        const held = unsettled(status, publication.number === null || status.pr?.number === publication.number);
+        if (held) { blockers.push(held); break; }
       }
-    } else if ((preview && row.branch && !blockers.includes("defaultWorkspace")) || checkPr || responsibilities.some(work => work.publication?.state === "opened")) {
+      // A merge the pull request read cannot withdraw anything for this row; the saved reasons stand.
+    } else if ((preview && row.branch && !blockers.includes("defaultWorkspace")) || checkPr || responsibilities.some(work => work.publication?.state === "opened")
+      // Work that only a merge can settle: read whether it merged.
+      || (row.branch && workHolds.join() !== workCleanupBlockers(work, true).join())) {
       const status = await readPr({ cwd: linked ? row.path : row.repositoryPath, target: row.branch, requireMatchingBranchTip: true }, signal);
       signal?.throwIfAborted();
       if (preview) {
@@ -406,11 +438,18 @@ export function createWorkspaceCleanupRuntime(ports: {
       } else mergedAtByWorkspace.delete(row.id);
       if (status.ok && status.pr?.state === "MERGED") {
         reasons.push("prMerged");
+        // `requireMatchingBranchTip`: the merged head is the commit this branch is on.
+        shipped = true;
         const mergedAt = Date.parse(status.pr.mergedAt ?? "");
         if (!preview && Number.isFinite(mergedAt) && mergedAt <= now()) mergedAtByWorkspace.set(row.id, mergedAt);
+        settleMergedPublications(row.id, status.pr);
       }
-      if (responsibilities.some(work => work.publication?.state === "opened") && (!status.ok || !status.pr || !["MERGED", "CLOSED"].includes(status.pr.state))) blockers.push("publicationPending");
+      const held = responsibilities.some(work => work.publication?.state === "opened") ? unsettled(status) : null;
+      if (held) blockers.push(held);
     }
+    if (shipped) shippedWorkspaces.add(row.id); else shippedWorkspaces.delete(row.id);
+    blockers.push(...workCleanupBlockers(shipped ? workState(row.id) : work, shipped));
+    if (responsibilities.length && !responsibilityCleanupBlockers(shipped ? workState(row.id).responsibilities : responsibilities, row.id, { shipped }).length) reasons.push("responsibilityEnded");
     signal?.throwIfAborted();
     const hasWorktree = row.path && existsSync(row.path);
     let bytes = signal && hasWorktree ? disk.peek(row.id, row.path)?.bytes ?? null : null;
@@ -615,7 +654,10 @@ export function createWorkspaceCleanupRuntime(ports: {
         // A detached checkout has no branch, so a branch deletion request has nothing to delete.
         const deleteBranch = !isDetachedHead(row.branch) && (args.action === "deleteBranch" || args.deleteBranch === true);
         if (args.saveChanges && !willSave(row) && !preserveLocalWork) throw new Error("savedChangesUnavailable");
+        // Only a person overrules a refusal, and only for an archive: it is reversible.
+        const force = args.action === "archive" && args.force === true && !automatic && !unattended;
         const remainingBlockers = (current: WorkspaceCleanupRow, blockers: string[]) => blockers.filter(blocker =>
+          !(force && WORKSPACE_ARCHIVE_FORCEABLE_REASONS.has(blocker)) &&
           !(blocker === "unpushedCommits" && (preserveLocalWork || verified || (args.forceDeleteBranch && args.action === "delete"))) &&
           // Only a kept checkout still holds commits that no ref reaches.
           !(blocker === "unreachableCommits" && keepWorktree) &&

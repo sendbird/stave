@@ -424,6 +424,7 @@ export function WorkspaceCleanupDialog({ open, onOpenChange, focusWorkspaceId = 
             busy={busy}
             retry={() => { void act("archive", [target], true); }}
             keep={() => { void act("archive", [{ ...target, keepWorktree: true, saveChanges: false }], true); }}
+            force={() => { void act("archive", [{ ...target, force: true }], true); }}
           />
         </div>;
       })}</div>}

@@ -325,3 +325,50 @@ export function tarsCanUpdatePublication(row: { state: string; agentRunId?: stri
     && row.publication.agentRunId !== row.agentRunId && tarsResultStanding(row) !== null
     && row.state === "resultReady" && !row.executionPending);
 }
+
+/** A pull request as GitHub reports it, read by the host. */
+export interface TarsObservedPullRequest {
+  state: string;
+  number: number;
+  url: string;
+  headRefName: string;
+  headRefOid: string;
+  baseRefName?: string;
+  isCrossRepository?: boolean;
+}
+
+/**
+ * A publication Stave recorded as failed whose commit GitHub shows merged.
+ *
+ * The pull request step can fail while the same commit still reaches a pull
+ * request another way (the run opened it itself, or the user did), and that
+ * pull request can merge. The saved record then keeps saying "failed, retry"
+ * although nothing is left to publish, and a retry can only fail. Only a merge
+ * of this exact commit from this exact branch settles it: an open or closed
+ * pull request, another head or another branch changes nothing here, and a
+ * publication that is between steps is left to its own run.
+ *
+ * Returns the patch that records what GitHub says: the publication as opened
+ * and merged, and the work completed when its pull request or merge goal was
+ * what kept its verified result waiting.
+ */
+export function tarsPublicationSettledByMerge(
+  row: { state: string; completionGoal?: string | null; agentRunId?: string | null; resultVerifiedRunId?: string | null; resultUnverifiedRunId?: string | null;
+    executionPending?: boolean; publication?: TarsPublication },
+  pr: TarsObservedPullRequest,
+  at: string,
+): { publication: TarsPublication; state?: "completed" } | null {
+  const publication = row.publication;
+  if (publication?.state !== "failed" || !publication.commit) return null;
+  if (pr.state !== "MERGED" || pr.isCrossRepository === true || pr.headRefName !== publication.branch) return null;
+  if (pr.headRefOid.toLowerCase() !== publication.commit.toLowerCase()) return null;
+  if (!Number.isInteger(pr.number) || pr.number < 1 || !/^https?:\/\/\S+$/.test(pr.url) || pr.url.length > 2_048) return null;
+  const settled: TarsPublication = {
+    ...publication, state: "opened", failedStep: null, error: null, reason: null, url: pr.url, number: pr.number,
+    base: pr.baseRefName?.trim() || publication.base, existing: true,
+    watch: { startedAt: at, nextAt: at, polls: 0, stopped: "merged", fixRounds: 0 }, updatedAt: at,
+  };
+  const ends = row.state === "resultReady" && !row.executionPending && (row.completionGoal === "pullRequest" || row.completionGoal === "merge")
+    && Boolean(row.agentRunId) && publication.agentRunId === row.agentRunId && tarsResultStanding(row) !== null;
+  return { publication: settled, ...(ends ? { state: "completed" as const } : {}) };
+}

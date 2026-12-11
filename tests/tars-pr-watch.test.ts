@@ -390,3 +390,51 @@ test("GitHub rate limiting retries instead of stopping as an authorization failu
   f.advance(60_000); await createTarsPrWatcher(f.ports).tick();
   expect(f.get().publication?.checks?.state).toBe("passed");
 });
+
+test("a failed publication whose commit merged through another pull request is recorded as merged", async () => {
+  const f = fixture();
+  const failed = { agentRunId: "run", state: "failed" as const, failedStep: "pr" as const, commit: SHA, branch: "tars/work", base: "gone",
+    commitMessage: "fix: checks", title: "fix: checks", url: null, number: null, error: "pull request create failed", reason: "publishFailed" as const, updatedAt: f.now() };
+  f.patch({ state: "resultReady", resultVerifiedRunId: "run", publication: failed });
+  const merged = { state: "MERGED", number: 9, url: "https://github.com/example/repo/pull/9", headRefName: "tars/work", headRefOid: SHA2, baseRefName: "main", isCrossRepository: false };
+  let listed: unknown[] = [merged];
+  const calls: string[][] = [];
+  const watcher = createTarsPrWatcher({ ...f.ports, run: async (_command, args) => { calls.push([...args]); return { ok: true, code: 0, stdout: JSON.stringify(listed), stderr: "" }; } });
+  // Another commit merged from this branch: the failed publish of this commit still waits for a retry.
+  await watcher.tick();
+  expect(calls).toEqual([["pr", "list", "--head=tars/work", "--state=merged", "--json=state,number,url,headRefName,headRefOid,baseRefName,isCrossRepository"]]);
+  expect(f.get().publication?.state).toBe("failed");
+  // Read on the watch's backoff, never on every five-second tick.
+  await watcher.tick();
+  expect(calls).toHaveLength(1);
+  listed = [{ ...merged, headRefOid: SHA }];
+  f.advance(60_000);
+  await watcher.tick();
+  const row = f.get();
+  expect(row.state).toBe("completed");
+  expect(row.publication).toMatchObject({ state: "opened", number: 9, url: merged.url, base: "main", existing: true, failedStep: null, error: null, reason: null, watch: { stopped: "merged" } });
+  expect(tarsGoalReached(row)).toBe(true);
+  // A merged publication is settled: nothing reads it again.
+  f.advance(3_600_000);
+  await watcher.tick();
+  expect(calls).toHaveLength(2);
+});
+
+test("a failed publication of cancelled work, or one read long after it failed, costs no repeated reads", async () => {
+  const f = fixture();
+  const failed = { agentRunId: "run", state: "failed" as const, failedStep: "pr" as const, commit: SHA, branch: "tars/work", base: "main",
+    commitMessage: "fix: checks", title: "fix: checks", url: null, number: null, error: "pull request create failed", reason: "publishFailed" as const, updatedAt: f.now() };
+  f.patch({ state: "resultReady", resultVerifiedRunId: "run", publication: failed });
+  const calls: string[][] = [];
+  const watcher = createTarsPrWatcher({ ...f.ports, run: async (_command, args) => { calls.push([...args]); return { ok: true, code: 0, stdout: "[]", stderr: "" }; } });
+  f.advance(TARS_PR_WATCH_MS + 60_000);
+  await watcher.tick();
+  f.advance(3_600_000);
+  await watcher.tick();
+  expect(calls).toHaveLength(1);
+  f.patch({ state: "cancelled" });
+  const restarted = createTarsPrWatcher({ ...f.ports, run: async (_command, args) => { calls.push([...args]); return { ok: true, code: 0, stdout: "[]", stderr: "" }; } });
+  await restarted.tick();
+  expect(calls).toHaveLength(1);
+  expect(f.get().publication?.state).toBe("failed");
+});

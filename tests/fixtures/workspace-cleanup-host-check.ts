@@ -4,7 +4,8 @@ import { mkdtempSync, mkdirSync, symlinkSync, existsSync, readFileSync, writeFil
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { SqliteStore } from "../../electron/persistence/sqlite-store";
-import { createWorkspaceCleanupRuntime, responsibilityCleanupBlocker } from "../../electron/host-service/workspace-cleanup-runtime";
+import { createWorkspaceCleanupRuntime } from "../../electron/host-service/workspace-cleanup-runtime";
+import { agentRunCleanupBlockers, attentionCleanupBlocker, responsibilityCleanupBlockers } from "../../electron/host-service/workspace-cleanup-work";
 import { fetchGitHubPrStatus } from "../../electron/host-service/scm-runtime";
 import { runCommandArgs } from "../../electron/main/utils/command";
 import { DEFAULT_WORKSPACE_CLEANUP_POLICY } from "../../src/lib/workspace-cleanup-contract";
@@ -42,7 +43,7 @@ try {
       if (group === "auth") return Promise.resolve({ ok: true, code: 0, stdout: "", stderr: "" });
       assert.deepEqual([group, operation], ["pr", "view"], "Cleanup only reads pull requests");
       if (!prTimes.has(branch) && !prHeads.has(branch)) return Promise.resolve({ ok: false, code: 1, stdout: "", stderr: "no pull requests found for branch" });
-      const pr = { headRefOid: prHeads.get(branch) ?? null, number: 1, state: prStates.get(branch) ?? "MERGED",
+      const pr = { headRefOid: prHeads.get(branch) ?? null, number: 1, url: "https://example.test/pull/1", baseRefName: "main", state: prStates.get(branch) ?? "MERGED",
         mergedAt: prTimes.get(branch) ?? null, headRefName: branch };
       return Promise.resolve({ ok: true, code: 0, stdout: JSON.stringify(pr), stderr: "" });
     } }) });
@@ -246,9 +247,40 @@ try {
   assert.equal(readonly.ok, true); assert.equal(readonly.readOnly, true);
   assert.equal(existsSync(path), false);
   assert.equal(store.listArchivedWorkspacesPersistence()[0]!.readOnly, true);
-  for (const state of ["running", "waiting", "paused", "resultReady", "takenOver"]) assert.equal(responsibilityCleanupBlocker([{ executionWorkspaceId: "feature", state }], "feature"), "responsibilityRunning");
-  for (const state of ["completed", "cancelled"]) assert.equal(responsibilityCleanupBlocker([{ executionWorkspaceId: "feature", state }], "feature"), null);
-  assert.equal(responsibilityCleanupBlocker([{ executionWorkspaceId: "feature", state: "completed", publication: { state: "committed" } }], "feature"), "publicationPending");
+  // Each state of assigned work names what holds the workspace; only executing work reads as active.
+  const held = (state: string, options?: Parameters<typeof responsibilityCleanupBlockers>[2], publication?: { state: string }) =>
+    responsibilityCleanupBlockers([{ id: "work", executionWorkspaceId: "feature", state, publication }], "feature", options);
+  for (const state of ["queued", "preparing", "running", "waiting"]) assert.deepEqual(held(state), ["responsibilityRunning"]);
+  for (const [state, reason] of [["resultReady", "responsibilityWaiting"], ["blocked", "responsibilityWaiting"], ["paused", "responsibilityPaused"], ["takenOver", "responsibilityTakenOver"]] as const) {
+    assert.deepEqual(held(state), [reason]);
+    // A merge of the branch's commit leaves nothing to decide or resume.
+    assert.deepEqual(held(state, { shipped: true }), []);
+  }
+  for (const state of ["queued", "running"]) assert.deepEqual(held(state, { shipped: true }), ["responsibilityRunning"]);
+  for (const state of ["completed", "cancelled"]) assert.deepEqual(held(state), []);
+  assert.deepEqual(held("completed", {}, { state: "committed" }), ["publicationPending"]);
+  assert.deepEqual(held("completed", { shipped: true }, { state: "committed" }), ["publicationPending"], "A publish that is running is never interrupted");
+  assert.deepEqual(held("completed", {}, { state: "failed" }), ["publicationPending"]);
+  assert.deepEqual(held("completed", { shipped: true }, { state: "failed" }), []);
+  assert.deepEqual(held("cancelled", {}, { state: "failed" }), [], "Cancelled work can no longer publish");
+  assert.deepEqual(held("completed", { pendingPublish: new Set(["work"]) }), ["publicationPending"]);
+  assert.deepEqual(agentRunCleanupBlockers([{ state: "running", stageStatus: "running" }]), ["runningRun"]);
+  assert.deepEqual(agentRunCleanupBlockers([{ state: "running", stageStatus: "running" }], { shipped: true }), ["runningRun"]);
+  assert.deepEqual(agentRunCleanupBlockers([{ state: "running", stageStatus: null }], { shipped: true }), ["runningRun"], "An unreadable stage never frees a workspace");
+  for (const stageStatus of ["blocked", "stuck", "awaiting-sign-off"]) {
+    assert.deepEqual(agentRunCleanupBlockers([{ state: "running", stageStatus }]), ["runWaiting"]);
+    assert.deepEqual(agentRunCleanupBlockers([{ state: "running", stageStatus }], { shipped: true }), []);
+  }
+  assert.deepEqual(agentRunCleanupBlockers([{ state: "paused", stageStatus: "running" }]), ["runPaused"]);
+  assert.deepEqual(agentRunCleanupBlockers([{ state: "paused", stageStatus: "running" }], { shipped: true }), []);
+  const waits = (kind: "tars.result_ready" | "tars.decision_requested" | "task.user_input_requested", state: string | null, shipped = false) => attentionCleanupBlocker(
+    [{ kind, workspaceId: "feature", resolvedAt: null, payload: { responsibilityId: "work" } }], state ? [{ id: "work", executionWorkspaceId: "feature", state }] : [], "feature", { shipped });
+  assert.equal(waits("tars.result_ready", "resultReady"), true);
+  assert.equal(waits("tars.result_ready", "completed"), false, "A row of ended work waits for nothing");
+  assert.equal(waits("tars.result_ready", null), false, "A row of work that is gone waits for nothing");
+  assert.equal(waits("tars.result_ready", "resultReady", true), false);
+  assert.equal(waits("tars.decision_requested", "resultReady", true), true, "A decision stays until the work ends");
+  assert.equal(waits("task.user_input_requested", null, true), true, "A question in a task always waits");
   const responsibility = store.tars.create({ requestId: "ended-work", title: "Verify cleanup", instruction: "Keep the workspace recoverable", acceptanceCriteria: ["History remains available"], workspaceId, repositoryPath: repo, providerId: "codex" }, new Date(now).toISOString());
   const completed = store.tars.patch(responsibility.id, responsibility.revision, { state: "completed", executionWorkspaceId: workspaceId, completionConfirmedAt: new Date(now).toISOString() }, new Date(now).toISOString());
   assert.equal(store.tars.snapshot().responsibilities[0]!.state, "completed");
@@ -260,7 +292,8 @@ try {
   assert.deepEqual((await runtime.list()).rows.find(row => row.id === workspaceId)!.blockers, []);
   const published = store.tars.patch(completed.id, completed.revision, { publication: { state: "opened", failedStep: null, commit: "0000000000000000000000000000000000000000", branch: "feature", base: "main", commitMessage: "feat: retained work", title: "feat: retained work", url: "https://example.test/pull/1", number: 1, error: null, reason: null, updatedAt: new Date(now).toISOString() } }, new Date(now).toISOString());
   prTimes.set("feature", null); prStates.set("feature", "OPEN");
-  assert.ok((await runtime.list()).rows.find(row => row.id === workspaceId)!.blockers.includes("publicationPending"));
+  // An open pull request is published work, not a publish that waits.
+  assert.deepEqual((await runtime.list()).rows.find(row => row.id === workspaceId)!.blockers, ["pullRequestOpen"]);
   store.tars.patch(published.id, published.revision, { publication: undefined }, new Date(now).toISOString());
   // Successful automatic archive and its audit survive a real store restart.
   const registerAutomatic = (id: string) => {
@@ -275,6 +308,59 @@ try {
     });
     return workspacePath;
   };
+  // The reported failure: the publish failed at its pull request step, the same commit reached a pull
+  // request another way and merged, and the saved rows kept saying "result ready, publish failed".
+  {
+    const id = "merged-elsewhere";
+    const shippedPath = registerAutomatic(id);
+    const empty = (message: string) => git(shippedPath, "-c", "user.name=Test", "-c", "user.email=test@example.com", "-c", "commit.gpgsign=false", "commit", "--allow-empty", "-m", message);
+    empty("feat: shipped");
+    const shippedTip = git(shippedPath, "rev-parse", "HEAD").trim();
+    git(shippedPath, "push", "origin", id);
+    const at = new Date(now).toISOString();
+    const waiting = store.tars.create({ requestId: id, title: "Merged elsewhere", instruction: "Ship it", acceptanceCriteria: ["Shipped"], completionGoal: "pullRequest", workspaceId: "base", repositoryPath: repo, providerId: "codex" }, at);
+    const ran = store.tars.patch(waiting.id, waiting.revision, { state: "running", executionWorkspaceId: id, agentRunId: "run-1" }, at);
+    const failed = store.tars.patch(ran.id, ran.revision, { state: "resultReady", resultVerifiedRunId: "run-1",
+      publication: { agentRunId: "run-1", state: "failed", failedStep: "pr", commit: shippedTip, branch: id, base: "gone", commitMessage: "feat: shipped", title: "feat: shipped", url: null, number: null, error: "pull request create failed", reason: "publishFailed", updatedAt: at } }, at);
+    store.createNotification({ notification: { id: "tars:result:merged-elsewhere", kind: "tars.result_ready", title: "Result", body: "", repositoryPath: repo, repositoryName: "Repository", workspaceId: id, workspaceName: id, taskId: null, taskTitle: null, turnId: null, providerId: null, action: null, payload: { source: "tars", responsibilityId: failed.id } } });
+    const read = async () => (await runtime.list(false, false, { id, repositoryPath: repo })).rows.find(row => row.id === id)!;
+    prHeads.set(id, shippedTip); prStates.set(id, "OPEN"); prTimes.set(id, null);
+    assert.deepEqual((await read()).blockers.sort(), ["attention", "publicationPending", "responsibilityWaiting"], "Unmerged work that waits for the user stays protected");
+    const refused = await runtime.act({ action: "archive", workspaceId: id, repositoryPath: repo });
+    assert.equal(refused.ok, false);
+    assert.deepEqual(refused.reason!.split(",").sort(), ["attention", "publicationPending", "responsibilityWaiting"]);
+    assert.equal(store.tars.get(failed.id)!.publication!.state, "failed");
+    // "Archive anyway" overrules waiting work only: never changes that would be lost, and never unattended.
+    writeFileSync(join(shippedPath, "local.txt"), "keep");
+    const forcedDirty = await runtime.act({ action: "archive", workspaceId: id, repositoryPath: repo, force: true });
+    assert.deepEqual([forcedDirty.ok, forcedDirty.reason], [false, "changedFiles"]);
+    rmSync(join(shippedPath, "local.txt"));
+    assert.equal((await runtime.act({ action: "archive", workspaceId: id, repositoryPath: repo, force: true }, true)).ok, false, "An automatic archive cannot force");
+    assert.equal(existsSync(shippedPath), true);
+    prStates.set(id, "MERGED"); prTimes.set(id, new Date(now - 60_000).toISOString());
+    const shipped = await read();
+    assert.deepEqual(shipped.blockers, [], "A merge of the branch's commit leaves nothing waiting");
+    assert.ok(shipped.reasons.includes("prMerged") && shipped.reasons.includes("responsibilityEnded"));
+    const settled = store.tars.get(failed.id)!;
+    assert.equal(settled.state, "completed");
+    assert.deepEqual([settled.publication!.state, settled.publication!.number, settled.publication!.base, settled.publication!.watch?.stopped, settled.publication!.error], ["opened", 1, "main", "merged", null]);
+    // A commit made after the merge is not what merged: what is still local holds the workspace.
+    empty("test: after the merge");
+    assert.ok((await read()).blockers.includes("unpushedCommits"));
+    git(shippedPath, "reset", "--hard", shippedTip);
+    // A question in a task still waits: the archive is refused, and the user may overrule exactly that.
+    store.createNotification({ notification: { id: "question:merged-elsewhere", kind: "task.user_input_requested", title: "Question", body: "", repositoryPath: repo, repositoryName: "Repository", workspaceId: id, workspaceName: id, taskId: null, taskTitle: null, turnId: null, providerId: null, action: null, payload: {} } });
+    const asked = await runtime.act({ action: "archive", workspaceId: id, repositoryPath: repo });
+    assert.deepEqual([asked.ok, asked.reason], [false, "attention"]);
+    const archived = await runtime.act({ action: "archive", workspaceId: id, repositoryPath: repo, force: true });
+    assert.equal(archived.ok, true, JSON.stringify(archived));
+    assert.equal(existsSync(shippedPath), false);
+    // Forcing covers the reversible archive only; a permanent delete still waits for the answer.
+    assert.equal((await runtime.act({ action: "delete", workspaceId: id, repositoryPath: repo, force: true })).reason, "attention");
+    store.markNotificationRead({ id: "question:merged-elsewhere", resolvedAt: at });
+    assert.equal((await runtime.act({ action: "delete", workspaceId: id, repositoryPath: repo })).ok, true);
+    prHeads.delete(id); prStates.delete(id); prTimes.delete(id);
+  }
   runtime.configure({ ...DEFAULT_WORKSPACE_CLEANUP_POLICY, merged: { enabled: true, value: 2 } });
   const reusedBranch = "merge-reused";
   const reusedPath = registerAutomatic(reusedBranch);
