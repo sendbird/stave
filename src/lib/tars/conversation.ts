@@ -392,9 +392,11 @@ export const TARS_MESSAGE_FAILURE_TEXT: Readonly<Record<TarsMessageFailureCode, 
 /**
  * Why a planner turn is tried once more by itself: the provider timed out,
  * cut its output short, or failed in a way that passes (rate limit, overload,
- * a dropped connection). Never for a refusal or a malformed decision.
+ * a dropped connection), or the selected conversation model could not be used
+ * and the provider's default model answers instead (`model`). Never for a
+ * refusal or a malformed decision.
  */
-export const TarsRetryCauseSchema = z.enum(["timeout", "truncated", "provider"]);
+export const TarsRetryCauseSchema = z.enum(["timeout", "truncated", "provider", "model"]);
 export type TarsRetryCause = z.infer<typeof TarsRetryCauseSchema>;
 
 /**

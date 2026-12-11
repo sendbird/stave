@@ -4,7 +4,9 @@ import { TarsConversationStore } from "../electron/persistence/tars-conversation
 import { TarsStore } from "../electron/persistence/tars-store";
 import { RunLedgerStore } from "../electron/persistence/run-ledger-store";
 import { createSecondaryRunCoordinator } from "../electron/main/runs/secondary-run-coordinator";
-import { processTarsMessage, TARS_PLANNER_TIMEOUT_MS, tarsPlannerRetryCause } from "../electron/main/tars-planner";
+import { processTarsMessage, TARS_PLANNER_TIMEOUT_MS, tarsPlannerFallbackModel, tarsPlannerRetryCause } from "../electron/main/tars-planner";
+import { classifyTarsMessageFailure } from "../src/lib/tars/message-failure";
+import { DEFAULT_CLAUDE_OPUS_MODEL, DEFAULT_CODEX_MODEL } from "../src/lib/providers/model-catalog";
 import type { SecondaryProviderExecutionRequest, SecondaryProviderExecutionResult } from "../src/lib/runs/secondary-run";
 import { SETTINGS, testContext } from "./tars-test-context";
 
@@ -94,12 +96,84 @@ test("a cut-short answer is retried once; a refusal and a malformed decision are
     expect(refused.conversations.get(second.id)).toMatchObject({ state: "failed" });
     expect(refused.conversations.get(second.id)!.retry).toBeUndefined();
 
-    const malformed = fixture([{ status: "completed", text: "I could not decide.", truncated: false, stopReason: null, error: null }, answered("Never read.")]);
+    const malformed = fixture([{ status: "completed", text: "{\"actions\": []}", truncated: false, stopReason: null, error: null }, answered("Never read.")]);
     const third = malformed.create();
     await processTarsMessage(third.id, malformed.ports);
     expect(malformed.requests).toHaveLength(1);
     expect(malformed.conversations.get(third.id)).toMatchObject({ state: "failed" });
   } finally { console.error = error; }
+});
+
+test("prose instead of the decision object is answered as it is, once, with no actions", async () => {
+  const f = fixture([{ status: "completed", text: "The release check is on its last stage.", truncated: false, stopReason: null, error: null }]);
+  const message = f.create();
+  const warn = console.warn; console.warn = () => {};
+  try { await processTarsMessage(message.id, f.ports); } finally { console.warn = warn; }
+  expect(f.requests).toHaveLength(1);
+  expect(f.conversations.get(message.id)).toMatchObject({ state: "answered", reply: "The release check is on its last stage.",
+    decision: { reply: "The release check is on its last stage.", actions: [] } });
+  expect(f.conversations.get(message.id)!.retry).toBeUndefined();
+});
+
+const modelUnavailable: Outcome = { status: "failed", text: "", truncated: false, stopReason: "runtime_failure",
+  error: "There's an issue with the selected model (test-model). It may not exist or you may not have access to it." };
+
+test("a conversation model that cannot be used answers once on the provider's default model, and the reply is told to say so", async () => {
+  const f = fixture([modelUnavailable, answered("기본 모델로 답합니다. 릴리스 확인은 마지막 단계입니다.")]);
+  const message = f.create();
+  const warn = console.warn; console.warn = () => {};
+  try { await processTarsMessage(message.id, f.ports); } finally { console.warn = warn; }
+  expect(f.requests).toHaveLength(2);
+  expect(f.requests[0]!.input.model).toBe("test-model");
+  // Same provider and account; only the model changes, to the provider's default.
+  expect(f.requests[1]!.input).toMatchObject({ providerId: "codex", model: DEFAULT_CODEX_MODEL });
+  expect(f.requests[1]!.input.runtimeHints).toEqual(f.requests[0]!.input.runtimeHints);
+  expect(f.requests[0]!.input.prompt).not.toContain("modelFallback:");
+  expect(f.requests[1]!.input.prompt).toContain("modelFallback: the conversation model the user selected (test-model) could not be used");
+  // The default-model attempt ran while the message said why, as its own run so the selected model's failure stays recorded.
+  expect(f.seen[1]).toEqual({ state: "reasoning", retry: { attempt: 2, cause: "model", at: NOW } });
+  expect(f.requests[1]!.runId).toBe(`tars-message:${message.id}:default-model`);
+  expect(f.step(message.id)).toMatchObject({ status: "failed" });
+  expect(f.conversations.get(message.id)).toMatchObject({ state: "answered", reply: "기본 모델로 답합니다. 릴리스 확인은 마지막 단계입니다.", retry: { cause: "model" } });
+});
+
+test("the default model is tried at most once and never after a retry; a failure keeps its cause for the notice", async () => {
+  const [warn, error] = [console.warn, console.error]; console.warn = () => {}; console.error = () => {};
+  try {
+    // The default model also failing ends the message: two calls, no third.
+    const twice = fixture([modelUnavailable, modelUnavailable, answered("Never read.")]);
+    const first = twice.create();
+    await processTarsMessage(first.id, twice.ports);
+    expect(twice.requests).toHaveLength(2);
+    const failed = twice.conversations.get(first.id)!;
+    expect(failed).toMatchObject({ state: "failed", errorCode: "reasoningFailed", retry: { cause: "model" } });
+    expect(classifyTarsMessageFailure(failed.error!)).toBe("modelUnavailable");
+
+    // A transient retry already used the one extra attempt.
+    const retried = fixture([timedOut, modelUnavailable, answered("Never read.")]);
+    const second = retried.create();
+    await processTarsMessage(second.id, retried.ports);
+    expect(retried.requests).toHaveLength(2);
+    expect(retried.requests[1]!.input.model).toBe("test-model");
+    expect(retried.conversations.get(second.id)).toMatchObject({ state: "failed", retry: { cause: "timeout" } });
+
+    // Other failures never change the model.
+    const signedOut = fixture([{ ...modelUnavailable, error: "Not logged in. Run claude login." }, answered("Never read.")]);
+    const third = signedOut.create();
+    await processTarsMessage(third.id, signedOut.ports);
+    expect(signedOut.requests).toHaveLength(1);
+    expect(classifyTarsMessageFailure(signedOut.conversations.get(third.id)!.error!)).toBe("signIn");
+  } finally { console.warn = warn; console.error = error; }
+});
+
+test("only a model that cannot be used, and is not already the default, moves to the default model", () => {
+  const failed = (error: string) => ({ status: "failed" as const, stopReason: "runtime_failure", error });
+  expect(tarsPlannerFallbackModel("codex", "test-model", failed("The 'gpt-x' model is not supported when using Codex with a ChatGPT account."))).toBe(DEFAULT_CODEX_MODEL);
+  expect(tarsPlannerFallbackModel("claude-code", "claude-old", failed("There's an issue with the selected model (claude-old)."))).toBe(DEFAULT_CLAUDE_OPUS_MODEL);
+  expect(tarsPlannerFallbackModel("codex", DEFAULT_CODEX_MODEL, failed("model_not_found"))).toBeNull();
+  expect(tarsPlannerFallbackModel("codex", "test-model", failed("The model is overloaded. Try again later."))).toBeNull();
+  expect(tarsPlannerFallbackModel("codex", "test-model", failed("Usage limit reached."))).toBeNull();
+  expect(tarsPlannerFallbackModel("codex", "test-model", { status: "completed", stopReason: null, error: "model_not_found" })).toBeNull();
 });
 
 test("only transient provider failures are worth a retry", () => {

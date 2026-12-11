@@ -6,7 +6,7 @@ import { TarsConversationStore, TarsStorageBusyError } from "../electron/persist
 import { TarsStore } from "../electron/persistence/tars-store";
 import { RunLedgerStore } from "../electron/persistence/run-ledger-store";
 import { createSecondaryRunCoordinator } from "../electron/main/runs/secondary-run-coordinator";
-import { parseTarsDecisionOutput, processTarsMessage, TARS_PLANNER_MAX_EVENTS } from "../electron/main/tars-planner";
+import { parseTarsDecisionOutput, processTarsMessage, readTarsDecisionOutput, TARS_PLANNER_MAX_EVENTS } from "../electron/main/tars-planner";
 import { executeSecondaryProviderRun } from "../electron/providers/secondary-run-executor";
 import type { SecondaryProviderExecutionRequest } from "../src/lib/runs/secondary-run";
 
@@ -152,14 +152,70 @@ test("a paid reply survives a Markdown fence, an over-long reply and an extra to
   expect(extra?.decision).toEqual({ reply: "Extra key.", actions: [action] });
   expect(f.requests[0]?.input.prompt).toContain("reply (string, at most 8000 characters)");
   const prompt = f.requests[0]!.input.prompt;
-  expect(prompt).toContain("user's language and at most 4 short lines");
   // On an automatic follow-up the current message is not the user's: their own latest message decides.
   expect(prompt).toContain("when currentMessage carries answer or automaticFollowUp, latestUserMessage");
-  expect(prompt).toContain("done / not working / needs you / next");
-  expect(prompt).toContain("localized in the reply language; omit empty items");
-  expect(prompt).toContain("one plain sentence per item");
   expect(prompt).toContain("No commands, commit hashes, ids, file paths or stack traces unless the user asks for details");
   f.database.close();
+});
+
+test("the planner talks like a colleague who owns the work: intent first, no status template, never only a refusal", async () => {
+  const f = fixture(async () => JSON.stringify({ reply: "ok", actions: [] }));
+  await processTarsMessage(f.create().id, f.ports);
+  const prompt = f.requests[0]!.input.prompt;
+  // The fixed four-line status form made every answer read the same; length now follows the question.
+  expect(prompt).not.toContain("at most 4 short lines");
+  expect(prompt).not.toContain("done / not working / needs you / next");
+  expect(prompt).not.toContain("one plain sentence per item");
+  expect(prompt).toContain("Fit the length to the question");
+  expect(prompt).toContain("not as a form, a log or a status template with labels");
+  // Intent is read before the reply, and a short message is resolved from the conversation.
+  expect(prompt).toContain("Read for intent before you answer");
+  expect(prompt).toContain("Resolve short or elliptical messages");
+  expect(prompt).toContain("The stricter targeting rules for actions below still apply");
+  // An impossible request or a missing observation still gets the reason and the closest way on.
+  expect(prompt).toContain("Never leave the user with only a refusal");
+  expect(prompt).toContain("give the closest useful path");
+  // It owns delegated outcomes and ends status answers with the next step, without promising checks no event starts.
+  expect(prompt).toContain("Own the work you were given");
+  expect(prompt).toContain("End a status or result answer with the next step");
+  expect(prompt).toContain("never promise a check at a set time");
+  // General questions are answered, not deflected.
+  expect(prompt).toContain("answered directly from what you know, at the depth the question needs");
+  // The output contract comes first and asks for the object even when it cannot help.
+  expect(prompt.indexOf("Return only one JSON object")).toBeLessThan(prompt.indexOf("Allowed actions:"));
+  expect(prompt).toContain("still return that object with your whole answer in reply");
+  // The last instruction keeps the conversational voice inside reply, so actions stay readable.
+  expect(prompt.split("\n\n{")[0]!.trimEnd().endsWith("never to the output format.")).toBe(true);
+  // The authority rules that follow are unchanged.
+  expect(prompt).toContain("Delegate only when the user's current natural-language mandate explicitly commissions bounded work");
+  expect(prompt).toContain("Never propose merging, deploying, force-pushing");
+  // No fallback note unless the answer runs on the default model.
+  expect(prompt).not.toContain("modelFallback:");
+  f.database.close();
+});
+
+test("a model that answers outside the decision object still answers: its reply is kept and grants nothing", () => {
+  // Prose instead of the object, as some models do after the user switches to them.
+  expect(readTarsDecisionOutput("검색 작업은 아직 검토 단계입니다. 끝나면 결과를 알려 드리겠습니다.")).toEqual({ format: "prose",
+    decision: { reply: "검색 작업은 아직 검토 단계입니다. 끝나면 결과를 알려 드리겠습니다.", actions: [] } });
+  // Braces inside prose are not a decision attempt.
+  expect(readTarsDecisionOutput("The {search} work is still in review.").format).toBe("prose");
+  // A decision object that is not valid JSON keeps its reply; its actions are never read, and the reply says so in dropped.
+  const broken = String.raw`{"reply": "Starting the \"search\" fix.", "actions": [{kind:'delegate', workspaceId:'source'}]}`;
+  expect(readTarsDecisionOutput(broken)).toEqual({ format: "replyOnly", decision: { reply: 'Starting the "search" fix.', actions: [],
+    dropped: [{ index: 0, kind: null, reason: "invalid", detail: "The decision was not a valid JSON object, so only its reply was kept and none of its actions were read." }] } });
+  // Without actions there is nothing to say was dropped.
+  expect(readTarsDecisionOutput(`{"reply": "Done for today.", "actions": [] trailing}`).decision).toEqual({ reply: "Done for today.", actions: [] });
+  // The contract still wins when it is met, fenced or not.
+  expect(readTarsDecisionOutput(JSON.stringify({ reply: "Fine.", actions: [action] }))).toEqual({ format: "json", decision: { reply: "Fine.", actions: [action] } });
+  // A decision attempt with no reply, and an empty answer, still fail: there is nothing to show.
+  expect(() => parseTarsDecisionOutput(`{"actions": [], "note": "no reply"}`)).toThrow();
+  expect(() => parseTarsDecisionOutput("```json\n{\"reply\": ")).toThrow("not readable");
+  expect(() => parseTarsDecisionOutput("   ")).toThrow("empty answer");
+  // An over-long prose answer is cut like any reply.
+  const long = readTarsDecisionOutput("가".repeat(9_000)).decision.reply;
+  expect(long).toHaveLength(8_000);
+  expect(long.endsWith("\n\n[…]")).toBe(true);
 });
 
 test("a null, empty or overlong branch proposal is dropped or cut, never failing the reply", () => {
@@ -208,7 +264,8 @@ test("an unexpected action field drops only that action: the reply and the valid
     expect(parseTarsDecisionOutput(JSON.stringify({ reply: "ok", actions: [{ ...action, ...extra }] })))
       .toMatchObject({ reply: "ok", actions: [], dropped: [{ index: 0, kind: "delegate", reason: "invalid" }] });
   }
-  expect(() => parseTarsDecisionOutput("I could not decide.")).toThrow("JSON decision");
+  // Prose without a decision object is kept as the reply, with nothing to admit.
+  expect(parseTarsDecisionOutput("I could not decide.")).toEqual({ reply: "I could not decide.", actions: [] });
   const f = fixture(async () => `\`\`\`json\n${JSON.stringify({ reply: "Use this path.", actions: [{ ...action, repositoryPath: "/tmp/unrelated" }, action] })}\n\`\`\``);
   const message = f.create(); await processTarsMessage(message.id, f.ports);
   const saved = f.conversations.get(message.id)!;
