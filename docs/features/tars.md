@@ -219,8 +219,26 @@ starts one **Automatic follow-up** turn of its own to explain and advise. See
 [Automatic follow-up](#automatic-follow-up) for the exact rules.
 
 **Ownership.** Work Tars delegated is held by Tars and carries a **Tars**
-owner label in Fleet and on the task's run line. You can continue in its task
-yourself (for example "implement it and open the PR"): the responsibility stays
+owner label in Fleet and on the task's run line. Working in its task yourself
+does not take the work from Tars: a message you send there, or a **Stop**,
+applies to that turn only. Only **Take over** hands the work to you.
+
+- **A message while Tars's run is going** is your own turn in the task. While
+  it runs the work reads **Working** with "You are working in this task. Tars
+  continues when your turn ends." Tars starts nothing in the task meanwhile:
+  the run starts no turn beside yours, and a command that would start or move
+  the run (resume, retry stage, skip stage, approve stage, request changes) is
+  refused as busy, whoever asks. When your turn ends the same run goes on under
+  Tars.
+- **Stop** halts the turn that is running. The run is held, not cancelled, and
+  the work reads **Paused** with "You stopped a turn in this task." Tars
+  resumes the run by itself once your next turn in the task has ended and the
+  task is free; it never restarts the stopped turn on its own before that.
+  **Resume** continues at once. A pause from the work's card or Fleet is not
+  lifted this way: it stands until you resume.
+
+You can also continue in the task after Tars's run ended (for example
+"implement it and open the PR"): the responsibility stays
 open and follows the task. On its next pass (within a few seconds) the work
 follows the run you started, which keeps your own permission; the work's state,
 report and outputs, including a pull request that run opened, follow it, and
@@ -228,35 +246,58 @@ the earlier run stays in the work's history. This also applies after the work
 ended (completed or result ready). Tars only ever follows a run in the work's
 own task, in its execution workspace and repository.
 
-Tars **observes your run and does not act in it.** Everything Tars may do by
+While your run is going, Tars **observes it and does not act in it.** Everything Tars may do by
 itself was granted for the run it started: publishing for a pull request goal,
 answering ordinary questions, run controls (resume, retry, message and the
 rest) and delivering queued follow-ups. None of it carries over to your
-run. If Tars thinks something should be done there, it asks on a decision card
+run while it goes on. If Tars thinks something should be done there, it asks on a decision card
 for that run, and only your confirmation applies it. A control is checked
 against the run and revision it was approved for just before it acts: when you
 started a newer run in the meantime it is refused and nothing happens. A
 follow-up waiting for Tars's run is never said to yours; it is marked not sent.
-Tars never treats its own check of your run as the goal reached. When your run
-produced what the goal asks for (a completed report; for a pull request goal, a
-pull request GitHub shows from the work's branch to the base Tars would
-publish to, both in the work's own repository (the execution workspace's
-`origin`: the same host, owner and name, so not a fork, another repository with
-the same branch names, or a repository of the same name on another GitHub
-server), whose head carries the branch's commits; merged, for a merge goal), the work is recorded as finished by you,
-with the pull request number, and the record says Tars did not verify it. Tars
-does not publish your run's work. Otherwise the work stays open and says your
-run ended without reaching the goal. When the repository cannot be determined
-or GitHub cannot be read, the work stays open. When the report links several
+
+When your run ends, Tars still owns the work and carries on from what the run
+left:
+
+- **Your run opened the pull request the goal asks for** (a pull request
+  GitHub shows from the work's branch to the base Tars would publish to, the
+  branch the work was requested from, or the repository's default branch, all
+  in the work's own repository (the execution workspace's `origin`: the same
+  host, owner and name, so not a fork, another repository with the same branch
+  names, or a repository of the same name on another GitHub server), whose
+  head carries the branch's commits; merged, for a merge goal). The work is
+  recorded as finished by you, with the pull request number, and the record
+  says Tars did not verify it. Tars opens no second pull request.
+- **Your run completed with a report.** Tars reads it like the end of its own
+  run: a result Stave verified completes a design goal or becomes a ready
+  result; an unverified one is a ready result. For a pull request or merge
+  goal Tars then publishes it as its goal and autonomy level allow.
+- **Your run opened the work's pull request and a merge goal still waits for
+  the merge.** The work is **Blocked** with the choices below, and the pull
+  request is read again every few minutes until it is merged.
+- **You cancelled or stopped your run, or it left no report Tars can read.**
+  The work is never cancelled with your run. When the work's own pull request
+  was already open and the goal reached, the work stays **Finished** with that
+  pull request, and the record says Tars did not verify what your later run
+  changed. Otherwise Tars cannot tell where the work stands, and it is
+  **Blocked** with three choices: **Resume** starts a new run in the same task
+  that inspects what is there and then finishes and verifies the original
+  request; **Accept as done** records the work as finished by you; **Cancel
+  work** ends it.
+
+A pull request Tars already opened for the work stays on the work through all
+of this, whether you sent a message, stopped a turn, or started and ended a
+run of your own. When the repository cannot be determined or GitHub cannot be
+read, your run's pull request does not count. When the report links several
 pull requests, they are read newest mention first, at most ten, until one
-counts, so a closed or unrelated one never hides it; an open pull request is
-read again every few minutes until it is merged.
+counts, so a closed or unrelated one never hides it.
 
 Your explicit **Pause**, **Take over** and **Cancel** work as before. **Take
-over** (from the work's card, Fleet or the task), or releasing or changing the
+over** (from the work's card, Fleet or the task's run line), or releasing or changing the
 task's agent, makes the work yours; from then on Tars no longer watches or
 resumes it, and only an explicit **Hand back** returns it. Work you paused
-through Tars or cancelled is not followed.
+through Tars or cancelled is not followed. Work that an earlier version left
+taken over after a Stop in its task stays taken over until you hand it back.
 
 **Persistence and restart.** The conversation, settings, responsibilities,
 decisions and their records are saved. After a restart Tars reconnects to the
@@ -609,8 +650,10 @@ explicitly. Details are in [Decisions](#decisions).
 
 You can ask in words too ("run the queued work now", "바로 실행해"). Start now,
 pause and take over apply at once at the default level. Resume follows the
-autonomy level; hand back and cancel always need confirmation. **Stop** in a Tars task or in
-Fleet pauses the work rather than cancelling it.
+autonomy level; hand back and cancel always need confirmation. **Stop** in a Tars task
+halts that turn and holds the run without cancelling it; Tars goes on after
+your next turn there (see **Ownership**). **Pause** in Fleet pauses the work
+until you resume it.
 
 Words also reach what you would do to the run in its task. The autonomy policy
 decides confirmation, and the run checks its own state again, so a command that does not
@@ -805,9 +848,14 @@ same ask, or continuations that ended with the same result), or after five
 continuations of ended work since your last action, the decision is yours; the
 conversation and the work's card say so.
 
-**Stop paused the work instead of cancelling it.** That is intended while Tars
-holds the work. Take it over or cancel the responsibility if you want it to
-end.
+**Stop held the run instead of cancelling it.** That is intended while Tars
+holds the work: Stop ends the turn, not the work. Tars continues after your
+next message in the task, or when you press **Resume**. Take the work over or
+cancel the responsibility if you want Tars to stop working on it.
+
+**I sent a message in a Tars task and Tars waited.** While your own turn runs
+there Tars starts nothing in the task, and a resume or stage command is
+refused as busy. It continues when your turn ends.
 
 **I cannot change the task's agent.** Changing it would end Tars's run. Take
 the work over first.
@@ -1235,17 +1283,22 @@ Tars comes before a result's check: while both wait, the card offers
 work is paused or you hold it, what Fleet lists for its task leaves the card
 as it is; a decision Tars asks about it still reads **Waiting for you**.
 
-Work you continued in its task (see **Ownership**) keeps the state its run
-has, and its sentence says whose run it is. While your run works the card
-reads **Working** and says that you continued the work and that Tars follows
-your run and acts on it only when you confirm; what Stave observed moves to
-the detail. When your run reached the goal the card reads **Finished** and
-says that you finished the work and Tars did not verify it, with the pull
-request number when your run opened one. When your run ended short of the
-goal the card reads **Blocked** and its action is **Open task**, where you
-continue, or expand the card to **Cancel work**. The detail identifies you
-as the owner of the run Tars followed. Fleet lists the task under **You**,
-and the run's badge says **Tars observing**.
+Work you are working on in its task (see **Ownership**) keeps the state its
+run has, and its sentence says so. While your own turn runs in the task of
+Tars's run, or a run you started there works, the card
+reads **Working** and says that you are working in the task and that Tars
+continues when your turn or run ends; what Stave observed moves to
+the detail. After a **Stop** in the task the card reads **Paused**, says you
+stopped a turn and that Tars continues after your next message, and offers
+**Resume**. When your run opened the pull request the goal asks for, the card
+reads **Finished** and says that you finished the work and Tars did not verify
+it, with the pull request number. When your run ended and Tars cannot tell
+whether the work is done, the card reads **Blocked**, its action is
+**Resume**, and the expanded card also offers **Accept as done** and **Cancel
+work**. While your run goes on, and on that blocked card, the detail
+identifies you as the owner of the run Tars followed, Fleet lists the task
+under **You**, and the run's badge says **Tars observing**; once Tars carries
+the work on from your run's result, it reads as Tars's again.
 
 **The detail holds everything else.** Selecting the title (or Enter/Space on
 it) unfolds it under the three lines, and folds it again; folding is
@@ -1749,8 +1802,9 @@ and never cancels its run:
 
 - Every **Stop** of the task's turn (the composer's Stop, Esc, the command
   palette's stop, the review status line, the composer shelf and the run line)
-  pauses the responsibility, then stops the in-flight turn. The run stays
-  paused for Tars to resume; it is not cancelled or released.
+  holds the run through Tars, then stops the in-flight turn. The run is not
+  cancelled or released and the work stays Tars's: Tars resumes the run after
+  your next turn in the task has ended, or when you press **Resume**.
 - In a Fleet row's control panel, **Pause** pauses the responsibility and
   **Take over** is Tars's takeover. The attention band opens the same panel.
 - On the task's run line, **Take control** is Tars's takeover. It keeps the
@@ -1768,8 +1822,8 @@ and never cancels its run:
 Once Tars has the work paused, **Stop** ends only your own in-flight turn: no
 Tars control is sent, nothing is recorded, and the paused run is kept. Tars
 holds a task through the work's run: a run you start there while Tars still
-holds the work becomes that run on Tars's next pass, which Tars then only
-observes (until then its controls act directly); once you took the work over, a run you start there is
+holds the work becomes that run on Tars's next pass, which Tars only
+observes while it goes on and carries on from when it ends (until then its controls act directly); once you took the work over, a run you start there is
 yours everywhere (no **Tars** label, and Stop cancels it as before).
 Before acting, a control reads ownership again, so it names the current
 revision and never misses newly delegated work. If ownership cannot be read

@@ -543,7 +543,7 @@ A run's time is its **Active for** time: pauses, waits for your answer or sign-o
 
 An agent reports a block when a specific prerequisite prevents progress. For an environment or external service problem, Stave requires the agent to describe what failed or which dependency was unavailable. The blocked stage card shows the agent's evidence, and Tars can use it when deciding what to check next.
 
-The run line above the composer shows the buttons that fit: **Retry**, **Resume**, **Resume now**, **Continue**, **Stop**, and **Take control** (ends the run and continues as a normal chat on the same model). On a run Tars holds, marked **Tars**, **Stop** (here, in the composer or with Esc) pauses the work in Tars instead of cancelling the run, and **Take control** is Tars's take over, which keeps the run paused for you.
+The run line above the composer shows the buttons that fit: **Retry**, **Resume**, **Resume now**, **Continue**, **Stop**, and **Take control** (ends the run and continues as a normal chat on the same model). On a run Tars holds, marked **Tars**, **Stop** (here, in the composer or with Esc) halts that turn and holds the run instead of cancelling it; Tars still owns the work and goes on after your next turn in the task, or when you resume. **Take control** is Tars's take over, the only control that hands the work to you; it keeps the run paused for you.
 The Task panel's top shows the run's state and the **Done when** lines still open; its **Steps** tab shows **What this run does**, **Done when**, **Team limits** and stage cards (**Retry stage**, **Skip stage**).
 Each done-when condition shows **Met · checked by Stave**, **Met · agent reported**, **Not met** or **Not verified**.
 Screens: [Run in the Task panel](https://github.com/sendbird/stave/blob/main/docs/screenshots/guide/en/agent-run-panel.png) · [Stage sign-off card](https://github.com/sendbird/stave/blob/main/docs/screenshots/guide/en/run-sign-off.png)
@@ -578,7 +578,9 @@ Screens: [Original request in a task](https://github.com/sendbird/stave/blob/mai
 
 For work Tars still owns, **Needs you** or a blocked helper first goes to Tars for judgment. Under **Balanced** and **Hands-off**, Tars can answer a complete ordinary task question from the original mandate or project evidence and return bounded instructions to a blocked or stuck helper in the same Run. Recovery keeps the helper's permissions, account and model constraints. A changed report or stage invalidates older guidance. **Careful** still asks for confirmation. Tool approvals, explicit stage sign-offs, credentials, new authority and choices that only you can make remain yours; Tars asks when the mandate cannot resolve them. Paused, taken-over and cancelled work is not resumed this way.
 
-You can continue a task Tars delegated yourself (for example "implement it and open the PR"). The work stays open and follows the task: within a few seconds it follows the run you started, which keeps your own permission, and the work's state, report and outputs, including a PR that run opened, follow it. This also works after the work ended. Tars follows only runs in that task, in its own workspace and repository. Tars observes your run and does not act in it: it does not answer its questions, control it, send it queued follow-ups or publish its work by itself. If something should be done there, Tars asks on a card and only your confirmation applies it; a control approved before you started a newer run is refused without effect. When your run produces what the goal asks for (for a PR goal, a PR in the work's own repository from the work's branch to its base, carrying its commits), the work is recorded as finished by you, without Tars's verification; otherwise it stays open. **Pause**, **Take over** (or **Take control** in the task) and **Cancel** work as before; releasing or changing the task's agent also removes Tars.
+Working in a task Tars delegated does not take the work from Tars. A message you send there, or a **Stop**, applies to that turn only; only **Take over** (or **Take control** in the task) hands the work to you. While your own turn runs in the task, the work reads **Working** with "You are working in this task", and Tars starts nothing there: a resume or stage command is refused as busy until your turn ends, and then Tars carries on. After a **Stop** the run is held and the work reads **Paused**; Tars resumes it once your next turn in the task has ended, or when you press **Resume**.
+
+You can also continue the task yourself after Tars's run ended (for example "implement it and open the PR"). The work stays open and follows the task: within a few seconds it follows the run you started, which keeps your own permission, and the work's state, report and outputs, including a PR that run opened, follow it. Tars follows only runs in that task, in its own workspace and repository. While your run is going Tars observes it and does not act in it: it does not answer its questions, control it, send it queued follow-ups or publish its work by itself. If something should be done there, Tars asks on a card and only your confirmation applies it; a control approved before you started a newer run is refused without effect. When your run ends, Tars still owns the work. If your run opened the PR the goal asks for (in the work's own repository, from the work's branch, carrying its commits), the work is recorded as finished by you, without Tars's verification. If your run completed with a report, Tars reads it like the end of its own run and carries on: it verifies, and publishes for a PR goal. If you cancelled or stopped your run, the work is never cancelled with it: work whose PR was already open stays finished with that PR, and otherwise the work is **Blocked** with **Resume** (a new run in the same task checks what is there and finishes the request), **Accept as done** and **Cancel work**. A PR Tars already opened stays on the work throughout. Releasing or changing the task's agent also removes Tars.
 
 
 Automatic execution reads usage for the captured Claude and Codex accounts before assigning new work. It prefers a provider with confirmed room when the current one is low, critical, exhausted or unknown; an unknown reading never counts as room. Explicit model pins and fixed-agent provider constraints stay in place. Each admitted Run keeps its provider and accounts, and refreshes missing or expired usage before starting another turn.
@@ -871,12 +873,14 @@ reset, PR checks or a set time, and work still being prepared, whose task
 does not exist yet. A pull request that is
 ready to merge or a turn that has been quiet for a while does not change the
 state; the card's detail lists it.
-Work you continued in its task keeps the state of your run and says whose run
-it is: **Working** with a sentence saying that you continued it and that Tars
-only follows your run, **Finished** with a note that Tars did not verify it,
-or **Blocked** with **Open task** when your run ended before the goal. The
-expanded card offers **Cancel work** and identifies you as the owner. The
-run's badge says **Tars observing**, and Fleet lists the task under **You**.
+Work you are working on in its task says so: **Working** with a sentence
+saying that you are working in the task and that Tars continues when your
+turn or run ends, **Paused** with **Resume** after you stopped a turn there,
+**Finished** with a note that Tars did not verify it when your run opened the
+pull request, or **Blocked** with **Resume** when your run ended and Tars
+cannot tell whether the work is done. That blocked card also offers **Accept
+as done** and **Cancel work**. While a run you started goes on, the run's
+badge says **Tars observing** and Fleet lists the task under **You**.
 Select a card's title (or press Enter or Space on it) to open its detail under
 the three lines; select it again to fold it. The detail holds the rest: the
 owner with the helpers working when Stave knows them, the
@@ -1059,9 +1063,10 @@ through the same check, and each click leaves a record row in the
 conversation. Work Tars holds shows a **Tars** label in Fleet View and on the
 task's run line. **Pause** and **Take over** in a Fleet row's panel, **Take
 control** on the run line, and every **Stop** of its turn (composer, Esc,
-command palette, run line) go through Tars too: the run is paused rather than
+command palette, run line) go through Tars too: the run is held rather than
 cancelled, and the record names where you pressed it, such as "Pause ·
-Verified result · Fleet · Applied" or "… · task view · Applied". Once Tars has paused the work, **Stop** ends only your
+Verified result · Fleet · Applied" or "… · task view · Applied". A **Stop** in the task ends that turn only: Tars
+keeps the work and resumes the run after your next turn there. Once Tars has paused the work, **Stop** ends only your
 own turn. Take the work over before changing its agent in the composer. Asking Tars to run queued work now ("바로 실행해") starts it at once. Resume, hand back and cancel asked in words wait for you as a
 decision card whose button says what it does, such as **Resume** or **Cancel work**. So do words you ask Tars to pass to running work ("tell it to go ahead"). If its task is in the middle of a turn, Stave keeps them and says them there once that turn ends: the card shows **Waiting for the run's current turn to end**, then **Said in the task after its turn ended**, or that they were not said because you took the work over, cancelled it or explicitly accepted its unverified completion first. Automatic, verified completion instead continues queued follow-ups in the same task, subject to the configured concurrent-work limit. A stopped run, incomplete report or stale or missing verification leaves the words unsent with a reason; the record keeps their text. Words confirmed while earlier ones for the same work still wait are said after them, in order, and are not said after you hand the work back. They survive a restart and are never said twice, and they grant no permission. Work you take over stays yours until you hand it back, and Tars
 verifies handed-back work again before completing it. A run reporting its
