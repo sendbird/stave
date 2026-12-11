@@ -781,6 +781,15 @@ sample limits and examples of when each screen helps.
 - Fix: read the transcript, reply with what is missing, and **Retry stage**.
   A stuck stage continues on its own only for a reply sent after it got stuck.
 
+### A stage is stuck with "No response from the agent"
+
+- Symptom: the stage says **Stuck** with **No response from the agent** (or
+  **from the helper**, for a delegated Agent).
+- Cause: the run's own turn went silent, and Stave's nudge and two restarts
+  brought nothing back. See [When a turn goes silent](#when-a-turn-goes-silent).
+- Fix: check that the provider works (sign-in, network, its status), then
+  **Retry stage** for a fresh attempt, or **Stop run**.
+
 ## Related Docs
 
 - [Agents](agents.md) — an agent's Workflow and Check in with me
@@ -1026,3 +1035,51 @@ again before continuing, so a limit of one does not block its children. Several
 waits of one parent give the slot back only when the last one ends, and the
 wait never holds the tool call past its documented limit. A turn that ends
 while taking its slot back drops that request.
+
+## When a turn goes silent
+
+A turn a Run started can stop producing anything without ending: the provider
+process hangs, its stream stops, or the turn never produces its first event.
+Stave's host watches each Run's own running turn, also with no window open,
+and acts in steps. It applies to every Run, including a delegated Agent's.
+
+| Step | When | What Stave does |
+| --- | --- | --- |
+| Silent start | The turn started and the provider has produced nothing for 5 minutes | Sends one nudge into the turn's own conversation |
+| Silent turn | The turn produced something, then nothing for 10 minutes | Sends one nudge into the turn's own conversation |
+| No answer | Still nothing 5 minutes after the nudge | Stops the turn and starts the stage's turn again with the same instruction |
+| No answer after two restarts | The third turn in a row stays silent through its nudge | Stops the turn and marks the stage **Stuck** with **No response from the agent** |
+
+- The nudge is a short message that says it is Stave's automatic check, not
+  yours. It asks the agent to continue or to say where it stands. It appears
+  in the task's conversation as a steered message. A provider or turn that
+  cannot take a message mid-turn gets no nudge; the 5 minutes still run.
+- Any provider activity after the nudge, or in a restarted turn, starts the
+  count over. A later silence is a new one with its own nudge.
+- The restarted turn keeps the task's provider conversation, so the provider
+  resumes it where it supports that; a provider that cannot resume starts a
+  new conversation from the task's history. The transcript divider reads
+  **Stage 1 · Work — started again after no response**. A restart counts as a
+  turn of the Run.
+- Silence is not counted while a tool call or a background task the provider
+  reported is running (a long build or test run is not a stall), while an
+  approval or a question waits for an answer, while the turn waits for a free
+  slot, while the Run is paused (a usage limit included), or while the
+  computer slept. A Run at a usage limit or without its workspace keeps its
+  own exit: [Waiting for a usage reset](#waiting-for-a-usage-reset).
+- A stage stuck this way uses the same surface as any stuck stage: Fleet's
+  attention list, one notification, **Retry stage** and **Stop run**. Retry
+  starts a fresh attempt with the count at zero. A delegated Agent's parent
+  is told through its [wait for delegated work](#waiting-for-an-outside-event)
+  with the same sentence, which says Stave already nudged and restarted it.
+- The steps are kept in the Run's record, so restarting Stave does not start
+  the count of restarts over.
+
+Limits:
+
+- A tool call that never returns is not detected here: the turn counts as
+  working for as long as the provider reports the tool running.
+- A turn whose start never returns to the host at all is not covered; a turn
+  the host began but that produces nothing is.
+- One-turn and detached [delegated tasks](delegated-tasks.md) are not Runs and
+  are not watched by these steps.

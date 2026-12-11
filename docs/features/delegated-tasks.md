@@ -343,6 +343,24 @@ limit. A paused Run must be resumed first. **Take Over** cancels delegated
 supervision and gives you direct task control. To supervise that work again,
 start a new delegation; a retry cannot reclaim the task silently.
 
+A helper that goes silent is handled without you. When its turn produces
+nothing for 5 minutes after it starts, or for 10 minutes while it runs, Stave
+nudges it once in its own conversation. After 5 more silent minutes Stave
+stops the turn and starts it again with the same instruction. After two
+restarts that also stay silent, the helper's stage becomes **Stuck** with
+**No response from the helper**: you get one notification and can use
+**Retry stage** or **Stop run** on the child task, and a parent waiting on
+delegated work wakes once with the same sentence. Time is not counted while a
+tool runs, an approval or question waits, or the Run is paused or at a usage
+limit. See
+[When a turn goes silent](agent-runs.md#when-a-turn-goes-silent).
+
+One-turn and detached delegations are not watched this way. They are plain
+task turns with no Run behind them, so there is no stage to restart and no
+record to keep the steps in. A turn of theirs that goes quiet is handled by
+the quiet-turn check of the window that shows it, and every turn ends at the
+provider turn timeout.
+
 A delegation may name a saved agent (`agentConfigId`). The agent's
 instructions go ahead of the prompt and the agent's permission is a ceiling on
 what the child inherits; a read-only request stays read-only. It is refused, with the reason, when
