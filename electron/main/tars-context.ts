@@ -168,6 +168,7 @@ export function observeTarsContext(store: ObservationPorts,
       try { summary = store.loadWorkspaceShellSummary({ workspaceId: workspace.id }); }
       catch { /* An unavailable summary must not prevent global discussion. */ }
       return { id: workspace.id, name: workspace.name.slice(0, 200), updatedAt: workspace.updatedAt,
+        ...(repository.workspaceDefaultById?.[workspace.id] ? { isDefault: true } : {}),
         source: "persisted-workspace-shell-summary", available: summary !== null,
         tasks: (summary?.tasks ?? []).slice(0, 3).map((task) => ({ id: task.id, title: task.title.slice(0, 200),
           updatedAt: task.updatedAt, archived: Boolean(task.archivedAt), controlOwner: task.controlOwner ?? "unknown" })),

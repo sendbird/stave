@@ -10,6 +10,8 @@ import { buildTarsPlannerPrompt, tarsPlannerGuard } from "../electron/main/tars-
 import { applyTarsDecision, confirmTarsProposal } from "../electron/host-service/tars-decisions";
 import { createTarsRuntime } from "../electron/host-service/tars-runtime";
 import { actTars } from "../electron/host-service/tars-control";
+import { tarsExecutionConsent } from "../electron/host-service/tars-execution";
+import { agentRunPermissionRuntimeOptions } from "../src/lib/agent-runs/briefing";
 import {
   TARS_IRREVERSIBLE_OPERATIONS, TarsActionReceiptSchema, TarsConversationSettingsSchema, tarsConfirmationRequestId,
   type TarsConversationSettings, type TarsDecision, type TarsDecisionAction, type TarsMessageOrigin,
@@ -255,6 +257,45 @@ describe("host admission by autonomy level", () => {
     // A repeated confirmation, by the card or straight at the host, starts nothing more.
     await f.service.answerDecision({ decisionId: id, optionIndex: 0, source: "click" });
     expect(await confirmTarsProposal({ messageId: message.id, actionIndex: 0 }, f.ports)).toMatchObject({ status: "applied" });
+    expect(f.responsibilities.snapshot().responsibilities).toHaveLength(1);
+  });
+
+  test.each(["Look up OPS-123 in Jira.", "Summarize the incident thread in Slack."])(
+    "a conversation tool request waits for confirmation even in hands-off mode: %s", async (text) => {
+      const action = { ...delegate("Look up the source"), kind: "delegate" as const, instruction: text, useConversationTools: true as const };
+      const f = fixture({ autonomy: "handsOff" }, [{ reply: "Confirm the lookup.", actions: [action] }]);
+      const message = await f.send(text);
+      expect(f.prompts[0]).toContain("propose one delegate action with useConversationTools:true");
+      expect(f.conversations.listReceipts(message.id)).toMatchObject([{ status: "proposed", action: { useConversationTools: true } }]);
+      expect(f.responsibilities.snapshot().responsibilities).toHaveLength(0);
+
+      const decisionId = tarsConfirmationRequestId(message.id, 0);
+      expect(f.decisions().find((view) => view.id === decisionId)?.recommended).toBeNull();
+      expect(await f.service.answerDecision({ decisionId, optionIndex: 0, source: "words" })).toMatchObject({ refusal: "invalidOption" });
+      await f.service.answerDecision({ decisionId, optionIndex: 0, source: "click" });
+      await f.service.answerDecision({ decisionId, optionIndex: 0, source: "click" });
+      expect(f.responsibilities.snapshot().responsibilities).toMatchObject([
+        { useConversationTools: true, workspaceId: "source", instruction: expect.stringContaining(text) },
+      ]);
+      const consent = tarsExecutionConsent(f.responsibilities.snapshot().responsibilities[0]!);
+      expect(consent.authorizedEffectStageIds).toEqual([]);
+      expect(agentRunPermissionRuntimeOptions("codex", consent.permissionMode,
+        { codexApprovalPolicy: "on-request", codexApprovalsReviewer: "user" })).toEqual({ codexApprovalPolicy: "on-request", codexApprovalsReviewer: "user" });
+      expect(agentRunPermissionRuntimeOptions("claude-code", consent.permissionMode,
+        { claudePermissionMode: "default", claudeDisallowedTools: ["mcp__slack__send_message"] })).toEqual({
+        claudePermissionMode: "default", claudeDisallowedTools: ["mcp__slack__send_message"],
+      });
+      expect(tarsExecutionConsent({}).permissionMode).toBe("auto");
+    },
+  );
+
+  test("automatic follow-ups cannot create a conversation tool request", async () => {
+    const f = fixture({ autonomy: "handsOff" });
+    const work = f.responsibility("running");
+    const action = { ...delegate(), kind: "delegate" as const, useConversationTools: true as const };
+    const { receipts } = await f.admit([action], { kind: "followUp", reason: "stageAsksUser",
+      eventKey: "stage-question", responsibilityId: work.id, observedRevision: work.revision, summary: "Read Slack." });
+    expect(receipts).toMatchObject([{ status: "rejected", reason: "notByFollowUp" }]);
     expect(f.responsibilities.snapshot().responsibilities).toHaveLength(1);
   });
 

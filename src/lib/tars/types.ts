@@ -378,6 +378,7 @@ export type TarsStageWait = z.infer<typeof TarsStageWaitSchema>;
  * admission; work admitted before they were saved has none (see `buildTarsBrief`).
  */
 const TarsAdmittedWorkFields = {
+  useConversationTools: z.literal(true).optional(),
   branchName: z.string().trim().min(1).max(TARS_BRANCH_NAME_MAX_CHARS + TARS_BRANCH_SUFFIX_CHARS).optional(),
   mandate: z.string().trim().min(1).max(TARS_MESSAGE_MAX_CHARS).optional(),
   workingChanges: TarsWorkingChangesSchema.optional(),

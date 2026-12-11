@@ -151,7 +151,8 @@ function tarsAdmissionGuard(ports: TarsDecisionPorts, message: TarsMessage) {
     const target = rules.length ? subject(action, registry) : { repositoryPath: row?.repositoryPath };
     const matches = rules.length ? matchTarsNeverRules(rules, { key, ...target }) : [];
     const context = { ownedQuestion: action.kind === "control" && action.operation === "answer" && tarsOwnedQuestion(row, action.input?.requestRef), allowRules: saved?.allowRules, repositoryPath: target.repositoryPath, responsibility: row };
-    return { confirm: tarsActionDisposition({ key, level, origin, matches, context }) === "confirm", matches };
+    return { confirm: (action.kind === "delegate" && action.useConversationTools === true) ||
+      tarsActionDisposition({ key, level, origin, matches, context }) === "confirm", matches };
   };
 }
 
@@ -245,7 +246,8 @@ async function admitTarsWork(ports: TarsDecisionPorts, message: TarsMessage, ind
         const row = ports.responsibilities.create({
           requestId,
           title: action.title, instruction, acceptanceCriteria: action.acceptanceCriteria, priority: action.priority,
-          ...(action.completionGoal ? { completionGoal: action.completionGoal } : {}),
+          ...(action.useConversationTools ? { useConversationTools: true as const } : {}),
+          ...(!action.useConversationTools && action.completionGoal ? { completionGoal: action.completionGoal } : {}),
           workspaceId: target.workspaceId, repositoryPath: target.repositoryPath,
           // Every work unit gets the whole saved turn limit; the message's unit count is bounded by the decision schema.
           providerId: execution.providerId, model: execution.model, maxTurns: message.maxTurns,

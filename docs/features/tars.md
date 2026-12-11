@@ -58,6 +58,17 @@ Pasted Slack thread links stay source links. The execution lead is instructed
 to read them read-only with your Slack tools, or ask you to paste the text if
 access is unavailable. Stave has no Slack token flow.
 
+### Ask Tars to use conversation tools
+
+Ask Tars to look up a Jira issue, summarize a Slack thread, or use another
+tool configured for your Claude or Codex conversations. Include the issue key,
+link, or search terms. Tars proposes a task in a registered workspace and
+asks which workspace to use if the target is unclear. Select **Start work** to
+start it, including in **Hands-off** mode. The execution task uses your
+provider's configured tools, account access and permission settings. Respond
+to any tool approvals or questions as you would in a conversation. Open the
+work's report or task for results, sources or the access error it encountered.
+
 ## Select existing work for a follow-up
 
 Type `@` in the composer to open work candidates, then keep typing there to
@@ -109,7 +120,8 @@ HTML nor a second execution engine.
 
 1. **You talk.** Open **Tars** at the top of the sidebar and write. There is
    no task, workspace, form or mode to choose. Questions, status requests and
-   discussion are simply answered; they start no work.
+   discussion use the available context. A request that needs conversation
+   tools follows the confirmed task flow above.
 2. **Tars proposes.** When you explicitly ask for work, the reply proposes one
    or more bounded work units, each with a title, an instruction, required
    acceptance criteria, a priority, a registered target workspace,

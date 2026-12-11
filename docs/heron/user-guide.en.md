@@ -566,6 +566,8 @@ if any were skipped.
 
 ## Keep responsibilities with Tars
 
+Ask Tars to look up a Jira issue, summarize a Slack thread, or use another tool configured for Claude or Codex. Include the issue key, link, or search terms. Tars proposes a task in a registered workspace and asks which workspace to use if needed. Select **Start work** to start it, even in **Hands-off** mode. The task uses your provider's tool and permission settings. Answer any tool approvals or questions as usual, then open the work's report for the result or access error.
+
 From a pull request's menu, choose **Summarize CI failures in Tars**, or paste its GitHub PR link into Tars and send it. The reply identifies the checked commit and failed checks. If GitHub provides logs, use the linked checks to inspect the evidence. If access is missing or the commit changes during the read, the reply explains what to do next. Reading CI leaves the branch and checks untouched. When a check failed, choose **Draft a fix request** under that reply to prepare a follow-up for the same PR. Review the request before sending it.
 
 In a task Tars started, choose **Open original Tars request** in the task header to read what you asked for and find related work. A pending decision opens the proposal with its full context. If the request was refused before a task was created, open **Activity**, expand the request and edit its text to try again. If the changes were verified and only draft PR creation failed, choose **Retry publishing** to continue from that step.
