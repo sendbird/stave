@@ -122,6 +122,8 @@ describe("parts of the panel that reach the bridge themselves", () => {
     expect(tarsBatchBelongsToProfile(record("release", "review"), responsibilities, "pulls")).toBe(true);
     expect(tarsBatchBelongsToProfile(record("release", "review"), responsibilities, "default")).toBe(false);
     expect(tarsBatchBelongsToProfile(record("own"), responsibilities, "default")).toBe(true);
+    expect(tarsBatchBelongsToProfile(record("release", "own"), responsibilities, "default")).toBe(true);
+    expect(tarsBatchBelongsToProfile(record("release", "own"), responsibilities, "pulls")).toBe(false);
     expect(tarsBatchBelongsToProfile(record("own"), responsibilities, "bugs")).toBe(false);
     // Work that is no longer known was the default profile's concern before profiles, and stays there.
     expect(tarsBatchBelongsToProfile(record("long-gone"), responsibilities, "default")).toBe(true);

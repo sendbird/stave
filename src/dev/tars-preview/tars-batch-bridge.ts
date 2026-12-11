@@ -1,5 +1,5 @@
 import { TARS_DEFAULT_PROFILE_ID, tarsProfileIdOf } from "@/lib/tars/profile-id";
-import { TarsBatchInputSchema, TarsBatchRecordsSchema, tarsBatchContains, type TarsBatchRecord } from "@/lib/tars/batch";
+import { TarsBatchInputSchema, TarsBatchRecordsSchema, tarsBatchContains, tarsBatchProfileId, type TarsBatchRecord } from "@/lib/tars/batch";
 import type { TarsBridgeApi, TarsSnapshot } from "@/lib/tars/types";
 
 const ENDED = new Set(["completed", "cancelled"]);
@@ -34,7 +34,7 @@ export function createPreviewBatchBridge(snapshot: TarsSnapshot, changed: () => 
       }
       if (input.operation === "confirm" && options.failOnce && !failed) { failed = true; throw new Error("Fixture transport failure"); }
       const record = records.find(row => row.id === input.id);
-      if (!record || (record.profileId ?? TARS_DEFAULT_PROFILE_ID) !== profileId) throw new Error("Unknown batch");
+      if (!record || tarsBatchProfileId(record, (id) => snapshot.responsibilities.find((row) => row.id === id)) !== profileId) throw new Error("Unknown batch");
       if (input.operation === "decline") {
         if (record.state !== "proposed") return structuredClone(record);
         if (!record.proposal) { records = records.filter(row => row.id !== record.id); save(); return { ...structuredClone(record), state: "declined" }; }

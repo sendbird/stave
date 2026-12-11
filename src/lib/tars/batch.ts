@@ -1,4 +1,4 @@
-import { TarsProfileIdSchema } from "./profile-id";
+import { TARS_DEFAULT_PROFILE_ID, TarsProfileIdSchema, tarsProfileIdOf } from "./profile-id";
 import { z } from "zod";
 
 const Id = z.string().trim().min(1).max(4096);
@@ -42,6 +42,25 @@ export const TarsBatchRecordSchema = z.object({ id: Id, action: TarsBatchActionS
   origin: z.literal("mergeArchive").optional(),
   createdAt: z.iso.datetime() }).strict();
 export type TarsBatchRecord = z.infer<typeof TarsBatchRecordSchema>;
+/** Legacy batches inherit their proposal's profile or the one profile their known items share. */
+export function tarsBatchProfileId(
+  record: { profileId?: string; items: readonly { responsibilityId: string }[] },
+  responsibilityOf: (id: string) => { profileId?: string } | null | undefined,
+  proposalProfileId?: string | null,
+): string {
+  const saved = record.profileId ?? proposalProfileId;
+  if (saved) return saved;
+  let owner: string | undefined;
+  for (const { responsibilityId } of record.items) {
+    const row = responsibilityOf(responsibilityId);
+    if (!row) continue;
+    const profileId = tarsProfileIdOf(row);
+    if (owner && owner !== profileId) return TARS_DEFAULT_PROFILE_ID;
+    owner = profileId;
+  }
+  return owner ?? TARS_DEFAULT_PROFILE_ID;
+}
+
 export const TarsBatchRecordsSchema = z.array(TarsBatchRecordSchema);
 export const isTarsBatchAction = (action: { kind: string }): action is TarsBatchAction => action.kind === "bulkControl" || action.kind === "cleanup";
 export function tarsBatchContains(scope: TarsBatchAction["scope"], row: { id: string; repositoryPath: string }) {

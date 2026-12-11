@@ -1,3 +1,4 @@
+import { tarsBatchProfileId } from "./batch";
 import { isTarsWorkRunning } from "./live-progress";
 import { countTarsWorkNeedingUser } from "./next-step";
 import { TARS_DEFAULT_PROFILE_ID, tarsProfileIdOf } from "./profile-id";
@@ -33,13 +34,7 @@ export function tarsSnapshotForProfile(snapshot: TarsSnapshot, profileId: string
  * known any more shows in the default profile, where it was before profiles.
  */
 export function tarsBatchBelongsToProfile(record: { profileId?: string; items: readonly { responsibilityId: string }[] }, responsibilities: readonly Pick<TarsResponsibility, "id" | "profileId">[], profileId: string): boolean {
-  if (record.profileId) return record.profileId === profileId;
-  const owners = new Set<string>();
-  for (const item of record.items) {
-    const row = responsibilities.find((entry) => entry.id === item.responsibilityId);
-    if (row) owners.add(tarsProfileIdOf(row));
-  }
-  return owners.size ? owners.has(profileId) : profileId === TARS_DEFAULT_PROFILE_ID;
+  return tarsBatchProfileId(record, (id) => responsibilities.find((row) => row.id === id)) === profileId;
 }
 
 export interface TarsProfileCounts {
