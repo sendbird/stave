@@ -252,3 +252,22 @@ describe("Tars profile store", () => {
     expect([view.getAway().lastSeenAt, view.getAway(other.id).lastSeenAt]).toEqual([NOW, LATER]);
   });
 });
+
+test("a message retry acknowledges its own profile and conflicts with the same request in another profile", () => {
+  const database = new Database(":memory:");
+  cleanup.push(() => database.close());
+  const { conversations, profiles } = open(database);
+  const other = profiles.create({ requestId: "other", name: "Other" }, NOW);
+  conversations.configure(SETTINGS);
+  const input = { requestId: "shared-request", text: "Check the release." };
+  const draft = { ...input, includeWorkingChanges: false };
+  conversations.saveDraft(draft, other.id);
+  const first = conversations.create(input, NOW);
+  database.prepare("UPDATE tars_messages SET profile_id = NULL WHERE id = ?").run(first.id);
+  expect(() => conversations.create(input, LATER, undefined, undefined, other.id)).toThrow("This request ID already names a different message.");
+  expect(conversations.create(input, LATER, undefined, undefined, TARS_DEFAULT_PROFILE_ID)).toEqual(first);
+  expect(conversations.listViews(10, other.id)).toEqual([]);
+  expect(conversations.getDraft(other.id)).toEqual(draft);
+  conversations.saveDraft(draft, other.id);
+  expect(conversations.getDraft(other.id)).toEqual(draft);
+});

@@ -397,7 +397,7 @@ export class TarsConversationStore {
     try {
       const parsed = TarsComposerDraftSchema.safeParse(JSON.parse(row.body_json));
       // A draft whose request is already a message was sent; it is never offered again.
-      return parsed.success && !this.isSentRequest(parsed.data.requestId) ? parsed.data : null;
+      return parsed.success && !this.isSentRequest(parsed.data.requestId, profileId) ? parsed.data : null;
     } catch { return null; }
   }
 
@@ -410,7 +410,7 @@ export class TarsConversationStore {
     const draft = rawDraft === null ? null : TarsComposerDraftSchema.parse(rawDraft);
     const own = profileId === TARS_DEFAULT_PROFILE_ID;
     // A retry of a send whose acknowledgement was lost carries a request that is already a message: that draft is gone, not saved again.
-    if (!draft || this.isSentRequest(draft.requestId)) {
+    if (!draft || this.isSentRequest(draft.requestId, profileId)) {
       if (own) this.db.prepare("DELETE FROM tars_composer_drafts WHERE id = 'personal'").run();
       else this.db.prepare("DELETE FROM tars_profile_drafts WHERE profile_id = ?").run(profileId);
       return;
@@ -421,14 +421,17 @@ export class TarsConversationStore {
       ON CONFLICT(profile_id) DO UPDATE SET body_json = excluded.body_json`).run(profileId, JSON.stringify(draft));
   }
 
-  private isSentRequest(requestId: string | null): boolean {
-    return requestId !== null && Boolean(this.db.prepare("SELECT 1 FROM tars_messages WHERE request_id = ?").get(requestId));
+  private isSentRequest(requestId: string | null, profileId: string): boolean {
+    return requestId !== null && Boolean(this.db.prepare(`SELECT 1 FROM tars_messages WHERE request_id = ? AND ${tarsProfileIdSql()} = ?`).get(requestId, profileId));
   }
 
-  /** The draft that sent this request is now a message; a draft with another or no request ID is newer and stays. */
-  private clearSentDraft(requestId: string) {
-    this.db.prepare("DELETE FROM tars_composer_drafts WHERE id = 'personal' AND json_extract(body_json, '$.requestId') = ?").run(requestId);
-    this.db.prepare("DELETE FROM tars_profile_drafts WHERE json_extract(body_json, '$.requestId') = ?").run(requestId);
+  /** The draft that sent this request is now a message; a draft in another profile stays. */
+  private clearSentDraft(requestId: string, profileId: string) {
+    if (profileId === TARS_DEFAULT_PROFILE_ID) {
+      this.db.prepare("DELETE FROM tars_composer_drafts WHERE id = 'personal' AND json_extract(body_json, '$.requestId') = ?").run(requestId);
+    } else {
+      this.db.prepare("DELETE FROM tars_profile_drafts WHERE profile_id = ? AND json_extract(body_json, '$.requestId') = ?").run(profileId, requestId);
+    }
   }
 
   /**
@@ -443,16 +446,16 @@ export class TarsConversationStore {
     // Zod emits the schema's field order, independent of caller object ordering.
     const requestHash = hash(input);
     return this.write(() => {
-      const prior = this.db.prepare("SELECT body_json, request_hash FROM tars_messages WHERE request_id = ?")
-        .get(input.requestId) as StoredRow | undefined;
+      const owner = this.resolveProfile(input, origin, profileId);
+      const prior = this.db.prepare(`SELECT body_json, request_hash, ${tarsProfileIdSql()} AS profile_id FROM tars_messages WHERE request_id = ?`)
+        .get(input.requestId) as (StoredRow & { profile_id: string }) | undefined;
       if (prior) {
-        if (prior.request_hash !== requestHash) throw new Error("This request ID already names a different message.");
-        this.clearSentDraft(input.requestId);
+        if (prior.profile_id !== owner || prior.request_hash !== requestHash) throw new Error("This request ID already names a different message.");
+        this.clearSentDraft(input.requestId, owner);
         return this.readMessage(prior)!;
       }
       const saved = this.getSettings();
       if (!saved) throw new Error("Configure the representative model, account and turn limit before sending a message.");
-      const owner = this.resolveProfile(input, origin, profileId);
       const profile = TarsProfileStore.read(this.db, owner);
       // Only a store opened without profiles (a test of the conversation alone) has no default profile row.
       if (!profile && owner !== TARS_DEFAULT_PROFILE_ID) throw new Error("The profile was not found.");
@@ -474,7 +477,7 @@ export class TarsConversationStore {
       this.db.prepare(`INSERT INTO tars_messages (id, request_id, request_hash, revision, state, created_at, body_json, profile_id)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`)
         .run(message.id, message.requestId, requestHash, message.revision, message.state, now, JSON.stringify(message), owner);
-      this.clearSentDraft(message.requestId);
+      this.clearSentDraft(message.requestId, owner);
       this.changes.emit("conversation");
       return message;
     });
