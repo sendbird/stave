@@ -35,6 +35,7 @@ import {
   formatAgentRunFingerprint,
   replaceStageRecord,
   isAutomaticAgentRunPause,
+  isTerminalStageStatus,
   AgentRunCommandError,
   agentRunFingerprintsMatch,
   workflowStageAt,
@@ -761,7 +762,11 @@ export function applyAgentRunDecision(args: {
     case "idle":
     case "wait":
       return unchanged;
-    case "stop":
+    case "stop": {
+      // The run is over, so its stage is too: a row left open reads as work
+      // still running to anything that looks at stages alone. What the stage
+      // reported stays on the closed row.
+      const record = currentStageRecord(aggregate);
       return {
         agentRun: withAgentRun(
           agentRun,
@@ -773,7 +778,9 @@ export function applyAgentRunDecision(args: {
           },
           now,
         ),
-        upserts: [],
+        upserts: isTerminalStageStatus(record.status)
+          ? []
+          : [{ ...record, status: "cancelled", blockReason: null, detail: clampReason(decision.detail), endedAt: timestamp }],
         events: [
           {
             kind: "agent-run-ended",
@@ -782,6 +789,7 @@ export function applyAgentRunDecision(args: {
           },
         ],
       };
+    }
     case "pause": {
       const ended = decision.eventWait;
       return {

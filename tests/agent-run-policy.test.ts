@@ -509,6 +509,49 @@ describe("usage-limit waiting", () => {
 });
 
 
+describe("a stop closes the stage it ended on", () => {
+  const stop = { action: "stop", reason: "expired", detail: "This run expired." } as const;
+
+  test("an open stage row ends as cancelled with the stop's reason, whatever it was waiting on", () => {
+    const running = afterFirstTurn();
+    const cases = [
+      agentRunFixture(),
+      running,
+      patchCurrent(running, { status: "blocked", blockReason: "agent-blocked", detail: "Which plan?" }),
+      patchCurrent(running, { status: "stuck", detail: "No report." }),
+      patchCurrent(running, { status: "awaiting-sign-off" }),
+    ];
+    for (const aggregate of cases) {
+      const change = applyAgentRunDecision({ aggregate, decision: stop, now: AGENT_RUN_NOW });
+      expect(change.agentRun).toMatchObject({ state: "stopped", stopReason: "expired", pauseReason: null });
+      expect(change.upserts).toEqual([{ ...currentStageRecord(aggregate), status: "cancelled", blockReason: null,
+        detail: "This run expired.", endedAt: AGENT_RUN_NOW.toISOString() }]);
+      // The stopped run is over: no later tick reopens the stage.
+      expect(decide(applyChange(aggregate, change))).toEqual({ action: "idle" });
+    }
+  });
+
+  test("a stage that already ended keeps its record, and what it reported stays on a closed one", () => {
+    const done = patchCurrent(afterFirstTurn(COMPLETE_REPORT), { status: "completed", endedAt: "2026-09-26T10:02:00.000Z" });
+    expect(applyAgentRunDecision({ aggregate: done, decision: stop, now: AGENT_RUN_NOW }).upserts).toEqual([]);
+    const reported = afterFirstTurn(COMPLETE_REPORT);
+    const closed = applyAgentRunDecision({ aggregate: reported, now: AGENT_RUN_NOW,
+      decision: { action: "stop", reason: "acceptance-unmet", detail: "Export button exists is not verified." } });
+    expect(closed.upserts[0]).toMatchObject({ status: "cancelled", report: COMPLETE_REPORT, reportRevision: 1 });
+  });
+
+  test("the policy's own stops close the stage: a lead task that is gone, and the loop guard", () => {
+    const gone = step(afterFirstTurn(), observe({ leadTask: { taskExists: false } }));
+    expect(gone.next.agentRun.state).toBe("stopped");
+    expect(currentStageRecord(gone.next)).toMatchObject({ status: "cancelled", endedAt: AGENT_RUN_NOW.toISOString() });
+    const started = afterFirstTurn();
+    const looping = { ...started, agentRun: { ...started.agentRun, turnCount: AGENT_RUN_LIMITS.safetyTurnCeiling } };
+    const capped = step(looping, observe({ lastEndedTurn: turn() }));
+    expect(capped.decision).toMatchObject({ action: "stop", reason: "turn-cap-reached" });
+    expect(currentStageRecord(capped.next).status).toBe("cancelled");
+  });
+});
+
 test("a report on the last allowed turn still completes the whole run", () => {
   const base = agentRunFixture({ maxTurns: 1 });
   const single = { ...base, agentRun: { ...base.agentRun, workflow: { ...base.agentRun.workflow, stages: [base.agentRun.workflow.stages[0]!] } } };

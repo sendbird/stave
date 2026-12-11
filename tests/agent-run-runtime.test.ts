@@ -1278,6 +1278,40 @@ describe("run runtime: failures and restarts", () => {
   });
 });
 
+describe("run runtime: a stopped run and the run that follows it", () => {
+  test("a stop closes the stage it was on, and a new run on the same task starts from its first stage", async () => {
+    const harness = createHarness();
+    const stoppedId = await startedAgentRun(harness);
+    harness.endTurn("turn-1");
+    harness.setSnapshot({ archived: true });
+    await harness.tick();
+    expect(harness.aggregate(stoppedId).agentRun).toMatchObject({ state: "stopped", stopReason: "task-unavailable" });
+    expect(harness.aggregate(stoppedId).stages).toHaveLength(1);
+    expect(harness.current(stoppedId)).toMatchObject({ stageId: "draft", attempt: 1, status: "cancelled",
+      detail: "The lead task was archived.", endedAt: harness.aggregate(stoppedId).agentRun.updatedAt });
+    // A stopped run has ended: it takes no Resume or Retry, and no tick moves it again.
+    await expect(harness.runtime.resume({ agentRunId: stoppedId })).rejects.toMatchObject({ code: "not-active" });
+    await expect(harness.runtime.retryStage({ agentRunId: stoppedId, stageId: "draft", attempt: 1 })).rejects.toMatchObject({ code: "not-active" });
+    await harness.tick();
+    expect(harness.runCalls).toHaveLength(1);
+
+    // Its recovery is a new run on the task: the closed stage holds nothing back.
+    harness.setSnapshot({ archived: false });
+    const nextId = await startedAgentRun(harness);
+    expect(nextId).not.toBe(stoppedId);
+    expect(harness.runCalls).toHaveLength(2);
+    expect(harness.aggregate(nextId).agentRun).toMatchObject({ state: "running", currentStageIndex: 0, turnCount: 1 });
+    expect(harness.current(nextId)).toMatchObject({ stageId: "draft", attempt: 1, status: "running" });
+    // The new run completes its stage through its own report; the stopped run's row stays closed.
+    await harness.runtime.reportStage({ agentRunKey: "key-turn-2", report: COMPLETE });
+    harness.endTurn("turn-2");
+    await harness.tick();
+    expect(harness.aggregate(nextId).agentRun.currentStageIndex).toBe(1);
+    expect(harness.current(stoppedId).status).toBe("cancelled");
+    expect(harness.aggregate(stoppedId).agentRun.state).toBe("stopped");
+  });
+});
+
 describe("run runtime: Stave action stages", () => {
   test("a real nonzero script blocks its stage even when stdout claims success", async () => {
     const store = new AgentRunStore(new Database(":memory:"));
