@@ -319,8 +319,9 @@ export function projectTarsDecisions(sources: TarsDecisionSources): TarsDecision
       if (receipt.status !== "proposed" && !answer) continue;
       views.push(settle({ id, kind: "confirm", messageId: receipt.messageId, actionIndex: receipt.actionIndex, question: null,
         targets: receipt.action.kind === "reprioritize" ? [{ responsibilityId: receipt.action.responsibilityId, expectedRevision: receipt.action.expectedRevision }] : [],
-        // Held because one of the user's rules matched: confirming is then an explicit choice, never Enter or "yes".
-        options: [{ kind: "proposal", action: receipt.action, label: null, rationale: null }], recommended: receipt.matchedRules?.length ? null : 0,
+        // A rule match or a tool request needs an explicit choice, never Enter or "yes".
+        options: [{ kind: "proposal", action: receipt.action, label: null, rationale: null }],
+        recommended: receipt.matchedRules?.length || (receipt.action.kind === "delegate" && receipt.action.useConversationTools) ? null : 0,
         answer, record: null, since: receipt.updatedAt,
         ...(receipt.matchedRules ? { matchedRules: receipt.matchedRules } : {}) }, null, message.origin, later));
     } else if (action.kind === "control" && isTarsHoldableAction(action)) {

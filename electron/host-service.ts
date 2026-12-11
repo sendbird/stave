@@ -2592,6 +2592,9 @@ async function handleAccountRequest(request: AnyHostServiceRequestEnvelope) {
     case "tars.publish-preview":
       await respond(request.id, await tarsPublisher.preview(request.params));
       return;
+    case "tars.remote-branch":
+      await respond(request.id, await tarsPublisher.remoteBranch(request.params));
+      return;
     case "tars.brief":
       await respond(request.id, await tarsRuntime.brief(request.params));
       return;

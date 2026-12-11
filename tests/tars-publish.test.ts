@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { Database } from "bun:sqlite";
-import { createTarsPublisher, type TarsCommandResult, type TarsPublishPorts } from "../electron/host-service/tars-publish";
+import { createTarsPublisher, type TarsCommandResult, type TarsPublishPorts, type TarsPublishRunner } from "../electron/host-service/tars-publish";
 import { applyTarsDecision, type TarsDecisionPorts } from "../electron/host-service/tars-decisions";
 import { tarsFollowUpRefusal } from "../electron/host-service/tars-follow-up-admission";
 import { parseTarsDecisionOutput } from "../electron/main/tars-planner";
@@ -21,6 +21,7 @@ import { buildTarsOutputs } from "../src/lib/tars/outputs-model";
 const NOW = "2026-11-05T00:00:00.000Z";
 const HEAD = "feat/checkout-saved-card-3fa9c1";
 const SHA = "f00ba12f00ba12f00ba12f00ba12f00ba12f00ba";
+const BASE_SHA = "a".repeat(40);
 const URL = "https://github.com/example/web/pull/12";
 const databases: Database[] = [];
 afterEach(() => { for (const database of databases.splice(0)) database.close(); });
@@ -29,6 +30,8 @@ afterEach(() => { for (const database of databases.splice(0)) database.close(); 
 function fakeRepository() {
   const state = {
     branch: HEAD, dirty: [] as string[], ahead: 1, remote: true as boolean,
+    remoteBases: new Set(["main"]), defaultBranch: "main", remoteReadable: true,
+    advertisedBase: BASE_SHA, extraRemoteRefs: [] as string[], comparisonCommit: BASE_SHA as string | null, sshAlias: false,
     gh: "ok" as "ok" | "missing" | "signedOut" | "notGitHub", existing: null as { url: string; number: number; baseRefName: string; headRefOid: string } | null,
     fail: { commit: 0, push: 0, create: 0, comment: 0 }, sha: SHA,
     commits: new Set<string>([SHA]),
@@ -38,27 +41,29 @@ function fakeRepository() {
   const calls: Array<[string, string[]]> = [];
   const ok = (stdout = ""): TarsCommandResult => ({ ok: true, code: 0, stdout, stderr: "" });
   const no = (stderr: string): TarsCommandResult => ({ ok: false, code: 1, stdout: "", stderr });
-  const run = async (command: "git" | "gh", args: readonly string[]): Promise<TarsCommandResult> => {
+  const run: TarsPublishRunner = async (command, args) => {
     calls.push([command, [...args]]);
     const line = args.join(" ");
+    if (command === "ssh") return state.sshAlias && line === "-G -l git -- github-work" ? ok("hostname github.com\n") : no("");
     if (command === "gh") {
       if (state.gh === "missing") return no("spawn gh ENOENT");
       if (state.gh === "signedOut") return no("You are not logged into any GitHub hosts. Run gh auth login to authenticate.");
+      if (args[0] === "repo" && state.sshAlias && args[2] === "github-work/example/web") return no("unknown host");
       if (args[0] === "repo") return state.gh === "notGitHub" ? no("none of the git remotes configured for this repository point to a known GitHub host")
         : ok(JSON.stringify({ nameWithOwner: "example/web", url: "https://github.com/example/web" }));
       if (args[0] === "pr" && (args[1] === "view" || args[1] === "list") && state.existing && state.pushed && state.existing.headRefOid !== state.pushed) {
         if (state.staleReads > 0) state.staleReads--;
         else state.existing = { ...state.existing, headRefOid: state.pushed };
       }
-      if (args[0] === "pr" && args[1] === "view") return ok(JSON.stringify({ state: state.existing ? "OPEN" : "CLOSED", headRefName: state.branch, ...state.existing }));
-      if (args[0] === "pr" && args[1] === "list") return ok(JSON.stringify(state.existing ? [{ state: "OPEN", headRefName: state.branch, ...state.existing }] : []));
+      if (args[0] === "pr" && args[1] === "view") return ok(JSON.stringify({ state: state.existing ? "OPEN" : "CLOSED", isCrossRepository: false, headRefName: state.branch, ...state.existing }));
+      if (args[0] === "pr" && args[1] === "list") return ok(JSON.stringify(state.existing ? [{ state: "OPEN", isCrossRepository: false, headRefName: state.branch, ...state.existing }] : []));
       if (args[0] === "pr" && args[1] === "create") {
         if (state.fail.create > 0) { state.fail.create--; return no("GraphQL: was submitted too quickly"); }
         // GitHub allows one open pull request per head and base.
         const base = args.find((arg) => arg.startsWith("--base="))!.slice(7);
         if (state.existing?.baseRefName === base) return no(`a pull request for branch "${HEAD}" into branch "${base}" already exists:\n${state.existing.url}`);
         state.existing = { url: URL, number: 12, baseRefName: args.find((arg) => arg.startsWith("--base="))!.slice(7), headRefOid: state.sha };
-        return ok(`Creating draft pull request for ${HEAD} into main in example/web\n\n${URL}\n`);
+        return ok(`Creating pull request for ${HEAD} into main in example/web\n\n${URL}\n`);
       }
       if (args[0] === "pr" && args[1] === "comment") {
         if (state.fail.comment > 0) { state.fail.comment--; return no("GraphQL: could not add the comment"); }
@@ -68,10 +73,23 @@ function fakeRepository() {
     }
     if (line === "rev-parse --abbrev-ref HEAD") return ok(`${state.branch}\n`);
     if (line === "status --porcelain=v1 -z --untracked-files=all") return ok(state.dirty.map((entry) => `${entry}\0`).join(""));
-    if (line === "rev-parse --verify --quiet refs/heads/main") return ok("abc\n");
-    if (line === "rev-list --count refs/heads/main..HEAD") return ok(`${state.ahead}\n`);
-    if (line === "diff --name-only -z refs/heads/main...HEAD") return ok(state.ahead ? "src/checkout/cards.ts\0src/checkout/cards.test.ts\0" : "");
-    if (line === "remote get-url origin") return state.remote ? ok("git@github.com:example/web.git\n") : no("error: No such remote 'origin'");
+    if (line === `rev-parse --verify --quiet ${state.advertisedBase}`) return ok(`${state.advertisedBase}\n`);
+    if (line === `rev-parse --verify --quiet --end-of-options ${BASE_SHA}^{commit}` ||
+      line === "rev-parse --verify --quiet --end-of-options refs/remotes/origin/main^{commit}")
+      return state.comparisonCommit ? ok(`${state.comparisonCommit}\n`) : no("");
+    if (line === `rev-list --count ${BASE_SHA}..HEAD` || line === "rev-list --count refs/remotes/origin/main..HEAD") return ok(`${state.ahead}\n`);
+    if (line === `diff --name-only -z ${BASE_SHA}...HEAD` || line === "diff --name-only -z refs/remotes/origin/main...HEAD") return ok(state.ahead ? "src/checkout/cards.ts\0src/checkout/cards.test.ts\0" : "");
+    if (args[0] === "ls-remote") {
+      if (!state.remote || !state.remoteReadable) return no("fatal: unable to access remote");
+      const lines = [`ref: refs/heads/${state.defaultBranch}\tHEAD`, `${state.advertisedBase}\tHEAD`, ...state.extraRemoteRefs];
+      for (const ref of args.slice(5)) {
+        const branch = ref.slice("refs/heads/".length);
+        const commit = state.remoteBases.has(branch) ? state.advertisedBase : branch === state.branch ? state.pushed : null;
+        if (commit) lines.push(`${commit}\t${ref}`);
+      }
+      return ok(lines.join("\n") + "\n");
+    }
+    if (line === "remote get-url origin") return state.remote ? ok(`git@${state.sshAlias ? "github-work" : "github.com"}:example/web.git\n`) : no("error: No such remote 'origin'");
     if (line === "add -A") return ok();
     if (args[0] === "commit") {
       if (state.fail.commit > 0) { state.fail.commit--; return no("pre-commit hook failed"); }
@@ -119,8 +137,9 @@ function fixture(options: { workspace?: boolean; base?: string; databasePath?: s
     return responsibilities.patch(created.id, created.revision, { state: "completed", detail: null, taskId: `tars-${created.id}`,
       executionWorkspaceId: "exec-checkout", agentRunId: `run-${created.id}`, ...change }, NOW);
   };
-  const confirm = (row: TarsResponsibility, patch: Partial<{ requestId: string; expectedRevision: number; commitMessage: string; title: string }> = {}) =>
+  const confirm = (row: TarsResponsibility, patch: Partial<{ requestId: string; expectedRevision: number; expectedBase: string; commitMessage: string; title: string }> = {}) =>
     publisher.publish({ requestId: patch.requestId ?? `publish-click:${clock++}`, responsibilityId: row.id, expectedRevision: patch.expectedRevision ?? row.revision,
+      ...(patch.expectedBase ? { expectedBase: patch.expectedBase } : {}),
       commitMessage: patch.commitMessage ?? "feat: show the saved card first at checkout", title: patch.title ?? "feat: show the saved card first at checkout", source: "click" });
   return { database, responsibilities, conversations, repo, publisher, completed, confirm, ports, now };
 }
@@ -213,6 +232,101 @@ describe("Tars publish pins what it confirmed", () => {
     expect(retry.record).toMatchObject({ status: "rejected", reason: "wrongBranch" });
     expect(f.repo.commands("push")).toHaveLength(1);
     expect(f.repo.commands("pr create")).toHaveLength(1);
+  });
+
+  test("a failed PR retries against the confirmed remote default after its original base disappears", async () => {
+    const f = fixture({ base: "int970" });
+    f.repo.state.remoteBases.add("int970");
+    f.repo.state.fail.create = 1;
+    const row = f.completed();
+    await f.confirm(row);
+    expect(f.responsibilities.get(row.id)?.publication).toMatchObject({ base: "int970", failedStep: "pr", commit: SHA });
+    f.repo.state.remoteBases.delete("int970");
+    const retryRow = f.responsibilities.get(row.id)!;
+    const preview = await f.publisher.preview({ responsibilityId: row.id });
+    expect(preview).toMatchObject({ base: "main", reason: null });
+    expect((await f.confirm(retryRow)).record).toMatchObject({ status: "rejected", reason: "stale" });
+    expect((await f.confirm(retryRow, { expectedBase: "int970" })).record).toMatchObject({ status: "rejected", reason: "stale" });
+    expect(f.repo.commands("pr create")).toHaveLength(1);
+    expect((await f.confirm(retryRow, { expectedBase: "main" })).record).toMatchObject({ status: "applied", url: URL });
+    expect(f.repo.commands("push")).toHaveLength(1);
+    expect(f.repo.commands("pr create").at(-1)?.[1]).toContain("--base=main");
+    expect(f.responsibilities.get(row.id)?.publication).toMatchObject({ state: "opened", base: "main", sourceBase: "int970" });
+  });
+
+  test("an unfetched default tip falls back to the local comparison commit, not no changes", async () => {
+    const f = fixture({ base: "int970" });
+    f.repo.state.advertisedBase = "b".repeat(40);
+    const row = f.completed();
+    expect(await f.publisher.preview({ responsibilityId: row.id })).toMatchObject({ base: "main", sourceBase: "int970", reason: null, changedFiles: 2 });
+    expect((await f.confirm(row, { expectedBase: "main" })).record).toMatchObject({ status: "applied", url: URL });
+  });
+
+  test("an unavailable comparison is reported as unreadable, never as no changes", async () => {
+    const f = fixture();
+    f.repo.state.advertisedBase = "b".repeat(40);
+    f.repo.state.comparisonCommit = null;
+    const row = f.completed();
+    expect(await f.publisher.preview({ responsibilityId: row.id })).toMatchObject({ reason: "baseUnavailable" });
+    expect((await f.confirm(row)).record).toMatchObject({ status: "rejected", reason: "baseUnavailable" });
+    expect(f.repo.commands("push")).toHaveLength(0);
+  });
+
+  test("a GitHub SSH alias resolves to the API host while git keeps origin", async () => {
+    const f = fixture();
+    f.repo.state.sshAlias = true;
+    const row = f.completed();
+    expect((await f.confirm(row)).record).toMatchObject({ status: "applied", url: URL });
+    expect(f.repo.calls).toContainEqual(["ssh", ["-G", "-l", "git", "--", "github-work"]]);
+    expect(f.repo.commands("pr create")[0]?.[1]).toContain("--repo=github.com/example/web");
+    expect(f.repo.commands("push")[0]?.[1]).toEqual(["push", "origin", `${SHA}:refs/heads/${HEAD}`]);
+  });
+
+  test("unrequested refs matched by the HEAD pattern do not affect the work branch", async () => {
+    const f = fixture();
+    f.repo.state.extraRemoteRefs = [`${BASE_SHA}\trefs/heads/topic/HEAD`];
+    f.repo.state.pushed = SHA;
+    expect(await f.publisher.remoteBranch({ responsibilityId: f.completed().id })).toEqual({ branch: HEAD, status: "present", commit: SHA });
+  });
+
+  test("a confirmed retry restores the deleted remote branch at the saved commit", async () => {
+    const f = fixture();
+    f.repo.state.fail.create = 1;
+    const row = f.completed();
+    await f.confirm(row);
+    f.repo.state.pushed = null;
+    expect((await f.confirm(f.responsibilities.get(row.id)!, { expectedBase: "main" })).record).toMatchObject({ status: "applied", url: URL });
+    expect(f.repo.commands("push").map(([, args]) => args)).toEqual([
+      ["push", "origin", `${SHA}:refs/heads/${HEAD}`], ["push", "origin", `${SHA}:refs/heads/${HEAD}`],
+    ]);
+  });
+
+  test("a remote failure cannot pick a fallback or turn an unreadable branch into a missing one", async () => {
+    const f = fixture({ base: "int970" });
+    const row = f.completed();
+    expect(await f.publisher.remoteBranch({ responsibilityId: row.id })).toEqual({ branch: HEAD, status: "missing", commit: null });
+    f.repo.state.pushed = SHA;
+    expect(await f.publisher.remoteBranch({ responsibilityId: row.id })).toEqual({ branch: HEAD, status: "present", commit: SHA });
+    expect(f.repo.commands("push")).toHaveLength(0);
+    f.repo.state.remoteReadable = false;
+    expect(await f.publisher.remoteBranch({ responsibilityId: row.id })).toEqual({ branch: HEAD, status: "unavailable", commit: null });
+    expect((await f.confirm(row, { expectedBase: "main" })).record).toMatchObject({ status: "rejected", reason: "baseUnavailable" });
+    expect(f.repo.commands("pr create")).toHaveLength(0);
+    expect(f.repo.commands("push")).toHaveLength(0);
+  });
+
+  test("a retry cannot create a PR from a changed remote head", async () => {
+    const f = fixture({ base: "int970" });
+    f.repo.state.remoteBases.add("int970");
+    f.repo.state.fail.create = 1;
+    const row = f.completed();
+    await f.confirm(row);
+    f.repo.state.remoteBases.delete("int970");
+    f.repo.state.pushed = "b".repeat(40);
+    expect((await f.confirm(f.responsibilities.get(row.id)!, { expectedBase: "main" })).record)
+      .toMatchObject({ status: "rejected", reason: "publishFailed", error: expect.stringContaining("remote work branch") });
+    expect(f.repo.commands("pr create")).toHaveLength(1);
+    expect(f.repo.commands("push")).toHaveLength(1);
   });
 
   test("after reopening the database concurrent PR retries resume the saved step once", async () => {
@@ -319,9 +433,10 @@ describe("Tars publish admission", () => {
 });
 
 describe("Tars publish steps", () => {
-  test("pushes the verified work's own branch without force and opens a draft pull request against the base", async () => {
+  test("pushes the verified work's own branch without force and opens a ready pull request against the base", async () => {
     const f = fixture();
-    const row = f.completed();
+    const completed = f.completed();
+    const row = f.responsibilities.patch(completed.id, completed.revision, { resultVerifiedRunId: completed.agentRunId }, NOW);
     const result = await f.confirm(row);
     expect(result.record).toMatchObject({ status: "applied", url: URL, number: 12, reason: null });
     expect(f.repo.commands("commit").map(([, args]) => args)).toEqual([]);
@@ -329,7 +444,8 @@ describe("Tars publish steps", () => {
     expect(push).toEqual([["push", "origin", `${SHA}:refs/heads/${HEAD}`]]);
     expect(push.flat().some((arg) => /^(--force|-f|--force-with-lease|\+)/.test(arg) || arg.includes(":refs/heads/main"))).toBe(false);
     const create = f.repo.commands("pr create").map(([, args]) => args)[0]!;
-    expect(create.slice(0, 6)).toEqual(["pr", "create", "--draft", "--base=main", `--head=${HEAD}`, "--title=feat: show the saved card first at checkout"]);
+    expect(create).not.toContain("--draft");
+    expect(create.slice(0, 5)).toEqual(["pr", "create", "--base=main", `--head=${HEAD}`, "--title=feat: show the saved card first at checkout"]);
     const body = create.find((arg) => arg.startsWith("--body="))!;
     expect(body).toContain("- [x] Checkout shows the saved card first. (met; check passed: test on f00ba12)");
     expect(body).toContain("- [ ] The checkout tests pass. (unmet)");
@@ -404,6 +520,49 @@ describe("Tars publish steps", () => {
     expect(f.responsibilities.get(row.id)).toMatchObject({ state: "resultReady", publication: { state: "failed", url: null } });
   });
 
+  test("reconciles a create error without a URL when the exact PR landed", async () => {
+    const f = fixture();
+    const run = f.ports.run;
+    f.ports.run = async (command, args, cwd) => {
+      const result = await run(command, args, cwd);
+      return command === "gh" && args[1] === "create"
+        ? { ok: false, code: 1, stdout: "", stderr: "Connection dropped while receiving the response" } : result;
+    };
+    expect((await f.confirm(f.completed())).record).toMatchObject({ status: "applied", number: 12, url: URL });
+    expect(f.repo.commands("pr create")).toHaveLength(1);
+    expect(f.repo.commands("push")).toHaveLength(1);
+  });
+
+  test("a read error immediately after create does not lose the published PR", async () => {
+    const f = fixture();
+    const run = f.ports.run;
+    let failOnce = true;
+    f.ports.run = async (command, args, cwd) => {
+      if (command === "gh" && args[0] === "pr" && args[1] === "view" && failOnce) {
+        failOnce = false;
+        return { ok: false, code: 1, stdout: "", stderr: "HTTP 502" };
+      }
+      return run(command, args, cwd);
+    };
+    expect((await f.confirm(f.completed())).record).toMatchObject({ status: "applied", number: 12, url: URL });
+    expect(f.repo.commands("pr create")).toHaveLength(1);
+  });
+
+  test("does not recover a failed create from a fork's otherwise matching pull request", async () => {
+    const f = fixture();
+    const run = f.ports.run;
+    f.ports.run = async (command, args, cwd) => {
+      const result = await run(command, args, cwd);
+      if (command === "gh" && args[1] === "create") return { ok: false, code: 1, stdout: "", stderr: "Connection dropped" };
+      if (command === "gh" && args[1] === "list" && f.repo.state.existing) {
+        return { ...result, stdout: JSON.stringify([{ ...f.repo.state.existing, state: "OPEN", headRefName: HEAD, isCrossRepository: true }]) };
+      }
+      return result;
+    };
+    expect((await f.confirm(f.completed())).record).toMatchObject({ status: "rejected", reason: "publishFailed", error: "Connection dropped" });
+    expect(f.repo.commands("pr create")).toHaveLength(1);
+  });
+
   test.each([["push", { push: 1 }, 0, 2, 1], ["pr", { create: 1 }, 0, 1, 2]] as const)(
     "a failed %s step is saved and a retry resumes there without repeating finished steps", async (step, fail, commits, pushes, creates) => {
       const f = fixture();
@@ -435,6 +594,7 @@ describe("Tars publish steps", () => {
       commitMessage: "feat: x", title: "feat: x", source: "click" }, null, NOW);
     g.responsibilities.patch(work.id, work.revision, { publication: { state: "pushed", failedStep: null, commit: SHA, branch: HEAD, base: "main",
       commitMessage: "feat: x", title: "feat: x", url: null, number: null, error: null, reason: null, updatedAt: NOW } }, NOW);
+    g.repo.state.pushed = SHA;
     g.publisher.recover();
     expect(g.responsibilities.get(work.id)?.publication).toMatchObject({ state: "failed", failedStep: "pr", reason: "publishFailed" });
     expect(g.conversations.getPublish(record.requestId)).toMatchObject({ status: "rejected", reason: "publishFailed" });
@@ -484,7 +644,7 @@ describe("Tars publish from words", () => {
     return { message, apply: () => applyTarsDecision({ messageId: message.id, expectedRevision: message.revision }, ports) };
   }
 
-  test("verified PR goals publish through the guarded draft path at both automatic levels and origins", async () => {
+  test("verified PR goals publish a ready PR at both automatic levels and origins", async () => {
     for (const level of ["careful", "balanced", "handsOff"] as const) for (const automatic of [false, true]) for (const completionGoal of ["pullRequest", "merge"] as const) {
       const f = fixture();
       const initial = f.completed({ completionGoal });
@@ -495,7 +655,7 @@ describe("Tars publish from words", () => {
       expect((await request.apply())[0]?.status).toBe(level === "careful" ? "proposed" : "applied");
       expect(f.repo.commands("pr create")).toHaveLength(level === "careful" ? 0 : 1);
       if (level === "careful") continue;
-      expect(f.repo.commands("pr create")[0]![1]).toContain("--draft");
+      expect(f.repo.commands("pr create")[0]![1]).not.toContain("--draft");
       expect(f.conversations.listPublishes()[0]).toMatchObject({ status: "applied", source: "automatic", url: URL });
       await request.apply();
       expect(f.repo.commands("push")).toHaveLength(1);

@@ -33,7 +33,7 @@ Long record and Activity descriptions stay on one line with their full text on h
 
 From a pull request's menu, choose **Summarize CI failures in Tars**, or paste its GitHub PR link into Tars and send it. The reply identifies the checked commit and failed checks. If GitHub provides logs, use the linked checks to inspect the evidence. If access is missing or the commit changes during the read, the reply explains what to do next. Reading CI leaves the branch and checks untouched. When a check failed, choose **Draft a fix request** under that reply to prepare a follow-up for the same PR. Review the request before sending it.
 
-In a task Tars started, choose **Open original Tars request** in the task header to read what you asked for and find related work. A pending decision opens the proposal with its full context. If the request was refused before a task was created, open **Activity**, expand the request and edit its text to try again. If the changes were verified and only draft PR creation failed, choose **Retry publishing** to continue from that step.
+In a task Tars started, choose **Open original Tars request** in the task header to read what you asked for and find related work. A pending decision opens the proposal with its full context. If the request was refused before a task was created, open **Activity**, expand the request and edit its text to try again. If the changes were verified and only PR creation failed, choose **Retry publishing** to continue from that step.
 
 For work Tars still owns, **Needs you** or a blocked helper first goes to Tars for judgment. Under **Balanced** and **Hands-off**, Tars can answer a complete ordinary task question from the original mandate or project evidence and return bounded instructions to a blocked or stuck helper in the same Run. Recovery keeps the helper's permissions, account and model constraints. A changed report or stage invalidates older guidance. **Careful** still asks for confirmation. Tool approvals, explicit stage sign-offs, credentials, new authority and choices that only you can make remain yours; Tars asks when the mandate cannot resolve them. Paused, taken-over and cancelled work is not resumed this way.
 
@@ -65,6 +65,17 @@ selected work and working-changes choice). Importing starts no work.
 Pasted Slack thread links stay source links. The execution lead is instructed
 to read them read-only with your Slack tools, or ask you to paste the text if
 access is unavailable. Stave has no Slack token flow.
+
+### Ask Tars to use conversation tools
+
+Ask Tars to look up a Jira issue, summarize a Slack thread, or use another
+tool configured for your Claude or Codex conversations. Include the issue key,
+link, or search terms. Tars proposes a task in a registered workspace and
+asks which workspace to use if the target is unclear. Select **Start work** to
+start it, including in **Hands-off** mode. The execution task uses your
+provider's configured tools, account access and permission settings. Respond
+to any tool approvals or questions as you would in a conversation. Open the
+work's report or task for results, sources or the access error it encountered.
 
 ## Select existing work for a follow-up
 
@@ -117,7 +128,8 @@ HTML nor a second execution engine.
 
 1. **You talk.** Open **Tars** at the top of the sidebar and write. There is
    no task, workspace, form or mode to choose. Questions, status requests and
-   discussion are simply answered; they start no work.
+   discussion use the available context. A request that needs conversation
+   tools follows the confirmed task flow above.
 2. **Tars proposes.** When you explicitly ask for work, the reply proposes one
    or more bounded work units, each with a title, an instruction, required
    acceptance criteria, a priority, a registered target workspace,
@@ -191,12 +203,12 @@ HTML nor a second execution engine.
 7. **Report and publish.** A completed or ended run leaves a frozen **Result
    report**, its **Changes** and **Review**. Verified changes are committed on
    the Tars workspace's own branch. Work that changes repository files ends at a
-   draft pull request unless you named another endpoint or said not to publish, so
-   at Balanced or Hands-off the draft PR opens by itself after verification; work
+   pull request unless you named another endpoint or said not to publish.
+   At Balanced or Hands-off the PR opens by itself after verification. Work
    that changed no files is complete without one. For completed, verified work, **Create
-   draft PR** (or asking Tars, such as "open a draft PR for it") opens a
+   PR** (or asking Tars, such as "open a PR for it") opens a
    confirmation card unless Balanced or Hands-off already authorizes the verified
-   PR endpoint. Stave commits, pushes the work's branch and opens a draft pull request. See
+   PR endpoint. Stave pushes the verified commit and opens a PR ready for review. See
    [Publish completed work](#publish-completed-work).
 
 **Follow-ups.** Saved status changes appear in the conversation and the
@@ -373,7 +385,7 @@ reports on the work.
 - Open a responsibility's request (your message, Tars's instruction and the
   completion criteria), report, changes, timeline or review beside the
   conversation, also on request ("show me the report", "what changed?").
-- Commit, push and open a draft pull request for completed, verified work,
+- Push and open a pull request for completed, verified work,
   automatically for a verified PR goal at Balanced or Hands-off; otherwise after
   you confirm its card.
 - Quote selected diff lines into your message so you can ask about them.
@@ -765,11 +777,11 @@ from the branch.
 the repository's naming rule, with a short suffix), committed there once
 verified and not pushed until you publish them. Open **Changes** in the side view, or **Open task**.
 
-**How do I get a pull request for Tars's work?** Choose **Create draft PR** on
+**How do I get a pull request for Tars's work?** Choose **Create PR** on
 the completed work's card in **Done** or in its report, or ask Tars ("open a
-draft PR for it", "PR 올려줘"). Either way a confirmation card shows the
+PR for it", "PR 올려줘"). Either way a confirmation card shows the
 repository, base and head branch, changed files, the commit message and pull
-request title you can edit, and the body. Press **Open draft PR** or Enter to
+request title you can edit, and the body. Press **Open PR** or Enter to
 publish; Decline or Esc publishes nothing. The pull request opens as a draft
 and is never merged by Stave.
 
@@ -911,7 +923,7 @@ the one clear that also changes work: it cancels Tars's unfinished work.
   records stay saved and Tars still knows your work. Some things always stay
   in view: a message still queued or being answered (and its reply, even when
   it arrives after the clear), a question or confirmation still waiting for
-  you, a draft PR or clear proposal still waiting for its card, and words
+  you, a PR or clear proposal still waiting for its card, and words
   still waiting to be said in a task. The record at the top says how many messages it hid;
   **Restore** brings them back.
 - **Work.** In the same dialog, **Also reset Work** empties the Work panel
@@ -923,7 +935,7 @@ the one clear that also changes work: it cancels Tars's unfinished work.
   work close, so they are not asked again. Questions whose targets have all
   finished also close, including targets that finish during the reset; natural
   completion is not reported as cancellation. Work you took over or paused, and
-  work still publishing a draft PR, is kept exactly as it is. A cancel the host
+  work still publishing a PR, is kept exactly as it is. A cancel the host
   refuses keeps that work, and the record names it as kept. Every ended card
   and its outputs then leave the panel. The record says what was cancelled and
   kept; **Restore** shows the cards again but never restarts cancelled work.
@@ -936,7 +948,7 @@ the one clear that also changes work: it cancels Tars's unfinished work.
 - **Done and Outputs.** **Clear** in the tray's **Done** section hides ended
   work's cards; **Clear** in **Outputs** hides ended work's outputs. Only ended
   (completed or cancelled) work is hidden; running, waiting, paused, blocked
-  and taken-over work never is, and neither is completed work whose draft PR
+  and taken-over work never is, and neither is completed work whose PR
   is still committing or pushing, failed and waiting for a retry, or proposed
   and waiting for your confirmation. The section then says how many ended
   items it hides, with **Undo** for the latest clear; clearing the conversation
@@ -1198,7 +1210,7 @@ A work card in the tray reads in three lines:
 | **Waiting** | Nothing is wrong and nobody has to act. The work has not started: it is queued, or its workspace is still being prepared. Or its run waits for a usage reset with a known time or the outside event it asked to be woken by (PR checks, a review, a set time, a helper finishing) and resumes on its own. Or the work is held by choice, which is not a stop: it was paused, or you took it over. | What it waits for: for queued work, the scheduler's reason ("Execution limit reached (1 active / 1 allowed)…"); for work being prepared, "Preparing the workspace. The work starts once it is ready."; for a waiting run, when it resumes in the run's own words ("Waiting for usage reset at 3:00 PM…"); for paused work, that it is paused (or the words saved with the pause); for work you took over, that you hold it. | None, except where you can end the wait: **Start now** for queued work, **Resume** for paused work, **Hand back** for work you took over. |
 | **Waiting for you** | Tars proposes a control, asks a question, or could not verify a reported completion; a question, an approval or a stage sign-off waits in the work's task or in a helper's task; a result waits for your check. | The proposal, the question or the request. | **Confirm …** for a proposal (danger tone when it cannot be undone); **Answer**, which shows the decision card above the message box; **Open task** for a request, which opens the task the request waits in (a helper's task when a helper asks); **Open report** for a result. |
 | **Blocked** | Tars could not finish the work, its task's turn failed, its run's stage blocked or got stuck, or a pause ended with Tars no longer in charge of the task. | Why. | **Open report** for work Tars could not finish; otherwise **Resume**. |
-| **Finished** | The work completed. | Its draft pull request, else the first sentence of the run's summary. | **Open PR #n**, else **Open report**, else **Open task**. |
+| **Finished** | The work completed. | Its pull request, else the first sentence of the run's summary. | **Open PR #n**, else **Open report**, else **Open task**. |
 | **Stopped** | The work was cancelled. | Why. | **Open report**, else **Open task**. |
 
 A card shows no action when none applies: work whose run resumes on its own
@@ -1247,7 +1259,7 @@ amber mark (read aloud as "Tars decision waiting") and the proposal's own
 text, with **Can't be undone** at its end when it applies; other items (such
 as **Blocked**) put their kind on a short line, then their text across the
 card's width. The controls are the state's own (**Pause**, **Resume**,
-**Hand back**), **Open task**, **Follow up**, **Create draft PR** where the
+**Hand back**), **Open task**, **Follow up**, **Create PR** where the
 work can be published, and a **More actions** menu with **Take over**, the
 queue moves, **Show in Fleet** and **Cancel work**; the action already beside
 the state is not offered twice. The step count such as "2/3", **Request**
@@ -1299,8 +1311,7 @@ recorded:
 - A short excerpt of the final recorded summary and the report's output links first, with **Open report**. No summary is invented when none was recorded.
 - **Full summary, criteria and evidence** expands the complete stage summaries, criteria and stage evidence. The Report view uses the same order: summary and outputs first, full detail folded. Unmet, unverified and unreported criteria, recorded remaining work, explicit caveats in the final summary, stale checks and completion accepted without a Stave check stay visible above the fold. The criterion count summarizes met statuses without implying a source; the details distinguish agent reports, checks and reviews. Empty criterion sets have no count. Earlier-stage caveats remain visible as historical notes labeled with their stage and may have been superseded; they are not presented as current unresolved warnings. Stop or cancellation reasons precede the summary. Result text follows the chat font size, while Report text keeps the panel scale.
 - The changed files with lines added and removed, and **View changes**; the
-  review's result; and the draft pull request as a link, or **Create draft
-  PR** where the work can be published.
+  review's result; and the pull request as a link, or **Create PR** where the work can be published.
 - For blocked work, and for work that **Failed** (a step that could not start,
   or a run that stopped for a reason other than unmet criteria): the reason in
   your language, the tool's own message under **Technical details**, the
@@ -1354,8 +1365,8 @@ transcript where you left, and the view scrolls to it:
 
 - **Decisions waiting for you**: questions and confirmations Tars raised.
 - **Blocked or failed**: work that is blocked, ended without finishing, that
-  Tars stopped following up, or whose draft PR did not open.
-- **Finished** work, and **draft PRs opened**.
+  Tars stopped following up, or whose PR did not open.
+- **Finished** work, and **PRs opened**.
 
 Each group says its count and names up to three pieces of work, newest first,
 then "And N more". A work chip opens the work's request; the link beside it
@@ -1377,7 +1388,7 @@ you stay and when you leave, never per scroll.
 The tray's **Outputs** section lists what each responsibility produced: its
 **Result report** once the run ended, its **Changes** when the run recorded
 changed files, its **Review** once the independent reviewer reported, the
-draft pull request Stave opened after you confirmed it, and the links the
+pull request Stave opened after you confirmed it, and the links the
 run's report recorded, which open in the browser. Each row shows its kind's
 icon, and at its end where it opens: a side-panel icon for the side view, an
 arrow for the browser. The header indicator adds the outputs count only when there is at
@@ -1471,31 +1482,32 @@ opens at most one view, and reopening Tars never replays an earlier one.
 
 ### Publish completed work
 
-Work that Stave verified can become a draft pull request. Tars gives work that
+Work that Stave verified opens a pull request ready for review. Tars gives work that
 changes repository files a pull request goal unless you named another endpoint
 or said not to publish. At Balanced or Hands-off, a `resultReady` execution
-with a PR or merge goal publishes automatically. Other eligible results show a confirmation card:
+with a PR or merge goal publishes automatically. A result Stave could not verify opens as a draft with that limitation in the body. Other eligible results show a confirmation card:
 
 - **Words**: ask Tars to commit, push or open a pull request for one completed
   piece of work. Tars may propose a `publish` at the revision it saw; it is
   applied automatically when the policy allows it, or saved as a proposal with
   a confirmation card. An automatic follow-up may propose publication too.
-- **Click**: **Create draft PR** on a **Done** card or in the work's report
+- **Click**: **Create PR** on a **Done** card or in the work's report
   opens the same card at the end of the conversation (or brings Tars's waiting
   proposal for that work into view).
 
-The card shows the repository, the base branch (the source workspace's branch,
-otherwise the repository's default branch), the head branch (the work's own
+The card shows the repository, the base branch (the source workspace's branch
+if it exists on origin, otherwise origin's default branch), the head branch (the work's own
 branch, `tars/<id>` for older work), the number of changed files, an editable
 commit message and pull request title prefilled as a Conventional Commit
 subject from the work's title (such as `feat: show the saved card first`; the
 type is a choice on the card), and the body: each acceptance criterion with
 its met or unmet status and the verification evidence from the frozen report.
 The body shows as rendered markdown; **Raw text** shows exactly the text that
-is sent, which is the same either way. A **Draft PR** tag and a **Can't be
-undone** tag say what it is. Enter, while the card or one of its fields has
-focus, or **Open draft PR** (the card's primary button, in the danger tone)
-publishes; Esc or **Decline** publishes nothing and records nothing.
+is sent, which is the same either way. The card labels the new PR **Ready for review** or **Draft PR** and shows that publishing cannot be undone. Enter, while the card or one of its fields has
+focus, or **Open PR** (the card's primary button, in the danger tone)
+publishes. For an existing PR the button says **Update PR** and the card says
+that its review status is preserved. Esc or **Decline** publishes nothing and
+records nothing.
 
 Before publishing, the host checks everything again from saved state, not from
 the card or Tars's words: Tars holds the work, it is completed with Stave's
@@ -1503,10 +1515,17 @@ verification, its revision is still the one you saw, its execution workspace
 exists, is clean, matches the full verified workspace revision, and has commits ahead of the base, it is on its
 own branch (never the base), and the repository has a GitHub `origin` that the
 GitHub CLI can reach. Then, in the execution workspace, it pushes the exact verified commit to the work's branch (never forced) and
-`gh pr create --draft` against the base, or records the pull request that
-already exists for the same base branch, head branch and verified commit. If Stave cannot verify that match, the PR goal stays unfinished. Each step is saved on the work, so **Retry**
+opens a PR against the base. It reuses a PR for the same repository, base, head
+and commit without changing its draft status. If the create command fails or
+its response is incomplete, Stave checks GitHub for that same PR before
+reporting a failure. If it cannot verify the match, the PR goal stays unfinished. Each step is saved on the work, so **Retry**
 continues where it stopped, and a restart in the middle turns it into a
-retryable stop. The card folds to a record row such as "Draft PR #12 opened ·
+retryable stop. If the previous base disappeared before the PR opened,
+the retry card explains why the remote default is the replacement base. A
+retry after a successful push checks the remote head. If the work branch was
+deleted, the retry pushes the saved verified commit again before creating the
+PR. Ask Tars whether the work branch reached
+origin to check its current commit, even before a PR exists. The card folds to a record row such as "PR #12 opened ·
 Show the saved card first at checkout · click" with **Open on GitHub**; the pull request becomes an output in the tray's **Outputs** and a link
 in the report. Stave never merges or deploys.
 
@@ -1517,8 +1536,9 @@ show the saved check summary. At Balanced or Hands-off, a failing published
 head can trigger at most two automatic CI-fix continuations in the same task,
 workspace, branch and PR; Careful asks first. Each new execution must pass
 Stave verification before it can update the PR. Further failures ask you.
-Once all reported checks pass for the published head, Tars offers **Mark ready
-for review** or **Keep as draft**. Only your explicit choice marks it ready;
+If an open PR is a draft when all reported checks pass for the published head, Tars offers **Mark ready
+for review** or **Keep as draft**. A PR that is already ready only gets the passing-check notice.
+Only your explicit choice marks a draft ready;
 zero reported checks do not count as passing. Merge remains unavailable.
 
 Publication requires a clean execution workspace matching the full verified revision; changed work must be committed and verified again. Transient PR-read failures retry with backoff. After three hours or an access failure, Tars shows a stopped notice with **Keep watching**, preserving the two-round automatic fix cap. A merge goal completes only when GitHub reports the PR merged; Tars never merges it.
@@ -1746,7 +1766,7 @@ you have written to Tars about the change. It may ask a question, propose a
 resume, cancel, stage retry, instructions or sign-off when what
 it observed fits, or open a view. The autonomy policy decides which need
 confirmation. A verified resultReady execution can also offer or open its
-draft PR under the publication rule. It never proposes
+PR under the publication rule. It never proposes
 skipping a stage or starting queued work now, and never answers in the task
 for you: for a waiting approval it can only ask you with **Approve** and
 **Deny** options, and your choice applies it. It never
@@ -2164,7 +2184,7 @@ Say "stop everything" or "pause all running work" to propose pausing many respon
 
 Cleanup archives execution workspaces; it does not remove cards from Work (use Clear for that). Ended work with no workspace (never prepared, or already removed) is listed as **No workspace to archive**. When nothing on the card can be archived or changed, the card says why and offers only **Close** instead of a disabled action.
 
-Say "clean up the finished work's workspaces" or use **Clean up finished work** in Done. The card lists included and skipped work, repository, reasons and known disk sizes. Only completed or cancelled responsibilities qualify; unfinished work is counted on one line. The host inspects only each candidate's workspace and looks up its pull request once. When pull request status is unavailable, every item is skipped and one line explains it. The host rechecks ownership, running work, pending/open draft PRs, dirty files and unpushed commits for every workspace. It archives eligible workspaces using the same guarded cleanup operations as the cleanup center. The record retains per-item results and **Restore** for archived workspaces.
+Say "clean up the finished work's workspaces" or use **Clean up finished work** in Done. The card lists included and skipped work, repository, reasons and known disk sizes. Only completed or cancelled responsibilities qualify; unfinished work is counted on one line. The host inspects only each candidate's workspace and looks up its pull request once. When pull request status is unavailable, every item is skipped and one line explains it. The host rechecks ownership, running work, pending/open PRs, dirty files and unpushed commits for every workspace. It archives eligible workspaces using the same guarded cleanup operations as the cleanup center. The record retains per-item results and **Restore** for archived workspaces.
 
 Explicitly requested branch deletion uses safe deletion only; it never forces a branch deletion. Permanent deletion applies only to workspaces already archived when the card was prepared. Branch deletion and permanent deletion cannot be undone. An interrupted destructive item is not automatically replayed; inspect its state in the cleanup center. For cleanup and cancel, a changed revision is skipped rather than expanding the confirmed scope.
 

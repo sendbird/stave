@@ -5,6 +5,8 @@ export const TarsPrChecksSchema = z.object({
   failing: z.array(z.string().min(1).max(120)).max(10),
   checkedAt: z.iso.datetime(),
   headSha: z.string().regex(/^[0-9a-f]{7,64}$/).nullable(),
+  /** Omitted when GitHub did not report the status, including older snapshots. */
+  isDraft: z.boolean().optional(),
 }).strict();
 export type TarsPrChecks = z.infer<typeof TarsPrChecksSchema>;
 

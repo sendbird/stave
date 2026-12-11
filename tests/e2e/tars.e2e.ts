@@ -930,21 +930,27 @@ for (const theme of ["light", "dark"]) for (const lang of ["en", "ko"]) {
     await card.locator("[data-tars-publish-message]").fill("fix(checkout): show the saved card first");
     await card.locator("[data-tars-publish-message]").press("Enter");
     const line = view.locator("[data-tars-publish-record='applied']");
-    await expect(line).toContainText(lang === "ko" ? /Draft PR #12 열림.*PR #12/ : /Draft PR #12 opened.*PR #12/);
+    await expect(line).toContainText(lang === "ko" ? /PR #12 열림.*PR #12/ : /PR #12 opened.*PR #12/);
     await expect(line).toHaveAttribute("data-tars-record-source", "key");
     await expect(view.locator("[data-tars-publish-card^='publish:']")).toHaveCount(0);
     // The pull request is an output of the work: the pinned tray lists it beside the conversation.
-    await expect(view.locator("[data-tars-output='pullRequest']")).toContainText(lang === "ko" ? "Draft PR #12 보기" : "Draft PR #12");
+    await expect(view.locator("[data-tars-output='pullRequest']")).toContainText(lang === "ko" ? "PR #12 보기" : "PR #12");
     if (process.env.STAVE_PUBLISH_SCREENSHOTS) await view.screenshot({ path: `${process.env.STAVE_PUBLISH_SCREENSHOTS}/published-view-${theme}-${lang}-1280.png` });
     const saved = await page.evaluate(() => JSON.parse(sessionStorage.getItem("stave-preview-conversation")!));
     expect(saved.publications[0]).toMatchObject({ commitMessage: "fix(checkout): show the saved card first", source: "key", status: "applied" });
-    // Esc declines a proposal; the report's Create draft PR then opens the same card, and Esc closes it without closing the report.
+    // Esc declines a proposal; the report's Create PR then opens the same card, and Esc closes it without closing the report.
     // The preview keeps its conversation in session storage across loads; start this one fresh.
     await page.evaluate(() => sessionStorage.clear());
     await page.goto(`/?stavePreview=tars&publish=failed&theme=${theme}&lang=${lang}`);
     await page.setViewportSize({ width: 1280, height: 1000 });
     const proposal = view.locator("[data-tars-publish-card^='publish:']");
     await expect(proposal).toHaveAttribute("data-tars-publish-state", "waiting");
+    const fallback = proposal.locator("[data-tars-publish-base-fallback]");
+    await expect(fallback).toContainText(lang === "ko" ? "원격 기본 브랜치 main입니다" : "main, the remote default");
+    await page.setViewportSize({ width: 420, height: 1000 });
+    const fallbackGeometry = await fallback.evaluate((node) => ({ client: node.clientWidth, scroll: node.scrollWidth }));
+    expect(fallbackGeometry.scroll).toBeLessThanOrEqual(fallbackGeometry.client + 1);
+    await page.setViewportSize({ width: 1280, height: 1000 });
     await proposal.locator("[data-tars-publish-title]").focus();
     await page.keyboard.press("Escape");
     await expect(view.locator("[data-tars-publish-proposal='declined']")).toBeVisible();
@@ -975,11 +981,12 @@ test("a failed publish folds to its reason with Retry, which reopens the card an
   await failed.locator("[data-tars-publish-retry]").click();
   const retry = view.locator("[data-tars-publish-card^='publish-click:']");
   await expect(retry).toHaveAttribute("data-tars-publish-state", "waiting");
+  await expect(retry.locator("[data-tars-publish-base-fallback]")).toContainText("because int970 was unavailable on origin");
   await expect(retry.locator("[data-tars-publish-message]")).toHaveJSProperty("readOnly", true);
   await expect(retry.locator("[data-tars-publish-title]")).toBeFocused();
   await expect(retry.locator("[data-tars-publish-row='resume']")).toContainText("Push");
   await page.keyboard.press("Enter");
-  await expect(view.locator("[data-tars-publish-record='applied']")).toContainText(/Draft PR #12 opened.*PR #12/);
+  await expect(view.locator("[data-tars-publish-record='applied']")).toContainText(/PR #12 opened.*PR #12/);
   await expect(view.locator("[data-tars-publish-record='applied']")).toHaveAttribute("data-tars-record-source", "key");
   await expect(view.locator("[data-tars-publish-card]")).toHaveCount(0);
 });

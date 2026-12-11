@@ -65,21 +65,19 @@ export function useTarsPublish(args: {
     if (open) ids.add(open.responsibilityId);
     return [...ids].flatMap((id) => { const row = rowOf(id); return row ? [row] : []; });
   }, [declined, open, proposals, rowOf]);
-  useEffect(() => {
-    if (!bridge?.previewPublish) return;
-    for (const row of shown) {
-      const key = previewKey(row);
-      if (requested.current.has(key)) continue;
-      requested.current.add(key);
-      setPreviews((current) => new Map(current).set(key, { preview: current.get(key)?.preview ?? null, state: "loading" }));
-      void bridge.previewPublish({ responsibilityId: row.id })
-        .then((preview) => setPreviews((current) => new Map(current).set(key, { preview, state: "ready" })))
-        .catch(() => {
-          requested.current.delete(key);
-          setPreviews((current) => new Map(current).set(key, { preview: null, state: "failed" }));
-        });
-    }
-  }, [bridge, shown]);
+  const requestPreview = useCallback((row: Pick<TarsResponsibility, "id" | "revision">) => {
+    const key = previewKey(row);
+    if (!bridge?.previewPublish || requested.current.has(key)) return;
+    requested.current.add(key);
+    setPreviews((current) => new Map(current).set(key, { preview: current.get(key)?.preview ?? null, state: "loading" }));
+    void bridge.previewPublish({ responsibilityId: row.id })
+      .then((preview) => setPreviews((current) => new Map(current).set(key, { preview, state: "ready" })))
+      .catch(() => {
+        requested.current.delete(key);
+        setPreviews((current) => new Map(current).set(key, { preview: null, state: "failed" }));
+      });
+  }, [bridge]);
+  useEffect(() => { for (const row of shown) requestPreview(row); }, [requestPreview, shown]);
   const previewOf = useCallback((id: string) => {
     const row = rowOf(id);
     const entry = row ? previews.get(previewKey(row)) : undefined;
@@ -102,6 +100,9 @@ export function useTarsPublish(args: {
   /** Opens the card for one completed responsibility, or brings Tars's own waiting proposal for it into view. */
   const openCard = useCallback((row: TarsResponsibility, initial: TarsPublishWords | null = null) => {
     const active = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    // Origin can change without a responsibility revision bump.
+    if (previewOf(row.id).state !== "loading") requested.current.delete(previewKey(row));
+    requestPreview(row);
     const proposal = proposals.find((view) => view.responsibilityId === row.id && view.state === "waiting" && !declined.has(view.requestId));
     if (proposal && !initial) {
       requestAnimationFrame(() => {
@@ -115,7 +116,7 @@ export function useTarsPublish(args: {
     }
     opener.current = active?.closest("[role='dialog']") ? null : active;
     setOpen({ id: `publish-click:${crypto.randomUUID()}`, responsibilityId: row.id, initial });
-  }, [declined, proposals]);
+  }, [declined, previewOf, proposals, requestPreview]);
   const onDecline = useCallback((id: string) => {
     if (open?.id === id) { setOpen(null); restoreFocus(); return; }
     setDeclined((current) => new Set(current).add(id));
@@ -125,10 +126,11 @@ export function useTarsPublish(args: {
     if (!bridge?.publish || busyId) return;
     const row = rowOf(card.responsibilityId);
     // A proposal confirms the revision Tars saw; a card the user opened, the revision its facts were read at.
-    const expectedRevision = card.expectedRevision ?? previewOf(card.responsibilityId).preview?.revision ?? row?.revision;
-    if (!expectedRevision) return;
+    const preview = previewOf(card.responsibilityId).preview;
+    const expectedRevision = card.expectedRevision ?? preview?.revision ?? row?.revision;
+    if (!expectedRevision || !preview?.base) return;
     setBusyId(card.id);
-    void bridge.publish({ requestId: card.id, responsibilityId: card.responsibilityId, expectedRevision, ...words, source })
+    void bridge.publish({ requestId: card.id, responsibilityId: card.responsibilityId, expectedRevision, expectedBase: preview.base, ...words, source })
       .then(() => {
         setErrors((current) => { const next = new Map(current); next.delete(card.id); return next; });
         if (open?.id === card.id) { setOpen(null); restoreFocus(); }

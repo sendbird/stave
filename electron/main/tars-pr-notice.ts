@@ -16,10 +16,11 @@ export function recordTarsPrNotice(conversations: TarsConversationStore, row: Ta
   const reply = review ? t(reviewCap ? "tars.prReviews.limit" : "tars.prReviews.notice", { number }) : cap ? t("tars.prChecks.limit", { number }) : event.kind === "ciPassed"
     ? t("tars.prChecks.passedNotice", { number }) : t(row.publication?.watch?.stopped === "expired" ? "tars.prChecks.expiredNotice" : row.publication?.watch?.stopped ? "tars.prChecks.unavailableNotice" : "tars.prChecks.retryNotice", { number });
   const effect = (choice: "ready" | "keepDraft" | "watch") => ({ kind: "prReview" as const, responsibilityId: row.id, headSha: row.publication!.commit!, choice });
-  const ask: TarsAskAction | null = event.kind === "ciPassed" ? { kind: "ask", question: t("tars.prChecks.question", { number }), options: [
+  const draftPassed: TarsAskAction | null = event.kind === "ciPassed" && row.publication?.checks?.isDraft === true ? { kind: "ask", question: t("tars.prChecks.question", { number }), options: [
     { label: t("tars.prChecks.ready"), rationale: t("tars.prChecks.readyHint"), effect: effect("ready") },
     { label: t("tars.prChecks.keepDraft"), rationale: t("tars.prChecks.keepHint"), effect: effect("keepDraft") },
-  ] } : cap ? { kind: "ask", question: t(reviewCap ? "tars.prReviews.limitQuestion" : "tars.prChecks.limitQuestion", { number, title: row.title }), options: [
+  ] } : null;
+  const ask: TarsAskAction | null = event.kind === "ciPassed" ? draftPassed : cap ? { kind: "ask", question: t(reviewCap ? "tars.prReviews.limitQuestion" : "tars.prChecks.limitQuestion", { number, title: row.title }), options: [
     { label: t("tars.prChecks.continue"), rationale: t("tars.prChecks.continueHint"), effect: { kind: "reply" } },
     { label: t("tars.prChecks.stop"), rationale: t("tars.prChecks.stopHint"), effect: { kind: "reply" } },
   ] } : row.publication?.watch?.stopped ? { kind: "ask", question: t("tars.prChecks.watchQuestion", { number }), options: [

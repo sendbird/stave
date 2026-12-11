@@ -19,6 +19,7 @@ function fixture() {
   const invoke = (async (method: string, args: unknown) => {
     calls.push({ method, args });
     if (method === "agent-run.invoke") return { ok: true, value: run };
+    if (method === "tars.remote-branch") return { branch: "feat/checkout", status: "present", commit: "a".repeat(40) };
     if (method === "scm.get-pr-status-for-url") return prAvailable ? { ok: true, pr: { number: 42, state: "open", checks: { failed: 1 } } } : { ok: false, pr: null };
     if (method === "scm.review-diff") return { ok: true, baseSha: "a".repeat(40), headSha: "b".repeat(40), files: Array.from({ length: 7 }, (_, i) => ({ path: `file-${i}.ts`, status: "M" })) };
     if (method === "scm.review-file-diff") return { ok: true, oldContent: "old".repeat(2000), newContent: "new".repeat(2000) };
@@ -74,5 +75,15 @@ test("PR inspections keep saved publication separate from live checks and surviv
   expect(await f.read(row, "pullRequest")).toMatchObject({ publication, liveChecks: "read", live: { checks: { failed: 1 } } });
   f.failPr();
   expect(await f.read(row, "pullRequest")).toMatchObject({ publication, liveChecks: "unavailable", live: null });
-  expect(f.calls.every((call) => call.method === "scm.get-pr-status-for-url")).toBe(true);
+  expect(f.calls.map((call) => call.method)).toEqual(["tars.remote-branch", "scm.get-pr-status-for-url", "tars.remote-branch", "scm.get-pr-status-for-url"]);
+});
+
+test("a work branch is read from origin before any PR exists", async () => {
+  const f = fixture();
+  const row = { ...f.row, publication: undefined };
+  f.setRow(row);
+  expect(await f.read(row, "pullRequest")).toMatchObject({ publication: null, remoteBranch: {
+    branch: "feat/checkout", status: "present", commit: "a".repeat(40),
+  }, liveChecks: "unavailable" });
+  expect(f.calls).toEqual([{ method: "tars.remote-branch", args: { responsibilityId: row.id } }]);
 });

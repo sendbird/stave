@@ -7,7 +7,7 @@ import path from "node:path";
 import { createHash } from "node:crypto";
 import { existsSync, realpathSync } from "node:fs";
 import {
-  tarsExecutionAgentInstructions, tarsRunInitialContext, tarsRunOwner, tarsWorkflow, tarsObservation, tarsRunResult, tarsHelperObservation, withTarsActiveStage, type TarsHelperRead,
+  tarsExecutionAgentInstructions, tarsExecutionConsent, tarsRunInitialContext, tarsRunOwner, tarsWorkflow, tarsObservation, tarsRunResult, tarsHelperObservation, withTarsActiveStage, type TarsHelperRead,
   tarsPullRequestReachesGoal, tarsReportedPullRequestUrls, tarsUserRunObservation, isTarsWorkPullRequest, type TarsUserPullRequest,
 } from "./tars-execution";
 import { DelegatedAgentRunAuthoritySchema } from "../../src/lib/agent-runs/delegated-run";
@@ -294,7 +294,7 @@ export function createHostTarsRuntime(args: {
         // The attachments travel as a reference; the run's first turn reads their content from the message.
         initialContext: tarsRunInitialContext(row, { representative: identity.name, responsibilities: portfolio }),
         maxTurns: row.maxTurns,
-        consent: { checkIns: "when-stuck", permissionMode: "auto", authorizedEffectStageIds: [] },
+        consent: tarsExecutionConsent(row),
       }, () => {
         assertAdmitted();
         if (!hasAssignment(row)) throw new TarsDetailError("assignmentUnavailable", "The task's agent assignment is unavailable.");
@@ -482,7 +482,7 @@ export function createHostTarsRuntime(args: {
               executionWorkspaceId: row.executionWorkspaceId, taskId: row.taskId,
               // i18n-ignore: model-facing instructions
               guidance: "Continue in this existing workspace and task. Inspect the conversation, code, artifacts and previous run reports. Preserve earlier results; report and verify this follow-up scope separately." }) }] },
-          consent: { checkIns: "when-stuck", permissionMode: "auto", authorizedEffectStageIds: [] },
+          consent: tarsExecutionConsent(row),
         }, () => {
           assertAdmitted?.();
           const current = persistence.tars.get(row.id);
@@ -578,9 +578,9 @@ const TARS_PUBLISH_COMMAND_TIMEOUT_MS = 5 * 60_000;
 
 /** Argument arrays only (`shell: false`); prompts are disabled so a missing credential fails instead of waiting. */
 const runTarsPublishCommand: TarsPublishRunner = async (command, args, cwd) => {
-  const result = await runCommandArgs({ command, commandArgs: [...args], cwd, timeoutMs: TARS_PUBLISH_COMMAND_TIMEOUT_MS,
+  const result = await runCommandArgs({ command, commandArgs: [...args], cwd, timeoutMs: command === "ssh" || args[0] === "ls-remote" ? TARS_READ_COMMAND_TIMEOUT_MS : TARS_PUBLISH_COMMAND_TIMEOUT_MS,
     env: { ...process.env, GIT_TERMINAL_PROMPT: "0", GH_PROMPT_DISABLED: "1" } });
-  return { ok: result.ok, code: result.code ?? null, stdout: result.stdout ?? "", stderr: result.stderr ?? "" };
+  return { ok: result.ok, code: result.code ?? null, stdout: result.stdout ?? "", stderr: result.stderr ?? "", stdoutTruncated: result.stdoutTruncated };
 };
 
 /** The host's publish path over the saved responsibilities, the registered workspaces and the run's frozen report. */

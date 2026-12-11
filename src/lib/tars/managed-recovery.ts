@@ -4,7 +4,7 @@ import { currentStageRecord } from "../agent-runs/domain";
 
 /** Only a complete ordinary question in currently owned work can be answered automatically. */
 export function tarsOwnedQuestion(row: TarsResponsibility | null | undefined, ref: string | undefined): boolean {
-  if (!row || row.state !== "waiting" || !ref || !row.agentRunId) return false;
+  if (!row || row.useConversationTools || row.state !== "waiting" || !ref || !row.agentRunId) return false;
   const request = row.pendingRequests?.find(request => request.ref === ref);
   return Boolean(request?.kind === "question" && !request.truncated && request.questions?.length &&
     ["request_user_input", "AskUserQuestion"].includes(request.toolName));

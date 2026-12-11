@@ -281,6 +281,8 @@ export type TarsWithdrawAction = z.infer<typeof TarsWithdrawActionSchema>;
 export const TarsWorkActionSchema = z.discriminatedUnion("kind", [
   z.object({
     kind: z.literal("delegate"),
+    /** A request to run conversation tools in a task, held for explicit confirmation. */
+    useConversationTools: z.literal(true).optional(),
     workspaceId: IdSchema,
     title: z.string().trim().min(1).max(120),
     instruction: z.string().trim().min(1).max(8_000),

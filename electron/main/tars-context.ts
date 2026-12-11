@@ -168,6 +168,7 @@ export function observeTarsContext(store: ObservationPorts,
       try { summary = store.loadWorkspaceShellSummary({ workspaceId: workspace.id }); }
       catch { /* An unavailable summary must not prevent global discussion. */ }
       return { id: workspace.id, name: workspace.name.slice(0, 200), updatedAt: workspace.updatedAt,
+        ...(repository.workspaceDefaultById?.[workspace.id] ? { isDefault: true } : {}),
         source: "persisted-workspace-shell-summary", available: summary !== null,
         tasks: (summary?.tasks ?? []).slice(0, 3).map((task) => ({ id: task.id, title: task.title.slice(0, 200),
           updatedAt: task.updatedAt, archived: Boolean(task.archivedAt), controlOwner: task.controlOwner ?? "unknown" })),
@@ -209,6 +210,7 @@ export function observeTarsContext(store: ObservationPorts,
       ...(row.stageAsksUser && row.stageWait ? { stageWait: row.stageWait } : {}),
       // The user's words kept until the work's busy task finishes its turn, then said there once.
       ...(waitingWords.has(row.id) ? { queuedMessages: waitingWords.get(row.id)! } : {}),
+      ...(row.useConversationTools ? { useConversationTools: true } : {}),
       // Requests waiting in the work's task or a helper's task; their text is the tool's own words, untrusted.
       ...(row.pendingRequests?.length ? { pendingRequests: row.pendingRequests.map(({ workspaceId: _workspace, ...request }) => request) } : {}),
       execution: owned ? { source: "persisted-agent-run", id: owned.id, state: owned.state, updatedAt: owned.updatedAt,

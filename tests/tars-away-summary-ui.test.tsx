@@ -44,7 +44,7 @@ describe("Tars away summary card", () => {
   test("says each group's count in words, names the work and links each item to its report, timeline, decision or record", () => {
     const summary = summaryOf(false);
     const html = renderToStaticMarkup(createElement(TarsAwaySummaryCard, { summary, onOpenSide() {}, onGoTo() {}, onJump() {}, onDismiss() {} }));
-    for (const text of ["While you were away", "1 decision is waiting for you", "2 pieces of work are blocked or failed", "4 pieces of work finished", "1 draft PR opened",
+    for (const text of ["While you were away", "1 decision is waiting for you", "2 pieces of work are blocked or failed", "4 pieces of work finished", "1 PR opened",
       "And 1 more", "Jump to first new item", "Dismiss", "Ended without finishing", "Blocked", "PR #128"]) expect(html).toContain(text);
     expect(html).toContain('data-tars-away-group="waiting"');
     expect(html.indexOf('data-tars-away-group="waiting"')).toBeLessThan(html.indexOf('data-tars-away-group="blocked"'));
@@ -92,7 +92,7 @@ describe("Tars away summary card", () => {
     applyAppLocale("ko"); await i18n.changeLanguage("ko");
     try {
       const html = renderToStaticMarkup(createElement(TarsAwaySummaryCard, { summary: summaryOf(true), onOpenSide() {}, onGoTo() {}, onJump() {}, onDismiss() {} }));
-      for (const text of ["자리를 비운 사이", "결정을 기다리는 일 1건", "진행할 수 없거나 실패한 작업 2건", "끝난 작업 4건", "새로 열린 Draft PR 1건", "외 1건", "첫 새 항목으로 이동", "닫기",
+      for (const text of ["자리를 비운 사이", "결정을 기다리는 일 1건", "진행할 수 없거나 실패한 작업 2건", "끝난 작업 4건", "새로 열린 PR 1건", "외 1건", "첫 새 항목으로 이동", "닫기",
         "결과 보고서 열기", "실행 기록 열기", "결정으로 이동", "대화에서 보기"]) expect(html).toContain(text);
     } finally { applyAppLocale("en"); await i18n.changeLanguage("en"); }
   });

@@ -66,7 +66,7 @@ export function createTarsPrWatcher(ports: Ports) {
           && row.agentRunId === publication.agentRunId && !live.closed && live.branch === publication.branch && live.checks.headSha === publication.commit
           ? await readTarsPrFeedback(publication, live.cwd, ports.run) : undefined;
         const delay = TARS_PR_POLL_MS[Math.min(watch.polls, TARS_PR_POLL_MS.length - 1)]!;
-        save(row, { ...publication, checks: live.checks, watch: { ...watch, ...(feedback ? { feedback } : {}), polls: watch.polls + 1,
+        save(row, { ...publication, checks: { ...live.checks, isDraft: live.draft }, watch: { ...watch, ...(feedback ? { feedback } : {}), polls: watch.polls + 1,
           nextAt: new Date(Date.parse(at) + delay).toISOString(),
           stopped: live.merged ? "merged" : live.closed || live.branch !== publication.branch ? "closed" : null } });
       } catch (error) {

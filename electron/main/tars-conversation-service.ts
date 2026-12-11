@@ -650,6 +650,8 @@ export function createTarsConversationService(ports: ConversationPorts) {
       if (view?.state === "answered") return { answer: view.answer, refusal: "alreadyAnswered" };
       if (!view || view.state !== "waiting" || !view.checked) return { answer: null, refusal: "notWaiting" };
       const option = view.options[input.optionIndex];
+      if (input.source === "words" && option?.kind === "proposal" && option.action.kind === "delegate" && option.action.useConversationTools)
+        return { answer: null, refusal: "invalidOption" };
       if (!option || option.kind === "verify" || (option.kind === "control" && !ports.act) || (option.kind === "proposal" && !ports.confirmProposal) || (option.kind === "prReview" && (!ports.confirmPrReview || input.source === "words")))
         return { answer: null, refusal: "invalidOption" };
       const recorded = ports.conversations.recordAnswer({ decisionId: view.id, optionIndex: input.optionIndex, source: input.source,

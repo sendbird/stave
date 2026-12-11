@@ -97,7 +97,7 @@ const FACT_MEANING: Record<TarsSuggestionKind, string> = {
   resume: "This work is paused.",
   startNow: "This work is queued and has not started.",
   startQueued: "`count` pieces of work are queued and have not started.",
-  publish: "This work completed in the last day and can be opened as a draft pull request.",
+  publish: "This work completed in the last day and can be opened as a pull request.",
   report: "This work completed in the last day and has a report.",
   finishedToday: "`count` pieces of work completed in the last day.",
   progress: "This work is running now.",

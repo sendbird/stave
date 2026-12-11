@@ -123,7 +123,7 @@ describe("Tars result card", () => {
     const html = render(noticeOf(rowOf("published")));
     expect(html).toContain('data-tars-publish-entry="opened"');
     expect(html).toContain('href="https://github.com/example/web/pull/57"');
-    expect(html).toContain("Draft PR #57 open");
+    expect(html).toContain("PR #57 open");
     expect(criteria(html)).toEqual(["verifiedReview"]);
   });
 
