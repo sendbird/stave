@@ -59,7 +59,7 @@ export function responsibilityCleanupBlockers(
       reasons.add(work.state === "paused" ? "responsibilityPaused" : work.state === "takenOver" ? "responsibilityTakenOver" : "responsibilityWaiting");
     // A publish that is running now is never interrupted. A failed one or one awaiting
     // confirmation matters only while the work can still be published and has not merged.
-    if (isTarsPublicationUnfinished(work.publication)) reasons.add("publicationPending");
+    if (isTarsPublicationUnfinished(work.publication as Parameters<typeof isTarsPublicationUnfinished>[0])) reasons.add("publicationPending");
     else if (!options.shipped && PUBLISHABLE.has(work.state)
       && ((work.publication !== undefined && work.publication.state !== "opened") || (work.id !== undefined && options.pendingPublish?.has(work.id))))
       reasons.add("publicationPending");

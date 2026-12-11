@@ -266,6 +266,8 @@ async function admitTarsWork(ports: TarsDecisionPorts, message: TarsMessage, ind
         }, now());
         return { responsibilityId: row.id };
       }
+      // Merges are applied by their own path before this transaction; one reaching here was not admitted.
+      if (action.kind !== "reprioritize") throw new Error("Only a queue change is applied here.");
       // The same admission as a click or drag in the tray (`tars-queue.ts`); words set the priority itself.
       const row = admitTarsReprioritize(ports.responsibilities.get(action.responsibilityId), action, registry);
       hold(registry);

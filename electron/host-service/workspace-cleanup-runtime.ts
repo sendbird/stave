@@ -442,7 +442,7 @@ export function createWorkspaceCleanupRuntime(ports: {
         shipped = true;
         const mergedAt = Date.parse(status.pr.mergedAt ?? "");
         if (!preview && Number.isFinite(mergedAt) && mergedAt <= now()) mergedAtByWorkspace.set(row.id, mergedAt);
-        settleMergedPublications(row.id, status.pr);
+        if (status.pr.headRefOid) settleMergedPublications(row.id, { ...status.pr, headRefOid: status.pr.headRefOid });
       }
       const held = responsibilities.some(work => work.publication?.state === "opened") ? unsettled(status) : null;
       if (held) blockers.push(held);
