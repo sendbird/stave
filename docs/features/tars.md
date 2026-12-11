@@ -408,8 +408,9 @@ reports on the work.
   the lead nor its helpers may push, open pull requests, merge, deploy, send
   messages or spend money. Stave itself
   commits, pushes and opens a **draft** pull request automatically for a verified
-  PR goal or matching saved allow rule at Balanced or Hands-off, or after you confirm a publish card; nothing is ever
-  merged, deployed or force-pushed. Agents that publish or deliver outside the
+  PR goal or matching saved allow rule at Balanced or Hands-off, or after you confirm a publish card. Stave merges
+  that pull request only through the merge action in [Merge a published pull request](#merge-a-published-pull-request); nothing is
+  deployed or force-pushed. Agents that publish or deliver outside the
   workspace, such as Shipper, are never used. This is enforced by refusing
   publishing agents and by authorizing no publishing stage; it is not a shell
   sandbox, so the task's provider permissions and safety controls still apply.
@@ -481,7 +482,7 @@ reports on the work.
   approval waits for your confirmation (**Approve**) and is never a recommended or default
   choice. Your words reach the run only while no turn runs in its task;
   otherwise say them in the task or ask again after the turn.
-- **Never through Tars.** Merging, deploying, force-pushing, arbitrary task deletion, permanent tool approvals, spending money and
+- **Never through Tars.** Merging anything but the pull request Tars published, force-pushing, arbitrary task deletion, permanent tool approvals, spending money and
   messaging other people are not available through Tars at all.
 - **Message limits.** A message holds up to 32,000 characters and at most 32
   messages can be outstanding. A message too long to sit in the run's
@@ -783,7 +784,7 @@ PR for it", "PR 올려줘"). Either way a confirmation card shows the
 repository, base and head branch, changed files, the commit message and pull
 request title you can edit, and the body. Press **Open PR** or Enter to
 publish; Decline or Esc publishes nothing. The pull request opens as a draft
-and is never merged by Stave.
+and is merged only when you ask Tars to merge it.
 
 **Publishing was refused or stopped.** The card or its line says why: the work
 is not completed or was accepted without a Stave-verified check, it changed
@@ -1537,7 +1538,7 @@ deleted, the retry pushes the saved verified commit again before creating the
 PR. Ask Tars whether the work branch reached
 origin to check its current commit, even before a PR exists. The card folds to a record row such as "PR #12 opened ·
 Show the saved card first at checkout · click" with **Open on GitHub**; the pull request becomes an output in the tray's **Outputs** and a link
-in the report. Stave never merges or deploys.
+in the report. Publishing never merges or deploys.
 
 After a PR opens, the host reads its checks immediately, then at one-minute
 intervals backing off to five minutes, for at most three hours across restarts. It stops on closure or
@@ -1549,11 +1550,53 @@ Stave verification before it can update the PR. Further failures ask you.
 If an open PR is a draft when all reported checks pass for the published head, Tars offers **Mark ready
 for review** or **Keep as draft**. A PR that is already ready only gets the passing-check notice.
 Only your explicit choice marks a draft ready;
-zero reported checks do not count as passing. Merge remains unavailable.
+zero reported checks do not count as passing. Marking a draft ready does not merge it.
 
-Publication requires a clean execution workspace matching the full verified revision; changed work must be committed and verified again. Transient PR-read failures retry with backoff. After three hours or an access failure, Tars shows a stopped notice with **Keep watching**, preserving the two-round automatic fix cap. A merge goal completes only when GitHub reports the PR merged; Tars never merges it. After the three hours end, a result that still waits on its PR is read only for that merge: once each time Stave starts, then after 30 minutes, 1 hour, 2 hours and every 4 hours. A merge of the published commit completes the work, a PR closed without a merge is recorded as closed, and checks and reviews stay unread until you choose **Keep watching**. A watch stopped by an access failure is not read again.
+Publication requires a clean execution workspace matching the full verified revision; changed work must be committed and verified again. Transient PR-read failures retry with backoff. After three hours or an access failure, Tars shows a stopped notice with **Keep watching**, preserving the two-round automatic fix cap. A merge goal completes only when GitHub reports the PR merged, whether you merged it or asked Tars to. After the three hours end, a result that still waits on its PR is read only for that merge: once each time Stave starts, then after 30 minutes, 1 hour, 2 hours and every 4 hours. A merge of the published commit completes the work, a PR closed without a merge is recorded as closed, and checks and reviews stay unread until you choose **Keep watching**. A watch stopped by an access failure is not read again.
 
 Current-head unresolved code comments and changes-requested reviews wake Tars once per review round. At Balanced or Hands-off it continues the same work, branch and PR, then republishes only after verification; Careful asks first. Review rounds have a separate limit of two per PR across restarts and new heads, then Tars asks you. Approvals and reviews without requested changes only leave a short notice. Reads follow the same bounded PR-watch window; Tars does not post review replies on GitHub.
+
+### Merge a published pull request
+
+Ask Tars to merge the pull request it published for a piece of work ("merge
+it"), or to turn on auto-merge ("merge it once the checks pass"). The host
+runs the same merge Stave's pull request controls use, with the repository's
+default merge method, and only under these checks:
+
+- The work is one Tars owns, its execution ended, and the pull request is the
+  open one Tars published for the current result. A pull request you opened
+  yourself is merged from the top bar or on GitHub, not through Tars.
+- The pull request's head is still the commit Tars published. If anyone pushed
+  to the branch afterwards, Tars refuses with **the pull request head moved**;
+  GitHub also receives the expected commit and refuses a different head.
+- Nothing republished the work after you asked. The pull request watch's own
+  saves do not count as a change.
+- **Merge now** requires GitHub to report the pull request mergeable with every
+  reported check passed. A failing or still-running check, a conflict, a
+  missing required review or a branch behind its base is refused with that
+  reason; Tars never uses an administrator override.
+- **Auto-merge** asks GitHub to merge once the required checks pass. A
+  repository without auto-merge is refused with that reason. When GitHub has
+  nothing left to wait for, the pull request merges at once under the
+  merge-now checks.
+
+A draft pull request is marked ready for review first. The remote branch is
+kept. A refusal (no pull request, closed, already merged, head moved, not
+mergeable, checks not passed, GitHub CLI unavailable, GitHub's own error)
+appears on the receipt and changes nothing on the work.
+
+When you ask, Careful shows a **Merge** confirmation card and Balanced and
+Hands-off merge at once. An automatic follow-up never merges on its own: its
+merge always waits on a card, and its auto-merge applies without a card only
+at Hands-off for work whose goal is a merge. A Never-do rule that names
+merging always asks first, a saved allow rule never applies a merge, and the
+card has no **Always allow** and no Enter default. A merge has no Undo.
+
+The merge does not complete the work by itself. The pull request watch reads
+GitHub right after the merge and records it the same way as a merge made
+anywhere else: a merge goal completes, and a completed pull request goal shows
+its pull request merged. After auto-merge the work stays as it is until GitHub
+merges the pull request.
 
 ### Decisions
 
@@ -1916,6 +1959,9 @@ Tars's next decision, without a restart.
 | Resume, retry a stage, instruct Tars's own run, request changes | Confirm | Immediate, including automatic follow-ups |
 | Publish a verified `resultReady` execution whose original goal is a PR or merge | Confirm | Push the verified commit to the execution branch and open a **draft** PR |
 | Publish other eligible results | Confirm | Confirm: "Open a PR?" |
+| Merge the pull request Tars published, or turn on its auto-merge, when you ask | Confirm | Immediate, under the host's merge checks |
+| Merge proposed by an automatic follow-up | Confirm | Confirm |
+| Auto-merge proposed by an automatic follow-up | Confirm | Confirm; immediate only at Hands-off for a merge goal |
 | Cancel, skip a stage, accept completion, approve a tool request, hand back authority, sign off, answer for the user, clear | Confirm | Confirm |
 | Pause, take over, deny a tool request | Immediate | Immediate |
 
@@ -1930,7 +1976,7 @@ another user message. An originally requested PR or merge endpoint authorizes au
 after verification of the current run. A saved allow rule can also permit draft
 publication for other eligible results. Existing revision,
 workspace, base/branch and default-branch guards still apply. There is no
-force-push, automatic merge or deploy.
+force-push or deploy, and a follow-up merges only as the table above states.
 
 Automatic follow-ups never delegate new work, reorder the queue, answer a
 question for you or reclaim work you paused or took over. Pausing, taking over

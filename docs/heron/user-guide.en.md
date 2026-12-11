@@ -712,8 +712,11 @@ no independent review passed on the final revision, the PR opens as a draft and
 its description says **Not verified by Stave**, so you can judge it from its CI
 and review. Other publication asks
 "Open a PR?"; Careful always asks. The host rechecks the revision and branches,
-never pushes the default branch and never force-pushes. Tars never merges or
-deploys. Cancel, skip, accept completion, approve a tool request, hand back
+never pushes the default branch and never force-pushes. Tars does not deploy.
+When you ask it to merge the pull request it published, Careful asks first
+and Balanced and Hands-off merge at once; a follow-up Tars starts by itself
+always asks before merging, except that Hands-off turns on auto-merge for work
+whose goal is a merge. Cancel, skip, accept completion, approve a tool request, hand back
 work you took over, sign off, answer for you and clear always need confirmation.
 Pause, take over and deny always apply immediately. Automatic follow-ups never
 start new work or reclaim work you paused or took over.
@@ -1008,7 +1011,7 @@ PR** or Enter publishes. An existing pull request uses **Update PR** and keeps
 its current review status. **Decline** or Esc publishes
 nothing. Stave then pushes the verified commit to the work's branch and opens a pull
 request. If creation reports an error, Tars checks GitHub for a PR matching
-the repository, branches and commit before asking you to retry. It never merges, deploys or force-pushes. After opening the PR,
+the repository, branches and commit before asking you to retry. Publishing never merges, deploys or force-pushes. After opening the PR,
 Tars watches its checks for up to three hours, with one-to-five-minute intervals.
 At Balanced or Hands-off, it can continue the same work to fix CI at most twice
 and update the same PR after verification. Further failures ask you. For a draft PR, when all
@@ -1020,7 +1023,9 @@ the card again and continues from that step.
 
 Current-head unresolved code comments and changes-requested reviews wake Tars once per review round. At Balanced or Hands-off it continues the same work, branch and PR, then republishes only after verification; Careful asks first. Review rounds have a separate limit of two per PR across restarts and new heads, then Tars asks you. Approvals and reviews without requested changes only leave a short notice. Reads follow the same bounded PR-watch window; Tars does not post review replies on GitHub.
 
-Tars publishes only a clean workspace matching its verified revision. Commit and verify changed work again. PR monitoring retries temporary errors; when monitoring stops, choose **Keep watching** in its notice to watch for another three hours without resetting automatic fix limits. A merge goal finishes when Tars observes the PR merged; Tars never merges it.
+Tars publishes only a clean workspace matching its verified revision. Commit and verify changed work again. PR monitoring retries temporary errors; when monitoring stops, choose **Keep watching** in its notice to watch for another three hours without resetting automatic fix limits. A merge goal finishes when Tars observes the PR merged.
+
+To merge a PR Tars published, ask for it ("merge it") or ask for auto-merge ("merge it once the checks pass"). Tars merges only the open PR it published, only while its head is still the commit Tars published, and with the repository's default merge method. Merging now needs GitHub to report the PR mergeable with every reported check passed; Tars never overrides a failing check. Auto-merge lets GitHub merge once the required checks pass. A draft PR is marked ready for review first, and the remote branch is kept. When Tars cannot merge, the record says why: no PR, closed or already merged, head moved, not mergeable, checks not passed, or auto-merge unavailable. A merge cannot be undone, so its card has no **Always allow**. The work completes when Tars observes the merge.
 
 A blocked card in the tray shows why and offers **Open report** (at the end of
 its **Blocked** line when the card lists the block), which opens
