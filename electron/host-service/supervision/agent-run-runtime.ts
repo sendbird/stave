@@ -166,6 +166,8 @@ import type { AgentRunStageGrant } from "../../providers/agent-run-grants";
 import type { TaskSupervisionSnapshot } from "../local-mcp-runtime";
 import type { HostAgentRunAction } from "../protocol";
 import { agentRunTurnStartFailureDetail } from "../../../src/lib/agent-runs/turn-start-failure";
+import { TURN_STALL_EVENT_KIND } from "../../../src/lib/agent-runs/stall-watchdog";
+import { createTurnStallWatchdog, type TurnStallHostPorts } from "./turn-stall-watchdog";
 
 /** Faster than wake-ups: an agent run is actively waiting on its own turns. */
 const AGENT_RUN_TICK_INTERVAL_MS = 5_000;
@@ -238,7 +240,7 @@ function endedWithoutOutput(row: AgentRunTurnRow): boolean {
 /** Host-only admission identity; never part of renderer/IPC start input. */
 export interface AgentRunAdmission { tarsResponsibilityId: string }
 
-export interface AgentRunRuntimeDependencies extends WorkspaceCheckDependencies {
+export interface AgentRunRuntimeDependencies extends WorkspaceCheckDependencies, TurnStallHostPorts {
   dailyUsageLimit?: (providerId: AgentRun["fingerprint"]["providerId"]) => string | null;
   hasPendingControl?: (taskId: string) => boolean;
   store: AgentRunStorePort;
@@ -916,6 +918,7 @@ export function createAgentRunRuntime(deps: AgentRunRuntimeDependencies): AgentR
     userTurnIds.delete(agentRunId);
     userTurnIntents.delete(agentRunId);
     userWaits.delete(agentRunId);
+    stallWatchdog.forget(agentRunId);
     const attemptPrefix = `${agentRunId}:`;
     for (const key of [...factsCollectedThrough.keys()]) if (key.startsWith(attemptPrefix)) factsCollectedThrough.delete(key);
     for (const key of [...actionOutcomes.keys()]) if (key.startsWith(attemptPrefix)) actionOutcomes.delete(key);
@@ -927,6 +930,39 @@ export function createAgentRunRuntime(deps: AgentRunRuntimeDependencies): AgentR
     if (inserted) emit(agentRun);
     return inserted;
   }
+
+  /**
+   * Records a linked turn as one Stave stopped in the middle of, with why, so
+   * its end resumes the stage instead of ending the run or spending the
+   * reminder. False for a turn the run never linked.
+   */
+  function recordLinkedInterruption(agentRun: AgentRun, turnId: string, reason: string): boolean {
+    const linked = store.listEventsByKind(agentRun.id, ["turn-linked"]).find((event) => event.detail.turnId === turnId);
+    if (!linked?.idempotencyKey) return false;
+    recordEvent(agentRun, {
+      kind: "turn-interrupted",
+      idempotencyKey: buildAgentRunTurnOutcomeKey(linked.idempotencyKey.replace(/:linked$/, ""), "interrupted"),
+      detail: { stageId: linked.detail.stageId, attempt: linked.detail.attempt, turnId, reason },
+    });
+    turnIdsFromEvents(interruptedTurnIds, agentRun.id, "turn-interrupted").add(turnId);
+    return true;
+  }
+
+  /** Watches each run's own running turn for silence (`turn-stall-watchdog.ts`). */
+  const stallWatchdog = createTurnStallWatchdog({
+    now,
+    readTurnLiveness: deps.readTurnLiveness,
+    nudgeStalledTurn: deps.nudgeStalledTurn,
+    stopStalledTurn: deps.stopStalledTurn,
+    isQueuedTurn: deps.isQueuedTurn,
+    listStallEvents: (agentRunId) => store.listEventsByKind(agentRunId, [TURN_STALL_EVENT_KIND]),
+    recordEvent,
+    recordInterruption: (agentRun, turnId) => void recordLinkedInterruption(agentRun, turnId, "stalled"),
+    markStuck: (agentRunId, detail) => {
+      const latest = store.getAggregate(agentRunId);
+      if (latest?.agentRun.state === "running") applyChange(applyAgentRunDecision({ aggregate: latest, decision: { action: "mark-stuck", detail }, now: now() }));
+    },
+  });
 
   function turnIdsFromEvents(
     cache: Map<string, Set<string>>,
@@ -1110,14 +1146,7 @@ export function createAgentRunRuntime(deps: AgentRunRuntimeDependencies): AgentR
       (event.detail.reason === "paused-by-user" || event.detail.reason === "taken-over") &&
       Date.parse(event.createdAt) >= startedAt && Date.parse(event.createdAt) <= endedAt).at(-1);
     if (!held) return;
-    const linked = store.listEventsByKind(agentRun.id, ["turn-linked"]).find((event) => event.detail.turnId === row.id);
-    if (!linked?.idempotencyKey) return;
-    recordEvent(agentRun, {
-      kind: "turn-interrupted",
-      idempotencyKey: buildAgentRunTurnOutcomeKey(linked.idempotencyKey.replace(/:linked$/, ""), "interrupted"),
-      detail: { stageId: linked.detail.stageId, attempt: linked.detail.attempt, turnId: row.id, reason: held.detail.reason },
-    });
-    interrupted.add(row.id);
+    if (recordLinkedInterruption(agentRun, row.id, String(held.detail.reason))) interrupted.add(row.id);
   }
 
   async function observe(aggregate: AgentRunAggregate, signal: AbortSignal): Promise<{
@@ -1217,6 +1246,8 @@ export function createAgentRunRuntime(deps: AgentRunRuntimeDependencies): AgentR
               endedAt: endedRow.completedAt,
               ...(usageLimited ? { usageLimited } : {}),
               ...(interrupted.has(endedRow.id) ? { interrupted: true } : {}),
+              ...(interrupted.has(endedRow.id) && store.listEventsByKind(agentRun.id, ["turn-interrupted"]).some((event) =>
+                event.detail.turnId === endedRow.id && event.detail.reason === "stalled") ? { stalled: true } : {}),
               ...(providerFailure ? { providerFailure } : {}),
             }
           : null,
@@ -2002,6 +2033,9 @@ export function createAgentRunRuntime(deps: AgentRunRuntimeDependencies): AgentR
       signal.throwIfAborted();
       // A queued reply goes first: it is the guidance the next turn was waiting for.
       if (await deliverQueuedReply(aggregate)) return;
+      signal.throwIfAborted();
+      // A silent turn of the run's own is nudged, restarted or handed to a person here: the policy idles while a turn runs.
+      if (await stallWatchdog.watch(aggregate, observation)) return;
       signal.throwIfAborted();
       const decision = decideAgentRunAction({ aggregate, observation, now: now() });
       if (decision.action === "complete-stage" && !store.resourceConfig?.(agentRunId)?.link && store.resourceConfig?.(agentRunId)) {

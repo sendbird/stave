@@ -2491,6 +2491,7 @@ export async function stopManagedTaskTurn(args: {
   taskId: string;
   /** Local MCP only: refuse a task no external client drives or a delegation owns; checked in the queue. */
   externalOnly?: boolean;
+  stalledTurnId?: string; // stall watchdog only: stop exactly this turn of any task and keep its provider session for the restart
 }): Promise<{ workspaceId: string; taskId: string; stopped: boolean; turnId?: string; reason?: ManagedTaskStopRefusal }> {
   const { repositories } = await loadNormalizedRepositories();
   const registration = findWorkspaceRegistration({
@@ -2508,9 +2509,9 @@ export async function stopManagedTaskTurn(args: {
     if (!task) {
       throw new Error(`Task not found: ${args.taskId}`);
     }
-    const refusal = managedTaskStopRefusal({ task, activeTurnId: session.activeTurnIdsByTask[task.id], externalOnly: args.externalOnly });
-    if (refusal) return { workspaceId: args.workspaceId, taskId: task.id, stopped: false, ...(args.externalOnly ? { reason: refusal } : {}) };
-    const activeTurnId = session.activeTurnIdsByTask[task.id]!;
+    const activeTurnId = session.activeTurnIdsByTask[task.id];
+    const refusal = args.stalledTurnId ? (activeTurnId === args.stalledTurnId ? null : "notRunning") : managedTaskStopRefusal({ task, activeTurnId, externalOnly: args.externalOnly });
+    if (refusal || !activeTurnId) return { workspaceId: args.workspaceId, taskId: task.id, stopped: false, ...(args.externalOnly ? { reason: refusal ?? "notRunning" } : {}) };
 
     providerRuntime.abortTurn({ turnId: activeTurnId });
     providerRuntime.cleanupTask({ taskId: task.id });
@@ -2524,7 +2525,7 @@ export async function stopManagedTaskTurn(args: {
     });
     const providerSessionByTask = { ...session.providerSessionByTask };
     const providerGoalByTask = { ...session.providerGoalByTask };
-    delete providerSessionByTask[task.id];
+    if (!args.stalledTurnId) delete providerSessionByTask[task.id];
     delete providerGoalByTask[task.id];
     session = cacheWorkspaceSession(args.workspaceId, {
       ...session,

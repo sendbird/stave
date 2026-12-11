@@ -429,6 +429,7 @@ function describeTurnStart(args: {
     if (cut?.detail.reason === "paused-by-user") return i18n.t("agentRuns:agentRunView.describeTurnStartAfterPause", { value1: name });
     return i18n.t("agentRuns:agentRunView.describeTurnStart5", { value1: name });
   }
+  if (reason === "restart-after-stall") return i18n.t("agentRuns:stall.restartedTurn", { name });
   if (reason === "resume-after-account-switch") {
     for (let index = args.position - 1; index >= 0; index -= 1) {
       const change = toAgentRunAccountSwitch(args.events[index]!);

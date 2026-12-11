@@ -926,6 +926,13 @@
     "resumeNow": "Resume now",
     "waitingUntilPool": "Every account in this run's pool is at its usage limit. The first reset is at {{time}}; Stave then resumes on the first account with usage left."
   },
+  "stall": {
+    "noResponseHelper_one": "No response from the helper. Stave nudged it and started its turn again {{count}} time, and it stayed silent, so Stave stopped the turn. Retry the stage or stop the run.",
+    "noResponseHelper_other": "No response from the helper. Stave nudged it and started its turn again {{count}} times, and it stayed silent, so Stave stopped the turn. Retry the stage or stop the run.",
+    "noResponseAgent_one": "No response from the agent. Stave nudged it and started its turn again {{count}} time, and it stayed silent, so Stave stopped the turn. Retry the stage or stop the run.",
+    "noResponseAgent_other": "No response from the agent. Stave nudged it and started its turn again {{count}} times, and it stayed silent, so Stave stopped the turn. Retry the stage or stop the run.",
+    "restartedTurn": "{{name}} — started again after no response"
+  },
   "accountPool": {
     "title": "Account pool",
     "enable": "Continue on my other accounts at a usage limit",

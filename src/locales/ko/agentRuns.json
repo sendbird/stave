@@ -898,6 +898,11 @@
     "resumeNow": "지금 재개",
     "waitingUntilPool": "이 실행의 계정 풀에 있는 모든 계정이 사용량 한도에 도달했습니다. 가장 빠른 초기화는 {{time}}이며, 이후 사용량이 남은 첫 계정에서 재개합니다."
   },
+  "stall": {
+    "noResponseHelper_other": "보조 Agent가 응답하지 않습니다. Stave가 재촉하고 턴을 {{count}}번 다시 시작했지만 계속 응답이 없어 턴을 멈췄습니다. 단계를 다시 시도하거나 실행을 중지하세요.",
+    "noResponseAgent_other": "에이전트가 응답하지 않습니다. Stave가 재촉하고 턴을 {{count}}번 다시 시작했지만 계속 응답이 없어 턴을 멈췄습니다. 단계를 다시 시도하거나 실행을 중지하세요.",
+    "restartedTurn": "{{name}} — 응답이 없어 다시 시작"
+  },
   "accountPool": {
     "title": "계정 풀",
     "enable": "사용량 한도에 도달하면 내 다른 계정으로 이어서 진행",

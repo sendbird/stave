@@ -63,6 +63,8 @@ export interface ObservedTurn {
   endedAt?: string | null;
   /** True when Stave stopped in the middle of this turn and closed it at boot. */
   interrupted?: boolean;
+  /** With `interrupted`: the stall watchdog stopped this turn because it went silent (`stall-watchdog.ts`). */
+  stalled?: boolean;
   usageLimited?: { resetsAt?: string; accountProfileId: string; fingerprint: AgentRunFingerprint };
   /** The provider failed for a reason that passes (a timeout, an overloaded or unreachable service). */
   providerFailure?: { message: string };
@@ -150,6 +152,8 @@ export type StageTurnReason =
   | "continue-after-user"
   | "reporting-restored"
   | "resume-after-restart"
+  /** The stall watchdog stopped a silent turn; the stage's turn starts again with the same instruction. */
+  | "restart-after-stall"
   | "resume-after-usage-limit"
   | "resume-after-account-switch"
   /** The event the run waited for came; the turn starts with what happened. */
@@ -460,7 +464,7 @@ function decideAiStage(
   if (last.interrupted) {
     // Stave stopped while the turn ran, so the agent did not skip its report:
     // the stage resumes without spending the one reminder.
-    return startTurn({ agentRun, record, observation, reason: "resume-after-restart" });
+    return startTurn({ agentRun, record, observation, reason: last.stalled ? "restart-after-stall" : "resume-after-restart" });
   }
   // The turn asked to wait for an outside event: the run waits instead of nudging,
   // even when the provider failed after the wait was registered.
