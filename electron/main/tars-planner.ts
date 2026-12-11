@@ -13,7 +13,7 @@ import {
   type TarsDecision, type TarsDecisionAction, type TarsDroppedAction, type TarsMessage, type TarsRetryCause,
 } from "../../src/lib/tars/conversation";
 import type { SecondaryProviderExecutionResult } from "../../src/lib/runs/secondary-run";
-import { extractJsonObject } from "../../src/lib/workspace-turn-summary";
+import { isTarsBareDecline, scanTarsTopLevelObject, tarsDecisionBody, tarsTopLevelArrayHasItems, tarsTopLevelString } from "./tars-decision-text";
 import type { TarsSnapshot } from "../../src/lib/tars/types";
 import { buildTarsRuntimeHints } from "../../src/lib/tars/runtime-hints";
 import { TARS_BRANCH_NAME_MAX_CHARS } from "../../src/lib/tars/branch-name";
@@ -270,54 +270,54 @@ function boundReply(reply: string) {
  */
 export type TarsDecisionFormat = "json" | "replyOnly" | "prose";
 
-/** Output that tried to be a decision object; its prose is never shown as a reply. */
-const DECISION_ATTEMPT = /^\s*(?:```[a-z]*\s*)?\{|"reply"\s*:/i;
-/** The reply string of a decision object, when the object around it is not valid JSON. */
-const REPLY_FIELD = /"reply"\s*:\s*("(?:[^"\\]|\\.)*")/;
-/** A decision object that held at least one action; a reply kept without it says those were not read. */
-const NON_EMPTY_ACTIONS = /"actions"\s*:\s*\[\s*[^\]\s]/;
-
-function salvageReply(text: string): string | null {
-  const field = REPLY_FIELD.exec(text)?.[1];
-  if (!field) return null;
-  try {
-    const reply = JSON.parse(field) as unknown;
-    return typeof reply === "string" && reply.trim() ? reply : null;
-  } catch { return null; }
-}
+const NOT_READ = "The decision was not a valid JSON object, so only its reply was kept and none of its actions were read.";
+const LEAD_IN_NOT_READ = "Text came before the decision object, so only its reply was kept and none of its actions were read.";
 
 /**
  * Keep a paid reply despite presentation drift: a Markdown fence, an over-long
- * reply (truncated with a visible marker) or an extra top-level key. Actions
- * are never repaired: one that is malformed or over a limit is dropped with
- * its reason (`TarsDecision.dropped`) and the reply and valid actions stay.
- * A model that does not follow the contract still answers the user: the reply
- * string of an invalid decision object, or prose written instead of one, is
- * kept with no actions, so the answer grants nothing. Only output with no
- * readable reply at all (empty, or a decision object without one) fails.
+ * reply (truncated with a visible marker), an extra top-level key or a note
+ * after the object. Actions are never repaired: one that is malformed or over
+ * a limit is dropped with its reason (`TarsDecision.dropped`) and the reply
+ * and valid actions stay.
+ *
+ * Only output that opens with the decision object is a decision that can
+ * carry actions. A model that does not follow the contract still answers the
+ * user: the top-level reply of an invalid decision object or of a fenced one
+ * after a lead-in line, or prose written instead of one (even prose that
+ * quotes an example object), is kept with no actions, so it grants nothing. Output with no readable reply fails, and so does a reply that only
+ * declines without a reason or a next step, so the notice gives both.
  */
 export function readTarsDecisionOutput(text: string): { decision: TarsDecision; format: TarsDecisionFormat } {
-  const json = extractJsonObject(text);
+  const read = readDecision(text);
+  if (!read.decision.actions.length && isTarsBareDecline(read.decision.reply))
+    throw new Error("The representative declined without a reason or a next step.");
+  return read;
+}
+
+function readDecision(text: string): { decision: TarsDecision; format: TarsDecisionFormat } {
+  const found = tarsDecisionBody(text);
+  if (found === null) {
+    const prose = text.trim();
+    if (!prose) throw new Error("The representative returned an empty answer.");
+    return { decision: TarsDecisionSchema.parse({ reply: boundReply(prose), actions: [] }), format: "prose" };
+  }
+  const { body, leadIn } = found;
+  const object = scanTarsTopLevelObject(body);
   let parsed: unknown;
-  if (json) { try { parsed = JSON.parse(json); } catch { parsed = undefined; } }
+  if (object.end !== null) { try { parsed = JSON.parse(body.slice(0, object.end + 1)); } catch { parsed = undefined; } }
   const output = parsed === undefined ? null : TarsModelOutputSchema.safeParse(parsed);
-  if (output?.success) {
+  if (output?.success && !leadIn) {
     const { actions, dropped } = readTarsActions(output.data.actions);
     return { decision: TarsDecisionSchema.parse({ reply: boundReply(output.data.reply), actions, ...(dropped.length ? { dropped } : {}) }), format: "json" };
   }
-  const salvaged = salvageReply(text);
-  if (salvaged !== null) {
-    const lost = NON_EMPTY_ACTIONS.test(text) ? [{ index: 0, kind: null, reason: "invalid" as const,
-      detail: "The decision was not a valid JSON object, so only its reply was kept and none of its actions were read." }] : [];
-    return { decision: TarsDecisionSchema.parse({ reply: boundReply(salvaged), actions: [], ...(lost.length ? { dropped: lost } : {}) }), format: "replyOnly" };
+  const reply = tarsTopLevelString(body, object, "reply");
+  if (reply?.trim()) {
+    const lost = tarsTopLevelArrayHasItems(body, object, "actions") ? [{ index: 0, kind: null, reason: "invalid" as const, detail: leadIn ? LEAD_IN_NOT_READ : NOT_READ }] : [];
+    return { decision: TarsDecisionSchema.parse({ reply: boundReply(reply), actions: [], ...(lost.length ? { dropped: lost } : {}) }), format: "replyOnly" };
   }
-  if (DECISION_ATTEMPT.test(text)) {
-    if (output && !output.success) throw output.error;
-    throw new Error("The representative's decision was not readable and had no reply.");
-  }
-  const prose = text.trim();
-  if (!prose) throw new Error("The representative returned an empty answer.");
-  return { decision: TarsDecisionSchema.parse({ reply: boundReply(prose), actions: [] }), format: "prose" };
+  if (leadIn) return { decision: TarsDecisionSchema.parse({ reply: boundReply(text.trim()), actions: [] }), format: "prose" };
+  if (output && !output.success) throw output.error;
+  throw new Error("The representative's decision was not readable and had no reply.");
 }
 
 export function parseTarsDecisionOutput(text: string): TarsDecision {

@@ -34,5 +34,5 @@ export function tarsPlannerOutputReminder() {
  */
 export function tarsModelFallbackInstruction(requestedModel: string) {
   // i18n-ignore: model-facing planner instruction, never rendered as product copy
-  return `modelFallback: the conversation model the user selected (${requestedModel.slice(0, 200)}) could not be used for this message, so you are answering on the provider's default model. Say so in one short sentence in reply, and that the user can pick another conversation model in Tars settings.`;
+  return `modelFallback: the conversation model the user selected (${requestedModel.slice(0, 200)}) could not be used for this message, so you are answering on the provider's default model. Stave shows the user a note about this below your reply, so mention it only when the user asks about models.`;
 }

@@ -176,9 +176,15 @@ test("a queued message says why it waits, a retried one says it is trying once m
   const moved = render({ ...message, state: "reasoning", revision: 3, retry: { attempt: 2, cause: "model", at: message.createdAt } });
   expect(moved).toContain('data-tars-message-retry="model"');
   expect(moved).toContain("Tars is answering with the provider&#x27;s default model.");
+  // Once answered, a note keeps saying the default model wrote it, whatever the reply says; other retries leave no note.
+  const answeredOnDefault = render({ ...message, state: "answered", revision: 4, reply, decision: { reply, actions: [] }, retry: { attempt: 2, cause: "model", at: message.createdAt } });
+  expect(answeredOnDefault).toContain("data-tars-message-default-model");
+  expect(answeredOnDefault).toContain("the provider&#x27;s default model wrote this answer");
+  expect(render({ ...message, state: "answered", revision: 4, reply, decision: { reply, actions: [] }, retry: { attempt: 2, cause: "timeout", at: message.createdAt } })).not.toContain("data-tars-message-default-model");
   await applyAppLocale("ko");
   expect(render({ ...message, state: "reasoning", revision: 3, retry: { attempt: 2, cause: "provider", at: message.createdAt } })).toContain("한 번 더 시도합니다");
   expect(render({ ...message, state: "reasoning", revision: 3, retry: { attempt: 2, cause: "model", at: message.createdAt } })).toContain("기본 모델로 답하는 중입니다");
+  expect(render({ ...message, state: "answered", revision: 4, reply, decision: { reply, actions: [] }, retry: { attempt: 2, cause: "model", at: message.createdAt } })).toContain("이 답은 프로바이더의 기본 모델이 썼습니다");
   await applyAppLocale("en");
 });
 

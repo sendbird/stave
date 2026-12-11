@@ -170,6 +170,9 @@ test("only a model that cannot be used, and is not already the default, moves to
   const failed = (error: string) => ({ status: "failed" as const, stopReason: "runtime_failure", error });
   expect(tarsPlannerFallbackModel("codex", "test-model", failed("The 'gpt-x' model is not supported when using Codex with a ChatGPT account."))).toBe(DEFAULT_CODEX_MODEL);
   expect(tarsPlannerFallbackModel("claude-code", "claude-old", failed("There's an issue with the selected model (claude-old)."))).toBe(DEFAULT_CLAUDE_OPUS_MODEL);
+  expect(tarsPlannerFallbackModel("codex", "gpt-6.1-astra", failed("The model gpt-6.1-astra does not exist or you do not have access to it."))).toBe(DEFAULT_CODEX_MODEL);
+  // An output-format problem is not fixed by another model, so it does not spend a second call.
+  expect(tarsPlannerFallbackModel("codex", "test-model", failed("The model response format is not supported."))).toBeNull();
   expect(tarsPlannerFallbackModel("codex", DEFAULT_CODEX_MODEL, failed("model_not_found"))).toBeNull();
   expect(tarsPlannerFallbackModel("codex", "test-model", failed("The model is overloaded. Try again later."))).toBeNull();
   expect(tarsPlannerFallbackModel("codex", "test-model", failed("Usage limit reached."))).toBeNull();

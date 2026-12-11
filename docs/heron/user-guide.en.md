@@ -1123,8 +1123,10 @@ in its reply's place; **Edit and resend** puts its words back in the message box
 to send as a new message. A timeout (five minutes per attempt), a cut-short
 answer or a passing model problem is retried once by itself, and the message
 says it is trying once more. If the selected conversation model cannot be used,
-Tars answers once on the provider's default model and says so. A reply the
-model writes as plain prose is kept as the reply, without proposals. Anything
+Tars answers once on the provider's default model, and a note under the answer
+says so. A reply the model writes as plain prose is kept as the reply, without
+proposals; a reply that only declines, with no reason or next step, fails with
+a notice instead. Anything
 else, or a second failure, is not retried, and the notice says why and what to
 do next, such as checking the account or choosing another conversation model.
 Before a Codex model turn starts, temporary workspace-routing discovery failures

@@ -10,7 +10,7 @@
  * - `usageLimit`: the account hit a usage, rate or billing limit.
  * - `modelUnavailable`: the selected conversation model cannot be used.
  * - `unavailable`: the provider did not respond, even after the one retry.
- * - `refused`: the model declined to answer.
+ * - `refused`: the model declined to answer, or only declined without a reason.
  * - `other`: anything else.
  */
 export type TarsMessageFailureKind =
@@ -22,9 +22,22 @@ const SIGN_IN = /not logged in|(?:please|must) (?:log|sign) in|login required|au
 const USAGE_LIMIT = /usage limit|quota|credit balance|out of credits|billing|rate[ _-]?limit|too many requests|\b429\b|insufficient_quota/i;
 /** Overload and outages name the model too ("the model is overloaded"), so they are read before an unavailable model. */
 const TRANSIENT = /temporarily|overloaded|at capacity|try again later|service unavailable|bad gateway|gateway timeout|internal server error|\b50[0234]\b|\b529\b/i;
-const MODEL_UNAVAILABLE = /\bmodel\b[^.\n:]{0,60}(?:not supported|not available|unavailable|does not exist|doesn't exist|not found|unsupported|is invalid|not allowed)|(?:unknown|invalid|unsupported) model|model_not_found|not_found_error[^\n]{0,40}\bmodel\b|issue with the selected model|(?:not have|no) access to (?:the |this )?model/i;
+/**
+ * The selected model itself cannot be used. "model" must name a model ("The model `gpt-6.1-x` does
+ * not exist", "The 'gpt-x' model is not supported", "Model not found"), so periods in an id still match
+ * while a sentence about the model's output ("The model response format is not supported") does not.
+ */
+const MODEL_ID = String.raw`(?:[\x60'"][^\x60'"\n]{1,80}[\x60'"]|(?!(?:response|output|format|request|input|call|context|is|was)\b)[\w][\w.:/@-]{0,79})`;
+const MODEL_NOT_USABLE = String.raw`(?:is\s+|was\s+|are\s+)?(?:not supported|not available|unavailable|does not exist|doesn't exist|not found|unsupported|invalid|not allowed)`;
+const MODEL_UNAVAILABLE = new RegExp([
+  String.raw`\bmodel\s+${MODEL_ID}\s+${MODEL_NOT_USABLE}`,
+  String.raw`${MODEL_ID}\s+model\s+${MODEL_NOT_USABLE}`,
+  String.raw`\bmodel\s+${MODEL_NOT_USABLE}`,
+  String.raw`(?:unknown|invalid|unsupported) model`, "model_not_found", String.raw`not_found_error[^\n]{0,40}\bmodel\b`,
+  "issue with the selected model", String.raw`(?:not have|no) access to (?:the |this )?model`,
+].join("|"), "i");
 const NO_RESPONSE = /timed out|timeout|ECONNRESET|ECONNREFUSED|ETIMEDOUT|EAI_AGAIN|socket hang up|network error|fetch failed|stream (?:closed|ended) unexpectedly|discovery (?:failed|timed out)/i;
-const REFUSED = /refus|content policy|usage policy/i;
+const REFUSED = /refus|declined without|content policy|usage policy/i;
 
 /** The planner's fixed sentence and phase ("… Failed at model: ") say nothing about the cause; only what follows is read. */
 const PHASE_PREFIX = /^[\s\S]*?Failed at (?:context|prompt|admission|model|decision|answer): /;

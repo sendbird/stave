@@ -26,6 +26,13 @@ const CASES: Array<[TarsMessageFailureKind, string, Phase]> = [
   ["modelUnavailable", "The provider ended the reasoning turn failed (runtime_failure): There's an issue with the selected model (claude-x). It may not exist or you may not have access to it.", "model"],
   ["modelUnavailable", "The provider ended the reasoning turn failed (runtime_failure): The 'gpt-x' model is not supported when using Codex with a ChatGPT account.", "model"],
   ["modelUnavailable", "The provider ended the reasoning turn failed (runtime_failure): {\"type\":\"not_found_error\",\"message\":\"model: claude-x\"}", "model"],
+  // Periods in a model id are part of its name, not the end of a sentence.
+  ["modelUnavailable", "The provider ended the reasoning turn failed (runtime_failure): The model gpt-6.1-astra does not exist or you do not have access to it.", "model"],
+  ["modelUnavailable", "The provider ended the reasoning turn failed (runtime_failure): The model `claude-opus-4.1` is not available for this account.", "model"],
+  ["modelUnavailable", "The provider ended the reasoning turn failed (runtime_failure): Model not found", "model"],
+  // A problem with the model's output is not an unavailable model.
+  ["other", "The provider ended the reasoning turn failed (runtime_failure): The model response format is not supported.", "model"],
+  ["refused", "The representative declined without a reason or a next step.", "decision"],
   ["unavailable", "The provider ended the reasoning turn failed (runtime_failure): Provider turn timed out. timeout=300000ms", "model"],
   ["unavailable", "The provider ended the reasoning turn failed (runtime_failure): 529 Overloaded: the model is temporarily unavailable", "model"],
   ["refused", "The provider ended the reasoning turn failed (refusal): The request was refused.", "model"],

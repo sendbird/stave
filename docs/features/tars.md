@@ -481,10 +481,13 @@ reports on the work.
   conversation model cannot be used (it does not exist, the account cannot use
   it, or the installed CLI does not support it yet), Tars answers that message
   once on the provider's default model, with the same account; the message says
-  so while it runs, and the reply says the selected model could not be used.
-  When the model answers in plain prose instead of Tars's structured reply,
-  the prose is kept as the reply and nothing is proposed from it. A second
-  failure, a refusal or an account problem fails the message, and its notice
+  so while it runs, and a note under the answer keeps saying which model wrote
+  it. Cancelling the message also cancels that default-model attempt. When the
+  model answers in plain prose instead of Tars's structured reply, the prose is
+  kept as the reply and nothing is proposed from it, even when it quotes an
+  example of the structured reply. A second failure, a refusal, a reply that
+  only declines without a reason or a next step, or an account problem fails
+  the message, and its notice
   says why and what to do next (send it again later, check the account, choose
   another conversation model, or split a request that was too long).
   Before a Codex model turn starts, temporary workspace-routing discovery
