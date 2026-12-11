@@ -609,6 +609,7 @@
     "detail7": "You took over the lead task. Resume the run when you are done.",
     "extraCopy307": "This stage is done, but {{value1}} Cancel the run and finish the rest by hand.",
     "extraCopy308": "The lead task's workspace is not loaded right now.",
+    "workspaceDeleted": "The lead task's workspace was deleted.",
     "extraCopy309": "The lead task now runs on {{value1}}, not {{value2}}.",
     "providerRetriesSpent": "The provider kept failing: {{count}} retries ended with “{{message}}”. Retry when the provider is back.",
     "teamDetail": "This run and its helper Agents took {{value1}} turns together without finishing, so Stave stopped it as a likely loop.",

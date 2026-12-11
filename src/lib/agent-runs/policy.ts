@@ -78,6 +78,12 @@ export interface LeadTaskObservation {
    * workspace pauses; only a task that is really gone stops the agent run.
    */
   workspaceAvailable: boolean;
+  /**
+   * True when the host read its records and they say the workspace was deleted
+   * for good. That is a verdict, unlike an unreadable or an archived workspace:
+   * the lead task cannot come back, so the run stops.
+   */
+  workspaceGone?: boolean;
   taskExists: boolean;
   taskArchived: boolean;
   /** The fleet control plane's staleness check against the agent run identity. */
@@ -546,8 +552,13 @@ export function decideAgentRunAction(args: {
     agentRun.pauseReason !== null &&
     !isAutomaticAgentRunPause(agentRun.pauseReason);
 
-  // 1. Stop. Trusted only when the workspace actually loaded.
+  // 1. Stop. Trusted only when the workspace actually loaded, or when the
+  // host's records say it was deleted. A workspace that is only unreadable or
+  // archived may return, so the run waits for it.
   if (!lead.workspaceAvailable) {
+    if (lead.workspaceGone) {
+      return { action: "stop", reason: "task-unavailable", detail: i18n.t("agentRuns:policy.workspaceDeleted") };
+    }
     return manuallyPaused || agentRun.pauseReason === "usage-limit"
       ? { action: "idle" }
       : pauseFor(agentRun, "task-identity-changed", i18n.t("agentRuns:policy.extraCopy308"));

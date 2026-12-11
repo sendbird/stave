@@ -1312,6 +1312,61 @@ describe("run runtime: a stopped run and the run that follows it", () => {
   });
 });
 
+describe("run runtime: a workspace that is unreadable, archived or deleted", () => {
+  const unlisted = { repositoryPath: null, exists: false, providerId: null, model: null } as const;
+
+  test("an unlisted workspace pauses the run and it resumes when the workspace is back", async () => {
+    const harness = createHarness();
+    const agentRunId = await startedAgentRun(harness);
+    harness.endTurn("turn-1");
+    // What a failed read and an archived workspace both look like.
+    harness.setSnapshot(unlisted);
+    await harness.tick();
+    await harness.tick();
+    expect(harness.aggregate(agentRunId).agentRun).toMatchObject({ state: "paused", pauseReason: "task-identity-changed" });
+    expect(harness.current(agentRunId)).toMatchObject({ status: "running", endedAt: null });
+    expect(harness.store.listEventsByKind(agentRunId, ["paused"])).toHaveLength(1);
+    harness.setSnapshot({ repositoryPath: "/tmp/repo", exists: true, providerId: "claude-code", model: "sonnet" });
+    await harness.tick();
+    expect(harness.aggregate(agentRunId).agentRun.state).toBe("running");
+    expect(harness.store.listEventsByKind(agentRunId, ["resumed"])).toHaveLength(1);
+  });
+
+  test("a deleted workspace stops the run and closes its stage, on the tick and at the next start", async () => {
+    const store = new AgentRunStore(new Database(":memory:"));
+    const turns: AgentRunTurnRow[] = [];
+    const harness = createHarness({ store, turns });
+    const liveId = await startedAgentRun(harness);
+    harness.endTurn("turn-1");
+    harness.setSnapshot({ ...unlisted, workspaceGone: true });
+    await harness.tick();
+    expect(harness.aggregate(liveId).agentRun).toMatchObject({ state: "stopped", stopReason: "task-unavailable",
+      reasonDetail: "The lead task's workspace was deleted." });
+    expect(harness.current(liveId)).toMatchObject({ status: "cancelled", endedAt: harness.aggregate(liveId).agentRun.updatedAt });
+    expect(harness.store.listEventsByKind(liveId, ["agent-run-ended"]).at(-1)?.detail).toEqual({ outcome: "stopped", reason: "task-unavailable" });
+    expect(harness.runCalls).toHaveLength(1);
+
+    // A row left paused by an earlier version, whose workspace was deleted since: the next
+    // host start ends it through the same evaluation, with no turn and no second ending.
+    const orphaned = createHarness({ store: new AgentRunStore(new Database(":memory:")) });
+    const orphanId = await startedAgentRun(orphaned, startInput({ leadTaskId: "task-1" }));
+    orphaned.endTurn("turn-1");
+    orphaned.setSnapshot(unlisted);
+    await orphaned.tick();
+    expect(orphaned.aggregate(orphanId).agentRun).toMatchObject({ state: "paused", pauseReason: "task-identity-changed" });
+    const restarted = createHarness({ store: orphaned.store, turns: orphaned.turns, turnPrefix: "restarted" });
+    restarted.setSnapshot({ ...unlisted, workspaceGone: true });
+    restarted.runtime.start();
+    await restarted.tick();
+    await restarted.tick();
+    expect(restarted.aggregate(orphanId).agentRun).toMatchObject({ state: "stopped", stopReason: "task-unavailable" });
+    expect(restarted.current(orphanId).status).toBe("cancelled");
+    expect(restarted.store.listActiveAgentRuns()).toEqual([]);
+    expect(restarted.store.listEventsByKind(orphanId, ["agent-run-ended"])).toHaveLength(1);
+    expect(restarted.runCalls).toHaveLength(0);
+  });
+});
+
 describe("run runtime: Stave action stages", () => {
   test("a real nonzero script blocks its stage even when stdout claims success", async () => {
     const store = new AgentRunStore(new Database(":memory:"));

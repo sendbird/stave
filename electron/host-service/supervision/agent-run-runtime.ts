@@ -1029,7 +1029,8 @@ export function createAgentRunRuntime(deps: AgentRunRuntimeDependencies): AgentR
       });
     } catch {
       // An unreadable workspace pauses the agent run; it is not a verdict that
-      // the task is gone.
+      // the task is gone. Only a read that succeeded says a workspace was
+      // deleted (`workspaceGone`), which ends the run.
       return {
         workspaceId: agentRun.workspaceId,
         taskId: agentRun.leadTaskId,
@@ -1144,6 +1145,7 @@ export function createAgentRunRuntime(deps: AgentRunRuntimeDependencies): AgentR
       observation: {
         leadTask: {
           workspaceAvailable: Boolean(snapshot.repositoryPath),
+          workspaceGone: snapshot.workspaceGone === true,
           taskExists: snapshot.exists,
           taskArchived: snapshot.archived,
           identity: identity.ok ? { ok: true } : { ok: false, reason: identity.reason },

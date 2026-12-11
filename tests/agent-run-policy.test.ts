@@ -60,16 +60,44 @@ describe("run decision order", () => {
   });
 
   test("an unreadable workspace pauses instead of stopping, once rather than every tick", () => {
+    // A failed read and an archived workspace look the same here: neither says the workspace is gone.
     const unreadable = observe({ leadTask: { workspaceAvailable: false, taskExists: false } });
     const paused = step(agentRunFixture(), unreadable);
     expect(paused.decision).toMatchObject({ action: "pause", reason: "task-identity-changed" });
+    expect(currentStageRecord(paused.next).status).toBe("pending");
     expect(decide(paused.next, unreadable)).toEqual({ action: "idle" });
+    expect(decide(paused.next, observe({ leadTask: { workspaceAvailable: false, taskExists: false, workspaceGone: false } }))).toEqual({ action: "idle" });
+    // The workspace is readable again (a restore): the pause clears on its own.
+    expect(decide(paused.next)).toEqual({ action: "resume" });
     expect(
       decide(paused.next, observe({ leadTask: { identity: { ok: false, reason: "The task moved." } } })),
     ).toEqual({ action: "idle" });
     expect(
       decide(paused.next, observe({ leadTask: { fingerprint: { providerId: "codex", model: "gpt-5" } } })),
     ).toMatchObject({ action: "pause", reason: "runtime-changed" });
+  });
+
+  test("a workspace the host knows was deleted stops the run and closes its stage, from any pause", () => {
+    const deleted = observe({ leadTask: { workspaceAvailable: false, taskExists: false, workspaceGone: true } });
+    const stopped = step(afterFirstTurn(), deleted);
+    expect(stopped.decision).toEqual({ action: "stop", reason: "task-unavailable", detail: "The lead task's workspace was deleted." });
+    expect(stopped.next.agentRun).toMatchObject({ state: "stopped", stopReason: "task-unavailable", pauseReason: null });
+    expect(currentStageRecord(stopped.next)).toMatchObject({ status: "cancelled", endedAt: AGENT_RUN_NOW.toISOString() });
+    expect(decide(stopped.next, deleted)).toEqual({ action: "idle" });
+
+    // A run already paused for the unreadable workspace ends on the next look, as do a wait
+    // that ran out, a usage wait and a pause the user chose: nothing can resume them there.
+    const unreadable = observe({ leadTask: { workspaceAvailable: false, taskExists: false } });
+    const orphaned = step(afterFirstTurn(), unreadable).next;
+    expect(orphaned.agentRun).toMatchObject({ state: "paused", pauseReason: "task-identity-changed" });
+    const pausedFor = (pauseReason: "wait-expired" | "usage-limit" | "paused-by-user" | "taken-over") =>
+      ({ ...orphaned, agentRun: { ...orphaned.agentRun, pauseReason } });
+    for (const aggregate of [orphaned, pausedFor("wait-expired"), pausedFor("usage-limit"), pausedFor("paused-by-user"), pausedFor("taken-over")]) {
+      const ended = step(aggregate, deleted);
+      expect(ended.decision).toMatchObject({ action: "stop", reason: "task-unavailable" });
+      expect(ended.next.agentRun.state).toBe("stopped");
+      expect(currentStageRecord(ended.next).status).toBe("cancelled");
+    }
   });
 
   test("2. pause: identity or runtime changed, and it resumes on its own once cleared", () => {

@@ -236,6 +236,12 @@ export interface TaskSupervisionSnapshot {
   workspaceId: string;
   taskId: string;
   repositoryPath: string | null;
+  /**
+   * True only when the saved records say the workspace is gone for good: it is
+   * not registered, not archived, and was deleted or has no history left.
+   * Absent for an archived workspace and for one that merely is not listed.
+   */
+  workspaceGone?: boolean;
   exists: boolean;
   archived: boolean;
   providerId: ProviderId | null;
@@ -2292,13 +2298,15 @@ export async function getTaskSupervisionSnapshot(args: {
     pendingUserInputCount: 0,
   };
 
-  const { repositories } = await loadNormalizedRepositories();
+  const { repositories, store } = await loadNormalizedRepositories();
   const registration = findWorkspaceRegistration({
     repositories,
     workspaceId: args.workspaceId,
   });
   if (!registration) {
-    return missing;
+    // Read in the same step as the registry: an archived workspace can come
+    // back with its tasks, a deleted one cannot.
+    return store.workspaceArchives.unregisteredFate(args.workspaceId) === "deleted" ? { ...missing, workspaceGone: true } : missing;
   }
 
   const session = await readSavedWorkspaceSession(args.workspaceId);
@@ -2307,7 +2315,6 @@ export async function getTaskSupervisionSnapshot(args: {
     return { ...missing, repositoryPath: registration.project.repositoryPath };
   }
 
-  const store = ensureHostServicePersistenceReady();
   const messages = decodeTaskMessages(
     store.loadTaskMessagesPage({
       workspaceId: args.workspaceId,

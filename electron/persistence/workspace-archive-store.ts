@@ -136,6 +136,19 @@ export class WorkspaceArchiveStore {
     return (this.db.prepare("SELECT workspace_id FROM workspace_deletions").all() as {workspace_id:string}[]).map(row=>row.workspace_id);
   }
 
+  /**
+   * What the saved records say about a workspace the registry does not list.
+   * `archived`: it can be restored, with its tasks. `deleted`: it was deleted
+   * permanently, or no history row is left, so nothing can bring its tasks
+   * back. `unknown`: its history row is still there, as for a workspace whose
+   * registry save has not landed yet or whose repository left the list.
+   */
+  unregisteredFate(workspaceId: string): "archived" | "deleted" | "unknown" {
+    if (this.db.prepare("SELECT 1 FROM workspace_archives WHERE workspace_id = ?").get(workspaceId)) return "archived";
+    if (this.db.prepare("SELECT 1 FROM workspace_deletions WHERE workspace_id = ?").get(workspaceId)) return "deleted";
+    return this.db.prepare("SELECT 1 FROM workspaces WHERE id = ?").get(workspaceId) ? "unknown" : "deleted";
+  }
+
   assertNotDeleted(workspaceId: string) {
     if (this.db.prepare("SELECT 1 FROM workspace_deletions WHERE workspace_id = ?").get(workspaceId)) throw new Error("Workspace history was permanently deleted");
   }
