@@ -2862,6 +2862,37 @@
       "previous": "Previous waiting item",
       "next": "Next waiting item"
     },
+    "request": {
+      "approvalTitle": "Allow this request?",
+      "questionsTitle_one": "{{count}} question to answer",
+      "questionsTitle_other": "{{count}} questions to answer",
+      "source": {
+        "approval": {
+          "agent": "{{agent}} asks for approval · {{title}}",
+          "work": "This work's agent asks for approval · {{title}}",
+          "helper": "A helper task asks for approval · {{title}}"
+        },
+        "question": {
+          "agent": "Asked by {{agent}} · {{title}}",
+          "work": "Asked by this work's agent · {{title}}",
+          "helper": "Asked by a helper task · {{title}}"
+        }
+      },
+      "openSource": "Open source task",
+      "onceHint": "Approves this request only. Nothing is allowed for later requests.",
+      "approveOnce": "Approve once",
+      "deny": "Deny",
+      "otherAnswer": "Other answer",
+      "answerLabel": "Answer to: {{question}}",
+      "answerPlaceholder": "Type your answer…",
+      "answerKeysHint": "Press Command or Control with Enter to send your answer. Escape leaves it waiting.",
+      "approvalKeysHint": "Choose with the Deny or Approve once button. Escape leaves it waiting.",
+      "modifierKey": "⌘/Ctrl",
+      "taskOnly": "This question can only be answered in its task.",
+      "sending": "Sending your answer…",
+      "notDelivered": "Your answer was not delivered",
+      "retry": "Try again"
+    },
     "settings": {
       "tabsLabel": "Tars settings categories",
       "general": "General",

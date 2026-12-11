@@ -61,7 +61,8 @@ export function TarsDecisionDock({ items, controller, busy, preferredId, onEmpty
     const focusCard = () => {
       const active = root.current?.querySelector<HTMLElement>("[data-tars-dock-item]:not([hidden])");
       (active?.querySelector<HTMLElement>("[data-tars-publish-message]:not([readonly]), [data-tars-publish-title]")
-        ?? active?.querySelector<HTMLElement>("[data-tars-decision], [data-tars-publish-card]") ?? root.current)?.focus();
+        // An agent's request takes focus on its card, never on a button: Enter there approves nothing.
+        ?? active?.querySelector<HTMLElement>("[data-tars-decision], [data-tars-publish-card], [data-tars-agent-request]") ?? root.current)?.focus();
     };
     const last = previous.current;
     if (activeId && (newPreferred || focusRequest !== lastFocusRequest.current || (last && last !== activeId && focused.current))) focusCard();

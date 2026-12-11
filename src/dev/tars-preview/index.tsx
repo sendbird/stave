@@ -25,6 +25,7 @@ import { useFleetAgentRunsStore } from "@/store/fleet-agent-runs-store";
 import { useFleetFocusStore } from "@/store/fleet-focus-store";
 import { publishTarsSnapshot } from "@/store/tars-snapshot-store";
 import { buildTarsTrayFixtures } from "./tars-fixtures";
+import { addTarsAgentRequestFixtures, isTarsAgentRequestPreview, previewTarsRequestAnswer } from "./tars-agent-request-fixtures";
 import { addTarsCardCases, addTarsMergeArchiveCases } from "./tars-card-fixtures";
 import { buildTarsBriefFixtures } from "./tars-brief-fixtures";
 import { buildTarsSideViewFixtures } from "./tars-side-fixtures";
@@ -173,6 +174,16 @@ export function TarsPreview() {
       const ended = new Date().toISOString();
       snapshot = { ...snapshot, responsibilities: snapshot.responsibilities.map((row) => row.state === "completed" ? { ...row, updatedAt: ended } : row) };
     }
+    // `requests=…`: approvals and questions the agents of Tars-owned work ask the user (`tars-agent-request-fixtures.ts`).
+    const requestMode = params.get("requests");
+    if (isTarsAgentRequestPreview(requestMode) && !sessionStorage.getItem(identityKey))
+      snapshot = addTarsAgentRequestFixtures(snapshot, requestMode, { start: new Date(now), korean: params.get("lang") === "ko" });
+    // `requestArrives=approval` (with `requestDelay` ms, default 1500): another work's request arrives while the page is in use.
+    const arriving = params.get("requestArrives");
+    if (isTarsAgentRequestPreview(arriving)) window.setTimeout(() => {
+      snapshot = addTarsAgentRequestFixtures(snapshot, arriving, { start: new Date(now), korean: params.get("lang") === "ko" });
+      publishTarsSnapshot(structuredClone(snapshot));
+    }, Number(params.get("requestDelay") ?? 1500));
     // `decision=unverified`: the run reported success Stave could not verify, so Stave's own decision waits.
     if (params.get("decision") === "unverified" && !sessionStorage.getItem(identityKey)) {
       snapshot = { ...snapshot, responsibilities: snapshot.responsibilities.map((row) => row.id !== "preview-responsibility" ? row
@@ -264,10 +275,27 @@ export function TarsPreview() {
       { id: "activity-blocked", responsibilityId: "preview-responsibility", revision: 2, title: "Verify the release candidate", state: "blocked", detail: "Waiting for independent review.", createdAt: now });
     let reads = 0;
     let briefReads = 0;
-    async function act({ requestId, responsibilityId, expectedRevision, operation, source }: TarsActInput) {
+    let requestAnswers = 0;
+    async function act(actInput: TarsActInput) {
+      const { requestId, responsibilityId, expectedRevision, operation, source } = actInput;
       const existing = conversation.records.find((record) => record.requestId === requestId);
       if (existing) return { record: structuredClone(existing), snapshot: structuredClone(snapshot) };
       const row = snapshot.responsibilities.find((candidate) => candidate.id === responsibilityId);
+      // An answer to an agent's request (the dock's Approve once, Deny, Answer): the request leaves its work and one record is kept.
+      const answered = previewTarsRequestAnswer(actInput, row);
+      if (answered) {
+        // `requestFailure=once`: the first answer's reply is lost, so the item stays with a retry. `requestFailure=refused`: the host refuses.
+        if (params.get("requestFailure") === "once" && requestAnswers++ === 0) throw new Error("Preview answer was not confirmed.");
+        const refusal = params.get("requestFailure") === "refused" ? "resumeFirst" as const : row && row.revision !== expectedRevision ? "stale" as const : answered.reason;
+        const next = answered.next;
+        if (!refusal && next) snapshot = { ...snapshot, responsibilities: snapshot.responsibilities.map((candidate) => candidate.id === next.id ? next : candidate) };
+        const createdAt = new Date(clockBase() + (conversation.messages.length + conversation.records.length + 1) * 1000).toISOString();
+        const record = { requestId, source, requestHash: "e".repeat(64), action: { kind: "control" as const, responsibilityId, expectedRevision, operation, input: actInput.input },
+          status: refusal ? "rejected" as const : "applied" as const, error: refusal ? "Preview answer is not admissible." : null, reason: refusal, revision: 2, createdAt, updatedAt: createdAt };
+        conversation.records.push(record);
+        saveConversation();
+        return { record: structuredClone(record), snapshot: structuredClone(snapshot) };
+      }
       const takenOver = row?.state === "takenOver";
       const reason = !row ? "notOwned" as const : row.revision !== expectedRevision ? "stale" as const
         : operation === "handBack" && !takenOver ? "notTakenOver" as const : operation === "takeover" && takenOver ? "alreadyTakenOver" as const

@@ -43,6 +43,9 @@ import { describeTarsDecisionSubject, TarsDecisionCard, type TarsDecisionCardCon
 import { tarsDockStyles as dockStyles } from "./tars-decision-dock.styles";
 import { TarsAllowRuleError, TarsAllowRuleRecord, useTarsAllowRecords } from "./TarsAllowRules";
 import { TarsDecisionDock, TarsWaitingRecord, type TarsDecisionDockController, type TarsDockItem } from "./TarsDecisionDock";
+import { TarsAgentRequestCard } from "./TarsAgentRequestCard";
+import { useTarsAgentRequests } from "./use-tars-agent-requests";
+import { orderTarsDock } from "@/lib/tars/agent-requests";
 import { TarsPublishCard } from "./TarsPublishCard";
 import { TarsNeverRuleNotice } from "./TarsNeverRuleNotice";
 import { TarsPublishRecordLine } from "./TarsPublishRecordLine";
@@ -261,7 +264,7 @@ function TarsWorkingChangesToggle({ pressed, disabled, onPressedChange }: { pres
   </>;
 }
 
-export function TarsConversation({ state, name, initialSettings, titleOf, rowOf, workspaceNameOf, onOpenTask, agentNameOf, flows, floor, responsibilities, onAnswer, onDismissDecision, sidePanel, controller, publish, onOpenPublish, composerStatus, draftBridge, clear, suggestions }: {
+export function TarsConversation({ state, name, initialSettings, titleOf, rowOf, workspaceNameOf, onOpenTask, agentNameOf, flows, floor, responsibilities, onAnswer, onDismissDecision, sidePanel, controller, publish, onOpenPublish, composerStatus, draftBridge, requestBridge, clear, suggestions }: {
   state: TarsConversationState; name: string; initialSettings: TarsConversationSettings; titleOf?: (responsibilityId: string) => string | undefined;
   rowOf?: TarsDecisionCardProps["rowOf"];
   workspaceNameOf?: TarsDecisionCardProps["workspaceNameOf"];
@@ -286,6 +289,8 @@ export function TarsConversation({ state, name, initialSettings, titleOf, rowOf,
   composerStatus?: ReactNode;
   /** Where the draft is saved across restarts; absent, it lasts for this window. */
   draftBridge?: Pick<TarsBridgeApi, "getDraft" | "saveDraft">;
+  /** Where an answer to an agent's request is sent; absent, the app's Tars bridge. */
+  requestBridge?: TarsBridgeApi;
   /** Clear proposals, clear records and their Undo; absent on bridges without clearing. */
   clear?: TarsClearContext;
   /**
@@ -335,6 +340,8 @@ export function TarsConversation({ state, name, initialSettings, titleOf, rowOf,
     records: state.conversation.records, answers: state.conversation.answers ?? [], activity: state.conversation.activity,
     responsibilities: responsibilities ?? null }) : [], [responsibilities, state.conversation]);
   const decisionIds = useMemo(() => new Set(decisions.map((view) => view.id)), [decisions]);
+  // What the agents of Tars-owned work ask the user; an answer's record is read into the conversation once the host settled it.
+  const requests = useTarsAgentRequests({ responsibilities, decisions, bridge: requestBridge, onSettled: () => { void state.refresh(); } });
   const batches = useTarsBatchRecords();
   const allowRecords = useTarsAllowRecords();
   const timeline = useMemo(() => [
@@ -423,7 +430,8 @@ export function TarsConversation({ state, name, initialSettings, titleOf, rowOf,
     selectWork: (responsibilityId) => { setTarsDraftTarget({ responsibilityId }); focusComposer(); },
     showDecisionById: openWaiting,
     showDecision: (responsibilityId) => {
-      const waiting = decisions.find((view) => view.state === "waiting" && view.targets.some((target) => target.responsibilityId === responsibilityId));
+      const waiting = decisions.find((view) => view.state === "waiting" && view.targets.some((target) => target.responsibilityId === responsibilityId))
+        ?? requests.items.find((item) => item.responsibilityId === responsibilityId);
       if (waiting && dockRef.current) dockRef.current.show(waiting.id); else focusComposer();
     },
     answer, focusComposer,
@@ -488,10 +496,18 @@ export function TarsConversation({ state, name, initialSettings, titleOf, rowOf,
       {card.state === "waiting" ? <TarsWaitingRecord id={card.id} subject={describeTarsDecisionSubject(card, titleOf)} onOpen={() => openWaiting(card.id)} /> : <TarsDecisionCard decision={card} titleOf={titleOf} {...cardContext} busy={state.busy || answering} onAnswer={cardHandler} error={answerErrors.get(card.id)} />}</div>
       : { record: <TarsActivityNoticeLine key={item.id} notice={item.value} /> };
   };
-  const dockItems: TarsDockItem[] = decisions.filter((view) => view.state === "waiting").map((decision) => ({
-    id: decision.id, node: <TarsDecisionCard decision={decision} titleOf={titleOf} {...cardContext}
-      onDismiss={() => dockRef.current?.skip()} busy={state.busy || answering} onAnswer={cardHandler} error={answerErrors.get(decision.id)} />,
-  }));
+  // One sequence, oldest first: Tars's own decisions and what the agents of its work ask the user.
+  const dockItems: TarsDockItem[] = orderTarsDock([
+    ...decisions.filter((view) => view.state === "waiting").map((decision) => ({
+      id: decision.id, since: decision.since, node: <TarsDecisionCard decision={decision} titleOf={titleOf} {...cardContext}
+        onDismiss={() => dockRef.current?.skip()} busy={state.busy || answering} onAnswer={cardHandler} error={answerErrors.get(decision.id)} />,
+    })),
+    ...requests.items.map((item) => ({
+      id: item.id, since: item.since, node: <TarsAgentRequestCard item={item} agentName={item.agentId ? agentNameOf?.(item.agentId) : undefined}
+        state={requests.stateOf(item.id)} busy={answering || requests.busy} onDismiss={() => dockRef.current?.skip()} onOpenTask={onOpenTask}
+        onRespond={(response, source) => void requests.respond(item, response, source)} />,
+    })),
+  ]).map(({ id, node }) => ({ id, node }));
   if (publish) {
     for (const view of publish.proposals) {
       if (view.state !== "waiting" || publish.declined.has(view.requestId)) continue;
@@ -543,7 +559,7 @@ export function TarsConversation({ state, name, initialSettings, titleOf, rowOf,
     {/* The AUI #809 tray composer: a tinted band around the raised input; its one quiet line appears only for the over-limit error. */}
     <div ref={composerRef} className={sx(styles.composer, widthTheme, dockItems.length > 0 && dockStyles.composer, dockItems.length > 0 && Boolean(sidePanel) && dockStyles.composerWithSide)} data-tars-composer="">
       <TarsRecordOpenWorkContext value={openWork}>
-        <TarsDecisionDock items={dockItems} controller={dockRef} preferredId={publish?.open?.id} busy={state.busy || answering || Boolean(publish?.busyId)}
+        <TarsDecisionDock items={dockItems} controller={dockRef} preferredId={publish?.open?.id} busy={state.busy || answering || requests.busy || Boolean(publish?.busyId)}
           onEmptyFocus={focusSettled} onDismiss={focusComposer} />
       </TarsRecordOpenWorkContext>
       <TarsIntakeSourceHeader source={intake?.source ?? null} target={target} status={intakeStatus} rowOf={rowById} disabled={composerDisabled}

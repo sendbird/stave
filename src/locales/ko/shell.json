@@ -2794,6 +2794,36 @@
       "previous": "이전 대기 항목",
       "next": "다음 대기 항목"
     },
+    "request": {
+      "approvalTitle": "이 요청을 허용할까요?",
+      "questionsTitle_other": "답할 질문 {{count}}개",
+      "source": {
+        "approval": {
+          "agent": "{{agent}}의 승인 요청 · {{title}}",
+          "work": "이 작업 에이전트의 승인 요청 · {{title}}",
+          "helper": "보조 Task의 승인 요청 · {{title}}"
+        },
+        "question": {
+          "agent": "{{agent}}의 질문 · {{title}}",
+          "work": "이 작업 에이전트의 질문 · {{title}}",
+          "helper": "보조 Task의 질문 · {{title}}"
+        }
+      },
+      "openSource": "요청한 작업 열기",
+      "onceHint": "이 요청만 승인합니다. 이후 요청에는 적용되지 않습니다.",
+      "approveOnce": "이번만 승인",
+      "deny": "거절",
+      "otherAnswer": "다른 답변",
+      "answerLabel": "답변할 질문: {{question}}",
+      "answerPlaceholder": "답변을 입력하세요…",
+      "answerKeysHint": "Command 또는 Control과 Enter를 함께 누르면 답변을 보냅니다. Escape를 누르면 대기 상태로 둡니다.",
+      "approvalKeysHint": "거절 또는 이번만 승인 버튼으로 선택하세요. Escape를 누르면 대기 상태로 둡니다.",
+      "modifierKey": "⌘/Ctrl",
+      "taskOnly": "이 질문은 작업에서만 답할 수 있습니다.",
+      "sending": "답변을 보내는 중…",
+      "notDelivered": "답변이 전달되지 않았습니다",
+      "retry": "다시 시도"
+    },
     "settings": {
       "tabsLabel": "Tars 설정 분류",
       "general": "기본",

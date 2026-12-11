@@ -25,6 +25,7 @@ import { sx } from "@/components/aui/utils/stylex";
 import { focusRing } from "@/components/aui/recipes/focus-ring";
 import { userInputCardStyles as styles } from "./user-input-card.styles";
 import {
+  QuestionOptionInlineTextarea,
   QuestionOptionRow,
   QuestionOptionTextRow,
   questionOptionRowStyles,
@@ -757,13 +758,8 @@ export function UserInputCard(args: UserInputCardProps) {
                               }
                             />
                           ) : (
-                            <textarea
+                            <QuestionOptionInlineTextarea
                               ref={registerCustomField}
-                              rows={1}
-                              className={sx(
-                                styles.customInlineField,
-                                styles.customInlineTextarea,
-                              )}
                               value={selection.custom}
                               disabled={disabled}
                               aria-label={customLabel}
