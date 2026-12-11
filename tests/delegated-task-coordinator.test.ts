@@ -1,5 +1,5 @@
 import { withUserLanguage } from "../src/lib/supervision/reply-language";
-import { MCP_DELEGATION_FOLLOW_UP_WINDOW_MS, isDelegatedTaskWorking } from "../src/lib/runs/delegated-task";
+import { DETACHED_FOLLOW_UP_WINDOW_MS, MCP_DELEGATION_FOLLOW_UP_WINDOW_MS, isDelegatedTaskWorking, resolveDelegatedTaskControls } from "../src/lib/runs/delegated-task";
 import { taskCompletionSignalOf } from "../src/lib/supervision/task-completion-signal";
 import { describe, expect, test } from "bun:test";
 import { Database } from "bun:sqlite";
@@ -906,7 +906,7 @@ describe("delegated task coordinator", () => {
     });
   });
 
-  test("a detached child parks in waiting and is closed by an explicit stop", async () => {
+  test("a detached child whose turn ended is finished, and closing it records it completed", async () => {
     const harness = createHarness();
     const started = await harness.coordinator.delegate(
       delegateArgs({ lifecycle: "detached" }),
@@ -926,7 +926,7 @@ describe("delegated task coordinator", () => {
     expect(started.child?.lifecycle).toBe("detached");
     expect(parked?.phase).toBe("waiting");
     expect(stopped.accepted).toBe(true);
-    expect(stopped.child?.phase).toBe("cancelled");
+    expect(stopped.child?.phase).toBe("completed");
     expect(harness.stopTaskCalls).toEqual([
       { workspaceId: PARENT_WORKSPACE, taskId: started.child?.delegatedTaskId },
     ]);
@@ -1003,7 +1003,7 @@ describe("delegated task coordinator", () => {
     });
 
     expect(stopped.accepted).toBe(true);
-    expect(stopped.child?.phase).toBe("cancelled");
+    expect(stopped.child?.phase).toBe("completed");
   });
 
   test("stopping an unknown delegation reports not-found instead of inventing one", async () => {
@@ -1464,7 +1464,7 @@ describe("delegated task coordinator", () => {
 
     await harness.coordinator.stop({ parentTaskId: PARENT_TASK, delegationKey: "review-docs" });
     const stopped = (await read())!;
-    expect(stopped.phase).toBe("cancelled");
+    expect(stopped.phase).toBe("completed");
     expect(stopped).toMatchObject({ result: "ANSWER-B", resultTurnId: "turn-2", resultAt: answered.resultAt });
     expect(await owedTexts()).toEqual([]);
   });
@@ -2266,7 +2266,7 @@ describe("cascading delegated task stop", () => {
     expect(result.message).toContain("managed by Tars");
     expect(harness.stopTaskCalls.map((call) => call.taskId)).toEqual([parent.child!.delegatedTaskId, sibling.child!.delegatedTaskId]);
   });
-  test("a failed host stop is reported after the durable cancellation", async () => {
+  test("a failed host stop is reported after the durable close", async () => {
     const harness = createHarness();
     const child = await harness.coordinator.delegate(delegateArgs({ lifecycle: "detached" }));
     await harness.coordinator.waitForInFlight();
@@ -2274,8 +2274,8 @@ describe("cascading delegated task stop", () => {
     const result = await harness.coordinator.stop({ parentTaskId: PARENT_TASK, delegationKey: "review-docs" });
     expect(result.accepted).toBe(true);
     expect(result.message).toContain(`${child.child!.delegatedTaskId}: Error: host stop unavailable`);
-    expect(result.child?.phase).toBe("cancelled");
-    expect((await harness.coordinator.get({ parentTaskId: PARENT_TASK, delegationKey: "review-docs" }))?.phase).toBe("cancelled");
+    expect(result.child?.phase).toBe("completed");
+    expect((await harness.coordinator.get({ parentTaskId: PARENT_TASK, delegationKey: "review-docs" }))?.phase).toBe("completed");
   });
   test("a Tars-owned child refuses direct stop before changing its ledger", async () => {
     const harness = createHarness({ canStopTask: async () => false });
@@ -2301,7 +2301,7 @@ test("stopping a cancelled delegation is an accepted duplicate without stopping 
   const result = await harness.coordinator.stop(args);
   expect(result.accepted).toBe(true);
   expect(result.duplicate).toBe(true);
-  expect(result.child?.phase).toBe("cancelled");
+  expect(result.child?.phase).toBe("completed");
   expect(harness.stopTaskCalls).toHaveLength(calls);
 });
 
@@ -2358,4 +2358,87 @@ describe("global turn admission during a delegate wait", () => {
     expect(gate.snapshot().running).toEqual(["next-turn"]);
     gate.release("next-turn");
   }, 10_000);
+});
+
+describe("a detached helper whose turn ended", () => {
+  const key = { parentTaskId: PARENT_TASK, delegationKey: "review-docs" };
+
+  test("is finished: it stops counting as work, signals completion and frees its slot, while its turn still counts", async () => {
+    let calls = 0;
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => { release = resolve; });
+    const harness = createHarness({ concurrencyLimit: 1, runTask: async (args) => {
+      const turnId = `turn-${++calls}`;
+      args.onStarted?.(turnId);
+      if (calls === 1) await held;
+      return { turnId, responseText: `ANSWER-${calls}` };
+    } });
+    await harness.coordinator.delegate(delegateArgs({ lifecycle: "detached" }));
+    // Its turn runs: the helper is work in progress and holds the only slot.
+    const running = (await harness.coordinator.get(key))!;
+    expect(running.turnEndedAt).toBeUndefined();
+    expect(isDelegatedTaskWorking(running)).toBe(true);
+    expect(taskCompletionSignalOf(running)).toBeNull();
+    expect(await harness.coordinator.delegate(delegateArgs({ delegationKey: "other", lifecycle: "detached" })))
+      .toMatchObject({ accepted: false, reason: "concurrency-limit-reached" });
+
+    release();
+    await harness.coordinator.waitForInFlight();
+    const finished = (await harness.coordinator.get(key))!;
+    expect(finished).toMatchObject({ phase: "waiting", result: "ANSWER-1" });
+    expect(finished.turnEndedAt).toBe(finished.resultAt);
+    expect(isDelegatedTaskWorking(finished)).toBe(false);
+    expect(taskCompletionSignalOf(finished)).toMatchObject({ status: "completed", completedAt: finished.turnEndedAt });
+    // It stays open for a follow-up, and no longer holds the slot.
+    expect(resolveDelegatedTaskControls(finished).canFollowUp).toBe(true);
+    expect((await harness.coordinator.delegate(delegateArgs({ delegationKey: "other", lifecycle: "detached" }))).accepted).toBe(true);
+  });
+
+  test("counts as work again while a follow-up turn runs, and stopping that turn still cancels", async () => {
+    let calls = 0;
+    const harness = createHarness({ runTask: async (args) => {
+      const turnId = `turn-${++calls}`;
+      args.onStarted?.(turnId);
+      if (calls === 2) await new Promise(() => {});
+      return { turnId };
+    } });
+    await harness.coordinator.delegate(delegateArgs({ lifecycle: "detached" }));
+    await harness.coordinator.waitForInFlight();
+    const finished = (await harness.coordinator.get(key))!;
+    expect(isDelegatedTaskWorking(finished)).toBe(false);
+    const followed = await harness.coordinator.followUp({ ...key, prompt: "One more pass.",
+      expected: { delegatedTaskId: finished.delegatedTaskId, delegatedWorkspaceId: finished.delegatedWorkspaceId, attempt: finished.attempt } });
+    expect(followed.accepted).toBe(true);
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    const working = (await harness.coordinator.get(key))!;
+    expect(working).toMatchObject({ phase: "waiting", delegatedTurnId: "turn-2" });
+    expect(working.turnEndedAt).toBeUndefined();
+    expect(isDelegatedTaskWorking(working)).toBe(true);
+    expect((await harness.coordinator.stop({ ...key, reason: "wrong direction" })).child).toMatchObject({ phase: "cancelled", reason: "wrong direction" });
+  });
+
+  test("is recorded completed when its follow-up window ends, without a stop", async () => {
+    let time = Date.parse("2026-11-20T12:00:00Z");
+    const harness = createHarness({ now: () => new Date(time).toISOString(),
+      runTask: async () => ({ turnId: "turn-1", responseText: "DONE" }) });
+    await harness.coordinator.delegate(delegateArgs({ lifecycle: "detached" }));
+    await harness.coordinator.waitForInFlight();
+    const finished = (await harness.coordinator.get(key))!;
+
+    time += DETACHED_FOLLOW_UP_WINDOW_MS - 1;
+    const restarted = harness.restart();
+    await restarted.reconcile();
+    expect((await restarted.get(key))?.phase).toBe("waiting");
+
+    time += 1;
+    await restarted.reconcile();
+    const completed = (await restarted.get(key))!;
+    expect(completed).toMatchObject({ phase: "completed", result: "DONE", reason: null });
+    // The same completion the parent already saw when the turn ended.
+    expect(taskCompletionSignalOf(completed)).toEqual(taskCompletionSignalOf(finished));
+    expect(harness.stopTaskCalls).toHaveLength(0);
+    expect(await restarted.followUp({ ...key, prompt: "Too late.",
+      expected: { delegatedTaskId: finished.delegatedTaskId, delegatedWorkspaceId: finished.delegatedWorkspaceId, attempt: finished.attempt } }))
+      .toMatchObject({ accepted: false, reason: "invalid-state" });
+  });
 });

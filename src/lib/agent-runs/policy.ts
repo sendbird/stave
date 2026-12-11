@@ -423,7 +423,8 @@ function decideAiStage(
   const report = isCurrentReport(record, last) ? record.report : null;
 
   if (report?.outcome === "complete") {
-    // A stage cannot complete while work it delegated is still running.
+    // A stage cannot complete while work it delegated is still running, waits on a person or is
+    // queued. A detached helper whose turn ended is finished and no longer counted.
     if (observation.leadTask.activeDelegatedTaskCount > 0) return { action: "idle" };
     return completeStage(aggregate, record, observation);
   }

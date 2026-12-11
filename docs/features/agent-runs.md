@@ -114,6 +114,12 @@ with its report. A delegated task that stops for your answer or a blocked
 stage keeps the run waiting: open it from **Subagents** and answer or retry
 it there.
 
+A stage that reported complete waits for the work it delegated: a helper whose
+turn is running, or that waits on an approval or a question, holds the stage.
+A detached helper whose turn has ended does not. Its work is finished, so the
+stage completes without stopping it, and the helper is recorded completed
+instead of stopped (see [Delegated tasks](./delegated-tasks.md#key-controls)).
+
 Reviewer traces a changed value to its caller and checks the guards on that path.
 For design rationale, Researcher looks for the original decision in a commit or discussion.
 

@@ -8,14 +8,16 @@
  * same keys, from the rows it lists. Two copies would drift the first time
  * one learned a new phase.
  */
-import { isActiveDelegatedTaskPhase, type DelegatedTaskSummary } from "@/lib/runs/delegated-task";
+import { delegatedTaskFinishedAt, isActiveDelegatedTaskPhase, type DelegatedTaskSummary } from "@/lib/runs/delegated-task";
 import { TaskCompletionStatusSchema, WAKE_UP_LIMITS, type TaskCompletionSignal } from "./wake-up-policy";
 
 export function taskCompletionSignalOf(summary: DelegatedTaskSummary): TaskCompletionSignal | null {
-  // An answered account delegation has the same completion signal before
-  // and after expiry. The follow-up window does not delay or repeat a wake.
-  if (isActiveDelegatedTaskPhase(summary.phase) && !summary.mcpAnswerAt) return null;
-  const status = TaskCompletionStatusSchema.safeParse(summary.mcpAnswerAt ? "completed" : summary.phase);
+  // An open child whose turn ended (an answered account delegation, a detached
+  // helper between turns) has the same completion signal before and after its
+  // follow-up window ends. The window does not delay or repeat a wake.
+  const finishedAt = delegatedTaskFinishedAt(summary);
+  if (isActiveDelegatedTaskPhase(summary.phase) && !finishedAt) return null;
+  const status = TaskCompletionStatusSchema.safeParse(isActiveDelegatedTaskPhase(summary.phase) ? "completed" : summary.phase);
   if (!status.success) return null;
   return {
     runId: summary.runId,
@@ -26,7 +28,7 @@ export function taskCompletionSignalOf(summary: DelegatedTaskSummary): TaskCompl
     reason: summary.reason ? summary.reason.slice(0, WAKE_UP_LIMITS.maxReasonChars) : null,
     // A terminal step without a `completedAt` is a reconciled one; its
     // `updatedAt` is the instant it settled.
-    completedAt: summary.mcpAnswerAt ?? summary.completedAt ?? summary.updatedAt,
+    completedAt: finishedAt ?? summary.completedAt ?? summary.updatedAt,
     // Part of the signal's identity: a retried attempt that settles
     // again must not be deduped against the first attempt's wake-up.
     attempt: summary.attempt,

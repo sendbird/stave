@@ -19,6 +19,7 @@ import {
   delegatedTaskWaitsForPerson,
   isDelegatedTaskWorking,
   delegatedTaskMcpAnswerAt,
+  delegatedTaskTurnEndedAt,
   toDelegatedTaskSummary,
   type DelegatedTaskSummary,
 } from "../../src/lib/runs/delegated-task";
@@ -61,6 +62,7 @@ export function listDelegatedTaskSummaries(args: {
           acceptedReceipt: receipts.find((receipt) => receipt.type === "accepted" && receipt.detail?.attempt === aggregate.step.attempt),
           resultReceipt: delegatedTaskResultReceipt(receipts, aggregate.step),
           mcpAnswerAt: delegatedTaskMcpAnswerAt(receipts, aggregate.step),
+          turnEndedAt: delegatedTaskTurnEndedAt(receipts, aggregate.step),
           waitingReason: delegatedTaskWaitingReason(receipts, aggregate.step),
           waitsForPerson: delegatedTaskWaitsForPerson(receipts, aggregate.step),
         });
@@ -242,7 +244,7 @@ export function listDelegatedStallSignals(args: { taskId: string }): DelegatedSt
   }
 }
 
-/** Delegated tasks of a parent that have not reached a terminal phase. */
+/** Delegated work a parent still waits for: a child whose turn ended and stays open for follow-ups is not counted. */
 export function countActiveDelegatedTasks(args: { parentTaskId: string }): number {
   return listDelegatedTaskSummaries({ parentTaskId: args.parentTaskId }).filter(isDelegatedTaskWorking).length;
 }

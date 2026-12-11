@@ -11,6 +11,7 @@ import {
   resolveAgentRunStageSignOff,
   type AgentRunObservation,
 } from "../src/lib/agent-runs/policy";
+import { isDelegatedTaskWorking } from "../src/lib/runs/delegated-task";
 import type { Workflow } from "../src/lib/workflows/schema";
 import {
   COMPLETE_REPORT,
@@ -167,11 +168,19 @@ describe("AI stages", () => {
     expect(decide(aggregate, observe({ lastEndedTurn: userTurn }))).toEqual({ action: "complete-stage", next: "sign-off" });
   });
 
-  test("a stage cannot complete while its delegated tasks are active", () => {
+  test("a stage cannot complete while delegated work still runs; a detached helper whose turn ended does not hold it", () => {
     const aggregate = afterFirstTurn(COMPLETE_REPORT);
     expect(
       decide(aggregate, observe({ lastEndedTurn: turn(), leadTask: { activeDelegatedTaskCount: 2 } })),
     ).toEqual({ action: "idle" });
+    // The count the host observes (`countActiveDelegatedTasks`) is of working children.
+    const working = (children: Parameters<typeof isDelegatedTaskWorking>[0][]) => children.filter(isDelegatedTaskWorking).length;
+    const turnRunning = { phase: "waiting" as const };
+    const turnEnded = { phase: "waiting" as const, turnEndedAt: "2026-09-26T10:04:00.000Z" };
+    expect(decide(aggregate, observe({ lastEndedTurn: turn(), leadTask: { activeDelegatedTaskCount: working([turnRunning, turnEnded]) } })))
+      .toEqual({ action: "idle" });
+    expect(decide(aggregate, observe({ lastEndedTurn: turn(), leadTask: { activeDelegatedTaskCount: working([turnEnded]) } })))
+      .toEqual({ action: "complete-stage", next: "sign-off" });
   });
 
   test("7. a blocked report blocks the stage, and a reply in the task resumes it", () => {

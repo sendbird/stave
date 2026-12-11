@@ -1169,6 +1169,7 @@
   },
   "delegatedTaskView": {
     "answered": "답변 완료 · 후속 요청 가능",
+    "finishedOpen": "작업 완료 · 후속 요청 가능",
     "queued": "대기열에 있음",
     "running": "작업 중",
     "waiting": "대기 중",

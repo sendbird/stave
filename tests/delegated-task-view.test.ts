@@ -71,6 +71,11 @@ describe("describeDelegatedTaskPhase", () => {
     ).toEqual({ label: "Interrupted", tone: "failed", blocked: false });
   });
 
+  test("a detached helper whose turn ended reads as finished, not as waiting", () => {
+    expect(describeDelegatedTaskPhase(buildChild({ phase: "waiting", turnEndedAt: "2026-08-10T00:00:01.000Z" })))
+      .toEqual({ label: "Finished, open for follow-up", tone: "done", blocked: false });
+  });
+
   test("reads a detached delegation apart from a stopped one", () => {
     const detached = describeDelegatedTaskPhase(
       buildChild({ phase: "cancelled", reason: DELEGATED_TASK_DETACHED_REASON }),

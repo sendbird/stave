@@ -236,7 +236,7 @@ allows:
 | --- | --- |
 | Open | Always. Navigates to the delegated task, across workspaces if needed. |
 | Follow-up | The delegation is `detached` and waiting, or `supervised` and its Run stopped for a person. Sends one more turn; a supervised child continues its waiting stage. |
-| Stop | The child is still active. Ends the child's work. |
+| Stop | The child is still active. Ends the child's work. Closing a detached child whose turn already ended cancels nothing, so it is recorded **Completed**, not Stopped. |
 | Detach | A one-turn or detached child is still active. Releases the parent's claim and leaves the child running as an ordinary task. Supervised Agent work retains its delegation authority. |
 | Retry | The delegation ended without succeeding and has attempts left. Starts a new attempt on the same child. |
 
@@ -260,6 +260,15 @@ attempt, the phase changed, the child's turn ended — the action is refused wit
 `stale-identity` reason and a sentence explaining it, instead of applying to
 whatever replaced it.
 
+A detached child whose turn has ended reads **Finished, open for follow-up**.
+Its work is done: it no longer counts as a running child, does not hold one of
+the parent's helper slots, does not keep the parent run's stage from
+completing, and reaches the parent as a completed result. It needs no Stop. The
+row stays open for a follow-up for 24 hours after that turn ended and is then
+recorded **Completed**; a follow-up turn makes it running work again until that
+turn ends. A detached child whose turn is still running, or that waits on an
+approval or a question, is still counted and still holds the stage.
+
 `stave_delegate_task` needs only a `prompt` inside a Stave turn. Everything else
 is optional:
 
@@ -269,7 +278,7 @@ is optional:
 | `provider` | `claude-code` or `codex`. Defaults, in order, to the named agent's Fixed provider, its preferred provider (`The other provider` is the one the parent is not on), the [Provider switching](auto-routing.md#provider-switching) strength-table choice for the agent's task class when that table is on, then the parent task's provider; a parent on another provider must name one. A preferred or strength provider whose CLI Stave cannot find falls back to the parent's provider; a provider that is installed but not signed in still fails on its own. A `provider` that contradicts a Fixed agent is refused rather than silently running the agent without its model. |
 | `account`, `server` | Delegate an unavailable MCP step from Claude or Codex to a signed-in Claude account with [MCP delegation enabled](accounts-and-gateways.md#mcp-options-for-a-claude-account). Name the account and optionally the server. The child uses the target account. Omit `provider` and `agentConfigId`. |
 | `model` | Optional child model override. When `account` is set, choose a Claude model. Sonnet is the default for account MCP delegation. |
-| `lifecycle` | A saved Agent (`agentConfigId`) defaults to `supervised`: its existing Run continues toward accepted completion and can stop at its deadline or the loop ceiling. Model-only work defaults to `one-turn`. Explicit `one-turn` ends after the first turn; `detached` stays open for parent follow-ups until stopped. |
+| `lifecycle` | A saved Agent (`agentConfigId`) defaults to `supervised`: its existing Run continues toward accepted completion and can stop at its deadline or the loop ceiling. Model-only work defaults to `one-turn`. Explicit `one-turn` ends after the first turn; `detached` stays open for parent follow-ups for 24 hours after its latest turn ended, then is recorded completed. |
 | `workspace` | `new-worktree` (default for a writer) with a name and optional base branch, or `same-workspace` (default for a read-only subagent or work pinned with `expectedHead`). A writer in the same workspace is refused while another writing subagent is live there. |
 | `wait` | `true` waits up to 120 seconds for the answer and returns it as `child.result`; a number waits that many seconds (max 180); `false` returns at once. Defaults to `true` for read-only and `false` otherwise. The subagent keeps running when the wait ends. |
 | `delegationKey` | Idempotency key, unique within the parent task. The same key always names the same child. Omitted, it is derived from the parent task, the resolved provider, model, prompt and agent, so sending the same call again returns the same child. |

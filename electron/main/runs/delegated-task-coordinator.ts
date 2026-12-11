@@ -44,6 +44,10 @@ import {
   delegatedTaskAnswerTurnId,
   MCP_DELEGATION_FOLLOW_UP_WINDOW_MS,
   MCP_DELEGATION_ANSWERED_CODE,
+  DETACHED_FOLLOW_UP_WINDOW_MS,
+  DELEGATED_TURN_COMPLETED_CODE,
+  delegatedTaskFinishedAt,
+  delegatedTaskTurnEndedAt,
   isReservedDelegationKey,
   resolveDelegatedTaskControls,
   toDelegatedTaskSummary,
@@ -543,6 +547,7 @@ function summaryFromAggregate(
     ),
     resultReceipt: delegatedTaskResultReceipt(receipts, aggregate.step),
     mcpAnswerAt: delegatedTaskMcpAnswerAt(receipts, aggregate.step),
+    turnEndedAt: delegatedTaskTurnEndedAt(receipts, aggregate.step),
     waitingReason: delegatedTaskWaitingReason(receipts, aggregate.step),
     waitsForPerson: delegatedTaskWaitsForPerson(receipts, aggregate.step),
   });
@@ -611,15 +616,27 @@ export function createDelegatedTaskCoordinator(
     followUpTimers.delete(stepId);
   };
 
+  /** When an open child's follow-up window ends: it is then recorded completed. */
+  const followUpWindowEnd = (child: DelegatedTaskSummary) => {
+    const finishedAt = child.phase === "waiting" ? delegatedTaskFinishedAt(child) : null;
+    return finishedAt ? Date.parse(finishedAt) + (child.mcpAnswerAt ? MCP_DELEGATION_FOLLOW_UP_WINDOW_MS : DETACHED_FOLLOW_UP_WINDOW_MS) : null;
+  };
+
+  /**
+   * Records a finished open child (an answered account delegation, a detached
+   * helper whose turn ended) completed once its follow-up window is over, so
+   * finished work never needs a stop to leave the active list.
+   */
   const expireMcpFollowUp = (ledger: DelegatedTaskLedgerPort, child: DelegatedTaskSummary) => {
-    if (child.phase !== "waiting" || !child.mcpAnswerAt) return false;
+    const windowEnd = followUpWindowEnd(child);
+    if (windowEnd === null) return false;
     const timestamp = now();
-    if (Date.parse(timestamp) < Date.parse(child.mcpAnswerAt) + MCP_DELEGATION_FOLLOW_UP_WINDOW_MS) return false;
+    if (Date.parse(timestamp) < windowEnd) return false;
     const step = ledger.getRunAggregate(child)?.step;
     if (!step?.executionId || !step.target?.turnId || step.status !== "waiting" || step.target.turnId !== child.delegatedTurnId) return false;
     const transition = ledger.completeRunStep({
       runId: child.runId, stepId: child.stepId, executionId: step.executionId,
-      idempotencyKey: `child:${step.executionId}:mcp-follow-up-expired`,
+      idempotencyKey: `child:${step.executionId}:${child.mcpAnswerAt ? "mcp-follow-up-expired" : "follow-up-window-ended"}`,
       resultArtifactRef: buildDelegatedTaskArtifactRef({
         workspaceId: step.target.workspaceId, taskId: step.target.taskId, turnId: step.target.turnId,
       }),
@@ -633,9 +650,10 @@ export function createDelegatedTaskCoordinator(
   };
 
   const scheduleMcpFollowUpExpiry = (child: DelegatedTaskSummary) => {
-    if (child.phase !== "waiting" || !child.mcpAnswerAt || followUpTimers.has(child.stepId)) return;
-    const { runId, stepId, mcpAnswerAt } = child;
-    const remaining = Date.parse(mcpAnswerAt) + MCP_DELEGATION_FOLLOW_UP_WINDOW_MS - Date.parse(now());
+    const windowEnd = followUpWindowEnd(child);
+    if (windowEnd === null || followUpTimers.has(child.stepId)) return;
+    const { runId, stepId } = child;
+    const remaining = windowEnd - Date.parse(now());
     const timer = setTimeout(() => {
       followUpTimers.delete(stepId);
       void getLedger().then((ledger) => {
@@ -733,7 +751,7 @@ export function createDelegatedTaskCoordinator(
         stepId: args.stepId,
         executionId: args.executionId,
         idempotencyKey: `child:${args.executionId}:turn:${args.turnId}`,
-        detail: { code: args.accountDelegation ? MCP_DELEGATION_ANSWERED_CODE : "child-turn-completed", providerId: args.providerId, ...(args.permissionPolicy ? { permissionPolicy: args.permissionPolicy } : {}), ...(responseText ? { responseText } : {}), ...(args.routingDecision ? { routingDecision: args.routingDecision } : {}) },
+        detail: { code: args.accountDelegation ? MCP_DELEGATION_ANSWERED_CODE : DELEGATED_TURN_COMPLETED_CODE, providerId: args.providerId, ...(args.permissionPolicy ? { permissionPolicy: args.permissionPolicy } : {}), ...(responseText ? { responseText } : {}), ...(args.routingDecision ? { routingDecision: args.routingDecision } : {}) },
         reenter: true,
         now: timestamp,
       });
@@ -751,7 +769,7 @@ export function createDelegatedTaskCoordinator(
         taskId: args.target.taskId,
         turnId: args.turnId,
       }),
-      detail: { code: "child-turn-completed", providerId: args.providerId,
+      detail: { code: DELEGATED_TURN_COMPLETED_CODE, providerId: args.providerId,
         ...(args.routingDecision ? { routingDecision: args.routingDecision } : {}),
         ...(responseText ? { responseText } : {}),
         ...(args.reviewCompletedRevision ? { reviewCompletedRevision: args.reviewCompletedRevision } : {}) },
@@ -1076,7 +1094,8 @@ export function createDelegatedTaskCoordinator(
         // authoritative.
         return;
       }
-      if (summary.phase === "waiting" && summary.mcpAnswerAt) {
+      if (summary.phase === "waiting" && delegatedTaskFinishedAt(summary)) {
+        // Finished and open for follow-ups: nothing to settle until its window ends.
         if (expireMcpFollowUp(ledger, summary)) reconciled += 1;
         else scheduleMcpFollowUpExpiry(summary);
         return;
@@ -1964,6 +1983,9 @@ export function createDelegatedTaskCoordinator(
       }
       const { ledger, runId, stepId } = resolved;
       if (resolved.child.phase === "cancelled") return accepted({ duplicate: true, child: resolved.child });
+      // A finished detached helper this stop already closed.
+      if (resolved.child.phase === "completed" && ledger.listRunReceipts({ runId }).some((receipt) =>
+        receipt.type === "completed" && receipt.detail?.code === "delegated-task-closed")) return accepted({ duplicate: true, child: resolved.child });
       if (!isActiveDelegatedTaskPhase(resolved.child.phase)) return rejected("invalid-state", resolved.child);
       if (dependencies.canStopTask && !await dependencies.canStopTask({ workspaceId: resolved.child.delegatedWorkspaceId, taskId: resolved.child.delegatedTaskId })) {
         return { ...rejected("invalid-ownership", resolved.child), message: "managed by Tars" };
@@ -1971,7 +1993,16 @@ export function createDelegatedTaskCoordinator(
       const skippedDescendants: string[] = [];
       const requestId = resolved.step.executionId ? routingRequests.get(resolved.step.executionId) : undefined;
       const target = resolved.step.target;
-      const transition = ledger.cancelRunStep({
+      // Closing a detached helper whose turn already ended cancels nothing: its
+      // finished work is recorded completed, with the closing words as the note.
+      const finishedExecutionId = resolved.child.turnEndedAt && !inFlightByStepId.has(stepId) ? resolved.step.executionId : null;
+      const transition = finishedExecutionId && target ? ledger.completeRunStep({
+        runId, stepId, executionId: finishedExecutionId,
+        idempotencyKey: `stop:${args.delegationKey}`,
+        resultArtifactRef: buildDelegatedTaskArtifactRef({ workspaceId: target.workspaceId, taskId: target.taskId, turnId: target.turnId }),
+        detail: { code: "delegated-task-closed", message: args.reason, providerId: target.providerId },
+        now: now(),
+      }) : ledger.cancelRunStep({
         runId,
         stepId,
         idempotencyKey: `stop:${args.delegationKey}`,
