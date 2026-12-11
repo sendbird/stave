@@ -76,6 +76,12 @@ describe("publish card", () => {
     expect(html.toLowerCase()).not.toContain("always");
   });
 
+  test("shows the missing source base and the replacement before confirmation", () => {
+    const { html } = rendered({ preview: preview({ sourceBase: "int970" }) });
+    expect(html).toContain('data-tars-publish-base-fallback=""');
+    expect(html).toContain("Tars selected main, the remote default, because int970 was unavailable on origin.");
+  });
+
   test("Enter publishes the words on the card, Esc declines, and both stay inside the card", () => {
     const { root, calls } = rendered({ initial: { commitMessage: "fix(checkout): keep the saved card first", title: "fix: keep the saved card first" } });
     const enter = press("Enter");

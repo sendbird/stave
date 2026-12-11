@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { Database } from "bun:sqlite";
-import { createTarsPublisher, type TarsCommandResult, type TarsPublishPorts } from "../electron/host-service/tars-publish";
+import { createTarsPublisher, type TarsCommandResult, type TarsPublishPorts, type TarsPublishRunner } from "../electron/host-service/tars-publish";
 import { applyTarsDecision, type TarsDecisionPorts } from "../electron/host-service/tars-decisions";
 import { tarsFollowUpRefusal } from "../electron/host-service/tars-follow-up-admission";
 import { parseTarsDecisionOutput } from "../electron/main/tars-planner";
@@ -31,6 +31,7 @@ function fakeRepository() {
   const state = {
     branch: HEAD, dirty: [] as string[], ahead: 1, remote: true as boolean,
     remoteBases: new Set(["main"]), defaultBranch: "main", remoteReadable: true,
+    advertisedBase: BASE_SHA, extraRemoteRefs: [] as string[], comparisonCommit: BASE_SHA as string | null, sshAlias: false,
     gh: "ok" as "ok" | "missing" | "signedOut" | "notGitHub", existing: null as { url: string; number: number; baseRefName: string; headRefOid: string } | null,
     fail: { commit: 0, push: 0, create: 0, comment: 0 }, sha: SHA,
     commits: new Set<string>([SHA]),
@@ -40,12 +41,14 @@ function fakeRepository() {
   const calls: Array<[string, string[]]> = [];
   const ok = (stdout = ""): TarsCommandResult => ({ ok: true, code: 0, stdout, stderr: "" });
   const no = (stderr: string): TarsCommandResult => ({ ok: false, code: 1, stdout: "", stderr });
-  const run = async (command: "git" | "gh", args: readonly string[]): Promise<TarsCommandResult> => {
+  const run: TarsPublishRunner = async (command, args) => {
     calls.push([command, [...args]]);
     const line = args.join(" ");
+    if (command === "ssh") return state.sshAlias && line === "-G -l git -- github-work" ? ok("hostname github.com\n") : no("");
     if (command === "gh") {
       if (state.gh === "missing") return no("spawn gh ENOENT");
       if (state.gh === "signedOut") return no("You are not logged into any GitHub hosts. Run gh auth login to authenticate.");
+      if (args[0] === "repo" && state.sshAlias && args[2] === "github-work/example/web") return no("unknown host");
       if (args[0] === "repo") return state.gh === "notGitHub" ? no("none of the git remotes configured for this repository point to a known GitHub host")
         : ok(JSON.stringify({ nameWithOwner: "example/web", url: "https://github.com/example/web" }));
       if (args[0] === "pr" && (args[1] === "view" || args[1] === "list") && state.existing && state.pushed && state.existing.headRefOid !== state.pushed) {
@@ -70,20 +73,23 @@ function fakeRepository() {
     }
     if (line === "rev-parse --abbrev-ref HEAD") return ok(`${state.branch}\n`);
     if (line === "status --porcelain=v1 -z --untracked-files=all") return ok(state.dirty.map((entry) => `${entry}\0`).join(""));
-    if (line === `rev-parse --verify --quiet ${BASE_SHA}`) return ok(`${BASE_SHA}\n`);
-    if (line === `rev-list --count ${BASE_SHA}..HEAD`) return ok(`${state.ahead}\n`);
-    if (line === `diff --name-only -z ${BASE_SHA}...HEAD`) return ok(state.ahead ? "src/checkout/cards.ts\0src/checkout/cards.test.ts\0" : "");
+    if (line === `rev-parse --verify --quiet ${state.advertisedBase}`) return ok(`${state.advertisedBase}\n`);
+    if (line === `rev-parse --verify --quiet --end-of-options ${BASE_SHA}^{commit}` ||
+      line === "rev-parse --verify --quiet --end-of-options refs/remotes/origin/main^{commit}")
+      return state.comparisonCommit ? ok(`${state.comparisonCommit}\n`) : no("");
+    if (line === `rev-list --count ${BASE_SHA}..HEAD` || line === "rev-list --count refs/remotes/origin/main..HEAD") return ok(`${state.ahead}\n`);
+    if (line === `diff --name-only -z ${BASE_SHA}...HEAD` || line === "diff --name-only -z refs/remotes/origin/main...HEAD") return ok(state.ahead ? "src/checkout/cards.ts\0src/checkout/cards.test.ts\0" : "");
     if (args[0] === "ls-remote") {
       if (!state.remote || !state.remoteReadable) return no("fatal: unable to access remote");
-      const lines = [`ref: refs/heads/${state.defaultBranch}\tHEAD`, `${BASE_SHA}\tHEAD`];
+      const lines = [`ref: refs/heads/${state.defaultBranch}\tHEAD`, `${state.advertisedBase}\tHEAD`, ...state.extraRemoteRefs];
       for (const ref of args.slice(5)) {
         const branch = ref.slice("refs/heads/".length);
-        const commit = state.remoteBases.has(branch) ? BASE_SHA : branch === state.branch ? state.pushed : null;
+        const commit = state.remoteBases.has(branch) ? state.advertisedBase : branch === state.branch ? state.pushed : null;
         if (commit) lines.push(`${commit}\t${ref}`);
       }
       return ok(lines.join("\n") + "\n");
     }
-    if (line === "remote get-url origin") return state.remote ? ok("git@github.com:example/web.git\n") : no("error: No such remote 'origin'");
+    if (line === "remote get-url origin") return state.remote ? ok(`git@${state.sshAlias ? "github-work" : "github.com"}:example/web.git\n`) : no("error: No such remote 'origin'");
     if (line === "add -A") return ok();
     if (args[0] === "commit") {
       if (state.fail.commit > 0) { state.fail.commit--; return no("pre-commit hook failed"); }
@@ -246,6 +252,53 @@ describe("Tars publish pins what it confirmed", () => {
     expect(f.repo.commands("push")).toHaveLength(1);
     expect(f.repo.commands("pr create").at(-1)?.[1]).toContain("--base=main");
     expect(f.responsibilities.get(row.id)?.publication).toMatchObject({ state: "opened", base: "main", sourceBase: "int970" });
+  });
+
+  test("an unfetched default tip falls back to the local comparison commit, not no changes", async () => {
+    const f = fixture({ base: "int970" });
+    f.repo.state.advertisedBase = "b".repeat(40);
+    const row = f.completed();
+    expect(await f.publisher.preview({ responsibilityId: row.id })).toMatchObject({ base: "main", sourceBase: "int970", reason: null, changedFiles: 2 });
+    expect((await f.confirm(row, { expectedBase: "main" })).record).toMatchObject({ status: "applied", url: URL });
+  });
+
+  test("an unavailable comparison is reported as unreadable, never as no changes", async () => {
+    const f = fixture();
+    f.repo.state.advertisedBase = "b".repeat(40);
+    f.repo.state.comparisonCommit = null;
+    const row = f.completed();
+    expect(await f.publisher.preview({ responsibilityId: row.id })).toMatchObject({ reason: "baseUnavailable" });
+    expect((await f.confirm(row)).record).toMatchObject({ status: "rejected", reason: "baseUnavailable" });
+    expect(f.repo.commands("push")).toHaveLength(0);
+  });
+
+  test("a GitHub SSH alias resolves to the API host while git keeps origin", async () => {
+    const f = fixture();
+    f.repo.state.sshAlias = true;
+    const row = f.completed();
+    expect((await f.confirm(row)).record).toMatchObject({ status: "applied", url: URL });
+    expect(f.repo.calls).toContainEqual(["ssh", ["-G", "-l", "git", "--", "github-work"]]);
+    expect(f.repo.commands("pr create")[0]?.[1]).toContain("--repo=github.com/example/web");
+    expect(f.repo.commands("push")[0]?.[1]).toEqual(["push", "origin", `${SHA}:refs/heads/${HEAD}`]);
+  });
+
+  test("unrequested refs matched by the HEAD pattern do not affect the work branch", async () => {
+    const f = fixture();
+    f.repo.state.extraRemoteRefs = [`${BASE_SHA}\trefs/heads/topic/HEAD`];
+    f.repo.state.pushed = SHA;
+    expect(await f.publisher.remoteBranch({ responsibilityId: f.completed().id })).toEqual({ branch: HEAD, status: "present", commit: SHA });
+  });
+
+  test("a confirmed retry restores the deleted remote branch at the saved commit", async () => {
+    const f = fixture();
+    f.repo.state.fail.create = 1;
+    const row = f.completed();
+    await f.confirm(row);
+    f.repo.state.pushed = null;
+    expect((await f.confirm(f.responsibilities.get(row.id)!, { expectedBase: "main" })).record).toMatchObject({ status: "applied", url: URL });
+    expect(f.repo.commands("push").map(([, args]) => args)).toEqual([
+      ["push", "origin", `${SHA}:refs/heads/${HEAD}`], ["push", "origin", `${SHA}:refs/heads/${HEAD}`],
+    ]);
   });
 
   test("a remote failure cannot pick a fallback or turn an unreadable branch into a missing one", async () => {

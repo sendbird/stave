@@ -1493,9 +1493,10 @@ GitHub CLI can reach. Then, in the execution workspace, it pushes the exact veri
 already exists for the same base branch, head branch and verified commit. If Stave cannot verify that match, the PR goal stays unfinished. Each step is saved on the work, so **Retry**
 continues where it stopped, and a restart in the middle turns it into a
 retryable stop. If the previous base disappeared before the draft opened,
-the retry card shows the replacement base for confirmation. A retry after a
-successful push checks that the remote head still points to the verified
-commit before creating the draft. Ask Tars whether the work branch reached
+the retry card explains why the remote default is the replacement base. A
+retry after a successful push checks the remote head. If the work branch was
+deleted, the retry pushes the saved verified commit again before creating the
+draft. Ask Tars whether the work branch reached
 origin to check its current commit, even before a PR exists. The card folds to a record row such as "Draft PR #12 opened ·
 Show the saved card first at checkout · click" with **Open on GitHub**; the pull request becomes an output in the tray's **Outputs** and a link
 in the report. Stave never merges or deploys.

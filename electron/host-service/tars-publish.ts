@@ -24,8 +24,8 @@ import { parseGitRemoteRepository } from "./git-remote-repository";
  */
 
 export interface TarsCommandResult { ok: boolean; code: number | null; stdout: string; stderr: string; stdoutTruncated?: boolean }
-/** Runs `git` or `gh` with an argument array in a directory, never through a shell. Tests pass a fake. */
-export type TarsPublishRunner = (command: "git" | "gh", args: readonly string[], cwd: string) => Promise<TarsCommandResult>;
+/** Runs publication commands with argument arrays, never through a shell. */
+export type TarsPublishRunner = (command: "git" | "gh" | "ssh", args: readonly string[], cwd: string) => Promise<TarsCommandResult>;
 
 /** Where the work is: the execution workspace's directory and the base (the source workspace's branch, else the repository default). */
 export interface TarsPublishWorkspace { path: string; base: string | null; repositoryName: string }
@@ -129,12 +129,25 @@ async function readOriginRefs(git: (args: readonly string[]) => Promise<TarsComm
   for (const line of result.stdout.trimEnd().split("\n").filter(Boolean)) {
     const [value, ref, extra] = line.split("\t");
     if (!value || !ref || extra !== undefined) return null;
+    // Git matches ref patterns at slash boundaries, so HEAD can also match topic/HEAD.
+    if (ref !== "HEAD" && !requested.has(ref)) continue;
     const defaultRef = ref === "HEAD" ? /^ref: refs\/heads\/([^\s]+)$/.exec(value) : null;
     if (defaultRef && defaultRef[1]!.length <= 255) defaultBranch = defaultRef[1]!;
-    else if (/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(value) && (ref === "HEAD" || requested.has(ref))) commits.set(ref, value);
+    else if (/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(value)) commits.set(ref, value);
     else return null;
   }
   return { commits, defaultBranch: commits.has("HEAD") ? defaultBranch : null };
+}
+
+/** Resolve an SSH alias without connecting. Only the effective hostname is used. */
+async function resolveSshOrigin(ports: TarsPublishPorts, cwd: string, remote: string, host: string) {
+  const target = /^(?:(?:ssh|git\+ssh|ssh\+git):\/\/([^/]+)\/|([^:/]+):[^/]+\/)/i.exec(remote.trim());
+  const authority = (target?.[1] ?? target?.[2])?.match(/^(?:([\w.-]+)@)?([\w.-]+)(?::(\d+))?$/);
+  if (!authority || authority[2]?.toLowerCase() !== host) return null;
+  const result = await ports.run("ssh", ["-G", ...(authority[1] ? ["-l", authority[1]] : []),
+    ...(authority[3] ? ["-p", authority[3]] : []), "--", host], cwd);
+  const resolved = result.ok && !result.stdoutTruncated ? /^hostname ([\w.-]+)\s*$/m.exec(result.stdout)?.[1]?.toLowerCase() : null;
+  return resolved && resolved !== host ? resolved : null;
 }
 
 async function inspect(row: TarsResponsibility, ports: TarsPublishPorts): Promise<TarsPublishFacts> {
@@ -172,23 +185,35 @@ async function inspect(row: TarsResponsibility, ports: TarsPublishPorts): Promis
   if (!status.ok) return stop("noWorkspace", diagnostic(status, "The workspace status could not be read."));
   facts.dirty = statusPaths(status.stdout);
   const changed = new Set(facts.dirty);
-  let baseRef: string | null = null;
   const remoteCommit = refs.commits.get(`refs/heads/${facts.base}`) ?? refs.commits.get("HEAD");
   for (const candidate of [remoteCommit, `refs/remotes/origin/${facts.base}`, `refs/heads/${facts.base}`]) {
     if (!candidate) continue;
-    if ((await git(["rev-parse", "--verify", "--quiet", candidate])).ok) { baseRef = candidate; break; }
-  }
-  if (baseRef) {
-    const count = await git(["rev-list", "--count", `${baseRef}..HEAD`]);
-    facts.ahead = count.ok ? Number(count.stdout.trim()) || 0 : null;
-    const diff = await git(["diff", "--name-only", "-z", `${baseRef}...HEAD`]);
+    const baseCommit = await git(["rev-parse", "--verify", "--quiet", "--end-of-options", `${candidate}^{commit}`]);
+    if (!baseCommit.ok) continue;
+    const sha = baseCommit.stdout.trim();
+    if (!/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(sha)) continue;
+    const count = await git(["rev-list", "--count", `${sha}..HEAD`]);
+    if (!count.ok || !/^\d+$/.test(count.stdout.trim())) continue;
+    facts.ahead = Number(count.stdout.trim());
+    const diff = await git(["diff", "--name-only", "-z", `${sha}...HEAD`]);
     if (diff.ok) for (const file of nulSeparated(diff.stdout)) changed.add(file);
+    break;
   }
   facts.changedFiles = changed.size;
-  if (!changed.size && !facts.ahead && !row.publication?.commit)
-    stop("noChanges", baseRef ? "Nothing is uncommitted and no commit is ahead of the base branch." : "Nothing is uncommitted and the base branch could not be read.");
-  const repoName = `${origin.host}/${origin.owner}/${origin.name}`;
-  const repo = await ports.run("gh", ["repo", "view", repoName, "--json", "nameWithOwner,url"], workspace.path);
+  if (!row.publication?.commit) {
+    if (facts.ahead === null) stop("baseUnavailable", "The base branch has no locally available commit history. Fetch the base branch before retrying.");
+    else if (!changed.size && !facts.ahead) stop("noChanges", "Nothing is uncommitted and no commit is ahead of the base branch.");
+  }
+  const readRepo = (name: string) => ports.run("gh", ["repo", "view", name, "--json", "nameWithOwner,url"], workspace.path);
+  let repoName = `${origin.host}/${origin.owner}/${origin.name}`;
+  let repo = await readRepo(repoName);
+  if (!repo.ok && !ghMissing(repo)) {
+    const resolved = await resolveSshOrigin(ports, workspace.path, remote.stdout, origin.host);
+    if (resolved) {
+      repoName = `${resolved}/${origin.owner}/${origin.name}`;
+      repo = await readRepo(repoName);
+    }
+  }
   if (!repo.ok) {
     if (ghMissing(repo)) return stop("ghUnavailable", "GitHub CLI is not installed. Install `gh` first.");
     if (ghSignedOut(repo)) return stop("ghUnavailable", "GitHub CLI is not signed in. Run `gh auth login` first.");
@@ -328,27 +353,31 @@ export function createTarsPublisher(ports: TarsPublishPorts) {
       const noted = await gh(tarsPublishCommands.note(number, TARS_UNVERIFIED_NOTE));
       if (!noted.ok) fail(ghMissing(noted) || ghSignedOut(noted) ? "ghUnavailable" : "publishFailed", diagnostic(noted, "gh pr comment failed."));
     };
+    const pushVerified = async (commit: string) => {
+      await onBranch();
+      if (await verify() !== commit) fail("notVerified", "The verified commit changed before pushing.");
+      step = "push";
+      advance({ state: "committed" });
+      const pushed = await git(tarsPublishCommands.push(head, commit));
+      if (!pushed.ok) fail("publishFailed", diagnostic(pushed, "git push failed."));
+      advance({ state: "pushed" });
+      step = "pr";
+    };
     try {
       const verifiedHead = await verify();
+      const resumingPr = step === "pr";
       if (step === "commit") {
         advance({ state: "committing" });
         await onBranch();
         if (!facts.ahead) fail("noChanges", "No commit is ahead of the base branch.");
-        advance({ state: "committed", commit: verifiedHead });
+        publication = { ...publication, commit: verifiedHead };
         step = "push";
-      } else advance({ state: step === "push" ? "committed" : "pushed" });
-      if (step === "push") {
-        await onBranch();
-        const commit = publication.commit;
-        // Resumed after a failed push: the saved commit is what the user confirmed, so only that is pushed.
-        if (!commit || !(await git(["rev-parse", "--verify", "--quiet", "--end-of-options", `${commit}^{commit}`])).ok)
-          fail("publishFailed", "The verified commit no longer exists. Commit and verify the current work before publishing.");
-        await verify();
-        const pushed = await git(tarsPublishCommands.push(head, commit!));
-        if (!pushed.ok) fail("publishFailed", diagnostic(pushed, "git push failed."));
-        advance({ state: "pushed" });
-        step = "pr";
-      }
+      } else if (resumingPr) advance({ state: "pushed" });
+      if (!publication.commit || publication.commit !== verifiedHead)
+        fail("notVerified", "The verified commit no longer matches the saved publication.");
+      if (!(await git(["rev-parse", "--verify", "--quiet", "--end-of-options", `${verifiedHead}^{commit}`])).ok)
+        fail("publishFailed", "The verified commit no longer exists. Commit and verify the current work before publishing.");
+      if (step === "push") await pushVerified(verifiedHead);
       const verifyPullRequest = async (url: string) => {
         const number = tarsPullRequestNumber(url);
         if (number === null) return null;
@@ -380,8 +409,13 @@ export function createTarsPublisher(ports: TarsPublishPorts) {
       let existing = opened !== null;
       if (!opened) {
         await verify();
-        const remote = await readOriginRefs(git, [head]);
-        if (remote?.commits.get(`refs/heads/${head}`) !== verifiedHead)
+        let remote = await readOriginRefs(git, [head]);
+        const headRef = `refs/heads/${head}`;
+        if (resumingPr && remote && !remote.commits.has(headRef)) {
+          await pushVerified(verifiedHead);
+          remote = await readOriginRefs(git, [head]);
+        }
+        if (remote?.commits.get(headRef) !== verifiedHead)
           fail("publishFailed", "The remote work branch does not point to the verified commit. Check the branch before retrying.");
         const body = buildTarsPublicationBody({ title: row.title, report, source: record.source, unverified: tarsResultStanding(row) === "unverified" });
         const created = await gh(tarsPublishCommands.create({ base, head, title: record.title, body }));
@@ -510,6 +544,7 @@ export function createTarsPublisher(ports: TarsPublishPorts) {
       return TarsPublishPreviewSchema.parse({
         responsibilityId: row.id, revision: row.revision, reason: reason ?? facts?.reason ?? null,
         repository: facts?.repository ?? null, repositoryUrl: facts?.repositoryUrl ?? null, base: facts?.base ?? null,
+        ...(facts?.base && facts.sourceBase && facts.sourceBase !== facts.base ? { sourceBase: facts.sourceBase } : {}),
         head: facts?.head ?? tarsPublishHeadBranch(row), changedFiles: facts?.changedFiles ?? null,
         body: buildTarsPublicationBody({ title: row.title, report: await ports.readReport(row), unverified: tarsResultStanding(row) === "unverified" }), publication: row.publication ?? null,
       });

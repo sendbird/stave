@@ -154,6 +154,8 @@ export const TarsPublishPreviewSchema = z.object({
   repository: z.string().trim().min(1).max(300).nullable(),
   repositoryUrl: UrlSchema.nullable(),
   base: BranchSchema.nullable(),
+  /** The missing source base when the preview offers the remote default. */
+  sourceBase: BranchSchema.optional(),
   head: BranchSchema.nullable(),
   /** Uncommitted changed files and files changed by commits ahead of the base; null when unread. */
   changedFiles: z.number().int().min(0).nullable(),

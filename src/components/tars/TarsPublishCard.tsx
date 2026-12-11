@@ -144,6 +144,9 @@ export function TarsPublishCard({ id, row, preview, previewState, initial, busy 
       </div>
     </div>
     <p className={sx(styles.detail)}>{t("shell:tars.publish.card.description")}</p>
+    {previewState === "ready" && !reason && preview?.base && preview.sourceBase ? <p className={sx(styles.detail)} data-tars-publish-base-fallback="">
+      {t("shell:tars.publish.card.baseFallback", { source: preview.sourceBase, base: preview.base })}
+    </p> : null}
     {notice}
     <dl className={sx(agentSurface.well, styles.rows)} aria-label={t("shell:tars.publish.card.details")} data-tars-publish-rows={rows.map((entry) => entry.key).join(",")}>
       {rows.map((entry) => <div key={entry.key} className={sx(styles.row)} data-tars-publish-row={entry.key}>

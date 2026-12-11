@@ -945,6 +945,12 @@ for (const theme of ["light", "dark"]) for (const lang of ["en", "ko"]) {
     await page.setViewportSize({ width: 1280, height: 1000 });
     const proposal = view.locator("[data-tars-publish-card^='publish:']");
     await expect(proposal).toHaveAttribute("data-tars-publish-state", "waiting");
+    const fallback = proposal.locator("[data-tars-publish-base-fallback]");
+    await expect(fallback).toContainText(lang === "ko" ? "원격 기본 브랜치인 main" : "main, the remote default");
+    await page.setViewportSize({ width: 420, height: 1000 });
+    const fallbackGeometry = await fallback.evaluate((node) => ({ client: node.clientWidth, scroll: node.scrollWidth }));
+    expect(fallbackGeometry.scroll).toBeLessThanOrEqual(fallbackGeometry.client + 1);
+    await page.setViewportSize({ width: 1280, height: 1000 });
     await proposal.locator("[data-tars-publish-title]").focus();
     await page.keyboard.press("Escape");
     await expect(view.locator("[data-tars-publish-proposal='declined']")).toBeVisible();
@@ -975,6 +981,7 @@ test("a failed publish folds to its reason with Retry, which reopens the card an
   await failed.locator("[data-tars-publish-retry]").click();
   const retry = view.locator("[data-tars-publish-card^='publish-click:']");
   await expect(retry).toHaveAttribute("data-tars-publish-state", "waiting");
+  await expect(retry.locator("[data-tars-publish-base-fallback]")).toContainText("because int970 was unavailable on origin");
   await expect(retry.locator("[data-tars-publish-message]")).toHaveJSProperty("readOnly", true);
   await expect(retry.locator("[data-tars-publish-title]")).toBeFocused();
   await expect(retry.locator("[data-tars-publish-row='resume']")).toContainText("Push");
