@@ -236,11 +236,7 @@ export interface TaskSupervisionSnapshot {
   workspaceId: string;
   taskId: string;
   repositoryPath: string | null;
-  /**
-   * True only when the saved records say the workspace is gone for good: it is
-   * not registered, not archived, and was deleted or has no history left.
-   * Absent for an archived workspace and for one that merely is not listed.
-   */
+  /** True only when the workspace is gone for good: unregistered, not archived, and deleted or without history. */
   workspaceGone?: boolean;
   exists: boolean;
   archived: boolean;
@@ -2304,8 +2300,7 @@ export async function getTaskSupervisionSnapshot(args: {
     workspaceId: args.workspaceId,
   });
   if (!registration) {
-    // Read in the same step as the registry: an archived workspace can come
-    // back with its tasks, a deleted one cannot.
+    // An archived workspace can come back with its tasks, a deleted one cannot.
     return store.workspaceArchives.unregisteredFate(args.workspaceId) === "deleted" ? { ...missing, workspaceGone: true } : missing;
   }
 
