@@ -352,12 +352,14 @@ export function createHostTarsRuntime(args: {
         : tarsObservation(detail, tarsExecutionScope(row).acceptanceCriteria, row.reverifyAfter, row);
       const runResult = tarsRunResult(detail, observed);
       const observation = runResult ? { ...observed, runResult } : observed;
-      // The user's own turn runs in the task of Tars's run: the work is in progress in their hands, never a wait Tars judges or acts on.
-      if (!isTarsFollowedRun(row) && (observation.state === "running" || observation.state === "waiting") && userTurnActive(row.agentRunId, snapshot.activeTurnId))
-        // i18n-ignore: persisted diagnostic; the interface translates the code
-        return withTarsActiveStage(detail, { state: "running", detail: "You are working in this task. Tars continues when your turn ends.", detailCode: "userTurnInTask", detailParams: null });
       // The requests themselves, bounded, so the user can answer them through Tars.
       const own = withRefs(snapshot.pendingRequests ?? [], row.executionWorkspaceId, row.taskId);
+      // The user's own turn runs in the task of Tars's run: the work is in progress in their hands, never a wait Tars judges or acts on.
+      // What that turn asks is still the user's to answer, so its requests stay listed; nothing marks the work as asking Tars.
+      if (!isTarsFollowedRun(row) && (observation.state === "running" || observation.state === "waiting") && userTurnActive(row.agentRunId, snapshot.activeTurnId))
+        // i18n-ignore: persisted diagnostic; the interface translates the code
+        return withTarsActiveStage(detail, { state: "running", detail: "You are working in this task. Tars continues when your turn ends.", detailCode: "userTurnInTask", detailParams: null,
+          ...(own.length ? { pendingRequests: own } : {}) });
       const withRequests = (value: typeof observation, requests: readonly TarsPendingRequest[]) =>
         requests.length ? { ...value, pendingRequests: requests.slice(0, TARS_PENDING_REQUESTS_MAX),
           ...(requests.some(request => request.kind === "question") ? { stageAsksUser: true, stageWait: { kind: "question" as const, blockKind: "input" as const } } : {}) } : value;

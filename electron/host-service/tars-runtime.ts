@@ -6,7 +6,7 @@ import { createTarsWithdrawal, tarsContinuationDelivery, tarsContinuationRunPatc
 import { canContinueTarsControl, hasEndedTarsExecution, isTarsContinuationControl, tarsExecutionScope } from "../../src/lib/tars/continuation";
 import { randomUUID } from "node:crypto";
 import {
-  CreateTarsResponsibilityInputSchema, isTarsRunCommandOperation, isTarsTaskOperation,
+  CreateTarsResponsibilityInputSchema, isTarsRunCommandOperation, isTarsTaskOperation, stampTarsPendingRequests,
   UpdateTarsIdentityInputSchema, tarsSnapshotForWindow,
   type TarsDetailCode, type TarsDetailParams, type TarsPendingRequest, type TarsQueueWait, type TarsResponsibility, type TarsResponsibilityPatch, type TarsRunControlOperation,
   type TarsStageWait, type TarsWorkRequest, type TarsContinuation,
@@ -351,7 +351,9 @@ export function createTarsRuntime(ports: TarsRuntimePorts) {
         continuationFromRevision: hasEndedTarsExecution(observed) && (initial.state === "running" || initial.state === "waiting") ? initial.revision : initial.continuationFromRevision,
         stageAsksUser: asks || undefined, stageWait: asks ? stageWait : undefined,
         activeStage: going ? activeStage : undefined,
-        pendingRequests: waiting && pendingRequests?.length ? pendingRequests : undefined,
+        // Kept while the work waits, and while the user's own turn in its task asks them something.
+        pendingRequests: (waiting || observed.detailCode === "userTurnInTask") && pendingRequests?.length
+          ? stampTarsPendingRequests(pendingRequests, initial.pendingRequests, now()) : undefined,
         observedTurns: waiting ? runTurns : undefined, observedStage: waiting ? runStage : undefined,
         observedResult: going ? undefined : runResult,
         waitingTaskId: waiting ? waitingTaskId : undefined }));

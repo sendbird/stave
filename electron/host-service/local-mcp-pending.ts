@@ -71,8 +71,9 @@ export function boundApprovalSummary(text: string, max = PENDING_REQUEST_SUMMARY
  */
 export function describePendingRequests(messages: ChatMessage[], limit: number) {
   const cut = (text: string | undefined, max: number) => (text ?? "").replace(/\s+/g, " ").trim().slice(0, max);
+  type Question = { key: string; question: string; options: string[]; descriptions?: string[]; allowCustom?: true; taskOnly?: true };
   const requests: Array<{ kind: "approval" | "question"; requestId: string; messageId: string; toolName: string; summary: string; truncated?: true;
-    questions?: Array<{ key: string; question: string; options: string[] }> }> = [];
+    questions?: Question[]; partial?: true }> = [];
   for (const message of messages) {
     const approval = findLatestPendingApprovalPart({ message });
     if (approval) {
@@ -82,10 +83,21 @@ export function describePendingRequests(messages: ChatMessage[], limit: number) 
     }
     const input = findLatestPendingUserInputPart({ message });
     // The answer key stays whole (the answer path looks it up exactly); a question whose key is too long is answered in the task.
-    if (input) requests.push({ kind: "question", requestId: input.requestId, messageId: message.id, toolName: cut(input.toolName, 120),
-      summary: cut(input.questions.map((question) => question.question).join(" / "), PENDING_REQUEST_SUMMARY_MAX),
-      questions: input.questions.slice(0, 12).map((question) => ({ key: question.key ?? question.question, question: cut(question.question, 300),
-        options: question.options.slice(0, 8).map((option) => cut(option.label, 120)) })).filter((question) => question.key && question.key.length <= 4_000) });
+    if (!input) continue;
+    const questions = input.questions.slice(0, 12).map((question): Question => {
+      const options = question.options.slice(0, 8).map((option) => cut(option.label, 120));
+      const descriptions = question.options.slice(0, 8).map((option) => cut(option.description, 200));
+      // An answer given outside the task is the option's label as shown here: what the label cannot carry stays with the task.
+      const inexact = question.options.length > 8 || question.options.some((option, index) => (option.value ?? option.label).trim() !== options[index]);
+      const typed = question.inputType !== undefined && question.inputType !== "text";
+      return { key: question.key ?? question.question, question: cut(question.question, 300), options,
+        ...(descriptions.some(Boolean) ? { descriptions } : {}),
+        ...(question.allowCustom !== false ? { allowCustom: true as const } : {}),
+        ...(question.multiSelect || typed || question.linkUrl || inexact ? { taskOnly: true as const } : {}) };
+    }).filter((question) => question.key && question.key.length <= 4_000);
+    requests.push({ kind: "question", requestId: input.requestId, messageId: message.id, toolName: cut(input.toolName, 120),
+      summary: cut(input.questions.map((question) => question.question).join(" / "), PENDING_REQUEST_SUMMARY_MAX), questions,
+      ...(questions.length !== input.questions.length ? { partial: true as const } : {}) });
   }
   return requests.slice(0, limit);
 }

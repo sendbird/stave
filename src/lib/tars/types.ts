@@ -174,14 +174,36 @@ export const TarsPendingRequestSchema = z.object({
   toolName: z.string().max(120),
   summary: z.string().max(500),
   truncated: z.literal(true).optional(),
+  /** When the host first observed it waiting; the dock above the composer orders what waits by it. */
+  since: z.iso.datetime().optional(),
   questions: z.array(z.object({
     key: z.string().min(1).max(TARS_QUESTION_KEY_MAX_CHARS),
     question: z.string().max(300),
     options: z.array(z.string().max(120)).max(8),
+    /** Each option's own description, in the options' order ("" for none); absent when no option has one. */
+    descriptions: z.array(z.string().max(200)).max(8).optional(),
+    /** The question takes typed words beside (or instead of) its options. */
+    allowCustom: z.literal(true).optional(),
+    /**
+     * Only its task can answer it as asked: several picks, a number or link
+     * form, or an option whose answer value is not the label shown here.
+     */
+    taskOnly: z.literal(true).optional(),
   }).strict()).max(12).optional(),
+  /** Some of the request's questions are not in `questions` (too many, or a key too long to keep): it is answered in its task. */
+  partial: z.literal(true).optional(),
 }).strict();
 export type TarsPendingRequest = z.infer<typeof TarsPendingRequestSchema>;
 export const TARS_PENDING_REQUESTS_MAX = 6;
+/**
+ * Dates each observed request by when it was first seen waiting: a request
+ * already listed (same `ref`) keeps its time, a new one takes `at`. An
+ * unchanged list therefore stays equal to the one saved.
+ */
+export function stampTarsPendingRequests(observed: readonly TarsPendingRequest[], known: readonly TarsPendingRequest[] | undefined, at: string): TarsPendingRequest[] {
+  const seen = new Map((known ?? []).map((request) => [request.ref, request.since]));
+  return observed.map((request) => ({ ...request, since: seen.get(request.ref) ?? request.since ?? at }));
+}
 /** Run commands the user could give in the task; each acts on the run's current stage or turn limit. */
 export const TARS_RUN_COMMAND_OPERATIONS: ReadonlySet<TarsControlOperation> = new Set(["extend", "retryStage", "skipStage", "signOff"]);
 export type TarsRunCommandOperation = "extend" | "retryStage" | "skipStage" | "signOff";
