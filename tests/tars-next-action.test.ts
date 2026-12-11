@@ -220,6 +220,8 @@ const CASES: Case[] = [
   { n: "72", row: { state: "completed", publication: publication() }, code: "donePullRequest", line: "Done: PR #123 open", primary: { kind: "openPullRequest", url: PR, number: 123 }, lane: "done" },
   { n: "72b", row: { state: "completed", publication: publication({ watch: { startedAt: TARS_AT, nextAt: TARS_AT, polls: 1, stopped: "merged", fixRounds: 0 } }) }, code: "doneMerged",
     line: "Done: PR #123 merged", primary: { kind: "openPullRequest", url: PR, number: 123 }, lane: "done" },
+  { n: "72d", row: { state: "completed", publication: publication({ watch: { startedAt: TARS_AT, nextAt: TARS_AT, polls: 1, stopped: "mergedDifferentHead", fixRounds: 0 } }) }, code: "mergedDifferentHead",
+    line: "You: review the PR — it merged a different commit", primary: { kind: "openPullRequest", url: PR, number: 123 }, lane: "needsYou" },
   { n: "72c", row: { state: "completed", publication: publication({ number: null }) }, code: "donePullRequest", line: "Done: PR open", primary: { kind: "openPullRequest", url: PR, number: null }, lane: "done" },
   // Without the run this window has no report to open; the title still opens the task.
   { n: "73", row: { state: "completed" }, code: "doneVerified", line: "Done: the requested goal is complete", primary: null, lane: "done" },

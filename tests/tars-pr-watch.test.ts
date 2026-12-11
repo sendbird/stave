@@ -378,7 +378,7 @@ test("a pull request goal that completed when the pull request opened asks for t
   // A merge of another head is not the merge of what Tars published.
   const moved = fixture(); moved.live.state = "MERGED"; moved.live.headRefOid = SHA2;
   await moved.watcher.tick();
-  expect(moved.get().publication?.watch?.stopped).toBe("merged");
+  expect(moved.get().publication?.watch?.stopped).toBe("mergedDifferentHead");
   expect(moved.get().mergeArchive).toBeUndefined();
   // Closed without a merge.
   const closed = fixture(); closed.live.state = "CLOSED";
@@ -495,21 +495,15 @@ test("an expired watch still reads for a merge at a low rate and completes a mer
   expect(f.calls).toHaveLength(expired + 1);
   // An open pull request changes nothing, and the next read is further away.
   expect(f.get()).toMatchObject({ state: "resultReady", publication: { watch: { stopped: "expired" } } });
-  const revision = f.get().revision;
   f.advance(TARS_PR_EXPIRED_RECHECK_MS[0]); await f.watcher.tick();
   expect(f.calls).toHaveLength(expired + 1);
   // A host start reads once, whatever the schedule was.
   const restarted = createTarsPrWatcher(f.ports);
   await restarted.tick(); await restarted.tick();
   expect(f.calls).toHaveLength(expired + 2);
-  // Merged at another head is not this work's verified commit: nothing is completed.
-  f.live.state = "MERGED"; f.live.headRefOid = SHA2;
-  f.advance(TARS_PR_EXPIRED_RECHECK_MS[0]); await restarted.tick();
-  expect(f.calls).toHaveLength(expired + 3);
-  expect(f.get()).toMatchObject({ state: "resultReady", revision, publication: { watch: { stopped: "expired" } } });
   // Merged at the published commit completes the work.
-  f.live.headRefOid = SHA;
-  f.advance(TARS_PR_EXPIRED_RECHECK_MS[1]); await restarted.tick();
+  f.live.state = "MERGED";
+  f.advance(TARS_PR_EXPIRED_RECHECK_MS[0]); await restarted.tick();
   expect(f.get()).toMatchObject({ state: "completed", publication: { commit: SHA, watch: { stopped: "merged" } } });
   expect(tarsGoalReached(f.get())).toBe(true);
   expect(f.calls.every((args) => args[1] === "view")).toBe(true);
@@ -517,6 +511,15 @@ test("an expired watch still reads for a merge at a low rate and completes a mer
   const settled = f.calls.length;
   f.advance(TARS_PR_EXPIRED_RECHECK_MS[3]); await restarted.tick(); await createTarsPrWatcher(f.ports).tick();
   expect(f.calls).toHaveLength(settled);
+});
+
+test("an expired watch records a merge at a different head without completing the work", async () => {
+  const f = fixture(":memory:", "merge"); f.patch({ state: "resultReady", resultVerifiedRunId: "run" });
+  await f.watcher.tick(); f.advance(TARS_PR_WATCH_MS); await f.watcher.tick();
+  f.live.state = "MERGED"; f.live.headRefOid = SHA2;
+  await createTarsPrWatcher(f.ports).tick();
+  expect(f.get()).toMatchObject({ state: "resultReady", publication: { checks: { headSha: SHA2 }, watch: { stopped: "mergedDifferentHead" } } });
+  expect(f.get().mergeArchive).toBeUndefined();
 });
 
 test("an expired watch records a pull request closed without a merge, and leaves completed or unreadable work alone", async () => {

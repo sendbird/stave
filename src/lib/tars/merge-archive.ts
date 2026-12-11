@@ -86,7 +86,8 @@ export function tarsMergeArchiveStands(row: Pick<ArchiveRow, "state" | "executio
   const publication = row.publication;
   return Boolean(row.mergeArchive && row.state === "completed" && row.executionWorkspaceId && row.agentRunId
     && publication?.state === "opened" && publication.watch?.stopped === "merged" && publication.agentRunId === row.agentRunId
-    && publication.commit?.toLowerCase() === row.mergeArchive.commit.toLowerCase());
+    && publication.commit?.toLowerCase() === row.mergeArchive.commit.toLowerCase()
+    && (!publication.checks || publication.checks.headSha?.toLowerCase() === publication.commit.toLowerCase()));
 }
 
 const ENDED = new Set(["completed", "cancelled"]);

@@ -2966,6 +2966,7 @@
     },
     "prChecks": {
       "stoppedUnavailable": "PR monitoring stopped: access unavailable",
+      "mergedDifferentHead": "PR merged a different commit",
       "leaveStopped": "Leave monitoring stopped",
       "leaveStoppedHint": "Keep the PR available for manual review.",
       "expired": "PR monitoring expired",
@@ -3237,6 +3238,7 @@
       "resultPublish": "You: confirm publishing to open a PR",
       "resultPublishing": "Tars: opening the pull request",
       "resultPublishFailed": "You: retry publishing — {{reason}}",
+      "mergedDifferentHead": "You: review the PR — it merged a different commit",
       "resultReview": "You: review PR #{{number}}",
       "resultReviewUnnumbered": "You: review the pull request",
       "resultFollowUpQueued": "Waiting: your follow-up starts when a slot is free",

@@ -9,6 +9,7 @@ import type {
 } from "./conversation";
 import type { TarsNeverRuleMatch } from "./autonomy";
 import { canContinueTarsControl } from "./continuation";
+import { isTarsPrWatchMerged } from "./pr-checks";
 import type { TarsActivity, TarsDecisionKind, TarsPendingRequest, TarsQuestionPreview, TarsResponsibility } from "./types";
 
 /**
@@ -329,7 +330,7 @@ export function projectTarsDecisions(sources: TarsDecisionSources): TarsDecision
       // work is gone or cancelled, or its pull request merged or closed.
       const merging = receipt.action.kind === "merge" ? rows?.get(receipt.action.responsibilityId) : undefined;
       const mergeSettled = receipt.action.kind === "merge" && rows !== null && (!merging || merging.state === "cancelled"
-        || merging.publication?.watch?.stopped === "merged" || merging.publication?.watch?.stopped === "closed");
+        || isTarsPrWatchMerged(merging.publication?.watch?.stopped) || merging.publication?.watch?.stopped === "closed");
       views.push(settle({ id, kind: "confirm", messageId: receipt.messageId, actionIndex: receipt.actionIndex, question: null,
         targets: receipt.action.kind === "reprioritize" || receipt.action.kind === "merge" ? [{ responsibilityId: receipt.action.responsibilityId, expectedRevision: receipt.action.expectedRevision }] : [],
         // A rule match, a tool request or a merge needs an explicit choice, never Enter or "yes".

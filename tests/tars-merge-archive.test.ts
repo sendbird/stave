@@ -268,6 +268,34 @@ test("a pull request goal's workspace is archived when its pull request later me
   expect(off.conversations.getSettings()?.archiveMergedWorkspaces).toBe(true);
 });
 
+test.each(["merge", "pullRequest"] as const)("a %s goal needs attention when its PR merges a different commit", async (completionGoal) => {
+  const f = fixture({ completionGoal });
+  const state = completionGoal === "pullRequest" ? "completed" : "resultReady";
+  if (state === "completed") f.patch({ state });
+  f.live.headRefOid = "b".repeat(40);
+  await f.merge();
+  expect(f.get()).toMatchObject({ state, publication: { watch: { stopped: "mergedDifferentHead" } } });
+  expect(f.get().mergeArchive).toBeUndefined();
+  const { lanes } = buildTarsTray({ responsibilities: [f.get()], attentionItems: [], runs: {}, pendingDecisions: [] });
+  expect(lanes.needsYou).toHaveLength(1);
+  expect(tarsNextAction(lanes.needsYou[0]!, { answer: true, report: true })).toMatchObject({
+    line: "You: review the PR — it merged a different commit",
+    primary: { kind: "openPullRequest", number: 7 },
+  });
+  await f.archiver.tick();
+  expect(f.acts).toEqual([]);
+});
+
+test("a saved archive with evidence that the PR merged a different commit is closed", async () => {
+  const f = fixture();
+  await f.merge();
+  const publication = f.get().publication!;
+  f.patch({ publication: { ...publication, checks: { ...publication.checks!, headSha: "b".repeat(40) } } });
+  await f.archiver.tick();
+  expect(f.acts).toEqual([]);
+  expect(f.get().mergeArchive?.state).toBe("closed");
+});
+
 test("a restart between completion and archive archives exactly once", async () => {
   // Stopped before the first sweep: the next host's archiver reads the saved record.
   const before = fixture();

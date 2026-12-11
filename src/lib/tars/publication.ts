@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { TarsPrChecksSchema, TarsPrWatchSchema } from "./pr-checks";
+import { isTarsPrWatchMerged, TarsPrChecksSchema, TarsPrWatchSchema } from "./pr-checks";
 // Its own imports of the contracts are types only, so this adds no cycle.
 import { tarsMergeArchivePending, type TarsMergeArchive } from "./merge-archive";
 
@@ -328,7 +328,7 @@ export function tarsResultStanding(row: { agentRunId?: string | null; resultVeri
 export function tarsCanUpdatePublication(row: { state: string; agentRunId?: string | null; resultVerifiedRunId?: string | null; resultUnverifiedRunId?: string | null;
   publication?: TarsPublication; executionPending?: boolean }) {
   return Boolean(row.publication?.state === "opened" && row.publication.number && row.publication.url
-    && !["closed", "merged"].includes(row.publication.watch?.stopped ?? "") && row.publication.agentRunId && row.agentRunId
+    && row.publication.watch?.stopped !== "closed" && !isTarsPrWatchMerged(row.publication.watch?.stopped) && row.publication.agentRunId && row.agentRunId
     && row.publication.agentRunId !== row.agentRunId && tarsResultStanding(row) !== null
     && row.state === "resultReady" && !row.executionPending);
 }

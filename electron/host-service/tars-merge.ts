@@ -1,6 +1,7 @@
 import { tarsMergePublication, type TarsMergeMode, type TarsMergeReason, type TarsMergeablePublication } from "../../src/lib/tars/merge";
 import { isTarsPublicationUnfinished } from "../../src/lib/tars/publication";
 import { isTarsObservingUserRun } from "../../src/lib/tars/ownership";
+import { isTarsPrWatchMerged } from "../../src/lib/tars/pr-checks";
 import type { TarsResponsibility } from "../../src/lib/tars/types";
 import type { GitHubPrPayload } from "../../src/lib/pr-status";
 import { isTarsStorageBusy, type TarsConversationStore } from "../persistence/tars-conversation-store";
@@ -77,7 +78,7 @@ export function admitTarsMerge(row: TarsResponsibility | null, request: Pick<Tar
   if (isTarsPublicationUnfinished(row.publication)) refuse("inProgress", "Publication is in progress. Wait for its recorded outcome before merging.");
   const publication = tarsMergePublication(row);
   if (!publication) return refuse("noPullRequest", "Tars has not opened a pull request for this work. Publish it first.");
-  if (publication.watch?.stopped === "merged") refuse("alreadyMerged", `Pull request #${publication.number} is already merged.`);
+  if (isTarsPrWatchMerged(publication.watch?.stopped)) refuse("alreadyMerged", `Pull request #${publication.number} is already merged.`);
   if (publication.watch?.stopped === "closed") refuse("pullRequestClosed", `Pull request #${publication.number} was closed without merging.`);
   if (publication.agentRunId && row.agentRunId && publication.agentRunId !== row.agentRunId)
     refuse("resultNotPublished", `Pull request #${publication.number} holds an earlier result of this work. Publish the current result before merging.`);
@@ -198,7 +199,7 @@ export function createTarsMerger(ports: TarsMergePorts) {
     try {
       const current = ports.responsibilities.get(responsibilityId);
       const publication = tarsMergePublication(current);
-      if (!current || !publication || publication.commit !== commit || ["merged", "closed"].includes(publication.watch?.stopped ?? "")) return;
+      if (!current || !publication || publication.commit !== commit || publication.watch?.stopped === "closed" || isTarsPrWatchMerged(publication.watch?.stopped)) return;
       const at = now();
       ports.responsibilities.patch(current.id, current.revision, { publication: { ...publication,
         watch: { fixRounds: 0, ...publication.watch, startedAt: at, nextAt: at, polls: 0, stopped: null } } }, at);

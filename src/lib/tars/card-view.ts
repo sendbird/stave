@@ -88,6 +88,7 @@ const FIXED_LINE = {
   resultFollowUpQueued: "shell:tars.next.resultFollowUpQueued", repeatedResult: "shell:tars.next.repeatedResult",
   unmet: "shell:tars.next.unmet", loop: "shell:tars.next.loop", expired: "shell:tars.next.expired", stopped: "shell:tars.next.stopped",
   taskGone: "shell:tars.next.taskGone", scopeGone: "shell:tars.next.scopeGone", notVerified: "shell:tars.next.notVerified", userRunEnded: "shell:tars.next.userRunEnded",
+  mergedDifferentHead: "shell:tars.next.mergedDifferentHead",
   staleVerification: "shell:tars.next.staleVerification", preparationFailed: "shell:tars.next.preparationFailed", workingChangesGone: "shell:tars.next.workingChangesGone",
   taskChanged: "shell:tars.next.taskChanged", agentUnavailable: "shell:tars.next.agentUnavailable", unreadable: "shell:tars.next.unreadable",
   controlledElsewhere: "shell:tars.next.controlledElsewhere", turnStartFailed: "shell:tars.next.turnStartFailed", noReport: "shell:tars.next.noReport",
@@ -218,7 +219,7 @@ const PRIMARY_PLAN = {
   confirm: "confirm", ask: "answer", unverified: "answer",
   approval: "request", question: "request", stageQuestion: "request", signOff: "review", taskRequest: "request", repeatedQuestion: "request",
   resultConfirm: "report", resultPublish: "publish", resultPublishing: "none", resultPublishFailed: "retryPublish", resultReview: "pullRequest",
-  resultFollowUpQueued: "none", repeatedResult: "report",
+  resultFollowUpQueued: "none", repeatedResult: "report", mergedDifferentHead: "pullRequest",
   unmet: "report", loop: "report", expired: "report", stopped: "task", taskGone: "cancel", scopeGone: "cancel", notVerified: "report", userRunEnded: "resume",
   // Its run ended, so the host refuses Resume: only new verification work, asked through Tars, checks it again.
   staleVerification: "followUp", preparationFailed: "resume", workingChangesGone: "cancel", taskChanged: "followUp", agentUnavailable: "resume", unreadable: "task",

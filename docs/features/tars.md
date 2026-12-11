@@ -1805,6 +1805,10 @@ anywhere else: a merge goal completes, and a completed pull request goal shows
 its pull request merged. After auto-merge the work stays as it is until GitHub
 merges the pull request.
 
+If the PR merged a different commit, its work card moves to **Needs you** with
+a link to the PR. A merge goal still waits for the published result, and Tars
+does not archive the workspace for that merge.
+
 ### Decisions
 
 One waiting decision at a time appears above the message box, whatever asked it:

@@ -2897,6 +2897,7 @@
     },
     "prChecks": {
       "stoppedUnavailable": "접근할 수 없어 PR 감시 중단",
+      "mergedDifferentHead": "PR에서 다른 커밋이 병합됨",
       "leaveStopped": "감시 중단 유지",
       "leaveStoppedHint": "PR은 직접 검토할 수 있도록 그대로 둡니다.",
       "expired": "PR 감시 기간 만료",
@@ -3155,6 +3156,7 @@
       "resultPublish": "나: PR을 열도록 게시 확인",
       "resultPublishing": "Tars: PR 여는 중",
       "resultPublishFailed": "나: 다시 게시 — {{reason}}",
+      "mergedDifferentHead": "나: PR 확인 — 다른 커밋이 병합됨",
       "resultReview": "나: PR #{{number}} 리뷰",
       "resultReviewUnnumbered": "나: PR 리뷰",
       "resultFollowUpQueued": "대기: 자리가 나면 후속 요청 시작",

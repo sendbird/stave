@@ -36,7 +36,7 @@ export const TARS_NEXT_ACTOR = {
   approval: "you", question: "you", stageQuestion: "you", signOff: "you", taskRequest: "you", repeatedQuestion: "you",
   // 3. A ready result.
   resultConfirm: "you", resultPublish: "you", resultPublishing: "tars", resultPublishFailed: "you", resultReview: "you",
-  resultFollowUpQueued: "waiting", repeatedResult: "you",
+  resultFollowUpQueued: "waiting", repeatedResult: "you", mergedDifferentHead: "you",
   // 4. The work stopped.
   unmet: "you", loop: "you", expired: "you", stopped: "you", taskGone: "you", scopeGone: "you", notVerified: "you", userRunEnded: "you",
   staleVerification: "you", preparationFailed: "you", workingChangesGone: "you", taskChanged: "you", agentUnavailable: "you", unreadable: "you",
@@ -211,6 +211,8 @@ export function tarsNextStep(facts: TarsNextFacts): TarsNextCode {
   const decisions = facts.attention.filter((entry) => roleOf(entry.kind) === "tars" && entry.id !== review);
   if (decisions.some((entry) => entry.confirms)) return "confirm";
   if (decisions.length) return decisions.every((entry) => entry.id?.startsWith("tars:decision:unverified:")) ? "unverified" : "ask";
+  if ((row.state === "resultReady" || row.state === "completed") && !row.executionPending
+    && row.publication?.watch?.stopped === "mergedDifferentHead") return "mergedDifferentHead";
   if (isTarsResponsibilityTerminal(row)) return doneCode(row);
   // While work is held by choice, what Fleet lists for its task neither stops it nor asks anything new: it goes on when the user says.
   const roles = new Set(heldByChoice(row) ? [] : facts.attention.map((entry) => roleOf(entry.kind)));
