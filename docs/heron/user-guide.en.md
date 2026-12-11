@@ -1004,15 +1004,16 @@ goal opens a PR automatically. Otherwise a confirmation card shows the repositor
 and head branch, the changed files, the commit message and pull request title
 (you can edit both and change the commit type) and the body built from the
 report, rendered as markdown; **Raw text** shows exactly what is sent. **Open
-PR** or Enter publishes; **Decline** or Esc publishes
+PR** or Enter publishes. An existing pull request uses **Update PR** and keeps
+its current review status. **Decline** or Esc publishes
 nothing. Stave then pushes the verified commit to the work's branch and opens a pull
 request. If creation reports an error, Tars checks GitHub for a PR matching
 the repository, branches and commit before asking you to retry. It never merges, deploys or force-pushes. After opening the PR,
 Tars watches its checks for up to three hours, with one-to-five-minute intervals.
 At Balanced or Hands-off, it can continue the same work to fix CI at most twice
 and update the same PR after verification. Further failures ask you. For a draft PR, when all
-reported checks pass, choose **Mark ready for review** or **Keep as draft**;
-marking ready always requires your choice. If GitHub CLI is unavailable,
+reported checks pass, choose **Mark ready for review** or **Keep as draft**.
+A PR already ready for review receives a notice without a decision. If GitHub CLI is unavailable,
 Tars says so once and stops monitoring. The card folds to a record row such as "PR #12 opened · the work · click", and the pull
 request appears in **Outputs** and the report. If a step fails, **Retry** opens
 the card again and continues from that step.

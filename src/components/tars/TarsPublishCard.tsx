@@ -90,7 +90,9 @@ export function TarsPublishCard({ id, row, preview, previewState, initial, busy 
   useEffect(() => { if (autoFocus) (committed ? titleRef : messageRef).current?.focus(); }, [autoFocus, committed]);
   const reason = previewState === "ready" ? preview?.reason ?? null : null;
   const ready = previewState === "ready" && preview !== null && reason === null;
-  const draft = tarsResultStanding(row) !== "verified";
+  const existing = preview?.publication ?? row.publication;
+  const updating = Boolean(existing?.number && existing.url);
+  const draft = !updating && tarsResultStanding(row) !== "verified";
   const PullRequestIcon = draft ? GitPullRequestDraft : GitPullRequest;
   const type = parseTarsCommitSubject(commitMessage)?.type ?? "";
   const continuesFrom = tarsPublishContinuesFrom(row);
@@ -135,16 +137,16 @@ export function TarsPublishCard({ id, row, preview, previewState, initial, busy 
     <div className={sx(styles.confirmHeader)}>
       <IconTile size="sm" tone="danger" xstyle={styles.icon}><PullRequestIcon aria-hidden size={iconTileGlyphSizes.sm} /></IconTile>
       <div className={sx(styles.heading)}>
-        <p id={titleId} className={sx(styles.title)}>{t("shell:tars.publish.card.title")}</p>
+        <p id={titleId} className={sx(styles.title)}>{t(updating ? "shell:tars.publish.card.updateTitle" : "shell:tars.publish.card.title")}</p>
         {/* The work, as the chip every decision card names it with. */}
         <div id={subtitleId} className={sx(styles.subtitle)}><TarsWorkChip title={row.title} responsibilityId={row.id} /></div>
       </div>
       <div className={sx(styles.tags)}>
-        <Badge size="md" variant="outlined" data-tars-publish-draft-tag={draft ? "" : undefined}>{t(draft ? "shell:tars.publish.card.draftTag" : "shell:tars.publish.card.readyTag")}</Badge>
+        {updating ? null : <Badge size="md" variant="outlined" data-tars-publish-draft-tag={draft ? "" : undefined}>{t(draft ? "shell:tars.publish.card.draftTag" : "shell:tars.publish.card.readyTag")}</Badge>}
         <Badge size="md" tone="danger" variant="outlined" data-tars-decision-risk-tag="">{t("shell:tars.publish.card.risk")}</Badge>
       </div>
     </div>
-    <p className={sx(styles.detail)}>{t("shell:tars.publish.card.description")}</p>
+    <p className={sx(styles.detail)}>{t(updating ? "shell:tars.publish.card.updateDescription" : "shell:tars.publish.card.description")}</p>
     {previewState === "ready" && !reason && preview?.base && preview.sourceBase ? <p className={sx(styles.detail)} data-tars-publish-base-fallback="">
       {t("shell:tars.publish.card.baseFallback", { source: preview.sourceBase, base: preview.base })}
     </p> : null}
@@ -211,7 +213,7 @@ export function TarsPublishCard({ id, row, preview, previewState, initial, busy 
           // opened is its only default, as before.
           : <AuiButton type="button" size="xs" variant="primary" tone="danger" aria-keyshortcuts="Enter" disabled={!ready || busy} data-tars-publish-confirm=""
             data-tars-decision-tone="danger" onClick={() => publish("click")}>
-            {t("shell:tars.publish.card.publish")}<span className={sx(styles.keys)} aria-hidden="true"><Kbd size="sm">{t("shell:tars.publish.card.enterKey")}</Kbd></span>
+            {t(updating ? "shell:tars.publish.card.update" : "shell:tars.publish.card.publish")}<span className={sx(styles.keys)} aria-hidden="true"><Kbd size="sm">{t("shell:tars.publish.card.enterKey")}</Kbd></span>
           </AuiButton>}
       </div>
     </div>

@@ -2315,6 +2315,8 @@
       "card": {
         "title": "Open a pull request?",
         "description": "Tars commits this work, pushes its branch and opens the pull request. It never merges or deploys.",
+        "updateTitle": "Update the pull request?",
+        "updateDescription": "Tars pushes the verified commit to the existing PR branch and keeps the PR's current review status.",
         "baseFallback": "Tars selected {{base}}, the remote default, because {{source}} was unavailable on origin.",
         "draftTag": "Draft PR",
         "readyTag": "Ready for review",
@@ -2338,10 +2340,11 @@
         "loading": "Reading the workspace…",
         "previewFailed": "Stave could not read the workspace. Close the card and try again.",
         "publish": "Open PR",
+        "update": "Update PR",
         "decline": "Decline",
         "enterKey": "Enter",
         "escKey": "Esc",
-        "keysHint": "Enter confirms the commit, push and PR creation. Esc cancels this request.",
+        "keysHint": "Enter confirms publishing. Esc cancels this request.",
         "bodyHint": "Drafted from the report saved when the task ended. This description is sent as shown.",
         "bodyView": {
           "label": "Show the pull request body as",

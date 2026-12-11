@@ -161,9 +161,20 @@ test("two failure heads wake Tars, the third asks the user without another autom
   expect(f.admit().created).toBe(0);
 });
 
+test("passing CI for an already ready PR records a notice without a review decision", async () => {
+  await applyAppLocale("en");
+  const f = fixture(); f.live.isDraft = false;
+  await f.watcher.tick(); f.admit();
+  expect(f.get().publication?.checks).toMatchObject({ isDraft: false, headSha: SHA });
+  expect(f.conversations.list(200).find((message) => message.origin?.kind === "followUp")?.reply).toContain("all checks passed");
+  expect(f.view().filter((decision) => decision.state === "waiting")).toEqual([]);
+  expect(describeTarsNotifications(f.responsibilities.snapshot())).toEqual([]);
+});
+
 for (const choice of ["ready", "keepDraft"] as const) test(`${choice}: only an explicit saved choice can change draft status`, async () => {
   await applyAppLocale("en");
   const f = fixture(); await f.watcher.tick(); f.admit();
+  expect(f.get().publication?.checks).toMatchObject({ isDraft: true, headSha: SHA });
   expect(f.calls.every((args) => args[1] === "view")).toBe(true);
   const decision = f.view().find((v) => v.state === "waiting")!;
   expect(decision.question).toContain("Mark it ready for review");

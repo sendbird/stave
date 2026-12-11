@@ -1479,7 +1479,9 @@ its met or unmet status and the verification evidence from the frozen report.
 The body shows as rendered markdown; **Raw text** shows exactly the text that
 is sent, which is the same either way. The card labels the new PR **Ready for review** or **Draft PR** and shows that publishing cannot be undone. Enter, while the card or one of its fields has
 focus, or **Open PR** (the card's primary button, in the danger tone)
-publishes; Esc or **Decline** publishes nothing and records nothing.
+publishes. For an existing PR the button says **Update PR** and the card says
+that its review status is preserved. Esc or **Decline** publishes nothing and
+records nothing.
 
 Before publishing, the host checks everything again from saved state, not from
 the card or Tars's words: Tars holds the work, it is completed with Stave's
@@ -1509,7 +1511,8 @@ head can trigger at most two automatic CI-fix continuations in the same task,
 workspace, branch and PR; Careful asks first. Each new execution must pass
 Stave verification before it can update the PR. Further failures ask you.
 If an open PR is a draft when all reported checks pass for the published head, Tars offers **Mark ready
-for review** or **Keep as draft**. Only your explicit choice marks it ready;
+for review** or **Keep as draft**. A PR that is already ready only gets the passing-check notice.
+Only your explicit choice marks a draft ready;
 zero reported checks do not count as passing. Merge remains unavailable.
 
 Publication requires a clean execution workspace matching the full verified revision; changed work must be committed and verified again. Transient PR-read failures retry with backoff. After three hours or an access failure, Tars shows a stopped notice with **Keep watching**, preserving the two-round automatic fix cap. A merge goal completes only when GitHub reports the PR merged; Tars never merges it.

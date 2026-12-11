@@ -90,6 +90,15 @@ describe("publish card", () => {
     expect(older).toContain("data-tars-publish-draft-tag");
   });
 
+  test.each(["opened", "failed"] as const)("an existing PR in state %s uses an update card without promising a new review status", (state) => {
+    const publication = { state, failedStep: state === "failed" ? "pr" as const : null, commit: "a".repeat(40), branch: "feat/checkout-saved-card-3fa9c1",
+      base: "main", commitMessage: "fix: checkout", title: "fix: checkout", url: "https://github.com/example/web/pull/12", number: 12, error: null, reason: null, updatedAt: NOW };
+    const { html } = rendered({ row: row({ resultVerifiedRunId: "run-checkout", publication }), preview: preview({ publication }) });
+    expect(html).toContain("Update the pull request?");
+    expect(html).not.toContain("Ready for review");
+    expect(html).not.toContain("data-tars-publish-draft-tag");
+  });
+
   test("Enter publishes the words on the card, Esc declines, and both stay inside the card", () => {
     const { root, calls } = rendered({ initial: { commitMessage: "fix(checkout): keep the saved card first", title: "fix: keep the saved card first" } });
     const enter = press("Enter");

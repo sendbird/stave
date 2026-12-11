@@ -2277,6 +2277,8 @@
       "card": {
         "title": "PR을 만들까요?",
         "description": "Tars가 이 작업을 커밋하고 브랜치를 푸시한 뒤 PR을 엽니다. 병합하거나 배포하지는 않습니다.",
+        "updateTitle": "PR을 갱신할까요?",
+        "updateDescription": "Tars가 검증한 커밋을 기존 PR 브랜치에 푸시하고 현재 리뷰 상태를 유지합니다.",
         "baseFallback": "origin에 {{source}} 브랜치가 없습니다. PR의 새 기준은 원격 기본 브랜치 {{base}}입니다.",
         "draftTag": "초안 PR",
         "readyTag": "리뷰 준비 완료",
@@ -2299,10 +2301,11 @@
         "loading": "워크스페이스를 읽는 중…",
         "previewFailed": "Stave가 워크스페이스를 읽지 못했습니다. 카드를 닫고 다시 시도해 주세요.",
         "publish": "PR 열기",
+        "update": "PR 갱신",
         "decline": "거절",
         "enterKey": "Enter",
         "escKey": "Esc",
-        "keysHint": "Enter로 커밋·푸시·PR 만들기를 확인하고, Esc로 취소합니다.",
+        "keysHint": "Enter로 게시를 확인하고 Esc로 취소합니다.",
         "bodyHint": "작업이 끝났을 때 저장한 보고서로 만든 PR 설명입니다. 이 내용 그대로 게시합니다.",
         "bodyView": {
           "label": "PR 본문 보기 방식",
