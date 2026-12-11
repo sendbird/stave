@@ -70,7 +70,7 @@ describe("settings model default migration", () => {
       "claude-code:claude-opus-5-5",
       "codex:gpt-6.2-sol",
       "claude-code:claude-fable-5-2",
-      "codex:gpt-6.2-astra",
+      "codex:gpt-6.3-astra",
     ]);
   });
 
@@ -201,7 +201,7 @@ describe("settings model default migration", () => {
         }),
       );
 
-      expect(result.modelCodex).toBe("gpt-6.2-astra");
+      expect(result.modelCodex).toBe("gpt-6.3-astra");
       expect(result.codexReasoningEffort).toBe(effort);
     }
   });
@@ -369,9 +369,9 @@ describe("GPT-6 Sol effort migration", () => {
       modelCodex: "gpt-6-astra",
       codexReasoningEffort: "medium",
     });
-    expect(astra.modelCodex).toBe("gpt-6.2-astra");
+    expect(astra.modelCodex).toBe("gpt-6.3-astra");
     expect(astra.codexReasoningEffort).toBe("medium");
-    // Only the v8 model move; the medium effort is left alone.
+    // Only the v8 and v9 model moves; the medium effort is left alone.
     expect(astra.changed).toBe(true);
   });
 });
@@ -589,7 +589,7 @@ describe("GPT-6.2 Sol and Astra migration", () => {
     "", "", "", "", "",
   ];
 
-  test("moves GPT-6.1 Sol and GPT-6 Astra selections onto 6.2 once and keeps effort", () => {
+  test("moves GPT-6.1 Sol and GPT-6 Astra selections onto the current models once and keeps effort", () => {
     const moved = migrateSettingsModelDefaults({
       fromVersion: 7,
       modelClaude: "claude-opus-5-5",
@@ -600,22 +600,23 @@ describe("GPT-6.2 Sol and Astra migration", () => {
       taskPresets: [solPreset, astraPreset, renamedAstraPreset, claudePreset],
     });
     expect(moved.changed).toBe(true);
-    expect(moved.version).toBe(8);
+    expect(moved.version).toBe(SETTINGS_MODEL_MIGRATION_VERSION);
     expect(moved.modelCodex).toBe("gpt-6.2-sol");
     expect(moved.codexReasoningEffort).toBe("ultra");
+    // v8 moves GPT-6 Astra to 6.2, and v9 carries it on to 6.3.
     expect(moved.modelShortcutKeys).toEqual([
       "claude-code:claude-opus-5-5",
       "codex:gpt-6.2-sol",
       "claude-code:claude-fable-5-2",
-      "codex:gpt-6.2-astra",
+      "codex:gpt-6.3-astra",
       "codex:gpt-6.1-terra",
       "", "", "", "", "",
     ]);
     expect(moved.modelShortcutKeys.slice(0, 4)).toEqual([...DEFAULT_MODEL_SHORTCUT_KEYS.slice(0, 4)]);
     expect(moved.taskPresets).toEqual([
       { ...solPreset, model: "gpt-6.2-sol", label: "GPT-6.2 Sol" },
-      { ...astraPreset, model: "gpt-6.2-astra", label: "GPT-6.2 Astra" },
-      { ...renamedAstraPreset, model: "gpt-6.2-astra" },
+      { ...astraPreset, model: "gpt-6.3-astra", label: "GPT-6.3 Astra" },
+      { ...renamedAstraPreset, model: "gpt-6.3-astra" },
       // Another provider's preset is never rewritten.
       claudePreset,
     ]);
@@ -629,7 +630,7 @@ describe("GPT-6.2 Sol and Astra migration", () => {
       modelShortcutKeys: [],
       taskPresets: [],
     });
-    expect(astra.modelCodex).toBe("gpt-6.2-astra");
+    expect(astra.modelCodex).toBe("gpt-6.3-astra");
     expect(astra.codexReasoningEffort).toBe("low");
   });
 
@@ -650,13 +651,103 @@ describe("GPT-6.2 Sol and Astra migration", () => {
   });
 
   test("leaves Terra, Luna and the current models untouched", () => {
-    for (const model of ["gpt-6.1-terra", "gpt-6-luna", "gpt-6.2-sol", "gpt-6.2-astra", "gpt-6-sol"]) {
+    for (const model of ["gpt-6.1-terra", "gpt-6-luna", "gpt-6.2-sol", "gpt-6.3-astra", "gpt-6-sol"]) {
       const result = migrateSettingsModelDefaults({
         fromVersion: 7,
         modelClaude: "claude-opus-5-5",
         modelCodex: model,
         claudeEffort: "medium",
         codexReasoningEffort: "high",
+        modelShortcutKeys: [...DEFAULT_MODEL_SHORTCUT_KEYS],
+        taskPresets: [],
+      });
+      expect(result.changed).toBe(false);
+      expect(result.modelCodex).toBe(model);
+    }
+  });
+});
+
+describe("GPT-6.3 Astra migration", () => {
+  const astraPreset: TaskPreset = {
+    id: "astra-review",
+    label: "GPT-6.2 Astra",
+    kind: "task",
+    provider: "codex",
+    model: "gpt-6.2-astra",
+    effort: "xhigh",
+  };
+  const renamedAstraPreset: TaskPreset = { ...astraPreset, id: "deep", label: "Deep review" };
+  const claudePreset: TaskPreset = {
+    id: "claude",
+    label: "GPT-6.2 Astra",
+    kind: "task",
+    provider: "claude-code",
+    model: "gpt-6.2-astra",
+  };
+  const v8ShortcutKeys = [
+    "claude-code:claude-opus-5-5",
+    "codex:gpt-6.2-sol",
+    "claude-code:claude-fable-5-2",
+    "codex:gpt-6.2-astra",
+    "codex:gpt-6.1-terra",
+    "", "", "", "", "",
+  ];
+
+  test("moves a GPT-6.2 Astra selection onto 6.3 once and keeps effort", () => {
+    const moved = migrateSettingsModelDefaults({
+      fromVersion: 8,
+      modelClaude: "claude-opus-5-5",
+      modelCodex: " gpt-6.2-astra ",
+      claudeEffort: "medium",
+      codexReasoningEffort: "xhigh",
+      modelShortcutKeys: v8ShortcutKeys,
+      taskPresets: [astraPreset, renamedAstraPreset, claudePreset],
+    });
+    expect(moved.changed).toBe(true);
+    expect(moved.version).toBe(9);
+    expect(moved.modelCodex).toBe("gpt-6.3-astra");
+    expect(moved.codexReasoningEffort).toBe("xhigh");
+    expect(moved.modelShortcutKeys).toEqual([
+      "claude-code:claude-opus-5-5",
+      "codex:gpt-6.2-sol",
+      "claude-code:claude-fable-5-2",
+      "codex:gpt-6.3-astra",
+      "codex:gpt-6.1-terra",
+      "", "", "", "", "",
+    ]);
+    expect(moved.modelShortcutKeys.slice(0, 4)).toEqual([...DEFAULT_MODEL_SHORTCUT_KEYS.slice(0, 4)]);
+    expect(moved.taskPresets).toEqual([
+      { ...astraPreset, model: "gpt-6.3-astra", label: "GPT-6.3 Astra" },
+      { ...renamedAstraPreset, model: "gpt-6.3-astra" },
+      // Another provider's preset is never rewritten.
+      claudePreset,
+    ]);
+  });
+
+  test("leaves a later deliberate GPT-6.2 Astra pin alone", () => {
+    const again = migrateSettingsModelDefaults({
+      fromVersion: 9,
+      modelClaude: "claude-opus-5-5",
+      modelCodex: "gpt-6.2-astra",
+      claudeEffort: "medium",
+      codexReasoningEffort: "medium",
+      modelShortcutKeys: v8ShortcutKeys,
+      taskPresets: [astraPreset],
+    });
+    expect(again.changed).toBe(false);
+    expect(again.modelCodex).toBe("gpt-6.2-astra");
+    expect(again.modelShortcutKeys).toEqual(v8ShortcutKeys);
+    expect(again.taskPresets).toEqual([astraPreset]);
+  });
+
+  test("leaves GPT-6 Astra and the current models untouched from v8", () => {
+    for (const model of ["gpt-6-astra", "gpt-6.3-astra", "gpt-6.2-sol", "gpt-6.1-sol", "gpt-6.1-terra", "gpt-6-luna"]) {
+      const result = migrateSettingsModelDefaults({
+        fromVersion: 8,
+        modelClaude: "claude-opus-5-5",
+        modelCodex: model,
+        claudeEffort: "medium",
+        codexReasoningEffort: "medium",
         modelShortcutKeys: [...DEFAULT_MODEL_SHORTCUT_KEYS],
         taskPresets: [],
       });

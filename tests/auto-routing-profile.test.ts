@@ -99,8 +99,8 @@ describe("resolveRoute", () => {
       low: { claude: [DEFAULT_CLAUDE_HAIKU_MODEL, "medium"], codex: ["gpt-6-luna", "medium"], rule: "bounded" },
       medium: { claude: [DEFAULT_CLAUDE_OPUS_MODEL, "medium"], codex: ["gpt-6.2-sol", "medium"], rule: "standard" },
       high: { claude: [DEFAULT_CLAUDE_OPUS_MODEL, "high"], codex: ["gpt-6.2-sol", "high"], rule: "complex" },
-      expert: { claude: [CLAUDE_FABLE_MODEL, "medium"], codex: ["gpt-6.2-astra", "medium"], rule: "expert" },
-      extreme: { claude: [CLAUDE_FABLE_MODEL, "high"], codex: ["gpt-6.2-astra", "high"], rule: "extreme" },
+      expert: { claude: [CLAUDE_FABLE_MODEL, "medium"], codex: ["gpt-6.3-astra", "medium"], rule: "expert" },
+      extreme: { claude: [CLAUDE_FABLE_MODEL, "high"], codex: ["gpt-6.3-astra", "high"], rule: "extreme" },
     } as const;
     for (const [complexity, route] of Object.entries(expected) as Array<[keyof typeof expected, (typeof expected)[keyof typeof expected]]>) {
       for (const taskClass of ["implement", "plan", "docs"] as const) {
@@ -156,12 +156,18 @@ describe("resolveRoute", () => {
     expect(stored.eligibleModelsByProvider.codex).toEqual(["gpt-6.2-sol", "gpt-6.1-terra"]);
   });
 
-  test("a stored allow list that names GPT-6.1 Sol or GPT-6 Astra moves onto the 6.2 models", () => {
+  test("a stored allow list that names GPT-6.1 Sol or an earlier Astra moves onto the current models", () => {
     const stored = validateProfile({
       ...balanced,
       eligibleModelsByProvider: { codex: ["gpt-6.1-sol", "gpt-6-astra", "gpt-6.2-sol", "gpt-6-luna"] },
     });
-    expect(stored.eligibleModelsByProvider.codex).toEqual(["gpt-6.2-sol", "gpt-6.2-astra", "gpt-6-luna"]);
+    expect(stored.eligibleModelsByProvider.codex).toEqual(["gpt-6.2-sol", "gpt-6.3-astra", "gpt-6-luna"]);
+    const astra62 = validateProfile({
+      ...balanced,
+      eligibleModelsByProvider: { codex: ["gpt-6.2-astra", "gpt-6.3-astra", "gpt-6.2-sol"] },
+    });
+    expect(astra62.eligibleModelsByProvider.codex).toEqual(["gpt-6.3-astra", "gpt-6.2-sol"]);
+    expect(resolveRouteTierForModel("gpt-6.3-astra")).toBe("frontier");
     expect(resolveRouteTierForModel("gpt-6.2-astra")).toBe("frontier");
     expect(resolveRouteTierForModel("gpt-6.2-sol")).toBe("flagship");
   });
@@ -344,7 +350,7 @@ describe("resolveRoute", () => {
     });
     expect(advisor).toMatchObject({
       providerId: "codex",
-      model: "gpt-6.2-astra",
+      model: "gpt-6.3-astra",
       effort: "medium",
       ruleId: "advisor-default",
     });

@@ -219,6 +219,7 @@ const ROUTE_TIER_BY_MODEL: Readonly<Record<string, RouteTier>> = {
   "claude-sonnet-5[1m]": "balanced",
   [DEFAULT_CLAUDE_HAIKU_MODEL]: "light",
   [LEGACY_CLAUDE_HAIKU_MODEL]: "light",
+  "gpt-6.3-astra": "frontier",
   "gpt-6.2-astra": "frontier",
   "gpt-6-astra": "frontier",
   "gpt-6.2-sol": "flagship",
@@ -337,7 +338,7 @@ const MODELS_WITHOUT_EFFORT: ReadonlySet<string> = new Set([
 
 export function resolveRouteTierForModel(model: string): RouteTier {
   const trimmed = model.trim();
-  // Gateway ids carry a vendor prefix (`openai/gpt-6.2-astra`); the explicit
+  // Gateway ids carry a vendor prefix (`openai/gpt-6.3-astra`); the explicit
   // rung belongs to the model, not to how a connection names it.
   const known = ROUTE_TIER_BY_MODEL[trimmed] ?? ROUTE_TIER_BY_MODEL[canonicalApiConnectionModelId(trimmed)];
   if (known) {
@@ -511,7 +512,7 @@ export interface RouteLevel {
  *   Simple    light (Haiku 5.5 / GPT-6 Luna)             low – medium
  *   Standard  flagship (Opus 5.5 / GPT-6.2 Sol)          medium – high
  *   Complex   flagship                                   high – xhigh
- *   Expert    frontier (Fable 5.2 / GPT-6.2 Astra)       low – medium
+ *   Expert    frontier (Fable 5.2 / GPT-6.3 Astra)       low – medium
  *   Extreme   frontier                                   medium – high
  *
  * Most work is Standard. The frontier rungs need explicit evidence from the
@@ -872,9 +873,9 @@ function normalizeStringList(value: unknown): string[] {
 }
 
 /**
- * A stored allow-list can predate Haiku 5.5, Fable 5.2, GPT-6.1 Terra or the
- * GPT-6.2 Sol and Astra models; a pinned Haiku 4.5, Fable 5.1, GPT-5.6 Terra,
- * GPT-6.1 Sol or GPT-6 Astra moves onto its successor on the same rung.
+ * A stored allow-list can predate Haiku 5.5, Fable 5.2, GPT-6.1 Terra, GPT-6.2
+ * Sol or GPT-6.3 Astra; a pinned Haiku 4.5, Fable 5.1, GPT-5.6 Terra, GPT-6.1
+ * Sol, GPT-6.2 Astra or GPT-6 Astra moves onto its successor on the same rung.
  */
 function normalizeEligibleModelList(value: unknown): string[] {
   return normalizeStringList(

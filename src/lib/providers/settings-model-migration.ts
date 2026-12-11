@@ -18,7 +18,7 @@ import type { TaskPreset } from "@/lib/task-presets";
  * default") without re-firing later if the user deliberately picks that value
  * again.
  */
-export const SETTINGS_MODEL_MIGRATION_VERSION = 8;
+export const SETTINGS_MODEL_MIGRATION_VERSION = 9;
 
 /**
  * v1 (GPT-6 Astra release) — the per-provider defaults moved from Sonnet 5 to
@@ -345,7 +345,10 @@ export function migrateSettingsModelDefaults(
   if (fromVersion < 7) {
     applyTerra61Migration(result);
   }
-  applyGpt62Migration(result);
+  if (fromVersion < 8) {
+    applyGpt62Migration(result);
+  }
+  applyGpt63Migration(result);
   return { ...result, version: SETTINGS_MODEL_MIGRATION_VERSION };
 }
 
@@ -486,10 +489,14 @@ function applyTerra61Migration(result: SettingsModelMigrationResult) {
   });
 }
 
+interface CodexModelUpgrade {
+  model: string;
+  label: string;
+  nextLabel: string;
+}
+
 // Frozen literals: v8 must keep recognizing these ids after later releases.
-const GPT_62_UPGRADES: Readonly<
-  Record<string, { model: string; label: string; nextLabel: string }>
-> = {
+const GPT_62_UPGRADES: Readonly<Record<string, CodexModelUpgrade>> = {
   "gpt-6.1-sol": {
     model: "gpt-6.2-sol",
     // i18n-ignore: provider model display name
@@ -516,7 +523,38 @@ const GPT_62_UPGRADES: Readonly<
  * GPT-6.1 Sol or GPT-6 Astra pin is left alone.
  */
 function applyGpt62Migration(result: SettingsModelMigrationResult) {
-  const nextCodexModel = GPT_62_UPGRADES[result.modelCodex.trim()];
+  applyCodexModelUpgrades(result, GPT_62_UPGRADES);
+}
+
+// Frozen literals: v9 must keep recognizing these ids after later releases.
+const GPT_63_UPGRADES: Readonly<Record<string, CodexModelUpgrade>> = {
+  "gpt-6.2-astra": {
+    model: "gpt-6.3-astra",
+    // i18n-ignore: provider model display name
+    label: "GPT-6.2 Astra",
+    // i18n-ignore: provider model display name
+    nextLabel: "GPT-6.3 Astra",
+  },
+};
+
+/**
+ * v9 — GPT-6.3 Astra replaces GPT-6.2 Astra on the frontier rung. A selected
+ * GPT-6.2 Astra moves to GPT-6.3 Astra in the composer default, shortcut
+ * slots, and task presets. Effort stays: Astra 6.3 keeps `medium`, the same
+ * Stave default as Astra 6.2. A preset label that still names GPT-6.2 Astra
+ * follows it. Runs once, so a later deliberate GPT-6.2 Astra pin is left
+ * alone. When the account or runtime cannot run 6.3 yet, the turn starts on
+ * GPT-6.2 Astra through the runtime fallback.
+ */
+function applyGpt63Migration(result: SettingsModelMigrationResult) {
+  applyCodexModelUpgrades(result, GPT_63_UPGRADES);
+}
+
+function applyCodexModelUpgrades(
+  result: SettingsModelMigrationResult,
+  upgrades: Readonly<Record<string, CodexModelUpgrade>>,
+) {
+  const nextCodexModel = upgrades[result.modelCodex.trim()];
   if (nextCodexModel) {
     result.modelCodex = nextCodexModel.model;
     result.changed = true;
@@ -524,7 +562,7 @@ function applyGpt62Migration(result: SettingsModelMigrationResult) {
   result.modelShortcutKeys = result.modelShortcutKeys.map((key) => {
     const trimmed = key.trim();
     const upgrade = trimmed.startsWith("codex:")
-      ? GPT_62_UPGRADES[trimmed.slice("codex:".length)]
+      ? upgrades[trimmed.slice("codex:".length)]
       : undefined;
     if (!upgrade) {
       return key;
@@ -535,7 +573,7 @@ function applyGpt62Migration(result: SettingsModelMigrationResult) {
   result.taskPresets = result.taskPresets.map((preset) => {
     const upgrade =
       preset.provider === "codex" && typeof preset.model === "string"
-        ? GPT_62_UPGRADES[preset.model.trim()]
+        ? upgrades[preset.model.trim()]
         : undefined;
     if (!upgrade) {
       return preset;
