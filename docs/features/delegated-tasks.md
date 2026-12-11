@@ -635,9 +635,9 @@ the helper automatically in queue order. A helper already waiting for a slot
 keeps its place when a usage limit applies.
 
 The account and model checks use the latest readings Stave already holds.
-An explicit `usageOverride: "user-request"` still bypasses those checks.
-The daily ceiling still applies to explicit override requests and to retries
-of helpers that already ran.
+An explicit `usageOverride: "user-request"` bypasses those checks. New helpers
+with an override still wait in the queue at the daily ceiling. A helper returns
+to the queue if the daily ceiling is reached while its turn is being prepared.
 
 ### The delegation was refused with `invalid-ownership`
 

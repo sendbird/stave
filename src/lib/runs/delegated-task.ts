@@ -579,8 +579,8 @@ function latestQueueReceipt(receipts: readonly RunReceiptRecord[], step: Pick<Ru
 }
 
 /** Whether a delegation waits in the queue: recorded, not started. */
-export function isQueuedDelegatedTask(child: Pick<DelegatedTaskSummary, "phase" | "attempt">) {
-  return child.phase === "pending" && child.attempt === 0;
+export function isQueuedDelegatedTask(child: Pick<DelegatedTaskSummary, "phase">) {
+  return child.phase === "pending";
 }
 
 /** A supervised child's run waits: for a person, or for a usage reset that resumes it on its own. */

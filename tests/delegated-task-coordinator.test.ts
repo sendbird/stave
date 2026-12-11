@@ -1,5 +1,5 @@
 import { withUserLanguage } from "../src/lib/supervision/reply-language";
-import { DETACHED_FOLLOW_UP_WINDOW_MS, MCP_DELEGATION_FOLLOW_UP_WINDOW_MS, isDelegatedTaskWorking, resolveDelegatedTaskControls } from "../src/lib/runs/delegated-task";
+import { DETACHED_FOLLOW_UP_WINDOW_MS, MCP_DELEGATION_FOLLOW_UP_WINDOW_MS, isDelegatedTaskWorking, isQueuedDelegatedTask, resolveDelegatedTaskControls } from "../src/lib/runs/delegated-task";
 import { taskCompletionSignalOf } from "../src/lib/supervision/task-completion-signal";
 import { describe, expect, test } from "bun:test";
 import { Database } from "bun:sqlite";
@@ -614,11 +614,79 @@ describe("account usage admission", () => {
     expect(harness.runTaskCalls).toHaveLength(1);
   });
 
-  test("an explicit account override still respects the daily usage ceiling", async () => {
-    const harness = createHarness({ parentDefaults: { providerId: "codex" }, dailyUsageLimit: async () => "Daily limit reached." });
-    const response = await harness.coordinator.delegateFromTool({ prompt: "Fix the parser.", usageOverride: "user-request", wait: false }, caller);
-    expect(response).toMatchObject({ accepted: false, reason: "usage-limited", message: "Daily limit reached." });
+  test("a helper returns to the queue if the daily ceiling fills during routing", async () => {
+    let limited = false;
+    let firstRoute = true;
+    const harness = createHarness({
+      dailyUsageLimit: async () => limited ? "Daily limit reached." : null,
+      resolveTurnRoute: async () => {
+        if (firstRoute) limited = true;
+        firstRoute = false;
+        return null;
+      },
+    });
+    const response = await harness.coordinator.delegate(delegateArgs());
+    expect(response.accepted).toBe(true);
+    await harness.coordinator.waitForInFlight();
     expect(harness.runTaskCalls).toHaveLength(0);
+    expect(await harness.coordinator.get({ parentTaskId: PARENT_TASK, delegationKey: "review-docs" })).toMatchObject({
+      phase: "pending", reason: expect.stringContaining("daily usage limit"),
+    });
+
+    limited = false;
+    await harness.restart().processQueue();
+    expect(harness.runTaskCalls).toHaveLength(1);
+  });
+
+  test("a retry held at dispatch stays queued and preserves its attempt and instructions", async () => {
+    let limited = false;
+    let routes = 0;
+    const harness = createHarness({
+      dailyUsageLimit: async () => limited ? "Daily limit reached." : null,
+      resolveTurnRoute: async () => {
+        if (++routes === 2) limited = true;
+        return null;
+      },
+      runTask: async () => {
+        if (routes === 1) throw new Error("Initial turn failed.");
+        return { turnId: "retry-turn" };
+      },
+    });
+    const key = { parentTaskId: PARENT_TASK, delegationKey: "review-docs" };
+    await harness.coordinator.delegate(delegateArgs());
+    await harness.coordinator.waitForInFlight();
+    expect(await harness.coordinator.get(key)).toMatchObject({ phase: "failed", attempt: 1 });
+
+    const prompt = "Review the revised docs.";
+    await harness.coordinator.delegate(delegateArgs({ retry: true, prompt }));
+    await harness.coordinator.waitForInFlight();
+    const held = await harness.coordinator.get(key);
+    expect(held).toMatchObject({ phase: "pending", attempt: 1 });
+    expect(isQueuedDelegatedTask(held!)).toBe(true);
+    expect(harness.runTaskCalls).toHaveLength(1);
+
+    limited = false;
+    const restored = harness.restart();
+    await restored.processQueue();
+    await restored.waitForInFlight();
+    expect(harness.runTaskCalls).toHaveLength(2);
+    expect(harness.runTaskCalls[1]).toMatchObject({ prompt });
+    expect(await restored.get(key)).toMatchObject({ phase: "completed", attempt: 2 });
+  });
+
+  test("an explicit account override queues at the daily ceiling", async () => {
+    let limited = true;
+    const harness = createHarness({
+      parentDefaults: { providerId: "codex" },
+      dailyUsageLimit: async () => limited ? "Daily limit reached." : null,
+      readProviderUsage: async () => usage({ status: "headroom" }, { status: "critical" }),
+    });
+    const response = await harness.coordinator.delegateFromTool({ prompt: "Fix the parser.", usageOverride: "user-request", wait: false }, caller);
+    expect(response).toMatchObject({ accepted: true, child: { phase: "pending", reason: expect.stringContaining("daily usage limit") } });
+    expect(harness.runTaskCalls).toHaveLength(0);
+    limited = false;
+    await harness.coordinator.processQueue();
+    expect(harness.runTaskCalls).toHaveLength(1);
   });
 
   test("an exhausted account queues the helper with its reset time", async () => {

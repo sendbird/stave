@@ -610,9 +610,9 @@ export class RunLedgerStore {
 
   /**
    * Hold a new step in the queue, or record a new reason on one already held.
-   * A step that has started is refused: only `claimStep` starts a queued step.
+   * A matching claim may return to the queue before a turn starts.
    */
-  queueStep(args: { run: RunRecord; step: RunStepRecord; idempotencyKey: string; detail?: unknown; now: string }): RunLedgerTransitionResult {
+  queueStep(args: { run: RunRecord; step: RunStepRecord; idempotencyKey: string; expectedUnstartedExecutionId?: string; detail?: unknown; now: string }): RunLedgerTransitionResult {
     const incomingRun = RunRecordSchema.parse(args.run);
     const incomingStep = RunStepRecordSchema.parse(args.step);
     const tx = this.db.transaction<RunLedgerTransitionResult>(() => {
@@ -620,7 +620,7 @@ export class RunLedgerStore {
       const step = this.getStep(incomingStep.id);
       if ((run && hasRunIdentityConflict(run, incomingRun)) || (step && hasStepIdentityConflict(step, incomingStep)) || Boolean(run) !== Boolean(step))
         return { accepted: false, reason: run && !step ? "step-conflict" : "run-conflict", run, step, receipts: [] };
-      const transition = queueRunStep({ run: run ?? incomingRun, step: step ?? incomingStep, idempotencyKey: args.idempotencyKey, detail: args.detail, now: args.now });
+      const transition = queueRunStep({ ...args, run: run ?? incomingRun, step: step ?? incomingStep });
       if (transition.accepted && !run) {
         this.insertRun(incomingRun);
         this.insertStep(incomingStep);

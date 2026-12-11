@@ -656,17 +656,24 @@ export function queueRunStep(args: {
   run: RunRecord;
   step: RunStepRecord;
   idempotencyKey: string;
+  expectedUnstartedExecutionId?: string;
   detail?: unknown;
   now: string;
 }): RunStepTransition {
   const run = RunRecordSchema.parse(args.run);
   const step = RunStepRecordSchema.parse(args.step);
-  if (step.runId !== run.id || run.status !== "pending" || step.status !== "pending" || step.executionId) {
+  const requeue = args.expectedUnstartedExecutionId !== undefined;
+  if (step.runId !== run.id || (requeue
+    ? run.status !== "running" || step.status !== "running" ||
+      step.executionId !== args.expectedUnstartedExecutionId || step.target?.turnId !== null
+    : run.status !== "pending" || step.status !== "pending" || step.executionId)) {
     return rejectTransition({ reason: step.status === "running" || step.status === "waiting" ? "already-active" : "invalid-state", run, step });
   }
   return acceptedTransition({
-    run: { ...run, updatedAt: args.now },
-    step: { ...step, updatedAt: args.now },
+    run: { ...run, status: "pending", updatedAt: args.now },
+    step: { ...step, status: "pending", updatedAt: args.now, ...(requeue
+      ? { attempt: step.attempt - 1, executionId: null, claimIdempotencyKey: null, startedAt: null }
+      : {}) },
     receipts: [
       buildReceipt({
         runId: run.id,

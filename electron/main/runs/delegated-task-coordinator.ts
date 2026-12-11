@@ -114,7 +114,7 @@ import { dailyUsageWindow } from "../../../src/lib/usage/daily-limit";
 export interface DelegatedTaskLedgerPort {
   resumeRunStep?: (args: { runId: string; stepId: string; executionId: string; idempotencyKey: string; now: string; detail?: unknown; reenter?: boolean }) => RunLedgerTransitionResult;
   /** Holds a delegation that cannot start yet. Absent, such a delegation is refused as before. */
-  queueRunStep?: (args: { run: RunRecord; step: RunStepRecord; idempotencyKey: string; detail?: unknown; now: string }) => RunLedgerTransitionResult;
+  queueRunStep?: (args: { run: RunRecord; step: RunStepRecord; idempotencyKey: string; expectedUnstartedExecutionId?: string; detail?: unknown; now: string }) => RunLedgerTransitionResult;
   getRunAggregate(args: { runId: string; stepId: string }): {
     run: RunRecord;
     step: RunStepRecord;
@@ -521,7 +521,7 @@ function acceptedReceiptForRun(
 ) {
   return ledger
     .listRunReceipts({ runId })
-    .find(
+    .findLast(
       (receipt) =>
         receipt.type === "accepted" && receipt.detail?.attempt === attempt,
     );
@@ -877,6 +877,7 @@ export function createDelegatedTaskCoordinator(
     executionId: string;
     target: RunStepTarget;
     scope: "start-child" | "follow-up-child";
+    requeueForDailyLimit?: () => void;
     agentAssignment?: {
       snapshot: AgentSnapshot; standards?: string; repositoryPath: string;
     };
@@ -927,8 +928,16 @@ export function createDelegatedTaskCoordinator(
           modelPinned: Boolean(args.turn.model), effortPinned: args.turn.effortPinned, accounts: args.turn.accounts,
           mcpTargetAccountProfileId: args.turn.mcpTarget?.targetAccountProfileId }).finally(() => { routingRequests.delete(args.executionId); });
         routingDecision = routed?.decision?.routing;
+        const dailyRefusal = dependencies.dailyUsageLimit ? await dependencies.dailyUsageLimit(args.target.providerId) : null;
         const current = args.ledger.getRunAggregate({ runId: args.runId, stepId: args.stepId });
         if (!current || current.step.executionId !== args.executionId || (!isActiveDelegatedTaskPhase(current.step.status) && current.step.error !== DELEGATED_TASK_DETACHED_REASON)) return;
+        if (dailyRefusal) {
+          if (args.requeueForDailyLimit && current.step.status === "running") {
+            args.requeueForDailyLimit();
+            return;
+          }
+          throw new Error(dailyRefusal);
+        }
         const model = routed?.fingerprint.model ?? args.turn.model;
         const effort = (routed?.runtimeOptions.codexReasoningEffort ?? routed?.runtimeOptions.claudeEffort ?? args.turn.effort) as DelegateTaskArgs["effort"];
         if (args.turn.lifecycle === "supervised") {
@@ -953,9 +962,6 @@ export function createDelegatedTaskCoordinator(
           settleAgentRun({ ...args, detail });
           return;
         }
-        const dailyRefusal = args.scope === "follow-up-child" && dependencies.dailyUsageLimit
-          ? await dependencies.dailyUsageLimit(args.target.providerId) : null;
-        if (dailyRefusal) throw new Error(dailyRefusal);
         const { targetAccountProfileId, targetAccountLabel, server } = args.turn.mcpTarget ?? {};
         const delegationBrief = targetAccountProfileId
           ? dependencies.buildMcpDelegationBrief?.({ accountLabel: targetAccountLabel ?? targetAccountProfileId, server })
@@ -1444,9 +1450,11 @@ export function createDelegatedTaskCoordinator(
   // receipt. It is started in the order it was queued once the reason is gone,
   // also after a restart, and dropped with a recorded reason when it can no
   // longer start.
+  const dailyUsageHold = (): DelegationQueueHold =>
+    ({ kind: "usage-limit", scope: "daily", resetsAt: dailyUsageWindow(new Date(now())).to });
   const QueuedRequestSchema = z.object({ args: z.unknown(), defaults: z.record(z.string(), z.unknown()).optional(), resourceRootRunId: z.string().nullable().optional() });
   const queuedRequestFor = (ledger: DelegatedTaskLedgerPort, runId: string) => {
-    const stored = ledger.listRunReceipts({ runId }).find((receipt) => receipt.detail?.code === RUN_QUEUED_CODE && receipt.detail.queuedRequest)?.detail?.queuedRequest;
+    const stored = ledger.listRunReceipts({ runId }).findLast((receipt) => receipt.detail?.code === RUN_QUEUED_CODE && receipt.detail.queuedRequest)?.detail?.queuedRequest;
     try { return stored ? QueuedRequestSchema.parse(JSON.parse(stored)) : null; } catch { return null; }
   };
   const queuedSteps = (ledger: DelegatedTaskLedgerPort) => ledger.listActiveRunAggregatesByStepKind({ kind: DELEGATED_TASK_STEP_KIND })
@@ -1606,7 +1614,7 @@ export function createDelegatedTaskCoordinator(
       });
     // A queued child holds no slot: it waits for one.
     const activeOthers = others.filter((child) => isDelegatedTaskWorking(child) && !isQueuedDelegatedTask(child));
-    const canQueue = Boolean(ledger.queueRunStep) && (!existing || Boolean(queuedRow)) && !args.retry;
+    const canQueue = Boolean(ledger.queueRunStep) && (Boolean(queuedRow) || !existing && !args.retry);
     // Queued children start in the order they were queued, so nothing new passes one that still waits.
     const queuedAhead = others.some((child) => isQueuedDelegatedTask(child) &&
       (!queuedRow || child.createdAt < queuedRow.run.createdAt || (child.createdAt === queuedRow.run.createdAt && child.runId < runId)));
@@ -1651,8 +1659,8 @@ export function createDelegatedTaskCoordinator(
     if (dependencies.dailyUsageLimit && (!hold || defaults.usageCheck?.override) && (!existingSummary || args.retry || queuedRow)) {
       const dailyRefusal = await dependencies.dailyUsageLimit(args.providerId);
       if (dailyRefusal) {
-        if (!canQueue || defaults.usageCheck?.override && !queuedRow) return rejected("usage-limited", existingSummary, dailyRefusal);
-        hold ??= { kind: "usage-limit", scope: "daily", resetsAt: dailyUsageWindow(new Date(now())).to };
+        if (!canQueue) return rejected("usage-limited", existingSummary, dailyRefusal);
+        hold ??= dailyUsageHold();
       }
     }
 
@@ -1688,21 +1696,22 @@ export function createDelegatedTaskCoordinator(
     if (unavailableSupervisor && (!hold || (hold.kind === "usage-limit" && hold.scope))) {
       return rejected("agent-refused", existingSummary, "Supervised saved-Agent execution is unavailable. No one-turn fallback was started.");
     }
-    if (hold && ledger.queueRunStep) {
+    const enqueueStart = (hold: DelegationQueueHold, expectedUnstartedExecutionId?: string) => {
       const reason = describeDelegationQueueHold(hold, new Date(now()));
       // Written once, and again only when the reason it waits for changed.
-      if (!queuedRow || existingSummary?.reason !== reason) {
+      if (expectedUnstartedExecutionId || !queuedRow || existingSummary?.reason !== reason) {
         const queuedAt = now();
-        const transition = ledger.queueRunStep({
+        const transition = ledger.queueRunStep!({
           run: createPendingRun({ id: runId, kind: DELEGATED_TASK_RUN_KIND, origin: { kind: "task", id: args.parentTaskId },
             ownership: { repositoryPath: args.repositoryPath, workspaceId: delegatedWorkspaceId, taskId: delegatedTaskId },
             policy: buildDelegatedTaskPolicy(args.lifecycle),
             provenance: { createdBy: "delegated-task-coordinator", schemaVersion: RUN_LEDGER_SCHEMA_VERSION }, now: queuedAt }),
           step: createPendingRunStep({ id: stepId, runId, kind: DELEGATED_TASK_STEP_KIND, target, dependencyIds: [],
             inputHash: hashDelegatedTaskInput(args, agentContentHash, targetAccountProfileId), now: queuedAt }),
-          idempotencyKey: `${args.delegationKey}:queued:${queuedAt}:${hold.kind}`,
+          idempotencyKey: `${args.delegationKey}:queued:${expectedUnstartedExecutionId ?? queuedAt}:${hold.kind}`,
+          expectedUnstartedExecutionId,
           detail: { message: reason, providerId: args.providerId, ...(args.model ? { model: args.model } : {}),
-            ...(queuedRow ? {} : { queuedRequest: JSON.stringify({ args: requested, defaults, resourceRootRunId: expectedResourceRoot ?? null }) }) },
+            ...(queuedRow && !expectedUnstartedExecutionId ? {} : { queuedRequest: JSON.stringify({ args: requested, defaults, resourceRootRunId: expectedResourceRoot ?? null }) }) },
           now: queuedAt,
         });
         if (!transition.accepted) return rejected(toRejectionReason(transition.reason), summaryFromTransition(ledger, transition) ?? existingSummary);
@@ -1721,7 +1730,8 @@ export function createDelegatedTaskCoordinator(
       // i18n-ignore: model-facing delegation response
       return { ...accepted({ duplicate: Boolean(queuedRow), child: fresh ? summaryFromAggregate(ledger, fresh) : existingSummary }),
         message: `${reason} Stave starts it by itself when that clears, in the order it was queued, and its answer arrives with a later turn. Do not send it again or wait in a loop.` };
-    }
+    };
+    if (hold && ledger.queueRunStep) return enqueueStart(hold);
     const permissionPolicy = await dependencies.resolvePermissionPolicy?.({ parentTaskId: args.parentTaskId, delegatedTaskId, providerId: args.providerId, permissionProfile: args.permissionProfile, ...(args.access ? { access: args.access } : {}), ...(args.requestedPermissionProfile ? { requestedProfile: args.requestedPermissionProfile } : {}), agentConfigId: args.agentConfigId, agentPermission: agentAssignment?.snapshot.agent.permission });
     if (args.lifecycle === "supervised" && !permissionPolicy)
       return rejected("agent-refused", existingSummary, "Supervised saved-Agent execution is unavailable. No one-turn fallback was started.");
@@ -1770,7 +1780,7 @@ export function createDelegatedTaskCoordinator(
         now: timestamp,
       }),
       executionId,
-      idempotencyKey: args.retry
+      idempotencyKey: queuedRow ? `${args.delegationKey}:claim:${executionId}` : args.retry
         ? `${args.delegationKey}:attempt-${attempt + 1}`
         : args.delegationKey,
       // Recorded on the claim receipt so a later retry can preserve the
@@ -1828,6 +1838,7 @@ export function createDelegatedTaskCoordinator(
       executionId,
       target,
       scope: "start-child",
+      requeueForDailyLimit: ledger.queueRunStep ? () => enqueueStart(dailyUsageHold(), executionId) : undefined,
       ...(agentAssignment ? { agentAssignment: { ...agentAssignment, repositoryPath: args.repositoryPath } } : {}),
       turn: {
         prompt: args.prompt,
@@ -2110,7 +2121,7 @@ export function createDelegatedTaskCoordinator(
     return DelegatedTaskActionResponseSchema.parse({
       ...response,
       child: fresh,
-      message: settled
+      message: isQueuedDelegatedTask(fresh) ? fresh.reason : settled
         ? null
         : "The subagent is still working. Its answer arrives with this task's next turn under Subagent results.",
     });
