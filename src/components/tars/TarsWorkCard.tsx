@@ -16,8 +16,8 @@ import { DailyLimitSettingsLink } from "@/components/usage/DailyLimits";
 import { describeUsageShort } from "@/lib/agent-runs/usage";
 import { normalizeExternalUrl, openExternalUrl } from "@/lib/external-links";
 import { FLEET_ATTENTION_KIND_LABEL } from "@/lib/fleet/fleet-vocabulary";
-import { tarsStateSignalId } from "@/lib/tars/attention";
-import { describeTarsCardSentence, tarsCardPrimary, tarsCardStatus, tarsTaskOpens, type TarsCardPrimary } from "@/lib/tars/card-view";
+import { isTarsPublicationFailed, tarsStateSignalId } from "@/lib/tars/attention";
+import { describeTarsCardSentence, describeTarsPublishFailure, tarsCardPrimary, tarsCardStatus, tarsTaskOpens, type TarsCardPrimary } from "@/lib/tars/card-view";
 import { TARS_IRREVERSIBLE_OPERATIONS } from "@/lib/tars/conversation";
 import { describeTarsQueueWait, describeTarsResponsibilityDetail, describeTarsResponsibilityDiagnostic, describeTarsWorkingChanges } from "@/lib/tars/detail";
 import { isTarsWorkRunning } from "@/lib/tars/live-progress";
@@ -54,7 +54,9 @@ function describeAttention(row: TarsResponsibility, entry: TarsTrayAttentionRow<
       : item.detail?.trim() || i18n.t("shell:tars.tray.decision.answerInConversation") };
   }
   if (item.kind === "tars-blocked") {
-    return { label: i18n.t("shell:tars.tray.attention.blocked"), text: describeTarsResponsibilityDetail(row) ?? i18n.t("shell:tars.tray.blockedDetail") };
+    // A ready result stopped by its publication says that failure, not the run's own detail.
+    return { label: i18n.t("shell:tars.tray.attention.blocked"), text: isTarsPublicationFailed(row) ? describeTarsPublishFailure(row)
+      : describeTarsResponsibilityDetail(row) ?? i18n.t("shell:tars.tray.blockedDetail") };
   }
   const label = (FLEET_ATTENTION_KIND_LABEL as Readonly<Record<string, string | undefined>>)[item.kind];
   return { label: label ?? i18n.t("shell:tars.tray.attention.other"), text: item.detail?.trim() || null };
@@ -144,6 +146,10 @@ export function TarsCardPrimaryAction({ row, primary, status, actions }: { row: 
       return <Button {...look} xstyle={styles.cardPrimary} data-tars-card-primary="openReport" data-tars-open-report={row.id}
         onClick={() => actions.onOpenSide?.({ responsibilityId: row.id, kind: "report", ...(row.state === "blocked" || row.state === "resultReady" ? { focus: { unmet: true } } : {}) })}>
         {t("shell:tars.tray.openReport")}</Button>;
+    case "retryPublish":
+      // Only opens the publish confirmation card; nothing is pushed until the user confirms it there.
+      return <Button {...look} xstyle={styles.cardPrimary} data-tars-card-primary="retryPublish" data-tars-publish-open={row.id}
+        title={t("shell:tars.publish.openHint")} onClick={() => actions.onPublish?.(row)}>{t("shell:tars.publish.retryPublication")}</Button>;
     case "openPullRequest":
       // The pull request opens in the browser, as every external link in Stave does.
       return <Button {...look} xstyle={styles.cardPrimary} data-tars-card-primary="openPullRequest" data-tars-publish-url={primary.url}
@@ -173,7 +179,7 @@ export function TarsTrayCard({ card, actions, grip }: { card: TarsTrayCardModel;
   const { live, now } = useTarsLiveProgress(row, card.run, { recentLimit: CARD_RECENT_LIMIT });
   const status = tarsCardStatus(card);
   const said = describeTarsCardSentence(card, status);
-  const primary = tarsCardPrimary(card, status, { answer: Boolean(actions.onAnswer), report: Boolean(actions.onOpenSide) });
+  const primary = tarsCardPrimary(card, status, { answer: Boolean(actions.onAnswer), report: Boolean(actions.onOpenSide), publish: Boolean(actions.onPublish) });
   const staged = progress && progress.total > 0 ? progress : null;
   const current = staged?.current ?? null;
   const queueWait = describeTarsQueueWait(row);

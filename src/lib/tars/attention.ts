@@ -1,5 +1,6 @@
 import { canAcceptTarsCompletion } from "./completion";
 import { tarsAskDecisionId, tarsUnverifiedDecisionId, tarsConfirmationRequestId } from "./decision-ids";
+import type { TarsPublishReason } from "./publication";
 import type { TarsControlOperation, TarsPendingDecision, TarsQuestionPreview, TarsResponsibility, TarsSnapshot } from "./types";
 
 /**
@@ -11,8 +12,10 @@ import type { TarsControlOperation, TarsPendingDecision, TarsQuestionPreview, Ta
  *   proposed (Confirm), Stave's unverified-completion choice or a question
  *   the model asked. The last two offer several options and are answered in Tars.
  * - `tars-blocked`: the responsibility is blocked (for example its run ended
- *   without meeting the criteria). Fleet drops it when another attention row
- *   already speaks for the same task, so one fact is one row.
+ *   without meeting the criteria), or its result is ready but publishing it
+ *   failed (`isTarsPublicationFailed`), which only the user can get past.
+ *   Fleet drops it when another attention row already speaks for the same
+ *   task, so one fact is one row.
  */
 export type TarsAttentionKind = "tars-decision" | "tars-blocked" | "result-ready";
 
@@ -32,7 +35,19 @@ export interface TarsAttentionSignal {
   /** Set on a single-action decision (a proposed control): what Confirm applies. */
   decision?: { messageId: string; actionIndex: number; operation: TarsControlOperation; expectedRevision: number };
   /** Set on a decision with several options; it is answered in the Tars conversation. */
-  prompt?: { kind: "unverifiedCompletion"; revision: number; goal: TarsResponsibility["completionGoal"] } | { kind: "ask"; question: string; preview?: TarsQuestionPreview } | { kind: "resultReady"; canAcceptCompletion: boolean; notificationId?: string };
+  prompt?: { kind: "unverifiedCompletion"; revision: number; goal: TarsResponsibility["completionGoal"] } | { kind: "ask"; question: string; preview?: TarsQuestionPreview } | { kind: "resultReady"; canAcceptCompletion: boolean; notificationId?: string }
+    /** The result is ready but its publication failed; `reason` is the host's code for why. */
+    | { kind: "publishFailed"; reason: TarsPublishReason | null };
+}
+
+/**
+ * A ready result whose publication failed. It needs the user (retry, or
+ * cancel) until the publication opens, an observed merge settles it, or the
+ * work is cancelled or accepted: each of those changes the state or the
+ * publication, so the row then stops being one.
+ */
+export function isTarsPublicationFailed(row: Pick<TarsResponsibility, "state" | "publication">) {
+  return row.state === "resultReady" && row.publication?.state === "failed";
 }
 
 /** Fleet's row id for a pending decision; a proposal keeps the id it had before decision kinds existed. */
@@ -104,17 +119,22 @@ export function collectTarsAttention(
   });
   // Work blocked on an unverified completion is said by its decision row: one fact, one row.
   const decided = new Set(decisions.filter((signal) => signal.prompt?.kind === "unverifiedCompletion").map((signal) => signal.responsibilityId));
-  const blocked = snapshot.responsibilities.filter((row) => (row.state === "blocked" || row.state === "resultReady") && !decided.has(row.id)).map((row): TarsAttentionSignal => ({
-    id: tarsStateSignalId(row),
-    kind: row.state === "resultReady" ? (canAcceptTarsCompletion(row) ? "tars-decision" : "result-ready") : "tars-blocked",
-    ...(row.state === "resultReady" ? { prompt: {
-      kind: "resultReady" as const,
-      canAcceptCompletion: canAcceptTarsCompletion(row),
-      notificationId: row.agentRunId ? tarsResultNotificationId(row.id, row.agentRunId) : undefined,
-    } } : {}),
-    ...place(row),
-    since: row.updatedAt,
-  }));
+  const blocked = snapshot.responsibilities.filter((row) => (row.state === "blocked" || row.state === "resultReady") && !decided.has(row.id)).map((row): TarsAttentionSignal => {
+    // A result the user can accept already waits as their decision; any other one whose publication failed is a stop, not a result to read later.
+    const publishFailed = isTarsPublicationFailed(row) && !canAcceptTarsCompletion(row);
+    return {
+      id: tarsStateSignalId(row),
+      kind: row.state !== "resultReady" || publishFailed ? "tars-blocked" : canAcceptTarsCompletion(row) ? "tars-decision" : "result-ready",
+      ...(publishFailed ? { prompt: { kind: "publishFailed" as const, reason: row.publication?.reason ?? null } }
+        : row.state === "resultReady" ? { prompt: {
+          kind: "resultReady" as const,
+          canAcceptCompletion: canAcceptTarsCompletion(row),
+          notificationId: row.agentRunId ? tarsResultNotificationId(row.id, row.agentRunId) : undefined,
+        } } : {}),
+      ...place(row),
+      since: row.updatedAt,
+    };
+  });
   return [...decisions, ...blocked];
 }
 
@@ -124,7 +144,9 @@ export type TarsLane = "needsYou" | "running" | "done";
 /**
  * Any attention row on a responsibility (Fleet's own kinds on its task, or
  * Tars's kinds) puts it in "needs you"; otherwise ended work is done and the
- * rest, including paused and user-held work, is running.
+ * rest, including paused and user-held work, is running. A ready result whose
+ * publication failed has such a row (`collectTarsAttention`), so it is never
+ * filed under done while the failure stands.
  */
 export function tarsLaneOf(row: TarsResponsibility, attentionResponsibilityIds: ReadonlySet<string>): TarsLane {
   if (attentionResponsibilityIds.has(row.id)) return "needsYou";

@@ -2785,6 +2785,7 @@
         "confirm": "실행 결과가 준비됐습니다. 완료 범위를 확인해 주세요",
         "publish": "결과가 준비됐습니다. 게시를 확인하면 PR을 만듭니다.",
         "publishFailed": "게시하지 못했습니다. 확인 카드에서 다시 시도해 주세요",
+        "publishFailedBecause": "게시하지 못했습니다: {{reason}} 게시를 다시 시도하거나 이 작업을 취소해 주세요.",
         "mergeUnknown": "PR은 기록됐습니다. CI와 머지는 확인하지 않았습니다",
         "publishing": "PR을 게시하고 GitHub의 확인을 기다리고 있습니다."
       }

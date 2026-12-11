@@ -2851,6 +2851,7 @@
         "confirm": "Execution result ready; confirm the endpoint before closing",
         "publish": "Result ready. Confirm publication to create a PR.",
         "publishFailed": "Publication failed; retry from its confirmation card",
+        "publishFailedBecause": "Publishing failed: {{reason}} Retry publishing, or cancel this work.",
         "mergeUnknown": "PR recorded; CI and merge are not confirmed",
         "publishing": "Creating the PR and waiting for confirmation from GitHub"
       }

@@ -1,12 +1,13 @@
 import { i18n } from "@/i18n/runtime";
 import { describeAgentRunStatus, type AgentRunBadge } from "@/lib/agent-runs/agent-run-status";
 import { resolveTaskUserState, type TaskStateFacts, type TaskUserStatus } from "@/lib/task-user-state";
-import { tarsStateSignalId } from "./attention";
+import { isTarsPublicationFailed, tarsStateSignalId } from "./attention";
 import { tarsGoalNext } from "./completion";
 import { tarsSummaryExcerpt } from "./completion-summary";
 import { describeTarsQueueWait, describeTarsResponsibilityDetail } from "./detail";
 import { isTarsWorkRunning } from "./live-progress";
 import { tarsRecordedChangeCount } from "./outputs-model";
+import { isTarsPublishable } from "./publish-model";
 import { projectTarsReport } from "./report-model";
 import type { TarsTrayAttentionInput, TarsTrayAttentionRow, TarsTrayCard, TarsTrayDecision } from "./tray-model";
 import { isTarsTaskOperation, type TarsControlOperation, type TarsResponsibility } from "./types";
@@ -139,6 +140,11 @@ export function tarsCardStatus(card: CardFacts): TaskUserStatus {
   return resolveTaskUserState(tarsTaskStateFacts(card))!;
 }
 
+/** Why publishing a ready result failed, in the host's reason for it, and what the user can do. */
+export function describeTarsPublishFailure(row: Pick<TarsResponsibility, "publication">): string {
+  return i18n.t("shell:tars.goal.next.publishFailedBecause", { reason: i18n.t(`shell:tars.publish.reason.${row.publication?.reason ?? "unknown"}`) });
+}
+
 /**
  * The card's one sentence: what the work needs from the user, why it stands
  * still, or what came out. Null for work in progress whose words are what
@@ -151,6 +157,7 @@ export function describeTarsCardSentence(card: CardFacts, status: TaskUserStatus
     case "waiting":
       if (tars?.decision) return i18n.t(`shell:tars.tray.decision.${tars.decision.operation}`);
       if (tars) return wordsOf(tars) ?? i18n.t("shell:tars.tray.decision.answerInConversation");
+      if (isTarsPublicationFailed(row)) return describeTarsPublishFailure(row);
       if (row.state === "resultReady") return i18n.t(`shell:tars.goal.next.${tarsGoalNext(row)}`);
       return wordsOf(task) ?? i18n.t("shell:tars.detail.waitingForUser");
     case "blocked":
@@ -186,6 +193,8 @@ export type TarsCardPrimary =
   /** `request`: the task a request waits in (the work's own or a helper's) and the workspace it runs in; absent, the work's own task. */
   | { kind: "openTask"; request?: { taskId: string; workspaceId: string } }
   | { kind: "openReport" }
+  /** Opens the publish confirmation card again for a result whose publication failed. */
+  | { kind: "retryPublish" }
   | { kind: "openPullRequest"; url: string; number: number | null };
 
 /**
@@ -207,10 +216,11 @@ const ENDS_WAIT: readonly TarsControlOperation[] = ["startNow", "resume", "handB
  * stopped or let paused work go on, look at running work, open what finished
  * work produced. Work on hold goes on by itself, so it offers nothing, unless
  * the user can end the wait: start queued work ahead of its turn, resume work
- * that was paused, or hand back work they took over. `can` says which openers this view has; null when
+ * that was paused, or hand back work they took over. A ready result whose
+ * publication failed offers the retry first. `can` says which openers this view has; null when
  * none applies.
  */
-export function tarsCardPrimary(card: CardFacts, status: TaskUserStatus, can: { answer: boolean; report: boolean }): TarsCardPrimary | null {
+export function tarsCardPrimary(card: CardFacts, status: TaskUserStatus, can: { answer: boolean; report: boolean; publish?: boolean }): TarsCardPrimary | null {
   const { row } = card;
   const openTask: TarsCardPrimary | null = tarsTaskOpens(row) ? { kind: "openTask" } : null;
   // Ended work opens its report only once this window has read the run the report comes from.
@@ -222,6 +232,7 @@ export function tarsCardPrimary(card: CardFacts, status: TaskUserStatus, can: { 
       const proposal = card.attention.find((entry) => entry.decision && !isTarsTaskOperation(entry.decision.operation))?.decision;
       if (proposal) return { kind: "confirm", decision: proposal };
       if (asksOf(card).tars) return can.answer ? { kind: "answer" } : openTask;
+      if (can.publish && isTarsPublicationFailed(row) && isTarsPublishable(row)) return { kind: "retryPublish" };
       if (row.state === "resultReady") return openReport ?? (card.controls.includes("acceptCompletion") ? { kind: "control", operation: "acceptCompletion" } : openTask);
       // A request is answered where it waits: in its own task, which may be a helper's, in the workspace that task runs in.
       const request = asksOf(card).task?.item;

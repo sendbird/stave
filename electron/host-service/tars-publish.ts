@@ -448,6 +448,25 @@ export function createTarsPublisher(ports: TarsPublishPorts) {
     }
   }
 
+  /**
+   * An automatic publication refused before its first step leaves no card the
+   * user saw, so the refusal is saved on the result as a failed publication:
+   * the work then asks the user (`isTarsPublicationFailed`) with the reason and
+   * the same Retry a failed step offers. Only for a result that still waits at
+   * the revision it was admitted at, has no publication yet and whose branches
+   * were read; a confirmation the user clicked already shows its refusal.
+   */
+  function noteAutomaticRefusal(record: TarsPublishRecord, facts: TarsPublishFacts, reason: TarsPublishReason, error: string) {
+    const base = facts.sourceBase ?? facts.base;
+    const row = ports.responsibilities.get(record.responsibilityId);
+    if (record.source !== "automatic" || !base || !row || row.state !== "resultReady" || row.publication || row.revision !== record.expectedRevision) return;
+    try {
+      save(row.id, { ...(row.agentRunId ? { agentRunId: row.agentRunId } : {}), state: "failed", failedStep: "commit", commit: null,
+        branch: facts.head, base, commitMessage: record.commitMessage, title: record.title, url: null, number: null,
+        error: error.slice(0, 2_000) || "The work could not be published.", reason, updatedAt: now() });
+    } catch (saveError) { if (!(saveError instanceof TarsPublishRejection)) ports.onError?.(saveError); }
+  }
+
   async function settle(record: TarsPublishRecord): Promise<TarsPublishResult> {
     const reject = (reason: TarsPublishReason, error: string) => ({ record: ports.conversations.settlePublish(record.requestId, { status: "rejected", reason, error }, now()) });
     // A retry of this same request after a lock wait finds the revision moved by its own saved steps;
@@ -462,10 +481,15 @@ export function createTarsPublisher(ports: TarsPublishPorts) {
     try {
       const row = admit();
       const facts = await inspect(row, ports);
-      if (facts.reason) return reject(facts.reason, facts.error ?? "The work cannot be published.");
+      if (facts.reason) {
+        noteAutomaticRefusal(record, facts, facts.reason, facts.error ?? "The work cannot be published.");
+        return reject(facts.reason, facts.error ?? "The work cannot be published.");
+      }
       const expectedBase = record.expectedBase ?? row.publication?.base ?? facts.sourceBase;
-      if (expectedBase !== facts.base)
+      if (expectedBase !== facts.base) {
+        noteAutomaticRefusal(record, facts, "stale", "The remote base changed. Open the publication card again to confirm the current base.");
         return reject("stale", "The remote base changed. Open the publication card again to confirm the current base.");
+      }
       // Re-read after the asynchronous inspection: the work must still be where the user saw it.
       const current = admit();
       const publication = await execute(current, record, facts);

@@ -289,3 +289,49 @@ describe("a Tars work card's state, sentence and action", () => {
     expect(read(cancelled)).toEqual({ state: "stopped", waitingOn: null, sentence: "This work was cancelled. Changes already made stay.", primary: { kind: "openTask" } });
   });
 });
+
+describe("a ready result whose publication failed", () => {
+  const side = () => buildTarsSideViewFixtures(start);
+  const failedOf = (row: TarsResponsibility, reason: "ghUnavailable" | "stale" = "ghUnavailable"): TarsResponsibility => ({ ...row, state: "resultReady", completionGoal: "pullRequest",
+    resultVerifiedRunId: row.agentRunId, publication: { agentRunId: row.agentRunId!, state: "failed", failedStep: "pr", commit: "f00ba12f00ba12f00ba12f00ba12f00ba12f00ba",
+      branch: "feat/checkout", base: "main", commitMessage: "feat: show the saved card first", title: "feat: show the saved card first", url: null, number: null,
+      error: "gh pr create failed.", reason, updatedAt: start.toISOString() } });
+
+  test("needs the user: Fleet and the card say why, and the card offers the retry", async () => {
+    await applyAppLocale("en");
+    const f = side();
+    const failed = failedOf(f.responsibilities.find((row) => row.id === "checkout")!);
+    const attention = collectFleetTarsAttentionItems(collectTarsAttention({ responsibilities: [failed] }));
+    expect(attention).toMatchObject([{ id: tarsStateSignalId(failed), kind: "tars-blocked", tarsResponsibilityId: failed.id,
+      detail: "Publishing this result failed: Stave could not use the GitHub CLI. Install it, run gh auth login in a terminal, then try again. Retry it in Tars." }]);
+    expect(FLEET_ATTENTION_TIER[attention[0]!.kind]).toBe("blocking");
+    const model = buildTarsTray({ responsibilities: [failed], attentionItems: attention, runs: f.runs });
+    expect(model.counts).toMatchObject({ needsYou: 1, done: 0 });
+    expect(model.lanes.needsYou[0]!.controls).toEqual(["cancel"]);
+    const view = read(failed, { attention, runs: f.runs }, { ...can, publish: true });
+    expect(view).toMatchObject({ state: "waiting", primary: { kind: "retryPublish" },
+      sentence: "Publishing failed: Stave could not use the GitHub CLI. Install it, run gh auth login in a terminal, then try again. Retry publishing, or cancel this work." });
+    // A view that cannot open the publish card still leads to the report.
+    expect(read(failed, { attention, runs: f.runs }).primary).toEqual({ kind: "openReport" });
+  });
+
+  test("stops needing the user once it is published, settled by a merge, accepted or cancelled", async () => {
+    await applyAppLocale("en");
+    const f = side();
+    const failed = failedOf(f.responsibilities.find((row) => row.id === "checkout")!);
+    const opened = { ...failed.publication!, state: "opened" as const, failedStep: null, error: null, reason: null, url: "https://github.com/example/web/pull/12", number: 12 };
+    const lanes = (row: TarsResponsibility) => {
+      const attention = collectFleetTarsAttentionItems(collectTarsAttention({ responsibilities: [row] }));
+      return buildTarsTray({ responsibilities: [row], attentionItems: attention, runs: f.runs }).counts;
+    };
+    expect(lanes(failed)).toMatchObject({ needsYou: 1, done: 0 });
+    // Published, or its commit observed merged: the pull request goal is reached and the work completes.
+    expect(lanes({ ...failed, state: "completed", publication: opened })).toMatchObject({ needsYou: 0, done: 1 });
+    expect(lanes({ ...failed, state: "completed", publication: { ...opened, existing: true,
+      watch: { startedAt: start.toISOString(), nextAt: start.toISOString(), polls: 0, stopped: "merged", fixRounds: 0 } } })).toMatchObject({ needsYou: 0, done: 1 });
+    // A merge goal whose pull request opened waits for the merge, which is not the user's to do here.
+    expect(lanes({ ...failed, completionGoal: "merge", publication: opened })).toMatchObject({ needsYou: 0, done: 1 });
+    expect(lanes({ ...failed, state: "completed", detailCode: "acceptedWithoutVerification" })).toMatchObject({ needsYou: 0, done: 1 });
+    expect(lanes({ ...failed, state: "cancelled" })).toMatchObject({ needsYou: 0, done: 1 });
+  });
+});

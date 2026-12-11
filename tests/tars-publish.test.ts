@@ -17,6 +17,8 @@ import {
 import { buildTarsPublicationBody } from "../src/lib/tars/publication-body";
 import { projectTarsPublishProposals } from "../src/lib/tars/publish-model";
 import { buildTarsOutputs } from "../src/lib/tars/outputs-model";
+import { collectTarsAttention, tarsLaneOf } from "../src/lib/tars/attention";
+import { tarsPublicationSettledByMerge } from "../src/lib/tars/publication";
 
 const NOW = "2026-11-05T00:00:00.000Z";
 const HEAD = "feat/checkout-saved-card-3fa9c1";
@@ -896,4 +898,74 @@ test("automatic publication describes its actual origin in the PR body", async (
   const body = buildTarsPublicationBody({ title: row.title, report, source: "automatic" });
   expect(body).toContain("automatically"); expect(body).not.toContain("after the user confirmed");
   expect(buildTarsPublicationBody({ title: row.title, report, source: "click" })).toContain("after the user confirmed");
+});
+
+describe("a failed publication asks the user until it is settled", () => {
+  const ready = (f: ReturnType<typeof fixture>) => {
+    const initial = f.completed({ completionGoal: "pullRequest" });
+    return f.responsibilities.patch(initial.id, initial.revision, { state: "resultReady", resultVerifiedRunId: initial.agentRunId }, NOW);
+  };
+  const lane = (f: ReturnType<typeof fixture>, id: string) => {
+    const signals = collectTarsAttention(f.responsibilities.snapshot()).filter((signal) => signal.kind !== "result-ready");
+    return { signals, lane: tarsLaneOf(f.responsibilities.get(id)!, new Set(signals.map((signal) => signal.responsibilityId))) };
+  };
+  const automatic = (f: ReturnType<typeof fixture>, row: TarsResponsibility) => f.publisher.publish({ requestId: `auto:${row.id}:${row.revision}`, responsibilityId: row.id,
+    expectedRevision: row.revision, commitMessage: "feat: show the saved card first at checkout", title: "feat: show the saved card first at checkout", source: "automatic" });
+
+  test("a failed step keeps the result in Needs you with its reason until a retry opens the pull request", async () => {
+    const f = fixture();
+    const row = ready(f);
+    expect(lane(f, row.id)).toMatchObject({ signals: [], lane: "done" });
+    f.repo.state.fail.create = 1;
+    expect((await f.confirm(row)).record).toMatchObject({ status: "rejected", reason: "publishFailed" });
+    expect(f.responsibilities.get(row.id)).toMatchObject({ state: "resultReady", publication: { state: "failed", failedStep: "pr" } });
+    expect(lane(f, row.id)).toMatchObject({ lane: "needsYou", signals: [{ kind: "tars-blocked", responsibilityId: row.id, prompt: { kind: "publishFailed", reason: "publishFailed" } }] });
+    expect((await f.confirm(f.responsibilities.get(row.id)!)).record).toMatchObject({ status: "applied", url: URL });
+    expect(f.responsibilities.get(row.id)).toMatchObject({ state: "completed", publication: { state: "opened" } });
+    expect(lane(f, row.id)).toMatchObject({ signals: [], lane: "done" });
+  });
+
+  test("an automatic publication refused before its first step is saved as failed, so the result asks instead of resting in Done", async () => {
+    const f = fixture({ base: "int970" });
+    const row = ready(f);
+    // The workspace's base is not on origin: the remote default would replace it, which only the user confirms.
+    expect((await automatic(f, row)).record).toMatchObject({ status: "rejected", reason: "stale", source: "automatic" });
+    expect(f.repo.commands("push")).toHaveLength(0);
+    const saved = f.responsibilities.get(row.id)!;
+    expect(saved).toMatchObject({ state: "resultReady", publication: { state: "failed", failedStep: "commit", commit: null, reason: "stale", branch: HEAD, base: "int970", agentRunId: row.agentRunId } });
+    expect(lane(f, row.id)).toMatchObject({ lane: "needsYou", signals: [{ kind: "tars-blocked", prompt: { kind: "publishFailed", reason: "stale" } }] });
+    // The retry is the ordinary card: it shows the base it would use, and confirming that base publishes from the start.
+    expect(await f.publisher.preview({ responsibilityId: row.id })).toMatchObject({ base: "main", sourceBase: "int970", reason: null });
+    expect((await f.confirm(saved, { expectedBase: "main" })).record).toMatchObject({ status: "applied", url: URL });
+    expect(f.responsibilities.get(row.id)).toMatchObject({ state: "completed", publication: { state: "opened", base: "main", sourceBase: "int970" } });
+    expect(lane(f, row.id)).toMatchObject({ signals: [], lane: "done" });
+  });
+
+  test("a refusal the user saw on the card they clicked changes nothing on the work", async () => {
+    const f = fixture({ base: "int970" });
+    const row = ready(f);
+    expect((await f.confirm(row)).record).toMatchObject({ status: "rejected", reason: "stale" });
+    expect(f.responsibilities.get(row.id)).toMatchObject({ revision: row.revision });
+    expect(f.responsibilities.get(row.id)!.publication).toBeUndefined();
+  });
+
+  test("an observed merge of the failed commit or a cancel ends the ask", async () => {
+    const f = fixture();
+    const row = ready(f);
+    f.repo.state.fail.create = 1;
+    await f.confirm(row);
+    const failed = f.responsibilities.get(row.id)!;
+    expect(lane(f, row.id).lane).toBe("needsYou");
+    const settled = tarsPublicationSettledByMerge(failed, { state: "MERGED", number: 12, url: URL, headRefName: HEAD, headRefOid: SHA, baseRefName: "main", isCrossRepository: false }, NOW)!;
+    const merged = f.responsibilities.patch(failed.id, failed.revision, settled, NOW);
+    expect(merged).toMatchObject({ state: "completed", publication: { state: "opened", watch: { stopped: "merged" } } });
+    expect(lane(f, row.id)).toMatchObject({ signals: [], lane: "done" });
+    const other = ready(f);
+    f.repo.state.existing = null; f.repo.state.fail.create = 1;
+    await f.confirm(other);
+    expect(lane(f, other.id).lane).toBe("needsYou");
+    const current = f.responsibilities.get(other.id)!;
+    f.responsibilities.patch(current.id, current.revision, { state: "cancelled" }, NOW);
+    expect(lane(f, other.id)).toMatchObject({ signals: [], lane: "done" });
+  });
 });

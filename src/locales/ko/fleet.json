@@ -413,7 +413,8 @@
     "openInTars": "Tars에서 열기",
     "openInTarsLabel": "Tars에서 {{title}} 열기",
     "ask": "Tars의 질문: {{question}}",
-    "unverifiedCompletion": "Stave가 이 작업의 완료를 확인하지 못했습니다. Tars에서 어떻게 할지 고르세요."
+    "unverifiedCompletion": "Stave가 이 작업의 완료를 확인하지 못했습니다. Tars에서 어떻게 할지 고르세요.",
+    "publishFailed": "이 결과를 게시하지 못했습니다: {{reason}} Tars에서 다시 시도해 주세요."
   },
   "owner": {
     "tars": "Tars",

@@ -1520,7 +1520,13 @@ and commit without changing its draft status. If the create command fails or
 its response is incomplete, Stave checks GitHub for that same PR before
 reporting a failure. If it cannot verify the match, the PR goal stays unfinished. Each step is saved on the work, so **Retry**
 continues where it stopped, and a restart in the middle turns it into a
-retryable stop. A failed publish whose commit reached a pull request another
+retryable stop. While a publication stands failed, its result is in **Needs
+you** (and in Fleet as blocked work) with the reason and **Retry publishing**,
+which opens the card again; it leaves when the pull request opens, its commit
+is observed merged, or you cancel the work. An automatic publication refused
+before its first step (for example because the base branch is missing on
+origin) is saved as a failed publication too, so it asks you instead of
+resting in **Done**. A failed publish whose commit reached a pull request another
 way and merged is recorded as published and merged, and work that only waited
 for that pull request completes: Stave reads the branch's merged pull requests
 for three hours after the failure, once at each start after that, and whenever

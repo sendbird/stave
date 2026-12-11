@@ -450,7 +450,8 @@
     "openInTars": "Open in Tars",
     "openInTarsLabel": "Open {{title}} in Tars",
     "ask": "Tars asks: {{question}}",
-    "unverifiedCompletion": "Stave could not verify that this work is done. Choose what to do in Tars."
+    "unverifiedCompletion": "Stave could not verify that this work is done. Choose what to do in Tars.",
+    "publishFailed": "Publishing this result failed: {{reason}} Retry it in Tars."
   },
   "owner": {
     "tars": "Tars",
