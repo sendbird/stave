@@ -591,7 +591,7 @@ In **Issues**, **Ask Tars** drafts a GitHub, Jira or Crane issue's title, link a
 In a Markdown editor's **More** menu, **Ask Tars** attaches the current document, including `.stave/context/plans/*.md` (32 KB total text). To share a document by link, paste the link into your message. Existing draft text and files stay; edit your direction and send to start. Pasted Slack thread links tell the execution lead to read with your Slack tools read-only, or ask for pasted text if unavailable; no Slack token setup is needed.
 
 
-Tars keeps status replies to four short lines: Done, Not working, Needs you and Next, omitting empty items. Results show a one-line headline; open Full summary for the original text, criteria, evidence and diagnostics. Long record lines show their full text on hover.
+Tars answers in plain, complete sentences sized to the question, reads short follow-ups such as "why?" from the conversation, puts what needs you first and ends a status answer with the next step. When it cannot do something, it says what stops it and offers the closest alternative. Results show a one-line headline; open Full summary for the original text, criteria, evidence and diagnostics. Long record lines show their full text on hover.
 
 While Stave has work it continues without you (a turn in progress, a running agent run or Tars execution, or a run waiting for a usage reset or an outside event such as pull request checks), it keeps the Mac from idle sleep. Once everything left waits for you (an approval, a question, a secret request, a sign-off or a pause only you can lift), the Mac may sleep again. The screen may turn off; a closed lid can still put a Mac to sleep. Unattended work can continue through long turns and wait for a provider usage reset on its own. A run can end at its deadline or at the 200-turn ceiling it shares with its supervised helpers. The lead integrates changes, commits them and runs final checks itself in the reporting turn, using Stave workspace check scripts when configured. Helpers must not push or open pull requests.
 
@@ -1128,7 +1128,14 @@ message Tars could not answer, including interrupted reasoning, shows a notice
 in its reply's place; **Edit and resend** puts its words back in the message box
 to send as a new message. A timeout (five minutes per attempt), a cut-short
 answer or a passing model problem is retried once by itself, and the message
-says it is trying once more; anything else, or a second failure, is not retried.
+says it is trying once more. If the selected conversation model cannot be used,
+Tars answers once on the provider's default model, and a note under the answer
+says so. A reply the model writes as plain prose, or with any text around its
+structured reply, is kept as written, without proposals. A short reply that
+only declines, with no reason or next step, gets a note suggesting you add
+details or choose another conversation model. Anything
+else, or a second failure, is not retried, and the notice says why and what to
+do next, such as checking the account or choosing another conversation model.
 Before a Codex model turn starts, temporary workspace-routing discovery failures
 get up to two short retries. If starting still fails, Stave shows a short error
 so you can try again. An executing turn is never replayed by this recovery.

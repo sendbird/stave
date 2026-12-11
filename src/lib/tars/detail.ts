@@ -4,6 +4,7 @@ import { parseAgentRunTurnStartFailure } from "@/lib/agent-runs/turn-start-failu
 import { TARS_MESSAGE_FAILURE_TEXT, TarsMessageFailureCodeSchema, type TarsMessage, type TarsMessageFailureCode } from "./conversation";
 import { TarsDetailCodeSchema, type TarsDetailCode, type TarsResponsibility } from "./types";
 import { hasEndedTarsExecution } from "./continuation";
+import { classifyTarsMessageFailure, type TarsMessageFailureKind } from "./message-failure";
 
 /** The fields a detail line reads; a responsibility and an activity entry both carry them. */
 export type TarsDetailFields = Pick<TarsResponsibility, "detail" | "detailCode" | "detailParams">;
@@ -100,17 +101,33 @@ const FAILURE_KEYS = {
   agentsUnavailable: "shell:tars.messageFailure.agentsUnavailable",
 } as const satisfies Record<TarsMessageFailureCode, I18nKey>;
 
-/** A message saved before failure codes existed is recognized by its fixed English diagnostic. */
+/**
+ * A message saved before failure codes existed is recognized by its fixed
+ * English diagnostic; a reasoning failure's diagnostic continues with its cause.
+ */
 function legacyFailureCode(error: string): TarsMessageFailureCode | null {
   for (const code of TarsMessageFailureCodeSchema.options) if (TARS_MESSAGE_FAILURE_TEXT[code] === error) return code;
-  return null;
+  return error.startsWith(`${TARS_MESSAGE_FAILURE_TEXT.reasoningFailed} `) ? "reasoningFailed" : null;
 }
 
-/** The translated reason a conversation message failed, or null when it did not. */
+/** A reasoning failure says why it stopped and the way on that fits that cause (`classifyTarsMessageFailure`). */
+const REASONING_FAILURE_KEYS = {
+  tooLong: "shell:tars.messageFailure.tooLong",
+  unreadable: "shell:tars.messageFailure.unreadable",
+  signIn: "shell:tars.messageFailure.signIn",
+  usageLimit: "shell:tars.messageFailure.usageLimit",
+  modelUnavailable: "shell:tars.messageFailure.modelUnavailable",
+  unavailable: "shell:tars.messageFailure.unavailable",
+  refused: "shell:tars.messageFailure.refused",
+  other: "shell:tars.messageFailure.reasoningFailed",
+} as const satisfies Record<TarsMessageFailureKind, I18nKey>;
+
+/** The translated reason a conversation message failed, with what to do next, or null when it did not. */
 export function describeTarsMessageFailure(message: Pick<TarsMessage, "error" | "errorCode">): string | null {
   if (message.error === null) return null;
   const code = TarsMessageFailureCodeSchema.safeParse(message.errorCode);
   const known = code.success ? code.data : legacyFailureCode(message.error);
+  if (known === "reasoningFailed") return i18n.t(REASONING_FAILURE_KEYS[classifyTarsMessageFailure(message.error)]);
   return known ? i18n.t(FAILURE_KEYS[known]) : message.error;
 }
 

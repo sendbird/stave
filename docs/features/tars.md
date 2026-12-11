@@ -15,9 +15,17 @@ conditions. Selecting a request example fills the composer without sending it.
 Icon buttons show their action in a tooltip on hover or keyboard focus,
 including the header, side views, question navigation and attachment removal.
 
-Tars replies in your language in up to four short lines: **Done**, **Not working**,
-**Needs you**, and **Next**, omitting empty items. Technical details appear only
-when requested. Result and report headlines show one plain sentence; **Full
+Tars replies in your language in plain, complete sentences, and the length
+follows the question: a sentence or two for a quick question, more when you ask
+about several pieces of work or ask for depth. It works out what you mean from
+the conversation, so a short follow-up such as "why?" or "go ahead" refers to
+what you were just discussing; when a message could mean two things, it says
+which reading it took, and asks only when the readings would lead to different
+actions. Status answers put what needs you first and end with the next step.
+When Tars cannot do something, it says what stops it and offers the closest
+thing it can do or what you can do in Stave instead. Questions that need no
+work in Stave are answered directly. Technical details appear only when
+requested. Result and report headlines show one plain sentence; **Full
 summary…** keeps the complete summary, criteria, evidence and diagnostics.
 Long record and Activity descriptions stay on one line with their full text on hover.
 
@@ -481,8 +489,22 @@ reports on the work.
   of its execution lead; nothing is cut. One reasoning attempt times out after
   five minutes. A timeout, a cut-short answer or a passing provider problem (a
   rate limit, an overload, a dropped connection) is retried once by itself, with
-  the same input, and the message says so while it retries; a second failure,
-  a refusal, an account problem or a reply Stave cannot read fails the message.
+  the same input, and the message says so while it retries. When the selected
+  conversation model cannot be used (it does not exist, the account cannot use
+  it, or the installed CLI does not support it yet), Tars answers that message
+  once on the provider's default model, with the same account; the message says
+  so while it runs, and a note under the answer keeps saying which model wrote
+  it, even after a later retry. Cancelling the message also cancels that
+  default-model attempt. Actions are read only when the whole answer is one
+  structured reply, optionally inside one code fence. Any text before or after
+  it makes the whole answer prose: it is kept as the reply as written and
+  nothing is proposed from it, so an explanation that quotes an example of the
+  structured reply never proposes the example. A short answer that only
+  declines, with no reason, question or other way on, stays the answer, and a
+  note under it suggests adding details or choosing another conversation model.
+  A second failure, a refusal or an account problem fails the message, and its
+  notice says why and what to do next (send it again later, check the account,
+  choose another conversation model, or split a request that was too long).
   Before a Codex model turn starts, temporary workspace-routing discovery
   failures get up to two short retries. If starting still fails, Stave shows a
   short error so you can try again; it does not replay an executing turn.
@@ -799,7 +821,8 @@ automatically, to avoid repeated cost. Send it again.
 **Does Tars cost usage while idle?** Unchanged observations and reads start no
 model call. Each message or automatic follow-up starts one reasoning job on
 the conversation model. It may make an initial call plus two inspection rounds,
-with one transient retry per round: up to six provider attempts. Delegated work
+with one extra attempt per round (a transient retry, or one attempt on the
+provider's default model): up to six provider attempts. Delegated work
 uses the execution model.
 
 ---
@@ -861,7 +884,10 @@ Messages, answers and action outcomes survive restart. If a send fails, a
 notice at the end of the conversation says so and **Retry** sends the
 unchanged draft again as the same message, so a send whose response was lost
 is recovered rather than duplicated. A message Tars could not answer shows a
-notice in place of its reply with the reason; an interrupted reasoning request
+notice in place of its reply with the reason and what to do next, read from
+the failure: the account is signed out, a usage limit was reached, the
+conversation model cannot be used, the model did not respond in time or
+declined, the message was too long, or its answer could not be read; an interrupted reasoning request
 is marked failed rather than run again. **Edit and resend** puts the message's
 words (and its working-changes choice, but not its files) back in the message
 box to send as a new message. Reads and unchanged execution

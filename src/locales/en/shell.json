@@ -1441,8 +1441,11 @@
       "retrying": {
         "timeout": "The first attempt took too long. Tars is trying once more.",
         "truncated": "The first answer was cut short. Tars is trying once more.",
-        "provider": "The model had a temporary problem. Tars is trying once more."
+        "provider": "The model had a temporary problem. Tars is trying once more.",
+        "model": "The selected conversation model could not be used. Tars is answering with the provider's default model."
       },
+      "answeredOnDefaultModel": "The selected conversation model could not be used, so the provider's default model wrote this answer. You can choose another conversation model in Tars settings.",
+      "noNextStep": "Tars did not say why or what to try instead. Add details and send it again, or choose another conversation model in Tars settings.",
       "waiting": {
         "earlierAction": "Waiting for the result of an earlier action. It starts within a minute either way.",
         "earlierAnswer": "Waiting for delivery of an earlier answer. This message starts within a minute either way.",
@@ -1879,8 +1882,15 @@
     },
     "messageFailure": {
       "interrupted": "Tars stopped before its reply was saved. Send the message again.",
-      "reasoningFailed": "Check the state of your work before sending it again.",
-      "agentsUnavailable": "Your saved agents did not load in time, so this message was not sent to Tars. Send it again."
+      "reasoningFailed": "Tars could not answer this message, and it started no work. Send it again; if it keeps failing, choose another conversation model in Tars settings.",
+      "agentsUnavailable": "Your saved agents did not load in time, so this message was not sent to Tars. Send it again.",
+      "tooLong": "This message, its attachments and the recent conversation were more than Tars can read in one answer. Split the request, attach fewer files, or clear the conversation, then send it again.",
+      "unreadable": "The conversation model answered in a form Tars could not read, so this message started no work. Send it again; if it happens again, choose another conversation model in Tars settings.",
+      "signIn": "The conversation model's account is signed out or has no access. Check the account in Settings, or choose another account or model in Tars settings, then send it again.",
+      "usageLimit": "The conversation model's account reached a usage limit. Send it again after the limit resets, or choose a model from another provider in Tars settings.",
+      "modelUnavailable": "The conversation model cannot be used with this account right now. Choose another conversation model in Tars settings, then send it again.",
+      "unavailable": "The conversation model did not respond in time. Send it again in a moment, or choose another conversation model in Tars settings.",
+      "refused": "The conversation model declined to answer this message. Rephrase it and send it again, or choose another conversation model in Tars settings."
     },
     "acceptCompletion": "Accept as done",
     "decision": {

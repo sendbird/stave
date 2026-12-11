@@ -162,8 +162,9 @@ export function createTarsConversationService(ports: ConversationPorts) {
   }
 
   async function abort(messageId: string) {
-    for (let round = 0; round <= TARS_INSPECTION_ROUNDS; round++) {
-      const identity = tarsMessageRunIdentity(messageId, round);
+    // Each round runs on the selected model and, after a fallback, as its own run on the default model.
+    for (let round = 0; round <= TARS_INSPECTION_ROUNDS; round++) for (const defaultModel of [false, true]) {
+      const identity = tarsMessageRunIdentity(messageId, round, defaultModel);
       const aggregate = await ports.coordinator.get(identity);
       if (aggregate?.step.executionId && aggregate.step.status !== "completed") await ports.coordinator.cancel({ ...identity,
         expectedExecutionId: aggregate.step.executionId, idempotencyKey: `${identity.runId}:cancel` });
