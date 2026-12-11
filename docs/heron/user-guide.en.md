@@ -1266,6 +1266,17 @@ completed-work checks and final confirmation.
 
 Full details: https://github.com/sendbird/stave/blob/main/docs/features/tars.md
 
+### Keep several Tars profiles
+
+A profile is a Tars of its own, with its own conversation, work, instructions and message draft. Every profile's work keeps running whichever one you are looking at.
+
+1. Select the title of the Tars header (the profile's name) to open the switcher. Each profile shows what runs and what needs you in it; the title shows an amber count when another profile needs you.
+2. Choose **New profile…**, pick a starting point under **Start from** (**General**, **Bug fixer**, **PR finisher**, **Researcher**, **Docs keeper** or **UI polisher**), change any field and select **Create**. Nothing is created before that.
+3. Under **Repositories**, keep **All repositories** or pick the ones the profile works in. Asked for work elsewhere, it says so and names a profile that covers it; it starts there only when you ask in your own message and confirm.
+4. Choose a profile in the switcher to change the conversation, the Work tray and where the message box sends. What you typed stays with its profile.
+5. **Manage profiles…** reorders, pins, edits, archives and restores. A profile with unfinished work cannot be archived; the list names what is left. The default profile cannot be archived.
+
+**Tars settings** are shared by all profiles. A profile's own autonomy level, reasoning model, concurrent work limit and **Always allow** rules apply only to it. With more than one profile, notifications name the profile, and opening one shows it.
 
 ## Tars bulk control and cleanup
 

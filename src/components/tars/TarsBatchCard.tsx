@@ -1,4 +1,7 @@
 import { tarsBatchOutcomeCounts } from "@/lib/tars/batch-outcome";
+import { tarsBatchBelongsToProfile } from "@/lib/tars/profile-view";
+import { useShownTarsBridge } from "@/store/tars-profiles-store";
+import { useTarsResponsibilities } from "@/store/tars-snapshot-store";
 import { tarsControlReasonKey } from "@/lib/tars/control-reasons";
 import { formatResourceBytes } from "@/lib/performance/resource-manager";
 import { tarsBatchStyles as batchStyles } from "./tars-batch.styles";
@@ -107,7 +110,8 @@ export function TarsBatchCard({ record, busy, error, onConfirm, onRestore, onDec
 /** Runs one batch operation through the host and keeps the card's own busy and error state. */
 function useBatchOperation(initial: TarsBatchRecord | null) {
   const { t } = useTranslation(["shell"]);
-  const bridge = typeof window === "undefined" ? undefined : window.api?.tars;
+  // A preview from the tray reads the work of the profile on screen.
+  const bridge = useShownTarsBridge();
   const [record, setRecord] = useState(initial);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
@@ -158,9 +162,11 @@ export function TarsCleanupEntry() {
 /**
  * Batches confirmed outside the conversation (the Done lane), read from the
  * host and refreshed on change. The conversation places each at its own time.
+ * `profileId` keeps the ones whose work belongs to that profile.
  */
-export function useTarsBatchRecords() {
-  const bridge = typeof window === "undefined" ? undefined : window.api?.tars;
+export function useTarsBatchRecords(profileId?: string) {
+  const bridge = useShownTarsBridge();
+  const responsibilities = useTarsResponsibilities();
   const [records, setRecords] = useState<TarsBatchRecord[]>([]);
   const [error, setError] = useState(false);
   useEffect(() => {
@@ -170,7 +176,9 @@ export function useTarsBatchRecords() {
     const stop = bridge?.onChanged?.(read);
     return () => { alive = false; stop?.(); };
   }, [bridge]);
-  const shown = useMemo(() => records.filter(record => !record.proposal && record.state !== "proposed" && record.state !== "declined"), [records]);
+  // The host keeps one list for every profile; a conversation shows the batches of its own profile's work.
+  const shown = useMemo(() => records.filter(record => !record.proposal && record.state !== "proposed" && record.state !== "declined"
+    && (!profileId || tarsBatchBelongsToProfile(record, responsibilities, profileId))), [profileId, records, responsibilities]);
   return { records: shown, error };
 }
 

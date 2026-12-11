@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { shownTarsBridge } from "@/store/tars-profiles-store";
 import { Image as ImageIcon, X } from "lucide-react";
 import { i18n, useTranslation } from "@/i18n";
 import { Button } from "@/components/aui/components/Button";
@@ -35,7 +36,8 @@ function readSavedImage(messageId: string, index: number): { pending: Promise<st
     reads.set(key, hit);
     return hit;
   }
-  const read = typeof window === "undefined" ? undefined : window.api?.tars?.getAttachmentImage;
+  // A saved image is read from the conversation of the profile on screen, where its message is.
+  const read = shownTarsBridge()?.getAttachmentImage;
   const entry: { pending: Promise<string | null>; value: TarsSavedImage } = { pending: Promise.resolve(null), value: read ? undefined : null };
   entry.pending = read
     ? read({ messageId, index }).then((image) => { entry.value = image?.dataUrl ?? null; return entry.value; },

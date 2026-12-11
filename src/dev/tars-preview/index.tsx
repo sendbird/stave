@@ -24,6 +24,7 @@ import { EMPTY_FLEET_ATTENTION, useFleetAttentionStore } from "@/store/fleet-att
 import { useFleetAgentRunsStore } from "@/store/fleet-agent-runs-store";
 import { useFleetFocusStore } from "@/store/fleet-focus-store";
 import { publishTarsSnapshot } from "@/store/tars-snapshot-store";
+import { subscribeTarsProfiles } from "@/store/tars-profiles-store";
 import { buildTarsTrayFixtures } from "./tars-fixtures";
 import { addTarsAgentRequestFixtures, isTarsAgentRequestPreview, previewTarsRequestAnswer } from "./tars-agent-request-fixtures";
 import { addTarsCardCases, addTarsMergeArchiveCases } from "./tars-card-fixtures";
@@ -40,6 +41,7 @@ import { tarsClearWorkRequestId, tarsWorkResetPlan } from "@/lib/tars/clearing";
 import { buildTarsInsightsFixtures } from "./tars-insights-fixtures";
 import { buildTarsStartRepositoryFixtures } from "./tars-start-fixtures";
 import { TARS_IDENTITY_UNSAVED_AT } from "@/lib/tars/default-instructions";
+import { assignTarsProfileFixtures, withTarsProfileFixtures } from "./tars-profile-fixtures";
 import { buildTarsAwayFixtures, createPreviewAwayBridge, syncTarsAwayPreview, TARS_AWAY_PREVIEW_GAP_MS } from "./tars-away-fixtures";
 
 /** UI-only fixture: session storage simulates reload, never real provider or host execution. */
@@ -175,6 +177,9 @@ export function TarsPreview() {
       snapshot = { ...snapshot, responsibilities: snapshot.responsibilities.map((row) => row.state === "completed" ? { ...row, updatedAt: ended } : row) };
     }
     // `requests=…`: approvals and questions the agents of Tars-owned work ask the user (`tars-agent-request-fixtures.ts`).
+    // `profiles=true`: three profiles, each with its own work, conversation and draft (`tars-profile-fixtures.ts`).
+    const profilesMode = params.get("profiles") === "true";
+    if (profilesMode) snapshot = assignTarsProfileFixtures(snapshot);
     const requestMode = params.get("requests");
     if (isTarsAgentRequestPreview(requestMode) && !sessionStorage.getItem(identityKey))
       snapshot = addTarsAgentRequestFixtures(snapshot, requestMode, { start: new Date(now), korean: params.get("lang") === "ko" });
@@ -567,7 +572,10 @@ export function TarsPreview() {
         Object.assign(message, { state: "cancelled", revision: message.revision + 1 }); saveConversation(); return tarsMessageView(structuredClone(message));
       },
     };
-    window.api = { ...window.api, tars: insights ? { ...bridge, getUsage: insights.getUsage } : bridge, ...(insights ? { repositoryMemory: insights.repositoryMemory } : {}), ...(side ? { sourceControl: { ...window.api?.sourceControl,
+    const shared = profilesMode ? withTarsProfileFixtures(bridge, { now, korean: params.get("lang") === "ko", getSnapshot: () => snapshot }) : bridge;
+    // The app subscribes once for every surface (`useTarsChangeSubscription`); this preview mounts the view alone.
+    if (profilesMode) subscribeTarsProfiles(shared);
+    window.api = { ...window.api, tars: insights ? { ...shared, getUsage: insights.getUsage } : shared, ...(insights ? { repositoryMemory: insights.repositoryMemory } : {}), ...(side ? { sourceControl: { ...window.api?.sourceControl,
       getReviewDiff: async () => structuredClone(side.diff), getReviewFileDiff: async ({ path }: { path: string }) => side.fileDiff(path) } } : {}) } as typeof window.api;
     // "Show in Fleet" leaves this preview's only surface; record where it would land.
     useFleetFocusStore.subscribe(({ request }) => { if (request) document.documentElement.dataset.previewFleetFocus = `${request.workspaceId}/${request.taskId}`; });

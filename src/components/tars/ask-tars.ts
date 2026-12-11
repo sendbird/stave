@@ -8,11 +8,18 @@ import { buildTarsDocumentDraft, buildTarsIssueDraft, buildTarsTaskMessageDraft,
 import { useAppStore } from "@/store/app.store";
 import { hydrateTarsDraft, setTarsDraftTarget } from "@/store/tars-draft-store";
 import { stageTarsIntake, stageTarsTaskMessageIntake } from "@/store/tars-intake";
+import { shownTarsProfileBridge } from "@/store/tars-profiles-store";
 import { tarsProjectName } from "./TarsIntakeSource";
+
+/** The draft these entries fill is the one of the profile the Tars panel shows. */
+function hydrateShownTarsDraft(): Promise<void> {
+  const { bridge, profileId } = shownTarsProfileBridge(window.api?.tars);
+  return hydrateTarsDraft(bridge, profileId);
+}
 
 /** Opens a reviewable draft; this path never calls sendMessage or admits work. */
 export async function openTarsIntake(draft: TarsIntakeDraft): Promise<void> {
-  await hydrateTarsDraft(window.api?.tars);
+  await hydrateShownTarsDraft();
   stageTarsIntake(draft);
   useAppStore.getState().openTars();
 }
@@ -39,7 +46,7 @@ export async function askTarsAboutTaskMessage(args: { taskId: string; messageId:
     const workspaceId = state.taskWorkspaceIdById[args.taskId] ?? state.activeWorkspaceId;
     const repository = state.recentRepositories.find((entry) => entry.workspaces.some((workspace) => workspace.id === workspaceId));
     const source = { kind: "task" as const, taskId: task.id, taskTitle: task.title, workspaceId, project: tarsProjectName(repository?.repositoryPath) };
-    await hydrateTarsDraft(window.api?.tars);
+    await hydrateShownTarsDraft();
     stageTarsTaskMessageIntake(buildTarsTaskMessageDraft({ source, role: message.role, content: message.content,
       request: i18n.t("shell:tars.intake.taskMessageRequest") }), source);
     useAppStore.getState().openTars();
@@ -84,7 +91,7 @@ export async function askTarsAboutPrCi(url: string): Promise<void> {
 
 export async function openTarsPrCiFixDraft(url: string): Promise<void> {
   try {
-    await hydrateTarsDraft(window.api?.tars);
+    await hydrateShownTarsDraft();
     if (stageTarsPrCiFix(url)) useAppStore.getState().openTars();
   } catch { toast.error(i18n.t("shell:tars.intake.failed")); }
 }

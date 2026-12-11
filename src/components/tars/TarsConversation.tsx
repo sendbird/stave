@@ -264,7 +264,7 @@ function TarsWorkingChangesToggle({ pressed, disabled, onPressedChange }: { pres
   </>;
 }
 
-export function TarsConversation({ state, name, initialSettings, titleOf, rowOf, workspaceNameOf, onOpenTask, agentNameOf, flows, floor, responsibilities, onAnswer, onDismissDecision, sidePanel, controller, publish, onOpenPublish, composerStatus, draftBridge, requestBridge, clear, suggestions }: {
+export function TarsConversation({ state, name, initialSettings, titleOf, rowOf, workspaceNameOf, onOpenTask, agentNameOf, flows, floor, responsibilities, onAnswer, onDismissDecision, sidePanel, controller, publish, onOpenPublish, composerStatus, draftBridge, draftProfileId, requestBridge, clear, suggestions }: {
   state: TarsConversationState; name: string; initialSettings: TarsConversationSettings; titleOf?: (responsibilityId: string) => string | undefined;
   rowOf?: TarsDecisionCardProps["rowOf"];
   workspaceNameOf?: TarsDecisionCardProps["workspaceNameOf"];
@@ -289,6 +289,8 @@ export function TarsConversation({ state, name, initialSettings, titleOf, rowOf,
   composerStatus?: ReactNode;
   /** Where the draft is saved across restarts; absent, it lasts for this window. */
   draftBridge?: Pick<TarsBridgeApi, "getDraft" | "saveDraft">;
+  /** The profile this conversation is of, whose draft `draftBridge` reads and writes; absent is the default profile. */
+  draftProfileId?: string;
   /** Where an answer to an agent's request is sent; absent, the app's Tars bridge. */
   requestBridge?: TarsBridgeApi;
   /** Clear proposals, clear records and their Undo; absent on bridges without clearing. */
@@ -322,9 +324,9 @@ export function TarsConversation({ state, name, initialSettings, titleOf, rowOf,
   const includeWorkingChanges = useTarsDraftStore((draft) => draft.includeWorkingChanges);
   const draftReady = useTarsDraftStore((draft) => draft.ready);
   useEffect(() => {
-    void hydrateTarsDraft(draftBridge);
+    void hydrateTarsDraft(draftBridge, draftProfileId);
     return () => { void flushTarsDraft(); };
-  }, [draftBridge]);
+  }, [draftBridge, draftProfileId]);
   const [answerErrors, setAnswerErrors] = useState<ReadonlyMap<string, string>>(new Map());
   // The conversation's error came from a send: its notice says the words were not sent and Retry sends them again.
   const [sendFailed, setSendFailed] = useState(false);
@@ -342,7 +344,7 @@ export function TarsConversation({ state, name, initialSettings, titleOf, rowOf,
   const decisionIds = useMemo(() => new Set(decisions.map((view) => view.id)), [decisions]);
   // What the agents of Tars-owned work ask the user; an answer's record is read into the conversation once the host settled it.
   const requests = useTarsAgentRequests({ responsibilities, decisions, bridge: requestBridge, onSettled: () => { void state.refresh(); } });
-  const batches = useTarsBatchRecords();
+  const batches = useTarsBatchRecords(draftProfileId);
   const allowRecords = useTarsAllowRecords();
   const timeline = useMemo(() => [
     ...(state.conversation?.messages ?? []).map((value) => ({ kind: "message" as const, id: `message:${value.id}`, at: value.createdAt, value })),

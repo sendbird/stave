@@ -3321,6 +3321,121 @@
         "followUp": "Follow up"
       },
       "doneMergedKept": "Done: PR merged — the workspace was kept: {{reasons}}"
+    },
+    "profiles": {
+      "switcher": {
+        "label": "Profile: {{name}}",
+        "labelWithStatus": "Profile: {{name}}, {{status}}",
+        "group": "Profiles",
+        "new": "New profile…",
+        "manage": "Manage profiles…",
+        "edit": "Edit this profile…"
+      },
+      "dialog": {
+        "createTitle": "New profile",
+        "createDescription": "A profile is its own Tars, with its own conversation, work and instructions. Nothing is created until you press Create.",
+        "editTitle": "Edit profile",
+        "editDescription": "Changes apply from this profile's next message and next piece of work.",
+        "template": "Start from",
+        "templateHint": "A template fills the fields below. You can change any of them before you create the profile.",
+        "name": "Name",
+        "purpose": "Purpose",
+        "purposePlaceholder": "One line that says what this profile is for",
+        "instructions": "Instructions",
+        "instructionsHint": "Added after Tars's standing instructions, for this profile's conversation and its work.",
+        "scope": "Repositories",
+        "scopeAll": "All repositories",
+        "scopeHint": "Outside the chosen repositories, this profile says the work is out of scope and names a profile that covers it. It starts work there only when you ask for it in your own message and confirm.",
+        "scopeEmpty": "No repositories are registered yet, so this profile works in all of them.",
+        "scopeNone": "Choose at least one repository, or turn on All repositories.",
+        "autonomy": "How independently it acts",
+        "autonomyInherit": "Same as Tars settings ({{level}})",
+        "model": "Reasoning model",
+        "modelInherit": "Same as Tars settings",
+        "modelInheritDescription": "Uses the reasoning model chosen in Tars settings.",
+        "modelHint": "A model from another provider uses that provider's default account.",
+        "concurrent": "Work at the same time",
+        "concurrentOption_one": "{{count}} piece of work",
+        "concurrentOption_other": "{{count}} pieces of work",
+        "concurrentNone": "No limit of its own",
+        "concurrentHint": "More work waits in this profile's queue. The limit across all profiles in Tars settings still applies.",
+        "create": "Create",
+        "save": "Save",
+        "cancel": "Cancel",
+        "refusal": {
+          "nameTaken": "Another profile already has this name.",
+          "unknownRepository": "One of the repositories is no longer registered. Choose again.",
+          "tooMany": "There are too many profiles. Restore an archived one instead.",
+          "archived": "Restore this profile before you change it.",
+          "notFound": "This profile no longer exists.",
+          "defaultProfile": "The default profile cannot be archived.",
+          "unfinishedWork": "This profile still has unfinished work.",
+          "failed": "The profile could not be saved. Try again."
+        }
+      },
+      "manage": {
+        "title": "Profiles",
+        "description": "Each profile keeps its own conversation and work. Archiving hides a profile and keeps all of its history.",
+        "default": "Default",
+        "current": "Showing",
+        "archivedHeading": "Archived",
+        "open": "Open",
+        "edit": "Edit",
+        "archive": "Archive",
+        "restore": "Restore",
+        "moveUp": "Move {{name}} up",
+        "moveDown": "Move {{name}} down",
+        "pin": "Keep {{name}} at the top",
+        "unpin": "Stop keeping {{name}} at the top",
+        "archivedNotice": "{{name}} was archived. Its conversation and work are kept.",
+        "undo": "Undo",
+        "unfinishedTitle": "{{name}} cannot be archived yet",
+        "unfinishedWork_one": "{{count}} piece of work has not ended:",
+        "unfinishedWork_other": "{{count}} pieces of work have not ended:",
+        "unfinishedMessages_one": "{{count}} message is still being answered or waits for your decision.",
+        "unfinishedMessages_other": "{{count}} messages are still being answered or wait for your decision.",
+        "unfinishedMore_one": "and {{count}} more",
+        "unfinishedMore_other": "and {{count}} more",
+        "unfinishedHint": "Finish or stop them in this profile, then archive it.",
+        "scopeAll": "All repositories",
+        "scopeCount_one": "{{count}} repository",
+        "scopeCount_other": "{{count}} repositories",
+        "failed": "The change could not be saved. Try again.",
+        "close": "Close"
+      },
+      "settingsNote": "These settings apply to every profile. The name, instructions, repositories, autonomy and reasoning model of \"{{name}}\" are in Edit this profile.",
+      "templates": {
+        "general": {
+          "name": "General",
+          "purpose": "Takes any request in any repository.",
+          "instructions": "Work on whatever I ask, in any repository.\n- Before starting, say the outcome in one sentence and which repository it is in.\n- Keep each piece of work small enough to review in one sitting; split a larger request.\n- When a request could mean two different things, ask before starting."
+        },
+        "bugFixer": {
+          "name": "Bug fixer",
+          "purpose": "Reproduces reported bugs and fixes them at the cause.",
+          "instructions": "Fix reported bugs.\n- Reproduce the bug first and keep the reproduction as a failing test.\n- Fix the cause, not the symptom, and say what the cause was.\n- Look for the same mistake elsewhere, then fix or list each place.\n- Do not refactor or add features while fixing a bug.\n- Finish with the test passing and the commands you ran."
+        },
+        "prFinisher": {
+          "name": "PR finisher",
+          "purpose": "Takes open pull requests to a state that can merge.",
+          "instructions": "Finish pull requests that are already open.\n- Read the review comments and failing checks before changing anything.\n- Address every unresolved comment: change the code, or reply with the reason it stays.\n- Fix a failing check at its cause; never skip, disable or weaken a check.\n- Keep the pull request's scope and suggest a follow-up for anything outside it.\n- Never merge without my confirmation."
+        },
+        "researcher": {
+          "name": "Researcher",
+          "purpose": "Investigates a question and reports findings without changing code.",
+          "instructions": "Answer questions by reading code, history and documentation.\n- Change no files and open no pull requests.\n- Give the conclusion first, then the evidence with file paths and line numbers.\n- Separate what you verified from what you infer, and say what you could not check.\n- When there are options, compare them and recommend one."
+        },
+        "docsKeeper": {
+          "name": "Docs keeper",
+          "purpose": "Keeps documentation in step with the code.",
+          "instructions": "Keep the documentation accurate.\n- Check every statement against the current code before writing it.\n- Update the page that already covers a topic instead of adding a new one.\n- Write plain, complete sentences and keep examples runnable.\n- Change documentation only; report code defects you find instead of fixing them.\n- Run the documentation checks the repository has."
+        },
+        "uiPolisher": {
+          "name": "UI polisher",
+          "purpose": "Fixes layout, spacing and visual defects with the design system.",
+          "instructions": "Fix visual and layout defects.\n- Use the product's design system components and tokens; add no one-off values.\n- Check the rendered page, not only the code: alignment, spacing, truncation and focus order.\n- Check light and dark themes, narrow and wide windows, and every language the product ships.\n- Show the screen before and after.\n- Change appearance only; keep behavior as it is."
+        }
+      }
     }
   },
   "contentSearch": {

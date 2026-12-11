@@ -1,8 +1,9 @@
 # Tars
 
-Tars is your personal representative in Stave: one ongoing conversation,
+Tars is your personal representative in Stave: an ongoing conversation,
 reachable from every workspace, where you ask about your work, shape plans and
-hand over outcomes. When you explicitly ask it to do something, it delegates
+hand over outcomes. You can keep several of them as [profiles](#profiles),
+each with its own conversation, work and instructions. When you explicitly ask it to do something, it delegates
 the work to a supervised agent team in an isolated copy of your repository,
 follows it until the result is verified and comes back to you when a decision
 is needed. Its name, instructions, conversation and responsibilities persist
@@ -123,6 +124,75 @@ question's selected target. PR requests still use the existing completed-work
 checks and final publish confirmation. Persistent HTML artifacts and completed-work
 continuation belong to their own contracts; this selection layer stores neither
 HTML nor a second execution engine.
+
+## Profiles
+
+A profile is a Tars of its own: a name, a purpose, instructions, the
+repositories it works in, and its own conversation, work and message draft.
+Every profile's work keeps running whichever one is on screen. Stave starts
+with one profile, the default one, which holds everything Tars did before
+profiles existed and cannot be archived.
+
+**Switch.** The title of the Tars header is the profile switcher. It names the
+profile on screen and shows an amber count when work in *another* profile needs
+you. Open it with a click or with Enter, move with the arrow keys and choose a
+profile: each is listed with what runs and what needs you in it. Switching
+changes the conversation, the Work tray and where the message box sends; what
+you typed stays with the profile you typed it in and is there when you come
+back, after a restart too. The sidebar's Tars entry counts what runs and what
+needs you across all profiles.
+
+**Create.** Choose **New profile…** in the switcher. **Start from** offers six
+starting points that fill the form, and every field can be changed before you
+create the profile:
+
+| Template | For |
+| --- | --- |
+| **General** | Any request in any repository. |
+| **Bug fixer** | Reproducing a bug, fixing its cause and proving the fix with a test. |
+| **PR finisher** | Carrying open pull requests through review comments and failing checks. Starts with three pieces of work at a time. |
+| **Researcher** | Answering a question from the code and its history without changing files. |
+| **Docs keeper** | Keeping documentation in step with the code. |
+| **UI polisher** | Fixing layout, spacing and visual defects with the design system. |
+
+Nothing is created until you press **Create**. A profile has:
+
+- **Name** (unique among active profiles) and a one-line **Purpose**.
+- **Instructions**, added after Tars's standing instructions for this
+  profile's conversation and its work.
+- **Repositories**: all of them, or the registered ones you pick. Asked for
+  work outside them, the profile says it is out of scope and names a profile
+  that covers that repository. It starts work there only when you ask for it in
+  your own message and confirm the card; work that Tars itself follows up on
+  never leaves the scope.
+- **How independently it acts** and **Reasoning model**: the same as Tars
+  settings, or the profile's own. A model from another provider uses that
+  provider's default account.
+- **Work at the same time**: how many of the profile's pieces of work run at
+  once (a new profile starts with one). More waits in that profile's queue.
+  The limit across all profiles in Tars settings still applies.
+
+**Manage.** **Manage profiles…** lists every profile with **Open**, **Edit**,
+move up and down, keep at the top, and **Archive**. Archiving hides a profile
+and keeps its whole history; **Restore** brings it back. A profile cannot be
+archived while it has work that has not ended or a message still being
+answered: the list says which, so you can finish or stop it first.
+
+**What belongs to a profile, and what is shared.** Per profile: name, purpose,
+instructions, repositories, autonomy level, reasoning model, concurrent work
+limit, the conversation and its clears, the work, the message draft, the
+"while you were away" summary, and the **Always allow** rules saved from its
+cards (a rule saved in one profile never allows an action in another; the
+default profile's rules are the ones in Tars settings). Shared by all
+profiles: standing instructions, execution model and turn budget, the agents
+Tars may use, the **Never do** rules, the limit on work across all profiles,
+how long ended work stays in the panel, and usage. **Tars settings** therefore
+says so on a profile other than the default and links to **Edit this
+profile…**.
+
+With more than one profile, a notification names the profile its work belongs
+to ("PR finisher needs your decision: ..."), and opening it, or opening Tars
+work from Fleet or a task, shows that profile.
 
 ## How it works
 
@@ -2075,7 +2145,11 @@ count that stops automatic continuations survives any wait and restart.
 Open **Tars settings** in the conversation
 header to change the name, standing instructions, how long ended work stays in
 the panel, conversation model and account, execution model, the agents Tars may
-use and how many responsibilities run at once.
+use and how many responsibilities run at once. These settings are shared by
+every [profile](#profiles); a profile's own name, instructions, repositories,
+autonomy level, reasoning model and concurrent work limit are in **Edit this
+profile…** in the header's profile switcher. The name here is the default
+profile's name.
 Until you change them, the conversation uses Codex when it is available
 (otherwise Claude Code) with that provider's model from your app settings; the
 first send saves these choices for the conversation.
