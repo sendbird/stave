@@ -572,7 +572,7 @@ From a pull request's menu, choose **Summarize CI failures in Tars**, or paste i
 
 In a task Tars started, choose **Open original Tars request** in the task header to read what you asked for and find related work. A pending decision opens the proposal with its full context. If the request was refused before a task was created, open **Activity**, expand the request and edit its text to try again. If the changes were verified and only PR creation failed, choose **Retry publishing** to continue from that step. Until publishing succeeds, the work stays in **Needs you** with the reason it failed.
 
-If the original base branch is missing from origin, the PR card shows origin's default branch for confirmation. You can also ask Tars whether the work branch reached origin to see its current remote commit, even before a PR exists.
+If the original base branch is missing from origin, Tars opens the PR against origin's default branch without asking, whether it publishes automatically or you confirmed the card. The publishing record and the PR description say which branch was missing. If origin has no default branch Tars can use, publishing fails with that reason. You can also ask Tars whether the work branch reached origin to see its current remote commit, even before a PR exists.
 
 Screens: [Original request in a task](https://github.com/sendbird/stave/blob/main/docs/screenshots/guide/en/tars-task-request.png)
 

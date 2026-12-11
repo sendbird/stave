@@ -186,6 +186,14 @@ describe("publish record and entry", () => {
     expect(failed).toContain("Retry");
   });
 
+  test("a pull request opened against the remote default says which base was missing", () => {
+    const changed = renderToStaticMarkup(createElement(TarsPublishRecordLine, { record: record({ base: "main", sourceBase: "int970" }), title: "Checkout" }));
+    expect(changed).toContain('data-tars-publish-base-changed=""');
+    expect(changed).toContain("Opened against main, the remote default, because int970 is not on the remote.");
+    const unchanged = renderToStaticMarkup(createElement(TarsPublishRecordLine, { record: record({ base: "main" }), title: "Checkout" }));
+    expect(unchanged).not.toContain("data-tars-publish-base-changed");
+  });
+
   test("a failed PR creation shows the verified result separately and offers only publication recovery", () => {
     const publication = { state: "failed" as const, failedStep: "pr" as const, commit: "f00ba12", branch: "b", base: "main",
       agentRunId: "run-checkout", commitMessage: "fix: checkout", title: "fix: checkout", url: null, number: null,

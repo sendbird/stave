@@ -1497,7 +1497,8 @@ with a PR or merge goal publishes automatically. A result Stave could not verify
   proposal for that work into view).
 
 The card shows the repository, the base branch (the source workspace's branch
-if it exists on origin, otherwise origin's default branch), the head branch (the work's own
+if it exists on origin, otherwise origin's default branch, with a line saying
+which branch was missing), the head branch (the work's own
 branch, `tars/<id>` for older work), the number of changed files, an editable
 commit message and pull request title prefilled as a Conventional Commit
 subject from the work's title (such as `feat: show the saved card first`; the
@@ -1525,14 +1526,29 @@ retryable stop. While a publication stands failed, its result is in **Needs
 you** (and in Fleet as blocked work) with the reason and **Retry publishing**,
 which opens the card again; it leaves when the pull request opens, its commit
 is observed merged, or you cancel the work. An automatic publication refused
-before its first step (for example because the base branch is missing on
-origin) is saved as a failed publication too, so it asks you instead of
-resting in **Done**. A failed publish whose commit reached a pull request another
+before its first step (for example because origin could not be read) is saved
+as a failed publication too, so it asks you instead of resting in **Done**.
+
+When the base branch is not on origin, Tars does not ask and does not stop: it
+opens the pull request against origin's default branch, for an automatic
+publication and for one you confirmed alike. The change is recorded on the
+publication and its record row ("Opened against main, the remote default,
+because int970 is not on the remote."), and the pull request body says it in
+one sentence. This replaces only a missing base. The verified commit, the clean
+workspace, the reuse rules for an existing pull request and the refusal of a
+card whose work or base changed after it was shown all stay as they are. If
+origin names no default branch, or its default is the work's own branch, the
+publication fails with the base as its reason; if the default already contains
+the work, it fails as nothing to publish. A base that exists on origin is
+always used, even when it is behind.
+
+ A failed publish whose commit reached a pull request another
 way and merged is recorded as published and merged, and work that only waited
 for that pull request completes: Stave reads the branch's merged pull requests
 for three hours after the failure, once at each start after that, and whenever
 you check the workspace for cleanup. If the previous base disappeared before the PR opened,
-the retry card explains why the remote default is the replacement base. A
+the retry opens the pull request against the remote default the same way, including for a
+publication that failed earlier only because its base was missing. A
 retry after a successful push checks the remote head. If the work branch was
 deleted, the retry pushes the saved verified commit again before creating the
 PR. Ask Tars whether the work branch reached

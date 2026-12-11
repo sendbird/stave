@@ -1132,7 +1132,7 @@ export class TarsConversationStore {
    * Settles a confirmation once, with the proposal it confirmed. A settled
    * record is returned as it is, so a replayed outcome changes nothing.
    */
-  settlePublish(requestId: string, outcome: { status: "applied"; url: string; number: number | null; existing?: boolean }
+  settlePublish(requestId: string, outcome: { status: "applied"; url: string; number: number | null; existing?: boolean; base?: string; sourceBase?: string }
     | { status: "rejected"; reason: TarsPublishReason; error: string }, now: string): TarsPublishRecord {
     return this.write(() => {
       const current = this.getPublish(requestId);
@@ -1142,7 +1142,8 @@ export class TarsConversationStore {
       const rejected = outcome.status === "rejected" ? outcome : null;
       const next = TarsPublishRecordSchema.parse({ ...current, status: outcome.status, reason: rejected?.reason ?? null,
         error: rejected?.error.slice(0, 2_000) ?? null, url: applied?.url ?? null, number: applied?.number ?? null,
-        ...(applied?.existing ? { existing: true } : {}), revision: current.revision + 1, updatedAt: now });
+        ...(applied?.existing ? { existing: true } : {}), ...(applied?.base ? { base: applied.base } : {}),
+        ...(applied?.sourceBase ? { sourceBase: applied.sourceBase } : {}), revision: current.revision + 1, updatedAt: now });
       const result = this.db.prepare("UPDATE tars_publish_requests SET revision = ?, body_json = ? WHERE request_id = ? AND revision = ?")
         .run(next.revision, JSON.stringify(next), requestId, current.revision);
       if (Number(result.changes ?? 0) !== 1) throw new Error("The publish record changed. Refresh before trying again.");

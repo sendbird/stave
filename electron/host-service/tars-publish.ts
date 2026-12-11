@@ -81,6 +81,8 @@ interface TarsPublishFacts {
   cwd: string | null;
   base: string | null;
   sourceBase: string | null;
+  /** The intended base that origin does not have, when `base` is the remote default that replaced it in this read. */
+  missingBase: string | null;
   head: string;
   repository: string | null;
   repositoryUrl: string | null;
@@ -152,7 +154,7 @@ async function resolveSshOrigin(ports: TarsPublishPorts, cwd: string, remote: st
 
 async function inspect(row: TarsResponsibility, ports: TarsPublishPorts): Promise<TarsPublishFacts> {
   const head = row.publication?.number ? row.publication.branch : tarsPublishHeadBranch(row);
-  const facts: TarsPublishFacts = { cwd: null, base: null, sourceBase: null, head, repository: null, repositoryUrl: null, dirty: [], changedFiles: null, ahead: null, reason: null, error: null };
+  const facts: TarsPublishFacts = { cwd: null, base: null, sourceBase: null, missingBase: null, head, repository: null, repositoryUrl: null, dirty: [], changedFiles: null, ahead: null, reason: null, error: null };
   const stop = (reason: TarsPublishReason, error: string) => { facts.reason ??= reason; facts.error ??= error; return facts; };
   const workspace = row.executionWorkspaceId ? await ports.resolveWorkspace(row) : null;
   if (!workspace) return stop("noWorkspace", "The work's execution workspace is no longer available.");
@@ -176,8 +178,10 @@ async function inspect(row: TarsResponsibility, ports: TarsPublishPorts): Promis
   const refs = await readOriginRefs(git, [facts.base!]);
   if (!refs) return stop("baseUnavailable", "Could not read branches from origin.");
   if (!refs.commits.has(`refs/heads/${facts.base}`)) {
+    // A base origin does not have is replaced by origin's default branch without asking; the publication records the change.
     if (row.publication?.url || row.publication?.number || !refs.defaultBranch || refs.defaultBranch === facts.head)
       return stop("baseUnavailable", "The pull request base is missing and cannot be switched to the remote default.");
+    facts.missingBase = facts.base;
     facts.base = refs.defaultBranch;
   }
   if (facts.base === facts.head) return stop("wrongBranch", "The work's branch is the base branch; Tars never pushes to it.");
@@ -203,6 +207,9 @@ async function inspect(row: TarsResponsibility, ports: TarsPublishPorts): Promis
   if (!row.publication?.commit) {
     if (facts.ahead === null) stop("baseUnavailable", "The base branch has no locally available commit history. Fetch the base branch before retrying.");
     else if (!changed.size && !facts.ahead) stop("noChanges", "Nothing is uncommitted and no commit is ahead of the base branch.");
+  } else if (facts.missingBase && facts.ahead === 0) {
+    // A commit saved against the missing base is not known to be ahead of the default that replaces it.
+    stop("noChanges", `The remote default branch ${facts.base} already contains this work, so there is no pull request to open against it.`);
   }
   const readRepo = (name: string) => ports.run("gh", ["repo", "view", name, "--json", "nameWithOwner,url"], workspace.path);
   let repoName = `${origin.host}/${origin.owner}/${origin.name}`;
@@ -420,7 +427,8 @@ export function createTarsPublisher(ports: TarsPublishPorts) {
         }
         if (remote?.commits.get(headRef) !== verifiedHead)
           fail("publishFailed", "The remote work branch does not point to the verified commit. Check the branch before retrying.");
-        const body = buildTarsPublicationBody({ title: row.title, report, source: record.source, unverified: tarsResultStanding(row) === "unverified" });
+        const body = buildTarsPublicationBody({ title: row.title, report, source: record.source, unverified: tarsResultStanding(row) === "unverified",
+          baseChange: publication.sourceBase ? { base, sourceBase: publication.sourceBase } : null });
         const draft = tarsResultStanding(row) !== "verified";
         const created = await gh(tarsPublishCommands.create({ base, head, title: record.title, body, draft }));
         if (!created.ok && (ghMissing(created) || ghSignedOut(created))) fail("ghUnavailable", diagnostic(created, "GitHub CLI is unavailable."));
@@ -486,7 +494,8 @@ export function createTarsPublisher(ports: TarsPublishPorts) {
         return reject(facts.reason, facts.error ?? "The work cannot be published.");
       }
       const expectedBase = record.expectedBase ?? row.publication?.base ?? facts.sourceBase;
-      if (expectedBase !== facts.base) {
+      // Expecting the base origin no longer has is not staleness: the remote default replaces it, for automatic and confirmed publishes alike.
+      if (expectedBase !== facts.base && expectedBase !== facts.missingBase) {
         noteAutomaticRefusal(record, facts, "stale", "The remote base changed. Open the publication card again to confirm the current base.");
         return reject("stale", "The remote base changed. Open the publication card again to confirm the current base.");
       }
@@ -494,7 +503,8 @@ export function createTarsPublisher(ports: TarsPublishPorts) {
       const current = admit();
       const publication = await execute(current, record, facts);
       return { record: ports.conversations.settlePublish(record.requestId,
-        { status: "applied", url: publication.url!, number: publication.number, existing: publication.existing }, now()) };
+        { status: "applied", url: publication.url!, number: publication.number, existing: publication.existing,
+          base: publication.base, sourceBase: publication.sourceBase }, now()) };
     } catch (error) {
       if (isTarsStorageBusy(error)) throw new TarsStorageBusyError();
       if (error instanceof TarsPublishRejection || error instanceof TarsPublishStepFailure) return reject(error.reason, error.message);
@@ -574,7 +584,8 @@ export function createTarsPublisher(ports: TarsPublishPorts) {
         repository: facts?.repository ?? null, repositoryUrl: facts?.repositoryUrl ?? null, base: facts?.base ?? null,
         ...(facts?.base && facts.sourceBase && facts.sourceBase !== facts.base ? { sourceBase: facts.sourceBase } : {}),
         head: facts?.head ?? tarsPublishHeadBranch(row), changedFiles: facts?.changedFiles ?? null,
-        body: buildTarsPublicationBody({ title: row.title, report: await ports.readReport(row), unverified: tarsResultStanding(row) === "unverified" }), publication: row.publication ?? null,
+        body: buildTarsPublicationBody({ title: row.title, report: await ports.readReport(row), unverified: tarsResultStanding(row) === "unverified",
+          baseChange: facts?.base && facts.sourceBase && facts.sourceBase !== facts.base ? { base: facts.base, sourceBase: facts.sourceBase } : null }), publication: row.publication ?? null,
       });
     },
     /**

@@ -2413,6 +2413,7 @@
           "existingUnnumbered": "A PR was already open",
           "rejected": "Not published"
         },
+        "baseChanged": "Opened against {{base}}, the remote default, because {{source}} is not on the remote.",
         "pullRequest": "PR #{{number}}"
       },
       "proposal": {

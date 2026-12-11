@@ -45,11 +45,11 @@ export type TarsPublicationState = z.infer<typeof TarsPublicationStateSchema>;
  * - `notOwned`: no such responsibility of Tars.
  * - `notCompleted`: the work has not completed.
  * - `notVerified`: it completed only because the user accepted it without a Stave-verified check.
- * - `stale`: the work changed since the card was shown.
+ * - `stale`: the work changed since the card was shown. A base that is missing on origin is not this: the remote default replaces it.
  * - `noWorkspace`: its execution workspace is missing.
  * - `noChanges`: nothing uncommitted and no commit ahead of the base branch.
  * - `noRemote`: no `origin` remote, or it is not a GitHub repository.
- * - `baseUnavailable`: origin did not confirm an eligible base branch.
+ * - `baseUnavailable`: origin could not be read, or the base is missing and origin names no default branch that can replace it.
  * - `ghUnavailable`: the GitHub CLI is missing or not signed in.
  * - `wrongBranch`: the workspace is not on the work's branch, or that branch is the base branch.
  * - `alreadyPublished`: its draft pull request is already open.
@@ -79,7 +79,7 @@ export const TarsPublicationSchema = z.object({
   branch: BranchSchema,
   /** The branch the pull request targets; never pushed to. */
   base: BranchSchema,
-  /** The original workspace base when publication uses the remote default instead. */
+  /** The intended base, missing on origin, when the pull request targets the remote default instead. */
   sourceBase: BranchSchema.optional(),
   commitMessage: z.string().trim().min(1).max(TARS_PUBLISH_COMMIT_MESSAGE_MAX_CHARS),
   title: z.string().trim().min(1).max(TARS_PUBLISH_TITLE_MAX_CHARS),
@@ -121,7 +121,8 @@ const singleLine = (value: string) => !/[\r\n]/.test(value);
 /**
  * A card confirmation or host-authorized automatic publication. The host derives
  * (repository, base, head, the body) itself; expectedBase binds the confirmation
- * to the preview. `publish:<message>:<index>` confirms that word
+ * to the preview, except that a base missing on origin is replaced by the remote
+ * default without asking again. `publish:<message>:<index>` confirms that word
  * proposal and must repeat it exactly; any other request id is a click on a
  * card opened from the tray or the report.
  */
@@ -154,7 +155,7 @@ export const TarsPublishPreviewSchema = z.object({
   repository: z.string().trim().min(1).max(300).nullable(),
   repositoryUrl: UrlSchema.nullable(),
   base: BranchSchema.nullable(),
-  /** The missing source base when the preview offers the remote default. */
+  /** The intended base, missing on origin, when publishing uses the remote default instead. */
   sourceBase: BranchSchema.optional(),
   head: BranchSchema.nullable(),
   /** Uncommitted changed files and files changed by commits ahead of the base; null when unread. */
@@ -192,6 +193,10 @@ export const TarsPublishRecordSchema = z.object({
   url: UrlSchema.nullable(),
   number: z.number().int().min(1).nullable(),
   existing: z.boolean().optional(),
+  /** The branch the pull request was opened against; absent on a rejected record and on older ones. */
+  base: BranchSchema.optional(),
+  /** The intended base that was missing on origin, when `base` is the remote default that replaced it. */
+  sourceBase: BranchSchema.optional(),
   revision: RevisionSchema,
   createdAt: TimestampSchema,
   updatedAt: TimestampSchema,

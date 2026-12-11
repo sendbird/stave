@@ -2374,6 +2374,7 @@
           "existingUnnumbered": "PR 이미 열려 있음",
           "rejected": "게시하지 않음"
         },
+        "baseChanged": "{{source}} 브랜치가 원격에 없어 원격 기본 브랜치 {{base}}를 기준으로 PR을 열었습니다.",
         "pullRequest": "PR #{{number}}"
       },
       "proposal": {
