@@ -210,7 +210,7 @@ function hostScenario(options: { goal: "design" | "pullRequest" | "merge"; verif
     import { BUILTIN_AGENTS } from "./src/lib/agents/starters";
     import { FIX_REVIEW_STAGE_ID, REVIEW_STAGE_ID } from "./src/lib/agents/review-before-done";
     import { tarsWorkflow } from "./electron/host-service/tars-execution";
-    import { tarsCanAutoPublish } from "./src/lib/tars/autonomy";
+    import { tarsActionMode, tarsCanAutoPublish } from "./src/lib/tars/autonomy";
     const options = ${JSON.stringify(options)};
     const db = new Database(":memory:");
     const persistence = { tars: new TarsStore(db), tarsConversations: new TarsConversationStore(db), tarsProfiles: new TarsProfileStore(db),
@@ -296,6 +296,8 @@ function hostScenario(options: { goal: "design" | "pullRequest" | "merge"; verif
       steps.later.push(persistence.tars.get(shared.id));
     }
     steps.autoPublish = tarsCanAutoPublish(steps.ended);
+    // Even the freest level and a saved rule for publishing never publish the result of a run the user started.
+    steps.publishMode = tarsActionMode("publish", "handsOff", "automatic", { responsibility: steps.ended, repositoryPath, allowRules: [{ key: "publish", repositoryPath: null }] });
     steps.userConsent = persistence.agentRuns.getAgentRun("user-run").consent.permissionMode;
     steps.reads = reads;
     runtime.stop(); db.close();
@@ -327,13 +329,14 @@ describe("the host observes the user's run in the delegated task", () => {
     expect(steps.ended.detailCode).not.toBe("finishedByUser");
     expect(steps.ended.detailCode).not.toBe("userRunEnded");
   });
-  test("a pull request goal the user's run did not reach leaves a result Tars carries on to publish", () => {
+  test("a pull request goal the user's run did not reach leaves a ready result Tars publishes once the user confirms", () => {
     for (const pullRequest of [null, workPullRequest({ baseRefName: "release" }), workPullRequest({ headRefName: "someone-else" })]) {
       const steps = hostScenario({ goal: "pullRequest", pullRequest });
-      // No longer blocked with only Cancel: the result is ready, unverified, and Tars may publish it as its goal asks.
+      // No longer blocked with only Cancel: the result is ready and unverified. Tars did not assign that run, so it asks before publishing.
       expect(steps.ended).toMatchObject({ state: "resultReady", agentRunId: "user-run", resultUnverifiedRunId: "user-run", resultVerifiedRunId: null });
       expect(steps.ended.detailCode).not.toBe("userRunEnded");
-      expect(steps.autoPublish).toBe(true);
+      expect(steps.autoPublish).toBe(false);
+      expect(steps.publishMode).toBe("confirm");
     }
   });
   test("the pull request the user's run opened to the requested base from the work's branch finishes the work, by the user", () => {

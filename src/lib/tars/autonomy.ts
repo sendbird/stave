@@ -1,5 +1,5 @@
 import { tarsCanUpdatePublication, tarsResultStanding } from "./publication";
-import { isTarsObservingUserRun } from "./ownership";
+import { isTarsFollowedRun, isTarsObservingUserRun } from "./ownership";
 import { tarsMergeActionKey } from "./merge";
 import { z } from "zod";
 import type { TarsControlOperation, TarsResponsibility } from "./types";
@@ -134,8 +134,9 @@ export function tarsHasAllowRule(key: TarsActionKey, context: TarsActionContext)
  * run reported complete that Stave could not verify, whose pull request body says so (`tarsResultStanding`).
  */
 export function tarsCanAutoPublish(row: TarsActionContext["responsibility"]): boolean {
-  // The user's run is the user's work: no publication goal Tars was given covers it.
-  return Boolean(row && !isTarsObservingUserRun(row) && (row.completionGoal === "pullRequest" || row.completionGoal === "merge")
+  // A run the user started in the task was not assigned by Tars, and its report answers the user's own request:
+  // its result is published only when the user confirms, during the run and after it ended.
+  return Boolean(row && !isTarsFollowedRun(row) && (row.completionGoal === "pullRequest" || row.completionGoal === "merge")
     && row.state === "resultReady" && tarsResultStanding(row) !== null
     && row.executionWorkspaceId && !row.executionPending && row.detailCode !== "acceptedWithoutVerification"
     && (row.publication?.state !== "opened" || tarsCanUpdatePublication(row)));
@@ -149,6 +150,8 @@ export function tarsCanAutoPublish(row: TarsActionContext["responsibility"]): bo
 export function tarsActionMode(key: TarsActionKey, level: TarsAutonomyLevel | null | undefined,
   origin: TarsActionOrigin = "user", context: TarsActionContext = {}): TarsActionMode {
   if (isTarsObservingUserRun(context.responsibility)) return origin === "user" && (key === "pause" || key === "takeover") ? "auto" : "confirm";
+  // The result of a run the user started is published only on the user's confirmation, whatever the level or a saved rule.
+  if (key === "publish" && isTarsFollowedRun(context.responsibility)) return "confirm";
   const chosen = TarsAutonomyLevelSchema.safeParse(level).success ? level! : TARS_DEFAULT_AUTONOMY;
   if (TARS_MERGE_KEYS.has(key)) return tarsMergeMode(key, chosen, origin, context);
   if (key === "answer" && chosen !== "careful" && context.ownedQuestion) return "auto";

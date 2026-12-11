@@ -33,8 +33,9 @@ export function tarsWorkflowId(responsibilityId: string) {
  * waits for the user's confirmation. That lasts while the user's run goes on.
  * Once it ended with a result Tars could evaluate (a ready result, a goal
  * reached, or a completion Stave could not verify), the work is Tars's to
- * carry on: it verifies, publishes and completes it as it does its own run's
- * (`isTarsFollowedRun` still says whose run it was). Work the user finished
+ * carry on: it verifies and completes it as it does its own run's, and
+ * publishes it once the user confirms (`isTarsFollowedRun` still says whose
+ * run it was, and `tarsCanAutoPublish` reads that). Work the user finished
  * themselves (`finishedByUser`) or whose run ended with nothing Tars could
  * read (`userRunEnded`) stays the user's to decide.
  */

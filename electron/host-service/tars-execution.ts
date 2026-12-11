@@ -471,8 +471,8 @@ export function isTarsWorkPullRequest(pullRequest: TarsUserPullRequest, work: { 
  *   in the work's own repository, carrying the work's commits
  *   (`isTarsWorkPullRequest`); merged for a merge goal): the user finished
  *   the work, which the record says without claiming Tars's verification;
- * - it completed with a full report covering the work's original criteria:
- *   judged like any ended run of the work (`tarsObservation`), with a ready result Tars
+ * - it completed with a full report: judged like any ended run of the work
+ *   (`tarsObservation`, by the run's own criteria): a ready result Tars
  *   publishes or completes per the goal, or a completion Stave could not
  *   verify. A publication the work already has is kept either way;
  * - it was cancelled, stopped, or ended without a full report: Tars cannot
@@ -482,7 +482,7 @@ export function isTarsWorkPullRequest(pullRequest: TarsUserPullRequest, work: { 
  *   checks and continues it, Accept records it as finished by the user, and
  *   Cancel ends it. A cancelled run of the user's never cancels the work.
  */
-export function tarsUserRunObservation(detail: AgentRunDetail, goal: Pick<TarsResponsibility, "acceptanceCriteria" | "completionGoal" | "publication" | "previousRunIds">,
+export function tarsUserRunObservation(detail: AgentRunDetail, goal: Pick<TarsResponsibility, "completionGoal" | "publication" | "previousRunIds">,
   pullRequest: TarsUserPullRequest | null): TarsExecutionObservation {
   const run = detail.agentRun;
   if (run.state === "paused" && run.pauseReason === "taken-over") return { state: "takenOver", detail: run.reasonDetail ?? null };
@@ -495,7 +495,7 @@ export function tarsUserRunObservation(detail: AgentRunDetail, goal: Pick<TarsRe
         detailCode: "finishedByUser", detailParams: { pullRequest: pullRequest.number }, ...unverified };
     // The user's run already opened the work's pull request and it is not merged yet: Tars publishes no second one, and reads it again.
     const awaitsUserPullRequest = external && pullRequest !== null;
-    const evaluated = run.state === "completed" && !awaitsUserPullRequest ? tarsObservation(detail, goal.acceptanceCriteria, null, goal) : null;
+    const evaluated = run.state === "completed" && !awaitsUserPullRequest ? tarsObservation(detail, undefined, null, goal) : null;
     if (evaluated && (evaluated.state !== "blocked" || evaluated.detailCode === "unverifiedCompletion")) return evaluated;
     // The work's own pull request already reached the goal before this run: it stays done with that pull request.
     const published = goal.publication?.state === "opened" && goal.publication.watch?.stopped !== "closed" &&

@@ -10,7 +10,6 @@ import { isTarsUserTurnInTask, tarsUserRunObservation } from "../electron/host-s
 import type { TarsActInput, TarsControlOperation } from "../src/lib/tars/conversation";
 import type { TarsResponsibility, TarsState } from "../src/lib/tars/types";
 import { tarsControlsFor } from "../src/lib/tars/tray-model";
-import { tarsCanAutoPublish } from "../src/lib/tars/autonomy";
 import { isTarsFollowedRun, isTarsObservingUserRun } from "../src/lib/tars/ownership";
 import { describeTarsResponsibilityDetail } from "../src/lib/tars/detail";
 import { applyAppLocale, i18n } from "@/i18n";
@@ -221,41 +220,26 @@ function userRun(state: "completed" | "cancelled" | "stopped" | "running") {
 }
 
 describe("after the run the user started in the task has ended", () => {
-  const original = { acceptanceCriteria: ["Fix search for empty queries."], previousRunIds: ["tars-run"] };
-
-  test("an unrelated completion report cannot make the original work ready to publish", () => {
-    const detail = {
-      ...(userRun("completed") as object),
-      report: { outcome: "completed", acceptanceCriteria: [{ text: "Update the help page.", status: "met" }] },
-    } as Parameters<typeof tarsUserRunObservation>[0];
-    const work = { ...original, completionGoal: "pullRequest" as const };
-    expect(tarsUserRunObservation(detail, work, null)).toMatchObject({ state: "blocked", detailCode: "userRunEnded", resultUnverifiedRunId: null });
-    expect(tarsUserRunObservation(detail, { ...work, publication: PUBLICATION }, null))
-      .toMatchObject({ state: "completed", detailCode: "userRunAfterPublication", resultUnverifiedRunId: null });
-    expect(tarsUserRunObservation(detail, { ...work, acceptanceCriteria: ["Update the help page."] }, null))
-      .toMatchObject({ state: "resultReady", resultUnverifiedRunId: "user-run" });
-  });
-
   test("while it goes on Tars follows it and says so plainly", () => {
-    expect(tarsUserRunObservation(userRun("running"), { ...original, completionGoal: "design" }, null))
+    expect(tarsUserRunObservation(userRun("running"), { completionGoal: "design", previousRunIds: ["tars-run"] }, null))
       .toMatchObject({ state: "running", detailCode: "followingUserRun" });
   });
   test("a run the user cancelled or stopped never cancels the work", () => {
     for (const state of ["cancelled", "stopped"] as const) {
-      const observed = tarsUserRunObservation(userRun(state), { ...original, completionGoal: "design" }, null);
+      const observed = tarsUserRunObservation(userRun(state), { completionGoal: "design", previousRunIds: ["tars-run"] }, null);
       expect(observed).toMatchObject({ state: "blocked", detailCode: "userRunEnded" });
     }
   });
   test("work whose pull request is already open keeps it and stays done", () => {
     for (const state of ["cancelled", "stopped"] as const) {
-      const observed = tarsUserRunObservation(userRun(state), { ...original, completionGoal: "pullRequest", publication: PUBLICATION }, null);
+      const observed = tarsUserRunObservation(userRun(state), { completionGoal: "pullRequest", previousRunIds: ["tars-run"], publication: PUBLICATION }, null);
       expect(observed).toMatchObject({ state: "completed", detailCode: "userRunAfterPublication" });
     }
     // A merge goal is not reached by an open pull request: Tars cannot tell, and asks.
-    expect(tarsUserRunObservation(userRun("cancelled"), { ...original, completionGoal: "merge", publication: PUBLICATION }, null))
+    expect(tarsUserRunObservation(userRun("cancelled"), { completionGoal: "merge", previousRunIds: ["tars-run"], publication: PUBLICATION }, null))
       .toMatchObject({ state: "blocked", detailCode: "userRunEnded" });
     // A pull request that was closed is not kept as done.
-    expect(tarsUserRunObservation(userRun("cancelled"), { ...original, completionGoal: "pullRequest",
+    expect(tarsUserRunObservation(userRun("cancelled"), { completionGoal: "pullRequest", previousRunIds: ["tars-run"],
       publication: { ...PUBLICATION, watch: { stopped: "closed" } as never } }, null)).toMatchObject({ state: "blocked", detailCode: "userRunEnded" });
   });
   test("the runtime keeps the publication through the user's run and its end", async () => {
@@ -365,7 +349,6 @@ function hostLook() {
     const repositoryPath = "/tmp/tars-user-turn-repository";
     const now = "2026-11-11T00:00:00.000Z", later = "2026-11-11T01:00:00.000Z";
     const turns = {};
-    const reports = {};
     mock.module("./electron/host-service/persistence", () => ({ ensureHostServicePersistenceReady: () => persistence }));
     mock.module("./electron/host-service/supervision/assign-host", () => ({ hostAgents: () => BUILTIN_AGENTS }));
     mock.module("./electron/providers/runtime", () => ({ providerRuntime: {} }));
@@ -376,7 +359,7 @@ function hostLook() {
         pendingApprovalCount: 0, pendingUserInputCount: 0 }),
     }));
     const { createHostTarsRuntime } = await import("./electron/host-service/tars-host");
-    const runtime = createHostTarsRuntime({ assignments, agentRuns: { get: async ({ agentRunId }) => ({ events: [], ...persistence.agentRuns.getAggregate(agentRunId), report: reports[agentRunId] ?? null }) },
+    const runtime = createHostTarsRuntime({ assignments, agentRuns: { get: async ({ agentRunId }) => ({ events: [], ...persistence.agentRuns.getAggregate(agentRunId), report: null }) },
       readPullRequest: async () => null, workBranch: { origin: async () => null, contains: async () => false } });
     const consent = { checkIns: "when-stuck", permissionMode: "auto", authorizedEffectStageIds: [] };
     const run = (id, row, state, at, overrides = {}) => {
@@ -430,14 +413,6 @@ function hostLook() {
       await tick();
       steps[id + "Ended"] = get(row);
     }
-    const work = delegate("unrelated", "pullRequest", "resultReady", "completed");
-    const user = run("user-run-unrelated", work, "running", later, { workflow: { ...tarsWorkflow(work, later), id: "user-workflow" }, assignment: "Update the help page." });
-    await tick();
-    steps.unrelatedFollowing = get(work);
-    reports[user.id] = { outcome: "completed", links: [], acceptanceCriteria: [{ text: "Update the help page.", status: "met" }] };
-    persistence.agentRuns.apply({ agentRun: { ...persistence.agentRuns.getAgentRun(user.id), state: "completed" }, upserts: [], events: [] }, new Date(later));
-    await tick();
-    steps.unrelatedEnded = get(work);
     runtime.stop(); db.close();
     console.log(JSON.stringify(steps));
   `;
@@ -447,7 +422,7 @@ function hostLook() {
 }
 
 describe("what the host reads of the task", () => {
-  test("the host follows user turns and runs without cancelling work or accepting an unrelated result", () => {
+  test("the user's message in the task of Tars's run keeps the work Tars's and in progress; a run they stopped never cancels the work", () => {
     const steps = hostLook();
     expect(steps.before).toMatchObject({ state: "running", agentRunId: "tars-run-own" });
     expect(steps.userTurn).toMatchObject({ state: "running", detailCode: "userTurnInTask", agentRunId: "tars-run-own" });
@@ -464,9 +439,5 @@ describe("what the host reads of the task", () => {
     // Without one the work is blocked with ways on, never cancelled with the user's run.
     expect(steps.plainEnded).toMatchObject({ state: "blocked", detailCode: "userRunEnded", agentRunId: "user-run-plain" });
     expect(tarsControlsFor(steps.plainEnded)).toEqual(["resume", "acceptCompletion", "cancel"]);
-    expect(steps.unrelatedFollowing).toMatchObject({ state: "running", detailCode: "followingUserRun", agentRunId: "user-run-unrelated" });
-    expect(steps.unrelatedEnded).toMatchObject({ state: "blocked", detailCode: "userRunEnded", resultUnverifiedRunId: null, agentRunId: "user-run-unrelated" });
-    expect(tarsCanAutoPublish(steps.unrelatedEnded)).toBe(false);
-    expect(tarsControlsFor(steps.unrelatedEnded)).toEqual(["resume", "acceptCompletion", "cancel"]);
   });
 });
