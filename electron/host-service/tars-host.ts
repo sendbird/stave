@@ -39,8 +39,8 @@ import { isTarsResponsibilityTerminal } from "../../src/lib/tars/attention";
 import { parseTarsRequestMessageId } from "../../src/lib/tars/brief";
 import { isTarsFollowedRun } from "../../src/lib/tars/ownership";
 import { z } from "zod";
-import { TARS_DEFAULT_PROFILE_ID, tarsProfileIdOf } from "../../src/lib/tars/profile-id";
-import { TarsProfileRejection, type TarsProfile } from "../../src/lib/tars/profiles";
+import { tarsProfileIdOf } from "../../src/lib/tars/profile-id";
+import type { TarsProfile } from "../../src/lib/tars/profiles";
 
 /**
  * How long a pull request read for the user's run stands before the next look,
@@ -79,7 +79,7 @@ export function createHostTarsRuntime(args: {
     // The standards have one bound: the profile's own text is kept whole and the global text takes what is left.
     const global = identity.instructions.trim().slice(0, Math.max(0, 8_000 - own.length - 2));
     const instructions = [global, own].filter(Boolean).join("\n\n").slice(0, 8_000);
-    return { name: profile.id === TARS_DEFAULT_PROFILE_ID ? identity.name : profile.name, instructions, profile };
+    return { name: profile.name, instructions, profile };
   }
   const readPullRequest = args.readPullRequest ?? readTarsPullRequest;
   const workBranch = args.workBranch ?? tarsWorkBranch;
@@ -251,11 +251,6 @@ export function createHostTarsRuntime(args: {
     onQueueChanged: () => args.emitChanged?.({ scope: "snapshot" }),
     concurrencyLimit: () => persistence.tarsConversations.getSettings()?.maxConcurrentResponsibilities ?? 0,
     profileLimit: (profileId) => persistence.tarsProfiles.get(profileId)?.maxConcurrentWork ?? 0,
-    identityUpdated: (identity) => {
-      // The default profile carries Tars's own name. A name another active profile holds stays theirs.
-      try { persistence.tarsProfiles.update({ id: TARS_DEFAULT_PROFILE_ID, name: identity.name.trim().slice(0, 40) }, new Date().toISOString()); }
-      catch (error) { if (!(error instanceof TarsProfileRejection)) throw error; }
-    },
     validateScope,
     async prepareWorkspace(row, signal) {
       await validateScope(row);

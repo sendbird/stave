@@ -4,6 +4,7 @@ import {
   UpdateTarsProfileInputSchema, sortTarsProfiles, tarsProfileNameKey,
   type CreateTarsProfileInput, type TarsProfile, type TarsProfileUnfinished, type UpdateTarsProfileInput,
 } from "../../src/lib/tars/profiles";
+import { TARS_DEFAULT_PROFILE_NAME_MAX_CHARS } from "../../src/lib/tars/profile-id";
 import { TARS_IDENTITY_UNSAVED_AT } from "../../src/lib/tars/default-instructions";
 import { TarsChangeSignal, type TarsChangeListener } from "./tars-changes";
 
@@ -57,6 +58,17 @@ function hash(value: unknown) {
   return createHash("sha256").update(JSON.stringify(value)).digest("hex");
 }
 
+function requireFreeName(db: ProfileDatabase, name: string, except?: string) {
+  const taken = db.prepare("SELECT id FROM tars_profiles WHERE name_key = ? AND archived_at IS NULL").get(tarsProfileNameKey(name)) as { id: string } | undefined;
+  if (taken && taken.id !== except) throw new TarsProfileRejection("nameTaken", "Another active profile already has this name.");
+}
+
+function saveProfile(db: ProfileDatabase, profile: TarsProfile) {
+  const result = db.prepare("UPDATE tars_profiles SET name_key = ?, position = ?, archived_at = ?, body_json = ? WHERE id = ?")
+    .run(tarsProfileNameKey(profile.name), profile.position, profile.archivedAt, JSON.stringify(profile), profile.id);
+  if (Number(result.changes ?? 0) !== 1) throw new TarsProfileRejection("notFound", "The profile was not found.");
+}
+
 /**
  * The saved profiles. Nothing here deletes a profile: archiving hides it and
  * keeps all of its history.
@@ -90,7 +102,7 @@ export class TarsProfileStore {
       const row = this.db.prepare("SELECT body_json FROM tars_identity WHERE id = 'personal'").get() as Pick<StoredRow, "body_json"> | undefined;
       try {
         const identity = row ? JSON.parse(row.body_json) as { name?: unknown; updatedAt?: unknown } : null;
-        if (typeof identity?.name === "string" && identity.name.trim()) name = identity.name.trim().slice(0, 40);
+        if (typeof identity?.name === "string" && identity.name.trim()) name = identity.name.trim().slice(0, TARS_DEFAULT_PROFILE_NAME_MAX_CHARS);
         if (typeof identity?.updatedAt === "string" && identity.updatedAt !== TARS_IDENTITY_UNSAVED_AT && identity.updatedAt < now) createdAt = identity.updatedAt;
       } catch { /* An unreadable identity keeps the default name. */ }
     }
@@ -130,15 +142,8 @@ export class TarsProfileStore {
     return [...sortTarsProfiles(rows.filter((row) => !row.archivedAt)), ...sortTarsProfiles(rows.filter((row) => row.archivedAt))];
   }
 
-  private requireFreeName(name: string, except?: string) {
-    const taken = this.db.prepare("SELECT id FROM tars_profiles WHERE name_key = ? AND archived_at IS NULL").get(tarsProfileNameKey(name)) as { id: string } | undefined;
-    if (taken && taken.id !== except) throw new TarsProfileRejection("nameTaken", "Another active profile already has this name.");
-  }
-
   private save(profile: TarsProfile) {
-    const result = this.db.prepare("UPDATE tars_profiles SET name_key = ?, position = ?, archived_at = ?, body_json = ? WHERE id = ?")
-      .run(tarsProfileNameKey(profile.name), profile.position, profile.archivedAt, JSON.stringify(profile), profile.id);
-    if (Number(result.changes ?? 0) !== 1) throw new TarsProfileRejection("notFound", "The profile was not found.");
+    saveProfile(this.db, profile);
     this.changes.emit("profiles");
   }
 
@@ -154,7 +159,7 @@ export class TarsProfileStore {
       }
       const count = this.db.prepare("SELECT COUNT(*) AS count, COALESCE(MAX(position), 0) AS last FROM tars_profiles").get() as { count: number; last: number };
       if (count.count >= TARS_PROFILES_MAX) throw new TarsProfileRejection("tooMany", "There are too many profiles. Reuse an archived one.");
-      this.requireFreeName(input.name);
+      requireFreeName(this.db, input.name);
       const profile = TarsProfileSchema.parse({ ...input, id: randomUUID(), position: count.last + 1, createdAt: now, updatedAt: now, archivedAt: null });
       this.db.prepare(`INSERT INTO tars_profiles (id, request_id, request_hash, name_key, position, archived_at, created_at, body_json)
         VALUES (?, ?, ?, ?, ?, NULL, ?, ?)`).run(profile.id, requestId, requestHash, tarsProfileNameKey(profile.name), profile.position, now, JSON.stringify(profile));
@@ -169,13 +174,14 @@ export class TarsProfileStore {
       const current = this.get(id);
       if (!current) throw new TarsProfileRejection("notFound", "The profile was not found.");
       if (current.archivedAt) throw new TarsProfileRejection("archived", "Restore this profile before changing it.");
-      if (patch.name !== undefined && tarsProfileNameKey(patch.name) !== tarsProfileNameKey(current.name)) this.requireFreeName(patch.name, id);
+      if (patch.name !== undefined && tarsProfileNameKey(patch.name) !== tarsProfileNameKey(current.name)) requireFreeName(this.db, patch.name, id);
       const defined = Object.fromEntries(Object.entries(patch).filter(([, value]) => value !== undefined));
       const next = TarsProfileSchema.parse({ ...current, ...defined, updatedAt: now });
       // The default profile's standing permissions are the global settings' own.
       if (id === TARS_DEFAULT_PROFILE_ID) delete next.allowRules;
       if (JSON.stringify({ ...next, updatedAt: current.updatedAt }) === JSON.stringify(current)) return current;
       this.save(next);
+      if (id === TARS_DEFAULT_PROFILE_ID && next.name !== current.name) this.changes.emit("snapshot");
       return next;
     });
   }
@@ -205,7 +211,7 @@ export class TarsProfileStore {
       const current = this.get(id);
       if (!current) throw new TarsProfileRejection("notFound", "The profile was not found.");
       if (!current.archivedAt) return current;
-      this.requireFreeName(current.name, id);
+      requireFreeName(this.db, current.name, id);
       const next = TarsProfileSchema.parse({ ...current, archivedAt: null, updatedAt: now });
       this.save(next);
       return next;
@@ -226,6 +232,13 @@ export class TarsProfileStore {
       }
       return this.list();
     });
+  }
+
+  /** Renames the default profile as part of the caller's identity transaction. */
+  static renameDefault(database: unknown, current: TarsProfile, name: string, now: string): void {
+    const db = database as ProfileDatabase;
+    requireFreeName(db, name, current.id);
+    saveProfile(db, TarsProfileSchema.parse({ ...current, name, updatedAt: now }));
   }
 
   /**

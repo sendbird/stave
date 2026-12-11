@@ -2174,7 +2174,7 @@ use and how many responsibilities run at once. These settings are shared by
 every [profile](#profiles); a profile's own name, instructions, repositories,
 autonomy level, reasoning model and concurrent work limit are in **Edit this
 profile…** in the header's profile switcher. The name here is the default
-profile's name.
+profile's name. Changes in either Settings or **Edit profile…** appear in both places.
 Until you change them, the conversation uses Codex when it is available
 (otherwise Claude Code) with that provider's model from your app settings; the
 first send saves these choices for the conversation.

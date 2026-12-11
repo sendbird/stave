@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { TarsAllowRulesSchema, TarsAutonomyLevelSchema, type TarsAllowRule, type TarsAutonomyLevel } from "./autonomy";
-import { TARS_DEFAULT_PROFILE_ID, TarsProfileIdSchema, tarsProfileIdOf } from "./profile-id";
+import { TARS_DEFAULT_PROFILE_ID, TARS_DEFAULT_PROFILE_NAME_MAX_CHARS, TarsProfileIdSchema, tarsProfileIdOf } from "./profile-id";
 
 export { TARS_DEFAULT_PROFILE_ID, TarsProfileIdSchema, tarsProfileIdOf };
 
@@ -31,6 +31,10 @@ export const TARS_PROFILE_IPC = Object.freeze({
 });
 
 const NameSchema = z.string().trim().min(1).max(TARS_PROFILE_NAME_MAX_CHARS);
+const DefaultNameSchema = z.string().trim().min(1).max(TARS_DEFAULT_PROFILE_NAME_MAX_CHARS);
+const validProfileName = ({ id, name }: { id: string; name?: string }) =>
+  id === TARS_DEFAULT_PROFILE_ID || name === undefined || name.length <= TARS_PROFILE_NAME_MAX_CHARS;
+const nameLengthIssue = { path: ["name"] };
 /** One line: a line break in a purpose is a space. */
 const PurposeSchema = z.preprocess((value) => typeof value === "string" ? value.replace(/\s*[\r\n]+\s*/g, " ") : value,
   z.string().trim().max(TARS_PROFILE_PURPOSE_MAX_CHARS));
@@ -68,7 +72,7 @@ const ConcurrentWorkSchema = z.number().int().min(1).max(TARS_PROFILE_MAX_CONCUR
  */
 export const TarsProfileSchema = z.object({
   id: TarsProfileIdSchema,
-  name: NameSchema,
+  name: DefaultNameSchema,
   purpose: PurposeSchema,
   instructions: InstructionsSchema,
   repositoryScope: RepositoryScopeSchema,
@@ -81,7 +85,7 @@ export const TarsProfileSchema = z.object({
   createdAt: z.iso.datetime(),
   updatedAt: z.iso.datetime(),
   archivedAt: z.iso.datetime().nullable(),
-}).strict();
+}).strict().refine(validProfileName, nameLengthIssue);
 export type TarsProfile = z.infer<typeof TarsProfileSchema>;
 
 export const CreateTarsProfileInputSchema = z.object({
@@ -101,7 +105,7 @@ export type CreateTarsProfileInput = z.input<typeof CreateTarsProfileInputSchema
 /** Only the fields named change. */
 export const UpdateTarsProfileInputSchema = z.object({
   id: TarsProfileIdSchema,
-  name: NameSchema.optional(),
+  name: DefaultNameSchema.optional(),
   purpose: PurposeSchema.optional(),
   instructions: InstructionsSchema.optional(),
   repositoryScope: RepositoryScopeSchema.optional(),
@@ -110,7 +114,7 @@ export const UpdateTarsProfileInputSchema = z.object({
   maxConcurrentWork: ConcurrentWorkSchema.nullable().optional(),
   allowRules: TarsAllowRulesSchema.optional(),
   pinned: z.boolean().optional(),
-}).strict();
+}).strict().refine(validProfileName, nameLengthIssue);
 export type UpdateTarsProfileInput = z.input<typeof UpdateTarsProfileInputSchema>;
 
 export const TarsProfileRefSchema = z.object({ id: TarsProfileIdSchema }).strict();

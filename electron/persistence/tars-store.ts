@@ -148,10 +148,12 @@ export class TarsStore {
   snapshot(): TarsSnapshot {
     const row = this.db.prepare("SELECT body_json FROM tars_identity WHERE id = 'personal'").get() as StoredRow | undefined;
     if (!row) throw new Error("The personal supervisor identity is missing.");
+    const identity = JSON.parse(row.body_json);
+    const profile = TarsProfileStore.read(this.db, TARS_DEFAULT_PROFILE_ID);
     const responsibilities = this.db.prepare("SELECT body_json FROM tars_responsibilities ORDER BY priority DESC, created_at ASC, id ASC")
       .all().map((entry) => this.readResponsibility(entry)!);
     return {
-      identity: TarsIdentitySchema.parse(JSON.parse(row.body_json)),
+      identity: TarsIdentitySchema.parse(profile ? { ...identity, name: profile.name } : identity),
       responsibilities,
       pendingDecisions: this.pendingDecisions(responsibilities),
       followUps: this.events.followUpStates(responsibilities.filter((entry) => !isTarsResponsibilityTerminal(entry)), this.now()),
@@ -333,9 +335,18 @@ export class TarsStore {
   updateIdentity(rawInput: UpdateTarsIdentityInput, now: string): TarsIdentity {
     const input = UpdateTarsIdentityInputSchema.parse(rawInput);
     const next = TarsIdentitySchema.parse({ ...input, id: "personal", updatedAt: now });
-    const result = this.db.prepare("UPDATE tars_identity SET body_json = ? WHERE id = 'personal'").run(JSON.stringify(next));
-    if (Number(result.changes ?? 0) !== 1) throw new Error("The personal supervisor identity is missing.");
-    this.changes.emit("snapshot");
+    const renamed = this.write(() => {
+      const profile = TarsProfileStore.read(this.db, TARS_DEFAULT_PROFILE_ID);
+      const changed = profile !== null && profile.name !== next.name;
+      if (changed) TarsProfileStore.renameDefault(this.db, profile, next.name, now);
+      const { name: _name, ...standingIdentity } = next;
+      const result = this.db.prepare("UPDATE tars_identity SET body_json = ? WHERE id = 'personal'")
+        .run(JSON.stringify(profile ? standingIdentity : next));
+      if (Number(result.changes ?? 0) !== 1) throw new Error("The personal supervisor identity is missing.");
+      return changed;
+    });
+    if (renamed) this.changes.emit("profiles", "snapshot");
+    else this.changes.emit("snapshot");
     return next;
   }
 }

@@ -1,5 +1,5 @@
 import {
-  CreateTarsProfileInputSchema, ListTarsProfilesInputSchema, ReorderTarsProfilesInputSchema, TARS_DEFAULT_PROFILE_ID, TarsProfileRefSchema, TarsProfileRejection,
+  CreateTarsProfileInputSchema, ListTarsProfilesInputSchema, ReorderTarsProfilesInputSchema, TarsProfileRefSchema, TarsProfileRejection,
   UpdateTarsProfileInputSchema, normalizeTarsRepositoryPath, tarsProfileIdOf,
   type TarsProfile, type TarsProfileResult, type TarsProfileUnfinished,
 } from "../../src/lib/tars/profiles";
@@ -24,7 +24,7 @@ export function isTarsWorkUnfinished(row: Pick<TarsResponsibility, "state" | "pu
 
 export interface TarsProfileServicePorts {
   profiles: TarsProfileStore;
-  responsibilities: Pick<TarsStore, "snapshot" | "updateIdentity">;
+  responsibilities: Pick<TarsStore, "snapshot">;
   conversations: Pick<TarsConversationStore, "countOutstanding">;
   /** The registered repositories, read on every call: a scope names only these. */
   readRegistry: () => ReadonlyArray<{ repositoryPath: string }>;
@@ -80,11 +80,6 @@ export function createTarsProfileService(ports: TarsProfileServicePorts) {
       return answer(() => {
         const scope = registeredScope(input.repositoryScope);
         const profile = ports.profiles.update({ ...input, ...(scope ? { repositoryScope: scope } : {}) }, now());
-        // The default profile's name is the name Tars has everywhere else.
-        if (profile.id === TARS_DEFAULT_PROFILE_ID) {
-          const identity = ports.responsibilities.snapshot().identity;
-          if (identity.name !== profile.name) ports.responsibilities.updateIdentity({ name: profile.name, instructions: identity.instructions }, now());
-        }
         return { profile };
       });
     },

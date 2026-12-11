@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+export const TARS_DEFAULT_PROFILE_NAME_MAX_CHARS = 80;
+
 /**
  * The profile every row belongs to when it names none: work, messages and
  * clears saved before profiles existed, and anything a caller sends without a

@@ -86,8 +86,6 @@ export interface TarsRuntimePorts {
   hasControlEffect?: (row: TarsResponsibility, commandId: string) => boolean;
   controls?: TarsConversationStore;
   /** Live persisted setting: 0 or absent admits all independent responsibilities. */
-  /** Told the saved identity after a change, so the default profile keeps the name Tars has. */
-  identityUpdated?: (identity: { name: string }) => void;
   concurrencyLimit?: () => number;
   /**
    * How many of one profile's works may run at once; 0 or absent sets no
@@ -733,8 +731,7 @@ export function createTarsRuntime(ports: TarsRuntimePorts) {
       });
     },
     updateIdentity: (raw: unknown) => enqueue("identity", () => {
-      const identity = ports.store.updateIdentity(UpdateTarsIdentityInputSchema.parse(raw), now());
-      ports.identityUpdated?.(identity);
+      ports.store.updateIdentity(UpdateTarsIdentityInputSchema.parse(raw), now());
       return snapshot();
     }),
     /** One responsibility's saved message and instruction, read from its row; like `get`, it need not queue. */

@@ -10,6 +10,7 @@ import { useProviderModelCatalogs } from "@/lib/providers/use-provider-model-cat
 import { TARS_AUTONOMY_LEVELS, TARS_DEFAULT_AUTONOMY, TarsAutonomyLevelSchema, type TarsAutonomyLevel } from "@/lib/tars/autonomy";
 import { TARS_EXECUTION_PROVIDERS } from "@/lib/tars/conversation";
 import { EMPTY_TARS_PROFILE_DRAFT, tarsProfileDraftFromTemplate, tarsProfileDraftOf, tarsProfileDraftProblem, type TarsProfileDraft, tarsProfileDraftFromSuggestion, type TarsProfileSuggestionChoice } from "@/lib/tars/profile-form";
+import { TARS_DEFAULT_PROFILE_ID, TARS_DEFAULT_PROFILE_NAME_MAX_CHARS } from "@/lib/tars/profile-id";
 import { TARS_PROFILE_TEMPLATES, type TarsProfileTemplateId } from "@/lib/tars/profile-templates";
 import {
   TARS_PROFILE_INSTRUCTIONS_MAX_CHARS, TARS_PROFILE_MAX_CONCURRENT_WORK, TARS_PROFILE_NAME_MAX_CHARS, TARS_PROFILE_PURPOSE_MAX_CHARS, normalizeTarsRepositoryPath,
@@ -31,8 +32,9 @@ export type TarsProfileSaveFailure = TarsProfileRefusal | "failed";
  * The fields of one profile. Controlled: the dialog holds the draft and saves
  * nothing until its own button is pressed.
  */
-export function TarsProfileFields({ draft, limited, repositories, globalAutonomy, disabled, model, onChange, onLimitedChange }: {
+export function TarsProfileFields({ draft, nameMaxLength = TARS_PROFILE_NAME_MAX_CHARS, limited, repositories, globalAutonomy, disabled, model, onChange, onLimitedChange }: {
   draft: TarsProfileDraft;
+  nameMaxLength?: number;
   /** "Only these repositories" is chosen, even while none is ticked yet. */
   limited: boolean;
   repositories: readonly TarsProfileRepository[];
@@ -55,7 +57,7 @@ export function TarsProfileFields({ draft, limited, repositories, globalAutonomy
     ? [...draft.repositoryScope, path] : draft.repositoryScope.filter((entry) => normalizeTarsRepositoryPath(entry) !== normalizeTarsRepositoryPath(path)) });
   return <>
     <label className={sx(base.field)}>{t("shell:tars.profiles.dialog.name")}
-      <Input value={draft.name} maxLength={TARS_PROFILE_NAME_MAX_CHARS} required disabled={disabled} data-tars-profile-name=""
+      <Input value={draft.name} maxLength={nameMaxLength} required disabled={disabled} data-tars-profile-name=""
         onChange={(event) => onChange({ ...draft, name: event.target.value })} /></label>
     <label className={sx(base.field)}>{t("shell:tars.profiles.dialog.purpose")}
       <Input value={draft.purpose} maxLength={TARS_PROFILE_PURPOSE_MAX_CHARS} disabled={disabled} placeholder={t("shell:tars.profiles.dialog.purposePlaceholder")}
@@ -201,7 +203,7 @@ function TarsProfileDialogBody({ profile, profiles, repositories, globalAutonomy
           <p className={sx(styles.hint)}>{t("shell:tars.profiles.dialog.templateHint")}</p>
         </div>
       </>}
-      <TarsProfileFields draft={draft} limited={limited} repositories={repositories} globalAutonomy={globalAutonomy} disabled={busy} onChange={change}
+      <TarsProfileFields draft={draft} nameMaxLength={profile?.id === TARS_DEFAULT_PROFILE_ID ? TARS_DEFAULT_PROFILE_NAME_MAX_CHARS : undefined} limited={limited} repositories={repositories} globalAutonomy={globalAutonomy} disabled={busy} onChange={change}
         onLimitedChange={(next) => { setLimited(next); setFailure(null); }} model={<TarsProfileModelField draft={draft} disabled={busy} onChange={change} />} />
     </div>
     <DialogFooter>

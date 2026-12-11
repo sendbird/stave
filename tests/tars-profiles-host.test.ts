@@ -397,3 +397,31 @@ describe("pull request watch and merge archive across profiles", () => {
     expect(acts.map((args) => args.workspaceId)).toEqual(["execution-7", "execution-8"]);
   });
 });
+
+test("the host settings command preserves the full default name in its snapshot and profile list", () => {
+  const source = `
+    import { mock } from "bun:test";
+    import { Database } from "bun:sqlite";
+    import { TarsConversationStore } from "./electron/persistence/tars-conversation-store";
+    import { TarsProfileStore } from "./electron/persistence/tars-profile-store";
+    import { TarsStore } from "./electron/persistence/tars-store";
+    const database = new Database(":memory:");
+    const persistence = { tars: new TarsStore(database), tarsConversations: new TarsConversationStore(database), tarsProfiles: new TarsProfileStore(database) };
+    mock.module("./electron/host-service/persistence", () => ({ ensureHostServicePersistenceReady: () => persistence }));
+    mock.module("./electron/host-service/supervision/assign-host", () => ({ hostAgents: () => [] }));
+    mock.module("./electron/host-service/local-mcp-runtime", () => ({}));
+    mock.module("./electron/providers/runtime", () => ({ providerRuntime: {} }));
+    const { createHostTarsRuntime } = await import("./electron/host-service/tars-host");
+    const scopes = [];
+    const runtime = createHostTarsRuntime({ agentRuns: {}, assignments: {}, emitChanged: event => scopes.push(event.scope) });
+    const snapshot = await runtime.updateIdentity({ name: "A".repeat(80), instructions: "Keep this." });
+    console.log(JSON.stringify({ identity: snapshot.identity.name, profile: persistence.tarsProfiles.list()[0].name, scopes }));
+    runtime.stop();
+    database.close();
+  `;
+  const result = Bun.spawnSync({ cmd: [process.execPath, "--eval", source], cwd: `${import.meta.dir}/..`, stdout: "pipe", stderr: "pipe" });
+  expect(result.exitCode, result.stderr.toString()).toBe(0);
+  expect(JSON.parse(result.stdout.toString().trim().split("\n").at(-1)!)).toEqual({
+    identity: "A".repeat(80), profile: "A".repeat(80), scopes: ["profiles", "snapshot"],
+  });
+});

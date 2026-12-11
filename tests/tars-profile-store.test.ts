@@ -40,8 +40,9 @@ const profileColumn = (database: Database, table: string) => (database.prepare(`
  */
 function preProfileDatabase(filename: string) {
   const database = new Database(filename);
+  const responsibilities = new TarsStore(database);
+  responsibilities.updateIdentity({ name: "Friday", instructions: "Answer briefly." }, NOW);
   const stores = open(database);
-  stores.responsibilities.updateIdentity({ name: "Friday", instructions: "Answer briefly." }, NOW);
   stores.conversations.configure(SETTINGS);
   const first = stores.responsibilities.create(work("before-1"), NOW);
   const second = stores.responsibilities.create(work("before-2"), NOW);
@@ -270,4 +271,29 @@ test("a message retry acknowledges its own profile and conflicts with the same r
   expect(conversations.getDraft(other.id)).toEqual(draft);
   conversations.saveDraft(draft, other.id);
   expect(conversations.getDraft(other.id)).toEqual(draft);
+});
+
+test("settings and the default profile share one name and reject a duplicate without changing instructions", () => {
+  const database = new Database(":memory:");
+  cleanup.push(() => database.close());
+  const { responsibilities, profiles } = open(database);
+  const settingsName = "A".repeat(80);
+  profiles.create({ requestId: "taken", name: "Taken" }, NOW);
+  responsibilities.updateIdentity({ name: settingsName, instructions: "Keep these instructions." }, NOW);
+  expect(profiles.get(TARS_DEFAULT_PROFILE_ID)?.name).toBe(settingsName);
+  profiles.update({ id: TARS_DEFAULT_PROFILE_ID, name: "Renamed in profiles" }, LATER);
+  expect(responsibilities.snapshot().identity).toMatchObject({ name: "Renamed in profiles", instructions: "Keep these instructions." });
+  expect(() => responsibilities.updateIdentity({ name: "taken", instructions: "Do not save these." }, LATER)).toThrow("Another active profile");
+  expect(responsibilities.snapshot().identity).toMatchObject({ name: "Renamed in profiles", instructions: "Keep these instructions." });
+});
+
+test("migration uses the full name saved in a pre-profile identity", () => {
+  const database = new Database(":memory:");
+  cleanup.push(() => database.close());
+  const responsibilities = new TarsStore(database);
+  const name = "A".repeat(80);
+  responsibilities.updateIdentity({ name, instructions: "Keep these instructions." }, NOW);
+  const profiles = new TarsProfileStore(database);
+  expect(profiles.get(TARS_DEFAULT_PROFILE_ID)?.name).toBe(name);
+  expect(responsibilities.snapshot().identity.name).toBe(name);
 });

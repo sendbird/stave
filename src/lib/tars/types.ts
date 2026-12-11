@@ -18,7 +18,7 @@ import { TARS_BRANCH_NAME_MAX_CHARS, TARS_BRANCH_SUFFIX_CHARS } from "./branch-n
 import { TarsPublicationSchema } from "./publication";
 import { TarsMergeArchiveSchema } from "./merge-archive";
 import type { TarsAwayState } from "./away-state";
-import { TarsProfileIdSchema, type TarsProfileScope } from "./profile-id";
+import { TARS_DEFAULT_PROFILE_NAME_MAX_CHARS, TarsProfileIdSchema, type TarsProfileScope } from "./profile-id";
 import { TarsTrayClearedSchema, type TarsClearInput, type TarsClearRecord, type TarsUndoClearInput, type TarsViewSettings } from "./clearing";
 
 /** The longest message the user can send Tars. */
@@ -263,7 +263,7 @@ export const TarsActivitySchema = z.object({
 export type TarsActivity = z.infer<typeof TarsActivitySchema>;
 
 export const UpdateTarsIdentityInputSchema = z.object({
-  name: z.string().trim().min(1).max(80),
+  name: z.string().trim().min(1).max(TARS_DEFAULT_PROFILE_NAME_MAX_CHARS),
   instructions: z.string().trim().max(8_000),
 }).strict();
 export type UpdateTarsIdentityInput = z.infer<typeof UpdateTarsIdentityInputSchema>;
