@@ -1192,7 +1192,12 @@ export class TarsConversationStore {
         .get(requestId) as StoredRow | undefined;
       if (existing) {
         if (!proposal && existing.request_hash !== requestHash) throw new Error("This request ID already names a different publish.");
-        return this.readPublish(existing)!;
+        const record = this.readPublish(existing)!;
+        if (record.status !== "awaitingConfirmation" || source === "automatic") return record;
+        const next = TarsPublishRecordSchema.parse({ ...record, ...request, source, requestHash, status: "pending",
+          revision: record.revision + 1, updatedAt: now });
+        this.savePublish(record, next);
+        return next;
       }
       const record = TarsPublishRecordSchema.parse({ requestId, source, requestHash, ...request, proposal, status: "pending",
         reason: null, error: null, url: null, number: null, revision: 1, createdAt: now, updatedAt: now });
@@ -1200,6 +1205,25 @@ export class TarsConversationStore {
         .run(requestId, requestHash, record.revision, now, JSON.stringify(record));
       this.changes.emit("conversation");
       return record;
+    });
+  }
+
+  private savePublish(current: TarsPublishRecord, next: TarsPublishRecord): void {
+    const result = this.db.prepare("UPDATE tars_publish_requests SET revision = ?, request_hash = ?, body_json = ? WHERE request_id = ? AND revision = ?")
+      .run(next.revision, next.requestHash, JSON.stringify(next), current.requestId, current.revision);
+    if (Number(result.changes ?? 0) !== 1) throw new Error("The publish record changed. Refresh before trying again.");
+    this.changes.emit("conversation");
+  }
+
+  /** Keeps an automatic request and its words on the original proposal until the user confirms. */
+  holdPublish(requestId: string, now: string): TarsPublishRecord {
+    return this.write(() => {
+      const current = this.getPublish(requestId);
+      if (!current) throw new Error("The publish record was not found.");
+      if (current.source !== "automatic" || current.status !== "pending" || !current.proposal) return current;
+      const next = TarsPublishRecordSchema.parse({ ...current, status: "awaitingConfirmation", revision: current.revision + 1, updatedAt: now });
+      this.savePublish(current, next);
+      return next;
     });
   }
 
@@ -1225,14 +1249,11 @@ export class TarsConversationStore {
         error: rejected?.error.slice(0, 2_000) ?? null, url: applied?.url ?? null, number: applied?.number ?? null,
         ...(applied?.existing ? { existing: true } : {}), ...(applied?.base ? { base: applied.base } : {}),
         ...(applied?.sourceBase ? { sourceBase: applied.sourceBase } : {}), revision: current.revision + 1, updatedAt: now });
-      const result = this.db.prepare("UPDATE tars_publish_requests SET revision = ?, body_json = ? WHERE request_id = ? AND revision = ?")
-        .run(next.revision, JSON.stringify(next), requestId, current.revision);
-      if (Number(result.changes ?? 0) !== 1) throw new Error("The publish record changed. Refresh before trying again.");
+      this.savePublish(current, next);
       if (current.proposal && this.getReceipt(current.proposal.messageId, current.proposal.actionIndex)?.status === "proposed") {
         this.settleProposal(current.proposal, rejected ? { status: "rejected", error: next.error!, reason: rejected.reason }
           : { status: "applied", responsibilityId: current.responsibilityId }, now);
       }
-      this.changes.emit("conversation");
       return next;
     });
   }

@@ -189,7 +189,7 @@ export const TarsPublishRecordSchema = z.object({
   title: TarsPublishInputSchema.shape.title,
   /** The word proposal this confirmed; null for a card opened by a click. */
   proposal: TarsPublishProposalRefSchema.nullable(),
-  status: z.enum(["pending", "applied", "rejected"]),
+  status: z.enum(["pending", "awaitingConfirmation", "applied", "rejected"]),
   reason: TarsPublishReasonSchema.nullable(),
   error: ErrorSchema.nullable(),
   url: UrlSchema.nullable(),

@@ -1458,6 +1458,7 @@
     },
     "record": {
       "status": {
+        "awaitingConfirmation": "확인 대기 중",
         "applied": "적용됨",
         "pending": "처리 중",
         "rejected": "적용하지 않음"

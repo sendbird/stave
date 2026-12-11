@@ -8,7 +8,7 @@ import { revisionsMatch, type WorkspaceRevision } from "../../src/lib/agent-runs
 import { buildTarsPublicationBody, TARS_UNVERIFIED_NOTE } from "../../src/lib/tars/publication-body";
 import type { TarsReportModel } from "../../src/lib/tars/report-model";
 import type { TarsResponsibility } from "../../src/lib/tars/types";
-import { isTarsObservingUserRun } from "../../src/lib/tars/ownership";
+import { isTarsFollowedRun, isTarsObservingUserRun } from "../../src/lib/tars/ownership";
 import { isTarsStorageBusy, TarsStorageBusyError, type TarsConversationStore, type TarsProposalRef } from "../persistence/tars-conversation-store";
 import type { TarsStore } from "../persistence/tars-store";
 import { parseGitRemoteRepository } from "./git-remote-repository";
@@ -31,7 +31,7 @@ export type TarsPublishRunner = (command: "git" | "gh" | "ssh", args: readonly s
 export interface TarsPublishWorkspace { path: string; base: string | null; repositoryName: string }
 
 export interface TarsPublishPorts {
-  conversations: Pick<TarsConversationStore, "recordPublish" | "settlePublish" | "getPublish" | "getReceipt" | "isPublishProposalOpen" | "listPublishes" | "hasOpenDelivery">;
+  conversations: Pick<TarsConversationStore, "recordPublish" | "holdPublish" | "settlePublish" | "getPublish" | "getReceipt" | "isPublishProposalOpen" | "listPublishes" | "hasOpenDelivery">;
   responsibilities: Pick<TarsStore, "get" | "patch" | "snapshot">;
   /** Null when the execution workspace is no longer registered or its directory is gone. */
   resolveWorkspace: (row: TarsResponsibility) => Promise<TarsPublishWorkspace | null>;
@@ -475,7 +475,7 @@ export function createTarsPublisher(ports: TarsPublishPorts) {
     } catch (saveError) { if (!(saveError instanceof TarsPublishRejection)) ports.onError?.(saveError); }
   }
 
-  async function settle(record: TarsPublishRecord): Promise<TarsPublishResult> {
+  async function settle(record: TarsPublishRecord, checkPolicy?: () => boolean): Promise<TarsPublishResult> {
     const reject = (reason: TarsPublishReason, error: string) => ({ record: ports.conversations.settlePublish(record.requestId, { status: "rejected", reason, error }, now()) });
     // A retry of this same request after a lock wait finds the revision moved by its own saved steps;
     // it was admitted at its revision before it started, so it continues instead of reading as stale.
@@ -486,9 +486,15 @@ export function createTarsPublisher(ports: TarsPublishPorts) {
       const startedHere = row?.publication !== undefined && isTarsPublicationUnfinished(row.publication) && row.publication.updatedAt >= record.createdAt;
       return admitTarsPublish(row, startedHere ? { expectedRevision: row!.revision } : record);
     };
+    const requiresConfirmation = () => record.source === "automatic" &&
+      (isTarsFollowedRun(ports.responsibilities.get(record.responsibilityId)) || checkPolicy?.());
+    const hold = () => record.proposal ? { record: ports.conversations.holdPublish(record.requestId, now()) }
+      : reject("notOwned", "Publishing the result of your own run requires confirmation.");
     try {
+      if (requiresConfirmation()) return hold();
       const row = admit();
       const facts = await inspect(row, ports);
+      if (requiresConfirmation()) return hold();
       if (facts.reason) {
         noteAutomaticRefusal(record, facts, facts.reason, facts.error ?? "The work cannot be published.");
         return reject(facts.reason, facts.error ?? "The work cannot be published.");
@@ -516,11 +522,15 @@ export function createTarsPublisher(ports: TarsPublishPorts) {
    * A confirmation names its proposal by request id and must repeat it
    * exactly: it may only publish what the user was shown.
    */
-  function confirmedProposal(input: { requestId: string; responsibilityId: string; expectedRevision: number }): TarsProposalRef | null {
+  function confirmedProposal(input: { requestId: string; responsibilityId: string; expectedRevision: number; source: TarsPublishRecord["source"] }): TarsProposalRef | null {
     const ref = parseTarsPublishProposalRequestId(input.requestId);
     if (!ref) return null;
     const action = ports.conversations.getReceipt(ref.messageId, ref.actionIndex)?.action;
-    if (action?.kind !== "publish" || action.responsibilityId !== input.responsibilityId || action.expectedRevision !== input.expectedRevision)
+    const record = ports.conversations.getPublish(input.requestId);
+    const expectedRevision = record?.status === "awaitingConfirmation" && input.source !== "automatic"
+      ? ports.responsibilities.get(input.responsibilityId)?.revision
+      : record?.expectedRevision ?? (action?.kind === "publish" ? action.expectedRevision : null);
+    if (action?.kind !== "publish" || action.responsibilityId !== input.responsibilityId || expectedRevision !== input.expectedRevision)
       throw new Error("This confirmation does not match its proposal.");
     if (!ports.conversations.isPublishProposalOpen(ref, input.requestId)) throw new Error("This proposal is not awaiting confirmation.");
     return ref;
@@ -545,7 +555,7 @@ export function createTarsPublisher(ports: TarsPublishPorts) {
       return { branch, status: !refs ? "unavailable" : commit ? "present" : "missing", commit };
     },
     /** Confirms one card. Recorded first, admitted and run once; a repeated request id returns the same outcome. */
-    async publish(rawInput: unknown): Promise<TarsPublishResult> {
+    async publish(rawInput: unknown, checkPolicy?: () => boolean): Promise<TarsPublishResult> {
       const input = TarsPublishInputSchema.parse(rawInput);
       const running = inflight.get(input.responsibilityId);
       if (running?.requestId === input.requestId) return running.promise;
@@ -555,7 +565,7 @@ export function createTarsPublisher(ports: TarsPublishPorts) {
         if (record.status !== "pending") return { record };
         if (running) return { record: ports.conversations.settlePublish(record.requestId,
           { status: "rejected", reason: "inProgress", error: "Another publish of this work is running." }, now()) };
-        const promise = settle(record).finally(() => inflight.delete(input.responsibilityId));
+        const promise = settle(record, checkPolicy).finally(() => inflight.delete(input.responsibilityId));
         inflight.set(input.responsibilityId, { requestId: input.requestId, promise });
         return await promise;
       } catch (error) {
@@ -605,6 +615,10 @@ export function createTarsPublisher(ports: TarsPublishPorts) {
       for (const record of ports.conversations.listPublishes(1_000)) {
         if (record.status !== "pending" || inflight.has(record.responsibilityId)) continue;
         try {
+          if (record.source === "automatic" && record.proposal && isTarsFollowedRun(ports.responsibilities.get(record.responsibilityId))) {
+            ports.conversations.holdPublish(record.requestId, at);
+            continue;
+          }
           ports.conversations.settlePublish(record.requestId, { status: "rejected", reason: "publishFailed",
             error: "Publishing was interrupted before it finished. Retry to continue from the step that stopped." }, at);
         } catch (error) { ports.onError?.(error); }

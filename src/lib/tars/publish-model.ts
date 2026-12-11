@@ -46,6 +46,11 @@ export function projectTarsPublishProposals(sources: {
     const record = records.get(requestId) ?? null;
     const base = { requestId, messageId: receipt.messageId, actionIndex: receipt.actionIndex, responsibilityId: action.responsibilityId,
       expectedRevision: action.expectedRevision, record };
+    if (record?.status === "awaitingConfirmation") {
+      const row = rows?.get(action.responsibilityId);
+      return [{ ...base, expectedRevision: row?.revision ?? base.expectedRevision,
+        state: rows && !isTarsPublishable(row) ? "invalid" : "waiting", checked: rows !== null }];
+    }
     if (record) return [{ ...base, state: "settled", checked: true }];
     // A proposal refused when it was made stays a receipt line with its reason.
     if (receipt.status !== "proposed") return [];

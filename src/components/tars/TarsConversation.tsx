@@ -122,7 +122,7 @@ function TarsPublishProposal({ view, publish, titleOf, matchedRules }: { view: T
   const { t } = useTranslation(["shell"]);
   const row = publish.rowOf(view.responsibilityId);
   const title = titleOf?.(view.responsibilityId) ?? view.responsibilityId;
-  if (view.record) return <TarsRecordList><TarsPublishRecordLine record={view.record} row={row} title={title} onRetry={publish.retryFor(view.record) ?? undefined} /></TarsRecordList>;
+  if (view.record && view.state === "settled") return <TarsRecordList><TarsPublishRecordLine record={view.record} row={row} title={title} onRetry={publish.retryFor(view.record) ?? undefined} /></TarsRecordList>;
   const line = (text: string, kind: "invalid" | "declined") => <TarsRecordList>
     <TarsRecordRow state={kind === "invalid" ? "skipped" : "stopped"} values={<TarsWorkChip title={title} responsibilityId={view.responsibilityId} />} subject={text}
       data-tars-publish-proposal={kind} /></TarsRecordList>;
@@ -130,7 +130,7 @@ function TarsPublishProposal({ view, publish, titleOf, matchedRules }: { view: T
   if (publish.declined.has(view.requestId)) return line(t("shell:tars.publish.proposal.declined"), "declined");
   if (!row) return null;
   const { preview, state } = publish.previewOf(row.id);
-  return <TarsPublishCard id={view.requestId} row={row} preview={preview} previewState={state} busy={publish.busyId === view.requestId}
+  return <TarsPublishCard id={view.requestId} row={row} preview={preview} previewState={state} initial={view.record} busy={publish.busyId === view.requestId}
     error={publish.errors.get(view.requestId)} onDecline={() => publish.onDecline(view.requestId)} notice={<TarsNeverRuleNotice matches={matchedRules} />}
     onPublish={view.checked ? (words, source) => publish.onPublish({ id: view.requestId, responsibilityId: row.id, expectedRevision: view.expectedRevision }, words, source) : undefined} />;
 }

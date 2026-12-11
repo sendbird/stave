@@ -1470,6 +1470,7 @@
     },
     "record": {
       "status": {
+        "awaitingConfirmation": "Awaiting confirmation",
         "applied": "Applied",
         "pending": "Pending",
         "rejected": "Not applied"

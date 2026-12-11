@@ -76,7 +76,7 @@ export interface TarsDecisionPorts {
   snapshotWorkingChanges?: (request: TarsWorkingChangesRequest) => Promise<TarsWorkingChanges>;
   /** Current run budget, read from the host ledger rather than the planner's observation. */
   /** The same guarded draft publication path as a confirmed card. */
-  publish?: (input: TarsPublishInput) => Promise<TarsPublishResult>;
+  publish?: (input: TarsPublishInput, requiresConfirmation: () => boolean) => Promise<TarsPublishResult>;
   /** The guarded pull request merge path (`tars-merge.ts`). Absent, a merge action is refused. */
   merge?: Pick<TarsMerger, "refusal" | "merge">;
   workspace?: TarsWorkspacePorts;
@@ -518,16 +518,20 @@ export async function applyTarsDecision(rawInput: unknown, ports: TarsDecisionPo
         continue;
       }
       if (action.kind === "publish") {
+        const requiresConfirmation = () => tarsAdmissionGuard(ports, message)(action).confirm;
         const requestId = tarsPublishProposalRequestId(message.id, index);
         const pending = ports.conversations.getPublish(requestId);
         // An admitted automatic publish may have advanced its own revision before a lost acknowledgement.
         // Resume that same request; the publisher rechecks ownership, branches and its saved progress.
         if (pending?.source === "automatic" && pending.status === "pending" && ports.publish) {
+          const verdict = guard(action);
+          if (intent.status === "pending") ports.conversations.settleReceipt(message.id, index, intent.revision, proposed(verdict.matches), now());
           await ports.publish({ requestId, responsibilityId: pending.responsibilityId, expectedRevision: pending.expectedRevision,
-            commitMessage: pending.commitMessage, title: pending.title, source: "automatic" });
+            commitMessage: pending.commitMessage, title: pending.title, source: "automatic" }, requiresConfirmation);
           receipts.push(ports.conversations.getReceipt(message.id, index)!);
           continue;
         }
+        if (pending?.status === "awaitingConfirmation") { receipts.push(intent); continue; }
         const refusal = tarsPublishProposalRefusal(ports.responsibilities.get(action.responsibilityId), action);
         if (intent.status === "pending") ports.conversations.settleReceipt(message.id, index, intent.revision,
           refusal ? { status: "rejected", ...refusal } : proposed(guard(action).matches), now());
@@ -536,7 +540,7 @@ export async function applyTarsDecision(rawInput: unknown, ports: TarsDecisionPo
           expectedRevision: action.expectedRevision, source: "automatic",
           commitMessage: tarsDefaultCommitSubject(ports.responsibilities.get(action.responsibilityId)!.title),
           title: tarsDefaultCommitSubject(ports.responsibilities.get(action.responsibilityId)!.title),
-        });
+        }, requiresConfirmation);
         receipts.push(ports.conversations.getReceipt(message.id, index)!);
         continue;
       }

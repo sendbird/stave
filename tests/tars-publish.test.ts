@@ -1,3 +1,4 @@
+import { filterTarsConversationView, tarsClearKeeps } from "../src/lib/tars/clear-view";
 import { afterEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -718,7 +719,7 @@ describe("Tars publish from words", () => {
     const claimed = f.conversations.claim(queued.id, queued.revision, NOW);
     const message = f.conversations.answer(claimed.id, claimed.revision, { reply: "Confirm the card to publish.", actions }, NOW);
     const ports: TarsDecisionPorts = { conversations: f.conversations, responsibilities: f.responsibilities, readRegistry: () => [], requestTick: () => {},
-      control: () => { throw new Error("no control"); }, publish: (input) => f.publisher.publish(input), now: () => NOW };
+      control: () => { throw new Error("no control"); }, publish: (input, checkPolicy) => f.publisher.publish(input, checkPolicy), now: () => NOW };
     return { message, apply: () => applyTarsDecision({ messageId: message.id, expectedRevision: message.revision }, ports) };
   }
 
@@ -759,6 +760,53 @@ describe("Tars publish from words", () => {
     expect(f.repo.commands("commit")).toHaveLength(0);
     expect(f.repo.commands("push")).toHaveLength(1);
     expect(f.repo.commands("pr create")).toHaveLength(1);
+  });
+
+  test.each([[false, false], [true, false], [false, true], [true, true]])("a saved automatic publish asks before applying a followed result (update: %s, stale: %s)", async (update, stale) => {
+    const f = fixture();
+    let row = f.completed({ completionGoal: "pullRequest" });
+    row = f.responsibilities.patch(row.id, row.revision, { state: "resultReady", resultVerifiedRunId: row.agentRunId }, NOW);
+    if (update) {
+      expect((await f.confirm(row)).record.status).toBe("applied");
+      row = f.responsibilities.get(row.id)!;
+      row = f.responsibilities.patch(row.id, row.revision, { publication: { ...row.publication!,
+        watch: { startedAt: NOW, nextAt: NOW, polls: 0, stopped: null, fixRounds: 0 } } }, NOW);
+      row = f.responsibilities.patch(row.id, row.revision, { state: "resultReady", agentRunId: "own-continuation" }, NOW);
+      row = f.responsibilities.patch(row.id, row.revision, { resultVerifiedRunId: row.agentRunId }, NOW);
+    }
+    const follow = (current: TarsResponsibility) => {
+      const followed = f.responsibilities.patch(current.id, current.revision, { agentRunId: "user-run", followedRunId: "user-run" }, NOW);
+      return f.responsibilities.patch(followed.id, followed.revision, { resultVerifiedRunId: followed.agentRunId }, NOW);
+    };
+    if (!stale) row = follow(row);
+    const { message, apply } = words(f, [{ kind: "publish", responsibilityId: row.id, expectedRevision: row.revision }]);
+    const proposal = { messageId: message.id, actionIndex: 0 };
+    const requestId = tarsPublishProposalRequestId(message.id, 0);
+    const receipt = f.conversations.recordReceipt(message.id, message.revision, 0, message.decision!.actions[0]!, NOW);
+    f.conversations.settleReceipt(message.id, 0, receipt.revision, { status: "proposed" }, NOW);
+    f.conversations.recordPublish({ requestId, responsibilityId: row.id, expectedRevision: row.revision,
+      source: "automatic", commitMessage: "feat: publish the work", title: "feat: publish the work" }, proposal, NOW);
+    if (stale) row = follow(row);
+
+    const priorCalls = f.repo.calls.length;
+    const [held] = await apply();
+    expect(f.repo.calls.slice(priorCalls)).toEqual([]);
+    expect(held?.status).toBe("proposed");
+    const publications = f.conversations.listPublishes();
+    expect(publications.find((record) => record.requestId === requestId)).toMatchObject({ requestId, status: "awaitingConfirmation", title: "feat: publish the work" });
+    const receipts = [held!];
+    const cleared = filterTarsConversationView({ settings: null, messages: [message], receipts, records: [], activity: [], answers: [], publications },
+      { clearedAt: f.now(), inProgress: [], keeps: tarsClearKeeps({ decisions: [], receipts }) });
+    expect(projectTarsPublishProposals({ receipts: cleared.receipts, publications: cleared.publications ?? [], responsibilities: [row] })[0])
+      .toMatchObject({ requestId, state: "waiting", expectedRevision: row.revision, record: { status: "awaitingConfirmation" } });
+    await apply();
+    expect(f.repo.calls.slice(priorCalls)).toEqual([]);
+    await expect(f.confirm(row, { requestId, expectedRevision: row.revision - 1 })).rejects.toThrow("does not match its proposal");
+    for (let attempt = 0; attempt < 2; attempt++) {
+      expect((await f.confirm(row, { requestId })).record).toMatchObject({ requestId, status: "applied", source: "click", ...(update ? { existing: true } : {}) });
+    }
+    expect(f.repo.commands("pr create")).toHaveLength(1);
+    expect(f.repo.commands("push")).toHaveLength(update ? 2 : 1);
   });
 
   test("a publish proposal waits as proposed; only its card's confirmation publishes, and it settles the proposal", async () => {
