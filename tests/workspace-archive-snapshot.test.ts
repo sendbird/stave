@@ -27,7 +27,8 @@ test("saved change IPC payloads remain strict", () => {
   expect(WorkspaceCleanupActArgsSchema.safeParse({ ...valid, preserveLocalWork: true }).success).toBe(true);
   expect(WorkspaceCleanupActArgsSchema.safeParse({ ...valid, preserveLocalWork: "true" }).success).toBe(false);
   expect(WorkspaceCleanupActArgsSchema.safeParse({ ...valid, saveChanges: "true" }).success).toBe(false);
-  expect(WorkspaceCleanupActArgsSchema.safeParse({ ...valid, force: true }).success).toBe(false);
+  expect(WorkspaceCleanupActArgsSchema.safeParse({ ...valid, force: true }).success).toBe(true);
+  expect(WorkspaceCleanupActArgsSchema.safeParse({ ...valid, force: "true" }).success).toBe(false);
   const row = { id: "work", repositoryPath: "/tmp/repository", repositoryName: "Repository", name: "Work", path: "/tmp/work", branch: "work", archived: true, branchOnly: false, readOnly: false, archivedAt: null, lastActive: null, blockers: [], reasons: [], bytes: null, branchDeletable: false, savedChanges: true, canSaveChanges: false };
   expect(WorkspaceCleanupRowSchema.safeParse(row).success).toBe(true);
   expect(WorkspaceCleanupRowSchema.safeParse({ ...row, savedChanges: "yes" }).success).toBe(false);
