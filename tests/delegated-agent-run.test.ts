@@ -115,10 +115,12 @@ function harness(providerId: "claude-code" | "codex" = "codex", options: { agent
         activeTurnId: options.adaptive && taskId === "parent" ? "parent-turn" : turns.find(t => !t.completedAt)?.id ?? null, pendingApprovalCount: 0, pendingUserInputCount: 0 };
     },
     listRecentTurns: () => [...turns].reverse(),
+    hasTaskUserTurn: ({ turnId }) => turns.some((turn) => turn.id === turnId),
+    completeInterruptedTurn: () => false,
     runSupervisedTurn: async args => {
       calls.push(args);
       options.beforeTurnStart?.(args.prompt);
-      const turnId = `turn-${calls.length}`;
+      const turnId = args.turnId ?? `turn-${calls.length}`;
       clock = new Date(clock.getTime() + 1000);
       turns.push({ id: turnId, createdAt: clock.toISOString(), completedAt: null });
       if (args.agentRunStage) grants.set(turnId, { ...args.agentRunStage, turnId, taskId: args.taskId });
@@ -882,7 +884,7 @@ describe("a helper start or a reply that only has to wait is queued", () => {
     expect((h.calls[1] as { prompt?: string }).prompt).toContain("Use CSV.");
     expect(replyQueue(h, id).map((detail) => detail.operation)).toEqual(["queued", "delivered"]);
     // Delivered once: the turn it started finishes the stage and nothing is sent again.
-    await h.report("turn-2"); h.end("turn-2"); await h.runtime.requestTick(); await h.coordinator.waitForInFlight();
+    await h.report(h.turns[1]!.id); h.end(h.turns[1]!.id); await h.runtime.requestTick(); await h.coordinator.waitForInFlight();
     expect(h.calls).toHaveLength(2);
     expect((await h.coordinator.get(child))?.phase).toBe("completed");
   });
@@ -906,9 +908,45 @@ describe("a helper start or a reply that only has to wait is queued", () => {
     await h.runtime.requestTick();
     expect(h.calls).toHaveLength(2);
     expect(replyQueue(h, id).map((detail) => detail.operation)).toEqual(["queued", "delivered"]);
-    await h.report("turn-2");
-    h.end("turn-2");
+    await h.report(h.turns[1]!.id);
+    h.end(h.turns[1]!.id);
     await h.runtime.requestTick();
+    await h.coordinator.waitForInFlight();
+  });
+
+  test.each(["next tick", "restart"])("a failed delivery transaction does not dispatch the same queued reply twice (%s)", async (recovery) => {
+    const feedback = "Use CSV.";
+    const h = harness(), child = await h.start(), id = child.agentRunId!;
+    await h.runtime.blockStage({ agentRunKey: "turn-1", block });
+    h.end("turn-1");
+    await h.runtime.requestTick();
+    await h.runtime.pause({ agentRunId: id });
+    const { stageId, attempt } = (await h.runtime.get({ agentRunId: id })).stages[0]!;
+    await h.runtime.reply({ agentRunId: id, stageId, attempt, feedback });
+    h.db.run(`CREATE TRIGGER fail_reply_delivery BEFORE INSERT ON agent_run_events
+      WHEN NEW.kind = 'reply-queue' AND json_extract(NEW.detail_json, '$.operation') = 'delivered'
+      BEGIN SELECT RAISE(ABORT, 'Reply delivery write failed'); END`);
+
+    await h.runtime.resume({ agentRunId: id });
+    await h.runtime.whenIdle();
+    expect(h.turns).toHaveLength(2);
+    expect(h.runs.listEventsByKind(id, ["turn-linked"])).toHaveLength(1);
+    expect(replyQueue(h, id).map((detail) => detail.operation)).toEqual(["queued"]);
+    h.db.run("DROP TRIGGER fail_reply_delivery");
+
+    const replyTurnId = h.turns[1]!.id;
+    h.end(replyTurnId);
+    if (recovery === "restart") {
+      h.restartRuntime();
+      h.runtime.start();
+    }
+    await h.runtime.requestTick();
+    expect(h.calls.filter((call) => (call as { prompt?: string }).prompt?.includes(feedback))).toHaveLength(1);
+    expect(h.runs.listEventsByKind(id, ["turn-linked"]).filter((event) => event.detail.turnId === replyTurnId)).toHaveLength(1);
+    expect(replyQueue(h, id).map((detail) => detail.operation)).toEqual(["queued", "delivered"]);
+
+    await h.runtime.cancel({ agentRunId: id });
+    h.runtime.stop();
     await h.coordinator.waitForInFlight();
   });
 
@@ -935,12 +973,12 @@ describe("a helper start or a reply that only has to wait is queued", () => {
     fail = false;
     await Promise.all([h.runtime.requestTick(), h.runtime.requestTick()]);
     expect(h.calls).toHaveLength(3);
-    expect(h.turns.map((turn) => turn.id)).toEqual(["turn-1", "turn-3"]);
+    expect(h.turns).toHaveLength(2);
     expect((h.calls[2] as { prompt?: string }).prompt).toContain(feedback);
     expect(replyQueue(h, id).map((detail) => detail.operation)).toEqual(["queued", "delivered"]);
 
-    await h.report("turn-3");
-    h.end("turn-3");
+    await h.report(h.turns[1]!.id);
+    h.end(h.turns[1]!.id);
     await h.runtime.requestTick();
     await h.coordinator.waitForInFlight();
     expect(h.calls).toHaveLength(3);

@@ -820,9 +820,9 @@ delegation card in Fleet, and it still counts as work the
 stage waits for. Stave starts queued helpers in the order they were queued,
 and delivers a queued reply as the helper's next turn, once the reason is gone.
 A request that arrives while earlier ones wait queues behind them. A reply held
-by a daily usage limit is delivered when the limit clears. If starting the
-reply's turn fails, the reply stays queued and the next pass retries it.
-Delivery is recorded once the reply's turn starts.
+by a daily usage limit is delivered when the limit clears. If the reply's prompt cannot
+be saved, the reply stays queued for another attempt. Once saved, Stave
+recovers a missing delivery record using that same turn.
 
 The queue is saved: a helper as a run ledger row that has not started, a reply
 as events of the helper's run. Both survive an app restart, and no database

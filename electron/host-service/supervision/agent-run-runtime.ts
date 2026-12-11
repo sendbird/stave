@@ -813,6 +813,31 @@ export function createAgentRunRuntime(deps: AgentRunRuntimeDependencies): AgentR
     return null;
   }
 
+  function recordQueuedReplyDelivery(agentRun: AgentRun, reply: QueuedReply, linked: AgentRunEventDraft) {
+    store.apply({ agentRun, upserts: [], events: [linked, replyQueueEvent(agentRun.id, "delivered", reply, "")] }, now());
+    emit(agentRun);
+  }
+
+  function reconcileQueuedReplyDeliveries(agentRun: AgentRun) {
+    if (!deps.hasTaskUserTurn) return;
+    const pending = new Map(pendingQueuedReplies(store.listEventsByKind(agentRun.id, [REPLY_QUEUE_EVENT_KIND]))
+      .map((reply) => [reply.key, reply]));
+    if (!pending.size) return;
+    for (const event of store.listEventsByKind(agentRun.id, ["turn-started"])) {
+      const { replyKey, turnId, browserRequested, effort } = event.detail;
+      if (!event.idempotencyKey || typeof replyKey !== "string" || typeof turnId !== "string") continue;
+      const reply = pending.get(replyKey);
+      if (!reply || !deps.hasTaskUserTurn({ workspaceId: agentRun.workspaceId, taskId: agentRun.leadTaskId, turnId })) continue;
+      recordQueuedReplyDelivery(agentRun, reply, {
+        kind: "turn-linked", idempotencyKey: buildAgentRunTurnOutcomeKey(event.idempotencyKey, "linked"),
+        detail: { agentRunId: agentRun.id, stageId: reply.stageId, attempt: reply.attempt, turnId, browserRequested, ...(effort ? { effort } : {}) },
+      });
+      turnIdsFor(agentRun.id).add(turnId);
+      userTurnIntents.delete(agentRun.id);
+      pending.delete(replyKey);
+    }
+  }
+
   /**
    * Delivers the oldest queued reply as the run's next turn once nothing holds
    * it, and drops the ones whose stage moved on. True when this tick belongs to the reply.
@@ -868,6 +893,7 @@ export function createAgentRunRuntime(deps: AgentRunRuntimeDependencies): AgentR
           void all.then(() => { if (helperEndings.get(rootRunId) === all) helperEndings.delete(rootRunId); });
         }
       }
+      reconcileQueuedReplyDeliveries(change.agentRun);
       forgetEndedRun(change.agentRun.id);
       // A reply still queued for a run that ended has nothing left to continue.
       for (const reply of pendingQueuedReplies(store.listEventsByKind(change.agentRun.id, [REPLY_QUEUE_EVENT_KIND])))
@@ -1728,6 +1754,24 @@ export function createAgentRunRuntime(deps: AgentRunRuntimeDependencies): AgentR
     if (observed?.catalog?.catalog.ok === false || (adaptive && catalogModels && !catalogModels.some((entry) => entry.model === adaptive.model))) {
       await markStartFailure(agentRun.id, "Cached account observations report this provider unavailable. Refresh it and retry; this Run cannot switch providers."); return;
     }
+    const browserRequested = agentRunBrowserRequested({ assignment, delegated: !!delegation,
+      events: store.listEventsByKind(agentRun.id, ["turn-linked"]) });
+    const resumedDelegatedEffort = AgentResourceRequestObjectSchema.shape.effort.safeParse(resumeEffort?.claudeEffort ?? resumeEffort?.codexReasoningEffort).data;
+    const runtimeOptions: ProviderRuntimeOptions = { ...(delegation ? buildDelegatedTaskRuntimeOptions({
+        providerId: agentRun.fingerprint.providerId, model: routed?.fingerprint.model ?? agentRun.fingerprint.model,
+        effort: AgentResourceRequestObjectSchema.shape.effort.parse(adaptive?.runtimeOptions.claudeEffort ?? adaptive?.runtimeOptions.codexReasoningEffort ?? resumedDelegatedEffort ?? delegation.effort), permissionPolicy: delegation.permissionPolicy,
+      }) : {
+        ...runPermissionOptions(agentRun, routed?.fingerprint.providerId ?? agentRun.fingerprint.providerId),
+        ...routed?.runtimeOptions,
+        ...(browserRequested ? { providerBrowserAlwaysOn: true } : {}),
+      }), ...runAccountOptions(agentRun, resources), ...(resetContinuation ? usageLimitAccounts(resetContinuation.fingerprint, resetContinuation.accountProfileId, {}) : {}) };
+    const effort = turnEffortOf(runtimeOptions);
+    // Persist the exact turn ID with the reply's start before dispatch. The prompt row
+    // proves delivery if the transaction linking that turn fails or the host stops.
+    const replyTurnId = queuedReply ? crypto.randomUUID() : undefined;
+    const hasReplyPrompt = () => replyTurnId && deps.hasTaskUserTurn?.({
+      workspaceId: agentRun.workspaceId, taskId: agentRun.leadTaskId, turnId: replyTurnId,
+    });
     const routeSelection = AgentRunRouteSelectionSchema.safeParse(routed?.selection);
     // The turn count, the stage record and the keyed `turn-started` event are
     // written together, before the turn exists.
@@ -1747,6 +1791,8 @@ export function createAgentRunRuntime(deps: AgentRunRuntimeDependencies): AgentR
             stageId: before.stageId,
             attempt: before.attempt,
             reason,
+            ...(queuedReply ? { replyKey: queuedReply.key, turnId: replyTurnId, browserRequested,
+              ...(Object.keys(effort).length ? { effort } : {}) } : {}),
             fingerprint: routed?.fingerprint ?? agentRun.fingerprint,
             accountProfileId: resetContinuation?.accountProfileId ?? selectedProviderAccount(routed?.fingerprint.providerId ?? agentRun.fingerprint.providerId, runAccountOptions(agentRun, resources)),
             ...(routed
@@ -1797,23 +1843,13 @@ export function createAgentRunRuntime(deps: AgentRunRuntimeDependencies): AgentR
     // lands. Only a linked prior turn makes this a continuation.
     const isContinuation = store.listEventsByKind(agentRun.id, ["turn-linked"])
       .some((event) => typeof event.detail.turnId === "string");
-    const browserRequested = agentRunBrowserRequested({ assignment, delegated: !!delegation,
-      events: store.listEventsByKind(agentRun.id, ["turn-linked"]) });
+    let dispatched = false;
     try {
       const pinned = agentRun.initialContext?.firstTurnFiles;
       const initialFiles = pinned && !requestedTurnId && !(deps.hasTaskUserTurn?.({
         workspaceId: agentRun.workspaceId, taskId: agentRun.leadTaskId, turnId: pinned.turnId,
       }) ?? isContinuation) ? pinned : undefined;
-      const turnId = requestedTurnId ?? initialFiles?.turnId;
-      const resumedDelegatedEffort = AgentResourceRequestObjectSchema.shape.effort.safeParse(resumeEffort?.claudeEffort ?? resumeEffort?.codexReasoningEffort).data;
-      const runtimeOptions: ProviderRuntimeOptions = { ...(delegation ? buildDelegatedTaskRuntimeOptions({
-          providerId: agentRun.fingerprint.providerId, model: routed?.fingerprint.model ?? agentRun.fingerprint.model,
-          effort: AgentResourceRequestObjectSchema.shape.effort.parse(adaptive?.runtimeOptions.claudeEffort ?? adaptive?.runtimeOptions.codexReasoningEffort ?? resumedDelegatedEffort ?? delegation.effort), permissionPolicy: delegation.permissionPolicy,
-        }) : {
-          ...runPermissionOptions(agentRun, routed?.fingerprint.providerId ?? agentRun.fingerprint.providerId),
-          ...routed?.runtimeOptions,
-          ...(browserRequested ? { providerBrowserAlwaysOn: true } : {}),
-        }), ...runAccountOptions(agentRun, resources), ...(resetContinuation ? usageLimitAccounts(resetContinuation.fingerprint, resetContinuation.accountProfileId, {}) : {}) };
+      const turnId = replyTurnId ?? requestedTurnId ?? initialFiles?.turnId;
       const turn = await deps.runSupervisedTurn({
         ...(turnId ? { turnId } : {}),
         ...(resetContinuation || deps.prepareGatewayCredentials ? { gatewayCredentials: gatewayCredentials ?? {} } : {}),
@@ -1845,24 +1881,19 @@ export function createAgentRunRuntime(deps: AgentRunRuntimeDependencies): AgentR
             } }
           : {}),
       });
+      dispatched = true;
       turnIdsFor(agentRun.id).add(turn.turnId);
       userTurnIntents.delete(agentRun.id);
       // The effort is kept so a turn a usage limit ends resumes with it.
-      const effort = turnEffortOf(runtimeOptions);
       const linked: AgentRunEventDraft = {
         kind: "turn-linked",
         idempotencyKey: buildAgentRunTurnOutcomeKey(turnKey, "linked"),
         detail: { ...identity, turnId: turn.turnId, browserRequested, ...(Object.keys(effort).length ? { effort } : {}) },
       };
-      if (queuedReply) {
-        // Success links the durable turn and removes its reply in one transaction.
-        store.apply({ agentRun: started.agentRun, upserts: [], events: [
-          linked, replyQueueEvent(agentRun.id, "delivered", queuedReply, ""),
-        ] }, now());
-        emit(started.agentRun);
-      } else recordEvent(started.agentRun, linked);
+      if (queuedReply) recordQueuedReplyDelivery(started.agentRun, queuedReply, linked);
+      else recordEvent(started.agentRun, linked);
     } catch (error) {
-      if (!startRecorded) throw error;
+      if (!startRecorded || queuedReply && (dispatched || hasReplyPrompt())) throw error;
       const detail = describeError(error, "The provider did not start the turn.");
       recordEvent(started.agentRun, {
         kind: "turn-failed",
@@ -1987,6 +2018,7 @@ export function createAgentRunRuntime(deps: AgentRunRuntimeDependencies): AgentR
 
   async function evaluateUntilIdle(agentRunId: string, signal: AbortSignal) {
     let aggregate = store.getAggregate(agentRunId);
+    if (aggregate) reconcileQueuedReplyDeliveries(aggregate.agentRun);
     for (
       let step = 0;
       aggregate && isActiveAgentRunState(aggregate.agentRun.state) && step < MAX_DECISIONS_PER_EVALUATION;
@@ -2303,6 +2335,7 @@ export function createAgentRunRuntime(deps: AgentRunRuntimeDependencies): AgentR
           console.error("[agent-runs] failed to record the host start", error, { agentRunId: agentRun.id });
         }
         try {
+          reconcileQueuedReplyDeliveries(agentRun);
           const orphans = closeInterruptedTurns(agentRun);
           if (orphans.length > 0) interrupted.set(agentRun.id, orphans);
         } catch (error) {
