@@ -32,7 +32,8 @@ export function tarsSnapshotForProfile(snapshot: TarsSnapshot, profileId: string
  * conversation: its work is the profile's. A record none of whose work is
  * known any more shows in the default profile, where it was before profiles.
  */
-export function tarsBatchBelongsToProfile(record: { items: readonly { responsibilityId: string }[] }, responsibilities: readonly Pick<TarsResponsibility, "id" | "profileId">[], profileId: string): boolean {
+export function tarsBatchBelongsToProfile(record: { profileId?: string; items: readonly { responsibilityId: string }[] }, responsibilities: readonly Pick<TarsResponsibility, "id" | "profileId">[], profileId: string): boolean {
+  if (record.profileId) return record.profileId === profileId;
   const owners = new Set<string>();
   for (const item of record.items) {
     const row = responsibilities.find((entry) => entry.id === item.responsibilityId);

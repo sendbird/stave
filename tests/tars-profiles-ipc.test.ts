@@ -144,3 +144,15 @@ test("existing Tars IPC acts as the default profile without a scope, as the name
   expect(output.creates).toEqual([ids.bugs, null]);
   expect(output.denied).toBe(output.invalid);
 });
+
+test("batch IPC carries the active profile through preview, confirm, decline and restore", () => {
+  const output = run(`
+    const profileId = "active";
+    await call("tars:batch", { operation: "preview", action: { kind: "cleanup", scope: { kind: "all" } }, profileId: "other" }, { profileId });
+    for (const operation of ["confirm", "decline", "restore"]) {
+      await call("tars:batch", { operation, id: "saved" }, { profileId });
+    }
+    console.log(JSON.stringify(host.filter(([channel]) => channel === "tars.batch").map(([, input]) => [input.operation, input.profileId])));
+  `);
+  expect(output).toEqual(["preview", "confirm", "decline", "restore"].map(operation => [operation, "active"]));
+});

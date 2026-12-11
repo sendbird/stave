@@ -18,6 +18,7 @@
  * work's card says why. The applied archive is saved as a cleanup record in
  * the conversation, which carries the existing Restore.
  */
+import { tarsProfileIdOf } from "../../src/lib/tars/profile-id";
 import type { TarsBatchRecord } from "../../src/lib/tars/batch";
 import {
   TARS_MERGE_ARCHIVE_MAX_ATTEMPTS, TARS_MERGE_ARCHIVE_RETRY_MS, isTarsMergeArchiveTransient, tarsArchivesMergedWorkspaces, tarsMergeArchiveHolds,
@@ -108,7 +109,7 @@ export function createTarsMergeArchiver(ports: TarsMergeArchivePorts) {
   function record(row: TarsResponsibility, workspace: WorkspaceCleanupRow, reason: string | null) {
     const id = `merge-archive:${row.id}:${row.mergeArchive!.commit}`;
     if (ports.conversations().readBatchRecords(id).length) return;
-    const receipt: TarsBatchRecord = { id, origin: "mergeArchive", state: "applied", createdAt: now(),
+    const receipt: TarsBatchRecord = { id, profileId: tarsProfileIdOf(row), origin: "mergeArchive", state: "applied", createdAt: now(),
       action: { kind: "cleanup", scope: { kind: "ids", ids: [row.id] }, deleteBranches: false, permanentlyDeleteArchived: false },
       items: [{ responsibilityId: row.id, revision: row.revision, workspaceId: workspace.id, name: row.title, repositoryPath: row.repositoryPath,
         bytes: workspace.bytes, reason, action: "archive", status: "applied" }] };

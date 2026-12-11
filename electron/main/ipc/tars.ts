@@ -54,8 +54,7 @@ export function registerTarsHandlers() {
   ipcMain.handle(TARS_IPC.batch, (_event, rawInput: unknown, rawScope: unknown) => {
     const input = TarsBatchInputSchema.parse(rawInput);
     const { profileId } = parseTarsProfileScope(rawScope);
-    // A preview reads its scope inside the named profile; the other operations name a saved batch.
-    return invokeHostService("tars.batch", input.operation === "preview" && profileId && !input.profileId ? { ...input, profileId } : input);
+    return invokeHostService("tars.batch", profileId ? { ...input, profileId } : input);
   });
   ipcMain.handle(TARS_IPC.batches, () => invokeHostService("tars.batches", undefined));
   ipcMain.handle(TARS_IPC.configureConversation, async (_event, rawInput: unknown) => {

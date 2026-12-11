@@ -13,11 +13,11 @@ export const TarsBatchActionSchema = z.discriminatedUnion("kind", [TarsBulkContr
 export type TarsBatchAction = z.infer<typeof TarsBatchActionSchema>;
 const Proposal = z.object({ messageId: Id, actionIndex: z.number().int().min(0).max(7) }).strict();
 export const TarsBatchInputSchema = z.discriminatedUnion("operation", [
-  // `profileId`: the profile whose work the scope is read from; a proposal's own message decides it instead. Absent: the default profile.
+  // Absent profile scope means the default profile.
   z.object({ operation: z.literal("preview"), action: TarsBatchActionSchema, proposal: Proposal.optional(), profileId: TarsProfileIdSchema.optional() }).strict(),
-  z.object({ operation: z.literal("confirm"), id: Id }).strict(),
-  z.object({ operation: z.literal("restore"), id: Id }).strict(),
-  z.object({ operation: z.literal("decline"), id: Id }).strict(),
+  z.object({ operation: z.literal("confirm"), id: Id, profileId: TarsProfileIdSchema.optional() }).strict(),
+  z.object({ operation: z.literal("restore"), id: Id, profileId: TarsProfileIdSchema.optional() }).strict(),
+  z.object({ operation: z.literal("decline"), id: Id, profileId: TarsProfileIdSchema.optional() }).strict(),
 ]);
 export type TarsBatchInput = z.infer<typeof TarsBatchInputSchema>;
 export const TarsBatchItemSchema = z.object({
@@ -34,7 +34,7 @@ export const TarsBatchItemSchema = z.object({
  * Continue runs the frozen remaining items. `declined` is kept only for a
  * conversation proposal, so its card stays declined.
  */
-export const TarsBatchRecordSchema = z.object({ id: Id, action: TarsBatchActionSchema, proposal: Proposal.optional(),
+export const TarsBatchRecordSchema = z.object({ id: Id, action: TarsBatchActionSchema, proposal: Proposal.optional(), profileId: TarsProfileIdSchema.optional(),
   state: z.enum(["proposed", "executing", "interrupted", "applied", "restored", "declined"]), items: z.array(TarsBatchItemSchema).max(1000),
   /** In scope but left out of the list: ended work for a bulk control, unfinished work for a cleanup. */
   omitted: z.number().int().nonnegative().optional(),

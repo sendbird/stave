@@ -51,13 +51,19 @@ export function createTarsBatchRuntime(ports: {
     return record;
   };
   const records = () => store().readBatchRecords().map(parse).filter((record): record is TarsBatchRecord => record !== null).map(settleInterrupted);
-  const find = (id: string) => { const raw = store().readBatchRecords(id)[0]; const record = raw === undefined ? null : parse(raw); return record && settleInterrupted(record); };
+  const find = (id: string) => { const raw = store().readBatchRecords(id)[0]; const record = raw === undefined ? null : parse(raw); return record; };
   const prune = () => store().pruneBatchRecords(new Date(Date.now() - PREVIEW_TTL_MS).toISOString(), KEEP_FINISHED);
   const header = (record: TarsBatchRecord) => store().writeBatchHeader(record);
   const settle = (record: TarsBatchRecord) => {
     if (record.proposal && ["applied", "restored"].includes(record.state)) store().settleBatchProposal(record.proposal.messageId, record.proposal.actionIndex, new Date().toISOString());
     return record;
   };
+  const requireProfile = (owner: string | null, profileId: string) => {
+    if (owner !== profileId) throw new Error("This batch belongs to another profile or is unavailable.");
+  };
+  const proposalOwner = (proposal: NonNullable<TarsBatchRecord["proposal"]>) => store().profileIdOf(proposal.messageId);
+  const recordOwner = (record: TarsBatchRecord) =>
+    record.profileId ?? (record.proposal ? proposalOwner(record.proposal) : TARS_DEFAULT_PROFILE_ID);
   const proposalAllowed = (record: Pick<TarsBatchRecord, "proposal" | "action">) => {
     if (!record.proposal) return;
     const message = store().get(record.proposal.messageId);
@@ -131,7 +137,7 @@ export function createTarsBatchRuntime(ports: {
     // Pause and resume are reversible: the frozen list is re-admitted against current state, since running work
     // saves a new revision on every observation. Cancel keeps the exact revision the user saw.
     const reversible = operation === "pause" || operation === "resume";
-    if (!row || (!reversible && (row.revision !== item.revision || row.executionWorkspaceId !== item.workspaceId))) {
+    if (!row || tarsProfileIdOf(row) !== recordOwner(record) || (!reversible && (row.revision !== item.revision || row.executionWorkspaceId !== item.workspaceId))) {
       item.status = "skipped"; item.reason = "stale"; return;
     }
     if (operation === "cancel" && row.state === "takenOver") { item.status = "skipped"; item.reason = "takenOver"; return; }
@@ -145,7 +151,7 @@ export function createTarsBatchRuntime(ports: {
   async function cleanupItem(record: TarsBatchRecord & { action: { kind: "cleanup" } }, item: TarsBatchRecord["items"][number], save: () => void) {
     const skip = (reason: string) => { item.status = "skipped"; item.reason = reason; };
     const row = ports.responsibilities().get(item.responsibilityId);
-    if (!row || row.revision !== item.revision || row.executionWorkspaceId !== item.workspaceId || !item.workspaceId) return skip("stale");
+    if (!row || tarsProfileIdOf(row) !== recordOwner(record) || row.revision !== item.revision || row.executionWorkspaceId !== item.workspaceId || !item.workspaceId) return skip("stale");
     const fresh = await inspect(item.workspaceId, item.repositoryPath, false);
     if (!fresh || fresh.blockers.length || !ENDED.has(row.state)) return skip(fresh?.blockers.join(",") || "ownershipChanged");
     if (item.action === "delete" && !fresh.archived || item.action === "archive" && fresh.archived) return skip(fresh.archived ? "alreadyArchived" : "notArchived");
@@ -198,6 +204,8 @@ export function createTarsBatchRuntime(ports: {
     if (!reversible.length) return record;
     for (const [index, item] of record.items.entries()) {
       if (!reversible.includes(item)) continue;
+      const row = ports.responsibilities().get(item.responsibilityId);
+      if (row && tarsProfileIdOf(row) !== recordOwner(record)) continue;
       if (item.undoable) {
         const previous = store().getAction(`batch:${record.id}:${item.responsibilityId}`);
         const result = previous?.undo?.undoneAt ? { refusal: null } : previous && ports.undo ? await ports.undo(previous.requestId, previous.revision) : { refusal: "unsupported" };
@@ -215,23 +223,28 @@ export function createTarsBatchRuntime(ports: {
 
   async function perform(raw: unknown): Promise<TarsBatchRecord> {
     const input = TarsBatchInputSchema.parse(raw);
+    const profileId = input.profileId ?? TARS_DEFAULT_PROFILE_ID;
     if (input.operation === "preview") {
+      if (input.proposal) requireProfile(proposalOwner(input.proposal), profileId);
       prune();
       const existing = input.proposal && records().find(row => row.proposal?.messageId === input.proposal!.messageId && row.proposal?.actionIndex === input.proposal!.actionIndex);
-      if (existing) return settle(existing);
+      if (existing) { requireProfile(recordOwner(existing), profileId); return settle(existing); }
       proposalAllowed(input);
       const action = input.action;
-      // One open preview per cleanup or bulk control opened outside the conversation: refresh it instead of adding another.
-      const open = input.proposal ? null : records().find(row => !row.proposal && row.state === "proposed" && JSON.stringify(row.action) === JSON.stringify(action));
-      const profileId = (input.proposal ? store().profileIdOf(input.proposal.messageId) : null) ?? input.profileId ?? TARS_DEFAULT_PROFILE_ID;
       const { items, omitted } = await previewItems(action, profileId);
-      const record: TarsBatchRecord = { id: open?.id ?? randomUUID(), action, ...(input.proposal ? { proposal: input.proposal } : {}), state: "proposed", items,
+      // Reuse an unchanged preview. An older card must still confirm the items it showed.
+      const open = !input.proposal && records().find(row => !row.proposal && row.state === "proposed" && row.profileId === profileId
+        && JSON.stringify(row.action) === JSON.stringify(action) && row.omitted === omitted && JSON.stringify(row.items) === JSON.stringify(items));
+      if (open) return open;
+      const record: TarsBatchRecord = { id: randomUUID(), profileId, action, ...(input.proposal ? { proposal: input.proposal } : {}), state: "proposed", items,
         ...(omitted ? { omitted } : {}), createdAt: new Date().toISOString() };
       store().writeBatchRecord(record);
       return record;
     }
     const record = find(input.id);
     if (!record) throw new Error("The batch was not found.");
+    requireProfile(recordOwner(record), profileId);
+    settleInterrupted(record);
     if (input.operation === "decline") {
       if (record.state !== "proposed") return record;
       if (!record.proposal) { store().deleteBatchRecord(record.id); return { ...record, state: "declined" }; }
