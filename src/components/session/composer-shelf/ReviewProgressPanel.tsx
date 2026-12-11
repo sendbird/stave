@@ -94,6 +94,7 @@ export function ReviewProgressPanel(props: {
       getState: useAppStore.getState,
       review: item.child,
       originalPrompt: prompt,
+      revision,
       report: findings.report,
       title,
     });
@@ -104,7 +105,7 @@ export function ReviewProgressPanel(props: {
     }
     toast.success(i18n.t("composer:shelfReviews.copy4"));
     close();
-  }, [close, findings, item.child, rechecking, title, transcript?.prompt]);
+  }, [close, findings, item.child, rechecking, revision, title, transcript?.prompt]);
 
   const context = useMemo<AgentStepContext>(
     () => ({ taskId: item.child.delegatedTaskId, workspaceId: item.child.delegatedWorkspaceId }),

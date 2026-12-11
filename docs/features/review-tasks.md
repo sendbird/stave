@@ -274,7 +274,10 @@ follow-up prompt attaches the findings only.
   the answer is ignored. Up to 50 findings are read; an unknown severity is
   treated as major.
 - **Check fixes** quotes the earlier findings and up to 12,000 characters of
-  the earlier instructions. The re-check repeats every unresolved finding with
+  the original review instructions. Repeated checks carry only outstanding findings.
+  When the workspace was at the same clean commit throughout the previous review,
+  the reviewer gets that commit as a starting point for checking repairs, including
+  uncommitted changes. If the history diverged, it checks the current files. The re-check repeats every unresolved finding with
   its original id, so the next **Check fixes** still includes it. Stave reads
   the requested IDs from the saved prompt, counts each once, and keeps
   missing or invalid checks as unchecked. Checks for unrequested IDs show a

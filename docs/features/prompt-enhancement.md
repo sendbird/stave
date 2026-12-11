@@ -43,6 +43,8 @@ The **Enhance** action appears in the upper-right corner of a non-empty task dra
 - **Clarify** (default) restates the draft as direct instructions: grammar, structure and missing verbs. It adds no steps, tests or acceptance criteria the draft does not mention.
 - **Sharpen** keeps the scope but deepens the method. It adds the precise technical term for the problem when the draft or the task context makes it unambiguous, says what first-hand material the agent should start from (reproduce the behavior, read the source, logs or real data), which methods fit, and what would show the result is right besides the agent's own judgment (a test, a reproduction, a measurement or the rendered result). It asks the agent to settle by experiment any choice an experiment can settle and recommend an option from what it observed, and to list product, design and preference choices for you instead of deciding them. It adds no features, files or deliverables, and a question stays a question.
 
+For wording-only requests such as translating a button label, Sharpen preserves the requested output format and leaves out investigation and review steps.
+
 When an ambiguous symptom or target would change the work, Sharpen keeps the
 original wording and asks the agent what to observe before deciding where to
 act. Decisions about scope still belong to you. The rewrite model has no tools,

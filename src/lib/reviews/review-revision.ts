@@ -14,6 +14,14 @@ export const ReviewRevisionStateSchema = z.object({
 }).strict();
 export type ReviewRevisionState = z.infer<typeof ReviewRevisionStateSchema>;
 
+/** A stable clean workspace can anchor a repair diff, even if HEAD moved after review. */
+export function previousReviewWorkspaceCommit(state?: ReviewRevisionState | null) {
+  if (state?.source.status === "known" && state.completed.status === "known" &&
+      revisionsMatch(state.source, state.completed) && state.source.cleanCommit === state.completed.cleanCommit) {
+    return state.source.cleanCommit;
+  }
+}
+
 /** Missing or interrupted observations never establish unchanged work. */
 export function describeReviewRevision(state: ReviewRevisionState | null) {
   if (!state) return null;
