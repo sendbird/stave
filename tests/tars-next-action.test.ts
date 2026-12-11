@@ -105,13 +105,13 @@ const CASES: Case[] = [
 
   // 2. A request waits in a task.
   { n: "19", row: { state: "waiting", detailCode: "waitingForUser", detail: "waiting", pendingRequests: [request("approval", { toolName: "Bash", summary: "bun run db:migrate --target invoices" })] },
-    code: "approval", line: "You: approve Bash: bun run db:migrate --target invoices", primary: { kind: "openTask" }, lane: "needsYou" },
+    code: "approval", line: "You: approve Bash: bun run db:migrate --target invoices", primary: { kind: "answer" }, lane: "needsYou" },
   { n: "19b", row: { state: "waiting", detailCode: "waitingForUser", detail: "waiting", waitingTaskId: "task-helper" },
     attention: [fleet("approval", { id: "interaction:approval:exec-helper:task-helper:request-1", taskId: "task-helper", workspaceId: "exec-helper", detail: "Bash: run the database migration" })],
     code: "approval", line: "You: approve Bash: run the database migration", primary: { kind: "openTask", request: { taskId: "task-helper", workspaceId: "exec-helper" } }, lane: "needsYou" },
   { n: "19c", attention: [fleet("approval")], code: "approval", line: "You: answer the request waiting in the task", primary: { kind: "openTask" }, lane: "needsYou" },
   { n: "20", row: { state: "waiting", detailCode: "waitingForUser", detail: "waiting", pendingRequests: [request("question", { summary: "A question", questions: [{ key: "column", question: "Keep the old column?", options: ["Yes", "No"] }] })] },
-    code: "question", line: "You: answer “Keep the old column?”", primary: { kind: "openTask" }, lane: "needsYou" },
+    code: "question", line: "You: answer “Keep the old column?”", primary: { kind: "answer" }, lane: "needsYou" },
   { n: "20b", attention: [fleet("user-input", { detail: "Which region should it deploy to?" })], code: "question", line: "You: answer “Which region should it deploy to?”", primary: { kind: "openTask" }, lane: "needsYou" },
   { n: "21", row: { state: "waiting", stageWait: { kind: "question", missing: "Which region should it deploy to?" } }, code: "stageQuestion", line: "You: answer “Which region should it deploy to?”", primary: { kind: "openTask" }, lane: "needsYou" },
   { n: "22", attention: [fleet("agent-run-sign-off")], view: { live: { running: true, freshness: "fresh", observedAt: null, stage } }, code: "signOff", line: "You: sign off the Verify stage",

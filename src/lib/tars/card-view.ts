@@ -262,6 +262,8 @@ function resolvePrimary(plan: PrimaryPlan, card: CardFacts, can: TarsCardOpeners
       const pending = row.state === "waiting" ? row.pendingRequests?.[0] : undefined;
       const taskId = item?.taskId ?? pending?.taskId ?? (row.state === "waiting" ? row.waitingTaskId : undefined);
       const review = plan === "review" ? { review: true } : {};
+      // An approval or question of the work's agents is answered in the dock above the composer, which also links to its task.
+      if (plan === "request" && can.answer && row.state === "waiting" && row.pendingRequests?.length) return { kind: "answer" };
       if (taskId && taskId !== row.taskId) return { kind: "openTask", request: { taskId, workspaceId: item?.workspaceId ?? pending?.workspaceId ?? row.executionWorkspaceId ?? row.workspaceId }, ...review };
       return openTask ? { ...openTask, ...review } : null;
     }
