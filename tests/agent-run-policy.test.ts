@@ -516,6 +516,37 @@ describe("usage-limit waiting", () => {
     expect(decide(past, observe({ leadTask: { identity: { ok: false, reason: "Moved" } } }))).toEqual({ action: "idle" });
   });
 
+  test("a due reset resumes during the user's turn, and no second turn starts on the task until it ends", () => {
+    const paused = step(afterFirstTurn(), limited).next;
+    const due = new Date("2026-09-26T11:01:00.000Z");
+    const userTurn = turn({ turnId: "user-1", startedBy: "user", startedAt: "2026-09-26T10:40:00.000Z" });
+    const during = (leadTask: Partial<AgentRunObservation["leadTask"]> = {}, status: "headroom" | "exhausted" | "unavailable" = "headroom"): AgentRunObservation => ({
+      ...limited, leadTask: { ...limited.leadTask, activeTurn: userTurn, ...leadTask }, userTurnIntent: "continue", usageLimitResume: { status } });
+
+    // Before the reset the run keeps waiting, with or without the user's turn.
+    expect(decide(paused, during(), new Date("2026-09-26T11:00:59.000Z"))).toEqual({ action: "idle" });
+    // At the reset it resumes although the user's turn is still running, a card of that turn included.
+    for (const leadTask of [{}, { pendingApprovalCount: 1 }, { pendingUserInputCount: 1 }]) {
+      expect(decide(paused, during(leadTask), due)).toEqual({ action: "resume" });
+    }
+    const resumed = applyChange(paused, applyAgentRunDecision({ aggregate: paused, decision: { action: "resume" }, now: due }));
+    expect(resumed.agentRun).toMatchObject({ state: "running", pauseReason: null, turnCount: paused.agentRun.turnCount });
+    expect(resumed.stages).toEqual(paused.stages);
+    // Running again, the run starts nothing while that turn runs or its card waits.
+    expect(decide(resumed, during(), due)).toEqual({ action: "idle" });
+    expect(decide(resumed, during({ pendingApprovalCount: 1 }), due)).toEqual({ action: "wait", reason: "awaiting-approval" });
+    expect(decide(resumed, during({ pendingUserInputCount: 1 }), due)).toEqual({ action: "wait", reason: "awaiting-user-input" });
+    // Once the user's turn ends, the stage continues on one turn.
+    const ended = { ...limited, lastEndedTurn: { ...userTurn, endedAt: "2026-09-26T11:30:00.000Z" } };
+    expect(decide(resumed, ended, new Date("2026-09-26T11:30:05.000Z"))).toMatchObject({ action: "start-stage-turn", reason: "continue-after-user" });
+
+    // Usage still exhausted or unreadable re-arms the wait instead; a takeover still holds the run.
+    expect(decide(paused, during({}, "exhausted"), due)).toMatchObject({ action: "pause", reason: "usage-limit" });
+    expect(decide(paused, during({}, "unavailable"), due)).toMatchObject({ action: "pause", reason: "usage-limit",
+      usageLimit: { resumeAt: "2026-09-26T11:06:00.000Z" } });
+    expect(decide(paused, { ...during(), userTurnIntent: "take-over" }, due)).toMatchObject({ action: "pause", reason: "taken-over" });
+  });
+
   test("no known reset: failed and exhausted reads retry after five minutes", () => {
     const unknownReset = (extra: Partial<AgentRunObservation> = {}) => observe({ lastEndedTurn: turn({ endedAt: AGENT_RUN_NOW.toISOString(), usageLimited: {
       accountProfileId: "system", fingerprint: { providerId: "claude-code", model: "sonnet" } } }), ...extra });

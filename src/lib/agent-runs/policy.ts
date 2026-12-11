@@ -615,8 +615,12 @@ export function decideAgentRunAction(args: {
   }
   if (agentRun.state === "paused" && agentRun.pauseReason === "usage-limit") {
     const waiting = agentRun.usageLimit;
-    if (!waiting || Date.parse(waiting.resumeAt ?? resolveUsageLimitRetryAt(new Date(agentRun.updatedAt))) > now.getTime() || lead.activeTurn ||
-        lead.pendingApprovalCount || lead.pendingUserInputCount) return { action: "idle" };
+    // A due reset resumes whatever the lead task is doing. Resuming only
+    // changes the run's state: steps 4 and 5 below still keep a turn from
+    // starting while the user's turn runs or its card waits. A run left paused
+    // through that turn would refuse its helpers their turns, their replies and
+    // new delegations for as long as the user keeps talking.
+    if (!waiting || Date.parse(waiting.resumeAt ?? resolveUsageLimitRetryAt(new Date(agentRun.updatedAt))) > now.getTime()) return { action: "idle" };
     // A pooled run checks its whole pool in order: its own account first only
     // when it is first in the pool.
     const pooled = observation.accountPoolUsage;

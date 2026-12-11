@@ -782,6 +782,9 @@ reset time beside it, and sends no notification.
 The host checks that same account when the reservation is due. Available usage
 resumes work; an exhausted account with a later reset re-arms the reservation.
 A failed usage read keeps the Run waiting and retries after five minutes.
+The check does not wait for a turn you are running in the task: once usage is
+back the Run is running again, so its helpers keep taking turns, replies and
+new delegations, and the Run's own next turn starts after your turn ends.
 
 Without a known reset time, Stave checks the same account every five minutes
 and resumes only after confirmed headroom. Existing reservations without a

@@ -2898,6 +2898,51 @@ describe("run runtime: persisted usage-limit reservation", () => {
     await h.tick(); expect(h.runCalls).toHaveLength(2);
   });
 
+  test("a due reset resumes during the user's turn: helpers are admitted, and the next run turn waits for it", async () => {
+    const policy = { version: 1 as const, profile: "balanced" as const, providerId: "claude-code" as const,
+      allowedModels: ["sonnet"], modelLocked: true, effortLocked: true, initialEffort: "medium", accountProfileId: account, teamTurns: 30,
+      concurrentHelpers: 2 as const, totalHelpers: 4 as const, parentReserve: 1 as const, maxChanges: 2 as const, cooldownTurns: 2 as const };
+    let current = quota(5);
+    let reads = 0;
+    const h = limitedHarness(async () => { reads += 1; return current; }, { freezeResources: () => policy });
+    const id = await startedAgentRun(h, startInput({ origin: "agent" }));
+    const reserve = (childRunId: string) => h.store.reserveChildResources({ parentTaskId: "task-1", expectedRootRunId: id,
+      childRunId, executionId: `${childRunId}-execution`, requestedTurns: 2, now: new Date(START) });
+    current = quota(100);
+    h.endTurn("turn-1"); await h.tick();
+    expect(h.aggregate(id).agentRun).toMatchObject({ state: "paused", pauseReason: "usage-limit", usageLimit: { resumeAt: "2026-09-26T11:01:00.000Z" } });
+    expect(() => reserve("helper-early")).toThrow("Resume the parent Run before starting a helper.");
+
+    // The user talks in the task across the reset, with a card of that turn open.
+    h.userTurn("user-1");
+    h.setSnapshot({ activeTurnId: "user-1", pendingApprovalCount: 1 });
+    await h.tick();
+    expect(h.aggregate(id).agentRun.state).toBe("paused");
+    current = quota(5); h.advance(61 * 60_000);
+    const readsBefore = reads;
+    await Promise.all([h.tick(), h.tick()]);
+    expect(h.aggregate(id).agentRun).toMatchObject({ state: "running", pauseReason: null, turnCount: 1 });
+    expect(h.store.listEventsByKind(id, ["resumed"])).toHaveLength(1);
+    expect(reads).toBe(readsBefore + 1);
+    // Nothing else starts on the task while the user's turn runs, on this tick or later ones.
+    await h.tick(); await h.tick();
+    expect(h.runCalls).toHaveLength(1);
+    expect(reads).toBe(readsBefore + 1);
+    expect(h.current(id)).toMatchObject({ status: "running", attempt: 1, nudged: false });
+    // The helpers the pause refused are admitted again and can take a turn.
+    const admitted = reserve("helper-1")!;
+    expect(admitted.link).toMatchObject({ rootRunId: id });
+    expect(h.store.readResources(id)).toMatchObject({ activeHelpers: 1 });
+
+    // When the user's turn ends, the run continues on one turn.
+    h.setSnapshot({ activeTurnId: null, pendingApprovalCount: 0 });
+    h.endTurn("user-1");
+    await Promise.all([h.tick(), h.tick()]);
+    expect(h.runCalls).toHaveLength(2);
+    expect(h.store.listEventsByKind(id, ["turn-started"]).at(-1)?.detail).toMatchObject({ reason: "continue-after-user" });
+    expect(h.aggregate(id).agentRun).toMatchObject({ state: "running", turnCount: 2 });
+  });
+
   test("the resumed turn keeps the limited turn's effort, at the due reset and on manual Resume", async () => {
     let current = quota(100);
     let routes = 0;

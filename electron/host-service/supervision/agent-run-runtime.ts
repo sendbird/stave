@@ -1909,9 +1909,11 @@ export function createAgentRunRuntime(deps: AgentRunRuntimeDependencies): AgentR
       const leadFingerprint = observation.leadTask.fingerprint;
       const runtimeDrifted = aggregate.agentRun.origin !== "agent" && Boolean(leadFingerprint) &&
         !agentRunFingerprintsMatch(aggregate.agentRun.fingerprint, leadFingerprint!);
+      // A due reservation is read whatever the lead task is doing, as the policy
+      // resumes it then; a new limit is read once the task is between turns.
+      const betweenTurns = !observation.leadTask.activeTurn && !observation.leadTask.pendingApprovalCount && !observation.leadTask.pendingUserInputCount;
       if (deps.readAccountUsage && observation.leadTask.workspaceAvailable && observation.leadTask.identity.ok && !runtimeDrifted &&
-          !observation.leadTask.activeTurn && !observation.leadTask.pendingApprovalCount && !observation.leadTask.pendingUserInputCount &&
-          (due || (aggregate.agentRun.state === "running" && limited && waiting?.turnId !== observation.lastEndedTurn?.turnId))) {
+          (due || (betweenTurns && aggregate.agentRun.state === "running" && limited && waiting?.turnId !== observation.lastEndedTurn?.turnId))) {
         const runtime = due ? waiting! : limited!;
         const baseAccounts = runAccountOptions(aggregate.agentRun, store.resourceConfig?.(agentRunId));
         // Pool off (or not applicable): only the limited account, exactly as before.
