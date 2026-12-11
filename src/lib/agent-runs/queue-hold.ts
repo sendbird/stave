@@ -7,7 +7,11 @@ import { z } from "zod";
  */
 export const DelegationQueueHoldSchema = z.discriminatedUnion("kind", [
   z.strictObject({ kind: z.literal("helper-slot") }),
-  z.strictObject({ kind: z.literal("usage-limit"), resetsAt: z.string().datetime({ offset: true }).nullable() }),
+  z.strictObject({
+    kind: z.literal("usage-limit"),
+    resetsAt: z.string().datetime({ offset: true }).nullable(),
+    scope: z.enum(["account", "model", "daily"]).optional(),
+  }),
   z.strictObject({ kind: z.literal("run-paused") }),
   z.strictObject({ kind: z.literal("turn-in-progress") }),
 ]);

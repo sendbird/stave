@@ -287,7 +287,7 @@ export const DelegateTaskToolInputSchema = z.object({
     .literal("user-request")
     .optional()
     .describe(
-      "Set only when the user explicitly asked for this provider or model. Without it, a new subagent is refused on a provider whose account usage is exhausted, on a model whose own usage window is used up, and on a critical provider while the other one has room.",
+      "Set only when the user explicitly asked for this provider or model. It bypasses the usage queue for an exhausted account or model, or a critical account while the other provider has room. The daily usage ceiling still applies.",
     ),
   agentConfigId: z
     .string()
@@ -556,11 +556,18 @@ export function describeDelegationQueueHold(hold: DelegationQueueHold, now: Date
     case "turn-in-progress": return i18n.t("workspace:delegatedTask.queuedTurnInProgress");
     case "usage-limit": {
       const at = hold.resetsAt ? new Date(hold.resetsAt) : null;
-      if (!at || Number.isNaN(at.getTime())) return i18n.t("workspace:delegatedTask.queuedLimitReset");
+      const limit = hold.scope === "account" ? i18n.t("workspace:delegatedTask.accountUsageLimit")
+        : hold.scope === "model" ? i18n.t("workspace:delegatedTask.modelUsageLimit")
+        : hold.scope === "daily" ? i18n.t("workspace:delegatedTask.dailyUsageLimit")
+        : null;
+      if (!at || Number.isNaN(at.getTime())) return limit
+        ? i18n.t("workspace:delegatedTask.queuedScopedLimitReset", { limit })
+        : i18n.t("workspace:delegatedTask.queuedLimitReset");
       // The time alone when it is within a day, the day with it otherwise.
       const time = at.toLocaleString(i18n.language, Math.abs(at.getTime() - now.getTime()) < 86_400_000
         ? { hour: "2-digit", minute: "2-digit" } : { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
-      return i18n.t("workspace:delegatedTask.queuedLimitResetsAt", { time });
+      return limit ? i18n.t("workspace:delegatedTask.queuedScopedLimitResetsAt", { limit, time })
+        : i18n.t("workspace:delegatedTask.queuedLimitResetsAt", { time });
     }
   }
 }

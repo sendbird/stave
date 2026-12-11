@@ -808,6 +808,7 @@ queued instead of refused when the reason clears by itself:
 | What waits | Why it waits | Reason shown |
 | --- | --- | --- |
 | A new helper | The Run waits for a usage reset | `Queued: the provider limit resets at 14:00.`, or `Queued: waiting for the provider limit to reset.` when the time is unknown |
+| A new helper | Its account, model, or daily usage ceiling holds it | The usage limit and its reset time, when known |
 | A new helper | The Run is paused | `Queued: waiting for the paused run to resume.` |
 | A new helper | As many helpers as may run at once are running, or an earlier request still waits | `Queued: waiting for a free helper slot.` |
 | A reply to a supervised helper | The helper's run or its parent's Run is paused or waits for a usage reset | One of the reasons above |
@@ -832,8 +833,8 @@ any task.
 
 Still refused with the reason, as before: the total helper budget or the team
 turn ceiling is used up, the Run was stopped, the workspace is gone, the model
-or provider is not allowed, the account's usage is exhausted, and a retry of a
-helper that already ran while no slot is free. A reply typed into a helper's
+or provider is not allowed, and a retry of a helper that already ran while no
+slot is free or usage admission is blocked. A reply typed into a helper's
 own task while its parent's Run is paused is also still refused there.
 
 ## Waiting for a usage reset

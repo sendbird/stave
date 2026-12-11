@@ -373,12 +373,28 @@ describe("MCP work handed to another Claude account", () => {
     for (const status of ["critical", "exhausted"] as const) {
       const harness = harnessFor(status);
       const response = await harness.coordinator.delegateFromTool({ prompt: "Upload it.", account: "system-default", wait: false }, caller);
-      expect(response).toMatchObject({ accepted: false, reason: "usage-limited" });
-      expect(response.message).toContain(`System default account's usage is ${status}`);
+      expect(response).toMatchObject({ accepted: true, child: { phase: "pending", reason: "Queued: waiting for the account usage limit to reset." } });
       expect(harness.runTaskCalls).toHaveLength(0);
     }
     const asked = await harnessFor("critical").coordinator.delegateFromTool({ prompt: "Upload it.", account: "system-default", usageOverride: "user-request", wait: false }, caller);
     expect(asked.accepted).toBe(true);
+  });
+
+  test("a queued MCP helper rechecks the target account's authorization before starting", async () => {
+    let enabled = true;
+    let limited = true;
+    const harness = createHarness({
+      resolveMcpDelegationAccount: (input) => enabled ? accountResolver(input) : { ok: false, message: "MCP delegation is off." },
+      readProviderUsage: async () => ({ "claude-code": { status: limited ? "exhausted" : "headroom" }, codex: { status: "headroom" } }),
+    });
+    const response = await harness.coordinator.delegateFromTool({ prompt: "Upload it.", account: "system-default", wait: false }, caller);
+    expect(response).toMatchObject({ accepted: true, child: { phase: "pending" } });
+    enabled = false;
+    limited = false;
+    await harness.coordinator.processQueue();
+    expect(await harness.coordinator.get({ parentTaskId: PARENT_TASK, delegationKey: response.child!.delegationKey }))
+      .toMatchObject({ phase: "cancelled", reason: "Dropped from the queue: MCP delegation is off." });
+    expect(harness.runTaskCalls).toHaveLength(0);
   });
 
   test("an account the caller may not use, another provider, an agent and a caller outside a turn are refused", async () => {
@@ -580,42 +596,65 @@ describe("account usage admission", () => {
   type Usage = Awaited<ReturnType<NonNullable<Parameters<typeof createDelegatedTaskCoordinator>[0]["readProviderUsage"]>>>;
   const RESET = "2026-11-01T05:00:00.000Z";
   const usage = (claude: NonNullable<Usage>["claude-code"], codex: NonNullable<Usage>["codex"]): Usage => ({ "claude-code": claude, codex });
-  const start = async (read: () => Promise<Usage>, input: Record<string, unknown> = {}) => {
-    const harness = createHarness({ parentDefaults: { providerId: "codex" }, runTask: () => new Promise(() => {}), readProviderUsage: read });
+  const start = async (read: () => Promise<Usage>, input: Record<string, unknown> = {}, now?: () => string) => {
+    const harness = createHarness({ parentDefaults: { providerId: "codex" }, runTask: () => new Promise(() => {}), readProviderUsage: read, now });
     const response = await harness.coordinator.delegateFromTool({ prompt: "Fix the parser.", wait: false, ...input }, caller);
     return { harness, response };
   };
 
-  test("a daily limit refuses a new helper without starting its task", async () => {
-    const harness = createHarness({ parentDefaults: { providerId: "codex" }, dailyUsageLimit: async () => "Daily limit reached." });
+  test("a daily limit queues a new helper until the limit clears", async () => {
+    let limited = true;
+    const harness = createHarness({ parentDefaults: { providerId: "codex" }, dailyUsageLimit: async () => limited ? "Daily limit reached." : null });
     const response = await harness.coordinator.delegateFromTool({ prompt: "Fix the parser.", wait: false }, caller);
+    expect(response).toMatchObject({ accepted: true, child: { phase: "pending", reason: expect.stringContaining("daily usage limit") } });
+    await harness.coordinator.processQueue();
+    expect(harness.runTaskCalls).toHaveLength(0);
+    limited = false;
+    await harness.coordinator.processQueue();
+    expect(harness.runTaskCalls).toHaveLength(1);
+  });
+
+  test("an explicit account override still respects the daily usage ceiling", async () => {
+    const harness = createHarness({ parentDefaults: { providerId: "codex" }, dailyUsageLimit: async () => "Daily limit reached." });
+    const response = await harness.coordinator.delegateFromTool({ prompt: "Fix the parser.", usageOverride: "user-request", wait: false }, caller);
     expect(response).toMatchObject({ accepted: false, reason: "usage-limited", message: "Daily limit reached." });
     expect(harness.runTaskCalls).toHaveLength(0);
   });
 
-  test("a model's new subagent does not start where the account is exhausted, and the refusal names the other provider", async () => {
+  test("an exhausted account queues the helper with its reset time", async () => {
     const { harness, response } = await start(async () => usage({ status: "headroom", usedPercent: 20 }, { status: "exhausted", usedPercent: 100, resetsAt: RESET }));
-    expect(response).toMatchObject({ accepted: false, reason: "usage-limited" });
-    expect(response.message).toContain(`Codex account usage is exhausted until ${RESET}`);
-    expect(response.message).toContain("Claude is headroom, 20% used");
+    expect(response).toMatchObject({ accepted: true, child: { phase: "pending", reason: expect.stringContaining("account usage limit resets at") } });
+    expect(response.message).toContain("Do not send it again");
     expect(harness.runTaskCalls).toHaveLength(0);
-    expect(harness.createWorkspaceCalls).toHaveLength(0);
   });
 
-  test("critical is refused only while the other provider has room", async () => {
+  test("the queue wakes automatically at a known account reset", async () => {
+    let reset: number | undefined;
+    const { harness, response } = await start(async () => {
+      const clock = Date.now();
+      reset ??= clock + 100;
+      return usage({ status: "headroom" }, clock < reset
+        ? { status: "exhausted", resetsAt: new Date(reset).toISOString() } : { status: "headroom" });
+    }, { access: "read-only" }, () => new Date().toISOString());
+    expect(response).toMatchObject({ accepted: true, child: { phase: "pending" } });
+    for (let i = 0; i < 100 && harness.runTaskCalls.length === 0; i++) await Bun.sleep(10);
+    expect(harness.runTaskCalls).toHaveLength(1);
+  });
+
+  test("critical usage queues new work only while the other provider has room", async () => {
     const critical = { status: "critical", usedPercent: 88 } as const;
-    expect((await start(async () => usage({ status: "low", usedPercent: 74 }, critical))).response).toMatchObject({ accepted: false, reason: "usage-limited" });
+    expect((await start(async () => usage({ status: "low", usedPercent: 74 }, critical))).response).toMatchObject({ accepted: true, child: { phase: "pending" } });
     expect((await start(async () => usage({ status: "critical", usedPercent: 90 }, critical))).response.accepted).toBe(true);
     // Unknown is not room: with no reading of the other provider, the work stays where it was asked.
     expect((await start(async () => usage({ status: "unknown" }, critical))).response.accepted).toBe(true);
     expect((await start(async () => usage({ status: "headroom", usedPercent: 10 }, { status: "low", usedPercent: 80 }))).response.accepted).toBe(true);
   });
 
-  test("a model whose own window is used up is refused; the provider's other models are not", async () => {
-    const read = async () => usage({ status: "headroom", usedPercent: 30 }, { status: "headroom", usedPercent: 30, exhaustedModels: ["gpt-6-astra"] });
-    const refused = await start(read, { model: "gpt-6-astra" });
-    expect(refused.response).toMatchObject({ accepted: false, reason: "usage-limited" });
-    expect(refused.response.message).toContain("gpt-6-astra has used up its own usage window on Codex");
+  test("only the model whose window is used up is queued", async () => {
+    const read = async () => usage({ status: "headroom", usedPercent: 30 }, { status: "headroom", usedPercent: 30, exhaustedModels: ["gpt-6-astra"], exhaustedModelResetsAt: { "gpt-6-astra": RESET } });
+    const queued = await start(read, { model: "gpt-6-astra" });
+    expect(queued.response).toMatchObject({ accepted: true, child: { phase: "pending", reason: expect.stringContaining("model usage limit resets at") } });
+    expect(queued.harness.runTaskCalls).toHaveLength(0);
     expect((await start(read, { model: "gpt-6.1-sol" })).response.accepted).toBe(true);
   });
 
@@ -2495,6 +2534,35 @@ describe("a helper that cannot start yet waits in the queue", () => {
     await restarted.processQueue();
     expect(harness.runTaskCalls[2]).toMatchObject({ prompt: expect.stringContaining("Third.") });
     expect((await restarted.get(keyOf("three")))?.phase).toBe("running");
+  });
+
+  test("a helper queued by the cap stays queued if usage runs out before its slot frees up", async () => {
+    const turns = heldTurns();
+    let exhausted = false;
+    const harness = createHarness({ readOnly: true, concurrencyLimit: 1, runTask: turns.runTask, parentDefaults: { providerId: "codex" },
+      readProviderUsage: async () => ({ "claude-code": { status: "headroom" }, codex: exhausted
+        ? { status: "exhausted", resetsAt: "2026-11-01T05:00:00.000Z" } : { status: "headroom" } }) });
+    const caller = { taskId: PARENT_TASK, workspaceId: PARENT_WORKSPACE };
+    const start = (key: string) => harness.coordinator.delegateFromTool({
+      delegationKey: key, prompt: key, access: "read-only", wait: false,
+    }, caller);
+    const first = await start("one");
+    expect(await start("two")).toMatchObject({ accepted: true, child: { phase: "pending", reason: "Queued: waiting for a free helper slot." } });
+
+    exhausted = true;
+    turns.releases.get(first.child!.delegatedTaskId)!();
+    await harness.coordinator.waitForInFlight();
+    await harness.coordinator.processQueue();
+    expect(await harness.coordinator.get(keyOf("two"))).toMatchObject({
+      phase: "pending", reason: expect.stringContaining("account usage limit resets at"),
+    });
+    expect(harness.runTaskCalls).toHaveLength(1);
+
+    exhausted = false;
+    await harness.coordinator.processQueue();
+    await harness.coordinator.processQueue();
+    expect(await harness.coordinator.get(keyOf("two"))).toMatchObject({ phase: "running" });
+    expect(harness.runTaskCalls).toHaveLength(2);
   });
 
   test("a request that arrives while others wait queues behind them even when a slot is free", async () => {

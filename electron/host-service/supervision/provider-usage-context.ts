@@ -47,11 +47,23 @@ export function summarizeProviderUsage(args: { providerId: TeamProviderId; obser
   }
   // A model-scoped limit (Claude's Fable weekly) is reported even when the
   // account-wide windows are missing, so a run never routes to a used-up model.
-  const exhaustedModels = getSdkModelOptions({ providerId }).filter((model) =>
-    model !== accountModel && resolveAccountUsageBlock({ providerId, model, snapshot, now: args.now }) !== null);
+  const exhaustedModels: string[] = [];
+  const exhaustedModelResetsAt: Record<string, string> = {};
+  for (const model of getSdkModelOptions({ providerId })) {
+    if (model === accountModel) continue;
+    const modelBlock = resolveAccountUsageBlock({ providerId, model, snapshot, now: args.now });
+    if (!modelBlock) continue;
+    exhaustedModels.push(model);
+    const resetsAt = isoFromEpochSeconds(modelBlock.resetsAt);
+    if (resetsAt) exhaustedModelResetsAt[model] = resetsAt;
+  }
+  const modelUsage = {
+    ...(exhaustedModels.length ? { exhaustedModels } : {}),
+    ...(Object.keys(exhaustedModelResetsAt).length ? { exhaustedModelResetsAt } : {}),
+  };
   const live = windows.filter((window) =>
     Number.isFinite(window.usedPercent) && (window.resetsAt == null || !Number.isFinite(window.resetsAt) || window.resetsAt * 1000 > args.now));
-  if (!live.length) return { status: "unknown", ...provenance, ...(exhaustedModels.length ? { exhaustedModels: [...exhaustedModels] } : {}) };
+  if (!live.length) return { status: "unknown", ...provenance, ...modelUsage };
   const tightest = [...live].sort((left, right) => right.usedPercent - left.usedPercent)[0]!;
   const usedPercent = Math.round(Math.min(100, Math.max(0, tightest.usedPercent)));
   const resetsAt = isoFromEpochSeconds(tightest.resetsAt);
@@ -60,7 +72,7 @@ export function summarizeProviderUsage(args: { providerId: TeamProviderId; obser
     usedPercent,
     ...(resetsAt ? { resetsAt } : {}),
     ...provenance,
-    ...(exhaustedModels.length ? { exhaustedModels: [...exhaustedModels] } : {}),
+    ...modelUsage,
   };
 }
 

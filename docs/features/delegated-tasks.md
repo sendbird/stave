@@ -284,7 +284,7 @@ is optional:
 | `delegationKey` | Idempotency key, unique within the parent task. The same key always names the same child. Omitted, it is derived from the parent task, the resolved provider, model, prompt and agent, so sending the same call again returns the same child. |
 | `retry` | Start a new attempt on a delegation that already ended without succeeding. |
 | `userLanguage` | The language you write in, as the calling agent names it. Stave adds it to the subagent's brief, so an answer you may read comes back in your language whatever language the brief is in. Omitted, a subagent with no other signal answers in the language of its brief. |
-| `usageOverride` | `user-request`, only when you asked for this provider or model. It starts the subagent even where the account usage check below would refuse it. |
+| `usageOverride` | `user-request`, only when you asked for this provider or model. It bypasses the account and model usage checks below. |
 
 `permissionProfile` is no longer offered to agents. A call from an older client
 that still sends it is accepted: `inherit` and `auto` mean `inherit`, and
@@ -624,21 +624,20 @@ not release it. That check runs again inside the archive.
   access, or the full Claude read-only posture) never count as writers.
   Permission profile names do not establish read-only tool access.
 
-### The delegation was refused with `usage-limited`
+### The delegation is waiting for a usage limit
 
-- Symptom: `stave_delegate_task` returns `accepted: false`,
-  `reason: "usage-limited"`, and the message names both providers' usage.
-- Cause: before a model's new subagent (or a retry) starts, Stave checks the
-  account usage it already holds for the calling turn's accounts (see
-  [Team limits](agents.md#team-limits)). It refuses the start when the target
-  provider's account is exhausted, when the requested model's own window is
-  used up, or when the provider is critical (85% or more of its tightest
-  window) while the other provider is below that. Re-sending a running child's
-  key, follow-ups, the composer's Review and workflow stages are not checked,
-  and usage Stave has not read recently never refuses.
-- Fix: start the subagent on the other provider or another model, wait for the
-  reset the message names, or pass `usageOverride: "user-request"` when you
-  asked for that provider.
+A new helper waits when its provider account or requested model is exhausted,
+or when the target account is critical and the other provider has headroom.
+An explicitly selected MCP account also waits when it is critical. A daily
+usage ceiling holds new helpers until it clears. The queue shows which limit
+applies and its reset time when known. Stave rechecks the limit and starts
+the helper automatically in queue order. A helper already waiting for a slot
+keeps its place when a usage limit applies.
+
+The account and model checks use the latest readings Stave already holds.
+An explicit `usageOverride: "user-request"` still bypasses those checks.
+The daily ceiling still applies to explicit override requests and to retries
+of helpers that already ran.
 
 ### The delegation was refused with `invalid-ownership`
 

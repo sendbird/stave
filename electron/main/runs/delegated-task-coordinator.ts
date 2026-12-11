@@ -101,6 +101,8 @@ import { currentStageRecord } from "../../../src/lib/agent-runs/domain";
 import { REPLY_QUEUE_EVENT_KIND } from "../../../src/lib/agent-runs/reply-queue";
 import { i18n } from "../../../src/i18n/runtime";
 import { z } from "zod";
+import { USAGE_LIMIT_UNAVAILABLE_RETRY_MS } from "../../../src/lib/agent-runs/usage-limit";
+import { dailyUsageWindow } from "../../../src/lib/usage/daily-limit";
 
 /**
  * The delegated-task half of the run ledger. It records delegation; it never
@@ -951,7 +953,8 @@ export function createDelegatedTaskCoordinator(
           settleAgentRun({ ...args, detail });
           return;
         }
-        const dailyRefusal = dependencies.dailyUsageLimit ? await dependencies.dailyUsageLimit(args.target.providerId) : null;
+        const dailyRefusal = args.scope === "follow-up-child" && dependencies.dailyUsageLimit
+          ? await dependencies.dailyUsageLimit(args.target.providerId) : null;
         if (dailyRefusal) throw new Error(dailyRefusal);
         const { targetAccountProfileId, targetAccountLabel, server } = args.turn.mcpTarget ?? {};
         const delegationBrief = targetAccountProfileId
@@ -1454,16 +1457,25 @@ export function createDelegatedTaskCoordinator(
       detail: { code: RUN_QUEUE_DROPPED_CODE, message: reason, providerId: aggregate.step.target?.providerId }, error: reason, now: now() });
     if (transition.accepted && !transition.duplicate) notifyChanged(aggregate.run.origin.id);
   };
+  const queuedUsageWakeAt = new Map<string, number>();
   let queueTimer: ReturnType<typeof setTimeout> | null = null;
+  let queueTimerAt = Infinity;
   let queuePass: Promise<void> | null = null;
   // True until a pass finds the queue empty, so a queue left by an earlier process is looked at.
   let queueMayHold = true;
   const scheduleQueuePass = (delayMs = 0) => {
-    if (queueTimer || !queueMayHold) return;
-    queueTimer = setTimeout(() => { queueTimer = null; void drainQueue(); }, delayMs);
+    const at = Date.now() + delayMs;
+    if (queuePass || !queueMayHold || at >= queueTimerAt) return;
+    clearTimeout(queueTimer ?? undefined);
+    queueTimerAt = at;
+    queueTimer = setTimeout(() => { void drainQueue(); }, delayMs);
     queueTimer.unref?.();
   };
   const drainQueue = (): Promise<void> => {
+    clearTimeout(queueTimer ?? undefined);
+    queueTimer = null;
+    queueTimerAt = Infinity;
+    let nextDelay = dependencies.queuePollMs ?? 5_000;
     queuePass ??= (async () => {
       const ledger = await getLedger();
       for (const aggregate of queuedSteps(ledger)) {
@@ -1479,15 +1491,27 @@ export function createDelegatedTaskCoordinator(
         }
         const response = await delegateChild(queued.args, queued.defaults as DelegationDefaults | undefined);
         const fresh = ledger.getRunAggregate({ runId: aggregate.run.id, stepId: aggregate.step.id });
-        // Refused for a reason that waiting does not clear. A host that cannot be reached yet, and a
-        // workspace another subagent is still writing in, are asked again.
-        if (!response.accepted && response.reason !== "workspace-unavailable" && response.reason !== "workspace-writer-busy" && fresh?.step.status === "pending")
+        // Only a refusal that waiting cannot clear drops a request. Usage, a host still
+        // coming up, and an active workspace writer are temporary.
+        if (!response.accepted && response.reason !== "usage-limited" && response.reason !== "workspace-unavailable" && response.reason !== "workspace-writer-busy" && fresh?.step.status === "pending")
           dropQueued(ledger, fresh, i18n.t("workspace:delegatedTask.queueDropped", { reason: response.message ?? response.reason ?? "" }));
       }
-      queueMayHold = queuedSteps(ledger).length > 0;
+      const remaining = queuedSteps(ledger);
+      queueMayHold = remaining.length > 0;
+      const remainingIds = new Set(remaining.map(({ run }) => run.id));
+      for (const id of queuedUsageWakeAt.keys()) if (!remainingIds.has(id)) queuedUsageWakeAt.delete(id);
+      // Only the first queued helper for each parent can start. Recheck its usage
+      // at the reset, or on the usual usage retry interval if it might clear earlier.
+      const firstByParent = new Map<string, string>();
+      for (const { run } of remaining) {
+        if (!firstByParent.has(run.origin.id)) firstByParent.set(run.origin.id, run.id);
+      }
+      const clock = Date.now();
+      nextDelay = Math.min(...[...firstByParent.values()].map((id) =>
+        Math.max(0, (queuedUsageWakeAt.get(id) ?? clock + nextDelay) - clock)));
     })().catch((error) => reportError(error, { scope: "queue", runId: "*" })).finally(() => {
       queuePass = null;
-      scheduleQueuePass(dependencies.queuePollMs ?? 5_000);
+      scheduleQueuePass(nextDelay);
     });
     return queuePass;
   };
@@ -1560,7 +1584,7 @@ export function createDelegatedTaskCoordinator(
     const mcpTarget = started ? existingDetail : defaults.mcpTarget;
     const { targetAccountProfileId, targetAccountLabel, server } = mcpTarget ?? {};
     const mcpSource = mcpTarget?.mcpSource ?? defaults.mcpTarget?.mcpSource;
-    if (existing && args.retry && targetAccountProfileId) {
+    if (existing && (args.retry || queuedRow) && targetAccountProfileId) {
       const refusal = await mcpContinuationRefusal({ targetAccountProfileId, mcpSource }, args.parentTaskId, { accounts: defaults.accounts });
       if (refusal) return rejected("invalid-request", existingSummary, refusal);
     }
@@ -1602,6 +1626,7 @@ export function createDelegatedTaskCoordinator(
       }
     }
 
+    queuedUsageWakeAt.delete(runId);
     // ── Account usage ───────────────────────────────────────────────────
     // A model's new attempt does not start where the account cannot run it,
     // or where it would spend what the user's other tasks still need. A
@@ -1610,17 +1635,25 @@ export function createDelegatedTaskCoordinator(
       const usage = dependencies.readProviderUsage
         ? await dependencies.readProviderUsage(accounts).catch(() => null)
         : null;
-      const status = usage?.["claude-code"].status;
-      if (targetAccountProfileId && !defaults.usageCheck.override && (status === "critical" || status === "exhausted")) {
-        return rejected("usage-limited", existingSummary, `The ${targetAccountLabel ?? targetAccountProfileId} account's usage is ${status}, so Stave did not start MCP work there. Tell the user which MCP step is still open.`);
+      const targetUsage = usage?.[args.providerId];
+      const status = targetUsage?.status;
+      const mcpLimited = targetAccountProfileId && !defaults.usageCheck.override && (status === "critical" || status === "exhausted");
+      const admission = mcpLimited ? {
+        ok: false as const, scope: "account" as const, resetsAt: targetUsage?.resetsAt ?? null,
+        message: `The ${targetAccountLabel ?? targetAccountProfileId} account's usage is ${status}, so Stave did not start MCP work there. Tell the user which MCP step is still open.`,
+      } : admitDelegationUsage({ providerId: args.providerId, model: args.model, usage, override: defaults.usageCheck.override });
+      if (!admission.ok) {
+        if (!canQueue) return rejected("usage-limited", existingSummary, admission.message.slice(0, 500));
+        hold ??= { kind: "usage-limit", scope: admission.scope, resetsAt: admission.resetsAt };
       }
-      const admission = admitDelegationUsage({ providerId: args.providerId, model: args.model, usage, override: defaults.usageCheck.override });
-      if (!admission.ok) return rejected("usage-limited", existingSummary, admission.message.slice(0, 500));
     }
 
-    if (dependencies.dailyUsageLimit && (!existingSummary || args.retry || queuedRow)) {
+    if (dependencies.dailyUsageLimit && (!hold || defaults.usageCheck?.override) && (!existingSummary || args.retry || queuedRow)) {
       const dailyRefusal = await dependencies.dailyUsageLimit(args.providerId);
-      if (dailyRefusal) return rejected("usage-limited", existingSummary, dailyRefusal);
+      if (dailyRefusal) {
+        if (!canQueue || defaults.usageCheck?.override && !queuedRow) return rejected("usage-limited", existingSummary, dailyRefusal);
+        hold ??= { kind: "usage-limit", scope: "daily", resetsAt: dailyUsageWindow(new Date(now())).to };
+      }
     }
 
     // ── Pinned commit ───────────────────────────────────────────────────
@@ -1650,6 +1683,11 @@ export function createDelegatedTaskCoordinator(
       turnId: null,
       providerId: args.providerId,
     };
+    const unavailableSupervisor = args.lifecycle === "supervised" &&
+      (!agentAssignment || !dependencies.resolvePermissionPolicy || !dependencies.host.runAgentRun);
+    if (unavailableSupervisor && (!hold || (hold.kind === "usage-limit" && hold.scope))) {
+      return rejected("agent-refused", existingSummary, "Supervised saved-Agent execution is unavailable. No one-turn fallback was started.");
+    }
     if (hold && ledger.queueRunStep) {
       const reason = describeDelegationQueueHold(hold, new Date(now()));
       // Written once, and again only when the reason it waits for changed.
@@ -1671,14 +1709,21 @@ export function createDelegatedTaskCoordinator(
         notifyChanged(args.parentTaskId);
       }
       queueMayHold = true;
-      scheduleQueuePass(dependencies.queuePollMs ?? 5_000);
+      if (hold.kind === "usage-limit") {
+        const clock = Date.now();
+        const resetDelay = Date.parse(hold.resetsAt ?? "") - Date.parse(now());
+        queuedUsageWakeAt.set(runId, clock + (resetDelay > 0
+          ? Math.min(resetDelay, USAGE_LIMIT_UNAVAILABLE_RETRY_MS)
+          : USAGE_LIMIT_UNAVAILABLE_RETRY_MS));
+      }
+      scheduleQueuePass((queuedUsageWakeAt.get(runId) ?? Date.now() + (dependencies.queuePollMs ?? 5_000)) - Date.now());
       const fresh = ledger.getRunAggregate({ runId, stepId });
       // i18n-ignore: model-facing delegation response
       return { ...accepted({ duplicate: Boolean(queuedRow), child: fresh ? summaryFromAggregate(ledger, fresh) : existingSummary }),
         message: `${reason} Stave starts it by itself when that clears, in the order it was queued, and its answer arrives with a later turn. Do not send it again or wait in a loop.` };
     }
     const permissionPolicy = await dependencies.resolvePermissionPolicy?.({ parentTaskId: args.parentTaskId, delegatedTaskId, providerId: args.providerId, permissionProfile: args.permissionProfile, ...(args.access ? { access: args.access } : {}), ...(args.requestedPermissionProfile ? { requestedProfile: args.requestedPermissionProfile } : {}), agentConfigId: args.agentConfigId, agentPermission: agentAssignment?.snapshot.agent.permission });
-    if (args.lifecycle === "supervised" && (!agentAssignment || !permissionPolicy || !dependencies.host.runAgentRun))
+    if (args.lifecycle === "supervised" && !permissionPolicy)
       return rejected("agent-refused", existingSummary, "Supervised saved-Agent execution is unavailable. No one-turn fallback was started.");
     target = nextTurnTarget(target);
     const writerRequest = { workspaceId: delegatedWorkspaceId, runId, policy: permissionPolicy, providerId: args.providerId };
