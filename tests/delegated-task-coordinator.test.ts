@@ -168,6 +168,7 @@ function createHarness(
     resolveTurnRoute?: Parameters<typeof createDelegatedTaskCoordinator>[0]["resolveTurnRoute"];
     cancelTurnRoute?: Parameters<typeof createDelegatedTaskCoordinator>[0]["cancelTurnRoute"];
     now?: () => string;
+    queuePollMs?: number;
     admissionWait?: Parameters<typeof createDelegatedTaskCoordinator>[0]["admissionWait"];
   } = {},
 ) {
@@ -199,6 +200,7 @@ function createHarness(
       dailyUsageLimit: options.dailyUsageLimit,
       canStopTask: options.canStopTask,
       admissionWait: options.admissionWait,
+      queuePollMs: options.queuePollMs,
       resolvePermissionPolicy: options.realPolicy
         ? async (args) => {
             policyCalls.push({ ...args });
@@ -706,6 +708,40 @@ describe("account usage admission", () => {
     }, { access: "read-only" }, () => new Date().toISOString());
     expect(response).toMatchObject({ accepted: true, child: { phase: "pending" } });
     for (let i = 0; i < 100 && harness.runTaskCalls.length === 0; i++) await Bun.sleep(10);
+    expect(harness.runTaskCalls).toHaveLength(1);
+  });
+
+  test.each(["parent lookup", "queue pass"])("a failed %s after the usage wake does not spin the queue", async (failure) => {
+    let resetAt = Infinity;
+    let failLookup = true;
+    let failures = 0;
+    let readsAfterReset = 0;
+    const harness = createHarness({
+      parentDefaults: { providerId: "codex" },
+      now: () => new Date().toISOString(),
+      queuePollMs: 20,
+      readResourceRoot: () => {
+        if (failLookup && Date.now() >= resetAt && (failure === "parent lookup" || readsAfterReset++ > 0)) {
+          failures++;
+          throw new Error("Parent run lookup unavailable.");
+        }
+        return "root-run";
+      },
+      readProviderUsage: async () => {
+        if (!Number.isFinite(resetAt)) resetAt = Date.now() + 100;
+        return usage({ status: "headroom" }, Date.now() < resetAt
+          ? { status: "exhausted", resetsAt: new Date(resetAt).toISOString() } : { status: "headroom" });
+      },
+    });
+    const response = await harness.coordinator.delegateFromTool({ prompt: "Fix the parser.", wait: false }, caller);
+    expect(response).toMatchObject({ accepted: true, child: { phase: "pending" } });
+    for (let i = 0; i < 100 && !failures; i++) await Bun.sleep(10);
+    expect(failures).toBeGreaterThan(0);
+    await Bun.sleep(130);
+    expect(failures).toBe(1);
+
+    failLookup = false;
+    await harness.coordinator.processQueue();
     expect(harness.runTaskCalls).toHaveLength(1);
   });
 

@@ -1466,6 +1466,13 @@ export function createDelegatedTaskCoordinator(
     if (transition.accepted && !transition.duplicate) notifyChanged(aggregate.run.origin.id);
   };
   const queuedUsageWakeAt = new Map<string, number>();
+  const queuePollMs = dependencies.queuePollMs ?? 5_000;
+  const queueDelay = (runId: string, clock: number) => {
+    const wakeAt = queuedUsageWakeAt.get(runId);
+    if (wakeAt === undefined) return queuePollMs;
+    // A pass that could not recheck usage must not keep scheduling the old wake.
+    return wakeAt > clock ? wakeAt - clock : Math.max(queuePollMs, USAGE_LIMIT_UNAVAILABLE_RETRY_MS);
+  };
   let queueTimer: ReturnType<typeof setTimeout> | null = null;
   let queueTimerAt = Infinity;
   let queuePass: Promise<void> | null = null;
@@ -1483,40 +1490,42 @@ export function createDelegatedTaskCoordinator(
     clearTimeout(queueTimer ?? undefined);
     queueTimer = null;
     queueTimerAt = Infinity;
-    let nextDelay = dependencies.queuePollMs ?? 5_000;
+    let nextDelay = queuePollMs;
     queuePass ??= (async () => {
       const ledger = await getLedger();
-      for (const aggregate of queuedSteps(ledger)) {
-        const parentTaskId = aggregate.run.origin.id;
-        const queued = queuedRequestFor(ledger, aggregate.run.id);
-        // i18n-ignore: a ledger row written by another version; never shown as a choice
-        if (!queued) { dropQueued(ledger, aggregate, "The queued request could not be read back."); continue; }
-        if (queued.resourceRootRunId && dependencies.readResourceRoot) {
-          let root: string | null;
-          try { root = await dependencies.readResourceRoot(parentTaskId); } catch { continue; }
-          // The run that queued it ended or was stopped: its helper no longer has a run to work for.
-          if (queued.resourceRootRunId !== root) { dropQueued(ledger, aggregate, i18n.t("workspace:delegatedTask.queueDroppedRunEnded")); continue; }
+      try {
+        for (const aggregate of queuedSteps(ledger)) {
+          const parentTaskId = aggregate.run.origin.id;
+          const queued = queuedRequestFor(ledger, aggregate.run.id);
+          // i18n-ignore: a ledger row written by another version; never shown as a choice
+          if (!queued) { dropQueued(ledger, aggregate, "The queued request could not be read back."); continue; }
+          if (queued.resourceRootRunId && dependencies.readResourceRoot) {
+            let root: string | null;
+            try { root = await dependencies.readResourceRoot(parentTaskId); } catch { continue; }
+            // The run that queued it ended or was stopped: its helper no longer has a run to work for.
+            if (queued.resourceRootRunId !== root) { dropQueued(ledger, aggregate, i18n.t("workspace:delegatedTask.queueDroppedRunEnded")); continue; }
+          }
+          const response = await delegateChild(queued.args, queued.defaults as DelegationDefaults | undefined);
+          const fresh = ledger.getRunAggregate({ runId: aggregate.run.id, stepId: aggregate.step.id });
+          // Only a refusal that waiting cannot clear drops a request. Usage, a host still
+          // coming up, and an active workspace writer are temporary.
+          if (!response.accepted && response.reason !== "usage-limited" && response.reason !== "workspace-unavailable" && response.reason !== "workspace-writer-busy" && fresh?.step.status === "pending")
+            dropQueued(ledger, fresh, i18n.t("workspace:delegatedTask.queueDropped", { reason: response.message ?? response.reason ?? "" }));
         }
-        const response = await delegateChild(queued.args, queued.defaults as DelegationDefaults | undefined);
-        const fresh = ledger.getRunAggregate({ runId: aggregate.run.id, stepId: aggregate.step.id });
-        // Only a refusal that waiting cannot clear drops a request. Usage, a host still
-        // coming up, and an active workspace writer are temporary.
-        if (!response.accepted && response.reason !== "usage-limited" && response.reason !== "workspace-unavailable" && response.reason !== "workspace-writer-busy" && fresh?.step.status === "pending")
-          dropQueued(ledger, fresh, i18n.t("workspace:delegatedTask.queueDropped", { reason: response.message ?? response.reason ?? "" }));
+      } finally {
+        const remaining = queuedSteps(ledger);
+        queueMayHold = remaining.length > 0;
+        const remainingIds = new Set(remaining.map(({ run }) => run.id));
+        for (const id of queuedUsageWakeAt.keys()) if (!remainingIds.has(id)) queuedUsageWakeAt.delete(id);
+        // Only the first queued helper for each parent can start. Recheck its usage
+        // at the reset, or on the usual usage retry interval if it might clear earlier.
+        const firstByParent = new Map<string, string>();
+        for (const { run } of remaining) {
+          if (!firstByParent.has(run.origin.id)) firstByParent.set(run.origin.id, run.id);
+        }
+        const clock = Date.now();
+        nextDelay = Math.min(...[...firstByParent.values()].map((id) => queueDelay(id, clock)));
       }
-      const remaining = queuedSteps(ledger);
-      queueMayHold = remaining.length > 0;
-      const remainingIds = new Set(remaining.map(({ run }) => run.id));
-      for (const id of queuedUsageWakeAt.keys()) if (!remainingIds.has(id)) queuedUsageWakeAt.delete(id);
-      // Only the first queued helper for each parent can start. Recheck its usage
-      // at the reset, or on the usual usage retry interval if it might clear earlier.
-      const firstByParent = new Map<string, string>();
-      for (const { run } of remaining) {
-        if (!firstByParent.has(run.origin.id)) firstByParent.set(run.origin.id, run.id);
-      }
-      const clock = Date.now();
-      nextDelay = Math.min(...[...firstByParent.values()].map((id) =>
-        Math.max(0, (queuedUsageWakeAt.get(id) ?? clock + nextDelay) - clock)));
     })().catch((error) => reportError(error, { scope: "queue", runId: "*" })).finally(() => {
       queuePass = null;
       scheduleQueuePass(nextDelay);
@@ -1725,7 +1734,7 @@ export function createDelegatedTaskCoordinator(
           ? Math.min(resetDelay, USAGE_LIMIT_UNAVAILABLE_RETRY_MS)
           : USAGE_LIMIT_UNAVAILABLE_RETRY_MS));
       }
-      scheduleQueuePass((queuedUsageWakeAt.get(runId) ?? Date.now() + (dependencies.queuePollMs ?? 5_000)) - Date.now());
+      scheduleQueuePass(queueDelay(runId, Date.now()));
       const fresh = ledger.getRunAggregate({ runId, stepId });
       // i18n-ignore: model-facing delegation response
       return { ...accepted({ duplicate: Boolean(queuedRow), child: fresh ? summaryFromAggregate(ledger, fresh) : existingSummary }),
