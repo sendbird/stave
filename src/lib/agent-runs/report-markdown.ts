@@ -86,6 +86,9 @@ export function formatAgentRunReportMarkdown(report: AgentRunReport): string {
     for (const criterion of report.acceptanceCriteria) {
       lines.push(`- ${CRITERION_MARKS[criterion.status]} ${criterion.text}`);
     }
+    // A criterion the agent could not check does not hold a run, so the summary says how many it left.
+    const unverified = report.acceptanceCriteria.filter((criterion) => criterion.status === "unverified" && criterion.required !== false).length;
+    if (unverified > 0) lines.push("", i18n.t("agentRuns:reportMarkdown.notVerifiedNote", { count: unverified }));
   }
   if (report.links.length > 0) {
     lines.push("", `### ${i18n.t("agentRuns:reportMarkdown.linksHeading")}`);

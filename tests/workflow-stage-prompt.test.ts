@@ -55,17 +55,24 @@ describe("stage prompt", () => {
     expect([...positions].sort((a, b) => a - b)).toEqual(positions);
   });
 
-  test("tells only the last stage which criteria it must still report met", () => {
-    const rule = "This is the last stage. The run finishes only when your report marks met every required criterion this stage defines";
+  test("tells only the last stage which criteria it must still report, and that unverified does not block", () => {
+    const rule = "This is the last stage. The run finishes only when your report names, each in its exact text, every required criterion this stage defines";
+    const unverified = "Report a criterion you could not check as unverified, never as met: it does not block, stays in the report and is shown to the user as not verified.";
     expect(compileStagePrompt(input())).not.toContain(rule);
+    expect(compileStagePrompt(input())).not.toContain(unverified);
     expect(compileStagePrompt(input({ stageIndex: 0, acceptanceCriteria: [] }))).toContain("assignment criteria at the end");
     const lastAi = slack.stages.findLastIndex((stage) => stage.kind === "ai");
     const twoStage = { ...slack, stages: [slack.stages[0]!, slack.stages[lastAi]!] };
     expect(compileStagePrompt(input({ workflow: twoStage, stageIndex: 1 }))).toContain(rule);
+    expect(compileStagePrompt(input({ workflow: twoStage, stageIndex: 1 }))).toContain(unverified);
+    // A criterion an earlier stage left unverified reaches the later stage with that status.
+    expect(compileStagePrompt(input({ workflow: twoStage, stageIndex: 1, acceptanceCriteria: [{ text: "Export works offline", status: "unverified" }] })))
+      .toContain("- [unverified] Export works offline");
     // The AI stage before a Stave action must settle the open criteria too.
     const beforeAction = slack.stages.findIndex((stage, index) => stage.kind === "ai" && slack.stages[index + 1]?.kind === "action");
     expect(beforeAction).toBeGreaterThanOrEqual(0);
-    expect(compileStagePrompt(input({ stageIndex: beforeAction }))).toContain("The next stage is a Stave action");
+    expect(compileStagePrompt(input({ stageIndex: beforeAction }))).toContain("The next stage is a Stave action. It starts only when your report names every required criterion this stage defines or adds and marks none of them unmet.");
+    expect(compileStagePrompt(input({ stageIndex: beforeAction }))).toContain(unverified);
     expect(compileStagePrompt(input())).not.toContain("The next stage is a Stave action");
     // Any action counts, including watching checks without repairs.
     const watchOnly = { ...slack, stages: [slack.stages[beforeAction]!, { id: "watch", title: "Watch", kind: "action" as const, action: { type: "watch-checks" as const, repairAttempts: 0 as const, timeoutMinutes: 30 } }] };

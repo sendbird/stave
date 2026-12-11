@@ -91,6 +91,9 @@ test("the Markdown copy carries the same story", () => {
   expect(markdown).toContain("  - Verified by Stave: Typecheck (`bun run typecheck`)");
   expect(markdown).toContain("- [x] Table scrolls below 768px");
   expect(markdown).toContain("- [?] Safari 16");
+  // An unverified criterion never holds a run, so the summary counts what was left unverified.
+  expect(markdown).toContain("- [?] Safari 16\n\n1 required criterion was not verified: the agent reported that it could not check it.");
+  expect(formatAgentRunReportMarkdown({ ...REPORT, acceptanceCriteria: [{ text: "Works", status: "met" }, { text: "Nice", status: "unverified", required: false }] })).not.toContain("not verified");
   expect(markdown).toContain("- [Opened draft PR #612](https://github.com/acme/app/pull/612) — Verified by Stave");
   expect(markdown).toContain("### Left behind\n- Branch feat/billing is pushed.");
 });

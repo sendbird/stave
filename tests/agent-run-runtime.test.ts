@@ -346,14 +346,30 @@ test("a report that paraphrases a required criterion is refused in the turn inst
   expect(h.current(id).stageId).toBe("polish");
 });
 
-test("an honest unverified criterion is still recorded and halts with what the report said", async () => {
+test("an honest unverified criterion is recorded, does not halt the stage, and stays visible as not verified", async () => {
   const readable = "Tars text keeps a readable size and hierarchy without clipping.";
   const h = createHarness();
   const id = await startedAgentRun(h, startInput({ workflow: workflow([{ ...DRAFT, acceptanceCriteria: [{ text: readable }] }, POLISH]) }));
-  await h.runtime.reportStage({ agentRunKey: "key-turn-1", report: { ...COMPLETE, acceptanceCriteria: [{ text: readable, status: "unverified" }] } });
+  const receipt = await h.runtime.reportStage({ agentRunKey: "key-turn-1", report: { ...COMPLETE, acceptanceCriteria: [{ text: readable, status: "unverified" }] } });
+  // The agent is told at once that the criterion is recorded as not verified and must be named to the user.
+  expect(receipt.note).toContain(`Reported unverified: ${JSON.stringify([readable])}. This does not hold the stage.`);
   h.endTurn("turn-1");
   await h.tick();
-  expect(h.current(id)).toMatchObject({ stageId: "draft", status: "blocked", blockReason: "acceptance-unmet", detail: `The stage report marked this criterion unverified: ${readable}` });
+  expect(h.aggregate(id).agentRun.state).toBe("running");
+  expect(h.current(id)).toMatchObject({ stageId: "polish", status: "running" });
+  // The next stage's prompt carries it with its status, and the run's Done when reads "Not verified".
+  expect(h.runCalls.at(-1)!.prompt).toContain(`- [unverified] ${readable}`);
+  expect(describeDoneWhen(await h.runtime.get({ agentRunId: id }))).toContainEqual({ text: readable, status: "unverified", label: "Not verified" });
+});
+
+test("a criterion reported unmet still halts with what the report said", async () => {
+  const readable = "Tars text keeps a readable size and hierarchy without clipping.";
+  const h = createHarness();
+  const id = await startedAgentRun(h, startInput({ workflow: workflow([{ ...DRAFT, acceptanceCriteria: [{ text: readable }] }, POLISH]) }));
+  await h.runtime.reportStage({ agentRunKey: "key-turn-1", report: { ...COMPLETE, acceptanceCriteria: [{ text: readable, status: "unmet" }] } });
+  h.endTurn("turn-1");
+  await h.tick();
+  expect(h.current(id)).toMatchObject({ stageId: "draft", status: "blocked", blockReason: "acceptance-unmet", detail: `The stage report marked this criterion unmet: ${readable}` });
 });
 
 test.each(["valid", "changed-after-report", "changed-before-report", "missing-delegation", "different-verdict"] as const)("independent review completion binds its receipt and skip to the completed review (%s)", async (variant) => {

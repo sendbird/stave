@@ -97,8 +97,10 @@ The run checks the assignment's completion criteria at the end. Only an AI
 stage followed by another AI stage may leave criteria it adds unmet or
 unverified for later stages; it still must meet the requirements defined for
 it, including Stave workspace checks. An AI stage followed by any Stave action
-is judged as before carry-forward: it must report met every criterion it
-defines or adds, while criteria from a planning stage, recorded by an earlier
+is judged as before carry-forward: it must name every criterion it defines or
+adds and report none of them unmet (one it could not check is reported
+unverified and [does not block](#acceptance-and-check-evidence)), while
+criteria from a planning stage, recorded by an earlier
 stage or named in the assignment wait for the last stage, so a draft pull
 request can open first. A criterion an earlier stage met stands unless a later
 report or check reopens it.
@@ -414,12 +416,25 @@ The task's subagents are under the panel's **Subagents** tab.
 ### Acceptance and check evidence
 
 A finished provider turn or subagent does not complete a stage by itself. The
-current turn must report completion, and any required criteria authored for
-that stage must be reported **Met**. Criteria for the overall goal are checked
-at the final stage; a Build stage can pass to Test while future checks are
-still pending. At the final stage a goal criterion an earlier stage already
-met stands unless the final report says otherwise; the others must be
-reported **Met** there.
+current turn must report completion and name every required criterion authored
+for that stage, and none of them may be reported **Not met**. Criteria for the
+overall goal are checked at the final stage; a Build stage can pass to Test
+while future checks are still pending. At the final stage a goal criterion an
+earlier stage already met stands unless the final report says otherwise; the
+others must be named there and none may be **Not met**.
+
+A criterion the agent reports **Not verified**, because it could not check it,
+does not block the stage. It stays in the stage report with that status and is
+not dropped: the report receipt tells the agent to name it to you as not
+verified, later stages (including the review) receive it marked
+`[unverified]`, **Done when** shows it as **Not verified**, and the run's
+report marks it `[?]` and counts the required criteria left unverified. A run
+with such a criterion does not skip its independent review or finish early
+after a passed review, since those shortcuts need every required criterion
+met. Stave's own checks are unaffected: a workspace check criterion is decided
+by what Stave saw run, whatever the report says, and a check that has not
+passed still blocks. A criterion only a planning stage recorded, which no
+working stage ever reported on, still holds a final Stave action.
 
 Stave matches a reported criterion to its stage criterion by its exact text
 (surrounding spaces aside). A completion report that does not name every
@@ -427,9 +442,11 @@ required criterion it must settle that way, for example because the agent
 rewrote a criterion together with its evidence, is not recorded:
 `stave_report_stage` returns the missing texts, so the agent restates them in
 the same turn instead of the run halting. Host checks and optional criteria
-are not part of that rule. A report that names a criterion **Not met** or
-**Not verified** is recorded, and the stage blocks with what the report said
-("The stage report marked this criterion unverified: …").
+are not part of that rule. A report that names a criterion **Not met** is
+recorded, and the stage blocks with what the report said ("The stage report
+marked this criterion unmet: …"). A required criterion the report never names
+blocks the same way ("The stage report did not name this criterion by its
+exact text: …").
 
 An agent keeps working while it can make progress within its permissions.
 It reports a block when a specific prerequisite prevents progress, such as

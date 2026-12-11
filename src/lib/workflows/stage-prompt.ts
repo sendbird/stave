@@ -169,12 +169,14 @@ export function compileStagePrompt(input: StagePromptInput): string {
       )
     : null;
 
-  // The last stage completes the run only when every required criterion not
-  // yet met is reported met in its own report (`unmetStageAcceptance`).
+  // The last stage completes the run only when its own report names every
+  // required criterion not yet met and marks none unmet (`unmetStageAcceptance`).
+  // One it honestly could not check is reported unverified and does not block.
+  const unverifiedRule = "Report a criterion you could not check as unverified, never as met: it does not block, stays in the report and is shown to the user as not verified. Stave's own workspace checks are decided by Stave, not by your report.";
   const lastStageRule = stageIndex === workflow.stages.length - 1
-    ? "This is the last stage. The run finishes only when your report marks met every required criterion this stage defines and every required criterion below that is not marked [met], each in its exact text. A criterion marked [met] stays met unless you report it otherwise. Optional criteria do not block completion; keep their actual status and required: false."
+    ? `This is the last stage. The run finishes only when your report names, each in its exact text, every required criterion this stage defines and every required criterion below that is not marked [met], and marks none of them unmet. ${unverifiedRule} A criterion marked [met] stays met unless you report it otherwise. Optional criteria do not block completion; keep their actual status and required: false.`
     : stage.role !== "plan" && workflow.stages[stageIndex + 1]?.kind === "action"
-      ? "The next stage is a Stave action. It starts only when your report marks met every required criterion this stage defines or adds. Criteria an earlier stage recorded or the assignment names are settled at the end."
+      ? `The next stage is a Stave action. It starts only when your report names every required criterion this stage defines or adds and marks none of them unmet. ${unverifiedRule} Criteria an earlier stage recorded or the assignment names are settled at the end.`
       : null;
   const criteria = acceptanceCriteria.length || lastStageRule
     ? section(

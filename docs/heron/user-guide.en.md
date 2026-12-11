@@ -502,6 +502,11 @@ for findings. The Run checks the assignment's completion criteria at the end.
 Only an AI stage followed by another AI stage may leave criteria it adds for
 later stages. The stage before a Stave action must meet the criteria it adds.
 Each stage still reports its result and meets its own configured requirements.
+A criterion the agent reports **Not verified**, because it could not check it,
+does not block a stage. It stays in the report and shows as **Not verified**
+under **Done when** and in the result report. A criterion reported **Not
+met**, a required criterion missing from the report, and the checks Stave runs
+itself block as before.
 
 The result card at the end of the task conversation shows what the run did,
 including the original work, any repair, the latest review outcome and the

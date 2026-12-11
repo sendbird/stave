@@ -629,6 +629,7 @@
     "summary_other": "{{outcome}} · {{duration}} · {{count}}턴",
     "stagesHeading": "단계",
     "criteriaHeading": "완료 기준",
+    "notVerifiedNote_other": "필수 완료 기준 {{count}}개가 검증되지 않았습니다. 에이전트가 확인하지 못했다고 보고했습니다.",
     "linksHeading": "링크",
     "leftBehindHeading": "남은 항목",
     "unknownExit": "알 수 없음",
@@ -799,7 +800,6 @@
   },
   "acceptance": {
     "extraCopy212": "미해결 완료 기준: {{value1}}",
-    "criterionReportedUnverified": "단계 보고에서 이 기준을 미검증으로 표시했습니다: {{value1}}",
     "criterionReportedUnmet": "단계 보고에서 이 기준을 미충족으로 표시했습니다: {{value1}}",
     "criterionNotReported": "단계 보고에 이 기준이 원문 그대로 없습니다: {{value1}}",
     "extraCopy211": "필수 워크스페이스 스크립트 검사에 현재 변경 사항의 성공한 검증 근거가 없습니다."
