@@ -782,7 +782,7 @@ run controls, starts, task replies, completion decisions and publication have
 no Undo. Clearing keeps its separate Undo.
 
 To tidy up, use **⋯ → Clear conversation** in the header or **Clear**
-in the tray's **Done** and **Outputs** sections, or ask, such as "clear the
+in the tray's **Done** group and in the **Outputs** list, or ask, such as "clear the
 chat" or "done 정리해줘"; Tars then shows a card, and only your **Clear**
 (Enter) applies it. Clearing hides and never deletes: every clear leaves a
 record with **Undo** (**Restore** for the conversation) and stays after a
@@ -861,37 +861,49 @@ you is one card and counts once.
 Select it to open the work tray; on a wide window the tray stays open
 beside the conversation. The tray lists **Needs you**, **In progress** and **Done**
 (folded). A lane header stays at the top of the tray while you scroll its
-cards, and an empty lane stays folded to its header with 0. Each card reads in three lines:
-its title; one sentence saying what the work is doing now, what it needs from
-you, or what came out; and its state with one action. The state is one of six,
-the same words the Task panel uses: **Working** (it has started; only work
-that actually runs has the moving mark), **Waiting** (nothing is wrong and
-nobody has to act: it is queued, its workspace is being prepared, it waits for
-a usage reset, PR checks or a set time, it is paused, or you took it over;
-the card says what it waits for), **Waiting for you**, **Blocked** (Tars could
-not finish it, or it stopped on an error), **Finished** and **Stopped**. The one action fits the state: **Confirm
-resume** and the like when Tars proposes something and waits for you,
-**Answer** when Tars asks a question (it shows the decision card above the
-message box), **Open task** when a question or an approval waits in a task
-(it opens the task that asks, a helper's task included), **Open report** for
-blocked work or a result to check, **Resume** for paused work, **Hand back**
-for work you took over, **Start now** for queued work, **Open task** for
-running work, and **Open PR #12** or **Open report** for finished work. A card
-that needs nothing from you shows no action: work that waits for a usage
-reset, PR checks or a set time, and work still being prepared, whose task
-does not exist yet. A pull request that is
-ready to merge or a turn that has been quiet for a while does not change the
-state; the card's detail lists it.
-Work you are working on in its task says so: **Working** with a sentence
-saying that you are working in the task and that Tars continues when your
-turn or run ends, **Paused** with **Resume** after you stopped a turn there,
-**Finished** with a note that Tars did not verify it when your run opened the
-pull request, or **Blocked** with **Resume** when your run ended and Tars
-cannot tell whether the work is done. That blocked card also offers **Accept
-as done** and **Cancel work**. While a run you started goes on, the run's
+cards, and an empty lane stays folded to its header with 0. Each card reads top to bottom:
+its title; one line that says who has to do what next; and shortcuts with at
+most one button. The title is a link that opens the work's task. Work that has
+no task yet (queued, or its workspace is still being prepared) shows the title
+as plain text. The chevron button at the end of the title's line opens the
+card's detail.
+The line reads "who: what", and its first word is one of four: **You** (such
+as "You: answer the request waiting in the task" or "You: check the result
+and accept it"), **Tars** ("Tars: on stage Cause, attempt 2"), **Waiting**
+(nobody has to act: "Waiting: a free slot — 1 of 1 running", "Waiting: provider
+limit resets 3:00 PM", "Waiting: paused by you", "Waiting: you took this
+over") and **Done** ("Done: PR #12 open"). That word decides the group: a
+**You** card is under **Needs you**, **Tars** and **Waiting** cards are under
+**In progress**, and **Done** cards are under **Done**. Work you paused or
+took over is under **In progress**, since it goes on when you say.
+The shortcuts lead to what the work made: **PR #12** opens the pull request in
+the browser, **3 changed files** opens the changes beside the conversation,
+and **Workspace** switches to the work's workspace. A shortcut whose target
+does not exist is left out. The one button is the step the line calls for:
+**Confirm resume** and the like when Tars proposes something and waits for
+you, **Answer** when Tars asks a question (it shows the decision card above
+the message box), **Open task** when a question or an approval waits in a task
+(it opens the task that asks, a helper's task included), **Review** for a
+stage sign-off, **Open report** for a result to check or work that stopped
+short, **Publish** when a result waits to become a pull request, **Resume**
+for paused work, **Hand back** for work you took over, **Start now** for
+queued work, **Retry stage**, **Change limit**, **Follow up** or **Cancel
+work** where the line says so, and **Open PR #12** or **Open report** for
+finished work. A card whose next step is not yours shows no button: Tars is
+working, or the work waits for a usage reset, PR checks or a set time. A pull
+request that is ready to merge or a turn that has been quiet for a while does
+not move the card; the card's detail lists it.
+Work you are working on in its task says so: "Waiting: you are working in
+the task — Tars continues when you finish"; "Waiting: your next message in the
+task, or resume" with **Resume** after you stopped a turn there; "Done:
+finished by you in the task — not verified by Tars" when your run opened the
+pull request; or "You: resume so Tars can check what your run did" with
+**Resume** when your run ended and Tars cannot tell whether the work is done.
+That last card's more-actions menu also offers **Accept as done** and
+**Cancel work**. While a run you started goes on, the run's
 badge says **Tars observing** and Fleet lists the task under **You**.
-Select a card's title (or press Enter or Space on it) to open its detail under
-the three lines; select it again to fold it. The detail holds the rest: the
+Select the chevron button beside a card's title to open its detail under
+the card; select it again to fold it. The detail holds the rest: the
 owner with the helpers working when Stave knows them, the
 work's branch, the selected model while it runs, the stage it is on (such as
 "Now: Cause, attempt 2") with how long it has been on it, one segment per
@@ -955,12 +967,13 @@ the tool's own message under **Technical details** and the controls it admits, s
 **Resume**. A cancel stays one line. Updates arrive as soon as Tars saves them, without
 waiting for a refresh.
 
-The tray's fourth section, **Outputs**, lists what work produced: the
+The **Outputs** button in the tray's title bar, such as "Outputs (4)", opens
+a list of what work produced: the
 **Result report** once a run ended, **Changes** when it changed files, the
 **Review** once the reviewer reported, and links the report recorded, such as a
 pull request (which opens in the browser). Each output shows its kind's icon,
-and at its end whether it opens beside the conversation or in the browser. The header adds the outputs count,
-such as "1 done · 4 outputs", only when there are some. An output, or
+and at its end whether it opens beside the conversation or in the browser. The button shows only when
+there is something to list, and the header's counts are about work only. An output, or
 the **Request** icon at the bottom of any work card, opens the side view beside the
 conversation; on a wide window it takes the tray's place at the tray's width, so
 the conversation does not move, and the tray folds to its header until you close
@@ -1248,7 +1261,7 @@ Ask Tars to "stop everything", "pause all running work", resume all, or explicit
 
 Ask to "clean up the finished work" or choose **Clean up finished work** in Done. Cleanup archives execution workspaces and does not remove Work cards (use Clear for that). Ended work without a workspace is listed as **No workspace to archive**; when nothing can be archived, the card says why and offers only **Close** instead of a disabled action. Only completed or cancelled work with no running activity, pending/open PR, dirty files or unpushed commits can be archived; unfinished work is counted on one line. The host checks each workspace again when confirmed. When pull request status is unavailable, every item is skipped and one line says to sign in to GitHub CLI or use the cleanup center. The result record offers **Restore** for archives; an archive whose branch was deleted comes back read-only. If Stave stops while a cleanup or bulk control runs, its record shows what ran and offers **Continue** for the rest. Branch deletion and permanent deletion of already archived workspaces require an explicit request and cannot be undone; force deletion is never used.
 
-When work completes because its pull request merged, Tars archives the workspace it created for that work by itself. Nothing is deleted: the branch and the remote branch stay, and the cleanup record this leaves in the conversation offers **Restore**. Tars does not archive a workspace you made a request from, one that other unfinished work or another open task of yours uses, or one with changed files, unpushed commits, a running turn, an open terminal or a request waiting for you. It retries for a few minutes while something is still running; otherwise the work's card in Done says **Merged. The workspace was kept:** with the reason, and you archive it with **Clean up finished work** when it is ready. Work you accepted or finished yourself, and work without a pull request, is not archived automatically.
+When the pull request of finished work merges, Tars archives the workspace it created for that work by itself. This includes work whose goal was to open the pull request: it is done once the pull request is open, and its workspace is archived when the merge is seen, within three hours of the pull request opening. Nothing is deleted: the branch and the remote branch stay, and the record this leaves in the conversation, **Archived the workspace after the merge**, offers **Restore**. Turn this off with **Archive the workspace after a merge** in Tars settings, on the **Work** tab. Tars does not archive a workspace you made a request from, one that other unfinished work or another open task of yours uses, or one with changed files, unpushed commits, a running turn, an open terminal or a request waiting for you. It retries for a few minutes while something is still running; otherwise the work's card in Done reads **Done: PR merged — the workspace was kept:** with the reason, and you archive it with **Clean up finished work** when it is ready. Work you accepted or finished yourself, and work without a pull request, is not archived automatically.
 
 
 @page review | Hand off | Review and delegation | guide
