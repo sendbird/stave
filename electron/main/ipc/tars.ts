@@ -86,7 +86,7 @@ export function registerTarsHandlers() {
   // Clicks enter the host's admitted control path; there is no direct state write.
   ipcMain.handle(TARS_IPC.act, (_event, input: unknown) =>
     invokeHostService("tars.act", TarsActInputSchema.parse(input)));
-  // A publish card's confirmation names the work and the user's words only; the host derives and checks everything else.
+  // The card repeats the shown base for comparison. The host still derives the actual target.
   ipcMain.handle(TARS_IPC.publish, (_event, input: unknown) =>
     invokeHostService("tars.publish", TarsPublishInputSchema.parse(input)));
   ipcMain.handle(TARS_IPC.publishPreview, (_event, input: unknown) =>

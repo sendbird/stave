@@ -2323,6 +2323,7 @@
         "noWorkspace": "작업의 워크스페이스를 더 이상 찾을 수 없습니다.",
         "noChanges": "게시할 내용이 없습니다. 커밋하지 않은 변경도, 기준 브랜치보다 앞선 커밋도 없습니다.",
         "noRemote": "저장소에 origin이라는 GitHub 원격 저장소가 없습니다.",
+        "baseUnavailable": "origin에서 PR 기준 브랜치를 확인할 수 없습니다. 원격 저장소를 확인한 뒤 다시 시도하세요.",
         "ghUnavailable": "GitHub CLI를 사용할 수 없습니다. 설치한 뒤 터미널에서 gh auth login을 실행하고 다시 시도하세요.",
         "wrongBranch": "워크스페이스가 작업 브랜치에 있지 않거나, 작업 브랜치가 기준 브랜치와 같습니다.",
         "alreadyPublished": "이미 Draft PR이 열려 있습니다.",

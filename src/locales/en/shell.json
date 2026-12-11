@@ -2362,6 +2362,7 @@
         "noWorkspace": "The work's workspace is no longer available.",
         "noChanges": "There is nothing to publish: no uncommitted change and no commit ahead of the base branch.",
         "noRemote": "The repository has no GitHub remote named origin.",
+        "baseUnavailable": "The pull request base could not be confirmed on origin. Check the remote and try again.",
         "ghUnavailable": "Stave could not use the GitHub CLI. Install it, run gh auth login in a terminal, then try again.",
         "wrongBranch": "The workspace is not on the work's own branch, or that branch is the base branch.",
         "alreadyPublished": "Its draft pull request is already open.",

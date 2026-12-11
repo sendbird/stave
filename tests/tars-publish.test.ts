@@ -21,6 +21,7 @@ import { buildTarsOutputs } from "../src/lib/tars/outputs-model";
 const NOW = "2026-11-05T00:00:00.000Z";
 const HEAD = "feat/checkout-saved-card-3fa9c1";
 const SHA = "f00ba12f00ba12f00ba12f00ba12f00ba12f00ba";
+const BASE_SHA = "a".repeat(40);
 const URL = "https://github.com/example/web/pull/12";
 const databases: Database[] = [];
 afterEach(() => { for (const database of databases.splice(0)) database.close(); });
@@ -29,6 +30,7 @@ afterEach(() => { for (const database of databases.splice(0)) database.close(); 
 function fakeRepository() {
   const state = {
     branch: HEAD, dirty: [] as string[], ahead: 1, remote: true as boolean,
+    remoteBases: new Set(["main"]), defaultBranch: "main", remoteReadable: true,
     gh: "ok" as "ok" | "missing" | "signedOut" | "notGitHub", existing: null as { url: string; number: number; baseRefName: string; headRefOid: string } | null,
     fail: { commit: 0, push: 0, create: 0, comment: 0 }, sha: SHA,
     commits: new Set<string>([SHA]),
@@ -68,9 +70,19 @@ function fakeRepository() {
     }
     if (line === "rev-parse --abbrev-ref HEAD") return ok(`${state.branch}\n`);
     if (line === "status --porcelain=v1 -z --untracked-files=all") return ok(state.dirty.map((entry) => `${entry}\0`).join(""));
-    if (line === "rev-parse --verify --quiet refs/heads/main") return ok("abc\n");
-    if (line === "rev-list --count refs/heads/main..HEAD") return ok(`${state.ahead}\n`);
-    if (line === "diff --name-only -z refs/heads/main...HEAD") return ok(state.ahead ? "src/checkout/cards.ts\0src/checkout/cards.test.ts\0" : "");
+    if (line === `rev-parse --verify --quiet ${BASE_SHA}`) return ok(`${BASE_SHA}\n`);
+    if (line === `rev-list --count ${BASE_SHA}..HEAD`) return ok(`${state.ahead}\n`);
+    if (line === `diff --name-only -z ${BASE_SHA}...HEAD`) return ok(state.ahead ? "src/checkout/cards.ts\0src/checkout/cards.test.ts\0" : "");
+    if (args[0] === "ls-remote") {
+      if (!state.remote || !state.remoteReadable) return no("fatal: unable to access remote");
+      const lines = [`ref: refs/heads/${state.defaultBranch}\tHEAD`, `${BASE_SHA}\tHEAD`];
+      for (const ref of args.slice(5)) {
+        const branch = ref.slice("refs/heads/".length);
+        const commit = state.remoteBases.has(branch) ? BASE_SHA : branch === state.branch ? state.pushed : null;
+        if (commit) lines.push(`${commit}\t${ref}`);
+      }
+      return ok(lines.join("\n") + "\n");
+    }
     if (line === "remote get-url origin") return state.remote ? ok("git@github.com:example/web.git\n") : no("error: No such remote 'origin'");
     if (line === "add -A") return ok();
     if (args[0] === "commit") {
@@ -119,8 +131,9 @@ function fixture(options: { workspace?: boolean; base?: string; databasePath?: s
     return responsibilities.patch(created.id, created.revision, { state: "completed", detail: null, taskId: `tars-${created.id}`,
       executionWorkspaceId: "exec-checkout", agentRunId: `run-${created.id}`, ...change }, NOW);
   };
-  const confirm = (row: TarsResponsibility, patch: Partial<{ requestId: string; expectedRevision: number; commitMessage: string; title: string }> = {}) =>
+  const confirm = (row: TarsResponsibility, patch: Partial<{ requestId: string; expectedRevision: number; expectedBase: string; commitMessage: string; title: string }> = {}) =>
     publisher.publish({ requestId: patch.requestId ?? `publish-click:${clock++}`, responsibilityId: row.id, expectedRevision: patch.expectedRevision ?? row.revision,
+      ...(patch.expectedBase ? { expectedBase: patch.expectedBase } : {}),
       commitMessage: patch.commitMessage ?? "feat: show the saved card first at checkout", title: patch.title ?? "feat: show the saved card first at checkout", source: "click" });
   return { database, responsibilities, conversations, repo, publisher, completed, confirm, ports, now };
 }
@@ -213,6 +226,54 @@ describe("Tars publish pins what it confirmed", () => {
     expect(retry.record).toMatchObject({ status: "rejected", reason: "wrongBranch" });
     expect(f.repo.commands("push")).toHaveLength(1);
     expect(f.repo.commands("pr create")).toHaveLength(1);
+  });
+
+  test("a failed PR retries against the confirmed remote default after its original base disappears", async () => {
+    const f = fixture({ base: "int970" });
+    f.repo.state.remoteBases.add("int970");
+    f.repo.state.fail.create = 1;
+    const row = f.completed();
+    await f.confirm(row);
+    expect(f.responsibilities.get(row.id)?.publication).toMatchObject({ base: "int970", failedStep: "pr", commit: SHA });
+    f.repo.state.remoteBases.delete("int970");
+    const retryRow = f.responsibilities.get(row.id)!;
+    const preview = await f.publisher.preview({ responsibilityId: row.id });
+    expect(preview).toMatchObject({ base: "main", reason: null });
+    expect((await f.confirm(retryRow)).record).toMatchObject({ status: "rejected", reason: "stale" });
+    expect((await f.confirm(retryRow, { expectedBase: "int970" })).record).toMatchObject({ status: "rejected", reason: "stale" });
+    expect(f.repo.commands("pr create")).toHaveLength(1);
+    expect((await f.confirm(retryRow, { expectedBase: "main" })).record).toMatchObject({ status: "applied", url: URL });
+    expect(f.repo.commands("push")).toHaveLength(1);
+    expect(f.repo.commands("pr create").at(-1)?.[1]).toContain("--base=main");
+    expect(f.responsibilities.get(row.id)?.publication).toMatchObject({ state: "opened", base: "main", sourceBase: "int970" });
+  });
+
+  test("a remote failure cannot pick a fallback or turn an unreadable branch into a missing one", async () => {
+    const f = fixture({ base: "int970" });
+    const row = f.completed();
+    expect(await f.publisher.remoteBranch({ responsibilityId: row.id })).toEqual({ branch: HEAD, status: "missing", commit: null });
+    f.repo.state.pushed = SHA;
+    expect(await f.publisher.remoteBranch({ responsibilityId: row.id })).toEqual({ branch: HEAD, status: "present", commit: SHA });
+    expect(f.repo.commands("push")).toHaveLength(0);
+    f.repo.state.remoteReadable = false;
+    expect(await f.publisher.remoteBranch({ responsibilityId: row.id })).toEqual({ branch: HEAD, status: "unavailable", commit: null });
+    expect((await f.confirm(row, { expectedBase: "main" })).record).toMatchObject({ status: "rejected", reason: "baseUnavailable" });
+    expect(f.repo.commands("pr create")).toHaveLength(0);
+    expect(f.repo.commands("push")).toHaveLength(0);
+  });
+
+  test("a retry cannot create a PR from a changed remote head", async () => {
+    const f = fixture({ base: "int970" });
+    f.repo.state.remoteBases.add("int970");
+    f.repo.state.fail.create = 1;
+    const row = f.completed();
+    await f.confirm(row);
+    f.repo.state.remoteBases.delete("int970");
+    f.repo.state.pushed = "b".repeat(40);
+    expect((await f.confirm(f.responsibilities.get(row.id)!, { expectedBase: "main" })).record)
+      .toMatchObject({ status: "rejected", reason: "publishFailed", error: expect.stringContaining("remote work branch") });
+    expect(f.repo.commands("pr create")).toHaveLength(1);
+    expect(f.repo.commands("push")).toHaveLength(1);
   });
 
   test("after reopening the database concurrent PR retries resume the saved step once", async () => {
@@ -435,6 +496,7 @@ describe("Tars publish steps", () => {
       commitMessage: "feat: x", title: "feat: x", source: "click" }, null, NOW);
     g.responsibilities.patch(work.id, work.revision, { publication: { state: "pushed", failedStep: null, commit: SHA, branch: HEAD, base: "main",
       commitMessage: "feat: x", title: "feat: x", url: null, number: null, error: null, reason: null, updatedAt: NOW } }, NOW);
+    g.repo.state.pushed = SHA;
     g.publisher.recover();
     expect(g.responsibilities.get(work.id)?.publication).toMatchObject({ state: "failed", failedStep: "pr", reason: "publishFailed" });
     expect(g.conversations.getPublish(record.requestId)).toMatchObject({ status: "rejected", reason: "publishFailed" });

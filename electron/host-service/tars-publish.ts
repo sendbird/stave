@@ -1,7 +1,7 @@
 import {
   tarsCanUpdatePublication, tarsResultStanding, isTarsPublicationUnfinished, parseTarsPublishProposalRequestId, tarsPublicationResumeStep, tarsPublishHeadBranch, tarsPullRequestNumber,
   TarsPublishInputSchema, TarsPublishPreviewInputSchema, TarsPublishPreviewSchema,
-  type TarsPublication, type TarsPublicationStep, type TarsPublishPreview, type TarsPublishReason, type TarsPublishRecord, type TarsPublishResult,
+  type TarsPublication, type TarsPublicationStep, type TarsPublishPreview, type TarsPublishReason, type TarsPublishRecord, type TarsPublishResult, type TarsRemoteWorkBranch,
 } from "../../src/lib/tars/publication";
 import { readWorkspaceRevision } from "./supervision/workspace-revision";
 import { revisionsMatch, type WorkspaceRevision } from "../../src/lib/agent-runs/verification-contract";
@@ -11,6 +11,7 @@ import type { TarsResponsibility } from "../../src/lib/tars/types";
 import { isTarsObservingUserRun } from "../../src/lib/tars/ownership";
 import { isTarsStorageBusy, TarsStorageBusyError, type TarsConversationStore, type TarsProposalRef } from "../persistence/tars-conversation-store";
 import type { TarsStore } from "../persistence/tars-store";
+import { parseGitRemoteRepository } from "./git-remote-repository";
 
 /**
  * The host's one publish path. A word proposal's confirmation and a click on
@@ -22,7 +23,7 @@ import type { TarsStore } from "../persistence/tars-store";
  * failure. It never merges, never force-pushes and never pushes the base branch.
  */
 
-export interface TarsCommandResult { ok: boolean; code: number | null; stdout: string; stderr: string }
+export interface TarsCommandResult { ok: boolean; code: number | null; stdout: string; stderr: string; stdoutTruncated?: boolean }
 /** Runs `git` or `gh` with an argument array in a directory, never through a shell. Tests pass a fake. */
 export type TarsPublishRunner = (command: "git" | "gh", args: readonly string[], cwd: string) => Promise<TarsCommandResult>;
 
@@ -79,9 +80,11 @@ export function admitTarsPublish(row: TarsResponsibility | null, request: { expe
 interface TarsPublishFacts {
   cwd: string | null;
   base: string | null;
+  sourceBase: string | null;
   head: string;
   repository: string | null;
   repositoryUrl: string | null;
+  repoFlag?: string;
   /** Uncommitted paths. */
   dirty: string[];
   changedFiles: number | null;
@@ -117,14 +120,32 @@ function statusPaths(stdout: string) {
   return paths;
 }
 
+async function readOriginRefs(git: (args: readonly string[]) => Promise<TarsCommandResult>, branches: readonly string[]) {
+  const requested = new Set(branches.map((branch) => `refs/heads/${branch}`));
+  const result = await git(["ls-remote", "--symref", "--", "origin", "HEAD", ...requested]);
+  if (!result.ok || result.stdoutTruncated) return null;
+  const commits = new Map<string, string>();
+  let defaultBranch: string | null = null;
+  for (const line of result.stdout.trimEnd().split("\n").filter(Boolean)) {
+    const [value, ref, extra] = line.split("\t");
+    if (!value || !ref || extra !== undefined) return null;
+    const defaultRef = ref === "HEAD" ? /^ref: refs\/heads\/([^\s]+)$/.exec(value) : null;
+    if (defaultRef && defaultRef[1]!.length <= 255) defaultBranch = defaultRef[1]!;
+    else if (/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(value) && (ref === "HEAD" || requested.has(ref))) commits.set(ref, value);
+    else return null;
+  }
+  return { commits, defaultBranch: commits.has("HEAD") ? defaultBranch : null };
+}
+
 async function inspect(row: TarsResponsibility, ports: TarsPublishPorts): Promise<TarsPublishFacts> {
   const head = row.publication?.number ? row.publication.branch : tarsPublishHeadBranch(row);
-  const facts: TarsPublishFacts = { cwd: null, base: null, head, repository: null, repositoryUrl: null, dirty: [], changedFiles: null, ahead: null, reason: null, error: null };
+  const facts: TarsPublishFacts = { cwd: null, base: null, sourceBase: null, head, repository: null, repositoryUrl: null, dirty: [], changedFiles: null, ahead: null, reason: null, error: null };
   const stop = (reason: TarsPublishReason, error: string) => { facts.reason ??= reason; facts.error ??= error; return facts; };
   const workspace = row.executionWorkspaceId ? await ports.resolveWorkspace(row) : null;
   if (!workspace) return stop("noWorkspace", "The work's execution workspace is no longer available.");
   facts.cwd = workspace.path;
-  facts.base = workspace.base;
+  facts.sourceBase = workspace.base;
+  facts.base = row.publication?.base ?? workspace.base;
   facts.repository = workspace.repositoryName;
   const git = (args: readonly string[]) => ports.run("git", args, workspace.path);
   const current = await git(["rev-parse", "--abbrev-ref", "HEAD"]);
@@ -132,17 +153,29 @@ async function inspect(row: TarsResponsibility, ports: TarsPublishPorts): Promis
   // A rule-following name git refused falls back to `tars/<id>` (tars-host prepareWorkspace); both are this work's own.
   const fallback = `tars/${row.id}`;
   if (current.stdout.trim() === fallback && head !== fallback) facts.head = fallback;
-  if (!workspace.base) stop("wrongBranch", "The base branch could not be determined.");
-  else if (workspace.base === facts.head) stop("wrongBranch", "The work's branch is the base branch; Tars never pushes to it.");
-  if (current.stdout.trim() !== facts.head) stop("wrongBranch", `The workspace is on ${current.stdout.trim() || "a detached HEAD"}, not the work's branch ${facts.head}.`);
-  if (row.publication && (facts.base !== row.publication.base || facts.head !== row.publication.branch))
-    stop("wrongBranch", "The publication target changed. Restore the confirmed head and base before retrying.");
+  if (!workspace.base || workspace.base === facts.head) return stop("wrongBranch", "The source branch is unavailable or is the work's branch.");
+  if (current.stdout.trim() !== facts.head) return stop("wrongBranch", `The workspace is on ${current.stdout.trim() || "a detached HEAD"}, not the work's branch ${facts.head}.`);
+  if (row.publication && (workspace.base !== (row.publication.sourceBase ?? row.publication.base) || facts.head !== row.publication.branch))
+    return stop("wrongBranch", "The publication target changed. Restore the confirmed head and base before retrying.");
+  const remote = await git(["remote", "get-url", "origin"]);
+  const origin = remote.ok ? parseGitRemoteRepository(remote.stdout) : null;
+  if (!origin) return stop("noRemote", "The repository has no GitHub origin remote.");
+  const refs = await readOriginRefs(git, [facts.base!]);
+  if (!refs) return stop("baseUnavailable", "Could not read branches from origin.");
+  if (!refs.commits.has(`refs/heads/${facts.base}`)) {
+    if (row.publication?.url || row.publication?.number || !refs.defaultBranch || refs.defaultBranch === facts.head)
+      return stop("baseUnavailable", "The pull request base is missing and cannot be switched to the remote default.");
+    facts.base = refs.defaultBranch;
+  }
+  if (facts.base === facts.head) return stop("wrongBranch", "The work's branch is the base branch; Tars never pushes to it.");
   const status = await git(["status", "--porcelain=v1", "-z", "--untracked-files=all"]);
   if (!status.ok) return stop("noWorkspace", diagnostic(status, "The workspace status could not be read."));
   facts.dirty = statusPaths(status.stdout);
   const changed = new Set(facts.dirty);
   let baseRef: string | null = null;
-  for (const candidate of workspace.base ? [`refs/heads/${workspace.base}`, `refs/remotes/origin/${workspace.base}`] : []) {
+  const remoteCommit = refs.commits.get(`refs/heads/${facts.base}`) ?? refs.commits.get("HEAD");
+  for (const candidate of [remoteCommit, `refs/remotes/origin/${facts.base}`, `refs/heads/${facts.base}`]) {
+    if (!candidate) continue;
     if ((await git(["rev-parse", "--verify", "--quiet", candidate])).ok) { baseRef = candidate; break; }
   }
   if (baseRef) {
@@ -154,21 +187,21 @@ async function inspect(row: TarsResponsibility, ports: TarsPublishPorts): Promis
   facts.changedFiles = changed.size;
   if (!changed.size && !facts.ahead && !row.publication?.commit)
     stop("noChanges", baseRef ? "Nothing is uncommitted and no commit is ahead of the base branch." : "Nothing is uncommitted and the base branch could not be read.");
-  const remote = await git(["remote", "get-url", "origin"]);
-  if (!remote.ok || !remote.stdout.trim()) return stop("noRemote", "The repository has no origin remote.");
-  const repo = await ports.run("gh", ["repo", "view", "--json", "nameWithOwner,url"], workspace.path);
+  const repoName = `${origin.host}/${origin.owner}/${origin.name}`;
+  const repo = await ports.run("gh", ["repo", "view", repoName, "--json", "nameWithOwner,url"], workspace.path);
   if (!repo.ok) {
     if (ghMissing(repo)) return stop("ghUnavailable", "GitHub CLI is not installed. Install `gh` first.");
     if (ghSignedOut(repo)) return stop("ghUnavailable", "GitHub CLI is not signed in. Run `gh auth login` first.");
     return stop("noRemote", diagnostic(repo, "The origin remote is not a GitHub repository."));
   }
+  facts.repoFlag = `--repo=${repoName}`;
   try {
     const parsed = JSON.parse(repo.stdout) as { nameWithOwner?: unknown; url?: unknown };
     if (typeof parsed.nameWithOwner === "string" && parsed.nameWithOwner) facts.repository = parsed.nameWithOwner.slice(0, 300);
     if (typeof parsed.url === "string" && /^https?:\/\/\S+$/.test(parsed.url)) facts.repositoryUrl = parsed.url.slice(0, 2_048);
   } catch { /* The repository resolved; its name stays the folder's. */ }
   if (row.publication?.number && row.publication.url) {
-    const current = await ports.run("gh", tarsPublishCommands.view(row.publication.number), workspace.path);
+    const current = await ports.run("gh", [...tarsPublishCommands.view(row.publication.number), facts.repoFlag], workspace.path);
     const live = current.ok ? parsePullRequest(current.stdout) : null;
     if (live?.state !== "OPEN" || live.headRefName !== facts.head || live.baseRefName !== facts.base || live.url !== row.publication.url)
       stop("alreadyPublished", "The original pull request is no longer open between the work's branch and its base branch.");
@@ -254,6 +287,7 @@ export function createTarsPublisher(ports: TarsPublishPorts) {
     const base = facts.base!;
     const head = facts.head;
     const git = (args: readonly string[]) => ports.run("git", args, cwd);
+    const gh = (args: readonly string[]) => ports.run("gh", [...args, facts.repoFlag!], cwd);
     const updating = tarsCanUpdatePublication(row);
     const previous = updating ? null : row.publication ?? null;
     const openPr = row.publication?.number && row.publication.url ? row.publication : null;
@@ -261,6 +295,7 @@ export function createTarsPublisher(ports: TarsPublishPorts) {
       ...(openPr?.watch ? { watch: updating ? { ...openPr.watch, startedAt: now(), nextAt: now(), polls: 0, stopped: null } : openPr.watch } : {}),
       ...(row.agentRunId ? { agentRunId: row.agentRunId } : {}),
       state: "committing", failedStep: null, commit: previous?.commit ?? null, branch: head, base,
+      ...(facts.sourceBase && facts.sourceBase !== base ? { sourceBase: facts.sourceBase } : {}),
       // A step already done keeps the words it was done with.
       commitMessage: previous?.commit ? previous.commitMessage : record.commitMessage, title: record.title,
       url: openPr?.url ?? null, number: openPr?.number ?? null, error: null, reason: null, updatedAt: now(),
@@ -290,7 +325,7 @@ export function createTarsPublisher(ports: TarsPublishPorts) {
     // A pull request that was already open keeps its body, so a result Stave could not verify is disclosed in a comment.
     const noteUnverified = async (number: number | null | undefined) => {
       if (tarsResultStanding(row) !== "unverified" || !number) return;
-      const noted = await ports.run("gh", tarsPublishCommands.note(number, TARS_UNVERIFIED_NOTE), cwd);
+      const noted = await gh(tarsPublishCommands.note(number, TARS_UNVERIFIED_NOTE));
       if (!noted.ok) fail(ghMissing(noted) || ghSignedOut(noted) ? "ghUnavailable" : "publishFailed", diagnostic(noted, "gh pr comment failed."));
     };
     try {
@@ -318,7 +353,7 @@ export function createTarsPublisher(ports: TarsPublishPorts) {
         const number = tarsPullRequestNumber(url);
         if (number === null) return null;
         const read = async () => {
-          const current = await ports.run("gh", tarsPublishCommands.view(number), cwd);
+          const current = await gh(tarsPublishCommands.view(number));
           if (!current.ok && (ghMissing(current) || ghSignedOut(current)))
             fail("ghUnavailable", diagnostic(current, "GitHub CLI is unavailable."));
           return current.ok ? parsePullRequest(current.stdout) : null;
@@ -339,14 +374,17 @@ export function createTarsPublisher(ports: TarsPublishPorts) {
         advance({ state: "opened", url: openPr.url, number: openPr.number, existing: true });
         return publication;
       }
-      const listed = await ports.run("gh", tarsPublishCommands.existing(head, base), cwd);
+      const listed = await gh(tarsPublishCommands.existing(head, base));
       if (!listed.ok && (ghMissing(listed) || ghSignedOut(listed))) fail("ghUnavailable", diagnostic(listed, "GitHub CLI is unavailable."));
       let opened = listed.ok ? findExistingPullRequest(listed.stdout, base, head, verifiedHead) : null;
       let existing = opened !== null;
       if (!opened) {
         await verify();
+        const remote = await readOriginRefs(git, [head]);
+        if (remote?.commits.get(`refs/heads/${head}`) !== verifiedHead)
+          fail("publishFailed", "The remote work branch does not point to the verified commit. Check the branch before retrying.");
         const body = buildTarsPublicationBody({ title: row.title, report, source: record.source, unverified: tarsResultStanding(row) === "unverified" });
-        const created = await ports.run("gh", tarsPublishCommands.create({ base, head, title: record.title, body }), cwd);
+        const created = await gh(tarsPublishCommands.create({ base, head, title: record.title, body }));
         const url = lastUrl(created.ok ? created.stdout : `${created.stderr}\n${created.stdout}`);
         // A duplicate-create error can name an existing PR, but that URL alone is not evidence.
         if (!created.ok && !(url && /already exists/i.test(created.stderr))) fail(ghMissing(created) || ghSignedOut(created) ? "ghUnavailable" : "publishFailed",
@@ -387,6 +425,9 @@ export function createTarsPublisher(ports: TarsPublishPorts) {
       const row = admit();
       const facts = await inspect(row, ports);
       if (facts.reason) return reject(facts.reason, facts.error ?? "The work cannot be published.");
+      const expectedBase = record.expectedBase ?? row.publication?.base ?? facts.sourceBase;
+      if (expectedBase !== facts.base)
+        return reject("stale", "The remote base changed. Open the publication card again to confirm the current base.");
       // Re-read after the asynchronous inspection: the work must still be where the user saw it.
       const current = admit();
       const publication = await execute(current, record, facts);
@@ -414,6 +455,23 @@ export function createTarsPublisher(ports: TarsPublishPorts) {
   }
 
   return {
+    /** A live read even when no publication has been attempted. */
+    async remoteBranch(rawInput: unknown): Promise<TarsRemoteWorkBranch> {
+      const { responsibilityId } = TarsPublishPreviewInputSchema.parse(rawInput);
+      const row = ports.responsibilities.get(responsibilityId);
+      if (!row) throw new Error("The responsibility is not owned by the personal representative.");
+      let branch = row.publication?.branch ?? tarsPublishHeadBranch(row);
+      const workspace = row.executionWorkspaceId ? await ports.resolveWorkspace(row) : null;
+      if (!workspace) return { branch, status: "unavailable", commit: null };
+      const git = (args: readonly string[]) => ports.run("git", args, workspace.path);
+      if (!row.publication) {
+        const current = await git(["rev-parse", "--abbrev-ref", "HEAD"]);
+        if (current.ok && current.stdout.trim() === `tars/${row.id}`) branch = `tars/${row.id}`;
+      }
+      const refs = await readOriginRefs(git, [branch]);
+      const commit = refs?.commits.get(`refs/heads/${branch}`) ?? null;
+      return { branch, status: !refs ? "unavailable" : commit ? "present" : "missing", commit };
+    },
     /** Confirms one card. Recorded first, admitted and run once; a repeated request id returns the same outcome. */
     async publish(rawInput: unknown): Promise<TarsPublishResult> {
       const input = TarsPublishInputSchema.parse(rawInput);

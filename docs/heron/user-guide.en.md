@@ -572,6 +572,8 @@ From a pull request's menu, choose **Summarize CI failures in Tars**, or paste i
 
 In a task Tars started, choose **Open original Tars request** in the task header to read what you asked for and find related work. A pending decision opens the proposal with its full context. If the request was refused before a task was created, open **Activity**, expand the request and edit its text to try again. If the changes were verified and only draft PR creation failed, choose **Retry publishing** to continue from that step.
 
+If the original base branch is missing from origin, the draft PR card shows origin's default branch for confirmation. You can also ask Tars whether the work branch reached origin to see its current remote commit, even before a PR exists.
+
 Screens: [Original request in a task](https://github.com/sendbird/stave/blob/main/docs/screenshots/guide/en/tars-task-request.png)
 
 For work Tars still owns, **Needs you** or a blocked helper first goes to Tars for judgment. Under **Balanced** and **Hands-off**, Tars can answer a complete ordinary task question from the original mandate or project evidence and return bounded instructions to a blocked or stuck helper in the same Run. Recovery keeps the helper's permissions, account and model constraints. A changed report or stage invalidates older guidance. **Careful** still asks for confirmation. Tool approvals, explicit stage sign-offs, credentials, new authority and choices that only you can make remain yours; Tars asks when the mandate cannot resolve them. Paused, taken-over and cancelled work is not resumed this way.

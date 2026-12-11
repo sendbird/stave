@@ -1110,6 +1110,7 @@ export interface HostServiceRequestMap {
   "tars.publish": import("../../src/lib/tars/publication").TarsPublishInput;
   /** What a publish card shows; read only. */
   "tars.publish-preview": import("../../src/lib/tars/publication").TarsPublishPreviewInput;
+  "tars.remote-branch": import("../../src/lib/tars/publication").TarsPublishPreviewInput;
   "tars.reprioritize": import("../../src/lib/tars/conversation").TarsReprioritizeInput;
   "tars.brief": import("../../src/lib/tars/brief").TarsBriefInput;
   /** One bulk control or cleanup batch: preview, confirm (or Continue), decline or restore. */
@@ -1364,6 +1365,7 @@ export interface HostServiceResponseMap {
   "tars.pr-review": { ok: true };
   "tars.publish": import("../../src/lib/tars/publication").TarsPublishResult;
   "tars.publish-preview": import("../../src/lib/tars/publication").TarsPublishPreview;
+  "tars.remote-branch": import("../../src/lib/tars/publication").TarsRemoteWorkBranch;
   "tars.reprioritize": import("../../src/lib/tars/conversation").TarsActResult;
   "tars.brief": import("../../src/lib/tars/brief").TarsBrief;
   "tars.batch": import("../../src/lib/tars/batch").TarsBatchRecord;

@@ -578,9 +578,9 @@ const TARS_PUBLISH_COMMAND_TIMEOUT_MS = 5 * 60_000;
 
 /** Argument arrays only (`shell: false`); prompts are disabled so a missing credential fails instead of waiting. */
 const runTarsPublishCommand: TarsPublishRunner = async (command, args, cwd) => {
-  const result = await runCommandArgs({ command, commandArgs: [...args], cwd, timeoutMs: TARS_PUBLISH_COMMAND_TIMEOUT_MS,
+  const result = await runCommandArgs({ command, commandArgs: [...args], cwd, timeoutMs: args[0] === "ls-remote" ? TARS_READ_COMMAND_TIMEOUT_MS : TARS_PUBLISH_COMMAND_TIMEOUT_MS,
     env: { ...process.env, GIT_TERMINAL_PROMPT: "0", GH_PROMPT_DISABLED: "1" } });
-  return { ok: result.ok, code: result.code ?? null, stdout: result.stdout ?? "", stderr: result.stderr ?? "" };
+  return { ok: result.ok, code: result.code ?? null, stdout: result.stdout ?? "", stderr: result.stderr ?? "", stdoutTruncated: result.stdoutTruncated };
 };
 
 /** The host's publish path over the saved responsibilities, the registered workspaces and the run's frozen report. */

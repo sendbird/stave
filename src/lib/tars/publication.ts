@@ -49,6 +49,7 @@ export type TarsPublicationState = z.infer<typeof TarsPublicationStateSchema>;
  * - `noWorkspace`: its execution workspace is missing.
  * - `noChanges`: nothing uncommitted and no commit ahead of the base branch.
  * - `noRemote`: no `origin` remote, or it is not a GitHub repository.
+ * - `baseUnavailable`: origin did not confirm an eligible base branch.
  * - `ghUnavailable`: the GitHub CLI is missing or not signed in.
  * - `wrongBranch`: the workspace is not on the work's branch, or that branch is the base branch.
  * - `alreadyPublished`: its draft pull request is already open.
@@ -59,6 +60,7 @@ export type TarsPublicationState = z.infer<typeof TarsPublicationStateSchema>;
 export const TarsPublishReasonSchema = z.enum([
   "notOwned", "notCompleted", "notVerified", "stale", "noWorkspace", "noChanges", "noRemote", "ghUnavailable",
   "wrongBranch", "alreadyPublished", "inProgress", "publishFailed", "notByFollowUp", "unknown",
+  "baseUnavailable",
 ]);
 export type TarsPublishReason = z.infer<typeof TarsPublishReasonSchema>;
 
@@ -77,6 +79,8 @@ export const TarsPublicationSchema = z.object({
   branch: BranchSchema,
   /** The branch the pull request targets; never pushed to. */
   base: BranchSchema,
+  /** The original workspace base when publication uses the remote default instead. */
+  sourceBase: BranchSchema.optional(),
   commitMessage: z.string().trim().min(1).max(TARS_PUBLISH_COMMIT_MESSAGE_MAX_CHARS),
   title: z.string().trim().min(1).max(TARS_PUBLISH_TITLE_MAX_CHARS),
   url: UrlSchema.nullable(),
@@ -116,8 +120,8 @@ const singleLine = (value: string) => !/[\r\n]/.test(value);
 
 /**
  * A card confirmation or host-authorized automatic publication. The host derives
- * (repository, base, head, the body) itself; only the words the user may edit
- * cross from the renderer. `publish:<message>:<index>` confirms that word
+ * (repository, base, head, the body) itself; expectedBase binds the confirmation
+ * to the preview. `publish:<message>:<index>` confirms that word
  * proposal and must repeat it exactly; any other request id is a click on a
  * card opened from the tray or the report.
  */
@@ -125,6 +129,7 @@ export const TarsPublishInputSchema = z.object({
   requestId: IdSchema.regex(/^[A-Za-z0-9._:-]+$/),
   responsibilityId: IdSchema,
   expectedRevision: RevisionSchema,
+  expectedBase: BranchSchema.optional(),
   // i18n-ignore: schema diagnostic, not user-facing copy
   commitMessage: z.string().trim().min(1).max(TARS_PUBLISH_COMMIT_MESSAGE_MAX_CHARS).refine(NO_NUL, "The commit message has a NUL character."),
   // i18n-ignore: schema diagnostic, not user-facing copy
@@ -174,6 +179,7 @@ export const TarsPublishRecordSchema = z.object({
   requestHash: z.string().regex(/^[a-f0-9]{64}$/),
   responsibilityId: IdSchema,
   expectedRevision: RevisionSchema,
+  expectedBase: TarsPublishInputSchema.shape.expectedBase,
   commitMessage: TarsPublishInputSchema.shape.commitMessage,
   title: TarsPublishInputSchema.shape.title,
   /** The word proposal this confirmed; null for a card opened by a click. */
@@ -200,6 +206,12 @@ export const TarsPublishResultSchema = z.object({
   record: TarsPublishRecordSchema,
 }).strict();
 export type TarsPublishResult = z.infer<typeof TarsPublishResultSchema>;
+
+export type TarsRemoteWorkBranch = {
+  branch: string;
+  status: "present" | "missing" | "unavailable";
+  commit: string | null;
+};
 
 /** A word proposal's confirmation request id; the card, the tray and the report join one record with it. */
 export function tarsPublishProposalRequestId(messageId: string, actionIndex: number) {
