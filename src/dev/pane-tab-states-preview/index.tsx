@@ -7,12 +7,16 @@ import { sx } from "@/components/aui/utils/stylex";
 import { PaneTabChip } from "@/components/panes/PaneTabChip";
 import { TooltipProvider } from "@/components/ui";
 import { buildPanePanelId, type PaneSurfaceDescriptor } from "@/lib/panes/types";
+import type { AgentRunDetail } from "@/lib/agent-runs/api";
 import type { ProviderId } from "@/lib/providers/provider.types";
 import type { ProviderTurnActivitySnapshot } from "@/lib/providers/turn-status";
 import { applyCustomTheme, applyThemeClass, applyUiDensity } from "@/lib/themes/apply";
 import { BUILTIN_CUSTOM_THEMES } from "@/lib/themes/builtin-themes";
 import { createWorkGraph } from "@/lib/work-graph/work-graph-reducer";
+import { buildAgentRunFixtures } from "@/dev/agent-run-preview/agent-run-fixtures";
+import { agentRunTaskKey, useAgentRunsStore } from "@/store/agent-runs-store";
 import { useAppStore } from "@/store/app.store";
+import { useWakeUpsStore, wakeUpTaskKey, type TaskWakeUp } from "@/store/wake-ups-store";
 import type { EditorTab, Task } from "@/types/chat";
 
 const params = new URLSearchParams(window.location.search);
@@ -26,6 +30,10 @@ interface TaskCase {
   /** Absent: no turn runs. */
   turn?: "working" | "approval" | "user_input" | "stalled";
   unread?: boolean;
+  /** An agent run on the task: working, or waiting on the user. */
+  run?: "working" | "blocked";
+  /** The task's wake-up. */
+  wakeUp?: "scheduled" | "paused";
 }
 
 /** Task tabs in each run state, plus the read and unsaved marks beside them. */
@@ -36,6 +44,8 @@ const TASKS: TaskCase[] = [
   { id: "input", title: "Check the importer", providerId: "codex", turn: "user_input" },
   { id: "stalled", title: "Migrate settings", providerId: "claude-code", turn: "stalled" },
   { id: "unread", title: "Release notes", providerId: "codex", unread: true },
+  { id: "supervised", title: "Folio Headless CMS Competitive Analysis", providerId: "claude-code", run: "working", wakeUp: "paused" },
+  { id: "watched", title: "Nightly dependency sync", providerId: "codex", run: "blocked", wakeUp: "scheduled" },
 ];
 
 const EDITOR_TABS = [
@@ -55,6 +65,36 @@ function activity(taskId: string, turn: NonNullable<TaskCase["turn"]>, now: numb
     orderedWorkItemIds: [],
     workGraph: createWorkGraph({ turnId: `${taskId}-turn`, providerId: "claude-code", startedAt: now - 120_000 }),
   };
+}
+
+function wakeUpFor(taskId: string, state: NonNullable<TaskCase["wakeUp"]>): TaskWakeUp {
+  const id = `${taskId}-wake-up`;
+  return {
+    wakeUp: { id, workspaceId: WORKSPACE_ID, taskId, trigger: { kind: "schedule", schedule: { every: 1, unit: "hours" } } },
+    summary: { wakeUpId: id, taskId, triggerKind: "schedule", state, reason: null, nextRunAt: null, occurrenceCount: 0, skippedCount: 0 },
+  } as unknown as TaskWakeUp;
+}
+
+/** The supervision marks beside a task's title: its agent run and its wake-up. */
+function seedSupervision(now: number) {
+  const runs = buildAgentRunFixtures(new Date(now - 4 * 60_000));
+  const details: Record<string, AgentRunDetail> = {};
+  const agentRunIdByTask: Record<string, string> = {};
+  const wakeUps: Record<string, TaskWakeUp> = {};
+  for (const item of TASKS) {
+    const taskId = `${item.id}-task`;
+    if (item.run) {
+      const fixture = runs[item.run];
+      const detail = { ...fixture, agentRun: { ...fixture.agentRun, id: `${taskId}-run`, workspaceId: WORKSPACE_ID, leadTaskId: taskId } };
+      details[detail.agentRun.id] = detail;
+      agentRunIdByTask[agentRunTaskKey(WORKSPACE_ID, taskId)] = detail.agentRun.id;
+    }
+    if (item.wakeUp) {
+      wakeUps[wakeUpTaskKey(WORKSPACE_ID, taskId)] = wakeUpFor(taskId, item.wakeUp);
+    }
+  }
+  useAgentRunsStore.setState({ workspaceId: WORKSPACE_ID, loadedWorkspaceId: WORKSPACE_ID, details, agentRunIdByTask });
+  useWakeUpsStore.setState({ workspaceId: WORKSPACE_ID, byTask: wakeUps });
 }
 
 function seed() {
@@ -89,6 +129,7 @@ function seed() {
     messagesByTask: {},
     editorTabs,
   });
+  seedSupervision(now);
 }
 
 /** The slice of Dockview's header api a chip reads. */
@@ -115,7 +156,8 @@ function PreviewTab(props: { surface: PaneSurfaceDescriptor; active?: boolean })
 
 /**
  * Task tabs in every run state (idle, working, awaiting approval, awaiting an
- * answer, stalled), an unread task and an editor with unsaved edits, drawn
+ * answer, stalled), an unread task, tasks with agent-run and wake-up marks
+ * (one with a title long enough to truncate) and an editor with unsaved edits, drawn
  * with the real `PaneTabChip`. `theme=light|dark|<built-in id>`, `lang=ko`,
  * `density=compact`.
  */

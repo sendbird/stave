@@ -13,7 +13,7 @@ const STATES = {
 
 async function open(page: Page, query: string) {
   await page.goto(`/?stavePreview=pane-tab-states&${query}`, { waitUntil: "domcontentloaded" });
-  await expect(page.locator("[data-preview-tab]")).toHaveCount(8);
+  await expect(page.locator("[data-preview-tab]")).toHaveCount(10);
   await page.evaluate(() => document.fonts.ready);
 }
 
@@ -45,6 +45,34 @@ for (const theme of ["light", "dark"] as const) for (const density of ["regular"
     // Tab and chip heights do not change between states.
     expect(tabHeights.size).toBe(1);
     expect(heights.size).toBe(1);
+  });
+}
+
+for (const theme of ["light", "dark"] as const) for (const density of ["regular", "compact"] as const) {
+  test(`task tab marks share the title's center line ${theme} ${density}`, async ({ page }) => {
+    await open(page, `theme=${theme}&density=${density}`);
+    // A truncated title with a run and a paused wake-up, and a run waiting on
+    // the user with a scheduled wake-up: different marks, one center line.
+    for (const taskId of ["supervised-task", "watched-task"]) {
+      const chip = tab(page, `task:${taskId}`).locator("[data-pane-tab-chip]");
+      await expect(chip.locator("[data-badge] svg")).toBeVisible();
+      const offsets = await chip.evaluate((element) => {
+        const title = [...element.children].find((child) => child.tagName === "SPAN" && child.textContent && !child.querySelector("svg"))!;
+        const box = title.getBoundingClientRect();
+        const center = box.y + box.height / 2;
+        return {
+          truncated: title.scrollWidth > title.clientWidth,
+          marks: [...element.querySelectorAll("svg")].map((glyph) => {
+            const mark = glyph.getBoundingClientRect();
+            return mark.y + mark.height / 2 - center;
+          }),
+        };
+      });
+      expect(offsets.truncated).toBe(taskId === "supervised-task");
+      // Run mark, wake-up mark and close glyph.
+      expect(offsets.marks).toHaveLength(3);
+      for (const offset of offsets.marks) expect(Math.abs(offset)).toBeLessThanOrEqual(0.5);
+    }
   });
 }
 
