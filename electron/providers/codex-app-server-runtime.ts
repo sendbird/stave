@@ -160,6 +160,7 @@ import {
 } from "./codex-app-server-params";
 import { mergeCodexTurnConfigOverrides } from "./codex-app-server-config-overrides";
 import { noteCodexApiConnectionSpawn, readCodexTurnAccount, retireStaleCodexApiConnectionClient } from "./codex-api-connection";
+import { revertCodexThreadTurns } from "./codex-thread-revert";
 import { parsePositiveIntEnv } from "./runtime-shared";
 import {
   PROVIDER_STDOUT_BUFFER_MAX_BYTES,
@@ -1401,7 +1402,8 @@ export async function rollbackCodexThread(args: {
   try {
     const client = getCodexAppServerClientFromRuntimeOptions(args);
     if (client.threadLifetime.isActive(args.threadId)) return { ok: false, detail: "Wait for the current turn to finish before rolling back the conversation." };
-    await client.request("thread/rollback", {
+    await revertCodexThreadTurns({
+      request: <T>(method: string, params: unknown) => client.request<T>(method, params),
       threadId: args.threadId,
       numTurns: args.numTurns,
     });

@@ -1246,7 +1246,11 @@ compaction:
   assistant turn, creating a new Stave task while leaving workspace files and
   the source task unchanged.
 - Codex can roll its App Server thread back to a recorded turn. Stave removes
-  later task messages only after the native rollback succeeds. Claude exposes
+  later task messages only after the native rollback succeeds. Current App
+  Server has no `thread/rollback`, so Stave lists the thread's turns
+  (`thread/turns/list`, newest first) and calls `thread/revert` before the
+  oldest turn to remove; a runtime without those methods gets
+  `thread/rollback`. Claude exposes
   no equivalent in-place rollback API, so the UI keeps the action visible but
   explains why it is unavailable.
 - Manual task rename updates every linked Claude session and Codex thread. The
