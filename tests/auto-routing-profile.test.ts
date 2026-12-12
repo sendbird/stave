@@ -172,6 +172,27 @@ describe("resolveRoute", () => {
     expect(resolveRouteTierForModel("gpt-6.2-sol")).toBe("flagship");
   });
 
+  test("an upgraded allow list keeps a connection's previous same-rung model eligible", () => {
+    // The stored GPT-6.2 Astra became GPT-6.3 Astra; the connection still offers only 6.2.
+    const profile = validateProfile({ ...balanced, eligibleModelsByProvider: { codex: ["gpt-6.2-astra", "gpt-6.2-sol"] } });
+    const offered = ["openai/gpt-6.2-astra", "openai/gpt-6.2-sol"];
+    expect(listEligibleRouteModels({ profile, providerId: "codex", exclusiveModels: offered })).toEqual(offered);
+    const route = resolveRoute({
+      profile,
+      role: "primary",
+      exclusiveModelsByProvider: { codex: offered },
+      signals: signals({ complexity: "expert", currentProviderId: "codex", providerAvailability: { codex: true, "claude-code": false, cursor: false, kiro: false } }),
+    });
+    expect(route).toMatchObject({ providerId: "codex", model: "openai/gpt-6.2-astra" });
+    // A connection that offers the allowed model itself keeps only that one on the rung.
+    expect(listEligibleRouteModels({ profile, providerId: "codex", exclusiveModels: ["openai/gpt-6.3-astra", "openai/gpt-6.2-astra"] }))
+      .toEqual(["openai/gpt-6.3-astra"]);
+    // The same holds for a Claude connection that still offers Fable 5.1.
+    const claude = validateProfile({ ...balanced, eligibleModelsByProvider: { "claude-code": ["claude-fable-5-1"] } });
+    expect(listEligibleRouteModels({ profile: claude, providerId: "claude-code", exclusiveModels: ["anthropic/claude-fable-5.1"] }))
+      .toEqual(["anthropic/claude-fable-5.1"]);
+  });
+
   test("Auto never picks Haiku 4.5 unless it is allowed explicitly", () => {
     expect(listEligibleRouteModels({ profile: balanced, providerId: "claude-code" })).not.toContain("claude-haiku-4-5");
     const allowed = { ...balanced, eligibleModelsByProvider: { "claude-code": ["claude-haiku-4-5", DEFAULT_CLAUDE_SONNET_MODEL] } };

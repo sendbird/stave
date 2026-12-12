@@ -1655,6 +1655,7 @@ export async function runCodexReadOnlyPrompt(
       : buildCodexThreadStartParams,
     buildThreadResumeParams: buildCodexThreadResumeParams,
     buildTurnStartParams: buildCodexTurnStartParams,
+    modelCatalogOwner: client,
   });
 }
 

@@ -60,6 +60,12 @@ GPT-6.3 Astra is the frontier Codex rung. It replaces GPT-6.2 Astra, and a
 stored allow-list that names GPT-6.2 Astra or GPT-6 Astra moves onto GPT-6.3
 Astra.
 
+An API connection can still offer only a previous model, such as
+`openai/gpt-6.2-astra` or `anthropic/claude-fable-5.1`. An allowed model the
+connection does not offer admits that same-rung model, so Auto keeps routing to
+it. When the connection offers the allowed model itself, only that one is
+eligible on the rung.
+
 A task that runs as an [agent](agents.md) whose model is Auto-routing with a
 task class uses that class as a fallback: a confident classification still
 decides, and the agent's class applies when the intent is unclear or when

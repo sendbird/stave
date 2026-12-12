@@ -10,6 +10,8 @@ function fakeClient(args: {
   const reloads: boolean[] = [];
   const client = {
     async request<T>(method: string, params: unknown): Promise<T> {
+      // No catalog: every model starts as requested (see codex-model-availability.test.ts).
+      if (method === "model/list") return {} as T;
       const model =
         params && typeof params === "object" && "model" in params
           && typeof params.model === "string"

@@ -95,6 +95,9 @@
   Claude gets none, and Codex runs with its shell, command, app and image
   tools switched off. No MCP servers, plugins, network or secrets bound to the
   task reach it.
+- On Codex, a model the runtime does not list yet or reports as unavailable
+  (for example GPT-6.3 Astra while it is still rolling out) answers on the
+  previous model of the same rung, GPT-6.2 Astra in that case.
 - Side questions are kept only while Stave is open, up to the 20 newest per
   task. It is not saved to the task, and it does not appear in the task's
   history, Activity or turn records.

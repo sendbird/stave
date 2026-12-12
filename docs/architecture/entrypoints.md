@@ -40,7 +40,10 @@ For Codex settings snapshots or the model catalog, start at
 `electron/providers/codex-app-server-snapshot.ts` and follow its facade in
 `electron/providers/codex-app-server-runtime.ts`. Turn execution remains in the
 runtime adapter. Thread start and the GPT-6.2 Sol, GPT-6.3 Astra, GPT-6.2 Astra, GPT-6.1 Sol and GPT-6.1 Terra fallbacks live in
-`electron/providers/codex-ensure-thread.ts`.
+`electron/providers/codex-ensure-thread.ts`; the check that starts a model the
+runtime's catalog does not list on its predecessor lives in
+`electron/providers/codex-model-availability.ts` and also serves read-only
+prompts (`electron/providers/codex-read-only-prompt.ts`).
 
 ### Sending a conversation turn
 

@@ -1760,8 +1760,9 @@ The primary Codex catalog includes GPT-6.3 Astra, GPT-6.2 Sol, GPT-6.1 Terra
 (the balanced tier), and GPT-6 Luna. New tasks default to GPT-6.2 Sol.
 GPT-6.3 Astra (December 2026) succeeds GPT-6.2 Astra on the frontier rung at
 the same list price ($8 / $40 per million tokens). When it is unavailable on
-the installed runtime or plan, Stave starts the turn on GPT-6.2 Astra instead;
-a pinned GPT-6.2 Astra still falls back to GPT-6 Astra. GPT-6.2 Astra stays
+the installed runtime or plan, or not yet listed by the runtime's model
+catalog, Stave starts the turn on GPT-6.2 Astra instead; a pinned GPT-6.2
+Astra still falls back to GPT-6 Astra. GPT-6.2 Astra stays
 resolvable for history and explicit selections. No GPT-6.3 Sol, Terra or Luna
 was announced, so those rungs are unchanged.
 GPT-6.2 Sol and GPT-6.2 Astra (November 2026) succeed GPT-6.1 Sol and GPT-6
@@ -1833,7 +1834,16 @@ When Codex reports that GPT-6.2 Sol, GPT-6.3 Astra, GPT-6.2 Astra, GPT-6.1 Sol
 or GPT-6.1 Terra is unavailable, Stave retries the thread once on the previous
 model of the same rung (GPT-6.1 Sol, GPT-6.2 Astra, GPT-6 Astra, GPT-6 Sol or
 GPT-5.6 Terra) and
-records that substitution. Codex also surfaces model
+records that substitution. A model the runtime can refuse only once a turn
+runs is covered before the thread starts: when the runtime's `model/list`
+(hidden entries included, read at most once a minute per App Server client)
+does not list one of those models but does list its predecessor, the turn
+starts on the predecessor and records the same substitution. An unreadable
+catalog, or one that lists neither, starts the requested model as before.
+Read-only prompts such as side questions follow the same rule and also retry
+a new read-only thread once on the predecessor when the runtime reports the
+model unavailable during the turn; the refused thread is deleted, and a
+resumed session is not retried. Codex also surfaces model
 changes from `thread/start` and `thread/resume`
 responses and `model/rerouted` notifications, updating the response model label.
 Notifications are scoped to the active thread and turn. Recognized reroute reasons
