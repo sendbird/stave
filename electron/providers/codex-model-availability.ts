@@ -1,4 +1,5 @@
 import { resolveDefaultCodexFallbackModel } from "../../src/lib/providers/model-catalog";
+import { peekApiConnection, resolveApiConnectionModel } from "../provider-accounts/gateway-runtime";
 
 type ModelListRequest = <T>(method: string, params: unknown) => Promise<T>;
 
@@ -10,6 +11,27 @@ const advertisedModelsByOwner = new WeakMap<
   object,
   { readAt: number; models: ReadonlySet<string> }
 >();
+/** A refusal is remembered this long, so later turns skip the refused request. */
+const REFUSED_MODEL_TTL_MS = 10 * 60_000;
+const refusedModelsByOwner = new WeakMap<object, Map<string, number>>();
+
+/**
+ * Records that the runtime refused `model` as unavailable to this account, so
+ * later turns on the same App Server client start on its predecessor without
+ * sending the refused request first.
+ */
+export function noteCodexModelRefused(args: { owner: object; model: string | undefined; now?: number }) {
+  const model = args.model?.trim().toLowerCase();
+  if (!model) return;
+  const refused = refusedModelsByOwner.get(args.owner) ?? new Map<string, number>();
+  refused.set(model, args.now ?? Date.now());
+  refusedModelsByOwner.set(args.owner, refused);
+}
+
+function wasRefused(owner: object, model: string, now: number) {
+  const refusedAt = refusedModelsByOwner.get(owner)?.get(model.toLowerCase());
+  return refusedAt !== undefined && now - refusedAt < REFUSED_MODEL_TTL_MS;
+}
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
@@ -75,16 +97,48 @@ async function readAdvertisedCodexModels(args: {
   return models;
 }
 
+/** The models the selected Codex API connection pins, or undefined for a sign-in account. */
+export function currentCodexConnectionModels(): readonly string[] | undefined {
+  return peekApiConnection("codex")?.models;
+}
+
+function pinnedOnConnection(model: string, connectionModels: readonly string[]) {
+  return resolveApiConnectionModel({ runtime: "codex", models: connectionModels, model }) !== undefined;
+}
+
 /**
- * The same-rung predecessor to start on instead of `model`, when the runtime's
- * catalog does not advertise `model` but does advertise its predecessor (a
+ * The same-rung predecessor to retry a turn on after the runtime refused
+ * `model` as unavailable. On an API connection only a predecessor the
+ * connection pins can run, so none is offered otherwise.
+ */
+export function resolveCodexModelRetryFallback(args: {
+  model: string | undefined;
+  connectionModels?: readonly string[];
+}): string | undefined {
+  const model = args.model?.trim();
+  if (!model) return undefined;
+  const fallback = resolveDefaultCodexFallbackModel({ model });
+  if (!fallback) return undefined;
+  if (args.connectionModels && !pinnedOnConnection(fallback, args.connectionModels)) return undefined;
+  return fallback;
+}
+
+/**
+ * The same-rung predecessor to start on instead of `model`, when the models
+ * this turn can reach do not include `model` but do include its predecessor (a
  * newly released model the installed runtime or account has not received yet).
- * Undefined when the model has no predecessor, is advertised, or the catalog
- * cannot be read: the turn then starts on the requested model as before.
+ * On an API connection those are the models the connection pins: App Server's
+ * catalog describes the sign-in account, not the connection. Otherwise they
+ * are the runtime's `model/list`. A model the runtime refused to this client
+ * recently (`noteCodexModelRefused`) is skipped either way. Undefined when the
+ * model has no predecessor, is reachable, or the catalog cannot be read: the
+ * turn then starts on the requested model as before.
  */
 export async function resolveUnadvertisedCodexModelFallback(args: {
   model: string | undefined;
   request: ModelListRequest;
+  /** Pinned models of the selected API connection; undefined for a sign-in account. */
+  connectionModels?: readonly string[];
   /** Caches the catalog per App Server client; defaults to `request`. */
   owner?: object;
   now?: number;
@@ -93,13 +147,22 @@ export async function resolveUnadvertisedCodexModelFallback(args: {
   if (!model) return undefined;
   const fallback = resolveDefaultCodexFallbackModel({ model });
   if (!fallback) return undefined;
+  const owner = args.owner ?? args.request;
+  const now = args.now ?? Date.now();
+  if (wasRefused(owner, model, now)) {
+    return !args.connectionModels || pinnedOnConnection(fallback, args.connectionModels)
+      ? fallback
+      : undefined;
+  }
+  if (args.connectionModels) {
+    return !pinnedOnConnection(model, args.connectionModels) &&
+      pinnedOnConnection(fallback, args.connectionModels)
+      ? fallback
+      : undefined;
+  }
   let advertised: ReadonlySet<string> | null;
   try {
-    advertised = await readAdvertisedCodexModels({
-      request: args.request,
-      owner: args.owner ?? args.request,
-      now: args.now ?? Date.now(),
-    });
+    advertised = await readAdvertisedCodexModels({ request: args.request, owner, now });
   } catch {
     return undefined;
   }

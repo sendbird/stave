@@ -1,6 +1,16 @@
-import { describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { mkdtempSync, realpathSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { ProviderAccountRegistry } from "../electron/provider-accounts/registry";
+import { withProviderAccountScope } from "../electron/provider-accounts/runtime-scope";
+import { withGatewayCredential } from "../electron/provider-accounts/gateway-runtime";
 import { ensureCodexThread } from "../electron/providers/codex-ensure-thread";
-import { resolveUnadvertisedCodexModelFallback } from "../electron/providers/codex-model-availability";
+import {
+  noteCodexModelRefused,
+  resolveCodexModelRetryFallback,
+  resolveUnadvertisedCodexModelFallback,
+} from "../electron/providers/codex-model-availability";
 import { runCodexReadOnlyPromptWithClient } from "../electron/providers/codex-read-only-prompt";
 
 function catalog(models: string[]) {
@@ -53,6 +63,75 @@ describe("unadvertised Codex model fallback", () => {
     expect(reads).toBe(2);
     await resolveUnadvertisedCodexModelFallback({ model: "gpt-6.3-astra", request, owner, now: 61_000 });
     expect(reads).toBe(4);
+  });
+});
+
+describe("API connection and remembered refusals", () => {
+  const unexpectedRead = async <T>(): Promise<T> => { throw new Error("unexpected model/list read"); };
+
+  test("a connection decides by the models it pins, not the App Server catalog", async () => {
+    // Pins GPT-6.3 Astra: it starts as requested even though the sign-in catalog lacks it.
+    expect(await resolveUnadvertisedCodexModelFallback({ model: "gpt-6.3-astra", request: unexpectedRead, connectionModels: ["openai/gpt-6.3-astra"] })).toBeUndefined();
+    // Pins only the predecessor: start there instead of failing the pinned-model check.
+    expect(await resolveUnadvertisedCodexModelFallback({ model: "gpt-6.3-astra", request: unexpectedRead, connectionModels: ["openai/gpt-6.2-astra"] })).toBe("gpt-6.2-astra");
+    expect(await resolveUnadvertisedCodexModelFallback({ model: "gpt-6.3-astra", request: unexpectedRead, connectionModels: ["openai/gpt-oss-120b"] })).toBeUndefined();
+    // A refused turn retries only on a predecessor the connection can serve.
+    expect(resolveCodexModelRetryFallback({ model: "gpt-6.3-astra", connectionModels: ["openai/gpt-6.3-astra"] })).toBeUndefined();
+    expect(resolveCodexModelRetryFallback({ model: "gpt-6.3-astra", connectionModels: ["openai/gpt-6.3-astra", "openai/gpt-6.2-astra"] })).toBe("gpt-6.2-astra");
+    expect(resolveCodexModelRetryFallback({ model: "gpt-6.3-astra" })).toBe("gpt-6.2-astra");
+  });
+
+  test("a refused model starts on its predecessor until the refusal expires", async () => {
+    const owner = {};
+    const request = async <T>(): Promise<T> => catalog(["gpt-6.3-astra", "gpt-6.2-astra"]) as T;
+    noteCodexModelRefused({ owner, model: "gpt-6.3-astra", now: 0 });
+    expect(await resolveUnadvertisedCodexModelFallback({ model: "gpt-6.3-astra", request, owner, now: 60_000 })).toBe("gpt-6.2-astra");
+    expect(await resolveUnadvertisedCodexModelFallback({ model: "gpt-6.3-astra", request, owner: {}, now: 60_000 })).toBeUndefined();
+    expect(await resolveUnadvertisedCodexModelFallback({ model: "gpt-6.3-astra", request, owner, now: 11 * 60_000 })).toBeUndefined();
+  });
+});
+
+describe("chat thread start on an API connection", () => {
+  let root: string;
+  const originalRoot = process.env.STAVE_USER_DATA_PATH;
+  beforeEach(() => {
+    root = realpathSync(mkdtempSync(path.join(tmpdir(), "stave-codex-availability-")));
+    process.env.STAVE_USER_DATA_PATH = root;
+  });
+  afterEach(() => {
+    if (originalRoot === undefined) delete process.env.STAVE_USER_DATA_PATH;
+    else process.env.STAVE_USER_DATA_PATH = originalRoot;
+    rmSync(root, { recursive: true, force: true });
+  });
+
+  test("a connection that pins GPT-6.3 Astra starts it even when the sign-in catalog lists only GPT-6.2 Astra", async () => {
+    const connection = new ProviderAccountRegistry(root).createApiConnection({
+      label: "Company gateway",
+      kind: "vercel-ai-gateway",
+      secretId: "11111111-1111-4111-8111-111111111111",
+      models: [{ id: "openai/gpt-6.3-astra", name: "GPT-6.3 Astra" }],
+    });
+    const starts: Array<string | undefined> = [];
+    const client = {
+      async request<T>(method: string, params: unknown): Promise<T> {
+        if (method === "model/list") return catalog(["gpt-6.2-astra"]) as T;
+        starts.push((params as { model?: string }).model);
+        return { thread: { id: "thread-connection" }, model: (params as { model?: string }).model } as T;
+      },
+      threadLifetime: { async acquire() { return () => {}; } },
+    };
+    const started = await withGatewayCredential({ codex: { profileId: connection.id, token: "test-token" } }, () =>
+      withProviderAccountScope({ codexAccountProfileId: connection.id }, () =>
+        ensureCodexThread({
+          client,
+          executablePath: "/tmp/fake-codex-connection",
+          taskId: "astra-63-connection",
+          cwd: process.cwd(),
+          input: "hello",
+          runtimeOptions: { model: "gpt-6.3-astra" },
+        })));
+    expect(starts).toEqual(["openai/gpt-6.3-astra"]);
+    expect(started.fallbackModel).toBeUndefined();
   });
 });
 

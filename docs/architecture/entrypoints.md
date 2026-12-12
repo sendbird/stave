@@ -43,7 +43,11 @@ runtime adapter. Thread start and the GPT-6.2 Sol, GPT-6.3 Astra, GPT-6.2 Astra,
 `electron/providers/codex-ensure-thread.ts`; the check that starts a model the
 runtime's catalog does not list on its predecessor lives in
 `electron/providers/codex-model-availability.ts` and also serves read-only
-prompts (`electron/providers/codex-read-only-prompt.ts`).
+prompts (`electron/providers/codex-read-only-prompt.ts`). A turn refused for
+its model after it starts reruns on the predecessor per
+`electron/providers/codex-turn-model-retry.ts`; the refused turn leaves the
+thread through `electron/providers/codex-thread-revert.ts`, which also backs
+the user's conversation rollback.
 
 ### Sending a conversation turn
 

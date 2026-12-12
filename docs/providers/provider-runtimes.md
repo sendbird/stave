@@ -1363,7 +1363,7 @@ When a task switches from one Codex model to another, Stave does not attempt to 
 
 - Codex App Server transport: a user-installed local `codex app-server`; Stave does not bundle or require one global CLI version.
 - Latest schema verification: `0.165.0` (verified October 29, 2026, including experimental notifications). This is a schema check, not a minimum supported version or evidence of a live model turn. Individual features retain their verified capability floors.
-- Current Stave-supported Codex model IDs: `gpt-6.3-astra`, `gpt-6.2-sol`, `gpt-6.1-terra`, `gpt-6-luna` (default: `gpt-6.2-sol`; `gpt-6.1-sol` is the fallback when Sol 6.2 is unavailable, and `gpt-6-sol` the fallback for a pinned Sol 6.1; `gpt-6.1-terra` is the balanced tier and `gpt-5.6-terra` its fallback; `gpt-6.3-astra` is the frontier tier and `gpt-6.2-astra` its fallback, and `gpt-6-astra` the fallback for a pinned Astra 6.2). The 6.2 models were verified in the Codex CLI 0.168.0 `model/list` catalog on November 18, 2026. GPT-6.3 Astra was announced for Codex on December 11, 2026; on December 12, 2026 it was not yet listed by the Codex CLI 0.170.0 `model/list` catalog for the verifying account or bundled in Codex CLI 0.177.1, so its effort scale is carried over from GPT-6.2 Astra until a fetched catalog reports its own.
+- Current Stave-supported Codex model IDs: `gpt-6.3-astra`, `gpt-6.2-sol`, `gpt-6.1-terra`, `gpt-6-luna` (default: `gpt-6.2-sol`; `gpt-6.1-sol` is the fallback when Sol 6.2 is unavailable, and `gpt-6-sol` the fallback for a pinned Sol 6.1; `gpt-6.1-terra` is the balanced tier and `gpt-5.6-terra` its fallback; `gpt-6.3-astra` is the frontier tier and `gpt-6.2-astra` its fallback, and `gpt-6-astra` the fallback for a pinned Astra 6.2). The 6.2 models were verified in the Codex CLI 0.168.0 `model/list` catalog on November 18, 2026. GPT-6.3 Astra was announced for Codex on December 11, 2026; on December 12, 2026 it was not yet listed by the Codex CLI 0.170.0 `model/list` catalog for the verifying account or bundled in Codex CLI 0.177.1. Codex CLI 0.177.3 lists it (verified December 12, 2026, with a completed turn on a ChatGPT account) with runtime default effort `low` and efforts `low` through `ultra` plus a new `persistent` effort that Stave does not offer yet; Stave keeps its own `medium` default.
 
 ### Default-effort ladder
 
@@ -1839,15 +1839,26 @@ or GPT-6.1 Terra is unavailable, Stave retries the thread once on the previous
 model of the same rung (GPT-6.1 Sol, GPT-6.2 Astra, GPT-6 Astra, GPT-6 Sol or
 GPT-5.6 Terra) and
 records that substitution. A model the runtime can refuse only once a turn
-runs is covered before the thread starts: when the runtime's `model/list`
-(hidden entries included, read at most once a minute per App Server client)
-does not list one of those models but does list its predecessor, the turn
-starts on the predecessor and records the same substitution. An unreadable
+runs is covered twice. Before the thread starts, when the runtime's
+`model/list` (hidden entries included, read at most once a minute per App
+Server client) does not list one of those models but does list its
+predecessor, the turn starts on the predecessor and records the same
+substitution; on an API connection the connection's pinned models decide
+instead, because `model/list` describes the sign-in account. An unreadable
 catalog, or one that lists neither, starts the requested model as before.
-Read-only prompts such as side questions follow the same rule and also retry
-a new read-only thread once on the predecessor when the runtime reports the
-model unavailable during the turn; the refused thread is deleted, and a
-resumed session is not retried. Codex also surfaces model
+When a listed model is still refused once the turn runs (App Server reports
+`codexErrorInfo: "modelNotFound"`, as codex-cli 0.177.3 does for a model the
+account cannot use) and the turn produced no text, tool or approval yet, the
+refusal is not shown: Stave removes the refused turn from the thread and
+reruns the same prompt once on the predecessor, recording the substitution.
+Current App Server removes it with `thread/revert` before that turn; a runtime
+without `thread/revert` uses `thread/rollback` only after `thread/read` shows
+the refused turn is the last one. When neither is possible the refusal is
+reported as before. The client then starts that model on its predecessor for
+ten minutes without asking again. Read-only prompts such as side questions
+follow the same rules, retrying a new read-only thread once on the
+predecessor; the refused thread is deleted, and a resumed session is not
+retried. Codex also surfaces model
 changes from `thread/start` and `thread/resume`
 responses and `model/rerouted` notifications, updating the response model label.
 Notifications are scoped to the active thread and turn. Recognized reroute reasons

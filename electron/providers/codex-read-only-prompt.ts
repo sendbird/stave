@@ -8,8 +8,11 @@ import {
   type CodexConfigOverrides,
 } from "./codex-app-server-params";
 import { isCodexModelUnavailableError } from "./codex-app-server-errors";
-import { resolveUnadvertisedCodexModelFallback } from "./codex-model-availability";
-import { resolveDefaultCodexFallbackModel } from "../../src/lib/providers/model-catalog";
+import {
+  noteCodexModelRefused,
+  resolveCodexModelRetryFallback,
+  resolveUnadvertisedCodexModelFallback,
+} from "./codex-model-availability";
 
 type UsageEvent = Extract<BridgeEvent, { type: "usage" }>;
 type RuntimeOptions = StreamTurnArgs["runtimeOptions"];
@@ -200,6 +203,8 @@ type CodexReadOnlyPromptClientArgs = Omit<CodexReadOnlyPromptArgs, "cwd"> & {
   cleanupTimeoutMs?: number;
   /** Caches the runtime's model catalog per App Server client. */
   modelCatalogOwner?: object;
+  /** Pinned models of the selected API connection; undefined for a sign-in account. */
+  connectionModels?: readonly string[];
 };
 
 /**
@@ -222,12 +227,14 @@ export async function runCodexReadOnlyPromptWithClient(
     model,
     runtimeOptions: { ...args.runtimeOptions, model },
   });
+  const catalogOwner = args.modelCatalogOwner ?? args.request;
   const reportModel = (result: CodexReadOnlyPromptResult, model: string) =>
     result.ok && !result.model ? { ...result, model } : result;
   const unadvertisedFallback = await resolveUnadvertisedCodexModelFallback({
     model: requestedModel,
     request: args.request,
-    owner: args.modelCatalogOwner ?? args.request,
+    connectionModels: args.connectionModels,
+    owner: catalogOwner,
   });
   if (unadvertisedFallback) {
     return reportModel(
@@ -236,17 +243,20 @@ export async function runCodexReadOnlyPromptWithClient(
     );
   }
   const result = await runCodexReadOnlyPromptOnce(args);
-  const fallbackModel = resolveDefaultCodexFallbackModel({ model: requestedModel });
   if (
     result.ok ||
     result.aborted ||
     args.signal?.aborted ||
-    !fallbackModel ||
-    args.resumeSessionId?.trim() ||
     !isCodexModelUnavailableError(result.detail ?? "")
   ) {
     return result;
   }
+  noteCodexModelRefused({ owner: catalogOwner, model: requestedModel });
+  const fallbackModel = resolveCodexModelRetryFallback({
+    model: requestedModel,
+    connectionModels: args.connectionModels,
+  });
+  if (!fallbackModel || args.resumeSessionId?.trim()) return result;
   return reportModel(
     await runCodexReadOnlyPromptOnce(withModel(fallbackModel)),
     fallbackModel,

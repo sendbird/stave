@@ -1,6 +1,5 @@
 import { providerAccountKey } from "../provider-accounts/runtime-scope";
 import { requireCompactResumeSession } from "../../src/lib/providers/native-compaction";
-import { resolveDefaultCodexFallbackModel } from "../../src/lib/providers/model-catalog";
 import { resolveProviderResumeSessionId } from "../../src/lib/providers/provider-request-translators";
 import {
   buildCodexThreadResumeParams,
@@ -11,7 +10,12 @@ import {
   isCodexModelUnavailableError,
   toErrorMessage,
 } from "./codex-app-server-errors";
-import { resolveUnadvertisedCodexModelFallback } from "./codex-model-availability";
+import {
+  currentCodexConnectionModels,
+  noteCodexModelRefused,
+  resolveCodexModelRetryFallback,
+  resolveUnadvertisedCodexModelFallback,
+} from "./codex-model-availability";
 import { canResumeCodexThreadAfterInterrupt } from "./codex-orphan-turn-cleanup";
 import { codexAutoReviewRetryOptions } from "./codex-runtime-capabilities";
 import {
@@ -121,13 +125,16 @@ export async function ensureCodexThread(args: {
   /** Set on the one retry that substitutes the previous same-rung model (GPT-6 Sol, GPT-5.6 Terra) for an unavailable current one. */
   modelFallbackAttempted?: boolean;
 }): Promise<CodexEnsuredThread> {
-  // A model the runtime's catalog does not list yet (a release still rolling
-  // out) can be refused only once a turn runs, after the thread-start retry
-  // below. Start on the listed predecessor instead; the thread key follows it.
+  // A model the runtime's catalog (or the API connection) does not list yet,
+  // a release still rolling out, can be refused only once a turn runs, after
+  // the thread-start retry below. Start on the listed predecessor instead; the
+  // thread key follows it.
+  const connectionModels = currentCodexConnectionModels();
   if (!args.modelFallbackAttempted) {
     const unadvertisedFallback = await resolveUnadvertisedCodexModelFallback({
       model: args.runtimeOptions?.model,
       request: <T>(method: string, params: unknown) => args.client.request<T>(method, params),
+      connectionModels,
       owner: args.client,
     });
     if (unadvertisedFallback) {
@@ -273,13 +280,15 @@ export async function ensureCodexThread(args: {
     releaseThread?.();
     const fallbackModel = args.modelFallbackAttempted
       ? undefined
-      : resolveDefaultCodexFallbackModel({
-          model: args.runtimeOptions?.model ?? "",
+      : resolveCodexModelRetryFallback({
+          model: args.runtimeOptions?.model,
+          connectionModels,
         });
     if (
       fallbackModel &&
       isCodexModelUnavailableError(toErrorMessage(error))
     ) {
+      noteCodexModelRefused({ owner: args.client, model: args.runtimeOptions?.model });
       const started = await ensureCodexThread({
         ...args,
         runtimeOptions: { ...args.runtimeOptions, model: fallbackModel },
