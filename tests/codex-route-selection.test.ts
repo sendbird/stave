@@ -35,8 +35,8 @@ describe("Codex route selection", () => {
   });
 
   test("a gateway id keeps its model's explicit rung", () => {
-    expect(resolveRouteTierForModel("gpt-6.2-astra")).toBe("frontier");
-    expect(resolveRouteTierForModel("openai/gpt-6.2-astra")).toBe("frontier");
+    expect(resolveRouteTierForModel("gpt-6.3-astra")).toBe("frontier");
+    expect(resolveRouteTierForModel("openai/gpt-6.3-astra")).toBe("frontier");
     expect(resolveRouteTierForModel("anthropic/claude-fable-5-2")).toBe(resolveRouteTierForModel("claude-fable-5-2"));
   });
 

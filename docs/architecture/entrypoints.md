@@ -39,8 +39,15 @@ turn; `codex-app-server-pending-request.ts` owns local RPC wait cancellation.
 For Codex settings snapshots or the model catalog, start at
 `electron/providers/codex-app-server-snapshot.ts` and follow its facade in
 `electron/providers/codex-app-server-runtime.ts`. Turn execution remains in the
-runtime adapter. Thread start and the GPT-6.2 Sol, GPT-6.2 Astra, GPT-6.1 Sol and GPT-6.1 Terra fallbacks live in
-`electron/providers/codex-ensure-thread.ts`.
+runtime adapter. Thread start and the GPT-6.2 Sol, GPT-6.3 Astra, GPT-6.2 Astra, GPT-6.1 Sol and GPT-6.1 Terra fallbacks live in
+`electron/providers/codex-ensure-thread.ts`; the check that starts a model the
+runtime's catalog does not list on its predecessor lives in
+`electron/providers/codex-model-availability.ts` and also serves read-only
+prompts (`electron/providers/codex-read-only-prompt.ts`). A turn refused for
+its model after it starts reruns on the predecessor per
+`electron/providers/codex-turn-model-retry.ts`; the refused turn leaves the
+thread through `electron/providers/codex-thread-revert.ts`, which also backs
+the user's conversation rollback.
 
 ### Sending a conversation turn
 

@@ -219,6 +219,7 @@ const ROUTE_TIER_BY_MODEL: Readonly<Record<string, RouteTier>> = {
   "claude-sonnet-5[1m]": "balanced",
   [DEFAULT_CLAUDE_HAIKU_MODEL]: "light",
   [LEGACY_CLAUDE_HAIKU_MODEL]: "light",
+  "gpt-6.3-astra": "frontier",
   "gpt-6.2-astra": "frontier",
   "gpt-6-astra": "frontier",
   "gpt-6.2-sol": "flagship",
@@ -337,7 +338,7 @@ const MODELS_WITHOUT_EFFORT: ReadonlySet<string> = new Set([
 
 export function resolveRouteTierForModel(model: string): RouteTier {
   const trimmed = model.trim();
-  // Gateway ids carry a vendor prefix (`openai/gpt-6.2-astra`); the explicit
+  // Gateway ids carry a vendor prefix (`openai/gpt-6.3-astra`); the explicit
   // rung belongs to the model, not to how a connection names it.
   const known = ROUTE_TIER_BY_MODEL[trimmed] ?? ROUTE_TIER_BY_MODEL[canonicalApiConnectionModelId(trimmed)];
   if (known) {
@@ -511,7 +512,7 @@ export interface RouteLevel {
  *   Simple    light (Haiku 5.5 / GPT-6 Luna)             low – medium
  *   Standard  flagship (Opus 5.5 / GPT-6.2 Sol)          medium – high
  *   Complex   flagship                                   high – xhigh
- *   Expert    frontier (Fable 5.2 / GPT-6.2 Astra)       low – medium
+ *   Expert    frontier (Fable 5.2 / GPT-6.3 Astra)       low – medium
  *   Extreme   frontier                                   medium – high
  *
  * Most work is Standard. The frontier rungs need explicit evidence from the
@@ -872,16 +873,23 @@ function normalizeStringList(value: unknown): string[] {
 }
 
 /**
- * A stored allow-list can predate Haiku 5.5, Fable 5.2, GPT-6.1 Terra or the
- * GPT-6.2 Sol and Astra models; a pinned Haiku 4.5, Fable 5.1, GPT-5.6 Terra,
- * GPT-6.1 Sol or GPT-6 Astra moves onto its successor on the same rung.
+ * A pinned Haiku 4.5, Fable 5.1, GPT-5.6 Terra, GPT-6.1 Sol, GPT-6.2 Astra or
+ * GPT-6 Astra id moved onto its successor on the same rung.
+ */
+function upgradePinnedRouteModel(model: string) {
+  return upgradePinnedCodexModel(
+    upgradePinnedFableModel(upgradePinnedHaikuModel(model)),
+  );
+}
+
+/**
+ * A stored allow-list can predate Haiku 5.5, Fable 5.2, GPT-6.1 Terra, GPT-6.2
+ * Sol or GPT-6.3 Astra; a pinned previous model moves onto its successor on
+ * the same rung (see `upgradePinnedRouteModel`).
  */
 function normalizeEligibleModelList(value: unknown): string[] {
   return normalizeStringList(
-    normalizeStringList(value).map((model) =>
-      upgradePinnedCodexModel(
-        upgradePinnedFableModel(upgradePinnedHaikuModel(model)),
-      )),
+    normalizeStringList(value).map(upgradePinnedRouteModel),
   );
 }
 
@@ -1263,9 +1271,19 @@ export function listEligibleRouteModels(args: {
 }) {
   const configured = args.profile.eligibleModelsByProvider[args.providerId] ?? [];
   const catalog = providerCatalog(args.providerId, args.runtimeModels);
-  const normalize = canonicalApiConnectionModelId;
-  const candidates = args.exclusiveModels !== undefined
-    ? args.exclusiveModels.filter((model) => configured.length === 0 || configured.some((allowed) => normalize(allowed) === normalize(model)))
+  const canonical = canonicalApiConnectionModelId;
+  const exclusive = args.exclusiveModels;
+  // A stored allow-list moves a previous model onto its successor, while a
+  // connection can still offer only the previous one (`openai/gpt-6.2-astra`).
+  // An allowed model the connection does not offer admits its same-rung
+  // predecessor or successor instead, so that connection model stays eligible.
+  const sameRung = (model: string) => upgradePinnedRouteModel(canonical(model));
+  const admits = (allowed: string, model: string) =>
+    canonical(allowed) === canonical(model) ||
+    (sameRung(allowed) === sameRung(model) &&
+      !exclusive?.some((offered) => canonical(offered) === canonical(allowed)));
+  const candidates = exclusive !== undefined
+    ? exclusive.filter((model) => configured.length === 0 || configured.some((allowed) => admits(allowed, model)))
     : configured.length > 0
     ? configured
     : catalog.filter((model) => !AUTO_ROUTING_OPT_IN_MODELS.has(model));

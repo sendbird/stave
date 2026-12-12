@@ -160,6 +160,9 @@ import {
 } from "./codex-app-server-params";
 import { mergeCodexTurnConfigOverrides } from "./codex-app-server-config-overrides";
 import { noteCodexApiConnectionSpawn, readCodexTurnAccount, retireStaleCodexApiConnectionClient } from "./codex-api-connection";
+import { currentCodexConnectionModels, noteCodexModelRefused } from "./codex-model-availability";
+import { createCodexTurnModelRetry } from "./codex-turn-model-retry";
+import { dropCodexTurn, revertCodexThreadTurns } from "./codex-thread-revert";
 import { parsePositiveIntEnv } from "./runtime-shared";
 import {
   PROVIDER_STDOUT_BUFFER_MAX_BYTES,
@@ -1401,7 +1404,8 @@ export async function rollbackCodexThread(args: {
   try {
     const client = getCodexAppServerClientFromRuntimeOptions(args);
     if (client.threadLifetime.isActive(args.threadId)) return { ok: false, detail: "Wait for the current turn to finish before rolling back the conversation." };
-    await client.request("thread/rollback", {
+    await revertCodexThreadTurns({
+      request: <T>(method: string, params: unknown) => client.request<T>(method, params),
       threadId: args.threadId,
       numTurns: args.numTurns,
     });
@@ -1655,6 +1659,8 @@ export async function runCodexReadOnlyPrompt(
       : buildCodexThreadStartParams,
     buildThreadResumeParams: buildCodexThreadResumeParams,
     buildTurnStartParams: buildCodexTurnStartParams,
+    modelCatalogOwner: client,
+    connectionModels: currentCodexConnectionModels(),
   });
 }
 
@@ -1997,6 +2003,13 @@ export async function streamCodexWithAppServer(
       runtimeOptions = withoutCodexAutoReview(runtimeOptions, true);
     }
 
+    // A model the runtime lists can still be refused to this account once the
+    // turn runs; that turn reruns once on the predecessor (see the module).
+    const turnModelRetry = createCodexTurnModelRetry({
+      model: runtimeOptions?.model,
+      connectionModels: currentCodexConnectionModels(),
+      enabled: !fallbackModel,
+    });
     try {
       const eventCollector = createBoundedBridgeEventCollector({
         maxBytes: CODEX_APP_SERVER_COLLECTED_EVENTS_MAX_BYTES,
@@ -2009,6 +2022,7 @@ export async function streamCodexWithAppServer(
       let turnRequest: TurnRequestMeasurement | undefined;
       const emitBridgeEvent = (rawEvent: BridgeEvent) => {
         let event = withTurnRequestMeasurement(toolTiming.stamp(rawEvent), turnRequest);
+        turnModelRetry.observe(event);
         if (event.type === "done") {
           if (awaitingQuestion) event = { ...event, stop_reason: RUN_QUESTION_WAIT_STOP_REASON };
           hasEmittedDone = true;
@@ -2139,6 +2153,14 @@ export async function streamCodexWithAppServer(
       let resolveTurnCompletion: (() => void) | null = null;
       let interruptFallbackHandle: ReturnType<typeof setTimeout> | null = null;
       let lastAppServerErrorMessage: string | null = null;
+      /** A turn refused for its model, held while it reruns on `model`. */
+      let refusedTurn: { message: JsonRpcMessage; model: string } | null = null;
+      const takeRefusedTurn = () => {
+        const refused = refusedTurn;
+        refusedTurn = null;
+        return refused;
+      };
+      let promptAccepted = false;
       const codexDebug =
         runtimeOptions?.debug ?? process.env.STAVE_CODEX_DEBUG === "1";
       const elicitationPauseController =
@@ -2147,9 +2169,10 @@ export async function streamCodexWithAppServer(
           threadId,
           debug: codexDebug,
         });
-      const waitForTurnCompletion = new Promise<void>((resolve) => {
+      const newTurnWait = () => new Promise<void>((resolve) => {
         resolveTurnCompletion = resolve;
       });
+      let waitForTurnCompletion = newTurnWait();
       const approvalReviews = createCodexApprovalReviewTracker(threadId);
       const mcpAppViews = createCodexMcpAppViewCapture({
         enabled: runtimeOptions?.mcpAppViews === true && !secondaryReadOnly,
@@ -2245,12 +2268,13 @@ export async function streamCodexWithAppServer(
         interruptFallbackHandle = null;
       };
 
-      const finishTurnWait = () => {
+      /** `rerun`: the turn reruns, so answers to its requests stay deliverable. */
+      const finishTurnWait = (rerun = false) => {
         if (completed) {
           return;
         }
         completed = true;
-        decisionDelivery.interrupt();
+        if (!rerun) decisionDelivery.interrupt();
         clearInterruptFallback();
         const resolve = resolveTurnCompletion;
         resolveTurnCompletion = null;
@@ -2746,6 +2770,7 @@ export async function streamCodexWithAppServer(
               extractCodexAppServerErrorMessage(params) ??
               "Codex App Server error.";
             lastAppServerErrorMessage = errorMessage;
+            if (params.willRetry !== true && turnModelRetry.holdsError(errorMessage)) return;
             if (params.willRetry === true) {
               emitBridgeEvent({ type: "provider_activity", activity: { kind: "retry" } });
             }
@@ -2985,6 +3010,15 @@ export async function streamCodexWithAppServer(
                   error?: { message?: string | null; codexErrorInfo?: unknown } | null;
                 }
               | undefined;
+            const rerunModel = turn?.status === "failed" && !abortRequested
+              ? turnModelRetry.take(turn.error?.message ?? lastAppServerErrorMessage ?? "", turn.error?.codexErrorInfo)
+              : undefined;
+            if (rerunModel) {
+              noteCodexModelRefused({ owner: client, model: runtimeOptions?.model });
+              refusedTurn = { message, model: rerunModel };
+              finishTurnWait(true);
+              return;
+            }
             if (turn?.status === "failed" && !abortRequested) {
               const [terminalError] = buildCodexTerminalFailureEvents({
                 message:
@@ -3118,89 +3152,117 @@ export async function streamCodexWithAppServer(
           }),
           { signal: orphanRequestAbortController.signal },
         );
-        let turnStartPromise = startTurn();
-        const raceTurnStart = () => Promise.race([
-          turnStartPromise,
-          waitForTurnCompletion.then(() => null as null),
-        ]);
+        // At most twice: a turn refused for its model reruns once on the
+        // predecessor, after the refused turn leaves the thread.
+        for (;;) {
+          let turnStartPromise = startTurn();
+          const raceTurnStart = () => Promise.race([
+            turnStartPromise,
+            waitForTurnCompletion.then(() => null as null),
+          ]);
 
-        // A turn/start refused for auto-review has not started a turn: retry
-        // it once as Auto was before, like `ensureCodexThread` does. Any turn
-        // notification first means a turn may be running; never send it twice.
-        const turnResponse = await raceTurnStart().catch((error: unknown) => {
-          const turnMayHaveStarted = completed || turnSeenBeforeStart;
-          const retryOptions = turnMayHaveStarted ? null : codexAutoReviewRetryOptions(runtimeOptions, error);
-          if (!retryOptions) throw error;
-          runtimeOptions = retryOptions;
-          turnStartPromise = startTurn();
-          return raceTurnStart().then((response) => {
-            if (response) {
-              rememberCodexAutoReviewRejected(codexExecutablePath);
-              announceAutoReviewFallback();
-            }
-            return response;
+          // A turn/start refused for auto-review has not started a turn: retry
+          // it once as Auto was before, like `ensureCodexThread` does. Any turn
+          // notification first means a turn may be running; never send it twice.
+          const turnResponse = await raceTurnStart().catch((error: unknown) => {
+            const turnMayHaveStarted = completed || turnSeenBeforeStart;
+            const retryOptions = turnMayHaveStarted ? null : codexAutoReviewRetryOptions(runtimeOptions, error);
+            if (!retryOptions) throw error;
+            runtimeOptions = retryOptions;
+            turnStartPromise = startTurn();
+            return raceTurnStart().then((response) => {
+              if (response) {
+                rememberCodexAutoReviewRejected(codexExecutablePath);
+                announceAutoReviewFallback();
+              }
+              return response;
+            });
           });
-        });
 
-        // If waitForTurnCompletion won the race (abort or process death during
-        // turn/start), clean up the orphaned turn/start and return.
-        if (turnResponse == null || completed) {
-          const safe = await orphanCleanup.settle(turnStartPromise);
-          orphanRequestAbortController.abort();
-          interruptedCleanup.finish?.(safe);
-          return finalizeCollectedEvents();
-        }
+          // If waitForTurnCompletion won the race (abort or process death during
+          // turn/start), clean up the orphaned turn/start and return.
+          if (turnResponse == null || completed) {
+            const safe = await orphanCleanup.settle(turnStartPromise);
+            orphanRequestAbortController.abort();
+            interruptedCleanup.finish?.(safe);
+            return finalizeCollectedEvents();
+          }
 
-        appServerTurnId = turnResponse.turn.id;
-        emitBridgeEvents(modelResolution.flush(appServerTurnId));
-        turnInput.commitRetrievedContextDedup(); args.onPromptAccepted?.(); // The host records the subagent answers this prompt carries.
-        emitBridgeEvent({
-          type: "provider_turn",
-          providerId: "codex",
-          nativeSessionId: threadId,
-          nativeTurnId: appServerTurnId,
-        });
-        // Once per started turn: the approvals Codex accepted it with, for its provenance and the run's contract.
-        const appliedApprovals = buildCodexApprovalsAppliedEvent({ requested: requestedRuntimeOptions, effective: runtimeOptions });
-        if (appliedApprovals) emitBridgeEvent(appliedApprovals);
-        if (codexCapabilities.history.forkBoundary === "turn") {
+          appServerTurnId = turnResponse.turn.id;
+          emitBridgeEvents(modelResolution.flush(appServerTurnId));
+          if (!promptAccepted) { promptAccepted = true; turnInput.commitRetrievedContextDedup(); args.onPromptAccepted?.(); } // The host records the subagent answers this prompt carries; a rerun carries the same prompt.
           emitBridgeEvent({
-            type: "history_boundary",
+            type: "provider_turn",
             providerId: "codex",
-            boundaryKind: "turn",
-            nativeId: appServerTurnId,
-            targetRole: "assistant",
+            nativeSessionId: threadId,
+            nativeTurnId: appServerTurnId,
           });
-        }
-        turnNotificationGate.takePending(appServerTurnId).forEach(handleAppServerMessage);
-        if (codexDebug) {
-          console.debug("[codex-app-server-runtime] turn/start acknowledged", {
-            threadId,
-            turnId: appServerTurnId,
-          });
-        }
-
-        // If the user pressed stop while turn/start was in flight, we now have
-        // a turnId and can send a proper interrupt.
-        if (abortRequested) {
-          clearInterruptFallback();
-          interruptFallbackHandle = setTimeout(() => {
-            interruptFallbackHandle = null;
-            if (completed) {
-              return;
-            }
-            emitBridgeEvent({ type: "done", stop_reason: "user_abort" });
-            finishTurnWait();
-          }, APP_SERVER_INTERRUPT_GRACE_MS);
-          void client
-            .request("turn/interrupt", {
+          // Once per started turn: the approvals Codex accepted it with, for its provenance and the run's contract.
+          const appliedApprovals = buildCodexApprovalsAppliedEvent({ requested: requestedRuntimeOptions, effective: runtimeOptions });
+          if (appliedApprovals) emitBridgeEvent(appliedApprovals);
+          if (codexCapabilities.history.forkBoundary === "turn") {
+            emitBridgeEvent({
+              type: "history_boundary",
+              providerId: "codex",
+              boundaryKind: "turn",
+              nativeId: appServerTurnId,
+              targetRole: "assistant",
+            });
+          }
+          turnNotificationGate.takePending(appServerTurnId).forEach(handleAppServerMessage);
+          if (codexDebug) {
+            console.debug("[codex-app-server-runtime] turn/start acknowledged", {
               threadId,
               turnId: appServerTurnId,
-            }, { signal: orphanRequestAbortController.signal })
-            .catch(() => {});
-        }
+            });
+          }
 
-        await waitForTurnCompletion;
+          // If the user pressed stop while turn/start was in flight, we now have
+          // a turnId and can send a proper interrupt.
+          if (abortRequested) {
+            clearInterruptFallback();
+            interruptFallbackHandle = setTimeout(() => {
+              interruptFallbackHandle = null;
+              if (completed) {
+                return;
+              }
+              emitBridgeEvent({ type: "done", stop_reason: "user_abort" });
+              finishTurnWait();
+            }, APP_SERVER_INTERRUPT_GRACE_MS);
+            void client
+              .request("turn/interrupt", {
+                threadId,
+                turnId: appServerTurnId,
+              }, { signal: orphanRequestAbortController.signal })
+              .catch(() => {});
+          }
+
+          await waitForTurnCompletion;
+          const refused = takeRefusedTurn();
+          if (!refused) break;
+          const refusedTurnId = appServerTurnId;
+          waitForTurnCompletion = newTurnWait();
+          appServerTurnId = "";
+          completed = false;
+          const dropped = await dropCodexTurn({
+            request: <T>(method: string, params: unknown) => client.request<T>(method, params),
+            threadId,
+            turnId: refusedTurnId,
+          });
+          if (completed || !dropped) {
+            // Stopped meanwhile, or the refused turn could not leave the thread:
+            // report the refusal as the turn's outcome instead of rerunning.
+            appServerTurnId = refusedTurnId;
+            if (!completed) handleAppServerMessage(refused.message);
+            break;
+          }
+          turnSeenBeforeStart = false;
+          lastAppServerErrorMessage = null;
+          latestUsage = null;
+          turnNotificationGate.clear();
+          runtimeOptions = { ...runtimeOptions, model: refused.model };
+          emitBridgeEvents(modelResolution.resolve(refused.model, undefined, "staveModelFallback"));
+        }
 
         return finalizeCollectedEvents();
       } catch (error) {

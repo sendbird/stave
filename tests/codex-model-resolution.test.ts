@@ -24,6 +24,12 @@ test("an unavailable Sol 6.1 substitution names GPT-6 Sol", () => {
   expect(events[1]?.content).not.toContain("version");
 });
 
+test("an unavailable Astra 6.3 substitution names GPT-6.2 Astra", () => {
+  const track = createCodexModelResolutionTracker("gpt-6.3-astra");
+  const events = track.resolve("gpt-6.2-astra", "gpt-6.3-astra", "staveModelFallback");
+  expect(events[1]?.content).toContain("GPT-6.3 Astra is unavailable on this Codex runtime, so this turn continues on GPT-6.2 Astra.");
+});
+
 test("an unavailable Astra 6.2 substitution names GPT-6 Astra", () => {
   const track = createCodexModelResolutionTracker("gpt-6.2-astra");
   const events = track.resolve("gpt-6-astra", "gpt-6.2-astra", "staveModelFallback");

@@ -123,7 +123,7 @@ describe("model selector utils", () => {
       "claude-code:claude-opus-5-5",
       "codex:gpt-6.2-sol",
       "claude-code:claude-fable-5-2",
-      "codex:gpt-6.2-astra",
+      "codex:gpt-6.3-astra",
     ]);
   });
 

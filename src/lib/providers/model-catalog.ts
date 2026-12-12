@@ -72,14 +72,19 @@ export const CLAUDE_SDK_MODEL_OPTIONS = [
   DEFAULT_CLAUDE_HAIKU_MODEL,
 ] as const;
 
-// GPT-6.2 Sol is the flagship default and GPT-6.2 Astra the frontier model.
-// GPT-6.1 Sol and GPT-6 Astra stay resolvable for history and are the
-// automatic fallbacks when a 6.2 model is unavailable on the installed runtime
-// or plan. Verified against the Codex CLI 0.168.0 `model/list` catalog on
-// 2026-11-18.
+// GPT-6.2 Sol is the flagship default and GPT-6.3 Astra the frontier model.
+// GPT-6.1 Sol and GPT-6.2 Astra stay resolvable for history and are the
+// automatic fallbacks when the current model is unavailable on the installed
+// runtime or plan; a pinned GPT-6.2 Astra still falls back to GPT-6 Astra.
+// GPT-6.2 Sol was verified against the Codex CLI 0.168.0 `model/list` catalog
+// on 2026-11-18. GPT-6.3 Astra (`gpt-6.3-astra`) was announced for Codex on
+// 2026-12-11 and was not yet listed by the Codex CLI 0.170.0 `model/list`
+// catalog or bundled in Codex CLI 0.177.1 on 2026-12-12, so the fallback
+// covers accounts it has not reached.
 export const DEFAULT_CODEX_MODEL = "gpt-6.2-sol";
 export const DEFAULT_CODEX_SOL_FALLBACK_MODEL = "gpt-6.1-sol";
-export const CODEX_ASTRA_MODEL = "gpt-6.2-astra";
+export const CODEX_ASTRA_MODEL = "gpt-6.3-astra";
+export const CODEX_ASTRA_FALLBACK_MODEL = "gpt-6.2-astra";
 export const LEGACY_CODEX_ASTRA_MODEL = "gpt-6-astra";
 // GPT-6.1 Terra is the balanced tier and succeeds GPT-5.6 Terra. GPT-5.6
 // Terra stays resolvable for history and is the automatic fallback when 6.1
@@ -555,10 +560,10 @@ export const MODEL_CAPABILITIES: Record<string, ModelCapability> = {
   // Sonnet 5.5 and every GPT-6.x Sol list at half of Opus 5.5 per token, so
   // their composer default is high. GPT-6.2 Sol and GPT-6.1 Sol keep the same
   // default as GPT-6 Sol. Terra is the same price band and sits at xhigh.
-  // Luna lists far below that and sits at xhigh. Sol, GPT-6.2 Astra, Terra,
-  // and Luna defaults are Stave's: a fetched App Server catalog does not
-  // replace them. GPT-6 Astra follows the catalog, with the static value above
-  // used until it arrives. max stays off Luna. xhigh and max stay off Sonnet
+  // Luna lists far below that and sits at xhigh. Sol, GPT-6.3 Astra, GPT-6.2
+  // Astra, Terra, and Luna defaults are Stave's: a fetched App Server catalog
+  // does not replace them. GPT-6 Astra follows the catalog, with the static
+  // value above used until it arrives. max stays off Luna. xhigh and max stay off Sonnet
   // and Sol routes.
   //
   // A frontier model pinned to "xhigh" mostly buys latency (codex-cli 0.153.2
@@ -675,10 +680,12 @@ export const MODEL_CAPABILITIES: Record<string, ModelCapability> = {
   //
   // Astra is the GPT-6 frontier model and leads the Codex picker, mirroring
   // how Fable leads the Claude picker — including the "medium" default effort.
-  // Codex CLI 0.168.0 reports `default_reasoning_level: "low"` for GPT-6.2
-  // Astra. Stave keeps GPT-6 Astra's composer default (`medium`) so moving an
-  // Astra selection onto 6.2 does not change the stored effort. The scale is
-  // Low through Ultra. A fetched catalog does not replace this default.
+  // GPT-6.3 Astra keeps the Astra composer default (`medium`) so moving an
+  // Astra selection onto 6.3 does not change the stored effort. Its Codex
+  // catalog entry was not published when it was added, so the Low through
+  // Ultra scale is carried over from GPT-6.2 Astra; a fetched catalog still
+  // supplies the runtime's own scale. A fetched catalog does not replace this
+  // default.
   [CODEX_ASTRA_MODEL]: {
     providerId: "codex",
     model: CODEX_ASTRA_MODEL,
@@ -688,6 +695,18 @@ export const MODEL_CAPABILITIES: Record<string, ModelCapability> = {
     supportedCodexReasoningEfforts: ALL_CODEX_REASONING_EFFORTS,
   },
   // Previous frontier model. Kept resolvable for history and used when
+  // GPT-6.3 Astra is unavailable. Codex CLI 0.168.0 reported
+  // `default_reasoning_level: "low"` for it; Stave keeps `medium`. The scale
+  // is Low through Ultra.
+  [CODEX_ASTRA_FALLBACK_MODEL]: {
+    providerId: "codex",
+    model: CODEX_ASTRA_FALLBACK_MODEL,
+    tier: "frontier",
+    taskTypes: ["plan", "implementation", "debug", "review", "safety"],
+    defaultCodexReasoningEffort: "medium",
+    supportedCodexReasoningEfforts: ALL_CODEX_REASONING_EFFORTS,
+  },
+  // Older frontier model. Kept resolvable for history and used when a pinned
   // GPT-6.2 Astra is unavailable.
   "gpt-6-astra": {
     providerId: "codex",
@@ -953,7 +972,8 @@ export function resolveDefaultClaudeFallbackModel(args: {
 const CODEX_FALLBACK_MODELS: Readonly<Record<string, string>> = {
   [DEFAULT_CODEX_MODEL]: DEFAULT_CODEX_SOL_FALLBACK_MODEL,
   [DEFAULT_CODEX_SOL_FALLBACK_MODEL]: "gpt-6-sol",
-  [CODEX_ASTRA_MODEL]: LEGACY_CODEX_ASTRA_MODEL,
+  [CODEX_ASTRA_MODEL]: CODEX_ASTRA_FALLBACK_MODEL,
+  [CODEX_ASTRA_FALLBACK_MODEL]: LEGACY_CODEX_ASTRA_MODEL,
   [CODEX_TERRA_MODEL]: LEGACY_CODEX_TERRA_MODEL,
 };
 
@@ -971,12 +991,13 @@ export function resolveDefaultCodexFallbackModel(args: {
 const CODEX_PINNED_MODEL_UPGRADES: Readonly<Record<string, string>> = {
   [LEGACY_CODEX_TERRA_MODEL]: CODEX_TERRA_MODEL,
   [DEFAULT_CODEX_SOL_FALLBACK_MODEL]: DEFAULT_CODEX_MODEL,
+  [CODEX_ASTRA_FALLBACK_MODEL]: CODEX_ASTRA_MODEL,
   [LEGACY_CODEX_ASTRA_MODEL]: CODEX_ASTRA_MODEL,
 };
 
 /**
- * Moves a pinned GPT-5.6 Terra, GPT-6.1 Sol or GPT-6 Astra id onto its
- * successor on the same rung. Auto's allowed-model lists store model ids
+ * Moves a pinned GPT-5.6 Terra, GPT-6.1 Sol, GPT-6.2 Astra or GPT-6 Astra id
+ * onto its successor on the same rung. Auto's allowed-model lists store model ids
  * outside the settings migration, so they call this.
  */
 export function upgradePinnedCodexModel(model: string) {
@@ -1012,6 +1033,7 @@ const STAVE_OWNED_CODEX_EFFORT_MODELS = new Set([
   DEFAULT_CODEX_MODEL,
   DEFAULT_CODEX_SOL_FALLBACK_MODEL,
   CODEX_ASTRA_MODEL,
+  CODEX_ASTRA_FALLBACK_MODEL,
   CODEX_TERRA_MODEL,
   "gpt-6-sol",
   "gpt-6-luna",
@@ -1023,9 +1045,9 @@ export function resolveDefaultCodexEffortForModel(args: {
   model: string;
 }): NonNullable<ProviderRuntimeOptions["codexReasoningEffort"]> {
   const model = args.model.trim();
-  // Stave owns the composer default for Sol 6.2, Sol 6.1, Sol 6, Astra 6.2,
-  // Terra 6.1, Terra 5.6, and Luna. A fetched App Server catalog must not
-  // replace those.
+  // Stave owns the composer default for Sol 6.2, Sol 6.1, Sol 6, Astra 6.3,
+  // Astra 6.2, Terra 6.1, Terra 5.6, and Luna. A fetched App Server catalog
+  // must not replace those.
   // Every other model still prefers the catalog recommendation below.
   if (STAVE_OWNED_CODEX_EFFORT_MODELS.has(model)) {
     const ownedDefault = getModelCapability({ model })?.defaultCodexReasoningEffort;
@@ -1401,6 +1423,13 @@ export const MODEL_PRICING: Partial<Record<string, ModelPrice>> = {
     inputPerMTok: 8,
     outputPerMTok: 40,
     source: CODEX_PRICING_SOURCE,
+    asOf: "2026-12-11",
+    get note() { return i18n.t("providers:modelCatalog.astraStandardPriceBelowTheKInput"); },
+  },
+  [CODEX_ASTRA_FALLBACK_MODEL]: {
+    inputPerMTok: 8,
+    outputPerMTok: 40,
+    source: CODEX_PRICING_SOURCE,
     asOf: "2026-11-18",
     get note() { return i18n.t("providers:modelCatalog.astraStandardPriceBelowTheKInput"); },
   },
@@ -1550,7 +1579,8 @@ export function findHumanModelName(args: { model: string }): string | null {
     "claude-sonnet-4-6[1m]": "Claude Sonnet 4.6 (1M)",
     [DEFAULT_CLAUDE_HAIKU_MODEL]: "Claude Haiku 5.5",
     [LEGACY_CLAUDE_HAIKU_MODEL]: "Claude Haiku 4.5",
-    [CODEX_ASTRA_MODEL]: "GPT-6.2 Astra",
+    [CODEX_ASTRA_MODEL]: "GPT-6.3 Astra",
+    [CODEX_ASTRA_FALLBACK_MODEL]: "GPT-6.2 Astra",
     "gpt-6-astra": "GPT-6 Astra",
     [DEFAULT_CODEX_MODEL]: "GPT-6.2 Sol",
     [DEFAULT_CODEX_SOL_FALLBACK_MODEL]: "GPT-6.1 Sol",

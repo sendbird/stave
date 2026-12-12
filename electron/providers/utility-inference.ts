@@ -193,13 +193,17 @@ function defaultRunners(): UtilityInferenceRunners {
     "claude-code": (args) => runClaudeReadOnlyPrompt(args),
     // Every utility writes text from what Stave passes in: no shell, exec,
     // apps, MCP or network. A read-only sandbox alone still runs commands.
-    codex: (args) =>
-      runCodexReadOnlyPrompt({
+    // The read-only prompt reports the model it ran on (a same-rung
+    // predecessor when the requested one is unavailable) as `model`.
+    codex: async (args) => {
+      const { model: resolvedModel, ...result } = await runCodexReadOnlyPrompt({
         ...args,
         isolated: true,
         toolsDisabled: true,
         runtimeOptions: buildUtilityCodexRuntimeOptions(args),
-      }),
+      });
+      return { ...result, ...(resolvedModel ? { resolvedModel } : {}) };
+    },
     cursor: async (args) => {
       const result = await runAcpUtilityPrompt({
         providerId: "cursor",

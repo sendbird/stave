@@ -47,7 +47,7 @@ describe("frontier effort defaults", () => {
       expect(expert.effort).toBe("medium");
     }
     expect(route(quality, { complexity: "extreme" }).model).toBe(CLAUDE_FABLE_MODEL);
-    expect(route(quality, { complexity: "extreme", currentProviderId: "codex" }).model).toBe("gpt-6.2-astra");
+    expect(route(quality, { complexity: "extreme", currentProviderId: "codex" }).model).toBe("gpt-6.3-astra");
   });
 
   test("each preference runs its own end of the Extreme range", () => {

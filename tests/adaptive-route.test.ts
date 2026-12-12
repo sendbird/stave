@@ -14,7 +14,7 @@ const policy = freezeAdaptivePolicy({ providerId: "codex", model: "gpt-6.2-sol",
 test("adaptive Gateway runs freeze only pinned models and reject an unpinned seed", () => {
   const args = { providerId: "codex" as const, model: "openai/gpt-6-luna", agent: null, settings: null,     draft: { autoRouting: true }, exclusiveModels: ["openai/gpt-6-luna", "moonshotai/kimi-k3"] };
   expect(freezeAdaptivePolicy(args).allowedModels).toEqual(args.exclusiveModels);
-  expect(() => freezeAdaptivePolicy({ ...args, model: "gpt-6.2-astra" })).toThrow("pinned");
+  expect(() => freezeAdaptivePolicy({ ...args, model: "gpt-6.3-astra" })).toThrow("pinned");
 });
 function aggregate(turnCount = 1) {
   const change = createAgentRun({ id: "r", input: buildAgentRunStartInput({ workspaceId: "ws", taskId: "t", agent: { name: "Agent" }, assignment: "Verify", now }),
@@ -36,7 +36,7 @@ test("automatic Decision proposals share pins, same-provider catalog, cooldown a
   const automatic = event(2, "resource-decision", { accepted: true, automatic: true, requestSequence: null, turnCount: 0, model: "gpt-6-luna", effort: "low" });
   // A step-up the work needs is not held; a step-down waits for the cooldown.
   expect(selectAdaptiveRoute(policy, aggregate(1), [automatic], null, { ...proposal, model: "gpt-6.2-sol" }).decision).toMatchObject({ accepted: true, model: "gpt-6.2-sol" });
-  const strong = event(2, "resource-decision", { accepted: true, automatic: true, requestSequence: null, turnCount: 0, model: "gpt-6.2-astra", effort: "high" });
+  const strong = event(2, "resource-decision", { accepted: true, automatic: true, requestSequence: null, turnCount: 0, model: "gpt-6.3-astra", effort: "high" });
   const down = selectAdaptiveRoute(policy, aggregate(1), [strong], null, { ...proposal, model: "gpt-6.1-terra" });
   expect(down.decision).toMatchObject({ accepted: false, reason: "The two-turn cooldown is active." });
   expect(down.cause).toBe("cooldown");
@@ -44,7 +44,7 @@ test("automatic Decision proposals share pins, same-provider catalog, cooldown a
   expect(selectAdaptiveRoute(policy, aggregate(3), [linked, automatic, pending], null, proposal).requestSequence).toBe(3);
 });
 test("the cooldown counts every turn linked since the change, the user's replies included", () => {
-  const placement = event(2, "resource-decision", { accepted: true, automatic: true, requestSequence: null, turnCount: 0, linkedTurnCount: 0, model: "gpt-6.2-astra", effort: "high" });
+  const placement = event(2, "resource-decision", { accepted: true, automatic: true, requestSequence: null, turnCount: 0, linkedTurnCount: 0, model: "gpt-6.3-astra", effort: "high" });
   const reply = event(4, "turn-linked", { stageId: "work", attempt: 1, turnId: "reply-1", reason: "user-reply" });
   // A change that is not a step-up stays under the cooldown.
   const lateral = event(5, "resource-request", { stageId: "work", attempt: 1,
@@ -98,15 +98,15 @@ test("a composer pin overrides the route, frozen pins and proposals until the co
   // While pinned, the automatic proposal and the Agent's request are refused, and supervised turns keep the pin.
   const automatic = selectAdaptiveRoute(policy, aggregate(4), [linked, placement, saved], null, { model: "gpt-6-luna", rationale: "Low" });
   expect(automatic).toMatchObject({ model: "gpt-6.2-sol", cause: "composer-pin" });
-  const asked = event(4, "resource-request", { stageId: "work", attempt: 1, request: { model: "gpt-6.2-astra", reason: "user-request", rationale: "x", evidenceRefs: ["t1"] } });
+  const asked = event(4, "resource-request", { stageId: "work", attempt: 1, request: { model: "gpt-6.3-astra", reason: "user-request", rationale: "x", evidenceRefs: ["t1"] } });
   expect(selectAdaptiveRoute(policy, aggregate(4), [linked, placement, saved, asked]).decision).toMatchObject({ accepted: false, reason: "The model is pinned in the composer." });
   // Back on Auto: the release is recorded once, the model stays, and adaptation resumes from it.
   const released = selectAdaptiveRoute(policy, aggregate(4), [linked, placement, saved], null, undefined, { modelPinned: false, effortPinned: false });
   expect(released).toMatchObject({ model: "gpt-6.2-sol", composerPin: null });
   expect(released.composerDecision).toMatchObject({ source: "composer", modelPinned: false, model: "gpt-6.2-sol" });
   const free = event(5, "resource-decision", released.composerDecision!);
-  expect(selectAdaptiveRoute(policy, aggregate(4), [linked, placement, saved, free], null, { model: "gpt-6.2-astra", effort: "xhigh", rationale: "Harder" }).decision)
-    .toMatchObject({ accepted: true, model: "gpt-6.2-astra" });
+  expect(selectAdaptiveRoute(policy, aggregate(4), [linked, placement, saved, free], null, { model: "gpt-6.3-astra", effort: "xhigh", rationale: "Harder" }).decision)
+    .toMatchObject({ accepted: true, model: "gpt-6.3-astra" });
   expect(selectAdaptiveRoute(policy, aggregate(4), [linked, placement, saved, free], null, undefined, { modelPinned: false, effortPinned: false }).composerDecision).toBeNull();
   // A run that froze its model at start gets it back when the pin is released, instead of staying on the pin.
   const restored = selectAdaptiveRoute(locked, aggregate(4), [linked, placement, saved], null, undefined, { modelPinned: false, effortPinned: false });
@@ -125,19 +125,19 @@ test("a composer pin overrides the route, frozen pins and proposals until the co
     { ...pinSol, effortPinned: true, effort: "ultra" }).composerRefusal).toContain("effort");
 });
 test("an explicit request outranks the automatic proposal and says so", () => {
-  const pending = event(3, "resource-request", { stageId: "work", attempt: 1, request: { model: "gpt-6.2-astra", reason: "user-request", rationale: "Asked", evidenceRefs: ["t1"] } });
-  expect(selectAdaptiveRoute(policy, aggregate(1), [linked, pending], null, { model: "gpt-6-luna", rationale: "Low" })).toMatchObject({ model: "gpt-6.2-astra", cause: "request" });
+  const pending = event(3, "resource-request", { stageId: "work", attempt: 1, request: { model: "gpt-6.3-astra", reason: "user-request", rationale: "Asked", evidenceRefs: ["t1"] } });
+  expect(selectAdaptiveRoute(policy, aggregate(1), [linked, pending], null, { model: "gpt-6-luna", rationale: "Low" })).toMatchObject({ model: "gpt-6.3-astra", cause: "request" });
 });
 test("explicit model and effort pins are frozen without taking a caller authority field", () => {
-  const p = freezeAdaptivePolicy({ providerId: "codex", model: "gpt-6.2-sol", agent: null, settings: null,     draft: { model: "gpt-6.2-astra", modelProviderId: "codex", codexReasoningEffort: "high" } });
+  const p = freezeAdaptivePolicy({ providerId: "codex", model: "gpt-6.2-sol", agent: null, settings: null,     draft: { model: "gpt-6.3-astra", modelProviderId: "codex", codexReasoningEffort: "high" } });
   expect(p).toMatchObject({ modelLocked: true, effortLocked: true, initialEffort: "high" });
-  expect(p.allowedModels[0]).toBe("gpt-6.2-astra");
+  expect(p.allowedModels[0]).toBe("gpt-6.3-astra");
 });
 test("a composer pin wins over a fixed Agent model on its provider; another provider is refused at start", () => {
   const agent = { ...getBuiltinAgent("builder")!, model: { mode: "fixed" as const, providerId: "codex" as const, model: "gpt-6.2-sol", effort: "high" as const } };
-  expect(freezeAdaptivePolicy({ providerId: "codex", model: "gpt-6.2-sol", agent, settings: null,     draft: { model: "gpt-6.2-astra", modelProviderId: "codex" } })).toMatchObject({ allowedModels: expect.arrayContaining(["gpt-6.2-astra"]), modelLocked: true });
-  expect(freezeAdaptivePolicy({ providerId: "codex", model: "gpt-6.2-sol", agent, settings: null, draft: { model: "gpt-6.2-astra", modelProviderId: "codex" } }).allowedModels[0]).toBe("gpt-6.2-astra");
-  expect(freezeAdaptivePolicy({ providerId: "codex", model: "gpt-6.2-astra", agent, settings: null, draft: null }))
+  expect(freezeAdaptivePolicy({ providerId: "codex", model: "gpt-6.2-sol", agent, settings: null,     draft: { model: "gpt-6.3-astra", modelProviderId: "codex" } })).toMatchObject({ allowedModels: expect.arrayContaining(["gpt-6.3-astra"]), modelLocked: true });
+  expect(freezeAdaptivePolicy({ providerId: "codex", model: "gpt-6.2-sol", agent, settings: null, draft: { model: "gpt-6.3-astra", modelProviderId: "codex" } }).allowedModels[0]).toBe("gpt-6.3-astra");
+  expect(freezeAdaptivePolicy({ providerId: "codex", model: "gpt-6.3-astra", agent, settings: null, draft: null }))
     .toMatchObject({ allowedModels: expect.arrayContaining(["gpt-6.2-sol"]), modelLocked: true, effortLocked: true, initialEffort: "high" });
   // A fixed Agent compiles for its own provider only, so a pin on another provider is refused before any turn.
   expect(() => freezeAdaptivePolicy({ providerId: "claude-code", model: "claude-opus-5-5", agent, settings: null,     draft: { model: "claude-opus-5-5", modelProviderId: "claude-code" } })).toThrow("another provider");
