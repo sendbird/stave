@@ -1,3 +1,22 @@
+## [0.36.11](https://github.com/sendbird/stave/compare/v0.36.10...v0.36.11) (2026-12-12)
+
+### Changes
+
+- GPT-6.3 Astra is the frontier Codex model in the model picker, Alt+4 and Auto's Expert and Extreme tiers; settings that chose GPT-6.2 Astra move to GPT-6.3 Astra once and keep their effort.
+- While GPT-6.3 Astra rolls out, a Codex runtime that does not list it or refuses it for the account runs the turn on GPT-6.2 Astra with a visible model-change notice instead of failing; API connections that pin GPT-6.3 Astra keep using it.
+- Rolling a Codex conversation back to an earlier turn works again on current Codex App Server versions.
+- Tars answers in natural, intent-first replies, falls back once to the provider's default model when the chosen one is unavailable, and explains why a failed message stopped and what to do next.
+- Tars can run confirmed requests with the user's configured conversation tools, and recovers pull requests from a missing base, a deleted remote branch or a lost create response; verified work opens ready for review.
+- Repeated fix reviews carry the original assignment once and only the findings still open.
+- The agent run mark on task tabs is centered with the title and the marks beside it.
+
+### References
+
+- [PR #1143](https://github.com/sendbird/stave/pull/1143)
+- [PR #1144](https://github.com/sendbird/stave/pull/1144)
+- [PR #1145](https://github.com/sendbird/stave/pull/1145)
+- [PR #1146](https://github.com/sendbird/stave/pull/1146)
+- [PR #1147](https://github.com/sendbird/stave/pull/1147)
 ## [0.36.10](https://github.com/sendbird/stave/compare/v0.36.9...v0.36.10) (2026-12-10)
 
 ### Changes
