@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
-import { Bot, NotebookPen, Paperclip, SquareArrowOutUpRight } from "lucide-react";
+import { Bot, ListCollapse, ListTree, NotebookPen, Paperclip, SquareArrowOutUpRight } from "lucide-react";
 import { useTranslation } from "@/i18n";
 import { formatAgeCompact, formatNumber } from "@/i18n/format";
 import { Badge } from "@/components/aui/components/Badge";
@@ -31,7 +31,6 @@ import {
   isScratchFileFresh,
   SCRATCH_FRESH_MS,
   scratchItemName,
-  scratchPreviewKind,
 } from "@/lib/workspace-scratch-view";
 import { useAppStore } from "@/store/app.store";
 import {
@@ -40,7 +39,7 @@ import {
 } from "@/store/workspace-scratch-store";
 import { useWorkspaceScratchLive } from "./useWorkspaceScratchLive";
 import { attachScratchFileToComposer } from "./workspace-scratch-attach";
-import { SCRATCH_PREVIEW_ICONS, ScratchFilePreview } from "./WorkspaceScratchPreview";
+import { ScratchFileIcon, ScratchFilePreview } from "./WorkspaceScratchPreview";
 import { scratchPanelStyles as styles } from "./workspace-scratch-panel.styles";
 
 /** Re-renders on an interval while `enabled`, so ages and the "new" marker stay current. */
@@ -75,7 +74,6 @@ function ScratchFileRow(props: {
 }) {
   const { t } = useTranslation(["workspace"]);
   const { file, now } = props;
-  const Icon = SCRATCH_PREVIEW_ICONS[scratchPreviewKind(file.path)];
   return (
     <li>
       <ContextMenu>
@@ -89,7 +87,7 @@ function ScratchFileRow(props: {
             onClick={props.onSelect}
             onDoubleClick={props.onOpenInEditor}
           >
-            <Icon aria-hidden className={sx(styles.rowIcon)} />
+            <ScratchFileIcon path={file.path} />
             <span className={sx(styles.rowName)}>{scratchItemName(file.path)}</span>
             {isScratchFileFresh(file, now) ? (
               <Badge size="sm" tone="accent" variant="soft">
@@ -97,7 +95,6 @@ function ScratchFileRow(props: {
               </Badge>
             ) : null}
             <span className={sx(styles.rowMeta)}>{formatAgeCompact(Math.min(file.mtimeMs, now), now)}</span>
-            <span className={sx(styles.rowMeta)}>{formatFileSize(file.sizeBytes)}</span>
           </Button>
         </ContextMenuTrigger>
         <ContextMenuContent className={sx(styles.contextMenu)}>
@@ -169,18 +166,20 @@ export function WorkspaceScratchPanel(props: { visible: boolean }) {
   const shownCount = filter === "all" ? listing?.fileCount ?? 0 : files.length;
   const shownBytes = filter === "all" ? listing?.totalBytes ?? 0 : files.reduce((sum, file) => sum + file.sizeBytes, 0);
   const items = useMemo(() => groupScratchFiles(files), [files]);
-  // Follows the newest file until the user picks one; a picked file that
-  // disappears falls back to the newest again.
+  // A removed selection must never silently retarget an attachment.
+  const [expandedPath, setExpandedPath] = useState<string | null>(null);
   const picked = selection?.workspaceId === workspaceId
     ? files.find((file) => file.path === selection.path)
     : undefined;
-  const selected = picked ?? files[0];
+  const missing = selection?.workspaceId === workspaceId && !picked;
+  const selected = missing ? undefined : picked ?? files[0];
+  const expanded = Boolean(selected && expandedPath === selected.path);
   const retention = isMainCheckout
     ? t("workspaceScratchPanel.retentionMainCheckout", { count: WORKSPACE_SCRATCH_RETENTION_DAYS })
     : t("workspaceScratchPanel.retentionWorktree");
 
   const openInEditor = (filePath: string) => {
-    void openFileFromTree({ filePath });
+    void openFileFromTree({ filePath, literalPath: true });
   };
   const attach = (filePath: string) => {
     if (rootPath) void attachScratchFileToComposer({ rootPath, filePath });
@@ -240,7 +239,7 @@ export function WorkspaceScratchPanel(props: { visible: boolean }) {
       {(data) => (
         <>
           <div className={sx(styles.toolbar)}>
-            <Select value={filter} onValueChange={(value) => setFilter(value as ScratchFilter)}>
+            <Select value={filter} onValueChange={(value) => { setSelection(null); setExpandedPath(null); setFilter(value as ScratchFilter); }}>
               <SelectTrigger
                 size="sm"
                 aria-label={t("workspaceScratchPanel.filter")}
@@ -267,7 +266,17 @@ export function WorkspaceScratchPanel(props: { visible: boolean }) {
                 ? ` · ${t("workspaceScratchPanel.showingNewest", { count: files.length, formattedCount: formatNumber(files.length) })}`
                 : null}
             </span>
+            {selected && <Button variant="quiet" size="xs" iconOnly
+              aria-label={t(expanded ? "workspaceScratchPanel.showList" : "workspaceScratchPanel.hideList")}
+              aria-expanded={!expanded}
+              onClick={() => {
+                setSelection({ workspaceId, path: selected.path });
+                setExpandedPath(expanded ? null : selected.path);
+              }}>
+              {expanded ? <ListTree /> : <ListCollapse />}
+            </Button>}
           </div>
+          {missing && <p role="status" className={sx(styles.previewNote)}>{t("workspaceScratchPanel.missing")}</p>}
           {files.length === 0 ? (
             <div className={sx(styles.noMatches)} data-testid="workspace-scratch-no-matches">
               <EmptyState.Root variant="plain">
@@ -278,7 +287,7 @@ export function WorkspaceScratchPanel(props: { visible: boolean }) {
             </div>
           ) : (
             <>
-              <div className={sx(styles.listScroller)}>
+              <div hidden={expanded} className={sx(styles.listScroller)}>
                 <ul className={sx(styles.list)} aria-label={t("workspaceScratchPanel.filesLabel")}>
                   {items.map((item) =>
                     item.kind === "file" ? (
@@ -305,7 +314,7 @@ export function WorkspaceScratchPanel(props: { visible: boolean }) {
               </div>
               {props.visible && selected ? (
                 <ScratchFilePreview
-                  key={selected.path}
+                  key={workspaceId + selected.path}
                   rootPath={rootPath}
                   file={selected}
                   onOpenInEditor={openInEditor}

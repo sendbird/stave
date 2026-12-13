@@ -15,7 +15,7 @@ import {
 import { admitTarsFollowUps, claimTarsMessage, releaseTarsFollowUpStart, supersedeStaleTarsFollowUp, tarsAutomaticStartDeferral } from "./tars-follow-up";
 import type { TarsStore } from "../persistence/tars-store";
 import { SaveTarsComposerDraftInputSchema } from "../../src/lib/tars/composer-draft";
-import { TarsAttachmentImageInputSchema } from "../../src/lib/tars/attachment-image";
+import { TarsAttachmentInputSchema } from "../../src/lib/tars/attachment-image";
 import { isTarsStorageBusy, type TarsConversationStore } from "../persistence/tars-conversation-store";
 import type { createSecondaryRunCoordinator } from "./runs/secondary-run-coordinator";
 import { processTarsMessage, tarsMessageRunIdentity, type TarsPlannerContext } from "./tars-planner";
@@ -337,7 +337,7 @@ export function createTarsConversationService(ports: ConversationPorts) {
     const workScope = normalizeTarsClearScopes(input.scopes).includes("work");
     // Refuse before effects: scope/counts and the persisted outcome must describe every item.
     if (workScope && !ports.responsibilities.view.getClear(input.requestId) && rows.length > TARS_CLEAR_MAX_ITEMS) throw new Error("Too many work items to reset at once.");
-    const intent = ports.responsibilities.view.reserveClear(input, workScope ? tarsWorkResetPlan(rows).stop : []);
+    const intent = ports.responsibilities.view.reserveClear(input, workScope ? tarsWorkResetPlan(rows).stop : [], profileId);
     input = intent.input;
     const work = workScope && !ports.responsibilities.view.getClear(input.requestId)
       ? await resetWork(input.requestId, input.source, intent.targets, profileId) : undefined;
@@ -684,11 +684,16 @@ export function createTarsConversationService(ports: ConversationPorts) {
       ports.conversations.saveDraft(SaveTarsComposerDraftInputSchema.parse(rawInput).draft, profileId);
     },
     /** One saved image for its preview in the conversation: the user's own attachment, readable while the service is stopped. */
-    getAttachmentImage(rawInput: unknown, profileId?: string) {
-      const { messageId, index } = TarsAttachmentImageInputSchema.parse(rawInput);
+    getAttachmentImage(rawInput: unknown, profileId: string = TARS_DEFAULT_PROFILE_ID) {
+      const { messageId, index } = TarsAttachmentInputSchema.parse(rawInput);
       const owner = ports.conversations.profileIdOf(messageId);
-      if (profileId && owner && owner !== profileId) return null;
+      if (owner !== profileId) return null;
       return ports.conversations.attachmentImageOf(messageId, index);
+    },
+    getAttachmentFile(rawInput: unknown, profileId: string = TARS_DEFAULT_PROFILE_ID) {
+      const { messageId, index } = TarsAttachmentInputSchema.parse(rawInput);
+      if (ports.conversations.profileIdOf(messageId) !== profileId) return null;
+      return ports.conversations.attachmentFileOf(messageId, index);
     },
     /**
      * Answers one option of a waiting decision. The option is read from saved

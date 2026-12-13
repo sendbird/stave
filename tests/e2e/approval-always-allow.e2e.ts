@@ -344,7 +344,7 @@ async function seedFleet(page: Page, args: { managed: boolean }) {
       }),
     });
   });
-  await page.getByTestId("top-bar").getByRole("button", { name: "Open Fleet View" }).click();
+  await page.getByTestId("top-bar").getByRole("button", { name: "Open Bridge" }).click();
   const needs = page.getByRole("region", { name: "Action required" });
   const row = needs.locator('[data-inbox-entry^="interaction:approval"]');
   await expect(row).toHaveCount(1);

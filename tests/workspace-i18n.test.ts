@@ -39,12 +39,12 @@ test("invalid schedule rules get a Korean UI summary", async () => {
 });
 
 test("presentation getters and counts translate without reimporting modules", async () => {
-  expect(WORKSPACE_TOOLS_PRESENTATION.label).toBe("Workspace Tools");
-  expect(workspaceToolsRunningLabel(1)).toBe("Workspace Tools, 1 process running");
-  expect(workspaceToolsRunningLabel(3)).toBe("Workspace Tools, 3 processes running");
+  expect(WORKSPACE_TOOLS_PRESENTATION.label).toBe("Runner");
+  expect(workspaceToolsRunningLabel(1)).toBe("Runner, 1 process running");
+  expect(workspaceToolsRunningLabel(3)).toBe("Runner, 3 processes running");
   await i18n.changeLanguage("ko");
-  expect(WORKSPACE_TOOLS_PRESENTATION.label).toBe("워크스페이스 도구");
-  expect(workspaceToolsRunningLabel(0)).toBe("워크스페이스 도구");
+  expect(WORKSPACE_TOOLS_PRESENTATION.label).toBe("실행 도구");
+  expect(workspaceToolsRunningLabel(0)).toBe("실행 도구");
   expect(workspaceToolsRunningLabel(1)).toMatch(/1.*실행/);
   expect(workspaceToolsRunningLabel(3)).toMatch(/3.*실행/);
 });

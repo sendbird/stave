@@ -24,7 +24,7 @@ optionally done by another agent) or a Stave action (**Open draft PR**,
   in the command palette, or **Who** in Kickoff.
 - Kickoff and the Issues kickoff sheet no longer offer a playbook.
 - Runs started from a playbook that were still going finish as they are, and their Progress,
-  report and Fleet surfaces keep working.
+  report and Bridge surfaces keep working.
 - Saved playbooks stay as read-only data. Old runs started from playbooks still render
   from them, and the upgrade that moves converted agents to Stave Auto still
   reads them.

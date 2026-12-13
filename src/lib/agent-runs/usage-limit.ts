@@ -25,12 +25,13 @@ export function resolveAgentRunUsageLimitResumeAt(resetsAt: string | null, now: 
  * Older rows without one are re-armed by the host before the next quota check.
  */
 export function awaitsUsageReset(run: Pick<AgentRun, "usageLimit" | "dailyUsageLimit">): boolean {
-  return Boolean(run.dailyUsageLimit || run.usageLimit?.resumeAt);
+  return Boolean(run.dailyUsageLimit || run.usageLimit);
 }
 
 export function describeAgentRunUsageLimit(run: Pick<AgentRun, "usageLimit"> & Partial<Pick<AgentRun, "accountPool" | "dailyUsageLimit">>): string {
   if (run.dailyUsageLimit) return i18n.t("usage:dailyLimit.reached");
-  if (!awaitsUsageReset(run)) return i18n.t("agentRuns:usageLimit.unknownReset");
+  if (!run.usageLimit) return i18n.t("agentRuns:usageLimit.missingReservation");
+  if (!run.usageLimit.resumeAt) return i18n.t("agentRuns:usageLimit.unknownReset");
   // An unreadable usage window re-reads at the resume time; the reset stays unknown.
   const time = run.usageLimit!.resetsAt ?? run.usageLimit!.resumeAt!;
   // A pooled run waits for the earliest reset in its pool and checks every pool account.

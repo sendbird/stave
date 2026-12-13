@@ -27,6 +27,7 @@
     "copyOrbitUrl": "Copy Orbit URL",
     "stop": "Stop",
     "start": "Start",
+    "recentOutput": "Recent output",
     "viewOutput": "View output",
     "executionServiceUnavailable": "Execution service unavailable",
     "lensNavigationFailed": "Lens navigation failed",
@@ -41,7 +42,7 @@
     "loadingProcesses": "Loading processes…",
     "processesCouldNotBeLoaded": "Processes could not be loaded",
     "noProcessesConfigured": "No processes configured",
-    "addALongRunningProcessSuchAs": "Add a long-running process such as a dev server in Workspace Tools settings. Start it here and leave it running while you work.",
+    "addALongRunningProcessSuchAs": "Add a long-running process such as a dev server in Runner settings. Start it here and leave it running while you work.",
     "nothingIsRunningStartAProcessBelow": "Nothing is running. Start a process below and leave it up while you work. Output and stop stay on this tab.",
     "aDetachedProcessIsStillRunning": "A detached process is still running",
     "valueDetachedProcessesAreStillRunning": "{{detachedRunningCount}} detached processes are still running",
@@ -51,21 +52,21 @@
     "triggersCouldNotBeLoaded": "Triggers could not be loaded",
     "noTriggersConfigured": "No triggers configured",
     "connectCommandsOrProcessesToTaskTurn": "Connect commands or processes to task, turn, and pull request lifecycle events in Settings.",
-    "manageWorkspaceTools": "Manage workspace tools",
+    "manageWorkspaceTools": "Manage Runner",
     "lifecycleTriggers": "Lifecycle triggers",
     "recentRuns": "Recent runs",
     "noRecentActivity": "No recent activity",
     "completedCommandsAndProcessesIncludingTheirOutput": "Completed commands and processes, including their output, appear here.",
-    "workspaceTools": "Workspace tools",
+    "workspaceTools": "Runner",
     "stopAllRunningProcesses": "Stop all running processes",
     "stopAll": "Stop all",
-    "refreshWorkspaceTools": "Refresh Workspace tools",
-    "openWorkspaceToolsSettings": "Open Workspace tools settings",
+    "refreshWorkspaceTools": "Refresh Runner",
+    "openWorkspaceToolsSettings": "Open Runner settings",
     "findAWorkspaceTool": "Find a workspace tool",
     "findACommandOrProcess": "Find a command or process…",
     "toolSearchResults": "Tool search results",
     "noMatchingCommandsOrProcesses": "No matching commands or processes.",
-    "workspaceToolsViews": "Workspace tools views",
+    "workspaceToolsViews": "Runner views",
     "outputValue": "Output: {{value1}}",
     "closeOutput": "Close output",
     "waitingForOutput": "Waiting for output…",
@@ -73,7 +74,7 @@
     "orbitUrlIsEmpty": "Orbit URL is empty.",
     "lensCouldNotCreateABrowserView": "Lens could not create a browser view.",
     "lensCouldNotLoadThatUrl": "Lens could not load that URL.",
-    "unavailableTitle": "Workspace Tools unavailable",
+    "unavailableTitle": "Runner unavailable",
     "runningCount": "{{count}} running"
   },
   "scriptEntriesTab": {
@@ -208,8 +209,8 @@
     "failedToSaveExecutionConfig": "Failed to save execution config",
     "reloadTheFileAndReApplyYour": "Reload the file and re-apply your changes.",
     "executionConfigSaved": "Execution config saved",
-    "loadingWorkspaceTools": "Loading workspace tools…",
-    "workspaceToolsUnavailable": "Workspace tools unavailable",
+    "loadingWorkspaceTools": "Loading Runner…",
+    "workspaceToolsUnavailable": "Runner unavailable",
     "selectAWorkspaceToEditItsProcesses": "Select a workspace to edit its processes and commands.",
     "unsaved": "Unsaved",
     "inSync": "In sync",
@@ -258,7 +259,7 @@
     "expectedAnObjectInValue": "Expected an object in {{filePath}}.",
     "invalidJsonInValue": "Invalid JSON in {{filePath}}.",
     "failedToReadExecutionConfig": "Failed to read execution config.",
-    "fixTheValueSectionInWorkspaceTools": "Fix the {{block}} section in Workspace tools settings before adding an entry.",
+    "fixTheValueSectionInWorkspaceTools": "Fix the {{block}} section in Runner settings before adding an entry.",
     "executionConfigChangedOnDiskRefreshAnd": "Execution config changed on disk. Refresh and try again.",
     "failedToSaveExecutionConfig": "Failed to save execution config."
   },
@@ -288,14 +289,10 @@
   "workspaceToolsPresentation": {
     "value1ProcessRunning": "{{value1}}, 1 process running",
     "valueValueProcessesRunning": "{{value1}}, {{runningCount}} processes running",
-    "processes": "Processes",
-    "startADevServerOrOtherLong": "Start a dev server or other long-running process. Closing this panel leaves it running.",
-    "commands": "Commands",
-    "runASavedCheckBuildOrRepository": "Run a saved check, build, or repository command and inspect its output.",
-    "triggers": "Triggers",
-    "chooseWhichCommandsRunWhenWorkStarts": "Choose which commands run when work starts, finishes, or changes. You can also run a trigger now.",
-    "runs": "Runs",
-    "reviewRecentOutputAndFailuresFromCommands": "Review recent output and failures from commands and processes in this workspace."
+    "processes": "Services & commands",
+    "startADevServerOrOtherLong": "Start a service or run a command. Closing Runner leaves it running.",
+    "runs": "Command history",
+    "reviewRecentOutputAndFailuresFromCommands": "The latest output of each finished service or command appears here."
   },
   "constants": {
     "taskCreated": "Task Created",
@@ -312,7 +309,7 @@
     "runsAfterStaveOpensAPullRequest": "Runs after Stave opens a pull request."
   },
   "workspaceTools": {
-    "title": "Workspace Tools"
+    "title": "Runner"
   },
   "additionalCopy": {
     "message26": "Filesystem bridge unavailable.",

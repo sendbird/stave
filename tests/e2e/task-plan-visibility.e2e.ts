@@ -15,8 +15,8 @@ for (const width of [384, 760]) {
       await expect(panelPlan.locator('[aria-live="polite"]')).toHaveText(["", ""]);
       const run = page.getByTestId("agent-run-bar");
       // The step leads; the count is said once, by the segment, never as words too.
-      await expect(run.locator("p").first()).toHaveText(/^Implement the fix/);
-      await expect(run.locator("p").first()).not.toContainText("Plan 1/3");
+      await expect(run.getByTestId("shelf-run-text")).toHaveText(/^Implement the fix/);
+      await expect(run.getByTestId("shelf-run-text")).not.toContainText("Plan 1/3");
       await expect(run.getByTestId("composer-shelf-todo-progress")).toContainText("1/3");
       await expect(page.getByTestId("shelf-plan")).toHaveCount(0);
       await expect(shelf.locator("details")).toHaveCount(0);
@@ -48,7 +48,7 @@ for (const width of [384, 760]) {
         expect(Math.abs((row.markTop + row.markHeight / 2) - (row.top + row.lineHeight / 2))).toBeLessThanOrEqual(1);
       }
       await page.getByRole("button", { name: "Finish worker", exact: true }).click();
-      await expect(run.locator("p").first()).toContainText("Review the result and verify every affected surface");
+      await expect(run.getByTestId("shelf-run-text")).toContainText("Review the result and verify every affected surface");
       // Then it says only what changed, with the count.
       await expect(panelPlan.locator('[aria-live="polite"]').filter({ hasText: "1 of 3 complete" })).toHaveCount(1);
       await page.getByRole("button", { name: "Save between turns", exact: true }).click();
@@ -75,11 +75,11 @@ for (const width of [384, 760]) {
 }
 
 
-test("ordinary tasks expose their latest plan before the flow in the panel's Steps", async ({ page }) => {
-  // The direct task's last turn failed, so the panel opens Details on it.
+test("ordinary tasks expose their latest plan before the flow in Overview", async ({ page }) => {
+  // The direct task opens on Overview.
   await page.goto("/?stavePreview=task-panel&task=plain&panelWidth=384");
   await page.getByTestId("task-section-steps").click();
-  const panel = page.getByRole("tabpanel", { name: "Steps", exact: true });
+  const panel = page.getByRole("tabpanel", { name: "Overview", exact: true });
   await expect(panel.getByRole("group", { name: "Plan", exact: true })).toBeVisible();
   const order = await panel.evaluate((element) => {
     const plan = element.querySelector('[data-aui-component="plan"], [role="group"]');

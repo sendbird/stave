@@ -204,7 +204,7 @@ describe("Fleet controls on Tars-owned work", () => {
         initialSettings: { providerId: "codex", model: "test-model", maxTurns: 30 } }));
       expect(tarsRecordText(render())).toContain("Pause Verified result Applied");
       expect(tarsRecordText(render())).toContain("Take over Verified result Applied");
-      expect(render()).toContain('aria-label="You did this in Fleet"');
+      expect(render()).toContain('aria-label="You did this in Bridge"');
       applyAppLocale("ko"); await i18n.changeLanguage("ko");
       try { expect(tarsRecordText(render())).toContain("일시 정지 Verified result 적용됨"); } finally { applyAppLocale("en"); await i18n.changeLanguage("en"); }
     } finally { host.close(); }

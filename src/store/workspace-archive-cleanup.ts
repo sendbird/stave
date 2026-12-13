@@ -1,5 +1,6 @@
 import { i18n } from "@/i18n/runtime";
 import { normalizeComparablePath } from "@/lib/source-control-worktrees";
+import type { WorkspaceCleanupActArgs } from "@/lib/workspace-cleanup-contract";
 import {
   normalizeArchivedWorkspacePaths,
   type RecentRepositoryState,
@@ -61,6 +62,27 @@ export function getLinkedWorktreePathSetForRepository(args: {
       paths: repository?.linkedWorkspacePaths,
     }),
   );
+}
+
+export type WorkspaceArchiveConfirmation = {
+  repositoryPath: string;
+  checkout: NonNullable<WorkspaceCleanupActArgs["confirmedCheckout"]>;
+};
+
+/** Capture the checkout shown in the dialog before a switch or registry refresh can replace it. */
+export function archiveCheckout(
+  state: Pick<RecentRepositoryState, "workspacePathById" | "workspaceBranchById"> & {
+    repositoryPath: string | null;
+    recentRepositories: RecentRepositoryState[];
+  },
+  workspaceId: string,
+): WorkspaceArchiveConfirmation["checkout"] {
+  const path = state.workspacePathById[workspaceId] ?? "";
+  return {
+    path,
+    branch: state.workspaceBranchById[workspaceId] ?? "",
+    linked: getLinkedWorktreePathSetForRepository(state).has(normalizeComparablePath(path)),
+  };
 }
 
 /**

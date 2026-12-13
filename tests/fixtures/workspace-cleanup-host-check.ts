@@ -91,6 +91,25 @@ try {
   assert.equal(existsSync(path), true);
   git(path, "checkout", "feature");
   git(repo, "branch", "-d", "other-head");
+  for (const difference of [{ path: path + "-other" }, { branch: "other-head" }, { linked: true }]) {
+    const refused = await act("archive", { confirmedCheckout: { path, branch: "feature", linked: false, ...difference } });
+    assert.equal(refused.reason, "ownershipChanged");
+    assert.equal(existsSync(path), true);
+  }
+  // A run starts after the last Git inspection, before the synchronous archive write.
+  const creationOptions = store.readWorkspaceCreationOptions.bind(store);
+  const activeRuns = store.agentRuns.listActiveAgentRuns.bind(store.agentRuns);
+  store.readWorkspaceCreationOptions = args => {
+    const result = creationOptions(args);
+    store.agentRuns.listActiveAgentRuns = () => [{ workspaceId, id: "late-run", state: "running" }] as ReturnType<typeof activeRuns>;
+    return result;
+  };
+  const lateRun = await act("archive", { preserveLocalWork: true, force: true });
+  store.readWorkspaceCreationOptions = creationOptions;
+  store.agentRuns.listActiveAgentRuns = activeRuns;
+  assert.equal(lateRun.reason, "runningRun");
+  assert.equal(existsSync(path), true);
+  assert.equal(store.listArchivedWorkspacesPersistence().length, 0);
   // Inject only the archive write failure; the real checkout and SQLite history must survive.
   const archiveWorkspace = store.archiveWorkspacePersistence.bind(store);
   store.archiveWorkspacePersistence = () => { throw new Error("fixtureArchiveWriteFailed"); };

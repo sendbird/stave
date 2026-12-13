@@ -1,3 +1,7 @@
+import { TarsFilePreviewProvider } from "./TarsFilePreview";
+import { ConversationMedia } from "@/components/ai-elements/conversation-media";
+import { LinkifiedText } from "@/components/ui/linkified-text";
+import { tarsMedia } from "./TarsAttachmentImages";
 import { stageTarsPrCiFix } from "./ask-tars";
 import { tarsCiPullRequest } from "@/lib/tars/pr-ci";
 import { tarsReplyLacksNextStep } from "@/lib/tars/reply-next-step";
@@ -169,7 +173,7 @@ export function TarsConversationMessage({ message, receipts, name, busy, onCance
     .map((entry) => entry.receipt).filter(receipt => !isTarsBatchAction(receipt.action) || receipt.status === "rejected");
   const origin = message.origin;
   const userWords = !origin;
-  const bubble = message.text ? <div className={sx(chrome.userBubble)} data-tars-user-bubble=""><MessageContent><p className={sx(chrome.messageText)}>{message.text}</p></MessageContent></div> : null;
+  const bubble = message.text ? <div className={sx(chrome.userBubble)} data-tars-user-bubble=""><MessageContent><LinkifiedText as="p" className={sx(chrome.messageText)} text={message.text} /></MessageContent></div> : null;
   // An automatic follow-up the work outran was never sent: its line says so itself, as one item, with no "Cancelled" status under it.
   const superseded = origin?.kind === "followUp" && message.state === "cancelled";
   // A chosen option is recorded on its card; an automatic follow-up (or a re-ask) says why it exists, with its time on the rail. Neither is shown as the user's words.
@@ -229,7 +233,11 @@ export function TarsConversationMessage({ message, receipts, name, busy, onCance
         {origin?.kind === "answer" ? null
           // The user's words sit on the trailing side in a bubble no wider than they need, under what came with them; Tars's reply reads full-width.
           : <Message from="user" aria-label={t("shell:tars.conversation.you")} data-tars-user-message=""><div className={sx(chrome.userColumn)}>
-            {message.target ? <p className={sx(selectionStyles.messageTarget)} data-tars-message-target={message.target.responsibilityId}>{t("shell:tars.selection.messageTarget", { title: titleOf?.(message.target.responsibilityId) ?? message.target.responsibilityId })}</p> : null}
+            {message.target ? <p className={sx(selectionStyles.messageTarget)} data-tars-message-target={message.target.responsibilityId}>
+              {context?.rowOf?.(message.target.responsibilityId)
+                ? <TarsWorkChip title={titleOf?.(message.target.responsibilityId) ?? message.target.responsibilityId} responsibilityId={message.target.responsibilityId} />
+                : t("shell:tars.selection.messageTarget", { title: titleOf?.(message.target.responsibilityId) ?? message.target.responsibilityId })}
+            </p> : null}
             <TarsMessageAttachments messageId={message.id} attachments={message.attachments ?? []} workingChanges={Boolean(message.includeWorkingChanges)}
               unsentMarkdown={message.state === "answered" && !message.decision?.actions.some((action) =>
                 action.kind === "control" && action.input?.savedMarkdown) ? message.savedMarkdown : undefined} />
@@ -534,6 +542,9 @@ export function TarsConversation({ state, name, initialSettings, titleOf, rowOf,
   // The transcript and the composer take the same width step, measured on this column.
   return <div className={sx(styles.chat, transcriptWidthStyles.surface, floor && trayStyles.conversationFloor)} style={textScale} data-tars-chat="">
     <Conversation className={sx(widthTheme)}>
+      <TarsFilePreviewProvider key={draftProfileId}>
+      <ConversationMedia testId="tars-attachment-viewer"
+        collect={() => timeline.flatMap(item => item.kind === "message" ? tarsMedia(item.value) : [])}>
       <ConversationContent scrollScopeKey="personal-representative" autoScrollKey={`${scrollKey}|error:${state.error ?? ""}`} data-testid="tars-transcript">
         {targetUnavailable ? <p role="status">{t("shell:tars.taskRequest.unavailable")}</p> : null}
         {!state.available ? <p role="status">{t("shell:tars.conversation.unavailable")}</p> : null}
@@ -555,6 +566,8 @@ export function TarsConversation({ state, name, initialSettings, titleOf, rowOf,
           onRetry={() => void (sendFailed ? submit(useTarsDraftStore.getState().text) : state.refresh())} /> : null}
         </TarsRecordOpenWorkContext>
       </ConversationContent>
+      </ConversationMedia>
+      </TarsFilePreviewProvider>
       <ConversationScrollButton />
     </Conversation>
     {sidePanel}

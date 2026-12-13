@@ -219,7 +219,7 @@
     },
     "tabs": {
       "sync": "동기화",
-      "tools": "워크스페이스 도구"
+      "tools": "실행 도구"
     }
   },
   "welcome": {
@@ -239,7 +239,7 @@
       },
       "review": {
         "lead": "3. 리뷰하고 이어 갑니다.",
-        "body": "Fleet에는 확인이 필요한 작업이 표시됩니다. 작업을 열어 결과와 검사를 리뷰한 다음 변경을 요청하거나 다음 작업을 진행합니다."
+        "body": "브리지에는 확인이 필요한 작업이 표시됩니다. 작업을 열어 결과와 검사를 리뷰한 다음 변경을 요청하거나 다음 작업을 진행합니다."
       }
     },
     "accountsHint": "Stave는 이 컴퓨터에 로그인된 Claude 및 Codex 계정을 사용합니다. 다른 계정은 <link>계정 설정</link>에서 추가할 수 있습니다."
@@ -512,7 +512,7 @@
     "archiveWorkspaceValueItIsALinked": "\"{{value1}}\" 워크스페이스를 보관하시겠습니까? 외부 워크트리와 브랜치, 모든 작업과 메시지 및 기록을 유지합니다. 보관됨 또는 워크스페이스 정리에서 복원할 수 있습니다.",
     "archiveWorkspaceValueStaveWillRemoveThe": "\"{{value1}}\" 워크스페이스를 보관하시겠습니까? 커밋하지 않은 변경 사항을 저장한 뒤 워크트리를 제거합니다. .env 등 Git이 무시하는 민감 파일은 복원할 수 있도록 저장합니다. 의존성, 빌드 결과물, 캐시 등 나머지 무시 파일은 삭제됩니다. 로컬 커밋을 포함한 브랜치와 대화 기록은 유지합니다. 보관됨 또는 워크스페이스 정리에서 복원할 수 있습니다.",
     "repositories": "저장소",
-    "workQueue": "작업 대기열",
+    "workQueue": "레이더",
     "answerNeeded": "응답 필요",
     "approvalNeeded": "승인 필요",
     "runFailed": "실행 실패",
@@ -533,7 +533,7 @@
       "workspaceDisplayMode": "워크스페이스 표시 방식",
       "searchWorkspaces": "워크스페이스 검색",
       "clearWorkspaceSearch": "워크스페이스 검색 지우기",
-      "workQueueLane": "작업 대기열: {{value1}}",
+      "workQueueLane": "레이더: {{value1}}",
       "toggleProject": "프로젝트 {{value1}} 펼치기 또는 접기",
       "newProjectWorkspace": "{{value1}}에 새 워크스페이스 만들기",
       "refreshProjectWorkspaces": "{{value1}}의 워크스페이스 새로 고침",
@@ -1391,8 +1391,8 @@
     "message15": "편집 중에 저장된 지침이 변경되었습니다. 초안은 보관됩니다. 필요한 변경 내용을 복사한 다음 저장된 지침을 불러오세요.",
     "message16": "지침이 저장되었는지 확인할 수 없습니다. 초안은 보관됩니다. 나가기 전에 다시 시도하세요.",
     "message17": "항목을 저장하기 전에 이 워크스페이스로 돌아오세요.",
-    "message18": "항목을 저장했습니다. 워크스페이스 도구를 새로 고침하면 표시됩니다.",
-    "message19": "항목을 저장하거나 새로 고침하지 못했습니다. 입력 내용은 보관됩니다. 워크스페이스 도구를 확인한 다음 다시 시도하세요.",
+    "message18": "항목을 저장했습니다. 실행 도구를 새로 고침하면 표시됩니다.",
+    "message19": "항목을 저장하거나 새로 고침하지 못했습니다. 입력 내용은 보관됩니다. 실행 도구를 확인한 다음 다시 시도하세요.",
     "message23": "GitHub를 조회할 수 없습니다.",
     "message24": "GitHub PR 정보를 불러올 수 없습니다.",
     "message25": "GitHub PR 정보를 불러올 수 없습니다.",
@@ -1403,11 +1403,11 @@
   },
   "workQueueSettlement": {
     "autoSettled_other": "워크스페이스 {{count}}개를 정리했습니다",
-    "autoSettledDetail": "마지막 메시지 뒤에 PR이 머지됐거나 한동안 활동이 없었습니다. 아무것도 삭제하지 않았으며, 작업 대기열의 정리됨에서 다시 꺼낼 수 있습니다.",
+    "autoSettledDetail": "마지막 메시지 뒤에 PR이 머지됐거나 한동안 활동이 없었습니다. 아무것도 삭제하지 않았으며, 레이더의 정리됨에서 다시 꺼낼 수 있습니다.",
     "undo": "되돌리기",
     "settled": "{{name}} 정리됨",
     "snoozed": "{{name}} 미뤄 둠",
-    "actions": "{{name}} 작업 대기열 메뉴",
+    "actions": "{{name}} 레이더 메뉴",
     "settle": "정리",
     "snoozeHour": "1시간 미루기",
     "snoozeTomorrow": "내일까지 미루기",
@@ -1461,7 +1461,12 @@
     "moveLeftoverToTrash": "휴지통으로 이동",
     "leftoverTrashed": "폴더를 휴지통으로 옮겼습니다. 이제 워크스페이스를 복원할 수 있습니다.",
     "sensitiveFilesSkipped_other": "저장 한도를 초과했거나 지원하지 않는 링크여서 민감 파일 {{count}}개를 저장하지 않았습니다.",
-    "archiveConfirm": "관리 대상 워크트리를 제거합니다. 로컬 커밋을 포함한 브랜치와 모든 작업, 메시지 및 기록을 유지합니다. Git이 무시하는 민감 파일은 복원할 수 있도록 저장합니다. 의존성, 빌드 결과물, 캐시 등 나머지 무시 파일은 삭제됩니다. 보관한 워크스페이스는 복원할 수 있습니다.",
+    "archiveTitle": "워크스페이스를 보관할까요?",
+    "archiveAction": "보관하기",
+    "archiveConfirm": "보관한 워크스페이스는 나중에 복원할 수 있습니다.",
+    "archiveKeeps": "남는 항목 · 브랜치와 로컬 커밋, 작업과 메시지, 작업 기록, 외부 폴더, Git이 무시하는 파일 중 Stave가 민감하다고 판단한 파일",
+    "archiveRemoves": "지울 항목 · Stave가 만든 작업 폴더와 그 안의 Scratch 파일, Git이 무시하는 나머지 파일. 필요한 파일은 먼저 다른 곳에 복사하세요.",
+    "archiveChanged": "{{name}} 보관을 중단했습니다",
     "deleteConfirm": "선택한 워크스페이스와 모든 작업, 메시지, 턴 및 이벤트를 영구 삭제합니다. 변경 사항이 없는 워크트리를 제거합니다. 아래에서 선택하지 않으면 브랜치는 유지합니다. 이 작업은 되돌릴 수 없습니다.",
     "branchConfirm": "선택한 브랜치를 삭제합니다. 강제 삭제를 직접 허용하지 않으면 병합되지 않은 브랜치는 삭제하지 않습니다.",
     "alsoDeleteBranch": "삭제 가능한 브랜치도 삭제",
@@ -1673,6 +1678,9 @@
     "alreadyPreparing": "{{name}} 워크스페이스를 아직 준비하고 있습니다. 끝날 때까지 기다리거나 사이드바에서 여세요."
   },
   "workspaceScratchPanel": {
+    "showList": "파일 목록 보기",
+    "hideList": "파일 목록 숨기기",
+    "missing": "선택한 파일이 목록에서 사라졌습니다. 미리 보거나 첨부할 파일을 다시 선택하세요.",
     "expand": "크게 보기",
     "loadHtml": "HTML 미리보기 열기 ({{size}})",
     "nextPage": "이어서 읽기",
@@ -1699,6 +1707,7 @@
     "railLabelUnseen": "스크래치, 새 파일 있음",
     "attachToMessage": "메시지에 첨부",
     "attached": "메시지에 첨부했습니다: {{name}}",
+    "attachTargetChanged": "대화나 작업 공간이 바뀌어 {{name}} 파일을 첨부하지 않았습니다.",
     "attachFailed": "첨부하지 못했습니다: {{name}}",
     "showingTail": "{{total}} 중 마지막 {{size}}만 표시합니다.",
     "agentGroup": "하위 에이전트 {{id}}",

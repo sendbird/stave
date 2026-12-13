@@ -25,8 +25,8 @@ Stave keeps the 50 most recent notifications and deletes older ones automaticall
 
 - Click the bell icon in the top bar.
 - A badge shows how many unread items you have.
-- The bell holds the same inbox as [Fleet View](fleet-needs-me.md), drawn with
-  the same rows: every request, failure, result and pull request item Fleet
+- The bell holds the same inbox as [Bridge](fleet-needs-me.md), drawn with
+  the same rows: every request, failure, result and pull request item Bridge
   lists, plus notifications that no longer have an item behind them. An item
   reads and is read the same in both places.
 - `All` lists the whole inbox, `Unread` the items you have not opened, and
@@ -37,7 +37,7 @@ Stave keeps the 50 most recent notifications and deletes older ones automaticall
   are settled, since Stave would raise them again when it next starts. When
   History holds only those, `Clear history` is unavailable, and the message
   after clearing says how many stayed.
-- Opening an item reads it, in the bell or in Fleet. `Mark read` reads it
+- Opening an item reads it, in the bell or in Bridge. `Mark read` reads it
   without opening, and `Mark all read` reads everything.
 - With a row focused, `ArrowUp` and `ArrowDown` move between rows and `Enter`
   opens one.
@@ -165,7 +165,7 @@ notification, not one per agent run.
 
 ## Related Docs
 
-- [Fleet Action Required](fleet-needs-me.md)
+- [Bridge Action Required](fleet-needs-me.md)
 - [Runtime Safety Controls](provider-sandbox-and-approval.md)
 - [Latest Turn Summary](workspace-latest-turn-summary.md)
 - [Command Palette](command-palette.md)

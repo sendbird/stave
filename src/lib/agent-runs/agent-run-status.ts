@@ -197,7 +197,7 @@ export function describeAgentRunStatus(detail: AgentRunDetail, decision: AgentRu
     const reason = agentRun.reasonDetail ?? i18n.t("agentRuns:agentRunStatus.extraCopy213");
     switch (agentRun.pauseReason) {
       case "usage-limit": {
-        if (agentRun.dailyUsageLimit) return waiting(i18n.t("agentRuns:badge.usageLimit"), describeAgentRunUsageLimit(agentRun));
+        if (agentRun.dailyUsageLimit || (agentRun.usageLimit && !agentRun.usageLimit.resumeAt)) return waiting(i18n.t("agentRuns:badge.usageLimit"), describeAgentRunUsageLimit(agentRun));
         const resumeAt = agentRun.usageLimit?.resumeAt;
         return resumeAt
           ? waiting(i18n.t("agentRuns:badge.usageWait", { time: formatDateTime(resumeAt) }), describeAgentRunUsageLimit(agentRun))

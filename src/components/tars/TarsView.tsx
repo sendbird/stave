@@ -6,7 +6,7 @@ import { ReportArtifactPreviewProvider } from "@/components/agent-runs/ReportArt
 import { Tooltip } from "@/components/aui/components/Tooltip";
 import { matchesKeybinding } from "@/lib/keybindings/keybinding-registry";
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
-import { ListTodo, Settings, X } from "lucide-react";
+import { ListTodo, Minimize2, Settings, X } from "lucide-react";
 import { TarsHeaderMenu } from "./TarsHeaderMenu";
 import { TarsMark } from "./TarsMark";
 import { useTranslation } from "@/i18n";
@@ -48,7 +48,7 @@ import { TarsBlockedNextSteps } from "./TarsBlockedNextSteps";
 import { TarsResultProvider } from "./TarsResultCard";
 import { useTarsExecutionPath, useTarsRunDetails } from "./use-tars-run-details";
 import { TarsSettings } from "./TarsSettings";
-import { TarsOutputsButton, TarsTray, TarsTrayGroupingButton, TarsTrayStatusNote, TarsTrayToggle, type TarsTrayActions } from "./TarsTray";
+import { TarsOutputsButton, TarsQuickAnswer, TarsTray, TarsTrayGroupingButton, TarsTrayStatusNote, TarsTrayToggle, type TarsTrayActions } from "./TarsTray";
 import { TarsRecordOpenTaskContext } from "./TarsRecord";
 import { tarsTaskOpens } from "@/lib/tars/card-view";
 import { useTarsPublish } from "./use-tars-publish";
@@ -154,8 +154,15 @@ function TarsViewContent({ profile }: { profile: TarsProfile | null }) {
   const [trayPopoverOpen, setTrayPopoverOpen] = useState(false);
   const [trayGrouped, setTrayGrouped] = useState(false);
   useEffect(() => {
-    if (pinned ? !pinnedTrayOpen : !trayPopoverOpen) setTrayGrouped(false);
-  }, [pinned, pinnedTrayOpen, trayPopoverOpen]);
+    if (!pinned && !trayPopoverOpen) setTrayGrouped(false);
+  }, [pinned, trayPopoverOpen]);
+  // Collapsing a pinned tray releases its live card subscriptions. Restore the position on return.
+  const trayScroll = useRef(0);
+  const restoreTrayScroll = useCallback((element: HTMLDivElement | null) => {
+    if (!element) return;
+    element.scrollTop = trayScroll.current;
+    return () => { trayScroll.current = element.scrollTop; };
+  }, []);
   const { failedTask, openingTask } = useTarsTaskOpenLifecycle(snapshot?.responsibilities);
   const [navigationError, setNavigationError] = useState(false);
   // A retried click keeps its request ID, so a lost acknowledgement cannot apply twice.
@@ -455,7 +462,8 @@ function TarsViewContent({ profile }: { profile: TarsProfile | null }) {
   return <div ref={viewRef} className={sx(styles.root, textWrap.keepAll)} data-testid="tars-view" data-tars-tray-pinned={pinned ? "true" : "false"} onKeyDown={onKeyDown}>
     <GlobalPageHeader compactTitle title={<TarsProfileTitle bridge={sharedApi} active={profile} fallbackName={name}
       globalAutonomy={conversation.conversation?.settings?.autonomy ?? TARS_DEFAULT_AUTONOMY} />} titleIcon={<TarsMark />} actions={<div className={sx(styles.actions)}>
-      <TarsTrayToggle pinned={pinned} counts={headerCounts} status={trayStatus} open={trayOpen} onOpenChange={onTrayOpenChange} panelId={trayId} headerActions={trayGrouping}>{trayBody}</TarsTrayToggle>
+      <TarsTrayToggle pinned={pinned} compact={!trayOpen && !side && trayStatus === "ready" ? tray : undefined} counts={headerCounts} status={trayStatus} open={trayOpen} onOpenChange={onTrayOpenChange} panelId={trayId} headerActions={trayGrouping}>{trayBody}</TarsTrayToggle>
+      {pinned && !trayOpen && !side && trayStatus === "ready" ? <TarsQuickAnswer model={tray} actions={trayActions} /> : null}
       <TarsActivityPanel open={activityOpen} onOpenChange={setActivityOpen} conversation={conversation.conversation} responsibilities={snapshot ? responsibilities : null}
         onEditRequest={text => controller.current?.insert(text)} onOpenDecision={id => controller.current?.showDecisionById(id)}
         failed={Boolean(conversation.error)} onReload={() => void conversation.refresh()} onOpenWork={(id) => openSide({ responsibilityId: id, kind: "brief" })} />
@@ -498,8 +506,11 @@ function TarsViewContent({ profile }: { profile: TarsProfile | null }) {
       {/* Folded, not removed, while the side view has its column: what opened the side view is still there to take focus back. */}
       {pinned && pinnedTrayOpen ? <aside id={trayId} hidden={Boolean(sideView)} className={sx(trayStyles.panel, Boolean(sideView) && trayStyles.panelFolded)} aria-labelledby={`${trayId}-title`} data-tars-tray-panel="">
         <div className={sx(trayStyles.panelHeader, panelBarStyles.bar)}><h2 id={`${trayId}-title`} className={sx(panelBarStyles.headerTitle, trayStyles.panelTitle)}>
-          <ListTodo aria-hidden className={sx(panelBarStyles.headerIcon)} />{t("shell:tars.tray.title")}</h2>{trayGrouping}</div>
-        <div className={sx(trayStyles.panelBody)}>{trayBody}</div>
+          <ListTodo aria-hidden className={sx(panelBarStyles.headerIcon)} />{t("shell:tars.tray.title")}</h2>{trayGrouping}
+          <Tooltip content={t("shell:tars.tray.compact")}><Button variant="ghost" size="icon-sm" aria-label={t("shell:tars.tray.compact")}
+            data-tars-collapse="" onClick={() => { onTrayOpenChange(false); trayIndicator()?.focus(); }}><Minimize2 aria-hidden /></Button></Tooltip>
+        </div>
+        <div ref={restoreTrayScroll} className={sx(trayStyles.panelBody)}>{trayBody}</div>
       </aside> : null}
     </div>
     <VisuallyHidden aria-live="polite" role="status" data-tars-queue-notice="">{queueNotice}</VisuallyHidden>

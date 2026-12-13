@@ -201,7 +201,7 @@ test("in Fleet view the stack stays clear of the Action required band", async ({
   await seedShell(page, "en");
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/");
-  await page.getByTestId("top-bar").getByRole("button", { name: "Open Fleet View" }).click();
+  await page.getByTestId("top-bar").getByRole("button", { name: "Open Bridge" }).click();
   const band = page.locator("[data-fleet-inbox-band]");
   await expect(band).toBeVisible();
   await raiseToasts(page);

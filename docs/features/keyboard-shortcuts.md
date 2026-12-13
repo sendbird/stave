@@ -32,14 +32,14 @@ Ctrl-only combinations stay with the shell (for example Ctrl+C).
   Tabs whose task, file, or workspace is gone are skipped. Terminals and CLI
   sessions cannot be reopened, because closing them ends their process.
 - `Cmd/Ctrl+[` and `Cmd/Ctrl+]` go back and forward through the tasks, files,
-  Lens tabs, and views (Fleet View, Schedules, Issues, Agents, AI usage) you
+  Lens tabs, and views (Bridge, Schedules, Issues, Agents, AI usage) you
   visited, across workspaces, the way a browser does. Visiting somewhere new
   after going back drops the forward steps. Closing a view, with its close
-  button or `Esc`, also goes back one step: close Agents opened from Fleet and
-  you are in Fleet again. A task opened from Fleet shows a **Fleet** back
+  button or `Esc`, also goes back one step: close Agents opened from Bridge and
+  you are in Bridge again. A task opened from Bridge shows a **Bridge** back
   button in its pane header.
 - `Cmd/Ctrl+Z` outside a text field undoes the last **Settle** or **Snooze** in
-  the Work queue while its Undo toast is still showing.
+  Radar while its Undo toast is still showing.
 
 ## Moving Between Regions
 
@@ -57,7 +57,7 @@ Ctrl-only combinations stay with the shell (for example Ctrl+C).
 | Action | Keys | Where |
 | --- | --- | --- |
 | Go home | `Cmd/Ctrl+K` then `H` | Anywhere |
-| Open Fleet View | `Cmd/Ctrl+K` then `F` | Anywhere |
+| Open Bridge | `Cmd/Ctrl+K` then `F` | Anywhere |
 | Open Schedules | `Cmd/Ctrl+K` then `A` | Anywhere |
 | Open Issues | `Cmd/Ctrl+K` then `T` | Anywhere |
 | Open Agents | `Cmd/Ctrl+K` then `G` | Anywhere |
@@ -92,7 +92,7 @@ Ctrl-only combinations stay with the shell (for example Ctrl+C).
 | Open explorer panel | `Cmd/Ctrl+K` then `E` | Anywhere |
 | Search in files | `Cmd/Ctrl+Shift+F` | Anywhere |
 | Toggle information panel | `Cmd/Ctrl+K` then `I` | Anywhere |
-| Open Workspace Tools | `Cmd/Ctrl+K` then `S` | Anywhere |
+| Open Runner | `Cmd/Ctrl+K` then `S` | Anywhere |
 | Open Lens tab | `Cmd/Ctrl+K` then `L` | Anywhere |
 | Visual comment | `Cmd/Ctrl+Alt+.` | Lens, not while typing; change it in Settings |
 | Focus editor | `Cmd/Ctrl+K` then `\` | Anywhere |
@@ -117,7 +117,7 @@ choice.
 | Stage comment | `Cmd/Ctrl+Enter` | While typing in the composer; change it in Settings |
 | Stop active turn | `Esc` | Task pane or composer |
 | Allow request once | `Cmd/Ctrl+Enter` | Active task with a pending request, not while typing, or from the empty composer. A plain `Enter` never allows a request |
-| Allow an approval once | `Cmd/Ctrl+Enter` | Focus inside an approval card: the conversation, a Fleet panel or a delegated task's slot. `Esc` never denies a request |
+| Allow an approval once | `Cmd/Ctrl+Enter` | Focus inside an approval card: the conversation, a Bridge panel or a delegated task's slot. `Esc` never denies a request |
 | Answer with guidance | `Tab` | Active task with a pending request, not while typing |
 | Choose an answer | `1..9` | An agent question in the composer, not while typing |
 | Next question or send answers | `Enter` | An agent question in the composer; Shift+Enter adds a line to a written answer |
@@ -135,7 +135,7 @@ choice.
 | --- | --- | --- |
 | Save file | `Cmd/Ctrl+S` | Editor |
 | Send review comments | `Cmd/Ctrl+Alt+Enter` | Editor diff view |
-| Undo settle or snooze | `Cmd/Ctrl+Z` | While a Work queue Undo toast shows, not while typing |
+| Undo settle or snooze | `Cmd/Ctrl+Z` | While a Radar Undo toast shows, not while typing |
 | Dialog primary action | `Enter` or `Cmd/Ctrl+Enter` | Dialogs; use `Cmd/Ctrl+Enter` in multi-line fields. Permanent deletion requires explicitly focusing its confirmation button |
 
 ## Surfaces
@@ -146,20 +146,20 @@ These keys work only while their surface is open or focused.
 | --- | --- | --- |
 | Open Tars activity | `Cmd/Ctrl+Shift+A` | While focus is in Tars |
 | Move work in the Tars queue | `Alt+ArrowUp` or `Alt+ArrowDown` | With the reorder handle focused; use Option on macOS |
-| Toggle focused task selection | `X` | Fleet or Task History, with a task row focused |
-| Extend task selection | `Shift+ArrowUp` or `Shift+ArrowDown` | Fleet or Task History task rows |
-| Select all visible tasks | `Cmd/Ctrl+A` | Fleet or Task History rows; respects filters |
-| Clear task selection | `Esc` | Fleet or Task History, before closing the surface |
+| Toggle focused task selection | `X` | Bridge or Task History, with a task row focused |
+| Extend task selection | `Shift+ArrowUp` or `Shift+ArrowDown` | Bridge or Task History task rows |
+| Select all visible tasks | `Cmd/Ctrl+A` | Bridge or Task History rows; respects filters |
+| Clear task selection | `Esc` | Bridge or Task History, before closing the surface |
 | Undo bulk archive or snooze | `Cmd/Ctrl+Z` | While the action's Undo toast is available, not while typing |
-| Next item that needs you | `N` | Fleet View, not while typing |
-| Close Fleet View | `Esc` | Fleet View; steps back first: an open panel, then the focused row, then the search |
-| Next inbox row | `J` or `ArrowDown` | Fleet's inbox or the notification list, with a row focused |
-| Previous inbox row | `K` or `ArrowUp` | Fleet's inbox or the notification list, with a row focused |
-| Open inbox row | `Enter` | A focused Fleet or notification row: opens its control panel or its task |
-| Allow a request once | `Cmd/Ctrl+Enter` or `A` | A focused Fleet or notification row with an approval |
-| Deny a request | `D` | A focused Fleet or notification row with an approval |
-| Answer a Fleet question | `1..9` | A focused Fleet row with a short question |
-| Next review | `J` | Review, not while typing: opens the next result or stage waiting for review, in Fleet's order |
+| Next item that needs you | `N` | Bridge, not while typing |
+| Close Bridge | `Esc` | Bridge; steps back first: an open panel, then the focused row, then the search |
+| Next inbox row | `J` or `ArrowDown` | Bridge's inbox or the notification list, with a row focused |
+| Previous inbox row | `K` or `ArrowUp` | Bridge's inbox or the notification list, with a row focused |
+| Open inbox row | `Enter` | A focused Bridge or notification row: opens its control panel or its task |
+| Allow a request once | `Cmd/Ctrl+Enter` or `A` | A focused Bridge or notification row with an approval |
+| Deny a request | `D` | A focused Bridge or notification row with an approval |
+| Answer a Bridge question | `1..9` | A focused Bridge row with a short question |
+| Next review | `J` | Review, not while typing: opens the next result or stage waiting for review, in Bridge's order |
 | Previous review | `K` | Review, not while typing |
 | Next issue | `J` or `ArrowDown` | Issues, not while typing |
 | Previous issue | `K` or `ArrowUp` | Issues, not while typing |

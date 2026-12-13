@@ -54,7 +54,7 @@ Recent page releases and reopenings retain at most 120 events for the current ap
 
 The cleanup center is available to everyone, independently of Developer mode.
 Open **Clean up workspaces** from the command palette, a repository menu in the
-sidebar, or the Fleet header. Resource Manager retains its shortcut.
+sidebar, or the Bridge header. Resource Manager retains its shortcut.
 
 The center groups all registered repositories and includes active workspaces,
 archived history, and eligible branches without a workspace. Review suggestions,
@@ -73,7 +73,7 @@ recovery actions remain available. Run **Refresh checks** to select rows again.
 
 Manual archive removes a managed worktree and preserves its branch, including
 local-only commits, and all conversation history. It removes the workspace
-from the sidebar and Fleet.
+from the sidebar and Bridge.
 Restore recreates the worktree when the branch exists. With no saved changes,
 a missing branch opens read-only history and offers to create a new workspace with a draft based on
 that history. Archiving a linked workspace removes only its saved link and

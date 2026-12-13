@@ -23,7 +23,7 @@ calls you only when it needs a decision.
 
 1. Give the agent **Permission: Auto** (Agents → the agent → **How it runs**).
    With any other permission the run stops at each approval card.
-2. Add a workspace check: Settings → Projects → **Workspace Tools** → a
+2. Add a workspace check: Settings → Projects → **Runner** → a
    **Command** (an action in `.stave/scripts.json`) that runs your checks, for example `bun run typecheck && bun test`
    ([Workspace Scripts](workspace-scripts.md)). With one configured, a write
    agent's run is done only when Stave runs that action itself and it passes.
@@ -47,7 +47,7 @@ send.
 
 **When it needs you**: the run reads **Needs your answer** (answer the card)
 or **Halted** with the reason (**Retry stage**, **Resume**, or **Take
-control**). Fleet's **Action required** and a notification point to it. Every
+control**). Bridge's **Action required** and a notification point to it. Every
 other state continues on its own.
 
 **Your Mac stays awake for it**: while Stave has work it continues without
@@ -175,13 +175,13 @@ its helpers on its own provider.
 2. Type the outcome, for example
    `Fix the billing table overflow on narrow screens.`, and send.
 3. The run starts at once. With more than one stage, the status line above the
-   composer shows the stage track and the Task panel's **Steps** tab names the
+   composer shows the stage track and the Task panel's **Overview** tab names the
    workflow (`Workflow: Work → Review → Fix review findings`) and lists each stage and its
    report. A one-stage run shows the agent's own plan instead: its latest to-do
    list (Claude's to-do tool, Codex's plan updates) as **Plan 3/5 · Now: Run
-   the checks** on the status line and Fleet, between turns too. Until the
+   the checks** on the status line and Bridge, between turns too. Until the
    first plan arrives the line says **Planning…**. A single step counts.
-   The Task panel's **Steps** tab shows the plan with its count (`1 / 3`), marks the step in
+   The Task panel's **Overview** tab shows the plan with its count (`1 / 3`), marks the step in
    progress as the current one, and tells a screen reader only what changed
    after it first appears. It updates as the agent works and keeps the saved
    plan between turns; the report carries the final plan. Multi-step work uses
@@ -303,7 +303,7 @@ cards and questions outside a Run keep their existing behavior.
 
 ### Run states
 
-A Run wears one of six badges, the same on the task's tab mark, the Fleet
+A Run wears one of six badges, the same on the task's tab mark, the Bridge
 card and the run line, with a subtitle that says what it stands on. The Task
 panel's state line reads the same badge as one of its five task states:
 Running is `Working`, Needs your answer is `Waiting for you`, Paused and
@@ -325,7 +325,7 @@ different glyphs. A Run's waits keep the neutral tone. A question or approval
 belongs to the lead task's turn, so a Run reads **Needs your answer** while
 any such card in the lead task's conversation is unanswered, and goes back to
 its badge once you answer the last one. The run line, the Task panel, the
-task's mark, the Fleet card and Agent activity all read the cards the same
+task's mark, the Bridge card and Agent activity all read the cards the same
 way, so answering one of two approvals leaves every surface on **Needs your
 answer**.
 
@@ -372,12 +372,12 @@ the turns used of the limit and what the agent run has spent, such as
 
 ### Agent run in the Task panel
 
-![The agent run in the Task panel: goal, state, stage track, acceptance criteria, the stage timeline, and the turns and spend](../screenshots/run-panel.png)
+![Overview of a blocked run with stage progress, completion criteria and failure evidence](../screenshots/guide/en/agent-run-panel.png)
 
 The right rail's Task panel, while the task has an agent run. Its top says
 where the run stands in one line, what you need to do when it waits on you,
 the result or why it stopped, and the **Done when** lines still not met or not
-verified (**Still open**). Its **Steps** tab holds the steps (a task
+verified (**Still open**). Its **Overview** tab holds the steps (a task
 without a run shows its flow there):
 
 - The goal and the run's commands. The state and progress are not repeated:
@@ -411,7 +411,7 @@ without a run shows its flow there):
   A note says when a turn reported no usage.
 - The task's wake-up, the other thing that can start turns on the task.
 
-The task's subagents are under the panel's **Subagents** tab.
+Expand **Subagents** under **Overview** to see delegated work. **Activity** shows the decision log with the turn history.
 
 ### Acceptance and check evidence
 
@@ -611,8 +611,7 @@ commit was reviewed and whether that review covers the final workspace
 revision. If the last repair changed the revision after the review limit was
 reached, the final change is outside that review.
 
-When an agent run ends, its report is shown in the Task panel, under
-the run's steps in **Steps** and under **Agent run report and actions** in **Outputs**. The Outputs disclosure
+When an agent run ends, open **Outputs** in the Task panel and expand **Agent run report and actions**. The Outputs disclosure
 starts collapsed so saved task answers stay easy to scan. The report contains
 outcome, figures (active time, stages, turns, verified evidence, what it spent), links,
 decisions, what is still open, what was left behind, any account-pool switches,
@@ -631,7 +630,7 @@ agent run needed you. **Copy Markdown** and **Add to PR description** act on it,
 ### Agent performance
 
 The **Performance** tab of **Agents** (also opened from **Agent performance** in
-the Fleet header and the Stave menu, or the command palette) compares ended runs
+the Bridge header and the Stave menu, or the command palette) compares ended runs
 across workspaces over 7, 30 or 90 days. It shows completion
 rate, median completion time, reported spend with cost coverage, follow-ups and
 stop reasons. Expand an agent row to inspect its recent reports.
@@ -644,13 +643,13 @@ agent runs; ordinary chat turns appear in the task's **Outputs** instead.
 See [Agent performance and task outputs](results.md) for metric definitions,
 sample limits and examples of when each screen helps.
 
-### Fleet and notifications
+### Bridge and notifications
 
-- A sign-off, a blocker or a stuck stage appears in Fleet's attention list with
+- A sign-off, a blocker or a stuck stage appears in Bridge's attention list with
   approvals and questions. A sign-off can be given from the row.
-- Fleet cards show the agent run's stage track (a one-stage run: **Plan 3/5**)
+- Bridge cards show the agent run's stage track (a one-stage run: **Plan 3/5**)
   and what it has spent, and the
-  work queue puts the workspace in **Action required** or **In progress**.
+  Radar puts the workspace in **Action required** or **In progress**.
 - Stave notifies once when an agent run asks for a sign-off, is blocked, is stuck,
   stops waiting for an event that did not come, or completes. Waiting for an
   event and waking on it send no notification. **Settings → General → Run Sign-off Reminders** sets when
@@ -666,7 +665,7 @@ sample limits and examples of when each screen helps.
 
 ### Recover a stuck or blocked stage
 
-1. Open the Task panel: it reads `Blocked` and says why; its **Steps** tab shows
+1. Open the Task panel: it reads `Blocked` and says why; its **Overview** tab shows
    the stage.
 2. Answer the question in the task, or fix what it names.
 3. Click **Retry stage**, or **Skip stage** to move on.
@@ -816,7 +815,7 @@ queued instead of refused when the reason clears by itself:
 
 `stave_delegate_task` and `stave_follow_up_delegated_task` answer at once with
 that reason. A queued helper is listed as **Queued** with the reason on its
-delegation card in Fleet, and it still counts as work the
+delegation card in Bridge, and it still counts as work the
 stage waits for. Stave starts queued helpers in the order they were queued,
 and delivers a queued reply as the helper's next turn, once the reason is gone.
 A request that arrives while earlier ones wait queues behind them. A reply held
@@ -925,9 +924,9 @@ what fails, and waits again.
   saved Agent it runs as (**Waiting for Reviewer to finish**), never by its id.
   The workspace stays **In progress**.
 - The waiting clock does not move, so the line says what does instead. The
-  composer line, the Fleet card and the Task panel's run steps show the
+  composer line, the Bridge card and the Task panel's run steps show the
   same things:
-  - How long the Run has waited, read as Fleet reads any wait (**45s**, **6m 5s**). The count
+  - How long the Run has waited, read as Bridge reads any wait (**45s**, **6m 5s**). The count
     starts when the Run last settled into its wait, so a turn in between (your
     reply, say) starts it again; its tooltip names that moment (**Waiting
     since 3:12 PM**).
@@ -945,7 +944,7 @@ what fails, and waits again.
   - **Delegated work finished 3m ago, but the run has not resumed** when work
     it waits for ended more than a minute ago by the same rule Stave wakes it
     with, and the Run has not moved on.
-- On the Fleet card, a Run waiting for **PR checks** also offers **Open PR
+- On the Bridge card, a Run waiting for **PR checks** also offers **Open PR
   #128 checks in browser** under its line once Stave has read that pull
   request: the link opens that pull request's Checks page in your browser,
   from the repository Stave read it in, so two repositories with the same
@@ -1024,7 +1023,7 @@ In Settings → Providers, **Run at most N agent turns at once** is off by
 default. Enable it to choose 1–16 concurrent provider turns across all tasks.
 Manual messages have priority over automatic starts; starts of equal priority
 keep their arrival order. Existing helper and automation limits still apply.
-A queued task and Fleet show **Waiting for a free slot** and the number ahead.
+A queued task and Bridge show **Waiting for a free slot** and the number ahead.
 Stop or cancel removes its pending start. The host counts active turns from
 the current runtime.
 
@@ -1073,7 +1072,7 @@ and acts in steps. It applies to every Run, including a delegated Agent's.
   slot, while the Run is paused (a usage limit included), or while the
   computer slept. A Run at a usage limit or without its workspace keeps its
   own exit: [Waiting for a usage reset](#waiting-for-a-usage-reset).
-- A stage stuck this way uses the same surface as any stuck stage: Fleet's
+- A stage stuck this way uses the same surface as any stuck stage: Bridge's
   attention list, one notification, **Retry stage** and **Stop run**. Retry
   starts a fresh attempt with the count at zero. A delegated Agent's parent
   is told through its [wait for delegated work](#waiting-for-an-outside-event)

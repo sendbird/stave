@@ -9,7 +9,7 @@
 
 Results shows HTML, Markdown, images and files saved under `.stave/scratch/artifacts/`. Choose a file type to narrow the view or **All files** to inspect logs and other intermediate output.
 
-Use **Expand preview** for more room. Images open in the zoomable viewer. Markdown opens at the beginning and loads one section at a time. HTML above 256 KB opens on request up to 10 MiB. Logs follow their end.
+Use **Hide file list** to widen the preview and **Show file list** to return to the selection. Images open in the zoomable viewer. Markdown opens at the beginning and loads one section at a time. HTML above 256 KB opens on request up to 10 MiB. Logs follow their end.
 
 ## When To Use It
 
@@ -29,7 +29,7 @@ Use **Expand preview** for more room. Images open in the zoomable viewer. Markdo
 
 1. Start a task and ask for work that produces output, for example "run the tests and fix the failures".
 2. Select **Scratch** in the right rail.
-3. Pick a file to preview it. Until you pick one, the preview follows the newest file.
+3. Pick a file to preview it. Until you pick one, the preview follows the newest file. If your selection disappears, choose another file explicitly before attaching anything.
 
 ## Interface Walkthrough
 
@@ -40,7 +40,7 @@ Use **Expand preview** for more room. Images open in the zoomable viewer. Markdo
 ### Key Controls
 
 - **Summary line**: how many files the folder holds and their total size. The list shows the newest 300 files, up to four folders deep.
-- **File list**: name (relative to `.stave/scratch/`), age and size. Files written in the last 15 seconds carry a **New** badge. Double-click a row to open the file in the editor.
+- **File list**: file-type icon, name (relative to `.stave/scratch/`) and age. See the preview header for file size. Files written in the last 15 seconds carry a **New** badge. Double-click a row to open the file in the editor.
 - **Sub-agent groups**: files under `.stave/scratch/agents/<id>/` are listed under **Sub-agent <id>**, indented, with the group's file count. A group sits where its newest file falls in the list.
 - **Row menu**: right-click a row (or press the context-menu key) for **Attach to message** and **Open in editor**.
 - **Preview**: images, JSON (pretty-printed), logs and other text. A log follows its end while you are scrolled to the bottom; scroll up to read earlier lines and it stays where you are. Terminal color codes in logs are hidden.
@@ -71,6 +71,8 @@ Use **Expand preview** for more room. Images open in the zoomable viewer. Markdo
 
 1. Right-click the file in **Scratch** and choose **Attach to message**, or select it and choose the paperclip in the preview header.
 2. Write your message and send it. The file is attached like any other workspace file.
+
+If you switch tasks or workspaces while a file is being attached, Stave cancels the attachment. Select the file again in the intended task. Sent Scratch files show the filename above its folder.
 
 ## Files And Data
 

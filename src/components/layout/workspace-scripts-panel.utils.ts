@@ -38,6 +38,12 @@ export interface AutomationRuntimeEntry {
   state: ScriptUiState;
 }
 
+export function matchesRunnerEntry(entry: ResolvedWorkspaceScript, query: string) {
+  const term = query.trim().toLowerCase();
+  return !term || [entry.id, entry.label, entry.description, entry.target.label, entry.targetId]
+    .some((value) => value.toLowerCase().includes(term));
+}
+
 export function partitionAutomationRuntimeEntries(
   entries: ResolvedWorkspaceScript[],
   stateByKey: Record<string, ScriptUiState>,
@@ -50,12 +56,11 @@ export function partitionAutomationRuntimeEntries(
     if (!state) {
       continue;
     }
-    if (state.running && entry.kind === "service") {
+    if (state.running) {
       running.push({ entry, state });
       continue;
     }
     if (
-      state.running ||
       state.endedAt !== undefined ||
       state.exitCode !== undefined ||
       Boolean(state.error) ||
@@ -65,12 +70,7 @@ export function partitionAutomationRuntimeEntries(
     }
   }
 
-  activity.sort((left, right) => {
-    if (left.state.running !== right.state.running) {
-      return left.state.running ? -1 : 1;
-    }
-    return (right.state.endedAt ?? 0) - (left.state.endedAt ?? 0);
-  });
+  activity.sort((left, right) => (right.state.endedAt ?? 0) - (left.state.endedAt ?? 0));
 
   return { running, activity };
 }

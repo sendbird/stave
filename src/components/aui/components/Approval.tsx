@@ -1,3 +1,4 @@
+import { ShieldCheck } from "lucide-react";
 import { i18n, useTranslation } from "@/i18n";
 import * as stylex from "@stylexjs/stylex";
 import * as React from "react";
@@ -209,7 +210,7 @@ function TranscriptApproval({
       // dozen landmarks is a landmark list nobody can use.
       role="group"
     >
-      <div className={sx(agentSurface.metaRow)}>
+      <div className={sx(agentSurface.metaRow, styles.header)}>
         <span
           {...themeSlotProps("approval", "title")}
           className={sx(agentSurface.metaRowLabel, styles.title)}
@@ -251,7 +252,7 @@ function TranscriptApproval({
           )}
         >
           {argumentRows.map((row) => (
-            <div className={sx(agentSurface.metaRow)} key={row.id}>
+            <div className={sx(agentSurface.metaRow, styles.header)} key={row.id}>
               <dt className={sx(agentSurface.metaRowLabel, styles.term)}>
                 {row.label}
               </dt>
@@ -309,6 +310,7 @@ function TranscriptApproval({
             size="sm"
             variant="primary"
           >
+            <ShieldCheck aria-hidden />
             {allowOnceLabel}
             {shortcutLive ? allowOnceShortcut.hint : null}
           </Button>
@@ -339,6 +341,10 @@ function TranscriptApproval({
 }
 
 const styles = stylex.create({
+  header: {
+    flexWrap: "wrap",
+    rowGap: vars["--aui-space-4"],
+  },
   // The title wraps (overriding `metaRowLabel`'s single-line truncation):
   // a narrow rail cut "Human takeover s…" beside the status word.
   title: {

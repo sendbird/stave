@@ -83,7 +83,7 @@ test("Fleet header, toolbar and attention band share the 16px inset", async ({ p
   });
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/");
-  await page.getByTestId("top-bar").getByRole("button", { name: "Open Fleet View" }).click();
+  await page.getByTestId("top-bar").getByRole("button", { name: "Open Bridge" }).click();
   await expect(page.locator("[data-fleet-view-root='true']")).toBeVisible();
   await expectSharedInset(page, [
     page.locator('[class*="fleetStyles.toolbar"]'),

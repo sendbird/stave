@@ -53,7 +53,9 @@ for (const [lang, theme, density] of [["en", "light", "regular"], ["ko", "dark",
       await page.screenshot({ path: testInfo.outputPath(`after-${lang}-${theme}-${width}.png`) });
     }
     await composer.getByRole("button", { name: lang === "ko" ? "보내기" : "Send", exact: true }).click();
-    await expect(page.locator('[data-tars-message-target="checkout"]').last()).toBeVisible();
+    const target = page.locator('[data-tars-message-target="checkout"]').last();
+    await expect(target.locator('[data-tars-record-open="checkout"]')).toBeVisible();
+    await expect(target.locator('[data-tars-record-open-task="checkout"]')).toBeVisible();
     const sent = await page.evaluate(() => JSON.parse(sessionStorage.getItem("stave-preview-conversation")!).messages.at(-1));
     expect(sent.target).toEqual({ responsibilityId: "checkout" });
     await expect(composer.getByRole("button", { name: lang === "ko" ? "선택 해제" : "Clear target", exact: true })).toHaveCount(0);

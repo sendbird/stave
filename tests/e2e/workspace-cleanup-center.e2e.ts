@@ -11,7 +11,7 @@ test("palette opens cleanup, archive can be undone and archived work restored", 
   await row.getByRole("checkbox").click();
   await page.getByRole("button", { name: "Archive (1)", exact: true }).click();
   await expect(page.getByRole("dialog").last()).toContainText("tasks, messages and history");
-  await page.getByRole("button", { name: "Confirm action" }).click();
+  await page.getByRole("button", { name: "Archive", exact: true }).click();
   await expect(row).toContainText("Archived");
   await page.getByRole("button", { name: "Undo archive" }).click();
   await expect(row).not.toContainText("Archived");
@@ -77,7 +77,7 @@ test("a successful list retry cannot release a pending archive", async ({ page }
   await row.getByRole("checkbox").click();
   const archive = dialog.getByRole("button", { name: "Archive (1)", exact: true });
   await archive.click();
-  await page.getByRole("button", { name: "Confirm action" }).click();
+  await page.getByRole("button", { name: "Archive", exact: true }).click();
   // A read never runs while the archive is pending, so nothing can re-enable it early,
   // not even a cleanup change reported from elsewhere.
   await expect(retry).toHaveCount(0);
@@ -205,7 +205,7 @@ test("mixed selection reports a blocked item and long lists virtualize", async (
   await expect(page.getByRole("button", { name: "Archive (2)", exact: true })).toBeEnabled();
   expect(await page.locator('[data-testid^="cleanup-row-"]').count()).toBeLessThan(80);
   await page.getByRole("button", { name: "Archive (2)", exact: true }).click();
-  await page.getByRole("button", { name: "Confirm action" }).click();
+  await page.getByRole("button", { name: "Archive", exact: true }).click();
   await expect(page.getByRole("status")).toContainText("Completed 1; skipped 1.");
   await expect(page.getByTestId("cleanup-row-cleanup-dirty")).toContainText("Changed files");
 });
@@ -298,7 +298,7 @@ for (const [lang, theme] of [["en", "light"], ["ko", "dark"]] as const) {
     const confirmation = page.getByRole("dialog").last();
     const save = confirmation.getByRole("checkbox", { name: lang === "en" ? "Save uncommitted changes and archive" : "커밋하지 않은 변경 사항을 저장하고 보관" });
     await expect(save).not.toBeChecked();
-    const confirm = confirmation.getByRole("button", { name: lang === "en" ? "Confirm action" : "작업 확인", exact: true });
+    const confirm = confirmation.getByRole("button", { name: lang === "en" ? "Archive" : "보관하기", exact: true });
     await expect(confirm).toBeDisabled();
     await save.click();
     await expect(confirm).toBeEnabled();
@@ -337,7 +337,7 @@ for (const [lang, theme] of [["en", "light"], ["ko", "dark"]] as const) {
     const row = page.getByTestId("cleanup-row-cleanup-one");
     await row.getByRole("checkbox").click();
     await page.getByRole("button", { name: pick("Archive (1)", "보관 (1)"), exact: true }).click();
-    await page.getByRole("button", { name: pick("Confirm action", "작업 확인"), exact: true }).click();
+    await page.getByRole("button", { name: pick("Archive", "보관하기"), exact: true }).click();
     const retry = page.getByRole("button", { name: pick("Retry archive", "보관 다시 시도"), exact: true });
     const keep = page.getByRole("button", { name: pick("Archive and keep files on disk", "파일을 디스크에 남기고 보관"), exact: true });
     await expect(retry).toBeVisible();
@@ -645,7 +645,7 @@ for (const dismiss of ["stop", "close"] as const) {
     });
     await page.getByRole("button", { name: "Archive (2)", exact: true }).click();
     await page.getByRole("checkbox", { name: "Save uncommitted changes and archive" }).click();
-    await page.getByRole("button", { name: "Confirm action" }).click();
+    await page.getByRole("button", { name: "Archive", exact: true }).click();
     await expect(page.getByRole("dialog", { name: "Clean up workspaces" }).getByRole("status")).toHaveText("Archiving workspaces…");
     if (dismiss === "close") {
       await page.getByRole("button", { name: "Close", exact: true }).click();
@@ -696,7 +696,7 @@ for (const outcome of ["cancel", "fail"] as const) {
     }, outcome);
     await active.getByRole("checkbox").click();
     await page.getByRole("button", { name: "Archive (1)", exact: true }).click();
-    await page.getByRole("button", { name: "Confirm action" }).click();
+    await page.getByRole("button", { name: "Archive", exact: true }).click();
     if (outcome === "cancel") {
       await page.getByRole("button", { name: "Cancel checks" }).click();
       await expect(page.getByText("Cancelled.", { exact: true })).toBeVisible();
@@ -781,3 +781,76 @@ for (const lang of ["en", "ko"] as const) {
     await expect(dialog.getByTestId("cleanup-row-cleanup-one")).toContainText(copy.archived);
   });
 }
+
+test("archive confirmation keeps the original targets and stops when a new run appears", async ({ page }, testInfo) => {
+  await openCleanupFor(page, "cleanup-one");
+  await page.getByRole("button", { name: "Archive (1)", exact: true }).click();
+  const dialog = page.getByRole("dialog").last();
+  await expect(dialog.locator("[data-cleanup-removes]")).toContainText("Scratch");
+  await expect(dialog.getByRole("button", { name: "Cancel" })).toBeFocused();
+  await page.evaluate(() => document.fonts.ready);
+  for (const selector of ["[data-cleanup-keeps]", "[data-cleanup-removes]"]) {
+    const offset = await dialog.locator(selector).evaluate(element => {
+      const icon = element.querySelector("svg")!.getBoundingClientRect();
+      const text = element.querySelector("span")!;
+      return Math.abs(icon.y + icon.height / 2 - text.getBoundingClientRect().y - parseFloat(getComputedStyle(text).lineHeight) / 2);
+    });
+    expect(offset).toBeLessThan(1);
+  }
+  await dialog.screenshot({ path: testInfo.outputPath("archive.png") });
+  const targets = dialog.locator("[data-cleanup-confirm-targets]");
+  const before = await targets.innerText();
+  await page.evaluate(() => {
+    const api = window.api!.workspaceCleanup!;
+    const list = api.list.bind(api);
+    api.list = async args => {
+      const snapshot = await list(args);
+      return { ...snapshot, rows: snapshot.rows.map(row => row.id === "cleanup-one" ? { ...row, blockers: ["runningRun"] } : row) };
+    };
+    window.dispatchEvent(new Event("stave:workspace-cleanup-changed"));
+  });
+  await expect(dialog.getByRole("alert")).toContainText("A run is active");
+  await expect(dialog.getByRole("button", { name: "Archive", exact: true })).toHaveCount(0);
+  expect(await targets.innerText()).toBe(before);
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(page.getByTestId("cleanup-row-cleanup-one").getByRole("checkbox")).not.toBeChecked();
+});
+
+test("archive confirmation for an external folder never promises to remove it", async ({ page }) => {
+  await openCleanupFor(page, "cleanup-one");
+  await page.evaluate(() => {
+    const api = window.api!.workspaceCleanup!;
+    const list = api.list.bind(api);
+    api.list = async args => {
+      const snapshot = await list(args);
+      return { ...snapshot, rows: snapshot.rows.map(row => row.id === "cleanup-one" ? { ...row, linkedWorktree: true } : row) };
+    };
+    window.dispatchEvent(new Event("stave:workspace-cleanup-changed"));
+  });
+  await page.getByRole("button", { name: "Archive (1)", exact: true }).click();
+  const dialog = page.getByRole("dialog").last();
+  await expect(dialog.locator("[data-cleanup-keeps]")).toContainText("external folders");
+  await expect(dialog.locator("[data-cleanup-removes]")).toHaveCount(0);
+  await expect(dialog.getByRole("button", { name: "Archive", exact: true })).toBeEnabled();
+});
+
+test("archive warning opens the exact new run without executing an archive", async ({ page }) => {
+  await openCleanupFor(page, "cleanup-one");
+  await page.getByRole("button", { name: "Archive (1)", exact: true }).click();
+  const dialog = page.getByRole("dialog").last();
+  await expect(dialog.getByRole("button", { name: "Archive", exact: true }).locator("svg")).toBeVisible();
+  const target = await page.evaluateHandle(async () => {
+    const { useFleetAgentRunsStore } = await import("/src/store/fleet-agent-runs-store.ts");
+    const { useAppStore } = await import("/src/store/app.store.ts");
+    const opened: unknown[] = [];
+    useAppStore.setState({ focusTaskAttention: async (args: unknown) => { opened.push(args); } });
+    const agentRun = { id: "new-run", repositoryPath: "/tmp/cleanup-preview", workspaceId: "cleanup-one", leadTaskId: "new-task", state: "running" };
+    useFleetAgentRunsStore.setState({ details: { "new-run": { agentRun, stages: [{ status: "running" }] } } });
+    return opened;
+  });
+  await expect(dialog.getByRole("button", { name: "Archive", exact: true })).toHaveCount(0);
+  await dialog.getByRole("button", { name: "Open task" }).click();
+  expect(await target.jsonValue()).toEqual([{ repositoryPath: "/tmp/cleanup-preview", workspaceId: "cleanup-one",
+    taskId: "new-task", target: { kind: "run", agentRunId: "new-run" } }]);
+  await target.dispose();
+});

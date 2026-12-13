@@ -818,7 +818,7 @@ const SHOTS = [
     name: "agent-run-panel",
     viewport: { width: 448, height: 900 },
     async capture({ page, locale, file }) {
-      // The run's steps sit under the Task panel's Steps tab.
+      // The Task panel uses the steps section for Overview.
       await openPreview(page, locale, "task-panel&task=agent-run&run=blocked-evidence&theme=dark&panelWidth=416");
       await openTaskSection(page, "steps");
       await settle(page);
@@ -850,6 +850,21 @@ const SHOTS = [
       for (const region of await notificationRegion.all()) {
         await region.evaluate((element) => { element.style.visibility = "hidden"; });
       }
+      await settle(page);
+      await save(page, null, file);
+    },
+  },
+  {
+    name: "bridge-attention",
+    async capture({ page, locale, file, t }) {
+      await openApp(page, locale, { approval: true });
+      await quietChrome(page);
+      await page.getByTestId("sidebar-view-work-queue").click();
+      const label = await t("shell:topBarFleetAttention.openFleet");
+      await page.getByTestId("top-bar").getByRole("button", { name: label, exact: true }).click();
+      await page.locator('[data-bridge-filter="attention"]').click();
+      await page.locator("[data-bridge-row]").first().click();
+      await page.locator('[data-bridge-row][aria-pressed="true"]').waitFor();
       await settle(page);
       await save(page, null, file);
     },

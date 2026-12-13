@@ -71,6 +71,23 @@ export const chatPanelFileBlocksStyles = stylex.create({
       ":hover": vars["--aui-color-overlay-hover"],
     },
   },
+  scratchFile: {
+    display: "flex",
+    flexDirection: "column",
+    flex: 1,
+    minWidth: 0,
+    overflowWrap: "anywhere",
+    whiteSpace: "normal",
+    fontWeight: vars["--aui-font-weight-medium"],
+  },
+  scratchFolder: {
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+    fontSize: vars["--aui-font-size-caption"],
+    fontWeight: vars["--aui-font-weight-regular"],
+    color: vars["--aui-color-text-muted"],
+  },
   filePath: {
     minWidth: 0,
     flex: 1,

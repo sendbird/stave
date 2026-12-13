@@ -560,9 +560,13 @@ export function createHostTarsRuntime(args: {
         throw error;
       }
     },
-    hasUserTurn: (agentRunId, turnId, target) => target
-      ? persistence.hasTaskUserTurn({ ...target, turnId })
-      : persistence.agentRuns.hasUserTurn(agentRunId, turnId),
+    hasUserTurn: (agentRunId, turnId, target) => {
+      if (target) return persistence.hasTaskUserTurn({ ...target, turnId });
+      const run = persistence.agentRuns.getAgentRun(agentRunId);
+      // Stage replies can commit the prompt before the stage links the turn.
+      return Boolean(run && persistence.hasTaskUserTurn({ workspaceId: run.workspaceId, taskId: run.leadTaskId, turnId }))
+        || persistence.agentRuns.hasUserTurn(agentRunId, turnId);
+    },
     // Older work's brief reads its admitting message back, without the message's attachments.
     readRequest: (messageId) => persistence.tarsConversations.workRequestOf(messageId),
     onError: (error) => console.error("[tars] reconciliation failed", error),

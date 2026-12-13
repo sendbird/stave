@@ -285,11 +285,11 @@ test("Fleet View exposes its operating model at a glance", async ({
   await expect(commandPalette).toBeVisible();
   await commandPalette
     .getByPlaceholder("Find a command, task, workspace, or setting…")
-    .fill("Open Fleet View");
-  await commandPalette.getByText("Open Fleet View", { exact: true }).click();
+    .fill("Open Bridge");
+  await commandPalette.getByText("Open Bridge", { exact: true }).click();
   await expect(commandPalette).toBeHidden();
 
-  await expect(page.getByRole("heading", { name: "Fleet View" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Bridge" })).toBeVisible();
 
   // The attention column is part of the layout, not a strip above the board, so
   // it is present before any filtering and regardless of what the board shows.
@@ -373,9 +373,9 @@ test("Compare preparation survives returning from Fleet View", async ({
   });
   await commandPalette
     .getByPlaceholder("Find a command, task, workspace, or setting…")
-    .fill("Open Fleet View");
-  await commandPalette.getByText("Open Fleet View", { exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Fleet View" })).toBeVisible();
+    .fill("Open Bridge");
+  await commandPalette.getByText("Open Bridge", { exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Bridge" })).toBeVisible();
 
   await page.keyboard.press("Control+Shift+P");
   commandPalette = page.getByRole("dialog", {
@@ -391,7 +391,7 @@ test("Compare preparation survives returning from Fleet View", async ({
   await expect(
     page.getByRole("heading", { name: "Prepare comparison" }),
   ).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Fleet View" })).toBeHidden();
+  await expect(page.getByRole("heading", { name: "Bridge" })).toBeHidden();
 });
 
 test("Compare owns its preparation action and recent run history", async ({

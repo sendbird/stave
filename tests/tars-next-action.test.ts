@@ -174,7 +174,8 @@ const CASES: Case[] = [
   { n: "48", row: { state: "waiting", stageWait: { kind: "gate", gate: "blocker", missing: "The staging database is down" } }, code: "blocker", line: "You: clear what blocks it: “The staging database is down”",
     primary: { kind: "openTask" }, lane: "needsYou" },
   { n: "48b", row: { state: "waiting", stageWait: { kind: "gate", gate: "blocker" } }, code: "blocker", line: "You: clear what blocks it", primary: { kind: "openTask" }, lane: "needsYou" },
-  { n: "49", row: { state: "waiting", detail: "limit", detailCode: "dailyUsageLimit" }, code: "dailyLimit", line: "You: raise the daily limit, or wait for it to reset", primary: { kind: "changeLimit" }, lane: "needsYou" },
+  { n: "49", row: { state: "waiting", detail: "limit", detailCode: "dailyUsageLimit" }, code: "dailyReset", line: "Waiting: the daily limit to reset", primary: null, lane: "running" },
+  { n: "49c", row: { state: "waiting", detailCode: "runPaused", detailParams: { reason: "missing-reservation" } }, code: "missingReservation", line: "You: check the run — no usage check is scheduled", primary: { kind: "openTask" }, lane: "needsYou" },
   // Corrected against the host: preparation refuses new work over the limit as blocked.
   { n: "49b", row: blocked("dailyUsageLimit"), code: "dailyLimit", line: "You: raise the daily limit, or wait for it to reset", primary: { kind: "changeLimit" }, lane: "needsYou" },
   ...(["paused", "waiting"] as const).flatMap((state): Case[] => [

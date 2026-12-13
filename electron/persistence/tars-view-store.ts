@@ -218,16 +218,19 @@ export class TarsViewStore {
   }
 
   /** Bind retry identity and membership before lifecycle I/O, including across restarts. */
-  reserveClear(rawInput: TarsClearInput, targets: readonly string[]): { input: TarsClearInput; targets: string[] } {
+  reserveClear(rawInput: TarsClearInput, targets: readonly string[], profileId: string = TARS_DEFAULT_PROFILE_ID): { input: TarsClearInput; targets: string[] } {
     const input = TarsClearInputSchema.parse(rawInput);
     const requestHash = hash(normalizeTarsClearScopes(input.scopes));
     return this.write(() => {
       const existing = this.db.prepare("SELECT request_hash, body_json FROM tars_clear_intents WHERE request_id = ?").get(input.requestId) as StoredRow | undefined;
       if (existing) {
         if (existing.request_hash !== requestHash) throw new Error("This request ID already names a different clear.");
-        return JSON.parse(existing.body_json) as { input: TarsClearInput; targets: string[] };
+        const intent = JSON.parse(existing.body_json) as { input: TarsClearInput; targets: string[]; profileId?: string };
+        const owner = this.profileIdOfClear(input.requestId) ?? intent.profileId ?? TARS_DEFAULT_PROFILE_ID;
+        if (owner !== profileId) throw new Error("This clear belongs to a different profile.");
+        return intent;
       }
-      const intent = { input, targets: [...targets] };
+      const intent = { input, targets: [...targets], profileId };
       this.db.prepare("INSERT INTO tars_clear_intents (request_id, request_hash, body_json) VALUES (?, ?, ?)")
         .run(input.requestId, requestHash, JSON.stringify(intent));
       return intent;
@@ -283,6 +286,9 @@ export class TarsViewStore {
       const existing = this.db.prepare("SELECT body_json, request_hash FROM tars_clears WHERE request_id = ?").get(input.requestId) as StoredRow | undefined;
       if (existing) {
         if (existing.request_hash !== requestHash) throw new Error("This request ID already names a different clear.");
+        if (this.profileIdOfClear(input.requestId) !== (context.profileId ?? TARS_DEFAULT_PROFILE_ID)) {
+          throw new Error("This clear belongs to a different profile.");
+        }
         return this.read(existing)!;
       }
       const tray = { responsibilities: context.responsibilities, archived: readArchived(this.db), retentionDays: readSettings(this.db).retentionDays,

@@ -60,7 +60,7 @@ describe("Tars tray UI", () => {
     // What the work produced is not a group of work: its count is on the Outputs button, not here.
     expect(describeTarsTrayCounts(counts({ running: 3, needsYou: 16, done: 4 }), "ready")).toBe("16 need you · 4 done");
     expect(describeTarsTrayCounts(counts({}))).toBe("Work");
-    await inKorean(() => expect(describeTarsTrayCounts(counts({ inProgress: 2, needsYou: 1, done: 3 }), "ready")).toBe("확인 필요 1 · 진행 중 2 · 끝남 3"));
+    await inKorean(() => expect(describeTarsTrayCounts(counts({ inProgress: 2, needsYou: 1, done: 3 }), "ready")).toBe("확인 필요 1 · 진행 중 2 · 끝난 일 3"));
   });
 
   test("the indicator and every lane header say the same number for the same lane, under the lane's own name", async () => {
@@ -114,18 +114,14 @@ describe("Tars tray UI", () => {
     expect(html).toContain('data-tars-attention-list="2"');
   });
 
-  test("Needs you and In progress are open, Done is folded, and every lane says its count", () => {
+  test("all work is visible immediately, including completed work", () => {
     const html = renderToStaticMarkup(createElement(TarsTray, { grouped: false, model: trayOf(fixtures()), actions: noActions }));
     for (const label of ["Needs you", "In progress", "Done"]) expect(html).toContain(label);
     expect(html).toContain('data-tars-card="release"');
     expect(html).toContain('data-tars-card="billing"');
     expect(html).toContain('data-tars-card="migration"');
-    // Of the lanes, only folded Done hides its panel, so its card stays out of the reading order until opened;
-    // every other hidden part is a card's own folded detail.
-    const hidden = [...html.matchAll(/<[^>]* hidden=""[^>]*>/g)].filter(([tag]) => !tag.includes("data-tars-card-detail"));
-    expect(hidden).toHaveLength(1);
-    expect(hidden[0]!.index!).toBeGreaterThan(html.indexOf('data-tars-tray-lane="done"'));
-    expect(html.indexOf('data-tars-card="docs"')).toBeGreaterThan(hidden[0]!.index!);
+    expect(html).toContain('data-tars-card="docs"');
+    expect([...html.matchAll(/<[^>]* hidden=""[^>]*>/g)].filter(([tag]) => !tag.includes("data-tars-card-detail"))).toHaveLength(0);
   });
 
   test("a running card's detail shows stage, progress and helpers from its run, never turns left", () => {
@@ -167,7 +163,7 @@ describe("Tars tray UI", () => {
     expect(docs).not.toContain("Run details are not loaded yet.");
   });
 
-  test("a Tars decision row confirms the proposal through the host path; Show in Fleet targets the task row", () => {
+  test("a Tars decision row confirms the proposal through the host path; Show in Bridge targets the task row", () => {
     const f = fixtures();
     const card = trayOf(f).lanes.needsYou[0]!;
     const confirmed: TarsTrayDecision[] = [];
@@ -179,12 +175,12 @@ describe("Tars tray UI", () => {
     const view = capture(() => TarsCardActions(props));
     // In the detail's controls Confirm takes Resume's place: the same control never shows twice, and the rest sits in the menu.
     // The task opens from the card's title, so no control here repeats it.
-    expect(view.labels).toEqual(["Confirm resume", "Take over", "Show in Fleet", "Cancel work"]);
+    expect(view.labels).toEqual(["Confirm resume", "Take over", "Show in Bridge", "Cancel work"]);
     expect(view.html).not.toContain(">Resume<");
     expect(view.html).toContain('aria-label="More actions for Verify the release candidate"');
     view.press("Confirm resume");
     expect(confirmed).toEqual([{ messageId: "message-plan", actionIndex: 1, responsibilityId: f.ids.release, operation: "resume", expectedRevision: 3 }]);
-    view.press("Show in Fleet");
+    view.press("Show in Bridge");
     expect(fleet).toEqual([{ workspaceId: "exec-release", taskId: "task-release" }]);
   });
 
@@ -213,7 +209,7 @@ describe("Tars flow block", () => {
     });
   });
 
-  test("nodes run request → decision → stages → completion, and a stage opens its task in Fleet", () => {
+  test("nodes run request → decision → stages → completion, and a stage opens its task in Bridge", () => {
     const flow = flowOf(fixtures());
     const targets: FleetFocusTarget[] = [];
     const view = capture(() => TarsFlowNodes({ flow, agentNameOf: (id) => id === "debugger" ? "Debugger" : undefined, onShowInFleet: (target) => targets.push(target) }));
@@ -228,7 +224,7 @@ describe("Tars flow block", () => {
     // Stage nodes are buttons, so Tab reaches them and Enter or a click opens Fleet.
     expect((view.html.match(/<button[^>]*data-tars-flow-stage=/g) ?? []).length).toBe(3);
     const cause = flow.progress!.stages[1]!;
-    capture(() => TarsFlowStageNode({ stage: cause, target: flow.fleetTarget, onShowInFleet: (target) => targets.push(target) })).press("Show Cause in Fleet");
+    capture(() => TarsFlowStageNode({ stage: cause, target: flow.fleetTarget, onShowInFleet: (target) => targets.push(target) })).press("Show Cause in Bridge");
     expect(targets).toEqual([{ workspaceId: "exec-billing", taskId: "task-billing" }]);
     // Without a task there is no Fleet row, so the stage stays text.
     expect(renderToStaticMarkup(createElement(TarsFlowStageNode, { stage: cause, target: null, onShowInFleet() {} }))).not.toContain("<button");
@@ -406,22 +402,12 @@ describe("Tars tray card hierarchy", () => {
 });
 
 describe("Tars tray lanes and card actions", () => {
-  const laneHeads = (html: string) => [...html.matchAll(/data-tars-lane-head="(\w+)"(?:(?!data-tars-lane-head=).)*?aria-expanded="(true|false)"(?:(?!data-tars-lane-head=).)*?data-tars-lane-chevron="(open|closed)"/g)]
-    .map(([, lane, expanded, chevron]) => ({ lane, expanded, chevron }));
-
-  test("each lane's chevron says open or closed as its trigger's aria-expanded does, leading the label", () => {
+  test("the work list uses static headings, with no controls that can hide requests", () => {
     const html = renderToStaticMarkup(createElement(TarsTray, { grouped: false, model: trayOf(fixtures()), actions: noActions }));
-    const heads = laneHeads(html);
-    // Exactly three groups, in this order; what the work produced is not one of them.
-    expect(heads.map((head) => head.lane)).toEqual(["needsYou", "running", "done"]);
-    expect([...TARS_TRAY_LANES]).toEqual(["needsYou", "running", "done"]);
+    expect([...html.matchAll(/data-tars-lane-head="(\w+)"/g)].map((match) => match[1])).toEqual([...TARS_TRAY_LANES]);
     expect([...html.matchAll(/data-tars-tray-lane="(\w+)"/g)].map((match) => match[1])).toEqual(["needsYou", "running", "done"]);
     expect(html).not.toContain("data-tars-outputs");
-    for (const head of heads) expect(head.chevron).toBe(head.expanded === "true" ? "open" : "closed");
-    expect(heads.find((head) => head.lane === "done")!.expanded).toBe("false");
-    // The chevron sits before the lane's name, not across the row from it.
-    const needs = html.slice(html.indexOf('data-tars-lane-head="needsYou"'));
-    expect(needs.indexOf("data-tars-lane-chevron")).toBeLessThan(needs.indexOf("Needs you"));
+    expect(html).not.toContain("data-tars-lane-chevron");
   });
 
   test("what the work produced is one button in the tray's title bar: it says how many outputs there are and opens their list", async () => {
@@ -438,19 +424,13 @@ describe("Tars tray lanes and card actions", () => {
     await inKorean(() => expect(renderToStaticMarkup(createElement(TarsOutputsButton, { outputs }))).toContain(`산출물 (${outputs.length})`));
   });
 
-  test("an empty lane folds to its muted header with a zero count, its sentence kept in the panel for when it opens", () => {
+  test("empty sections leave room for real work", () => {
     const f = fixtures();
     const model = buildTarsTray({ responsibilities: f.responsibilities.filter((row) => row.id !== f.ids.billing && row.id !== f.ids.migration), attentionItems: f.attentionItems, runs: f.runs, pendingDecisions: f.pendingDecisions });
     expect(model.lanes.running).toHaveLength(0);
     const html = renderToStaticMarkup(createElement(TarsTray, { grouped: false, model, actions: noActions }));
-    const running = laneHeads(html).find((head) => head.lane === "running")!;
-    expect(running).toEqual({ lane: "running", expanded: "false", chevron: "closed" });
-    const lane = html.slice(html.indexOf('data-tars-tray-lane="running"'), html.indexOf('data-tars-tray-lane="done"'));
-    expect(lane).toContain('data-tars-lane-empty=""');
-    expect(lane).toContain('data-tars-lane-count="0"');
-    expect(lane).toContain("Nothing is running.");
-    // A lane holding work opens as before.
-    expect(laneHeads(html).find((head) => head.lane === "needsYou")!.expanded).toBe("true");
+    expect(html).not.toContain('data-tars-tray-lane="running"');
+    expect(html).toContain('data-tars-tray-lane="needsYou"');
   });
 
   test("a card shows at most one button under its line, the user's own step on the 28px rung; the detail's controls are 24px secondary actions", () => {

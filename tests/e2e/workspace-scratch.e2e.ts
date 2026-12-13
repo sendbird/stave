@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import { expect, test, type Page } from "@playwright/test";
 
 const FIXTURE = "/tests/e2e/fixtures/workspace-scratch.html";
@@ -31,11 +32,20 @@ test("lists scratch files newest first and previews the newest until one is pick
   await expect(rows.nth(2)).toHaveAttribute("aria-current", "true");
   await expect(page.getByTestId("scratch-preview-body")).toContainText('"name": "Ada"');
 
+  await page.getByRole("button", { name: "Hide file list" }).click();
+  await expect(rows.first()).toBeHidden();
+  await expect(page.getByTestId("scratch-preview-body")).toContainText('"name": "Ada"');
+  await page.getByRole("button", { name: "Show file list" }).click();
   // A new file appears on the change notice, and the picked file stays selected.
   await page.evaluate(() => (window as any).scratchFixture.addFile(".stave/scratch/build.log", "built\n"));
   await expect(rows).toHaveCount(4, { timeout: 4_000 });
   await expect(rows.nth(0)).toContainText("build.log");
   await expect(page.getByRole("button", { name: /api\/response\.json/ })).toHaveAttribute("aria-current", "true");
+  await page.evaluate(() => (window as any).scratchFixture.removeFile(".stave/scratch/api/response.json"));
+  await expect(panel).toContainText("The selected file is no longer listed");
+  await expect(page.getByRole("button", { name: "Attach to message" })).toHaveCount(0);
+  await rows.first().click();
+  await expect(page.getByTestId("scratch-preview-body")).toContainText("built");
 });
 
 test("while the folder is watched the panel lists only on change notices, and polls when it cannot watch", async ({ page }) => {
@@ -298,3 +308,112 @@ test("a view with no files says so and drops the empty list and preview", async 
     await expect(page.getByTestId("workspace-scratch-footer")).toBeVisible();
   }
 });
+
+for (const width of [390, 1280]) {
+  test(`the image title clears native Mac controls at ${width}px and follows page zoom`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto(FIXTURE + (width === 390 ? "?locale=ko&theme=dark" : ""));
+    const open = page.getByTestId("scratch-preview-body").getByRole("button");
+    await expect(open).toBeVisible();
+    await page.evaluate(() => {
+      const host = window as any;
+      let factor = 1;
+      Object.assign(host.api, {
+        platform: "darwin",
+        lens: { getHostZoomFactor: () => factor },
+        window: { subscribeZoomChanges(listener: (event: { factor: number }) => void) {
+          host.changeZoom = (value: number) => { factor = value; listener({ factor }); };
+          return () => { delete host.changeZoom; };
+        } },
+      });
+    });
+    await open.click();
+    const viewer = page.getByTestId("image-lightbox");
+    const heading = viewer.getByRole("heading");
+    await expect(heading).toBeVisible();
+    await page.evaluate(() => document.fonts.ready);
+    for (const factor of [1, 0.5, 2]) {
+      if (factor !== 1) await page.evaluate(value => (window as any).changeZoom(value), factor);
+      // Native left inset 12 + button cluster 58 + gutter 10, or below the 40pt title bar.
+      await expect.poll(async () => {
+        const rect = (await heading.boundingBox())!;
+        return rect.x * factor >= 80 || rect.y * factor >= 40;
+      }).toBe(true);
+      const header = viewer.locator("header");
+      expect(await header.evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true);
+      await expect(header.getByRole("button").last()).toBeInViewport({ ratio: 1 });
+    }
+    await page.keyboard.press("Escape");
+    await expect(open).toBeFocused();
+  });
+}
+
+for (const change of ["task", "workspace", "root"]) {
+  test(`a pending Scratch attachment cannot follow a ${change} switch`, async ({ page }) => {
+    await page.goto(FIXTURE);
+    const attach = page.getByRole("button", { name: "Attach to message" });
+    await expect(attach).toBeVisible();
+    await page.evaluate(() => {
+      const host = window as any;
+      const original = host.api.fs.importAttachments;
+      host.api.fs.importAttachments = async (args: unknown) => {
+        await new Promise(resolve => { host.resumeImport = resolve; });
+        return original(args);
+      };
+    });
+    await attach.click();
+    await page.waitForFunction(() => Boolean((window as any).resumeImport));
+    await page.evaluate(async (change) => {
+      const { useAppStore } = await import("/src/store/app.store.ts");
+      useAppStore.setState(change === "task" ? { activeTaskId: "other" }
+        : change === "workspace" ? { activeWorkspaceId: "other" }
+        : { workspacePathById: { "ws-scratch": "/tmp/other" } });
+      (window as any).resumeImport();
+    }, change);
+    await expect(page.getByRole("alert").filter({ hasText: "was not attached because the conversation or workspace changed" })).toBeAttached();
+    expect(await page.evaluate(async () => {
+      const { useAppStore } = await import("/src/store/app.store.ts");
+      return Object.values(useAppStore.getState().promptDraftByTask).flatMap((draft: any) => draft.attachedFilePaths ?? []);
+    })).toEqual([]);
+  });
+}
+
+for (const width of [320, 720]) {
+  test(`sent Scratch files keep their distinguishing names visible at ${width}px`, async ({ page }) => {
+    await page.goto(FIXTURE + "?sent=1&width=" + width + (width === 320 ? "&locale=ko&theme=dark" : ""));
+    const panel = page.getByTestId("scratch-rail-panel");
+    await expect(panel.getByText("Check the two reports.")).toBeVisible();
+    await page.evaluate(() => document.fonts.ready);
+    await page.evaluate(async () => {
+      const { workspaceFsAdapter } = await import("/src/lib/fs/index.ts");
+      workspaceFsAdapter.readFile = async ({ filePath }: { filePath: string }) => {
+        (window as any).openedScratchFile = filePath;
+        return { content: "{}", revision: "1" };
+      };
+    });
+    for (const name of ["before", "after"]) {
+      const file = "checkout-reconciliation-summary-#1-" + name + ".json";
+      const button = panel.getByRole("button", { name: new RegExp(file) });
+      const label = button.getByText(file, { exact: true });
+      await expect(label).toBeVisible();
+      const sizes = await label.evaluate(node => [node.clientWidth, node.scrollWidth, node.clientHeight, node.scrollHeight]);
+      expect(sizes[1]).toBeLessThanOrEqual(sizes[0]! + 1);
+      expect(sizes[3]).toBeLessThanOrEqual(sizes[2]! + 1);
+      await expect(button).toHaveAttribute("title", ".stave/scratch/artifacts/" + file);
+      await button.focus();
+      await page.keyboard.press("Enter");
+      await expect(button).toHaveAttribute("aria-expanded", "true");
+      await expect(panel.getByText('"' + name + '"', { exact: true })).toBeVisible();
+      const [download] = await Promise.all([page.waitForEvent("download"),
+        panel.getByRole("button", { name: width === 320 ? "파일 다운로드" : "Download file", exact: true }).click()]);
+      expect(download.suggestedFilename()).toBe(file);
+      expect(JSON.parse(await readFile(await download.path(), "utf8"))).toEqual({ name });
+      await panel.getByRole("button", { name: width === 320 ? "편집기에서 열기" : "Open in editor", exact: true }).click();
+      await expect.poll(() => page.evaluate(() => (window as any).openedScratchFile)).toBe(".stave/scratch/artifacts/" + file);
+      await button.focus();
+      await page.keyboard.press("Enter");
+      await expect(button).toHaveAttribute("aria-expanded", "false");
+    }
+    expect(await panel.evaluate(node => node.scrollWidth <= node.clientWidth + 1)).toBe(true);
+  });
+}

@@ -675,7 +675,17 @@ export function createTarsRuntime(ports: TarsRuntimePorts) {
         move(["delivering"], { status: gone ? "cancelled" : "failed", reason, error: text });
         return;
       }
-      if (result === "sent") saidDeliveries.add(requestId);
+      if (result === "sent") {
+        // A stage can report a start failure without rejecting its command.
+        // Never acknowledge the command itself as a receipt for the prompt.
+        const reached = reachedTask(requestId, started.delivery);
+        if (reached === null) return;
+        if (!reached) {
+          move(["delivering"], { status: "failed", reason: "runRefused", error: "The task did not receive this message." });
+          return;
+        }
+        saidDeliveries.add(requestId);
+      }
       move(["delivering"], result === "sent" ? { status: "delivered" } : { status: "queued" });
       saidDeliveries.delete(requestId);
     } catch (error) {

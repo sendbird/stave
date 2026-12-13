@@ -231,7 +231,7 @@ version they started with and finish on their own.
 
 An agent's avatar also appears next to its work in the sidebar (with a status
 dot — a green dot for running, an amber dot when it needs you), in the Kickoff
-**Who** picker, on the Fleet task badge, and on the assignment node of a task's
+**Who** picker, on the Bridge task badge, and on the assignment node of a task's
 **Flow** panel, and in the composer's agent control and selector. Each
 built-in agent has its own icon and colour, chosen so agents whose initials
 look alike (Reviewer and Researcher, for one) never share either. A repository
@@ -336,7 +336,7 @@ the agent in the file to use it. Duplicate a repository agent to edit a copy.
 
 ### Flow
 
-The **Steps** tab of the right rail's Task panel shows one task's flow while
+The **Overview** tab of the right rail's Task panel shows one task's flow while
 the task has no [agent run](agent-runs.md); once it has one, the agent run takes that
 place. Every task has a base flow, drawn from records that already exist:
 
@@ -367,10 +367,10 @@ says so: later turns keep the version used, and assigning again uses the edit.
 A change of colour or icon alone is not counted as an edit, since it does not
 change what the agent does.
 
-### Fleet
+### Bridge
 
 A task that runs as an agent shows the agent's name, and typing the name in
-Fleet's search finds its tasks.
+Bridge's search finds its tasks.
 
 ## Configuration
 
@@ -548,7 +548,7 @@ No live cost or quality improvement is guaranteed by these containment limits.
 - [Agent runs and their stages](agent-runs.md) and [Playbooks (retired)](playbooks.md)
 - [Delegated tasks](delegated-tasks.md)
 - [Auto-routing](auto-routing.md)
-- [Fleet Action Required](fleet-needs-me.md)
+- [Bridge Action Required](fleet-needs-me.md)
 
 Agent instructions for a prompt-channel provider stay pending when the first
 turn is blocked, cancelled before execution, or fails during provider startup.

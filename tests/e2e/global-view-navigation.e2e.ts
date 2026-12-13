@@ -70,7 +70,7 @@ async function seed(page: Page) {
 const fleetBoard = (page: Page) => page.getByRole("radiogroup", { name: "Board layout" });
 
 async function openFleet(page: Page) {
-  await page.getByTestId("top-bar").getByRole("button", { name: "Open Fleet View" }).click();
+  await page.getByTestId("top-bar").getByRole("button", { name: "Open Bridge" }).click();
   await expect(fleetBoard(page)).toBeVisible();
 }
 
@@ -121,7 +121,7 @@ test("closing a view goes back one step, and Back returns to Fleet from its task
   await page.getByRole("button", { name: "Open Review the API shape in nav-1" }).click();
   const back = page.getByTestId("task-back-to-fleet");
   await expect(back).toBeVisible();
-  await expect(back).toHaveAccessibleName("Back to Fleet View");
+  await expect(back).toHaveAccessibleName("Back to Bridge");
   await back.click();
   await expect(fleetBoard(page)).toBeVisible();
   await expect(review).toHaveAttribute("aria-expanded", "true");
@@ -134,7 +134,7 @@ test("closing a view goes back one step, and Back returns to Fleet from its task
   await expect(fleetBoard(page)).toBeVisible();
 
   // Closing Fleet goes one step back from Fleet: to where it was first opened.
-  await page.getByRole("button", { name: "Close Fleet view", exact: true }).click();
+  await page.getByTestId("close-fleet-view").and(page.getByRole("button", { name: "Close Bridge", exact: true })).click();
   await expect(fleetBoard(page)).toHaveCount(0);
   await expect(page.locator('[data-workspace-item="ws-nav-0"] [aria-current="page"]')).toHaveCount(1);
 });
@@ -150,7 +150,7 @@ test("only the current place carries aria-current", async ({ page }) => {
   await openFleet(page);
   await expect(activeRow.locator('[aria-current="page"]')).toHaveCount(0);
   await expect(sidebar.locator('[aria-current="page"]')).toHaveCount(1);
-  await expect(sidebar.locator('[aria-current="page"]')).toContainText("Fleet");
+  await expect(sidebar.locator('[aria-current="page"]')).toContainText("Bridge");
   // The group's selected wash fades out (a fast transition) while Fleet shows.
   await expect.poll(fill).toBe(transparent);
 });

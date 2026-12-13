@@ -8,7 +8,7 @@ import { isPdfFilePath } from "@/lib/fs/file-preview-limits";
 import type { WorkspaceFileData, WorkspaceImageData } from "@/lib/fs/fs.types";
 import { COMMIT_GRAPH_TITLE } from "@/lib/git-graph/presentation";
 import { toast } from "@/lib/notifications/toast";
-import { resolveWorkspaceRelativeFilePath } from "@/lib/workspace-file-path";
+import { isLiteralWorkspaceFilePath, resolveWorkspaceRelativeFilePath } from "@/lib/workspace-file-path";
 import type { AppState } from "@/store/app-store.types";
 import {
   canSendEditorContextToTask,
@@ -639,7 +639,7 @@ export function createEditorActions(args: {
         };
       });
     },
-    openFileFromTree: async ({ filePath, line, column, fallbackContent }) => {
+    openFileFromTree: async ({ filePath, literalPath, line, column, fallbackContent }) => {
       const state = get();
       const workspaceId = state.activeWorkspaceId;
       const workspaceRootPath =
@@ -647,10 +647,9 @@ export function createEditorActions(args: {
         state.repositoryPath ||
         workspaceFsAdapter.getRootPath?.() ||
         undefined;
-      const normalizedFilePath = resolveWorkspaceRelativeFilePath({
-        filePath,
-        workspacePath: workspaceRootPath,
-      });
+      const normalizedFilePath = literalPath
+        ? (isLiteralWorkspaceFilePath(filePath) ? filePath : null)
+        : resolveWorkspaceRelativeFilePath({ filePath, workspacePath: workspaceRootPath });
       if (!normalizedFilePath) {
         return;
       }

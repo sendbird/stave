@@ -22,6 +22,8 @@ export const WorkspaceCleanupTrashResultSchema = z.object({ ok: z.boolean(), rea
 export type WorkspaceCleanupTrashArgs = z.infer<typeof WorkspaceCleanupTrashArgsSchema>;
 export const WorkspaceCleanupActArgsSchema = z.object({
   action: z.enum(["archive", "delete", "restore", "deleteBranch", "removeWorktree"]),
+  /** The checkout shown in a manual confirmation must still be the one being archived. */
+  confirmedCheckout: z.object({ path: z.string().max(4096), branch: z.string().max(4096), linked: z.boolean() }).strict().optional(),
   /** Refuse if a concurrent Restore made the workspace active before execution. */
   archivedOnly: z.boolean().optional(),
   /** For confirmed manual archives: keep local-only commits on the retained branch. */
@@ -66,6 +68,7 @@ const WorkspaceCleanupPreviewSchema = z.object({
 export type WorkspaceCleanupPreview = z.infer<typeof WorkspaceCleanupPreviewSchema>;
 export const WorkspaceCleanupRowSchema = z.object({
   id: Id, repositoryPath: Id, repositoryName: z.string(), name: z.string(), path: z.string(), branch: z.string(),
+  linkedWorktree: z.boolean().optional(),
   savedChanges: z.boolean().optional(), canSaveChanges: z.boolean().optional(), keptWorktree: z.boolean().optional(), leftoverFiles: z.boolean().optional(),
   archived: z.boolean(), branchOnly: z.boolean(), readOnly: z.boolean(), archivedAt: z.string().nullable(),
   lastActive: z.string().nullable(), blockers: z.array(z.string()), reasons: z.array(z.string()),

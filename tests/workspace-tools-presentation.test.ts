@@ -27,8 +27,8 @@ describe("Workspace Tools presentation", () => {
     expect(i18n.t(section!.labelKey)).toBe(WORKSPACE_TOOLS_LABEL);
     expect(i18n.t(section!.descriptionKey)).toMatch(/^Set up dev servers/);
     for (const [locale, label, descriptionPrefix] of [
-      ["en", "Workspace Tools", /^Set up dev servers/],
-      ["ko", "워크스페이스 도구", /^개발 서버와 명령을 설정/],
+      ["en", "Runner", /^Set up dev servers/],
+      ["ko", "실행 도구", /^개발 서버와 명령을 설정/],
     ] as const) {
       const t = i18n.getFixedT(locale);
       expect(t(section!.labelKey)).toBe(label);
@@ -53,10 +53,8 @@ describe("Workspace Tools presentation", () => {
 
   test("names views after executable concepts rather than a catalog", () => {
     expect(WORKSPACE_TOOLS_VIEWS.map(({ id, label }) => ({ id, label }))).toEqual([
-      { id: "processes", label: "Processes" },
-      { id: "commands", label: "Commands" },
-      { id: "triggers", label: "Triggers" },
-      { id: "runs", label: "Runs" },
+      { id: "processes", label: "Services & commands" },
+      { id: "runs", label: "Command history" },
     ]);
     expect(DEFAULT_WORKSPACE_TOOLS_VIEW).toBe("processes");
     expect(

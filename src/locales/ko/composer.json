@@ -760,6 +760,9 @@
     "tableNoMatches": "필터와 일치하는 행이 없습니다."
   },
   "structuredView": {
+    "selectCells": "셀 선택",
+    "copyCells": "선택한 셀 복사",
+    "selectionHint": "셀을 선택한 뒤 Shift 키를 누른 채 클릭하거나 화살표 키로 범위를 넓히세요.",
     "drawing": "뷰를 그리는 중…",
     "failed": "이 뷰를 그리지 못했습니다.",
     "invalid": "이 뷰를 그리지 못해 소스를 표시합니다: {{detail}}",

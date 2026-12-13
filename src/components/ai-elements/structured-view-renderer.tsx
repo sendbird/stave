@@ -1,3 +1,4 @@
+import { useStructuredTableRange } from "./structured-table-range";
 import { useId, useMemo, useState } from "react";
 import * as stylex from "@stylexjs/stylex";
 import { getIntlLocale, i18n, useTranslation } from "@/i18n";
@@ -121,10 +122,10 @@ function StatsView({ view }: { view: StructuredStatsView }) {
   );
 }
 
-function formatCell(value: StructuredViewCellValue | undefined, column: StructuredTableColumn): string {
+function formatCell(value: StructuredViewCellValue | undefined, column: StructuredTableColumn, labels: { yes: string; no: string }): string {
   if (value === null || value === undefined || value === "") return "";
   if (typeof value === "boolean") {
-    return value ? i18n.t("composer:structuredView.yes") : i18n.t("composer:structuredView.no");
+    return value ? labels.yes : labels.no;
   }
   if (typeof value === "number") {
     const format = formatterFor(column.format);
@@ -147,29 +148,31 @@ function TableView({ view }: { view: StructuredTableView }) {
   const visible = useMemo(() => visibleStructuredRows(view, rows, sort, query), [view, rows, sort, query]);
   const pageCount = structuredTablePageCount(visible.length);
   const currentPage = Math.min(page, pageCount);
-  const pageRows = structuredTablePage(visible, currentPage);
+  const pageRows = useMemo(() => structuredTablePage(visible, currentPage), [visible, currentPage]);
+  const { t } = useTranslation("composer");
+  const cells = useMemo(() => {
+    const labels = { yes: t("structuredView.yes"), no: t("structuredView.no") };
+    return pageRows.map(row => view.columns.map(column => formatCell(row.values[column.key], column, labels)));
+  }, [pageRows, view.columns, t]);
+  const { controls, cell } = useStructuredTableRange(cells);
 
-  const columns = useMemo<Array<DataTableColumn<StructuredTableRow>>>(
-    () =>
-      view.columns.map((column) => ({
-        id: column.key,
-        header: column.label ?? column.key,
-        align: structuredColumnAlign(column),
-        sortable: true,
-        // The rows arrive sorted (sort is controlled); this value names the
-        // column's order for the header and the CSV export.
-        sortValue: (row) => {
-          const value = row.values[column.key];
-          return typeof value === "boolean" ? Number(value) : (value ?? null);
-        },
-        exportValue: (row) => {
-          const value = row.values[column.key];
-          return typeof value === "boolean" ? structuredCellText(value) : (value ?? null);
-        },
-        cell: (row) => formatCell(row.values[column.key], column),
-      })),
-    [view.columns],
-  );
+  const columns: Array<DataTableColumn<StructuredTableRow>> = view.columns.map((column, col) => ({
+    id: column.key,
+    header: column.label ?? column.key,
+    align: structuredColumnAlign(column),
+    sortable: true,
+    // The rows arrive sorted (sort is controlled); this value names the
+    // column's order for the header and the CSV export.
+    sortValue: (row) => {
+      const value = row.values[column.key];
+      return typeof value === "boolean" ? Number(value) : (value ?? null);
+    },
+    exportValue: (row) => {
+      const value = row.values[column.key];
+      return typeof value === "boolean" ? structuredCellText(value) : (value ?? null);
+    },
+    cell: (row) => cell({ row: pageRows.indexOf(row), col }),
+  }));
   const tableSort: DataTableSort | undefined = sort
     ? { columnId: sort.columnId, direction: sort.direction === "asc" ? "ascending" : "descending" }
     : undefined;
@@ -183,9 +186,9 @@ function TableView({ view }: { view: StructuredTableView }) {
         columns={columns}
         density="compact"
         exportable={{ fileName: view.title ?? "table" }}
-        filter={filterable ? (
+        filter={(
           <div className={sx(styles.filterBar)}>
-            <TextField
+            {filterable && <TextField
               controlOnly
               size="sm"
               id={searchId}
@@ -198,7 +201,8 @@ function TableView({ view }: { view: StructuredTableView }) {
                 setPage(1);
               }}
               xstyle={styles.filterInput}
-            />
+            />}
+            {controls}
             {query.trim() ? (
               <span className={sx(styles.filterCount)} aria-live="polite">
                 {i18n.t("composer:richBlock.tableFilterCount", {
@@ -208,7 +212,7 @@ function TableView({ view }: { view: StructuredTableView }) {
               </span>
             ) : null}
           </div>
-        ) : undefined}
+        )}
         onSortChange={(next) => {
           setSort({ columnId: next.columnId, direction: next.direction === "descending" ? "desc" : "asc" });
           setPage(1);

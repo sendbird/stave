@@ -4,16 +4,15 @@ import { i18n, useTranslation } from "@/i18n";
 import { vars } from "@/components/aui/tokens/tokens.stylex";
 import { sx } from "@/components/aui/utils/stylex";
 import { Button as AuiButton } from "@/components/aui/components/Button";
-import { ImageLightbox } from "@/components/ui/image-lightbox";
+import { GalleryMessage, MediaGroup, useLaunchMedia, type GalleryItem } from "@/components/ai-elements/conversation-media";
+import { toolImage } from "./task-media";
 import type { ReplyToolImage, ToolOutputImage } from "@/lib/tool-images/tool-images";
 
 type Loaded = { status: "loading" } | { status: "ready"; src: string } | { status: "missing" };
 
 /** Reads a stored image once; an inline one is already a data URL. */
 function useToolImageSource(image: ToolOutputImage): Loaded {
-  const [loaded, setLoaded] = useState<Loaded>(() =>
-    image.kind === "inline" ? { status: "ready", src: image.dataUrl } : { status: "loading" },
-  );
+  const [loaded, setLoaded] = useState<Loaded>({ status: "loading" });
   const imageId = image.kind === "stored" ? image.imageId : null;
   useEffect(() => {
     if (!imageId) return;
@@ -34,7 +33,7 @@ function useToolImageSource(image: ToolOutputImage): Loaded {
       cancelled = true;
     };
   }, [imageId]);
-  return loaded;
+  return image.kind === "inline" ? { status: "ready", src: image.dataUrl } : loaded;
 }
 
 /**
@@ -48,10 +47,11 @@ export function useReplyImageNumber(toolUseId: string | undefined): number | und
   return toolUseId ? numbers?.get(toolUseId) : undefined;
 }
 
-function ToolImageThumbnail(props: { image: ToolOutputImage; number: number; compact?: boolean }) {
+function ToolImageThumbnail(props: { image: ToolOutputImage; number: number; compact?: boolean; collect: () => GalleryItem[] }) {
   useTranslation();
   const loaded = useToolImageSource(props.image);
-  const [open, setOpen] = useState(false);
+  const launch = useLaunchMedia();
+  const messageId = useContext(GalleryMessage);
   const label = i18n.t("session:toolOutputImages.label", { index: props.number });
 
   if (loaded.status !== "ready") {
@@ -64,80 +64,56 @@ function ToolImageThumbnail(props: { image: ToolOutputImage; number: number; com
     );
   }
   return (
-    <>
-      <figure className={sx(styles.figure)}>
-        <AuiButton
-          layout="host"
-          type="button"
-          xstyle={styles.thumbButton}
-          aria-label={i18n.t("session:toolOutputImages.open", { label })}
-          title={i18n.t("session:toolOutputImages.open", { label })}
-          onClick={() => setOpen(true)}
-        >
-          <img
-            src={loaded.src}
-            alt={label}
-            className={sx(styles.thumb, props.compact && styles.thumbCompact)}
-          />
-        </AuiButton>
-        {props.compact ? (
-          <figcaption className={sx(styles.caption)}>{label}</figcaption>
-        ) : null}
-      </figure>
-      {/* Fit to the viewport so the whole image is visible; zoom and pan
-          show the detail of a high-DPI screenshot. */}
-      <ImageLightbox
-        open={open}
-        imageSrc={loaded.src}
-        alt={label}
-        ariaLabel={label}
-        onClose={() => setOpen(false)}
-      />
-    </>
+    <figure className={sx(styles.figure)}>
+      <AuiButton
+        layout="host"
+        type="button"
+        xstyle={styles.thumbButton}
+        aria-label={i18n.t("session:toolOutputImages.open", { label })}
+        title={i18n.t("session:toolOutputImages.open", { label })}
+        onClick={() => launch?.({ ...toolImage(messageId, props.image, props.number), src: loaded.src }, props.collect)}
+      >
+        <img
+          src={loaded.src}
+          alt={label}
+          className={sx(styles.thumb, props.compact && styles.thumbCompact)}
+        />
+      </AuiButton>
+      {props.compact ? (
+        <figcaption className={sx(styles.caption)}>{label}</figcaption>
+      ) : null}
+    </figure>
   );
 }
 
 /** The images a tool call returned, as thumbnails that open in a lightbox. */
 export function ToolOutputImages(props: { images: readonly ToolOutputImage[]; firstNumber?: number }) {
-  if (props.images.length === 0) return null;
   const first = props.firstNumber ?? 1;
-  return (
-    <div className={sx(styles.grid)} data-testid="tool-output-images">
-      {props.images.map((image, index) => (
-        <ToolImageThumbnail
-          key={image.kind === "stored" ? image.imageId : `inline-${index}`}
-          image={image}
-          number={first + index}
-        />
-      ))}
-    </div>
-  );
+  const strip = <ToolImageStrip images={props.images.map((image, index) => ({ image, number: first + index }))} />;
+  // A nested tool may reuse the same image number as the parent reply.
+  return props.firstNumber === undefined ? <GalleryMessage.Provider value="">{strip}</GalleryMessage.Provider> : strip;
 }
 
-/**
- * The screenshots the assistant took during a reply, attached under it as
- * small numbered thumbnails ("Image 1", "Image 2"), in the order taken. The
- * reply refers to them by those numbers; a click opens one in a lightbox.
- */
 export function ReplyToolImages(props: { images: readonly ReplyToolImage[] }) {
+  return <ToolImageStrip images={props.images} compact />;
+}
+
+function ToolImageStrip({ images, compact }: { images: readonly ReplyToolImage[]; compact?: boolean }) {
   useTranslation();
-  if (props.images.length === 0) return null;
+  const messageId = useContext(GalleryMessage);
+  if (!images.length) return null;
+  const collect = () => images.map(({ image, number }) => toolImage(messageId, image, number));
   return (
-    <div
-      role="group"
-      aria-label={i18n.t("session:toolOutputImages.attached", { count: props.images.length })}
-      className={sx(styles.grid)}
-      data-testid="reply-tool-images"
-    >
-      {props.images.map((entry) => (
-        <ToolImageThumbnail
-          key={entry.image.kind === "stored" ? entry.image.imageId : `inline-${entry.number}`}
-          image={entry.image}
-          number={entry.number}
-          compact
-        />
-      ))}
-    </div>
+    <MediaGroup collect={collect}>
+      <div role={compact ? "group" : undefined}
+        aria-label={compact ? i18n.t("session:toolOutputImages.attached", { count: images.length }) : undefined}
+        className={sx(styles.grid)} data-testid={compact ? "reply-tool-images" : "tool-output-images"}>
+        {images.map(({ image, number }) => (
+          <ToolImageThumbnail key={image.kind === "stored" ? number + image.imageId : number}
+            image={image} number={number} compact={compact} collect={collect} />
+        ))}
+      </div>
+    </MediaGroup>
   );
 }
 

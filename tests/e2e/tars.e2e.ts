@@ -39,8 +39,9 @@ for (const theme of ["light", "dark"]) for (const lang of ["en", "ko"]) for (con
       const message = await view.locator("[data-tars-message]").evaluate((node) => ({ client: node.clientWidth, scroll: node.scrollWidth }));
       expect(message.scroll).toBeLessThanOrEqual(message.client + 1);
       // The indicator: a popover anchored under it when narrow, the pinned tray beside the conversation when wide.
-      // The indicator says the lane's own name and number, so the In progress lane's header reads the same; the indicator is the one holding its label.
-      const indicator = view.getByRole("button", { name: lang === "ko" ? "진행 중 1" : "1 in progress", exact: true }).filter({ has: page.locator("[data-tars-tray-indicator]") });
+      // Folding the pinned tray replaces the counts with the latest work.
+      const indicator = view.getByRole("button").filter({ has: page.locator("[data-tars-tray-indicator]") });
+      await expect(indicator).toHaveAccessibleName(lang === "ko" ? "진행 중 1" : "1 in progress");
       if (width < 1088) {
         await indicator.click();
         await expect(page.getByRole("dialog").locator("[data-tars-card]").first()).toBeVisible();
@@ -53,6 +54,7 @@ for (const theme of ["light", "dark"]) for (const lang of ["en", "ko"]) for (con
         expect(conversation).toBeGreaterThanOrEqual(440);
         await indicator.click();
         await expect(page.getByRole("complementary")).toHaveCount(0);
+        await expect(indicator).toContainText("Verify the release candidate");
         await indicator.click();
       }
     }
@@ -144,11 +146,15 @@ test("global reply paths cannot open a file from the active workspace", async ({
   await expect(page).toHaveURL(/stavePreview=tars&fileLinks=true/);
 });
 
-test("plain conversation sends task-like syntax as text without palettes or chips", async ({ page }) => {
+test("plain conversation keeps literal syntax after dismissing a work mention", async ({ page }) => {
   await page.goto("/?stavePreview=tars");
   await expect(composer(page)).not.toContainText("Use / for commands");
   for (const text of ["!", "!Assign", "@Information", "/help", "$review"]) {
     await editor(page).fill(text);
+    if (text === "@Information") {
+      await expect(page.getByRole("listbox")).toContainText("No matching work");
+      await editor(page).press("Escape");
+    }
     await expect(page.getByRole("listbox")).toHaveCount(0);
     await expect(page.locator("[data-palette-index]")).toHaveCount(0);
     await expect(editor(page).locator('[contenteditable="false"]')).toHaveCount(0);
@@ -595,7 +601,7 @@ test("the tray shows where work stands and a delegated flow keeps its record, wi
   await expect(view.locator("[data-tars-side-view]")).toHaveCount(0);
   await expect(stage).toBeFocused();
   await flow.getByRole("button", { name: "More for Cause", exact: true }).click();
-  await page.getByRole("menuitem", { name: "Show in Fleet", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Show in Bridge", exact: true }).click();
   await expect(page.locator("html")).toHaveAttribute("data-preview-fleet-focus", "exec-billing/task-billing");
   const release = tray.locator('[data-tars-card="release"]');
   // Confirm is the card's one action; Resume is not offered beside it, folded or in the detail.
@@ -869,7 +875,7 @@ test("a confirmation card names its effect, marks what cannot be undone, and Esc
   await expect(card.locator('[data-tars-decision-row="workspace"]')).toBeHidden();
   await details.click();
   await expect(card.locator("[data-tars-decision-rows]")).toHaveAttribute("data-tars-decision-rows", "repository,workspace");
-  await expect(card.locator('[data-tars-decision-row="workspace"]')).toContainText("Release check");
+  await expect(card.locator('[data-tars-decision-row="workspace"] dd')).toHaveText("Release check execution");
   // Cancelling can't be undone: the main action is the primary button in the danger tone, named by its verb.
   const confirm = card.locator("[data-tars-decision-option='0']");
   await expect(confirm).toHaveAttribute("data-variant", "primary");
@@ -1066,7 +1072,8 @@ test("running work says what Stave observed on its card and in the timeline; the
   await expect(card.locator("[data-tars-card-next] p")).toHaveText("Tars: on stage Cause, attempt 2");
   await openCardDetail(card);
   await expect(card.locator('[data-tars-card-detail] [data-tars-live-freshness="live"]')).toContainText("Running the tests");
-  await expect(card.locator("[data-tars-recent-entry]")).toHaveCount(0);
+  await expect(card.locator("[data-tars-recent-entry]")).toHaveCount(3);
+  await expect(card.locator("[data-tars-recent-entry]").first()).toBeVisible();
   // The observation is said once: the detail does not repeat the card's sentence.
   await expect(card.locator("[data-tars-live-line]")).toHaveCount(1);
   // Taken-over work gets no live line.

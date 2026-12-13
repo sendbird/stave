@@ -32,7 +32,6 @@ import type {
 import type { DetachedCheckoutResult } from "../main/types";
 import {
   buildSourceControlDiffPreview,
-  resolveSourceControlDiffPaths,
 } from "../../src/lib/source-control-diff";
 import {
   hasConflictItems,
@@ -124,41 +123,44 @@ async function readWorkingTreeFile(args: { cwd?: string; filePath: string }) {
   }
 }
 
+// Unlike a literal directory pathspec, this glob cannot match descendants.
+// Escaping the first character forces a pattern match even for plain names.
+const exactPathspec = (path: string) =>
+  `:(top,glob)${path.replace(/^.|[\\*?[\]]/gsu, "\\$&")}`;
+
+/** Mutation inputs are exact status paths. Display labels are never pathspecs. */
+function selectedPaths({ path, oldPath }: { path: string; oldPath?: string }): string[] {
+  return oldPath && oldPath !== path ? [oldPath, path] : [path];
+}
+
 export async function discardSourceControlPath(args: {
+  oldPath?: string;
   cwd?: string;
   path: string;
 }) {
-  const paths = resolveSourceControlDiffPaths({ rawPath: args.path });
-  const restoreResult = await runCommandArgs({
+  // The index already points at the destination of a staged rename. Its
+  // former name could now belong to an unrelated working-tree file.
+  const pathspec = exactPathspec(args.path);
+  const restored = await runCommandArgs({
     command: "git",
-    commandArgs: ["restore", "--", ...paths.pathspecs],
+    commandArgs: ["restore", "--", pathspec],
     cwd: args.cwd,
   });
+  if (restored.ok) return restored;
 
-  if (restoreResult.ok) {
-    return restoreResult;
-  }
-
-  const cleanResult = await runCommandArgs({
+  // A failed restore is not proof that a path is untracked. In particular,
+  // clean would otherwise report success even when it removed nothing.
+  const untracked = await runCommandArgs({
     command: "git",
-    commandArgs: ["clean", "-f", "--", ...paths.pathspecs],
+    commandArgs: ["ls-files", "--others", "--exclude-standard", "-z", "--", pathspec],
     cwd: args.cwd,
   });
-  if (cleanResult.ok) {
-    return cleanResult;
-  }
-
-  return {
-    ok: false,
-    code: cleanResult.code,
-    stdout: [restoreResult.stdout, cleanResult.stdout]
-      .filter(Boolean)
-      .join("\n"),
-    stderr: [restoreResult.stderr, cleanResult.stderr]
-      .filter(Boolean)
-      .join("\n")
-      .trim(),
-  };
+  if (!untracked.ok || untracked.stdout !== args.path + "\0") return restored;
+  return runCommandArgs({
+    command: "git",
+    commandArgs: ["clean", "-f", "--", pathspec],
+    cwd: args.cwd,
+  });
 }
 
 export type ScmCommandRunner = typeof runCommandArgs;
@@ -749,7 +751,7 @@ export async function tryAutoFixLintErrors(args: {
 export function unstageAllSourceControl(args: { cwd?: string }) {
   return runCommandArgs({
     command: "git",
-    commandArgs: ["restore", "--staged", "."],
+    commandArgs: ["--literal-pathspecs", "restore", "--staged", "."],
     cwd: args.cwd,
   });
 }
@@ -802,10 +804,6 @@ export async function commitSourceControl(args: ScmCommitArgs) {
     }
   }
 
-  // Unlike a literal directory pathspec, this glob cannot match descendants.
-  // Escaping the first character forces a pattern match even for plain names.
-  const exactPathspec = (path: string) =>
-    `:(top,glob)${path.replace(/^.|[\\*?[\]]/gsu, "\\$&")}`;
   const untracked = items.filter((item) => item.code === "??" && selectedPaths.has(item.path));
   if (untracked.length > 0) {
     // Path-limited commits need new files in the index. Intent-to-add leaves
@@ -847,22 +845,15 @@ export async function commitSourceControl(args: ScmCommitArgs) {
   return { ...result, commitOid: source.headOid };
 }
 
-export function stageSourceControlFile(args: { path: string; cwd?: string }) {
-  const paths = resolveSourceControlDiffPaths({ rawPath: args.path });
-  return runCommandArgs({
-    command: "git",
-    commandArgs: ["add", "--", ...paths.pathspecs],
-    cwd: args.cwd,
-  });
+export function stageSourceControlFile(args: { path: string; oldPath?: string; cwd?: string }) {
+  return stageSourceControlFiles({ cwd: args.cwd, paths: [args.path] });
 }
 
 export function stageSourceControlFiles(args: {
   paths: string[];
   cwd?: string;
 }) {
-  const pathspecs = args.paths.flatMap(
-    (path) => resolveSourceControlDiffPaths({ rawPath: path }).pathspecs,
-  );
+  const pathspecs = args.paths;
   if (pathspecs.length === 0) {
     return Promise.resolve({
       ok: false,
@@ -873,38 +864,39 @@ export function stageSourceControlFiles(args: {
   }
   return runCommandArgs({
     command: "git",
-    commandArgs: ["add", "--", ...new Set(pathspecs)],
+    commandArgs: ["add", "--", ...Array.from(new Set(pathspecs), exactPathspec)],
     cwd: args.cwd,
   });
 }
 
-export function unstageSourceControlFile(args: { path: string; cwd?: string }) {
-  const paths = resolveSourceControlDiffPaths({ rawPath: args.path });
+export function unstageSourceControlFile(args: { path: string; oldPath?: string; cwd?: string }) {
+  const paths = selectedPaths(args);
   return runCommandArgs({
     command: "git",
-    commandArgs: ["restore", "--staged", "--", ...paths.pathspecs],
+    commandArgs: ["restore", "--staged", "--", ...paths.map(exactPathspec)],
     cwd: args.cwd,
   });
 }
 
 export async function diffSourceControlFile(args: {
   path: string;
+  oldPath?: string;
   cwd?: string;
 }) {
-  const paths = resolveSourceControlDiffPaths({ rawPath: args.path });
+  const paths = selectedPaths(args);
   const [staged, unstaged, oldContent, newContent] = await Promise.all([
     runCommandArgs({
       command: "git",
-      commandArgs: ["diff", "--cached", "--", ...paths.pathspecs],
+      commandArgs: ["--literal-pathspecs", "diff", "--cached", "--", ...paths],
       cwd: args.cwd,
     }),
     runCommandArgs({
       command: "git",
-      commandArgs: ["diff", "--", ...paths.pathspecs],
+      commandArgs: ["--literal-pathspecs", "diff", "--", ...paths],
       cwd: args.cwd,
     }),
-    readGitHeadFile({ cwd: args.cwd, filePath: paths.headPath }),
-    readWorkingTreeFile({ cwd: args.cwd, filePath: paths.workingTreePath }),
+    readGitHeadFile({ cwd: args.cwd, filePath: args.oldPath ?? args.path }),
+    readWorkingTreeFile({ cwd: args.cwd, filePath: args.path }),
   ]);
   const content = buildSourceControlDiffPreview({
     stagedPatch: staged.stdout,
@@ -1413,8 +1405,8 @@ export async function getScmCommitDiff(
   dependencies: ScmRuntimeDependencies = {},
 ) {
   const hash = args.hash.trim();
-  const path = args.path.trim();
-  const oldPath = args.oldPath?.trim();
+  // Whitespace belongs to the file name, including at either end.
+  const { path, oldPath } = args;
   const invalidPath = (value: string) =>
     !value || value.length > 4096 || value.includes("\0");
   if (

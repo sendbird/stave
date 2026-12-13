@@ -87,7 +87,7 @@ export function AgentRunSignOffControl(props: {
  * Signs off from Fleet with the same command and stale-card check as the
  * task's own card, naming what it starts.
  */
-function AgentRunSignOffAction(args: {
+export function AgentRunSignOffAction(args: {
   item: FleetAttentionItem;
   agentRunStage: NonNullable<FleetAttentionItem["agentRunStage"]>;
   disabled: boolean;

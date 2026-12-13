@@ -61,9 +61,17 @@ interface UserInputCardProps {
   disabled?: boolean;
   disabledReason?: string;
   presentation?: UserInputCardPresentation;
+  /** An optional in-memory draft owned by the surface that switches requests. */
+  draft?: { key: string; cache: Map<string, UserInputDraft> };
 }
 
 type QuestionSelection = UserInputAnswerSelection;
+
+export interface UserInputDraft {
+  seed: string;
+  selection: Record<string, QuestionSelection>;
+  index: number;
+}
 
 const EMPTY_SELECTION: QuestionSelection = { selected: [], custom: "" };
 
@@ -195,29 +203,40 @@ export function UserInputCard(args: UserInputCardProps) {
       ) as Record<string, QuestionSelection>,
     [answers, questions, readOnly],
   );
-  const [selectionByQuestion, setSelectionByQuestion] = useState(
-    initialSelectionByQuestion,
-  );
-
   // Stream snapshots can recreate questions/answers without changing the
   // request. Reset only for changed content, so typing and selections survive.
   const selectionSeed = JSON.stringify([questions, answers ?? {}, readOnly]);
+  const cache = args.draft?.cache;
+  const draftKey = args.draft?.key;
+  const saved = draftKey && cache?.get(draftKey);
+  const draft = saved && saved.seed === selectionSeed ? saved : undefined;
+  const [selectionByQuestion, setSelectionByQuestion] = useState(
+    draft?.selection ?? initialSelectionByQuestion,
+  );
+  const [activeIndex, setActiveIndex] = useState(draft?.index ?? 0);
   const [previousSelectionSeed, setPreviousSelectionSeed] = useState(selectionSeed);
   if (selectionSeed !== previousSelectionSeed) {
     setPreviousSelectionSeed(selectionSeed);
     setSelectionByQuestion(initialSelectionByQuestion);
+    setActiveIndex(0);
   }
+  useEffect(() => {
+    if (!cache || !draftKey) return;
+    if (readOnly || (selectionByQuestion === initialSelectionByQuestion && !activeIndex)) {
+      cache.delete(draftKey);
+      return;
+    }
+    cache.set(draftKey, { seed: selectionSeed, selection: selectionByQuestion, index: activeIndex });
+  }, [cache, draftKey, readOnly, selectionSeed, initialSelectionByQuestion, selectionByQuestion, activeIndex]);
 
   // Several questions are answered one step at a time; the step resets only
   // when the request itself changes, not when the parent re-renders.
   const questionSetKey = questions.map(getQuestionKey).join("\u0000");
-  const [activeIndex, setActiveIndex] = useState(0);
   // The option whose preview shows: the hovered one, else the focused one.
   // Focus stays the anchor when it moves into the preview to scroll it.
   const [focusedOption, setFocusedOption] = useState<PreviewTarget | null>(null);
   const [hoveredOption, setHoveredOption] = useState<PreviewTarget | null>(null);
   useEffect(() => {
-    setActiveIndex(0);
     setFocusedOption(null);
     setHoveredOption(null);
   }, [questionSetKey]);

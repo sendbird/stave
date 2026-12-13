@@ -193,7 +193,7 @@ test("Fleet and the real return summary show matching Tars question context", as
   await expect(decision.locator("[data-tars-prior-evidence]")).toHaveText(evidence);
   await expect(decision.getByRole("radio")).toHaveCount(2);
   await page.getByRole("button", { name: "Close Tars", exact: true }).click();
-  await page.getByTestId("top-bar").getByRole("button", { name: "Open Fleet View" }).click();
+  await page.getByTestId("top-bar").getByRole("button", { name: "Open Bridge" }).click();
   const fleet = page.locator("[data-fleet-view-root] [data-tars-question-preview]");
   await expect(fleet.locator("[data-tars-prior-evidence]")).toHaveText(evidence);
   await expect(fleet.getByText("What should happen to the release?", { exact: true })).toBeVisible();

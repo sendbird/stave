@@ -44,7 +44,7 @@ export const TARS_NEXT_ACTOR = {
   pausedTaskChanged: "you", pausedRuntimeChanged: "you", pausedWaitExpired: "you", pausedLimitReached: "you",
   // 5. Nobody has to act.
   queueCapacity: "waiting", queueStorageBusy: "waiting", queueTurn: "waiting", pausedByYou: "waiting", stoppedInTask: "waiting", takenOver: "waiting",
-  providerLimit: "waiting", eventWait: "waiting", yourTurn: "waiting", nextCheck: "waiting",
+  dailyReset: "waiting", missingReservation: "you", providerLimit: "waiting", eventWait: "waiting", yourTurn: "waiting", nextCheck: "waiting",
   // 6. Tars is working.
   preparing: "tars", working: "tars", helper: "tars", checkingExisting: "tars", followingUp: "tars",
   // 7. Ended.
@@ -124,7 +124,7 @@ function codeStep(row: Pick<TarsNextRow, "state" | "detailCode" | "detailParams"
   const reason = row.detailParams?.reason;
   switch (code) {
     case "runStopped": return reasonCode(STOP_REASON_CODE, reason) ?? "stopped";
-    case "runPaused": return reasonCode(PAUSE_REASON_CODE, reason) ?? "pausedByYou";
+    case "runPaused": return reason === "missing-reservation" ? "missingReservation" : reasonCode(PAUSE_REASON_CODE, reason) ?? "pausedByYou";
     case "incompleteReport": return "unmet";
     case "unverifiedCompletion": return canAcceptTarsCompletion(row) ? "unverified" : "notVerified";
     case "userRunReportedCompletion": case "userRunEnded": return "userRunEnded";
@@ -138,7 +138,7 @@ function codeStep(row: Pick<TarsNextRow, "state" | "detailCode" | "detailParams"
     case "assignmentUnavailable": case "ownershipUnverified": case "observationFailed": return "unreadable";
     case "ownershipChanged": case "takenOverInTask": return "controlledElsewhere";
     case "turnStartFailed": return "turnStartFailed";
-    case "dailyUsageLimit": return "dailyLimit";
+    case "dailyUsageLimit": return row.state === "waiting" ? "dailyReset" : "dailyLimit";
     // Thrown only while the work is already held, and that hold is what is saved: it reads as the pause it was.
     case "admissionWithdrawn": return "pausedByYou";
     case "stoppedInTask": return "stoppedInTask";

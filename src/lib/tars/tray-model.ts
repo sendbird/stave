@@ -48,6 +48,8 @@ export interface TarsTrayAttentionInput extends TarsAttentionRowLike {
   id: string;
   kind: string;
   detail?: string;
+  waitingSince?: string;
+  requestId?: string;
   /** The workspace the row's task runs in; a helper's task may run in another than the work's. */
   workspaceId?: string;
 }
@@ -99,6 +101,8 @@ export function tarsTrayNextFollowUpChange(followUps: readonly TarsFollowUpState
 export interface TarsTrayCard<T extends TarsTrayAttentionInput = TarsTrayAttentionInput> {
   row: TarsResponsibility;
   lane: TarsLane;
+  /** Visible result review for this work's own task, independent of clearing the tray. */
+  reviewPending?: boolean;
   /** Who holds the work now: Tars, or the user after a take-over. */
   owner: "tars" | "you" | "observed";
   /** Null until this window has read the run. */
@@ -170,6 +174,27 @@ function responsibilityOf<T extends TarsTrayAttentionInput>(item: T, responsibil
   return id;
 }
 
+/** Count a request seen both by the host and in attention only once. Never use task update time as wait time. */
+export function trayRequestInfo(card: Pick<TarsTrayCard, "row" | "lane" | "attention">) {
+  if (card.lane !== "needsYou") return null;
+  const requests = new Set<string>();
+  let since = Infinity;
+  function add(id: string, start?: string) {
+    requests.add(id);
+    const time = Date.parse(start ?? "");
+    if (time > 0 && time < since) since = time;
+  }
+  if (card.row.state === "waiting") {
+    for (const pending of card.row.pendingRequests ?? []) add(JSON.stringify([pending.workspaceId, pending.taskId, pending.requestId]), pending.since);
+  }
+  for (const { item } of card.attention) {
+    if (["approval", "user-input", "agent-run-sign-off", "tars-decision"].includes(item.kind)) {
+      add(item.requestId ? JSON.stringify([item.workspaceId, item.taskId, item.requestId]) : item.id, item.waitingSince);
+    }
+  }
+  return requests.size ? { count: requests.size, since: Number.isFinite(since) ? since : null } : null;
+}
+
 export function buildTarsTray<T extends TarsTrayAttentionInput>(args: {
   responsibilities: readonly TarsResponsibility[];
   /** Fleet's non-snoozed attention rows. */
@@ -184,6 +209,8 @@ export function buildTarsTray<T extends TarsTrayAttentionInput>(args: {
   clearedDone?: readonly string[];
 }): TarsTrayModel<T> {
   const { responsibilities, attentionItems, runs } = args;
+  const reviews = new Set(attentionItems.filter((item) => item.kind === "result-ready")
+    .map((item) => item.tarsResponsibilityId ? item.tarsResponsibilityId : JSON.stringify([item.workspaceId, item.taskId])));
   const { rows } = selectTarsAttentionRows(attentionItems, responsibilities);
   // A Fleet decision row carries the proposal's identity in its id; the snapshot holds the rest.
   const decisionSignals = collectTarsAttention({ responsibilities: [...responsibilities], pendingDecisions: args.pendingDecisions ?? [] });
@@ -221,6 +248,8 @@ export function buildTarsTray<T extends TarsTrayAttentionInput>(args: {
     lanes[lane].push({
       row,
       lane,
+      reviewPending: lane === "done" && (reviews.has(row.id)
+        || Boolean(row.taskId && reviews.has(JSON.stringify([row.executionWorkspaceId ?? row.workspaceId, row.taskId])))),
       owner: row.state === "takenOver" ? "you" : isTarsObservingUserRun(row) ? "observed" : "tars",
       progress: run ? projectTarsRunProgress(run) : null,
       run: run ?? null,
@@ -236,6 +265,12 @@ export function buildTarsTray<T extends TarsTrayAttentionInput>(args: {
   }
   // Work that started leads its lane; queued work follows in the order it will start, so the cards a user reorders stay together.
   for (const lane of Object.values(lanes)) lane.sort((a, b) => (a.queue?.position ?? 0) - (b.queue?.position ?? 0));
+  // Older observed requests lead. Never reorder queued work behind the host's back.
+  const order = new Map(lanes.needsYou.map((card) => {
+    const request = trayRequestInfo(card);
+    return [card.row.id, request ? request.since ?? Number.MAX_SAFE_INTEGER - 1 : Number.MAX_SAFE_INTEGER];
+  }));
+  lanes.needsYou.sort((a, b) => (a.queue || b.queue) ? 0 : order.get(a.row.id)! - order.get(b.row.id)!);
   const counts: TarsTrayCounts = {
     needsYou: lanes.needsYou.length,
     inProgress: lanes.running.length,

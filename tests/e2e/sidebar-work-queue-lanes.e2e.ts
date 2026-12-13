@@ -32,6 +32,7 @@ test("the sidebar header toggle swaps the Projects tree for lane-grouped Work qu
           controlOwner: "stave",
         },
       ],
+      activeTurnIdsByTask: { [blockedTaskId]: "turn-blocked" },
       messagesByTask: {
         [blockedTaskId]: [
           {
@@ -40,7 +41,9 @@ test("the sidebar header toggle swaps the Projects tree for lane-grouped Work qu
             model: "claude-opus-5",
             providerId: "claude-code",
             content: "",
-            isStreaming: false,
+            turnId: "turn-blocked",
+            startedAt: "2026-08-01T01:00:00.000Z",
+            isStreaming: true,
             parts: [
               {
                 type: "approval",
@@ -124,7 +127,16 @@ test("the sidebar header toggle swaps the Projects tree for lane-grouped Work qu
     0,
   );
 
-  await sidebar.getByTestId("sidebar-view-work-queue").click();
+  // A restart expires saved prompts. The provider delivers the live request after hydration.
+  await page.evaluate(async () => {
+    const { useAppStore } = await import("/src/store/app.store.ts");
+    const [workspace] = JSON.parse(localStorage.getItem("stave:workspace-fallback:v1")!);
+    useAppStore.setState({
+      ...workspace.snapshot,
+      taskWorkspaceIdById: { "task-blocked": "ws-blocked" },
+    });
+  });
+  await sidebar.getByRole("radio", { name: "Radar" }).click();
 
   // ...and the swap is total: the tree's project rows are gone, not pushed down.
   await expect(

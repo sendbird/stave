@@ -196,19 +196,23 @@ export class TarsConversationStore {
     return typeof row.attachments_json === "string" ? AttachmentContextsSchema.parse(JSON.parse(row.attachments_json)) : [];
   }
 
-  /**
-   * One image a message carries, by its position among the message's
-   * attachments, for that image's preview. SQLite reads that one attachment
-   * only, never its siblings. Null when the message is gone or the position
-   * holds no image: a file's content is not read back this way.
-   */
-  attachmentImageOf(messageId: string, index: number): TarsAttachmentImage | null {
+  /** Select one saved attachment only. The caller never supplies a filesystem path. */
+  private attachmentOf(messageId: string, index: number): AttachmentContext | null {
     if (!Number.isInteger(index) || index < 0) return null;
     const row = this.db.prepare("SELECT json_extract(body_json, '$.attachments[' || ? || ']') AS attachment_json FROM tars_messages WHERE id = ?")
       .get(index, messageId) as { attachment_json: unknown } | undefined;
     if (typeof row?.attachment_json !== "string") return null;
-    const part = AttachmentContextSchema.parse(JSON.parse(row.attachment_json));
-    return part.type === "image_context" ? part : null;
+    return AttachmentContextSchema.parse(JSON.parse(row.attachment_json));
+  }
+
+  attachmentImageOf(messageId: string, index: number): TarsAttachmentImage | null {
+    const part = this.attachmentOf(messageId, index);
+    return part?.type === "image_context" ? part : null;
+  }
+
+  attachmentFileOf(messageId: string, index: number) {
+    const part = this.attachmentOf(messageId, index);
+    return part?.type === "file_context" ? part : null;
   }
 
   /** The profile whose conversation holds a message; null when the message is gone. */

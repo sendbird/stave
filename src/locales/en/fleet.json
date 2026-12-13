@@ -1,4 +1,27 @@
 {
+  "bridge": {
+    "label": "Conversations by status",
+    "all": "All conversations",
+    "attention": "Attention",
+    "progress": "Progress",
+    "results": "Results",
+    "problems": "Problems",
+    "board": "Back to board",
+    "back": "Back to list",
+    "show": "Show request",
+    "run": "Run {{id}}",
+    "review": "Mark reviewed",
+    "checking": "Checking…",
+    "empty": "No conversations match.",
+    "pick": "Choose a conversation to see requests, progress and results.",
+    "limit": "Showing review status for the latest 200 results.",
+    "requests_one": "{{count}} request",
+    "withPrs_one": "{{label}} {{conversations}} · {{count}} PR",
+    "withPrs_other": "{{label}} {{conversations}} · {{count}} PRs",
+    "requests_other": "{{count}} requests",
+    "pullRequests_one": "{{count}} pull request without a conversation",
+    "pullRequests_other": "{{count}} pull requests without a conversation"
+  },
   "fleetAttentionInbox": {
     "markReviewed": "Mark read",
     "markRead": "Mark read",
@@ -60,8 +83,8 @@
     "reviewWasNotSavedRetry": "Read status was not saved. Retry.",
     "snoozeWasNotSavedRetry": "Snooze was not saved. Retry.",
     "snoozedItemsWereNotRestoredRetry": "Snoozed items were not restored. Retry.",
-    "fleetView": "Fleet",
-    "fullWorkQueue": "The full Work queue, what needs you first",
+    "fleetView": "Bridge",
+    "fullWorkQueue": "Answer requests and review results across workspaces.",
     "noAgentTurnsInFlight": "No agent turns in flight",
     "valueShown": " · {{visibleCount}} shown",
     "openNextItem": "Open next item",
@@ -70,7 +93,7 @@
     "checkingQueue": "Checking…",
     "queueNotFullyChecked": "Not fully checked",
     "results": "Agent performance",
-    "closeFleetView": "Close Fleet View",
+    "closeFleetView": "Close Bridge",
     "retryResultReviews": "Retry result reviews",
     "findWorkspaceBranchOrTask": "Find tasks",
     "searchWorkspacesBranchesOrTasks": "Find tasks",
@@ -92,7 +115,7 @@
     "unusedDefaultsHidden_other": "{{count}} unused defaults suppressed",
     "pendingResultsLimit": "Showing the latest 200 of {{count}} unread results. Open a task to see its full result history.",
     "accessibility": {
-      "closeFleetView": "Close Fleet view"
+      "closeFleetView": "Close Bridge"
     },
     "expandRepository": "Expand {{name}}",
     "collapseRepository": "Collapse {{name}}",
@@ -161,7 +184,7 @@
     "cumulativeUsageFromValuePersistedMessagevalue_other": "Cumulative usage from {{count}} persisted messages."
   },
   "sidebarWorkQueue": {
-    "openFullView": "Open the full Work queue in Fleet View",
+    "openFullView": "Open conversations in Bridge",
     "snoozed": "Snoozed",
     "settled": "Settled"
   },
@@ -185,7 +208,7 @@
     "message32": "The turn changed before this action was sent. Review the latest task state.",
     "message33": "This request was already answered or expired. Review the latest task state.",
     "message34": "The request identity changed before this action was sent. Review the latest task state.",
-    "message35": "Could not load snoozed Fleet items."
+    "message35": "Could not load snoozed Bridge items."
   },
   "attention": {
     "agentRunPausedNeedsAttention": "This run is paused and needs your decision. Open the task to review the reason and continue.",
@@ -468,7 +491,7 @@
     "labelWithValue": "Owner: {{value}}"
   },
   "focus": {
-    "workspaceNotLoaded": "Fleet can’t show this task yet because its workspace hasn’t loaded. Try again in a moment."
+    "workspaceNotLoaded": "Bridge can’t show this task yet because its workspace hasn’t loaded. Try again in a moment."
   },
   "selection": {
     "selectTask": "Select {{title}}",

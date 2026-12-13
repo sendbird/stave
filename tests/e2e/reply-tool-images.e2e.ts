@@ -39,4 +39,52 @@ test("reply screenshots show as numbered thumbnails that open fitted in a lightb
   const box = (await full.boundingBox())!;
   expect(box.width).toBeLessThanOrEqual(viewport.width);
   expect(box.width / box.height).toBeCloseTo(900 / 1400, 1);
+  await expect(dialog).toContainText("2 / 2");
+  await page.keyboard.press("ArrowLeft");
+  const first = page.getByRole("dialog", { name: "Image 1" });
+  await expect(first).toBeVisible();
+  await expect(full).toHaveAttribute("src", (await strip.locator("img").first().getAttribute("src"))!);
+  await page.keyboard.press("End");
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(strip.getByRole("button", { name: "Open Image 2" })).toBeFocused();
+});
+
+test("the task gallery includes user uploads and reply images once in transcript order", async ({ page }) => {
+  await page.goto("/tests/e2e/fixtures/conversation-time.html");
+  await expect(page.locator("[data-message-id=user-first]")).toBeVisible();
+  const urls = await page.evaluate(async () => {
+    const { useAppStore } = await import("/src/store/app.store.ts");
+    const state = useAppStore.getState();
+    const messages = state.messagesByTask["conversation-time"];
+    const urls = [1, 2, 3].map(width => {
+      const canvas = document.createElement("canvas");
+      canvas.width = width;
+      canvas.height = 1;
+      return canvas.toDataURL();
+    });
+    const parts = [
+      [{ type: "image_context", label: "before.png", mimeType: "image/png", dataUrl: urls[0] }],
+      [{ type: "tool_use", toolName: "Screenshot", toolUseId: "step", input: "{}", state: "output-available",
+        output: JSON.stringify({ content: [{ type: "image", data: urls[1]!.split(",")[1], mimeType: "image/png" }] }) }],
+      [{ type: "image_context", label: "before.png", mimeType: "image/png", dataUrl: urls[2] }],
+    ];
+    useAppStore.setState({ messagesByTask: { "conversation-time": messages.map((m: any, index: number) => ({
+      ...m, parts: [...(parts[index] ?? []), { type: "text", text: m.content }],
+    })) } });
+    return urls;
+  });
+  const origin = page.getByTestId("reply-tool-images").getByRole("button").first();
+  await origin.click();
+  const viewer = page.getByTestId("image-lightbox");
+  await expect(viewer).toContainText("2 / 3");
+  await expect(viewer.locator("img")).toHaveAttribute("src", urls[1]!);
+  await viewer.getByRole("button", { name: "Next media" }).click();
+  await expect(viewer.locator("img")).toHaveAttribute("src", urls[2]!);
+  await page.keyboard.press("Home");
+  await expect(viewer.locator("img")).toHaveAttribute("src", urls[0]!);
+  await page.keyboard.press("Escape");
+  await expect(origin).toBeFocused();
+  await page.getByRole("button", { name: "Open before.png full size" }).last().click();
+  await expect(viewer).toContainText("3 / 3");
 });

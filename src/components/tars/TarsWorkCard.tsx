@@ -1,7 +1,7 @@
 import { useId, useState, type MouseEvent, type ReactNode } from "react";
-import { ChevronRight, Ellipsis, FileDiff, FileText, FolderGit2, GitBranch, GitPullRequest } from "lucide-react";
+import { ChevronRight, History, Ellipsis, FileDiff, FileText, FolderGit2, GitBranch, GitPullRequest } from "lucide-react";
 import { i18n, useTranslation } from "@/i18n";
-import { formatDateTime } from "@/i18n/format";
+import { formatDateTime, formatTimeAgo } from "@/i18n/format";
 import { Button } from "@/components/ui";
 import { normalizeExternalUrl, openExternalUrl } from "@/lib/external-links";
 import { Badge } from "@/components/aui/components/Badge";
@@ -16,6 +16,7 @@ import { agentRunStyles } from "@/components/agent-runs/agent-runs.styles";
 import { DailyLimitSettingsLink } from "@/components/usage/DailyLimits";
 import { describeUsageShort } from "@/lib/agent-runs/usage";
 import { FLEET_ATTENTION_KIND_LABEL } from "@/lib/fleet/fleet-vocabulary";
+import { orderTarsDock } from "@/lib/tars/agent-requests";
 import { isTarsPublicationFailed, tarsStateSignalId } from "@/lib/tars/attention";
 import { describeTarsPublishFailure, tarsCardShortcuts, tarsNextAction, tarsTaskOpens, type TarsCardPrimary, type TarsNextAction } from "@/lib/tars/card-view";
 import { TARS_IRREVERSIBLE_OPERATIONS } from "@/lib/tars/conversation";
@@ -23,7 +24,7 @@ import { describeTarsMergeArchiveNote, describeTarsQueueWait, describeTarsRespon
 import { isTarsWorkRunning } from "@/lib/tars/live-progress";
 import { describeTarsModelSelection } from "@/lib/tars/model-selection";
 import { isTarsPublishable } from "@/lib/tars/publish-model";
-import { tarsCardActions, type TarsCardAction, type TarsTrayAttentionInput, type TarsTrayAttentionRow, type TarsTrayCard as TarsTrayCardModel } from "@/lib/tars/tray-model";
+import { trayRequestInfo, tarsCardActions, type TarsCardAction, type TarsTrayAttentionInput, type TarsTrayAttentionRow, type TarsTrayCard as TarsTrayCardModel } from "@/lib/tars/tray-model";
 import type { TarsControlOperation, TarsResponsibility } from "@/lib/tars/types";
 import { openDailyLimitSettings } from "@/lib/usage/daily-limit-navigation";
 import { TarsDiagnosticDetail } from "./TarsDiagnosticDetail";
@@ -229,8 +230,16 @@ export function TarsTrayCard({ card, actions, grip }: { card: TarsTrayCardModel;
   const terminal = card.lane === "done";
   // What Stave observed: the turn's activity, how current it is, and the run's last few changes.
   const { live, now } = useTarsLiveProgress(row, card.run, { recentLimit: CARD_RECENT_LIMIT });
-  const next = tarsNextAction(card, { answer: Boolean(actions.onAnswer), report: Boolean(actions.onOpenSide), publish: Boolean(actions.onPublish), followUp: Boolean(actions.onFollowUp) }, { live, now });
+  // The answer button opens the dock's oldest request for this work. Describe that same
+  // request instead of letting a newer approval displace a question already in the dock.
+  const pending = row.state === "waiting" ? row.pendingRequests : undefined;
+  const first = pending && pending.length > 1 ? orderTarsDock(pending.map((request) => ({ request, since: request.since ?? row.updatedAt })))[0]?.request : undefined;
+  const shown = first && actions.onAnswer && !card.attention.some((entry) => entry.item.kind === "tars-decision")
+    ? { ...card, row: { ...row, pendingRequests: [first] }, attention: card.attention.filter((entry) => !["approval", "user-input"].includes(entry.item.kind)) }
+    : card;
+  const next = tarsNextAction(shown, { answer: Boolean(actions.onAnswer), report: Boolean(actions.onOpenSide), publish: Boolean(actions.onPublish), followUp: Boolean(actions.onFollowUp) }, { live, now });
   const { primary } = next;
+  const request = trayRequestInfo(card);
   const staged = progress && progress.total > 0 ? progress : null;
   const queueWait = describeTarsQueueWait(row);
   const queueLine = next.code === "queueCapacity" || next.code === "queueStorageBusy" || next.code === "queueTurn";
@@ -268,10 +277,15 @@ export function TarsTrayCard({ card, actions, grip }: { card: TarsTrayCardModel;
         </Tooltip> : <span id={titleId} className={sx(styles.cardTitle, styles.cardTitlePlain)} title={t("shell:tars.tray.noTaskYet")} data-tars-card-title="plain">
           <span className={sx(styles.cardTitleText)}>{row.title}</span></span>}
       </h3>
-      <Tooltip content={t("shell:tars.tray.details")}>
+      {request && (request.count > 1 || request.since) ? <span className={sx(styles.requestInfo)} data-tars-request-count={request.count}>
+        {request.count > 1 ? <span>{t("shell:tars.tray.requests", { count: request.count })}</span> : null}
+        {request.since ? <time dateTime={new Date(request.since).toISOString()} title={formatDateTime(request.since)}>{formatTimeAgo(request.since, now)}</time> : null}
+      </span> : null}
+      {card.reviewPending ? <span className={sx(styles.requestInfo)}>{t("shell:tars.tray.toReview", { count: 1 })}</span> : null}
+      <Tooltip content={t(live.recent.length ? "shell:tars.tray.recentDetails" : "shell:tars.tray.details")}>
         <Button variant="ghost" size="icon-xs" aria-label={t("shell:tars.tray.detailsOf", { title: row.title })} aria-expanded={open} aria-controls={detailId}
-          data-tars-card-details="" onClick={() => setOpen((value) => !value)}>
-          <ChevronRight aria-hidden className={sx(styles.chevron, transition.transform, open && styles.chevronOpen)} /></Button>
+          aria-description={live.recent.length ? t("shell:tars.tray.recentDetails") : undefined} data-tars-card-details="" onClick={() => setOpen((value) => !value)}>
+          {live.recent.length && !open ? <History aria-hidden className={sx(styles.chevron)} /> : <ChevronRight aria-hidden className={sx(styles.chevron, transition.transform, open && styles.chevronOpen)} />}</Button>
       </Tooltip>
     </div>
     <div className={sx(styles.cardNext)} data-tars-card-next={next.code} data-tars-queue-wait={queueLine ? row.queueWait?.code ?? "unknown" : undefined}>
@@ -286,6 +300,7 @@ export function TarsTrayCard({ card, actions, grip }: { card: TarsTrayCardModel;
       {primary ? <span className={sx(styles.cardFootEnd)}><TarsCardPrimaryAction row={row} next={next} actions={actions} /></span> : null}
     </div> : null}
     <div id={detailId} className={sx(styles.cardDetail, !open && styles.cardDetailHidden)} hidden={!open} data-tars-card-detail="">
+      {live.recent.length ? <TarsRecentProgress entries={live.recent} now={now} title compact /> : null}
       <div className={sx(runStyles.meta)}>
         <span data-tars-facts="">{facts.join(" · ")}</span>
         {/* Where the work happens is identity, so it sits with the owner: an identifier in the mono face at the meta line's size. */}
@@ -301,7 +316,6 @@ export function TarsTrayCard({ card, actions, grip }: { card: TarsTrayCardModel;
       {queueWait ? <p className={sx(styles.meta)} data-tars-queue-wait-detail={row.queueWait?.code ?? "unknown"}>{queueWait}</p> : null}
       {!staged && !terminal && row.agentRunId && !live.running ? <p className={sx(styles.meta)}>{t("shell:tars.tray.runPending")}</p> : null}
       {liveShows ? <TarsLiveLine row={row} live={live} now={now} /> : null}
-      {!terminal && !(staged && actions.onOpenSide) && live.recent.length ? <TarsRecentProgress entries={live.recent} now={now} title compact /> : null}
       {detail && !blockedEntry ? <p className={sx(styles.meta)} data-tars-card-detail-text="">{detail}</p> : null}
       {diagnostic ? <TarsDiagnosticDetail text={diagnostic} /> : null}
       {row.reverifyAfter && !terminal ? <p className={sx(styles.meta)}>{t("shell:tars.reverify")}</p> : null}

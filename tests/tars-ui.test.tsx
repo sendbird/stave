@@ -59,7 +59,7 @@ describe("Tars UI", () => {
     const done = renderRow(rowProps({ ...row, state: "completed" }));
     // The card's title opens the task, so the detail's controls hold no second "Open task".
     expect(done.visible).toEqual([]);
-    expect(done.labels).toEqual(["Show in Fleet"]);
+    expect(done.labels).toEqual(["Show in Bridge"]);
     expect(done.html).toContain('data-tars-card-title="link"');
     expect(done.html).toContain('data-tars-lane="done"');
     expect(done.html).not.toContain("Cancel work");
@@ -89,10 +89,10 @@ describe("Tars UI", () => {
     // In the detail's controls one main control stays visible; the rest is in "More actions", Cancel last.
     const running = renderRow(rowProps(row));
     expect(running.visible).toEqual(["Pause"]);
-    expect(running.labels).toEqual(["Pause", "Take over", "Show in Fleet", "Cancel work"]);
-    expect(renderRow(rowProps({ ...row, state: "paused" })).labels).toEqual(["Resume", "Take over", "Show in Fleet", "Cancel work"]);
+    expect(running.labels).toEqual(["Pause", "Take over", "Show in Bridge", "Cancel work"]);
+    expect(renderRow(rowProps({ ...row, state: "paused" })).labels).toEqual(["Resume", "Take over", "Show in Bridge", "Cancel work"]);
     const owned = renderRow(rowProps({ ...row, state: "takenOver" }));
-    expect(owned.labels).toEqual(["Hand back", "Show in Fleet", "Cancel work"]);
+    expect(owned.labels).toEqual(["Hand back", "Show in Bridge", "Cancel work"]);
     // The card says who it waits on in one line, in progress; its one action hands it back.
     expect(owned.html).toContain('data-tars-lane="running"');
     expect(owned.html).toContain('data-tars-next="takenOver"');

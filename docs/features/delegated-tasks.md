@@ -48,7 +48,7 @@ the work should recur rather than be handed off once.
 
 ## Before You Start
 
-- The **Subagents** tab of the right rail's Task panel lists every subagent the
+- The **Subagents** section in Task → **Overview** lists every subagent the
   task called, durable or in-turn. Delegation requires the Stave Local MCP
   server (Settings → MCP → Local MCP Server).
 - The parent task's workspace must belong to a registered repository. A delegation
@@ -102,7 +102,7 @@ with the answers it carries and records exactly those when it runs after the
 restart. If Stave cannot record that a turn carried an answer, the next turn
 carries it again; after three failed records in a row it stops resending that
 answer and tells you once on the task, and the answer stays readable in the
-Subagents tab. A child attached to the message still brings its new answers under
+Subagents section in Overview. A child attached to the message still brings its new answers under
 **Subagent results**, because the attachment is read separately and may be
 empty. A composer review is addressed to the user: until the user attaches
 it, Subagent results count it without its answer, and it arrives whole in the
@@ -113,7 +113,7 @@ message it is attached to.
 ### Entry Points
 
 The composer's **Request AI review** button starts a read-only, one-turn delegation in the
-same workspace; see [Review Tasks](review-tasks.md). The task and Fleet
+same workspace; see [Review Tasks](review-tasks.md). The task and Bridge
 collaboration panels use the same coordinator as these Local MCP tools:
 
 - `stave_delegate_task` — create (or re-report) a delegated task.
@@ -187,7 +187,7 @@ Turn Activity retains its compact child rows with follow-up, retry and release
 controls. Settings → Providers → Delegated tasks documents provider availability,
 per-call parameters and how many helper Agents one Agent run can call ([team limits](./agents.md#team-limits)).
 
-A child does not appear as a peer in workspace task lists, counts, or Fleet
+A child does not appear as a peer in workspace task lists, counts, or Bridge
 roll-ups — it is shown under its parent instead, so one delegated unit of work is
 never counted twice.
 
@@ -195,9 +195,9 @@ never counted twice.
 
 **View progress** on a subagent opens it in the **Agent** panel of the right
 rail, beside the conversation, so following it never leaves the task. The same
-panel opens from the Subagents tab (delegated tasks and in-turn subagents), an
+panel opens from the Subagents section in Overview (delegated tasks and in-turn subagents), an
 agent row in Turn Activity or its agent tree, **View progress** on a subagent
-card in the conversation, and **View** on a composer review. You can also open the panel from a Fleet subagent, a comparison candidate with a task, or a Tars work card with a linked Agent run.
+card in the conversation, and **View** on a composer review. You can also open the panel from a Bridge subagent, a comparison candidate with a task, or a Tars work card with a linked Agent run.
 
 - The header says where the agent came from (**Sub-agent of <task>**, which
   brings that task forward and shows the call that started it), its name and
@@ -455,7 +455,7 @@ working there. It appears in these places:
 - **Notifications.** The item reads as the root task, with the delegated task
   named in its detail. Opening it focuses the root task rather than the
   child's workspace.
-- **Fleet.** Fleet keeps the request on the delegated task.
+- **Bridge.** Bridge keeps the request on the delegated task.
 
 A request answered in any of these places, in the child itself, by the agent
 through `stave_respond_approval`, or auto-denied, disappears from all of them.
@@ -555,7 +555,7 @@ is kept for the session, like a repository's. The collapsed rail and the
 Cmd/Ctrl+Shift+1–9 shortcuts follow the same order and skip hidden rows. Only
 top-level rows reorder; a nested row follows its parent. A nested row's status
 mark shows the delegation's phase (queued, working, waiting, done, failed,
-stopped) when no attention item or running turn says more. The Work queue view
+stopped) when no attention item or running turn says more. The Radar view
 stays ranked by status and does not nest.
 
 The relationship is read from rows that already exist, so it survives a

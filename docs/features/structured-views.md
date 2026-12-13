@@ -16,6 +16,10 @@ run: Stave only lays out the numbers and text the agent wrote.
 - Ask for data you would rather scan than read: "list the slowest test suites",
   "chart turns per day by provider", "show this week's numbers".
 - Sort and search a table without asking the agent again.
+- Choose **Select cells**, pick a cell, then Shift-click another cell or use
+  Shift and the arrow keys to select a rectangle. **Copy selected cells**
+  copies the displayed text on this page. Sorting, searching or changing
+  pages clears the selection. CSV export still uses the table's export values.
 - Keep the view with the reply in the conversation history.
 
 Agents also show a view without being asked when a reply holds a table,

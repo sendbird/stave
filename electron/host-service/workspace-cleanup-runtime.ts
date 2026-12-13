@@ -459,7 +459,7 @@ export function createWorkspaceCleanupRuntime(ports: {
       bytes = measurement.bytes;
       if (preview) preview.disk = measurement;
     }
-    return { ...row, canSaveChanges: !linked && !detached && !row.archived && !row.branchOnly && blockers.includes("changedFiles") && blockers.every(blocker => blocker === "changedFiles" || blocker === "unpushedCommits"), blockers: [...new Set(blockers)], reasons, bytes, branchDeletable, ...(preview ? { preview } : {}) };
+    return { ...row, linkedWorktree: linked, canSaveChanges: !linked && !detached && !row.archived && !row.branchOnly && blockers.includes("changedFiles") && blockers.every(blocker => blocker === "changedFiles" || blocker === "unpushedCommits"), blockers: [...new Set(blockers)], reasons, bytes, branchDeletable, ...(preview ? { preview } : {}) };
   }
   /** A `target` without an id lists that one repository's active workspaces, for Tidy. */
   async function list(scanDisk = false, checkPr = false, target?: { id?: string; repositoryPath: string }, preview?: { repositoryPath?: string | undefined; includeArchived?: boolean | undefined }, signal?: AbortSignal) {
@@ -647,6 +647,8 @@ export function createWorkspaceCleanupRuntime(ports: {
       } else {
         if (args.action === "removeWorktree" && !row.archived) throw new Error("notArchived");
         if (args.action === "archive" && (row.archived || row.branchOnly)) throw new Error("notActiveWorkspace");
+        const confirmed = args.confirmedCheckout;
+        if (confirmed && (confirmed.path !== row.path || confirmed.branch !== row.branch || confirmed.linked !== Boolean(row.linkedWorktree))) throw new Error("ownershipChanged");
         const preserveLocalWork = args.action === "archive" && args.preserveLocalWork === true && !automatic && !args.deleteBranch && !args.forceDeleteBranch;
         const keepWorktree = args.keepWorktree === true;
         if (keepWorktree && (!preserveLocalWork || args.saveChanges)) throw new Error("notActiveWorkspace");
@@ -708,7 +710,16 @@ export function createWorkspaceCleanupRuntime(ports: {
                 }
                 pinnedRef = detachedArchivePinRef(row.id);
               }
-              try { archive = ports.store().archiveWorkspacePersistence({ workspaceId: row.id, repositoryPath: row.repositoryPath, path: row.path, branch: row.branch, name: row.name, savedChangesRef: savedRef,
+              try {
+                // Git and backup work above may have taken seconds. Re-read live runs and
+                // ownership in the same synchronous turn that commits the archive.
+                const blockersNow = remainingBlockers(fresh, hostBlockers(row, args.action));
+                if (blockersNow.length) throw new Error(blockersNow.join(","));
+                const owner = ports.store().loadRepositoryRegistry().find(item => item.repositoryPath === row.repositoryPath);
+                const linkedNow = owner?.linkedWorkspacePaths?.some(path => canonical(path) === canonical(row.path));
+                if (!owner || (owner.workspaceBranchById[row.id] ?? "") !== row.branch || Boolean(linkedNow) !== Boolean(linked) ||
+                    (confirmed && confirmed.linked !== Boolean(linked))) throw new Error("ownershipChanged");
+                archive = ports.store().archiveWorkspacePersistence({ workspaceId: row.id, repositoryPath: row.repositoryPath, path: row.path, branch: row.branch, name: row.name, savedChangesRef: savedRef,
                 creationOptions: { ...(original ?? { useRootNodeModulesSymlink: dependencyLink, initCommand: repository.newWorkspaceInitCommand }), linkedWorktree: Boolean(linked), ...(linked ? { linkedSymlinkNames } : {}), ...(keepWorktree ? { keepWorktree: true } : {}), ...(detachedHead?.ok ? { detachedHead: detachedHead.stdout.trim() } : {}) } }); }
               catch (error) {
                 if (savedRef) await deleteSavedWorkspaceChanges(row.repositoryPath, savedRef);

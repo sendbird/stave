@@ -242,7 +242,7 @@ async function trayAndFlow(page: Page, id: string, testInfo: TestInfo, name: str
 
 /** Fleet's view of the same work: the owner label while Tars holds it, and its attention rows. */
 async function fleet(page: Page, testInfo: TestInfo, name: string) {
-  await page.getByRole("button", { name: "Open Fleet View" }).first().click();
+  await page.getByRole("button", { name: "Open Bridge" }).first().click();
   await page.waitForTimeout(3_000);
   const text = await page.locator("body").innerText().catch(() => "");
   // Fleet keeps one row per fact: a run's own blocked row stands for a Tars blocked row of the same task.

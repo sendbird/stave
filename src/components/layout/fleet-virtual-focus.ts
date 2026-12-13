@@ -10,7 +10,12 @@ const REVEAL_EVENT = "fleet-reveal-row";
  */
 export function revealFleetVirtualRow(key: string, focus = false) {
   window.dispatchEvent(new CustomEvent(REVEAL_EVENT, { detail: { key } }));
-  if (focus) focusWhenMounted(() => findFleetRowControl(key));
+  if (focus) {
+    // A task may also have a selection row in the attention list. Keep board
+    // navigation on the board even when the destination is still mounting.
+    const board = document.activeElement?.closest("[data-fleet-board-scroll]");
+    focusWhenMounted(() => findFleetRowControl(key, board ?? document));
+  }
 }
 
 /** Calls `reveal` with each task key the board asks to show, through the latest closure. */
@@ -26,8 +31,8 @@ export function useFleetRevealListener(reveal: (key: string) => void, enabled = 
 }
 
 /** The control that represents a task's row in the current layout. */
-export function findFleetRowControl(key: string) {
-  const row = document.querySelector<HTMLElement>(`[data-fleet-select-key="${CSS.escape(key)}"]`);
+export function findFleetRowControl(key: string, root: ParentNode = document) {
+  const row = root.querySelector<HTMLElement>(`[data-fleet-select-key="${CSS.escape(key)}"]`);
   if (!row) return null;
   if (row.matches("button,[tabindex='0']")) return row;
   return row.querySelector<HTMLElement>("button[id^='fleet-task-table-open-']")

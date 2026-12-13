@@ -18,7 +18,6 @@ import {
   commitGraphDiffTabId,
 } from "@/lib/git-graph/presentation";
 import { findGraphCommitMatches } from "@/lib/git-graph/search";
-import { formatSourceControlDiffPath } from "@/lib/source-control-diff";
 import type { GraphFileChange, GraphRef } from "@/lib/git-graph/types";
 import { useAppStore } from "@/store/app.store";
 import { CommitContextMenu } from "./CommitContextMenu";
@@ -380,13 +379,7 @@ export function GitGraphView({ workspaceCwd }: GitGraphViewProps) {
       try {
         const result =
           selection.kind === WORKING_TREE_SELECTION
-            ? await loadWorkingTreeDiff(
-                workspaceCwd,
-                formatSourceControlDiffPath({
-                  path: file.path,
-                  oldPath: file.oldPath,
-                }),
-              )
+            ? await loadWorkingTreeDiff(workspaceCwd, file)
             : await loadCommitDiff(
                 workspaceCwd,
                 selection.hash,

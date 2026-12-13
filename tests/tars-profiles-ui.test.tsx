@@ -108,12 +108,13 @@ describe("the profile the panel shows", () => {
 describe("parts of the panel that reach the bridge themselves", () => {
   test("get one bridge per profile, so what they load and save is that profile's", async () => {
     const seen: unknown[] = [];
-    const bridge = { getAway: async (scope?: unknown) => { seen.push(scope); return null as never; }, getAttachmentImage: async (_input: unknown, scope?: unknown) => { seen.push(scope); return null; } } as unknown as TarsBridgeApi;
+    const bridge = { getAway: async (scope?: unknown) => { seen.push(scope); return null as never; }, getAttachmentFile: async (_input: unknown, scope?: unknown) => { seen.push(scope); return null; }, getAttachmentImage: async (_input: unknown, scope?: unknown) => { seen.push(scope); return null; } } as unknown as TarsBridgeApi;
     expect(scopedTarsBridge(bridge, "bugs")).toBe(scopedTarsBridge(bridge, "bugs"));
     expect(scopedTarsBridge(bridge, "bugs")).not.toBe(scopedTarsBridge(bridge, "pulls"));
     await scopedTarsBridge(bridge, "bugs").getAway!();
     await scopedTarsBridge(bridge, "pulls").getAttachmentImage!({} as never);
-    expect(seen).toEqual([{ profileId: "bugs" }, { profileId: "pulls" }]);
+    await scopedTarsBridge(bridge, "bugs").getAttachmentFile!({} as never);
+    expect(seen).toEqual([{ profileId: "bugs" }, { profileId: "pulls" }, { profileId: "bugs" }]);
   });
 
   test("a tray batch shows in the conversation of the profile its work belongs to", () => {

@@ -22,7 +22,7 @@ test("large card grid retains offscreen selection and expanded task disclosure s
     });
     useAppStore.getState().updateSettings({ patch: { fleetBoardLayout: "cards" } });
   });
-  await page.getByTestId("top-bar").getByRole("button", { name: "Open Fleet View" }).click();
+  await page.getByTestId("top-bar").getByRole("button", { name: "Open Bridge" }).click();
   await page.getByRole("radiogroup", { name: "Board filter" }).getByRole("radio", { name: "All", exact: true }).click();
   await expect.poll(() => page.evaluate(async () => {
     const { useFleetSelectionStore } = await import("/src/store/fleet-selection-store.ts");

@@ -24,6 +24,10 @@ test("saved changes survive real Git and SQLite archive lifecycle", () => {
 test("saved change IPC payloads remain strict", () => {
   const valid = { action: "archive", workspaceId: "work", repositoryPath: "/tmp/repository", saveChanges: true };
   expect(WorkspaceCleanupActArgsSchema.safeParse(valid).success).toBe(true);
+  const confirmedCheckout = { path: "/tmp/work", branch: "work", linked: false };
+  expect(WorkspaceCleanupActArgsSchema.safeParse({ ...valid, confirmedCheckout }).success).toBe(true);
+  expect(WorkspaceCleanupActArgsSchema.safeParse({ ...valid, confirmedCheckout: { ...confirmedCheckout, linked: "false" } }).success).toBe(false);
+  expect(WorkspaceCleanupActArgsSchema.safeParse({ ...valid, confirmedCheckout: { ...confirmedCheckout, unchecked: true } }).success).toBe(false);
   expect(WorkspaceCleanupActArgsSchema.safeParse({ ...valid, preserveLocalWork: true }).success).toBe(true);
   expect(WorkspaceCleanupActArgsSchema.safeParse({ ...valid, preserveLocalWork: "true" }).success).toBe(false);
   expect(WorkspaceCleanupActArgsSchema.safeParse({ ...valid, saveChanges: "true" }).success).toBe(false);

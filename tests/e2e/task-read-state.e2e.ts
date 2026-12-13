@@ -86,7 +86,7 @@ test("Fleet card rows keep read controls outside the row button and name unread 
   // Idle workspace with nothing unread or pinned: one line, no task rows.
   await expect(page.getByRole("navigation").first()).toBeVisible();
   await expect(sidebarTasks).toHaveCount(0);
-  await page.getByTestId("top-bar").getByRole("button", { name: "Open Fleet View" }).click();
+  await page.getByTestId("top-bar").getByRole("button", { name: "Open Bridge" }).click();
   await page.getByRole("radiogroup", { name: "Board layout" }).getByRole("radio", { name: "Cards" }).click();
   const row = page.locator('[data-fleet-task-row="true"]').filter({ hasText: "Read task 2" });
   await expect(row).toHaveCount(1);

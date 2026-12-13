@@ -99,10 +99,10 @@ test.describe("Tars start screen", () => {
     await expect(running).toHaveCount(1);
     await running.click();
     await expect(lane(page, "running").locator('[data-tars-card="billing"] [data-tars-card-title]')).toBeFocused();
-    // Done is folded until asked for: the count opens it at the work that finished.
-    await expect(lane(page, "done").locator("button[aria-expanded]").first()).toHaveAttribute("aria-expanded", "false");
+    // The count goes directly to finished work without toggling the card's detail.
+    await expect(lane(page, "done").locator("[data-tars-card]").first()).toBeVisible();
     await count(page, "finishedToday").click();
-    await expect(lane(page, "done").locator("button[aria-expanded]").first()).toHaveAttribute("aria-expanded", "true");
+    await expect(lane(page, "done").locator("[data-tars-card-details]").first()).toHaveAttribute("aria-expanded", "false");
     await expect.poll(() => holdsFocus(page, '[data-tars-tray-lane="done"] [data-tars-card]')).toBe(true);
     // Narrow, the work list is a popover: the count opens it on its lane.
     await page.setViewportSize({ width: 390, height: 844 });

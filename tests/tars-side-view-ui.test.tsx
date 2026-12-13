@@ -103,14 +103,14 @@ describe("blocked work navigation (A6)", () => {
     const search = f.responsibilities.find((row) => row.id === "search")!;
     const { actions, acted, fleet } = actionsRecording();
     const view = capture(() => TarsBlockedNextSteps({ row: search, decision: undefined, actions }));
-    expect(view.labels).toEqual(["Resume", "Take over", "Cancel work", "Open task", "Show in Fleet"]);
+    expect(view.labels).toEqual(["Resume", "Take over", "Cancel work", "Open task", "Show in Bridge"]);
     view.press("Resume");
-    view.press("Show in Fleet");
+    view.press("Show in Bridge");
     expect(acted).toEqual(["resume"]);
     expect(fleet).toEqual([{ workspaceId: "exec-search", taskId: "task-search" }]);
     // An unverified completion answers through its decision card, never a bare Resume.
     const unverified = { ...search, detailCode: "unverifiedCompletion" as const };
-    expect(capture(() => TarsBlockedNextSteps({ row: unverified, decision: undefined, actions })).labels).toEqual(["Open task", "Show in Fleet"]);
+    expect(capture(() => TarsBlockedNextSteps({ row: unverified, decision: undefined, actions })).labels).toEqual(["Open task", "Show in Bridge"]);
     // Work that is not blocked has no next steps here.
     expect(renderToStaticMarkup(createElement(TarsBlockedNextSteps, { row: { ...search, state: "running" }, decision: undefined, actions }))).toBe("");
   });

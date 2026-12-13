@@ -3,11 +3,12 @@ import { TarsCleanupEntry } from "./TarsBatchCard";
 import { ReportArtifactLink } from "@/components/agent-runs/ReportArtifactLink";
 import { isLocalPreviewUrl, savedHtmlReference } from "@/lib/agent-runs/artifacts";
 import { useId, useState, type KeyboardEvent, type ReactNode } from "react";
-import { ArrowUpRight, ChevronRight, FileDiff, FileText, FolderTree, GitPullRequest, GripVertical, Link2, PanelRight, SearchCheck, type LucideIcon } from "lucide-react";
+import { ArrowUpRight, ChevronRight, MessageCircleReply, FileDiff, FileText, FolderTree, GitPullRequest, GripVertical, Link2, PanelRight, SearchCheck, type LucideIcon } from "lucide-react";
 import { i18n, useTranslation } from "@/i18n";
 import { Button, ExternalAnchor } from "@/components/ui";
-import { Accordion } from "@/components/aui/components/Accordion";
+import { tarsNextAction } from "@/lib/tars/card-view";
 import { Popover } from "@/components/aui/components/Popover";
+import { StateMark } from "@/components/aui/components/StateMark";
 import { StatusDot } from "@/components/aui/components/StatusDot";
 import { Tooltip } from "@/components/aui/components/Tooltip";
 import { useShortcutHint } from "@/components/system/ShortcutKeys";
@@ -22,7 +23,7 @@ import type { TarsLane } from "@/lib/tars/attention";
 import type { TarsQueueMove, TarsQueueMoveSource } from "@/lib/tars/conversation";
 import { tarsQueueDropMove } from "@/lib/tars/queue-order";
 import { SortableDropIndicator, useSortableListMonitor, useSortableRow } from "@/hooks/use-sortable-list";
-import { tarsQueueMoves, type TarsTrayCard as TarsTrayCardModel, type TarsTrayDecision, type TarsTrayModel, type TarsTrayStatus } from "@/lib/tars/tray-model";
+import { trayRequestInfo, tarsQueueMoves, type TarsTrayCard as TarsTrayCardModel, type TarsTrayDecision, type TarsTrayModel, type TarsTrayStatus } from "@/lib/tars/tray-model";
 import type { TarsControlOperation, TarsResponsibility } from "@/lib/tars/types";
 import type { TarsOutput } from "@/lib/tars/outputs-model";
 import type { TarsSideViewKind, TarsSideViewTarget } from "@/lib/tars/side-view";
@@ -107,9 +108,6 @@ const QUEUE_MOVE_ARIA_KEYS = "Alt+ArrowUp Alt+ArrowDown";
 /** The tray's three groups, in the order it shows them. */
 export const TARS_TRAY_LANES: readonly TarsLane[] = ["needsYou", "running", "done"];
 const LANES = TARS_TRAY_LANES;
-/** Done work is folded until asked for; what waits and what runs stays in view, unless the lane is empty. */
-const OPEN_LANES: readonly TarsLane[] = ["needsYou", "running"];
-
 /**
  * "16 need you · 2 in progress · 4 done": the lanes' own names and the
  * numbers their headers show (`tarsTrayLaneCount`), each part only when it
@@ -151,14 +149,22 @@ export function TarsTrayStatusNote({ status }: { status: Exclude<TarsTrayStatus,
  * the conversation; narrow, it opens the tray as a popover anchored under it,
  * which Esc and an outside click close, returning focus to the indicator.
  */
-export function TarsTrayToggle({ pinned, counts, status = "ready", open, onOpenChange, panelId, children, headerActions }: {
-  pinned: boolean; counts: TarsTrayModel["counts"]; status?: TarsTrayStatus; open: boolean; onOpenChange: (open: boolean) => void; panelId: string; children: ReactNode; headerActions?: ReactNode;
+export function TarsTrayToggle({ pinned, compact, counts, status = "ready", open, onOpenChange, panelId, children, headerActions }: {
+  pinned: boolean; compact?: TarsTrayModel; counts: TarsTrayModel["counts"]; status?: TarsTrayStatus; open: boolean; onOpenChange: (open: boolean) => void; panelId: string; children: ReactNode; headerActions?: ReactNode;
 }) {
   const { t } = useTranslation(["shell"]);
   if (pinned) {
+    // Keep pending decisions visible. Otherwise show the last updated work the reader can open.
+    const latest = compact && !counts.needsYou ? [...compact.lanes.running, ...compact.lanes.done]
+      .reduce<TarsTrayCardModel | undefined>((last, card) => !last || card.row.updatedAt > last.row.updatedAt ? card : last, undefined) : undefined;
+    const next = latest ? tarsNextAction(latest, { answer: false, report: false }) : null;
+    const summary = latest && next ? t("shell:tars.tray.latest", { title: latest.row.title, state: next.line }) : null;
     // The pinned tray is removed while folded, so the indicator points at it only while it is there.
     return <Button variant="secondary" size="sm" aria-expanded={open} aria-controls={open ? panelId : undefined} title={t(open ? "shell:tars.tray.indicator.hide" : "shell:tars.tray.indicator.show")}
-      onClick={() => onOpenChange(!open)}><IndicatorLabel counts={counts} status={status} /></Button>;
+      onClick={() => onOpenChange(!open)}>{summary && next ? <span className={sx(styles.indicator)} data-tars-tray-indicator={status}>
+        <StateMark state={next.mark} size="sm" motion="still" />
+        <span className={sx(styles.latest)} title={summary} data-tars-latest-work={latest?.row.id}>{summary}</span>
+      </span> : <IndicatorLabel counts={counts} status={status} />}</Button>;
   }
   return <Popover open={open} onOpenChange={onOpenChange} trigger={<IndicatorLabel counts={counts} status={status} />} triggerProps={{ size: "sm" }} placement="bottom-end"
     padding={false} title={t("shell:tars.tray.title")} headerActions={headerActions} xstyle={styles.popover}>
@@ -279,20 +285,33 @@ function TarsProjectGroups<T>({ items, pathOf, projects, render }: {
   });
 }
 
-/** One lane's sticky header: the chevron leading, the lane's name and count, then its Clear and Undo. */
-function TarsLaneHeader({ lane, count, open, surface, tools }: { lane: TarsLane; count: number; open: boolean; surface: TarsTraySurface; tools?: ReactNode }) {
+/** A single scroll surface, with no disclosure between the user and a waiting request. */
+function TarsLaneHeader({ lane, count, surface, tools, pending }: {
+  lane: TarsLane; count: number; surface: TarsTraySurface; tools?: ReactNode; pending: number;
+}) {
   const { t } = useTranslation(["shell"]);
   return <div className={sx(styles.laneHead, surface === "raised" ? styles.laneHeadOnRaised : styles.laneHeadOnCanvas)} data-tars-lane-head={lane}>
-    <Accordion.Header xstyle={styles.laneHeader}>
-      <Accordion.Trigger xstyle={styles.laneTrigger}>
-        <ChevronRight aria-hidden className={sx(styles.chevron, transition.transform, open && styles.chevronOpen)} data-tars-lane-chevron={open ? "open" : "closed"} />
-        <span className={sx(styles.sectionTitle, count === 0 && styles.sectionTitleEmpty)} data-tars-lane-empty={count === 0 ? "" : undefined}>
-          {t(`shell:tars.tray.lanes.${lane}`)}<span className={sx(styles.sectionCount)} data-tars-lane-count={count}>{count}</span>
-        </span>
-      </Accordion.Trigger>
-    </Accordion.Header>
+    <h3 tabIndex={-1} className={sx(styles.laneHeader, styles.sectionTitle, count === 0 && styles.sectionTitleEmpty)}>
+      {t(`shell:tars.tray.lanes.${lane}`)}<span className={sx(styles.sectionCount)} data-tars-lane-count={count}>{count}</span>
+    </h3>
+    {pending > 0 ? <span className={sx(styles.meta)}>{t("shell:tars.tray.toReview", { count: pending })}</span> : null}
     {tools}
   </div>;
+}
+
+/** Only opens the original request. Never confirm, publish, resume or otherwise act from a collapsed tray. */
+export function TarsQuickAnswer({ model, actions }: { model: TarsTrayModel; actions: TarsTrayActions }) {
+  const { t } = useTranslation(["shell"]);
+  const answers = model.lanes.needsYou.filter((card) => tarsNextAction(card, {
+    answer: Boolean(actions.onAnswer), report: Boolean(actions.onOpenSide),
+  }).primary?.kind === "answer");
+  const first = answers[0];
+  if (!first || !actions.onAnswer) return null;
+  const count = answers.reduce((sum, card) => sum + (trayRequestInfo(card)?.count ?? 1), 0);
+  return <Button variant="secondary" size="sm" title={first.row.title} data-tars-quick-answer={first.row.id}
+    aria-label={t("shell:tars.tray.answerWork", { title: first.row.title })} onClick={() => actions.onAnswer?.(first.row)}>
+    <MessageCircleReply aria-hidden />{t("shell:tars.tray.answers", { count })}
+  </Button>;
 }
 
 /** What the tray sits on, which its sticky lane headers paint: the view's canvas when pinned, the popover's raised surface otherwise. */
@@ -345,20 +364,11 @@ function useTarsTrayProjects(): readonly TarsTrayProject[] {
   return repositoryPath ? [...registered, { repositoryPath, repositoryName: repositoryName ?? "" }] : registered;
 }
 
-/**
- * Needs you, In progress and Done, each folding on its own; the conversation
- * beside it never moves. A lane opens by default unless it is Done or empty;
- * once the user folds or opens one, that choice holds for this tray. Lane
- * headers stay pinned while their lane scrolls. What the work produced is the
- * Outputs button in the tray's title bar (`TarsOutputsButton`).
- */
 export function TarsTray({ model, actions, clearing, surface = "canvas", grouped }: {
   model: TarsTrayModel; actions: TarsTrayActions; clearing?: TarsTrayClearing; surface?: TarsTraySurface; grouped: boolean;
 }) {
   const { t } = useTranslation(["shell"]);
   const projects = useTarsTrayProjects();
-  // Only what the user chose is kept; every other lane follows the default rule as its count changes.
-  const [chosen, setChosen] = useState<Partial<Record<TarsLane, boolean>>>({});
   const queued = Object.values(model.lanes).flat().filter((card) => card.queue);
   // Reordering needs the host's move path and something to reorder with.
   const sortable = Boolean(actions.onMove) && queued.length > 1;
@@ -370,31 +380,24 @@ export function TarsTray({ model, actions, clearing, surface = "canvas", grouped
       if (source && move && !actions.busy) actions.onMove?.(source.row, move, "drag");
     },
   });
-  const isOpen = (lane: TarsLane) => chosen[lane] ?? (OPEN_LANES.includes(lane) && tarsTrayLaneCount(model.counts, lane) > 0);
-  const value = LANES.filter(isOpen);
-  const onValueChange = (next: unknown[]) => setChosen((previous) => {
-    const updated = { ...previous };
-    for (const lane of LANES) if (next.includes(lane) !== value.includes(lane)) updated[lane] = next.includes(lane);
-    return updated;
-  });
   const renderCards = (cards: readonly TarsTrayCardModel[]) => <ul className={sx(styles.cards)}>
     {cards.map((card) => card.queue ? <TarsQueuedCardItem key={card.row.id} card={card} actions={actions} sortable={sortable} />
       : <li key={card.row.id} className={sx(styles.cardItem)}><TarsTrayCard card={card} actions={actions} /></li>)}
   </ul>;
-  return <Accordion.Root multiple value={value} onValueChange={onValueChange} data-tars-tray="">
+  return <div data-tars-tray="">
     {LANES.map((lane) => {
       const cards = model.lanes[lane];
-      return <Accordion.Item key={lane} value={lane} data-tars-tray-lane={lane}>
-        <TarsLaneHeader lane={lane} count={tarsTrayLaneCount(model.counts, lane)} open={isOpen(lane)} surface={surface}
+      if (!cards.length && (lane !== "done" || !(clearing?.done.hidden || clearing?.done.onUndo || clearing?.done.error ||
+        (clearing && typeof window !== "undefined" && window.api?.tars?.batch)))) return null;
+      return <section key={lane} data-tars-tray-lane={lane}>
+        <TarsLaneHeader lane={lane} count={tarsTrayLaneCount(model.counts, lane)} surface={surface} pending={cards.filter((card) => card.reviewPending).length}
           tools={lane === "done" && clearing ? <TarsLaneTools scope="done" clearing={clearing} /> : undefined} />
-        <Accordion.Panel>
-          {lane === "done" && clearing ? <TarsLaneNote scope="done" clearing={clearing} /> : null}
-          {cards.length ? grouped ? <>
+        {lane === "done" && clearing ? <TarsLaneNote scope="done" clearing={clearing} /> : null}
+        {cards.length ? grouped ? <>
             <TarsProjectGroups items={cards.filter((card) => !card.queue)} pathOf={(card) => card.row.repositoryPath} projects={projects} render={renderCards} />
             {cards.some((card) => card.queue) ? <><p className={sx(styles.empty)}>{t("shell:tars.tray.grouping.queue")}</p>{renderCards(cards.filter((card) => card.queue))}</> : null}
-          </> : renderCards(cards) : lane === "done" && clearing?.done.hidden ? null : <p className={sx(styles.empty)}>{t(`shell:tars.tray.emptyLane.${lane}`)}</p>}
-        </Accordion.Panel>
-      </Accordion.Item>;
+        </> : renderCards(cards) : null}
+      </section>;
     })}
-  </Accordion.Root>;
+  </div>;
 }

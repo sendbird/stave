@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { createJSONStorage } from "zustand/middleware";
-import { buildRepositoryDefaultWorkspaceId } from "@/store/repository.utils";
+import { buildRepositoryDefaultWorkspaceId, captureCurrentRepositoryState } from "@/store/repository.utils";
 import { createEmptyWorkspaceInformation } from "@/lib/workspace-information";
 
 interface StorageLike {
@@ -130,11 +130,52 @@ describe("workspace integrity regressions", () => {
         useAppStore.setState({ activeWorkspaceId: workspaceId });
       },
     });
-    await useAppStore.getState().closeWorkspace({ workspaceId: "current", preserveLocalWork: true });
+    const checkout = { path: `${REPOSITORY_PATH}/current`, branch: "work", linked: false };
+    useAppStore.setState({ workspaceBranchById: { current: "work" } });
+    await useAppStore.getState().closeWorkspace({
+      workspaceId: "current", preserveLocalWork: true,
+      confirmedArchive: { repositoryPath: REPOSITORY_PATH, checkout },
+    });
     expect(events.slice(0, 3)).toEqual(["switch:base", "save", "archive:base"]);
-    expect(archiveOptions).toEqual([{ action: "archive", workspaceId: "current", repositoryPath: REPOSITORY_PATH, preserveLocalWork: true, saveChanges: true }]);
+    expect(archiveOptions).toEqual([{ action: "archive", workspaceId: "current", repositoryPath: REPOSITORY_PATH,
+      confirmedCheckout: checkout, preserveLocalWork: true, saveChanges: true }]);
     expect(useAppStore.getState().activeWorkspaceId).toBe("base");
     expect(useAppStore.getState().workspaces.map((workspace) => workspace.id)).toEqual(["base"]);
+  });
+
+  test.each(["path", "branch", "repository", "link ownership"])("manual archive refuses a changed %s after switching away", async (changed) => {
+    let archiveRequests = 0;
+    (globalThis as { window?: unknown }).window = { localStorage: createMemoryStorage(), api: { workspaceCleanup: { act: async () => {
+      archiveRequests++;
+      return { ok: true };
+    } } } };
+    const { useAppStore } = await import("../src/store/app.store");
+    const path = `${REPOSITORY_PATH}/current`;
+    useAppStore.setState({
+      ...useAppStore.getInitialState(),
+      repositoryPath: REPOSITORY_PATH,
+      workspaces: ["base", "current"].map((id) => ({ id, name: id, updatedAt: "2026-01-01" })),
+      activeWorkspaceId: "current",
+      workspacePathById: { base: REPOSITORY_PATH, current: path },
+      workspaceBranchById: { current: "work" },
+      workspaceDefaultById: { base: true },
+      recentRepositories: [],
+      flushActiveWorkspaceSnapshot: async () => {},
+      switchWorkspace: async () => { useAppStore.setState({ activeWorkspaceId: "base" }); },
+      flushRepositoryRegistry: async () => {
+        if (changed === "path") useAppStore.setState({ workspacePathById: { current: path + "-new" } });
+        if (changed === "branch") useAppStore.setState({ workspaceBranchById: { current: "other" } });
+        if (changed === "repository") useAppStore.setState({ repositoryPath: FOREIGN_REPOSITORY_PATH });
+        if (changed === "link ownership") useAppStore.setState((state) => ({
+          recentRepositories: captureCurrentRepositoryState({ ...state, linkedWorkspacePathsToAdd: [path] }),
+        }));
+      },
+    });
+    await expect(useAppStore.getState().closeWorkspace({
+      workspaceId: "current", preserveLocalWork: true, force: true,
+      confirmedArchive: { repositoryPath: REPOSITORY_PATH, checkout: { path, branch: "work", linked: false } },
+    })).rejects.toThrow("ownershipChanged");
+    expect(archiveRequests).toBe(0);
   });
 
   test("archiving the current workspace stops when the switch away does not happen", async () => {

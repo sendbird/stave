@@ -37,6 +37,20 @@ You can remove a file before sending by clicking the `x` on the chip.
 
 You can paste more than one image into the same message. Each one is attached as a separate image.
 
+## Browse Sent Attachments
+
+Select an attached image or a numbered screenshot under a reply. The viewer
+includes images in the currently loaded conversation in message order. Use
+the arrow buttons or Left and Right to browse, Home and End to jump, and
+**Download image** to save the image on screen. Escape returns to the original
+thumbnail. Numbers under replies are local to each reply. The viewer counter
+is the position across the loaded messages. Close and reopen it after loading
+older messages to include them.
+
+Expand a text file in the sent message and choose **Download file** for the
+text shown there. **Open in editor** opens the current workspace file. A
+path-only or excluded attachment has no sent file contents to download.
+
 ## Paste A Long Log Or Text
 
 In the desktop app, pasting at least five lines or 800 characters creates a

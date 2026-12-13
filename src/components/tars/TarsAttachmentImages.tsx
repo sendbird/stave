@@ -1,9 +1,11 @@
 import { useEffect, useState } from "react";
-import { shownTarsBridge } from "@/store/tars-profiles-store";
+import type { GalleryItem } from "@/components/ai-elements/conversation-media";
+import type { TarsMessageView } from "@/lib/tars/conversation";
+import { shownTarsProfileBridge } from "@/store/tars-profiles-store";
 import { Image as ImageIcon, X } from "lucide-react";
 import { i18n, useTranslation } from "@/i18n";
 import { Button } from "@/components/aui/components/Button";
-import { Lightbox } from "@/components/aui/components/Lightbox";
+import { WindowLightbox } from "@/components/ui/image-lightbox";
 import { Tooltip } from "@/components/aui/components/Tooltip";
 import { sx } from "@/components/aui/utils/stylex";
 import { UI_LAYER_CLASS } from "@/lib/ui-layers";
@@ -29,7 +31,8 @@ const READ_LIMIT = 32;
 const reads = new Map<string, { pending: Promise<string | null>; value: TarsSavedImage }>();
 
 function readSavedImage(messageId: string, index: number): { pending: Promise<string | null>; value: TarsSavedImage } {
-  const key = `${messageId}:${index}`;
+  const { bridge, profileId } = shownTarsProfileBridge(window.api?.tars);
+  const key = JSON.stringify([profileId, messageId, index]);
   const hit = reads.get(key);
   if (hit) {
     reads.delete(key);
@@ -37,7 +40,7 @@ function readSavedImage(messageId: string, index: number): { pending: Promise<st
     return hit;
   }
   // A saved image is read from the conversation of the profile on screen, where its message is.
-  const read = shownTarsBridge()?.getAttachmentImage;
+  const read = bridge?.getAttachmentImage;
   const entry: { pending: Promise<string | null>; value: TarsSavedImage } = { pending: Promise.resolve(null), value: read ? undefined : null };
   entry.pending = read
     ? read({ messageId, index }).then((image) => { entry.value = image?.dataUrl ?? null; return entry.value; },
@@ -54,9 +57,21 @@ function readSavedImage(messageId: string, index: number): { pending: Promise<st
 
 /** What is already known of a saved image without starting a read: a render reads nothing. */
 function peekSavedImage(messageId: string, index: number): TarsSavedImage {
-  const hit = reads.get(`${messageId}:${index}`);
+  if (typeof window === "undefined") return null;
+  const { profileId } = shownTarsProfileBridge(window.api?.tars);
+  const hit = reads.get(JSON.stringify([profileId, messageId, index]));
   if (hit) return hit.value;
   return typeof window !== "undefined" && window.api?.tars?.getAttachmentImage ? undefined : null;
+}
+
+/** Only saved user attachments take part. The draft has a separate gallery. */
+export function tarsMedia(message: TarsMessageView): GalleryItem[] {
+  if (message.origin) return [];
+  return message.attachments?.flatMap((part, index) => {
+    if (part.kind !== "image" || peekSavedImage(message.id, index) === null) return [];
+    return [{ messageId: message.id, key: String(index), name: part.name,
+      read: () => readSavedImage(message.id, index).pending }];
+  }) ?? [];
 }
 
 /** The previews of a sent message's images, by their positions among its attachments. */
@@ -125,7 +140,7 @@ export function TarsImageViewer({ images, index, onIndexChange }: {
 }) {
   useTranslation();
   if (!images.length) return null;
-  return <Lightbox open={index !== null} onOpenChange={(open) => { if (!open) onIndexChange(null); }}
+  return <WindowLightbox open={index !== null} onOpenChange={(open) => { if (!open) onIndexChange(null); }}
     media={images.map((image) => ({ src: image.src, alt: image.name }))} index={Math.min(index ?? 0, images.length - 1)} onIndexChange={onIndexChange}
     hasZoom closeLabel={i18n.t("ui:imageLightbox.closePreview")} className={UI_LAYER_CLASS.lightbox} testId="tars-attachment-viewer" />;
 }

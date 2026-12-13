@@ -38,9 +38,11 @@ async function openTray(page: Page, query: string, width: number) {
   await page.evaluate(() => document.fonts.ready);
   if (width < POPOVER_BELOW) await view.locator("[data-tars-tray-indicator]").click();
   await expect(page.locator("[data-tars-tray]")).toBeVisible();
-  // Finished work sits in the folded Done lane.
-  const done = page.locator('[data-tars-lane-head="done"]');
-  if (await done.locator('[data-tars-lane-chevron="closed"]').count()) await done.locator("button[aria-expanded]").click();
+  // Measure after the popover's entry transform, not its initial scaled frame.
+  if (width < POPOVER_BELOW) await page.waitForFunction(() => {
+    const popup = document.querySelector("[data-tars-tray]")?.closest(".atelier-motion-dropdown");
+    return !popup || popup.getAnimations().every((animation) => animation.playState !== "running");
+  });
   return view;
 }
 
@@ -179,7 +181,7 @@ for (const [lang, width] of [["ko", 390], ["en", 1440]] as const) {
     const lanes = await page.locator("[data-tars-tray-lane]").evaluateAll((nodes) => nodes.map((node) => [
       node.getAttribute("data-tars-tray-lane")!, { count: Number(node.querySelector("[data-tars-lane-count]")!.textContent), cards: node.querySelectorAll("[data-tars-card]").length }]));
     expect(lanes).toEqual([["needsYou", { count: 3, cards: 3 }], ["running", { count: 5, cards: 5 }], ["done", { count: 1, cards: 1 }]]);
-    await expect(page.locator("[data-tars-lane-head] button[aria-expanded]")).toHaveText(lang === "ko" ? [/^확인 필요\s*3$/, /^진행 중\s*5$/, /^끝남\s*1$/] : [/^Needs you\s*3$/, /^In progress\s*5$/, /^Done\s*1$/]);
+    await expect(page.locator("[data-tars-lane-head] h3")).toHaveText(lang === "ko" ? [/^확인 필요\s*3$/, /^진행 중\s*5$/, /^끝난 일\s*1$/] : [/^Needs you\s*3$/, /^In progress\s*5$/, /^Done\s*1$/]);
     // The outputs are no group of the tray; this fixture has none, so their button is not there either.
     await expect(page.locator('[data-tars-tray-lane="outputs"], [data-tars-outputs-button]')).toHaveCount(0);
     // A card's group is who its line names.
@@ -187,7 +189,7 @@ for (const [lang, width] of [["ko", 390], ["en", 1440]] as const) {
       const actor = node.getAttribute("data-tars-next-actor"), lane = node.getAttribute("data-tars-lane");
       return actor === "you" ? lane === "needsYou" : actor === "done" ? lane === "done" : lane === "running";
     }))).toBe(true);
-    await expect(view.locator("[data-tars-tray-indicator]")).toHaveText(lang === "ko" ? "확인 필요 3 · 진행 중 5 · 끝남 1" : "3 need you · 5 in progress · 1 done");
+    await expect(view.locator("[data-tars-tray-indicator]")).toHaveText(lang === "ko" ? "확인 필요 3 · 진행 중 5 · 끝난 일 1" : "3 need you · 5 in progress · 1 done");
   });
 }
 
@@ -384,7 +386,7 @@ test("the chevron opens the detail by click and by keyboard, and everything that
   await expect(detail.locator("[data-run-segments]")).toBeVisible();
   await expect(detail.locator("[data-tars-monitor-count]")).toBeVisible();
   await expect(detail.locator("[data-tars-goal]")).toBeVisible();
-  await expect(detail.locator("[data-tars-recent-progress]")).toHaveCount(0);
+  await expect(detail.locator("[data-tars-recent-progress]")).toBeVisible();
   await expect(detail.locator('[data-tars-action="pause"]')).toBeVisible();
   await expect(detail.locator("[data-tars-select-work]")).toBeVisible();
   await expect(detail.locator("[data-tars-monitor-brief]")).toBeVisible();

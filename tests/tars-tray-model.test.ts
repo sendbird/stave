@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { buildTarsTray, tarsCardActions, tarsControlsFor, tarsPendingProposalKeys, tarsStageSegments, tarsStepCount, tarsTrayStatus } from "../src/lib/tars/tray-model";
+import { trayRequestInfo, buildTarsTray, tarsCardActions, tarsControlsFor, tarsPendingProposalKeys, tarsStageSegments, tarsStepCount, tarsTrayStatus } from "../src/lib/tars/tray-model";
 import { buildTarsTrayFixtures } from "../src/dev/tars-preview/tars-fixtures";
 import { addTarsCardCases } from "../src/dev/tars-preview/tars-card-fixtures";
 import { collectFleetTarsAttentionItems } from "@/lib/fleet/attention-projection";
@@ -51,7 +51,9 @@ describe("Tars tray read model", () => {
     const attentionItems = [...f.attentionItems.filter((item) => !item.kind.startsWith("tars-")), ...collectFleetTarsAttentionItems(collectTarsAttention(f))];
     expect(attentionItems).toHaveLength(6);
     const model = buildTarsTray({ responsibilities: f.responsibilities, attentionItems, runs: f.runs, pendingDecisions: f.pendingDecisions });
-    expect(model.lanes.needsYou.map((value) => value.row.id)).toEqual(["release", "card-helper", "card-question"]);
+    // The helper's question has no recorded start. Both dated requests come first.
+    expect(model.lanes.needsYou.map((value) => value.row.id)).toEqual(["release", "card-question", "card-helper"]);
+    expect(trayRequestInfo(card(model, "card-helper"))?.since).toBeNull();
     expect(model.lanes.needsYou.flatMap((value) => value.attention)).toHaveLength(4);
     expect(model.lanes.running.find((value) => value.row.id === "card-signals")!.attention.map((entry) => entry.item.kind)).toEqual(["pr-ready-to-merge", "turn-stalled"]);
     expect(model.counts).toMatchObject({ needsYou: 3, inProgress: model.lanes.running.length, done: model.lanes.done.length });
@@ -60,6 +62,22 @@ describe("Tars tray read model", () => {
     expect(Object.keys(model.lanes)).toEqual(["needsYou", "running", "done"]);
     expect(model.lanes.running.map((value) => value.row.id)).toContain("migration");
     expect(model.lanes.running.find((value) => value.row.id === "migration")!.row.state).toBe("takenOver");
+  });
+
+  test("the oldest request leads, two requests share a card, and a result only affects its own workspace", () => {
+    const { responsibilities, runs, attentionItems } = fixtures();
+    const older = "2026-11-05T00:03:00.000Z";
+    const newer = "2026-11-05T00:09:00.000Z";
+    const question = { id: "other", taskId: "task-billing", kind: "user-input", waitingSince: newer };
+    const review = { id: "review", kind: "result-ready", workspaceId: "exec-docs", taskId: "task-docs" };
+    const attention = [...attentionItems.map((item) => ({ ...item, waitingSince: newer })), question, { ...question, id: "oldest", waitingSince: older }];
+    const model = buildTarsTray({ responsibilities, runs, attentionItems: [...attention, review] });
+    expect(model.lanes.needsYou.map((item) => item.row.id)).toEqual(["billing", "release"]);
+    expect(trayRequestInfo(card(model, "billing"))).toEqual({ count: 2, since: Date.parse(older) });
+    expect(card(model, "docs").reviewPending).toBe(true);
+    const elsewhere = buildTarsTray({ responsibilities, runs, attentionItems: [{ ...review, workspaceId: "other" }] });
+    expect(card(elsewhere, "docs").reviewPending).toBe(false);
+    expect(elsewhere.counts.done).toBe(model.counts.done);
   });
 
   test("a card shows its workspace branch once the workspace exists, and queued work does not infer a blocking responsibility", () => {

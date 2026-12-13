@@ -164,7 +164,7 @@
   },
   "sidebarPrimaryNav": {
     "globalViews": "Global views",
-    "fleetView": "Fleet",
+    "fleetView": "Bridge",
     "agentsAtWork": "Agents, {{value1}} at work",
     "agents": "Agents",
     "agent": "Agent {{value1}}{{value2}}",
@@ -173,7 +173,7 @@
     "agentsAtWork2": "Agents · {{value1}} at work",
     "needYou": ", {{value1}} need you",
     "atWork": ", {{value1}} at work",
-    "openFleetView": "Open Fleet View"
+    "openFleetView": "Open Bridge"
   },
   "statusBarAccountSection": {
     "accountForNewTurns": "Account for new turns",
@@ -348,7 +348,7 @@
     "workspaceFiles": "Workspace files ({{value1}})"
   },
   "topBarFleetAttention": {
-    "closeFleetView": "Close Fleet View"
+    "closeFleetView": "Close Bridge"
   },
   "topBarIssues": {
     "closeIssues": "Close Issues",
@@ -529,7 +529,7 @@
     "goToLatestCompletedTurnTask": "Go to Latest Completed Turn Task",
     "jumpToTheTaskWithTheMost": "Jump to the task with the most recently completed turn across workspaces.",
     "jumpToTheNewestCompletedTaskRun": "Jump to the newest completed task run.",
-    "openFleetView": "Open Fleet View",
+    "openFleetView": "Open Bridge",
     "openTheCrossWorkspaceAgentStatusView": "Open the cross-workspace agent status view.",
     "showAgentStatusAcrossWorkspaces": "Show agent status across workspaces.",
     "openSchedules": "Open Schedules",
@@ -734,7 +734,7 @@
   "appShortcuts": {
     "goHome": "Go home",
     "clearTheActiveTaskSelectionAndReturn": "Clear the active task selection and return to the home view.",
-    "openFleetView": "Open Fleet View",
+    "openFleetView": "Open Bridge",
     "openTheCrossWorkspaceAgentStatusView": "Open the cross-workspace agent status view.",
     "openSchedules": "Open Schedules",
     "openWorkThatRunsOnItsOwn": "Open work that runs on its own, and its run history.",
@@ -840,8 +840,8 @@
   },
   "topBarAutomations.closeSchedules": "Close schedules",
   "topBarAutomations.openSchedules": "Open schedules",
-  "topBarFleetAttention.closeFleet": "Close Fleet View",
-  "topBarFleetAttention.openFleet": "Open Fleet View",
+  "topBarFleetAttention.closeFleet": "Close Bridge",
+  "topBarFleetAttention.openFleet": "Open Bridge",
   "topBarBranchDropdown.switchBranch": "Switch branch",
   "workspaceAccountLimitIcon.limit": "{{provider}} account limit reached",
   "keybindings": {
@@ -874,7 +874,7 @@
     "entries": {
       "back": {
         "title": "Go back",
-        "description": "Return to the previous task, file, Lens tab, or view such as Fleet, across workspaces."
+        "description": "Return to the previous task, file, Lens tab, or view such as Bridge, across workspaces."
       },
       "forward": {
         "title": "Go forward",
@@ -910,15 +910,15 @@
       },
       "undo": {
         "title": "Undo settle or snooze",
-        "description": "Undo the Work queue change whose Undo toast is still showing. Text fields keep their own undo."
+        "description": "Undo the Radar change whose Undo toast is still showing. Text fields keep their own undo."
       },
       "fleetNext": {
         "title": "Next item that needs you",
-        "description": "Open the next item in Fleet View that is waiting on you."
+        "description": "Open the next item in Bridge that is waiting on you."
       },
       "fleetClose": {
-        "title": "Close Fleet View",
-        "description": "Step back one level: close the open panel, leave the focused row, clear the search, then close Fleet View."
+        "title": "Close Bridge",
+        "description": "Step back one level: close the open panel, leave the focused row, clear the search, then close Bridge."
       },
       "issuesNext": {
         "title": "Next issue",
@@ -1014,27 +1014,27 @@
       },
       "fleetRowAllow": {
         "title": "Allow a request once",
-        "description": "In a focused Fleet or notification row with an approval, allow it once."
+        "description": "In a focused Bridge or notification row with an approval, allow it once."
       },
       "fleetRowDeny": {
         "title": "Deny a request",
-        "description": "In a focused Fleet or notification row with an approval, deny it."
+        "description": "In a focused Bridge or notification row with an approval, deny it."
       },
       "fleetRowChoose": {
-        "title": "Answer a Fleet question",
-        "description": "In a focused Fleet row with a short question, pick the option with that number."
+        "title": "Answer a Bridge question",
+        "description": "In a focused Bridge row with a short question, pick the option with that number."
       },
       "fleetRowNext": {
         "title": "Next inbox row",
-        "description": "Move to the next row of Fleet's inbox or the notification list."
+        "description": "Move to the next row of Bridge's inbox or the notification list."
       },
       "fleetRowPrevious": {
         "title": "Previous inbox row",
-        "description": "Move to the previous row of Fleet's inbox or the notification list."
+        "description": "Move to the previous row of Bridge's inbox or the notification list."
       },
       "fleetRowOpen": {
         "title": "Open inbox row",
-        "description": "Open the focused row: its control panel in Fleet, its task from the notification list."
+        "description": "Open the focused row: its control panel in Bridge, its task from the notification list."
       },
       "toggleTaskReview": {
         "title": "Switch between conversation and Review",
@@ -1062,7 +1062,7 @@
       },
       "reviewNext": {
         "title": "Next review",
-        "description": "In Review, open the next result or stage waiting for your review, in Fleet's order."
+        "description": "In Review, open the next result or stage waiting for your review, in Bridge's order."
       },
       "reviewPrevious": {
         "title": "Previous review",
@@ -1070,19 +1070,19 @@
       },
       "fleetSelectionToggle": {
         "title": "Toggle focused task selection",
-        "description": "Fleet or Task History, with task rows focused."
+        "description": "Bridge or Task History, with task rows focused."
       },
       "fleetSelectionExtend": {
         "title": "Extend task selection",
-        "description": "Fleet or Task History, with task rows focused."
+        "description": "Bridge or Task History, with task rows focused."
       },
       "fleetSelectionAll": {
         "title": "Select all visible tasks",
-        "description": "Fleet or Task History, with task rows focused."
+        "description": "Bridge or Task History, with task rows focused."
       },
       "fleetSelectionClear": {
         "title": "Clear task selection",
-        "description": "Fleet or Task History, with task rows focused."
+        "description": "Bridge or Task History, with task rows focused."
       }
     },
     "ui": {
@@ -1093,7 +1093,7 @@
       "settingsCardDescription": "See every shortcut in one list. The list is read-only; the Cmd/Ctrl+K keys below are the ones you can change.",
       "scope": {
         "workspace": "Workspace",
-        "fleet": "Fleet",
+        "fleet": "Bridge",
         "tars": "Tars",
         "issues": "Issues",
         "schedules": "Schedules",
@@ -1481,7 +1481,7 @@
           "click": "You did this in Tars",
           "key": "You did this in Tars with the keyboard",
           "words": "You answered in the conversation",
-          "fleet": "You did this in Fleet",
+          "fleet": "You did this in Bridge",
           "task": "You did this in the task view",
           "drag": "You dragged this in the queue"
         },
@@ -1599,6 +1599,16 @@
       "agentLockedHint": "Take the work over first: changing the agent would end Tars's run."
     },
     "tray": {
+      "compact": "Collapse to one line",
+      "latest": "{{title}} · {{state}}",
+      "answerWork": "Answer a request for {{title}}",
+      "answers_one": "Answer {{count}}",
+      "answers_other": "Answer {{count}}",
+      "requests_one": "{{count}} request",
+      "requests_other": "{{count}} requests",
+      "toReview_one": "{{count}} to review",
+      "toReview_other": "{{count}} to review",
+      "recentDetails": "Recent activity and details",
       "modelSelection": "Selected model and effort",
       "modelPending": "Checking model",
       "title": "Work",
@@ -1665,7 +1675,7 @@
         "requestChanges": "Tars proposes to request changes on the waiting stage."
       },
       "blockedDetail": "Tars could not finish this work. Check it and choose what to do.",
-      "showInFleet": "Show in Fleet",
+      "showInFleet": "Show in Bridge",
       "controls": "Controls for {{title}}",
       "body": {
         "checking": "Reading Tars's work…",
@@ -1791,7 +1801,7 @@
       "attempt": "Attempt {{attempt}}",
       "stagesPending": "Stages appear once the run starts.",
       "stagesUnavailable": "Stage details are no longer available here.",
-      "openStage": "Show {{title}} in Fleet",
+      "openStage": "Show {{title}} in Bridge",
       "completion": "Completion",
       "criteriaMet": "{{met}} of {{total}} criteria met",
       "notFinished": "Not finished yet",
@@ -2484,7 +2494,7 @@
     "instructionsEmptyHint": "Without standing instructions, Tars follows only its built-in rules. The default is a starting point you can edit.",
     "retention": {
       "label": "Keep ended work in the panel",
-      "hint": "Hides ended work from this panel after the selected time. It stays in Fleet and its task. Work with unfinished PR publication stays visible.",
+      "hint": "Hides ended work from this panel after the selected time. It stays in Bridge and its task. Work with unfinished PR publication stays visible.",
       "never": "Until I clear it",
       "days_one": "{{count}} day",
       "days_other": "{{count}} days"
@@ -3040,7 +3050,7 @@
       "open": {
         "task": "Open task",
         "workspace": "Open workspace",
-        "fleet": "Open Fleet",
+        "fleet": "Open Bridge",
         "activity": "Open Activity"
       },
       "checks": {
@@ -3277,6 +3287,8 @@
       "stoppedInTask": "Waiting: your next message in the task, or resume",
       "takenOver": "Waiting: you took this over",
       "providerLimit": "Waiting: provider limit resets {{time}}",
+      "dailyReset": "Waiting: the daily limit to reset",
+      "missingReservation": "You: check the run — no usage check is scheduled",
       "providerLimitBare": "Waiting: the provider limit to reset",
       "eventWait": "Waiting: {{event}}",
       "eventWaitBare": "Waiting: an outside event",

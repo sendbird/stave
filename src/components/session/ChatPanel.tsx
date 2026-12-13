@@ -1,3 +1,5 @@
+import { ConversationMedia, GalleryMessage } from "@/components/ai-elements/conversation-media";
+import { taskMedia } from "./message/task-media";
 import { FeatureEnableHint } from "./FeatureEnableHint";
 import { TurnFileActions, UndoFileRestore } from "./TurnFileActions";
 import { canOfferClaudeFileRewind } from "./turn-file-action-availability";
@@ -237,6 +239,7 @@ interface MessageRowProps {
   documentTurnId?: string;
   /** The tool step a Turn Activity jump is revealing in this message. */
   revealToolUseId?: string;
+  revealRequestId?: string;
   /** The indexed search match the transcript is revealing inside this message. */
   revealTraceEntryId?: string;
   searchMatch?: { query: string; snippet: string };
@@ -531,6 +534,7 @@ const MessageRow = memo(function MessageRow(args: MessageRowProps) {
         />
       ) : null}
       {/* A stage card is Stave's, so its turn sits on the agent's side. */}
+      <GalleryMessage.Provider value={message.id}>
       <Message
         from={promptLayout.stage ? "assistant" : message.role}
         style={
@@ -581,6 +585,7 @@ const MessageRow = memo(function MessageRow(args: MessageRowProps) {
                     traceExpansionMode={traceExpansionMode}
                     showInterimMessages={showInterimMessages}
                     revealToolUseId={args.revealToolUseId}
+                    revealRequestId={args.revealRequestId}
                     revealTraceEntryId={args.revealTraceEntryId}
                   />
                 </TranscriptWideScope>
@@ -818,6 +823,7 @@ const MessageRow = memo(function MessageRow(args: MessageRowProps) {
           ) : null}
         </div>
       </Message>
+      </GalleryMessage.Provider>
       {args.returnSummary === "after" ? <ReturnSummaryCard taskId={taskId} /> : null}
     </div>
   );
@@ -1679,6 +1685,7 @@ function ChatPanelMessageList(props: {
           onOpen={() => setFinding(true)}
         />
       )}
+      <ConversationMedia collect={() => taskMedia(visibleMessages)}>
       <ConversationContent
         data-transcript-scroller=""
         data-testid={`conversation-scroll-${taskId}`}
@@ -1833,6 +1840,7 @@ function ChatPanelMessageList(props: {
                     ? revealedStep.toolUseId
                     : undefined
                 }
+                revealRequestId={revealedStep?.messageId === message.id ? revealedStep.requestId : undefined}
                 revealTraceEntryId={
                   revealedStep?.messageId === message.id
                     ? revealedStep.traceEntryId
@@ -1892,6 +1900,7 @@ function ChatPanelMessageList(props: {
           />
         </ConversationColumn>
       </ConversationContent>
+      </ConversationMedia>
       {showConversationTurnRail ? (
         <ConversationTurnRail
           ref={turnRailRef}

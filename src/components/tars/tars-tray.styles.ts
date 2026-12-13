@@ -36,7 +36,7 @@ export const tarsTrayStyles = stylex.create({
   panelTitle: { flex: 1, minWidth: 0, margin: 0 },
   /**
    * The tray's scroll container. Its inline pad is the focus ring's bleed
-   * gutter (`space.4`), so a lane's chevron and its cards start on the panel
+   * gutter (`space.4`), so a lane's heading and its cards start on the panel
    * bar's icon edge (`space.16` with the trigger's and the cards' own pad), as
    * the side view's body does. It has no top pad: lane titles pin to the
    * content edge, without a gap for scrolling cards to show through.
@@ -49,34 +49,26 @@ export const tarsTrayStyles = stylex.create({
   },
   /** Portaled outside the view, so it restates the view's Korean line-break policy (`textWrap.keepAll`, applied with this body). */
   popoverBody: { paddingInline: vars["--aui-space-4"], paddingBlockEnd: vars["--aui-space-8"] },
+  latest: { maxWidth: "24ch", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
   indicator: { display: "inline-flex", alignItems: "center", gap: vars["--aui-space-8"], minWidth: 0, whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums" },
   /**
    * A lane's header row, pinned to the top of the tray's scroll container
-   * while its lane scrolls under it: the disclosure trigger, then the lane's
+   * while its lane scrolls under it: the section title, then the lane's
    * own controls (Clear, Undo) on the end. It paints the tray's surface
    * (`laneHeadOn`), so cards never show through it, and sits on the
    * in-surface sticky layer.
    */
   laneHead: {
-    position: "sticky", insetBlockStart: 0, zIndex: vars["--aui-z-index-sticky"],
+    position: "sticky", flexWrap: "wrap", insetBlockStart: 0, zIndex: vars["--aui-z-index-sticky"],
     display: "flex", alignItems: "center", gap: vars["--aui-space-4"], minWidth: 0, paddingInlineEnd: vars["--aui-space-12"],
   },
   /** The surface the tray sits on: the view's canvas when pinned, the popover's raised surface when it opens over the conversation. */
   laneHeadOnCanvas: { backgroundColor: vars["--aui-color-canvas"] },
   laneHeadOnRaised: { backgroundColor: vars["--aui-color-surface-raised"] },
-  laneHeader: { flex: 1, minWidth: 0 },
-  /**
-   * The AUI disclosure row with the chevron leading and the count trailing the
-   * label: the whole row is the hit target, hover lays the quiet-control wash
-   * (the ink stays put) and keyboard focus keeps the trigger's own ring.
-   */
-  laneTrigger: {
-    display: "flex", alignItems: "center", justifyContent: "flex-start", gap: vars["--aui-space-8"],
-    color: vars["--aui-color-text"],
-    backgroundColor: {
-      default: "transparent",
-      "@media (hover: hover) and (pointer: fine)": { default: "transparent", ":hover": vars["--aui-color-overlay-hover"], ":active": vars["--aui-color-overlay-pressed"] },
-    },
+  laneHeader: { flex: 1, minWidth: 0, margin: 0, paddingBlock: vars["--aui-space-12"], paddingInlineStart: vars["--aui-space-12"] },
+  requestInfo: {
+    maxWidth: "40%", overflowWrap: "anywhere", lineHeight: vars["--aui-line-height-control"], display: "flex", alignItems: "baseline", flexWrap: "wrap", columnGap: vars["--aui-space-8"], minWidth: 0,
+    fontSize: vars["--aui-font-size-row"], color: vars["--aui-color-text-muted"], fontVariantNumeric: "tabular-nums",
   },
   /** The AUI #809 in-surface section title: 15/500. */
   sectionTitle: { display: "flex", alignItems: "baseline", gap: vars["--aui-space-8"], minWidth: 0, fontSize: vars["--aui-font-size-section"], fontWeight: vars["--aui-font-weight-medium"], lineHeight: vars["--aui-line-height-tight"], color: vars["--aui-color-text"] },

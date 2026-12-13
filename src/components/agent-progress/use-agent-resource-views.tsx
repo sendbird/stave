@@ -1,14 +1,14 @@
 import { useEffect, useMemo, useState } from "react";
 import { Button } from "@/components/aui/components/Button";
 import { sx } from "@/components/aui/utils/stylex";
-import { SCRATCH_PREVIEW_ICONS, ScratchFilePreview } from "@/components/layout/WorkspaceScratchPreview";
+import { ScratchFileIcon, ScratchFilePreview } from "@/components/layout/WorkspaceScratchPreview";
 import { useWorkspaceScratchLive } from "@/components/layout/useWorkspaceScratchLive";
 import { scratchPanelStyles as scratch } from "@/components/layout/workspace-scratch-panel.styles";
 import { BackgroundTaskList, useTaskBackground } from "@/components/session/BackgroundTasksSection";
 import { useTranslation } from "@/i18n";
 import { formatFileSize } from "@/lib/fs/file-preview-limits";
 import { formatClaudeScratchFolder, type WorkspaceScratchFile, type WorkspaceScratchListing } from "@/lib/workspace-scratch";
-import { scratchAgentId, scratchDisplayName, scratchPreviewKind } from "@/lib/workspace-scratch-view";
+import { scratchAgentId, scratchDisplayName } from "@/lib/workspace-scratch-view";
 import { useAppStore } from "@/store/app.store";
 import { useWorkspaceScratchStore } from "@/store/workspace-scratch-store";
 import { agentProgressStyles as s } from "./agent-progress.styles";
@@ -43,12 +43,11 @@ function Outputs({ files, root, label }: { files: WorkspaceScratchFile[]; root: 
     <div className={sx(scratch.listScroller)}>
       <ul className={sx(scratch.list)} aria-label={label}>
         {files.map(item => {
-          const Icon = SCRATCH_PREVIEW_ICONS[scratchPreviewKind(item.path)];
           const selected = item === file;
           return <li key={item.path}>
             <Button layout="host" type="button" xstyle={[scratch.row, selected && scratch.rowSelected]}
               aria-current={selected ? "true" : undefined} title={item.path} onClick={() => setPath(item.path)}>
-              <Icon aria-hidden className={sx(scratch.rowIcon)} />
+              <ScratchFileIcon path={item.path} />
               <span className={sx(scratch.rowName)}>{scratchDisplayName(item.path)}</span>
               <span className={sx(scratch.rowMeta)}>{formatFileSize(item.sizeBytes)}</span>
             </Button>

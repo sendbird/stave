@@ -92,7 +92,8 @@ const FIXED_LINE = {
   staleVerification: "shell:tars.next.staleVerification", preparationFailed: "shell:tars.next.preparationFailed", workingChangesGone: "shell:tars.next.workingChangesGone",
   taskChanged: "shell:tars.next.taskChanged", agentUnavailable: "shell:tars.next.agentUnavailable", unreadable: "shell:tars.next.unreadable",
   controlledElsewhere: "shell:tars.next.controlledElsewhere", turnStartFailed: "shell:tars.next.turnStartFailed", noReport: "shell:tars.next.noReport",
-  actionFailed: "shell:tars.next.actionFailed", dailyLimit: "shell:tars.next.dailyLimit", pausedTaskChanged: "shell:tars.next.pausedTaskChanged",
+  actionFailed: "shell:tars.next.actionFailed", dailyLimit: "shell:tars.next.dailyLimit",
+  dailyReset: "shell:tars.next.dailyReset", missingReservation: "shell:tars.next.missingReservation", pausedTaskChanged: "shell:tars.next.pausedTaskChanged",
   pausedRuntimeChanged: "shell:tars.next.pausedRuntimeChanged", pausedWaitExpired: "shell:tars.next.pausedWaitExpired", pausedLimitReached: "shell:tars.next.pausedLimitReached",
   queueStorageBusy: "shell:tars.next.queueStorageBusy", queueTurn: "shell:tars.next.queueTurn", pausedByYou: "shell:tars.next.pausedByYou",
   stoppedInTask: "shell:tars.next.stoppedInTask", takenOver: "shell:tars.next.takenOver", yourTurn: "shell:tars.next.yourTurn",
@@ -223,7 +224,7 @@ const PRIMARY_PLAN = {
   unmet: "report", loop: "report", expired: "report", stopped: "task", taskGone: "cancel", scopeGone: "cancel", notVerified: "report", userRunEnded: "resume",
   // Its run ended, so the host refuses Resume: only new verification work, asked through Tars, checks it again.
   staleVerification: "followUp", preparationFailed: "resume", workingChangesGone: "cancel", taskChanged: "followUp", agentUnavailable: "resume", unreadable: "task",
-  controlledElsewhere: "task", turnStartFailed: "retryStage", noReport: "retryStage", actionFailed: "report", blocker: "task", dailyLimit: "changeLimit",
+  controlledElsewhere: "task", turnStartFailed: "retryStage", noReport: "retryStage", actionFailed: "report", blocker: "task", dailyLimit: "changeLimit", dailyReset: "none", missingReservation: "task",
   pausedTaskChanged: "resume", pausedRuntimeChanged: "resume", pausedWaitExpired: "resume", pausedLimitReached: "resume",
   queueCapacity: "startNow", queueStorageBusy: "startNow", queueTurn: "startNow", pausedByYou: "resume", stoppedInTask: "resume", takenOver: "handBack",
   providerLimit: "none", eventWait: "none", yourTurn: "none", nextCheck: "none",

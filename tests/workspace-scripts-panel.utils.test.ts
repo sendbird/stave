@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import {
   openOrbitUrlWithLensPriority,
+  matchesRunnerEntry,
   partitionAutomationRuntimeEntries,
 } from "../src/components/layout/workspace-scripts-panel.utils";
 import type { ResolvedWorkspaceScript } from "../src/lib/workspace-scripts/types";
@@ -29,6 +30,12 @@ const serviceEntry: ResolvedWorkspaceScript = {
 };
 
 describe("workspace automation runtime views", () => {
+  test("search matches an ID even when the display label differs", () => {
+    const entry = { ...actionEntry, label: "Check", description: "Validate the UI" };
+    for (const query of [" LINt ", "Check", "validate", "Workspace"]) expect(matchesRunnerEntry(entry, query)).toBe(true);
+    expect(matchesRunnerEntry(entry, "other")).toBe(false);
+  });
+
   test("separates live runs from recent activity and orders newest first", () => {
     const entries = [
       actionEntry,
@@ -54,9 +61,8 @@ describe("workspace automation runtime views", () => {
       },
     });
 
-    expect(result.running.map(({ entry }) => entry.id)).toEqual(["dev"]);
+    expect(result.running.map(({ entry }) => entry.id)).toEqual(["lint", "dev"]);
     expect(result.activity.map(({ entry }) => entry.id)).toEqual([
-      "lint",
       "test",
     ]);
   });

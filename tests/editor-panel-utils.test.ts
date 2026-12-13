@@ -225,9 +225,16 @@ describe("buildSourceControlSections", () => {
     });
   });
 
+  test("shows a literal arrow and spaces without inventing a rename", () => {
+    const sections = buildSourceControlSections({ items: [{ code: " M", path: "src/ old -> new " }] });
+    expect(sections[0]?.items[0]).toMatchObject({
+      fileName: " old -> new ", pathLabel: "src/ old -> new ", pathDetail: "src",
+    });
+  });
+
   test("keeps rename metadata readable for the row detail line", () => {
     const sections = buildSourceControlSections({
-      items: [{ code: "R ", path: "src/old.ts -> src/new.ts" }],
+      items: [{ code: "R ", oldPath: "src/old.ts", path: "src/new.ts" }],
     });
 
     expect(sections[0]?.items[0]).toMatchObject({

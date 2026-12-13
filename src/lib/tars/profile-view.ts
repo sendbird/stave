@@ -78,6 +78,7 @@ export function scopeTarsBridge(bridge: TarsBridgeApi, profileId: string): TarsB
     ...(bridge.reprioritize ? { reprioritize: (input) => bridge.reprioritize!(input, scope) } : {}),
     ...(bridge.getBrief ? { getBrief: (input) => bridge.getBrief!(input, scope) } : {}),
     ...(bridge.getAttachmentImage ? { getAttachmentImage: (input) => bridge.getAttachmentImage!(input, scope) } : {}),
+    ...(bridge.getAttachmentFile ? { getAttachmentFile: (input) => bridge.getAttachmentFile!(input, scope) } : {}),
     ...(bridge.getDraft ? { getDraft: () => bridge.getDraft!(scope) } : {}),
     ...(bridge.saveDraft ? { saveDraft: (input) => bridge.saveDraft!(input, scope) } : {}),
     ...(bridge.batch ? { batch: (input) => bridge.batch!(input, scope) } : {}),

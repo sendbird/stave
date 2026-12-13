@@ -48,6 +48,7 @@ import type {
 import {
   buildAssistantTrace,
   joinReasoningText,
+  traceHasDecision,
   traceHasToolStep,
   type AssistantTraceEntry,
 } from "./assistant-trace-builder";
@@ -499,6 +500,8 @@ export function AssistantMessageBody(args: {
   readOnly?: boolean;
   /** The tool step the transcript is jumping to: its trace opens to show it. */
   revealToolUseId?: string;
+  /** A decision linked from the return summary, including an answered approval. */
+  revealRequestId?: string;
   /** An indexed prose or tool-name match inside the trace. */
   revealTraceEntryId?: string;
 }) {
@@ -512,6 +515,7 @@ export function AssistantMessageBody(args: {
     showInterimMessages = false,
     readOnly = false,
     revealToolUseId,
+    revealRequestId,
     revealTraceEntryId,
   } = args;
   const isActivelyStreaming = Boolean(message.isStreaming);
@@ -547,9 +551,10 @@ export function AssistantMessageBody(args: {
     [isActivelyStreaming, trace.entries, trace.responseParts.length],
   );
   const revealsHistory =
+    (revealRequestId !== undefined && traceHasDecision(history, revealRequestId)) ||
     (revealToolUseId !== undefined && traceHasToolStep(history, revealToolUseId)) ||
     (revealTraceEntryId !== undefined && history.some((entry) => entry.id === revealTraceEntryId));
-  const revealing = revealToolUseId !== undefined || revealTraceEntryId !== undefined;
+  const revealing = revealRequestId !== undefined || revealToolUseId !== undefined || revealTraceEntryId !== undefined;
   const openByPreference = isStreaming
     ? traceExpansionMode === "auto"
     : showInterimMessages && !isActivelyStreaming &&

@@ -386,6 +386,10 @@ export function TarsPreview() {
         if (!row) throw new Error("The responsibility was not found.");
         return buildTarsBrief(row);
       },
+      getAttachmentFile: async ({ messageId, index }) => {
+        const part = conversation.messages.find((message) => message.id === messageId)?.attachments?.[index];
+        return part?.type === "file_context" ? structuredClone(part) : null;
+      },
       // As the host: one image of a saved message, read from its full snapshot; `imagePreview=missing` reads none, so previews fall back to file chips.
       getAttachmentImage: async ({ messageId, index }) => {
         if (params.get("imagePreview") === "missing") return null;
@@ -587,6 +591,7 @@ export function TarsPreview() {
     useAppStore.setState({ providerAvailability: { ...useAppStore.getState().providerAvailability, codex: true, "claude-code": true }, repositoryPath: empty ? null : "/tmp/preview", activeWorkspaceId: params.get("workspace") ?? "preview-workspace",
       // Named so a confirmation card can say where the work runs.
       workspaces: empty ? [] : [{ id: "preview-workspace", name: "Release check", updatedAt: now },
+        ...(params.get("proposal") === "cancel" ? [{ id: "preview-execution-workspace", name: "Release check execution", updatedAt: now }] : []),
         ...Object.entries(gallery?.workspaceNames ?? {}).map(([id, name]) => ({ id, name, updatedAt: now }))], workspacePathById: empty ? {} : { "preview-workspace": "/tmp/preview", ...side?.workspacePaths }, repositoryFiles: empty ? [] : ["src/example.ts"],
       // `insights=true` registers the repositories its views list; `start=true` registers more than the start screen lists.
       recentRepositories: insights?.repositories ?? (!empty && params.get("start") === "true" ? buildTarsStartRepositoryFixtures(now) : []), openFileFromTree: async ({ filePath }) => { document.documentElement.dataset.previewOpenedFile = filePath; } });

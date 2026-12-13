@@ -356,7 +356,7 @@
     "openDraftPr": "Stave commits what is left, pushes the branch and opens a draft pull request. An open pull request for the branch is reused.",
     "watchChecks": "Stave watches the pull request's checks. When one fails, the agent gets a repair turn and Stave pushes the fix.",
     "markPrReady": "Stave marks the draft pull request ready for review, which notifies reviewers.",
-    "runScript": "Stave runs an action from the workspace's scripts (Settings → Projects → Workspace Tools) and waits for it. It fails the stage when the script exits with an error; the last web address it prints, such as a preview URL, becomes evidence.",
+    "runScript": "Stave runs an action from the workspace's scripts (Settings → Projects → Runner) and waits for it. It fails the stage when the script exits with an error; the last web address it prints, such as a preview URL, becomes evidence.",
     "label": "Regular",
     "description": "An ordinary stage.",
     "label2": "Plans",
@@ -922,6 +922,7 @@
   },
   "usageLimit": {
     "waitingUntil": "Waiting for usage reset at {{time}}. Stave resumes after checking this account.",
+    "missingReservation": "No automatic usage check is scheduled. Check the run before resuming.",
     "unknownReset": "Usage limit reached. The reset time is unknown. Stave checks again every five minutes and resumes when usage is available.",
     "resumeNow": "Resume now",
     "waitingUntilPool": "Every account in this run's pool is at its usage limit. The first reset is at {{time}}; Stave then resumes on the first account with usage left."
@@ -1210,7 +1211,7 @@
     "startApp": "Start real app",
     "starting": "Starting…",
     "openApp": "Open real app",
-    "launchFailed": "The app could not start. Check Workspace Tools, login and backend availability. The saved comparison is still shown below.",
+    "launchFailed": "The app could not start. Check Runner, login and backend availability. The saved comparison is still shown below.",
     "missing": "The saved HTML is unavailable.",
     "loading": "Loading saved HTML…",
     "liveLink": "Live link · requires a running server",
