@@ -87,13 +87,14 @@ Recommended next steps:
 - Agent performance for comparing delegated runs across workspaces, and task Outputs for inspecting saved answers and changes
 - git worktree-aware repository and workspace management
 - editable workspace kickoff proposals from external sources and prompts
-- Fleet `Action required` inbox for questions, approvals, agent run sign-offs, failed runs, results, and PR blockers across every workspace
+- Radar groups workspaces by status. Bridge brings questions, approvals, progress and results together across repositories.
+- Tars profiles keep conversations and assignments separate. Answer requests, check results and follow pull requests through merge and workspace cleanup.
 - notifications, attachments, skill selection, custom model shortcuts, and theme presets
 - local-only MCP access for same-machine automation and tool-driven workflows
 - sortable tables, math, JSON trees, terminal colors and agent-drawn tables, charts and stat tiles right in the conversation
 - a live Scratch panel for the screenshots, logs and JSON an agent saves while it works
 - an opt-in Activity page for Claude Code and Codex sessions running outside Stave, and per-project tokens, cost and disk in Usage
-- an Agent panel with each agent's steps, timeline, outputs and background commands
+- a Task panel with Overview, Outputs and Activity for conversations and agent runs
 - manage an open pull request from Stave (edit, reviewers, draft, auto-merge, close, reopen) and hand its failing checks to an agent
 
 ## Documentation
@@ -110,7 +111,7 @@ Recommended next steps:
 - [Local MCP User Guide](docs/features/local-mcp-user-guide.md) for same-machine automation setup
 - [Crane Connector Guide](docs/features/crane-connector.md) for pairing Crane with this Stave installation and approving issue runs locally
 - [Issues Guide](docs/features/issues.md) for reviewing assigned Crane and Jira tickets and kicking one off locally
-- [Fleet Action Required Guide](docs/features/fleet-needs-me.md) for working through approvals, questions, and blockers across every workspace
+- [Bridge Guide](docs/features/fleet-needs-me.md) for working through approvals, questions, and blockers across every workspace
 - [Workspace Kickoff](docs/features/workspace-kickoff.md) for source matching, MCP resolution, and Information panel defaults
 - [Agent runs](docs/features/agent-runs.md) for assigning an outcome to an agent and following its stages
 - [Agents](docs/features/agents.md) for saving workers, assigning work to them and following each task's flow
