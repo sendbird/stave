@@ -379,7 +379,11 @@ for (const width of [390, 1280]) {
       await expect(close).toBeInViewport({ ratio: 1 });
       const closeBox = (await close.boundingBox())!;
       expect(closeBox.width).toBe(closeBox.height);
-      expect(closeBox.height).toBe((await zoomGroup.boundingBox())!.height);
+      const zoomHeight = (await zoomGroup.boundingBox())!.height;
+      expect(zoomHeight).toBe(closeBox.height);
+      for (const button of await zoomGroup.getByRole("button").all()) {
+        expect((await button.boundingBox())!.height).toBe(zoomHeight);
+      }
     }
     await page.evaluate(() => (window as any).changeFullScreen(true));
     await expect.poll(async () => {

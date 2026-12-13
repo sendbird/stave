@@ -264,7 +264,6 @@ export function Lightbox({
                 render={
                   <Button
                     aria-label={closeLabel}
-                    xstyle={canZoom ? styles.zoomClose : undefined}
                     iconOnly
                     size="sm"
                     variant="secondary"
@@ -450,22 +449,10 @@ const styles = stylex.create({
   toolbar: {
     alignItems: "center",
     backgroundColor: vars["--aui-color-surface-raised"],
-    borderColor: vars["--aui-color-border"],
     borderRadius: vars["--aui-radius-control"],
-    borderStyle: "solid",
-    borderWidth: vars["--aui-border-width-hairline"],
-    boxShadow: vars["--aui-elevation-lift"],
+    // Draw the frame inside the controls so the group stays one button tall.
+    boxShadow: `inset 0 0 0 ${vars["--aui-border-width-hairline"]} ${vars["--aui-color-border"]}, ${vars["--aui-elevation-lift"]}`,
     display: "flex",
-    gap: vars["--aui-space-4"],
-    padding: vars["--aui-space-4"],
-  },
-  // Match the zoom group's outer box while keeping all three glyphs at sm.
-  zoomClose: {
-    aspectRatio: "1",
-    inlineSize: {
-      default: `calc(${vars["--aui-control-height-sm"]} + 2 * (${vars["--aui-space-4"]} + ${vars["--aui-border-width-hairline"]}))`,
-      "@media (pointer: coarse)": `calc(${vars["--aui-control-height-xl"]} + 2 * (${vars["--aui-space-4"]} + ${vars["--aui-border-width-hairline"]}))`,
-    },
   },
   zoomReadout: {
     minInlineSize: vars["--aui-control-height-lg"],
