@@ -125,12 +125,29 @@ export class AgentAssignmentStore {
     // Filtered before LIMIT, so a busy Tars never pushes the user's own work out of the window.
     if (args.excludeTars) { conditions.push("request_id NOT GLOB ?"); params.push(TARS_REQUEST_ID_GLOB); }
     const where = conditions.length > 0 ? `WHERE ${conditions.join(" AND ")} ` : "";
-    const rows = this.db
-      .prepare(`SELECT body_json FROM agent_assignments ${where}ORDER BY created_at DESC, rowid DESC LIMIT ?`)
-      .all(...params, limit);
+    // Replacing an agent does not write a release to the old row. Find its
+    // successor across the full history, including filtered-out assignments.
+    // Use the same tie-break as getByTaskId, even for same-millisecond handoffs.
+    const rows = this.db.prepare(`
+      SELECT a.body_json, (
+        SELECT b.created_at FROM agent_assignments b
+        WHERE b.task_id = a.task_id AND b.state = 'started'
+          AND (b.created_at, b.rowid) > (a.created_at, a.rowid)
+          AND CASE WHEN json_valid(a.body_json) AND json_valid(b.body_json) THEN
+            json_extract(b.body_json, '$.workspaceId') = json_extract(a.body_json, '$.workspaceId')
+            AND json_extract(b.body_json, '$.repositoryPath') = json_extract(a.body_json, '$.repositoryPath')
+          END
+        ORDER BY b.created_at, b.rowid LIMIT 1
+      ) AS replaced_at
+      FROM agent_assignments a ${where}ORDER BY a.created_at DESC, a.rowid DESC LIMIT ?
+    `).all(...params, limit);
     return rows.flatMap((row) => {
       const parsed = parse(row);
-      return parsed ? [parsed] : [];
+      if (!parsed) return [];
+      const replacement = (row as { replaced_at: string | null }).replaced_at;
+      return [parsed.state === "started" && !parsed.endedAt && replacement
+        ? { ...parsed, endedAt: replacement }
+        : parsed];
     });
   }
 

@@ -740,6 +740,8 @@ interface WindowFsApi {
     maxSizeBytes?: number;
     stderr?: string;
   }>;
+  saveScratchCopy?: (args: import("@/lib/workspace-scratch").ScratchCopyRequest) =>
+    Promise<import("@/lib/workspace-scratch").ScratchCopyResult>;
   /** The workspace's `.stave/scratch` files, newest first; refused for a folder Stave has not registered. */
   listScratch?: (args: { rootPath: string }) => Promise<
     | ({ ok: true } & import("@/lib/workspace-scratch").WorkspaceScratchListing)
@@ -849,6 +851,8 @@ interface WindowLocalMcpApi {
     workspaceId: string;
     taskId: string;
     requestId: string;
+    expectedTurnId?: string;
+    expectedMessageId?: string;
     approved: boolean;
     /** A Stave rule answered (trusted tools); absent: a person did. */
     decidedBy?: import("@/lib/approvals/approval-resolution").ApprovalRuleDecider;
@@ -868,6 +872,7 @@ interface WindowLocalMcpApi {
     workspaceId: string;
     taskId: string;
     requestId: string;
+    expectedTurnId?: string;
     answers?: Record<string, string>;
     denied?: boolean;
     /** The answer to an async question was already sent as a user message. */
@@ -3184,6 +3189,7 @@ interface WindowApi {
     confirmAppQuit?: () => Promise<{ ok: boolean }>;
     cancelAppQuit?: () => Promise<{ ok: boolean }>;
     isMaximized?: () => Promise<{ isMaximized: boolean }>;
+    subscribeFullScreenChanges?: (listener: (fullScreen: boolean) => void) => () => void;
     /** Push the display language so native menus and dialogs follow it. */
     setLocale?: (args: {
       locale: AppLocale;

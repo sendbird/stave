@@ -197,12 +197,12 @@ test("the stack follows the composer as it grows and drops back once the toasts 
     .toBe(GAP_PX);
 });
 
-test("in Fleet view the stack stays clear of the Action required band", async ({ page }) => {
+test("in Bridge the stack stays clear of the filters", async ({ page }) => {
   await seedShell(page, "en");
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/");
   await page.getByTestId("top-bar").getByRole("button", { name: "Open Bridge" }).click();
-  const band = page.locator("[data-fleet-inbox-band]");
+  const band = page.locator("[data-bridge-filters]");
   await expect(band).toBeVisible();
   await raiseToasts(page);
   await expect(page.locator(".atelier-toast-stack")).toHaveCount(3);

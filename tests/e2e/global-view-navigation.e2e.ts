@@ -67,7 +67,7 @@ async function seed(page: Page) {
   }, REPOSITORY_PATH);
 }
 
-const fleetBoard = (page: Page) => page.getByRole("radiogroup", { name: "Board layout" });
+const fleetBoard = (page: Page) => page.locator("[data-bridge]");
 
 async function openFleet(page: Page) {
   await page.getByTestId("top-bar").getByRole("button", { name: "Open Bridge" }).click();
@@ -107,27 +107,27 @@ test.beforeEach(async ({ page }) => {
 test("closing a view goes back one step, and Back returns to Fleet from its task", async ({ page }) => {
   await openFleet(page);
 
-  // Fleet → Agent performance (Agents) → Esc returns to Fleet, not the workspace.
-  await page.getByRole("button", { name: "Agent performance" }).click();
+  // Bridge → Agents → Esc returns to Fleet, not the workspace.
+  await page.getByTestId("project-workspace-sidebar").getByRole("button", { name: /^Agents/ }).first().click();
   await expect(fleetBoard(page)).toHaveCount(0);
   await page.keyboard.press("Escape");
   await expect(fleetBoard(page)).toBeVisible();
 
   // Pick the second agent and open its task in the other workspace: the
   // header's back button returns to Fleet with the same agent still open.
-  const review = page.getByRole("button", { name: "Review the API shape", exact: true });
+  const review = page.locator("[data-bridge-row]").filter({ hasText: "Review the API shape" });
   await review.click();
-  await expect(review).toHaveAttribute("aria-expanded", "true");
-  await page.getByRole("button", { name: "Open Review the API shape in nav-1" }).click();
+  await expect(review).toHaveAttribute("aria-pressed", "true");
+  await page.locator("[data-bridge-detail]").getByRole("button", { name: "Open task", exact: true }).click();
   const back = page.getByTestId("task-back-to-fleet");
   await expect(back).toBeVisible();
   await expect(back).toHaveAccessibleName("Back to Bridge");
   await back.click();
   await expect(fleetBoard(page)).toBeVisible();
-  await expect(review).toHaveAttribute("aria-expanded", "true");
+  await expect(review).toHaveAttribute("aria-pressed", "true");
 
   // The same step from the keyboard.
-  await page.getByRole("button", { name: "Open Review the API shape in nav-1" }).click();
+  await page.locator("[data-bridge-detail]").getByRole("button", { name: "Open task", exact: true }).click();
   await expect(page.getByTestId("task-back-to-fleet")).toBeVisible();
   await page.locator("body").click({ position: { x: 1, y: 1 } });
   await page.keyboard.press("ControlOrMeta+BracketLeft");

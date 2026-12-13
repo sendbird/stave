@@ -48,7 +48,7 @@ async function mountTable(page: Page, options: { locale: "en" | "ko"; mode: "lig
   await expect(page.locator("[data-fleet-task-table-row]")).toHaveCount(4);
 }
 
-const titles = (page: Page) => page.locator("[data-fleet-task-table-row] button").allInnerTexts();
+const titles = (page: Page) => page.locator('[data-fleet-task-table-row] button[id^="fleet-task-table-open-"]').allInnerTexts();
 /** Task, Owner, Workspace, State, Needs, Waiting, Activity: every header sorts. */
 const COLUMNS = ["task", "owner", "workspace", "state", "needs", "waiting", "activity"];
 

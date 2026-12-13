@@ -146,19 +146,18 @@ These keys work only while their surface is open or focused.
 | --- | --- | --- |
 | Open Tars activity | `Cmd/Ctrl+Shift+A` | While focus is in Tars |
 | Move work in the Tars queue | `Alt+ArrowUp` or `Alt+ArrowDown` | With the reorder handle focused; use Option on macOS |
-| Toggle focused task selection | `X` | Bridge or Task History, with a task row focused |
-| Extend task selection | `Shift+ArrowUp` or `Shift+ArrowDown` | Bridge or Task History task rows |
-| Select all visible tasks | `Cmd/Ctrl+A` | Bridge or Task History rows; respects filters |
-| Clear task selection | `Esc` | Bridge or Task History, before closing the surface |
+| Toggle focused task selection | `X` | Task History, with a task row focused |
+| Extend task selection | `Shift+ArrowUp` or `Shift+ArrowDown` | Task History task rows |
+| Select all visible tasks | `Cmd/Ctrl+A` | Task History rows; respects filters |
+| Clear task selection | `Esc` | Task History, before closing the surface |
 | Undo bulk archive or snooze | `Cmd/Ctrl+Z` | While the action's Undo toast is available, not while typing |
-| Next item that needs you | `N` | Bridge, not while typing |
-| Close Bridge | `Esc` | Bridge; steps back first: an open panel, then the focused row, then the search |
-| Next inbox row | `J` or `ArrowDown` | Bridge's inbox or the notification list, with a row focused |
-| Previous inbox row | `K` or `ArrowUp` | Bridge's inbox or the notification list, with a row focused |
-| Open inbox row | `Enter` | A focused Bridge or notification row: opens its control panel or its task |
-| Allow a request once | `Cmd/Ctrl+Enter` or `A` | A focused Bridge or notification row with an approval |
-| Deny a request | `D` | A focused Bridge or notification row with an approval |
-| Answer a Bridge question | `1..9` | A focused Bridge row with a short question |
+| Next item that needs you | `N` | Bridge, outside text fields. In Results, moves to the next result |
+| Close Bridge | `Esc` | Bridge. Returns from detail first, then clears search |
+| Next row | `J` or `ArrowDown` | Bridge or the notification list, with a row focused |
+| Previous row | `K` or `ArrowUp` | Bridge or the notification list, with a row focused |
+| Open row | `Enter` | A focused Bridge or notification row: opens conversation details or the task |
+| Allow a request once | `Cmd/Ctrl+Enter` or `A` | A focused notification row with an approval |
+| Deny a request | `D` | A focused notification row with an approval |
 | Next review | `J` | Review, not while typing: opens the next result or stage waiting for review, in Bridge's order |
 | Previous review | `K` | Review, not while typing |
 | Next issue | `J` or `ArrowDown` | Issues, not while typing |

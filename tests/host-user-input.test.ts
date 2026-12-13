@@ -103,3 +103,14 @@ test("a recorded async decline fails when the saved card cannot be written", asy
   // Only the record-only answer asks the write to fail loudly.
   expect(writes).toEqual([true]);
 });
+
+test("a Bridge response cannot follow a reused request id into another turn", async () => {
+  const session = sessionWith("async");
+  session.activeTurnIdsByTask["task-1"] = "new-turn";
+  const { ports, persisted } = harness(session);
+  await expect(respondHostUserInput({
+    workspaceId: "ws", taskId: "task-1", requestId, expectedMessageId: "m1", expectedTurnId: "turn-1",
+    answers: { file: "answer" },
+  }, ports)).rejects.toThrow("The turn changed");
+  expect(persisted).toHaveLength(0);
+});

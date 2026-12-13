@@ -412,3 +412,64 @@ for (const locale of ["en", "ko"] as const) {
     await expect(task.locator("[data-task-run-progress]")).toHaveCount(0);
   });
 }
+
+for (const density of ["regular", "compact"] as const) {
+  test(`adjacent shell actions share the row height (${density})`, async ({ page }) => {
+    await seed(page);
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.goto("/");
+    await expect(page.getByTestId("top-bar")).toBeVisible();
+    await restateWorkspaces(page);
+    await runFixtureTask(page);
+    await page.evaluate(async (density) => {
+      const { applyUiDensity } = await import("/src/lib/themes/apply.ts");
+      const { useAppStore } = await import("/src/store/app.store.ts");
+      useAppStore.setState((state) => ({
+        settings: { ...state.settings, composerLayout: "classic", composerControlPlacements: { providerMode: "overflow" } },
+        layout: { ...state.layout, workspaceSidebarItemDisplayMode: "expanded" },
+      }));
+      applyUiDensity({ density });
+      await document.fonts.ready;
+    }, density);
+
+    const xs = density === "compact" ? 24 : 28;
+    const sm = density === "compact" ? 28 : 32;
+    const paneMenu = page.getByRole("button", { name: "Pane options", exact: true });
+    await expect(page.getByTestId("preset-launcher")).toHaveCSS("height", `${xs}px`);
+    await expect(paneMenu).toHaveCSS("height", `${xs}px`);
+    await expect(paneMenu).toHaveCSS("width", `${xs}px`);
+    const task = page.locator('[data-workspace-progress-task="task-a"]').locator("..");
+    for (const name of ["Pin Chrome fixture", "Read actions for Chrome fixture"]) {
+      const action = task.getByRole("button", { name, exact: true });
+      await expect(action).toHaveCSS("height", `${xs}px`);
+      await expect(action).toHaveCSS("width", `${xs}px`);
+    }
+    await expect(page.getByRole("button", { name: /^Thinking ·/ })).toHaveCSS("height", `${sm}px`);
+    await expect(page.locator("[data-composer-tray-trigger]")).toHaveCSS("height", `${sm}px`);
+
+    await page.evaluate(async () => {
+      const { useAppStore } = await import("/src/store/app.store.ts");
+      const { refreshScriptsRuntime } = await import("/src/lib/workspace-scripts/runtime-store.ts");
+      const target = { id: "workspace", label: "Workspace", cwd: "workspace", env: {} };
+      const web = { id: "web", kind: "service", label: "Web", commands: ["bun run dev"], targetId: target.id, target, orbit: {} };
+      const config = { services: [web], actions: [], hooks: {}, targets: { workspace: target }, legacyPhases: { setup: [], run: [], teardown: [] } };
+      const statuses = [{ scriptId: "web", scriptKind: "service", running: true, orbitUrl: "http://web.localhost:1355" }];
+      Object.assign(window, { api: { ...window.api, scripts: {
+        getConfig: async () => ({ ok: true, config }),
+        getStatus: async () => ({ ok: true, statuses }),
+        subscribeEvents: () => () => {},
+      } } });
+      useAppStore.setState((state) => ({
+        layout: { ...state.layout, sidebarOverlayVisible: true, sidebarOverlayTab: "scripts" },
+      }));
+      await refreshScriptsRuntime("ws-main");
+    });
+    // The URL pill and the separate launch action share a label without Lens.
+    const actions = page.getByRole("button", { name: "Copy Orbit URL", exact: true }).locator("..");
+    for (const name of ["Open Orbit URL in browser", "Copy Orbit URL", "Stop"]) {
+      const action = actions.getByRole("button", { name, exact: true });
+      await expect(action).toHaveCSS("height", `${sm}px`);
+      if (name !== "Stop") await expect(action).toHaveCSS("width", `${sm}px`);
+    }
+  });
+}

@@ -46,7 +46,7 @@ function openTurnReview(result: ResultReview) {
   useTaskReviewModeStore.getState().openReview(result.taskId, { kind: "turn", taskId: result.taskId, turnId: result.turnId });
 }
 
-function RunEvidence(props: { result: ResultReview; onShowTurn: () => void }) {
+export function RunEvidence(props: { result: ResultReview; onShowTurn: () => void }) {
   useTranslation();
   const { result } = props;
   const { page, loading, error, refresh } = useResultReviews({
@@ -56,7 +56,7 @@ function RunEvidence(props: { result: ResultReview; onShowTurn: () => void }) {
     includeEvidence: true,
     limit: 1,
   });
-  const evidence = page.results[0]?.evidence;
+  const evidence = page.results.find((row) => row.repositoryPath === result.repositoryPath && row.turnId === result.turnId)?.evidence;
   const showTurn = (
     <ActionButton
       size="xs"

@@ -12,6 +12,7 @@ export const FLEET_SCALE_REPOSITORY_STARTS = [0, 1, 7, 13, 19, 25, 30, 35, 40];
 /** 2,000 tasks across 40 workspaces and eight repository boundaries by default. */
 export async function seedFleetScale(page: Page, options: FleetScaleOptions = {}) {
   await page.addInitScript(({ layout, workspaceCount, tasksPerWorkspace, defaultStarts }) => {
+    performance.setResourceTimingBufferSize(5000);
     const updatedAt = new Date().toISOString();
     const rows = Array.from({ length: workspaceCount }, (_, workspaceIndex) => {
       const tasks = Array.from({ length: tasksPerWorkspace }, (_, taskIndex) => ({
@@ -59,28 +60,12 @@ export async function seedFleetScale(page: Page, options: FleetScaleOptions = {}
   await page.getByTestId("top-bar").waitFor();
 }
 
-/** Opens Fleet and waits until a layout registers every logical selection target. */
-export async function openFleetScope(page: Page, scope: "table" | "tree", count: number) {
+export async function openBridge(page: Page, count: number) {
   await page.getByTestId("top-bar").getByRole("button", { name: "Open Bridge" }).click();
-  if (scope === "tree") {
-    await page.getByRole("radiogroup", { name: "Board layout" }).getByRole("radio", { name: "Tree" }).click();
-  }
-  await expect.poll(() => fleetTargetKeys(page, scope).then((keys) => keys.length)).toBe(count);
-}
-
-export function fleetTargetKeys(page: Page, scope: string) {
-  return page.evaluate(async (scope) => {
-    const { useFleetSelectionStore } = await import("/src/store/fleet-selection-store.ts");
-    return (useFleetSelectionStore.getState().scopes.get(scope) ?? []).map((target) => target.key);
-  }, scope);
-}
-
-/** The logical selection key of the element that has focus, or a tag name when it is not a row. */
-export function focusedFleetKey(page: Page) {
-  return page.evaluate(() => {
-    const active = document.activeElement;
-    return active?.closest<HTMLElement>("[data-fleet-select-key]")?.dataset.fleetSelectKey ?? active?.tagName ?? null;
-  });
+  const bridge = page.locator("[data-bridge]");
+  await expect(bridge.locator('[data-bridge-filter="all"]')).toHaveText(`All conversations ${count}`, { timeout: 20_000 });
+  return { bridge, rows: bridge.locator("[data-bridge-row]"), selected: bridge.locator('[data-bridge-row][aria-pressed="true"]'),
+    detail: bridge.locator("[data-bridge-detail]"), search: bridge.getByRole("textbox", { name: "Search conversations, branches and projects" }) };
 }
 
 export function nextFrames(page: Page, count = 2) {

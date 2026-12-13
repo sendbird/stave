@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, mock, test } from "bun:test";
-import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, realpath, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { WORKSPACE_SCRATCH_TAIL_BYTES } from "../src/lib/workspace-scratch";
@@ -7,6 +7,7 @@ import type { ScratchWatchPort } from "../electron/main/utils/workspace-scratch-
 
 const handlers = new Map<string, (event: unknown, args: unknown) => Promise<unknown>>();
 mock.module("electron", () => ({
+  app: {}, BrowserWindow: {}, dialog: {},
   ipcMain: { handle: (channel: string, handler: (event: unknown, args: unknown) => Promise<unknown>) => handlers.set(channel, handler) },
   webContents: { fromId: () => null },
 }));
@@ -31,7 +32,9 @@ const port: ScratchWatchPort = {
   isDirectory: async () => true,
 };
 const destroyedCallbacks = new Map<number, () => void>();
+let chooseDestination: (name: string) => Promise<string | undefined>;
 const hub = registerWorkspaceScratchHandlers({
+  chooseDestination: (name) => chooseDestination(name),
   isKnownWorkspaceRoot: async (rootPath) => knownRoots.has(rootPath),
   watchPort: port,
   send: () => true,
@@ -183,5 +186,69 @@ describe("scratch IPC", () => {
     destroyedCallbacks.get(4)!();
     expect(watchers[0]!.closed).toBe(true);
     expect(hub.watchedRoots()).toEqual([]);
+  });
+});
+
+describe("fs:save-scratch-copy", () => {
+  const save = (args: unknown) => handlers.get("fs:save-scratch-copy")!(null, args);
+  async function setup() {
+    const rootPath = await workspace();
+    const outside = await workspace();
+    const filePath = ".stave/scratch/output.bin";
+    const source = path.join(rootPath, filePath);
+    const destination = path.join(outside, "result.bin");
+    const bytes = Buffer.alloc(2 * WORKSPACE_SCRATCH_TAIL_BYTES + 17, 0xfa);
+    bytes[0] = 1;
+    bytes[bytes.length - 1] = 0;
+    await writeFile(source, bytes);
+    const args = { rootPath, filePath, sizeBytes: bytes.length, mtimeMs: Math.floor((await stat(source)).mtimeMs) };
+    knownRoots.add(rootPath);
+    chooseDestination = async () => destination;
+    return { args, source, destination, bytes };
+  }
+
+  test("verifies the full binary file and never overwrites an existing file", async () => {
+    const { args, destination, bytes } = await setup();
+    expect(await save(args)).toEqual({ ok: true, path: await realpath(destination) });
+    expect((await readFile(destination)).equals(bytes)).toBe(true);
+    await writeFile(destination, "existing");
+    expect(await save(args)).toEqual({ ok: false, reason: "exists" });
+    expect(await readFile(destination, "utf8")).toBe("existing");
+  });
+
+  test("rejects unregistered roots, links, traversal and renderer-provided destinations before asking", async () => {
+    const { args, source, destination } = await setup();
+    let prompted = false;
+    chooseDestination = async () => { prompted = true; return destination; };
+    expect(await save({ ...args, destination })).toMatchObject({ ok: false });
+    expect(await save({ ...args, filePath: ".stave/scratch/../output.bin" })).toMatchObject({ ok: false });
+    await symlink(source, path.join(args.rootPath, ".stave/scratch/link"));
+    expect(await save({ ...args, filePath: ".stave/scratch/link" })).toMatchObject({ ok: false });
+    knownRoots.clear();
+    expect(await save(args)).toMatchObject({ ok: false });
+    expect(prompted).toBe(false);
+  });
+
+  test("rejects workspace destinations even through symlinked folders", async () => {
+    const { args, destination } = await setup();
+    const alias = path.join(path.dirname(destination), "alias");
+    await symlink(args.rootPath, alias, "dir");
+    for (const dir of [args.rootPath, alias]) {
+      chooseDestination = async () => path.join(dir, "result.bin");
+      expect(await save(args)).toEqual({ ok: false, reason: "inside" });
+    }
+  });
+
+  test("cancellation and changing the source while choosing leave no copy", async () => {
+    const { args, source, destination } = await setup();
+    chooseDestination = async () => undefined;
+    expect(await save(args)).toEqual({ ok: false, reason: "cancelled" });
+    chooseDestination = async (name) => {
+      expect(name).toBe("output.bin");
+      await writeFile(source, "changed");
+      return destination;
+    };
+    expect(await save(args)).toEqual({ ok: false, reason: "changed" });
+    await expect(stat(destination)).rejects.toMatchObject({ code: "ENOENT" });
   });
 });

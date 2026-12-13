@@ -2,10 +2,10 @@ import { expect, test } from "@playwright/test";
 
 /**
  * A question that waits without blocking its turn can be older than the
- * messages a workspace has loaded. Its Fleet row must look for it in the
+ * messages a workspace has loaded. Bridge must look for it in the
  * older messages before it says the request is gone.
  */
-test("a Fleet row finds a waiting question older than the loaded messages and offers its answers", async ({
+test("Bridge finds a waiting question older than the loaded messages and offers its answers", async ({
   page,
 }) => {
   await page.addInitScript(() => {
@@ -155,6 +155,10 @@ test("a Fleet row finds a waiting question older than the loaded messages and of
       };
     });
     useAppStore.setState({
+      resolveUserInput: async (answer: unknown) => {
+        Object.assign(window, { bridgeAnswer: answer });
+        return { status: "delivered" };
+      },
       workspaces: [
         { id: "ws-older-open", name: "open", updatedAt: "2026-10-22T01:00:00.000Z" },
         { id: "ws-older", name: "guide", updatedAt: "2026-10-22T01:00:00.000Z" },
@@ -205,16 +209,22 @@ test("a Fleet row finds a waiting question older than the loaded messages and of
     .getByTestId("top-bar")
     .getByRole("button", { name: "Open Bridge" })
     .click();
-  const needs = page.getByRole("region", { name: "Action required" });
-  const row = needs.locator('[data-inbox-entry^="interaction:user-input"]');
+  const row = page.locator("[data-bridge-row]").filter({ hasText: "Rewrite the setup guide" });
   await expect(row).toHaveCount(1);
-  await row.locator("[data-inbox-trigger]").focus();
-
-  // The row reads the older messages instead of calling the question gone.
-  await expect(row.getByRole("button", { name: /Maintainers/ })).toBeVisible({ timeout: 10_000 });
-  await expect(row).not.toContainText("This request was answered or expired.");
-  // It is answerable from the row: an async question's answer is sent as a
-  // message, which this browser build cannot deliver, so the row stays busy.
-  await page.keyboard.press("2");
-  await expect(row).toContainText("Sending the answer…");
+  await row.click();
+  const panel = page.locator("[data-bridge-detail]");
+  const option = panel.getByRole("radio", { name: /Maintainers/ });
+  await expect(option).toBeVisible({ timeout: 10_000 });
+  await expect(panel).toContainText("Which audience should the guide target?");
+  await expect(panel).not.toContainText("already answered or expired");
+  await panel.getByText("Maintainers", { exact: true }).click();
+  await expect(option).toBeChecked();
+  await panel.getByRole("button", { name: "Continue", exact: true }).click();
+  await expect.poll(() => page.evaluate(() => (window as unknown as { bridgeAnswer: unknown }).bridgeAnswer))
+    .toMatchObject({
+      taskId: "task-older", messageId: "m-question", requestId: "question-older",
+      answers: { "Which audience should the guide target?": "Maintainers" },
+    });
+  await expect(panel).toContainText("Response delivered. The task can continue.");
+  await expect(panel).not.toContainText("already answered or expired");
 });

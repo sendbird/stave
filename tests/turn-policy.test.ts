@@ -532,3 +532,14 @@ test("Run auto-review gets the posture of Codex Auto: same floor, same Stave too
   expect(autonomyOfOptions("codex", { ...auto, codexFileAccess: "read-only" })).toBe("read-only");
   expect(autonomyOfOptions("codex", { codexApprovalPolicy: "on-request", codexApprovalsReviewer: "user" })).toBe("ask");
 });
+
+test("a helper restart keeps its recorded cap even after the parent becomes autonomous", async () => {
+  const { helperAutonomyPolicy } = await import("../electron/host-service/delegation-policy");
+  const { resolveDelegationPermissionPolicy } = await import("../src/lib/runs/delegation-policy");
+  const providerId = "codex";
+  const parent = { providerId: "claude-code" as const, options: { claudePermissionMode: "auto" as const } };
+  const settings = { codexApprovalPolicy: "untrusted" as const, codexFileAccess: "workspace-write" as const };
+  const recorded = resolveDelegationPermissionPolicy({ providerId, settings });
+  const limited = resolveDelegationPermissionPolicy({ providerId, settings, parent, recorded });
+  expect(helperAutonomyPolicy(providerId, parent, "inherit", limited).options.codexApprovalPolicy).toBe("untrusted");
+});

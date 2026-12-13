@@ -38,7 +38,7 @@ function fixture(filename = ":memory:", completionGoal: "pullRequest" | "merge" 
   if (!row.publication) row = responsibilities.patch(row.id, row.revision, { state: "completed", agentRunId: "run", taskId: "task",
     executionWorkspaceId: "execution", publication: { agentRunId: "run", state: "opened", failedStep: null, commit: SHA, branch: "tars/work", base: "main",
       commitMessage: "fix: checks", title: "fix: checks", url: "https://github.com/example/repo/pull/7", number: 7, error: null, reason: null, updatedAt: now() } }, now());
-  const live = { state: "OPEN", isDraft: true, headRefName: "tars/work", headRefOid: SHA, statusCheckRollup: checks() };
+  const live = { state: "OPEN", number: 7, url: row.publication!.url, baseRefName: "main", isCrossRepository: false, isDraft: true, headRefName: "tars/work", headRefOid: SHA, statusCheckRollup: checks() };
   let unavailable = false;
   const calls: string[][] = [];
   const ports = { responsibilities, conversations, now, resolveWorkspace: async () => ({ path: "/tmp/execution", base: "main", repositoryName: "repo" }),
@@ -66,7 +66,7 @@ function fixture(filename = ":memory:", completionGoal: "pullRequest" | "merge" 
     return conversations.recordAnswer({ decisionId: question.id, optionIndex, source, effect: option.effect, label: option.label, actRequestId: null }, now()).answer;
   };
   return { db, ports, row, get, patch, live, calls, watcher, responsibilities, conversations, now, admit, view, answer,
-    advance: (ms = 300_000) => { at += ms; }, unavailable: () => { unavailable = true; } };
+    advance: (ms = 300_000) => { at += ms; }, unavailable: (value = true) => { unavailable = value; } };
 }
 
 test("gh rollup parsing distinguishes pending, absent, failed, unknown and bounded names", () => {
@@ -213,7 +213,7 @@ test("PR decision notifications disappear when checks or the published head move
   expect(describeTarsNotifications(f.responsibilities.snapshot())).toEqual([]);
 });
 
-test("unavailable gh stops once, persists one notice, and never issues another read after restart", async () => {
+test("unavailable gh stops checks, persists one notice and does not repeat a read immediately after restart", async () => {
   const f = fixture(); f.unavailable(); await f.watcher.tick(); f.admit();
   expect(f.get().publication?.checks?.state).toBe("unavailable");
   expect(f.get().publication?.watch?.stopped).toBe("unavailable");
@@ -338,7 +338,9 @@ test("expiry posts one persisted notice with an explicit rearm preserving the fi
   const answer = f.answer(); await f.watcher.confirm({ decisionId: answer.decisionId });
   expect(f.get().publication?.watch).toMatchObject({ stopped: null, polls: 0, fixRounds: 0, startedAt: f.now() });
   await f.watcher.confirm({ decisionId: answer.decisionId });
-  await f.watcher.tick(); expect(f.calls).toHaveLength(2);
+  await f.watcher.tick();
+  expect(f.calls.filter(args => args.at(-1)?.includes("statusCheckRollup"))).toHaveLength(2);
+  expect(f.calls.filter(args => !args.at(-1)?.includes("statusCheckRollup"))).toHaveLength(1);
   f.advance(TARS_PR_WATCH_MS); await createTarsPrWatcher(f.ports).tick(); f.admit();
   expect(f.conversations.list(200).filter(m => m.reply?.includes("monitoring stopped after three hours"))).toHaveLength(2);
 });
@@ -522,24 +524,99 @@ test("an expired watch records a merge at a different head without completing th
   expect(f.get().mergeArchive).toBeUndefined();
 });
 
-test("an expired watch records a pull request closed without a merge, and leaves completed or unreadable work alone", async () => {
+test("an expired watch records a pull request closed without a merge, and leaves user-finished or unreadable work alone", async () => {
   const f = fixture(":memory:", "merge"); f.patch({ state: "resultReady", resultVerifiedRunId: "run" });
   await f.watcher.tick(); f.advance(TARS_PR_WATCH_MS); await f.watcher.tick();
   f.live.state = "CLOSED";
   await createTarsPrWatcher(f.ports).tick();
   expect(f.get()).toMatchObject({ state: "resultReady", publication: { watch: { stopped: "closed" } } });
-  // Completed work (a pull request goal reached when it opened) is never read after expiry, even at a host start.
+  // User-finished work never asks for automatic archiving.
   const done = fixture(); await done.watcher.tick(); done.advance(TARS_PR_WATCH_MS); await done.watcher.tick();
+  done.patch({ detailCode: "finishedByUser" });
   const count = done.calls.length;
   done.live.state = "MERGED";
   await createTarsPrWatcher(done.ports).tick();
   expect(done.calls).toHaveLength(count);
-  // A read that fails changes nothing and is tried again only on the slow schedule.
+  // An access failure pauses even after restart and consumes one recovery attempt.
   const down = fixture(":memory:", "merge"); down.patch({ state: "resultReady", resultVerifiedRunId: "run" });
   await down.watcher.tick(); down.advance(TARS_PR_WATCH_MS); await down.watcher.tick();
   const before = down.get().revision;
   down.unavailable();
   const restarted = createTarsPrWatcher(down.ports);
   await restarted.tick(); await restarted.tick();
-  expect(down.get()).toMatchObject({ revision: before, publication: { watch: { stopped: "expired" } } });
+  expect(down.get()).toMatchObject({ revision: before + 1, publication: { watch: { stopped: "unavailable", mergeReadFailures: 1 } } });
+});
+
+test("an expired completed PR goal checks only merge identity on restart, and only when automatic archiving is on", async () => {
+  const f = fixture();
+  await f.watcher.tick(); f.advance(TARS_PR_WATCH_MS); await f.watcher.tick();
+  f.live.state = "MERGED";
+  const count = f.calls.length;
+  f.conversations.configure({ ...SETTINGS, archiveMergedWorkspaces: false });
+  const restarted = createTarsPrWatcher(f.ports);
+  await restarted.tick();
+  expect(f.calls).toHaveLength(count);
+  f.conversations.configure({ ...SETTINGS, archiveMergedWorkspaces: true });
+  await restarted.tick(); await restarted.tick();
+  expect(f.calls).toHaveLength(count + 1);
+  expect(f.calls.at(-1)?.join(" ")).not.toContain("statusCheckRollup");
+  expect(f.get()).toMatchObject({ state: "completed", publication: { watch: { stopped: "merged" } }, mergeArchive: { state: "pending", commit: SHA } });
+});
+
+test.each([{ headRefOid: SHA2 }, { headRefName: "other" }, { isCrossRepository: true },
+  { url: "https://github.com/example/other/pull/7" }, { number: 8 }])("a late merge with mismatched identity never archives %#", async mismatch => {
+  const f = fixture();
+  await f.watcher.tick(); f.advance(TARS_PR_WATCH_MS); await f.watcher.tick();
+  Object.assign(f.live, { state: "MERGED" }, mismatch);
+  await createTarsPrWatcher(f.ports).tick();
+  expect(f.get().mergeArchive).toBeUndefined();
+  const active = fixture();
+  Object.assign(active.live, { state: "MERGED" }, mismatch);
+  await active.watcher.tick();
+  expect(active.get().mergeArchive).toBeUndefined();
+});
+
+test.each([false, true])("the same PR and published head can merge into a retargeted base (expired=%s)", async expired => {
+  const f = fixture();
+  if (expired) { await f.watcher.tick(); f.advance(TARS_PR_WATCH_MS); await f.watcher.tick(); }
+  f.live.baseRefName = "new-base";
+  f.live.state = "MERGED";
+  await createTarsPrWatcher(f.ports).tick();
+  expect(f.get()).toMatchObject({ publication: { watch: { stopped: "merged" } }, mergeArchive: { state: "pending", commit: SHA } });
+});
+
+test("a recovered PR read after an access failure checks only for merge, without starting CI again", async () => {
+  const f = fixture(); f.unavailable(); await f.watcher.tick();
+  f.live.state = "MERGED"; f.unavailable(false);
+  f.advance(TARS_PR_EXPIRED_RECHECK_MS[0] - 1); await createTarsPrWatcher(f.ports).tick();
+  expect(f.calls).toHaveLength(1);
+  f.advance(1); await createTarsPrWatcher(f.ports).tick();
+  expect(f.get().mergeArchive).toMatchObject({ state: "pending", commit: SHA });
+  expect(f.calls.at(-1)?.join(" ")).not.toContain("statusCheckRollup");
+});
+
+test("unavailable merge reads back off durably and stop after four failed attempts", async () => {
+  const f = fixture(); f.unavailable(); await f.watcher.tick();
+  for (const delay of TARS_PR_EXPIRED_RECHECK_MS) {
+    const count = f.calls.length;
+    f.advance(delay - 1); await createTarsPrWatcher(f.ports).tick();
+    expect(f.calls).toHaveLength(count);
+    f.advance(1); await createTarsPrWatcher(f.ports).tick();
+    expect(f.calls).toHaveLength(count + 1);
+  }
+  f.advance(86_400_000); await createTarsPrWatcher(f.ports).tick();
+  expect(f.calls).toHaveLength(5);
+  expect(f.get().publication?.watch).toMatchObject({ mergeReadFailures: 4, stopped: "unavailable" });
+});
+
+test("access returning to an open PR resumes only slow merge reads and posts no extra notice", async () => {
+  const f = fixture(); f.unavailable(); await f.watcher.tick(); f.admit();
+  f.unavailable(false); f.advance(TARS_PR_EXPIRED_RECHECK_MS[0]);
+  await f.watcher.tick(); f.admit();
+  expect(f.get().publication?.watch).toMatchObject({ stopped: "expired", mergeReadFailures: 0 });
+  expect(f.conversations.list(200).filter(m => m.origin?.kind === "followUp" && m.origin.reason === "ciUnavailable")).toHaveLength(1);
+  f.live.state = "MERGED";
+  f.advance(TARS_PR_EXPIRED_RECHECK_MS[1]); await f.watcher.tick();
+  expect(f.calls.slice(1).every(args => !args.at(-1)?.includes("statusCheckRollup"))).toBe(true);
+  expect(f.get().mergeArchive?.state).toBe("pending");
 });

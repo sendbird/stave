@@ -177,7 +177,20 @@ export function createRepositoryActions(args: {
       files: args.files,
     });
 
-    args.stayOnSurface?.throwIfAborted();
+    if (args.stayOnSurface?.aborted) {
+      // Cancellation can also race the asynchronous root switch itself.
+      const current = get();
+      const path = resolveWorkspacePathForId({
+        activeWorkspaceId: current.activeWorkspaceId, workspacePathById: current.workspacePathById,
+        workspaceDefaultById: current.workspaceDefaultById, repositoryPath: current.repositoryPath,
+      });
+      if (path && workspaceFsAdapter.getRootPath() === args.repositoryRootPath && current.repositoryPath === stateBeforeSwitch.repositoryPath) {
+        await workspaceFsAdapter.setRoot({ rootPath: path, rootName: current.repositoryName ?? resolveRepositoryNameFromPath({ repositoryPath: path }),
+          files: resolveInitialWorkspaceFiles({ workspacePath: path, activeRepositoryPath: current.repositoryPath,
+            activeRepositoryFiles: current.repositoryFiles, workspaceFileCacheByPath: current.workspaceFileCacheByPath }) });
+      }
+      args.stayOnSurface.throwIfAborted();
+    }
     if (existingRepository) {
       const nextRepository = {
         ...cloneRecentRepositoryState(existingRepository),
@@ -532,7 +545,9 @@ export function createRepositoryActions(args: {
         workspaceFileCacheByPath: state.workspaceFileCacheByPath,
       });
 
-      await workspaceFsAdapter.setRoot?.({
+      // Cancellable overlay navigation must finish saving the outgoing
+      // workspace before touching the root. activateRepository sets it then.
+      if (!stayOnSurface) await workspaceFsAdapter.setRoot?.({
         rootPath: normalizedRepositoryPath,
         rootName: repositoryName,
         files,

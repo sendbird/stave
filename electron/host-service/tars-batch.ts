@@ -36,7 +36,7 @@ export function createTarsBatchRuntime(ports: {
   responsibilities: () => TarsStore;
   cleanup: Pick<ReturnType<typeof createWorkspaceCleanupRuntime>, "list" | "act">;
   control: (input: TarsActInput) => Promise<TarsActResult>;
-  undo?: (requestId: string, expectedRevision: number) => Promise<{ refusal: string | null }>;
+  undo?: (requestId: string, expectedRevision: number, profileId: string) => Promise<{ refusal: string | null }>;
   pr?: typeof fetchGitHubPrStatus;
 }) {
   let chain = Promise.resolve();
@@ -208,7 +208,7 @@ export function createTarsBatchRuntime(ports: {
       if (row && tarsProfileIdOf(row) !== record.profileId) continue;
       if (item.undoable) {
         const previous = store().getAction(`batch:${record.id}:${item.responsibilityId}`);
-        const result = previous?.undo?.undoneAt ? { refusal: null } : previous && ports.undo ? await ports.undo(previous.requestId, previous.revision) : { refusal: "unsupported" };
+        const result = previous?.undo?.undoneAt ? { refusal: null } : previous && ports.undo ? await ports.undo(previous.requestId, previous.revision, recordOwner(record)) : { refusal: "unsupported" };
         if (!result.refusal) item.status = "restored"; else item.reason = result.refusal;
       } else {
         const result = await ports.cleanup.act({ action: "restore", workspaceId: item.workspaceId!, repositoryPath: item.repositoryPath });

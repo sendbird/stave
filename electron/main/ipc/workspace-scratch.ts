@@ -1,4 +1,5 @@
-import { ipcMain, webContents } from "electron";
+import { app, BrowserWindow, dialog, ipcMain, webContents } from "electron";
+import { saveScratchCopy } from "../utils/workspace-scratch-copy";
 import path from "node:path";
 import { z } from "zod";
 import {
@@ -22,6 +23,11 @@ import { isKnownWorkspaceRoot } from "../workspace-roots";
  * Every request names a workspace root Stave has registered.
  */
 const ScratchRootArgsSchema = z.object({ rootPath: z.string().min(1).max(4096) }).strict();
+const ScratchCopyArgsSchema = ScratchRootArgsSchema.extend({
+  filePath: z.string().min(1).max(4096),
+  sizeBytes: z.number().int().nonnegative(),
+  mtimeMs: z.number().int(),
+});
 const ScratchTailArgsSchema = z
   .object({
     rootPath: z.string().min(1).max(4096),
@@ -36,6 +42,7 @@ export function registerWorkspaceScratchHandlers(
   deps: {
     isKnownWorkspaceRoot?: (rootPath: string) => Promise<boolean>;
     watchPort?: ScratchWatchPort;
+    chooseDestination?: (name: string) => Promise<string | undefined>;
     /** Delivers a change notice to a window; defaults to `webContents.send`. */
     send?: (contentsId: number, event: WorkspaceScratchChangedEvent) => boolean;
     /** Calls `onDestroyed` once when the window goes away; false when it already has. */
@@ -96,6 +103,26 @@ export function registerWorkspaceScratchHandlers(
     if (!parsed.success) return { ok: false as const };
     hub.unsubscribe(event.sender.id, parsed.data.rootPath);
     return { ok: true as const };
+  });
+
+  ipcMain.handle("fs:save-scratch-copy", async (event, args: unknown) => {
+    const parsed = ScratchCopyArgsSchema.safeParse(args);
+    const failed = { ok: false, reason: "failed" } as const;
+    if (!parsed.success || !path.isAbsolute(parsed.data.rootPath)) return failed;
+    try {
+      if (!(await isKnownRoot(parsed.data.rootPath))) return failed;
+      return await saveScratchCopy(parsed.data, deps.chooseDestination ?? (async (name) => {
+        const owner = BrowserWindow.fromWebContents(event.sender);
+        if (!owner || owner.isDestroyed()) return undefined;
+        const result = await dialog.showSaveDialog(owner, {
+          defaultPath: path.join(app.getPath("downloads"), name),
+        });
+        return result.canceled ? undefined : result.filePath;
+      }));
+    } catch (error) {
+      if (error instanceof WorkspaceScratchFileMissingError) return { ok: false, reason: "changed" };
+      return failed;
+    }
   });
 
   ipcMain.handle("fs:read-scratch-tail", async (_event, args: unknown) => {

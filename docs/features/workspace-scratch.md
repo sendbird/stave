@@ -29,7 +29,7 @@ Use **Hide file list** to widen the preview and **Show file list** to return to 
 
 1. Start a task and ask for work that produces output, for example "run the tests and fix the failures".
 2. Select **Scratch** in the right rail.
-3. Pick a file to preview it. Until you pick one, the preview follows the newest file. If your selection disappears, choose another file explicitly before attaching anything.
+3. The newest file opens automatically. Incoming files appear above it in the list without replacing your preview. Select a new file to switch. If your selection disappears, choose another file explicitly before attaching anything.
 
 ## Interface Walkthrough
 
@@ -46,10 +46,17 @@ Use **Hide file list** to widen the preview and **Show file list** to return to 
 - **Preview**: images, JSON (pretty-printed), logs and other text. A log follows its end while you are scrolled to the bottom; scroll up to read earlier lines and it stays where you are. Terminal color codes in logs are hidden.
 - **Large text files**: the preview reads only the last 256 KB and says so, for example **Showing the last 256 KB of 3.0 MB.** It still follows the end as the file grows. Open the file in the editor to see all of it.
 - **Attach to message** (paperclip in the preview header): adds the selected file to the current task's composer, the same way a pasted or dropped workspace file is attached, and focuses the composer. The message cites the file by its `.stave/scratch/...` path.
-- **Open in editor**: opens the file in an editor tab. Images larger than the preview limit (8 MiB) show only this button.
+- **Open in editor** opens the file in an editor tab, including images larger than the preview limit (8 MiB).
+- **Save a copy** in the desktop preview header saves the entire selected file, even if the preview shows only part of it.
 - **Footer**: how long the files stay. In a project's main checkout it reads **Files older than 30 days are removed automatically.**; in a worktree workspace, **The files are removed when this workspace is archived.**
 
 ## Common Workflows
+
+### Keep A File Before Archiving
+
+1. Select the file in **Scratch** and choose **Save a copy** in its preview header.
+2. Pick a new filename outside this workspace. Stave leaves existing files untouched.
+3. Wait for the confirmation with the saved path. Stave reads the copy back and compares it with the original. If the file changed, check the latest version and try again before archiving.
 
 ### Follow A Test Run
 

@@ -291,24 +291,12 @@ test("Fleet View exposes its operating model at a glance", async ({
 
   await expect(page.getByRole("heading", { name: "Bridge" })).toBeVisible();
 
-  // The attention column is part of the layout, not a strip above the board, so
-  // it is present before any filtering and regardless of what the board shows.
-  const attentionRail = page.getByRole("region", { name: "Action required" });
-  await expect(attentionRail).toBeVisible();
-  await expect(attentionRail).toContainText("No action required");
-
-  // The board is filtered by workspace activity rather than task status.
-  for (const label of ["Active", "Working", "Blocked", "All"]) {
-    await expect(
-      page.getByRole("button", { name: label, exact: true }),
-    ).toBeVisible();
+  await expect(page.locator('[data-bridge-filter="all"]')).toHaveAttribute("aria-pressed", "true");
+  for (const name of ["attention", "progress", "results"]) {
+    await expect(page.locator(`[data-bridge-filter="${name}"]`)).toBeVisible();
   }
-
-  // Work opens on the Tree layout; the agent-workspace cards are one choice away.
-  const layout = page.getByRole("radiogroup", { name: "Board layout" });
-  await expect(layout.getByRole("radio", { name: "Tree" })).toHaveAttribute("aria-checked", "true");
-  await layout.getByRole("radio", { name: "Cards" }).click();
-  await expect(page.getByRole("article").first()).toBeVisible();
+  await expect(page.getByRole("radiogroup", { name: "Board layout" })).toHaveCount(0);
+  await expect(page.locator("[data-bridge-row]").first()).toBeVisible();
 
   await page.screenshot({
     path: testInfo.outputPath("fleet-view.png"),

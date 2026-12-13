@@ -205,3 +205,15 @@ test("the existing decision-answer service confirms workspace edits once and ret
     expect(conversation.records[0]?.undo?.kind).toBe("workspace");
   } finally { service.stop(); }
 });
+
+test("Undo does not disclose or restore a workspace edit made in another conversation", async () => {
+  const f = fixture();
+  const [receipt] = await f.apply([action()]);
+  const requestId = tarsWorkspaceRecordId(receipt!.messageId, 0);
+  const record = f.conversations.getAction(requestId)!;
+  const input = { requestId, expectedRevision: record.revision, profileId: "other" };
+  const result = await undoTarsAction(input, { ...f.ports, serialize: async () => { throw new Error("Unexpected restoration"); } });
+  expect(result).toEqual({ record: null, refusal: "outOfScope" });
+  expect(f.information.read("source")).not.toEqual(f.before);
+  expect(f.conversations.getAction(requestId)).toEqual(record);
+});

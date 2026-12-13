@@ -18,13 +18,17 @@ import {
   orderAgentActivityRows,
   summarizeAgentActivity,
   type AgentActivityFilter,
-  type AgentActivitySummary,
 } from "@/lib/agents/agent-activity";
 import { formatTimeAgo } from "@/i18n/format";
 import { classifyTaskStatus, fleetStatusToWorkState, resolveFleetTaskSurfaceStatus, type FleetTaskStatus } from "@/lib/fleet/task-status";
 import { useFleetAttentionStore } from "@/store/fleet-attention-store";
-import type { FleetAttentionKind } from "@/lib/fleet/attention-projection";
+import { getFleetAttentionTier, type FleetAttentionItem } from "@/lib/fleet/attention-projection";
+import { taskAttentionTarget, type TaskAttentionTarget } from "@/lib/fleet/task-attention";
+import { FLEET_ATTENTION_KIND_LABEL } from "@/lib/fleet/fleet-vocabulary";
+import { useResultReviews } from "@/lib/reviews/useResultReviews";
+import { useAgentsViewStore } from "@/store/agents-view-store";
 import { useAppStore } from "@/store/app.store";
+import { useAgentAssignmentsStore } from "@/store/agent-assignments-store";
 import type { AppState } from "@/store/app-store.types";
 import { useFleetAgentRunsStore } from "@/store/fleet-agent-runs-store";
 import { useTarsSnapshotStore } from "@/store/tars-snapshot-store";
@@ -97,47 +101,17 @@ function useRunByTaskId(): Record<string, AgentRunDetail> {
   }, [details]);
 }
 
-function openAssignmentTask(row: AgentAssignment) {
+function openAssignmentTask(row: AgentAssignment, target?: TaskAttentionTarget | null) {
   if (!row.taskId) return;
+  useAgentsViewStore.getState().selectAgent(row.agentConfigId);
   // Showing the task leaves Agents itself; closing first would go back a step
   // and race the switch.
   void useAppStore.getState().focusTaskAttention({
     repositoryPath: row.repositoryPath,
+    target: target ?? undefined,
     ...(row.workspaceId ? { workspaceId: row.workspaceId } : {}),
     taskId: row.taskId,
   });
-}
-
-/**
- * The summary line under the header. Only what drives a decision is loud:
- * "N running" and "N need you" appear when non-zero. Everything else is one
- * quiet line: how many assignments, how many couldn't start, last used as a
- * relative time (the full timestamp is its title).
- */
-function ActivitySummary(props: { summary: AgentActivitySummary }) {
-  useTranslation();
-  const { summary } = props;
-  if (summary.total === 0) return null;
-  const quiet = [
-    i18n.t("agents:agentActivity.assignments", { count: summary.total }),
-    ...(summary.couldntStart > 0 ? [i18n.t("agents:agentActivity.extraCopy23", { value1: summary.couldntStart })] : []),
-  ].join(" · ");
-  const lastUsed = summary.lastUsedAt ? new Date(summary.lastUsedAt) : null;
-  return (
-    <div className={sx(agentStyles.summary)}>
-      {summary.running > 0 ? <span className={sx(agentStyles.attention)}>{summary.running} {i18n.t("agents:agentActivity.activitySummary")}</span> : null}
-      {summary.needsYou > 0 ? <span className={sx(agentStyles.attention)}>{i18n.t("agents:agentActivity.sentence9", { value1: summary.needsYou })}</span> : null}
-      <span className={sx(styles.hint)}>
-        {quiet}
-        {lastUsed && !Number.isNaN(lastUsed.getTime()) ? (
-          <>
-            {" · "}
-            <span title={formatDateTime(lastUsed)}>{i18n.t("agents:agentActivity.sentence10", { value1: formatTimeAgo(lastUsed) })}</span>
-          </>
-        ) : null}
-      </span>
-    </div>
-  );
 }
 
 /** Whether the Work list shows what Tars delegated, and the switch that changes it. */
@@ -159,59 +133,146 @@ export function useTarsWorkFilter(agentConfigId: string): { excludeTars: boolean
   return { excludeTars: applies && !shown, toggle };
 }
 
-/**
- * Activity, shown on the agent page above Settings and History: a short summary from the assignment rows joined with live
- * Fleet status (running and needs you when non-zero, then totals and last
- * used as one quiet line), and the Work list with a state filter. Counts are derived in pure `summarizeAgentActivity`
- * so they are tested once; the live status map avoids an unstable selector.
- */
-export function AgentActivity(props: { assignments: readonly AgentAssignment[]; tarsWork?: TarsWorkToggle }) {
-  useTranslation();
-  const [filter, setFilter] = useState<AgentActivityFilter>("all");
-  const tasks = useMemo(
-    () => props.assignments.flatMap((row) => (row.taskId ? [{ taskId: row.taskId, workspaceId: row.workspaceId }] : [])),
-    [props.assignments],
+/** The library is a roster, not a second queue. Show where a decision waits, and
+ * only pick a default on entry so a new request cannot move an open editor. */
+export function useAgentRoster() {
+  const byTaskId = useAgentAssignmentsStore((state) => state.byTaskId);
+  const blocking = useFleetAttentionStore((state) => state.snapshot.blockingItems);
+  const active = useAppStore((state) => state.activeTurnIdsByTask);
+  return useMemo(() => {
+    const roster = new Map<string, "needs-you" | "running">();
+    const mark = (taskId: string | undefined, status: "needs-you" | "running") => {
+      const agent = taskId && byTaskId[taskId];
+      if (!agent || agent.state !== "started" || agent.agentConfigId === TARS_EXECUTION_AGENT_ID) return;
+      if (!roster.has(agent.agentConfigId)) roster.set(agent.agentConfigId, status);
+    };
+    for (const item of blocking) mark(item.taskId, "needs-you");
+    for (const [taskId, turnId] of Object.entries(active)) if (turnId) mark(taskId, "running");
+    return roster;
+  }, [byTaskId, blocking, active]);
+}
+
+/** Limit results to the time this agent actually owned each task. */
+function RecentResults({ assignments }: { assignments: readonly AgentAssignment[] }) {
+  const { t } = useTranslation("agents");
+  const latestForAssignments = useMemo(() => assignments.flatMap((row) =>
+    row.workspaceId && row.taskId && row.state === "started" ? [{
+      repositoryPath: row.repositoryPath, workspaceId: row.workspaceId, taskId: row.taskId,
+      start: row.createdAt, end: row.endedAt ?? null,
+    }] : []), [assignments]);
+  const { page, error, refresh } = useResultReviews({ latestForAssignments, limit: 5, includeEvidence: false });
+  const results = page.results.flatMap((result) => {
+    const row = assignments.find((entry) =>
+      entry.taskId === result.taskId && entry.workspaceId === result.workspaceId && entry.repositoryPath === result.repositoryPath &&
+      entry.state === "started" && entry.createdAt <= result.createdAt && (!entry.endedAt || result.createdAt < entry.endedAt),
+    );
+    return row ? [{ row, result }] : [];
+  }).slice(0, 5);
+  if (error) return (
+    <div role="alert">{t("overview.resultError")}
+      <Button variant="quiet" size="sm" onClick={refresh}>{i18n.t("common:actions.retry")}</Button>
+    </div>
   );
+  if (!results.length) return null;
+  return (
+    <section aria-label={t("overview.results")}>
+      <div className={sx(agentStyles.workHeader)}><h3 className={sx(styles.sectionTitle)}>{t("overview.results")}</h3></div>
+      <ul className={sx(agentStyles.workList)}>
+        {results.map(({ result, row }) => (
+          <li key={result.id} className={sx(agentStyles.workItem)}>
+            <Button layout="host" variant="quiet" press="none" xstyle={[agentStyles.workRow, transition.colors, focusRing.ringInset]}
+              onClick={() => openAssignmentTask(row, { kind: "turn", turnId: result.turnId })}>
+              <span className={sx(agentStyles.workLine)}>
+                <span className={sx(agentStyles.workTitle)}>{result.taskTitle || row.assignment}</span>
+                <Badge size="sm" tone={result.outcome === "failed" ? "danger" : "neutral"}>
+                  <StateMark state={result.outcome === "failed" ? "failed" : "ready"} size="xs" motion="still" />
+                  {result.outcome === "failed" ? t("overview.failedResult") : t("overview.completed")}
+                </Badge>
+              </span>
+              {result.summary ? <span className={sx(agentStyles.excerpt)}>{result.summary}</span> : null}
+              <span className={sx(agentStyles.workMeta)}>
+                {result.markedReviewedAt ? t("overview.reviewed") : t("overview.pending")} · {result.workspaceName} · {formatTimeAgo(new Date(result.createdAt))}
+              </span>
+            </Button>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+export function AgentActivity(props: { assignments: readonly AgentAssignment[]; tarsWork?: TarsWorkToggle; onRestore?: (assignment: string) => void }) {
+  useTranslation();
+  const [expanded, setExpanded] = useState(false);
+  const [filter, setFilter] = useState<AgentActivityFilter>("all");
+  // Once an assignment ends, a later turn's status and requests belong to its new owner.
+  const rows = useMemo(() => props.assignments.map((row) => (
+    row.endedAt || row.state !== "started" ? { ...row, taskId: null } : row
+  )), [props.assignments]);
+  const tasks = useMemo(() => rows.flatMap((row) => row.taskId
+    ? [{ taskId: row.taskId, workspaceId: row.workspaceId, repositoryPath: row.repositoryPath }] : []), [rows]);
+  const hasResultsSource = props.assignments.some((row) => row.workspaceId && row.taskId && row.state === "started");
   const attentionItems = useFleetAttentionStore((state) => state.snapshot.items);
+  const byTask = useMemo(() => {
+    const scoped = new Map<string, FleetAttentionItem>();
+    for (const item of attentionItems) {
+      if (!item.taskId || scoped.has(item.taskId)) continue;
+      if (tasks.some((task) => task.taskId === item.taskId && task.workspaceId === item.workspaceId &&
+        task.repositoryPath === item.repositoryPath)) scoped.set(item.taskId, item);
+    }
+    return scoped;
+  }, [tasks, attentionItems]);
   const attentionKindByTaskId = useMemo(() => Object.fromEntries(
-    [...attentionItems].reverse().filter((item) => item.taskId).map((item) => [item.taskId!, item.kind]),
-  ), [attentionItems]);
-  const currentFailureTaskIds = useMemo(() => new Set(attentionItems.filter((item) => item.kind === "run-failed").map((item) => item.taskId!)), [attentionItems]);
+    [...byTask].map(([id, item]) => [id, item.kind]),
+  ), [byTask]);
+  const currentFailureTaskIds = useMemo(() => new Set([...byTask].filter(([, item]) => item.kind === "run-failed").map(([id]) => id)), [byTask]);
   const statusByTaskId = useStatusByTaskId(tasks, currentFailureTaskIds);
   const runByTaskId = useRunByTaskId();
   const summary = useMemo(
-    () => summarizeAgentActivity({ assignments: props.assignments, statusByTaskId, attentionKindByTaskId }),
-    [props.assignments, statusByTaskId, attentionKindByTaskId],
+    () => summarizeAgentActivity({ assignments: rows, statusByTaskId, attentionKindByTaskId }),
+    [rows, statusByTaskId, attentionKindByTaskId],
   );
   const filtered = useMemo(
     () =>
       orderAgentActivityRows(
-        props.assignments.filter((row) => matchesAgentActivityFilter(row.state, filter)),
+        rows.filter((row) => matchesAgentActivityFilter(row.state, filter,
+          row.taskId ? statusByTaskId[row.taskId] : undefined,
+          row.taskId ? attentionKindByTaskId[row.taskId] : undefined)),
         statusByTaskId,
         attentionKindByTaskId,
       ),
-    [props.assignments, filter, statusByTaskId, attentionKindByTaskId],
+    [rows, filter, statusByTaskId, attentionKindByTaskId],
   );
 
-  // An agent that was never assigned has no activity to show; the page starts at its settings.
+  const original = useMemo(() => new Map(props.assignments.map((row) => [row.id, row])), [props.assignments]);
   // With Tars's work hidden the switch stays, so that work can be shown again.
   if (props.assignments.length === 0 && !props.tarsWork) return null;
   return (
     <section aria-label={i18n.t("agents:agentActivity.ariaLabel")} className={sx(agentStyles.activity)}>
-      <ActivitySummary summary={summary} />
+      {props.assignments.length >= 100 ? <span className={sx(styles.hint)}>{i18n.t("agents:overview.range")}</span> : null}
       <section aria-label={i18n.t("agents:agentActivity.ariaLabel2")}>
         <div className={sx(agentStyles.workHeader)}>
           <h3 className={sx(styles.sectionTitle)}>
             {i18n.t("agents:agentActivity.agentActivity")}{" "}
             <span className={sx(agentStyles.workCount)}>{filtered.length}</span>
           </h3>
+          {summary.needsYou > 0 ? (
+            <Button
+              size="sm"
+              variant={filter === "attention" ? "secondary" : "quiet"}
+              aria-pressed={filter === "attention"}
+              onClick={() => { setExpanded(false); setFilter(filter === "attention" ? "all" : "attention"); }}
+            >
+              {i18n.t("agents:agentActivity.needsYou", { count: summary.needsYou })}
+            </Button>
+          ) : null}
           <Select
             size="sm"
             xstyle={agentStyles.workFilter}
             aria-label={i18n.t("agents:agentActivity.ariaLabel3")}
             value={filter}
             options={AGENT_ACTIVITY_FILTERS.map((value) => ({ value, label: AGENT_ACTIVITY_FILTER_LABELS[value] }))}
-            onValueChange={(value) => setFilter(String(value) as AgentActivityFilter)}
+            onValueChange={(value) => { setExpanded(false); setFilter(String(value) as AgentActivityFilter); }}
           />
           {props.tarsWork ? (
             <Switch
@@ -228,42 +289,63 @@ export function AgentActivity(props: { assignments: readonly AgentAssignment[]; 
           <p className={sx(styles.hint)}>{i18n.t("agents:agentActivity.agentActivity2")}</p>
         ) : (
           <ul className={sx(agentStyles.workList)}>
-            {filtered.map((row) => {
+            {(expanded ? filtered : filtered.slice(0, 5)).map((row) => {
+              const source = original.get(row.id)!;
+              const item = row.taskId ? byTask.get(row.taskId) : undefined;
+              const blocking = item && getFleetAttentionTier(item.kind) === "blocking" ? item : undefined;
               const live = row.taskId ? statusByTaskId[row.taskId] : undefined;
               // The run this agent is doing on the task, when Fleet has it.
               const run = row.taskId ? runByTaskId[row.taskId] : undefined;
-              const ownRun = run && run.agentRun.workflow.name === row.agentName ? run : undefined;
+              const ownRun = run && (!row.workspaceId || run.agentRun.workspaceId === row.workspaceId) &&
+                run.agentRun.workflow.name === row.agentName && run.agentRun.createdAt >= row.createdAt ? run : undefined;
               // `live` waits on the user exactly when the task's messages hold an
               // unanswered card (`findTaskPendingDecision`), as on every run surface.
               const runStatus = ownRun ? describeAgentRunStatus(ownRun, agentRunDecisionOf(live)) : null;
-              const state = runStatus
-                ? { label: formatAgentRunBadge(runStatus), tone: runStatus.tone, mark: runStatus.mark.state }
+              const state = row.endedAt
+                ? { label: i18n.t("agents:overview.ended"), tone: "neutral" as const, mark: "stopped" as const }
+                : blocking
+                  ? { label: FLEET_ATTENTION_KIND_LABEL[blocking.kind], tone: "warning" as const, mark: "needs-you" as const }
+                : runStatus
+                  ? { label: formatAgentRunBadge(runStatus), tone: runStatus.tone, mark: runStatus.mark.state }
                 : live
                   ? { label: FLEET_STATUS_LABELS[live], tone: FLEET_STATUS_TONES[live], mark: fleetStatusToWorkState(live) }
                   : { label: ASSIGNMENT_STATE_LABELS[row.state], tone: ASSIGNMENT_STATE_TONES[row.state], mark: ASSIGNMENT_WORK_STATES[row.state] };
-              const body = <WorkRowBody row={row} run={ownRun} state={state} />;
+              const body = <WorkRowBody row={source} attention={blocking} run={ownRun} state={state} />;
               return (
                 <li key={row.id} className={sx(agentStyles.workItem)}>
-                  {row.taskId ? (
+                  {source.taskId ? (
                     <Button
                       layout="host"
                       variant="quiet"
                       press="none"
                       xstyle={[agentStyles.workRow, transition.colors, focusRing.ringInset]}
                       title={i18n.t("agents:agentActivity.title", { value1: row.assignment })}
-                      onClick={() => openAssignmentTask(row)}
+                      onClick={() => openAssignmentTask(source, blocking && taskAttentionTarget(blocking))}
                     >
                       {body}
                     </Button>
                   ) : (
                     <div className={sx(agentStyles.workRow)} title={row.assignment}>{body}</div>
                   )}
+                  {props.onRestore && source.state === "failed" && !source.endedAt ? (
+                    <div className={sx(agentStyles.retry)}>
+                      <Button size="xs" variant="secondary" onClick={() => props.onRestore?.(source.assignment)}>
+                        {i18n.t("agents:overview.restore")}
+                      </Button>
+                    </div>
+                  ) : null}
                 </li>
               );
             })}
           </ul>
         )}
+        {filtered.length > 5 ? (
+          <Button variant="quiet" size="sm" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
+            {expanded ? i18n.t("agents:overview.fewer") : i18n.t("agents:overview.more")}
+          </Button>
+        ) : null}
       </section>
+      {hasResultsSource ? <RecentResults assignments={props.assignments} /> : null}
     </section>
   );
 }
@@ -273,11 +355,13 @@ export function AgentActivity(props: { assignments: readonly AgentAssignment[]; 
  * run stands (plan or stage) and when it started. Each row subscribes only
  * to its task's live plan.
  */
-function WorkRowBody(props: { row: AgentAssignment; run: AgentRunDetail | undefined; state: { label: string; tone: BadgeTone; mark: WorkState } }) {
+function WorkRowBody(props: { attention?: FleetAttentionItem; row: AgentAssignment; run: AgentRunDetail | undefined; state: { label: string; tone: BadgeTone; mark: WorkState } }) {
   useTranslation();
   const plan = useAgentRunProgress(props.run);
   const progress = props.run ? describeAgentRunProgress(props.run, plan) : null;
   const started = new Date(props.row.createdAt);
+  const detail = props.attention?.detail ?? props.row.detail;
+  const context = [props.attention?.workspaceName ?? props.row.branch, progress].filter(Boolean).join(" · ");
   const startedValid = !Number.isNaN(started.getTime());
   return (
     <>
@@ -288,12 +372,13 @@ function WorkRowBody(props: { row: AgentAssignment; run: AgentRunDetail | undefi
           {props.state.label}
         </Badge>
       </span>
-      {progress || startedValid ? (
+      {detail ? <span className={sx(agentStyles.excerpt)}>{detail}</span> : null}
+      {context || startedValid ? (
         // Where the run stands leads; without it the start time takes the line.
         <span className={sx(agentStyles.workLine)}>
-          {progress ? <span className={sx(agentStyles.workMeta)}>{progress}</span> : null}
+          {context ? <span className={sx(agentStyles.workMeta)}>{context}</span> : null}
           {startedValid ? (
-            <span className={sx(progress ? agentStyles.workWhen : agentStyles.workMeta)} title={formatDateTime(started)}>{formatTimeAgo(started)}</span>
+            <span className={sx(context ? agentStyles.workWhen : agentStyles.workMeta)} title={formatDateTime(started)}>{formatTimeAgo(started)}</span>
           ) : null}
         </span>
       ) : null}

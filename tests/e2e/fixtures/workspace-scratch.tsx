@@ -5,7 +5,7 @@ import { RightRailPanelShell } from "@/components/layout/RightRailPanelShell";
 import { WorkspaceScratchPanel } from "@/components/layout/WorkspaceScratchPanel";
 import { StaveDesignProvider } from "@/components/system/StaveDesignProvider";
 import { Toaster } from "@/components/ui";
-import { applyThemeClass } from "@/lib/themes/apply";
+import { applyThemeClass, applyUiDensity } from "@/lib/themes/apply";
 import {
   WORKSPACE_SCRATCH_TAIL_BYTES,
   type WorkspaceScratchChangedEvent,
@@ -28,6 +28,7 @@ import "@/globals.css";
  */
 const params = new URLSearchParams(location.search);
 applyAppLocale(params.get("locale") === "ko" ? "ko" : "en");
+applyUiDensity({ density: params.get("density") === "compact" ? "compact" : "regular" });
 applyThemeClass({ enabled: params.get("theme") === "dark" });
 useAppStore.persist.setOptions({ name: "workspace-scratch-fixture" });
 
@@ -96,6 +97,13 @@ if (params.get("agents") === "1") {
 window.api = {
   platform: params.get("platform") ?? "linux",
   fs: {
+    saveScratchCopy: async (args: { filePath: string; mtimeMs: number; sizeBytes: number }) => {
+      const current = files.find(entry => entry.path === args.filePath);
+      if (!current || current.mtimeMs !== args.mtimeMs || current.sizeBytes !== args.sizeBytes) {
+        return { ok: false, reason: "changed" };
+      }
+      return { ok: true, path: "/exports/" + current.path.split("/").pop() };
+    },
     listScratch: async ({ rootPath }: { rootPath: string }) => {
       listCalls += 1;
       if (rootPath !== ROOT_PATH) return { ok: false, stderr: "Not a known workspace folder." };

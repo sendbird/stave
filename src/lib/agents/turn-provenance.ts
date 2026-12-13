@@ -16,7 +16,7 @@ export const AgentTurnProvenanceSchema = z.object({
     // `agent-ceiling` is kept so turns recorded before agent autonomy still parse.
     source: z.enum(["user-settings", "agent-ceiling", "agent-autonomy", "delegation-policy"]),
     agentLimit: z.enum(["auto", "guided", "manual", "read-only"]),
-    support: z.enum(["enforced", "instructed"]),
+    support: z.enum(["enforced", "instructed", "provider"]),
     applied: z.object({
       claudePermissionMode: z.string().max(80).optional(),
       claudeAllowDangerouslySkipPermissions: z.boolean().optional(),

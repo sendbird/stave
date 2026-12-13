@@ -657,22 +657,27 @@ export function queueRunStep(args: {
   step: RunStepRecord;
   idempotencyKey: string;
   expectedUnstartedExecutionId?: string;
+  expectedRetryExecutionId?: string;
   detail?: unknown;
   now: string;
 }): RunStepTransition {
   const run = RunRecordSchema.parse(args.run);
   const step = RunStepRecordSchema.parse(args.step);
   const requeue = args.expectedUnstartedExecutionId !== undefined;
-  if (step.runId !== run.id || (requeue
+  const retry = args.expectedRetryExecutionId !== undefined;
+  if (step.runId !== run.id || (retry
+    ? requeue || (step.status !== "failed" && step.status !== "interrupted") || run.status !== step.status ||
+      step.executionId !== args.expectedRetryExecutionId || step.attempt >= run.policy.maxAttempts
+    : requeue
     ? run.status !== "running" || step.status !== "running" ||
       step.executionId !== args.expectedUnstartedExecutionId || step.target?.turnId !== null
     : run.status !== "pending" || step.status !== "pending" || step.executionId)) {
     return rejectTransition({ reason: step.status === "running" || step.status === "waiting" ? "already-active" : "invalid-state", run, step });
   }
   return acceptedTransition({
-    run: { ...run, status: "pending", updatedAt: args.now },
-    step: { ...step, status: "pending", updatedAt: args.now, ...(requeue
-      ? { attempt: step.attempt - 1, executionId: null, claimIdempotencyKey: null, startedAt: null }
+    run: { ...run, status: "pending", updatedAt: args.now, completedAt: null, error: null },
+    step: { ...step, status: "pending", updatedAt: args.now, completedAt: null, error: null, resultArtifactRef: null, ...(requeue || retry
+      ? { attempt: requeue ? step.attempt - 1 : step.attempt, executionId: null, claimIdempotencyKey: null, startedAt: null }
       : {}) },
     receipts: [
       buildReceipt({

@@ -68,6 +68,17 @@ export function scratchArtifactKind(path: string) {
   return undefined;
 }
 
+export interface ScratchCopyRequest {
+  rootPath: string;
+  filePath: string;
+  sizeBytes: number;
+  mtimeMs: number;
+}
+
+export type ScratchCopyResult =
+  | { ok: true; path: string }
+  | { ok: false; reason: "cancelled" | "inside" | "changed" | "exists" | "failed" };
+
 export interface WorkspaceScratchListing {
   /** Additional results older than the newest files in the general listing. */
   olderArtifacts?: WorkspaceScratchFile[];

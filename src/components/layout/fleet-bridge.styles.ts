@@ -13,14 +13,12 @@ export const bridge = stylex.create({
     display: "flex",
     alignItems: "center",
     gap: vars["--aui-space-4"],
-    paddingInline: vars["--aui-space-12"],
+    paddingInline: vars["--aui-space-16"],
     paddingBlock: vars["--aui-space-8"],
     overflowX: "auto",
     flexShrink: 0,
   },
   action: { flexShrink: 0, whiteSpace: "nowrap" },
-  cells: { display: { default: "flex", [narrow]: "none" }, marginInlineStart: "auto" },
-  cell: { display: "inline-flex", alignItems: "center", justifyContent: "center", padding: vars["--aui-space-4"] },
   split: { display: "flex", minHeight: 0, flexGrow: 1 },
   list: {
     width: { default: "min(43%, 28rem)", [narrow]: "100%" },
@@ -32,7 +30,14 @@ export const bridge = stylex.create({
     flexShrink: 0,
   },
   hideSmall: { display: { default: "block", [narrow]: "none" } },
-  detail: { flexGrow: 1, minWidth: 0, overflowY: "auto", overscrollBehavior: "contain" },
+  pane: { flexGrow: 1, minWidth: 0, overflow: "hidden" },
+  mobile: { display: { default: "none", [narrow]: "inline-flex" } },
+  spacer: { flexGrow: 1 },
+  heading: { width: "100%", fontSize: vars["--aui-font-size-title"], color: vars["--aui-color-text"], fontWeight: vars["--aui-font-weight-semibold"] },
+  evidence: { width: "100%", minWidth: 0 },
+  status: { fontSize: vars["--aui-font-size-caption"], color: vars["--aui-color-text-muted"], maxWidth: "10rem", overflow: "hidden", whiteSpace: "nowrap", textOverflow: "ellipsis" },
+  reason: { gridColumn: "2 / -1", overflow: "hidden", whiteSpace: "nowrap", textOverflow: "ellipsis", fontSize: vars["--aui-font-size-body"] },
+  detail: { height: "100%", paddingBlock: vars["--aui-space-12"], paddingInline: vars["--aui-space-16"], minWidth: 0, overflowY: "auto", overscrollBehavior: "contain" },
   row: {
     borderBottomColor: vars["--aui-color-border"],
     borderBottomStyle: "solid",
@@ -52,7 +57,7 @@ export const bridge = stylex.create({
   },
   selected: { backgroundColor: vars["--aui-color-surface-raised"], boxShadow: `inset 3px 0 ${vars["--aui-color-accent"]}` },
   title: { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontWeight: vars["--aui-font-weight-semibold"] },
-  meta: { gridColumn: "2 / -1", color: vars["--aui-color-text-muted"], fontSize: vars["--aui-font-size-caption"], overflowWrap: "anywhere" },
+  meta: { gridColumn: "2 / -1", color: vars["--aui-color-text-muted"], fontSize: vars["--aui-font-size-caption"], overflow: "hidden", whiteSpace: "nowrap", textOverflow: "ellipsis" },
   content: {
     display: "flex", flexWrap: "wrap", alignItems: "center", gap: vars["--aui-space-8"],
     paddingBlock: vars["--aui-space-8"], paddingInline: vars["--aui-space-16"],
@@ -61,6 +66,6 @@ export const bridge = stylex.create({
   summary: { color: vars["--aui-color-text"], width: "100%", whiteSpace: "pre-wrap" },
   search: {
     backgroundColor: vars["--aui-color-canvas"], position: "sticky", top: 0, zIndex: localStack["--stave-stack-overlay"],
-    paddingBlock: vars["--aui-space-8"], paddingInline: vars["--aui-space-12"],
+    paddingBlock: vars["--aui-space-8"], paddingInline: vars["--aui-space-16"],
   },
 });

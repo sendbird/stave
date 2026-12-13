@@ -564,13 +564,21 @@ export class AgentRunStore {
     return parseEach(rows, parseAgentRunRow, "agent run");
   }
 
-  listAgentRunsForWorkspace(workspaceId: string, limit = 50): AgentRun[] {
+  listAgentRunsForWorkspace(workspaceId: string, limit = 50, leadTaskId?: string, offset = 0): AgentRun[] {
+    return this.workspaceRunPage(workspaceId, limit, leadTaskId, offset).agentRuns;
+  }
+
+  workspaceRunPage(workspaceId: string, limit = 50, leadTaskId?: string, offset = 0) {
+    const count = Math.max(1, Math.min(limit, 200));
+    const scope = leadTaskId ? "workspace_id = ? AND lead_task_id = ?" : "workspace_id = ?";
     const rows = this.db
-      .prepare(
-        "SELECT * FROM agent_runs WHERE workspace_id = ? ORDER BY created_at DESC LIMIT ?",
-      )
-      .all(workspaceId, Math.max(1, Math.min(limit, 200))) as AgentRunRow[];
-    return parseEach(rows, parseAgentRunRow, "agent run");
+      .prepare(`SELECT * FROM agent_runs WHERE ${scope} ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?`)
+      .all(workspaceId, ...(leadTaskId ? [leadTaskId] : []), count + 1, offset) as AgentRunRow[];
+    // The cursor counts physical rows. An unreadable run must never truncate
+    // access to earlier pages or cause the same row to be read twice.
+    return { agentRuns: parseEach(rows.slice(0, count), parseAgentRunRow, "agent run"),
+      nextOffset: rows.length > count ? offset + count : null };
+
   }
 
   /** The newest agent runs across every workspace, for surfaces that span them. */

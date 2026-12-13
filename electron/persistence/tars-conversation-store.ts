@@ -1,3 +1,4 @@
+import { readTarsPlannerHistory } from "./tars-planner-history";
 import { tarsCiPullRequest } from "../../src/lib/tars/pr-ci";
 import { tarsWorkspaceRecordId } from "../../src/lib/tars/workspace-action";
 import { TarsUndoActionRefused, type TarsActionUndo, type TarsUndoActionInput } from "../../src/lib/tars/action-undo";
@@ -221,6 +222,13 @@ export class TarsConversationStore {
     return row?.profile_id ?? null;
   }
 
+  /** Workspace edits belong to the conversation that issued them. Missing sources no longer prove ownership. */
+  actionProfileId(record: TarsActionRecord): string | null {
+    if (record.action.kind !== "workspace") return this.responsibilityProfile(record.action.responsibilityId);
+    const messageId = /^workspace:([A-Za-z0-9._-]+):[0-7]$/.exec(record.requestId)?.[1];
+    return messageId ? this.profileIdOf(messageId) : null;
+  }
+
   /** The profile a responsibility belongs to, read on this connection; null when the table or the row is missing. */
   private responsibilityProfile(responsibilityId: string): string | null {
     if (!this.db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'tars_responsibilities'").get()) return null;
@@ -278,6 +286,10 @@ export class TarsConversationStore {
   /** The newest message's id, without reading any message. */
   latestId(): string | null {
     return (this.db.prepare("SELECT id FROM tars_messages ORDER BY created_at DESC, rowid DESC LIMIT 1").get() as { id: string } | undefined)?.id ?? null;
+  }
+
+  plannerHistoryBefore(message: TarsMessage, after: { at: string; keep: readonly string[] } | null, originalId: string | null = null) {
+    return readTarsPlannerHistory(this.db, message, after, originalId);
   }
 
   /**

@@ -328,3 +328,26 @@ describe("durable result review", () => {
     expect(store.list({ pendingOnly: true }).total).toBe(0);
   });
 });
+
+test("an assignment retains its own latest result past 200 unrelated results and a reassignment", () => {
+  const store = new ResultReviewStore(db);
+  const start = "2026-09-03T00:00:00Z";
+  const end = "2026-09-04T00:00:00Z";
+  insertScoped({ id: "before", createdAt: "2026-09-02T00:00:00Z" });
+  insertScoped({ id: "assigned", createdAt: start });
+  insertScoped({ id: "other-repo", createdAt: start, repositoryPath: "/other" });
+  insertScoped({ id: "other-workspace", createdAt: start, workspaceId: "elsewhere" });
+  insertScoped({ id: "next-owner", createdAt: end });
+  for (let i = 0; i < 201; ++i) insertScoped({ id: String(i), taskId: String(i) });
+  const latestForAssignments = [{
+    repositoryPath: scope.repositoryPath, workspaceId: scope.workspaceId, taskId: scope.taskId,
+    start, end,
+  }];
+  const page = store.list({ latestForAssignments, limit: 5 });
+  expect(page.results.map((row) => row.id)).toEqual(["assigned"]);
+  expect(page.total).toBe(1);
+  expect(store.list({ latestForAssignments: [] }).total).toBe(0);
+  const current = { ...latestForAssignments[0]!, start: end, end: null };
+  expect(store.list({ latestForAssignments: [...latestForAssignments, current], offset: 1 }).results.map((row) => row.id))
+    .toEqual(["assigned"]);
+});

@@ -22,7 +22,7 @@ export function describeAgent(agent: AgentConfig): string {
       ? (agent.model.model ?? agent.model.providerId)
       : agent.model.preferredProvider
         ? i18n.t("agents:agentsView.autoRoutingPrefers", { value1: preferredProviderInlineLabel(agent.model.preferredProvider) })
-        : "Auto-routing";
+        : i18n.t("agents:agentsView.autoRouting");
   return [model, AGENT_WORKSPACE_LABELS[agent.workspace], AGENT_PERMISSION_LABELS[agent.permission]].join(" · ");
 }
 

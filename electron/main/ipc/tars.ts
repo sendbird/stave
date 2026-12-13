@@ -137,8 +137,8 @@ export function registerTarsHandlers() {
     await requireProfileWork(parseTarsProfileScope(rawScope), input.responsibilityId);
     return invokeHostService("tars.publish-preview", input);
   });
-  ipcMain.handle(TARS_IPC.undoAction, (_event, input: unknown) =>
-    invokeHostService("tars.undo-action", TarsUndoActionInputSchema.parse(input)));
+  ipcMain.handle(TARS_IPC.undoAction, (_event, input: unknown, rawScope: unknown) =>
+    invokeHostService("tars.undo-action", { ...TarsUndoActionInputSchema.parse(input), ...parseTarsProfileScope(rawScope) }));
   // A queue move from the tray takes the host's reprioritize admission; there is no direct priority write.
   ipcMain.handle(TARS_IPC.reprioritize, async (_event, rawInput: unknown, rawScope: unknown) => {
     const input = TarsReprioritizeInputSchema.parse(rawInput);

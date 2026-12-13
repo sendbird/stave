@@ -158,7 +158,7 @@ export async function loadFleetInteraction(
   expected: FleetInteractionControlIdentity,
   reads: FleetInteractionReads = persistenceReads,
 ) {
-  let before = useAppStore.getState();
+  const before = useAppStore.getState();
   if (
     validateFleetInteractionAction({
       expected,
@@ -167,6 +167,18 @@ export async function loadFleetInteraction(
   ) {
     return;
   }
+  return hydrateBridgeTask(expected, reads, false);
+}
+
+type BridgeTaskIdentity = Pick<FleetInteractionControlIdentity, "workspaceId" | "taskId" | "repositoryPath">;
+
+/** Prepare a same-project conversation for follow-up without replacing an open transcript. */
+export async function loadBridgeTask(expected: BridgeTaskIdentity, reads: FleetInteractionReads = persistenceReads) {
+  return hydrateBridgeTask(expected, reads, true);
+}
+
+async function hydrateBridgeTask(expected: BridgeTaskIdentity, reads: FleetInteractionReads, onlyIfCold: boolean) {
+  let before = useAppStore.getState();
   if (isOtherRepositoryInteraction(expected, before)) {
     throw new Error(i18n.t("fleet:inlineAnswer.otherRepository"));
   }
@@ -174,18 +186,28 @@ export async function loadFleetInteraction(
     await before.refreshWorkspaces();
     before = useAppStore.getState();
   }
+  const owner = before.taskWorkspaceIdById[expected.taskId];
+  if (before.repositoryPath !== expected.repositoryPath ||
+      (owner && owner !== expected.workspaceId) ||
+      !before.workspaces.some((workspace) => workspace.id === expected.workspaceId)) {
+    throw new Error(i18n.t("fleet:inlineAnswer.taskUnavailable"));
+  }
+  const session = getWorkspaceSessionForState({ state: before, workspaceId: expected.workspaceId });
+  if (onlyIfCold && session?.tasks.some((task) => task.id === expected.taskId) &&
+      session.messagesByTask[expected.taskId] !== undefined) return;
   loadsInFlight.set(expected.workspaceId, (loadsInFlight.get(expected.workspaceId) ?? 0) + 1);
   try {
-    await readAndMerge(expected, reads, before);
+    await readAndMerge(expected, reads, before, onlyIfCold);
   } finally {
     finishLoad(expected.workspaceId);
   }
 }
 
 async function readAndMerge(
-  expected: FleetInteractionControlIdentity,
+  expected: BridgeTaskIdentity,
   reads: FleetInteractionReads,
   before: ReturnType<typeof useAppStore.getState>,
+  onlyIfCold: boolean,
 ) {
   const beforeSession = getWorkspaceSessionForState({
     state: before,
@@ -210,6 +232,12 @@ async function readAndMerge(
   if (!shell || !task) {
     throw new Error(i18n.t("fleet:inlineAnswer.taskUnavailable"));
   }
+  // A persisted unfinished turn may belong to a previous host. Do not
+  // cache it as live if the host cannot confirm its identity during resume.
+  if (onlyIfCold && !live && before.usageLimitPauseByTask[expected.taskId]?.workspaceId === expected.workspaceId &&
+      turns.some(turn => turn.taskId === expected.taskId)) {
+    throw new Error(i18n.t("fleet:inlineAnswer.taskUnavailable"));
+  }
   const liveTurnIds = new Set(live?.turns.map((turn) => turn.turnId));
   const hostOwnedTaskIds = new Set(
     shell.tasks.filter((task) => isTaskManaged(task) || isDelegatedTask(task)).map((task) => task.id),
@@ -232,6 +260,7 @@ async function readAndMerge(
     const ownership = state.taskWorkspaceIdById[expected.taskId];
     if (
       state.repositoryPath !== expected.repositoryPath ||
+      !state.workspaces.some((workspace) => workspace.id === expected.workspaceId) ||
       (ownership && ownership !== expected.workspaceId)
     ) {
       return {};
@@ -240,6 +269,8 @@ async function readAndMerge(
       state,
       workspaceId: expected.workspaceId,
     });
+    if (onlyIfCold && current?.messagesByTask[expected.taskId] !== undefined &&
+        current.tasks.some((task) => task.id === expected.taskId)) return {};
     // Provider events arriving during the read win over persisted messages.
     // The baseline is the task as this read found it, or as another load of
     // the workspace left it since: that load's hydration is not an update.
@@ -265,7 +296,7 @@ async function readAndMerge(
       ? {
           ...current,
           tasks: current.tasks.some((item) => item.id === loadedTask.id)
-            ? current.tasks.map((item) => (item.id === loadedTask.id ? loadedTask : item))
+            ? onlyIfCold ? current.tasks : current.tasks.map((item) => (item.id === loadedTask.id ? loadedTask : item))
             : [...current.tasks, loadedTask],
           messagesByTask: {
             ...current.messagesByTask,
@@ -277,7 +308,8 @@ async function readAndMerge(
           },
           activeTurnIdsByTask: {
             ...current.activeTurnIdsByTask,
-            [expected.taskId]: loaded.activeTurnIdsByTask[expected.taskId],
+            [expected.taskId]: onlyIfCold && current.activeTurnIdsByTask[expected.taskId]
+              ? current.activeTurnIdsByTask[expected.taskId] : loaded.activeTurnIdsByTask[expected.taskId],
           },
         }
       : {

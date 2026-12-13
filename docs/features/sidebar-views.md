@@ -22,9 +22,9 @@ Above either view, the sidebar's top navigation holds **Bridge**,
 - Use `Radar` when you want the app to tell you where to go — which agents
   are blocked, which are still running, which finished and are waiting for a
   look.
-- Use Bridge, Radar's full view, when you want every workspace as a
-  card with its tasks, the attention rail and board filters. Open it from the
-  expand button in the sidebar header bar while `Radar` is showing.
+- Use Bridge to answer requests and review results across projects. Each
+  conversation has one row. Open it from the expand button in the sidebar
+  header bar while `Radar` is showing.
 
 ## Before You Start
 
@@ -46,12 +46,11 @@ Above either view, the sidebar's top navigation holds **Bridge**,
 ### Entry Points
 
 - Sidebar header bar: the `Repositories` / `Radar` toggle.
-- Top navigation: **Bridge** (the grid icon, the same at every Bridge entry
-  point), **Agents** and the agents at work (a count
+- Top navigation: **Bridge** (the checklist icon), **Agents** and the agents at work (a count
   on each), and **AI usage**. Clicking an agent opens it in the Agents tab.
   Agents also has a **Performance** tab, which compares ended runs across
   workspaces; see [Agent performance and task outputs](results.md).
-- Radar header bar: the expand button opens Bridge, the queue's full view.
+- Radar header bar: the expand button opens the cross-project conversation list in Bridge.
 - `Settings → Appearance → Sidebar → Sidebar View`: the same two choices. Both
   controls write the same preference, so neither can disagree with the other.
 
@@ -116,10 +115,8 @@ Every workspace, grouped into four lanes in fixed priority order:
 - Inside a lane, rows are ordered: the workspace you are standing in first, then
   the most urgent attention item, then status, then most recently opened
   repository.
-- The same lanes and order are used by the Bridge board (cards and the tasks
-  on each card, with a workspace's own last activity as the recency) and by the
-  Agents surface (agents at work in the sidebar, and each agent's Work list), so
-  what needs you is first everywhere.
+- Bridge puts conversations needing your attention first. Agents lists the
+  assignments and recent results of the selected agent.
 - A workspace appears in exactly one lane, and an empty lane renders no header.
 - After the lanes come two shelves for workspaces set aside: `Snoozed` and
   `Settled` (see [Settling](#settling)).

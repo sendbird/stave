@@ -92,22 +92,16 @@ const PROMPT_INPUT = "src/components/ai-elements/prompt-input.tsx";
 const USER_INPUT_CARD = "src/components/ai-elements/user-input-card.tsx";
 /** The side question panel beside the conversation; its keys never reach the task pane's. */
 const SIDE_CHAT_PANEL = "src/components/session/side-chat/SideChatPanel.tsx";
-/** Up and Down between inbox rows, in Fleet's rail and in the bell. */
+/** Bridge conversations and the notification list both support row navigation. */
 const INBOX_ROWS = [
   "src/components/layout/InboxRow.tsx",
-  "src/components/layout/FleetAttentionInbox.tsx",
+  "src/components/layout/FleetBridge.tsx",
   "src/components/layout/TopBarNotifications.tsx",
-] as const;
-/** The row's keydown handler and the key-to-answer mapping it uses. */
-const FLEET_ROW_ANSWER = [
-  "src/components/layout/FleetAttentionInbox.tsx",
-  "src/components/layout/FleetRowInlineAnswer.tsx",
 ] as const;
 /** Review moves between the reviews waiting on the user. */
 const REVIEW_SURFACE = "src/components/review/TaskReviewSurface.tsx";
-/** Approvals answer to the same keys in Fleet's rows and in the bell. */
+/** Single-key decisions apply only to focused notification rows. */
 const APPROVAL_ROW_ANSWER = [
-  ...FLEET_ROW_ANSWER,
   "src/components/layout/TopBarNotifications.tsx",
 ] as const;
 
@@ -717,25 +711,25 @@ export const KEYBINDING_REGISTRY = [
     id: "fleet.selection-toggle", keys: ["x"], scope: "fleet", focus: true, editable: "block",
     titleKey: "shell:keybindings.entries.fleetSelectionToggle.title",
     descriptionKey: "shell:keybindings.entries.fleetSelectionToggle.description",
-    section: "surfaces", handledBy: ["src/components/layout/FleetSelection.tsx", "src/components/panes/TaskHistoryDrawer.tsx"],
+    section: "surfaces", handledBy: ["src/components/panes/TaskHistoryDrawer.tsx"],
   },
   {
     id: "fleet.selection-extend", keys: ["shift+arrowup", "shift+arrowdown"], scope: "fleet", focus: true, editable: "block",
     titleKey: "shell:keybindings.entries.fleetSelectionExtend.title",
     descriptionKey: "shell:keybindings.entries.fleetSelectionExtend.description",
-    section: "surfaces", handledBy: ["src/components/layout/FleetSelection.tsx", "src/components/panes/TaskHistoryDrawer.tsx"],
+    section: "surfaces", handledBy: ["src/components/panes/TaskHistoryDrawer.tsx"],
   },
   {
     id: "fleet.selection-all", keys: ["mod+a"], scope: "fleet", focus: true, editable: "block",
     titleKey: "shell:keybindings.entries.fleetSelectionAll.title",
     descriptionKey: "shell:keybindings.entries.fleetSelectionAll.description",
-    section: "surfaces", handledBy: ["src/components/layout/FleetSelection.tsx", "src/components/panes/TaskHistoryDrawer.tsx"],
+    section: "surfaces", handledBy: ["src/components/panes/TaskHistoryDrawer.tsx"],
   },
   {
     id: "fleet.selection-clear", keys: ["escape"], scope: "fleet", focus: true, editable: "block",
     titleKey: "shell:keybindings.entries.fleetSelectionClear.title",
     descriptionKey: "shell:keybindings.entries.fleetSelectionClear.description",
-    section: "surfaces", handledBy: ["src/components/layout/FleetSelection.tsx", "src/components/panes/TaskHistoryDrawer.tsx"],
+    section: "surfaces", handledBy: ["src/components/panes/TaskHistoryDrawer.tsx"],
   },
   {
     id: "fleet.next-attention",
@@ -746,7 +740,7 @@ export const KEYBINDING_REGISTRY = [
     titleKey: "shell:keybindings.entries.fleetNext.title",
     descriptionKey: "shell:keybindings.entries.fleetNext.description",
     section: "surfaces",
-    handledBy: ["src/components/layout/FleetView.tsx"],
+    handledBy: ["src/components/layout/FleetBridge.tsx"],
   },
   {
     id: "fleet.close",
@@ -757,7 +751,7 @@ export const KEYBINDING_REGISTRY = [
     titleKey: "shell:keybindings.entries.fleetClose.title",
     descriptionKey: "shell:keybindings.entries.fleetClose.description",
     section: "surfaces",
-    handledBy: ["src/components/layout/FleetView.tsx"],
+    handledBy: ["src/components/layout/FleetBridge.tsx"],
   },
   {
     id: "fleet.next-row",
@@ -793,7 +787,7 @@ export const KEYBINDING_REGISTRY = [
     titleKey: "shell:keybindings.entries.fleetRowOpen.title",
     descriptionKey: "shell:keybindings.entries.fleetRowOpen.description",
     section: "surfaces",
-    handledBy: ["src/components/layout/InboxRow.tsx"],
+    handledBy: INBOX_ROWS,
   },
   {
     // Cmd/Ctrl+Enter is the key every approval surface answers; A stays as
@@ -820,18 +814,6 @@ export const KEYBINDING_REGISTRY = [
     descriptionKey: "shell:keybindings.entries.fleetRowDeny.description",
     section: "surfaces",
     handledBy: APPROVAL_ROW_ANSWER,
-  },
-  {
-    id: "fleet.row-choose-option",
-    keys: ["1-9"],
-    scope: "fleet",
-    focus: true,
-    editable: "block",
-    yieldsToHandled: true,
-    titleKey: "shell:keybindings.entries.fleetRowChoose.title",
-    descriptionKey: "shell:keybindings.entries.fleetRowChoose.description",
-    section: "surfaces",
-    handledBy: FLEET_ROW_ANSWER,
   },
   {
     id: "review.next",

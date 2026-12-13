@@ -535,6 +535,7 @@ export function createTaskPauseActions(args: {
     try {
       const result = await get().sendUserMessage({
         taskId,
+        expectedWorkspaceId: workspaceId,
         content: queued?.content ?? buildUsageLimitContinuationPrompt(),
         ...(queued ? { queuedTurnId: queued.id } : {}),
         ...(reservation ? { usageLimitResume: {

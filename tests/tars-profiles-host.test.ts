@@ -320,7 +320,7 @@ describe("pull request watch and merge archive across profiles", () => {
     const database = new Database(":memory:"); cleanup.push(() => database.close());
     const conversations = new TarsConversationStore(database); conversations.configure(SETTINGS);
     const responsibilities = new TarsStore(database, { now }), profiles = new TarsProfileStore(database, { now });
-    const live = new Map<number, { state: string; isDraft: boolean; headRefName: string; headRefOid: string; statusCheckRollup: unknown[] }>();
+    const live = new Map<number, { state: string; number: number; url: string; isCrossRepository: boolean; baseRefName: string; isDraft: boolean; headRefName: string; headRefOid: string; statusCheckRollup: unknown[] }>();
     const opened = (requestId: string, profileId: string | undefined, number: number, completionGoal: "pullRequest" | "merge") => {
       const created = responsibilities.create(work(requestId, profileId, { completionGoal }), now());
       const patch = (value: Partial<TarsResponsibility>) => responsibilities.patch(created.id, responsibilities.get(created.id)!.revision, value, now());
@@ -328,7 +328,7 @@ describe("pull request watch and merge archive across profiles", () => {
       patch({ state: "resultReady", resultVerifiedRunId: `run-${number}`, publication: { agentRunId: `run-${number}`, state: "opened", failedStep: null, commit: SHA,
         branch: `tars/work-${number}`, base: "main", commitMessage: "fix: checks", title: "fix: checks", url: `https://github.com/example/repo/pull/${number}`, number,
         error: null, reason: null, updatedAt: now() } });
-      live.set(number, { state: "OPEN", isDraft: false, headRefName: `tars/work-${number}`, headRefOid: SHA, statusCheckRollup: [{ name: "unit", status: "COMPLETED", conclusion: "SUCCESS" }] });
+      live.set(number, { state: "OPEN", number, url: `https://github.com/example/repo/pull/${number}`, baseRefName: "main", isCrossRepository: false, isDraft: false, headRefName: `tars/work-${number}`, headRefOid: SHA, statusCheckRollup: [{ name: "unit", status: "COMPLETED", conclusion: "SUCCESS" }] });
       return created.id;
     };
     const numberOf = (args: readonly string[]) => Number(args.join(" ").match(/pull\/(\d+)/)?.[1] ?? args.find((value) => /^\d+$/.test(value)));

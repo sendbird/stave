@@ -71,8 +71,8 @@ describe("localized sidebar shortcuts", () => {
         for (const key of ["agents", "aIUsage"]) {
           expect(visible).toContain(i18n.t(`shell:sidebarPrimaryNav.${key}`));
         }
-        // Fleet View is the grid at every entry point; the robot means Agents.
-        expect(visible).toContain("lucide-layout-grid");
+        // Bridge uses the checklist in both navigation modes.
+        expect(visible).toContain("lucide-list-checks");
         expect(visible.match(/lucide-bot/g)?.length ?? 0).toBe(1);
 
       }

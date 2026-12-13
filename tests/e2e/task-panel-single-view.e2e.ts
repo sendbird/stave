@@ -65,6 +65,12 @@ for (const [lang, theme, density, width, label] of [
     await expect(evidence).toBeVisible();
     await expect(evidence).toContainText("The package registry returned HTTP 503");
     await page.evaluate(() => document.fonts.ready.then(() => undefined));
+    const actions = frame.getByTestId("agent-run-panel");
+    const size = density === "compact" ? "24px" : "28px";
+    const menu = actions.getByRole("button", { name: lang === "en" ? "More run actions" : "실행 추가 동작" });
+    await expect(menu).toHaveCSS("height", size);
+    await expect(menu).toHaveCSS("width", size);
+    await expect(actions.getByRole("button", { name: lang === "en" ? "Pause" : "일시 중지", exact: true })).toHaveCSS("height", size);
     expect(await evidence.evaluate((line) => line.scrollWidth)).toBeLessThanOrEqual(
       await evidence.evaluate((line) => line.clientWidth) + 1,
     );

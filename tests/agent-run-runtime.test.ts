@@ -441,14 +441,15 @@ test.each([
   ["documentation", "skip", true],
   ["uncommitted proposal", "skip", true],
   ["plan and preview", "skip", true],
-  ["source comment only", "skip", true],
+  ["source comment only", "skip", false],
   ["source behavior change", "review", false],
+  ["source behavior change", "skip", false],
   ["standalone HTML", "skip", true],
-  ["mixed change", "review", false],
-  ["product HTML", "review", false],
-  ["agent instructions", "review", false],
-  ["rename out of code", "review", false],
-  ["code staged with original worktree bytes", "review", false],
+  ["mixed change", "skip", false],
+  ["product HTML", "skip", false],
+  ["agent instructions", "skip", false],
+  ["rename out of code", "skip", false],
+  ["code staged with original worktree bytes", "skip", false],
   ["documentation edited after report", "skip", false],
 ] as const)("automatic review applies the assessment to the verified workspace (%s)", async (variant, recommendation, shouldSkip) => {
   const cwd = mkdtempSync(join(tmpdir(), "stave-review-scope-"));
@@ -2120,6 +2121,9 @@ test("active runs remain in bounded history responses", async () => {
 });
 
 test("Fleet loads pending expired runs outside the history limit and within the requested workspace", async () => {
+  expect(AgentRunListArgsSchema.safeParse({ workspaceId: "ws", leadTaskId: "task", offset: 200 }).success).toBe(true);
+  expect(AgentRunListArgsSchema.safeParse({ leadTaskId: "task" }).success).toBe(false);
+  expect(AgentRunListArgsSchema.safeParse({ workspaceId: "ws", offset: 100 }).success).toBe(false);
   expect(AgentRunListArgsSchema.safeParse({ includeAttention: true }).success).toBe(true);
   expect(AgentRunListArgsSchema.safeParse({ includeAttention: "true" }).success).toBe(false);
   const h = createHarness();

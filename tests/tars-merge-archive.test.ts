@@ -2,7 +2,7 @@ import { afterEach, expect, test } from "bun:test";
 import { Database } from "bun:sqlite";
 import { TarsStore } from "../electron/persistence/tars-store";
 import { TarsConversationStore } from "../electron/persistence/tars-conversation-store";
-import { createTarsPrWatcher } from "../electron/host-service/tars-pr-watch";
+import { createTarsPrWatcher, TARS_PR_WATCH_MS, TARS_PR_EXPIRED_RECHECK_MS } from "../electron/host-service/tars-pr-watch";
 import { createTarsMergeArchiver, type TarsMergeArchivePorts } from "../electron/host-service/tars-merge-archive";
 import { applyAppLocale } from "../src/i18n";
 import { TarsBatchRecordSchema } from "../src/lib/tars/batch";
@@ -38,7 +38,7 @@ function fixture(options: { completionGoal?: "pullRequest" | "merge"; sourceWork
   patch({ state: "resultReady", resultVerifiedRunId: "run",
     publication: { agentRunId: "run", state: "opened", failedStep: null, commit: SHA, branch: "tars/work", base: "main", commitMessage: "fix: checks", title: "fix: checks",
       url: "https://github.com/example/repo/pull/7", number: 7, error: null, reason: null, updatedAt: now() } });
-  const live = { state: "OPEN", isDraft: false, headRefName: "tars/work", headRefOid: SHA, statusCheckRollup: [{ name: "unit", status: "COMPLETED", conclusion: "SUCCESS" }] };
+  const live = { state: "OPEN", url: get().publication!.url, number: 7, isCrossRepository: false, baseRefName: "main", isDraft: false, headRefName: "tars/work", headRefOid: SHA, statusCheckRollup: [{ name: "unit", status: "COMPLETED", conclusion: "SUCCESS" }] };
   const watcher = createTarsPrWatcher({ responsibilities, conversations, now, resolveWorkspace: async () => ({ path: "/tmp/execution", base: "main", repositoryName: "repo" }),
     run: async (_command, args) => args[0] === "api"
       ? { ok: true, code: 0, stdout: JSON.stringify({ data: { repository: { pullRequest: { headRefOid: live.headRefOid, reviewThreads: { nodes: [], totalCount: 0 }, reviews: { nodes: [] } } } } }), stderr: "" }
@@ -398,4 +398,18 @@ test("every call into the cleanup runtime is an unforced archive: nothing is del
     expect(args).not.toHaveProperty("forceDeleteBranch");
   }
   expect(f.acts).toHaveLength(1);
+});
+
+test.each([true, false])("a completed PR goal merged after expiry uses the same guarded archive (dirty=%s)", async dirty => {
+  const f = fixture({ completionGoal: "pullRequest" });
+  f.patch({ state: "completed" });
+  if (dirty) f.workspace.blockers = ["changedFiles"];
+  await f.watcher.tick(); f.advance(TARS_PR_WATCH_MS); await f.watcher.tick();
+  await f.merge();
+  expect(f.get().mergeArchive).toBeUndefined();
+  f.advance(TARS_PR_EXPIRED_RECHECK_MS[0]);
+  await f.watcher.tick(); await f.archiver.tick(); await f.archiver.tick();
+  expect(f.get().mergeArchive?.state).toBe(dirty ? "kept" : "archived");
+  expect(f.acts).toHaveLength(dirty ? 0 : 1);
+  expect(f.receipts()).toHaveLength(dirty ? 0 : 1);
 });

@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { Database } from "bun:sqlite";
 import { TarsConversationStore } from "../electron/persistence/tars-conversation-store";
+import { TarsProfileStore } from "../electron/persistence/tars-profile-store";
 import { TarsStore } from "../electron/persistence/tars-store";
 import { createTarsRuntime } from "../electron/host-service/tars-runtime";
 import { actTars } from "../electron/host-service/tars-control";
@@ -26,8 +27,8 @@ function fixture() {
   const ports = { conversations, responsibilities, now: () => NOW, readRegistry: () => registry,
     requestTick: () => runtime.requestTick(), serialize: runtime.serializeUndo };
   let sequence = 0;
-  const create = (priority = 50) => responsibilities.create({ requestId: `work-${sequence++}`, title: "Work", instruction: "Verify.",
-    acceptanceCriteria: ["Verified"], repositoryPath: "/tmp/repository", workspaceId: "source", providerId: "codex", priority },
+  const create = (priority = 50, profileId?: string) => responsibilities.create({ requestId: `work-${sequence++}`, title: "Work", instruction: "Verify.",
+    acceptanceCriteria: ["Verified"], repositoryPath: "/tmp/repository", workspaceId: "source", providerId: "codex", priority, profileId },
     new Date(Date.parse(NOW) + sequence * 1000).toISOString());
   const move = async (id: string) => (await reprioritizeTars({ requestId: `move-${sequence++}`, responsibilityId: id,
     expectedRevision: responsibilities.get(id)!.revision, move: { direction: "later" }, source: "drag" }, ports)).record;
@@ -133,4 +134,20 @@ describe("reversible action records", () => {
     expect(TarsActionRecordSchema.safeParse({ ...moved, action: { ...record.action, operation: "startNow" } }).success).toBe(false);
     expect(TarsActionRecordSchema.safeParse({ ...moved, status: "pending" }).success).toBe(false);
   });
+});
+
+test("only the owning profile can restore a queue move and a renumber stays in its own queue", async () => {
+  const f = fixture();
+  const owner = new TarsProfileStore(f.db).create({ requestId: "bugs", name: "Bugs" }, NOW).id;
+  const a = f.create(50, owner), foreign = f.create(), b = f.create(50, owner);
+  const moved = await f.move(a.id);
+  expect(moved.undo?.kind === "queue" && moved.undo.queue.map(row => row.id).sort()).toEqual([a.id, b.id].sort());
+  expect(f.responsibilities.get(foreign.id)).toEqual(foreign);
+  const input = { requestId: moved.requestId, expectedRevision: moved.revision };
+  for (const profileId of ["other", undefined]) {
+    expect(await undoTarsAction({ ...input, profileId }, f.ports)).toEqual({ record: null, refusal: "outOfScope" });
+    expect(f.conversations.getAction(moved.requestId)).toEqual(moved);
+  }
+  expect((await undoTarsAction({ ...input, profileId: owner }, f.ports)).refusal).toBeNull();
+  expect(await undoTarsAction(input, f.ports)).toEqual({ record: null, refusal: "outOfScope" });
 });

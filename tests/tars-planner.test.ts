@@ -500,3 +500,129 @@ test("a planner cannot supply a saved revision reference for a control", () => {
   expect(plan.actions).toEqual([]);
   expect(plan.dropped?.[0]).toMatchObject({ kind: "control", reason: "invalid" });
 });
+
+test("past the short history only recent user excerpts and current choices survive, never revoked settings or other profiles", async () => {
+  const f = fixture(async () => JSON.stringify({ reply: "Reviewed.", actions: [] }));
+  const { TarsProfileStore } = await import("../electron/persistence/tars-profile-store");
+  const foreign = new TarsProfileStore(f.database).create({ requestId: "other-profile", name: "Other" }, NOW).id;
+  let sequence = 0;
+  function answered(text: string, profileId?: string, choice?: { question: string; previous: string }) {
+    const requestId = "history-" + sequence++;
+    const origin = choice && { kind: "answer" as const, decisionId: tarsAskDecisionId(choice.previous, 0), optionIndex: 0,
+      source: "click" as const, question: choice.question, rationale: "Suggested by the planner." };
+    if (origin) f.conversations.recordAnswer({ decisionId: origin.decisionId, optionIndex: 0, label: text,
+      source: "click", effect: { kind: "reply" }, actRequestId: null }, NOW);
+    const message = f.conversations.create({ requestId, text }, NOW, 32, origin, profileId);
+    if (origin) f.conversations.settleAnswer(origin.decisionId, { status: "applied", messageId: message.id }, NOW);
+    const claimed = f.conversations.claim(message.id, message.revision, NOW);
+    return f.conversations.answer(message.id, claimed.revision, { reply: "Noted.", actions: [] }, NOW);
+  }
+  async function plan(cleared = false) {
+    const current = f.create("inspect-" + sequence++);
+    const reopened = new TarsConversationStore(f.database);
+    await processTarsMessage(current.id, { ...f.ports, conversations: reopened, historyAfter: () => cleared ? { at: NOW, keep: [] } : null });
+    const prompt = f.requests.at(-1)!.input.prompt;
+    return JSON.parse(prompt.split("\n\n").at(-1)!);
+  }
+  const question = "Which files must remain unchanged?";
+  f.conversations.configure({ ...SETTINGS, neverDo: ["Never change dependency versions"] });
+  answered("Keep schema.sql", undefined, { question, previous: answered("Choose scope").id });
+  answered("Foreign answer", foreign, { question, previous: answered("Other scope", foreign).id });
+  answered("Preserve the original API");
+  for (let i = 0; i < 32; i++) answered("Progress check " + i);
+  const first = await plan();
+  expect(first.history).toHaveLength(8);
+  expect(first.omittedHistory).toBe(27);
+  expect(first.earlierUserMessages).toContainEqual({ textExcerpt: "Preserve the original API" });
+  expect(first.answeredQuestions).toMatchObject([{ question, choice: "Keep schema.sql" }]);
+  expect(first.hardConstraints).toEqual(["Never change dependency versions"]);
+  expect(JSON.stringify(first)).not.toContain("Foreign answer");
+  f.conversations.configure(SETTINGS);
+  answered("Keep schema.sql", undefined, { question, previous: answered("Check scope").id });
+  answered("Remove that restriction", undefined, { question, previous: answered("Change scope").id });
+  const immediately = await plan();
+  expect(immediately.answeredQuestions).toMatchObject([{ question, choice: "Remove that restriction" }]);
+  expect(JSON.stringify(immediately)).not.toContain("Keep schema.sql");
+  for (let i = 0; i < 48; i++) answered("Next check " + i);
+  const later = await plan();
+  expect(later.omittedHistory).toBe(81);
+  expect(later.answeredQuestions).toMatchObject([{ question, choice: "Remove that restriction" }]);
+  expect(JSON.stringify(later)).not.toContain("Keep schema.sql");
+  expect(later.hardConstraints).toBeUndefined();
+  const cleared = await plan(true);
+  expect(cleared.answeredQuestions).toEqual([]);
+  expect(cleared.history).toEqual([]);
+  expect(cleared.earlierUserMessages).toEqual([]);
+  expect(cleared.omittedHistory).toBe(0);
+  f.database.close();
+});
+
+test("selected work and automatic follow-ups keep only their own founding request and later corrections outside the chat window", async () => {
+  const f = fixture(async () => JSON.stringify({ reply: "Understood.", actions: [] }));
+  const { TarsProfileStore } = await import("../electron/persistence/tars-profile-store");
+  const owner = new TarsProfileStore(f.database).create({ requestId: "owner", name: "Owner" }, NOW).id;
+  let sequence = 0;
+  function save(text: string, responsibilityId?: string, profileId = owner) {
+    const message = f.conversations.create({ requestId: "note-" + sequence++, text,
+      ...(responsibilityId ? { target: { responsibilityId } } : {}) }, NOW, 32, undefined, profileId);
+    const claimed = f.conversations.claim(message.id, message.revision, NOW);
+    return f.conversations.answer(message.id, claimed.revision, { reply: "Noted.", actions: [] }, NOW);
+  }
+  function work(text: string, profileId = owner, source = save(text, undefined, profileId)) {
+    return f.responsibilities.create({ requestId: "tars-message:" + source.id + ":0", title: "Fix search", instruction: "Verify search",
+      acceptanceCriteria: ["Search works"], workspaceId: "source", repositoryPath: "/tmp/project", providerId: "codex", profileId,
+      request: { messageId: source.id, text: source.text, sentAt: NOW } }, NOW);
+  }
+  const origin = { kind: "answer" as const, decisionId: tarsAskDecisionId("start-question", 0), optionIndex: 0,
+    source: "click" as const, question: "Start new work?", rationale: "Suggested by the planner." };
+  const choice = "Start the audit";
+  f.conversations.recordAnswer({ decisionId: origin.decisionId, optionIndex: 0, label: choice,
+    source: "click", effect: { kind: "reply" }, actRequestId: null }, NOW);
+  const answer = f.conversations.create({ requestId: "start-by-answer", text: choice }, NOW, 32, origin, owner);
+  f.conversations.settleAnswer(origin.decisionId, { status: "applied", messageId: answer.id }, NOW);
+  const claimed = f.conversations.claim(answer.id, answer.revision, NOW);
+  const byAnswer = work(choice, owner, f.conversations.answer(answer.id, claimed.revision, { reply: "Started.", actions: [] }, NOW));
+  const selected = work("Keep the legacy table unchanged");
+  const other = work("Other task only");
+  const foreign = work("Other profile only", "default");
+  async function inspect(row: typeof selected, automatic = false, cleared = false) {
+    const current = f.conversations.create({ requestId: "probe-" + sequence++, text: "Review progress.",
+      ...(automatic ? {} : { target: { responsibilityId: row.id } }) }, NOW, 32, automatic
+        ? { kind: "followUp", eventKey: "blocked:" + row.id, responsibilityId: row.id, reason: "blocked", observedRevision: row.revision, summary: "Blocked" }
+        : undefined, row.profileId);
+    await processTarsMessage(current.id, { ...f.ports, historyAfter: () => cleared ? { at: NOW, keep: [] } : null });
+    return JSON.parse(f.requests.at(-1)!.input.prompt.split("\n\n").at(-1)!);
+  }
+  for (let i = 0; i < 32; i++) save("Review progress");
+  const fromAnswer = await inspect(byAnswer, true);
+  expect(fromAnswer.workInstructions.original.textExcerpt).toBe(choice);
+  expect(fromAnswer.workInstructions.omittedEarlierUpdates).toBe(false);
+  expect(JSON.stringify(await inspect(byAnswer, true, true))).not.toContain(choice);
+  const first = await inspect(selected);
+  expect(first.workInstructions.original.textExcerpt).toBe("Keep the legacy table unchanged");
+  expect(JSON.stringify(first)).not.toContain("Other task only");
+  expect(JSON.stringify(first)).not.toContain("Other profile only");
+  save("Withdraw the old table restriction", selected.id);
+  for (let i = 0; i < 45; i++) save("Review progress", selected.id);
+  save("Other task correction", other.id);
+  save("Foreign correction", foreign.id, "default");
+  for (const automatic of [true, false]) {
+    const next = await inspect(selected, automatic);
+    expect(next.workInstructions.original.textExcerpt).toBe("Keep the legacy table unchanged");
+    expect(next.workInstructions.updates.map((item: { textExcerpt: string }) => item.textExcerpt)).toContain("Withdraw the old table restriction");
+    expect(next.workInstructions.omittedEarlierUpdates).toBe(false);
+    expect(JSON.stringify(next)).not.toContain("Other task correction");
+    expect(JSON.stringify(next)).not.toContain("Foreign correction");
+  }
+  expect(JSON.stringify(await inspect(other))).not.toContain("legacy table");
+  expect(JSON.stringify(await inspect(foreign))).not.toContain("old table restriction");
+  const cleared = await inspect(selected, false, true);
+  expect(cleared.workInstructions.original).toBeNull();
+  expect(JSON.stringify(cleared)).not.toContain("Keep the legacy table unchanged");
+  expect(cleared.workInstructions.updates).toEqual([]);
+  expect(cleared.workInstructions.omittedEarlierUpdates).toBe(true);
+  const auto = await inspect(selected, true, true);
+  expect(auto.workInstructions.omittedEarlierUpdates).toBe(true);
+  expect(JSON.stringify(auto)).not.toContain("Withdraw the old table restriction");
+  f.database.close();
+});

@@ -707,7 +707,7 @@ export interface TarsBridgeApi {
   /** What a publish card shows, read by the host; absent on bridges that predate publishing. */
   previewPublish?(input: TarsPublishPreviewInput, scope?: TarsProfileScope): Promise<TarsPublishPreview>;
   /** Restores host-snapshotted local changes only; absent on older bridges. */
-  undoAction?(input: TarsUndoActionInput): Promise<TarsUndoActionResult>;
+  undoAction?(input: TarsUndoActionInput, scope?: TarsProfileScope): Promise<TarsUndoActionResult>;
   /** Moves queued work and records the result; absent on older bridges. */
   reprioritize?(input: TarsReprioritizeInput, scope?: TarsProfileScope): Promise<TarsActResult>;
   /** Reads one responsibility's saved message and instruction; absent on bridges that predate the request view. */

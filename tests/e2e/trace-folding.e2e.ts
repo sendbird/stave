@@ -157,8 +157,8 @@ for (const { locale, theme, density, width } of [
     const running = page.locator("#running").locator("..");
     const header = running.locator('button[data-trace-anchor="header"]');
     await expect(header).toHaveAttribute("aria-expanded", "false");
-    const mark = header.locator('[data-loader-variant="matrix"] [data-aui-loader-mark]');
-    await expect(mark.locator(":scope > span")).toHaveCount(25);
+    const mark = header.locator('[data-stage="command"]');
+    await expect(mark.locator(":scope > path")).toHaveCount(2);
     const bounds = await mark.evaluate((element) => {
       const box = element.getBoundingClientRect();
       return {
@@ -201,30 +201,31 @@ for (const { locale, theme, density, width } of [
 }
 
 
-test("the live trace matrix changes its lit cells and holds still under reduced motion", async ({ page }) => {
+test("the live command cursor repeats and holds still under reduced motion", async ({ page }) => {
   await page.goto("/?stavePreview=trace-folding");
   const mark = page.locator("#running").locator("..").locator(
-    '[data-trace-anchor="header"] [data-aui-loader-mark]',
+    '[data-trace-anchor="header"] [data-stage="command"]',
   );
-  await expect(mark.locator(":scope > span")).toHaveCount(25);
+  await expect(mark.locator(":scope > path")).toHaveCount(2);
   const frames = await mark.evaluate(async (element) => {
     const animations = element.getAnimations({ subtree: true });
     for (const animation of animations) animation.pause();
     await Promise.all(animations.map((animation) => animation.ready));
-    return [0, 800].map((time) => {
+    return [0, 120, 2000, 2120].map((time) => {
       for (const animation of animations) animation.currentTime = time;
-      return Array.from(element.querySelectorAll(":scope > span > span"), (cell) =>
+      return Array.from(element.querySelectorAll(":scope > path"), (cell) =>
         Number(getComputedStyle(cell).opacity),
       );
     });
   });
   expect(frames[0]).not.toEqual(frames[1]);
+  expect(frames.slice(0, 2)).toEqual(frames.slice(2));
 
   await page.emulateMedia({ reducedMotion: "reduce" });
   await expect.poll(() => mark.evaluate((element) =>
     element.getAnimations({ subtree: true }).length,
   )).toBe(0);
-  await expect(mark.locator(":scope > span")).toHaveCount(25);
+  await expect(mark.locator(":scope > path")).toHaveCount(2);
 });
 
 for (const [lang, theme, width] of [["ko", "dark", 320], ["en", "light", 800]] as const) {

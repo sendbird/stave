@@ -57,7 +57,7 @@ import { foldAssistantTrace } from "./assistant-trace-folding";
 import { TraceScrollAnchor } from "./trace-scroll-anchor";
 import { TraceApproval, TraceClarification } from "./turn-event-decisions";
 import { TraceSystemNotice } from "./turn-event-notice";
-import { resolveTraceActivity } from "./trace-activity";
+import { resolveTraceSignal } from "./trace-activity";
 import { ReasoningRow, TurnSources } from "./turn-event-rows";
 import { collectTurnWebSources, toMeasuredDurationMs } from "./turn-event-state";
 import {
@@ -573,7 +573,7 @@ export function AssistantMessageBody(args: {
     [isActivelyStreaming, message.parts],
   );
   const streamingActivity = useMemo(
-    () => isStreaming ? resolveTraceActivity(trace.entries, t) : null,
+    () => isStreaming ? resolveTraceSignal(trace.entries, t) : null,
     [isStreaming, trace.entries, t],
   );
   const allDiffParts = useMemo<CodeDiffPart[]>(
@@ -708,21 +708,32 @@ export function AssistantMessageBody(args: {
       </StepRail>
     </TranscriptWideScope>
   );
+  // Keep the newest interim paragraph at the response size until it joins history.
+  const liveNote = !historyOpen && isActivelyStreaming
+    ? visible.find((entry) => entry.kind === "assistant_text")
+    : undefined;
+  const noteIndex = liveNote ? visible.indexOf(liveNote) : visible.length;
+  const responseText = liveNote?.parts ?? trace.responseParts;
+  const approvalPending = trace.entries.some((entry) =>
+    entry.kind === "approval" && entry.part.state === "approval-requested");
+  const waiting = trace.entries.some((entry) => entry.kind === "user_input" &&
+    entry.part.state === "input-requested" && entry.part.delivery !== "async")
+    ? t("session:returnSummary.stopQuestion") : undefined;
   const responseBlock =
-    trace.responseParts.length > 0 ? (
+    responseText.length > 0 ? (
       <div
         data-trace-anchor="response"
         className={sx(
           styles.block,
-          (showTrace || (responseFollowsPinned && hasInlineBlocks)) && styles.spacedTop,
+          responseFollowsPinned && (showTrace || hasInlineBlocks) && styles.spacedTop,
           !responseFollowsPinned && hasPendingOrAnsweredQuestions && styles.spacedBottom,
         )}
       >
-        {trace.responseParts.map((part, index) => (
+        {responseText.map((part, index) => (
           <MessageResponse
             key={`${messageId}-response-${index}`}
             isStreaming={
-              isStreaming && index === trace.responseParts.length - 1
+              !liveNote && isStreaming && index === trace.responseParts.length - 1
             }
             tokenizePromptTokens={message.role === "user"}
           >
@@ -737,7 +748,9 @@ export function AssistantMessageBody(args: {
       {showTrace ? (
         <div className={sx(styles.trace)}>
           <AssistantTraceHeader
+            approvalPending={approvalPending}
             activity={streamingActivity}
+            waiting={waiting}
             isRunning={isStreaming}
             runFailed={hasActionableCapacityFailure}
             timing={message}
@@ -748,7 +761,9 @@ export function AssistantMessageBody(args: {
               stepCount,
             } : undefined}
           />
-          {!historyOpen && visible.length > 0 ? renderRows(visible) : null}
+          {!historyOpen && noteIndex > 0 ? renderRows(liveNote ? visible.slice(0, noteIndex) : visible) : null}
+          {!responseFollowsPinned && !historyOpen ? responseBlock : null}
+          {liveNote && visible.length > noteIndex + 1 ? renderRows(visible.slice(noteIndex + 1)) : null}
           {history.length > 0 ? (
             <div
               id={historyId}
@@ -762,7 +777,7 @@ export function AssistantMessageBody(args: {
         </div>
       ) : null}
 
-      {responseFollowsPinned ? null : responseBlock}
+      {!responseFollowsPinned && (!showTrace || historyOpen) ? responseBlock : null}
       <MessageSubagents message={message} taskId={taskId} readOnly={readOnly} />
       {trace.entries.filter((entry) => entry.kind === "user_input").map((entry) => (
         <TraceClarification readOnly={readOnly} key={entry.id} part={entry.part} taskId={taskId} messageId={messageId} />

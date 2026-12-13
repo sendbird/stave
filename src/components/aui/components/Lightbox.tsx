@@ -31,7 +31,7 @@ export type LightboxMedia = {
 
 export type LightboxProps = {
   /** Space occupied by host controls in the upper left, in CSS pixels. */
-  protectedCorner?: { width: number; height: number };
+  protectedCorner?: { width: number; height: number; below?: boolean };
   className?: string;
   title?: string;
   closeLabel?: string;
@@ -211,8 +211,9 @@ export function Lightbox({
           data-testid={testId}
           onKeyDown={handleKeyDown}
         >
-          <header {...stylex.props(styles.header, protectedCorner &&
-            styles.clearCorner(protectedCorner.width, protectedCorner.height))}>
+          <header {...stylex.props(styles.header, protectedCorner && (protectedCorner.below
+            ? styles.belowCorner(protectedCorner.height)
+            : styles.clearCorner(protectedCorner.width, protectedCorner.height)))}>
             <div className={sx(styles.headingGroup)}>
               <DialogTitle className={sx(styles.title)}>
                 {title || current?.alt || i18n.t("ui:lightbox.mediaViewer")}
@@ -408,11 +409,14 @@ const styles = stylex.create({
     paddingBlock: vars["--aui-space-12"],
     paddingInline: vars["--aui-space-20"],
   },
-  // Narrow windows put the entire toolbar below the controls to preserve the filename.
+  // Share a center line with native controls. Narrow windows reserve a separate row.
   clearCorner: (width: number, height: number) => ({
+    minBlockSize: height,
     paddingLeft: { default: width, "@media (max-width: 32rem)": vars["--aui-space-20"] },
-    paddingTop: { default: vars["--aui-space-12"], "@media (max-width: 32rem)": height },
+    paddingTop: { default: 0, "@media (max-width: 32rem)": height },
+    paddingBottom: { default: 0, "@media (max-width: 32rem)": vars["--aui-space-12"] },
   }),
+  belowCorner: (height: number) => ({ paddingTop: height }),
   headingGroup: {
     alignItems: "baseline",
     display: "flex",
@@ -445,14 +449,10 @@ const styles = stylex.create({
   toolbar: {
     alignItems: "center",
     backgroundColor: vars["--aui-color-surface-raised"],
-    borderColor: vars["--aui-color-border"],
     borderRadius: vars["--aui-radius-control"],
-    borderStyle: "solid",
-    borderWidth: vars["--aui-border-width-hairline"],
-    boxShadow: vars["--aui-elevation-lift"],
+    // Draw the frame inside the controls so the group stays one button tall.
+    boxShadow: `inset 0 0 0 ${vars["--aui-border-width-hairline"]} ${vars["--aui-color-border"]}, ${vars["--aui-elevation-lift"]}`,
     display: "flex",
-    gap: vars["--aui-space-4"],
-    padding: vars["--aui-space-4"],
   },
   zoomReadout: {
     minInlineSize: vars["--aui-control-height-lg"],

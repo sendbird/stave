@@ -44,13 +44,14 @@ workspaces (see [Agent performance and task outputs](results.md)).
 1. Open **Agents** in the sidebar and stay on the **Agents** tab.
 2. Press **New agent** and say what it should do in one line, then **Draft
    agent**. Review the draft in the editor and save it. You can also start
-   blank or copy an existing agent, or **Duplicate** any agent to edit a copy.
+   blank or copy an existing agent. **Agent settings** also lets you
+   duplicate an agent to edit a copy.
 3. Press **Assign…** in the agent's header. Kickoff opens with the agent
    preselected as the worker.
 4. Describe the work as the kickoff source, then **Assign** (or leave the
    first task ready without starting).
-5. **Open task** to follow it. The task's **Flow** panel shows what was
-   assigned, its stages and the tasks it delegated.
+5. Return to the agent to see what needs you and open a recent result.
+   Open its task to follow progress, stages and delegated tasks in **Overview**.
 
 ### Other ways to start work with an agent
 
@@ -102,21 +103,32 @@ autonomously, exactly like every later turn. Kickoff shows where it runs as
   is saved until you save the editor; **Cancel**
   discards the draft. The command palette's **New agent** and the empty state
   open the same dialog.
-- **Profile header**: the avatar, the name, **Use when**, and chips for source,
-  model, permission and where the agent works.
-- **As a main agent**: per provider, whether the instructions and tool limits
-  are **Enforced**, **Asked in instructions** (stated to the model, not
-  enforced), or **Not available**.
-- **Duplicate**, **Archive**, **Restore** and **Delete**. Built-in and
-  repository agents are read only; an update never overwrites your copy.
-  Archiving stops new assignments only.
-- **Activity**, under the header: how many assignments the agent has, how
-  many of its tasks are running or need you, how many couldn't start, when it
-  was last used, and **Work** — its assignments with their state (**Preparing**,
-  **Started**, **Couldn't start** or **Interrupted**) and a filter. While the
-  agent runs a task (or for half an hour after the run ends) the row shows the
-  run's state and where it stands (`Review 2/3`, or `Plan 3/5` for a one-stage
-  run); click a row to open its task.
+- **Work overview** opens first. Check the model, workspace, saved permission
+  and completion conditions. Approval prompts depend on the provider and run settings.
+  The activity list covers up to 100 recent assignments. Toggle the **Needs you**
+  count to filter for current requests. The failed filter shows failed starts.
+  Reopening a draft does not retry it or clear its original record. For a workflow, expand the
+  stage names to see what each AI stage must finish and when it checks in.
+  **Assign…** opens Kickoff with this agent selected. Archived and worker-only
+  agents cannot be assigned as the main agent.
+- **Work** shows up to five assignments first, with requests before routine
+  progress. Select a request to open it in context. The state filter applies
+  to how assignments started. **Show all assignments** expands the list to
+  the last 100 assignments. A task that moved to another agent is marked
+  **Assignment ended**, so its new requests do not follow its former owner.
+  For a failed start, **Reopen as draft** restores the instruction in Kickoff
+  with the current agent selected. Check the repository and settings before
+  assigning. Nothing starts automatically.
+- **Recent results** shows up to five task outcomes for these assignments.
+  It checks the 200 most recent task results in their workspaces. Select a
+  result to open that turn for review. **Reviewed** requires a deliberate
+  review decision. Reading an answer leaves it **Not reviewed**. A failed
+  start has no result. Use **Back to Agents** in the task header to return.
+- **Agent settings** opens the editor for a custom agent or the definition for a
+  built-in or repository agent. **As a main agent** shows which instructions
+  and tool limits each provider enforces and which it receives as instructions.
+  **Duplicate**, **Archive**, **Restore** and **Delete** are here too.
+  Archiving stops new assignments only. **Work overview** returns to work.
 
 ### Editing an agent
 
@@ -152,7 +164,14 @@ data, workflow step, viewport, theme, density, locale, scroll or focus state,
 and the intended visible differences. If the states cannot be matched, the
 report identifies the gap. Researcher and Reviewer run a
 single read-only stage. Shipper uses a publication workflow: Validate → Open
-draft PR → Watch checks → Ready for review.
+draft PR → Watch checks. It uses the current workspace unless the caller
+specifies another. Marking the PR ready and enabling auto-merge require
+separate requests. Existing workflow copies keep their configured stages.
+
+New assignments pin up to eight eligible in-turn workers in the order of
+the call list. Without a list, the catalog order applies. Removing, archiving
+or editing a worker's behavior withdraws it on subsequent turns. Reassign
+to pick up a new version. Earlier assignments without pins use the live catalog.
 
 - **Lead and Supervisor** compare delegated results with each acceptance
   criterion. For example, if the desktop helper stopped after the web check
@@ -206,8 +225,9 @@ draft PR → Watch checks → Ready for review.
   Work → Review → Fix review findings remains the sequence. If the independent
   review reports no findings, the workspace is unchanged and no required checks
   or sign-off remain, Stave skips the final repair stage and records why.
-  Wording, formatting and comment-only changes can finish in Work after a
-  focused correctness check when the change is low-risk. Lead and Supervisor
+  Only a verified answer without file changes or changes confined to
+  recognized documents and previews can finish early. Source changes,
+  including comment edits, and agent instructions still go to review. Lead and Supervisor
   send integrated behavior changes to independent review. A delegated helper's run is never reviewed this
   way; the run that called it decides. The workspace check, when there is one, gates the fix stage.
 - Each AI stage reports when it is done; the run card and the Task panel's
@@ -335,6 +355,11 @@ A repository file never replaces an agent you made or a built-in one; rename
 the agent in the file to use it. Duplicate a repository agent to edit a copy.
 
 ### Flow
+
+When a task has earlier agent runs, **Run** in the Task panel lets you
+search that task’s history by assignment or run ID. Runs are loaded in pages of 200.
+Choose a run to read its stages, outputs and decisions without controlling it.
+Choose **Current task** to return. The turn picker in **Activity** is separate.
 
 The **Overview** tab of the right rail's Task panel shows one task's flow while
 the task has no [agent run](agent-runs.md); once it has one, the agent run takes that

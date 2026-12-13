@@ -1,7 +1,8 @@
+import { z } from "zod";
 import { readTarsPrFeedback } from "./tars-pr-feedback";
 import { isTarsPrWatchMerged, parseTarsPrChecks, tarsPrWatchEpisode, TarsPrReviewInputSchema } from "../../src/lib/tars/pr-checks";
 import { parseTarsDecisionId } from "../../src/lib/tars/decisions";
-import { tarsMergeArchivePending, tarsMergeArchivesCompletedWork } from "../../src/lib/tars/merge-archive";
+import { tarsArchivesMergedWorkspaces, tarsAwaitsMergeForArchive, tarsMergeArchivePending, tarsMergeArchivesCompletedWork } from "../../src/lib/tars/merge-archive";
 import { tarsPublicationSettledByMerge, tarsResultStanding, type TarsObservedPullRequest, type TarsPublication } from "../../src/lib/tars/publication";
 import type { TarsResponsibility } from "../../src/lib/tars/types";
 import type { TarsConversationStore } from "../persistence/tars-conversation-store";
@@ -10,12 +11,17 @@ import type { TarsPublishPorts } from "./tars-publish";
 
 // One minute catches ordinary CI quickly; backoff limits API traffic for longer jobs.
 export const TARS_PR_POLL_MS = [60_000, 120_000, 240_000, 300_000] as const;
-// Three hours bounds unattended reads, including across restarts; another head does not reset it.
+// Three hours bounds checks and feedback reads, including across restarts; another head does not reset it.
 export const TARS_PR_WATCH_MS = 3 * 60 * 60_000;
-// After the window a result that still waits on its pull request is read only for a merge, this rarely.
+// After the window, only merge completion or a pending archive can warrant a slow read.
 export const TARS_PR_EXPIRED_RECHECK_MS = [30 * 60_000, 60 * 60_000, 2 * 60 * 60_000, 4 * 60 * 60_000] as const;
-const FIELDS = "state,isDraft,headRefName,headRefOid,statusCheckRollup";
 const MERGED_FIELDS = "state,number,url,headRefName,headRefOid,baseRefName,isCrossRepository";
+
+const FIELDS = `${MERGED_FIELDS},isDraft,statusCheckRollup`;
+const PrIdentitySchema = z.object({
+  state: z.enum(["OPEN", "CLOSED", "MERGED"]), number: z.number().int(), url: z.string(), isCrossRepository: z.boolean(),
+  headRefName: z.string(), headRefOid: z.string().regex(/^[0-9a-f]{7,64}$/), baseRefName: z.string(),
+});
 
 /** The merged pull requests of one head branch, as `gh pr list --json` prints them; anything else reads as none. */
 function parseMergedPullRequests(stdout: string): TarsObservedPullRequest[] {
@@ -29,13 +35,16 @@ function parseMergedPullRequests(stdout: string): TarsObservedPullRequest[] {
 }
 class TerminalWatchError extends Error {}
 
-function mergedStop(publication: TarsPublication, live: ReturnType<typeof parseTarsPrChecks>) {
-  return live.branch === publication.branch && live.checks.headSha === publication.commit ? "merged" : "mergedDifferentHead";
+// GitHub can retarget a stacked PR when its parent merges. The published head
+// and PR identity bind the result, not the mutable destination branch.
+function mergedStop(publication: TarsPublication, live: z.infer<typeof PrIdentitySchema>) {
+  return !live.isCrossRepository && live.headRefName === publication.branch && live.headRefOid === publication.commit
+    ? "merged" : "mergedDifferentHead";
 }
 
 type Ports = Pick<TarsPublishPorts, "run" | "resolveWorkspace" | "now" | "onError"> & {
   responsibilities: Pick<TarsStore, "get" | "patch" | "snapshot">;
-  conversations: Pick<TarsConversationStore, "getAnswer" | "get" | "getReceipt">;
+  conversations: Pick<TarsConversationStore, "getAnswer" | "get" | "getReceipt" | "getSettings">;
 };
 
 /** Only read commands are reachable from the timer. Ready is a separate, saved-answer path. */
@@ -82,38 +91,65 @@ export function createTarsPrWatcher(ports: Ports) {
   const expiredKey = (publication: TarsPublication, startedAt: string) => `${publication.commit}:${startedAt}`;
   /**
    * An expired watch stops reading checks and review feedback, but a result
-   * that still waits on its pull request (a merge goal) would then never learn
+   * waiting on a merge or a workspace awaiting archive would never learn
    * that the pull request merged. This reads the pull request once per host
    * start and then on `TARS_PR_EXPIRED_RECHECK_MS`, and records only two
    * outcomes: merged (only the published head completes a merge goal), or
-   * closed without a merge. An open pull request and a failed read change
-   * nothing. Neither terminal outcome starts a checks or review follow-up.
+   * closed without a merge. An access failure allows four slow recovery
+   * probes, even across restarts. No probe starts a checks or review follow-up.
    */
   async function settleExpired(row: TarsResponsibility, publication: TarsPublication, watch: NonNullable<TarsPublication["watch"]>) {
     const at = Date.parse(now());
+    const failures = watch.mergeReadFailures ?? 0;
+    const recovering = watch.stopped === "unavailable";
+    if (recovering && (failures >= TARS_PR_EXPIRED_RECHECK_MS.length || at < Math.max(
+      Date.parse(watch.nextAt), Date.parse(watch.noticeAt ?? watch.startedAt) + TARS_PR_EXPIRED_RECHECK_MS[0]))) return;
     const key = expiredKey(publication, watch.startedAt);
     const known = expiredReads.get(row.id);
     const state = known?.key === key ? known : { key, nextAt: 0, polls: 0 };
-    if (state.nextAt > at) return;
-    expiredReads.set(row.id, { key, polls: state.polls + 1, nextAt: at + TARS_PR_EXPIRED_RECHECK_MS[Math.min(state.polls, TARS_PR_EXPIRED_RECHECK_MS.length - 1)]! });
-    let live: Awaited<ReturnType<typeof read>>;
-    try { live = await read(row); } catch { return; }
-    if (live.merged) save(row, { ...publication, checks: { ...live.checks, isDraft: live.draft }, watch: { ...watch, stopped: mergedStop(publication, live) } });
-    else if (live.closed) save(row, { ...publication, watch: { ...watch, stopped: "closed" } });
-    else return;
+    if (!recovering && state.nextAt > at) return;
+    const polls = recovering ? failures + 1 : state.polls;
+    const nextAt = at + TARS_PR_EXPIRED_RECHECK_MS[Math.min(polls, TARS_PR_EXPIRED_RECHECK_MS.length - 1)]!;
+    expiredReads.set(row.id, { key, polls: polls + 1, nextAt });
+    let live: z.infer<typeof PrIdentitySchema>;
+    try {
+      live = (await readFields(row, MERGED_FIELDS)).identity;
+    } catch (error) {
+      if (recovering || error instanceof TerminalWatchError) {
+        save(row, { ...publication, watch: { ...watch, stopped: "unavailable", mergeReadFailures: failures + 1, nextAt: new Date(nextAt).toISOString() } });
+      }
+      return;
+    }
+    if (live.state === "OPEN") {
+      // Access recovered. Continue merge-only reads without rearming checks or creating a second notice.
+      if (recovering) save(row, { ...publication, watch: { ...watch, stopped: "expired", mergeReadFailures: 0 } });
+      return;
+    }
+    if (live.state === "MERGED") {
+      save(row, { ...publication, checks: { state: "unavailable", failing: [], checkedAt: now(), headSha: live.headRefOid },
+        watch: { ...watch, stopped: mergedStop(publication, live) } });
+    } else save(row, { ...publication, watch: { ...watch, stopped: "closed" } });
     expiredReads.delete(row.id);
   }
-  async function read(row: TarsResponsibility) {
+  async function readFields(row: TarsResponsibility, fields: string) {
     const workspace = await ports.resolveWorkspace(row);
     if (!workspace || !row.publication?.number) throw new Error("The published workspace is unavailable.");
-    const result = await ports.run("gh", ["pr", "view", String(row.publication.number), "--json", FIELDS], workspace.path);
+    const result = await ports.run("gh", ["pr", "view", String(row.publication.number), "--json", fields], workspace.path);
     if (!result.ok) {
       if (/rate limit|secondary rate|temporarily unavailable/i.test(`${result.stderr} ${result.stdout}`)) throw new Error("GitHub reads are temporarily limited.");
       if (/ENOENT|command not found|not logged in|gh auth login|authentication|HTTP 40[134]|could not resolve to a PullRequest/i.test(`${result.stderr} ${result.stdout}`))
         throw new TerminalWatchError("GitHub CLI or pull request access needs attention.");
       throw new Error("GitHub checks are temporarily unavailable.");
     }
-    return { ...parseTarsPrChecks(JSON.parse(result.stdout), now()), cwd: workspace.path };
+    const data: unknown = JSON.parse(result.stdout);
+    const identity = PrIdentitySchema.parse(data);
+    // A workspace's remote can change while Stave is closed. A PR number alone is not its identity.
+    if (identity.url !== row.publication.url || identity.number !== row.publication.number) throw new TerminalWatchError("The published pull request changed.");
+    return { data, identity, cwd: workspace.path };
+  }
+  async function read(row: TarsResponsibility) {
+    const { data, identity, cwd } = await readFields(row, FIELDS);
+    return { ...parseTarsPrChecks(data, now()), identity, cwd };
   }
   function save(row: TarsResponsibility, publication: TarsPublication) {
     const current = ports.responsibilities.get(row.id);
@@ -128,6 +164,7 @@ export function createTarsPrWatcher(ports: Ports) {
       ...(archives && publication.commit ? { mergeArchive: tarsMergeArchivePending(publication.commit, now()) } : {}) }, now());
   }
   async function poll() {
+    let archiveEnabled: boolean | undefined;
     for (const row of ports.responsibilities.snapshot().responsibilities) {
       if (stopped) break;
       const publication = row.publication;
@@ -143,8 +180,11 @@ export function createTarsPrWatcher(ports: Ports) {
       if (watch.stopped) {
         if (["expired", "unavailable"].includes(watch.stopped) && !watch.noticeAt)
           save(row, { ...publication, checks: { state: "unavailable", failing: [], checkedAt: at, headSha: publication.commit }, watch: { ...watch, noticeAt: at } });
-        // Only a result still waiting on this pull request is read again; completed or cancelled work needs nothing from it.
-        else if (watch.stopped === "expired" && row.state === "resultReady" && !row.executionPending) await settleExpired(row, publication, watch);
+        else if ((watch.stopped === "expired" || watch.stopped === "unavailable") && !row.executionPending) {
+          const awaitsArchive = row.executionWorkspaceId && row.executionWorkspaceId !== row.workspaceId && tarsAwaitsMergeForArchive(row)
+            && (archiveEnabled ??= tarsArchivesMergedWorkspaces(ports.conversations.getSettings()));
+          if (row.state === "resultReady" || awaitsArchive) await settleExpired(row, publication, watch);
+        }
         continue;
       }
       if (Date.parse(watch.nextAt) > Date.parse(at)) continue;
@@ -162,7 +202,7 @@ export function createTarsPrWatcher(ports: Ports) {
         const delay = TARS_PR_POLL_MS[Math.min(watch.polls, TARS_PR_POLL_MS.length - 1)]!;
         save(row, { ...publication, checks: { ...live.checks, isDraft: live.draft }, watch: { ...watch, ...(feedback ? { feedback } : {}), polls: watch.polls + 1,
           nextAt: new Date(Date.parse(at) + delay).toISOString(),
-          stopped: live.merged ? mergedStop(publication, live) : live.closed || live.branch !== publication.branch ? "closed" : null } });
+          stopped: live.merged ? mergedStop(publication, live.identity) : live.closed || live.branch !== publication.branch ? "closed" : null } });
       } catch (error) {
         const terminal = error instanceof TerminalWatchError;
         const delay = TARS_PR_POLL_MS[Math.min(watch.polls, TARS_PR_POLL_MS.length - 1)]!;
@@ -194,7 +234,7 @@ export function createTarsPrWatcher(ports: Ports) {
       if (!row || publication?.state !== "opened" || publication.commit !== effect.headSha || !publication.watch
         || message.origin.eventKey !== `ciUnavailable:${row.id}:${tarsPrWatchEpisode(effect.headSha, publication.watch.startedAt)}`
         || !["expired", "unavailable"].includes(publication.watch.stopped ?? "")) throw new Error("The stopped watch changed. Refresh before continuing.");
-      save(row, { ...publication, watch: { ...publication.watch, startedAt: now(), nextAt: now(), polls: 0, stopped: null, rearmedBy: decisionId } });
+      save(row, { ...publication, watch: { ...publication.watch, startedAt: now(), nextAt: now(), polls: 0, stopped: null, mergeReadFailures: 0, rearmedBy: decisionId } });
       return;
     }
     if (message.origin.reason !== "ciPassed") throw new Error("A passing-check notice is required.");

@@ -45,7 +45,7 @@ test.describe("Tars: what it knows and what it spent", () => {
     await expect(repositories).toContainText("Never push to a release branch; always merge through a pull request.");
     await expect(repositories).toContainText("Not used yet");
     // What it does not keep.
-    await expect(knows.locator('[data-tars-knows-scope="forgets"]')).toContainText("only the last 8 messages of this conversation");
+    await expect(knows.locator('[data-tars-knows-scope="forgets"]')).toContainText("the last 8 messages of this conversation and your requests from the preceding 32 messages");
     await page.keyboard.press("Escape");
     await expect(knows).toHaveCount(0);
     await expect(entry(page)).toBeFocused();

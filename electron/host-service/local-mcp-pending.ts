@@ -16,6 +16,7 @@ export interface HostApprovalArgs {
   decidedBy?: ApprovalRuleDecider;
   /** Tars: the request must still be the one in this message, since a provider may reuse a request id. */
   expectedMessageId?: string;
+  expectedTurnId?: string;
 }
 
 export function findPendingApprovals(messages: ChatMessage[]) {

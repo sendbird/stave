@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { MAC_WINDOW_CONTROLS } from "@/lib/window-controls";
 import { Lightbox, type LightboxProps } from "../aui/components/Lightbox";
 import { i18n, useTranslation } from "@/i18n";
@@ -16,9 +16,19 @@ function defaultZoom() { return 1; }
 export function WindowLightbox(props: LightboxProps) {
   const mac = props.open && typeof window !== "undefined" && window.api?.platform === "darwin";
   const zoom = useSyncExternalStore(mac ? subscribeZoom : noSubscription, mac ? hostZoom : defaultZoom, defaultZoom);
-  return <Lightbox {...props} protectedCorner={mac ? {
+  const [fullScreen, setFullScreen] = useState(false);
+  useEffect(() => {
+    if (!mac) {
+      setFullScreen(false);
+      return;
+    }
+    return window.api?.window?.subscribeFullScreenChanges?.(setFullScreen);
+  }, [mac]);
+  return <Lightbox {...props} protectedCorner={mac && !fullScreen ? {
     width: Math.ceil(MAC_WINDOW_CONTROLS.width / zoom),
-    height: Math.ceil(MAC_WINDOW_CONTROLS.height / zoom),
+    height: MAC_WINDOW_CONTROLS.rowHeight / zoom,
+    // Above normal zoom the toolbar can outgrow the native title row.
+    below: zoom > 1,
   } : undefined} />;
 }
 
@@ -40,7 +50,7 @@ export function ImageLightbox(args: {
       }}
       media={{ src: args.imageSrc, alt: args.alt }}
       hasZoom
-      title={args.ariaLabel ?? i18n.t("ui:imageLightbox.imageFullScreenPreview")}
+      title={args.ariaLabel ?? (args.alt || args.imageTitle || i18n.t("ui:imageLightbox.imageFullScreenPreview"))}
       closeLabel={args.closeLabel ?? i18n.t("ui:imageLightbox.closePreview")}
       className={UI_LAYER_CLASS.lightbox}
       testId="image-lightbox"

@@ -63,6 +63,9 @@ export interface AgentRunIdArgs {
 export interface AgentRunListArgs {
   /** Omit to list the newest agent runs across every workspace. */
   workspaceId?: string;
+  /** Scope history before applying the limit, so other tasks cannot hide a run. */
+  leadTaskId?: string;
+  offset?: number;
   limit?: number;
   /** Include all active runs independently of the history limit. */
   includeActive?: boolean;
@@ -153,6 +156,7 @@ export interface AgentRunInsightsResponse {
 export interface AgentRunListResponse {
   ok: boolean;
   agentRuns: AgentRun[];
+  nextOffset?: number | null;
   /**
    * When this app session started (its main process), on a listing the app
    * answered. A stop recorded before it was announced by an earlier session.

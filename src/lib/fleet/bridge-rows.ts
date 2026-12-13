@@ -89,9 +89,10 @@ export function bridgeRows(args: {
     const paused = run?.agentRun.state === "paused" && run.agentRun.pauseReason !== "taken-over";
     const auto = (hasLimit && pause.autoResumeAt != null) ||
       (paused && run.agentRun.pauseReason === "usage-limit" && awaitsUsageReset(run.agentRun));
-    const attention = requests.length > 0 || row.status === "waiting-input" || row.status === "waiting-approval";
+    const missingReset = !auto && (hasLimit || (paused && run.agentRun.pauseReason === "usage-limit"));
+    const attention = missingReset || items.some((item) => item.agentRunRecoveryAvailable || item.kind === "tars-blocked") || requests.length > 0 || row.status === "waiting-input" || row.status === "waiting-approval";
     const failed = row.status === "error" || items.some((item) => item.kind === "run-failed");
-    const problems = failed || items.some(isProblem);
+    const problems = missingReset || failed || items.some(isProblem);
     const results = (result ? !result.markedReviewedAt : items.some((item) => item.kind === "result-ready"))
       || items.some((item) => item.source === "pr");
     const running = isFleetTaskRowInFlight(row) ||
@@ -100,9 +101,32 @@ export function bridgeRows(args: {
     const waitingSince = requests.flatMap((item) => item.waitingSince ? [item.waitingSince] : []).sort()[0];
     const state = attention
       ? requests[0]?.kind === "approval" || row.status === "waiting-approval" ? "approval" : "needs-you"
-      : failed ? "failed" : problems ? "halted" : results ? "ready" : running ? "working" :
+      : failed ? "failed" : problems ? "halted" : running ? "working" : results ? "ready" :
         auto ? "waiting" : paused || hasLimit ? "paused" : fleetStatusToWorkState(row.status);
     return { row, items, requests, result, run, state, waitingSince, attention, progress, results, problems };
   }).sort((a, b) => Number(b.attention) - Number(a.attention) ||
+    Number(b.problems) - Number(a.problems) ||
     (a.waitingSince ?? "~").localeCompare(b.waitingSince ?? "~"));
+}
+
+/** Signals can predate the creation of a task or arrive while its shell is loading.
+ * Keep them selectable without inventing a task to send a message to. */
+export function bridgeSignals(entries: readonly BridgeRow[], items: readonly FleetAttentionItem[]) {
+  const linked = new Set(entries.flatMap((entry) => entry.items.map((item) => item.id)));
+  const groups = new Map<string, FleetAttentionItem[]>();
+  for (const item of items) {
+    if (linked.has(item.id)) continue;
+    const id = key(item, item.taskId ? "task:" + item.taskId :
+      item.tarsResponsibilityId ? "tars:" + item.tarsResponsibilityId : "signal:" + item.id);
+    const group = groups.get(id) ?? [];
+    group.push(item);
+    groups.set(id, group);
+  }
+  return Array.from(groups, ([id, group]) => {
+    const problems = group.some(isProblem);
+    const attention = group.some((item) => isFleetAnswerNeed(item) || item.kind === "tars-blocked" || item.agentRunRecoveryAvailable);
+    const results = group.some((item) => item.source === "pr" || item.kind === "result-ready" && !item.resultReview?.markedReviewedAt);
+    return { key: "signal:" + id, items: group, attention, problems, results,
+      progress: problems || group.some((item) => item.kind === "turn-stalled") };
+  });
 }

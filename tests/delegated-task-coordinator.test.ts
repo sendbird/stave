@@ -640,6 +640,34 @@ describe("account usage admission", () => {
     expect(harness.runTaskCalls).toHaveLength(1);
   });
 
+  test("a failed attempt can queue revised instructions before admission and resume once after restart", async () => {
+    let limited = false;
+    let attempts = 0;
+    const harness = createHarness({
+      dailyUsageLimit: async () => limited ? "Daily limit reached." : null,
+      runTask: async () => {
+        if (++attempts === 1) throw new Error("Initial turn failed.");
+        return { turnId: "retry-turn" };
+      },
+    });
+    await harness.coordinator.delegate(delegateArgs());
+    await harness.coordinator.waitForInFlight();
+    limited = true;
+    const prompt = "Review the revised docs after reset.";
+    const held = await harness.coordinator.delegate(delegateArgs({ retry: true, prompt }));
+    expect(held).toMatchObject({ accepted: true, child: { phase: "pending", attempt: 1 } });
+    expect(attempts).toBe(1);
+    const restored = harness.restart();
+    limited = false;
+    await restored.processQueue();
+    await restored.waitForInFlight();
+    await restored.processQueue();
+    expect(attempts).toBe(2);
+    expect(harness.runTaskCalls[1]).toMatchObject({ prompt });
+    expect(await restored.get({ parentTaskId: PARENT_TASK, delegationKey: "review-docs" }))
+      .toMatchObject({ phase: "completed", attempt: 2 });
+  });
+
   test("a retry held at dispatch stays queued and preserves its attempt and instructions", async () => {
     let limited = false;
     let routes = 0;
@@ -2277,6 +2305,24 @@ describe("delegation provider from the agent", () => {
     );
     expect(asked).toBe(false);
     expect(harness.runTaskCalls[0]!.providerId).toBe("claude-code");
+  });
+
+  test("tool delegation applies the agent workspace default before admission and preserves explicit choices", async () => {
+    const harness = createHarness({
+      parentDefaults: { providerId: "claude-code" },
+      applyAgent: async (args) => ({ ...await applyAgent(args), workspaceMode: "same-workspace" as const }),
+      runTask: hold,
+    });
+    const request = { prompt: "Validate the change.", agentConfigId: "shipper", lifecycle: "one-turn" as const, wait: false as const };
+    const first = await harness.coordinator.delegateFromTool(request, caller);
+    expect(first.accepted).toBe(true);
+    expect(harness.createWorkspaceCalls).toHaveLength(0);
+    expect(first.child?.delegatedWorkspaceId).toBe(PARENT_WORKSPACE);
+    const second = await harness.coordinator.delegateFromTool({
+      ...request, delegationKey: "isolated", workspace: { mode: "new-worktree", name: "isolated" },
+    }, caller);
+    expect(second.accepted).toBe(true);
+    expect(harness.createWorkspaceCalls).toHaveLength(1);
   });
 
   test("the same call returns the same child, and two agents get two", async () => {

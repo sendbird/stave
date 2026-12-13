@@ -1,3 +1,4 @@
+import { tarsProfileIdOf } from "../../src/lib/tars/profile-id";
 import { captureTarsQueueUndo } from "../../src/lib/tars/action-undo";
 import { assertTarsSource } from "../main/tars-scope";
 import type { PersistenceRepositoryRegistryEntry } from "../persistence/types";
@@ -40,7 +41,7 @@ const MOVE_REFUSAL = {
 export function applyTarsQueueMove(store: Pick<TarsStore, "get" | "patch" | "snapshot">, request: { responsibilityId: string; expectedRevision: number; move: TarsQueueMove },
   registry: readonly PersistenceRepositoryRegistryEntry[], now: string): number {
   const row = admitTarsReprioritize(store.get(request.responsibilityId), request, registry);
-  const rows = store.snapshot().responsibilities;
+  const rows = store.snapshot().responsibilities.filter(entry => tarsProfileIdOf(entry) === tarsProfileIdOf(row));
   const plan = planTarsQueueMove(tarsQueueOf(rows), row.id, request.move);
   if (!plan.ok) { const [reason, message] = MOVE_REFUSAL[plan.reason]; throw new TarsControlRejection(reason, message); }
   const revisions = new Map(rows.map((entry) => [entry.id, entry.revision]));
@@ -71,9 +72,11 @@ export async function reprioritizeTars(rawInput: unknown, ports: TarsReprioritiz
     if (record.status === "pending") {
       try {
         record = ports.conversations.applyMove(input.requestId, () => {
-          const before = ports.responsibilities.snapshot().responsibilities;
+          const profileId = tarsProfileIdOf(ports.responsibilities.get(input.responsibilityId));
+          const rows = () => ports.responsibilities.snapshot().responsibilities.filter(entry => tarsProfileIdOf(entry) === profileId);
+          const before = rows();
           const priority = applyTarsQueueMove(ports.responsibilities, input, ports.readRegistry(), now());
-          return { priority, undo: captureTarsQueueUndo(before, ports.responsibilities.snapshot().responsibilities) };
+          return { priority, undo: captureTarsQueueUndo(before, rows()) };
         }, now());
         ports.requestTick();
       } catch (error) {

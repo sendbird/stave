@@ -126,7 +126,7 @@ test.each([false, true])("one bulk record restores controls in its own profile (
   const batch = createTarsBatchRuntime({ conversations: () => f.conversations, responsibilities: () => f.responsibilities,
     cleanup: { list: async () => { throw new Error("Unexpected cleanup"); }, act: async () => { throw new Error("Unexpected cleanup"); } },
     control: input => actTars(input, { conversations: f.conversations, runtime, responsibilities: f.responsibilities }),
-    undo: (requestId, expectedRevision) => undoTarsAction({ requestId, expectedRevision }, { conversations: f.conversations, responsibilities: f.responsibilities,
+    undo: (requestId, expectedRevision, profileId) => undoTarsAction({ requestId, expectedRevision, profileId }, { conversations: f.conversations, responsibilities: f.responsibilities,
       readRegistry: () => [{ repositoryPath: row.repositoryPath, workspaces: [{ id: "source" }] }] as never,
       serialize: runtime.serializeUndo, control: runtime.act }) });
   const preview = await batch.invoke({ operation: "preview", action: { kind: "bulkControl", operation: "pause", scope: { kind: "all" } }, profileId });

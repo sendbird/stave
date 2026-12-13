@@ -1759,9 +1759,9 @@ const tarsBatchRuntime = createTarsBatchRuntime({
   conversations: () => ensureHostServicePersistenceReady().tarsConversations,
   responsibilities: () => ensureHostServicePersistenceReady().tars,
   cleanup: workspaceCleanupRuntime,
-  undo: (requestId, expectedRevision) => {
+  undo: (requestId, expectedRevision, profileId) => {
     const persistence = ensureHostServicePersistenceReady();
-    return undoTarsAction({ requestId, expectedRevision }, { conversations: persistence.tarsConversations, responsibilities: persistence.tars,
+    return undoTarsAction({ requestId, expectedRevision, profileId }, { conversations: persistence.tarsConversations, responsibilities: persistence.tars,
       readRegistry: () => persistence.loadRepositoryRegistry(), serialize: tarsRuntime.serializeUndo,
       control: (action, ledger) => tarsRuntime.act(action, ledger) });
   },

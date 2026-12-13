@@ -88,7 +88,7 @@ Ask the agent in the parent task to delegate, for example:
 
 The agent calls `stave_delegate_task`. A read-only call waits for the answer
 (up to two minutes by default, three at most) and returns it as `child.result`.
-A writing subagent starts in its own worktree and the call returns at once.
+For a writer, the call returns at once. Unless you specify a location, Stave uses the saved agent’s workspace setting or creates a new worktree for an unnamed writer.
 Either way, an answer that arrives later is part of the parent's next turn
 under **Subagent results**, once, and whole. Stave keeps up to 4,000
 characters of an answer; a longer one arrives as that beginning with a
@@ -240,6 +240,10 @@ allows:
 | Detach | A one-turn or detached child is still active. Releases the parent's claim and leaves the child running as an ordinary task. Supervised Agent work retains its delegation authority. |
 | Retry | The delegation ended without succeeding and has attempts left. Starts a new attempt on the same child. |
 
+When a failed or interrupted delegation is retried while a slot or usage
+window is unavailable, the retry keeps its revised instructions in the queue.
+It uses the original child workspace and spends its next attempt when it starts.
+
 A follow-up and retry reuse the recorded child permission policy and requested
 model/effort. Newly tightened settings and saved-agent restrictions still apply.
 An explicit profile may narrow that policy; it never grants more authority.
@@ -279,7 +283,7 @@ is optional:
 | `account`, `server` | Delegate an unavailable MCP step from Claude or Codex to a signed-in Claude account with [MCP delegation enabled](accounts-and-gateways.md#mcp-options-for-a-claude-account). Name the account and optionally the server. The child uses the target account. Omit `provider` and `agentConfigId`. |
 | `model` | Optional child model override. When `account` is set, choose a Claude model. Sonnet is the default for account MCP delegation. |
 | `lifecycle` | A saved Agent (`agentConfigId`) defaults to `supervised`: its existing Run continues toward accepted completion and can stop at its deadline or the loop ceiling. Model-only work defaults to `one-turn`. Explicit `one-turn` ends after the first turn; `detached` stays open for parent follow-ups for 24 hours after its latest turn ended, then is recorded completed. |
-| `workspace` | `new-worktree` (default for a writer) with a name and optional base branch, or `same-workspace` (default for a read-only subagent or work pinned with `expectedHead`). A writer in the same workspace is refused while another writing subagent is live there. |
+| `workspace` | `new-worktree` (default for a writer without a saved workspace preference) with a name and optional base branch, or `same-workspace` (default for a read-only subagent or work pinned with `expectedHead`). A writer in the same workspace is refused while another writing subagent is live there. |
 | `wait` | `true` waits up to 120 seconds for the answer and returns it as `child.result`; a number waits that many seconds (max 180); `false` returns at once. Defaults to `true` for read-only and `false` otherwise. The subagent keeps running when the wait ends. |
 | `delegationKey` | Idempotency key, unique within the parent task. The same key always names the same child. Omitted, it is derived from the parent task, the resolved provider, model, prompt and agent, so sending the same call again returns the same child. |
 | `retry` | Start a new attempt on a delegation that already ended without succeeding. |

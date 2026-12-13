@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { seedFleetScale } from "./fleet-scale.fixture";
 
 /*
  * The Agents tab on the dev preview (`?stavePreview=agents`), which seeds one
@@ -9,6 +10,7 @@ test.describe("agents", () => {
   test("repository agent files are listed with what was not carried over", async ({ page }) => {
     await page.goto("/?stavePreview=agents");
     await page.getByRole("button", { name: /^Release notes/ }).click();
+    await page.getByRole("button", { name: "Agent settings" }).click();
     await expect(page.getByText("From repository · .claude/agents/release-notes.md", { exact: false })).toBeVisible();
     await expect(page.getByRole("region", { name: "Read from the file" }).getByText("hooks")).toBeVisible();
 
@@ -47,8 +49,9 @@ test.describe("agents", () => {
     await expect(page.getByRole("textbox", { name: "My standards" })).toBeVisible();
   });
 
-  test("a custom agent's page is its editor: no History tab, learned suggestions or export", async ({ page }) => {
+  test("a custom agent keeps editing in settings, with no History tab, learned suggestions or export", async ({ page }) => {
     await page.goto("/?stavePreview=agents&edit=1");
+    await page.getByRole("button", { name: "Agent settings" }).click();
     await expect(page.getByRole("region", { name: "Profile" })).toBeVisible();
     await expect(page.getByRole("button", { name: "Save", exact: true })).toBeVisible();
     await expect(page.getByRole("tab")).toHaveCount(0);
@@ -61,6 +64,7 @@ test.describe("agents", () => {
 test.describe("agent avatar icon", () => {
   test("an icon is picked, survives a colour change and a reopen, and goes back to initials", async ({ page }) => {
     await page.goto("/?stavePreview=agents&edit=1");
+    await page.getByRole("button", { name: "Agent settings" }).click();
     const profile = page.getByRole("region", { name: "Profile" });
     const trigger = profile.getByRole("button", { name: /^Icon: / });
     await expect(trigger).toHaveAccessibleName("Icon: Initials");
@@ -98,6 +102,7 @@ test.describe("agent avatar icon", () => {
     // Reopen: another agent, then back.
     await page.getByRole("button", { name: /^Ship a UI fix/ }).click();
     await page.getByRole("button", { name: /^UI maintainer/ }).click();
+    await page.getByRole("button", { name: "Agent settings" }).click();
     await expect(trigger).toHaveAccessibleName("Icon: Telescope");
     await expect(profile.getByRole("button", { name: "Red" })).toHaveAttribute("aria-pressed", "true");
 
@@ -111,6 +116,7 @@ test.describe("agent avatar icon", () => {
     await expect(save).toBeDisabled();
     await page.getByRole("button", { name: /^Ship a UI fix/ }).click();
     await page.getByRole("button", { name: /^UI maintainer/ }).click();
+    await page.getByRole("button", { name: "Agent settings" }).click();
     await expect(trigger).toHaveAccessibleName("Icon: Initials");
     await expect(profile.getByRole("button", { name: "Red" })).toHaveAttribute("aria-pressed", "true");
   });
@@ -121,4 +127,89 @@ test.describe("agent avatar icon", () => {
       await expect(page.locator(`svg.lucide-${icon}`).first()).toBeVisible();
     }
   });
+});
+
+for (const [lang, theme, density, width] of [
+  ["en", "light", "regular", 1280],
+  ["ko", "dark", "compact", 480],
+] as const) {
+  test(`first visit shows the assignment terms, open request and result (${lang}, ${width})`, async ({ page }, testInfo) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto(`/?stavePreview=agents&surface=1&theme=${theme}&lang=${lang}&density=${density}`);
+    const overview = page.getByTestId("agent-overview");
+    await expect(overview).toBeVisible();
+    await expect(overview.getByText(lang === "ko" ? "완료 조건" : "Done when")).toBeVisible();
+    await expect(overview.getByText("Apply the tighter spacing to compact mode too?")).toBeVisible();
+    const attention = overview.getByRole("button", { name: lang === "ko" ? /확인 필요 1건/ : /need/i }).first();
+    await attention.click();
+    await expect(attention).toHaveAttribute("aria-pressed", "true");
+    await expect(overview.getByText("Apply the tighter spacing to compact mode too?")).toBeVisible();
+    await expect(overview.getByText(/Rework the empty/)).toHaveCount(0);
+    await attention.click();
+    await expect(overview.getByText(/Rework the empty/)).toBeVisible();
+    await expect(overview.getByText(/Keyboard navigation passed/)).toBeVisible();
+    await expect(overview.getByText(lang === "ko" ? /검토 전 · Settings/ : /Not reviewed · Settings/)).toBeVisible();
+    await expect(page.getByRole("button", { name: "Save", exact: true })).toHaveCount(0);
+    await page.evaluate(() => document.fonts.ready);
+    const geometry = await overview.evaluate((node) => {
+      const terms = node.querySelector("dl")!;
+      return {
+        overflow: node.scrollWidth - node.clientWidth,
+        centers: Array.from(terms.querySelectorAll("dt")).map((label) =>
+          Math.abs(label.getBoundingClientRect().top - label.nextElementSibling!.getBoundingClientRect().top)),
+      };
+    });
+    expect(geometry.overflow).toBeLessThanOrEqual(1);
+    expect(Math.max(...geometry.centers)).toBeLessThanOrEqual(1);
+    await page.screenshot({ path: testInfo.outputPath("overview.png") });
+    await page.getByRole("button", { name: lang === "ko" ? "에이전트 설정" : "Agent settings" }).click();
+    await expect(overview).toBeHidden();
+    await page.getByRole("button", { name: lang === "ko" ? "작업 현황" : "Work overview" }).click();
+    await expect(overview).toBeVisible();
+  });
+}
+
+test("failed starts only restore a Kickoff draft and reviewed results remain distinct from read results", async ({ page }) => {
+  await page.addInitScript(() => performance.setResourceTimingBufferSize(5000));
+  await page.goto("/?stavePreview=agents&reviewed=1");
+  const overview = page.getByTestId("agent-overview");
+  await expect(overview.getByText(/Reviewed · Settings/)).toBeVisible();
+  await overview.getByRole("button", { name: "Reopen as draft" }).click();
+  const draft = await page.evaluate(async () => {
+    const url = performance.getEntriesByType("resource").find((entry) => new URL(entry.name).pathname === "/src/store/agents-ui-store.ts")!.name;
+    const { useAgentsUiStore } = await import(url);
+    return useAgentsUiStore.getState().kickoffRequest;
+  });
+  expect(draft).toMatchObject({ agentConfigId: "ui-maintainer", text: "Rework the empty state." });
+  await page.getByRole("button", { name: /^Ship a UI fix/ }).click();
+  await overview.getByText(/Implement → Open draft PR/).click();
+  await expect(overview.getByText("It builds.")).toBeVisible();
+  await expect(overview.getByText("Workspace checks pass (lint, test)")).toBeVisible();
+  await expect(overview.getByText("No assignments yet.")).toBeVisible();
+});
+
+test("opening an assignment and returning from the task keeps the same agent selected", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await seedFleetScale(page, { workspaces: 2, tasksPerWorkspace: 4 });
+  await page.evaluate(() => {
+    Object.assign(window.api!, { agents: {
+      subscribeChanged: () => () => {},
+      listAssignments: async ({ agentConfigId }: { agentConfigId: string }) => ({
+        ok: true, value: agentConfigId === "reviewer" ? [{
+          id: "review", agentConfigId, agentName: "Reviewer", assignment: "Check layout bounds", state: "started",
+          workspaceId: "scale-workspace-0", repositoryPath: "/tmp/fleet-scale/repository-0",
+          taskId: "scale-0001", createdAt: new Date().toISOString(),
+        }] : [],
+      }),
+    } });
+  });
+  await page.getByTestId("project-workspace-sidebar").getByRole("button", { name: /^Agents/ }).first().click();
+  const library = page.getByTestId("agents-tab");
+  await library.getByRole("button", { name: /^Reviewer/ }).click();
+  await library.getByRole("button", { name: /Check layout bounds/ }).click();
+  const back = page.getByTestId("task-back-to-agents");
+  await expect(back).toHaveAccessibleName("Back to Agents");
+  await back.click();
+  await expect(library.getByRole("heading", { name: "Reviewer", exact: true })).toBeVisible();
+  await expect(library.getByRole("button", { name: /Check layout bounds/ })).toBeVisible();
 });

@@ -447,6 +447,7 @@ export async function respondApproval(args: {
   requestId: string;
   approved: boolean;
   expectedMessageId?: string;
+  expectedTurnId?: string;
   decidedBy?: ApprovalRuleDecider;
 }) {
   return invokeLocalMcp<{
@@ -464,6 +465,7 @@ export async function respondUserInput(args: {
   requestId: string;
   answers?: Record<string, string>;
   expectedMessageId?: string;
+  expectedTurnId?: string;
   denied?: boolean;
   /** Renderer IPC only: the async answer was already sent as a user message. */
   answerDelivered?: boolean;

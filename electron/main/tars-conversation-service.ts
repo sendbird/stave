@@ -22,7 +22,7 @@ import { processTarsMessage, tarsMessageRunIdentity, type TarsPlannerContext } f
 import { isTarsAgentCatalogPending, TarsAgentCatalogPendingError } from "../../src/lib/tars/agents";
 import {
   TarsClearInputSchema, TarsUndoClearInputSchema, TarsViewSettingsSchema, normalizeTarsClearScopes, parseTarsClearProposalRequestId, tarsClearWorkRequestId,
-  tarsWorkResetPlan, TARS_CLEAR_MAX_ITEMS, type TarsClearInput, type TarsClearSource, type TarsClearWork,
+  tarsWorkResetPlan, TARS_CLEAR_MAX_ITEMS, type TarsClearSource, type TarsClearWork,
 } from "../../src/lib/tars/clearing";
 import { isTarsResponsibilityTerminal } from "../../src/lib/tars/attention";
 import { isTarsPublicationUnfinished } from "../../src/lib/tars/publication";
@@ -625,15 +625,11 @@ export function createTarsConversationService(ports: ConversationPorts) {
       const shared = profileIds().length > 1;
       const wide = (count: number) => shared ? 1_000 : count;
       const owned = new Set(profileRows(profileId).map((row) => row.id));
-      const ownsMessage = (messageId: string | null | undefined) => Boolean(messageId) && (ports.conversations.profileIdOf(messageId!) ?? TARS_DEFAULT_PROFILE_ID) === profileId;
-      // A record names its work, or (an applied workspace edit, a reply) the message it came from; one that names neither is the default profile's.
-      const ownsRecord = (record: { requestId: string; action: { kind: string; responsibilityId?: string } }) => record.action.responsibilityId
-        ? owned.has(record.action.responsibilityId)
-        : ownsMessage(/^[A-Za-z-]+:([A-Za-z0-9._-]+):[0-7]$/.exec(record.requestId)?.[1]) || (profileId === TARS_DEFAULT_PROFILE_ID && !/^[A-Za-z-]+:([A-Za-z0-9._-]+):[0-7]$/.test(record.requestId));
       const conversation = { settings: ports.conversations.getSettings(),
         activity: ports.responsibilities.listActivity(wide(activityLimit)).filter((event) => owned.has(event.responsibilityId)).slice(-activityLimit), messages,
         receipts: messages.flatMap((message) => ports.conversations.listReceipts(message.id)),
-        records: ports.conversations.listActions(wide(limit)).filter(ownsRecord).slice(-limit),
+        records: ports.conversations.listActions(wide(limit)).filter((record) => record.action.kind === "workspace"
+          ? ports.conversations.actionProfileId(record) === profileId : owned.has(record.action.responsibilityId)).slice(-limit),
         answers: ports.conversations.listAnswers(wide(limit)).filter((answer) => decisionProfile(answer.decisionId) === profileId).slice(-limit),
         events: ports.responsibilities.events.listRecent(wide(activityLimit)).filter((event) => owned.has(event.responsibilityId)).slice(-activityLimit),
         publications: ports.conversations.listPublishes(wide(limit)).filter((record) => owned.has(record.responsibilityId)).slice(-limit),

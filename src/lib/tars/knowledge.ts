@@ -16,12 +16,14 @@ import type { TarsIdentity } from "./types";
  *   repository memories, which the planner itself never reads: the tasks Tars
  *   starts in that repository receive the relevant ones at each turn.
  *
- * It keeps nothing else. Of the conversation, each message rereads only the
- * last `TARS_PLANNER_HISTORY_MESSAGES` messages; no memory is written from it.
+ * The planner reads recent exchanges, earlier user excerpts and the latest
+ * answers to questions for this work. None writes a repository memory.
  */
 
 /** Earlier messages of the conversation the planner rereads with each message. */
 export const TARS_PLANNER_HISTORY_MESSAGES = 8;
+/** Previous messages from which only short excerpts of the user's own words are considered. */
+export const TARS_PLANNER_EARLIER_MESSAGES = 32;
 /** Registered repositories the planner's inventory lists; the rest are only counted. */
 export const TARS_PLANNER_MAX_REPOSITORIES = 12;
 

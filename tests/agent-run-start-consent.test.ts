@@ -45,7 +45,7 @@ describe("run start consent", () => {
 
   test("only when stuck: assigning the work is the go-ahead for the workflow's publishing stages", () => {
     const agentRun = start();
-    expect(agentRun.consent.authorizedEffectStageIds).toEqual(["open-draft-pr", "watch-checks", "ready-for-review"]);
+    expect(agentRun.consent.authorizedEffectStageIds).toEqual(["open-draft-pr", "watch-checks"]);
     agentRun.workflow.stages.forEach((_, index) => expect(resolveConsentStageSignOff(agentRun, index)).toBe("auto"));
   });
 });

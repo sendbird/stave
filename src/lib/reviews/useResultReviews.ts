@@ -12,7 +12,21 @@ import {
 
 const EMPTY: ResultReviewPage = { results: [], total: 0, hasMore: false };
 
-export function useResultReviews(args: ListResultReviewsArgs = {}) {
+export async function loadReviewPages(args: ListResultReviewsArgs, cancelled: () => boolean) {
+  const first = await listResultReviews(args);
+  if (!first.hasMore) return first;
+  const results = [...first.results];
+  let more: boolean = first.hasMore;
+  while (more && !cancelled()) {
+    const page = await listResultReviews({ ...args, offset: (args.offset ?? 0) + results.length });
+    if (!page.results.length) break;
+    results.push(...page.results);
+    more = page.hasMore;
+  }
+  return { ...first, results, hasMore: more };
+}
+
+export function useResultReviews(args: ListResultReviewsArgs = {}, allPages = false) {
   useTranslation();
   const key = JSON.stringify(args);
   const revision = useSyncExternalStore(
@@ -46,7 +60,9 @@ export function useResultReviews(args: ListResultReviewsArgs = {}) {
       loaded: current.key === key ? current.loaded : false,
       error: current.key === key ? current.error : "",
     }));
-    void listResultReviews(JSON.parse(key) as ListResultReviewsArgs).then(
+    const query = JSON.parse(key) as ListResultReviewsArgs;
+    const request = allPages ? loadReviewPages(query, () => cancelled) : listResultReviews(query);
+    void request.then(
       (page) => {
         if (!cancelled)
           setState({ key, page, loading: false, loaded: true, error: "" });
@@ -66,7 +82,7 @@ export function useResultReviews(args: ListResultReviewsArgs = {}) {
     return () => {
       cancelled = true;
     };
-  }, [key, revision, notificationSignal]);
+  }, [key, revision, notificationSignal, allPages]);
   useEffect(() => {
     const refresh = () => invalidateResultReviews();
     window.addEventListener("focus", refresh);

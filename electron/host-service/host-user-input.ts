@@ -14,6 +14,7 @@ export interface HostUserInputArgs {
   answers?: Record<string, string>; denied?: boolean; answerDelivered?: boolean;
   /** The question must still be the one in this message, since a provider may reuse a request id. */
   expectedMessageId?: string;
+  expectedTurnId?: string;
 }
 
 export interface HostUserInputPorts {
@@ -36,6 +37,9 @@ export async function respondHostUserInput(args: HostUserInputArgs, ports: HostU
   const runQuestion = await ports.enqueue(args.workspaceId, async (): Promise<UserInputPart | null> => {
     const session = await ports.load(args.workspaceId, args.taskId);
     const activeTurnId = session.activeTurnIdsByTask[args.taskId];
+    if (args.expectedTurnId && args.expectedTurnId !== activeTurnId) {
+      throw new ProviderDecisionDeliveryError("The turn changed before the response was sent.", "request-interrupted");
+    }
 
     const messages = session.messagesByTask[args.taskId] ?? [];
     let userInput = findPendingUserInputMessageByRequestId({

@@ -472,7 +472,7 @@ export const settingsSections = [
     labelKey: "settings:sections.changelog.label",
     icon: FileText,
     descriptionKey: "settings:sections.changelog.description",
-    keywords: ["release", "updates", "versions"],
+    keywords: ["release", "updates", "versions", "릴리스", "업데이트", "버전", "변경 내역"],
   },
 ] as const satisfies ReadonlyArray<{
   id: string;

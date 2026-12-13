@@ -10,7 +10,7 @@ import { useShortcutHint } from "@/components/system/ShortcutKeys";
 import { useAppStore } from "@/store/app.store";
 
 /**
- * "← Fleet View" in the header of a task opened from Fleet: one step back, the
+ * Return to the Bridge or Agents surface that opened this task: one step back, the
  * same step Cmd/Ctrl+[ takes. Shown only on the task that is the current
  * place, so a split pane's other task never offers it.
  */
@@ -23,10 +23,11 @@ export function TaskBackToFleet(props: { taskId: string; compact?: boolean }) {
       state.activeSurface.taskId === props.taskId,
   );
   const backShortcut = useShortcutHint("navigation.back");
-  if (backKind !== "fleet-view" || !isCurrentTask) {
+  if ((backKind !== "fleet-view" && backKind !== "agents") || !isCurrentTask) {
     return null;
   }
-  const label = i18n.t("panes:paneHeaderActions.backToFleetView");
+  const agents = backKind === "agents";
+  const label = agents ? i18n.t("agents:overview.backToAgents") : i18n.t("panes:paneHeaderActions.backToFleetView");
   const goBack = () => void navigateSurfaceHistory("back");
   return (
     <Tooltip content={label} shortcut={backShortcut}>
@@ -38,7 +39,7 @@ export function TaskBackToFleet(props: { taskId: string; compact?: boolean }) {
           iconOnly
           aria-label={label}
           onClick={goBack}
-          data-testid="task-back-to-fleet"
+          data-testid={agents ? "task-back-to-agents" : "task-back-to-fleet"}
         >
           <ArrowLeft aria-hidden />
         </Button>
@@ -49,10 +50,10 @@ export function TaskBackToFleet(props: { taskId: string; compact?: boolean }) {
           size="xs"
           aria-label={label}
           onClick={goBack}
-          data-testid="task-back-to-fleet"
+          data-testid={agents ? "task-back-to-agents" : "task-back-to-fleet"}
         >
           <ArrowLeft aria-hidden />
-          {i18n.t("panes:paneHeaderActions.fleetView")}
+          {agents ? i18n.t("agents:agentsView.agentsView") : i18n.t("panes:paneHeaderActions.fleetView")}
         </Button>
       )}
     </Tooltip>

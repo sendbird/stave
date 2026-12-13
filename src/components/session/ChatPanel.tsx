@@ -113,7 +113,7 @@ import type { ChatMessage, MessagePart } from "@/types/chat";
 import type { PromptCacheTurnSnapshot } from "@/lib/providers/usage-cache";
 import type { ClaudeFileRewindResponse } from "@/lib/providers/provider.types";
 import { useShallow } from "zustand/react/shallow";
-import { CopyButton, toProviderWaveHueClass } from "./chat-panel-message-parts";
+import { CopyButton } from "./chat-panel-message-parts";
 import { ConversationTurnActions } from "./ConversationTurnActions";
 import { HandoffFollowUpAction } from "./HandoffFollowUpAction";
 import { TarsFollowUpAction } from "./TarsFollowUpAction";
@@ -651,17 +651,6 @@ const MessageRow = memo(function MessageRow(args: MessageRowProps) {
                     label={i18n.t("session:chatPanel.label")}
                     className={sx(styles.elapsedAction)}
                   >
-                    {showRespondingWave ? (
-                      <Loader
-                        aria-hidden
-                        className={toProviderWaveHueClass({
-                          providerId: message.providerId,
-                          model: message.model,
-                        })}
-                        size="xs"
-                        variant="pulse"
-                      />
-                    ) : null}
                     {elapsedLabel}
                   </MessageAction>
                 ) : null}

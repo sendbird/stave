@@ -1,5 +1,6 @@
 import { BrowserWindow, dialog } from "electron";
 import path from "node:path";
+import { MAC_WINDOW_CONTROLS } from "../../src/lib/window-controls";
 import { createRendererRecovery } from "./renderer-recovery";
 import { isRendererAppUrl, RENDERER_ENTRY_URL } from "./renderer-entry";
 import { installRendererProtocol } from "./renderer-protocol";
@@ -62,7 +63,7 @@ export function createMainWindow() {
     height: 900,
     frame: false,
     titleBarStyle: isMac ? "hiddenInset" : "hidden",
-    trafficLightPosition: isMac ? { x: 12, y: 16 } : undefined,
+    trafficLightPosition: isMac ? MAC_WINDOW_CONTROLS.position : undefined,
     title: "Stave",
     webPreferences: {
       preload: resolvePreloadScriptPath(runtimeDir),
@@ -90,6 +91,15 @@ export function createMainWindow() {
   });
 
   mainWindow = window;
+  if (isMac) {
+    const sendFullScreen = () => {
+      if (!window.isDestroyed() && !window.webContents.isDestroyed()) {
+        window.webContents.send("window:full-screen-changed", window.isFullScreen());
+      }
+    };
+    window.on("enter-full-screen", sendFullScreen);
+    window.on("leave-full-screen", sendFullScreen);
+  }
   const recovery = createRendererRecovery({
     isDestroyed: () => window.isDestroyed() || window.webContents.isDestroyed(),
     reload: () => window.webContents.reload(),

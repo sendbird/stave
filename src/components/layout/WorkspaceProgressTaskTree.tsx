@@ -71,7 +71,7 @@ function TaskProviderMark(args: {
 function SidebarTaskPin(args: { taskId: string; title: string; workspaceId: string; pinned: boolean }) {
   useTranslation();
   const label = i18n.t(args.pinned ? "panes:taskHistoryDrawer.unpinTask" : "panes:taskHistoryDrawer.pinTask", { title: args.title });
-  return <AuiButton layout="host" type="button" xstyle={styles.pinControl}
+  return <AuiButton size="xs" variant="quiet" iconOnly type="button" xstyle={styles.pinControl}
     title={label}
     aria-label={label}
     onClick={() => {

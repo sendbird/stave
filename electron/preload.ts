@@ -880,7 +880,7 @@ const tarsApi: TarsBridgeApi = {
   dismissDecision: async (input, scope) => TarsAnswerResultSchema.parse(await ipcRenderer.invoke(TARS_IPC.dismissDecision, TarsDismissInputSchema.parse(input), scopeOf(scope))),
   publish: async (input, scope) => TarsPublishResultSchema.parse(await ipcRenderer.invoke(TARS_IPC.publish, TarsPublishInputSchema.parse(input), scopeOf(scope))),
   previewPublish: async (input, scope) => TarsPublishPreviewSchema.parse(await ipcRenderer.invoke(TARS_IPC.publishPreview, TarsPublishPreviewInputSchema.parse(input), scopeOf(scope))),
-  undoAction: async (input) => TarsUndoActionResultSchema.parse(await ipcRenderer.invoke(TARS_IPC.undoAction, TarsUndoActionInputSchema.parse(input))),
+  undoAction: async (input, scope) => TarsUndoActionResultSchema.parse(await ipcRenderer.invoke(TARS_IPC.undoAction, TarsUndoActionInputSchema.parse(input), scopeOf(scope))),
   reprioritize: async (input, scope) => TarsActResultSchema.parse(await ipcRenderer.invoke(TARS_IPC.reprioritize, TarsReprioritizeInputSchema.parse(input), scopeOf(scope))),
   getBrief: async (input, scope) => TarsBriefSchema.parse(await ipcRenderer.invoke(TARS_IPC.getBrief, TarsBriefInputSchema.parse(input), scopeOf(scope))),
   getAttachmentImage: async (input, scope) => TarsAttachmentImageSchema.parse(await ipcRenderer.invoke(TARS_IPC.getAttachmentImage, TarsAttachmentInputSchema.parse(input), scopeOf(scope))),
@@ -1925,6 +1925,8 @@ contextBridge.exposeInMainWorld("api", {
       ipcRenderer.invoke("fs:read-file-data-url", args),
     listScratch: (args: { rootPath: string }) =>
       ipcRenderer.invoke("fs:list-scratch", args),
+    saveScratchCopy: (args: import("../src/lib/workspace-scratch").ScratchCopyRequest) =>
+      ipcRenderer.invoke("fs:save-scratch-copy", args),
     readScratchTail: (args: { rootPath: string; filePath: string; offset?: number; wholeHtml?: boolean; maxBytes?: number }) =>
       ipcRenderer.invoke("fs:read-scratch-tail", args),
     scratchLive: createWorkspaceScratchBridge({
@@ -2014,6 +2016,8 @@ contextBridge.exposeInMainWorld("api", {
       workspaceId: string;
       taskId: string;
       requestId: string;
+      expectedTurnId?: string;
+      expectedMessageId?: string;
       approved: boolean;
       decidedBy?: ApprovalRuleDecider;
     }) =>
@@ -2033,6 +2037,7 @@ contextBridge.exposeInMainWorld("api", {
       workspaceId: string;
       taskId: string;
       requestId: string;
+      expectedTurnId?: string;
       answers?: Record<string, string>;
       denied?: boolean;
       answerDelivered?: boolean;
@@ -2848,6 +2853,23 @@ contextBridge.exposeInMainWorld("api", {
     cancelAppQuit: () =>
       ipcRenderer.invoke("window:cancel-app-quit") as Promise<{ ok: boolean }>,
     isMaximized: () => ipcRenderer.invoke("window:is-maximized"),
+    subscribeFullScreenChanges: (listener: (fullScreen: boolean) => void) => {
+      // A transition or disposal supersedes the initial asynchronous snapshot.
+      let pending = true;
+      const onChange = (_event: Electron.IpcRendererEvent, fullScreen: boolean) => {
+        pending = false;
+        listener(fullScreen);
+      };
+      ipcRenderer.on("window:full-screen-changed", onChange);
+      void ipcRenderer.invoke("window:is-full-screen").then(
+        (value) => { if (pending) listener(value); },
+        () => { /* Keep the native corner reserved if the window has closed. */ },
+      );
+      return () => {
+        pending = false;
+        ipcRenderer.removeListener("window:full-screen-changed", onChange);
+      };
+    },
     setLocale: (args: { locale: "en" | "ko" }) =>
       ipcRenderer.invoke("window:set-locale", args) as Promise<{
         ok: boolean;

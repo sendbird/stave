@@ -334,6 +334,7 @@
     "modelResolutionSummary5": "권한 출처",
     "modelResolutionSummary6": "위임 정책",
     "modelResolutionSummary7": "에이전트 권한 상한",
+    "providerApprovals": "공급자 승인 설정",
     "modelResolutionSummary8": "에이전트 자율성",
     "modelResolutionSummary9": "사용자 설정",
     "modelResolutionSummary10": " · 지침에서 요청됨",
@@ -434,6 +435,10 @@
     "retryFailedRefused_other": "{{count}}개는 다시 실행하지 못했습니다. 이유는 해당 행에 있습니다."
   },
   "taskPanel": {
+    "run": "실행",
+    "runSearch": "작업 내용이나 실행 ID 검색",
+    "noRuns": "일치하는 실행이 없습니다.",
+    "runError": "이전 실행을 불러오지 못했습니다.",
     "taskPanelView": "로컬 저장소 작업에서 하위 에이전트를 사용할 수 있습니다.",
     "earlierTurn": "이전 턴 · {{time}}",
     "backToLatest": "최신 턴으로",
