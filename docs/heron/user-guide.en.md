@@ -631,7 +631,9 @@ Reports from other work and other files say **Text only to** the selected work. 
 them directly in the execution task if it needs them. If opening a task fails,
 choose **Retry opening task** or **Close**. Leaving Tars cancels a pending open.
 
-To follow up on something a task said, choose **Tars follow-up** under the
+On narrow screens, open **More conversation actions** below a reply to fork or roll back. Expand consecutive approvals to see who decided each request and when beside the tool name. Pending requests keep their own allow and deny buttons.
+
+To follow up on something a task said, choose **Draft in Tars** under the
 message. Tars opens a draft with an excerpt of it; above the message box,
 **Context from:** names the task it came from and **Sends to:** the work it
 goes to. If they differ, nothing is sent until you choose **Keep target**,
@@ -1210,7 +1212,7 @@ its run or one of its helpers stopped its stage (followed up at once), its compl
 it waited an hour without change (a run you paused, a usage-limit pause, or
 an approval or question you answer in its task), or a question Tars asked
 became invalid. The message
-reads **Tars follow-up ·** with its reason and the work's title, and
+reads **Auto-check ·** with its reason and the work's title, and
 heads Tars's reply to it, so the two read as one item Tars wrote by itself. A stage
 whose agent asks for your input or permission, or that waits for your
 sign-off, reads **Needs your answer or approval**, and Tars gets the agent's question

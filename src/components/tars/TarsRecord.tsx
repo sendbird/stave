@@ -133,6 +133,7 @@ export interface TarsRecordRowProps extends Omit<HTMLAttributes<HTMLDivElement>,
   lead?: ReactNode;
   /** What it was done to, as text: a question, a sentence. A piece of work goes in `values` as a `TarsWorkChip`. */
   subject?: ReactNode;
+  wrapSubject?: boolean;
   /** The values it was done with, as chips: the work, a priority, an agent, a branch, the pull request. */
   values?: ReactNode;
   /** The outcome in its state's color: "Work added", "Paused", "Not applied". */
@@ -156,7 +157,7 @@ export interface TarsRecordRowProps extends Omit<HTMLAttributes<HTMLDivElement>,
  * It draws no surface of its own, so the same row also sits in a raised panel
  * row (the side view's timeline) without a nested box.
  */
-export function TarsRecordRow({ state, icon, actor, lead, subject, values, status, detail, fullWidthDetail, actions, focusable, at, ref, ...rest }: TarsRecordRowProps) {
+export function TarsRecordRow({ state, icon, actor, lead, subject, wrapSubject, values, status, detail, fullWidthDetail, actions, focusable, at, ref, ...rest }: TarsRecordRowProps) {
   const position = useContext(TarsRecordPosition);
   const time = at ? <time dateTime={at} className={sx(styles.time, Boolean(position) && styles.timeLater)} data-tars-record-time="">
     {formatTime(at, { hour: "numeric", minute: "2-digit" })}</time> : null;
@@ -168,7 +169,7 @@ export function TarsRecordRow({ state, icon, actor, lead, subject, values, statu
           <span className={sx(styles.text)}>
             {/* The actor's glyph opens the first text, inside it, so a long sentence wraps after the glyph instead of leaving it alone on a line. */}
             {lead ? <span className={sx(styles.lead)} title={recordText(lead)} data-tars-record-lead="">{actor ? <TarsRecordActorMark actor={actor} /> : null}{lead}</span> : null}
-            {subject ? <span className={sx(styles.subject)} title={recordText(subject)} data-tars-record-subject="">{!lead && actor ? <TarsRecordActorMark actor={actor} /> : null}{subject}</span> : null}
+            {subject ? <span className={sx(styles.subject, wrapSubject && styles.wrapSubject)} title={recordText(subject)} data-tars-record-subject="">{!lead && actor ? <TarsRecordActorMark actor={actor} /> : null}{subject}</span> : null}
             {!lead && !subject && actor ? <TarsRecordActorMark actor={actor} /> : null}
           </span>
           {values ? <span className={sx(styles.values)}>{values}</span> : null}

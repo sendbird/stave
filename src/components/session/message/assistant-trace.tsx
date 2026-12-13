@@ -176,6 +176,8 @@ const AssistantTraceEntryView = memo(function AssistantTraceEntryView(args: {
   entry: AssistantTraceEntry;
   isStreaming: boolean;
   isLast: boolean;
+  previousApproval?: boolean;
+  nextApproval?: boolean;
   taskId: string;
   messageId: string;
   terminalStopReason?: string;
@@ -335,11 +337,13 @@ const AssistantTraceEntryView = memo(function AssistantTraceEntryView(args: {
     case "approval":
       return (
         <StepRail.Step
+          flushEnd={args.nextApproval}
           data-trace-anchor={entry.id}
           connector={!isLast}
           xstyle={[styles.railStep, styles.rowMotion]}
         >
           <TraceApproval
+            grouped={args.previousApproval || args.nextApproval}
             messageId={messageId}
             part={entry.part}
             requestedBy={entry.requestedBy}
@@ -693,6 +697,8 @@ export function AssistantMessageBody(args: {
             entry={entry}
             isStreaming={isStreaming}
             isLast={index === entries.length - 1}
+            previousApproval={entry.kind === "approval" && entries[index - 1]?.kind === "approval"}
+            nextApproval={entry.kind === "approval" && entries[index + 1]?.kind === "approval"}
             taskId={taskId}
             messageId={messageId}
             terminalStopReason={message.terminalStopReason}

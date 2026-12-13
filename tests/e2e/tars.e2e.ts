@@ -818,8 +818,9 @@ for (const lang of ["en", "ko"] as const) {
     const view = page.getByTestId("tars-view");
     const korean = lang === "ko";
     // Marked as Tars's own follow-up with its reason, never shown as the user's words.
-    await expect(view.locator('[data-tars-follow-up="blocked"]')).toContainText(korean ? "Tars 후속 확인 · 진행할 수 없음: Fix the flaky upload test"
-      : "Tars follow-up · Work cannot continue: Fix the flaky upload test");
+    const record = view.locator('[data-tars-follow-up="blocked"]');
+    await expect(record).toContainText(korean ? "자동 확인 · 진행 중단" : "Auto-check · Blocked");
+    await expect(record).toContainText("Fix the flaky upload test");
     await expect(view.getByText("Judge what it needs next", { exact: false })).toHaveCount(0);
     await expect(view.locator('[data-tars-message="message-follow-up"]')).toContainText(korean ? "업로드 테스트가 CI에서 계속 실패해" : "The upload test still fails on CI");
     // Ended work Tars stopped continuing (its continuations kept ending with the same result) says so once, in the conversation.

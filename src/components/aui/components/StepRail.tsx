@@ -109,6 +109,8 @@ export type StepRailStepProps = React.ComponentProps<"div"> & {
    * content. @default true
    */
   connector?: boolean;
+  /** Let consecutive items own their shared boundary. */
+  flushEnd?: boolean;
   /**
    * The mark that sits on the rail — a `StatusDot`, an object glyph, a
    * `Loader`. Sized and centred by the gutter, so pass the bare element.
@@ -129,6 +131,7 @@ function StepRailStep({
   children,
   className,
   connector = true,
+  flushEnd,
   marker,
   xstyle,
   ...props
@@ -159,7 +162,7 @@ function StepRailStep({
         ) : null}
         <div
           {...themeSlotProps("step-rail", "body")}
-          className={sx(bodyStyle)}
+          className={sx(bodyStyle, flushEnd && styles.flushEnd)}
         >
           {children}
         </div>
@@ -190,7 +193,7 @@ function StepRailStep({
           />
         ) : null}
       </div>
-      <div {...themeSlotProps("step-rail", "body")} className={sx(bodyStyle)}>
+      <div {...themeSlotProps("step-rail", "body")} className={sx(bodyStyle, flushEnd && styles.flushEnd)}>
         {children}
       </div>
     </div>
@@ -285,6 +288,7 @@ const styles = stylex.create({
     minInlineSize: 0,
     paddingBlockEnd: vars["--aui-space-12"],
   },
+  flushEnd: { paddingBlockEnd: 0 },
   /**
    * One deliberate step below `regular`, per the density contract in the AUI
    * README: `space12` → `space4`, not zero. At zero the connector's flexible

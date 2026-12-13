@@ -135,7 +135,7 @@ describe("automatic follow-up", () => {
   test("its line heads Tars's reply as one item: the reply hangs from the line's mark on the rail's text column", () => {
     const html = followUp({ state: "answered", reply: "The rebuild stopped.", decision: { reply: "The rebuild stopped.", actions: [] } });
     // One group, named by the line, with the line first and the reply inside its body; no user bubble.
-    expect(html).toMatch(/<div role="group" aria-label="Tars follow-up · Work cannot continue: goal"[^>]*data-tars-record-thread="">/);
+    expect(html).toMatch(/<div role="group" aria-label="Auto-check · Blocked: goal"[^>]*data-tars-record-thread="">/);
     const head = html.indexOf('data-tars-follow-up="blocked"');
     const body = html.indexOf("data-tars-record-thread-body");
     const reply = html.indexOf("data-tars-reply");

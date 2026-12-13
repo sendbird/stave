@@ -122,6 +122,8 @@ export const tarsRecordStyles = stylex.create({
     minWidth: 0, gridColumn: { default: null, [NARROW]: "1 / -1" }, gridRow: { default: null, [NARROW]: "2" },
   },
   lead: { minWidth: 0, color: vars["--aui-color-text"], fontWeight: vars["--aui-font-weight-medium"], overflowWrap: "anywhere", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
+  wrapSubject: { whiteSpace: "normal", wordBreak: "keep-all" },
+  followUpTitle: { minWidth: 0, overflowWrap: "anywhere", fontWeight: vars["--aui-font-weight-medium"], color: vars["--aui-color-text"] },
   subject: { minWidth: 0, color: vars["--aui-color-text"], overflowWrap: "anywhere", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
   /**
    * Who did it: a person for the user's own control, Tars's mark for what Tars

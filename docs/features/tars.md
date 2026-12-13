@@ -54,7 +54,9 @@ including plan files under `.stave/context/plans/` (32 KB total text limit).
 To share a document by link, paste the link into the message. Edit your
 direction and send; opening a draft starts no work and preserves existing draft
 text and attachments.
-On a task's reply or your own message, **Tars follow-up** drafts a
+On narrow screens, open **More conversation actions** below a reply to fork or roll back. Expand consecutive approvals to see who decided each request and when beside the tool name. Pending requests keep their own allow and deny buttons.
+
+On a task's reply or your own message, **Draft in Tars** drafts a
 follow-up in Tars with a bounded excerpt of that message, marked as untrusted
 context. Above the message box, **Context from:** names the source task (title
 and project) and **Sends to:** the work the draft goes to; they are
@@ -2048,13 +2050,13 @@ ask:
   helper's row that Bridge shows. Tars tells apart what the stage waits for. Only a stage
   whose agent blocked it for your input or permission asks you a question:
   Tars gets that question and the agent's suggested action in the agent's own
-  words, and the line reads **Tars follow-up · Needs your answer or approval**. A
+  words, and the line reads **Auto-check · Needs your answer or approval**. A
   stage awaiting your sign-off reads the same. A stage that one of Stave's own
   checks stopped (a required criterion not met or not verified, no report, the
   reporting tools unavailable, a failed stage action) or that the agent
   blocked on its environment or an outside service asks you nothing: the line
-  reads **Tars follow-up · A Stave check stopped progress** (in
-  Korean, **Tars 후속 확인 · Stave 검사에서 멈춤**), and Tars says what needs
+  reads **Auto-check · A Stave check stopped progress** (in
+  Korean, **자동 확인 · Stave 검사에서 멈춤**), and Tars says what needs
   verifying or which next step fits instead of saying the run asked you
   something. When the stage blocked on an acceptance criterion, the reason
   Tars reads says whether the stage report marked it **Not met** or **Not
@@ -2068,8 +2070,8 @@ ask:
   (or in the task of a helper the run delegated to), or
 - a question Tars asked became invalid because its work changed.
 
-The follow-up appears in the conversation as **Tars follow-up ·** its
-reason and the work's title (in Korean, **Tars 후속 확인 ·**), never as your words.
+The follow-up appears in the conversation as **Auto-check ·** its
+reason and the work's title (in Korean, **자동 확인 ·**), never as your words.
 That line heads Tars's reply: the reply and anything it proposes hang from the
 line's mark on the record rail, so they read as one item Tars wrote by itself.
 It goes through the same queue as your messages: it is only added while none

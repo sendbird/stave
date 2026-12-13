@@ -11,6 +11,7 @@ import { TarsBatchProposal, TarsBatchRecordEntry, useTarsBatchRecords } from "./
 import { tarsWorkspaceRecordId } from "@/lib/tars/workspace-action";
 import { tarsFollowUpNotice } from "@/lib/tars/events";
 import { TarsWorkSelection } from "./TarsWorkSelection";
+import { tarsRecordStyles as recordStyles } from "./tars-record.styles";
 import { tarsSelectionStyles as selectionStyles } from "./tars-selection.styles";
 import { setTarsDraftTarget } from "@/store/tars-draft-store";
 import { useEffect, useId, useImperativeHandle, useMemo, useRef, useState, type ReactNode, type Ref } from "react";
@@ -177,11 +178,13 @@ export function TarsConversationMessage({ message, receipts, name, busy, onCance
   // An automatic follow-up the work outran was never sent: its line says so itself, as one item, with no "Cancelled" status under it.
   const superseded = origin?.kind === "followUp" && message.state === "cancelled";
   // A chosen option is recorded on its card; an automatic follow-up (or a re-ask) says why it exists, with its time on the rail. Neither is shown as the user's words.
+  const followUpTitle = origin?.kind === "followUp" ? titleOf?.(origin.responsibilityId) ?? origin.responsibilityId : null;
   const originLine = origin?.kind === "reask" ? t(`shell:tars.decision.reaskLine.${origin.reason}`)
-    : origin?.kind === "followUp" ? t(`shell:tars.followUp.line.${origin.reason === "stageAsksUser" && origin.stage === "gate" ? "stageGate" : origin.reason}`, { title: titleOf?.(origin.responsibilityId) ?? origin.responsibilityId })
+    : origin?.kind === "followUp" ? t(`shell:tars.followUp.line.${origin.reason === "stageAsksUser" && origin.stage === "gate" ? "stageGate" : origin.reason}`)
       : null;
   const head = origin?.kind === "reask" ? <TarsRecordRow state="info" icon={MessageCircleQuestion} subject={originLine} data-tars-reask="" at={message.createdAt} />
-    : origin?.kind === "followUp" ? <TarsRecordRow state={superseded ? "skipped" : "info"} icon={RefreshCw} data-tars-follow-up={origin.reason} at={message.createdAt} subject={originLine}
+    : origin?.kind === "followUp" ? <TarsRecordRow state={superseded ? "skipped" : "info"} icon={RefreshCw} data-tars-follow-up={origin.reason} at={message.createdAt}
+      subject={originLine} wrapSubject values={<span className={sx(recordStyles.followUpTitle)}>{followUpTitle}</span>}
       detail={superseded ? <TarsRecordDetail data-tars-follow-up-superseded="">{t("shell:tars.followUp.superseded")}</TarsRecordDetail> : null} />
       : null;
   const ci = message.state === "answered" && message.decision?.ciFailureHead && userWords ? tarsCiPullRequest(message.text) : null;
@@ -228,7 +231,7 @@ export function TarsConversationMessage({ message, receipts, name, busy, onCance
   return <div className={sx(chrome.exchange)} data-tars-message={message.id} data-tars-message-origin={origin?.kind}>
     {head
       // The origin line heads everything the follow-up led to, so its reply reads as Tars's own and never as a separate record and message.
-      ? <TarsRecordThread head={head} role="group" aria-label={originLine ?? undefined}>{outcome}</TarsRecordThread>
+      ? <TarsRecordThread head={head} role="group" aria-label={followUpTitle ? t("shell:tars.followUp.line.withTitle", { reason: originLine, title: followUpTitle }) : originLine ?? undefined}>{outcome}</TarsRecordThread>
       : <>
         {origin?.kind === "answer" ? null
           // The user's words sit on the trailing side in a bubble no wider than they need, under what came with them; Tars's reply reads full-width.

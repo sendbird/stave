@@ -143,6 +143,9 @@ function TranscriptApproval({
 
   const theme = themeProps("approval");
   const compact = density === "compact";
+  const grouped = density === "grouped";
+  // Keep explanatory notes underneath the command. Only short metadata moves.
+  const inlineAudit = grouped && audit && outcome.note == null;
   const shortcutLive =
     allowOnceShortcut != null && !resolved && !busy && onDecide != null;
 
@@ -201,16 +204,16 @@ function TranscriptApproval({
       aria-busy={busy || undefined}
       aria-labelledby={titleId}
       className={cx(
-        sx(agentSurface.decision, compact && styles.compactRoot, xstyle),
+        sx(agentSurface.decision, compact && styles.compactRoot, grouped && styles.grouped, grouped && resolved && styles.history, xstyle),
         theme.className,
         className,
       )}
-      data-density={compact ? "compact" : undefined}
+      data-density={density === "default" ? undefined : density}
       // `group`, not `region`: a transcript can hold a dozen of these, and a
       // dozen landmarks is a landmark list nobody can use.
       role="group"
     >
-      <div className={sx(agentSurface.metaRow, styles.header)}>
+      <div className={sx(agentSurface.metaRow, styles.header, inlineAudit && styles.historyHeader)}>
         <span
           {...themeSlotProps("approval", "title")}
           className={sx(agentSurface.metaRowLabel, styles.title)}
@@ -218,6 +221,7 @@ function TranscriptApproval({
         >
           {title}
         </span>
+        {inlineAudit ? <ApprovalAudit id={auditId} outcome={outcome} xstyle={styles.inlineAudit} /> : null}
         {risk == null ? (
           statusWord
         ) : (
@@ -249,6 +253,7 @@ function TranscriptApproval({
             agentSurface.well,
             styles.arguments,
             compact && styles.compactArguments,
+            grouped && resolved && styles.historyArguments,
           )}
         >
           {argumentRows.map((row) => (
@@ -271,7 +276,7 @@ function TranscriptApproval({
       )}
 
       {resolved ? (
-        audit ? (
+        audit && !inlineAudit ? (
           <ApprovalAudit id={auditId} outcome={outcome} />
         ) : null
       ) : (
@@ -341,6 +346,11 @@ function TranscriptApproval({
 }
 
 const styles = stylex.create({
+  grouped: { paddingBlock: vars["--aui-space-8"] },
+  history: { gap: vars["--aui-space-4"] },
+  historyHeader: { columnGap: vars["--aui-space-8"] },
+  inlineAudit: { marginInlineStart: "auto", maxInlineSize: "100%" },
+  historyArguments: { paddingBlock: vars["--aui-space-8"] },
   header: {
     flexWrap: "wrap",
     rowGap: vars["--aui-space-4"],
