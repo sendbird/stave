@@ -1,8 +1,9 @@
 # Tars
 
-Tars is your personal representative in Stave: one ongoing conversation,
+Tars is your personal representative in Stave: an ongoing conversation,
 reachable from every workspace, where you ask about your work, shape plans and
-hand over outcomes. When you explicitly ask it to do something, it delegates
+hand over outcomes. You can keep several of them as [profiles](#profiles),
+each with its own conversation, work and instructions. When you explicitly ask it to do something, it delegates
 the work to a supervised agent team in an isolated copy of your repository,
 follows it until the result is verified and comes back to you when a decision
 is needed. Its name, instructions, conversation and responsibilities persist
@@ -53,7 +54,9 @@ including plan files under `.stave/context/plans/` (32 KB total text limit).
 To share a document by link, paste the link into the message. Edit your
 direction and send; opening a draft starts no work and preserves existing draft
 text and attachments.
-On a task's reply or your own message, **Tars follow-up** drafts a
+On narrow screens, open **More conversation actions** below a reply to fork or roll back. Expand consecutive approvals to see who decided each request and when beside the tool name. Pending requests keep their own allow and deny buttons.
+
+On a task's reply or your own message, **Draft in Tars** drafts a
 follow-up in Tars with a bounded excerpt of that message, marked as untrusted
 context. Above the message box, **Context from:** names the source task (title
 and project) and **Sends to:** the work the draft goes to; they are
@@ -123,6 +126,95 @@ question's selected target. PR requests still use the existing completed-work
 checks and final publish confirmation. Persistent HTML artifacts and completed-work
 continuation belong to their own contracts; this selection layer stores neither
 HTML nor a second execution engine.
+
+## Profiles
+
+A profile is a Tars of its own: a name, a purpose, instructions, the
+repositories it works in, and its own conversation, work and message draft.
+Every profile's work keeps running whichever one is on screen. Stave starts
+with one profile, the default one, which holds everything Tars did before
+profiles existed and cannot be archived.
+
+**Switch.** The title of the Tars header is the profile switcher. It names the
+profile on screen and shows an amber count when work in *another* profile needs
+you. Open it with a click or with Enter, move with the arrow keys and choose a
+profile: each is listed with what runs and what needs you in it. Switching
+changes the conversation, the Work tray and where the message box sends; what
+you typed stays with the profile you typed it in and is there when you come
+back, after a restart too. The sidebar's Tars entry counts what runs and what
+needs you across all profiles.
+
+**Create.** Choose **New profile…** in the switcher. **Start from** offers six
+starting points that fill the form, and every field can be changed before you
+create the profile:
+
+| Template | For |
+| --- | --- |
+| **General** | Any request in any repository. |
+| **Bug fixer** | Reproducing a bug, fixing its cause and proving the fix with a test. |
+| **PR finisher** | Carrying open pull requests through review comments and failing checks. Starts with three pieces of work at a time. |
+| **Researcher** | Answering a question from the code and its history without changing files. |
+| **Docs keeper** | Keeping documentation in step with the code. |
+| **UI polisher** | Fixing layout, spacing and visual defects with the design system. |
+
+Nothing is created until you press **Create**. A profile has:
+
+- **Name** (unique among active profiles) and a one-line **Purpose**.
+- **Instructions**, added after Tars's standing instructions for this
+  profile's conversation and its work.
+- **Repositories**: all of them, or the registered ones you pick. Asked for
+  work outside them, the profile says it is out of scope and names a profile
+  that covers that repository. It starts work there only when you ask for it in
+  your own message and confirm the card; work that Tars itself follows up on
+  never leaves the scope.
+- **How independently it acts** and **Reasoning model**: the same as Tars
+  settings, or the profile's own. A model from another provider uses that
+  provider's default account.
+- **Work at the same time**: how many of the profile's pieces of work run at
+  once (a new profile starts with one). More waits in that profile's queue.
+  The limit across all profiles in Tars settings still applies.
+
+**Suggested for you.** When the work you gave the default profile points to a
+habit, the New profile dialog opens with up to three suggestions, each with
+the count it rests on ("10 of the 12 pieces of work in the last 60 days were
+bug fixes."). **Use** fills the form, which you can still change, and creates
+nothing; the X puts a suggestion away for good, and so does creating its
+profile. Stave counts this on your device from the saved work: no model is
+asked and nothing is sent anywhere. The rules are fixed:
+
+- Only work given to the default profile in the last 60 days counts, and
+  nothing is suggested under eight pieces of work.
+- A kind of work (bug fixes, pull requests and reviews, investigations,
+  documentation, interface work) is suggested when at least four pieces of
+  work and a quarter of them were of that kind. The kind is read from each
+  work's title, in English or Korean, and from a Debugger assignment.
+- A repository is suggested when the work spans more than one repository, at
+  least four pieces of work and half of them were in it, and no active
+  profile's repositories already include it. It fills a General profile for
+  that repository.
+- Dismissals are remembered on this device.
+
+**Manage.** **Manage profiles…** lists every profile with **Open**, **Edit**,
+move up and down, keep at the top, and **Archive**. Archiving hides a profile
+and keeps its whole history; **Restore** brings it back. A profile cannot be
+archived while it has work that has not ended or a message still being
+answered: the list says which, so you can finish or stop it first.
+
+**What belongs to a profile, and what is shared.** Per profile: name, purpose,
+instructions, repositories, autonomy level, reasoning model, concurrent work
+limit, the conversation and its clears, the work, the message draft, the
+"while you were away" summary, and the **Always allow** rules saved from its
+cards (a rule saved in one profile never allows an action in another; the
+default profile's rules are the ones in Tars settings). Shared by all
+profiles: standing instructions, execution model and turn budget, the agents
+Tars may use, the **Never do** rules, the limit on work across all profiles,
+how long ended work stays in the panel, and usage. **Tars settings** therefore
+says so on a profile other than the default and links to **Edit this
+profile…**.
+
+With more than one profile, a notification names the profile its work belongs
+to ("PR finisher needs your decision: ..."), and opening it, or opening Tars
+work from Bridge or a task, shows that profile.
 
 ## How it works
 
@@ -219,8 +311,26 @@ starts one **Automatic follow-up** turn of its own to explain and advise. See
 [Automatic follow-up](#automatic-follow-up) for the exact rules.
 
 **Ownership.** Work Tars delegated is held by Tars and carries a **Tars**
-owner label in Fleet and on the task's run line. You can continue in its task
-yourself (for example "implement it and open the PR"): the responsibility stays
+owner label in Bridge and on the task's run line. Working in its task yourself
+does not take the work from Tars: a message you send there, or a **Stop**,
+applies to that turn only. Only **Take over** hands the work to you.
+
+- **A message while Tars's run is going** is your own turn in the task. While
+  it runs the work reads **Working** with "You are working in this task. Tars
+  continues when your turn ends." Tars starts nothing in the task meanwhile:
+  the run starts no turn beside yours, and a command that would start or move
+  the run (resume, retry stage, skip stage, approve stage, request changes) is
+  refused as busy, whoever asks. When your turn ends the same run goes on under
+  Tars.
+- **Stop** halts the turn that is running. The run is held, not cancelled, and
+  the work reads **Paused** with "You stopped a turn in this task." Tars
+  resumes the run by itself once your next turn in the task has ended and the
+  task is free; it never restarts the stopped turn on its own before that.
+  **Resume** continues at once. A pause from the work's card or Bridge is not
+  lifted this way: it stands until you resume.
+
+You can also continue in the task after Tars's run ended (for example
+"implement it and open the PR"): the responsibility stays
 open and follows the task. On its next pass (within a few seconds) the work
 follows the run you started, which keeps your own permission; the work's state,
 report and outputs, including a pull request that run opened, follow it, and
@@ -228,35 +338,61 @@ the earlier run stays in the work's history. This also applies after the work
 ended (completed or result ready). Tars only ever follows a run in the work's
 own task, in its execution workspace and repository.
 
-Tars **observes your run and does not act in it.** Everything Tars may do by
+While your run is going, Tars **observes it and does not act in it.** Everything Tars may do by
 itself was granted for the run it started: publishing for a pull request goal,
 answering ordinary questions, run controls (resume, retry, message and the
 rest) and delivering queued follow-ups. None of it carries over to your
-run. If Tars thinks something should be done there, it asks on a decision card
+run while it goes on. If Tars thinks something should be done there, it asks on a decision card
 for that run, and only your confirmation applies it. A control is checked
 against the run and revision it was approved for just before it acts: when you
 started a newer run in the meantime it is refused and nothing happens. A
 follow-up waiting for Tars's run is never said to yours; it is marked not sent.
-Tars never treats its own check of your run as the goal reached. When your run
-produced what the goal asks for (a completed report; for a pull request goal, a
-pull request GitHub shows from the work's branch to the base Tars would
-publish to, both in the work's own repository (the execution workspace's
-`origin`: the same host, owner and name, so not a fork, another repository with
-the same branch names, or a repository of the same name on another GitHub
-server), whose head carries the branch's commits; merged, for a merge goal), the work is recorded as finished by you,
-with the pull request number, and the record says Tars did not verify it. Tars
-does not publish your run's work. Otherwise the work stays open and says your
-run ended without reaching the goal. When the repository cannot be determined
-or GitHub cannot be read, the work stays open. When the report links several
+
+When your run ends, Tars still owns the work and carries on from what the run
+left:
+
+- **Your run opened the pull request the goal asks for** (a pull request
+  GitHub shows from the work's branch to the base Tars would publish to, the
+  branch the work was requested from, or the repository's default branch, all
+  in the work's own repository (the execution workspace's `origin`: the same
+  host, owner and name, so not a fork, another repository with the same branch
+  names, or a repository of the same name on another GitHub server), whose
+  head carries the branch's commits; merged, for a merge goal). The work is
+  recorded as finished by you, with the pull request number, and the record
+  says Tars did not verify it. Tars opens no second pull request.
+- **Your run completed with a report.** If the report would complete the work,
+  the work waits for you to **Accept as done**, **Resume**, or **Cancel work**.
+  The report answers your run's own request, so you confirm whether it
+  finished the work Tars was given. A result ready for a pull request or
+  merge goal stays ready. Confirm before Tars publishes it, and confirm
+  separately before Tars merges it or enables auto-merge. This applies at
+  every autonomy level and for every saved rule.
+- **Your run opened the work's pull request and a merge goal still waits for
+  the merge.** The work is **Blocked** with the choices below, and the pull
+  request is read again every few minutes until it is merged.
+- **You cancelled or stopped your run, or it left no report Tars can read.**
+  The work is never cancelled with your run. When the work's own pull request
+  was already open and the goal reached, the work stays **Finished** with that
+  pull request, and the record says Tars did not verify what your later run
+  changed. Otherwise Tars cannot tell where the work stands, and it is
+  **Blocked** with three choices: **Resume** starts a new run in the same task
+  that inspects what is there and then finishes and verifies the original
+  request; **Accept as done** records the work as finished by you; **Cancel
+  work** ends it.
+
+A pull request Tars already opened for the work stays on the work through all
+of this, whether you sent a message, stopped a turn, or started and ended a
+run of your own. When the repository cannot be determined or GitHub cannot be
+read, your run's pull request does not count. When the report links several
 pull requests, they are read newest mention first, at most ten, until one
-counts, so a closed or unrelated one never hides it; an open pull request is
-read again every few minutes until it is merged.
+counts, so a closed or unrelated one never hides it.
 
 Your explicit **Pause**, **Take over** and **Cancel** work as before. **Take
-over** (from the work's card, Fleet or the task), or releasing or changing the
+over** (from the work's card, Bridge or the task's run line), or releasing or changing the
 task's agent, makes the work yours; from then on Tars no longer watches or
 resumes it, and only an explicit **Hand back** returns it. Work you paused
-through Tars or cancelled is not followed.
+through Tars or cancelled is not followed. Work that an earlier version left
+taken over after a Stop in its task stays taken over until you hand it back.
 
 **Persistence and restart.** The conversation, settings, responsibilities,
 decisions and their records are saved. After a restart Tars reconnects to the
@@ -310,15 +446,21 @@ Stave saves the selected contents with the message and passes them to the
 conversation model. A retry uses the same snapshot; switching workspaces or
 reopening Stave preserves the attachments in the conversation. A sent message
 shows its images as the same small previews, in the order attached, and its
-text files as chips with their name, type and size. Select an image, or press
-Enter or Space on it, to open it full size; the message's other images are a
-step away with the arrow keys or the viewer's buttons, and Escape or the close
-button returns focus to the image you opened. Each preview reads that one image
-from the saved message when it is shown; the conversation refresh itself
-carries names, types and sizes only, never a text file's contents. An image
-that cannot be read for its preview shows as a chip instead. Beyond previews,
-Stave reads the saved contents only for Tars's own
-reasoning turn on that message and for the first turn of the work it delegates. Attached
+text files as chips with their name, type and size. Select a preview or press
+Enter or Space. The arrows browse saved images across the loaded conversation.
+Home and End jump to the first and last image. Choose **Download image** to
+save the current image or Escape to return to the original thumbnail.
+Unsent previews stay together in their own viewer.
+
+Select a sent text file to see the saved copy and choose **Download file**.
+The preview reads only that attachment from the message in the current
+profile. It never follows a local path. The conversation refresh still carries
+only names, types and sizes. An unavailable image appears as a chip and an
+unavailable text file shows a notice. Web links in your message open on
+selection. Use the work name above a targeted message to inspect the work
+and its arrow to open the linked task when available.
+
+Attached
 material supplies context and does not authorize delegated work on its own.
 You can discuss attachments without text; to start work, include a written
 instruction with them. The host refuses delegation from an attachment-only message.
@@ -408,8 +550,9 @@ reports on the work.
   the lead nor its helpers may push, open pull requests, merge, deploy, send
   messages or spend money. Stave itself
   commits, pushes and opens a **draft** pull request automatically for a verified
-  PR goal or matching saved allow rule at Balanced or Hands-off, or after you confirm a publish card; nothing is ever
-  merged, deployed or force-pushed. Agents that publish or deliver outside the
+  PR goal or matching saved allow rule at Balanced or Hands-off, or after you confirm a publish card. Stave merges
+  that pull request only through the merge action in [Merge a published pull request](#merge-a-published-pull-request); nothing is
+  deployed or force-pushed. Agents that publish or deliver outside the
   workspace, such as Shipper, are never used. This is enforced by refusing
   publishing agents and by authorizing no publishing stage; it is not a shell
   sandbox, so the task's provider permissions and safety controls still apply.
@@ -481,7 +624,7 @@ reports on the work.
   approval waits for your confirmation (**Approve**) and is never a recommended or default
   choice. Your words reach the run only while no turn runs in its task;
   otherwise say them in the task or ask again after the turn.
-- **Never through Tars.** Merging, deploying, force-pushing, arbitrary task deletion, permanent tool approvals, spending money and
+- **Never through Tars.** Merging anything but the pull request Tars published, force-pushing, arbitrary task deletion, permanent tool approvals, spending money and
   messaging other people are not available through Tars at all.
 - **Message limits.** A message holds up to 32,000 characters and at most 32
   messages can be outstanding. A message too long to sit in the run's
@@ -564,7 +707,7 @@ short form at any time.
 ### 2. Answer decisions
 
 When Tars cites an earlier observation for a question, **Prior evidence**
-shows the source and result it cited. Fleet and the task's return summary
+shows the source and result it cited. Bridge and the task's return summary
 show the same options, reasons, recommendation and evidence while the
 decision waits. Open the decision in Tars to answer it.
 
@@ -586,7 +729,7 @@ Answer whichever way is handy:
   it leaves the item waiting and moves to the next item, or back to the message
   box when it is the only one.
 - **Dismiss** closes the card for good without choosing anything. Nothing is
-  applied, and the decision leaves the tray and Fleet.
+  applied, and the decision leaves the tray and Bridge.
 - **Words**: reply "1" to "4", or "yes", "ok", "네" and similar to pick the
   recommended option, when exactly one decision waits in Tars's newest message.
 
@@ -608,8 +751,10 @@ explicitly. Details are in [Decisions](#decisions).
 
 You can ask in words too ("run the queued work now", "바로 실행해"). Start now,
 pause and take over apply at once at the default level. Resume follows the
-autonomy level; hand back and cancel always need confirmation. **Stop** in a Tars task or in
-Fleet pauses the work rather than cancelling it.
+autonomy level; hand back and cancel always need confirmation. **Stop** in a Tars task
+halts that turn and holds the run without cancelling it; Tars goes on after
+your next turn there (see **Ownership**). **Pause** in Bridge pauses the work
+until you resume it.
 
 Words also reach what you would do to the run in its task. The autonomy policy
 decides confirmation, and the run checks its own state again, so a command that does not
@@ -705,7 +850,7 @@ when it needs them. If opening a task fails, choose **Retry opening task** or
 
 A request that is no longer waiting, or a set of requests that changed since
 you saw it, is refused instead of answering something else. These answers are
-confirmed only on the conversation card that shows them: the tray and Fleet
+confirmed only on the conversation card that shows them: the tray and Bridge
 name the waiting proposal and lead you to Tars instead of offering
 **Confirm**. A stage command applies only to the stage attempt Tars had observed at
 the revision you saw; if the run moved to another stage or attempt since, it
@@ -732,16 +877,18 @@ no Undo. Clearing keeps its separate Undo.
 - **Composer**: while work runs, one status line above the message box says
   how many pieces run now; selecting it opens the Work tray. It steps aside while the timeline of the only running task is open.
 - **Work** tray: the header indicator ("1 needs you · 2 in progress · 3 done")
-  opens lanes **Needs you**, **In progress**, **Done** and **Outputs**. Each
-  card reads in three lines (its title, one sentence, its state with one
-  action); its title opens the detail with everything else (see
+  opens three groups, **Needs you**, **In progress** and **Done**; the
+  **Outputs** button in the tray's title bar lists what the work produced. Each
+  card has its title, which opens the work's task, one line that says who has
+  to do what next, and at most one button; the history or chevron button beside the title opens
+  the detail with everything else (see
   [Work cards](#work-cards-and-the-while-you-were-away-summary)). When the card has an Agent run, **View progress** opens its turns and stage progress in the Agent panel.
 - **While you were away**: when you return after ten minutes or more, one
   summary card sits in the conversation where you left.
 - **Side view**: **Request**, **Report**, **Changes**, **Timeline** and **Review** of one
   responsibility, opened from an output, a flow stage or your words.
-- **Fleet**: the **Tars** owner label and **Tars decision** rows in
-  [Fleet](fleet-needs-me.md)'s attention inbox.
+- **Bridge**: the **Tars** owner label and **Tars decision** rows in
+  [Bridge](fleet-needs-me.md)'s attention inbox.
 - **Task**: **Open task** leads to the execution conversation, where you answer
   the run's tool approvals and questions.
 - **Agents**: the Supervisor's **Work** list includes Tars's work once you turn
@@ -749,7 +896,7 @@ no Undo. Clearing keeps its separate Undo.
 
 While work runs, its card's detail shows the selected model and effort for the current attempt’s latest linked turn, including user replies, below the branch, for example **GPT-6.1 Sol · High**. An unreported effort is omitted; without a model selection the detail says **Checking model**. These are routing selections, not provider-confirmed execution values. Paused, queued and ended work does not show a current model.
 
-Use the **Group by project** icon beside the Work tray title to fold work and outputs by project within each lane. Its tooltip names the option, and it highlights while grouping is on. The title row stays above the scrolling list without a separate toolbar row. Project counts count work cards or outputs, not attention requests. Registered project names are used when available, otherwise the repository folder name; missing ownership appears as **Unknown project**. Queued work stays outside project groups in its existing order across all projects; drag and earlier/later actions still change that global queue. Lane filters, Clear and Undo keep their existing scope. The grouping choice lasts while the tray is open.
+Use the **Group by project** icon beside the Work tray title to group work and outputs by project within each lane. Its tooltip names the option, and it highlights while grouping is on. The title row stays above the scrolling list without a separate toolbar row. Project counts count work cards or outputs, not attention requests. Registered project names are used when available, otherwise the repository folder name; missing ownership appears as **Unknown project**. Queued work stays outside project groups in its existing order across all projects; drag and earlier/later actions still change that global queue. Lane filters, Clear and Undo keep their existing scope. The grouping choice lasts while the tray is open.
 
 ## FAQ and troubleshooting
 
@@ -783,7 +930,7 @@ PR for it", "PR 올려줘"). Either way a confirmation card shows the
 repository, base and head branch, changed files, the commit message and pull
 request title you can edit, and the body. Press **Open PR** or Enter to
 publish; Decline or Esc publishes nothing. The pull request opens as a draft
-and is never merged by Stave.
+and is merged only when you ask Tars to merge it.
 
 **Publishing was refused or stopped.** The card or its line says why: the work
 is not completed or was accepted without a Stave-verified check, it changed
@@ -804,9 +951,14 @@ same ask, or continuations that ended with the same result), or after five
 continuations of ended work since your last action, the decision is yours; the
 conversation and the work's card say so.
 
-**Stop paused the work instead of cancelling it.** That is intended while Tars
-holds the work. Take it over or cancel the responsibility if you want it to
-end.
+**Stop held the run instead of cancelling it.** That is intended while Tars
+holds the work: Stop ends the turn, not the work. Tars continues after your
+next message in the task, or when you press **Resume**. Take the work over or
+cancel the responsibility if you want Tars to stop working on it.
+
+**I sent a message in a Tars task and Tars waited.** While your own turn runs
+there Tars starts nothing in the task, and a resume or stage command is
+refused as busy. It continues when your turn ends.
 
 **I cannot change the task's agent.** Changing it would end Tars's run. Take
 the work over first.
@@ -945,14 +1097,14 @@ the one clear that also changes work: it cancels Tars's unfinished work.
   be dismissed, even after a failure or a restart; only retrying the reset
   settles it. A refused cancellation keeps its question visible. Resetting more than 1,000
   work items is refused before any cancellation.
-- **Done and Outputs.** **Clear** in the tray's **Done** section hides ended
-  work's cards; **Clear** in **Outputs** hides ended work's outputs. Only ended
+- **Done and Outputs.** **Clear** in the tray's **Done** group hides ended
+  work's cards; **Clear** in the **Outputs** list hides ended work's outputs. Only ended
   (completed or cancelled) work is hidden; running, waiting, paused, blocked
   and taken-over work never is, and neither is completed work whose PR
   is still committing or pushing, failed and waiting for a retry, or proposed
   and waiting for your confirmation. The section then says how many ended
   items it hides, with **Undo** for the latest clear; clearing the conversation
-  afterwards keeps that **Undo**. Hidden work stays in Fleet
+  afterwards keeps that **Undo**. Hidden work stays in Bridge
   and in its task, and Tars can still report on it.
 - **By asking.** Say "clear the chat", "대화 지워줘", "done 정리해줘",
   "In Progress 정리해줘", "reset Work" or "clear everything". Tars proposes one
@@ -1034,7 +1186,7 @@ unattended.
 ## Follow and control work
 
 The **Work** tray (**맡긴 일** in Korean) shows responsibilities, priority,
-required criteria, status and any waiting or failure detail. Tars, Fleet and
+required criteria, status and any waiting or failure detail. Tars, Bridge and
 the owner labels update as soon as Tars saves a change; nothing polls, and the
 conversation also reads again when the window regains focus. Status sentences
 Tars writes itself (such as "waiting for your answer or approval") appear in
@@ -1109,8 +1261,8 @@ or changed ownership are refused without creating replacement work.
 Control details beyond the [quick start table](#3-control-work):
 
 - **Take over** keeps the run paused for you rather than ending it. Taking over
-  a task's run from the task itself or from Fleet has the same effect (see
-  [Controls from Fleet and the task](#controls-from-fleet-and-the-task)).
+  a task's run from the task itself or from Bridge has the same effect (see
+  [Controls from Bridge and the task](#controls-from-fleet-and-the-task)).
 - **Hand back** continues within the same registered scope and, because you
   may have changed the result, completes the responsibility only after a final
   verification done after the hand-back. Handing back during the final
@@ -1195,60 +1347,105 @@ already running.
 
 ### Work cards and the "while you were away" summary
 
-A work card in the tray reads in three lines:
+A work card in the tray reads top to bottom:
 
-1. **The work's title.** It is also the control that opens the card's detail.
-2. **One sentence**: what the work is doing now, what it needs from you, or
-   what came out.
-3. **The state and one action.** The state is one of the six every task uses,
-   decided by the same rule as the Task panel (`resolveTaskUserState`), so a
-   card has no state words of its own.
+1. **The work's title.** It is a link that opens the work's task, where the
+   run's conversation is. Work that has no task yet (it is queued or its
+   workspace is still being prepared) shows the title as plain text, with a
+   tooltip that says the task opens once the work starts. The chevron button
+   at the end of the title's line opens and closes the card's detail.
+2. **One line that says who has to do what next**, as "who: what". The first
+   word is one of four: **You**, **Tars**, **Waiting** or **Done**.
+3. **Shortcuts and one button.** The shortcuts lead to what the work made:
+   **PR #n** (opens in the browser), **n changed files** (opens the side
+   view's **Changes**) and **Workspace** (switches to the work's workspace).
+   Each is a real link or button, reachable with Tab, and is left out when its
+   target does not exist: no pull request yet, no recorded changes, or a
+   workspace that was archived. The one button is the step the line calls for.
+   A card with neither shortcuts nor a button has no third line.
 
-| State | When | Sentence | The one action |
-|---|---|---|---|
-| **Working** | The work has started and is in Tars's hands. Only work that actually runs wears the moving mark. | What Stave last observed ("Running the tests · updated just now"), else the stage in hand. | **Open task**. |
-| **Waiting** | Nothing is wrong and nobody has to act. The work has not started: it is queued, or its workspace is still being prepared. Or its run waits for a usage reset with a known time or the outside event it asked to be woken by (PR checks, a review, a set time, a helper finishing) and resumes on its own. Or the work is held by choice, which is not a stop: it was paused, or you took it over. | What it waits for: for queued work, the scheduler's reason ("Execution limit reached (1 active / 1 allowed)…"); for work being prepared, "Preparing the workspace. The work starts once it is ready."; for a waiting run, when it resumes in the run's own words ("Waiting for usage reset at 3:00 PM…"); for paused work, that it is paused (or the words saved with the pause); for work you took over, that you hold it. | None, except where you can end the wait: **Start now** for queued work, **Resume** for paused work, **Hand back** for work you took over. |
-| **Waiting for you** | Tars proposes a control, asks a question, or could not verify a reported completion; a question, an approval or a stage sign-off waits in the work's task or in a helper's task; a result waits for your check. | The proposal, the question or the request. | **Confirm …** for a proposal (danger tone when it cannot be undone); **Answer**, which shows the decision card above the message box; **Open task** for a request, which opens the task the request waits in (a helper's task when a helper asks); **Open report** for a result. |
-| **Blocked** | Tars could not finish the work, its task's turn failed, its run's stage blocked or got stuck, or a pause ended with Tars no longer in charge of the task. | Why. | **Open report** for work Tars could not finish; otherwise **Resume**. |
-| **Finished** | The work completed. | Its pull request, else the first sentence of the run's summary. | **Open PR #n**, else **Open report**, else **Open task**. |
-| **Stopped** | The work was cancelled. | Why. | **Open report**, else **Open task**. |
+The group a card sits in follows the first word of its line, so the line, the
+group and the counts cannot disagree:
 
-A card shows no action when none applies: work whose run resumes on its own
-needs nothing from you, and work still being prepared has no task to open yet
-(its detail then offers no **Open task** either). Work that has not started
-never reads **Working**, and a card never says "has not started" beside
-**Working**.
+| Line starts with | Group | When |
+|---|---|---|
+| **You** | **Needs you** | Tars proposes a control or asks a question; a question, an approval or a stage sign-off waits in the work's task or a helper's task; a result waits for your check or for publishing; or the work stopped and only you can clear it. |
+| **Tars** | **In progress** | Tars is preparing the workspace, working a stage, waiting for a helper, checking work already in the task, opening a pull request, or looking at the latest change. Only work that actually runs wears the moving mark. |
+| **Waiting** | **In progress** | Nobody has to act: the work is queued; its run waits for a provider limit to reset, an outside event or Tars's next check; you are working in its task; or it is held by choice, because you paused it, stopped a turn in its task or took it over. |
+| **Done** | **Done** | The work completed or was cancelled. |
+
+The line and the button for each case:
+
+| Line | Button |
+|---|---|
+| **You: confirm Tars's proposal to …** (pause, resume, cancel, hand over, start now, add turns, retry or skip a stage, sign off, approve, deny, answer, send, request changes) | **Confirm …**, in danger tone when it cannot be undone. |
+| **You: answer "…"**, **You: decide whether this is done — no check confirmed it** | **Answer**, which shows the decision card above the message box. |
+| **You: approve …**, **You: answer the request waiting in the task**, **You: answer it yourself — the same question kept coming back** | **Open task**, which opens the task the request waits in (a helper's task when a helper asks). |
+| **You: sign off the … stage** | **Review**, which opens that task. |
+| **You: check the result and accept it**, **You: decide how to continue — the same result kept coming back** | **Open report**. |
+| **You: confirm publishing to open a PR** | **Publish**. |
+| **Tars: opening the pull request** | None. |
+| **You: retry publishing — …** (the reason) | **Publish**. |
+| **You: review PR #n** | **Open PR #n**. |
+| **You: see which criteria are unmet**, **You: check the result — stopped as a likely loop**, **… it ran too long**, **You: see what was not verified**, **You: see what failed** | **Open report**. |
+| **You: see why it stopped**, **You: check the task — Tars could not read it**, **You: continue in the task — it is controlled there now**, **You: clear what blocks it: "…"** | **Open task**. |
+| **You: cancel and ask again — its task is gone**, **… its source workspace left the project**, **… the saved copy of your changes is gone** | **Cancel work**. |
+| **You: resume so Tars can check what your run did**, **You: check the post-create command, then resume**, **You: make the Supervisor agent available, then resume**, and the four pauses Stave made (**check the task, then resume**; **resume to continue with the new provider settings**; **resume, or tell Tars what to do — what it waited for did not happen**; **resume to continue past the old turn limit**) | **Resume**. |
+| **You: ask Tars to check again — its last check is out of date**, **You: ask Tars to start this again — its task changed** | **Follow up**, which puts the work in the message box as the subject of your next message. |
+| **You: retry the stage — it could not start**, **… no report came back** | **Retry stage**. |
+| **You: raise the daily limit, or wait for it to reset** | **Change limit**, which opens Tars settings. |
+| **Waiting: a free slot — 1 of 1 running**, **Waiting: Stave is saving other changes — starts shortly**, **Waiting: its turn in the queue** | **Start now**. |
+| **Waiting: paused by you**, **Waiting: your next message in the task, or resume** | **Resume**. |
+| **Waiting: you took this over** | **Hand back**. |
+| **Waiting: provider limit resets …**, **Waiting: …** (the outside event), **Waiting: Tars checks again at …**, **Waiting: you are working in the task — Tars continues when you finish**, **Waiting: your follow-up starts when a slot is free** | None. |
+| **Tars: preparing the workspace**, **Tars: on stage …**, **Tars: working — no progress reported yet**, **Tars: working — nothing seen for 5m**, **Tars: waiting for a helper to finish**, **Tars: checking the work already in this task**, **Tars: looking at the latest change** | None. |
+| **Done: PR #n open**, **Done: PR #n merged**, **Done: PR #n open — your later run left no result** | **Open PR #n**. |
+| **Done: PR merged — the workspace was kept: …** (see [Archive after a merge](#archive-after-a-merge)) | **Open PR #n**. |
+| **Done: …** (the first sentence of the run's summary, else that the requested goal is complete), **Done: accepted by you without a verified check**, **Done: cancelled — changes already made stay** | **Open report**. |
+| **Done: finished by you in the task — not verified by Tars** | None. |
+
+A card shows at most one button, and none when no step is yours or the button
+would lead nowhere: a report opens only where this view can open the side
+view, and ended work opens its report once its run has been read. Every other
+control is in the detail. The rule is one function,
+`tarsNextStep` in `src/lib/tars/next-step.ts`, with the wording and the button
+in `tarsNextAction` (`src/lib/tars/card-view.ts`); tests:
+`tests/tars-next-action.test.ts`.
 
 A card never grows wider than the tray. Its title wraps beside the chevron,
-its sentence takes two lines at most (a live line such as "No update for 5m ·
-progress may be out of date" takes one and ends in an ellipsis when it is
-longer than the card), and the action stays inside the card on the state's
-line, down to a 360 px wide window in both languages and both densities.
+its line takes two lines at most and ends in an ellipsis when it is longer,
+and the shortcuts and the button stay inside the card, wrapping onto a second
+row when they do not fit, down to a 360 px wide window in both languages and
+both densities.
 
-Only a real request and a real stop change the state. Fleet's review rows for
-the work's task (a pull request ready to merge or with failed checks, a turn
-that went quiet while still active, a result to read) are listed in the
-card's detail and leave the state as it is. A question or a proposal from
-Tars comes before a result's check: while both wait, the card offers
-**Answer** or **Confirm …**, and **Open report** stays in the detail. While
-work is paused or you hold it, what Fleet lists for its task leaves the card
-as it is; a decision Tars asks about it still reads **Waiting for you**.
+Only a real request and a real stop move a card to **Needs you**. Bridge's
+review rows for the work's task (a pull request ready to merge or with failed
+checks, a turn that went quiet while still active, a result to read) are
+listed in the card's detail and leave the line as it is. A question or a
+proposal from Tars comes before a result's check: while both wait, the card
+offers **Answer** or **Confirm …**, and **Open report** stays in the detail.
+While work is paused or you hold it, what Bridge lists for its task leaves the
+card as it is; a decision Tars asks about it still starts with **You**.
 
-Work you continued in its task (see **Ownership**) keeps the state its run
-has, and its sentence says whose run it is. While your run works the card
-reads **Working** and says that you continued the work and that Tars follows
-your run and acts on it only when you confirm; what Stave observed moves to
-the detail. When your run reached the goal the card reads **Finished** and
-says that you finished the work and Tars did not verify it, with the pull
-request number when your run opened one. When your run ended short of the
-goal the card reads **Blocked** and its action is **Open task**, where you
-continue, or expand the card to **Cancel work**. The detail identifies you
-as the owner of the run Tars followed. Fleet lists the task under **You**,
-and the run's badge says **Tars observing**.
+Work you are working on in its task (see **Ownership**) says so in its
+line. While your own turn runs in the task of Tars's run, or a run you started
+there works, the card reads **Waiting: you are working in the task — Tars
+continues when you finish**; what Stave observed moves to the detail. After a
+**Stop** in the task the card reads **Waiting: your next message in the task,
+or resume**, and offers **Resume**. When your run opened the pull request the
+goal asks for, the card reads **Done: finished by you in the task — not
+verified by Tars**, with the pull request among its shortcuts. When your run
+ended and Tars cannot tell whether the work is done, the card reads **You:
+resume so Tars can check what your run did**, its button is **Resume**, and
+the detail's **More actions** menu also offers **Accept as done** and
+**Cancel work**. While your run goes on, and on that blocked card, the detail
+identifies you as the owner of the run Tars followed, Bridge lists the task
+under **You**, and the run's badge says **Tars observing**; once Tars carries
+the work on from your run's result, it reads as Tars's again.
 
-**The detail holds everything else.** Selecting the title (or Enter/Space on
-it) unfolds it under the three lines, and folds it again; folding is
-view-only. It lists who holds the work with the helpers working and the
+**The detail holds everything else.** The history or chevron button beside the title
+(named "Details of" the work) unfolds it under the card, and folds it again;
+folding is view-only. It lists who holds the work with the helpers working and the
 usage; the work's branch in the code face; the selected model
 while the work runs; the stage it is on with the time since that stage's
 latest attempt started (a live clock) and one segment per workflow stage
@@ -1261,8 +1458,8 @@ as **Blocked**) put their kind on a short line, then their text across the
 card's width. The controls are the state's own (**Pause**, **Resume**,
 **Hand back**), **Open task**, **Follow up**, **Create PR** where the
 work can be published, and a **More actions** menu with **Take over**, the
-queue moves, **Show in Fleet** and **Cancel work**; the action already beside
-the state is not offered twice. The step count such as "2/3", **Request**
+queue moves, **Show in Bridge** and **Cancel work**; the card's own button is
+not offered twice. The step count such as "2/3", **Request**
 (what the work was handed, see
 [Results, changes and the side view](#results-changes-and-the-side-view)) and
 **Timeline** (the side view's timeline at that stage) close the detail as icon
@@ -1275,21 +1472,22 @@ block, folded to the work's title) and its completion, block or cancel as a
 notice with its result; the composer keeps one status line. Neither repeats
 the card's stage, state or live line.
 
-**States never share a look.** Each of a card's six states has its own mark
-and word, and running work alone wears the one moving mark (reduced motion
+**States never share a look.** The mark before a card's line follows the
+work's state, and running work alone wears the one moving mark (reduced motion
 settles it). The side view's timeline and Agents keep Tars's finer state tag
 (**Queued**, **Paused**, **Taken over** and so on). The header
 indicator uses the lanes' own names and the numbers their headers show
-("16 need you · 2 in progress · 4 done · 7 outputs"), so the two never
+("16 need you · 2 in progress · 4 done"), so the two never
 disagree: running work that needs you is in **Needs you** and counted there.
-Every header counts the cards under it. Work that Fleet lists several rows
+Outputs are not work, so the indicator does not count them; the **Outputs**
+button carries their number.
+Every header counts the cards under it. Work that Bridge lists several rows
 for (a question and the check of its result, or a pull request ready to merge
 and a quiet turn of one task) is one card and counts once; the card's detail
 lists each row. The sidebar's amber count is the same number.
 The sidebar's Tars entry still counts what is actually running. Each lane
 header keeps its place at the top of the tray while you scroll through it,
-with the chevron beside its name turned down while it is open; an empty lane
-stays folded to its muted header with a zero count until you open it. The
+and an empty lane shows a zero count. In a wide window, collapse the tray to one line. The answer shortcut opens the original request without acting on it. When no work needs you, the line shows the most recently updated work. The
 conversation's notices use the state's own word: **Completed**, **Blocked**,
 **Cancelled**.
 
@@ -1324,8 +1522,7 @@ from: only the newest notice of a piece of work carries its card and controls.
 **The composer band is one status line.** Above the message box, running work
 is one line: how many pieces run now, and how many of them Stave has not
 observed for a while ("2 running now · 1 not updated recently"). Selecting it
-(or Enter/Space) opens the Work tray on the running work's card, opening its
-project group too when the tray is grouped by project.
+(or Enter/Space) opens the Work tray on the running work's card.
 
 **Live progress is observed, never inferred.** On the work's card and at the
 top of the timeline, Tars says what it
@@ -1385,14 +1582,17 @@ you stay and when you leave, never per scroll.
 
 ### Results, changes and the side view
 
-The tray's **Outputs** section lists what each responsibility produced: its
+The **Outputs** button in the tray's title bar ("Outputs (7)") opens a list
+of what each responsibility produced: its
 **Result report** once the run ended, its **Changes** when the run recorded
 changed files, its **Review** once the independent reviewer reported, the
 pull request Stave opened after you confirmed it, and the links the
 run's report recorded, which open in the browser. Each row shows its kind's
 icon, and at its end where it opens: a side-panel icon for the side view, an
-arrow for the browser. The header indicator adds the outputs count only when there is at
-least one; **Needs you** keeps counting its cards.
+arrow for the browser. The button shows only when there is an output to
+list or a cleared one to bring back, and opening an output in the side view
+closes the list. A card's own shortcuts open the same pull request and
+changes without the list.
 
 An output or a card's **Request** opens the side view: one panel about one
 responsibility, with a switch between **Request**, **Report**, **Changes**,
@@ -1466,7 +1666,7 @@ In a delegated work flow, the request node opens the request, a stage opens
 its place on the timeline, the review stage opens the review and completion
 opens the report. A blocked or stuck
 stage shows its reason and opens the report on its unmet criteria. **Show in
-Fleet** stays in each stage's menu and the menu in the tray card's detail.
+Bridge** stays in each stage's menu and the menu in the tray card's detail.
 
 A blocked card in the tray says its reason and offers **Open report**, which opens
 the report on its unmet criteria with the next steps the work admits, through
@@ -1496,7 +1696,8 @@ with a PR or merge goal publishes automatically. A result Stave could not verify
   proposal for that work into view).
 
 The card shows the repository, the base branch (the source workspace's branch
-if it exists on origin, otherwise origin's default branch), the head branch (the work's own
+if it exists on origin, otherwise origin's default branch, with a line saying
+which branch was missing), the head branch (the work's own
 branch, `tars/<id>` for older work), the number of changed files, an editable
 commit message and pull request title prefilled as a Conventional Commit
 subject from the work's title (such as `feat: show the saved card first`; the
@@ -1520,14 +1721,39 @@ and commit without changing its draft status. If the create command fails or
 its response is incomplete, Stave checks GitHub for that same PR before
 reporting a failure. If it cannot verify the match, the PR goal stays unfinished. Each step is saved on the work, so **Retry**
 continues where it stopped, and a restart in the middle turns it into a
-retryable stop. If the previous base disappeared before the PR opened,
-the retry card explains why the remote default is the replacement base. A
+retryable stop. While a publication stands failed, its result is in **Needs
+you** (and in Bridge as blocked work) with the reason and **Retry publishing**,
+which opens the card again; it leaves when the pull request opens, its commit
+is observed merged, or you cancel the work. An automatic publication refused
+before its first step (for example because origin could not be read) is saved
+as a failed publication too, so it asks you instead of resting in **Done**.
+
+When the base branch is not on origin, Tars does not ask and does not stop: it
+opens the pull request against origin's default branch, for an automatic
+publication and for one you confirmed alike. The change is recorded on the
+publication and its record row ("Opened against main, the remote default,
+because int970 is not on the remote."), and the pull request body says it in
+one sentence. This replaces only a missing base. The verified commit, the clean
+workspace, the reuse rules for an existing pull request and the refusal of a
+card whose work or base changed after it was shown all stay as they are. If
+origin names no default branch, or its default is the work's own branch, the
+publication fails with the base as its reason; if the default already contains
+the work, it fails as nothing to publish. A base that exists on origin is
+always used, even when it is behind.
+
+ A failed publish whose commit reached a pull request another
+way and merged is recorded as published and merged, and work that only waited
+for that pull request completes: Stave reads the branch's merged pull requests
+for three hours after the failure, once at each start after that, and whenever
+you check the workspace for cleanup. If the previous base disappeared before the PR opened,
+the retry opens the pull request against the remote default the same way, including for a
+publication that failed earlier only because its base was missing. A
 retry after a successful push checks the remote head. If the work branch was
 deleted, the retry pushes the saved verified commit again before creating the
 PR. Ask Tars whether the work branch reached
 origin to check its current commit, even before a PR exists. The card folds to a record row such as "PR #12 opened ·
 Show the saved card first at checkout · click" with **Open on GitHub**; the pull request becomes an output in the tray's **Outputs** and a link
-in the report. Stave never merges or deploys.
+in the report. Publishing never merges or deploys.
 
 After a PR opens, the host reads its checks immediately, then at one-minute
 intervals backing off to five minutes, for at most three hours across restarts. It stops on closure or
@@ -1539,11 +1765,58 @@ Stave verification before it can update the PR. Further failures ask you.
 If an open PR is a draft when all reported checks pass for the published head, Tars offers **Mark ready
 for review** or **Keep as draft**. A PR that is already ready only gets the passing-check notice.
 Only your explicit choice marks a draft ready;
-zero reported checks do not count as passing. Merge remains unavailable.
+zero reported checks do not count as passing. Marking a draft ready does not merge it.
 
-Publication requires a clean execution workspace matching the full verified revision; changed work must be committed and verified again. Transient PR-read failures retry with backoff. After three hours or an access failure, Tars shows a stopped notice with **Keep watching**, preserving the two-round automatic fix cap. A merge goal completes only when GitHub reports the PR merged; Tars never merges it.
+Publication requires a clean execution workspace matching the full verified revision; changed work must be committed and verified again. Transient PR-read failures retry with backoff. After three hours or an access failure, Tars shows a stopped notice with **Keep watching**, preserving the two-round automatic fix cap. A merge goal completes only when GitHub reports the PR merged, whether you merged it or asked Tars to. After the three hours end, a result that still waits on its PR is read only for that merge: once each time Stave starts, then after 30 minutes, 1 hour, 2 hours and every 4 hours. A merge of the published commit completes the work, a PR closed without a merge is recorded as closed, and checks and reviews stay unread until you choose **Keep watching**. A watch stopped by an access failure is not read again.
 
 Current-head unresolved code comments and changes-requested reviews wake Tars once per review round. At Balanced or Hands-off it continues the same work, branch and PR, then republishes only after verification; Careful asks first. Review rounds have a separate limit of two per PR across restarts and new heads, then Tars asks you. Approvals and reviews without requested changes only leave a short notice. Reads follow the same bounded PR-watch window; Tars does not post review replies on GitHub.
+
+### Merge a published pull request
+
+Ask Tars to merge the pull request it published for a piece of work ("merge
+it"), or to turn on auto-merge ("merge it once the checks pass"). The host
+runs the same merge Stave's pull request controls use, with the repository's
+default merge method, and only under these checks:
+
+- The work is one Tars owns, its execution ended, and the pull request is the
+  open one Tars published for the current result. A pull request you opened
+  yourself is merged from the top bar or on GitHub, not through Tars.
+- The pull request's head is still the commit Tars published. If anyone pushed
+  to the branch afterwards, Tars refuses with **the pull request head moved**;
+  GitHub also receives the expected commit and refuses a different head.
+- Nothing republished the work after you asked. The pull request watch's own
+  saves do not count as a change.
+- **Merge now** requires GitHub to report the pull request mergeable with every
+  reported check passed. A failing or still-running check, a conflict, a
+  missing required review or a branch behind its base is refused with that
+  reason; Tars never uses an administrator override.
+- **Auto-merge** asks GitHub to merge once the required checks pass. A
+  repository without auto-merge is refused with that reason. When GitHub has
+  nothing left to wait for, Tars reads the pull request again and merges it
+  only if it is still open at the published head and base and passes the
+  merge-now checks.
+
+A draft pull request is marked ready for review first. The remote branch is
+kept. A refusal (no pull request, closed, already merged, head moved, not
+mergeable, checks not passed, GitHub CLI unavailable, GitHub's own error)
+appears on the receipt and changes nothing on the work.
+
+When you ask, Careful shows a **Merge** confirmation card and Balanced and
+Hands-off merge at once. An automatic follow-up never merges on its own: its
+merge always waits on a card, and its auto-merge applies without a card only
+at Hands-off for work whose goal is a merge. A Never-do rule that names
+merging always asks first, a saved allow rule never applies a merge, and the
+card has no **Always allow** and no Enter default. A merge has no Undo.
+
+The merge does not complete the work by itself. The pull request watch reads
+GitHub right after the merge and records it the same way as a merge made
+anywhere else: a merge goal completes, and a completed pull request goal shows
+its pull request merged. After auto-merge the work stays as it is until GitHub
+merges the pull request.
+
+If the PR merged a different commit, its work card moves to **Needs you** with
+a link to the PR. A merge goal still waits for the published result, and Tars
+does not archive the workspace for that merge.
 
 ### Decisions
 
@@ -1634,11 +1907,51 @@ again by itself, at most once per reply while its work has not been addressed.
 That follow-up can only ask; it cannot act. Stave's unverified-completion
 choice is not asked again: it simply stops waiting once the work changes.
 
+#### Requests from a work's agents
+
+An approval or a question waiting in a task of work Tars owns, or in one of
+that work's helper tasks, joins the same queue above the message box, so you
+can answer it without opening the task. Waiting items are ordered oldest
+first, Tars's decisions and agents' requests in one sequence under one count.
+Each card names who asks (the work's agent, or a helper task) and the work,
+with **Open source task** next to them.
+
+- **Approval** ("Allow this request?"): the request as a code block labelled
+  with its tool, then **Deny** and **Approve once**. It approves that one
+  request; a permanent grant is not offered here. No key approves or denies:
+  press the button.
+- **Question with options**: up to four options as a radio group, each with
+  its number key, and **Other answer** for your own words when the agent
+  accepts them. Nothing starts chosen. **Answer** or **Enter** sends the
+  choice; typed words replace a picked option.
+- **Question without options**: a text field. **Enter** adds a line;
+  **Cmd/Ctrl+Enter** or **Answer** sends.
+
+A request the dock cannot show in full (more than four options, several
+choices at once, a typed value such as a number, a link, or more questions
+than Tars keeps) says so and offers **Open source task** instead of a form.
+
+The answer takes the same route as an answer Tars gives in the task: `act`
+with the request's reference, checked by the host against the requests that
+work currently lists, then the task's own approval or question response. A
+request of work Tars does not own never appears, and a reference that the
+work does not list is refused. The card leaves once the host confirms
+delivery, and a record line in the conversation says what was answered. If
+delivery fails or is not confirmed, the card stays with the reason and
+**Retry**, which sends the same answer under the same request so it applies
+once. A request answered in its task, from the notification bell or by Tars
+leaves the queue without an error, and so does one whose work ended, paused
+or was taken over. A request stays listed while your own turn runs in that
+task. A new request never moves focus out of the message box.
+
+When Tars itself asks you about a request (see above), that question is the
+queue item for it; the request is not listed a second time.
+
 A waiting card also closes in three other ways, none of which applies anything:
 
 - **Dismiss.** Every waiting card has it. The card folds to one record line,
   "Dismissed", with how you did it (click). The decision leaves the tray's
-  **Needs you** and Fleet's **Tars decision** rows, it can no longer be
+  **Needs you** and Bridge's **Tars decision** rows, it can no longer be
   confirmed from anywhere, and dismissing it again changes nothing. Dismissing
   Stave's choice for a completion it could not verify leaves the work blocked:
   it stays in the tray as blocked work with its own controls, and the record
@@ -1666,13 +1979,13 @@ existing notification settings; desktop notifications are suppressed while
 Stave's window has focus.
 
 Decisions about work also wait in the tray's **Needs you** and as **Tars
-decision** rows in [Fleet](fleet-needs-me.md). Every Tars row there offers
+decision** rows in [Bridge](fleet-needs-me.md). Every Tars row there offers
 **Open in Tars**, and a single proposal also keeps its **Confirm**. A question
 about no particular work appears only in the conversation.
 
-### Controls from Fleet and the task
+### Controls from Bridge and the task
 
-Work Tars holds shows a compact **Tars** owner label in Fleet (Tree cards and
+Work Tars holds shows a compact **Tars** owner label in Bridge (Tree cards and
 the open tree's header, Cards task rows, Table task cells, a row's control
 panel) and on the run line above the task's composer. Stopping or taking over
 that work, from anywhere, goes through the same host check as a click in Tars
@@ -1680,14 +1993,15 @@ and never cancels its run:
 
 - Every **Stop** of the task's turn (the composer's Stop, Esc, the command
   palette's stop, the review status line, the composer shelf and the run line)
-  pauses the responsibility, then stops the in-flight turn. The run stays
-  paused for Tars to resume; it is not cancelled or released.
-- In a Fleet row's control panel, **Pause** pauses the responsibility and
+  holds the run through Tars, then stops the in-flight turn. The run is not
+  cancelled or released and the work stays Tars's: Tars resumes the run after
+  your next turn in the task has ended, or when you press **Resume**.
+- In a Bridge row's control panel, **Pause** pauses the responsibility and
   **Take over** is Tars's takeover. The attention band opens the same panel.
 - On the task's run line, **Take control** is Tars's takeover. It keeps the
   run paused for you instead of ending it and releasing the task's agent.
 - Each control adds a record row to the conversation with where it came
-  from, such as "Pause · Verified result · Fleet · Applied" or "… · task view ·
+  from, such as "Pause · Verified result · Bridge · Applied" or "… · task view ·
   Applied". A refusal shows its
   translated reason where you pressed it. When Tars refused the pause or could
   not be asked, the run goes on, so its automatic turn keeps running; only a
@@ -1699,8 +2013,8 @@ and never cancels its run:
 Once Tars has the work paused, **Stop** ends only your own in-flight turn: no
 Tars control is sent, nothing is recorded, and the paused run is kept. Tars
 holds a task through the work's run: a run you start there while Tars still
-holds the work becomes that run on Tars's next pass, which Tars then only
-observes (until then its controls act directly); once you took the work over, a run you start there is
+holds the work becomes that run on Tars's next pass, which Tars only
+observes while it goes on and carries on from when it ends (until then its controls act directly); once you took the work over, a run you start there is
 yours everywhere (no **Tars** label, and Stop cancels it as before).
 Before acting, a control reads ownership again, so it names the current
 revision and never misses newly delegated work. If ownership cannot be read
@@ -1709,7 +2023,7 @@ work, the run is kept and the reason is shown. Work you took over, ended work
 and work Tars does not hold keep their usual controls: **Stop** there cancels
 the task's run and ends the turn as before. Answering, approving, steering and
 queueing a reply stay task actions and are not recorded in the conversation.
-The owner label is read when Fleet, a control panel or a run line opens, and
+The owner label is read when Bridge, a control panel or a run line opens, and
 again whenever Tars saves a change; it does not poll.
 
 Tars reconciles the stable worktree, task and run references after restart
@@ -1733,16 +2047,16 @@ ask:
   counts the same way when its stage stops, since the run waits for that
   helper. Tars shows the work as waiting for you and follows up at once, not
   after the quiet hour, and the work is in the tray's **Needs you** for the
-  helper's row that Fleet shows. Tars tells apart what the stage waits for. Only a stage
+  helper's row that Bridge shows. Tars tells apart what the stage waits for. Only a stage
   whose agent blocked it for your input or permission asks you a question:
   Tars gets that question and the agent's suggested action in the agent's own
-  words, and the line reads **Tars follow-up · Needs your answer or approval**. A
+  words, and the line reads **Auto-check · Needs your answer or approval**. A
   stage awaiting your sign-off reads the same. A stage that one of Stave's own
   checks stopped (a required criterion not met or not verified, no report, the
   reporting tools unavailable, a failed stage action) or that the agent
   blocked on its environment or an outside service asks you nothing: the line
-  reads **Tars follow-up · A Stave check stopped progress** (in
-  Korean, **Tars 후속 확인 · Stave 검사에서 멈춤**), and Tars says what needs
+  reads **Auto-check · A Stave check stopped progress** (in
+  Korean, **자동 확인 · Stave 검사에서 멈춤**), and Tars says what needs
   verifying or which next step fits instead of saying the run asked you
   something. When the stage blocked on an acceptance criterion, the reason
   Tars reads says whether the stage report marked it **Not met** or **Not
@@ -1756,8 +2070,8 @@ ask:
   (or in the task of a helper the run delegated to), or
 - a question Tars asked became invalid because its work changed.
 
-The follow-up appears in the conversation as **Tars follow-up ·** its
-reason and the work's title (in Korean, **Tars 후속 확인 ·**), never as your words.
+The follow-up appears in the conversation as **Auto-check ·** its
+reason and the work's title (in Korean, **자동 확인 ·**), never as your words.
 That line heads Tars's reply: the reply and anything it proposes hang from the
 line's mark on the record rail, so they read as one item Tars wrote by itself.
 It goes through the same queue as your messages: it is only added while none
@@ -1769,7 +2083,11 @@ confirmation. A verified resultReady execution can also offer or open its
 PR under the publication rule. It never proposes
 skipping a stage or starting queued work now, and never answers in the task
 for you: for a waiting approval it can only ask you with **Approve** and
-**Deny** options, and your choice applies it. It never
+**Deny** options, and your choice applies it. When only you can decide what
+happens next, it asks a question whose options may send instructions or
+requested changes to its own work's run, or answer a complete question still
+waiting in that work's task; the card shows those words, and nothing is sent
+until you choose the option. It never
 changes a priority, because that applies at once; it can ask whether you want it. It never starts work by itself: to suggest new work it asks, for
 example "Start new work to fix it?", and only your answer can lead to it. It
 never pauses, takes over or hands back anything, never offers accept as done
@@ -1861,7 +2179,11 @@ count that stops automatic continuations survives any wait and restart.
 Open **Tars settings** in the conversation
 header to change the name, standing instructions, how long ended work stays in
 the panel, conversation model and account, execution model, the agents Tars may
-use and how many responsibilities run at once.
+use and how many responsibilities run at once. These settings are shared by
+every [profile](#profiles); a profile's own name, instructions, repositories,
+autonomy level, reasoning model and concurrent work limit are in **Edit this
+profile…** in the header's profile switcher. The name here is the default
+profile's name. Changes in either Settings or **Edit profile…** appear in both places.
 Until you change them, the conversation uses Codex when it is available
 (otherwise Claude Code) with that provider's model from your app settings; the
 first send saves these choices for the conversation.
@@ -1902,6 +2224,9 @@ Tars's next decision, without a restart.
 | Resume, retry a stage, instruct Tars's own run, request changes | Confirm | Immediate, including automatic follow-ups |
 | Publish a verified `resultReady` execution whose original goal is a PR or merge | Confirm | Push the verified commit to the execution branch and open a **draft** PR |
 | Publish other eligible results | Confirm | Confirm: "Open a PR?" |
+| Merge the pull request Tars published, or turn on its auto-merge, when you ask | Confirm | Immediate, under the host's merge checks |
+| Merge proposed by an automatic follow-up | Confirm | Confirm |
+| Auto-merge proposed by an automatic follow-up | Confirm | Confirm; immediate only at Hands-off for a merge goal |
 | Cancel, skip a stage, accept completion, approve a tool request, hand back authority, sign off, answer for the user, clear | Confirm | Confirm |
 | Pause, take over, deny a tool request | Immediate | Immediate |
 
@@ -1916,7 +2241,7 @@ another user message. An originally requested PR or merge endpoint authorizes au
 after verification of the current run. A saved allow rule can also permit draft
 publication for other eligible results. Existing revision,
 workspace, base/branch and default-branch guards still apply. There is no
-force-push, automatic merge or deploy.
+force-push or deploy, and a follow-up merges only as the table above states.
 
 Automatic follow-ups never delegate new work, reorder the queue, answer a
 question for you or reclaim work you paused or took over. Pausing, taking over
@@ -1969,7 +2294,7 @@ automatic follow-ups. Delegated work runs separately:
 Conversation delegation keeps the selected account; other conversation runtime
 preferences, including its reasoning effort, are not copied into supervised
 work. A task's completion report remains distinct from host-verified checks or
-a live external outcome. Use [Fleet](fleet-needs-me.md) for the detailed
+a live external outcome. Use [Bridge](fleet-needs-me.md) for the detailed
 cross-workspace attention inbox.
 
 ## What Tars knows, and usage
@@ -2066,7 +2391,7 @@ evidence, turns, wall time and the run's recorded cost, appends that entry to
   delegates, the run starts with work and conditionally runs review and
   fix-review. Completion needs a passing check Stave observed on the final
   revision or a same-revision passed review. The frozen report lists every
-  criterion with its source; the flow block, tray and Fleet agree. Changed
+  criterion with its source; the flow block, tray and Bridge agree. Changed
   work is committed locally for review; publication is separate. A Codex conversation
   then opens the report with a `show`.
 - **B, clicks**: pause, resume, take over, a refused resume while taken
@@ -2083,12 +2408,12 @@ Latest results (2026-11-06, Claude Sonnet 5.5 pinned, Codex for one
 conversation turn; details in `.stave/context/plans/tars-live-results.json`):
 A and B passed every control and completion expectation (A about $2.5–2.7 and
 3–4 run turns, B about $1.9 and 5 run turns). B's last recorded run failed one
-expectation, "Fleet shows the Tars owner label on the running work", and has
+expectation, "Bridge shows the Tars owner label on the running work", and has
 not been run again since, and in both A runs the read-only reviewer helper was
 refused shell access, so it relied on the lead's check evidence. The runs
 found that a
 repository registered through a symbolic link (macOS `/var` → `/private/var`)
-lost its Tars work on restart and never showed it in Fleet, because the
+lost its Tars work on restart and never showed it in Bridge, because the
 worktree's workspace id was derived again from Git's resolved path; worktree
 discovery now keeps the registered path, and A, C and D pass after the fix.
 When the agent itself blocks on the failing check, Tars shows the work as
@@ -2129,7 +2454,7 @@ captures, or an unspecified source. These labels are declarations, not a Stave
 verification of the page's contents. A static comparison cannot prove that the
 real app, login or backend works.
 
-An artifact may also name an existing Workspace Tools process and HTTP URL via
+An artifact may also name an existing Runner process and HTTP URL via
 `livePreview`. **Start real app** runs that configured process only after a click;
 **Open real app** then opens its URL. The workspace, login and backend still need
 to be available. A process-start receipt does not prove server readiness. When
@@ -2171,7 +2496,7 @@ or stopped waiting. Each entry shows its time, work and origin. **Undo** uses
 the existing guarded restoration only; old or irreversible actions have none.
 Clearing the conversation and its retention limit also limit this history.
 
-Ask Tars to open a task, a registered workspace, Fleet or Activity. Navigation
+Ask Tars to open a task, a registered workspace, Bridge or Activity. Navigation
 applies immediately and is recorded without granting authority or changing work.
 Task navigation requires the exact task ID of Tars work; workspace navigation
 requires a registered workspace ID. Unknown or ambiguous targets are refused.
@@ -2188,6 +2513,20 @@ Say "clean up the finished work's workspaces" or use **Clean up finished work** 
 
 Explicitly requested branch deletion uses safe deletion only; it never forces a branch deletion. Permanent deletion applies only to workspaces already archived when the card was prepared. Branch deletion and permanent deletion cannot be undone. An interrupted destructive item is not automatically replayed; inspect its state in the cleanup center. For cleanup and cancel, a changed revision is skipped rather than expanding the confirmed scope.
 
-A batch that was executing when Stave stopped reads as interrupted: its record shows what ran and offers **Continue**, which runs the same frozen remaining items and re-checks each one. A failed archive counts as applied only when this batch made the archive; a workspace someone else archived meanwhile is reported as already archived and is not restored by this record's **Restore**. A restore whose branch was deleted is labelled read-only. Opening **Clean up finished work** again reuses the open preview; declining it removes it. Unconfirmed previews expire after a day, and at most 50 finished Done-lane records are kept; each sits in the conversation at the time it was prepared.
+A batch that was executing when Stave stopped reads as interrupted: its record shows what ran and offers **Continue**, which runs the same frozen remaining items and re-checks each one. A failed archive counts as applied only when this batch made the archive; a workspace someone else archived meanwhile is reported as already archived and is not restored by this record's **Restore**. A restore whose branch was deleted is labelled read-only. Each profile has its own cleanup previews. Opening **Clean up finished work** again reuses an unchanged preview in that profile. If the list changes, a new preview opens, and confirmation still applies only to the items shown in the preview you confirm. Declining a preview removes it. Unconfirmed previews expire after a day, and at most 50 finished Done-lane records are kept; each sits in the conversation at the time it was prepared.
+
+### Archive after a merge
+
+When Stave observes that the work's pull request merged at the commit Tars published, Tars archives that work's execution workspace by itself. This covers work that completes because of the merge and work whose goal was the pull request: that work completed when the pull request opened, and is archived when the merge is observed later. This is an archive only: the workspace's history, its branch and the remote branch stay, and nothing is deleted. Work that ends another way (you accepted it, you finished it in its task, a later run of yours followed the publication, or it has no pull request) is not archived automatically.
+
+Stave reads an open pull request for three hours after it opened. A pull request that merges after that is not observed for work that already completed, so its workspace stays until you archive it.
+
+Tars archives only the workspace it created for that work. It leaves a workspace a request was made from, one that other unfinished work runs in, and one that holds another open task that is not the work's own task or a task its run delegated to. The archive is the cleanup center's automatic archive, so every blocker is read again with the workspace's execution stopped and none is forced: changed files, unpushed commits, hidden changes, a request waiting for your answer, an open terminal, a running turn or script, an unfinished publication.
+
+A blocker that can pass by itself (a running turn, run or script, other active work, the workspace being the one on screen, a check that could not be read) is tried again after 30 seconds, 2 minutes, 5 minutes and 15 minutes. After the fifth refusal, or at once for any other blocker, Tars stops and the work's card in Done reads **Done: PR merged — the workspace was kept:** with the reasons, which its detail repeats; archive it with **Clean up finished work** or the cleanup center when it is ready. The note goes when the workspace is archived or the work continues.
+
+The archive is saved before it is dispatched and after it settles, so a restart in between archives at most once. Each archive Tars made leaves a record in the conversation that reads **Archived the workspace after the merge** and names the work, with the same **Restore** as a confirmed cleanup; Tars does not archive a workspace you restored again.
+
+**Archive the workspace after a merge** in Tars settings (the **Work** tab, with the limits) turns this on or off. It is on unless it was saved as off (`archiveMergedWorkspaces`), and is read when the archive runs. Owner: `src/lib/tars/merge-archive.ts` and `electron/host-service/tars-merge-archive.ts`; tests: `tests/tars-merge-archive.test.ts`, `tests/tars-cleanup-git.test.ts`.
 
 Tars can continue a blocked independent review through the supervised stage path, preserving the current reviewer route, permissions and team limits. It does not substitute an implementation chat turn or skip review. Provider quota exhaustion waits for a saved reset reservation; with no reset time, usage is rechecked every five minutes and work resumes only after confirmed headroom. Manual pauses, takeovers, approvals and daily limits remain under user control.

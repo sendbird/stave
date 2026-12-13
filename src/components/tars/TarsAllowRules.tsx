@@ -45,7 +45,8 @@ export function TarsAlwaysAllowButton({ actionKey, repositoryPath, workspaceId, 
   const { t } = useTranslation(["shell"]);
   const context = useContext(Context);
   const repository = repositoryPath ?? (workspaceId ? context?.repositoryOf?.(workspaceId) : null);
-  if (!context || !actionKey || !repository || TARS_ALWAYS_CONFIRMED.has(actionKey)
+  // A merge cannot be undone: no standing rule is offered for it (`TarsAllowRuleSchema`).
+  if (!context || !actionKey || actionKey === "merge" || actionKey === "autoMerge" || !repository || TARS_ALWAYS_CONFIRMED.has(actionKey)
     || context.settings.autonomy === "careful" || (context.settings.allowRules?.length ?? 0) >= TARS_ALLOW_RULES_MAX) return null;
   return <Button type="button" size="xs" variant="quiet" disabled={disabled || context.busy} data-tars-always-allow=""
     onClick={() => context.save({ key: actionKey, repositoryPath: repository }, onApply)}>{t("shell:tars.autonomy.allow.button")}</Button>;

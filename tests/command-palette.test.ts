@@ -262,7 +262,7 @@ describe("command palette registry", () => {
       actions.filter((item) => item.icon === LayoutGrid).map((item) => item.id),
     ).toEqual(["navigation.fleet-view"]);
     expect(actions.find((item) => item.id === "view.show-scripts")?.title).toBe(
-      "Show Workspace Tools",
+      "Show Runner",
     );
     expect(actions.some((item) => item.id === "provider.set.codex")).toBe(true);
     expect(actions.some((item) => item.id === "view.show-information")).toBe(

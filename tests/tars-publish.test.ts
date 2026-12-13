@@ -1,3 +1,4 @@
+import { filterTarsConversationView, tarsClearKeeps } from "../src/lib/tars/clear-view";
 import { afterEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -14,9 +15,12 @@ import { CreateTarsResponsibilityInputSchema, type TarsResponsibility } from "..
 import {
   TarsPublishInputSchema, parseTarsCommitSubject, tarsDefaultCommitSubject, tarsPublishProposalRequestId, tarsPullRequestNumber, withTarsCommitType,
 } from "../src/lib/tars/publication";
-import { buildTarsPublicationBody } from "../src/lib/tars/publication-body";
+import { buildTarsPublicationBody, tarsBaseChangeNote } from "../src/lib/tars/publication-body";
 import { projectTarsPublishProposals } from "../src/lib/tars/publish-model";
 import { buildTarsOutputs } from "../src/lib/tars/outputs-model";
+import { collectTarsAttention } from "../src/lib/tars/attention";
+import { tarsLaneOf } from "../src/lib/tars/next-step";
+import { tarsPublicationSettledByMerge } from "../src/lib/tars/publication";
 
 const NOW = "2026-11-05T00:00:00.000Z";
 const HEAD = "feat/checkout-saved-card-3fa9c1";
@@ -30,7 +34,7 @@ afterEach(() => { for (const database of databases.splice(0)) database.close(); 
 function fakeRepository() {
   const state = {
     branch: HEAD, dirty: [] as string[], ahead: 1, remote: true as boolean,
-    remoteBases: new Set(["main"]), defaultBranch: "main", remoteReadable: true,
+    remoteBases: new Set(["main"]), defaultBranch: "main" as string | null, remoteReadable: true,
     advertisedBase: BASE_SHA, extraRemoteRefs: [] as string[], comparisonCommit: BASE_SHA as string | null, sshAlias: false,
     gh: "ok" as "ok" | "missing" | "signedOut" | "notGitHub", existing: null as { url: string; number: number; baseRefName: string; headRefOid: string } | null,
     fail: { commit: 0, push: 0, create: 0, comment: 0 }, sha: SHA,
@@ -81,7 +85,8 @@ function fakeRepository() {
     if (line === `diff --name-only -z ${BASE_SHA}...HEAD` || line === "diff --name-only -z refs/remotes/origin/main...HEAD") return ok(state.ahead ? "src/checkout/cards.ts\0src/checkout/cards.test.ts\0" : "");
     if (args[0] === "ls-remote") {
       if (!state.remote || !state.remoteReadable) return no("fatal: unable to access remote");
-      const lines = [`ref: refs/heads/${state.defaultBranch}\tHEAD`, `${state.advertisedBase}\tHEAD`, ...state.extraRemoteRefs];
+      // A remote whose HEAD is detached advertises its commit without naming a default branch.
+      const lines = [...(state.defaultBranch ? [`ref: refs/heads/${state.defaultBranch}\tHEAD`] : []), `${state.advertisedBase}\tHEAD`, ...state.extraRemoteRefs];
       for (const ref of args.slice(5)) {
         const branch = ref.slice("refs/heads/".length);
         const commit = state.remoteBases.has(branch) ? state.advertisedBase : branch === state.branch ? state.pushed : null;
@@ -234,7 +239,7 @@ describe("Tars publish pins what it confirmed", () => {
     expect(f.repo.commands("pr create")).toHaveLength(1);
   });
 
-  test("a failed PR retries against the confirmed remote default after its original base disappears", async () => {
+  test("a failed PR retries against the remote default after its original base disappears, without asking", async () => {
     const f = fixture({ base: "int970" });
     f.repo.state.remoteBases.add("int970");
     f.repo.state.fail.create = 1;
@@ -243,15 +248,89 @@ describe("Tars publish pins what it confirmed", () => {
     expect(f.responsibilities.get(row.id)?.publication).toMatchObject({ base: "int970", failedStep: "pr", commit: SHA });
     f.repo.state.remoteBases.delete("int970");
     const retryRow = f.responsibilities.get(row.id)!;
-    const preview = await f.publisher.preview({ responsibilityId: row.id });
-    expect(preview).toMatchObject({ base: "main", reason: null });
-    expect((await f.confirm(retryRow)).record).toMatchObject({ status: "rejected", reason: "stale" });
-    expect((await f.confirm(retryRow, { expectedBase: "int970" })).record).toMatchObject({ status: "rejected", reason: "stale" });
-    expect(f.repo.commands("pr create")).toHaveLength(1);
-    expect((await f.confirm(retryRow, { expectedBase: "main" })).record).toMatchObject({ status: "applied", url: URL });
+    expect(await f.publisher.preview({ responsibilityId: row.id })).toMatchObject({ base: "main", sourceBase: "int970", reason: null });
+    // The retry names no base, as an automatic one does: the missing base is replaced, not reported as stale.
+    expect((await f.confirm(retryRow)).record).toMatchObject({ status: "applied", url: URL, base: "main", sourceBase: "int970" });
     expect(f.repo.commands("push")).toHaveLength(1);
+    expect(f.repo.commands("pr create")).toHaveLength(2);
     expect(f.repo.commands("pr create").at(-1)?.[1]).toContain("--base=main");
     expect(f.responsibilities.get(row.id)?.publication).toMatchObject({ state: "opened", base: "main", sourceBase: "int970" });
+  });
+
+  test("a publish confirmed for a base that is missing on origin opens against the remote default and records the change", async () => {
+    const f = fixture({ base: "int970" });
+    const row = f.completed();
+    // The card showed int970, or the confirmation named no base: neither is asked again.
+    const result = await f.confirm(row, { expectedBase: "int970" });
+    expect(result.record).toMatchObject({ status: "applied", url: URL, source: "click", base: "main", sourceBase: "int970" });
+    expect(f.repo.commands("pr create")).toHaveLength(1);
+    const args = f.repo.commands("pr create")[0]![1];
+    expect(args).toContain("--base=main");
+    const note = "Opened against main, the remote default branch, because the intended base int970 was not found on the remote.";
+    expect(tarsBaseChangeNote({ base: "main", sourceBase: "int970" })).toBe(note);
+    expect(args.find((arg) => arg.startsWith("--body="))).toContain(note);
+    expect(f.responsibilities.get(row.id)?.publication).toMatchObject({ state: "opened", base: "main", sourceBase: "int970" });
+    expect(f.conversations.getPublish(result.record.requestId)).toMatchObject({ base: "main", sourceBase: "int970" });
+    const other = f.completed();
+    f.repo.state.existing = null;
+    expect((await f.confirm(other)).record).toMatchObject({ status: "applied", base: "main", sourceBase: "int970" });
+  });
+
+  test("a base that exists on origin is used as it is and the pull request says nothing about a change", async () => {
+    const f = fixture({ base: "int970" });
+    f.repo.state.remoteBases.add("int970");
+    const row = f.completed();
+    const result = await f.confirm(row);
+    expect(result.record).toMatchObject({ status: "applied", base: "int970" });
+    expect(result.record.sourceBase).toBeUndefined();
+    const args = f.repo.commands("pr create")[0]![1];
+    expect(args).toContain("--base=int970");
+    expect(args.find((arg) => arg.startsWith("--body="))).not.toContain("remote default branch");
+    expect(f.responsibilities.get(row.id)?.publication?.sourceBase).toBeUndefined();
+  });
+
+  test("real staleness is still refused: a moved revision, or a base that came back after the card was shown", async () => {
+    const f = fixture({ base: "int970" });
+    const row = f.completed();
+    expect((await f.confirm(row, { expectedRevision: row.revision + 1 })).record).toMatchObject({ status: "rejected", reason: "stale" });
+    expect(await f.publisher.preview({ responsibilityId: row.id })).toMatchObject({ base: "main", sourceBase: "int970" });
+    // The card offered main; int970 is on origin again, so what the user saw is no longer what would be published.
+    f.repo.state.remoteBases.add("int970");
+    expect((await f.confirm(row, { expectedBase: "main" })).record).toMatchObject({ status: "rejected", reason: "stale" });
+    expect((await f.confirm(row, { expectedBase: "other" })).record).toMatchObject({ status: "rejected", reason: "stale" });
+    expect(f.repo.commands("push")).toHaveLength(0);
+    expect(f.repo.commands("pr create")).toHaveLength(0);
+  });
+
+  test("a missing base is not replaced when origin names no default branch, or names the work's own branch", async () => {
+    for (const defaultBranch of [null, HEAD]) {
+      const f = fixture({ base: "int970" });
+      f.repo.state.defaultBranch = defaultBranch;
+      const row = f.completed();
+      expect(await f.publisher.preview({ responsibilityId: row.id })).toMatchObject({ reason: "baseUnavailable" });
+      expect((await f.confirm(row)).record).toMatchObject({ status: "rejected", reason: "baseUnavailable", error: expect.stringContaining("cannot be switched to the remote default") });
+      expect(f.repo.commands("push")).toHaveLength(0);
+      expect(f.repo.commands("pr create")).toHaveLength(0);
+    }
+  });
+
+  test("a replacement base that already contains the work is refused as nothing to publish", async () => {
+    const f = fixture({ base: "int970" });
+    f.repo.state.ahead = 0;
+    const fresh = f.completed();
+    expect((await f.confirm(fresh)).record).toMatchObject({ status: "rejected", reason: "noChanges" });
+    // A commit pushed for the base that later disappeared is checked against the default that replaces it.
+    f.repo.state.ahead = 1;
+    f.repo.state.remoteBases.add("int970");
+    f.repo.state.fail.create = 1;
+    const row = f.completed();
+    await f.confirm(row);
+    expect(f.responsibilities.get(row.id)?.publication).toMatchObject({ base: "int970", failedStep: "pr", commit: SHA });
+    f.repo.state.remoteBases.delete("int970");
+    f.repo.state.ahead = 0;
+    expect((await f.confirm(f.responsibilities.get(row.id)!)).record)
+      .toMatchObject({ status: "rejected", reason: "noChanges", error: expect.stringContaining("remote default branch main already contains this work") });
+    expect(f.repo.commands("pr create")).toHaveLength(1);
   });
 
   test("an unfetched default tip falls back to the local comparison commit, not no changes", async () => {
@@ -640,7 +719,7 @@ describe("Tars publish from words", () => {
     const claimed = f.conversations.claim(queued.id, queued.revision, NOW);
     const message = f.conversations.answer(claimed.id, claimed.revision, { reply: "Confirm the card to publish.", actions }, NOW);
     const ports: TarsDecisionPorts = { conversations: f.conversations, responsibilities: f.responsibilities, readRegistry: () => [], requestTick: () => {},
-      control: () => { throw new Error("no control"); }, publish: (input) => f.publisher.publish(input), now: () => NOW };
+      control: () => { throw new Error("no control"); }, publish: (input, checkPolicy) => f.publisher.publish(input, checkPolicy), now: () => NOW };
     return { message, apply: () => applyTarsDecision({ messageId: message.id, expectedRevision: message.revision }, ports) };
   }
 
@@ -681,6 +760,53 @@ describe("Tars publish from words", () => {
     expect(f.repo.commands("commit")).toHaveLength(0);
     expect(f.repo.commands("push")).toHaveLength(1);
     expect(f.repo.commands("pr create")).toHaveLength(1);
+  });
+
+  test.each([[false, false], [true, false], [false, true], [true, true]])("a saved automatic publish asks before applying a followed result (update: %s, stale: %s)", async (update, stale) => {
+    const f = fixture();
+    let row = f.completed({ completionGoal: "pullRequest" });
+    row = f.responsibilities.patch(row.id, row.revision, { state: "resultReady", resultVerifiedRunId: row.agentRunId }, NOW);
+    if (update) {
+      expect((await f.confirm(row)).record.status).toBe("applied");
+      row = f.responsibilities.get(row.id)!;
+      row = f.responsibilities.patch(row.id, row.revision, { publication: { ...row.publication!,
+        watch: { startedAt: NOW, nextAt: NOW, polls: 0, stopped: null, fixRounds: 0 } } }, NOW);
+      row = f.responsibilities.patch(row.id, row.revision, { state: "resultReady", agentRunId: "own-continuation" }, NOW);
+      row = f.responsibilities.patch(row.id, row.revision, { resultVerifiedRunId: row.agentRunId }, NOW);
+    }
+    const follow = (current: TarsResponsibility) => {
+      const followed = f.responsibilities.patch(current.id, current.revision, { agentRunId: "user-run", followedRunId: "user-run" }, NOW);
+      return f.responsibilities.patch(followed.id, followed.revision, { resultVerifiedRunId: followed.agentRunId }, NOW);
+    };
+    if (!stale) row = follow(row);
+    const { message, apply } = words(f, [{ kind: "publish", responsibilityId: row.id, expectedRevision: row.revision }]);
+    const proposal = { messageId: message.id, actionIndex: 0 };
+    const requestId = tarsPublishProposalRequestId(message.id, 0);
+    const receipt = f.conversations.recordReceipt(message.id, message.revision, 0, message.decision!.actions[0]!, NOW);
+    f.conversations.settleReceipt(message.id, 0, receipt.revision, { status: "proposed" }, NOW);
+    f.conversations.recordPublish({ requestId, responsibilityId: row.id, expectedRevision: row.revision,
+      source: "automatic", commitMessage: "feat: publish the work", title: "feat: publish the work" }, proposal, NOW);
+    if (stale) row = follow(row);
+
+    const priorCalls = f.repo.calls.length;
+    const [held] = await apply();
+    expect(f.repo.calls.slice(priorCalls)).toEqual([]);
+    expect(held?.status).toBe("proposed");
+    const publications = f.conversations.listPublishes();
+    expect(publications.find((record) => record.requestId === requestId)).toMatchObject({ requestId, status: "awaitingConfirmation", title: "feat: publish the work" });
+    const receipts = [held!];
+    const cleared = filterTarsConversationView({ settings: null, messages: [message], receipts, records: [], activity: [], answers: [], publications },
+      { clearedAt: f.now(), inProgress: [], keeps: tarsClearKeeps({ decisions: [], receipts }) });
+    expect(projectTarsPublishProposals({ receipts: cleared.receipts, publications: cleared.publications ?? [], responsibilities: [row] })[0])
+      .toMatchObject({ requestId, state: "waiting", expectedRevision: row.revision, record: { status: "awaitingConfirmation" } });
+    await apply();
+    expect(f.repo.calls.slice(priorCalls)).toEqual([]);
+    await expect(f.confirm(row, { requestId, expectedRevision: row.revision - 1 })).rejects.toThrow("does not match its proposal");
+    for (let attempt = 0; attempt < 2; attempt++) {
+      expect((await f.confirm(row, { requestId })).record).toMatchObject({ requestId, status: "applied", source: "click", ...(update ? { existing: true } : {}) });
+    }
+    expect(f.repo.commands("pr create")).toHaveLength(1);
+    expect(f.repo.commands("push")).toHaveLength(update ? 2 : 1);
   });
 
   test("a publish proposal waits as proposed; only its card's confirmation publishes, and it settles the proposal", async () => {
@@ -896,4 +1022,103 @@ test("automatic publication describes its actual origin in the PR body", async (
   const body = buildTarsPublicationBody({ title: row.title, report, source: "automatic" });
   expect(body).toContain("automatically"); expect(body).not.toContain("after the user confirmed");
   expect(buildTarsPublicationBody({ title: row.title, report, source: "click" })).toContain("after the user confirmed");
+});
+
+describe("a failed publication asks the user until it is settled", () => {
+  const ready = (f: ReturnType<typeof fixture>) => {
+    const initial = f.completed({ completionGoal: "pullRequest" });
+    return f.responsibilities.patch(initial.id, initial.revision, { state: "resultReady", resultVerifiedRunId: initial.agentRunId }, NOW);
+  };
+  const lane = (f: ReturnType<typeof fixture>, id: string) => {
+    const signals = collectTarsAttention(f.responsibilities.snapshot()).filter((signal) => signal.kind !== "result-ready");
+    return { signals, lane: tarsLaneOf(f.responsibilities.get(id)!, signals.filter((signal) => signal.responsibilityId === id)) };
+  };
+  const automatic = (f: ReturnType<typeof fixture>, row: TarsResponsibility) => f.publisher.publish({ requestId: `auto:${row.id}:${row.revision}`, responsibilityId: row.id,
+    expectedRevision: row.revision, commitMessage: "feat: show the saved card first at checkout", title: "feat: show the saved card first at checkout", source: "automatic" });
+
+  test("a failed step keeps the result in Needs you with its reason until a retry opens the pull request", async () => {
+    const f = fixture();
+    const row = ready(f);
+    // A result that waits to be published is the user's to confirm, before anything failed.
+    expect(lane(f, row.id)).toMatchObject({ signals: [], lane: "needsYou" });
+    f.repo.state.fail.create = 1;
+    expect((await f.confirm(row)).record).toMatchObject({ status: "rejected", reason: "publishFailed" });
+    expect(f.responsibilities.get(row.id)).toMatchObject({ state: "resultReady", publication: { state: "failed", failedStep: "pr" } });
+    expect(lane(f, row.id)).toMatchObject({ lane: "needsYou", signals: [{ kind: "tars-blocked", responsibilityId: row.id, prompt: { kind: "publishFailed", reason: "publishFailed" } }] });
+    expect((await f.confirm(f.responsibilities.get(row.id)!)).record).toMatchObject({ status: "applied", url: URL });
+    expect(f.responsibilities.get(row.id)).toMatchObject({ state: "completed", publication: { state: "opened" } });
+    expect(lane(f, row.id)).toMatchObject({ signals: [], lane: "done" });
+  });
+
+  test("an automatic publication whose base is missing on origin opens against the remote default and records the change", async () => {
+    const f = fixture({ base: "int970" });
+    const row = ready(f);
+    const result = await automatic(f, row);
+    expect(result.record).toMatchObject({ status: "applied", url: URL, source: "automatic", base: "main", sourceBase: "int970" });
+    const args = f.repo.commands("pr create")[0]![1];
+    expect(args).toContain("--base=main");
+    expect(args.find((arg) => arg.startsWith("--body="))).toContain(tarsBaseChangeNote({ base: "main", sourceBase: "int970" }));
+    expect(f.repo.commands("push").map(([, pushed]) => pushed)).toEqual([["push", "origin", `${SHA}:refs/heads/${HEAD}`]]);
+    expect(f.responsibilities.get(row.id)).toMatchObject({ state: "completed", publication: { state: "opened", base: "main", sourceBase: "int970", commit: SHA } });
+    expect(lane(f, row.id)).toMatchObject({ signals: [], lane: "done" });
+  });
+
+  test("a publication that failed earlier only because its base was missing succeeds on an automatic retry", async () => {
+    const f = fixture({ base: "int970" });
+    const row = ready(f);
+    // The record an earlier version saved when it refused the replacement base.
+    const failed = f.responsibilities.patch(row.id, row.revision, { publication: { agentRunId: row.agentRunId, state: "failed", failedStep: "commit", commit: null,
+      branch: HEAD, base: "int970", commitMessage: "feat: show the saved card first at checkout", title: "feat: show the saved card first at checkout", url: null, number: null,
+      error: "The remote base changed. Open the publication card again to confirm the current base.", reason: "stale", updatedAt: NOW } }, NOW);
+    expect(lane(f, row.id)).toMatchObject({ lane: "needsYou", signals: [{ kind: "tars-blocked", prompt: { kind: "publishFailed", reason: "stale" } }] });
+    expect((await automatic(f, failed)).record).toMatchObject({ status: "applied", url: URL, base: "main", sourceBase: "int970" });
+    expect(f.responsibilities.get(row.id)).toMatchObject({ state: "completed", publication: { state: "opened", base: "main", sourceBase: "int970", reason: null, error: null } });
+    expect(lane(f, row.id)).toMatchObject({ signals: [], lane: "done" });
+  });
+
+  test("an automatic publication refused before its first step is saved as failed, so the result asks instead of resting in Done", async () => {
+    const f = fixture({ base: "int970" });
+    f.repo.state.defaultBranch = null;
+    const row = ready(f);
+    // The workspace's base is not on origin and origin names no default branch to replace it.
+    expect((await automatic(f, row)).record).toMatchObject({ status: "rejected", reason: "baseUnavailable", source: "automatic" });
+    expect(f.repo.commands("push")).toHaveLength(0);
+    const saved = f.responsibilities.get(row.id)!;
+    expect(saved).toMatchObject({ state: "resultReady", publication: { state: "failed", failedStep: "commit", commit: null, reason: "baseUnavailable", branch: HEAD, base: "int970", agentRunId: row.agentRunId } });
+    expect(lane(f, row.id)).toMatchObject({ lane: "needsYou", signals: [{ kind: "tars-blocked", prompt: { kind: "publishFailed", reason: "baseUnavailable" } }] });
+    // Once origin names its default again, the retry publishes from the start against it.
+    f.repo.state.defaultBranch = "main";
+    expect(await f.publisher.preview({ responsibilityId: row.id })).toMatchObject({ base: "main", sourceBase: "int970", reason: null });
+    expect((await f.confirm(saved, { expectedBase: "main" })).record).toMatchObject({ status: "applied", url: URL });
+    expect(f.responsibilities.get(row.id)).toMatchObject({ state: "completed", publication: { state: "opened", base: "main", sourceBase: "int970" } });
+    expect(lane(f, row.id)).toMatchObject({ signals: [], lane: "done" });
+  });
+
+  test("a refusal the user saw on the card they clicked changes nothing on the work", async () => {
+    const f = fixture();
+    const row = ready(f);
+    expect((await f.confirm(row, { expectedBase: "int970" })).record).toMatchObject({ status: "rejected", reason: "stale" });
+    expect(f.responsibilities.get(row.id)).toMatchObject({ revision: row.revision });
+    expect(f.responsibilities.get(row.id)!.publication).toBeUndefined();
+  });
+
+  test("an observed merge of the failed commit or a cancel ends the ask", async () => {
+    const f = fixture();
+    const row = ready(f);
+    f.repo.state.fail.create = 1;
+    await f.confirm(row);
+    const failed = f.responsibilities.get(row.id)!;
+    expect(lane(f, row.id).lane).toBe("needsYou");
+    const settled = tarsPublicationSettledByMerge(failed, { state: "MERGED", number: 12, url: URL, headRefName: HEAD, headRefOid: SHA, baseRefName: "main", isCrossRepository: false }, NOW)!;
+    const merged = f.responsibilities.patch(failed.id, failed.revision, settled, NOW);
+    expect(merged).toMatchObject({ state: "completed", publication: { state: "opened", watch: { stopped: "merged" } } });
+    expect(lane(f, row.id)).toMatchObject({ signals: [], lane: "done" });
+    const other = ready(f);
+    f.repo.state.existing = null; f.repo.state.fail.create = 1;
+    await f.confirm(other);
+    expect(lane(f, other.id).lane).toBe("needsYou");
+    const current = f.responsibilities.get(other.id)!;
+    f.responsibilities.patch(current.id, current.revision, { state: "cancelled" }, NOW);
+    expect(lane(f, other.id)).toMatchObject({ signals: [], lane: "done" });
+  });
 });

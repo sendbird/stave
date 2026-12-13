@@ -1,5 +1,5 @@
 import { I18N_NAMESPACES, useTranslation } from "@/i18n";
-import { FolderTree, ListChecks } from "lucide-react";
+import { FolderTree, Radar } from "lucide-react";
 import { SegmentedControl } from "@/components/system/SegmentedControl";
 import { useAppStore } from "@/store/app.store";
 import type { SidebarNavView } from "@/store/app-settings";
@@ -18,7 +18,7 @@ const SIDEBAR_NAV_VIEW_FIELDS: readonly {
   Icon: typeof FolderTree;
 }[] = [
   { value: "projects", label: "settings:themeSection.sidebar.view.repositories", Icon: FolderTree },
-  { value: "work-queue", label: "settings:themeSection.sidebar.view.workQueue", Icon: ListChecks },
+  { value: "work-queue", label: "settings:themeSection.sidebar.view.workQueue", Icon: Radar },
 ] as const;
 
 export function SidebarSettingsCard() {
@@ -36,6 +36,8 @@ export function SidebarSettingsCard() {
   const updateSettings = useAppStore((state) => state.updateSettings);
   return (
     <SettingsCard
+      id="settings-field-sidebar-view"
+      tabIndex={-1}
       title={t("settings:themeSection.sidebar.title")}
       description={t("settings:themeSection.sidebar.description")}
     >

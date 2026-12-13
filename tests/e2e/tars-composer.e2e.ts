@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
@@ -5,9 +6,9 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 async function openRunTimeline(page: Page, view: Locator) {
   await view.locator("[data-tars-running-status]").click();
   const card = page.locator('[data-tars-card="billing"]');
-  const title = card.locator("[data-tars-card-title]");
-  await expect(title).toBeVisible();
-  if (await title.getAttribute("aria-expanded") !== "true") await title.click();
+  const details = card.locator("[data-tars-card-details]");
+  await expect(details).toBeVisible();
+  if (await details.getAttribute("aria-expanded") !== "true") await details.click();
   await card.locator("[data-tars-monitor-timeline]").click();
 }
 
@@ -309,8 +310,10 @@ test("Tars body, supporting copy, report and settings remain readable across lay
     await page.evaluate(() => document.fonts.ready);
     for (const width of [390, 1440]) {
       await page.setViewportSize({ width, height: 900 });
-      if (width === 390) await page.getByRole('button', { name: lang === 'ko' ? '확인 필요 1 · 끝남 1 · 산출물 6' : '1 needs you · 1 done · 6 outputs', exact: true }).click();
-      await page.locator('[data-tars-output="report"]').filter({ hasText: 'saved card' }).getByRole('button').click();
+      if (width === 390) await page.getByRole('button', { name: lang === 'ko' ? '확인 필요 1 · 끝난 일 1' : '1 needs you · 1 done', exact: true }).click();
+      // The outputs are listed behind their button in the Work title bar.
+      await page.locator("[data-tars-outputs-button]").click();
+      await page.locator('[data-tars-outputs-panel] [data-tars-output="report"]').filter({ hasText: 'saved card' }).getByRole('button').click();
       const report = page.locator('[data-tars-side-view="report"]');
       await expect(report).toBeVisible();
       await page.evaluate(async () => { await Promise.all(document.getAnimations().filter(a => a.effect?.getTiming().iterations !== Infinity).map(a => a.finished.catch(() => {}))); });
@@ -533,6 +536,7 @@ async function viewWithKeyboard(page: Page, tile: Locator, names: string[], star
   await page.keyboard.press("Enter");
   const viewer = page.getByTestId("tars-attachment-viewer");
   await expect(viewer).toBeVisible();
+  await expect(viewer.locator(":focus")).toHaveCount(1);
   await expect(viewer).toContainText(names[start]!);
   await expect(viewer).toContainText(`${start + 1} / ${names.length}`);
   await page.keyboard.press("ArrowRight");
@@ -542,6 +546,7 @@ async function viewWithKeyboard(page: Page, tile: Locator, names: string[], star
   await expect(tile).toBeFocused();
   await page.keyboard.press("Space");
   await expect(viewer).toBeVisible();
+  await expect(viewer.locator(":focus")).toHaveCount(1);
   await page.keyboard.press("Tab");
   expect(await viewer.evaluate((node) => node.contains(document.activeElement))).toBe(true);
   await page.keyboard.press("Escape");
@@ -636,6 +641,7 @@ test("an earlier image finishing its read keeps the viewer on the image the user
   await expect(viewer).toHaveAccessibleName(NAMES[1]!);
   await page.evaluate(() => (window as unknown as { finishImageRead: () => void }).finishImageRead());
   await expect(viewer).toContainText("2 / 3");
+  await expect(viewer.locator(":focus")).toHaveCount(1);
   await expect(viewer).toHaveAccessibleName(NAMES[1]!);
   await page.keyboard.press("ArrowLeft");
   await expect(viewer).toHaveAccessibleName(NAMES[0]!);
@@ -698,4 +704,71 @@ test("long Markdown attachment names retain their extension when shortened and d
   expect(messages[0].attachments.map((file: { filePath: string }) => file.filePath)).toEqual([
     "a".repeat(497) + ".md", "a".repeat(493) + " (2).md",
   ]);
+});
+
+test("saved attachments browse across messages and download the selected snapshot", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 820 });
+  await page.goto("/?stavePreview=tars&noRepositories=true");
+  const composer = page.locator("[data-tars-composer]");
+  await expect(composer.getByRole("textbox")).toBeEditable();
+  const files = await drawImages(page);
+  const sent = page.locator("[data-tars-message-attachments]");
+  for (const index of [0, 1]) {
+    await composer.locator('input[type="file"]').setInputFiles([files[index]!, files[3]!]);
+    await expect(composer.getByText("notes.txt", { exact: true })).toBeVisible();
+    await composer.getByRole("button", { name: "Send", exact: true }).click();
+    await expect(sent).toHaveCount(index + 1);
+  }
+  const origin = sent.first().locator("[data-tars-attachment-open]");
+  await origin.click();
+  const viewer = page.getByTestId("tars-attachment-viewer");
+  await expect(viewer).toContainText("1 / 2");
+  await expect(viewer.locator(":focus")).toHaveCount(1);
+  await page.keyboard.press("ArrowRight");
+  await expect(viewer).toHaveAccessibleName(NAMES[1]!);
+  await page.evaluate(() => document.fonts.ready);
+  const downloadImage = viewer.getByRole("button", { name: "Download image" });
+  await expect(downloadImage).toBeEnabled();
+  for (const width of [320, 390, 1440]) {
+    await page.setViewportSize({ width, height: 820 });
+    expect(await viewer.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+    await expect(downloadImage).toBeInViewport({ ratio: 1 });
+  }
+  const [image] = await Promise.all([page.waitForEvent("download"), downloadImage.click()]);
+  expect(image.suggestedFilename()).toBe(NAMES[1]!);
+  expect(await readFile(await image.path())).toEqual(files[1]!.buffer);
+  await page.keyboard.press("Escape");
+  await expect(origin).toBeFocused();
+  await sent.last().getByText("notes.txt").click();
+  const dialog = page.getByRole("dialog", { name: "notes.txt" });
+  await expect(dialog.getByText("Deploy notes")).toBeVisible();
+  const [download] = await Promise.all([page.waitForEvent("download"),
+    dialog.getByRole("button", { name: "Download file" }).click()]);
+  expect(download.suggestedFilename()).toBe("notes.txt");
+  expect(await readFile(await download.path(), "utf8")).toBe("Deploy notes");
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+});
+
+test("a sent link is actionable and a missing text snapshot never downloads a replacement", async ({ page }) => {
+  await page.goto("/?stavePreview=tars&noRepositories=true&lang=ko&theme=dark");
+  await page.setViewportSize({ width: 390, height: 820 });
+  const composer = page.locator("[data-tars-composer]");
+  await expect(composer.getByRole("textbox")).toBeEditable();
+  await composer.getByRole("textbox").fill("https://example.org/review/123 file:///fake/path");
+  await composer.locator('input[type="file"]').setInputFiles({ name: "report.txt", mimeType: "text/plain", buffer: Buffer.from("report") });
+  await expect(composer.getByText("report.txt", { exact: true })).toBeVisible();
+  await page.evaluate(() => { window.api.tars.getAttachmentFile = async () => null; });
+  await composer.getByRole("button", { name: "보내기", exact: true }).click();
+  const bubble = page.locator("[data-tars-user-bubble]").last();
+  await expect(bubble.getByRole("link")).toHaveCount(1);
+  await expect(bubble.getByRole("link")).toHaveAttribute("href", "https://example.org/review/123");
+  const chip = page.getByRole("button", { name: "report.txt 미리 보기" });
+  await chip.focus();
+  await page.keyboard.press("Enter");
+  const dialog = page.getByRole("dialog", { name: "report.txt" });
+  await expect(dialog).toContainText("첨부 파일을 불러올 수 없습니다.");
+  await expect(dialog.getByRole("button", { name: "파일 다운로드" })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(chip).toBeFocused();
 });

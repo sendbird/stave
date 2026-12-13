@@ -13,7 +13,8 @@ import { isFleetAnswerNeed } from "@/lib/fleet/task-rows";
 import { confirmFleetTarsDecision } from "@/lib/fleet/tars-decision-confirm";
 import { classifyWorkQueueLane } from "@/lib/fleet/work-attention-order";
 import { buildTarsTray } from "@/lib/tars/tray-model";
-import { collectTarsAttention, selectTarsAttentionRows, tarsLaneOf } from "@/lib/tars/attention";
+import { collectTarsAttention, selectTarsAttentionRows } from "@/lib/tars/attention";
+import { tarsLaneOf } from "@/lib/tars/next-step";
 import { tarsConfirmationRequestId, type TarsActInput, type TarsActionRecord } from "@/lib/tars/conversation";
 import type { TarsBridgeApi, TarsPendingDecision, TarsResponsibility, TarsSnapshot } from "@/lib/tars/types";
 import { readTarsSnapshot, useTarsSnapshotStore } from "@/store/tars-snapshot-store";
@@ -276,7 +277,7 @@ test("a completed-work message confirmation remains actionable through Fleet and
   expect(projection.blockingItems).toHaveLength(1);
   const selected = selectTarsAttentionRows(projection.items, tars.responsibilities);
   expect(selected.rows).toHaveLength(1);
-  expect(tarsLaneOf(row, selected.responsibilityIds)).toBe("needsYou");
+  expect(tarsLaneOf(row, selected.byResponsibility.get(row.id) ?? [])).toBe("needsYou");
   const tray = buildTarsTray({ responsibilities: tars.responsibilities, attentionItems: projection.items,
     pendingDecisions: tars.pendingDecisions, runs: {} });
   expect(tray.counts.needsYou).toBe(1);

@@ -7,7 +7,7 @@ import { expect, test, type Page } from "@playwright/test";
  * `space-12` inset, including the Activity note before any turn, which used
  * to sit flush under the strip and centred across the rail.
  */
-const SECTIONS = ["activity", "steps", "subagents", "background", "outputs"] as const;
+const SECTIONS = ["steps", "outputs", "activity"] as const;
 
 async function tokenPx(page: Page, token: string) {
   return page.evaluate(async (token) => {
@@ -37,7 +37,6 @@ for (const task of ["new", "plain"] as const) for (const theme of ["light", "dar
         paddingTop: parseFloat(style.paddingTop),
         paddingBottom: parseFloat(style.paddingBottom),
         rootBorderTop: parseFloat(getComputedStyle(root).borderTopWidth),
-        bottom: list.getBoundingClientRect().bottom,
         panelLeft: document.querySelector('[data-testid="task-panel-scroll"]')!.getBoundingClientRect().left,
       };
     });
@@ -45,7 +44,7 @@ for (const task of ["new", "plain"] as const) for (const theme of ["light", "dar
     expect(geometry.paddingBottom).toBe(0);
     // One rule between the summary and the view: the strip's own baseline.
     expect(geometry.rootBorderTop).toBe(0);
-    const firstTab = (await page.getByTestId("task-section-activity").boundingBox())!;
+    const firstTab = (await page.getByTestId("task-section-steps").boundingBox())!;
     expect(Math.abs(firstTab.x - (geometry.panelLeft + inset))).toBeLessThanOrEqual(1);
 
     for (const section of SECTIONS) {
@@ -86,14 +85,15 @@ for (const task of ["new", "plain"] as const) for (const theme of ["light", "dar
       expect(Math.abs(view.content.left - (geometry.panelLeft + inset)), `${section} content starts on the panel inset`).toBeLessThanOrEqual(1);
       // Activity's turn bar is a control row with its own (space-8) block
       // padding; every other view starts one inset under the strip.
-      const top = view.content.top - geometry.bottom;
+      const stripBottom = await strip.evaluate((node) => node.getBoundingClientRect().bottom);
+      const top = view.content.top - stripBottom;
       expect(Math.abs(top - (section === "activity" && task === "plain" ? air : inset)), `${section} starts under the strip`).toBeLessThanOrEqual(1);
       if (task === "new") {
         // Before any turn each view is a note or a single row: it starts at
         // the content box, not centred across the rail.
         expect(view.line, `${section} renders text`).not.toBeNull();
         expect(Math.abs(view.line!.rowLeft - (geometry.panelLeft + inset)), `${section} note starts on the panel inset`).toBeLessThanOrEqual(1);
-        expect(view.line!.top - geometry.bottom, `${section} note sits one inset under the strip`).toBeGreaterThanOrEqual(inset - 1);
+        expect(view.line!.top - stripBottom, `${section} note sits one inset under the strip`).toBeGreaterThanOrEqual(inset - 1);
       }
     }
   });

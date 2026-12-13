@@ -295,16 +295,13 @@ is cut short; hover the line to read all of it.
    waits for and when it resumes.
 4. **Still open**: the run's completion conditions that are not met or not
    verified yet. Met ones are not repeated here.
-5. Five tabs, one view at a time: **Activity** (with the **Turn** picker),
-   **Steps** (the agent run's stages and reports, or a direct task's plan and
-   flow, and the task's wake-up), **Subagents**, **Background** and
-   **Outputs**.
+5. Three tabs: **Overview**, **Outputs** and **Activity**.
 
-The panel is one scrolling column: the tabs stay at its top while the selected
-view scrolls under them. It opens on **Activity**, so a task whose last work
-failed shows that failure without opening anything. Picking an earlier turn in the
-**Turn** picker moves the state and result to that turn, under an
-`Earlier turn · <time>` title; **Back to latest** returns to the current one.
+**Overview** opens first. It shows the task plan or run stages and completion
+criteria. Expand **Subagents** or **Background** to see their work. Use
+**Outputs** for saved results. The **Turn** picker in **Activity** lets you
+inspect earlier turns without changing the run in **Overview** or **Outputs**.
+Outstanding requests remain above the tabs.
 
 The **Performance** tab of **Agents** compares runs across workspaces.
 See [Agent performance and task outputs](results.md) for the difference and examples.
@@ -651,5 +648,5 @@ out rather than drawn empty. They stay two-up while the rail is at least
 - [Accounts And API Connections](accounts-and-gateways.md)
 - [Attachments](attachments.md)
 - [Delegated Tasks](delegated-tasks.md)
-- [Fleet Needs Me](fleet-needs-me.md)
+- [Bridge Needs Me](fleet-needs-me.md)
 - [AgentRuns](agent-runs.md)

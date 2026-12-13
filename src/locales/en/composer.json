@@ -771,6 +771,9 @@
     "tableNoMatches": "No rows match the filter."
   },
   "structuredView": {
+    "selectCells": "Select cells",
+    "copyCells": "Copy selected cells",
+    "selectionHint": "Select a cell, then Shift-click or use Shift and the arrow keys to extend the selection.",
     "drawing": "Drawing the view…",
     "failed": "This view could not be drawn.",
     "invalid": "This view could not be drawn, so its source is shown: {{detail}}",

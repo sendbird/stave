@@ -26,6 +26,8 @@ import { TarsEventInbox } from "./tars-event-inbox";
 import { classifyTarsTransition, type TarsEvent, type TarsEventInput } from "../../src/lib/tars/events";
 import { readTarsTrayCleared, TarsViewStore } from "./tars-view-store";
 import { TARS_IDENTITY_UNSAVED_AT } from "../../src/lib/tars/default-instructions";
+import { TARS_DEFAULT_PROFILE_ID } from "../../src/lib/tars/profile-id";
+import { ensureTarsProfileColumn, TarsProfileStore } from "./tars-profile-store";
 
 interface TarsDatabase {
   exec(sql: string): unknown;
@@ -81,6 +83,7 @@ export class TarsStore {
       CREATE INDEX IF NOT EXISTS idx_tars_responsibilities_queue
         ON tars_responsibilities(priority DESC, created_at ASC, id ASC);
     `);
+    ensureTarsProfileColumn(this.db, "tars_responsibilities");
     this.db.prepare("INSERT OR IGNORE INTO tars_identity (id, body_json) VALUES ('personal', ?)")
       .run(JSON.stringify({ id: "personal", name: "Tars", instructions: "", updatedAt: TARS_IDENTITY_UNSAVED_AT }));
     this.events = new TarsEventInbox(this.db, this.changes);
@@ -131,8 +134,10 @@ export class TarsStore {
     // Older completion records establish an execution result, not a requested goal.
     // Read conservatively without rewriting history or its idempotency hash.
     const external = saved.completionGoal === "pullRequest" || saved.completionGoal === "merge";
-    // Work the user finished in its task was judged against its goal when it was recorded (`tarsUserRunObservation`).
-    const accepted = saved.detailCode === "finishedByUser" || !external && (saved.completionConfirmedAt || saved.detailCode === "acceptedWithoutVerification");
+    // Work the user finished in its task, or whose own pull request had reached the goal before the user's later run there,
+    // was judged against its goal when it was recorded (`tarsUserRunObservation`).
+    const accepted = saved.detailCode === "finishedByUser" || saved.detailCode === "userRunAfterPublication"
+      || !external && (saved.completionConfirmedAt || saved.detailCode === "acceptedWithoutVerification");
     return saved.state === "completed" && !tarsGoalReached(saved) && !accepted ? { ...saved, state: "resultReady" } : saved;
   }
 
@@ -143,10 +148,12 @@ export class TarsStore {
   snapshot(): TarsSnapshot {
     const row = this.db.prepare("SELECT body_json FROM tars_identity WHERE id = 'personal'").get() as StoredRow | undefined;
     if (!row) throw new Error("The personal supervisor identity is missing.");
+    const identity = JSON.parse(row.body_json);
+    const profile = TarsProfileStore.read(this.db, TARS_DEFAULT_PROFILE_ID);
     const responsibilities = this.db.prepare("SELECT body_json FROM tars_responsibilities ORDER BY priority DESC, created_at ASC, id ASC")
       .all().map((entry) => this.readResponsibility(entry)!);
     return {
-      identity: TarsIdentitySchema.parse(JSON.parse(row.body_json)),
+      identity: TarsIdentitySchema.parse(profile ? { ...identity, name: profile.name } : identity),
       responsibilities,
       pendingDecisions: this.pendingDecisions(responsibilities),
       followUps: this.events.followUpStates(responsibilities.filter((entry) => !isTarsResponsibilityTerminal(entry)), this.now()),
@@ -226,9 +233,11 @@ export class TarsStore {
 
   /** Accepts an admitted agent only from host decision admission; the create IPC schema has no agent field. */
   create(rawInput: AdmittedTarsResponsibilityInput, now: string): TarsResponsibility {
-    const { agentId, ...input } = AdmittedTarsResponsibilityInputSchema.parse(rawInput);
-    // Without an agent the request hash keeps its earlier shape, so replays still match.
-    const normalized = { ...input, model: input.model ?? null, ...(agentId ? { agentId } : {}) };
+    const { agentId, profileId: rawProfileId, ...input } = AdmittedTarsResponsibilityInputSchema.parse(rawInput);
+    // The default profile's work names no profile, as work saved before profiles does.
+    const profileId = rawProfileId && rawProfileId !== TARS_DEFAULT_PROFILE_ID ? rawProfileId : undefined;
+    // Without an agent or a profile the request hash keeps its earlier shape, so replays still match.
+    const normalized = { ...input, model: input.model ?? null, ...(agentId ? { agentId } : {}), ...(profileId ? { profileId } : {}) };
     const canonicalRequest = Object.fromEntries(Object.entries(normalized).sort(([left], [right]) => left.localeCompare(right)));
     const requestHash = createHash("sha256").update(JSON.stringify(canonicalRequest)).digest("hex");
     return this.write(() => {
@@ -238,16 +247,18 @@ export class TarsStore {
         if (prior.request_hash !== requestHash) throw new Error("This request ID already names a different responsibility.");
         return this.readResponsibility(prior)!;
       }
+      // New work joins a saved, active profile only: work under an unknown one would show in no conversation.
+      if (profileId && TarsProfileStore.read(this.db, profileId)?.archivedAt !== null) throw new Error("This Tars profile is not available. Restore it or choose another.");
       const responsibility = TarsResponsibilitySchema.parse({
         ...normalized, agentId: agentId ?? null,
         id: randomUUID(), revision: 1, state: "queued", detail: null,
         taskId: null, executionWorkspaceId: null, agentRunId: null, reverifyAfter: null, createdAt: now, updatedAt: now,
       });
       this.db.prepare(`INSERT INTO tars_responsibilities
-        (id, request_id, request_hash, revision, priority, created_at, body_json)
-        VALUES (?, ?, ?, ?, ?, ?, ?)`)
+        (id, request_id, request_hash, revision, priority, created_at, body_json, profile_id)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)`)
         .run(responsibility.id, responsibility.requestId, requestHash, responsibility.revision,
-          responsibility.priority, responsibility.createdAt, JSON.stringify(responsibility));
+          responsibility.priority, responsibility.createdAt, JSON.stringify(responsibility), profileId ?? TARS_DEFAULT_PROFILE_ID);
       this.journal(responsibility, now);
       this.changes.emit("snapshot");
       return responsibility;
@@ -278,7 +289,9 @@ export class TarsStore {
       if ("agentRunId" in patch && patch.agentRunId !== previous.agentRunId && previous.publication) {
         merged.publicationHistory = [...(previous.publicationHistory ?? []),
           { ...previous.publication, agentRunId: previous.publication.agentRunId ?? previous.agentRunId ?? undefined }];
-        if (previous.publication.state !== "opened" || !previous.publication.watch) delete merged.publication;
+        // A run the user started in the task never loses the work's open pull request, watched yet or not.
+        const followsUserRun = Boolean(patch.agentRunId) && patch.followedRunId === patch.agentRunId;
+        if (previous.publication.state !== "opened" || !(previous.publication.watch || followsUserRun)) delete merged.publication;
       }
       // A detail written without a code is free text, so it never keeps an earlier sentence's code.
       if ("detail" in patch) {
@@ -322,9 +335,18 @@ export class TarsStore {
   updateIdentity(rawInput: UpdateTarsIdentityInput, now: string): TarsIdentity {
     const input = UpdateTarsIdentityInputSchema.parse(rawInput);
     const next = TarsIdentitySchema.parse({ ...input, id: "personal", updatedAt: now });
-    const result = this.db.prepare("UPDATE tars_identity SET body_json = ? WHERE id = 'personal'").run(JSON.stringify(next));
-    if (Number(result.changes ?? 0) !== 1) throw new Error("The personal supervisor identity is missing.");
-    this.changes.emit("snapshot");
+    const renamed = this.write(() => {
+      const profile = TarsProfileStore.read(this.db, TARS_DEFAULT_PROFILE_ID);
+      const changed = profile !== null && profile.name !== next.name;
+      if (changed) TarsProfileStore.renameDefault(this.db, profile, next.name, now);
+      const { name: _name, ...standingIdentity } = next;
+      const result = this.db.prepare("UPDATE tars_identity SET body_json = ? WHERE id = 'personal'")
+        .run(JSON.stringify(profile ? standingIdentity : next));
+      if (Number(result.changes ?? 0) !== 1) throw new Error("The personal supervisor identity is missing.");
+      return changed;
+    });
+    if (renamed) this.changes.emit("profiles", "snapshot");
+    else this.changes.emit("snapshot");
     return next;
   }
 }

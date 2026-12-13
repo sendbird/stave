@@ -2,7 +2,8 @@ import { i18n, useTranslation } from "@/i18n";
 import { formatDateTime } from "@/i18n/format";
 import * as stylex from "@stylexjs/stylex";
 import type { ReactNode } from "react";
-import { useId } from "react";
+import { useId, useMemo } from "react";
+import { selectDelegatedInteractionRequests } from "@/lib/notifications/delegated-attention";
 import { Button } from "@/components/aui/components/Button";
 import { StateMark } from "@/components/aui/components/StateMark";
 import { vars } from "@/components/aui/tokens/tokens.stylex";
@@ -34,12 +35,15 @@ export function TaskPanelSummary(props: {
   activityNow?: string | null;
   agentRun: AgentRunDetail | undefined;
   onShowLatest: () => void;
+  onShowHistory?: () => void;
+  historical?: boolean;
 }) {
   useTranslation();
   const { view, taskId, workspaceId } = props;
   const status = view.status;
   return (
     <div className={sx(styles.root)}>
+      {props.historical ? <strong className={sx(styles.text)}>{i18n.t("session:taskPanel.currentTask")}</strong> : null}
       {view.pastTurnAt ? (
         <div className={sx(styles.titleRow)}>
           <h3 className={sx(styles.title)} data-testid="task-state-title">
@@ -81,7 +85,7 @@ export function TaskPanelSummary(props: {
           </p>
           <div>
             <Button
-              variant="primary"
+              variant="secondary"
               size="xs"
               onClick={() => goToRequest({ workspaceId, taskId, request: view.request })}
             >
@@ -90,7 +94,8 @@ export function TaskPanelSummary(props: {
           </div>
         </Section>
       ) : null}
-      {status?.state === "finished" && status.result ? (
+      <ChildRequestLink taskId={taskId} workspaceId={workspaceId} />
+      {!props.historical && status?.state === "finished" && status.result ? (
         <Section label={i18n.t("session:taskPanel.result")}>
           <ResultLinks taskId={taskId} turnId={view.turnId} reviewStage={view.reviewStage} result={status.result} />
         </Section>
@@ -103,14 +108,44 @@ export function TaskPanelSummary(props: {
       {status?.state === "stopped" || status?.state === "blocked" ? (
         <Section label={i18n.t(status.state === "stopped" ? "session:taskPanel.result" : "session:taskPanel.reason")}>
           <p className={sx(styles.text)}>{status.reason || i18n.t("session:taskPanel.noReason")}</p>
+          {props.onShowHistory ? (
+            <div><Button variant="link" size="xs" xstyle={styles.inlineAction} onClick={props.onShowHistory}>
+              {i18n.t("session:taskPanel.showHistory")}
+            </Button></div>
+          ) : null}
         </Section>
       ) : null}
-      {view.remaining.length > 0 ? (
+      {!props.historical && view.remaining.length > 0 ? (
         <Section label={i18n.t("session:taskPanel.remaining")}>
           <AgentRunDoneWhen lines={view.remaining} />
         </Section>
       ) : null}
     </div>
+  );
+}
+
+/** Open the same identity-checked child request that the composer presents. */
+function ChildRequestLink({ taskId, workspaceId }: { taskId: string; workspaceId: string }) {
+  const { t } = useTranslation("session");
+  const notifications = useAppStore((state) => state.notifications);
+  const repositoryPath = useAppStore((state) => state.repositoryPath);
+  const requests = useMemo(() => selectDelegatedInteractionRequests({
+    notifications, taskId, repositoryPath, now: Date.now(),
+  }), [notifications, repositoryPath, taskId]);
+  const next = requests[0];
+  if (!next) return null;
+  return (
+    <Section label={t("taskPanel.childRequests", { count: requests.length })}>
+      <p className={sx(styles.text)}>{next.childTaskTitle}</p>
+      <div>
+        <Button size="xs" variant="secondary" onClick={() => {
+          void useAppStore.getState().focusTaskAttention({
+            workspaceId, taskId,
+            target: { kind: "delegated", requestId: next.identity.requestId, notificationId: next.notificationId },
+          });
+        }}>{t("taskPanel.reviewRequest")}</Button>
+      </div>
+    </Section>
   );
 }
 

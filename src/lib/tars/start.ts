@@ -18,7 +18,7 @@ export type TarsStartRequirement = "repository" | "publish" | "clear";
 
 export interface TarsStartExample {
   /** The copy key: `tars.start.examples.<id>.label` and `.prompt`. */
-  id: "bulkControl" | "cleanup" | "workspace" | "delegate" | "status" | "pause" | "queue" | "answerWaiting" | "options" | "report" | "changes" | "openScreen" | "publish" | "clearConversation" | "clearDone";
+  id: "bulkControl" | "cleanup" | "workspace" | "delegate" | "status" | "pause" | "queue" | "answerWaiting" | "options" | "report" | "changes" | "openScreen" | "publish" | "merge" | "clearConversation" | "clearDone";
   group: TarsStartGroupId;
   action: TarsStartActionKind;
   requires?: TarsStartRequirement;
@@ -46,6 +46,7 @@ export const TARS_START_EXAMPLES: readonly TarsStartExample[] = [
   { id: "changes", group: "show", action: "show" },
   { id: "openScreen", group: "show", action: "open" },
   { id: "publish", group: "publish", action: "publish", requires: "publish", covers: ["publish"] },
+  { id: "merge", group: "publish", action: "merge", requires: "publish" },
   { id: "clearConversation", group: "clear", action: "clear", requires: "clear" },
   { id: "clearDone", group: "clear", action: "clear", requires: "clear" },
   { id: "cleanup", group: "clear", action: "cleanup", requires: "repository" },

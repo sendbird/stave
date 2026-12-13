@@ -6,6 +6,9 @@ type FollowUpOrigin = Extract<TarsMessageOrigin, { kind: "followUp" }>;
 /** The user holds or ended this work: an automatic follow-up proposes nothing about it. */
 const OUT_OF_REACH = new Set(["paused", "takenOver", "cancelled", "completed"]);
 
+/** Options whose effect carries words Tars wrote: an answer to the task's question, or instructions for its run. */
+const isTarsWrittenOperation = (operation: TarsControlOperation) => operation === "answer" || operation === "message" || operation === "requestChanges";
+
 /** Automatic follow-ups may continue their own admitted work and offer a verified draft PR.
  * They never delegate, reorder, speak for the user or reclaim user-held work.
  */
@@ -19,6 +22,9 @@ export function tarsFollowUpRefusal(action: TarsDecisionAction, origin: FollowUp
     return "An automatic follow-up can only act on its own responsibility.";
   // Host publication admission checks verification, revision and branch; autonomy decides auto versus confirmation.
   if (action.kind === "publish") return null;
+  // Host merge admission checks the published commit and the pull request; autonomy keeps a follow-up's merge on a card
+  // (only an auto-merge of a merge goal applies, at the highest level).
+  if (action.kind === "merge") return null;
   // Clearing hides what the user may want to read; only their own words propose it.
   if (action.kind === "clear") return "An automatic follow-up cannot propose clearing; only the user's own request can.";
   const ci = origin.reason === "ciFailed" && responsibilities.get(origin.responsibilityId)?.publication?.checks?.state === "failed";
@@ -59,8 +65,11 @@ export function tarsFollowUpRefusal(action: TarsDecisionAction, origin: FollowUp
   if (action.kind === "ask" && action.options.some((option) => option.effect.kind === "control"
     && (outOfReach(option.effect.responsibilityId) || staveAsks(option.effect.responsibilityId, option.effect.operation)
       || option.effect.operation === "handBack" || option.effect.operation === "acceptCompletion" || option.effect.operation === "startNow" || option.effect.operation === "skipStage"
-      // Approve or deny are the user's own click on an option; words written for them (answer, message, changes) are not.
-      || option.effect.operation === "answer" || option.effect.operation === "message" || option.effect.operation === "requestChanges")))
+      // Approve or deny are the user's own click on an option. Words for the run (message, changes) are what the
+      // follow-up may propose itself, so the user may choose among them too, on the follow-up's own work only;
+      // an answer only for a complete question still waiting there (`tarsOwnedQuestion`). The card shows the words before the choice.
+      || isTarsWrittenOperation(option.effect.operation) && (option.effect.responsibilityId !== origin.responsibilityId
+        || option.effect.operation === "answer" && !tarsOwnedQuestion(row(option.effect.responsibilityId), option.effect.input?.requestRef)))))
     return "An automatic follow-up cannot offer to continue or settle work the user holds, that ended, or that Stave already asks about.";
   return null;
 }

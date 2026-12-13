@@ -14,8 +14,8 @@ test("workspace tools preserve an unfinished command across views, save it witho
     await stave.page.getByPlaceholder("~/projects/my-app").fill(repositoryPath);
     await stave.page.getByRole("button", { name: "Open", exact: true }).click();
     await expect(stave.page.getByTestId("workspace-welcome")).toHaveCount(0, { timeout: 15_000 });
-    await stave.page.getByRole("button", { name: "Workspace Tools", exact: true }).click();
-    const panel = stave.page.getByRole("region", { name: "Workspace tools", exact: true });
+    await stave.page.getByRole("button", { name: "Runner", exact: true }).click();
+    const panel = stave.page.getByRole("region", { name: "Runner", exact: true });
     await panel.getByRole("tab", { name: "Commands", exact: true }).click();
     await panel.getByRole("button", { name: "Add command", exact: true }).click();
     const form = panel.getByRole("form", { name: "Add command" });

@@ -11,6 +11,7 @@ import {
   resolveAgentRunStageSignOff,
   type AgentRunObservation,
 } from "../src/lib/agent-runs/policy";
+import { isDelegatedTaskWorking } from "../src/lib/runs/delegated-task";
 import type { Workflow } from "../src/lib/workflows/schema";
 import {
   COMPLETE_REPORT,
@@ -60,16 +61,44 @@ describe("run decision order", () => {
   });
 
   test("an unreadable workspace pauses instead of stopping, once rather than every tick", () => {
+    // A failed read and an archived workspace look the same here: neither says the workspace is gone.
     const unreadable = observe({ leadTask: { workspaceAvailable: false, taskExists: false } });
     const paused = step(agentRunFixture(), unreadable);
     expect(paused.decision).toMatchObject({ action: "pause", reason: "task-identity-changed" });
+    expect(currentStageRecord(paused.next).status).toBe("pending");
     expect(decide(paused.next, unreadable)).toEqual({ action: "idle" });
+    expect(decide(paused.next, observe({ leadTask: { workspaceAvailable: false, taskExists: false, workspaceGone: false } }))).toEqual({ action: "idle" });
+    // The workspace is readable again (a restore): the pause clears on its own.
+    expect(decide(paused.next)).toEqual({ action: "resume" });
     expect(
       decide(paused.next, observe({ leadTask: { identity: { ok: false, reason: "The task moved." } } })),
     ).toEqual({ action: "idle" });
     expect(
       decide(paused.next, observe({ leadTask: { fingerprint: { providerId: "codex", model: "gpt-5" } } })),
     ).toMatchObject({ action: "pause", reason: "runtime-changed" });
+  });
+
+  test("a workspace the host knows was deleted stops the run and closes its stage, from any pause", () => {
+    const deleted = observe({ leadTask: { workspaceAvailable: false, taskExists: false, workspaceGone: true } });
+    const stopped = step(afterFirstTurn(), deleted);
+    expect(stopped.decision).toEqual({ action: "stop", reason: "task-unavailable", detail: "The lead task's workspace was deleted." });
+    expect(stopped.next.agentRun).toMatchObject({ state: "stopped", stopReason: "task-unavailable", pauseReason: null });
+    expect(currentStageRecord(stopped.next)).toMatchObject({ status: "cancelled", endedAt: AGENT_RUN_NOW.toISOString() });
+    expect(decide(stopped.next, deleted)).toEqual({ action: "idle" });
+
+    // A run already paused for the unreadable workspace ends on the next look, as do a wait
+    // that ran out, a usage wait and a pause the user chose: nothing can resume them there.
+    const unreadable = observe({ leadTask: { workspaceAvailable: false, taskExists: false } });
+    const orphaned = step(afterFirstTurn(), unreadable).next;
+    expect(orphaned.agentRun).toMatchObject({ state: "paused", pauseReason: "task-identity-changed" });
+    const pausedFor = (pauseReason: "wait-expired" | "usage-limit" | "paused-by-user" | "taken-over") =>
+      ({ ...orphaned, agentRun: { ...orphaned.agentRun, pauseReason } });
+    for (const aggregate of [orphaned, pausedFor("wait-expired"), pausedFor("usage-limit"), pausedFor("paused-by-user"), pausedFor("taken-over")]) {
+      const ended = step(aggregate, deleted);
+      expect(ended.decision).toMatchObject({ action: "stop", reason: "task-unavailable" });
+      expect(ended.next.agentRun.state).toBe("stopped");
+      expect(currentStageRecord(ended.next).status).toBe("cancelled");
+    }
   });
 
   test("2. pause: identity or runtime changed, and it resumes on its own once cleared", () => {
@@ -139,11 +168,19 @@ describe("AI stages", () => {
     expect(decide(aggregate, observe({ lastEndedTurn: userTurn }))).toEqual({ action: "complete-stage", next: "sign-off" });
   });
 
-  test("a stage cannot complete while its delegated tasks are active", () => {
+  test("a stage cannot complete while delegated work still runs; a detached helper whose turn ended does not hold it", () => {
     const aggregate = afterFirstTurn(COMPLETE_REPORT);
     expect(
       decide(aggregate, observe({ lastEndedTurn: turn(), leadTask: { activeDelegatedTaskCount: 2 } })),
     ).toEqual({ action: "idle" });
+    // The count the host observes (`countActiveDelegatedTasks`) is of working children.
+    const working = (children: Parameters<typeof isDelegatedTaskWorking>[0][]) => children.filter(isDelegatedTaskWorking).length;
+    const turnRunning = { phase: "waiting" as const };
+    const turnEnded = { phase: "waiting" as const, turnEndedAt: "2026-09-26T10:04:00.000Z" };
+    expect(decide(aggregate, observe({ lastEndedTurn: turn(), leadTask: { activeDelegatedTaskCount: working([turnRunning, turnEnded]) } })))
+      .toEqual({ action: "idle" });
+    expect(decide(aggregate, observe({ lastEndedTurn: turn(), leadTask: { activeDelegatedTaskCount: working([turnEnded]) } })))
+      .toEqual({ action: "complete-stage", next: "sign-off" });
   });
 
   test("7. a blocked report blocks the stage, and a reply in the task resumes it", () => {
@@ -488,6 +525,37 @@ describe("usage-limit waiting", () => {
     expect(decide(past, observe({ leadTask: { identity: { ok: false, reason: "Moved" } } }))).toEqual({ action: "idle" });
   });
 
+  test("a due reset resumes during the user's turn, and no second turn starts on the task until it ends", () => {
+    const paused = step(afterFirstTurn(), limited).next;
+    const due = new Date("2026-09-26T11:01:00.000Z");
+    const userTurn = turn({ turnId: "user-1", startedBy: "user", startedAt: "2026-09-26T10:40:00.000Z" });
+    const during = (leadTask: Partial<AgentRunObservation["leadTask"]> = {}, status: "headroom" | "exhausted" | "unavailable" = "headroom"): AgentRunObservation => ({
+      ...limited, leadTask: { ...limited.leadTask, activeTurn: userTurn, ...leadTask }, userTurnIntent: "continue", usageLimitResume: { status } });
+
+    // Before the reset the run keeps waiting, with or without the user's turn.
+    expect(decide(paused, during(), new Date("2026-09-26T11:00:59.000Z"))).toEqual({ action: "idle" });
+    // At the reset it resumes although the user's turn is still running, a card of that turn included.
+    for (const leadTask of [{}, { pendingApprovalCount: 1 }, { pendingUserInputCount: 1 }]) {
+      expect(decide(paused, during(leadTask), due)).toEqual({ action: "resume" });
+    }
+    const resumed = applyChange(paused, applyAgentRunDecision({ aggregate: paused, decision: { action: "resume" }, now: due }));
+    expect(resumed.agentRun).toMatchObject({ state: "running", pauseReason: null, turnCount: paused.agentRun.turnCount });
+    expect(resumed.stages).toEqual(paused.stages);
+    // Running again, the run starts nothing while that turn runs or its card waits.
+    expect(decide(resumed, during(), due)).toEqual({ action: "idle" });
+    expect(decide(resumed, during({ pendingApprovalCount: 1 }), due)).toEqual({ action: "wait", reason: "awaiting-approval" });
+    expect(decide(resumed, during({ pendingUserInputCount: 1 }), due)).toEqual({ action: "wait", reason: "awaiting-user-input" });
+    // Once the user's turn ends, the stage continues on one turn.
+    const ended = { ...limited, lastEndedTurn: { ...userTurn, endedAt: "2026-09-26T11:30:00.000Z" } };
+    expect(decide(resumed, ended, new Date("2026-09-26T11:30:05.000Z"))).toMatchObject({ action: "start-stage-turn", reason: "continue-after-user" });
+
+    // Usage still exhausted or unreadable re-arms the wait instead; a takeover still holds the run.
+    expect(decide(paused, during({}, "exhausted"), due)).toMatchObject({ action: "pause", reason: "usage-limit" });
+    expect(decide(paused, during({}, "unavailable"), due)).toMatchObject({ action: "pause", reason: "usage-limit",
+      usageLimit: { resumeAt: "2026-09-26T11:06:00.000Z" } });
+    expect(decide(paused, { ...during(), userTurnIntent: "take-over" }, due)).toMatchObject({ action: "pause", reason: "taken-over" });
+  });
+
   test("no known reset: failed and exhausted reads retry after five minutes", () => {
     const unknownReset = (extra: Partial<AgentRunObservation> = {}) => observe({ lastEndedTurn: turn({ endedAt: AGENT_RUN_NOW.toISOString(), usageLimited: {
       accountProfileId: "system", fingerprint: { providerId: "claude-code", model: "sonnet" } } }), ...extra });
@@ -508,6 +576,49 @@ describe("usage-limit waiting", () => {
   });
 });
 
+
+describe("a stop closes the stage it ended on", () => {
+  const stop = { action: "stop", reason: "expired", detail: "This run expired." } as const;
+
+  test("an open stage row ends as cancelled with the stop's reason, whatever it was waiting on", () => {
+    const running = afterFirstTurn();
+    const cases = [
+      agentRunFixture(),
+      running,
+      patchCurrent(running, { status: "blocked", blockReason: "agent-blocked", detail: "Which plan?" }),
+      patchCurrent(running, { status: "stuck", detail: "No report." }),
+      patchCurrent(running, { status: "awaiting-sign-off" }),
+    ];
+    for (const aggregate of cases) {
+      const change = applyAgentRunDecision({ aggregate, decision: stop, now: AGENT_RUN_NOW });
+      expect(change.agentRun).toMatchObject({ state: "stopped", stopReason: "expired", pauseReason: null });
+      expect(change.upserts).toEqual([{ ...currentStageRecord(aggregate), status: "cancelled", blockReason: null,
+        detail: "This run expired.", endedAt: AGENT_RUN_NOW.toISOString() }]);
+      // The stopped run is over: no later tick reopens the stage.
+      expect(decide(applyChange(aggregate, change))).toEqual({ action: "idle" });
+    }
+  });
+
+  test("a stage that already ended keeps its record, and what it reported stays on a closed one", () => {
+    const done = patchCurrent(afterFirstTurn(COMPLETE_REPORT), { status: "completed", endedAt: "2026-09-26T10:02:00.000Z" });
+    expect(applyAgentRunDecision({ aggregate: done, decision: stop, now: AGENT_RUN_NOW }).upserts).toEqual([]);
+    const reported = afterFirstTurn(COMPLETE_REPORT);
+    const closed = applyAgentRunDecision({ aggregate: reported, now: AGENT_RUN_NOW,
+      decision: { action: "stop", reason: "acceptance-unmet", detail: "Export button exists is not verified." } });
+    expect(closed.upserts[0]).toMatchObject({ status: "cancelled", report: COMPLETE_REPORT, reportRevision: 1 });
+  });
+
+  test("the policy's own stops close the stage: a lead task that is gone, and the loop guard", () => {
+    const gone = step(afterFirstTurn(), observe({ leadTask: { taskExists: false } }));
+    expect(gone.next.agentRun.state).toBe("stopped");
+    expect(currentStageRecord(gone.next)).toMatchObject({ status: "cancelled", endedAt: AGENT_RUN_NOW.toISOString() });
+    const started = afterFirstTurn();
+    const looping = { ...started, agentRun: { ...started.agentRun, turnCount: AGENT_RUN_LIMITS.safetyTurnCeiling } };
+    const capped = step(looping, observe({ lastEndedTurn: turn() }));
+    expect(capped.decision).toMatchObject({ action: "stop", reason: "turn-cap-reached" });
+    expect(currentStageRecord(capped.next).status).toBe("cancelled");
+  });
+});
 
 test("a report on the last allowed turn still completes the whole run", () => {
   const base = agentRunFixture({ maxTurns: 1 });

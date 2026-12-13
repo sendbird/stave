@@ -35,6 +35,7 @@ import {
   formatAgentRunFingerprint,
   replaceStageRecord,
   isAutomaticAgentRunPause,
+  isTerminalStageStatus,
   AgentRunCommandError,
   agentRunFingerprintsMatch,
   workflowStageAt,
@@ -62,6 +63,8 @@ export interface ObservedTurn {
   endedAt?: string | null;
   /** True when Stave stopped in the middle of this turn and closed it at boot. */
   interrupted?: boolean;
+  /** With `interrupted`: the stall watchdog stopped this turn because it went silent (`stall-watchdog.ts`). */
+  stalled?: boolean;
   usageLimited?: { resetsAt?: string; accountProfileId: string; fingerprint: AgentRunFingerprint };
   /** The provider failed for a reason that passes (a timeout, an overloaded or unreachable service). */
   providerFailure?: { message: string };
@@ -77,6 +80,12 @@ export interface LeadTaskObservation {
    * workspace pauses; only a task that is really gone stops the agent run.
    */
   workspaceAvailable: boolean;
+  /**
+   * True when the host read its records and they say the workspace was deleted
+   * for good. That is a verdict, unlike an unreadable or an archived workspace:
+   * the lead task cannot come back, so the run stops.
+   */
+  workspaceGone?: boolean;
   taskExists: boolean;
   taskArchived: boolean;
   /** The fleet control plane's staleness check against the agent run identity. */
@@ -117,6 +126,8 @@ export interface AgentRunObservation {
   stageStuckAt?: string | null;
   /** The turns this stage attempt already started to retry after a provider failure. */
   providerRetries?: number;
+  /** The locally configured daily ceiling no longer blocks this provider. */
+  dailyUsageLimitCleared?: boolean;
   /**
    * With the pool off (or not applicable): what the limited account's own
    * usage read said this tick, right after its limit or at a due resume.
@@ -143,6 +154,8 @@ export type StageTurnReason =
   | "continue-after-user"
   | "reporting-restored"
   | "resume-after-restart"
+  /** The stall watchdog stopped a silent turn; the stage's turn starts again with the same instruction. */
+  | "restart-after-stall"
   | "resume-after-usage-limit"
   | "resume-after-account-switch"
   /** The event the run waited for came; the turn starts with what happened. */
@@ -416,7 +429,8 @@ function decideAiStage(
   const report = isCurrentReport(record, last) ? record.report : null;
 
   if (report?.outcome === "complete") {
-    // A stage cannot complete while work it delegated is still running.
+    // A stage cannot complete while work it delegated is still running, waits on a person or is
+    // queued. A detached helper whose turn ended is finished and no longer counted.
     if (observation.leadTask.activeDelegatedTaskCount > 0) return { action: "idle" };
     return completeStage(aggregate, record, observation);
   }
@@ -452,7 +466,7 @@ function decideAiStage(
   if (last.interrupted) {
     // Stave stopped while the turn ran, so the agent did not skip its report:
     // the stage resumes without spending the one reminder.
-    return startTurn({ agentRun, record, observation, reason: "resume-after-restart" });
+    return startTurn({ agentRun, record, observation, reason: last.stalled ? "restart-after-stall" : "resume-after-restart" });
   }
   // The turn asked to wait for an outside event: the run waits instead of nudging,
   // even when the provider failed after the wait was registered.
@@ -545,8 +559,13 @@ export function decideAgentRunAction(args: {
     agentRun.pauseReason !== null &&
     !isAutomaticAgentRunPause(agentRun.pauseReason);
 
-  // 1. Stop. Trusted only when the workspace actually loaded.
+  // 1. Stop. Trusted only when the workspace actually loaded, or when the
+  // host's records say it was deleted. A workspace that is only unreadable or
+  // archived may return, so the run waits for it.
   if (!lead.workspaceAvailable) {
+    if (lead.workspaceGone) {
+      return { action: "stop", reason: "task-unavailable", detail: i18n.t("agentRuns:policy.workspaceDeleted") };
+    }
     return manuallyPaused || agentRun.pauseReason === "usage-limit"
       ? { action: "idle" }
       : pauseFor(agentRun, "task-identity-changed", i18n.t("agentRuns:policy.extraCopy308"));
@@ -602,9 +621,14 @@ export function decideAgentRunAction(args: {
     };
   }
   if (agentRun.state === "paused" && agentRun.pauseReason === "usage-limit") {
+    if (agentRun.dailyUsageLimit) return { action: observation.dailyUsageLimitCleared ? "resume" : "idle" };
     const waiting = agentRun.usageLimit;
-    if (!waiting || Date.parse(waiting.resumeAt ?? resolveUsageLimitRetryAt(new Date(agentRun.updatedAt))) > now.getTime() || lead.activeTurn ||
-        lead.pendingApprovalCount || lead.pendingUserInputCount) return { action: "idle" };
+    // A due reset resumes whatever the lead task is doing. Resuming only
+    // changes the run's state: steps 4 and 5 below still keep a turn from
+    // starting while the user's turn runs or its card waits. A run left paused
+    // through that turn would refuse its helpers their turns, their replies and
+    // new delegations for as long as the user keeps talking.
+    if (!waiting || Date.parse(waiting.resumeAt ?? resolveUsageLimitRetryAt(new Date(agentRun.updatedAt))) > now.getTime()) return { action: "idle" };
     // A pooled run checks its whole pool in order: its own account first only
     // when it is first in the pool.
     const pooled = observation.accountPoolUsage;
@@ -761,7 +785,11 @@ export function applyAgentRunDecision(args: {
     case "idle":
     case "wait":
       return unchanged;
-    case "stop":
+    case "stop": {
+      // The run is over, so its stage is too: a row left open reads as work
+      // still running to anything that looks at stages alone. What the stage
+      // reported stays on the closed row.
+      const record = currentStageRecord(aggregate);
       return {
         agentRun: withAgentRun(
           agentRun,
@@ -773,7 +801,9 @@ export function applyAgentRunDecision(args: {
           },
           now,
         ),
-        upserts: [],
+        upserts: isTerminalStageStatus(record.status)
+          ? []
+          : [{ ...record, status: "cancelled", blockReason: null, detail: clampReason(decision.detail), endedAt: timestamp }],
         events: [
           {
             kind: "agent-run-ended",
@@ -782,6 +812,7 @@ export function applyAgentRunDecision(args: {
           },
         ],
       };
+    }
     case "pause": {
       const ended = decision.eventWait;
       return {

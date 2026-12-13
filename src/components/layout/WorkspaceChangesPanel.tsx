@@ -155,7 +155,7 @@ function ChecksTabContent(props: {
   sourceControlSummary: SourceControlSummary;
   sourceBranch: string;
   changedCount: number;
-  onSelectDiff: (path: string) => Promise<void>;
+  onSelectDiff: (path: string, oldPath?: string) => Promise<void>;
   onFixVerificationWithAgent?: (args?: { scriptId?: string }) => void;
 }) {
   const { t: tI18n } = useTranslation(["workspace", "sourceControl"]);
@@ -425,7 +425,7 @@ function SourceControlRow(args: {
   item: SourceControlItemViewModel;
   onCopyPath: (path: string) => void;
   onDiscard: (item: SourceControlStatusItem) => void;
-  onOpenDiff: (path: string) => void;
+  onOpenDiff: (path: string, oldPath?: string) => void;
   onStage: (item: SourceControlStatusItem) => void;
   onUnstage: (item: SourceControlStatusItem) => void;
 }) {
@@ -456,7 +456,7 @@ function SourceControlRow(args: {
             focusRing.ring,
             hostSurface.inertChrome,
           ]}
-          onClick={() => args.onOpenDiff(args.item.pathLabel)}
+          onClick={() => args.onOpenDiff(args.item.item.path, args.item.item.oldPath)}
         >
           <WorkspaceFileIcon fileName={args.item.fileName} />
           <div className={sx(changesStyles.fileBody)}>
@@ -530,7 +530,7 @@ function SourceControlRow(args: {
         </div>
       </ContextMenuTrigger>
       <ContextMenuContent className={sx(changesStyles.contextMenu)}>
-        <ContextMenuItem onSelect={() => args.onOpenDiff(args.item.pathLabel)}>
+        <ContextMenuItem onSelect={() => args.onOpenDiff(args.item.item.path, args.item.item.oldPath)}>
           <File className={sx(changesStyles.glyphMd)} />
           {tI18n("workspace:workspaceChangesPanel.openChanges")}</ContextMenuItem>
         {args.item.canStage || args.item.canUnstage || args.item.canDiscard ? (
@@ -622,7 +622,7 @@ export function WorkspaceChangesPanel(props: {
   sourceError: string;
   sourceControlSections: SourceControlSection[];
   onCopySourceControlPath: (path: string) => Promise<void>;
-  onSelectDiff: (path: string) => Promise<void>;
+  onSelectDiff: (path: string, oldPath?: string) => Promise<void>;
   onStageAction: (args: {
     action: "stage" | "unstage";
     item: SourceControlStatusItem;
@@ -1197,7 +1197,7 @@ export function WorkspaceChangesPanel(props: {
                           onCopyPath={(path) =>
                             void props.onCopySourceControlPath(path)
                           }
-                          onOpenDiff={(path) => void props.onSelectDiff(path)}
+                          onOpenDiff={(path, oldPath) => void props.onSelectDiff(path, oldPath)}
                           onStage={(sourceItem) =>
                             void props.onStageAction({
                               action: "stage",

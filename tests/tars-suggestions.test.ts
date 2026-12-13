@@ -49,9 +49,9 @@ describe("suggestions", () => {
     // Something said after the reply: the reply is no longer the last word.
     expect(buildTarsSuggestions({ tray: tray(rows), messages: [message("m1"), message("m2")], receipts: [delegated("m1", "new")], now: NOW })
       .some((item) => item.kind === "followUp")).toBe(false);
-    // Blocked work gets "why is it blocked", not "how is it going".
+    // Blocked work gets "why is it blocked", not "how is it going"; it needs the user, so that question is offered too.
     const blocked = buildTarsSuggestions({ tray: tray([work("new", { state: "blocked" })]), messages: [message("m1")], receipts: [delegated("m1", "new")], now: NOW });
-    expect(blocked.map((item) => item.kind)).toEqual(["blocked"]);
+    expect(blocked.map((item) => item.kind)).toEqual(["needsYou", "blocked"]);
   });
 
   test("offer a draft PR only for verified work that completed today, group several finished items, and shorten long titles", () => {

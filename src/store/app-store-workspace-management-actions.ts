@@ -34,8 +34,7 @@ import {
   upsertRecentRepositoryState,
   type RecentRepositoryState,
 } from "@/store/repository.utils";
-import {
-} from "@/store/workspace-archive-cleanup";
+import { archiveCheckout } from "@/store/workspace-archive-cleanup";
 import {
   getCachedWorkspaceFiles,
   isWorkspaceTargetCurrent,
@@ -204,8 +203,20 @@ export function createWorkspaceManagementActions(args: {
   } = args;
 
   return {
-    closeWorkspace: async ({ workspaceId, onlyIfInactive = false, preserveLocalWork = false, keepWorktree = false }) => {
+    closeWorkspace: async ({ workspaceId, confirmedArchive, onlyIfInactive = false, preserveLocalWork = false, keepWorktree = false, force = false }) => {
       const state = get();
+      const assertConfirmedArchive = () => {
+        if (!confirmedArchive) return;
+        const current = get();
+        const expected = confirmedArchive.checkout;
+        const actual = archiveCheckout(current, workspaceId);
+        if (current.repositoryPath !== confirmedArchive.repositoryPath ||
+          !current.workspaces.some((item) => item.id === workspaceId) ||
+          actual.path !== expected.path || actual.branch !== expected.branch || actual.linked !== expected.linked) {
+          throw new Error("ownershipChanged");
+        }
+      };
+      assertConfirmedArchive();
       const workspace = state.workspaces.find(
         (item) => item.id === workspaceId,
       );
@@ -231,6 +242,7 @@ export function createWorkspaceManagementActions(args: {
       const cleanup = window.api?.workspaceCleanup;
       if (!cleanup || !repositoryPath) throw new Error("Workspace cleanup is unavailable"); // i18n-ignore: diagnostic
       await get().flushActiveWorkspaceSnapshot();
+      assertConfirmedArchive();
       assertCleanupTarget();
       if (get().activeWorkspaceId === workspaceId) {
         const replacement = state.workspaces.find((item) => item.id !== workspaceId && state.workspaceDefaultById[item.id]);
@@ -240,10 +252,13 @@ export function createWorkspaceManagementActions(args: {
         // The host re-reads the saved registry, whose debounced save would
         // still name this workspace current and refuse the archive.
         await get().flushRepositoryRegistry();
+        assertConfirmedArchive();
       }
       const result = await runWorkspaceCleanupAction(cleanup, {
         action: "archive", workspaceId, repositoryPath,
+        ...(confirmedArchive ? { confirmedCheckout: confirmedArchive.checkout } : {}),
         ...(preserveLocalWork ? { preserveLocalWork: true, ...(keepWorktree ? { keepWorktree: true } : { saveChanges: true }) } : {}),
+        ...(force ? { force: true } : {}),
       });
       if (!result.ok) throw new Error(result.reason ?? "Workspace archive was refused"); // i18n-ignore: diagnostic
       // Archived, but Git left files it could not delete in the worktree folder.

@@ -143,11 +143,11 @@ Review is not saved across restarts: every task opens on its conversation.
     refuses keeps Review open and says why. After **Mark reviewed**, a
     **Marked reviewed** notice offers **Undo** (also Cmd/Ctrl+Z while it
     shows), which takes the mark back, and the read it made when the output
-    was unread. When another window or Fleet changed the mark since, Undo
+    was unread. When another window or Bridge changed the mark since, Undo
     leaves it and says so.
 - Once nothing is left to decide here, the decision bar's main button becomes
   **Next review · <task>**, the next result or stage sign-off waiting in
-  Fleet, in Fleet's order. Focus moves onto it right after **Mark reviewed**.
+  Bridge, in Bridge's order. Focus moves onto it right after **Mark reviewed**.
 - While other reviews wait, the scope bar shows `J` `K` **Next / previous
   review · N left**. Outside a text field, `J` opens the next waiting review
   and `K` the previous one, wrapping at the ends, in whatever workspace it

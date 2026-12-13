@@ -3,7 +3,7 @@ import { findTarsResponsibility } from "../../../src/lib/tars/ownership";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { webContents } from "electron";
-import { resolveDelegatedTaskConcurrencyLimit } from "../../../src/lib/runs/delegated-task";
+import { DelegationQueueHoldSchema, resolveDelegatedTaskConcurrencyLimit } from "../../../src/lib/runs/delegated-task";
 import type { HostTaskStopArgs } from "../../host-service/protocol";
 import { invokeHostService, onHostServiceEvent } from "../host-service-client";
 import {
@@ -126,6 +126,11 @@ export function getDelegatedTaskCoordinator() {
         const result = await invokeHostService("agent-run.invoke", { action: "resources-for-task", args: { taskId: parentTaskId } }) as AgentRunInvokeResult<{ rootRunId: string | null }>;
         if (!result.ok) throw new Error(result.message);
         return result.value.rootRunId;
+      },
+      readHelperHold: async (parentTaskId) => {
+        const result = await invokeHostService("agent-run.invoke", { action: "resources-for-task", args: { taskId: parentTaskId } }) as AgentRunInvokeResult<{ helperHold?: unknown }>;
+        if (!result.ok) throw new Error(result.message);
+        return DelegationQueueHoldSchema.nullable().catch(null).parse(result.value.helperHold ?? null);
       },
       host,
       resolveTurnRoute: (input) => invokeHostService("delegated-agent.resolve-route", input),

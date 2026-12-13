@@ -1,12 +1,12 @@
 import { TARS_DEFAULT_MAX_TURNS } from "@/lib/tars/types";
 import { TarsActivityPanel } from "./TarsActivityView";
-import { openTarsTask, resetTarsTaskOpen, useTarsOpenRequests, useTarsTaskOpenLifecycle } from "./use-tars-open";
+import { navigateTarsOpen, openTarsTask, resetTarsTaskOpen, useTarsOpenRequests, useTarsTaskOpenLifecycle } from "./use-tars-open";
 import { TarsAllowRulesProvider } from "./TarsAllowRules";
 import { ReportArtifactPreviewProvider } from "@/components/agent-runs/ReportArtifactLink";
 import { Tooltip } from "@/components/aui/components/Tooltip";
 import { matchesKeybinding } from "@/lib/keybindings/keybinding-registry";
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
-import { ListTodo, Settings, X } from "lucide-react";
+import { ListTodo, Minimize2, Settings, X } from "lucide-react";
 import { TarsHeaderMenu } from "./TarsHeaderMenu";
 import { TarsMark } from "./TarsMark";
 import { useTranslation } from "@/i18n";
@@ -48,7 +48,9 @@ import { TarsBlockedNextSteps } from "./TarsBlockedNextSteps";
 import { TarsResultProvider } from "./TarsResultCard";
 import { useTarsExecutionPath, useTarsRunDetails } from "./use-tars-run-details";
 import { TarsSettings } from "./TarsSettings";
-import { TarsTray, TarsTrayGroupingButton, TarsTrayStatusNote, TarsTrayToggle, type TarsTrayActions } from "./TarsTray";
+import { TarsOutputsButton, TarsQuickAnswer, TarsTray, TarsTrayGroupingButton, TarsTrayStatusNote, TarsTrayToggle, type TarsTrayActions } from "./TarsTray";
+import { TarsRecordOpenTaskContext } from "./TarsRecord";
+import { tarsTaskOpens } from "@/lib/tars/card-view";
 import { useTarsPublish } from "./use-tars-publish";
 import { TarsPublishEntry } from "./TarsPublishEntry";
 import { TarsRunningStrip } from "./TarsLiveProgress";
@@ -69,11 +71,21 @@ import { useTarsClear } from "./use-tars-clear";
 import type { TarsTrayClearing } from "./TarsTray";
 import { focusTarsTrayLane, TarsStartContext, type TarsStartInfo } from "./TarsStart";
 import { buildTarsStartCounts, listTarsStartRepositories } from "@/lib/tars/start";
+import { scopedTarsBridge, tarsSnapshotForProfile } from "@/lib/tars/profile-view";
+import { TARS_DEFAULT_PROFILE_ID, tarsProfileSettings, type TarsProfile } from "@/lib/tars/profiles";
+import { TARS_DEFAULT_AUTONOMY } from "@/lib/tars/autonomy";
+import { refreshTarsProfiles, useActiveTarsProfile } from "@/store/tars-profiles-store";
+import { TarsProfilePanels, TarsProfileTitle, openTarsProfileEditor } from "./TarsProfileSwitcher";
+import { tarsProfileStyles as profileStyles } from "./tars-profiles.styles";
 
 const NO_RESPONSIBILITIES: TarsResponsibility[] = [];
 /** The header indicator's button: the tray's own opener. */
 function trayIndicator() {
   return document.querySelector("[data-testid='tars-view'] [data-tars-tray-indicator]")?.closest("button") ?? null;
+}
+/** The button that lists the outputs, while the tray that holds it is on screen. */
+function outputsButton() {
+  return document.querySelector("[data-testid='tars-view'] [data-tars-outputs-button]")?.closest("button") ?? null;
 }
 
 /**
@@ -94,11 +106,20 @@ function useFollowUpClock(followUps: readonly TarsFollowUpState[] | undefined) {
   return now;
 }
 
+/**
+ * The panel of one profile. Switching profiles mounts a new panel, so the
+ * conversation, the tray, the composer's draft and every open view are the
+ * new profile's and nothing of the previous one stays on screen.
+ */
 export function TarsView() {
-  return <ReportArtifactPreviewProvider><TarsViewContent /></ReportArtifactPreviewProvider>;
+  const profile = useActiveTarsProfile();
+  return <ReportArtifactPreviewProvider>
+    <TarsViewContent key={profile?.id ?? TARS_DEFAULT_PROFILE_ID} profile={profile} />
+    <TarsProfilePanels bridge={typeof window !== "undefined" ? window.api?.tars : undefined} activeId={profile?.id ?? null} />
+  </ReportArtifactPreviewProvider>;
 }
 
-function TarsViewContent() {
+function TarsViewContent({ profile }: { profile: TarsProfile | null }) {
   const { t, i18n } = useTranslation(["shell"]);
   const close = useAppStore((state) => state.closeTars);
   const appSettings = useAppStore((state) => state.settings);
@@ -108,14 +129,21 @@ function TarsViewContent() {
   // The tray reads Fleet's own rows and runs, so its "needs you" can never disagree with Fleet.
   const attentionItems = useFleetAttention((snapshot) => snapshot.items);
   const fleetRuns = useFleetAgentRunsStore((state) => state.details);
-  const api = typeof window !== "undefined" ? window.api?.tars : undefined;
-  const { snapshot, error, busy, command, refresh } = useTars(api);
+  const sharedApi = typeof window !== "undefined" ? window.api?.tars : undefined;
+  const profileId = profile?.id;
+  // Every call from this panel names its profile; the bridge itself is shared by all of them.
+  const api = useMemo(() => sharedApi && profileId ? scopedTarsBridge(sharedApi, profileId) : sharedApi, [profileId, sharedApi]);
+  const { snapshot: shared, error, busy, command, refresh } = useTars(api);
+  // The shared snapshot holds every profile's work (Fleet and the sidebar read all of it); this panel shows its own.
+  const snapshot = useMemo(() => shared && profileId ? tarsSnapshotForProfile(shared, profileId) : shared, [profileId, shared]);
   const conversation = useTarsConversation(api);
+  const name = profile?.name ?? shared?.identity.name ?? t("shell:tars.title");
   const { ref: viewRef, pinned, size } = useTarsTrayPinned();
   const controller = useRef<TarsConversationController>(null);
   // The side view is view-only: opening, switching and closing are never recorded in the conversation.
   const [side, setSide] = useState<{ target: TarsSideViewTarget; takeFocus: boolean } | null>(null);
   const opener = useRef<HTMLElement | null>(null);
+  const openerInOutputs = useRef(false);
   const shown = useRef<ReadonlySet<string> | null>(null);
   const pendingShow = useRef<TarsPendingShow | null>(null);
   const trayId = useId();
@@ -126,8 +154,15 @@ function TarsViewContent() {
   const [trayPopoverOpen, setTrayPopoverOpen] = useState(false);
   const [trayGrouped, setTrayGrouped] = useState(false);
   useEffect(() => {
-    if (pinned ? !pinnedTrayOpen : !trayPopoverOpen) setTrayGrouped(false);
-  }, [pinned, pinnedTrayOpen, trayPopoverOpen]);
+    if (!pinned && !trayPopoverOpen) setTrayGrouped(false);
+  }, [pinned, trayPopoverOpen]);
+  // Collapsing a pinned tray releases its live card subscriptions. Restore the position on return.
+  const trayScroll = useRef(0);
+  const restoreTrayScroll = useCallback((element: HTMLDivElement | null) => {
+    if (!element) return;
+    element.scrollTop = trayScroll.current;
+    return () => { trayScroll.current = element.scrollTop; };
+  }, []);
   const { failedTask, openingTask } = useTarsTaskOpenLifecycle(snapshot?.responsibilities);
   const [navigationError, setNavigationError] = useState(false);
   // A retried click keeps its request ID, so a lost acknowledgement cannot apply twice.
@@ -160,16 +195,22 @@ function TarsViewContent() {
     // An opener in the narrow tray's popover goes away as the popover closes; its indicator stands in for it.
     // Opened by words, nothing was pressed: closing returns focus to the composer.
     opener.current = !takeFocus ? null : active?.closest("[role='dialog']") ? trayIndicator() : active;
+    // An output's row goes away with its list; the list's button stands in for it while the tray is pinned.
+    openerInOutputs.current = takeFocus && Boolean(active?.closest("[data-tars-outputs-panel]"));
     setTrayPopoverOpen(false);
     setSide({ target, takeFocus });
   }, []);
   const closeSide = useCallback(() => {
     setSide(null);
+    const fromOutputs = openerInOutputs.current;
     const back = opener.current;
     opener.current = null;
+    openerInOutputs.current = false;
     // An opener that has gone since (or is hidden), or none at all, hands focus to the composer.
     requestAnimationFrame(() => {
-      if (back?.isConnected && back.checkVisibility()) back.focus();
+      const outputs = fromOutputs ? outputsButton() : null;
+      if (outputs?.checkVisibility()) outputs.focus();
+      else if (back?.isConnected && back.checkVisibility()) back.focus();
       else controller.current?.focusComposer();
     });
   }, []);
@@ -335,25 +376,46 @@ function TarsViewContent() {
   const seeded = useRef(false);
   const settingsRead = conversation.conversation ? conversation.conversation.settings : undefined;
   useEffect(() => {
-    if (seeded.current || !api || !snapshot || settingsRead === undefined || !isTarsNewProfile(snapshot.identity, settingsRead)) return;
+    if (seeded.current || !api || !shared || settingsRead === undefined || !isTarsNewProfile(shared.identity, settingsRead)) return;
     seeded.current = true;
     // The saved identity is the new snapshot; a read already under way could otherwise leave the old one on screen.
-    void api.updateIdentity({ name: snapshot.identity.name, instructions: t("shell:tars.instructionsDefault") }).then(publishTarsSnapshot).catch(() => undefined);
-  }, [api, settingsRead, snapshot, t]);
+    void api.updateIdentity({ name: shared.identity.name, instructions: t("shell:tars.instructionsDefault") }).then(publishTarsSnapshot).catch(() => undefined);
+  }, [api, settingsRead, shared, t]);
+  // The settings in force here: the profile's own autonomy, reasoning model and standing permissions over the shared ones.
+  const savedOrInitial = conversation.conversation?.settings ?? initialSettings;
+  const profileSettings = useMemo(() => tarsProfileSettings(savedOrInitial, profile), [profile, savedOrInitial]);
+  const shownConversation = useMemo(() => conversation.conversation?.settings && profile
+    ? { ...conversation, conversation: { ...conversation.conversation, settings: tarsProfileSettings(conversation.conversation.settings, profile) } } : conversation, [conversation, profile]);
+  // "Always allow" saved in a profile other than the default one is that profile's own; the shared settings keep the default profile's.
+  const configureAllowRules = useCallback(async (next: TarsConversationSettings) => {
+    if (!profile || profile.id === TARS_DEFAULT_PROFILE_ID || !sharedApi?.profiles) return conversation.configure(next);
+    try {
+      const result = await sharedApi.profiles.update({ id: profile.id, allowRules: next.allowRules ?? [] });
+      await refreshTarsProfiles(sharedApi).catch(() => undefined);
+      return result.refusal ? null : next;
+    } catch { return null; }
+  }, [conversation, profile, sharedApi]);
   const trayActions: TarsTrayActions = { busy, onFollowUp: (row) => controller.current?.selectWork(row.id), onAct: (row, operation) => void act(row, operation), onConfirm: confirmDecision,
     onViewProgress: (row, run) => {
       setTrayPopoverOpen(false);
       openAgentProgress({ kind: "tars", runId: run.agentRun.id, snapshot: run, title: row.title });
     },
     onOpenTask: (row, request) => { if (request) openRequestTask({ responsibilityId: row.id, ...request }); else void open(row); }, onAnswer: (row) => { setTrayPopoverOpen(false); controller.current?.showDecision(row.id); }, onShowInFleet: openFleetAt, onOpenSide: openSide, onPublish: openPublish,
+    // The work's own workspace, the one Tars created for it; a workspace that is gone says so in the navigation bar.
+    onOpenWorkspace: (row) => { if (row.executionWorkspaceId) void navigateTarsOpen({ kind: "open", target: "workspace", id: row.executionWorkspaceId }, responsibilities, openActivity).catch(navigationFailed); },
     ...(api?.reprioritize ? { onMove: (row: TarsResponsibility, move: TarsQueueMove, source: TarsQueueMoveSource) => void moveInQueue(row, move, source) } : {}) };
   // "No work" only after a successful read; before it, or after a failed one, the tray says which.
   const trayBody = trayStatus !== "ready" ? <TarsTrayStatusNote status={trayStatus} />
-    : responsibilities.length ? <TarsTray model={tray} actions={trayActions} outputs={outputs} clearing={trayClearing} surface={pinned ? "canvas" : "raised"} grouped={trayGrouped} />
+    : responsibilities.length ? <TarsTray model={tray} actions={trayActions} clearing={trayClearing} surface={pinned ? "canvas" : "raised"} grouped={trayGrouped} />
       : <p className={sx(styles.text)}>{t("shell:tars.conversation.noWork")}</p>;
   // Wide, the side view takes the tray's column and the tray folds to its indicator until the side view closes.
   const trayOpen = pinned ? pinnedTrayOpen && !side : trayPopoverOpen;
-  const trayGrouping = trayStatus === "ready" && responsibilities.length > 0 ? <TarsTrayGroupingButton grouped={trayGrouped} onChange={setTrayGrouped} /> : null;
+  // The tray's title bar: what the work produced behind one button, then the grouping toggle.
+  const trayGrouping = trayStatus === "ready" && responsibilities.length > 0 ? <>
+    <TarsOutputsButton outputs={outputs} clearing={trayClearing} onOpenSide={openSide} grouped={trayGrouped} pathOf={(output) => rowOf(output.responsibilityId)?.repositoryPath} />
+    <TarsTrayGroupingButton grouped={trayGrouped} onChange={setTrayGrouped} /></> : null;
+  // A work chip's task button: there only once that work's task can be opened.
+  const taskOpenerOf = (id: string) => { const row = rowOf(id); return row && tarsTaskOpens(row) ? () => void open(row) : null; };
   const onTrayOpenChange = (next: boolean) => {
     if (!pinned) { setTrayPopoverOpen(next); return; }
     if (side) { closeSide(); setPinnedTrayOpen(true); } else setPinnedTrayOpen(next);
@@ -398,13 +460,15 @@ function TarsViewContent() {
     closeSide();
   };
   return <div ref={viewRef} className={sx(styles.root, textWrap.keepAll)} data-testid="tars-view" data-tars-tray-pinned={pinned ? "true" : "false"} onKeyDown={onKeyDown}>
-    <GlobalPageHeader compactTitle title={snapshot?.identity.name ?? t("shell:tars.title")} titleIcon={<TarsMark />} actions={<div className={sx(styles.actions)}>
-      <TarsTrayToggle pinned={pinned} counts={headerCounts} status={trayStatus} outputs={outputs.length} open={trayOpen} onOpenChange={onTrayOpenChange} panelId={trayId} headerActions={trayGrouping}>{trayBody}</TarsTrayToggle>
+    <GlobalPageHeader compactTitle title={<TarsProfileTitle bridge={sharedApi} active={profile} fallbackName={name}
+      globalAutonomy={conversation.conversation?.settings?.autonomy ?? TARS_DEFAULT_AUTONOMY} />} titleIcon={<TarsMark />} actions={<div className={sx(styles.actions)}>
+      <TarsTrayToggle pinned={pinned} compact={!trayOpen && !side && trayStatus === "ready" ? tray : undefined} counts={headerCounts} status={trayStatus} open={trayOpen} onOpenChange={onTrayOpenChange} panelId={trayId} headerActions={trayGrouping}>{trayBody}</TarsTrayToggle>
+      {pinned && !trayOpen && !side && trayStatus === "ready" ? <TarsQuickAnswer model={tray} actions={trayActions} /> : null}
       <TarsActivityPanel open={activityOpen} onOpenChange={setActivityOpen} conversation={conversation.conversation} responsibilities={snapshot ? responsibilities : null}
         onEditRequest={text => controller.current?.insert(text)} onOpenDecision={id => controller.current?.showDecisionById(id)}
         failed={Boolean(conversation.error)} onReload={() => void conversation.refresh()} onOpenWork={(id) => openSide({ responsibilityId: id, kind: "brief" })} />
       <TarsHeaderMenu onExample={(text) => controller.current?.insert(text)}
-        insights={{ identity: snapshot?.identity ?? null, settings: conversation.conversation?.settings ?? null, bridge: api,
+        insights={{ identity: shared ? { ...shared.identity, name } : null, settings: conversation.conversation?.settings ?? null, bridge: api,
           onEditSettings: () => setSettingsOpen(true),
           onOpenWork: (id) => { const row = rowOf(id); if (row) openSide({ responsibilityId: id, kind: row.agentRunId ? "timeline" : "brief" }); } }}
         clear={clearing.available ? { count: clearCounts.conversation, busy: clearing.busy,
@@ -428,27 +492,34 @@ function TarsViewContent() {
       <Button variant="secondary" size="xs" onClick={() => setNavigationError(false)}>{t("shell:tars.batch.close")}</Button></div> : null}
     <div className={sx(styles.workspace)}>
       {/* A notice for ended work reads the work, its run and the tray's handlers from here, to show its result card. */}
-      <TarsResultProvider responsibilities={responsibilities} runs={runs} activity={conversation.conversation?.activity} records={records} actions={trayActions}
+      <TarsRecordOpenTaskContext value={taskOpenerOf}><TarsResultProvider responsibilities={responsibilities} runs={runs} activity={conversation.conversation?.activity} records={records} actions={trayActions}
         agentNameOf={(id) => agentNames.get(id)}>
-      <TarsAllowRulesProvider settings={conversation.conversation?.settings ?? initialSettings} configure={conversation.configure} busy={conversation.busy}
+      <TarsAllowRulesProvider settings={profileSettings} configure={configureAllowRules} busy={conversation.busy}
         repositoryOf={(id) => workspaces.some((workspace) => workspace.id === id) ? repositoryPath ?? undefined : registered.find((entry) => entry.workspaces.some((workspace) => workspace.id === id))?.repositoryPath}>
-      <TarsStartContext value={startInfo}><TarsConversation state={conversation} name={snapshot?.identity.name ?? t("shell:tars.title")} initialSettings={initialSettings} floor={pinned && (pinnedTrayOpen || Boolean(sideView))}
+      <TarsStartContext value={startInfo}><TarsConversation state={shownConversation} name={name} initialSettings={initialSettings} floor={pinned && (pinnedTrayOpen || Boolean(sideView))}
         titleOf={(id) => responsibilities.find((row) => row.id === id)?.title} rowOf={rowOf} workspaceNameOf={workspaceNameOf} onOpenTask={openRequestTask} agentNameOf={(id) => agentNames.get(id)} flows={flows}
         responsibilities={snapshot ? responsibilities : null} onAnswer={answer} onDismissDecision={dismissDecision} controller={controller} sidePanel={pinned ? null : sideView}
-        onOpenPublish={openPublish} publish={publishing.available ? publishing.context : undefined} draftBridge={api} clear={clearing.available ? clearing : undefined} suggestions={suggestions}
+        onOpenPublish={openPublish} publish={publishing.available ? publishing.context : undefined} draftBridge={api} draftProfileId={profileId} clear={clearing.available ? clearing : undefined} suggestions={suggestions}
         composerStatus={showRunningStrip ? <TarsRunningStrip items={running} onShowAll={showRunningWork} /> : null} /></TarsStartContext></TarsAllowRulesProvider>
-      </TarsResultProvider>
+      </TarsResultProvider></TarsRecordOpenTaskContext>
       {pinned ? sideView : null}
       {/* Folded, not removed, while the side view has its column: what opened the side view is still there to take focus back. */}
       {pinned && pinnedTrayOpen ? <aside id={trayId} hidden={Boolean(sideView)} className={sx(trayStyles.panel, Boolean(sideView) && trayStyles.panelFolded)} aria-labelledby={`${trayId}-title`} data-tars-tray-panel="">
         <div className={sx(trayStyles.panelHeader, panelBarStyles.bar)}><h2 id={`${trayId}-title`} className={sx(panelBarStyles.headerTitle, trayStyles.panelTitle)}>
-          <ListTodo aria-hidden className={sx(panelBarStyles.headerIcon)} />{t("shell:tars.tray.title")}</h2>{trayGrouping}</div>
-        <div className={sx(trayStyles.panelBody)}>{trayBody}</div>
+          <ListTodo aria-hidden className={sx(panelBarStyles.headerIcon)} />{t("shell:tars.tray.title")}</h2>{trayGrouping}
+          <Tooltip content={t("shell:tars.tray.compact")}><Button variant="ghost" size="icon-sm" aria-label={t("shell:tars.tray.compact")}
+            data-tars-collapse="" onClick={() => { onTrayOpenChange(false); trayIndicator()?.focus(); }}><Minimize2 aria-hidden /></Button></Tooltip>
+        </div>
+        <div ref={restoreTrayScroll} className={sx(trayStyles.panelBody)}>{trayBody}</div>
       </aside> : null}
     </div>
     <VisuallyHidden aria-live="polite" role="status" data-tars-queue-notice="">{queueNotice}</VisuallyHidden>
     <Sheet open={settingsOpen} onOpenChange={setSettingsOpen}><SheetContent><SheetHeader><SheetTitle>{t("shell:tars.conversation.settings")}</SheetTitle><SheetDescription>{t("shell:tars.conversation.settingsDescription")}</SheetDescription></SheetHeader>
-      {snapshot && settingsOpen ? <TarsSettings identity={snapshot.identity} initial={conversation.conversation?.settings ?? initialSettings} busy={busy || conversation.busy}
+      {profile && profile.id !== TARS_DEFAULT_PROFILE_ID ? <div className={sx(profileStyles.settingsNote)} data-tars-profile-settings-note="">
+        <p className={sx(profileStyles.hint)}>{t("shell:tars.profiles.settingsNote", { name: profile.name })}</p>
+        <Button type="button" variant="secondary" size="sm" data-tars-profile-settings-edit="" onClick={() => { setSettingsOpen(false); openTarsProfileEditor(profile.id); }}>{t("shell:tars.profiles.switcher.edit")}</Button>
+      </div> : null}
+      {shared && settingsOpen ? <TarsSettings identity={shared.identity} initial={conversation.conversation?.settings ?? initialSettings} busy={busy || conversation.busy}
         view={api?.configureView && conversation.conversation?.view ? { retentionDays: conversation.conversation.view.retentionDays } : null} onSave={async (identity, settings, view: TarsViewSettings | null) => {
         const saved = await conversation.configure(settings);
         if (!saved) return false;

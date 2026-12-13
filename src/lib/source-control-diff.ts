@@ -7,11 +7,7 @@ export interface SourceControlDiffPaths {
 
 const SCM_RENAME_DELIMITER = " -> ";
 
-/**
- * Compose the `<old> -> <new>` string the path-based source control IPCs expect.
- * Status parsing yields exact paths plus a separate rename source, so callers
- * pair them back up here instead of hand-building the display form.
- */
+/** A display label only. File operations receive the two exact status paths. */
 export function formatSourceControlDiffPath(args: { path: string; oldPath?: string }): string {
   return args.oldPath && args.oldPath !== args.path
     ? `${args.oldPath}${SCM_RENAME_DELIMITER}${args.path}`

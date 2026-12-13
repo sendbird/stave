@@ -5,10 +5,12 @@ import { WorkflowSchema } from "../src/lib/workflows/schema";
 import { COMPLETE_REPORT, AGENT_RUN_NOW, agentRunFixture, observe, turn } from "./fixtures/agent-run-fixtures";
 
 // Carry-forward changes acceptance only for an AI stage whose next stage is
-// another AI stage. Wherever an action follows, the stage is decided exactly as
-// on origin/main (9c0957327) for the same inputs. `MAIN` records main's
-// outcomes, obtained by running this file's cases against main's code; set
-// STAVE_PRINT_OUTCOMES=1 to print the outcomes the current code produces.
+// another AI stage: it may leave a criterion it adds unmet for later stages.
+// Wherever an action follows, a required criterion reported unmet holds the
+// stage. A criterion reported unverified never does, in any shape: it stays in
+// the report and reads "Not verified". `BEFORE_ACTION` records the outcomes
+// where an action follows; set STAVE_PRINT_OUTCOMES=1 to print the outcomes
+// the current code produces.
 
 type Criteria = typeof COMPLETE_REPORT.acceptanceCriteria;
 type Outcome = "advance" | "block";
@@ -45,6 +47,7 @@ const REPORTS: { name: string; earlier?: [unknown, Criteria][]; stage?: Record<s
   { name: "criterion the assignment names unmet", report: [{ text: GOAL, status: "unmet" }], assignment: `${ASSIGNMENT} ${GOAL}` },
   { name: "criterion an earlier stage met restated unmet", earlier: [[ai("review"), [{ text: CHECKS, status: "met" }]]], report: [{ text: CHECKS, status: "unmet" }] },
   { name: "criterion an earlier stage left open, not restated", earlier: [[ai("investigate"), [{ text: CHECKS, status: "unverified" }]]], report: [] },
+  { name: "own required criterion unmet", report: [{ text: CHECKS, status: "unmet" }] },
 ];
 
 function decide(shape: (typeof SHAPES)[number], row: (typeof REPORTS)[number]): Outcome {
@@ -67,23 +70,26 @@ function decide(shape: (typeof SHAPES)[number], row: (typeof REPORTS)[number]): 
   return "block";
 }
 
-// Main's outcome per report row, for every shape: the decision does not depend
-// on what follows the decided stage on main.
-const MAIN: Outcome[] = ["block", "advance", "block", "advance", "advance", "advance", "advance", "advance"];
-// A planning stage is judged by its own criteria only, on main and here.
-const MAIN_PLAN: Outcome[] = ["advance", "advance", "block", "advance", "advance", "advance", "advance", "advance"];
-// The intended differences: an early AI stage before another AI stage (a
-// Debugger reproduction) may leave a criterion it adds open for later stages.
-const BRANCH_AI_TO_AI: Outcome[] = ["advance", "advance", "block", "advance", "advance", "advance", "advance", "advance"];
+// The outcome per report row where an action follows the decided stage. The
+// first row, an own required criterion reported unverified, advances.
+const BEFORE_ACTION: Outcome[] = ["advance", "advance", "block", "advance", "advance", "advance", "advance", "advance", "block"];
+// A planning stage is judged by its own criteria only.
+const PLAN: Outcome[] = ["advance", "advance", "block", "advance", "advance", "advance", "advance", "advance", "advance"];
+// The carry-forward difference: an early AI stage before another AI stage (a
+// Debugger reproduction) may leave a criterion it adds unmet for later stages.
+const BEFORE_AI: Outcome[] = ["advance", "advance", "block", "advance", "advance", "advance", "advance", "advance", "advance"];
 
-test("acceptance differs from main only for an AI stage followed by another AI stage", () => {
+test("an unverified criterion never holds a stage; an unmet one a stage adds holds it only before an action", () => {
   const outcomes = Object.fromEntries(SHAPES.map((shape) => [shape.name, REPORTS.map((row) => decide(shape, row))]));
   if (process.env.STAVE_PRINT_OUTCOMES) console.log(JSON.stringify(outcomes, null, 1));
   for (const shape of SHAPES) {
-    const main = shape.role === "plan" ? MAIN_PLAN : MAIN;
+    const beforeAction = shape.role === "plan" ? PLAN : BEFORE_ACTION;
     const carries = shape.after[0] && (shape.after[0] as { kind: string }).kind === "ai";
-    expect({ shape: shape.name, outcomes: outcomes[shape.name] }).toEqual({ shape: shape.name, outcomes: carries ? BRANCH_AI_TO_AI : main });
+    expect({ shape: shape.name, outcomes: outcomes[shape.name] }).toEqual({ shape: shape.name, outcomes: carries ? BEFORE_AI : beforeAction });
   }
-  // Only the first row differs, and only where an AI stage follows.
-  expect(BRANCH_AI_TO_AI.map((outcome, index) => outcome === MAIN[index])).toEqual([false, true, true, true, true, true, true, true]);
+  // Only the last row differs, and only where an AI stage follows.
+  expect(BEFORE_AI.map((outcome, index) => outcome === BEFORE_ACTION[index])).toEqual([true, true, true, true, true, true, true, true, false]);
+  // Every row that reports a criterion unverified advances, whatever follows.
+  for (const index of REPORTS.flatMap((row, at) => row.report.some((criterion) => criterion.status === "unverified") ? [at] : []))
+    expect([BEFORE_ACTION[index], PLAN[index], BEFORE_AI[index]]).toEqual(["advance", "advance", "advance"]);
 });

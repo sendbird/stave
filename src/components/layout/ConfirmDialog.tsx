@@ -1,6 +1,7 @@
 import { i18n, useTranslation } from "@/i18n";
 import { useEffect, useRef, type FormEvent, type ReactNode } from "react";
 import { Dialog } from "@/components/aui/components/Dialog";
+import type { StyleXValue } from "@/components/aui/utils/stylex";
 import type { Tone } from "@/components/aui/utils/tone";
 import { Button, Loader } from "@/components/ui";
 import { UI_LAYER_CLASS } from "@/lib/ui-layers";
@@ -22,6 +23,8 @@ interface ConfirmDialogProps {
   title: string;
   description?: string;
   confirmLabel?: string;
+  confirmIcon?: ReactNode;
+  confirmStyle?: StyleXValue;
   cancelLabel?: string;
   loading?: boolean;
   /** Optional extra controls rendered between the description and the buttons. */
@@ -30,7 +33,7 @@ interface ConfirmDialogProps {
   onCancel: () => void;
 }
 
-type ShownContent = Pick<ConfirmDialogProps, "title" | "description" | "confirmLabel" | "cancelLabel" | "children" | "tone">;
+type ShownContent = Pick<ConfirmDialogProps, "title" | "description" | "confirmLabel" | "confirmIcon" | "confirmStyle" | "cancelLabel" | "children" | "tone">;
 
 /**
  * A confirmation on the AUI Dialog, which keeps Tab inside it while it is
@@ -110,12 +113,13 @@ export function ConfirmDialog(args: ConfirmDialogProps) {
             <Button
               ref={confirmButtonRef}
               type="submit"
+              xstyle={shown.confirmStyle}
               variant={shown.tone === "danger" ? "destructive" : "default"}
               disabled={loading}
             >
               {loading ? (
                 <Loader aria-hidden size="xs" variant="persist" />
-              ) : null}
+              ) : shown.confirmIcon}
               {confirmLabel}
             </Button>
           </Dialog.Footer>

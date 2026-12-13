@@ -19,6 +19,7 @@ function absoluteScratchPath(rootPath: string, filePath: string) {
  * `.stave/scratch/...`. Then focuses the composer.
  */
 export async function attachScratchFileToComposer(args: { rootPath: string; filePath: string }): Promise<boolean> {
+  const { activeWorkspaceId, activeTaskId } = useAppStore.getState();
   const importAttachments = window.api?.fs?.importAttachments;
   const name = args.filePath.slice(args.filePath.lastIndexOf("/") + 1);
   if (!importAttachments) {
@@ -35,7 +36,12 @@ export async function attachScratchFileToComposer(args: { rootPath: string; file
       return false;
     }
     const state = useAppStore.getState();
-    const taskId = state.activeTaskId || DRAFT_SESSION_TASK_ID;
+    const root = state.workspacePathById[state.activeWorkspaceId] ?? state.repositoryPath;
+    if (state.activeTaskId !== activeTaskId || state.activeWorkspaceId !== activeWorkspaceId || root !== args.rootPath) {
+      toast.error(i18n.t("workspace:workspaceScratchPanel.attachTargetChanged", { name }));
+      return false;
+    }
+    const taskId = activeTaskId || DRAFT_SESSION_TASK_ID;
     const current = state.promptDraftByTask[taskId]?.attachedFilePaths ?? [];
     const next = mergeAttachedFilePaths(current, result.filePaths);
     if (next.length !== current.length) {

@@ -3,7 +3,7 @@ import { TarsAlwaysAllowButton } from "./TarsAllowRules";
 import { tarsActionKey } from "@/lib/tars/autonomy";
 import { describeTarsWorkspaceAction } from "./TarsWorkspaceReceipt";
 import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
-import { Ban, CircleCheck, CirclePause, CirclePlay, CircleStop, FastForward, Hand, Info, MessageCircleQuestion, MessageSquareReply, MessageSquareText, PencilLine, Plus, RotateCcw, ShieldAlert, ShieldCheck, SkipForward, Stamp, Undo2, X, type LucideIcon } from "lucide-react";
+import { Ban, CircleCheck, CirclePause, CirclePlay, CircleStop, FastForward, GitMerge, Hand, Info, MessageCircleQuestion, MessageSquareReply, MessageSquareText, PencilLine, Plus, RotateCcw, ShieldAlert, ShieldCheck, SkipForward, Stamp, Undo2, X, type LucideIcon } from "lucide-react";
 import { i18n, useTranslation } from "@/i18n";
 import { Button } from "@/components/ui";
 import { Alert } from "@/components/aui/components/Alert";
@@ -23,7 +23,7 @@ import { cx, sx } from "@/components/aui/utils/stylex";
 import type { TarsAnswerSource, TarsDecisionAnswer, TarsDismissInput } from "@/lib/tars/conversation";
 import { tarsControlReasonKey } from "@/lib/tars/control-reasons";
 import type { TarsNeverRuleMatch } from "@/lib/tars/autonomy";
-import { describeTarsControlInput, isIrreversibleOption, tarsAskRequestRef, tarsDecisionKeyChoice, tarsQuestionKeyAction, type TarsDecisionOption, type TarsDecisionView } from "@/lib/tars/decisions";
+import { describeTarsControlInput, isIrreversibleOption, tarsAskRequestRef, tarsDecisionKeyChoice, tarsProposalName, tarsQuestionKeyAction, type TarsDecisionOption, type TarsDecisionView } from "@/lib/tars/decisions";
 import { describeTarsDecisionOption, tarsOptionRationale } from "@/lib/tars/decision-option-copy";
 import type { TarsControlOperation, TarsResponsibility } from "@/lib/tars/types";
 import { QuestionOptionRow, questionOptionRowStyles } from "@/components/ai-elements/question-option-row";
@@ -59,7 +59,7 @@ export function describeTarsDecisionSubject(decision: TarsDecisionView, titleOf?
   if (decision.kind === "unverifiedCompletion") return i18n.t("shell:tars.decision.unverified.question", { title });
   const proposal = proposalOf(decision);
   if (proposal?.kind === "workspace") return describeTarsWorkspaceAction(proposal, proposal.workspaceId);
-  if (proposal) return i18n.t(`shell:tars.autonomy.proposal.subject.${proposal.kind}`, { title });
+  if (proposal) return i18n.t(`shell:tars.autonomy.proposal.subject.${tarsProposalName(proposal)}`, { title });
   const option = decision.options[0];
   return option?.kind === "control" ? i18n.t(`shell:tars.conversation.control.${option.control.operation}`, { title }) : "";
 }
@@ -71,7 +71,7 @@ export function describeTarsDecisionSubject(decision: TarsDecisionView, titleOf?
 function confirmLabel(decision: TarsDecisionView, option: TarsDecisionOption): string {
   if (decision.kind === "confirm" && option.kind === "control" && !option.label) return i18n.t(`shell:tars.decision.card.action.${option.control.operation}`);
   // A held work proposal is named by what confirming it does, like every other confirmation.
-  if (option.kind === "proposal" && !option.label) return i18n.t(`shell:tars.autonomy.proposal.action.${option.action.kind}`);
+  if (option.kind === "proposal" && !option.label) return i18n.t(`shell:tars.autonomy.proposal.action.${tarsProposalName(option.action)}`);
   return describeTarsDecisionOption(decision, option);
 }
 
@@ -288,7 +288,8 @@ export function TarsDecisionCard({ decision, titleOf, busy = false, onAnswer, er
     const recommended = decision.recommended === index;
     const action = option.kind === "proposal" ? option.action : null;
     const alwaysAllowKey = option.kind === "control" ? tarsActionKey({ kind: "control", operation: option.control.operation })
-      : action && !(action.kind === "delegate" && action.useConversationTools) ? tarsActionKey(action) : null;
+      // A merge cannot be undone, so no standing rule is offered for it.
+      : action && action.kind !== "merge" && !(action.kind === "delegate" && action.useConversationTools) ? tarsActionKey(action) : null;
     return <li key={index} className={sx(styles.option)}>
       <AuiButton type="button" size="xs" variant="primary" tone={isIrreversibleOption(option) ? "danger" : "neutral"} xstyle={styles.optionButton}
         disabled={!answerable} data-tars-decision-option={index} data-tars-decision-tone={isIrreversibleOption(option) ? "danger" : "neutral"}
@@ -381,11 +382,11 @@ export function TarsDecisionCard({ decision, titleOf, busy = false, onAnswer, er
   const operation: TarsControlOperation | null = decision.kind === "confirm" && option?.kind === "control" ? option.control.operation : null;
   // A held work proposal: new work, or a priority change, that the level or one of the user's rules made wait.
   const proposal = proposalOf(decision);
-  const Icon = operation ? OPERATION_ICON[operation] : proposal?.kind === "delegate" ? Plus : proposal ? FastForward : ShieldAlert;
+  const Icon = operation ? OPERATION_ICON[operation] : proposal?.kind === "delegate" ? Plus : proposal?.kind === "merge" ? GitMerge : proposal ? FastForward : ShieldAlert;
   const irreversible = decision.options.some(isIrreversibleOption);
   const target = describeTarsDecisionTarget(decision, { rowOf, workspaceNameOf });
   const effect = operation ? t(`shell:tars.decision.card.effect.${operation}`)
-    : proposal ? t(`shell:tars.autonomy.proposal.effect.${proposal.kind}`, { priority: proposal.kind === "reprioritize" ? proposal.priority : undefined }) : t("shell:tars.decision.card.unverifiedEffect");
+    : proposal ? t(`shell:tars.autonomy.proposal.effect.${tarsProposalName(proposal)}`, { priority: proposal.kind === "reprioritize" ? proposal.priority : undefined }) : t("shell:tars.decision.card.unverifiedEffect");
   const workId = decision.targets[0]?.responsibilityId;
   // A task operation shows exactly what it answers or sends before anyone confirms it.
   const row = option?.kind === "control" ? rowOf?.(option.control.responsibilityId) : undefined;
@@ -425,7 +426,7 @@ export function TarsDecisionCard({ decision, titleOf, busy = false, onAnswer, er
       <IconTile size="sm" tone={irreversible ? "danger" : "warning"} xstyle={styles.icon}><Icon aria-hidden size={iconTileGlyphSizes.sm} /></IconTile>
       <div className={sx(styles.heading)}>
         <p id={questionId} className={sx(styles.title)}>{operation ? t(`shell:tars.decision.card.title.${operation}`)
-          : proposal ? t(`shell:tars.autonomy.proposal.title.${proposal.kind}`) : t("shell:tars.decision.card.unverifiedTitle")}</p>
+          : proposal ? t(`shell:tars.autonomy.proposal.title.${tarsProposalName(proposal)}`) : t("shell:tars.decision.card.unverifiedTitle")}</p>
         <div id={subtitleId} className={sx(styles.subtitle)}><TarsWorkChip title={titleFor(decision, titleOf)} responsibilityId={workId} /></div>
       </div>
       {/* A single action that can't be undone says so once, here; a choice says it on each option it applies to. */}

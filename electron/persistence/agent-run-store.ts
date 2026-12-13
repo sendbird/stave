@@ -13,6 +13,7 @@
  */
 import { inWriteSavepoint, type WriteSavepointDatabase } from "./write-savepoint";
 import { randomUUID } from "node:crypto";
+import { dailyUsageWindow } from "../../src/lib/usage/daily-limit";
 import { TEAM_LIMITS, helperKeepsParentProvider, projectResourceBudget, readRunResourceConfig, type ResourceLink, type AgentResourceSnapshot } from "../../src/lib/agent-runs/resources";
 import {
   AGENT_RUN_LIMITS,
@@ -29,6 +30,7 @@ import {
 } from "../../src/lib/agent-runs/domain";
 import { SECOND_AGENT_RUN_REFUSAL } from "../../src/lib/supervision/automatic-turn-owner";
 import { AGENT_RUN_CLOCK_EVENT_KINDS } from "../../src/lib/agent-runs/active-time";
+import type { DelegationQueueHold } from "../../src/lib/agent-runs/queue-hold";
 
 interface AgentRunStatement {
   get: (...params: unknown[]) => unknown;
@@ -692,6 +694,28 @@ export class AgentRunStore {
         detail: { operation: "reserve", reservationId, executionId: args.executionId, childRunId: args.childRunId, capacity } }, args.now);
       return { policy: config.policy, link: { rootRunId: parent.id, reservationId, executionId: args.executionId } as ResourceLink, capacity };
     });
+  }
+
+  /**
+   * Why the run of this task cannot start one more helper now although it will
+   * be able to later: it is paused, or as many helpers as may run at once are
+   * running. Null when it can, and when the reason does not clear by itself
+   * (`reserveChildResources` refuses that one).
+   */
+  helperStartHold(parentTaskId: string, now = new Date()): DelegationQueueHold | null {
+    const parent = this.getActiveAgentRunForTask(parentTaskId);
+    const config = parent ? this.resourceConfig(parent.id) : null;
+    if (!parent || !config || config.link) return null;
+    if (parent.state === "paused" && parent.pauseReason === "usage-limit" && parent.dailyUsageLimit) {
+      return { kind: "usage-limit", scope: "daily", resetsAt: dailyUsageWindow(now).to };
+    }
+    if (parent.state === "paused") return parent.pauseReason === "usage-limit"
+      ? { kind: "usage-limit", resetsAt: parent.usageLimit?.resumeAt ?? null } : { kind: "run-paused" };
+    if (parent.state !== "running") return null;
+    const snapshot = this.readResources(parent.id)!;
+    const keptForStages = parent.workflow.stages.slice(parent.currentStageIndex + 1).filter((stage) => stage.kind === "ai" && stage.agentConfigId).length;
+    if (snapshot.helpersLaunched >= config.policy.totalHelpers - keptForStages) return null;
+    return snapshot.activeHelpers >= config.policy.concurrentHelpers ? { kind: "helper-slot" } : null;
   }
 
   /**

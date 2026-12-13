@@ -97,3 +97,39 @@ test("a table view offers its filter past the Markdown table threshold, at the E
   });
   expect(shown).toEqual({ "10": false, "11": true });
 });
+
+test("cell ranges copy the displayed rectangle and clear on search, sort and paging", async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, "clipboard", { value: {
+      writeText: async (value: string) => { document.body.dataset.copied = value; },
+    } });
+  });
+  await openPreview(page, "dark");
+  const table = page.locator('[data-structured-view="table"]');
+  const select = table.getByRole("button", { name: "Select cells", exact: true });
+  const copy = table.getByRole("button", { name: "Copy selected cells" });
+  const cell = (r: number, c: number) => table.locator("tbody tr").nth(r).locator("td").nth(c).getByRole("button");
+  const expected = await table.locator("tbody tr").evaluateAll(rows => rows.slice(0, 2)
+    .map(row => Array.from(row.children).slice(2, 4).map(td => td.textContent?.trim()).join("\t")).join("\n"));
+  await select.click();
+  await cell(1, 3).click();
+  await cell(0, 2).click({ modifiers: ["Shift"] });
+  await expect(table.locator('tbody [aria-pressed="true"]')).toHaveCount(4);
+  await copy.click();
+  await expect(page.locator("body")).toHaveAttribute("data-copied", expected);
+  await cell(0, 2).click();
+  await page.keyboard.press("Shift+ArrowRight");
+  await expect(cell(0, 3)).toBeFocused();
+  await expect(table.locator('tbody [aria-pressed="true"]')).toHaveCount(2);
+  await page.keyboard.press("Escape");
+  await expect(select).toBeFocused();
+  await select.click();
+  await table.getByRole("button", { name: "Tests", exact: true }).click();
+  await expect(copy).toHaveCount(0);
+  await select.click();
+  await table.getByRole("button", { name: "Next" }).click();
+  await expect(copy).toHaveCount(0);
+  await select.click();
+  await table.getByRole("searchbox").fill("renderer");
+  await expect(copy).toHaveCount(0);
+});

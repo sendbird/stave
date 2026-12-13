@@ -61,7 +61,7 @@ export async function seedFleetScale(page: Page, options: FleetScaleOptions = {}
 
 /** Opens Fleet and waits until a layout registers every logical selection target. */
 export async function openFleetScope(page: Page, scope: "table" | "tree", count: number) {
-  await page.getByTestId("top-bar").getByRole("button", { name: "Open Fleet View" }).click();
+  await page.getByTestId("top-bar").getByRole("button", { name: "Open Bridge" }).click();
   if (scope === "tree") {
     await page.getByRole("radiogroup", { name: "Board layout" }).getByRole("radio", { name: "Tree" }).click();
   }

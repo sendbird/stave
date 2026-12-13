@@ -107,3 +107,14 @@ describe("a window reads attachment summaries, never their content", () => {
     expect(html).toContain('data-tars-attachment-kind="image"');
   });
 });
+
+test("file previews read only the requested immutable file in the owning profile", () => {
+  const f = followUpFixture(); cleanup.push(f.close);
+  const sent = f.conversations.create({ requestId: "file-preview", text: "", attachments: ATTACHMENTS }, "2026-11-09T00:00:00.000Z");
+  const input = { messageId: sent.id, index: 0 };
+  expect(f.service.getAttachmentFile(input)).toEqual(ATTACHMENTS[0]);
+  expect(f.service.getAttachmentFile(input, "different")).toBeNull();
+  expect(f.service.getAttachmentFile({ ...input, index: 1 })).toBeNull();
+  expect(f.service.getAttachmentFile({ ...input, messageId: "missing" })).toBeNull();
+  expect(() => f.service.getAttachmentFile({ ...input, path: "other.txt" })).toThrow();
+});

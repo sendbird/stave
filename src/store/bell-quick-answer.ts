@@ -1,6 +1,6 @@
 import { resolveFleetCurrentTaskControlState } from "@/lib/fleet/control-plane";
 import type { FleetInboxEntry } from "@/lib/fleet/inbox-model";
-import { buildShortQuestionAnswers, classifyFleetInlineInteraction } from "@/lib/fleet/inline-interaction";
+import { BELL_SHORT_QUESTION_OPTIONS, buildShortQuestionAnswers, classifyFleetInlineInteraction } from "@/lib/fleet/inline-interaction";
 import { getDelegatedAttentionRoot } from "@/lib/notifications/delegated-attention";
 import { isTaskArchived, isTaskManaged } from "@/lib/tasks";
 import type { AppState, InteractionAnswerOutcome } from "@/store/app-store.types";
@@ -9,7 +9,7 @@ import type { ApprovalPart, UserInputPart } from "@/types/chat";
 export type BellAnswer = { approved: boolean } | { value: string };
 
 export function classifyBellQuickAnswer(part: ApprovalPart | UserInputPart) {
-  const inline = classifyFleetInlineInteraction(part, { min: 1, max: 4 });
+  const inline = classifyFleetInlineInteraction(part, BELL_SHORT_QUESTION_OPTIONS);
   if (inline.kind === "short-question") {
     const { question } = inline;
     // All information required for a choice has to fit in the bell.

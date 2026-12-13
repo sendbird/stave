@@ -2,11 +2,13 @@ import { createTarsNotificationSync } from "@/lib/tars/notification-sync";
 import { persistRendererNotifications } from "./app-store-notification-runtime";
 import { useAppStore } from "./app.store";
 import { useTarsSnapshotStore } from "./tars-snapshot-store";
+import { useTarsProfilesStore } from "./tars-profiles-store";
 
 /** Both hydration orders and later host changes feed the same serialized reconciliation. */
 export function subscribeTarsNotifications() {
   const sync = createTarsNotificationSync({
     getSnapshot: () => useTarsSnapshotStore.getState().snapshot,
+    getProfiles: () => useTarsProfilesStore.getState().profiles ?? [],
     getNotifications: () => useAppStore.getState().notifications,
     notificationsReady: () => useAppStore.getState().notificationsLoad.status === "ready",
     persist: persistRendererNotifications,

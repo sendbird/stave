@@ -1,9 +1,10 @@
-import { canAcceptTarsCompletion } from "./completion";
+import { canAcceptTarsCompletion, isTarsUserRunCompletionPending } from "./completion";
 import type { AgentRunUsage } from "@/lib/agent-runs/usage";
 import type { AgentRunDetail } from "@/lib/agent-runs/api";
 import { isActiveAgentRunState } from "@/lib/agent-runs/domain";
 import type { FleetFocusTarget } from "@/store/fleet-focus-store";
-import { collectTarsAttention, isTarsResponsibilityTerminal, selectTarsAttentionRows, tarsLaneOf, tarsStateSignalId, type TarsAttentionRowLike, type TarsLane } from "./attention";
+import { collectTarsAttention, isTarsResponsibilityTerminal, selectTarsAttentionRows, tarsStateSignalId, type TarsAttentionRowLike, type TarsLane } from "./attention";
+import { tarsLaneOf } from "./next-step";
 import { projectTarsRunProgress, tarsFleetTarget, tarsRunOf, type TarsRunProgress } from "./flow-model";
 import { tarsConfirmationRequestId } from "./conversation";
 import { isTarsTaskOperation, type TarsControlOperation, type TarsFollowUpState, type TarsPendingDecision, type TarsResponsibility, type TarsSnapshot } from "./types";
@@ -47,6 +48,8 @@ export interface TarsTrayAttentionInput extends TarsAttentionRowLike {
   id: string;
   kind: string;
   detail?: string;
+  waitingSince?: string;
+  requestId?: string;
   /** The workspace the row's task runs in; a helper's task may run in another than the work's. */
   workspaceId?: string;
 }
@@ -64,6 +67,8 @@ export interface TarsTrayAttentionRow<T extends TarsTrayAttentionInput> {
   item: T;
   /** Set on a `tars-decision` row whose proposal is still live. */
   decision: TarsTrayDecision | null;
+  /** Set on a `tars-decision` row that is a question Tars asks: the question, in Tars's own words. */
+  question?: string;
 }
 
 /**
@@ -96,6 +101,8 @@ export function tarsTrayNextFollowUpChange(followUps: readonly TarsFollowUpState
 export interface TarsTrayCard<T extends TarsTrayAttentionInput = TarsTrayAttentionInput> {
   row: TarsResponsibility;
   lane: TarsLane;
+  /** Visible result review for this work's own task, independent of clearing the tray. */
+  reviewPending?: boolean;
   /** Who holds the work now: Tars, or the user after a take-over. */
   owner: "tars" | "you" | "observed";
   /** Null until this window has read the run. */
@@ -129,7 +136,9 @@ const holdsActiveSlot = isTarsWorkRunning;
  * What the header indicator and the lane headers count, one number per lane:
  * the cards the lane holds, so a header never says a number the user cannot
  * count under it. A card in `needsYou` may hold several of Fleet's rows; its
- * detail lists them. `running` counts only work that is actually running,
+ * detail lists them. `inProgress` holds what goes on without the user: work
+ * Tars runs, work that waits with a known end, and work the user took over or
+ * paused themselves. `running` counts only work that is actually running,
  * in any lane, never queued, paused, waiting or taken-over work; it is the
  * navigation status's number, not a lane's.
  */
@@ -151,7 +160,8 @@ export function tarsControlsFor(row: Pick<TarsResponsibility, "state" | "detailC
   if (isTarsResponsibilityTerminal(row)) return [];
   if (row.state === "resultReady") return canAcceptTarsCompletion(row) ? ["acceptCompletion", "cancel"] : ["cancel"];
   if (row.state === "takenOver") return ["handBack", "cancel"];
-  if (row.state === "blocked" && row.detailCode === "userRunEnded") return ["cancel"];
+  // The user decides whether the result finished the work, or whether Tars should continue it.
+  if (isTarsUserRunCompletionPending(row)) return canAcceptTarsCompletion(row) ? ["resume", "acceptCompletion", "cancel"] : ["resume", "cancel"];
   // The run ended reporting success Stave could not verify: only the user's decision is left.
   if (row.state === "blocked" && row.detailCode === "unverifiedCompletion") return canAcceptTarsCompletion(row) ? ["acceptCompletion", "cancel"] : ["cancel"];
   if (row.state === "queued") return ["startNow", "pause", "takeover", "cancel"];
@@ -162,6 +172,27 @@ export function tarsControlsFor(row: Pick<TarsResponsibility, "state" | "detailC
 function responsibilityOf<T extends TarsTrayAttentionInput>(item: T, responsibilities: readonly TarsResponsibility[]) {
   const [id] = selectTarsAttentionRows([item], responsibilities).responsibilityIds;
   return id;
+}
+
+/** Count a request seen both by the host and in attention only once. Never use task update time as wait time. */
+export function trayRequestInfo(card: Pick<TarsTrayCard, "row" | "lane" | "attention">) {
+  if (card.lane !== "needsYou") return null;
+  const requests = new Set<string>();
+  let since = Infinity;
+  function add(id: string, start?: string) {
+    requests.add(id);
+    const time = Date.parse(start ?? "");
+    if (time > 0 && time < since) since = time;
+  }
+  if (card.row.state === "waiting") {
+    for (const pending of card.row.pendingRequests ?? []) add(JSON.stringify([pending.workspaceId, pending.taskId, pending.requestId]), pending.since);
+  }
+  for (const { item } of card.attention) {
+    if (["approval", "user-input", "agent-run-sign-off", "tars-decision"].includes(item.kind)) {
+      add(item.requestId ? JSON.stringify([item.workspaceId, item.taskId, item.requestId]) : item.id, item.waitingSince);
+    }
+  }
+  return requests.size ? { count: requests.size, since: Number.isFinite(since) ? since : null } : null;
 }
 
 export function buildTarsTray<T extends TarsTrayAttentionInput>(args: {
@@ -178,10 +209,12 @@ export function buildTarsTray<T extends TarsTrayAttentionInput>(args: {
   clearedDone?: readonly string[];
 }): TarsTrayModel<T> {
   const { responsibilities, attentionItems, runs } = args;
-  const { rows, responsibilityIds } = selectTarsAttentionRows(attentionItems, responsibilities);
+  const reviews = new Set(attentionItems.filter((item) => item.kind === "result-ready")
+    .map((item) => item.tarsResponsibilityId ? item.tarsResponsibilityId : JSON.stringify([item.workspaceId, item.taskId])));
+  const { rows } = selectTarsAttentionRows(attentionItems, responsibilities);
   // A Fleet decision row carries the proposal's identity in its id; the snapshot holds the rest.
-  const liveDecisions = collectTarsAttention({ responsibilities: [...responsibilities], pendingDecisions: args.pendingDecisions ?? [] })
-    .filter((signal) => signal.decision);
+  const decisionSignals = collectTarsAttention({ responsibilities: [...responsibilities], pendingDecisions: args.pendingDecisions ?? [] });
+  const liveDecisions = decisionSignals.filter((signal) => signal.decision);
   const stateRows = new Set(responsibilities.map(tarsStateSignalId));
   const claimed = new Set<string>();
   const attentionByResponsibility = new Map<string, TarsTrayAttentionRow<T>[]>();
@@ -189,6 +222,8 @@ export function buildTarsTray<T extends TarsTrayAttentionInput>(args: {
     const responsibilityId = responsibilityOf(item, responsibilities);
     if (!responsibilityId) continue;
     let decision: TarsTrayDecision | null = null;
+    const asked = decisionSignals.find((candidate) => candidate.id === item.id)?.prompt;
+    const question = asked?.kind === "ask" ? asked.question.trim() : "";
     // The row Stave adds for a ready result proposes nothing, so it never takes a proposal's Confirm.
     if (item.kind === "tars-decision" && !stateRows.has(item.id)) {
       const signal = liveDecisions.find((candidate) => candidate.id === item.id && !claimed.has(candidate.id))
@@ -198,24 +233,28 @@ export function buildTarsTray<T extends TarsTrayAttentionInput>(args: {
         decision = { ...signal.decision, responsibilityId };
       }
     }
-    attentionByResponsibility.set(responsibilityId, [...(attentionByResponsibility.get(responsibilityId) ?? []), { item, decision }]);
+    attentionByResponsibility.set(responsibilityId, [...(attentionByResponsibility.get(responsibilityId) ?? []), { item, decision, ...(question ? { question } : {}) }]);
   }
   const lanes: Record<TarsLane, TarsTrayCard<T>[]> = { needsYou: [], running: [], done: [] };
   const queued = tarsQueueOf(responsibilities).map((row) => row.id);
   const cleared = new Set(args.clearedDone ?? []);
   for (const row of responsibilities) {
-    const lane = tarsLaneOf(row, responsibilityIds);
+    const attention = attentionByResponsibility.get(row.id) ?? [];
+    // The group follows the work's next step: what the user must act on, what goes on without them, what ended.
+    const lane = tarsLaneOf(row, attention.map((entry) => ({ id: entry.item.id, kind: entry.item.kind, confirms: entry.decision !== null })));
     if (lane === "done" && cleared.has(row.id)) continue;
     const run = tarsRunOf(row, runs);
     const live = run && !isTarsResponsibilityTerminal(row) && isActiveAgentRunState(run.agentRun.state) ? run : undefined;
     lanes[lane].push({
       row,
       lane,
+      reviewPending: lane === "done" && (reviews.has(row.id)
+        || Boolean(row.taskId && reviews.has(JSON.stringify([row.executionWorkspaceId ?? row.workspaceId, row.taskId])))),
       owner: row.state === "takenOver" ? "you" : isTarsObservingUserRun(row) ? "observed" : "tars",
       progress: run ? projectTarsRunProgress(run) : null,
       run: run ?? null,
       helpers: live?.resources ? live.resources.activeHelpers : null,
-      attention: attentionByResponsibility.get(row.id) ?? [],
+      attention,
       followUp: tarsTrayFollowUp(row, args.followUps ?? [], args.now),
       controls: tarsControlsFor(row),
       fleetTarget: tarsFleetTarget(row),
@@ -226,6 +265,12 @@ export function buildTarsTray<T extends TarsTrayAttentionInput>(args: {
   }
   // Work that started leads its lane; queued work follows in the order it will start, so the cards a user reorders stay together.
   for (const lane of Object.values(lanes)) lane.sort((a, b) => (a.queue?.position ?? 0) - (b.queue?.position ?? 0));
+  // Older observed requests lead. Never reorder queued work behind the host's back.
+  const order = new Map(lanes.needsYou.map((card) => {
+    const request = trayRequestInfo(card);
+    return [card.row.id, request ? request.since ?? Number.MAX_SAFE_INTEGER - 1 : Number.MAX_SAFE_INTEGER];
+  }));
+  lanes.needsYou.sort((a, b) => (a.queue || b.queue) ? 0 : order.get(a.row.id)! - order.get(b.row.id)!);
   const counts: TarsTrayCounts = {
     needsYou: lanes.needsYou.length,
     inProgress: lanes.running.length,

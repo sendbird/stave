@@ -1,6 +1,7 @@
 import { runWorkspaceCleanupAction } from "@/lib/workspace-cleanup-activity";
 import { workspaceCleanupReasonText } from "./workspace-cleanup-reasons";
 import { refreshWorkspaceCleanupRegistry } from "@/store/workspace-cleanup-sync";
+import { cleanupRowKey as rowKey, useArchiveWarning, WorkspaceArchivePreview } from "./WorkspaceArchivePreview";
 import { WorkspaceArchivedHistory } from "./WorkspaceArchivedHistory";
 import { LeftoverWorktreeTrashButton, WorkspaceArchiveRecovery } from "./WorkspaceArchiveRecovery";
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
@@ -8,7 +9,7 @@ import { GroupedVirtuoso } from "react-virtuoso";
 import { Button as AuiButton } from "@/components/aui/components/Button";
 import { Button, Input } from "@/components/ui";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { ChevronRight } from "lucide-react";
+import { Archive, ChevronRight } from "lucide-react";
 import { Checkbox } from "@/components/aui/components/Checkbox";
 import { EmptyState } from "@/components/aui/components/EmptyState";
 import { CollapsiblePanel, CollapsibleRoot, CollapsibleTrigger } from "@/components/aui/headless/collapsible";
@@ -24,7 +25,6 @@ import { notifyWorkspaceCleanupChanged, OPEN_WORKSPACE_CLEANUP_EVENT, WORKSPACE_
 import { removeSubAgentWorktrees, SubAgentRemovalResults, SubAgentWorktreeSection, subAgentRowKey, subAgentRowMatches, subAgentRowReady, type SubAgentRemoval } from "./WorkspaceCleanupSubAgents";
 
 type Snapshot = Awaited<ReturnType<WorkspaceCleanupApi["list"]>>;
-const rowKey = (row: Pick<WorkspaceCleanupRow, "repositoryPath" | "id">) => `${row.repositoryPath}\n${row.id}`;
 const ready = (row: WorkspaceCleanupRow) => row.blockers.length === 0;
 const canArchive = (row: WorkspaceCleanupRow) => !row.archived && !row.branchOnly && row.blockers.every(
   blocker => blocker === "unpushedCommits" || (blocker === "changedFiles" && row.canSaveChanges),
@@ -93,6 +93,8 @@ export function WorkspaceCleanupDialog({ open, onOpenChange, focusWorkspaceId = 
   const [results, setResults] = useState<WorkspaceCleanupResult[]>([]);
   const [undo, setUndo] = useState<WorkspaceCleanupActArgs[]>([]);
   const [confirming, setConfirming] = useState<CleanupAction | null>(null);
+  const [archivePreview, setArchivePreview] = useState<WorkspaceCleanupRow[]>([]);
+  const archiveWarning = useArchiveWarning(confirming === "archive" ? archivePreview : null, data?.rows);
   const [selectedSubAgents, setSelectedSubAgents] = useState(new Set<string>());
   const [subAgentResults, setSubAgentResults] = useState<SubAgentRemoval[]>([]);
   const [saveChanges, setSaveChanges] = useState(false);
@@ -264,9 +266,9 @@ export function WorkspaceCleanupDialog({ open, onOpenChange, focusWorkspaceId = 
     setMessage(formatSummary(removed, targets.length));
     await refresh();
   };
-  const act = async (action: WorkspaceCleanupActArgs["action"], targets: WorkspaceCleanupActArgs[] = actionRows(action).map((row) => ({
+  const act = async (action: WorkspaceCleanupActArgs["action"], targets: WorkspaceCleanupActArgs[] = (action === "archive" ? archivePreview : actionRows(action)).map((row) => ({
     action, workspaceId: row.id, repositoryPath: row.repositoryPath,
-    ...(action === "archive" ? { preserveLocalWork: true, saveChanges: canSaveChanges(row) && saveChanges } : { deleteBranch, forceDeleteBranch }),
+    ...(action === "archive" ? { confirmedCheckout: { path: row.path, branch: row.branch, linked: Boolean(row.linkedWorktree) }, preserveLocalWork: true, saveChanges: canSaveChanges(row) && saveChanges } : { deleteBranch, forceDeleteBranch }),
   })), retry = false) => {
     if (mutation.current || readRequest.current) return;
     const work = new AbortController();
@@ -398,7 +400,7 @@ export function WorkspaceCleanupDialog({ open, onOpenChange, focusWorkspaceId = 
       {/* Hide actions with nothing to act on, as the Fleet selection bar does. */}
       <div className={sx(styles.footer)} data-cleanup-footer="">
         {([["reversible", REVERSIBLE_ACTIONS], ["destructive", DESTRUCTIVE_ACTIONS]] as const).map(([kind, actions]) => actions.some((action) => actionCount(action) > 0) ? <div key={kind} role="group" aria-label={t(kind === "reversible" ? "cleanupCenter.reversibleActions" : "cleanupCenter.destructiveActions")} className={sx(styles.actions)}>
-          {actions.filter((action) => actionCount(action) > 0).map((action) => <Button key={action} size="sm" variant={kind === "destructive" ? "destructive" : "secondary"} disabled={selectionDisabled} onClick={() => { setSaveChanges(false); setDeleteBranch(false); setForceDeleteBranch(false); if (action === "restore") void act(action); else setConfirming(action); }}>{t(`cleanupCenter.actions.${action}`, { count: actionCount(action) })}</Button>)}
+          {actions.filter((action) => actionCount(action) > 0).map((action) => <Button key={action} size="sm" variant={kind === "destructive" ? "destructive" : "secondary"} disabled={selectionDisabled} onClick={() => { setSaveChanges(false); setDeleteBranch(false); setForceDeleteBranch(false); if (action === "archive") setArchivePreview(actionRows(action)); if (action === "restore") void act(action); else setConfirming(action); }}>{t(`cleanupCenter.actions.${action}`, { count: actionCount(action) })}</Button>)}
         </div> : null)}
       </div>
       {readOutcome === "cancelled" && data && <p role="status" className={sx(styles.status)}>{t("cleanupDialog.progress.cancelled")}</p>}
@@ -424,6 +426,7 @@ export function WorkspaceCleanupDialog({ open, onOpenChange, focusWorkspaceId = 
             busy={busy}
             retry={() => { void act("archive", [target], true); }}
             keep={() => { void act("archive", [{ ...target, keepWorktree: true, saveChanges: false }], true); }}
+            force={() => { void act("archive", [{ ...target, force: true }], true); }}
           />
         </div>;
       })}</div>}
@@ -451,11 +454,12 @@ export function WorkspaceCleanupDialog({ open, onOpenChange, focusWorkspaceId = 
     </DialogContent>
   </Dialog><Dialog open={confirming !== null} onOpenChange={(next) => { if (!next) setConfirming(null); }}>
     <DialogContent showCloseButton={false} initialFocus={() => cancelRef.current} onKeyDown={(event) => { if (event.key === "Enter" && (confirming === "delete" || confirming === REMOVE_SUBAGENT_WORKTREES)) { event.preventDefault(); event.stopPropagation(); } }}>
-      <DialogHeader><DialogTitle>{t("cleanupCenter.confirm")}</DialogTitle><DialogDescription>{t(confirming === "archive" ? "cleanupCenter.archiveConfirm" : confirming === "delete" ? "cleanupCenter.deleteConfirm" : confirming === REMOVE_SUBAGENT_WORKTREES ? "cleanupCenter.subAgents.confirm" : "cleanupCenter.branchConfirm")}</DialogDescription></DialogHeader>
+      <DialogHeader><DialogTitle>{t(confirming === "archive" ? "cleanupCenter.archiveTitle" : "cleanupCenter.confirm")}</DialogTitle><DialogDescription>{t(confirming === "archive" ? "cleanupCenter.archiveConfirm" : confirming === "delete" ? "cleanupCenter.deleteConfirm" : confirming === REMOVE_SUBAGENT_WORKTREES ? "cleanupCenter.subAgents.confirm" : "cleanupCenter.branchConfirm")}</DialogDescription></DialogHeader>
+      {confirming === "archive" && <WorkspaceArchivePreview rows={archivePreview} warning={archiveWarning} close={() => { setConfirming(null); close(false); }} />}
       {/* The targets, named the way their rows are: the name, then the branch and path. */}
       <ul className={sx(styles.confirmList)} data-cleanup-confirm-targets="">
-        {confirming && actionRows(confirming).map((row) => <li key={rowKey(row)} className={sx(styles.confirmItem)}>
-          <span className={sx(styles.confirmName)}>{row.name}</span>
+        {confirming && (confirming === "archive" ? archivePreview : actionRows(confirming)).map((row) => <li key={rowKey(row)} className={sx(styles.confirmItem)}>
+          <span className={sx(styles.confirmName)}>{row.name}{confirming === "archive" && row.linkedWorktree && <> · {t("cleanupCenter.worktreeKept")}</>}</span>
           <span className={sx(styles.muted)}>{row.branch} · {row.path}</span>
         </li>)}
         {confirming === REMOVE_SUBAGENT_WORKTREES && selectedSubAgentRows.map((row) => <li key={subAgentRowKey(row)} className={sx(styles.confirmItem)}>
@@ -463,10 +467,18 @@ export function WorkspaceCleanupDialog({ open, onOpenChange, focusWorkspaceId = 
           <span className={sx(styles.muted)}>{row.branch ?? t("cleanupCenter.subAgents.detached")} · {row.path}</span>
         </li>)}
       </ul>
-      {confirming === "archive" && actionRows("archive").some(canSaveChanges) && <Checkbox label={t("cleanupCenter.saveChanges")} description={t("cleanupCenter.saveChangesDescription")} checked={saveChanges} onCheckedChange={(value) => setSaveChanges(Boolean(value))} />}
+      {confirming === "archive" && !archiveWarning && archivePreview.some(canSaveChanges) && <Checkbox label={t("cleanupCenter.saveChanges")} description={t("cleanupCenter.saveChangesDescription")} checked={saveChanges} onCheckedChange={(value) => setSaveChanges(Boolean(value))} />}
       {confirming === "delete" && actionRows("delete").every((row) => row.branchDeletable) && <Checkbox label={t("cleanupCenter.alsoDeleteBranch")} checked={deleteBranch} onCheckedChange={(value) => setDeleteBranch(Boolean(value))} />}
       {confirming === "delete" && <Checkbox label={t("cleanupCenter.forceDeleteBranch")} checked={forceDeleteBranch} onCheckedChange={(value) => { setForceDeleteBranch(Boolean(value)); if (value) setDeleteBranch(true); }} />}
-      <div className={sx(styles.actions)}><Button ref={cancelRef} variant="secondary" onClick={() => setConfirming(null)}>{t("common:actions.cancel")}</Button><Button variant="destructive" disabled={selectionDisabled || (confirming === "archive" && actionRows("archive").some(canSaveChanges) && !saveChanges)} onClick={() => { if (confirming === REMOVE_SUBAGENT_WORKTREES) void removeSubAgents(selectedSubAgentRows); else if (confirming) void act(confirming); }}>{t("cleanupCenter.confirm")}</Button></div>
+      <div className={sx(styles.actions)}><Button ref={cancelRef} variant="secondary" onClick={() => setConfirming(null)}>{t("common:actions.cancel")}</Button>
+        {!archiveWarning && <Button variant={confirming === "archive" && archivePreview.every(row => row.linkedWorktree) ? "secondary" : "destructive"}
+          xstyle={confirming === "archive" && archivePreview.some(row => !row.linkedWorktree) && styles.removeFolder}
+          disabled={selectionDisabled || (confirming === "archive" && archivePreview.some(canSaveChanges) && !saveChanges)}
+          onClick={() => { if (confirming === REMOVE_SUBAGENT_WORKTREES) void removeSubAgents(selectedSubAgentRows); else if (confirming) void act(confirming); }}>
+          {confirming === "archive" && <Archive aria-hidden />}
+          {t(confirming === "archive" ? "cleanupCenter.archiveAction" : "cleanupCenter.confirm")}
+        </Button>}
+      </div>
     </DialogContent>
   </Dialog>{history && <WorkspaceArchivedHistory {...history} onClose={() => setHistory(null)} />}</>;
 }

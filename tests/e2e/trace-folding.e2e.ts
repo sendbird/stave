@@ -226,3 +226,60 @@ test("the live trace matrix changes its lit cells and holds still under reduced 
   )).toBe(0);
   await expect(mark.locator(":scope > span")).toHaveCount(25);
 });
+
+for (const [lang, theme, width] of [["ko", "dark", 320], ["en", "light", 800]] as const) {
+  test(`consecutive approval boundaries and draft actions at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 1050 });
+    await page.goto(`/tests/e2e/fixtures/conversation-time.html?lang=${lang}&theme=${theme}`);
+    await page.evaluate(() => {
+      const store = window.__contentSearchFixtureStore;
+      const messages = store.getState().messagesByTask["conversation-time"];
+      const reply = messages[1];
+      const parts = ["git status", "git diff", "git push"].map((input, index) => ({
+        type: "approval" as const, toolName: "Bash", description: "Review command", input, requestId: String(index),
+        state: index === 2 ? "output-denied" as const : "approval-responded" as const,
+        resolution: { decision: index === 2 ? "denied" as const : "allowed" as const, source: "user" as const,
+          scope: "once" as const, decidedAt: "2026-01-02T00:00:02.000Z" },
+      }));
+      store.setState({ messagesByTask: { "conversation-time": [messages[0], {
+        ...reply, parts: [...parts, { type: "text", text: reply.content }],
+      }] }, messageCountByTask: { "conversation-time": 2 } });
+    });
+    const row = page.locator('[data-message-id="assistant-first"]');
+    const history = row.locator("[data-folded-trace-history]");
+    await expect(history).toHaveCount(1);
+    if (await history.isHidden()) await row.locator(`[aria-controls="${await history.getAttribute("id")}"]`).click();
+    const cards = row.locator("[data-approval-request-id]");
+    await expect(cards).toHaveCount(3);
+    await page.evaluate(() => document.fonts.ready);
+    const gaps = await cards.evaluateAll(nodes => nodes.slice(1).map((node, i) => {
+      const previous = nodes[i]!;
+      const css = getComputedStyle(node);
+      const padding = parseFloat(css.getPropertyValue("--aui-space-8")) * parseFloat(getComputedStyle(document.documentElement).fontSize);
+      const gap = node.firstElementChild!.getBoundingClientRect().top - previous.lastElementChild!.getBoundingClientRect().bottom;
+      return { gap, expected: 2 * padding + parseFloat(css.borderTopWidth), overflow: node.scrollWidth - node.clientWidth };
+    }));
+    for (const { gap, expected, overflow } of gaps) {
+      expect(Math.abs(gap - expected)).toBeLessThan(1);
+      expect(overflow).toBeLessThanOrEqual(1);
+    }
+    await expect(cards.first().locator('[data-aui-slot="audit"]')).toHaveCount(1);
+    await row.hover();
+    const draft = row.locator('[data-conversation-turn-action="tars-follow-up"]');
+    await expect(draft).toHaveText(lang === "ko" ? "Tars 초안 작성" : "Draft in Tars");
+    const fork = row.locator('[data-conversation-turn-action="fork"]');
+    const more = row.getByRole("button", { name: lang === "ko" ? "대화 기록 동작 더보기" : "More conversation actions" });
+    if (width === 320) {
+      await expect(fork).toBeHidden();
+      await expect(more).toBeVisible();
+      expect(Math.abs((await more.boundingBox())!.y - (await draft.boundingBox())!.y)).toBeLessThan(1);
+      await more.click();
+      await expect(page.getByRole("menuitem")).toHaveCount(2);
+      await page.keyboard.press("Escape");
+      await expect(more).toBeFocused();
+    } else {
+      await expect(fork).toBeVisible();
+      await expect(more).toBeHidden();
+    }
+  });
+}

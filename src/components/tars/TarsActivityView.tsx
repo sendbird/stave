@@ -40,6 +40,7 @@ function useDescription(entry: TarsActivityEntry) {
     : action.kind === "reprioritize" ? t("shell:tars.record.reprioritize", { priority: action.priority })
     : action.kind === "ask" ? action.question
     : action.kind === "withdraw" ? t("shell:tars.decision.withdraw.lead")
+    : action.kind === "merge" ? t(`shell:tars.record.${action.mode}`)
     : action.kind === "publish" ? t("shell:tars.record.publish") : t("shell:tars.record.clear");
   const status = content.status === "undone" ? t("shell:tars.record.undo.done")
     : content.status === "proposed" ? t("shell:tars.conversation.receipts.proposed")

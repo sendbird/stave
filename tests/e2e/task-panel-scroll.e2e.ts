@@ -24,6 +24,7 @@ async function wheelOver(page: Page, target: Locator) {
 test("a wheel over a live turn's activity list scrolls the task panel", async ({ page }) => {
   const frame = await open(page, "task=agent-run&background=1&lang=en");
   const scroller = frame.getByTestId("task-panel-scroll");
+  await frame.getByTestId("task-section-activity").click();
   const list = frame.getByTestId("turn-activity-list");
   await expect(list).toBeVisible();
   expect(await scroller.evaluate((node) => node.scrollHeight > node.clientHeight)).toBe(true);

@@ -1,4 +1,7 @@
 import { tarsBatchOutcomeCounts } from "@/lib/tars/batch-outcome";
+import { tarsBatchBelongsToProfile } from "@/lib/tars/profile-view";
+import { useShownTarsBridge } from "@/store/tars-profiles-store";
+import { useTarsResponsibilities } from "@/store/tars-snapshot-store";
 import { tarsControlReasonKey } from "@/lib/tars/control-reasons";
 import { formatResourceBytes } from "@/lib/performance/resource-manager";
 import { tarsBatchStyles as batchStyles } from "./tars-batch.styles";
@@ -32,6 +35,8 @@ export function TarsBatchCard({ record, busy, error, onConfirm, onRestore, onDec
   const included = record.items.filter(item => item.status === "included").length;
   const skipped = record.items.filter(item => item.status === "skipped").length;
   const counts = tarsBatchOutcomeCounts(record);
+  // The archive Tars made by itself after a merge says so; the lines under it name the work, so no count of one follows.
+  const mergeArchived = record.origin === "mergeArchive" && record.state === "applied";
   const parts: Array<{ key: "applied" | "archived" | "deleted" | "restored" | "undone" | "skipped" | "uncertain"; count: number }> = [
     ...(record.action.kind === "cleanup" ? [{ key: "archived" as const, count: counts.archived }, { key: "deleted" as const, count: counts.deleted }]
       : [{ key: "applied" as const, count: counts.applied }]),
@@ -73,7 +78,8 @@ export function TarsBatchCard({ record, busy, error, onConfirm, onRestore, onDec
     detail={<>{notes}{details}{alert}</>}
     actions={included ? <Button size="xs" variant="quiet" disabled={busy} onClick={onConfirm} data-tars-batch-continue="">{t("shell:tars.batch.continue")}</Button> : null} /></TarsRecordList>;
   if (record.state === "applied" || record.state === "restored") return <TarsRecordList><TarsRecordRow icon={Archive} state={counts.uncertain ? "skipped" : "applied"} data-tars-batch-record={record.id}
-    lead={t(record.action.kind === "cleanup" ? "shell:tars.batch.cleanupResultLead" : record.state === "restored" ? "shell:tars.clear.record.undone" : `shell:tars.batch.resultVerb.${verb}`)} subject={skippedReasons ? t("shell:tars.batch.outcomeWithReasons", { summary, reasons: skippedReasons }) : summary}
+    data-tars-batch-origin={record.origin}
+    lead={t(mergeArchived ? "shell:tars.batch.mergeArchiveLead" : record.action.kind === "cleanup" ? "shell:tars.batch.cleanupResultLead" : record.state === "restored" ? "shell:tars.clear.record.undone" : `shell:tars.batch.resultVerb.${verb}`)} subject={skippedReasons ? t("shell:tars.batch.outcomeWithReasons", { summary, reasons: skippedReasons }) : mergeArchived ? undefined : summary}
     detail={<>{notes}{details}{alert}</>}
     actions={record.items.some(item => (item.action === "archive" || item.undoable) && item.status === "applied") ? <Button size="xs" variant="quiet" disabled={busy} onClick={onRestore} data-tars-batch-restore="">{t(record.action.kind === "cleanup" ? "shell:tars.clear.restore" : "shell:tars.clear.undo")}</Button> : null} /></TarsRecordList>;
   return <section className={sx(styles.card)} role="region" aria-labelledby={titleId} tabIndex={0} data-tars-batch-card={record.id} aria-busy={busy} onKeyDown={event => {
@@ -104,7 +110,8 @@ export function TarsBatchCard({ record, busy, error, onConfirm, onRestore, onDec
 /** Runs one batch operation through the host and keeps the card's own busy and error state. */
 function useBatchOperation(initial: TarsBatchRecord | null) {
   const { t } = useTranslation(["shell"]);
-  const bridge = typeof window === "undefined" ? undefined : window.api?.tars;
+  // A preview from the tray reads the work of the profile on screen.
+  const bridge = useShownTarsBridge();
   const [record, setRecord] = useState(initial);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
@@ -155,9 +162,11 @@ export function TarsCleanupEntry() {
 /**
  * Batches confirmed outside the conversation (the Done lane), read from the
  * host and refreshed on change. The conversation places each at its own time.
+ * `profileId` keeps the ones whose work belongs to that profile.
  */
-export function useTarsBatchRecords() {
-  const bridge = typeof window === "undefined" ? undefined : window.api?.tars;
+export function useTarsBatchRecords(profileId?: string) {
+  const bridge = useShownTarsBridge();
+  const responsibilities = useTarsResponsibilities();
   const [records, setRecords] = useState<TarsBatchRecord[]>([]);
   const [error, setError] = useState(false);
   useEffect(() => {
@@ -167,7 +176,9 @@ export function useTarsBatchRecords() {
     const stop = bridge?.onChanged?.(read);
     return () => { alive = false; stop?.(); };
   }, [bridge]);
-  const shown = useMemo(() => records.filter(record => !record.proposal && record.state !== "proposed" && record.state !== "declined"), [records]);
+  // The host keeps one list for every profile; a conversation shows the batches of its own profile's work.
+  const shown = useMemo(() => records.filter(record => !record.proposal && record.state !== "proposed" && record.state !== "declined"
+    && (!profileId || tarsBatchBelongsToProfile(record, responsibilities, profileId))), [profileId, records, responsibilities]);
   return { records: shown, error };
 }
 

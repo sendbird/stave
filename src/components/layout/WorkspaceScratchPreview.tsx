@@ -4,15 +4,10 @@ import { EditorMarkdownPreview } from "./editor-markdown-preview";
 import { scratchArtifactKind } from "@/lib/workspace-scratch";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
-  File,
-  FileImage,
-  FileJson,
-  FileText,
   Maximize2,
   Paperclip,
   ScrollText,
   SquareArrowOutUpRight,
-  type LucideIcon,
 } from "lucide-react";
 import { useTranslation } from "@/i18n";
 import { Button } from "@/components/aui/components/Button";
@@ -29,13 +24,13 @@ import {
 } from "@/lib/workspace-scratch-view";
 import { scratchPanelStyles as styles } from "./workspace-scratch-panel.styles";
 
-export const SCRATCH_PREVIEW_ICONS: Record<ScratchPreviewKind, LucideIcon> = {
-  image: FileImage,
-  json: FileJson,
-  log: ScrollText,
-  text: FileText,
-  other: File,
-};
+import { WorkspaceFileIcon } from "./explorer-entry-icon";
+
+export function ScratchFileIcon({ path }: { path: string }) {
+  return scratchPreviewKind(path) === "log"
+    ? <ScrollText aria-hidden className={sx(styles.rowIcon)} />
+    : <WorkspaceFileIcon fileName={path.split("/").at(-1) ?? path} />;
+}
 
 /** A log follows its end while the reader is within this many pixels of it. */
 const STICK_TO_BOTTOM_SLACK_PX = 24;
@@ -150,16 +145,15 @@ export function ScratchFilePreview(props: {
     if (followEndRef.current) element.scrollTop = element.scrollHeight;
   }, [kind, state]);
 
-  const Icon = SCRATCH_PREVIEW_ICONS[kind];
   const name = scratchDisplayName(file.path);
   const openInEditor = () => props.onOpenInEditor?.(file.path);
 
   return (
     <section ref={sectionRef} className={sx(styles.preview)} aria-label={t("workspaceScratchPanel.previewLabel", { name })}>
       <div className={sx(styles.previewHeader)}>
-        <Icon aria-hidden className={sx(styles.rowIcon)} />
+        <ScratchFileIcon path={file.path} />
         <span className={sx(styles.previewTitle)} title={file.path}>
-          {name}
+          {name} · {formatFileSize(file.sizeBytes)}
         </span>
         <Tooltip content={t("workspaceScratchPanel.expand")}>
           <Button variant="quiet" size="xs" iconOnly aria-label={t("workspaceScratchPanel.expand")} onClick={() => {

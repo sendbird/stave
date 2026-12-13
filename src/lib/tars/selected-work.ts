@@ -20,7 +20,7 @@ function staysOnSelectedWork(action: TarsDecisionAction, work: TarsSelectedWork,
   switch (action.kind) {
     case "bulkControl": case "cleanup":
       return action.scope.kind === "ids" && action.scope.ids.every((id) => id === work.id);
-    case "control": case "show": case "inspect": case "publish": case "reprioritize":
+    case "control": case "show": case "inspect": case "publish": case "merge": case "reprioritize":
       return action.responsibilityId === work.id;
     case "ask":
       return action.options.every(({ effect }) => effect.kind === "reply" || effect.responsibilityId === work.id);

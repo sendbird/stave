@@ -12,6 +12,22 @@ function render(items: TarsBatchRecord["items"], state: TarsBatchRecord["state"]
   const record: TarsBatchRecord = { id: "batch", action: { kind: "cleanup", scope: { kind: "all" }, deleteBranches: false, permanentlyDeleteArchived: true }, state, items, createdAt: "2026-11-17T00:00:00.000Z" };
   return renderToStaticMarkup(<TarsBatchCard record={record} busy={false} onConfirm={() => {}} onRestore={() => {}} onDecline={() => {}} />);
 }
+test("the archive Tars made after a merge says so and names the work, in both languages; a cleanup the user asked for keeps its own words", async () => {
+  const record = (origin?: "mergeArchive", state: TarsBatchRecord["state"] = "applied"): TarsBatchRecord => ({ id: "merge-archive:work:abc", ...(origin ? { origin } : {}), state,
+    action: { kind: "cleanup", scope: { kind: "ids", ids: ["work"] }, deleteBranches: false, permanentlyDeleteArchived: false },
+    items: [{ ...item("archive", state === "restored" ? "restored" : "applied"), name: "Repair checkout" }], createdAt: "2026-11-17T00:00:00.000Z" });
+  const html = (value: TarsBatchRecord) => renderToStaticMarkup(<TarsBatchCard record={value} busy={false} onConfirm={() => {}} onRestore={() => {}} onDecline={() => {}} />);
+  const merged = html(record("mergeArchive"));
+  expect(merged).toContain("Archived the workspace after the merge");
+  expect(merged).toContain("Repair checkout");
+  expect(merged).toContain('data-tars-batch-origin="mergeArchive"');
+  // The archive can be restored like any other.
+  expect(merged).toContain("data-tars-batch-restore");
+  expect(html(record())).not.toContain("Archived the workspace after the merge");
+  expect(html(record("mergeArchive", "restored"))).not.toContain("Archived the workspace after the merge");
+  await i18n.changeLanguage("ko");
+  expect(html(record("mergeArchive"))).toContain("병합 후 워크스페이스를 보관했습니다");
+});
 test("a permanent-delete request that only archived work reports an archive", () => {
   const html = render([item("archive", "applied"), item("delete", "skipped")]);
   expect(html).toContain("Archived 1");

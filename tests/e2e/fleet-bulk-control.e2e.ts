@@ -177,7 +177,7 @@ async function seed(page: Page) {
 
   await page
     .getByTestId("top-bar")
-    .getByRole("button", { name: "Open Fleet View" })
+    .getByRole("button", { name: "Open Bridge" })
     .click();
   const layout = page.getByRole("radiogroup", { name: "Board layout" });
   await layout.getByRole("radio", { name: "Table" }).click();

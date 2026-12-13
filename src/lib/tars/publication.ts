@@ -1,5 +1,7 @@
 import { z } from "zod";
-import { TarsPrChecksSchema, TarsPrWatchSchema } from "./pr-checks";
+import { isTarsPrWatchMerged, TarsPrChecksSchema, TarsPrWatchSchema } from "./pr-checks";
+// Its own imports of the contracts are types only, so this adds no cycle.
+import { tarsMergeArchivePending, type TarsMergeArchive } from "./merge-archive";
 
 /**
  * Publishing a responsibility's verified work: commit, push and a draft pull
@@ -45,11 +47,11 @@ export type TarsPublicationState = z.infer<typeof TarsPublicationStateSchema>;
  * - `notOwned`: no such responsibility of Tars.
  * - `notCompleted`: the work has not completed.
  * - `notVerified`: it completed only because the user accepted it without a Stave-verified check.
- * - `stale`: the work changed since the card was shown.
+ * - `stale`: the work changed since the card was shown. A base that is missing on origin is not this: the remote default replaces it.
  * - `noWorkspace`: its execution workspace is missing.
  * - `noChanges`: nothing uncommitted and no commit ahead of the base branch.
  * - `noRemote`: no `origin` remote, or it is not a GitHub repository.
- * - `baseUnavailable`: origin did not confirm an eligible base branch.
+ * - `baseUnavailable`: origin could not be read, or the base is missing and origin names no default branch that can replace it.
  * - `ghUnavailable`: the GitHub CLI is missing or not signed in.
  * - `wrongBranch`: the workspace is not on the work's branch, or that branch is the base branch.
  * - `alreadyPublished`: its draft pull request is already open.
@@ -79,7 +81,7 @@ export const TarsPublicationSchema = z.object({
   branch: BranchSchema,
   /** The branch the pull request targets; never pushed to. */
   base: BranchSchema,
-  /** The original workspace base when publication uses the remote default instead. */
+  /** The intended base, missing on origin, when the pull request targets the remote default instead. */
   sourceBase: BranchSchema.optional(),
   commitMessage: z.string().trim().min(1).max(TARS_PUBLISH_COMMIT_MESSAGE_MAX_CHARS),
   title: z.string().trim().min(1).max(TARS_PUBLISH_TITLE_MAX_CHARS),
@@ -121,7 +123,8 @@ const singleLine = (value: string) => !/[\r\n]/.test(value);
 /**
  * A card confirmation or host-authorized automatic publication. The host derives
  * (repository, base, head, the body) itself; expectedBase binds the confirmation
- * to the preview. `publish:<message>:<index>` confirms that word
+ * to the preview, except that a base missing on origin is replaced by the remote
+ * default without asking again. `publish:<message>:<index>` confirms that word
  * proposal and must repeat it exactly; any other request id is a click on a
  * card opened from the tray or the report.
  */
@@ -154,7 +157,7 @@ export const TarsPublishPreviewSchema = z.object({
   repository: z.string().trim().min(1).max(300).nullable(),
   repositoryUrl: UrlSchema.nullable(),
   base: BranchSchema.nullable(),
-  /** The missing source base when the preview offers the remote default. */
+  /** The intended base, missing on origin, when publishing uses the remote default instead. */
   sourceBase: BranchSchema.optional(),
   head: BranchSchema.nullable(),
   /** Uncommitted changed files and files changed by commits ahead of the base; null when unread. */
@@ -186,12 +189,16 @@ export const TarsPublishRecordSchema = z.object({
   title: TarsPublishInputSchema.shape.title,
   /** The word proposal this confirmed; null for a card opened by a click. */
   proposal: TarsPublishProposalRefSchema.nullable(),
-  status: z.enum(["pending", "applied", "rejected"]),
+  status: z.enum(["pending", "awaitingConfirmation", "applied", "rejected"]),
   reason: TarsPublishReasonSchema.nullable(),
   error: ErrorSchema.nullable(),
   url: UrlSchema.nullable(),
   number: z.number().int().min(1).nullable(),
   existing: z.boolean().optional(),
+  /** The branch the pull request was opened against; absent on a rejected record and on older ones. */
+  base: BranchSchema.optional(),
+  /** The intended base that was missing on origin, when `base` is the remote default that replaced it. */
+  sourceBase: BranchSchema.optional(),
   revision: RevisionSchema,
   createdAt: TimestampSchema,
   updatedAt: TimestampSchema,
@@ -321,7 +328,55 @@ export function tarsResultStanding(row: { agentRunId?: string | null; resultVeri
 export function tarsCanUpdatePublication(row: { state: string; agentRunId?: string | null; resultVerifiedRunId?: string | null; resultUnverifiedRunId?: string | null;
   publication?: TarsPublication; executionPending?: boolean }) {
   return Boolean(row.publication?.state === "opened" && row.publication.number && row.publication.url
-    && !["closed", "merged"].includes(row.publication.watch?.stopped ?? "") && row.publication.agentRunId && row.agentRunId
+    && row.publication.watch?.stopped !== "closed" && !isTarsPrWatchMerged(row.publication.watch?.stopped) && row.publication.agentRunId && row.agentRunId
     && row.publication.agentRunId !== row.agentRunId && tarsResultStanding(row) !== null
     && row.state === "resultReady" && !row.executionPending);
+}
+
+/** A pull request as GitHub reports it, read by the host. */
+export interface TarsObservedPullRequest {
+  state: string;
+  number: number;
+  url: string;
+  headRefName: string;
+  headRefOid: string;
+  baseRefName?: string;
+  isCrossRepository?: boolean;
+}
+
+/**
+ * A publication Stave recorded as failed whose commit GitHub shows merged.
+ *
+ * The pull request step can fail while the same commit still reaches a pull
+ * request another way (the run opened it itself, or the user did), and that
+ * pull request can merge. The saved record then keeps saying "failed, retry"
+ * although nothing is left to publish, and a retry can only fail. Only a merge
+ * of this exact commit from this exact branch settles it: an open or closed
+ * pull request, another head or another branch changes nothing here, and a
+ * publication that is between steps is left to its own run.
+ *
+ * Returns the patch that records what GitHub says: the publication as opened
+ * and merged, and the work completed when its pull request or merge goal was
+ * what kept its verified result waiting. Work this merge completes also gets
+ * the record that archives its execution workspace (`merge-archive.ts`).
+ */
+export function tarsPublicationSettledByMerge(
+  row: { state: string; completionGoal?: string | null; agentRunId?: string | null; resultVerifiedRunId?: string | null; resultUnverifiedRunId?: string | null;
+    executionPending?: boolean; publication?: TarsPublication },
+  pr: TarsObservedPullRequest,
+  at: string,
+): { publication: TarsPublication; state?: "completed"; mergeArchive?: TarsMergeArchive } | null {
+  const publication = row.publication;
+  if (publication?.state !== "failed" || !publication.commit) return null;
+  if (pr.state !== "MERGED" || pr.isCrossRepository === true || pr.headRefName !== publication.branch) return null;
+  if (pr.headRefOid.toLowerCase() !== publication.commit.toLowerCase()) return null;
+  if (!Number.isInteger(pr.number) || pr.number < 1 || !/^https?:\/\/\S+$/.test(pr.url) || pr.url.length > 2_048) return null;
+  const settled: TarsPublication = {
+    ...publication, state: "opened", failedStep: null, error: null, reason: null, url: pr.url, number: pr.number,
+    base: pr.baseRefName?.trim() || publication.base, existing: true,
+    watch: { startedAt: at, nextAt: at, polls: 0, stopped: "merged", fixRounds: 0 }, updatedAt: at,
+  };
+  const ends = row.state === "resultReady" && !row.executionPending && (row.completionGoal === "pullRequest" || row.completionGoal === "merge")
+    && Boolean(row.agentRunId) && publication.agentRunId === row.agentRunId && tarsResultStanding(row) !== null;
+  return { publication: settled, ...(ends ? { state: "completed" as const, mergeArchive: tarsMergeArchivePending(publication.commit, at) } : {}) };
 }

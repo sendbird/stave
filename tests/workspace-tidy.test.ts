@@ -23,7 +23,8 @@ describe("tidy classification", () => {
   test("a blocker wins over evidence, and evidence is not asked for while one stands", () => {
     const evidence = { evidence: "pullRequest", reached: false } as const;
     for (const [blocker, reason] of [["currentWorkspace", "inUse"], ["runningTurn", "inUse"], ["runningRun", "inUse"], ["scriptRunning", "inUse"], ["terminalOpen", "inUse"],
-      ["responsibilityRunning", "inUse"], ["attention", "needsYou"], ["publicationPending", "needsYou"], ["changedFiles", "uncommittedChanges"],
+      ["responsibilityRunning", "inUse"], ["attention", "needsYou"], ["publicationPending", "needsYou"],
+      ["responsibilityWaiting", "needsYou"], ["responsibilityPaused", "needsYou"], ["responsibilityTakenOver", "needsYou"], ["runWaiting", "needsYou"], ["runPaused", "needsYou"], ["pullRequestOpen", "notMerged"], ["changedFiles", "uncommittedChanges"],
       ["unpushedCommits", "notMerged"], ["unreachableCommits", "notMerged"], ["ownershipChanged", "checkFailed"], ["checksUnavailable", "checkFailed"]] as const) {
       expect(classifyTidyRow({ row: workspace({ blockers: [blocker] }), evidence })).toEqual({ kind: "left", reason, detail: blocker });
       expect(classifyTidyRow({ row: workspace({ blockers: [blocker] }) })).toEqual({ kind: "left", reason, detail: blocker });

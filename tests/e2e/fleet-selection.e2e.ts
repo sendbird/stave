@@ -23,7 +23,7 @@ async function seed(page: Page, attention = false) {
     (window as unknown as { api: unknown }).api = { provider: { streamTurn: async () => [] }, terminal: { runCommand: async () => ({ ok: true, code: 0, stdout: "", stderr: "" }) }, sourceControl: { getStatus: async () => ({ ok: true, branch: "main", items: [], hasConflicts: false, stderr: "" }), getHistory: async () => ({ ok: true, items: [], stderr: "" }) } };
   }, attention);
   await page.goto("/");
-  await page.getByTestId("top-bar").getByRole("button", { name: "Open Fleet View" }).click();
+  await page.getByTestId("top-bar").getByRole("button", { name: "Open Bridge" }).click();
   await page.getByRole("radiogroup", { name: "Board layout" }).getByRole("radio", { name: "Table" }).click();
   await expect(page.locator("[data-fleet-task-table-row]")).toHaveCount(8);
   await page.evaluate(async () => { await document.fonts.ready; });

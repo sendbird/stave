@@ -190,7 +190,16 @@ test("the planner talks like a colleague who owns the work: intent first, no sta
   expect(prompt.split("\n\n{")[0]!.trimEnd().endsWith("never to the output format.")).toBe(true);
   // The authority rules that follow are unchanged.
   expect(prompt).toContain("Delegate only when the user's current natural-language mandate explicitly commissions bounded work");
-  expect(prompt).toContain("Never propose merging, deploying, force-pushing");
+  // Merging is an action; what has no direct action is delegated to a task instead of refused.
+  expect(prompt).toContain("{kind:'merge',responsibilityId,expectedRevision,mode:'merge'|'autoMerge'}");
+  expect(prompt).not.toContain("Never propose merging");
+  expect(prompt).not.toContain("Stave never merges");
+  expect(prompt).not.toContain("merge remains unavailable");
+  expect(prompt).toContain("do not refuse and do not say Stave cannot do it");
+  expect(prompt).toContain("delegate it as work to a task");
+  expect(prompt).toContain("Say it is unavailable only when it truly needs the user's own credentials, payment or approval");
+  expect(prompt).toContain("Never propose force-pushing or deleting branches, worktrees or tasks except through the cleanup card");
+  expect(prompt).toContain("Never propose approve on your own initiative");
   // No fallback note unless the answer runs on the default model.
   expect(prompt).not.toContain("modelFallback:");
   f.database.close();

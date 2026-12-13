@@ -1,4 +1,5 @@
 import { createRoot } from "react-dom/client";
+import { AssistantMessageBody } from "@/components/session/message/assistant-trace";
 import { applyAppLocale } from "@/i18n";
 import { RightRailPanelShell } from "@/components/layout/RightRailPanelShell";
 import { WorkspaceScratchPanel } from "@/components/layout/WorkspaceScratchPanel";
@@ -93,6 +94,7 @@ if (params.get("agents") === "1") {
 }
 
 window.api = {
+  platform: params.get("platform") ?? "linux",
   fs: {
     listScratch: async ({ rootPath }: { rootPath: string }) => {
       listCalls += 1;
@@ -144,6 +146,12 @@ useAppStore.setState({
 let logLines = 80;
 Object.assign(window, {
   scratchFixture: {
+    removeFile: (path: string) => {
+      const index = files.findIndex((file) => file.path === path);
+      if (index >= 0) files.splice(index, 1);
+      contents.delete(path);
+      notify();
+    },
     appendLog: (count: number) => {
       const previous = contents.get(".stave/scratch/tests.log") ?? "";
       const added = Array.from({ length: count }, () => `ok ${++logLines} - renders row ${logLines}`).join("\n");
@@ -168,9 +176,27 @@ createRoot(document.getElementById("root")!).render(
   <StaveDesignProvider>
     <main style={{ height: "100vh", display: "flex" }}>
       <div data-testid="scratch-rail-panel" style={{ width: Number(params.get("width") ?? 360), height: "100%", borderInlineStart: "1px solid var(--border)" }}>
-        <RightRailPanelShell panelId="scratch">
+        {params.has("sent") ? (
+          <AssistantMessageBody
+            taskId="task-scratch"
+            messageId="sent-scratch"
+            streamingEnabled={false}
+            message={{
+              role: "user",
+              content: "Check the two reports.",
+              parts: [
+                { type: "text", text: "Check the two reports." },
+                ...["before", "after"].map((name) => ({
+                  type: "file_context" as const,
+                  filePath: ".stave/scratch/artifacts/checkout-reconciliation-summary-#1-" + name + ".json",
+                  content: JSON.stringify({ name }), language: "json",
+                })),
+              ],
+            }}
+          />
+        ) : <RightRailPanelShell panelId="scratch">
           <WorkspaceScratchPanel visible />
-        </RightRailPanelShell>
+        </RightRailPanelShell>}
       </div>
     </main>
     <Toaster />

@@ -1,3 +1,5 @@
+import { useLaunchMedia } from "@/components/ai-elements/conversation-media";
+import { TarsFilePreview } from "./TarsFilePreview";
 import { useState, type CSSProperties, type ReactNode } from "react";
 import { CircleStop, FileCode2, FileDiff, FileText, Image as ImageIcon, RotateCcw, X } from "lucide-react";
 import { useTranslation } from "@/i18n";
@@ -68,28 +70,24 @@ export function TarsMessageAttachments({ messageId, attachments, workingChanges,
   const { t } = useTranslation(["shell"]);
   const meta = useAttachmentMeta();
   const saved = useTarsSavedImages(messageId, attachments.flatMap((summary, index) => summary.kind === "image" ? [index] : []));
-  const shown = attachments.flatMap((summary, index) => {
-    const src = saved.get(index);
-    return summary.kind === "image" && src ? [{ index, image: { name: summary.name, src } }] : [];
-  });
-  // Keep the attachment's position, not its position among already-read images:
-  // an earlier image finishing its read must not change the image being viewed.
-  const [open, setOpen] = useState<number | null>(null);
-  const viewerIndex = shown.findIndex((entry) => entry.index === open);
+  const launch = useLaunchMedia();
   return <>
     {attachments.length ? <ul className={sx(styles.fileList)} aria-label={t("shell:tars.conversation.attachments.sent")} data-tars-message-attachments="">
       {attachments.map((summary, index) => {
         const src = summary.kind === "image" ? saved.get(index) : null;
+        const chip = <Attachment name={<ChipName>{summary.name}</ChipName>} meta={<ChipMeta>{unsentMarkdown?.some((ref) => ref.name === summary.name)
+          ? t("shell:tars.conversation.attachments.noFollowUp") : meta(summary)}</ChipMeta>} icon={<AttachmentIcon summary={summary} />} xstyle={styles.chip} title={summary.name} />;
         return <li key={index} className={sx(styles.fileItem)} data-tars-attachment-kind={summary.kind}>
-          {src ? <TarsImageTile image={{ name: summary.name, src }} onOpen={() => setOpen(index)} />
+          {src ? <TarsImageTile image={{ name: summary.name, src }} onOpen={() => {
+            const item = { messageId, key: String(index), name: summary.name, src };
+            launch?.(item, () => [item]);
+          }} />
             : src === undefined ? <TarsImagePending name={summary.name} />
-            : <Attachment name={<ChipName>{summary.name}</ChipName>} meta={<ChipMeta>{unsentMarkdown?.some((ref) => ref.name === summary.name)
-              ? t("shell:tars.conversation.attachments.noFollowUp") : meta(summary)}</ChipMeta>} icon={<AttachmentIcon summary={summary} />} xstyle={styles.chip} title={summary.name} />}
+            : summary.kind === "file" ? <TarsFilePreview messageId={messageId} index={index} summary={summary}>{chip}</TarsFilePreview>
+            : chip}
         </li>;
       })}
     </ul> : null}
-    <TarsImageViewer images={shown.map((entry) => entry.image)} index={viewerIndex < 0 ? null : viewerIndex}
-      onIndexChange={(index) => setOpen(index === null ? null : shown[index]?.index ?? null)} />
     {workingChanges ? <Attachment name={<ChipName>{t("shell:tars.conversation.workingChanges.badge")}</ChipName>} icon={<FileDiff aria-hidden="true" className={sx(styles.fileIcon)} />}
       xstyle={styles.chip} data-tars-message-working-changes="" /> : null}
   </>;

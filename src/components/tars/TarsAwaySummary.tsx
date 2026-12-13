@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useId, useMemo, useRef } from "react";
+import { useShownTarsBridge } from "@/store/tars-profiles-store";
 import { ArrowDown, GitPullRequest, type LucideIcon } from "lucide-react";
 import { useTranslation } from "@/i18n";
 import { formatDateTime } from "@/i18n/format";
@@ -142,7 +143,8 @@ export function TarsAwayTranscript({ entries, conversation, decisions, publishPr
   const markUserScrollIntent = host?.markUserScrollIntent;
   const isAtEnd = useCallback(() => Boolean(container?.isConnected && container.clientHeight > 0
     && container.scrollHeight - container.scrollTop - container.clientHeight < AT_END_PX), [container]);
-  const bridge = typeof window !== "undefined" ? window.api?.tars : undefined;
+  // Each profile has its own "seen until" point.
+  const bridge = useShownTarsBridge();
   const away = useTarsAwaySummary(bridge, isAtEnd, entries.at(-1)?.id ?? "");
   const summary = useMemo(() => buildTarsAwaySummary({ span: away.span, conversation, decisions, publishProposals, titleOf }),
     [away.span, conversation, decisions, publishProposals, titleOf]);

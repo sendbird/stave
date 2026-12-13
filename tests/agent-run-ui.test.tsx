@@ -387,13 +387,13 @@ describe("Run start option: account pool", () => {
   });
 });
 
-test("an unknown usage reset reads as Halted · Usage limit with the reason and keeps Resume now", () => {
+test("a reserved usage check reads as Working · Usage limit with the reason and keeps Resume now", () => {
   const unknown = structuredClone(runs.waiting);
   unknown.agentRun.usageLimit!.resetsAt = null; unknown.agentRun.usageLimit!.resumeAt = null;
   const html = bar(unknown);
-  expect(html).toContain("Halted · Usage limit");
+  expect(html).toContain("Working · Usage limit");
   expect(html).toContain("reset time is unknown");
   expect(html).toContain("Resume now");
-  expect(html).not.toContain("Working · Waiting");
+  expect(html).not.toContain("Halted · Usage limit");
   expect(card(unknown)).toBe("");
 });

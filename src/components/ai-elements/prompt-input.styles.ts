@@ -267,6 +267,9 @@ export const promptInputStyles = stylex.create({
 
   composerShell: {
     position: "relative",
+    transitionProperty: "box-shadow",
+    transitionDuration: { default: vars["--aui-motion-duration-fast"], "@media (prefers-reduced-motion: reduce)": "0s" },
+    transitionTimingFunction: vars["--aui-motion-ease-standard"],
     zIndex: vars["--aui-z-index-panel"],
     borderRadius: vars["--aui-radius-panel"],
   },

@@ -14,8 +14,9 @@ import { tarsRecordStyles as recordStyles } from "./tars-record.styles";
  * One publish confirmation as a record row, never a user message: the user
  * confirmed it, so it carries their glyph. While it runs, the step the host
  * saved; then "Draft PR #12 opened" with the pull request as a link chip, or
- * why it was not published, with Retry on the newest attempt. The work and
- * its branch are chips beside it.
+ * why it was not published, with Retry on the newest attempt. A pull request
+ * opened against the remote default, because its intended base is not on the
+ * remote, says so. The work and its branch are chips beside it.
  */
 export function TarsPublishRecordLine({ record, row, title, onRetry }: {
   record: TarsPublishRecord;
@@ -57,6 +58,8 @@ export function TarsPublishRecordLine({ record, row, title, onRetry }: {
       {t(`shell:tars.publish.reason.${record.reason ?? "unknown"}`)}
       {failedStep ? <> {t("shell:tars.publish.record.failedStep", { step: t(`shell:tars.publish.card.resumeStep.${failedStep}`) })}</> : null}
       {diagnostic ? <TarsRecordDiagnostic title={diagnostic}>{diagnostic}</TarsRecordDiagnostic> : null}
+    </TarsRecordDetail> : record.status === "applied" && record.base && record.sourceBase ? <TarsRecordDetail data-tars-publish-base-changed="">
+      {t("shell:tars.publish.record.baseChanged", { base: record.base, source: record.sourceBase })}
     </TarsRecordDetail> : null}
     actions={retry} />;
 }

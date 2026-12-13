@@ -203,7 +203,8 @@ test("a queued pinned reply follows Tars's continuation in the same task", async
   expect(f.current.messages.getAction("pinned-next")?.delivery).toMatchObject({ status: "queued", agentRunId: "original-run" });
   f.mode("start");
   const deliveries: unknown[] = [];
-  f.current.ports.deliverMessage = async (row, text, _turnId, pinned) => {
+  f.current.ports.deliverMessage = async (row, text, turnId, pinned) => {
+    f.persisted.add(turnId);
     deliveries.push({ run: row.agentRunId, text, refs: pinned?.refs });
     return "sent";
   };

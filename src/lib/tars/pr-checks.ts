@@ -13,7 +13,7 @@ export type TarsPrChecks = z.infer<typeof TarsPrChecksSchema>;
 /** Persisted scheduling and deduplication survive host restarts. */
 export const TarsPrWatchSchema = z.object({
   startedAt: z.iso.datetime(), nextAt: z.iso.datetime(), polls: z.number().int().min(0),
-  stopped: z.enum(["closed", "merged", "expired", "unavailable"]).nullable(),
+  stopped: z.enum(["closed", "merged", "mergedDifferentHead", "expired", "unavailable"]).nullable(),
   fixRounds: z.number().int().min(0).max(2),
   reviewRounds: z.number().int().min(0).max(2).optional(),
   feedback: z.object({
@@ -28,6 +28,11 @@ export const TarsPrWatchSchema = z.object({
   reviewHead: z.string().nullable().optional(),
   reviewChoice: z.enum(["ready", "keepDraft"]).optional(),
 }).strict();
+
+/** The PR is closed by a merge, whether or not it carried the published result. */
+export function isTarsPrWatchMerged(stopped: z.infer<typeof TarsPrWatchSchema>["stopped"] | undefined): boolean {
+  return stopped === "merged" || stopped === "mergedDifferentHead";
+}
 
 /** An option is an explicit decision; there is no planner action for making a PR ready. */
 export const TarsPrReviewEffectSchema = z.object({

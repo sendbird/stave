@@ -12,6 +12,7 @@ import { createHostTurnAdmission } from "./host-service/turn-admission-host";
 import { createQueuedTurnRecoveryHandlers } from "./host-service/turn-admission-recovery";
 import { TurnAdmissionWaitResultSchema } from "./host-service/turn-admission";
 import { createTarsBatchRuntime } from "./host-service/tars-batch";
+import { createHostTarsMergeArchiver } from "./host-service/tars-merge-archive";
 import { createWorkspaceCleanupRuntime } from "./host-service/workspace-cleanup-runtime";
 import { WorkspaceCleanupListArgsSchema, WorkspaceCleanupRequestIdSchema, WorkspaceCleanupPreviewArgsSchema, WorkspaceCleanupActArgsSchema, WorkspaceCleanupPolicySchema, WorkspaceDiskUsageArgsSchema, SubAgentWorktreeRemoveArgsSchema, RunningAgentWorktreesSchema, WorkspaceTidyArgsSchema, WorkspaceAutomaticTidyArgsSchema } from "../src/lib/workspace-cleanup-contract";
 import { z as cleanupZ } from "zod";
@@ -1615,6 +1616,7 @@ async function shutdown() {
   agentPrAutoWatch.stop();
   wakeUpRuntime.stop();
   tarsPublisher.watcher.stop();
+  tarsMergeArchiver.stop();
   tarsRuntime.stop();
   agentRunRuntime.stop();
   const infrastructureCleanup = Promise.allSettled([
@@ -1765,6 +1767,8 @@ const tarsBatchRuntime = createTarsBatchRuntime({
   },
   control: input => actTars(input, { conversations: ensureHostServicePersistenceReady().tarsConversations, runtime: tarsRuntime, responsibilities: ensureHostServicePersistenceReady().tars }),
 });
+// Archives a work's execution workspace once the pull request watch recorded its merge (`tars-merge-archive.ts`).
+const tarsMergeArchiver = createHostTarsMergeArchiver(ensureHostServicePersistenceReady, workspaceCleanupRuntime);
 
 function readListeningPortOwners() {
   const owners = new Map<number, Set<string>>();
@@ -2555,14 +2559,15 @@ async function handleAccountRequest(request: AnyHostServiceRequestEnvelope) {
       const persistence = ensureHostServicePersistenceReady();
       // One set of ports: a held work proposal the user confirmed is admitted exactly as an unheld one.
       const ports: TarsDecisionPorts = {
-        conversations: persistence.tarsConversations, responsibilities: persistence.tars,
+        conversations: persistence.tarsConversations, responsibilities: persistence.tars, profiles: persistence.tarsProfiles,
         readRegistry: () => persistence.loadRepositoryRegistry(),
         agents: hostAgents, agentCatalogReady: hostAgentCatalogSynced,
         routeExecution: createTarsExecutionRouter({ fixedAgent: id => hostAgents().find(agent => agent.id === id)?.model.mode === "fixed",
           read: accounts => getRateLimitsSnapshot({ runtimeOptions: accounts, providers: ["claude-code", "codex"], force: true, reason: "dispatch-guard" }) }),
         requestTick: () => tarsRuntime.requestTick(),
         control: (action, ledger) => tarsRuntime.act(action, ledger),
-        publish: (input) => tarsPublisher.publish(input),
+        publish: (input, requiresConfirmation) => tarsPublisher.publish(input, requiresConfirmation),
+        merge: tarsPublisher.merger,
         workspace: { read: id => persistence.workspaceInformation.read(id), write: (id, info, now) => persistence.workspaceInformation.write(id, info, now), changed: (workspaceId, workspaceInformation) => localMcpRuntime.emitWorkspaceInformationUpdate({ workspaceId, workspaceInformation }) },
         snapshotWorkingChanges: ({ workspaceId, messageId, date }) => snapshotTarsWorkingChanges({
           workspacePath: tarsWorkspacePath(workspaceId, persistence.loadRepositoryRegistry()),
@@ -2779,6 +2784,7 @@ async function main() {
   // Nothing publishes before this: an unfinished publication from before the restart becomes retryable.
   tarsPublisher.recover();
   tarsPublisher.watcher.start();
+  tarsMergeArchiver.start();
 }
 
 

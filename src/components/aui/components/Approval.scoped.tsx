@@ -1,3 +1,4 @@
+import { ShieldCheck } from "lucide-react";
 import { i18n, useTranslation } from "@/i18n";
 import * as stylex from "@stylexjs/stylex";
 import * as React from "react";
@@ -246,6 +247,7 @@ export function ScopedApproval({
               size="xs"
               variant="primary"
             >
+              <ShieldCheck aria-hidden />
               {allowLabel}
             </Button>
             <Button

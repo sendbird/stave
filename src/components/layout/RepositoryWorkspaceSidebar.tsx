@@ -1,3 +1,5 @@
+import { MAC_WINDOW_CONTROLS } from "@/lib/window-controls";
+import { cleanupStyles } from "./workspace-cleanup-center.styles";
 import { SidebarVirtualList } from "./SidebarVirtualList";
 import { WorkspaceArchiveRecovery } from "./WorkspaceArchiveRecovery";
 import { ArchivedWorkspaceShelf } from "./ArchivedWorkspaceShelf";
@@ -14,7 +16,8 @@ import {
   ChevronRight,
   FolderOpen,
   FolderTree,
-  ListChecks,
+  Radar,
+  Archive,
   PanelLeft,
   Plus,
   Rocket,
@@ -85,14 +88,13 @@ import { workQueueAttentionPriority } from "@/lib/fleet/work-attention-order";
 import { WorkQueueExpandButton } from "./WorkQueueExpandButton";
 import { WorkQueueLaneList } from "./WorkQueueLaneList";
 import { isDelegatedTask, isTaskArchived } from "@/lib/tasks";
-import { normalizeComparablePath } from "@/lib/source-control-worktrees";
 import { useSidebarWorkQueueGroups } from "./useSidebarWorkQueueGroups";
 import { SidebarEmptyState } from "@/components/layout/SidebarEmptyState";
 import { SidebarPrimaryNav, SidebarPrimaryNavCollapsed } from "./SidebarPrimaryNav";
 import { useAppStore } from "@/store/app.store";
 import type { SidebarNavView } from "@/store/app-settings";
 import type { WorkspaceSidebarItemDisplayMode } from "@/store/layout.utils";
-import { getLinkedWorktreePathSetForRepository } from "@/store/workspace-archive-cleanup";
+import { archiveCheckout, type WorkspaceArchiveConfirmation } from "@/store/workspace-archive-cleanup";
 import {
   isWorkspaceActivationKey,
   moveWorkspaceRowFocus,
@@ -114,6 +116,7 @@ import {
   type SidebarRowMenuEntry,
 } from "./sidebar-row-menus";
 type RepositorySidebarView = RepositorySidebarCollapsedRepositoryView;
+type ArchiveTarget = { id: string; name: string; confirmedArchive: WorkspaceArchiveConfirmation };
 /**
  * The two sidebar views, in toggle order. Both list the same workspaces, so
  * either is a complete way to navigate — `repositories` sorts by where a workspace
@@ -125,22 +128,11 @@ const SIDEBAR_NAV_VIEW_OPTIONS: readonly {
   Icon: typeof FolderTree;
 }[] = [
   { value: "projects", get label() { return i18n.t("workspace:repositoryWorkspaceSidebar.repositories"); }, Icon: FolderTree },
-  { value: "work-queue", get label() { return i18n.t("workspace:repositoryWorkspaceSidebar.workQueue"); }, Icon: ListChecks },
+  { value: "work-queue", get label() { return i18n.t("workspace:repositoryWorkspaceSidebar.workQueue"); }, Icon: Radar },
 ] as const;
 const DEFAULT_COLLAPSED_REPOSITORY_SIDEBAR_WIDTH = 64;
-/** Height reserved at the top of the collapsed sidebar for macOS traffic-light buttons. */
-const MAC_TRAFFIC_LIGHT_CLEARANCE = 40;
-/** Keep this aligned with the native traffic-light placement in `electron/main/window.ts`. */
-const MAC_TRAFFIC_LIGHT_LEFT_INSET = 12;
-const MAC_TRAFFIC_LIGHT_CLUSTER_WIDTH = 58;
-const MAC_TRAFFIC_LIGHT_RIGHT_GUTTER = 10;
 export const COLLAPSED_REPOSITORY_SIDEBAR_WIDTH = IS_MAC
-  ? Math.max(
-      DEFAULT_COLLAPSED_REPOSITORY_SIDEBAR_WIDTH,
-      MAC_TRAFFIC_LIGHT_LEFT_INSET +
-        MAC_TRAFFIC_LIGHT_CLUSTER_WIDTH +
-        MAC_TRAFFIC_LIGHT_RIGHT_GUTTER,
-    )
+  ? Math.max(DEFAULT_COLLAPSED_REPOSITORY_SIDEBAR_WIDTH, MAC_WINDOW_CONTROLS.width)
   : DEFAULT_COLLAPSED_REPOSITORY_SIDEBAR_WIDTH;
 const REPOSITORY_SORTABLE_LIST_ID = "sidebar-projects";
 const WORKSPACE_SORTABLE_LIST_PREFIX = "sidebar-workspaces:";
@@ -169,12 +161,9 @@ export function RepositoryWorkspaceSidebar(args: {
   const [openPathDialogOpen, setOpenPathDialogOpen] = useState(false);
   const [workspaceSearchQuery, setWorkspaceSearchQuery] = useState("");
   const [reorderAnnouncement, setReorderAnnouncement] = useState("");
-  const [workspaceToClose, setWorkspaceToClose] = useState<{
-    id: string;
-    name: string;
-    path?: string;
+  const [workspaceToClose, setWorkspaceToClose] = useState<ArchiveTarget & {
     /** Delegated children nested under it, deepest first. */
-    nested: { id: string; name: string }[];
+    nested: ArchiveTarget[];
   } | null>(null);
   const [nestedArchive, setNestedArchive] = useState<{ include: boolean; failure: { name: string; reason: string } | null }>({ include: true, failure: null });
   const [closingWorkspaceId, setClosingWorkspaceId] = useState<string | null>(
@@ -358,19 +347,16 @@ export function RepositoryWorkspaceSidebar(args: {
     if (!workspaceToClose) {
       return null;
     }
-    const workspacePath = workspacePathById[workspaceToClose.id];
-    const isLinkedWorktree = Boolean(
-      workspacePath &&
-      getLinkedWorktreePathSetForRepository({
-        repositoryPath: currentRepositoryPath,
-        recentRepositories,
-      }).has(normalizeComparablePath(workspacePath)),
-    );
-    return buildWorkspaceArchiveDialogCopy({
-      workspaceName: workspaceToClose.name,
-      isLinkedWorktree,
-    });
-  }, [currentRepositoryPath, recentRepositories, workspacePathById, workspaceToClose, i18n.resolvedLanguage]);
+    const isLinkedWorktree = workspaceToClose.confirmedArchive.checkout.linked;
+    const removesFolder = !isLinkedWorktree || (nestedArchive.include && workspaceToClose.nested.some(
+      child => !child.confirmedArchive.checkout.linked,
+    ));
+    return {
+      ...buildWorkspaceArchiveDialogCopy({ workspaceName: workspaceToClose.name, isLinkedWorktree }),
+      removesFolder,
+    };
+  }, [workspaceToClose, nestedArchive.include, i18n.resolvedLanguage]);
+  const removesFolder = archiveDialogCopy?.removesFolder && archiveError !== "worktreeLeftoverFiles";
   const archiveRetention = useArchiveRetention(
     workspaceToClose
       ? [workspaceToClose.id, ...(nestedArchive.include ? workspaceToClose.nested.map((child) => child.id) : [])]
@@ -728,7 +714,7 @@ export function RepositoryWorkspaceSidebar(args: {
     });
   }
 
-  const archiveSelectedWorkspace = (keepWorktree = false) => {
+  const archiveSelectedWorkspace = (keepWorktree = false, force = false) => {
     if (!workspaceToClose) return;
     const target = workspaceToClose;
     setClosingWorkspaceId(target.id);
@@ -738,13 +724,13 @@ export function RepositoryWorkspaceSidebar(args: {
       // The first one refused stops before the parent, so nothing is left nested under an archived row.
       for (const child of nestedArchive.include && !keepWorktree ? target.nested : []) {
         if (!useAppStore.getState().workspaces.some((workspace) => workspace.id === child.id)) continue;
-        try { await closeWorkspace({ workspaceId: child.id, preserveLocalWork: true }); }
+        try { await closeWorkspace({ workspaceId: child.id, confirmedArchive: child.confirmedArchive, preserveLocalWork: true }); }
         catch (error) {
           setNestedArchive((current) => ({ ...current, failure: { name: child.name, reason: workspaceCleanupReasonText(error instanceof Error ? error.message : "cleanupFailed") } }));
           return;
         }
       }
-      const outcome = await closeWorkspace({ workspaceId: target.id, preserveLocalWork: true, keepWorktree });
+      const outcome = await closeWorkspace({ workspaceId: target.id, confirmedArchive: target.confirmedArchive, preserveLocalWork: true, keepWorktree, force });
       // Archived either way; a leftover folder keeps the dialog open to say so.
       if (outcome?.leftoverFiles) setArchiveError("worktreeLeftoverFiles"); else setWorkspaceToClose(null);
     })().catch((error: unknown) => {
@@ -783,7 +769,7 @@ export function RepositoryWorkspaceSidebar(args: {
           )}
           style={
             args.collapsed && IS_MAC
-              ? { paddingTop: MAC_TRAFFIC_LIGHT_CLEARANCE }
+              ? { paddingTop: MAC_WINDOW_CONTROLS.height }
               : args.collapsed
                 ? { paddingTop: 12 }
                 : undefined
@@ -1511,7 +1497,15 @@ export function RepositoryWorkspaceSidebar(args: {
                                                   onArchive={() => {
                                                     setArchiveError(null);
                                                     setNestedArchive({ include: true, failure: null });
-                                                    setWorkspaceToClose({ id: workspace.id, name: workspace.name, path: workspacePathById[workspace.id], nested: nesting.descendantsOf(repository, workspace.id) });
+                                                    const repositoryPath = repository.repositoryPath;
+                                                    const source = { repositoryPath, recentRepositories, workspacePathById, workspaceBranchById };
+                                                    const capture = ({ id, name }: { id: string; name: string }): ArchiveTarget => ({
+                                                      id, name, confirmedArchive: { repositoryPath, checkout: archiveCheckout(source, id) },
+                                                    });
+                                                    setWorkspaceToClose({
+                                                      ...capture(workspace),
+                                                      nested: nesting.descendantsOf(repository, workspace.id).map(capture),
+                                                    });
                                                   }}
                                                   onRename={renameWorkspace}
                                                   row={
@@ -1833,12 +1827,14 @@ export function RepositoryWorkspaceSidebar(args: {
           </TooltipProvider>
         </div>
       </aside>
-      <ConfirmDialog tone="neutral"
+      <ConfirmDialog tone={removesFolder ? "danger" : "neutral"}
+        confirmIcon={archiveError !== "worktreeLeftoverFiles" && <Archive aria-hidden />}
+        confirmStyle={removesFolder && cleanupStyles.removeFolder}
         open={Boolean(workspaceToClose)}
         title={tI18n("workspace:repositoryWorkspaceSidebar.archiveWorkspace")}
         description={archiveDialogCopy?.description ?? ""}
         confirmLabel={tI18n(archiveError === "worktreeLeftoverFiles" ? "common:actions.close" : archiveError ? "workspace:cleanupCenter.retryArchive" : "workspace:repositoryWorkspaceSidebar.archive")}
-        defaultFocus={archiveError ? "cancel" : "confirm"}
+        defaultFocus={archiveError ? "cancel" : undefined}
         loading={closingWorkspaceId !== null}
         onCancel={() => {
           setWorkspaceToClose(null);
@@ -1855,10 +1851,11 @@ export function RepositoryWorkspaceSidebar(args: {
         {archiveError && workspaceToClose && (
           <WorkspaceArchiveRecovery
             reason={archiveError}
-            path={workspaceToClose.path}
+            path={workspaceToClose.confirmedArchive.checkout.path}
             busy={closingWorkspaceId !== null}
             keep={() => archiveSelectedWorkspace(true)}
-            trashTarget={currentRepositoryPath ? { workspaceId: workspaceToClose.id, repositoryPath: currentRepositoryPath } : undefined}
+            force={() => archiveSelectedWorkspace(false, true)}
+            trashTarget={{ workspaceId: workspaceToClose.id, repositoryPath: workspaceToClose.confirmedArchive.repositoryPath }}
             onTrashed={() => setWorkspaceToClose(null)}
           />
         )}

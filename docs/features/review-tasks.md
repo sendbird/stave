@@ -67,7 +67,7 @@ still running says **Keep when finished**.
 - **Settings → Prompts & Skills → Prompts → Review Tasks** for the defaults.
 - **View** on the composer line opens the review in the
   [Agent panel](delegated-tasks.md#the-agent-panel) beside the task you are in.
-- The review task itself is listed in the task panel's **Subagents** tab,
+- The review task itself is listed in **Overview** > **Subagents** in the Task panel,
   where **View progress** opens it in the same panel. **Open task** in the
   panel, or the review's chip on a message, switches to the review task.
 - A finished review's notification names the task it reviewed and opens that

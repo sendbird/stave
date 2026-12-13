@@ -1493,6 +1493,7 @@ interface WindowSourceControlApi {
   }>;
   stageFile?: (args: {
     path: string;
+    oldPath?: string;
     cwd?: string;
   }) => Promise<SourceControlCommandResult>;
   stageFiles?: (args: {
@@ -1501,13 +1502,15 @@ interface WindowSourceControlApi {
   }) => Promise<SourceControlCommandResult>;
   unstageFile?: (args: {
     path: string;
+    oldPath?: string;
     cwd?: string;
   }) => Promise<SourceControlCommandResult>;
   discardFile?: (args: {
     path: string;
+    oldPath?: string;
     cwd?: string;
   }) => Promise<SourceControlCommandResult>;
-  getDiff?: (args: { path: string; cwd?: string }) => Promise<{
+  getDiff?: (args: { path: string; oldPath?: string; cwd?: string }) => Promise<{
     ok: boolean;
     content: string;
     oldContent?: string;

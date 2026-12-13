@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import {
   formatWorkspaceFilePathForDisplay,
+  isLiteralWorkspaceFilePath,
   normalizeRelativeWorkspaceFilePath,
   resolveWorkspaceRelativeFilePath,
 } from "@/lib/workspace-file-path";
@@ -45,4 +46,12 @@ describe("formatWorkspaceFilePathForDisplay", () => {
       workspacePath: "/tmp/stave",
     })).toBe("docs/guide.md");
   });
+});
+
+
+test("literal names preserve link punctuation but never leave the workspace", () => {
+  expect(isLiteralWorkspaceFilePath(".stave/scratch/test#1%20.json")).toBe(true);
+  for (const path of ["", "/abs", "C:/file", "../file", "a/../file", "a/./file", "a//file", "a\\..\\file", "a\0b"]) {
+    expect(isLiteralWorkspaceFilePath(path)).toBe(false);
+  }
 });

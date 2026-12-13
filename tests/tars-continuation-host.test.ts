@@ -12,6 +12,7 @@ test("actual host continuation reuses execution identity, persists a separate wo
     import path from "node:path";
     import { TarsStore } from "./electron/persistence/tars-store";
     import { TarsConversationStore } from "./electron/persistence/tars-conversation-store";
+    import { TarsProfileStore } from "./electron/persistence/tars-profile-store";
     import { AgentRunStore } from "./electron/persistence/agent-run-store";
     import { AgentAssignmentStore } from "./electron/persistence/agent-assignment-store";
     import { createAssignRuntime } from "./electron/host-service/supervision/assign-runtime";
@@ -34,7 +35,7 @@ test("actual host continuation reuses execution identity, persists a separate wo
     const foreign = path.join(directory, "foreign");
     git("init", "-b", "fix/existing", foreign);
     const db = new Database(path.join(directory, "store.sqlite"));
-    const persistence = { tars: new TarsStore(db), tarsConversations: new TarsConversationStore(db),
+    const persistence = { tars: new TarsStore(db), tarsConversations: new TarsConversationStore(db), tarsProfiles: new TarsProfileStore(db),
       agentAssignments: new AgentAssignmentStore(db), agentRuns: new AgentRunStore(db) };
     const assignments = createAssignRuntime({ store: persistence.agentAssignments });
     const now = "2026-11-11T00:00:00.000Z";

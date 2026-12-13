@@ -27,6 +27,7 @@
     "copyOrbitUrl": "Orbit URL 복사",
     "stop": "중지",
     "start": "시작",
+    "recentOutput": "최근 출력",
     "viewOutput": "출력 보기",
     "executionServiceUnavailable": "실행 서비스를 사용할 수 없음",
     "lensNavigationFailed": "Lens 탐색 실패",
@@ -41,7 +42,7 @@
     "loadingProcesses": "프로세스 불러오는 중…",
     "processesCouldNotBeLoaded": "프로세스를 불러오지 못했습니다",
     "noProcessesConfigured": "구성된 프로세스 없음",
-    "addALongRunningProcessSuchAs": "워크스페이스 도구 설정에서 개발 서버 등 계속 실행되는 프로세스를 추가합니다. 여기서 시작하고 작업하는 동안 실행을 유지합니다.",
+    "addALongRunningProcessSuchAs": "실행 도구 설정에서 개발 서버 등 계속 실행되는 프로세스를 추가합니다. 여기서 시작하고 작업하는 동안 실행을 유지합니다.",
     "nothingIsRunningStartAProcessBelow": "실행 중인 프로세스가 없습니다. 아래에서 프로세스를 시작합니다. 출력과 중지 기능은 이 탭에서 사용할 수 있습니다.",
     "aDetachedProcessIsStillRunning": "분리된 프로세스가 아직 실행 중입니다",
     "valueDetachedProcessesAreStillRunning": "분리된 프로세스 {{detachedRunningCount}}개가 아직 실행 중입니다",
@@ -51,21 +52,21 @@
     "triggersCouldNotBeLoaded": "트리거를 불러오지 못했습니다",
     "noTriggersConfigured": "구성된 트리거 없음",
     "connectCommandsOrProcessesToTaskTurn": "설정에서 명령이나 프로세스를 작업, 턴, 풀 리퀘스트 수명 주기 이벤트에 연결합니다.",
-    "manageWorkspaceTools": "워크스페이스 도구 관리",
+    "manageWorkspaceTools": "실행 도구 관리",
     "lifecycleTriggers": "수명 주기 트리거",
     "recentRuns": "최근 실행",
     "noRecentActivity": "최근 활동 없음",
     "completedCommandsAndProcessesIncludingTheirOutput": "완료된 명령과 프로세스 및 출력을 여기에 표시합니다.",
-    "workspaceTools": "워크스페이스 도구",
+    "workspaceTools": "실행 도구",
     "stopAllRunningProcesses": "실행 중인 모든 프로세스 중지",
     "stopAll": "모두 중지",
-    "refreshWorkspaceTools": "워크스페이스 도구 새로 고침",
-    "openWorkspaceToolsSettings": "워크스페이스 도구 설정 열기",
-    "findAWorkspaceTool": "워크스페이스 도구 검색",
+    "refreshWorkspaceTools": "실행 도구 새로 고침",
+    "openWorkspaceToolsSettings": "실행 도구 설정 열기",
+    "findAWorkspaceTool": "실행 도구 검색",
     "findACommandOrProcess": "명령 또는 프로세스 검색…",
     "toolSearchResults": "도구 검색 결과",
     "noMatchingCommandsOrProcesses": "일치하는 명령 또는 프로세스가 없습니다.",
-    "workspaceToolsViews": "워크스페이스 도구 보기",
+    "workspaceToolsViews": "실행 도구 보기",
     "outputValue": "출력: {{value1}}",
     "closeOutput": "출력 닫기",
     "waitingForOutput": "출력 대기 중…",
@@ -73,7 +74,7 @@
     "orbitUrlIsEmpty": "Orbit URL이 비어 있습니다.",
     "lensCouldNotCreateABrowserView": "Lens 브라우저 보기를 만들지 못했습니다.",
     "lensCouldNotLoadThatUrl": "Lens에서 URL을 불러오지 못했습니다.",
-    "unavailableTitle": "워크스페이스 도구를 사용할 수 없음",
+    "unavailableTitle": "실행 도구를 사용할 수 없음",
     "runningCount": "{{count}}개 실행 중"
   },
   "scriptEntriesTab": {
@@ -207,8 +208,8 @@
     "failedToSaveExecutionConfig": "실행 설정을 저장하지 못했습니다",
     "reloadTheFileAndReApplyYour": "파일을 다시 불러온 뒤 변경 사항을 다시 적용합니다.",
     "executionConfigSaved": "실행 설정을 저장했습니다",
-    "loadingWorkspaceTools": "워크스페이스 도구를 불러오는 중…",
-    "workspaceToolsUnavailable": "워크스페이스 도구를 사용할 수 없습니다",
+    "loadingWorkspaceTools": "실행 도구를 불러오는 중…",
+    "workspaceToolsUnavailable": "실행 도구를 사용할 수 없습니다",
     "selectAWorkspaceToEditItsProcesses": "프로세스와 명령을 편집하려면 워크스페이스를 선택합니다.",
     "unsaved": "저장되지 않음",
     "inSync": "동기화됨",
@@ -257,7 +258,7 @@
     "expectedAnObjectInValue": "{{filePath}} 파일에는 객체가 있어야 합니다.",
     "invalidJsonInValue": "{{filePath}} 파일의 JSON이 올바르지 않습니다.",
     "failedToReadExecutionConfig": "실행 설정을 읽지 못했습니다.",
-    "fixTheValueSectionInWorkspaceTools": "항목을 추가하려면 워크스페이스 도구 설정의 {{block}} 섹션을 수정합니다.",
+    "fixTheValueSectionInWorkspaceTools": "항목을 추가하려면 실행 도구 설정의 {{block}} 섹션을 수정합니다.",
     "executionConfigChangedOnDiskRefreshAnd": "디스크의 실행 설정이 변경되었습니다. 새로 고친 뒤 다시 시도합니다.",
     "failedToSaveExecutionConfig": "실행 설정을 저장하지 못했습니다."
   },
@@ -287,14 +288,10 @@
   "workspaceToolsPresentation": {
     "value1ProcessRunning": "{{value1}}, 프로세스 1개 실행 중",
     "valueValueProcessesRunning": "{{value1}}, 프로세스 {{runningCount}}개 실행 중",
-    "processes": "프로세스",
-    "startADevServerOrOtherLong": "개발 서버 등 계속 실행되는 프로세스를 시작합니다. 이 패널을 닫아도 실행을 유지합니다.",
-    "commands": "명령",
-    "runASavedCheckBuildOrRepository": "저장된 검사, 빌드 또는 저장소 명령을 실행하고 출력을 확인합니다.",
-    "triggers": "트리거",
-    "chooseWhichCommandsRunWhenWorkStarts": "작업이 시작되거나 완료되거나 변경될 때 실행할 명령을 선택합니다. 트리거를 즉시 실행할 수도 있습니다.",
-    "runs": "실행",
-    "reviewRecentOutputAndFailuresFromCommands": "이 워크스페이스 명령과 프로세스의 최근 출력 및 실패를 검토합니다."
+    "processes": "서비스·명령",
+    "startADevServerOrOtherLong": "서비스를 시작하거나 명령을 실행하세요. 패널을 닫아도 계속 실행됩니다.",
+    "runs": "명령 이력",
+    "reviewRecentOutputAndFailuresFromCommands": "실행을 마친 서비스와 명령의 마지막 출력을 봅니다."
   },
   "constants": {
     "taskCreated": "작업 생성됨",
@@ -311,7 +308,7 @@
     "runsAfterStaveOpensAPullRequest": "Stave가 풀 리퀘스트를 열면 실행합니다."
   },
   "workspaceTools": {
-    "title": "워크스페이스 도구"
+    "title": "실행 도구"
   },
   "additionalCopy": {
     "message26": "파일 시스템 브리지를 사용할 수 없습니다.",

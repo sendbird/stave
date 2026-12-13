@@ -1,21 +1,25 @@
-# Fleet Action Required
+# Bridge
 
 ## Summary
 
-Fleet is Stave's cross-workspace action inbox. Its fixed `Action required` band
+**Attention** shows conversations waiting for an answer or approval. **Progress** includes running, waiting and paused work and unresolved problems. **Results** shows unreviewed results and linked pull requests. One conversation may appear in several filters, so their counts overlap. Select a filter, search for a conversation and open it to answer a request or **Mark reviewed**. Use **Back to board** to return to Tree, Cards or Table.
+
+On the board, the fixed `Action required` band
 combines pending questions and approvals, [agent runs](agent-runs.md) that wait for
 a sign-off or need a decision, [Tars](tars.md) work that waits on you, and
 current failed turns in one urgency-ordered list. Completed results, quiet turns, and pull request states stay in the folded
 `In review` group. Historical failures do not compete with a newer turn or with
 recovery managed by an agent run.
 
-Fleet is where waiting decisions are answered and running work is told apart.
+Bridge is where waiting decisions are answered and running work is told apart.
 Approvals and short questions are answered right in their rows, without opening
 the task; longer forms, results and anything else open the task, which stays the
 place for the full conversation. Answering in either place clears the matching
-Fleet item, and the task records the answer the same way.
-When the same task has more than one pending request, Fleet shows and counts
+Bridge item, and the task records the answer the same way.
+When the same task has more than one pending request, the board shows and counts
 each question and approval separately.
+
+While Bridge stays open, switching rows or filters keeps an unfinished answer with its question. A quick reply stays with its original turn. Closing Bridge clears these drafts.
 
 ## When To Use It
 
@@ -23,7 +27,7 @@ A Tars question shows its choices, reasons, recommendation and any prior
 evidence in the row. **Open in Tars** opens the same decision to answer it. An unverified completion shows the choices available for that deliverable.
 
 
-- Use Fleet when several repositories or workspaces are active at once.
+- Use Bridge when several repositories or workspaces are active at once.
 - Use it to find the next task that needs a response without opening every
   workspace.
 - Use the notification center when you want notification history rather than a
@@ -39,7 +43,7 @@ evidence in the row. **Open in Tars** opens the same decision to answer it. An u
 
 ## Quick Start
 
-1. Open Fleet View from the top bar, the sidebar, or the command palette
+1. Open Bridge from the top bar, the sidebar, or the command palette
    (`Cmd/Ctrl+K` then `F`).
 2. Review the fixed `Action required` band, which keeps questions and approvals
    ahead of the folded `In review` group.
@@ -53,19 +57,19 @@ evidence in the row. **Open in Tars** opens the same decision to answer it. An u
 
 ### Entry Points
 
-- Every entry point shows Fleet with the same grid icon and the name
-  `Fleet View`: the sidebar's top navigation, the top bar, the Stave menu, the
-  command palette, and Fleet's own header. The robot icon is reserved for
+- Every entry point shows Bridge with the same grid icon and the name
+  `Bridge`: the sidebar's top navigation, the top bar, the Stave menu, the
+  command palette, and Bridge's own header. The robot icon is reserved for
   Agents.
-- Top bar: the Fleet View button counts the items in `Action required`, the
+- Top bar: the Bridge button counts the items in `Action required`, the
   ones an agent waits on. Its tooltip names the `In review` items separately,
   and they never raise the count.
-- Workspace sidebar: switch to `Work queue` to group every workspace into
+- Workspace sidebar: switch to `Radar` to group every workspace into
   `Action required`, `In progress`, `In review`, or `Idle`. Blocking attention
   puts a workspace in `Action required`; an unreviewed result without a blocker
-  belongs in `In review`. The queue's expand button opens Fleet view, its full
+  belongs in `In review`. The queue's expand button opens Bridge, its full
   view, and the board orders cards and their tasks by the same lanes.
-- Fleet view: `Action required` is a band across the top of the view, above
+- Bridge: `Action required` is a band across the top of the view, above
   the board. It stays put while board filters change, is bounded so the board
   always keeps room, and scrolls inside itself; on wide screens its decisions
   sit side by side. Opening a row's control panel lets the band grow, still
@@ -108,13 +112,13 @@ evidence in the row. **Open in Tars** opens the same decision to answer it. An u
 - `Table` lists every open task of every workspace in one place, one row per
   task: the task, who owns it (`Tars`, `Agent run` or `You`), its workspace,
   its state, what it needs from you, how long it has waited, and what its
-  running turn last did. An owner Fleet has not read yet (before the run list
+  running turn last did. An owner Bridge has not read yet (before the run list
   or the Tars snapshot arrives) reads `Unknown`, never `You`, and a narrowed
-  owner filter leaves it out. Rows follow the Work queue
+  owner filter leaves it out. Rows follow the Radar
   lanes, and inside a lane the longest wait comes first, so the oldest approval
   and the quiet turns are on top without expanding a card. Every column
   header sorts the rows: select it once for ascending order, again for
-  descending, and a third time to return to the Work queue order. The sorted
+  descending, and a third time to return to the Radar order. The sorted
   header shows its direction with an arrow and the others a dimmed double
   arrow; rows without a value (no wait, no need) stay last. Two more filters
   apply only here: `Needs answer` (approvals, questions and sign-offs) and
@@ -196,7 +200,7 @@ evidence in the row. **Open in Tars** opens the same decision to answer it. An u
   color from a day. The age text still says how long; the color only repeats
   it. Rows with no recorded start (pull request rows) stay quiet. `Esc` steps back one level at a time: it
   closes an open panel, then leaves the focused row, then clears the search,
-  and only then closes Fleet View.
+  and only then closes Bridge.
 - An agent run sign-off names what it starts (for example `Start Verify`). It runs
   the same command, with the same check that the card is still current, as the
   sign-off card in the task.
@@ -205,7 +209,7 @@ evidence in the row. **Open in Tars** opens the same decision to answer it. An u
   Table `Owner` cell and its control panel. In that panel, `Pause` (in place of
   `Stop`) and `Take over` go through Tars: the responsibility follows, the
   run is never cancelled, and the Tars conversation records each one as
-  "Paused · Fleet" or "Taken over · Fleet". An applied pause also stops the
+  "Paused · Bridge" or "Taken over · Bridge". An applied pause also stops the
   in-flight turn; a refused one leaves the run's automatic turn running. Once
   Tars has the work paused, `Stop` ends only your own turn and keeps the run.
   A run you started yourself on a task Tars lost is never shown as Tars's. Ownership is read again before either acts; a refusal shows
@@ -217,7 +221,7 @@ evidence in the row. **Open in Tars** opens the same decision to answer it. An u
   - `Tars decision`: a control the Tars conversation proposed (for example
     resuming or cancelling the work) waits for your Confirm. The row names it
     (`Confirm resume`) and sends it through Tars with the proposal's own
-    request, recorded in the conversation as Fleet's. The proposal is read
+    request, recorded in the conversation as Bridge's. The proposal is read
     again first; one another surface settled or a newer revision replaced is
     not sent, and a refusal shows its reason in the row. `Open in Tars` opens
     the conversation; opening the row from the bell does the same.
@@ -238,7 +242,7 @@ evidence in the row. **Open in Tars** opens the same decision to answer it. An u
   every item, including blocking ones. A snooze is time-bounded and never
   answers the request behind the item, so the item returns on its own when the
   deadline passes.
-- `Manage all` in Fleet and the notification center offers those durations for
+- `Manage all` in Bridge and the notification center offers those durations for
   all currently listed attention items, including failures and requests. It
   also marks completed and failed outcomes read in one action, or explicitly
   marks saved results reviewed. These are separate choices: reading never sets
@@ -246,7 +250,7 @@ evidence in the row. **Open in Tars** opens the same decision to answer it. An u
   complete. Bulk review marks can be removed individually in Review; its toast
   does not offer Undo because another surface may have reviewed the same result
   concurrently. Snoozing applies
-  across Fleet, workspace indicators, and the notification center; an unread
+  across Bridge, workspace indicators, and the notification center; an unread
   notification cannot reintroduce the same hidden item.
 - `Clear all` on `In review`: opens a menu that says what clearing does before
   it does it, each effect with its count: `Mark 3 results read`,
@@ -258,22 +262,22 @@ evidence in the row. **Open in Tars** opens the same decision to answer it. An u
   Anything that failed is reported separately,
   never as cleared. `Clear all` is deliberately absent from `Action required`,
   where an agent is still waiting for a real answer.
-- `Restore`: brings every snoozed item back immediately. Fleet and the bell report
+- `Restore`: brings every snoozed item back immediately. Bridge and the bell report
   the current hidden count and offer Restore, including notification-backed cold
   run episodes. Resolved items do not inflate that count. Expired runs that still
   need an instruction are loaded from storage and retained until superseded, so
-  restoring them returns the request to Fleet even after restarting the app.
+  restoring them returns the request to Bridge even after restarting the app.
   Startup restores current requests without replaying completed-run notifications.
   A newer run retires the previous expiry even after its details leave the cache;
   obsolete blocker notifications are reconciled regardless of hydration order.
-- `N`: opens the next known actionable item while Fleet has keyboard focus.
-- Another surface, such as Tars, can open Fleet on a task row. Fleet shows the
+- `N`: opens the next known actionable item while Bridge has keyboard focus.
+- Another surface, such as Tars, can open Bridge on a task row. Bridge shows the
   row, resetting only what hid it (a status filter goes back to `Active`, or
   `All` for a dormant workspace; an owner filter to `All owners`; a search
   that misses the task is cleared; a folded repository opens), scrolls to it
   and opens its control panel (in `Tree`, its agent). The current layout is
-  kept. When the task is no longer open, Fleet opens as it was. When its
-  workspace has not loaded yet (a workspace Tars just prepared), Fleet waits
+  kept. When the task is no longer open, Bridge opens as it was. When its
+  workspace has not loaded yet (a workspace Tars just prepared), Bridge waits
   a few seconds for it and otherwise says it cannot show the task yet. A
   newer request replaces an older one that is still waiting.
 
@@ -293,7 +297,7 @@ evidence in the row. **Open in Tars** opens the same decision to answer it. An u
   item, including when an agent answers through the managed host.
 - Stopping a turn, archiving a task, or restarting Stave settles the requests
   that turn can no longer accept.
-- Fleet cannot independently dismiss a pending question or approval. The task's
+- Bridge cannot independently dismiss a pending question or approval. The task's
   provider response or terminal state is authoritative for that request.
 
 ## Common Workflows
@@ -307,7 +311,7 @@ evidence in the row. **Open in Tars** opens the same decision to answer it. An u
 
 ### Review A Cold Workspace
 
-1. Open Fleet after restarting Stave or switching away from a repository.
+1. Open Bridge after restarting Stave or switching away from a repository.
 2. Select a durable notification-backed item.
 3. Stave opens the matching repository, workspace, and task before showing the
    request or result.
@@ -363,9 +367,9 @@ layout and grouping remain the default.
 
 ## Files And Data
 
-- Fleet does not create a separate task ledger or execution database.
-- The top bar, the sidebar Work queue and Fleet read one attention projection,
-  computed once for the app, so they always list the same items. Fleet says
+- Bridge does not create a separate task ledger or execution database.
+- The top bar, the sidebar Radar and Bridge read one attention projection,
+  computed once for the app, so they always list the same items. Bridge says
   `All clear` only after notifications, durable results, snoozes and the Tars
   snapshot have all been read; while one is loading it says `Checking…`, and
   after a failed read it says `Not fully checked`. A Tars read that has not
@@ -393,25 +397,25 @@ layout and grouping remain the default.
   migration. Notifications for archived or
   legacy tasks are excluded, and a notification is settled as soon as the task
   window shows that the request is no longer waiting.
-- Fleet reads the stored task list of each workspace you have not opened once
+- Bridge reads the stored task list of each workspace you have not opened once
   per visit, shared by its card and the table, and reads them again the next
-  time Fleet opens.
-- Fleet records the last deliberate workspace activity separately from
+  time Bridge opens.
+- Bridge records the last deliberate workspace activity separately from
   snapshot-write timestamps, so an untouched remembered workspace can become
   dormant without making the whole repository look recently active.
 - Stave-owned managed requests can still be answered from the task,
-  notification, or Fleet shortcut. Externally owned managed requests are not
+  notification, or Bridge shortcut. Externally owned managed requests are not
   exposed as Stave actions.
 - Pull request status contributes only actionable blocker and merge-ready
   states.
 
 ## Limitations And Advanced Options
 
-- Fleet initially opens user-input requests in their task; it does not render the
+- Bridge initially opens user-input requests in their task; it does not render the
   full answer form inline.
-- Pull request actions open GitHub. Fleet does not merge, retry checks, or edit a
+- Pull request actions open GitHub. Bridge does not merge, retry checks, or edit a
   pull request.
-- Result lists are paged. Fleet selects the latest result per task before
+- Result lists are paged. Bridge selects the latest result per task before
   filtering unread results, shows up to 200 such results, and reports when
   more exist; each task exposes its paged result history. A failed read is shown
   with a retry action, and a failed review write does not acknowledge the result.
@@ -422,14 +426,14 @@ layout and grouping remain the default.
 
 ### A Workspace Is Not In Action Required
 
-- Symptom: a workspace has recent work but no Fleet item.
-- Cause: Fleet shows actionable states, not all recent activity.
+- Symptom: a workspace has recent work but no Bridge item.
+- Cause: Bridge shows actionable states, not all recent activity.
 - Fix: check its task or PR directly. It appears when a question, approval,
   failed turn, unreviewed result, PR blocker, or merge-ready state exists.
 
 ### A Completed Result Disappeared
 
-- Symptom: a result no longer appears in Fleet.
+- Symptom: a result no longer appears in Bridge.
 - Cause: it is reviewed and has left the pending queue, either from
   `Mark read`, from `Clear all`, or because the task window showed that turn
   while focused for long enough to count as read.
@@ -460,17 +464,17 @@ layout and grouping remain the default.
 
 ## Global surfaces and navigation
 
-Fleet, Agents, Schedules, Issues, and AI usage share a page header. Closing a global surface returns one step through navigation history. Back and Forward also include global surfaces. F6 and Shift+F6 cycle window regions; Skip to content moves directly to the main area. The sidebar marks the current surface and labels its repository/work queue view switch. Counts use warning colour only when user attention is required. Without repositories, Fleet offers one Open repository action and hides its filters and board controls.
+Bridge, Agents, Schedules, Issues, and AI usage share a page header. Closing a global surface returns one step through navigation history. Back and Forward also include global surfaces. F6 and Shift+F6 cycle window regions; Skip to content moves directly to the main area. The sidebar marks the current surface and labels its repository/Radar view switch. Counts use warning colour only when user attention is required. Without repositories, Bridge offers one Open repository action and hides its filters and board controls.
 
-Bulk task archive skips archived or permanently deleted workspaces with a translated reason. Restore an archived workspace before changing its tasks. The cleanup center uses the same persisted running-work preview as Fleet Stop, including unfinished turns, running descendants and active runs.
+Bulk task archive skips archived or permanently deleted workspaces with a translated reason. Restore an archived workspace before changing its tasks. The cleanup center uses the same persisted running-work preview as Bridge Stop, including unfinished turns, running descendants and active runs.
 
 ## Task reading and ordering
 
-An unseen dot on task tabs, sidebar tasks and Fleet rows means a finished or
+An unseen dot on task tabs, sidebar tasks and Bridge rows means a finished or
 failed result, or a request for attention, has not been seen. Opening a task
-in the focused window reads it; merely expanding a Fleet row does not.
+in the focused window reads it; merely expanding a Bridge row does not.
 Use **Mark as unread** to return to a task later, or **Mark as read** to clear
-its dot. Fleet's selection **More** menu offers **Mark as read (n)** and
+its dot. Bridge's selection **More** menu offers **Mark as read (n)** and
 **Mark as unread (n)** for the selected tasks, saved in one write. An unread
 mark stays after the window regains focus; it clears when you open the task
 again.

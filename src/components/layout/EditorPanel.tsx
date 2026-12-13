@@ -8,7 +8,6 @@ import { copyTextToClipboard } from "@/lib/clipboard";
 import { workspaceFsAdapter } from "@/lib/fs";
 import type { WorkspaceCreateEntryResult, WorkspaceDeleteEntryResult, WorkspaceDirectoryEntry } from "@/lib/fs/fs.types";
 import {
-  formatSourceControlDiffPath,
   parseUnifiedDiffToBuffers,
 } from "@/lib/source-control-diff";
 import {
@@ -561,14 +560,8 @@ export function EditorPanel(props: EditorPanelProps) {
       const nextAction = args.action === "toggle"
         ? (isStaged ? "unstage" : "stage")
         : args.action;
-      const path = formatSourceControlDiffPath({
-        path: args.item.path,
-        oldPath: args.item.oldPath,
-      });
-      const result = nextAction === "unstage"
-        ? await unstageFile({ path, cwd: workspaceCwd })
-        : await stageFile({ path, cwd: workspaceCwd });
-
+      const target = { path: args.item.path, oldPath: args.item.oldPath, cwd: workspaceCwd };
+      const result = nextAction === "unstage" ? await unstageFile(target) : await stageFile(target);
       if (!result.ok) {
         setSourceError(result.stderr || i18n.t("editor:editorPanel.gitStageToggleFailed"));
       } else {
@@ -590,10 +583,8 @@ export function EditorPanel(props: EditorPanelProps) {
     setIsScmBusy(true);
     try {
       const result = await discardFile({
-        path: formatSourceControlDiffPath({
-          path: args.item.path,
-          oldPath: args.item.oldPath,
-        }),
+        path: args.item.path,
+        oldPath: args.item.oldPath,
         cwd: workspaceCwd,
       });
       if (!result.ok) {
@@ -607,7 +598,7 @@ export function EditorPanel(props: EditorPanelProps) {
     }
   }
 
-  async function handleSelectDiff(args: { path: string }) {
+  async function handleSelectDiff(args: { path: string; oldPath?: string }) {
     const getDiff = window.api?.sourceControl?.getDiff;
     const requestId = selectedDiffRequestIdRef.current + 1;
     selectedDiffRequestIdRef.current = requestId;
@@ -616,7 +607,7 @@ export function EditorPanel(props: EditorPanelProps) {
       return;
     }
 
-    const result = await getDiff({ path: args.path, cwd: workspaceCwd });
+    const result = await getDiff({ ...args, cwd: workspaceCwd });
     if (selectedDiffRequestIdRef.current !== requestId) {
       return;
     }
@@ -1092,7 +1083,7 @@ export function EditorPanel(props: EditorPanelProps) {
               sourceError={sourceError}
               sourceControlSections={sourceControlSections}
               onCopySourceControlPath={handleCopySourceControlPath}
-              onSelectDiff={(path) => handleSelectDiff({ path })}
+              onSelectDiff={(path, oldPath) => handleSelectDiff({ path, oldPath })}
               onStageAction={handleStageAction}
               onDiscardChange={(item) => handleDiscardChange({ item })}
               sourceHistory={sourceHistory}

@@ -134,7 +134,7 @@ reaches it once, the arrow keys change it, and clicking it keeps you typing):
 Each result shows its repository, workspace, branch and folder, so tasks with
 the same title are told apart, plus its state (Running, Done, Failed, Stopped,
 New) and its last activity. Opening one goes to its repository, then its
-workspace, then the task. The title group excludes archived and delegated tasks. Repositories you removed are not searched. The other commands, Fleet View included, stay in the list in both
+workspace, then the task. The title group excludes archived and delegated tasks. Repositories you removed are not searched. The other commands, Bridge included, stay in the list in both
 scopes.
 
 ### Find Words In Messages
@@ -151,7 +151,7 @@ Existing history is indexed in short background batches. While indexing, a
 progress notice explains that results are still being built. Raw tool payloads,
 attachment bytes and secret metadata are excluded.
 
-In Fleet, turn on **Include message text** beside search to find the same
+In Bridge, turn on **Include message text** beside search to find the same
 content and open its matching message. In a conversation, **Cmd/Ctrl+F** searches
 loaded live text and local index hits for history outside the loaded window, with each message shown once. Use **Load newer
 messages** to return through newer history after jumping to an old match.
@@ -173,12 +173,12 @@ press `Cmd/Ctrl+/` or run **Open keyboard shortcuts** from the palette.
 - `Cmd/Ctrl+P` focuses file quick open in the top bar.
 - `Cmd/Ctrl+,` opens the main Settings dialog.
 - `Cmd/Ctrl+K` then `H` goes home.
-- `Cmd/Ctrl+K` then `F`, `A`, `T`, or `G` opens Fleet View, Schedules, Issues, or Agents.
+- `Cmd/Ctrl+K` then `F`, `A`, `T`, or `G` opens Bridge, Schedules, Issues, or Agents.
 - `Cmd/Ctrl+K` then `B` toggles the left workspace sidebar.
 - `Cmd/Ctrl+K` then `C` toggles the source control (changes) panel.
 - `Cmd/Ctrl+K` then `E` opens Explorer.
 - `Cmd/Ctrl+K` then `I` toggles the Information panel.
-- `Cmd/Ctrl+K` then `S` opens Workspace Tools, and `Cmd/Ctrl+K` then `L` opens a Lens tab.
+- `Cmd/Ctrl+K` then `S` opens Runner, and `Cmd/Ctrl+K` then `L` opens a Lens tab.
 - `Cmd/Ctrl+K` then `\` focuses the editor, and `Cmd/Ctrl+K` then `` ` `` toggles the terminal.
 - The letter after `Cmd/Ctrl+K` is the default; change it under Settings → Keyboard & Commands.
 - `Cmd/Ctrl+Shift+T` reopens the tab you closed last; `Cmd/Ctrl+[` and `Cmd/Ctrl+]` go back and forward.
@@ -210,4 +210,4 @@ Message search also includes archived workspaces. These hits show Archived and o
 
 ## Discover existing tools
 
-Search for **Compare models**, **Schedules**, **Clean up workspaces**, **Fleet View**, **Agents**, **Performance**, **Resource Manager**, or **Secret requests**. Each entry explains its destination. Resource Manager is available without Developer mode; developer diagnostics keep their existing visibility rules.
+Search for **Compare models**, **Schedules**, **Clean up workspaces**, **Bridge**, **Agents**, **Performance**, **Resource Manager**, or **Secret requests**. Each entry explains its destination. Resource Manager is available without Developer mode; developer diagnostics keep their existing visibility rules.

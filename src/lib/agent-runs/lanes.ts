@@ -22,14 +22,15 @@ export interface AgentRunLaneInput {
   currentStageStatus: StageStatus;
   /** An open pull request from this agent run that nobody has reviewed yet. */
   hasOpenPullRequestAwaitingReview: boolean;
-  /** A usage-limit pause's reservation; without a resume time the run needs the user. */
+  /** A usage-limit pause's reservation; without a reservation the run needs the user. */
   usageLimit?: AgentRun["usageLimit"] | null;
+  dailyUsageLimit?: AgentRun["dailyUsageLimit"];
 }
 
 /**
  * - Awaiting sign-off, blocked, stuck, a supervisor pause, a usage limit with
- *   no known reset, or stopped short of the goal: `action-required`.
- * - Running, including watching checks, or waiting for a known usage reset:
+ *   no reservation, or stopped short of the goal: `action-required`.
+ * - Running, including watching checks, or waiting for a usage check:
  *   `in-progress`.
  * - Ended with an open pull request awaiting review: `in-review`.
  * - Ended with nothing open: `idle`.
@@ -46,7 +47,7 @@ export function agentRunWorkQueueLane(input: AgentRunLaneInput): SidebarWorkQueu
         : "in-progress";
     case "paused":
       if (input.pauseReason === "usage-limit") {
-        return awaitsUsageReset({ usageLimit: input.usageLimit ?? undefined }) ? "in-progress" : "action-required";
+        return awaitsUsageReset({ usageLimit: input.usageLimit ?? undefined, dailyUsageLimit: input.dailyUsageLimit }) ? "in-progress" : "action-required";
       }
       // The event it waited for never came, or its turns ran out: the user decides how it goes on.
       if (input.pauseReason === "wait-expired" || input.pauseReason === "limit-reached") return "action-required";
@@ -91,6 +92,7 @@ export function agentRunLanesByWorkspace(details: Iterable<AgentRunDetail>): Rec
       currentStageStatus: currentStageRecord(detail).status,
       hasOpenPullRequestAwaitingReview: false,
       usageLimit: agentRun.usageLimit,
+      dailyUsageLimit: agentRun.dailyUsageLimit,
     });
     if (!lane) continue;
     const current = lanes[agentRun.workspaceId];

@@ -53,7 +53,9 @@ for (const [lang, theme, density] of [["en", "light", "regular"], ["ko", "dark",
       await page.screenshot({ path: testInfo.outputPath(`after-${lang}-${theme}-${width}.png`) });
     }
     await composer.getByRole("button", { name: lang === "ko" ? "보내기" : "Send", exact: true }).click();
-    await expect(page.locator('[data-tars-message-target="checkout"]').last()).toBeVisible();
+    const target = page.locator('[data-tars-message-target="checkout"]').last();
+    await expect(target.locator('[data-tars-record-open="checkout"]')).toBeVisible();
+    await expect(target.locator('[data-tars-record-open-task="checkout"]')).toBeVisible();
     const sent = await page.evaluate(() => JSON.parse(sessionStorage.getItem("stave-preview-conversation")!).messages.at(-1));
     expect(sent.target).toEqual({ responsibilityId: "checkout" });
     await expect(composer.getByRole("button", { name: lang === "ko" ? "선택 해제" : "Clear target", exact: true })).toHaveCount(0);
@@ -71,8 +73,8 @@ test("card follow-up selects rather than sends and clear removes the target", as
   await page.goto("/?stavePreview=tars&outputs=true&tray=true");
   const composer = page.locator("[data-tars-composer]");
   await expect(composer.getByRole("textbox")).toBeEditable();
-  // Follow up is in the card's detail, which the card's title opens.
-  await page.locator('[data-tars-card="search"] [data-tars-card-title]').click();
+  // Follow up is in the card's detail, which the chevron beside the card's title opens.
+  await page.locator('[data-tars-card="search"] [data-tars-card-details]').click();
   await page.locator('[data-tars-card="search"] [data-tars-select-work]').click();
   await expect(composer.locator("[data-tars-work-selection]")).toContainText("Speed up the search index rebuild");
   await expect.poll(() => page.evaluate(() => JSON.parse(sessionStorage.getItem("stave-preview-draft") ?? "null")?.target)).toEqual({ responsibilityId: "search" });

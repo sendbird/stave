@@ -1,5 +1,5 @@
 import { useTranslation } from "@/i18n";
-import type { ReactNode } from "react";
+import { forwardRef, type ComponentPropsWithoutRef, type ReactNode } from "react";
 import { Check, PencilLine } from "lucide-react";
 import { Badge } from "@/components/ui";
 import { Kbd } from "@/components/aui/components/Kbd";
@@ -7,6 +7,7 @@ import { focusRing } from "@/components/aui/recipes/focus-ring";
 import { sx } from "@/components/aui/utils/stylex";
 import { questionOptionRowStyles as styles } from "./question-option-row.styles";
 import type { QuestionOptionRowModel } from "./question-option-rows";
+import { userInputCardStyles } from "./user-input-card.styles";
 
 export { questionOptionRowStyles } from "./question-option-row.styles";
 
@@ -144,3 +145,27 @@ export function QuestionOptionTextRow(args: {
     </label>
   );
 }
+
+/**
+ * The borderless field a `QuestionOptionTextRow` holds for typed words. The
+ * row draws the frame and the focus ring, so the field itself has none.
+ */
+export const QuestionOptionInlineTextarea = forwardRef<
+  HTMLTextAreaElement,
+  Omit<ComponentPropsWithoutRef<"textarea">, "className" | "style" | "rows"> & {
+    xstyle?: Parameters<typeof sx>[number];
+  }
+>(function QuestionOptionInlineTextarea({ xstyle, ...props }, ref) {
+  return (
+    <textarea
+      ref={ref}
+      rows={1}
+      className={sx(
+        userInputCardStyles.customInlineField,
+        userInputCardStyles.customInlineTextarea,
+        xstyle,
+      )}
+      {...props}
+    />
+  );
+});

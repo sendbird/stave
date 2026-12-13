@@ -15,7 +15,7 @@ for (const theme of ["light", "dark"] as const) {
       store.setDarkMode({ enabled: theme === "dark" });
     }, theme);
     for (const [label, kind, agentsTab] of [
-      ["Fleet View", "fleet-view", "agents"],
+      ["Bridge", "fleet-view", "agents"],
       ["Agents", "agents", "agents"],
       // Agent performance is the Agents view's Performance tab.
       ["Agent performance", "agents", "performance"],
@@ -43,7 +43,7 @@ for (const theme of ["light", "dark"] as const) {
         refreshRateLimits: async () => {},
       }));
     });
-    await page.getByRole("button", { name: "Claude usage", exact: true }).click();
+    await page.getByRole("button", { name: "Claude usage unavailable", exact: true }).click();
     const statistics = page.getByRole("button", { name: "View usage statistics", exact: true });
     await expect(statistics).toBeVisible();
     await statistics.click();

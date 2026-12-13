@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { TarsStore } from "../electron/persistence/tars-store";
 import { TarsConversationStore } from "../electron/persistence/tars-conversation-store";
-import { createTarsPrWatcher, TARS_PR_WATCH_MS } from "../electron/host-service/tars-pr-watch";
+import { createTarsPrWatcher, TARS_PR_EXPIRED_RECHECK_MS, TARS_PR_WATCH_MS } from "../electron/host-service/tars-pr-watch";
 import { admitTarsFollowUps } from "../electron/main/tars-follow-up";
 import { tarsGoalReached } from "../src/lib/tars/completion";
 import { parseTarsPrChecks } from "../src/lib/tars/pr-checks";
@@ -17,6 +17,7 @@ import { applyTarsDecision } from "../electron/host-service/tars-decisions";
 import { createTarsConversationService } from "../electron/main/tars-conversation-service";
 import { createTarsInspectionReader } from "../electron/main/tars-inspection-readers";
 import { createTarsRuntime } from "../electron/host-service/tars-runtime";
+import { tarsMergeArchivesCompletedWork } from "../src/lib/tars/merge-archive";
 import { applyAppLocale } from "../src/i18n";
 import { SETTINGS, REGISTRY } from "./tars-test-context";
 import type { TarsResponsibility } from "../src/lib/tars/types";
@@ -358,7 +359,49 @@ test("observed merge completes only the verified matching execution's merge goal
     expect(f.get().state).toBe(merged ? "completed" : "resultReady");
     expect(tarsGoalReached(f.get())).toBe(merged);
     expect(f.calls.every(args => args[1] === "view")).toBe(true);
+    // Only the completion by merge asks for the execution workspace's archive, for the commit that merged.
+    if (merged) expect(f.get().mergeArchive).toEqual({ state: "pending", commit: SHA, attempts: 0, nextAt: f.now(), reason: null, updatedAt: f.now() });
+    else expect(f.get().mergeArchive).toBeUndefined();
   }
+});
+
+test("a pull request goal that completed when the pull request opened asks for the archive once its merge at the published commit is read", async () => {
+  const done = fixture(); done.live.state = "MERGED";
+  await done.watcher.tick();
+  expect(done.get()).toMatchObject({ state: "completed", publication: { watch: { stopped: "merged" } } });
+  expect(done.get().mergeArchive).toEqual({ state: "pending", commit: SHA, attempts: 0, nextAt: done.now(), reason: null, updatedAt: done.now() });
+  // An open pull request asks for nothing.
+  const open = fixture();
+  await open.watcher.tick();
+  expect(open.get().publication?.watch?.stopped).toBeNull();
+  expect(open.get().mergeArchive).toBeUndefined();
+  // A merge of another head is not the merge of what Tars published.
+  const moved = fixture(); moved.live.state = "MERGED"; moved.live.headRefOid = SHA2;
+  await moved.watcher.tick();
+  expect(moved.get().publication?.watch?.stopped).toBe("mergedDifferentHead");
+  expect(moved.get().mergeArchive).toBeUndefined();
+  // Closed without a merge.
+  const closed = fixture(); closed.live.state = "CLOSED";
+  await closed.watcher.tick();
+  expect(closed.get().mergeArchive).toBeUndefined();
+  // Work the user ended themselves keeps its workspace.
+  for (const detailCode of ["finishedByUser", "acceptedWithoutVerification", "userRunAfterPublication"] as const) {
+    const theirs = fixture(); theirs.patch({ detailCode }); theirs.live.state = "MERGED";
+    await theirs.watcher.tick();
+    expect(theirs.get().publication?.watch?.stopped).toBe("merged");
+    expect(theirs.get().mergeArchive).toBeUndefined();
+  }
+  // The rule itself: only the publishing run's completed pull request goal, once, and never while a follow-up is queued.
+  const row = done.row;
+  const merged = { ...row.publication!, checks: { state: "passing" as const, failing: [], checkedAt: START, headSha: SHA }, watch: { startedAt: START, nextAt: START, polls: 1, stopped: "merged" as const, fixRounds: 0 } };
+  expect(tarsMergeArchivesCompletedWork(row, merged)).toBe(true);
+  expect(tarsMergeArchivesCompletedWork({ ...row, agentRunId: "later-run" }, merged)).toBe(false);
+  expect(tarsMergeArchivesCompletedWork({ ...row, executionPending: true }, merged)).toBe(false);
+  expect(tarsMergeArchivesCompletedWork({ ...row, completionGoal: "result" }, merged)).toBe(false);
+  expect(tarsMergeArchivesCompletedWork({ ...row, state: "resultReady" }, merged)).toBe(false);
+  expect(tarsMergeArchivesCompletedWork({ ...row, publication: merged }, merged)).toBe(false);
+  expect(tarsMergeArchivesCompletedWork({ ...row, mergeArchive: { state: "closed", commit: SHA, attempts: 0, reason: null, updatedAt: START } }, merged)).toBe(false);
+  expect(tarsMergeArchivesCompletedWork(row, { ...merged, watch: { ...merged.watch, stopped: "closed" } })).toBe(false);
 });
 
 
@@ -389,4 +432,114 @@ test("GitHub rate limiting retries instead of stopping as an authorization failu
   expect(f.get().publication?.watch).toMatchObject({ stopped: null, polls: 1 });
   f.advance(60_000); await createTarsPrWatcher(f.ports).tick();
   expect(f.get().publication?.checks?.state).toBe("passed");
+});
+
+test("a failed publication whose commit merged through another pull request is recorded as merged", async () => {
+  const f = fixture();
+  const failed = { agentRunId: "run", state: "failed" as const, failedStep: "pr" as const, commit: SHA, branch: "tars/work", base: "gone",
+    commitMessage: "fix: checks", title: "fix: checks", url: null, number: null, error: "pull request create failed", reason: "publishFailed" as const, updatedAt: f.now() };
+  f.patch({ state: "resultReady", resultVerifiedRunId: "run", publication: failed });
+  const merged = { state: "MERGED", number: 9, url: "https://github.com/example/repo/pull/9", headRefName: "tars/work", headRefOid: SHA2, baseRefName: "main", isCrossRepository: false };
+  let listed: unknown[] = [merged];
+  const calls: string[][] = [];
+  const watcher = createTarsPrWatcher({ ...f.ports, run: async (_command, args) => { calls.push([...args]); return { ok: true, code: 0, stdout: JSON.stringify(listed), stderr: "" }; } });
+  // Another commit merged from this branch: the failed publish of this commit still waits for a retry.
+  await watcher.tick();
+  expect(calls).toEqual([["pr", "list", "--head=tars/work", "--state=merged", "--json=state,number,url,headRefName,headRefOid,baseRefName,isCrossRepository"]]);
+  expect(f.get().publication?.state).toBe("failed");
+  // Read on the watch's backoff, never on every five-second tick.
+  await watcher.tick();
+  expect(calls).toHaveLength(1);
+  listed = [{ ...merged, headRefOid: SHA }];
+  f.advance(60_000);
+  await watcher.tick();
+  const row = f.get();
+  expect(row.state).toBe("completed");
+  expect(row.publication).toMatchObject({ state: "opened", number: 9, url: merged.url, base: "main", existing: true, failedStep: null, error: null, reason: null, watch: { stopped: "merged" } });
+  expect(tarsGoalReached(row)).toBe(true);
+  expect(row.mergeArchive).toMatchObject({ state: "pending", commit: SHA, attempts: 0 });
+  // A merged publication is settled: nothing reads it again.
+  f.advance(3_600_000);
+  await watcher.tick();
+  expect(calls).toHaveLength(2);
+});
+
+test("a failed publication of cancelled work, or one read long after it failed, costs no repeated reads", async () => {
+  const f = fixture();
+  const failed = { agentRunId: "run", state: "failed" as const, failedStep: "pr" as const, commit: SHA, branch: "tars/work", base: "main",
+    commitMessage: "fix: checks", title: "fix: checks", url: null, number: null, error: "pull request create failed", reason: "publishFailed" as const, updatedAt: f.now() };
+  f.patch({ state: "resultReady", resultVerifiedRunId: "run", publication: failed });
+  const calls: string[][] = [];
+  const watcher = createTarsPrWatcher({ ...f.ports, run: async (_command, args) => { calls.push([...args]); return { ok: true, code: 0, stdout: "[]", stderr: "" }; } });
+  f.advance(TARS_PR_WATCH_MS + 60_000);
+  await watcher.tick();
+  f.advance(3_600_000);
+  await watcher.tick();
+  expect(calls).toHaveLength(1);
+  f.patch({ state: "cancelled" });
+  const restarted = createTarsPrWatcher({ ...f.ports, run: async (_command, args) => { calls.push([...args]); return { ok: true, code: 0, stdout: "[]", stderr: "" }; } });
+  await restarted.tick();
+  expect(calls).toHaveLength(1);
+  expect(f.get().publication?.state).toBe("failed");
+});
+
+test("an expired watch still reads for a merge at a low rate and completes a merge goal at the verified commit", async () => {
+  const f = fixture(":memory:", "merge"); f.patch({ state: "resultReady", resultVerifiedRunId: "run" });
+  await f.watcher.tick(); f.advance(TARS_PR_WATCH_MS); await f.watcher.tick();
+  expect(f.get()).toMatchObject({ state: "resultReady", publication: { watch: { stopped: "expired" } } });
+  const expired = f.calls.length;
+  // Not on the next ticks: the first merge read waits one slow interval.
+  f.advance(); await f.watcher.tick(); await f.watcher.tick();
+  expect(f.calls).toHaveLength(expired);
+  f.advance(TARS_PR_EXPIRED_RECHECK_MS[0]); await f.watcher.tick(); await f.watcher.tick();
+  expect(f.calls).toHaveLength(expired + 1);
+  // An open pull request changes nothing, and the next read is further away.
+  expect(f.get()).toMatchObject({ state: "resultReady", publication: { watch: { stopped: "expired" } } });
+  f.advance(TARS_PR_EXPIRED_RECHECK_MS[0]); await f.watcher.tick();
+  expect(f.calls).toHaveLength(expired + 1);
+  // A host start reads once, whatever the schedule was.
+  const restarted = createTarsPrWatcher(f.ports);
+  await restarted.tick(); await restarted.tick();
+  expect(f.calls).toHaveLength(expired + 2);
+  // Merged at the published commit completes the work.
+  f.live.state = "MERGED";
+  f.advance(TARS_PR_EXPIRED_RECHECK_MS[0]); await restarted.tick();
+  expect(f.get()).toMatchObject({ state: "completed", publication: { commit: SHA, watch: { stopped: "merged" } } });
+  expect(tarsGoalReached(f.get())).toBe(true);
+  expect(f.calls.every((args) => args[1] === "view")).toBe(true);
+  // Settled: no further reads.
+  const settled = f.calls.length;
+  f.advance(TARS_PR_EXPIRED_RECHECK_MS[3]); await restarted.tick(); await createTarsPrWatcher(f.ports).tick();
+  expect(f.calls).toHaveLength(settled);
+});
+
+test("an expired watch records a merge at a different head without completing the work", async () => {
+  const f = fixture(":memory:", "merge"); f.patch({ state: "resultReady", resultVerifiedRunId: "run" });
+  await f.watcher.tick(); f.advance(TARS_PR_WATCH_MS); await f.watcher.tick();
+  f.live.state = "MERGED"; f.live.headRefOid = SHA2;
+  await createTarsPrWatcher(f.ports).tick();
+  expect(f.get()).toMatchObject({ state: "resultReady", publication: { checks: { headSha: SHA2 }, watch: { stopped: "mergedDifferentHead" } } });
+  expect(f.get().mergeArchive).toBeUndefined();
+});
+
+test("an expired watch records a pull request closed without a merge, and leaves completed or unreadable work alone", async () => {
+  const f = fixture(":memory:", "merge"); f.patch({ state: "resultReady", resultVerifiedRunId: "run" });
+  await f.watcher.tick(); f.advance(TARS_PR_WATCH_MS); await f.watcher.tick();
+  f.live.state = "CLOSED";
+  await createTarsPrWatcher(f.ports).tick();
+  expect(f.get()).toMatchObject({ state: "resultReady", publication: { watch: { stopped: "closed" } } });
+  // Completed work (a pull request goal reached when it opened) is never read after expiry, even at a host start.
+  const done = fixture(); await done.watcher.tick(); done.advance(TARS_PR_WATCH_MS); await done.watcher.tick();
+  const count = done.calls.length;
+  done.live.state = "MERGED";
+  await createTarsPrWatcher(done.ports).tick();
+  expect(done.calls).toHaveLength(count);
+  // A read that fails changes nothing and is tried again only on the slow schedule.
+  const down = fixture(":memory:", "merge"); down.patch({ state: "resultReady", resultVerifiedRunId: "run" });
+  await down.watcher.tick(); down.advance(TARS_PR_WATCH_MS); await down.watcher.tick();
+  const before = down.get().revision;
+  down.unavailable();
+  const restarted = createTarsPrWatcher(down.ports);
+  await restarted.tick(); await restarted.tick();
+  expect(down.get()).toMatchObject({ revision: before, publication: { watch: { stopped: "expired" } } });
 });

@@ -783,6 +783,8 @@ export function collectFleetTarsAttentionItems(
       createdAt: normalizeTimestamp(signal.since),
       waitingSince: normalizeOptionalTimestamp(signal.since),
       detail: signal.prompt?.kind === "resultReady" ? i18n.t("shell:tars.states.resultReady")
+        : signal.prompt?.kind === "publishFailed"
+          ? i18n.t("fleet:tarsAttention.publishFailed", { reason: i18n.t(`shell:tars.publish.reason.${signal.prompt.reason ?? "unknown"}`) })
         : signal.decision
         ? i18n.t(TARS_DECISION_DETAIL_KEY[signal.decision.operation])
         : signal.prompt?.kind === "ask"

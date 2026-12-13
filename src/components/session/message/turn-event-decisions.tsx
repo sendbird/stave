@@ -133,6 +133,7 @@ export function planProgressCount(input: string): string | undefined {
  * anything worth collapsing to.
  */
 export function TraceApproval(args: {
+  grouped?: boolean;
   messageId: string;
   part: ApprovalPart;
   /** The subagent that asked, when the trace found its starting call. */
@@ -162,6 +163,7 @@ export function TraceApproval(args: {
 
   return (
     <ToolApprovalCard
+      density={args.grouped ? "grouped" : "default"}
       data-pending-interaction={
         part.state === "approval-requested" ? "true" : undefined
       }

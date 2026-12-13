@@ -14,6 +14,8 @@ import { listAgents } from "../../src/lib/agents/library";
 import { tarsPlannerAgents } from "../../src/lib/tars/agents";
 import { tarsExecutionTarget } from "../../src/lib/tars/execution-resources";
 import { notifyTarsChanged } from "./tars-events";
+import { tarsPlannerGuard } from "./tars-planner";
+import { tarsPlannerProfileOf, tarsProfileSettings } from "../../src/lib/tars/profiles";
 
 let instance: Promise<ReturnType<typeof createTarsConversationService>> | null = null;
 let stopping = false;
@@ -31,10 +33,17 @@ export function getTarsConversationService() {
       readCi: (url) => readTarsCi(url, invokeHostService),
       inspect: createTarsInspectionReader(store, invokeHostService),
       responsibilities: store.tars,
+      profiles: store.tarsProfiles,
       context: async (message) => {
         const execution = tarsExecutionTarget(message);
         const observedAt = new Date();
-        return { ...observeTarsContext(store, observedAt.toISOString(), message), cwd,
+        // The message's own profile: its portfolio, its instructions and the settings it changes.
+        const profile = store.tarsProfiles.resolve(message.profileId);
+        const described = tarsPlannerProfileOf(profile, store.tarsProfiles.list());
+        const settings = store.tarsConversations.getSettings();
+        return { ...observeTarsContext(store, observedAt.toISOString(), message, profile), cwd,
+          guard: tarsPlannerGuard(message, settings ? tarsProfileSettings(settings, profile) : null),
+          ...(described ? { profile: described } : {}),
           agents: tarsPlannerAgents({ agents: listAgents({ custom: getCustomAgents(), activeOnly: true }),
             allowedAgentIds: message.allowedAgentIds ?? [], executionProviderId: execution.providerId, executionModel: execution.model }) };
       },

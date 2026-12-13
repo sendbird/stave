@@ -79,7 +79,9 @@ describe("Stop on a task whose run Tars holds", () => {
       await host.runtime.drain();
       expect(host.acts.map((input) => [input.operation, input.source, input.expectedRevision])).toEqual([["pause", "task", host.row.revision]]);
       expect(host.runControls).toEqual(["pause"]);
-      expect(host.store.get(host.row.id)?.state).toBe("paused");
+      // The turn is stopped, not the work: Tars still owns it, held only until the user's next turn in the task ends.
+      expect(host.store.get(host.row.id)).toMatchObject({ state: "paused", detailCode: "stoppedInTask", agentRunId: "agent-run-1" });
+      expect(toasts.map((toast) => toast.title)).toEqual([i18n.t("shell:tars.owner.turnStopped")]);
       expect(cancels).toEqual([]);
       expect(childStops).toEqual([]);
       expect(abortedTurns).toEqual(["turn-1"]);
@@ -90,6 +92,27 @@ describe("Stop on a task whose run Tars holds", () => {
         expect([i18n.t("shell:tars.record.operation.pause"), i18n.t(`shell:tars.record.by.you.${records[0]!.source}`), i18n.t("shell:tars.record.status.applied")])
           .toEqual(["일시 정지", "작업 화면에서 직접 한 일입니다", "적용됨"]);
       } finally { applyAppLocale("en"); await i18n.changeLanguage("en"); }
+    } finally { host.close(); }
+  });
+
+  test("after a Stop, Tars resumes the run by itself once the user's next turn in the task has ended", async () => {
+    let userTurnEnded = false;
+    const host = tarsHostBridge({}, { userTurnEndedSince: async () => userTurnEnded });
+    const pass = async () => { host.runtime.requestTick(); await host.runtime.drain(); await Promise.resolve(); await host.runtime.drain(); };
+    try {
+      installWindow(host.bridge);
+      stop();
+      await settle(turnStopped);
+      await host.runtime.drain();
+      // No turn of the user's ended yet: the run stays held and nothing restarts the stopped turn.
+      await pass();
+      expect(host.runControls).toEqual(["pause"]);
+      expect(host.store.get(host.row.id)?.state).toBe("paused");
+      userTurnEnded = true;
+      await pass();
+      expect(host.runControls).toEqual(["pause", "resume"]);
+      expect(host.store.get(host.row.id)).toMatchObject({ state: "running", agentRunId: "agent-run-1" });
+      expect(cancels).toEqual([]);
     } finally { host.close(); }
   });
 

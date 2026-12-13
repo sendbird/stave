@@ -1,6 +1,6 @@
 import { REVIEW_AGENT_ID } from "../agents/review-before-done";
 import type { AiStage, WorkflowStage } from "../workflows/schema";
-import { unmetInheritedWorkspaceChecks } from "./acceptance";
+import { unmetInheritedWorkspaceChecks, unverifiedStageCriteria } from "./acceptance";
 import { collectAcceptanceCriteria } from "./briefing";
 import { currentStageRecord, latestStageRecord, type AgentRun, type AgentRunAggregate, type CompleteStageReport } from "./domain";
 import { admittedWorkspaceScripts, latestWorkspaceScriptResults } from "./workspace-check";
@@ -81,6 +81,10 @@ export function describeStageReportReceipt(aggregate: AgentRunAggregate): string
     lines.push(`Host checks passed on ${revision.cleanCommit ? "commit " + revision.cleanCommit : "workspace revision " + revision.revision}: ${JSON.stringify(passed.map((check) => check.scriptId))}.`);
   } else {
     lines.push("No matching host script pass for this stage's report revision. Cite direct checks separately.");
+  }
+  const unverified = unverifiedStageCriteria(aggregate, current);
+  if (unverified.length) {
+    lines.push(`Reported unverified: ${JSON.stringify(unverified)}. This does not hold the stage. Each stays in the report, later stages and the user see it as not verified, and your reply to the user must name it as not verified.`);
   }
   if (review) {
     lines.push(`Latest independent review report: ${review.verdict}; pinned commit: ${review.revision.cleanCommit}.`);

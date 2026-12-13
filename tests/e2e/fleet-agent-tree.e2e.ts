@@ -198,7 +198,7 @@ async function startTurn(page: Page) {
 
 /** Fleet opens on the Tree layout, the default. */
 async function openFleet(page: Page) {
-  await page.getByTestId("top-bar").getByRole("button", { name: "Open Fleet View" }).click();
+  await page.getByTestId("top-bar").getByRole("button", { name: "Open Bridge" }).click();
   const layout = page.getByRole("radiogroup", { name: "Board layout" });
   await expect(layout.getByRole("radio", { name: "Tree" })).toHaveAttribute("aria-checked", "true");
   return layout;
@@ -313,9 +313,10 @@ test("Fleet's Tree layout shows tasks as agents and opens their subagent trees f
   const treeBox = await box(tree);
   expect(treeBox.x).toBeGreaterThanOrEqual(leadBox.x + leadBox.width);
   expect(Math.abs(treeBox.y - (await box(cards.first())).y)).toBeLessThanOrEqual(1);
-  // The agents line up under the toolbar's inset (its filter group's start).
-  const toolbarStart = await box(page.getByRole("radiogroup", { name: "Board filter" }));
-  expect(Math.abs(leadBox.x - toolbarStart.x)).toBeLessThanOrEqual(1);
+  // The rows, including their selection checkboxes, line up under the toolbar's inset (its grouping control's start).
+  const toolbarStart = await box(page.getByRole("radiogroup", { name: "Group tasks" }));
+  const leadRow = await box(lead.locator("xpath=ancestor::*[@data-fleet-select-key][1]"));
+  expect(Math.abs(leadRow.x - toolbarStart.x)).toBeLessThanOrEqual(1);
   // The tree stops at its reading width; the rest of the row stays empty.
   expect(treeBox.width).toBeLessThanOrEqual((await remPx(page, 42)) + 1);
   const fleetBox = await box(fleet);
@@ -378,7 +379,8 @@ test("Fleet's Tree layout shows tasks as agents and opens their subagent trees f
   const narrowLeadBox = await box(narrowLead);
   const narrowTreeBox = await box(tree);
   expect(narrowTreeBox.y).toBeGreaterThanOrEqual(narrowLeadBox.y + narrowLeadBox.height);
-  expect(Math.abs(narrowTreeBox.x - narrowLeadBox.x)).toBeLessThanOrEqual(1);
+  const narrowRow = await box(narrowLead.locator("xpath=ancestor::*[@data-fleet-select-key][1]"));
+  expect(Math.abs(narrowTreeBox.x - narrowRow.x)).toBeLessThanOrEqual(1);
   await page.screenshot({ path: testInfo.outputPath("fleet-tree-narrow.png") });
 
   // The waiting review's shortcut opens its own task.
@@ -398,7 +400,7 @@ test("Fleet's Tree layout shows tasks as agents and opens their subagent trees f
   await layout.getByRole("radio", { name: "Cards" }).click();
   await expect(layout.getByRole("radio", { name: "Cards" })).toHaveAttribute("aria-checked", "true");
   await page.getByTestId("close-fleet-view").click();
-  await page.getByTestId("top-bar").getByRole("button", { name: "Open Fleet View" }).click();
+  await page.getByTestId("top-bar").getByRole("button", { name: "Open Bridge" }).click();
   await expect(layout.getByRole("radio", { name: "Cards" })).toHaveAttribute("aria-checked", "true");
   // The saved profile carries the choice, so reading it again (the next
   // launch) keeps Cards. (A reload would rerun this test's seed.)

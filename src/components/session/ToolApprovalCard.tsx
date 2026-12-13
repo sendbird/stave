@@ -229,7 +229,7 @@ export type ToolApprovalCardProps = {
   part: ApprovalPart;
   onDecide: (decision: ToolApprovalDecision) => void;
   /** `compact` outside the transcript: the composer, a child slot, Fleet. */
-  density?: "default" | "compact";
+  density?: "default" | "compact" | "grouped";
   /** Controlled in-flight state; omit to let the card track its own. */
   busy?: boolean;
   /**

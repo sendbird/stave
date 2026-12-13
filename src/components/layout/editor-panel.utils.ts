@@ -1,5 +1,5 @@
 import { i18n } from "@/i18n";
-import { resolveSourceControlDiffPaths } from "@/lib/source-control-diff";
+import { formatSourceControlDiffPath } from "@/lib/source-control-diff";
 import {
   getSourceControlDisplayCode,
   hasSourceControlConflicts,
@@ -277,12 +277,9 @@ export function buildExplorerIndex(args: { files: string[]; filter?: string }): 
 }
 
 export function buildSourceControlItemViewModel(args: { item: SourceControlStatusItem; verificationStatus?: FileVerificationStatus }): SourceControlItemViewModel {
-  const displayPath = resolveSourceControlDiffPaths({
-    rawPath: args.item.path,
-    oldPath: args.item.oldPath,
-  });
-  const workingTreeSegments = displayPath.workingTreePath.split("/").filter(Boolean);
-  const fileName = workingTreeSegments.at(-1) ?? displayPath.workingTreePath ?? displayPath.displayPath;
+  const { path, oldPath } = args.item;
+  const workingTreeSegments = path.split("/").filter(Boolean);
+  const fileName = workingTreeSegments.at(-1) ?? path;
   const directoryLabel = workingTreeSegments.length > 1
     ? workingTreeSegments.slice(0, -1).join("/")
     : i18n.t("editor:editorPanelUtils.repositoryRoot");
@@ -318,10 +315,10 @@ export function buildSourceControlItemViewModel(args: { item: SourceControlStatu
     hasUnstagedChanges,
     isConflict,
     isUntracked,
-    pathDetail: displayPath.headPath !== displayPath.workingTreePath
-      ? i18n.t("editor:editorPanelUtils.renamedFrom", { value1: displayPath.headPath })
+    pathDetail: oldPath && oldPath !== path
+      ? i18n.t("editor:editorPanelUtils.renamedFrom", { value1: oldPath })
       : directoryLabel,
-    pathLabel: displayPath.displayPath,
+    pathLabel: formatSourceControlDiffPath(args.item),
     sectionId,
     verificationStatus: args.verificationStatus,
   };

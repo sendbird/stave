@@ -2,6 +2,8 @@ import * as stylex from "@stylexjs/stylex";
 
 import { vars } from "@/components/aui/tokens/tokens.stylex";
 
+const narrowActions = "@container (max-width: 22rem)";
+
 export const conversationTurnActionsStyles = stylex.create({
   groupPreview: {
     display: "grid",
@@ -50,7 +52,12 @@ export const conversationTurnActionsStyles = stylex.create({
   // Fills the rest of the message action row and packs the actions at its
   // end, so a no-snapshot caption can take the free space between them. The
   // actions wrap only when they cannot fit side by side at all.
+  historyAction: { display: { default: "inline-flex", [narrowActions]: "none" } },
+  more: { display: { default: "none", [narrowActions]: "flex" } },
   groupInline: {
+    containerType: "inline-size",
+    flexBasis: "14rem",
+    minWidth: 0,
     alignItems: "center",
     display: "flex",
     flexGrow: 1,

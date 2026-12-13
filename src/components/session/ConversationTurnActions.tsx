@@ -5,9 +5,9 @@ import { TarsFollowUpAction } from "./TarsFollowUpAction";
 import { i18n, useTranslation } from "@/i18n";
 import { useState } from "react";
 import { transition } from "@/components/aui/recipes/transition";
-import { GitFork, Undo2 } from "lucide-react";
+import { Ellipsis, GitFork, Undo2 } from "lucide-react";
 import { MessageAction } from "@/components/ai-elements";
-import { Button, Loader, toast } from "@/components/ui";
+import { Button, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger, Loader, toast } from "@/components/ui";
 import {
   Dialog,
   DialogContent,
@@ -116,6 +116,7 @@ export function ConversationTurnActions(props: {
           data-conversation-turn-action="fork"
           className={sx(
             preview ? styles.actionPreview : styles.actionInline,
+            !preview && styles.historyAction,
             forkDisabled && styles.actionDisabled,
             transition.control,
           )}
@@ -137,6 +138,7 @@ export function ConversationTurnActions(props: {
           data-conversation-turn-action="rollback"
           className={sx(
             preview ? styles.actionPreview : styles.actionInline,
+            !preview && styles.historyAction,
             preview && props.state.rollback.enabled && styles.rollbackPreview,
             rollbackDisabled && styles.actionDisabled,
             // `control`, not `colors`: the disabled arm moves `opacity` too.
@@ -160,6 +162,27 @@ export function ConversationTurnActions(props: {
         <ForkReturnAction taskId={props.taskId} messageId={props.messageId} variant={preview ? "preview" : "inline"} />
         <HandoffFollowUpAction taskId={props.taskId} messageId={props.messageId} variant={preview ? "preview" : "inline"} />
         <TarsFollowUpAction taskId={props.taskId} messageId={props.messageId} variant={preview ? "preview" : "inline"} />
+        {!preview ? (
+          <div className={sx(styles.more)}>
+            <DropdownMenu>
+              <DropdownMenuTrigger render={
+                <Button type="button" variant="ghost" size="sm" aria-label={i18n.t("session:conversationTurnActions.more")}>
+                  <Ellipsis className={sx(styles.iconSm)} aria-hidden />
+                </Button>
+              } />
+              <DropdownMenuContent align="end">
+                <DropdownMenuItem disabled={forkDisabled} title={props.state.fork.reason} onSelect={() => void forkHere()}>
+                  <GitFork className={sx(styles.iconSm)} />
+                  {i18n.t("session:conversationTurnActions.conversationTurnActions")}
+                </DropdownMenuItem>
+                <DropdownMenuItem disabled={rollbackDisabled} title={props.state.rollback.reason} onSelect={() => setRollbackDialogOpen(true)}>
+                  <Undo2 className={sx(styles.iconSm)} />
+                  {i18n.t("session:conversationTurnActions.conversationTurnActions2")}
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </div>
+        ) : null}
       </div>
 
       <Dialog open={rollbackOpen} onOpenChange={setRollbackDialogOpen}>

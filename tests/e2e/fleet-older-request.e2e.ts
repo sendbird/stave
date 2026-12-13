@@ -203,7 +203,7 @@ test("a Fleet row finds a waiting question older than the loaded messages and of
 
   await page
     .getByTestId("top-bar")
-    .getByRole("button", { name: "Open Fleet View" })
+    .getByRole("button", { name: "Open Bridge" })
     .click();
   const needs = page.getByRole("region", { name: "Action required" });
   const row = needs.locator('[data-inbox-entry^="interaction:user-input"]');

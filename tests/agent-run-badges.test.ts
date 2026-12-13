@@ -59,7 +59,7 @@ const ROWS: Row[] = [
     en: ["Working", () => `Waiting · Usage limit (resumes ${formatDateTime(resumeAt)})`],
     ko: ["작업 중", () => `대기 · 사용량 한도 (${formatDateTime(resumeAt)} 재개)`],
   },
-  { name: "paused at a usage limit without a reset", detail: runs.usageUnknown, expected: halted, en: ["Halted", "Usage limit"], ko: ["멈춤", "사용량 한도"] },
+  { name: "paused at a usage limit without a reset", detail: runs.usageUnknown, expected: waiting, en: ["Working", "Usage limit"], ko: ["작업 중", "사용량 한도"] },
   { name: "paused after a wait expired", detail: runs.waitExpired, expected: halted, en: ["Halted", "Wait expired"], ko: ["멈춤", "대기 만료"] },
   { name: "a blocked stage", detail: runs.blocked, expected: halted, en: ["Halted", "Blocked"], ko: ["멈춤", "막힘"] },
   { name: "a stuck stage", detail: runs.stuck, expected: { ...halted, recovery: "retry-stage" }, en: ["Halted", "Blocked"], ko: ["멈춤", "막힘"] },
@@ -98,7 +98,7 @@ describe("agent run badges: the projection table", () => {
   });
 
   test("an open decision turns only a running run to Needs your answer", () => {
-    for (const detail of [runs.paused, runs.takenOver, runs.usageUnknown, runs.waitExpired, runs.ready, runs.stopped]) {
+    for (const detail of [runs.paused, runs.takenOver, runs.waitExpired, runs.ready, runs.stopped]) {
       expect(describeAgentRunStatus(detail, "question").badge).toBe(describeAgentRunStatus(detail).badge);
     }
   });

@@ -9,6 +9,7 @@ import type {
 } from "./conversation";
 import type { TarsNeverRuleMatch } from "./autonomy";
 import { canContinueTarsControl } from "./continuation";
+import { isTarsPrWatchMerged } from "./pr-checks";
 import type { TarsActivity, TarsDecisionKind, TarsPendingRequest, TarsQuestionPreview, TarsResponsibility } from "./types";
 
 /**
@@ -105,12 +106,17 @@ export function tarsRecordedHoldReason(views: readonly Pick<TarsDecisionView, "k
   return null;
 }
 
-/** Actions held by the shared proposal path: new work, priority changes and workspace information edits. */
-export type TarsWorkProposalAction = Extract<TarsDecisionAction, { kind: "delegate" | "reprioritize" | "workspace" }>;
+/** Actions held by the shared proposal path: new work, priority changes, workspace information edits and pull request merges. */
+export type TarsWorkProposalAction = Extract<TarsDecisionAction, { kind: "delegate" | "reprioritize" | "workspace" | "merge" }>;
 
 /** Whether a receipt is a work proposal the host held (or had held) for the user's confirmation. */
 export function isTarsWorkProposal<R extends Pick<TarsActionReceipt, "action">>(receipt: R): receipt is R & { action: TarsWorkProposalAction } {
-  return receipt.action.kind === "delegate" || receipt.action.kind === "reprioritize" || receipt.action.kind === "workspace";
+  return receipt.action.kind === "delegate" || receipt.action.kind === "reprioritize" || receipt.action.kind === "workspace" || receipt.action.kind === "merge";
+}
+
+/** The name a held proposal's card and record use: a merge is named by its mode, every other proposal by its kind. */
+export function tarsProposalName(action: TarsWorkProposalAction): "delegate" | "reprioritize" | "workspace" | "merge" | "autoMerge" {
+  return action.kind === "merge" ? action.mode : action.kind;
 }
 
 /**
@@ -211,7 +217,7 @@ export function isTarsAnswerSettling(answer: Pick<TarsDecisionAnswer, "status" |
 /** The responsibilities a decision's options control: one for a proposal, each control target for an ask. */
 export function tarsDecisionTargets(receipt: Pick<TarsActionReceipt, "action">): string[] {
   const { action } = receipt;
-  if (action.kind === "control") return [action.responsibilityId];
+  if (action.kind === "control" || action.kind === "merge") return [action.responsibilityId];
   if (action.kind !== "ask") return [];
   return [...new Set(action.options.flatMap((option) => option.effect.kind === "control" ? [option.effect.responsibilityId] : []))];
 }
@@ -274,6 +280,8 @@ export function projectTarsDecisions(sources: TarsDecisionSources): TarsDecision
   function targetsOf(targets: TarsDecisionView["targets"], options: TarsDecisionView["options"]): "live" | "unknown" | "targetMoved" | "targetEnded" {
     if (!targets.length) return "live";
     if (!rows) return "unknown";
+    // A merge card names its work but is not bound to its revision or to an unended state (see where it is projected).
+    if (options.some((option) => option.kind === "proposal" && option.action.kind === "merge")) return "live";
     const continuation = (target: TarsDecisionView["targets"][number]) => { const row = rows.get(target.responsibilityId); return row && options.some((option) => option.kind === "control" && option.control.responsibilityId === target.responsibilityId && canContinueTarsControl(row, target.expectedRevision, option.control.operation)); };
     if (targets.some((target) => { const row = rows.get(target.responsibilityId); return !row || ENDED.has(row.state) && !continuation(target); })) return "targetEnded";
     return targets.some((target) => rows.get(target.responsibilityId)!.revision !== target.expectedRevision && !continuation(target)) ? "targetMoved" : "live";
@@ -317,13 +325,19 @@ export function projectTarsDecisions(sources: TarsDecisionSources): TarsDecision
       // The host settles the proposal with its confirmation's outcome, so any answer to it is final.
       const answer = settling.get(id) ?? failures.get(id) ?? null;
       if (receipt.status !== "proposed" && !answer) continue;
+      // A pull request's watch saves its checks on the work every few minutes, so a merge card is not bound to the
+      // work's revision: the host checks the published commit when it is confirmed. It stops waiting only once the
+      // work is gone or cancelled, or its pull request merged or closed.
+      const merging = receipt.action.kind === "merge" ? rows?.get(receipt.action.responsibilityId) : undefined;
+      const mergeSettled = receipt.action.kind === "merge" && rows !== null && (!merging || merging.state === "cancelled"
+        || isTarsPrWatchMerged(merging.publication?.watch?.stopped) || merging.publication?.watch?.stopped === "closed");
       views.push(settle({ id, kind: "confirm", messageId: receipt.messageId, actionIndex: receipt.actionIndex, question: null,
-        targets: receipt.action.kind === "reprioritize" ? [{ responsibilityId: receipt.action.responsibilityId, expectedRevision: receipt.action.expectedRevision }] : [],
-        // A rule match or a tool request needs an explicit choice, never Enter or "yes".
+        targets: receipt.action.kind === "reprioritize" || receipt.action.kind === "merge" ? [{ responsibilityId: receipt.action.responsibilityId, expectedRevision: receipt.action.expectedRevision }] : [],
+        // A rule match, a tool request or a merge needs an explicit choice, never Enter or "yes".
         options: [{ kind: "proposal", action: receipt.action, label: null, rationale: null }],
-        recommended: receipt.matchedRules?.length || (receipt.action.kind === "delegate" && receipt.action.useConversationTools) ? null : 0,
+        recommended: receipt.matchedRules?.length || (receipt.action.kind === "delegate" && receipt.action.useConversationTools) || receipt.action.kind === "merge" ? null : 0,
         answer, record: null, since: receipt.updatedAt,
-        ...(receipt.matchedRules ? { matchedRules: receipt.matchedRules } : {}) }, null, message.origin, later));
+        ...(receipt.matchedRules ? { matchedRules: receipt.matchedRules } : {}) }, !answer && mergeSettled ? "settled" : null, message.origin, later));
     } else if (action.kind === "control" && isTarsHoldableAction(action)) {
       const id = tarsConfirmationRequestId(receipt.messageId, receipt.actionIndex);
       // The host settles a proposal with its confirmation's outcome, so any answer to it is final.
@@ -428,7 +442,8 @@ export function bindTarsShortAnswer(text: string, answerable: readonly TarsDecis
 
 /** Whether choosing an option cannot be undone. */
 export function isIrreversibleOption(option: TarsDecisionOption) {
-  return option.kind === "prReview" && option.effect.choice === "ready" || option.kind === "control" && TARS_IRREVERSIBLE_OPERATIONS.has(option.control.operation);
+  return option.kind === "prReview" && option.effect.choice === "ready" || option.kind === "control" && TARS_IRREVERSIBLE_OPERATIONS.has(option.control.operation)
+    || option.kind === "proposal" && option.action.kind === "merge";
 }
 
 /**
@@ -468,9 +483,12 @@ export function describeTarsDecisionForModel(view: TarsDecisionView): string {
   if (view.kind === "ask") return `Question: ${view.question ?? ""}\nOptions: ${view.options.map((option, index) =>
     `${index + 1}. ${option.kind === "verify" || option.kind === "proposal" ? option.kind : option.label ?? option.kind}`).join("; ")}`;
   const first = view.options[0];
+  const proposal = first?.kind === "proposal" ? first.action : null;
   // i18n-ignore: model-facing context
-  if (first?.kind === "proposal") return first.action.kind === "workspace" ? `Proposed workspace edit ${first.action.operation} in ${first.action.workspaceId}.` : first.action.kind === "delegate" ? `Proposed new work "${first.action.title}", waiting for the user's confirmation.`
-    : `Proposed priority ${first.action.priority} for responsibility ${first.action.responsibilityId} at revision ${first.action.expectedRevision}.`;
+  if (proposal?.kind === "merge") return `Proposed ${proposal.mode === "autoMerge" ? "auto-merge" : "merge"} of the pull request of responsibility ${proposal.responsibilityId}, waiting for the user's confirmation.`;
+  // i18n-ignore: model-facing context
+  if (proposal) return proposal.kind === "workspace" ? `Proposed workspace edit ${proposal.operation} in ${proposal.workspaceId}.` : proposal.kind === "delegate" ? `Proposed new work "${proposal.title}", waiting for the user's confirmation.`
+    : `Proposed priority ${proposal.priority} for responsibility ${proposal.responsibilityId} at revision ${proposal.expectedRevision}.`;
   const control = first?.kind === "control" ? first.control : null;
   // i18n-ignore: model-facing context
   return control ? `Proposed control ${control.operation} for responsibility ${control.responsibilityId} at revision ${control.expectedRevision}.` : "Decision";

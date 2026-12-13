@@ -8,7 +8,7 @@ import { revisionsMatch, type WorkspaceRevision } from "../../src/lib/agent-runs
 import { buildTarsPublicationBody, TARS_UNVERIFIED_NOTE } from "../../src/lib/tars/publication-body";
 import type { TarsReportModel } from "../../src/lib/tars/report-model";
 import type { TarsResponsibility } from "../../src/lib/tars/types";
-import { isTarsObservingUserRun } from "../../src/lib/tars/ownership";
+import { isTarsFollowedRun, isTarsObservingUserRun } from "../../src/lib/tars/ownership";
 import { isTarsStorageBusy, TarsStorageBusyError, type TarsConversationStore, type TarsProposalRef } from "../persistence/tars-conversation-store";
 import type { TarsStore } from "../persistence/tars-store";
 import { parseGitRemoteRepository } from "./git-remote-repository";
@@ -31,7 +31,7 @@ export type TarsPublishRunner = (command: "git" | "gh" | "ssh", args: readonly s
 export interface TarsPublishWorkspace { path: string; base: string | null; repositoryName: string }
 
 export interface TarsPublishPorts {
-  conversations: Pick<TarsConversationStore, "recordPublish" | "settlePublish" | "getPublish" | "getReceipt" | "isPublishProposalOpen" | "listPublishes" | "hasOpenDelivery">;
+  conversations: Pick<TarsConversationStore, "recordPublish" | "holdPublish" | "settlePublish" | "getPublish" | "getReceipt" | "isPublishProposalOpen" | "listPublishes" | "hasOpenDelivery">;
   responsibilities: Pick<TarsStore, "get" | "patch" | "snapshot">;
   /** Null when the execution workspace is no longer registered or its directory is gone. */
   resolveWorkspace: (row: TarsResponsibility) => Promise<TarsPublishWorkspace | null>;
@@ -81,6 +81,8 @@ interface TarsPublishFacts {
   cwd: string | null;
   base: string | null;
   sourceBase: string | null;
+  /** The intended base that origin does not have, when `base` is the remote default that replaced it in this read. */
+  missingBase: string | null;
   head: string;
   repository: string | null;
   repositoryUrl: string | null;
@@ -152,7 +154,7 @@ async function resolveSshOrigin(ports: TarsPublishPorts, cwd: string, remote: st
 
 async function inspect(row: TarsResponsibility, ports: TarsPublishPorts): Promise<TarsPublishFacts> {
   const head = row.publication?.number ? row.publication.branch : tarsPublishHeadBranch(row);
-  const facts: TarsPublishFacts = { cwd: null, base: null, sourceBase: null, head, repository: null, repositoryUrl: null, dirty: [], changedFiles: null, ahead: null, reason: null, error: null };
+  const facts: TarsPublishFacts = { cwd: null, base: null, sourceBase: null, missingBase: null, head, repository: null, repositoryUrl: null, dirty: [], changedFiles: null, ahead: null, reason: null, error: null };
   const stop = (reason: TarsPublishReason, error: string) => { facts.reason ??= reason; facts.error ??= error; return facts; };
   const workspace = row.executionWorkspaceId ? await ports.resolveWorkspace(row) : null;
   if (!workspace) return stop("noWorkspace", "The work's execution workspace is no longer available.");
@@ -176,8 +178,10 @@ async function inspect(row: TarsResponsibility, ports: TarsPublishPorts): Promis
   const refs = await readOriginRefs(git, [facts.base!]);
   if (!refs) return stop("baseUnavailable", "Could not read branches from origin.");
   if (!refs.commits.has(`refs/heads/${facts.base}`)) {
+    // A base origin does not have is replaced by origin's default branch without asking; the publication records the change.
     if (row.publication?.url || row.publication?.number || !refs.defaultBranch || refs.defaultBranch === facts.head)
       return stop("baseUnavailable", "The pull request base is missing and cannot be switched to the remote default.");
+    facts.missingBase = facts.base;
     facts.base = refs.defaultBranch;
   }
   if (facts.base === facts.head) return stop("wrongBranch", "The work's branch is the base branch; Tars never pushes to it.");
@@ -203,6 +207,9 @@ async function inspect(row: TarsResponsibility, ports: TarsPublishPorts): Promis
   if (!row.publication?.commit) {
     if (facts.ahead === null) stop("baseUnavailable", "The base branch has no locally available commit history. Fetch the base branch before retrying.");
     else if (!changed.size && !facts.ahead) stop("noChanges", "Nothing is uncommitted and no commit is ahead of the base branch.");
+  } else if (facts.missingBase && facts.ahead === 0) {
+    // A commit saved against the missing base is not known to be ahead of the default that replaces it.
+    stop("noChanges", `The remote default branch ${facts.base} already contains this work, so there is no pull request to open against it.`);
   }
   const readRepo = (name: string) => ports.run("gh", ["repo", "view", name, "--json", "nameWithOwner,url"], workspace.path);
   let repoName = `${origin.host}/${origin.owner}/${origin.name}`;
@@ -420,7 +427,8 @@ export function createTarsPublisher(ports: TarsPublishPorts) {
         }
         if (remote?.commits.get(headRef) !== verifiedHead)
           fail("publishFailed", "The remote work branch does not point to the verified commit. Check the branch before retrying.");
-        const body = buildTarsPublicationBody({ title: row.title, report, source: record.source, unverified: tarsResultStanding(row) === "unverified" });
+        const body = buildTarsPublicationBody({ title: row.title, report, source: record.source, unverified: tarsResultStanding(row) === "unverified",
+          baseChange: publication.sourceBase ? { base, sourceBase: publication.sourceBase } : null });
         const draft = tarsResultStanding(row) !== "verified";
         const created = await gh(tarsPublishCommands.create({ base, head, title: record.title, body, draft }));
         if (!created.ok && (ghMissing(created) || ghSignedOut(created))) fail("ghUnavailable", diagnostic(created, "GitHub CLI is unavailable."));
@@ -448,7 +456,26 @@ export function createTarsPublisher(ports: TarsPublishPorts) {
     }
   }
 
-  async function settle(record: TarsPublishRecord): Promise<TarsPublishResult> {
+  /**
+   * An automatic publication refused before its first step leaves no card the
+   * user saw, so the refusal is saved on the result as a failed publication:
+   * the work then asks the user (`isTarsPublicationFailed`) with the reason and
+   * the same Retry a failed step offers. Only for a result that still waits at
+   * the revision it was admitted at, has no publication yet and whose branches
+   * were read; a confirmation the user clicked already shows its refusal.
+   */
+  function noteAutomaticRefusal(record: TarsPublishRecord, facts: TarsPublishFacts, reason: TarsPublishReason, error: string) {
+    const base = facts.sourceBase ?? facts.base;
+    const row = ports.responsibilities.get(record.responsibilityId);
+    if (record.source !== "automatic" || !base || !row || row.state !== "resultReady" || row.publication || row.revision !== record.expectedRevision) return;
+    try {
+      save(row.id, { ...(row.agentRunId ? { agentRunId: row.agentRunId } : {}), state: "failed", failedStep: "commit", commit: null,
+        branch: facts.head, base, commitMessage: record.commitMessage, title: record.title, url: null, number: null,
+        error: error.slice(0, 2_000) || "The work could not be published.", reason, updatedAt: now() });
+    } catch (saveError) { if (!(saveError instanceof TarsPublishRejection)) ports.onError?.(saveError); }
+  }
+
+  async function settle(record: TarsPublishRecord, checkPolicy?: () => boolean): Promise<TarsPublishResult> {
     const reject = (reason: TarsPublishReason, error: string) => ({ record: ports.conversations.settlePublish(record.requestId, { status: "rejected", reason, error }, now()) });
     // A retry of this same request after a lock wait finds the revision moved by its own saved steps;
     // it was admitted at its revision before it started, so it continues instead of reading as stale.
@@ -459,18 +486,31 @@ export function createTarsPublisher(ports: TarsPublishPorts) {
       const startedHere = row?.publication !== undefined && isTarsPublicationUnfinished(row.publication) && row.publication.updatedAt >= record.createdAt;
       return admitTarsPublish(row, startedHere ? { expectedRevision: row!.revision } : record);
     };
+    const requiresConfirmation = () => record.source === "automatic" &&
+      (isTarsFollowedRun(ports.responsibilities.get(record.responsibilityId)) || checkPolicy?.());
+    const hold = () => record.proposal ? { record: ports.conversations.holdPublish(record.requestId, now()) }
+      : reject("notOwned", "Publishing the result of your own run requires confirmation.");
     try {
+      if (requiresConfirmation()) return hold();
       const row = admit();
       const facts = await inspect(row, ports);
-      if (facts.reason) return reject(facts.reason, facts.error ?? "The work cannot be published.");
+      if (requiresConfirmation()) return hold();
+      if (facts.reason) {
+        noteAutomaticRefusal(record, facts, facts.reason, facts.error ?? "The work cannot be published.");
+        return reject(facts.reason, facts.error ?? "The work cannot be published.");
+      }
       const expectedBase = record.expectedBase ?? row.publication?.base ?? facts.sourceBase;
-      if (expectedBase !== facts.base)
+      // Expecting the base origin no longer has is not staleness: the remote default replaces it, for automatic and confirmed publishes alike.
+      if (expectedBase !== facts.base && expectedBase !== facts.missingBase) {
+        noteAutomaticRefusal(record, facts, "stale", "The remote base changed. Open the publication card again to confirm the current base.");
         return reject("stale", "The remote base changed. Open the publication card again to confirm the current base.");
+      }
       // Re-read after the asynchronous inspection: the work must still be where the user saw it.
       const current = admit();
       const publication = await execute(current, record, facts);
       return { record: ports.conversations.settlePublish(record.requestId,
-        { status: "applied", url: publication.url!, number: publication.number, existing: publication.existing }, now()) };
+        { status: "applied", url: publication.url!, number: publication.number, existing: publication.existing,
+          base: publication.base, sourceBase: publication.sourceBase }, now()) };
     } catch (error) {
       if (isTarsStorageBusy(error)) throw new TarsStorageBusyError();
       if (error instanceof TarsPublishRejection || error instanceof TarsPublishStepFailure) return reject(error.reason, error.message);
@@ -482,11 +522,15 @@ export function createTarsPublisher(ports: TarsPublishPorts) {
    * A confirmation names its proposal by request id and must repeat it
    * exactly: it may only publish what the user was shown.
    */
-  function confirmedProposal(input: { requestId: string; responsibilityId: string; expectedRevision: number }): TarsProposalRef | null {
+  function confirmedProposal(input: { requestId: string; responsibilityId: string; expectedRevision: number; source: TarsPublishRecord["source"] }): TarsProposalRef | null {
     const ref = parseTarsPublishProposalRequestId(input.requestId);
     if (!ref) return null;
     const action = ports.conversations.getReceipt(ref.messageId, ref.actionIndex)?.action;
-    if (action?.kind !== "publish" || action.responsibilityId !== input.responsibilityId || action.expectedRevision !== input.expectedRevision)
+    const record = ports.conversations.getPublish(input.requestId);
+    const expectedRevision = record?.status === "awaitingConfirmation" && input.source !== "automatic"
+      ? ports.responsibilities.get(input.responsibilityId)?.revision
+      : record?.expectedRevision ?? (action?.kind === "publish" ? action.expectedRevision : null);
+    if (action?.kind !== "publish" || action.responsibilityId !== input.responsibilityId || expectedRevision !== input.expectedRevision)
       throw new Error("This confirmation does not match its proposal.");
     if (!ports.conversations.isPublishProposalOpen(ref, input.requestId)) throw new Error("This proposal is not awaiting confirmation.");
     return ref;
@@ -511,7 +555,7 @@ export function createTarsPublisher(ports: TarsPublishPorts) {
       return { branch, status: !refs ? "unavailable" : commit ? "present" : "missing", commit };
     },
     /** Confirms one card. Recorded first, admitted and run once; a repeated request id returns the same outcome. */
-    async publish(rawInput: unknown): Promise<TarsPublishResult> {
+    async publish(rawInput: unknown, checkPolicy?: () => boolean): Promise<TarsPublishResult> {
       const input = TarsPublishInputSchema.parse(rawInput);
       const running = inflight.get(input.responsibilityId);
       if (running?.requestId === input.requestId) return running.promise;
@@ -521,7 +565,7 @@ export function createTarsPublisher(ports: TarsPublishPorts) {
         if (record.status !== "pending") return { record };
         if (running) return { record: ports.conversations.settlePublish(record.requestId,
           { status: "rejected", reason: "inProgress", error: "Another publish of this work is running." }, now()) };
-        const promise = settle(record).finally(() => inflight.delete(input.responsibilityId));
+        const promise = settle(record, checkPolicy).finally(() => inflight.delete(input.responsibilityId));
         inflight.set(input.responsibilityId, { requestId: input.requestId, promise });
         return await promise;
       } catch (error) {
@@ -550,7 +594,8 @@ export function createTarsPublisher(ports: TarsPublishPorts) {
         repository: facts?.repository ?? null, repositoryUrl: facts?.repositoryUrl ?? null, base: facts?.base ?? null,
         ...(facts?.base && facts.sourceBase && facts.sourceBase !== facts.base ? { sourceBase: facts.sourceBase } : {}),
         head: facts?.head ?? tarsPublishHeadBranch(row), changedFiles: facts?.changedFiles ?? null,
-        body: buildTarsPublicationBody({ title: row.title, report: await ports.readReport(row), unverified: tarsResultStanding(row) === "unverified" }), publication: row.publication ?? null,
+        body: buildTarsPublicationBody({ title: row.title, report: await ports.readReport(row), unverified: tarsResultStanding(row) === "unverified",
+          baseChange: facts?.base && facts.sourceBase && facts.sourceBase !== facts.base ? { base: facts.base, sourceBase: facts.sourceBase } : null }), publication: row.publication ?? null,
       });
     },
     /**
@@ -570,6 +615,10 @@ export function createTarsPublisher(ports: TarsPublishPorts) {
       for (const record of ports.conversations.listPublishes(1_000)) {
         if (record.status !== "pending" || inflight.has(record.responsibilityId)) continue;
         try {
+          if (record.source === "automatic" && record.proposal && isTarsFollowedRun(ports.responsibilities.get(record.responsibilityId))) {
+            ports.conversations.holdPublish(record.requestId, at);
+            continue;
+          }
           ports.conversations.settlePublish(record.requestId, { status: "rejected", reason: "publishFailed",
             error: "Publishing was interrupted before it finished. Retry to continue from the step that stopped." }, at);
         } catch (error) { ports.onError?.(error); }

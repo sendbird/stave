@@ -47,6 +47,7 @@ import { getScriptEntry } from "../../../src/lib/workspace-scripts/config";
 import { resolveScriptsForWorkspace, runScriptEntry } from "../../main/workspace-scripts";
 import { createScmAgentRunPort } from "./agent-run-scm";
 import { createAgentRunRuntime } from "./agent-run-runtime";
+import { createHostTurnStallPorts } from "./turn-stall-host";
 import { resolveTarsRunAttachments } from "../../../src/lib/tars/work-attachments";
 import {
   collectStageFacts,
@@ -192,6 +193,8 @@ export function createHostAgentRunRuntime(args: {
       }),
     agentNames: () => Object.fromEntries(hostAgents().map((agent) => [agent.id, agent.name])),
     getTaskSupervisionSnapshot: localMcpRuntime.getTaskSupervisionSnapshot,
+    // A run's own turn that goes silent is nudged, then stopped and started again.
+    ...createHostTurnStallPorts(),
     listRecentTurns: (turnArgs) => persistence.listTurns(turnArgs),
     hasTaskUserTurn: (args) => persistence.hasTaskUserTurn(args),
     runSupervisedTurn,

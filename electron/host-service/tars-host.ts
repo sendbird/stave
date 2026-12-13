@@ -1,14 +1,14 @@
 import { TarsControlRejection } from "./tars-control";
 import { readTarsSavedMarkdown, tarsPinnedContinuationTurnId } from "./tars-saved-markdown";
 import { recoverTarsHelper } from "./tars-helper-recovery";
-import { hasEndedTarsExecution, tarsContinuationBranch, tarsExecutionScope } from "../../src/lib/tars/continuation";
+import { hasEndedTarsExecution, isTarsResumeByContinuation, tarsContinuationBranch, tarsExecutionScope } from "../../src/lib/tars/continuation";
 import { WorkspacePreparationError } from "./workspace-preparation";
 import path from "node:path";
 import { createHash } from "node:crypto";
 import { existsSync, realpathSync } from "node:fs";
 import {
   tarsExecutionAgentInstructions, tarsExecutionConsent, tarsRunInitialContext, tarsRunOwner, tarsWorkflow, tarsObservation, tarsRunResult, tarsHelperObservation, withTarsActiveStage, type TarsHelperRead,
-  tarsPullRequestReachesGoal, tarsReportedPullRequestUrls, tarsUserRunObservation, isTarsWorkPullRequest, type TarsUserPullRequest,
+  tarsPullRequestReachesGoal, tarsReportedPullRequestUrls, tarsUserRunObservation, isTarsUserTurnInTask, isTarsWorkPullRequest, type TarsUserPullRequest,
 } from "./tars-execution";
 import { DelegatedAgentRunAuthoritySchema } from "../../src/lib/agent-runs/delegated-run";
 import { TARS_EXECUTION_AGENT_ID, TARS_OWNER_CALLABLE_AGENT_IDS, tarsAgentPublishes, tarsOwnerAgent } from "../../src/lib/tars/agents";
@@ -31,13 +31,16 @@ import { currentStageRecord } from "../../src/lib/agent-runs/domain";
 import { TARS_PENDING_REQUESTS_MAX, type TarsPendingRequest } from "../../src/lib/tars/types";
 import { createTarsPrWatcher } from "./tars-pr-watch";
 import { createTarsPublisher, type TarsPublishRunner } from "./tars-publish";
+import { createTarsMerger } from "./tars-merge";
 import { projectTarsReport } from "../../src/lib/tars/report-model";
 import { runCommandArgs } from "../main/utils/command";
 import { hasTarsSnapshotCommit, releaseTarsWorkingChangesRef } from "./tars-working-changes";
 import { isTarsResponsibilityTerminal } from "../../src/lib/tars/attention";
 import { parseTarsRequestMessageId } from "../../src/lib/tars/brief";
-import { isTarsObservingUserRun } from "../../src/lib/tars/ownership";
+import { isTarsFollowedRun } from "../../src/lib/tars/ownership";
 import { z } from "zod";
+import { tarsProfileIdOf } from "../../src/lib/tars/profile-id";
+import type { TarsProfile } from "../../src/lib/tars/profiles";
 
 /**
  * How long a pull request read for the user's run stands before the next look,
@@ -62,6 +65,21 @@ export function createHostTarsRuntime(args: {
     const notify = createTarsChangeBatcher((scope) => args.emitChanged!({ scope }));
     persistence.tars.onChange(notify);
     persistence.tarsConversations.onChange(notify);
+    persistence.tarsProfiles.onChange(notify);
+  }
+  /**
+   * Who a work's agent answers as and under which standing instructions: its
+   * profile's name, and the global instructions followed by the profile's own.
+   */
+  function workIdentity(row: TarsResponsibility): { name: string; instructions: string; profile: TarsProfile } {
+    const identity = persistence.tars.snapshot().identity;
+    const profile = persistence.tarsProfiles.resolve(row.profileId);
+    // i18n-ignore: model-facing standards for the work's agent
+    const own = [profile.purpose.trim() ? `Purpose of the profile "${profile.name}": ${profile.purpose.trim()}` : "", profile.instructions.trim()].filter(Boolean).join("\n");
+    // The standards have one bound: the profile's own text is kept whole and the global text takes what is left.
+    const global = identity.instructions.trim().slice(0, Math.max(0, 8_000 - own.length - 2));
+    const instructions = [global, own].filter(Boolean).join("\n\n").slice(0, 8_000);
+    return { name: profile.name, instructions, profile };
   }
   const readPullRequest = args.readPullRequest ?? readTarsPullRequest;
   const workBranch = args.workBranch ?? tarsWorkBranch;
@@ -80,18 +98,26 @@ export function createHostTarsRuntime(args: {
     if (cached && (cached.found?.state === "MERGED" || Date.now() - cached.at < USER_PULL_REQUEST_RECHECK_MS)) return cached.found;
     const repository = (await tasks.listKnownRepositories()).find((item) => path.resolve(item.repositoryPath) === path.resolve(row.repositoryPath));
     const execution = repository?.workspaces.find((workspace) => workspace.id === row.executionWorkspaceId);
-    const base = repository?.workspaces.find((workspace) => workspace.id === row.workspaceId)?.branch || repository?.defaultBranch || null;
+    // The bases the work's pull request may target: the one Tars already published to, the requested workspace's branch,
+    // and the repository's default branch, which publication falls back to when that branch is not on the remote.
+    const bases = [...new Set([row.publication?.base, repository?.workspaces.find((workspace) => workspace.id === row.workspaceId)?.branch, repository?.defaultBranch]
+      .filter((branch): branch is string => Boolean(branch)))];
     let found: TarsUserPullRequest | null = null;
     const urls = tarsReportedPullRequestUrls(detail as Parameters<typeof tarsReportedPullRequestUrls>[0]);
-    const origin = execution?.branch && base && urls.length ? await workBranch.origin(execution.path).catch(() => null) : null;
+    const origin = execution?.branch && bases.length && urls.length ? await workBranch.origin(execution.path).catch(() => null) : null;
     // Candidates are read newest mention first, one `gh` call each and at most
     // ten per look, until one is the work's pull request in a state its goal
     // asks for: a closed or unrelated one never hides the valid one after it.
-    if (execution?.branch && base && origin) for (const url of urls) {
+    if (execution?.branch && origin) for (const url of urls) {
       const read = await readPullRequest(execution.path, url).catch(() => null);
-      if (!read || !tarsPullRequestReachesGoal(row.completionGoal, read.state)) continue;
-      if (!isTarsWorkPullRequest(read, { origin, branch: execution.branch, base })) continue;
-      if (await workBranch.contains(execution.path, execution.branch, read.headRefOid).catch(() => false)) { found = read; break; }
+      // An open one under a merge goal is kept as well (the first found), so Tars opens no second pull request while it waits for the merge.
+      const reaches = Boolean(read) && tarsPullRequestReachesGoal(row.completionGoal, read!.state);
+      if (!read || (!reaches && (read.state !== "OPEN" || found))) continue;
+      const branch = execution.branch;
+      if (!bases.some((base) => isTarsWorkPullRequest(read, { origin, branch, base }))) continue;
+      if (!await workBranch.contains(execution.path, execution.branch, read.headRefOid).catch(() => false)) continue;
+      found = read;
+      if (reaches) break;
     }
     userPullRequests.set(detail.agentRun.id, { found, at: Date.now() });
     return found;
@@ -99,6 +125,18 @@ export function createHostTarsRuntime(args: {
   function hasAssignment(row: TarsResponsibility) {
     return assertTarsAssignment(row, persistence.agentAssignments.getByTaskId(row.taskId!),
       persistence.agentAssignments.getByRequestId(`tars-${row.id}`));
+  }
+  /** Whether the turn running in the work's task is the user's own, by the run's record of its own turns (`isTarsUserTurnInTask`). */
+  function userTurnActive(agentRunId: string, activeTurnId: string | null) {
+    return Boolean(activeTurnId) && isTarsUserTurnInTask(activeTurnId, persistence.agentRuns.listEventsByKind(agentRunId, ["turn-started", "turn-linked", "turn-failed", "turn-interrupted"]));
+  }
+  /**
+   * An ended run a continuation may start after: a completed one, or one the
+   * user started in the task and then cancelled or stopped, which Resume
+   * continues (`isTarsResumeByContinuation`).
+   */
+  function continuable(row: TarsResponsibility, run: { state: string }) {
+    return run.state === "completed" || isTarsFollowedRun(row) && isTarsResumeByContinuation(row) && (run.state === "cancelled" || run.state === "stopped");
   }
   /** Whether the task's recorded lead does the unit itself (`tarsRunOwner`); a lead recorded before that rule delegates. */
   function ownsRun(row: TarsResponsibility) {
@@ -191,7 +229,7 @@ export function createHostTarsRuntime(args: {
     }
     assertTarsRun(row, latest);
     if (reconcileOnly) return { task: null, scope, workflow, existingRunId: null };
-    if (latest.state !== "completed") throw new TarsRunEndedError();
+    if (!continuable(row, latest)) throw new TarsRunEndedError();
     // Reuse the registered execution worktree, even if the original source workspace was removed.
     await validateScope({ ...row, workspaceId: row.executionWorkspaceId! });
     const repositories = await tasks.listKnownRepositories();
@@ -212,6 +250,7 @@ export function createHostTarsRuntime(args: {
     hasControlEffect: (row, id) => Boolean(row.agentRunId && tarsRunControlApplied(persistence.agentRuns.listEventsByKind(row.agentRunId, ["control-applied"]), id)),
     onQueueChanged: () => args.emitChanged?.({ scope: "snapshot" }),
     concurrencyLimit: () => persistence.tarsConversations.getSettings()?.maxConcurrentResponsibilities ?? 0,
+    profileLimit: (profileId) => persistence.tarsProfiles.get(profileId)?.maxConcurrentWork ?? 0,
     validateScope,
     async prepareWorkspace(row, signal) {
       await validateScope(row);
@@ -256,7 +295,7 @@ export function createHostTarsRuntime(args: {
         autoRouting: !row.model });
       const template = hostAgents().find((agent) => agent.id === TARS_EXECUTION_AGENT_ID);
       if (!template) throw new TarsDetailError("executionAgentUnavailable", "The Supervisor execution agent is unavailable.");
-      const identity = persistence.tars.snapshot().identity;
+      const identity = workIdentity(row);
       // This is a run snapshot. Later preference edits cannot silently widen admitted work.
       // Only the agent the host admitted for this responsibility joins the built-in callable list.
       // Agents that publish (push, pull requests) stay out: that needs a separate user request.
@@ -274,6 +313,18 @@ export function createHostTarsRuntime(args: {
       if (!hasAssignment(row)) throw new TarsDetailError("assignmentUnavailable", "The task's agent assignment was not recorded.");
     },
     followTaskRun: (row) => tarsTaskRunToFollow(row, row.taskId ? persistence.agentRuns.getLatestAgentRunForTask(row.taskId) : null, hasAssignment),
+    async userTurnActive(row) {
+      if (!row.taskId || !row.executionWorkspaceId || !row.agentRunId) return false;
+      const task = await tasks.getTaskSupervisionSnapshot({ workspaceId: row.executionWorkspaceId, taskId: row.taskId });
+      return userTurnActive(row.agentRunId, task.activeTurnId);
+    },
+    async userTurnEndedSince(row, since) {
+      if (!row.taskId || !row.executionWorkspaceId || !row.agentRunId) return false;
+      const task = await tasks.getTaskSupervisionSnapshot({ workspaceId: row.executionWorkspaceId, taskId: row.taskId });
+      // Only once the task is free: the run is never resumed into a turn the user still has running there.
+      if (!task.exists || task.archived || task.activeTurnId) return false;
+      return persistence.agentRuns.listEventsByKind(row.agentRunId, ["user-turn"]).some((event) => Date.parse(event.createdAt) > Date.parse(since));
+    },
     async findRun(row) {
       const run = persistence.agentRuns.getLatestAgentRunForTask(row.taskId!);
       if (run) assertTarsRun(row, run);
@@ -282,9 +333,9 @@ export function createHostTarsRuntime(args: {
     },
     async startRun(row, assertAdmitted) {
       if (!hasAssignment(row)) throw new TarsDetailError("assignmentUnavailable", "The task's agent assignment is unavailable.");
-      const identity = persistence.tars.snapshot().identity;
-      // Summaries are bounded context, never cross-task control grants or transcript copies.
-      const portfolio = persistence.tars.snapshot().responsibilities.filter((item) => item.id !== row.id && item.state !== "cancelled")
+      const identity = workIdentity(row);
+      // Summaries are bounded context, never cross-task control grants or transcript copies. Only the work's own profile's portfolio.
+      const portfolio = persistence.tars.snapshot().responsibilities.filter((item) => item.id !== row.id && item.state !== "cancelled" && tarsProfileIdOf(item) === tarsProfileIdOf(row))
         .slice(0, 12).map((item) => ({ title: item.title, state: item.state, priority: item.priority }));
       const detail = await args.agentRuns.startAgentRun({
         workspaceId: row.executionWorkspaceId!, leadTaskId: row.taskId!, origin: "agent",
@@ -314,13 +365,19 @@ export function createHostTarsRuntime(args: {
       const detail = await args.agentRuns.get({ agentRunId: row.agentRunId });
       assertTarsRun(row, detail.agentRun);
       if (!hasAssignment(row)) throw new TarsDetailError("assignmentUnavailable", "This task's agent assignment is unavailable.");
-      // A run the user started in the task is only observed: never verified against Tars's criteria or made Tars's result.
-      const observed = isTarsObservingUserRun(row) ? tarsUserRunObservation(detail, row, await readUserPullRequest(row, detail))
+      // A run the user started in the task is only observed while it goes on, and judged by its own criteria once it ended.
+      const observed = isTarsFollowedRun(row) ? tarsUserRunObservation(detail, row, await readUserPullRequest(row, detail))
         : tarsObservation(detail, tarsExecutionScope(row).acceptanceCriteria, row.reverifyAfter, row);
       const runResult = tarsRunResult(detail, observed);
       const observation = runResult ? { ...observed, runResult } : observed;
       // The requests themselves, bounded, so the user can answer them through Tars.
       const own = withRefs(snapshot.pendingRequests ?? [], row.executionWorkspaceId, row.taskId);
+      // The user's own turn runs in the task of Tars's run: the work is in progress in their hands, never a wait Tars judges or acts on.
+      // What that turn asks is still the user's to answer, so its requests stay listed; nothing marks the work as asking Tars.
+      if (!isTarsFollowedRun(row) && (observation.state === "running" || observation.state === "waiting") && userTurnActive(row.agentRunId, snapshot.activeTurnId))
+        // i18n-ignore: persisted diagnostic; the interface translates the code
+        return withTarsActiveStage(detail, { state: "running", detail: "You are working in this task. Tars continues when your turn ends.", detailCode: "userTurnInTask", detailParams: null,
+          ...(own.length ? { pendingRequests: own } : {}) });
       const withRequests = (value: typeof observation, requests: readonly TarsPendingRequest[]) =>
         requests.length ? { ...value, pendingRequests: requests.slice(0, TARS_PENDING_REQUESTS_MAX),
           ...(requests.some(request => request.kind === "question") ? { stageAsksUser: true, stageWait: { kind: "question" as const, blockKind: "input" as const } } : {}) } : value;
@@ -490,7 +547,7 @@ export function createHostTarsRuntime(args: {
               current.continuation?.requestId !== continuation.requestId || !hasAssignment(current))
             throw new TarsOwnershipLostError("Continuation authority changed before execution.");
           const currentRun = persistence.agentRuns.getLatestAgentRunForTask(row.taskId!);
-          if (!currentRun || currentRun.id !== continuation.previousRunId || currentRun.state !== "completed")
+          if (!currentRun || currentRun.id !== continuation.previousRunId || !continuable(current, currentRun))
             throw new TarsOwnershipLostError("Another execution owns this task.");
         });
         return detail.agentRun.id;
@@ -503,9 +560,13 @@ export function createHostTarsRuntime(args: {
         throw error;
       }
     },
-    hasUserTurn: (agentRunId, turnId, target) => target
-      ? persistence.hasTaskUserTurn({ ...target, turnId })
-      : persistence.agentRuns.hasUserTurn(agentRunId, turnId),
+    hasUserTurn: (agentRunId, turnId, target) => {
+      if (target) return persistence.hasTaskUserTurn({ ...target, turnId });
+      const run = persistence.agentRuns.getAgentRun(agentRunId);
+      // Stage replies can commit the prompt before the stage links the turn.
+      return Boolean(run && persistence.hasTaskUserTurn({ workspaceId: run.workspaceId, taskId: run.leadTaskId, turnId }))
+        || persistence.agentRuns.hasUserTurn(agentRunId, turnId);
+    },
     // Older work's brief reads its admitting message back, without the message's attachments.
     readRequest: (messageId) => persistence.tarsConversations.workRequestOf(messageId),
     onError: (error) => console.error("[tars] reconciliation failed", error),
@@ -607,5 +668,8 @@ export function createHostTarsPublisher(args: { agentRuns: Pick<AgentRunRuntime,
     onError: (error) => console.error("[tars] publish bookkeeping failed", error),
   };
   const watcher = createTarsPrWatcher({ ...ports, responsibilities: persistence.tars, conversations: persistence.tarsConversations });
-  return { ...createTarsPublisher(ports), watcher };
+  // Merges the pull request this publisher opened, through the same runner; the watcher above records the observed merge.
+  const merger = createTarsMerger({ responsibilities: persistence.tars, conversations: persistence.tarsConversations,
+    resolveWorkspace: ports.resolveWorkspace, run: ports.run, onError: (error) => console.error("[tars] merge bookkeeping failed", error) });
+  return { ...createTarsPublisher(ports), watcher, merger };
 }

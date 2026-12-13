@@ -92,6 +92,7 @@ test("actual host preparation and Run admission route automatically by default, 
     import path from "node:path";
     import { TarsStore } from "./electron/persistence/tars-store";
     import { TarsConversationStore } from "./electron/persistence/tars-conversation-store";
+    import { TarsProfileStore } from "./electron/persistence/tars-profile-store";
     import { AgentAssignmentStore } from "./electron/persistence/agent-assignment-store";
     import { createAssignRuntime } from "./electron/host-service/supervision/assign-runtime";
     import { applyTarsDecision } from "./electron/host-service/tars-decisions";
@@ -109,7 +110,7 @@ test("actual host preparation and Run admission route automatically by default, 
     const directory = mkdtempSync(path.join(tmpdir(), "tars-routing-"));
     const filename = path.join(directory, "store.sqlite");
     let db = new Database(filename); let persistence;
-    const bind = () => { persistence = { tars: new TarsStore(db), tarsConversations: new TarsConversationStore(db),
+    const bind = () => { persistence = { tars: new TarsStore(db), tarsConversations: new TarsConversationStore(db), tarsProfiles: new TarsProfileStore(db),
       agentAssignments: new AgentAssignmentStore(db), agentRuns: { getLatestAgentRunForTask: () => null } }; };
     const now = "2026-11-05T00:00:00.000Z"; bind();
     const selections = [

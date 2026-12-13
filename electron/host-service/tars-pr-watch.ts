@@ -1,7 +1,8 @@
 import { readTarsPrFeedback } from "./tars-pr-feedback";
-import { parseTarsPrChecks, tarsPrWatchEpisode, TarsPrReviewInputSchema } from "../../src/lib/tars/pr-checks";
+import { isTarsPrWatchMerged, parseTarsPrChecks, tarsPrWatchEpisode, TarsPrReviewInputSchema } from "../../src/lib/tars/pr-checks";
 import { parseTarsDecisionId } from "../../src/lib/tars/decisions";
-import { tarsResultStanding, type TarsPublication } from "../../src/lib/tars/publication";
+import { tarsMergeArchivePending, tarsMergeArchivesCompletedWork } from "../../src/lib/tars/merge-archive";
+import { tarsPublicationSettledByMerge, tarsResultStanding, type TarsObservedPullRequest, type TarsPublication } from "../../src/lib/tars/publication";
 import type { TarsResponsibility } from "../../src/lib/tars/types";
 import type { TarsConversationStore } from "../persistence/tars-conversation-store";
 import type { TarsStore } from "../persistence/tars-store";
@@ -11,8 +12,26 @@ import type { TarsPublishPorts } from "./tars-publish";
 export const TARS_PR_POLL_MS = [60_000, 120_000, 240_000, 300_000] as const;
 // Three hours bounds unattended reads, including across restarts; another head does not reset it.
 export const TARS_PR_WATCH_MS = 3 * 60 * 60_000;
+// After the window a result that still waits on its pull request is read only for a merge, this rarely.
+export const TARS_PR_EXPIRED_RECHECK_MS = [30 * 60_000, 60 * 60_000, 2 * 60 * 60_000, 4 * 60 * 60_000] as const;
 const FIELDS = "state,isDraft,headRefName,headRefOid,statusCheckRollup";
+const MERGED_FIELDS = "state,number,url,headRefName,headRefOid,baseRefName,isCrossRepository";
+
+/** The merged pull requests of one head branch, as `gh pr list --json` prints them; anything else reads as none. */
+function parseMergedPullRequests(stdout: string): TarsObservedPullRequest[] {
+  let rows: unknown;
+  try { rows = JSON.parse(stdout); } catch { return []; }
+  if (!Array.isArray(rows)) return [];
+  return rows.filter((row): row is TarsObservedPullRequest => typeof row === "object" && row !== null
+    && typeof (row as TarsObservedPullRequest).state === "string" && typeof (row as TarsObservedPullRequest).number === "number"
+    && typeof (row as TarsObservedPullRequest).url === "string" && typeof (row as TarsObservedPullRequest).headRefName === "string"
+    && typeof (row as TarsObservedPullRequest).headRefOid === "string");
+}
 class TerminalWatchError extends Error {}
+
+function mergedStop(publication: TarsPublication, live: ReturnType<typeof parseTarsPrChecks>) {
+  return live.branch === publication.branch && live.checks.headSha === publication.commit ? "merged" : "mergedDifferentHead";
+}
 
 type Ports = Pick<TarsPublishPorts, "run" | "resolveWorkspace" | "now" | "onError"> & {
   responsibilities: Pick<TarsStore, "get" | "patch" | "snapshot">;
@@ -26,6 +45,64 @@ export function createTarsPrWatcher(ports: Ports) {
   let running: Promise<void> | null = null;
   let stopped = false;
   const confirming = new Map<string, Promise<void>>();
+  // When each failed publication is next read for a merge; in memory, so every host start reads once.
+  const mergeReads = new Map<string, { key: string; nextAt: number; polls: number }>();
+  /**
+   * A failed publication is not watched, so a pull request opened another way
+   * for the same commit could merge without Stave ever recording it: the work
+   * kept waiting on a publish that could only fail again. This reads the
+   * branch's merged pull requests on the watch's backoff, for the watch's
+   * window after the failure and once per host start after it, and records a
+   * merge of the published commit (`tarsPublicationSettledByMerge`).
+   */
+  async function settleMerged(row: TarsResponsibility, publication: TarsPublication) {
+    const at = Date.parse(now());
+    const key = `${publication.commit}:${publication.updatedAt}`;
+    const known = mergeReads.get(row.id);
+    const state = known?.key === key ? known : { key, nextAt: 0, polls: 0 };
+    if (state.nextAt > at) return;
+    if (state.polls > 0 && at - Date.parse(publication.updatedAt) >= TARS_PR_WATCH_MS) return;
+    mergeReads.set(row.id, { key, polls: state.polls + 1, nextAt: at + TARS_PR_POLL_MS[Math.min(state.polls, TARS_PR_POLL_MS.length - 1)]! });
+    const workspace = await ports.resolveWorkspace(row);
+    if (!workspace) return;
+    const listed = await ports.run("gh", ["pr", "list", `--head=${publication.branch}`, "--state=merged", `--json=${MERGED_FIELDS}`], workspace.path);
+    if (!listed.ok) return;
+    for (const pr of parseMergedPullRequests(listed.stdout)) {
+      const patch = tarsPublicationSettledByMerge(row, pr, now());
+      if (!patch) continue;
+      const current = ports.responsibilities.get(row.id);
+      // A retry or a continuation that raced this read wins.
+      if (current && current.revision === row.revision) ports.responsibilities.patch(row.id, current.revision, patch, now());
+      mergeReads.delete(row.id);
+      return;
+    }
+  }
+  // When each expired watch is next read for a merge; in memory, so every host start reads once.
+  const expiredReads = new Map<string, { key: string; nextAt: number; polls: number }>();
+  const expiredKey = (publication: TarsPublication, startedAt: string) => `${publication.commit}:${startedAt}`;
+  /**
+   * An expired watch stops reading checks and review feedback, but a result
+   * that still waits on its pull request (a merge goal) would then never learn
+   * that the pull request merged. This reads the pull request once per host
+   * start and then on `TARS_PR_EXPIRED_RECHECK_MS`, and records only two
+   * outcomes: merged (only the published head completes a merge goal), or
+   * closed without a merge. An open pull request and a failed read change
+   * nothing. Neither terminal outcome starts a checks or review follow-up.
+   */
+  async function settleExpired(row: TarsResponsibility, publication: TarsPublication, watch: NonNullable<TarsPublication["watch"]>) {
+    const at = Date.parse(now());
+    const key = expiredKey(publication, watch.startedAt);
+    const known = expiredReads.get(row.id);
+    const state = known?.key === key ? known : { key, nextAt: 0, polls: 0 };
+    if (state.nextAt > at) return;
+    expiredReads.set(row.id, { key, polls: state.polls + 1, nextAt: at + TARS_PR_EXPIRED_RECHECK_MS[Math.min(state.polls, TARS_PR_EXPIRED_RECHECK_MS.length - 1)]! });
+    let live: Awaited<ReturnType<typeof read>>;
+    try { live = await read(row); } catch { return; }
+    if (live.merged) save(row, { ...publication, checks: { ...live.checks, isDraft: live.draft }, watch: { ...watch, stopped: mergedStop(publication, live) } });
+    else if (live.closed) save(row, { ...publication, watch: { ...watch, stopped: "closed" } });
+    else return;
+    expiredReads.delete(row.id);
+  }
   async function read(row: TarsResponsibility) {
     const workspace = await ports.resolveWorkspace(row);
     if (!workspace || !row.publication?.number) throw new Error("The published workspace is unavailable.");
@@ -42,23 +119,40 @@ export function createTarsPrWatcher(ports: Ports) {
     const current = ports.responsibilities.get(row.id);
     // A publish or continuation that raced this read wins; never overwrite it with an old response.
     if (!current || current.revision !== row.revision) return;
-    ports.responsibilities.patch(row.id, current.revision, { publication, ...(publication.watch?.stopped === "merged" && row.completionGoal === "merge" && row.state === "resultReady" && tarsResultStanding(row) !== null && publication.agentRunId === row.agentRunId ? { state: "completed" as const } : {}) }, now());
+    // A merge goal ends with the observed merge of the published commit; that completion also asks for the workspace's archive (`merge-archive.ts`).
+    const completes = publication.watch?.stopped === "merged" && row.completionGoal === "merge" && row.state === "resultReady"
+      && !row.executionPending && tarsResultStanding(row) !== null && publication.agentRunId === row.agentRunId;
+    // Work whose goal was the pull request completed when it opened; the merge of that commit asks for the same archive.
+    const archives = completes || tarsMergeArchivesCompletedWork(row, publication);
+    ports.responsibilities.patch(row.id, current.revision, { publication, ...(completes ? { state: "completed" as const } : {}),
+      ...(archives && publication.commit ? { mergeArchive: tarsMergeArchivePending(publication.commit, now()) } : {}) }, now());
   }
   async function poll() {
     for (const row of ports.responsibilities.snapshot().responsibilities) {
       if (stopped) break;
       const publication = row.publication;
+      if (publication?.state === "failed" && publication.commit) {
+        // Cancelled work can no longer publish, so its failed record holds nothing back.
+        if (row.state === "cancelled") continue;
+        try { await settleMerged(row, publication); } catch (error) { ports.onError?.(error); }
+        continue;
+      }
       if (publication?.state !== "opened" || !publication.number || !publication.commit) continue;
       const at = now();
       const watch = publication.watch ?? { startedAt: at, nextAt: at, polls: 0, stopped: null, fixRounds: 0 };
       if (watch.stopped) {
         if (["expired", "unavailable"].includes(watch.stopped) && !watch.noticeAt)
           save(row, { ...publication, checks: { state: "unavailable", failing: [], checkedAt: at, headSha: publication.commit }, watch: { ...watch, noticeAt: at } });
+        // Only a result still waiting on this pull request is read again; completed or cancelled work needs nothing from it.
+        else if (watch.stopped === "expired" && row.state === "resultReady" && !row.executionPending) await settleExpired(row, publication, watch);
         continue;
       }
       if (Date.parse(watch.nextAt) > Date.parse(at)) continue;
       if (Date.parse(at) - Date.parse(watch.startedAt) >= TARS_PR_WATCH_MS) {
-        save(row, { ...publication, checks: { state: "unavailable", failing: [], checkedAt: at, headSha: publication.commit }, watch: { ...watch, stopped: "expired", noticeAt: at } }); continue;
+        save(row, { ...publication, checks: { state: "unavailable", failing: [], checkedAt: at, headSha: publication.commit }, watch: { ...watch, stopped: "expired", noticeAt: at } });
+        // It was read moments ago in this process: the first merge read waits one slow interval.
+        expiredReads.set(row.id, { key: expiredKey(publication, watch.startedAt), polls: 1, nextAt: Date.parse(at) + TARS_PR_EXPIRED_RECHECK_MS[0] });
+        continue;
       }
       try {
         const live = await read(row);
@@ -68,7 +162,7 @@ export function createTarsPrWatcher(ports: Ports) {
         const delay = TARS_PR_POLL_MS[Math.min(watch.polls, TARS_PR_POLL_MS.length - 1)]!;
         save(row, { ...publication, checks: { ...live.checks, isDraft: live.draft }, watch: { ...watch, ...(feedback ? { feedback } : {}), polls: watch.polls + 1,
           nextAt: new Date(Date.parse(at) + delay).toISOString(),
-          stopped: live.merged ? "merged" : live.closed || live.branch !== publication.branch ? "closed" : null } });
+          stopped: live.merged ? mergedStop(publication, live) : live.closed || live.branch !== publication.branch ? "closed" : null } });
       } catch (error) {
         const terminal = error instanceof TerminalWatchError;
         const delay = TARS_PR_POLL_MS[Math.min(watch.polls, TARS_PR_POLL_MS.length - 1)]!;
@@ -107,7 +201,7 @@ export function createTarsPrWatcher(ports: Ports) {
     if (publication?.watch?.reviewHead === effect.headSha && publication.watch.reviewChoice === effect.choice) return;
     if (!row || publication?.state !== "opened" || publication.commit !== effect.headSha
       || publication.checks?.headSha !== effect.headSha || (publication.checks.state !== "passed" && !(effect.choice === "ready" && publication.watch?.stopped === "expired")) || !publication.watch
-      || ["closed", "merged"].includes(publication.watch.stopped ?? "") || row.executionPending || row.agentRunId !== publication.agentRunId
+      || publication.watch.stopped === "closed" || isTarsPrWatchMerged(publication.watch.stopped) || row.executionPending || row.agentRunId !== publication.agentRunId
       || (row.state !== "completed" && row.state !== "resultReady")) throw new Error("The published head changed. Refresh its checks.");
     if (effect.choice === "ready") {
       const live = await read(row);

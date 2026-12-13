@@ -3,6 +3,7 @@ import { create } from "zustand";
 import {
   TARS_DRAFT_MAX_CHARS, isEmptyTarsComposerDraft, type TarsComposerDraft, type TarsDraftIntakeSnapshot, type TarsIntakeSource,
 } from "@/lib/tars/composer-draft";
+import { TARS_DEFAULT_PROFILE_ID } from "@/lib/tars/profile-id";
 import type { TarsBridgeApi } from "@/lib/tars/types";
 import type { AttachmentContext } from "@/lib/providers/attachment-context";
 
@@ -14,6 +15,10 @@ import type { AttachmentContext } from "@/lib/providers/attachment-context";
  *
  * Pinned Markdown is saved with the draft. Other files stay in memory as the
  * user leaves and returns to Tars. An in-flight file read belongs to the draft.
+ *
+ * Each profile has its own draft. One is in memory at a time: showing another
+ * profile saves and sets aside the current draft, files included, and brings
+ * back that profile's (`hydrateTarsDraft`).
  */
 export interface TarsDraftState extends Omit<TarsComposerDraft, "requestHadAttachments" | "pinnedFiles" | "intake"> {
   /** The files the next send carries, read once when they were attached. Changing them is an edit, like changing the words. */
@@ -63,6 +68,10 @@ const EMPTY = { text: "", includeWorkingChanges: false, requestId: null, target:
 export const useTarsDraftStore = create<TarsDraftState>(() => ({ ...EMPTY, ready: false, reading: false }));
 
 let bridge: DraftBridge | undefined;
+/** The profile whose draft is in memory; null before the first read. */
+let owner: string | null = null;
+/** The drafts of the profiles shown earlier in this window, as they were left: their unsaved files stay with them. */
+const parked = new Map<string, DraftContent>();
 let hydrating: Promise<void> | null = null;
 let timer: ReturnType<typeof setTimeout> | null = null;
 /** The draft in memory differs from the last successful write. */
@@ -186,8 +195,22 @@ const flushOnLeave = () => { void flushTarsDraft(); };
  * carried an unsaved file is dropped. A draft restored with its complete set
  * of pins can retry the same request. An imported Task message comes back
  * with its source and the user's answer about the target, if any.
+ *
+ * `profileId` names whose draft `next` reads and writes. When it differs from
+ * the draft in memory, that one is first saved through its own bridge and set
+ * aside, so one profile's words never show or get sent in another.
  */
-export function hydrateTarsDraft(next: DraftBridge | undefined): Promise<void> {
+export function hydrateTarsDraft(next: DraftBridge | undefined, profileId: string = TARS_DEFAULT_PROFILE_ID): Promise<void> {
+  if (owner !== null && owner !== profileId) {
+    void flushTarsDraft();
+    const { text, includeWorkingChanges, target, requestId, attachments, savedMarkdown, intake } = useTarsDraftStore.getState();
+    parked.set(owner, { text, includeWorkingChanges, target, requestId, attachments, savedMarkdown, intake });
+    dropDraftRead();
+    useTarsDraftStore.setState({ ...(parked.get(profileId) ?? EMPTY), ready: false });
+    parked.delete(profileId);
+    hydrating = null;
+  }
+  owner = profileId;
   if (bridge === next && hydrating) return hydrating;
   bridge = next;
   if (typeof window !== "undefined" && typeof document !== "undefined") {
@@ -317,6 +340,8 @@ export function resetTarsDraftForTests() {
   timer = null;
   dirty = false;
   bridge = undefined;
+  owner = null;
+  parked.clear();
   hydrating = null;
   queue = Promise.resolve(true);
   read = null;

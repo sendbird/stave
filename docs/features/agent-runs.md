@@ -23,7 +23,7 @@ calls you only when it needs a decision.
 
 1. Give the agent **Permission: Auto** (Agents → the agent → **How it runs**).
    With any other permission the run stops at each approval card.
-2. Add a workspace check: Settings → Projects → **Workspace Tools** → a
+2. Add a workspace check: Settings → Projects → **Runner** → a
    **Command** (an action in `.stave/scripts.json`) that runs your checks, for example `bun run typecheck && bun test`
    ([Workspace Scripts](workspace-scripts.md)). With one configured, a write
    agent's run is done only when Stave runs that action itself and it passes.
@@ -47,7 +47,7 @@ send.
 
 **When it needs you**: the run reads **Needs your answer** (answer the card)
 or **Halted** with the reason (**Retry stage**, **Resume**, or **Take
-control**). Fleet's **Action required** and a notification point to it. Every
+control**). Bridge's **Action required** and a notification point to it. Every
 other state continues on its own.
 
 **Your Mac stays awake for it**: while Stave has work it continues without
@@ -97,8 +97,10 @@ The run checks the assignment's completion criteria at the end. Only an AI
 stage followed by another AI stage may leave criteria it adds unmet or
 unverified for later stages; it still must meet the requirements defined for
 it, including Stave workspace checks. An AI stage followed by any Stave action
-is judged as before carry-forward: it must report met every criterion it
-defines or adds, while criteria from a planning stage, recorded by an earlier
+is judged as before carry-forward: it must name every criterion it defines or
+adds and report none of them unmet (one it could not check is reported
+unverified and [does not block](#acceptance-and-check-evidence)), while
+criteria from a planning stage, recorded by an earlier
 stage or named in the assignment wait for the last stage, so a draft pull
 request can open first. A criterion an earlier stage met stands unless a later
 report or check reopens it.
@@ -113,6 +115,12 @@ ends (**Criterion unmet**) instead of halting, and the waiting stage wakes
 with its report. A delegated task that stops for your answer or a blocked
 stage keeps the run waiting: open it from **Subagents** and answer or retry
 it there.
+
+A stage that reported complete waits for the work it delegated: a helper whose
+turn is running, or that waits on an approval or a question, holds the stage.
+A detached helper whose turn has ended does not. Its work is finished, so the
+stage completes without stopping it, and the helper is recorded completed
+instead of stopped (see [Delegated tasks](./delegated-tasks.md#key-controls)).
 
 Reviewer traces a changed value to its caller and checks the guards on that path.
 For design rationale, Researcher looks for the original decision in a commit or discussion.
@@ -167,13 +175,13 @@ its helpers on its own provider.
 2. Type the outcome, for example
    `Fix the billing table overflow on narrow screens.`, and send.
 3. The run starts at once. With more than one stage, the status line above the
-   composer shows the stage track and the Task panel's **Steps** tab names the
+   composer shows the stage track and the Task panel's **Overview** tab names the
    workflow (`Workflow: Work → Review → Fix review findings`) and lists each stage and its
    report. A one-stage run shows the agent's own plan instead: its latest to-do
    list (Claude's to-do tool, Codex's plan updates) as **Plan 3/5 · Now: Run
-   the checks** on the status line and Fleet, between turns too. Until the
+   the checks** on the status line and Bridge, between turns too. Until the
    first plan arrives the line says **Planning…**. A single step counts.
-   The Task panel's **Steps** tab shows the plan with its count (`1 / 3`), marks the step in
+   The Task panel's **Overview** tab shows the plan with its count (`1 / 3`), marks the step in
    progress as the current one, and tells a screen reader only what changed
    after it first appears. It updates as the agent works and keeps the saved
    plan between turns; the report carries the final plan. Multi-step work uses
@@ -295,7 +303,7 @@ cards and questions outside a Run keep their existing behavior.
 
 ### Run states
 
-A Run wears one of six badges, the same on the task's tab mark, the Fleet
+A Run wears one of six badges, the same on the task's tab mark, the Bridge
 card and the run line, with a subtitle that says what it stands on. The Task
 panel's state line reads the same badge as one of its five task states:
 Running is `Working`, Needs your answer is `Waiting for you`, Paused and
@@ -317,7 +325,7 @@ different glyphs. A Run's waits keep the neutral tone. A question or approval
 belongs to the lead task's turn, so a Run reads **Needs your answer** while
 any such card in the lead task's conversation is unanswered, and goes back to
 its badge once you answer the last one. The run line, the Task panel, the
-task's mark, the Fleet card and Agent activity all read the cards the same
+task's mark, the Bridge card and Agent activity all read the cards the same
 way, so answering one of two approvals leaves every surface on **Needs your
 answer**.
 
@@ -364,12 +372,12 @@ the turns used of the limit and what the agent run has spent, such as
 
 ### Agent run in the Task panel
 
-![The agent run in the Task panel: goal, state, stage track, acceptance criteria, the stage timeline, and the turns and spend](../screenshots/run-panel.png)
+![Overview of a blocked run with stage progress, completion criteria and failure evidence](../screenshots/guide/en/agent-run-panel.png)
 
 The right rail's Task panel, while the task has an agent run. Its top says
 where the run stands in one line, what you need to do when it waits on you,
 the result or why it stopped, and the **Done when** lines still not met or not
-verified (**Still open**). Its **Steps** tab holds the steps (a task
+verified (**Still open**). Its **Overview** tab holds the steps (a task
 without a run shows its flow there):
 
 - The goal and the run's commands. The state and progress are not repeated:
@@ -403,17 +411,30 @@ without a run shows its flow there):
   A note says when a turn reported no usage.
 - The task's wake-up, the other thing that can start turns on the task.
 
-The task's subagents are under the panel's **Subagents** tab.
+Expand **Subagents** under **Overview** to see delegated work. **Activity** shows the decision log with the turn history.
 
 ### Acceptance and check evidence
 
 A finished provider turn or subagent does not complete a stage by itself. The
-current turn must report completion, and any required criteria authored for
-that stage must be reported **Met**. Criteria for the overall goal are checked
-at the final stage; a Build stage can pass to Test while future checks are
-still pending. At the final stage a goal criterion an earlier stage already
-met stands unless the final report says otherwise; the others must be
-reported **Met** there.
+current turn must report completion and name every required criterion authored
+for that stage, and none of them may be reported **Not met**. Criteria for the
+overall goal are checked at the final stage; a Build stage can pass to Test
+while future checks are still pending. At the final stage a goal criterion an
+earlier stage already met stands unless the final report says otherwise; the
+others must be named there and none may be **Not met**.
+
+A criterion the agent reports **Not verified**, because it could not check it,
+does not block the stage. It stays in the stage report with that status and is
+not dropped: the report receipt tells the agent to name it to you as not
+verified, later stages (including the review) receive it marked
+`[unverified]`, **Done when** shows it as **Not verified**, and the run's
+report marks it `[?]` and counts the required criteria left unverified. A run
+with such a criterion does not skip its independent review or finish early
+after a passed review, since those shortcuts need every required criterion
+met. Stave's own checks are unaffected: a workspace check criterion is decided
+by what Stave saw run, whatever the report says, and a check that has not
+passed still blocks. A criterion only a planning stage recorded, which no
+working stage ever reported on, still holds a final Stave action.
 
 Stave matches a reported criterion to its stage criterion by its exact text
 (surrounding spaces aside). A completion report that does not name every
@@ -421,9 +442,11 @@ required criterion it must settle that way, for example because the agent
 rewrote a criterion together with its evidence, is not recorded:
 `stave_report_stage` returns the missing texts, so the agent restates them in
 the same turn instead of the run halting. Host checks and optional criteria
-are not part of that rule. A report that names a criterion **Not met** or
-**Not verified** is recorded, and the stage blocks with what the report said
-("The stage report marked this criterion unverified: …").
+are not part of that rule. A report that names a criterion **Not met** is
+recorded, and the stage blocks with what the report said ("The stage report
+marked this criterion unmet: …"). A required criterion the report never names
+blocks the same way ("The stage report did not name this criterion by its
+exact text: …").
 
 An agent keeps working while it can make progress within its permissions.
 It reports a block when a specific prerequisite prevents progress, such as
@@ -588,8 +611,7 @@ commit was reviewed and whether that review covers the final workspace
 revision. If the last repair changed the revision after the review limit was
 reached, the final change is outside that review.
 
-When an agent run ends, its report is shown in the Task panel, under
-the run's steps in **Steps** and under **Agent run report and actions** in **Outputs**. The Outputs disclosure
+When an agent run ends, open **Outputs** in the Task panel and expand **Agent run report and actions**. The Outputs disclosure
 starts collapsed so saved task answers stay easy to scan. The report contains
 outcome, figures (active time, stages, turns, verified evidence, what it spent), links,
 decisions, what is still open, what was left behind, any account-pool switches,
@@ -608,7 +630,7 @@ agent run needed you. **Copy Markdown** and **Add to PR description** act on it,
 ### Agent performance
 
 The **Performance** tab of **Agents** (also opened from **Agent performance** in
-the Fleet header and the Stave menu, or the command palette) compares ended runs
+the Bridge header and the Stave menu, or the command palette) compares ended runs
 across workspaces over 7, 30 or 90 days. It shows completion
 rate, median completion time, reported spend with cost coverage, follow-ups and
 stop reasons. Expand an agent row to inspect its recent reports.
@@ -621,13 +643,13 @@ agent runs; ordinary chat turns appear in the task's **Outputs** instead.
 See [Agent performance and task outputs](results.md) for metric definitions,
 sample limits and examples of when each screen helps.
 
-### Fleet and notifications
+### Bridge and notifications
 
-- A sign-off, a blocker or a stuck stage appears in Fleet's attention list with
+- A sign-off, a blocker or a stuck stage appears in Bridge's attention list with
   approvals and questions. A sign-off can be given from the row.
-- Fleet cards show the agent run's stage track (a one-stage run: **Plan 3/5**)
+- Bridge cards show the agent run's stage track (a one-stage run: **Plan 3/5**)
   and what it has spent, and the
-  work queue puts the workspace in **Action required** or **In progress**.
+  Radar puts the workspace in **Action required** or **In progress**.
 - Stave notifies once when an agent run asks for a sign-off, is blocked, is stuck,
   stops waiting for an event that did not come, or completes. Waiting for an
   event and waking on it send no notification. **Settings → General → Run Sign-off Reminders** sets when
@@ -643,7 +665,7 @@ sample limits and examples of when each screen helps.
 
 ### Recover a stuck or blocked stage
 
-1. Open the Task panel: it reads `Blocked` and says why; its **Steps** tab shows
+1. Open the Task panel: it reads `Blocked` and says why; its **Overview** tab shows
    the stage.
 2. Answer the question in the task, or fix what it names.
 3. Click **Retry stage**, or **Skip stage** to move on.
@@ -758,6 +780,15 @@ sample limits and examples of when each screen helps.
 - Fix: read the transcript, reply with what is missing, and **Retry stage**.
   A stuck stage continues on its own only for a reply sent after it got stuck.
 
+### A stage is stuck with "No response from the agent"
+
+- Symptom: the stage says **Stuck** with **No response from the agent** (or
+  **from the helper**, for a delegated Agent).
+- Cause: the run's own turn went silent, and Stave's nudge and two restarts
+  brought nothing back. See [When a turn goes silent](#when-a-turn-goes-silent).
+- Fix: check that the provider works (sign-in, network, its status), then
+  **Retry stage** for a fresh attempt, or **Stop run**.
+
 ## Related Docs
 
 - [Agents](agents.md) — an agent's Workflow and Check in with me
@@ -767,6 +798,46 @@ sample limits and examples of when each screen helps.
 - [Notifications](notifications.md)
 - [Agent Platform Taxonomy](../architecture/agent-platform-taxonomy.md)
 
+
+## Queued helpers and replies
+
+A helper that cannot start yet, and a reply that cannot be delivered yet, is
+queued instead of refused when the reason clears by itself:
+
+| What waits | Why it waits | Reason shown |
+| --- | --- | --- |
+| A new helper | The Run waits for a usage reset | `Queued: the provider limit resets at 14:00.`, or `Queued: waiting for the provider limit to reset.` when the time is unknown |
+| A new helper | Its account, model, or daily usage ceiling holds it | The usage limit and its reset time, when known |
+| A new helper | The Run is paused | `Queued: waiting for the paused run to resume.` |
+| A new helper | As many helpers as may run at once are running, or an earlier request still waits | `Queued: waiting for a free helper slot.` |
+| A reply to a supervised helper | The helper's run or its parent's Run is paused or waits for a usage reset | One of the reasons above |
+| A reply to a supervised helper | The helper's turn is in progress, or it waits for an approval or an answer | `Queued: waiting for the turn in progress to end.` |
+
+`stave_delegate_task` and `stave_follow_up_delegated_task` answer at once with
+that reason. A queued helper is listed as **Queued** with the reason on its
+delegation card in Bridge, and it still counts as work the
+stage waits for. Stave starts queued helpers in the order they were queued,
+and delivers a queued reply as the helper's next turn, once the reason is gone.
+A request that arrives while earlier ones wait queues behind them. A reply held
+by a daily usage limit is delivered when the limit clears. If the reply's prompt cannot
+be saved, the reply stays queued for another attempt. Once saved, Stave
+recovers a missing delivery record using that same turn.
+
+The queue is saved: a helper as a run ledger row that has not started, a reply
+as events of the helper's run. Both survive an app restart, and no database
+migration is involved.
+
+A queued item is dropped, with the reason recorded on it, when it can no longer
+go ahead: the Run that asked for the helper ended or was stopped, the helper a
+reply was meant for ended, its stage moved on, or starting it is refused for a
+reason that does not clear. **Stop** removes a queued helper without stopping
+any task.
+
+Still refused with the reason, as before: the total helper budget or the team
+turn ceiling is used up, the Run was stopped, the workspace is gone, the model
+or provider is not allowed, and a retry of a helper that already ran while no
+slot is free or usage admission is blocked. A reply typed into a helper's
+own task while its parent's Run is paused is also still refused there.
 
 ## Waiting for a usage reset
 
@@ -782,12 +853,20 @@ reset time beside it, and sends no notification.
 The host checks that same account when the reservation is due. Available usage
 resumes work; an exhausted account with a later reset re-arms the reservation.
 A failed usage read keeps the Run waiting and retries after five minutes.
+The check does not wait for a turn you are running in the task: once usage is
+back the Run is running again, so its helpers keep taking turns, replies and
+new delegations, and the Run's own next turn starts after your turn ends.
+
+While the Run waits, a helper it asks for and a reply to one of its helpers are
+queued, not refused ([Queued helpers and replies](#queued-helpers-and-replies)).
 
 Without a known reset time, Stave checks the same account every five minutes
 and resumes only after confirmed headroom. Existing reservations without a
 resume time recover the same way after restart. Quota exhaustion detected
 before a turn starts also saves a reservation without spending a team turn.
-Manual pauses, takeovers and local daily limits still need the user's action.
+A Run paused at the local daily limit resumes automatically when usage is
+below the ceiling, including after the local midnight reset. It delivers any
+queued replies in order. Manual pauses and takeovers still need your action.
 Manual resume keeps the account, model, effort and accumulated counters.
 
 The reservation survives an app restart. A due reservation is processed once,
@@ -845,9 +924,9 @@ what fails, and waits again.
   saved Agent it runs as (**Waiting for Reviewer to finish**), never by its id.
   The workspace stays **In progress**.
 - The waiting clock does not move, so the line says what does instead. The
-  composer line, the Fleet card and the Task panel's run steps show the
+  composer line, the Bridge card and the Task panel's run steps show the
   same things:
-  - How long the Run has waited, read as Fleet reads any wait (**45s**, **6m 5s**). The count
+  - How long the Run has waited, read as Bridge reads any wait (**45s**, **6m 5s**). The count
     starts when the Run last settled into its wait, so a turn in between (your
     reply, say) starts it again; its tooltip names that moment (**Waiting
     since 3:12 PM**).
@@ -865,7 +944,7 @@ what fails, and waits again.
   - **Delegated work finished 3m ago, but the run has not resumed** when work
     it waits for ended more than a minute ago by the same rule Stave wakes it
     with, and the Run has not moved on.
-- On the Fleet card, a Run waiting for **PR checks** also offers **Open PR
+- On the Bridge card, a Run waiting for **PR checks** also offers **Open PR
   #128 checks in browser** under its line once Stave has read that pull
   request: the link opens that pull request's Checks page in your browser,
   from the repository Stave read it in, so two repositories with the same
@@ -944,7 +1023,7 @@ In Settings → Providers, **Run at most N agent turns at once** is off by
 default. Enable it to choose 1–16 concurrent provider turns across all tasks.
 Manual messages have priority over automatic starts; starts of equal priority
 keep their arrival order. Existing helper and automation limits still apply.
-A queued task and Fleet show **Waiting for a free slot** and the number ahead.
+A queued task and Bridge show **Waiting for a free slot** and the number ahead.
 Stop or cancel removes its pending start. The host counts active turns from
 the current runtime.
 
@@ -961,3 +1040,51 @@ again before continuing, so a limit of one does not block its children. Several
 waits of one parent give the slot back only when the last one ends, and the
 wait never holds the tool call past its documented limit. A turn that ends
 while taking its slot back drops that request.
+
+## When a turn goes silent
+
+A turn a Run started can stop producing anything without ending: the provider
+process hangs, its stream stops, or the turn never produces its first event.
+Stave's host watches each Run's own running turn, also with no window open,
+and acts in steps. It applies to every Run, including a delegated Agent's.
+
+| Step | When | What Stave does |
+| --- | --- | --- |
+| Silent start | The turn started and the provider has produced nothing for 5 minutes | Sends one nudge into the turn's own conversation |
+| Silent turn | The turn produced something, then nothing for 10 minutes | Sends one nudge into the turn's own conversation |
+| No answer | Still nothing 5 minutes after the nudge | Stops the turn and starts the stage's turn again with the same instruction |
+| No answer after two restarts | The third turn in a row stays silent through its nudge | Stops the turn and marks the stage **Stuck** with **No response from the agent** |
+
+- The nudge is a short message that says it is Stave's automatic check, not
+  yours. It asks the agent to continue or to say where it stands. It appears
+  in the task's conversation as a steered message. A provider or turn that
+  cannot take a message mid-turn gets no nudge; the 5 minutes still run.
+- Any provider activity after the nudge, or in a restarted turn, starts the
+  count over. A later silence is a new one with its own nudge.
+- The restarted turn keeps the task's provider conversation, so the provider
+  resumes it where it supports that; a provider that cannot resume starts a
+  new conversation from the task's history. The transcript divider reads
+  **Stage 1 · Work — started again after no response**. A restart counts as a
+  turn of the Run.
+- Silence is not counted while a tool call or a background task the provider
+  reported is running (a long build or test run is not a stall), while an
+  approval or a question waits for an answer, while the turn waits for a free
+  slot, while the Run is paused (a usage limit included), or while the
+  computer slept. A Run at a usage limit or without its workspace keeps its
+  own exit: [Waiting for a usage reset](#waiting-for-a-usage-reset).
+- A stage stuck this way uses the same surface as any stuck stage: Bridge's
+  attention list, one notification, **Retry stage** and **Stop run**. Retry
+  starts a fresh attempt with the count at zero. A delegated Agent's parent
+  is told through its [wait for delegated work](#waiting-for-an-outside-event)
+  with the same sentence, which says Stave already nudged and restarted it.
+- The steps are kept in the Run's record, so restarting Stave does not start
+  the count of restarts over.
+
+Limits:
+
+- A tool call that never returns is not detected here: the turn counts as
+  working for as long as the provider reports the tool running.
+- A turn whose start never returns to the host at all is not covered; a turn
+  the host began but that produces nothing is.
+- One-turn and detached [delegated tasks](delegated-tasks.md) are not Runs and
+  are not watched by these steps.

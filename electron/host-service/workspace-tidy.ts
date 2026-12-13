@@ -35,6 +35,8 @@ const LEFT_REASON_BY_CODE: Record<string, WorkspaceTidyLeftReason> = {
   currentWorkspace: "inUse", runningTurn: "inUse", runningRun: "inUse", terminalOpen: "inUse", scriptRunning: "inUse",
   responsibilityRunning: "inUse", subagentActive: "inUse", subagentResultPending: "inUse", subagentHasNested: "inUse",
   attention: "needsYou", publicationPending: "needsYou", subagentRetryable: "needsYou", subagentRestored: "needsYou",
+  responsibilityWaiting: "needsYou", responsibilityPaused: "needsYou", responsibilityTakenOver: "needsYou", runWaiting: "needsYou", runPaused: "needsYou",
+  pullRequestOpen: "notMerged",
   changedFiles: "uncommittedChanges", hiddenChanges: "uncommittedChanges", gitOperationInProgress: "uncommittedChanges", subagentChangedFiles: "uncommittedChanges",
   ignoredFilesNotSaved: "uncommittedChanges",
   unpushedCommits: "notMerged", unmergedBranch: "notMerged", unreachableCommits: "notMerged", notMerged: "notMerged",

@@ -210,7 +210,8 @@ describe("Task operation rules", () => {
     expect(describePendingRequests(messages, 6)).toEqual([
       { kind: "approval", requestId: "approval-1", messageId: "m1", toolName: "Bash", summary: "Run the test suite — bun test" },
       { kind: "question", requestId: "question-1", messageId: "m2", toolName: "AskUserQuestion", summary: "Which index?",
-        questions: [{ key: "Which index?", question: "Which index?", options: ["existing", "new"] }] },
+        // The question takes typed words too unless its provider said otherwise.
+        questions: [{ key: "Which index?", question: "Which index?", options: ["existing", "new"], allowCustom: true }] },
     ]);
     expect(describePendingRequests(messages, 1)).toHaveLength(1);
   });

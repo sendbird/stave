@@ -32,7 +32,7 @@ const SECONDARY_EXAMPLES = new Set(["bulkControl", "workspace", "queue", "clearC
 export const TarsStartContext = createContext<TarsStartInfo>(NO_INFO);
 
 /**
- * Opens a tray lane's section when it is folded, then focuses the work named
+ * Focuses the work named in the tray
  * (its title, the card's first control) or the lane's header. Grouped by
  * project, the work's group opens too, so focus never lands on a card the
  * user cannot see. The tray may still be mounting (the narrow popover), so it
@@ -40,13 +40,11 @@ export const TarsStartContext = createContext<TarsStartInfo>(NO_INFO);
  */
 export function focusTarsTrayLane(lane: string, responsibilityId: string | null, frames = 12) {
   const section = document.querySelector<HTMLElement>(`[data-tars-tray-lane="${lane}"]`);
-  const trigger = section?.querySelector<HTMLElement>("button[aria-expanded]");
+  const trigger = section?.querySelector<HTMLElement>("[data-tars-lane-head] h3");
   if (!section || !trigger || !section.checkVisibility()) {
     if (frames > 0) requestAnimationFrame(() => focusTarsTrayLane(lane, responsibilityId, frames - 1));
     return;
   }
-  if (trigger.getAttribute("aria-expanded") !== "true") trigger.click();
-  // One frame on, a section that just opened has its cards.
   requestAnimationFrame(() => {
     const card = responsibilityId ? section.querySelector<HTMLElement>(`[data-tars-card="${CSS.escape(responsibilityId)}"]`) : null;
     const group = card?.closest("[data-tars-project]")?.querySelector<HTMLElement>(":scope > button[aria-expanded='false']");

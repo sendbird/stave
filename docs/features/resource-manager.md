@@ -54,7 +54,7 @@ Recent page releases and reopenings retain at most 120 events for the current ap
 
 The cleanup center is available to everyone, independently of Developer mode.
 Open **Clean up workspaces** from the command palette, a repository menu in the
-sidebar, or the Fleet header. Resource Manager retains its shortcut.
+sidebar, or the Bridge header. Resource Manager retains its shortcut.
 
 The center groups all registered repositories and includes active workspaces,
 archived history, and eligible branches without a workspace. Review suggestions,
@@ -73,7 +73,7 @@ recovery actions remain available. Run **Refresh checks** to select rows again.
 
 Manual archive removes a managed worktree and preserves its branch, including
 local-only commits, and all conversation history. It removes the workspace
-from the sidebar and Fleet.
+from the sidebar and Bridge.
 Restore recreates the worktree when the branch exists. With no saved changes,
 a missing branch opens read-only history and offers to create a new workspace with a draft based on
 that history. Archiving a linked workspace removes only its saved link and
@@ -352,7 +352,17 @@ sub-agent worktrees. It reads Git, activity and disk data without archiving,
 removing or changing worktrees, branches, files or cleanup history.
 
 Each row shows blockers such as uncommitted changes, a running turn or an
-open terminal. `preview.dirty` reports changes Git sees, excluding Stave's
+open terminal. Work reasons say what state holds the workspace: work or a run
+that is executing, one that waits for you, one that is paused or taken over, a
+pull request that is still open, or a publish that did not finish. Once the
+workspace's pull request has merged the commit its branch is on, waiting,
+paused and taken-over work and a failed publish no longer hold it, and Stave
+records the merge on that work; work that is executing and local changes
+still do. When only waiting or paused work refuses an archive, **Archive
+anyway** archives it: the branch, the history and the work's record stay, and
+Restore brings the workspace back. It never overrules executing work,
+uncommitted or unpushed changes, an open terminal or a failed safety check.
+`preview.dirty` reports changes Git sees, excluding Stave's
 managed dependency link for registered workspaces. `preview.branchMerge` uses
 the local default branch and, for a workspace with a checkout, the squash-merge
 evidence above. Pull request status is reported separately for
@@ -379,6 +389,13 @@ at most once per day for the same workspace and action.
 These rules are separate from **Tidy automatically**
 ([Tidy finished workspaces](#tidy-finished-workspaces)), which acts only on
 evidence that the work merged and has no inactivity rule.
+
+Tars also archives the execution workspace of work that completed because its
+pull request merged, without any rule being enabled
+([Archive after a merge](tars.md#archive-after-a-merge)). It uses the same
+automatic archive: every blocker above still protects the workspace, nothing is
+forced or deleted, the action appears in **Recent cleanup**, and Restore brings
+the workspace back.
 
 ## Limits
 

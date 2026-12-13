@@ -912,6 +912,7 @@ export interface HostServiceRequestMap {
   };
   "scm.stage-file": {
     path: string;
+    oldPath?: string;
     cwd?: string;
   };
   "scm.stage-files": {
@@ -920,14 +921,17 @@ export interface HostServiceRequestMap {
   };
   "scm.unstage-file": {
     path: string;
+    oldPath?: string;
     cwd?: string;
   };
   "scm.discard-file": {
     path: string;
+    oldPath?: string;
     cwd?: string;
   };
   "scm.diff": {
     path: string;
+    oldPath?: string;
     cwd?: string;
   };
   "scm.graph": {

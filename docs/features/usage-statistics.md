@@ -29,9 +29,9 @@ Tars’s own conversation replies are not recorded task turns and are excluded.
 At or above a limit, Tars work, helpers and agent runs cannot start a new unit
 on that provider. Active turns finish; the next stage boundary pauses with a
 usage-limit reason. Concurrent turns may exceed the limit before they finish.
-**Change daily limit** opens the setting. Raise or disable it, or wait for the
-next local day, then resume the same work. A daily pause stays paused across
-restart and never resumes automatically.
+**Change daily limit** opens the setting. A Run paused at the daily limit
+resumes automatically when you raise or disable the limit or the next local day
+starts. This also works after an app restart.
 
 ## Browse an account
 

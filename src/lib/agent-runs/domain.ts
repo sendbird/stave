@@ -783,6 +783,8 @@ export const AGENT_RUN_EVENT_KINDS = [
   "turn-failed",
   /** A linked turn Stave stopped in the middle of, closed at the next boot. */
   "turn-interrupted",
+  /** A step of the stall watchdog's ladder for a silent turn: nudged, recovered, restarted or gave-up (`stall-watchdog.ts`). */
+  "turn-stalled",
   "report",
   "sign-off",
   "changes-requested",
@@ -822,6 +824,8 @@ export const AGENT_RUN_EVENT_KINDS = [
   "host-stopped",
   /** The host started with the run still active, after a stop or a crash. */
   "host-started",
+  /** A reply to a delegated run's stage was queued, delivered or dropped (`reply-queue.ts`). */
+  "reply-queue",
 ] as const;
 export type AgentRunEventKind = (typeof AGENT_RUN_EVENT_KINDS)[number];
 

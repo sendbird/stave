@@ -22,7 +22,7 @@ for (const [language, theme] of [["en", "light"], ["ko", "dark"]] as const) {
       await client.send("Performance.enable");
       const before = await client.send("Performance.getMetrics");
       const started = Date.now();
-      await page.getByTestId("top-bar").getByRole("button", { name: "Open Fleet View" }).click();
+      await page.getByTestId("top-bar").getByRole("button", { name: "Open Bridge" }).click();
       await expect.poll(() => page.evaluate(async () => {
         const { useFleetSelectionStore } = await import("/src/store/fleet-selection-store.ts");
         return useFleetSelectionStore.getState().scopes.get("table")?.length ?? 0;
@@ -106,7 +106,7 @@ for (const [language, theme] of [["en", "light"], ["ko", "dark"]] as const) {
 test("Fleet tree keeps 2,000 logical tasks reachable with bounded cards", async ({ page }) => {
   test.skip(baseline, "Baseline capture measures the table; its DOM bound fails separately.");
   await seedFleetScale(page);
-  await page.getByTestId("top-bar").getByRole("button", { name: "Open Fleet View" }).click();
+  await page.getByTestId("top-bar").getByRole("button", { name: "Open Bridge" }).click();
   await page.getByRole("radiogroup", { name: "Board layout" }).getByRole("radio", { name: "Tree" }).click();
   await expect.poll(() => page.evaluate(async () => {
     const { useFleetSelectionStore } = await import("/src/store/fleet-selection-store.ts");
@@ -136,7 +136,7 @@ test("Fleet tree keeps 2,000 logical tasks reachable with bounded cards", async 
 test("grouped table keeps group controls sticky and exposes logical row counts", async ({ page }) => {
   test.skip(baseline, "Rendered regression for the virtual table.");
   await seedFleetScale(page);
-  await page.getByTestId("top-bar").getByRole("button", { name: "Open Fleet View" }).click();
+  await page.getByTestId("top-bar").getByRole("button", { name: "Open Bridge" }).click();
   await expect.poll(() => page.evaluate(async () => (await import("/src/store/fleet-selection-store.ts")).useFleetSelectionStore.getState().scopes.get("table")?.length)).toBe(2000);
   await page.getByRole("radiogroup", { name: "Group tasks" }).getByRole("radio", { name: "Repository", exact: true }).click();
   const table = page.locator("[data-fleet-task-table] table");

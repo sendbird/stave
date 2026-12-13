@@ -113,12 +113,42 @@ const BEFORE_LEVELS: Readonly<Record<TarsActionKey, "auto" | "confirm">> = {
   show: "auto", workspaceEdit: "auto", workspaceReplace: "auto", delegate: "auto", reprioritize: "auto", startNow: "auto", pause: "auto", takeover: "auto", deny: "auto",
   resume: "confirm", retryStage: "confirm", handBack: "confirm", signOff: "confirm", answer: "confirm", message: "confirm",
   requestChanges: "confirm", clear: "confirm", cancel: "confirm", skipStage: "confirm", acceptCompletion: "confirm", approve: "confirm", publish: "confirm",
+  // Never a default: a merge has its own rule by origin, level and completion goal (`the merge policy` below).
+  merge: "confirm", autoMerge: "confirm",
 };
+const MERGE_KEYS: readonly TarsActionKey[] = ["merge", "autoMerge"];
 
 describe("the autonomy policy table", () => {
   test("covers every action the planner can propose", () => {
     // `extend` still parses in stored proposals but is no longer an act: runs have no turn limit.
-    expect([...TARS_ACTION_KEYS].sort()).toEqual([...TarsControlOperationSchema.options.filter((operation) => operation !== "extend"), "show", "delegate", "reprioritize", "publish", "clear", "workspaceEdit", "workspaceReplace"].sort());
+    expect([...TARS_ACTION_KEYS].sort()).toEqual([...TarsControlOperationSchema.options.filter((operation) => operation !== "extend"), "show", "delegate", "reprioritize", "publish", "merge", "autoMerge", "clear", "workspaceEdit", "workspaceReplace"].sort());
+  });
+
+  test("the merge policy: the user's request applies above careful; a follow-up never merges by itself and queues an auto-merge only for a merge goal at hands-off", () => {
+    for (const level of TARS_AUTONOMY_LEVELS) {
+      for (const key of MERGE_KEYS) expect(tarsActionMode(key, level, "user")).toBe(level === "careful" ? "confirm" : "auto");
+      for (const completionGoal of ["design", "implementation", "pullRequest", "merge", "confirmation"] as const) {
+        const context = { responsibility: { completionGoal, state: "resultReady" as const, agentRunId: "run", resultVerifiedRunId: "run" } };
+        expect(tarsActionMode("merge", level, "automatic", context)).toBe("confirm");
+        expect(tarsActionMode("autoMerge", level, "automatic", context)).toBe(level === "handsOff" && completionGoal === "merge" ? "auto" : "confirm");
+      }
+      // Without the work's goal as evidence, an automatic auto-merge asks first.
+      expect(tarsActionMode("autoMerge", level, "automatic")).toBe("confirm");
+    }
+    // A merge cannot be undone: no saved rule applies it, and none can be saved for it.
+    const allowRules = MERGE_KEYS.map((key) => ({ key, repositoryPath: null })) as never;
+    for (const key of MERGE_KEYS) {
+      expect(tarsActionMode(key, "careful", "user", { allowRules })).toBe("confirm");
+      expect(tarsActionMode(key, "handsOff", "automatic", { allowRules })).toBe("confirm");
+      expect(TarsConversationSettingsSchema.safeParse({ ...SETTINGS, allowRules: [{ key, repositoryPath: null }] }).success).toBe(false);
+    }
+    // One of the user's rules that names merging holds even their own request.
+    const matches = matchTarsNeverRules(["Never merge without asking me"], { key: "merge" });
+    expect(matches).toEqual([{ rule: "Never merge without asking me", why: "action", value: "merge" }]);
+    expect(tarsActionDisposition({ key: "merge", level: "handsOff", origin: "user", matches })).toBe("confirm");
+    expect(matchTarsNeverRules(["머지는 내가 한다"], { key: "autoMerge" })).toHaveLength(1);
+    // A run the user started in the work's task is theirs: nothing merges it without them.
+    expect(tarsActionMode("autoMerge", "handsOff", "automatic", { responsibility: { completionGoal: "merge", state: "running", agentRunId: "run", followedRunId: "run" } })).toBe("confirm");
   });
 
   test.each(TARS_AUTONOMY_LEVELS)("%s has the explicit policy for every action and origin", (level) => {
@@ -126,6 +156,7 @@ describe("the autonomy policy table", () => {
       const expected = level === "careful"
         ? ["delegate", "reprioritize", "startNow", "workspaceReplace"].includes(key) ? "confirm" : BEFORE_LEVELS[key]
         : ["resume", "retryStage", "message", "requestChanges"].includes(key) ? "auto" : BEFORE_LEVELS[key];
+      if (MERGE_KEYS.includes(key)) continue;
       expect(tarsActionMode(key, level, origin)).toBe(expected);
     }
     const summary = tarsAutonomySummary(level);
@@ -548,7 +579,9 @@ describe("the user's never-do rules", () => {
     expect(data.autonomy.waitsForConfirm).toEqual(expect.arrayContaining(["publish", "answer"]));
     expect([...data.autonomy.waitsForConfirm, ...data.autonomy.appliesAtOnce]).not.toContain("extend");
     expect(data.autonomy.appliesAtOnce).toEqual(expect.arrayContaining(["resume", "retryStage", "message", "requestChanges"]));
-    expect(data.autonomy.appliesAtOnce).toEqual(tarsAutonomySummary("balanced").auto);
+    // The same list as the user's own at Balanced, except merging: a follow-up never merges by itself.
+    expect(data.autonomy.appliesAtOnce).toEqual(tarsAutonomySummary("balanced").auto.filter((key) => !MERGE_KEYS.includes(key)));
+    expect(data.autonomy.waitsForConfirm).toEqual(expect.arrayContaining(["merge", "autoMerge"]));
   });
 });
 

@@ -164,7 +164,7 @@
   },
   "sidebarPrimaryNav": {
     "globalViews": "Global views",
-    "fleetView": "Fleet",
+    "fleetView": "Bridge",
     "agentsAtWork": "Agents, {{value1}} at work",
     "agents": "Agents",
     "agent": "Agent {{value1}}{{value2}}",
@@ -173,7 +173,7 @@
     "agentsAtWork2": "Agents · {{value1}} at work",
     "needYou": ", {{value1}} need you",
     "atWork": ", {{value1}} at work",
-    "openFleetView": "Open Fleet View"
+    "openFleetView": "Open Bridge"
   },
   "statusBarAccountSection": {
     "accountForNewTurns": "Account for new turns",
@@ -348,7 +348,7 @@
     "workspaceFiles": "Workspace files ({{value1}})"
   },
   "topBarFleetAttention": {
-    "closeFleetView": "Close Fleet View"
+    "closeFleetView": "Close Bridge"
   },
   "topBarIssues": {
     "closeIssues": "Close Issues",
@@ -529,7 +529,7 @@
     "goToLatestCompletedTurnTask": "Go to Latest Completed Turn Task",
     "jumpToTheTaskWithTheMost": "Jump to the task with the most recently completed turn across workspaces.",
     "jumpToTheNewestCompletedTaskRun": "Jump to the newest completed task run.",
-    "openFleetView": "Open Fleet View",
+    "openFleetView": "Open Bridge",
     "openTheCrossWorkspaceAgentStatusView": "Open the cross-workspace agent status view.",
     "showAgentStatusAcrossWorkspaces": "Show agent status across workspaces.",
     "openSchedules": "Open Schedules",
@@ -734,7 +734,7 @@
   "appShortcuts": {
     "goHome": "Go home",
     "clearTheActiveTaskSelectionAndReturn": "Clear the active task selection and return to the home view.",
-    "openFleetView": "Open Fleet View",
+    "openFleetView": "Open Bridge",
     "openTheCrossWorkspaceAgentStatusView": "Open the cross-workspace agent status view.",
     "openSchedules": "Open Schedules",
     "openWorkThatRunsOnItsOwn": "Open work that runs on its own, and its run history.",
@@ -840,8 +840,8 @@
   },
   "topBarAutomations.closeSchedules": "Close schedules",
   "topBarAutomations.openSchedules": "Open schedules",
-  "topBarFleetAttention.closeFleet": "Close Fleet View",
-  "topBarFleetAttention.openFleet": "Open Fleet View",
+  "topBarFleetAttention.closeFleet": "Close Bridge",
+  "topBarFleetAttention.openFleet": "Open Bridge",
   "topBarBranchDropdown.switchBranch": "Switch branch",
   "workspaceAccountLimitIcon.limit": "{{provider}} account limit reached",
   "keybindings": {
@@ -874,7 +874,7 @@
     "entries": {
       "back": {
         "title": "Go back",
-        "description": "Return to the previous task, file, Lens tab, or view such as Fleet, across workspaces."
+        "description": "Return to the previous task, file, Lens tab, or view such as Bridge, across workspaces."
       },
       "forward": {
         "title": "Go forward",
@@ -910,15 +910,15 @@
       },
       "undo": {
         "title": "Undo settle or snooze",
-        "description": "Undo the Work queue change whose Undo toast is still showing. Text fields keep their own undo."
+        "description": "Undo the Radar change whose Undo toast is still showing. Text fields keep their own undo."
       },
       "fleetNext": {
         "title": "Next item that needs you",
-        "description": "Open the next item in Fleet View that is waiting on you."
+        "description": "Open the next item in Bridge that is waiting on you."
       },
       "fleetClose": {
-        "title": "Close Fleet View",
-        "description": "Step back one level: close the open panel, leave the focused row, clear the search, then close Fleet View."
+        "title": "Close Bridge",
+        "description": "Step back one level: close the open panel, leave the focused row, clear the search, then close Bridge."
       },
       "issuesNext": {
         "title": "Next issue",
@@ -1014,27 +1014,27 @@
       },
       "fleetRowAllow": {
         "title": "Allow a request once",
-        "description": "In a focused Fleet or notification row with an approval, allow it once."
+        "description": "In a focused Bridge or notification row with an approval, allow it once."
       },
       "fleetRowDeny": {
         "title": "Deny a request",
-        "description": "In a focused Fleet or notification row with an approval, deny it."
+        "description": "In a focused Bridge or notification row with an approval, deny it."
       },
       "fleetRowChoose": {
-        "title": "Answer a Fleet question",
-        "description": "In a focused Fleet row with a short question, pick the option with that number."
+        "title": "Answer a Bridge question",
+        "description": "In a focused Bridge row with a short question, pick the option with that number."
       },
       "fleetRowNext": {
         "title": "Next inbox row",
-        "description": "Move to the next row of Fleet's inbox or the notification list."
+        "description": "Move to the next row of Bridge's inbox or the notification list."
       },
       "fleetRowPrevious": {
         "title": "Previous inbox row",
-        "description": "Move to the previous row of Fleet's inbox or the notification list."
+        "description": "Move to the previous row of Bridge's inbox or the notification list."
       },
       "fleetRowOpen": {
         "title": "Open inbox row",
-        "description": "Open the focused row: its control panel in Fleet, its task from the notification list."
+        "description": "Open the focused row: its control panel in Bridge, its task from the notification list."
       },
       "toggleTaskReview": {
         "title": "Switch between conversation and Review",
@@ -1062,7 +1062,7 @@
       },
       "reviewNext": {
         "title": "Next review",
-        "description": "In Review, open the next result or stage waiting for your review, in Fleet's order."
+        "description": "In Review, open the next result or stage waiting for your review, in Bridge's order."
       },
       "reviewPrevious": {
         "title": "Previous review",
@@ -1070,19 +1070,19 @@
       },
       "fleetSelectionToggle": {
         "title": "Toggle focused task selection",
-        "description": "Fleet or Task History, with task rows focused."
+        "description": "Bridge or Task History, with task rows focused."
       },
       "fleetSelectionExtend": {
         "title": "Extend task selection",
-        "description": "Fleet or Task History, with task rows focused."
+        "description": "Bridge or Task History, with task rows focused."
       },
       "fleetSelectionAll": {
         "title": "Select all visible tasks",
-        "description": "Fleet or Task History, with task rows focused."
+        "description": "Bridge or Task History, with task rows focused."
       },
       "fleetSelectionClear": {
         "title": "Clear task selection",
-        "description": "Fleet or Task History, with task rows focused."
+        "description": "Bridge or Task History, with task rows focused."
       }
     },
     "ui": {
@@ -1093,7 +1093,7 @@
       "settingsCardDescription": "See every shortcut in one list. The list is read-only; the Cmd/Ctrl+K keys below are the ones you can change.",
       "scope": {
         "workspace": "Workspace",
-        "fleet": "Fleet",
+        "fleet": "Bridge",
         "tars": "Tars",
         "issues": "Issues",
         "schedules": "Schedules",
@@ -1236,6 +1236,10 @@
         "publish": {
           "label": "Open a draft PR for finished work",
           "prompt": "Open a draft PR for the date-picker work."
+        },
+        "merge": {
+          "label": "Merge a PR Tars opened",
+          "prompt": "Merge the date-picker PR once its checks pass."
         },
         "clearConversation": {
           "label": "Clear this conversation",
@@ -1403,7 +1407,9 @@
           "workspace": "Information updated",
           "open": "Screen opened",
           "bulkControl": "Bulk control applied",
-          "cleanup": "Cleanup applied"
+          "cleanup": "Cleanup applied",
+          "merge": "Merged",
+          "autoMerge": "Auto-merge turned on"
         }
       },
       "delegateAgent": "Agent: {{name}}",
@@ -1464,6 +1470,7 @@
     },
     "record": {
       "status": {
+        "awaitingConfirmation": "Awaiting confirmation",
         "applied": "Applied",
         "pending": "Pending",
         "rejected": "Not applied"
@@ -1474,7 +1481,7 @@
           "click": "You did this in Tars",
           "key": "You did this in Tars with the keyboard",
           "words": "You answered in the conversation",
-          "fleet": "You did this in Fleet",
+          "fleet": "You did this in Bridge",
           "task": "You did this in the task view",
           "drag": "You dragged this in the queue"
         },
@@ -1536,7 +1543,9 @@
         "withdrawDone": "Request withdrawn",
         "started": "This request already started. Use the current run's controls.",
         "withdrawUncertain": "Start status is unavailable. This request stays on hold until withdrawal can be checked."
-      }
+      },
+      "merge": "Merge the pull request",
+      "autoMerge": "Turn on auto-merge for the pull request"
     },
     "execution": {
       "model": "Execution model",
@@ -1567,14 +1576,16 @@
       "agentModelConflict": "This agent cannot run on the pinned execution model. Choose Automatic or a matching model in Tars settings, then ask again.",
       "agentOverCap": "This agent would run with more permission than Tars's delegated work allows, so this work was not started.",
       "workingChangesUnavailable": "Stave could not save a copy of your working changes, so this work was not started. Check the workspace, then ask again.",
-      "attachmentUnknown": "Tars gave this work an attachment your message does not have, so this work was not started."
+      "attachmentUnknown": "Tars gave this work an attachment your message does not have, so this work was not started.",
+      "outOfProfileScope": "This repository is outside this profile's scope, so this work was not started. Ask in a profile that covers it, or ask here to do it in this profile anyway."
     },
     "owner": {
       "label": "Tars",
       "observing": "Tars observing",
-      "observingHint": "You started this run. Tars observes it and records the controls you use through Tars.",
+      "observingHint": "You started this run. Tars observes it and continues the work when it ends.",
       "observingTakeControlHint": "Pause your run and stop Tars from following the work.",
-      "title": "Tars owns this work. Stopping or taking it over goes through Tars and is recorded in its conversation.",
+      "title": "Tars owns this work. Stop ends only the running turn; taking it over goes through Tars and is recorded in its conversation.",
+      "turnStopped": "The turn stopped. Tars still owns this work and continues after your next message in this task, or when you resume it.",
       "withModel": "Tars · {{model}}",
       "fleetHint": "Tars owns this work. Pause and Take over go through Tars and are recorded in its conversation.",
       "paused": "Tars paused this work. The Tars conversation records it.",
@@ -1588,6 +1599,16 @@
       "agentLockedHint": "Take the work over first: changing the agent would end Tars's run."
     },
     "tray": {
+      "compact": "Collapse to one line",
+      "latest": "{{title}} · {{state}}",
+      "answerWork": "Answer a request for {{title}}",
+      "answers_one": "Answer {{count}}",
+      "answers_other": "Answer {{count}}",
+      "requests_one": "{{count}} request",
+      "requests_other": "{{count}} requests",
+      "toReview_one": "{{count}} to review",
+      "toReview_other": "{{count}} to review",
+      "recentDetails": "Recent activity and details",
       "modelSelection": "Selected model and effort",
       "modelPending": "Checking model",
       "title": "Work",
@@ -1604,15 +1625,12 @@
         "show": "Show work",
         "hide": "Hide work",
         "checking": "Checking work…",
-        "unavailable": "Work unavailable",
-        "outputs_one": "{{count}} output",
-        "outputs_other": "{{count}} outputs"
+        "unavailable": "Work unavailable"
       },
       "lanes": {
         "needsYou": "Needs you",
         "running": "In progress",
-        "done": "Done",
-        "outputs": "Outputs"
+        "done": "Done"
       },
       "emptyLane": {
         "needsYou": "Nothing needs you right now.",
@@ -1657,7 +1675,7 @@
         "requestChanges": "Tars proposes to request changes on the waiting stage."
       },
       "blockedDetail": "Tars could not finish this work. Check it and choose what to do.",
-      "showInFleet": "Show in Fleet",
+      "showInFleet": "Show in Bridge",
       "controls": "Controls for {{title}}",
       "body": {
         "checking": "Reading Tars's work…",
@@ -1746,6 +1764,30 @@
         "toggle": "Group by project",
         "unknown": "Unknown project",
         "queue": "Queued · order across all projects"
+      },
+      "details": "Details",
+      "detailsOf": "Details of {{title}}",
+      "openTaskNamed": "Open task: {{title}}",
+      "noTaskYet": "The task opens once the work starts.",
+      "shortcuts": {
+        "label": "Shortcuts for {{title}}",
+        "pullRequest": "PR #{{number}}",
+        "pullRequestUnnumbered": "Pull request",
+        "openPullRequest": "Open pull request #{{number}}",
+        "openPullRequestUnnumbered": "Open the pull request",
+        "changes_one": "{{count}} changed file",
+        "changes_other": "{{count}} changed files",
+        "changesUncounted": "Changes",
+        "openChanges_one": "Open changes ({{count}} file)",
+        "openChanges_other": "Open changes ({{count}} files)",
+        "openChangesUncounted": "Open changes",
+        "workspace": "Workspace",
+        "openWorkspace": "Open workspace"
+      },
+      "outputsButton": {
+        "label_one": "Outputs ({{count}})",
+        "label_other": "Outputs ({{count}})",
+        "title": "Outputs"
       }
     },
     "flow": {
@@ -1759,7 +1801,7 @@
       "attempt": "Attempt {{attempt}}",
       "stagesPending": "Stages appear once the run starts.",
       "stagesUnavailable": "Stage details are no longer available here.",
-      "openStage": "Show {{title}} in Fleet",
+      "openStage": "Show {{title}} in Bridge",
       "completion": "Completion",
       "criteriaMet": "{{met}} of {{total}} criteria met",
       "notFinished": "Not finished yet",
@@ -1852,7 +1894,6 @@
       "admissionWithdrawn": "The work was paused or cancelled before its run started.",
       "observationFailed": "Tars could not check this work’s progress.",
       "preparationFailed": "Workspace preparation failed or timed out. Check its post-create command, then resume this work to retry.",
-      "preparingWorkspace": "Preparing the workspace. The work starts once it is ready.",
       "pauseReason": {
         "pausedByUser": "This work is paused. Resume it to continue.",
         "takenOver": "You took over this work. Hand it back to let Tars continue.",
@@ -1875,8 +1916,12 @@
       "turnStartFailed": "The current stage could not start. Ask Tars to retry it, or open its task to check.",
       "diagnostic": "Technical details",
       "dailyUsageLimit": "Daily limit reached. Change it in Settings > Providers, then resume.",
-      "followingUserRun": "You continued this work in its task. Tars follows your run and acts on it only when you confirm.",
-      "userRunEnded": "Your run in this task ended without reaching the goal. Tars did not verify it. Continue in the task, or cancel this work.",
+      "followingUserRun": "You are working in this task. Tars follows your run and continues the work when it ends.",
+      "userRunEnded": "Your run in this task ended, and Tars cannot tell whether the work is done. Resume to let Tars check and continue it, accept it as done, or cancel this work.",
+      "userRunReportedCompletion": "Your run reported completion. If it finished this work, accept it as done. You can also resume so Tars can check and continue, or cancel the work.",
+      "userRunAfterPublication": "Your later run in this task ended without a result Tars could read. The work's pull request stays as it is; Tars did not verify what that run changed.",
+      "userTurnInTask": "You are working in this task. Tars continues when your turn ends.",
+      "stoppedInTask": "You stopped a turn in this task. Tars continues after your next message there, or when you resume.",
       "finishedByUser": "You finished this work in its task. Tars did not verify it.",
       "finishedByUserPullRequest": "You finished this work in its task: pull request #{{number}} was opened from your run. Tars did not verify it."
     },
@@ -2239,14 +2284,15 @@
     },
     "followUp": {
       "line": {
-        "resultReady": "Tars follow-up · Result ready; next step: {{title}}",
-        "blocked": "Tars follow-up · Work cannot continue: {{title}}",
-        "unverifiedCompletion": "Tars follow-up · Reported done, not yet confirmed: {{title}}",
-        "verificationFailed": "Tars follow-up · Completion checks incomplete: {{title}}",
-        "stageAsksUser": "Tars follow-up · Needs your answer or approval: {{title}}",
-        "limitReached": "Tars follow-up · Execution turn limit reached: {{title}}",
-        "stageGate": "Tars follow-up · A Stave check stopped progress: {{title}}",
-        "waitExpired": "Tars follow-up · No update while waiting: {{title}}",
+        "withTitle": "{{reason}}: {{title}}",
+        "resultReady": "Auto-check · Result ready; next step",
+        "blocked": "Auto-check · Blocked",
+        "unverifiedCompletion": "Auto-check · Reported done, not yet confirmed",
+        "verificationFailed": "Auto-check · Completion checks incomplete",
+        "stageAsksUser": "Auto-check · Needs your answer or approval",
+        "limitReached": "Auto-check · Execution turn limit reached",
+        "stageGate": "Auto-check · A Stave check stopped progress",
+        "waitExpired": "Auto-check · No update while waiting",
         "ciFailed": "CI failed for {{title}}",
         "ciPassed": "PR checks finished for {{title}}",
         "ciUnavailable": "PR checks unavailable for {{title}}",
@@ -2305,7 +2351,7 @@
       "step3Text": "Read the report and changes beside the conversation.",
       "detailsTitle": "More about running tasks",
       "examplesTitle": "Try a request",
-      "limit1": "PRs open automatically for PR goals at Balanced or Hands-off. Verified work opens ready for review. Work Stave could not verify opens as a draft with a note in its description. Other publication asks first unless you saved an allow rule. Tars never merges or deploys.",
+      "limit1": "PRs open automatically for PR goals at Balanced or Hands-off. Verified work opens ready for review. Work Stave could not verify opens as a draft with a note in its description. Other publication asks first unless you saved an allow rule. Tars merges a pull request it published only when you ask, and never deploys.",
       "limit2": "Keep Stave open and this computer awake.",
       "limit3": "Tasks can run at the same time. Set a limit in Settings; 0 adds no task limit.",
       "limit4": "Work starts from the workspace branch. Turn on Include my working changes to include edits you haven't committed. Files ignored by Git are not copied.",
@@ -2324,7 +2370,7 @@
       "openHint": "Opens a confirmation card. Nothing is committed or pushed until you confirm it.",
       "card": {
         "title": "Open a pull request?",
-        "description": "Tars commits this work, pushes its branch and opens the pull request. It never merges or deploys.",
+        "description": "Tars commits this work, pushes its branch and opens the pull request. Publishing does not merge or deploy.",
         "updateTitle": "Update the pull request?",
         "updateDescription": "Tars pushes the verified commit to the existing PR branch and keeps the PR's current review status.",
         "baseFallback": "Tars selected {{base}}, the remote default, because {{source}} was unavailable on origin.",
@@ -2405,6 +2451,7 @@
           "existingUnnumbered": "A PR was already open",
           "rejected": "Not published"
         },
+        "baseChanged": "Opened against {{base}}, the remote default, because {{source}} is not on the remote.",
         "pullRequest": "PR #{{number}}"
       },
       "proposal": {
@@ -2448,7 +2495,7 @@
     "instructionsEmptyHint": "Without standing instructions, Tars follows only its built-in rules. The default is a starting point you can edit.",
     "retention": {
       "label": "Keep ended work in the panel",
-      "hint": "Hides ended work from this panel after the selected time. It stays in Fleet and its task. Work with unfinished PR publication stays visible.",
+      "hint": "Hides ended work from this panel after the selected time. It stays in Bridge and its task. Work with unfinished PR publication stays visible.",
       "never": "Until I clear it",
       "days_one": "{{count}} day",
       "days_other": "{{count}} days"
@@ -2636,17 +2683,18 @@
         "approve": "approve a tool request",
         "publish": "commit, push and open a pull request",
         "workspaceEdit": "edit workspace information",
-        "workspaceReplace": "replace notes or remove information"
+        "workspaceReplace": "replace notes or remove information",
+        "merge": "merge a pull request it published, when you ask",
+        "autoMerge": "turn on auto-merge for a pull request it published, when you ask"
       },
       "unavailable": {
-        "merge": "merge",
         "deploy": "deploy",
         "forcePush": "force-push",
         "deleteBranches": "delete branches, worktrees or tasks",
         "spendMoney": "spend money",
         "contactOthers": "message other people"
       },
-      "footnote": "Balanced and Hands-off also apply to automatic follow-ups. Without a saved allow rule, publication without a verified PR goal asks first, and a run paused at an earlier version's turn limit always waits for your Resume. Saved allow rules never bypass Never-do rules or actions that always need confirmation. Resume and retry offer Undo to pause the same run; instructions already sent cannot be undone.",
+      "footnote": "Balanced and Hands-off also apply to automatic follow-ups. Without a saved allow rule, publication without a verified PR goal asks first, and a run paused at an earlier version's turn limit always waits for your Resume. Saved allow rules never bypass Never-do rules or actions that always need confirmation. Resume and retry offer Undo to pause the same run; instructions already sent cannot be undone. Merging cannot be undone, so a saved allow rule never applies it. A follow-up Tars starts by itself never merges on its own: it asks first, except that Hands-off turns on auto-merge for work whose goal is a merge.",
       "never": {
         "title": "Never do",
         "hint": "Add rules for what Tars must avoid. Matching proposals require confirmation; rules do not automatically block actions.",
@@ -2673,22 +2721,30 @@
         "title": {
           "delegate": "Start this work?",
           "reprioritize": "Change this work's priority?",
-          "workspace": "Edit workspace information?"
+          "workspace": "Edit workspace information?",
+          "merge": "Merge this pull request?",
+          "autoMerge": "Turn on auto-merge for this pull request?"
         },
         "effect": {
           "delegate": "Tars adds this work to its queue and starts it when there is room.",
           "reprioritize": "The work moves in the queue to priority {{priority}}.",
-          "workspace": "This edits the local Information panel and records Undo. Undo is refused if the information changes afterward."
+          "workspace": "This edits the local Information panel and records Undo. Undo is refused if the information changes afterward.",
+          "merge": "Tars merges the pull request now, at the commit it published. A draft is marked ready for review first. A merge cannot be undone.",
+          "autoMerge": "GitHub merges the pull request once its required checks pass, at the commit Tars published. A draft is marked ready for review first."
         },
         "subject": {
           "delegate": "Start {{title}}",
           "reprioritize": "Change the priority of {{title}}",
-          "workspace": "Edit information in {{title}}"
+          "workspace": "Edit information in {{title}}",
+          "merge": "Merge the pull request of {{title}}",
+          "autoMerge": "Turn on auto-merge for the pull request of {{title}}"
         },
         "action": {
           "delegate": "Start work",
           "reprioritize": "Change priority",
-          "workspace": "Confirm edit"
+          "workspace": "Confirm edit",
+          "merge": "Merge",
+          "autoMerge": "Turn on auto-merge"
         }
       },
       "detailsTitle": "Actions and confirmations",
@@ -2820,12 +2876,45 @@
       "previous": "Previous waiting item",
       "next": "Next waiting item"
     },
+    "request": {
+      "approvalTitle": "Allow this request?",
+      "questionsTitle_one": "{{count}} question to answer",
+      "questionsTitle_other": "{{count}} questions to answer",
+      "source": {
+        "approval": {
+          "agent": "{{agent}} asks for approval · {{title}}",
+          "work": "This work's agent asks for approval · {{title}}",
+          "helper": "A helper task asks for approval · {{title}}"
+        },
+        "question": {
+          "agent": "Asked by {{agent}} · {{title}}",
+          "work": "Asked by this work's agent · {{title}}",
+          "helper": "Asked by a helper task · {{title}}"
+        }
+      },
+      "openSource": "Open source task",
+      "onceHint": "Approves this request only. Nothing is allowed for later requests.",
+      "approveOnce": "Approve once",
+      "deny": "Deny",
+      "otherAnswer": "Other answer",
+      "answerLabel": "Answer to: {{question}}",
+      "answerPlaceholder": "Type your answer…",
+      "answerKeysHint": "Press Command or Control with Enter to send your answer. Escape leaves it waiting.",
+      "approvalKeysHint": "Choose with the Deny or Approve once button. Escape leaves it waiting.",
+      "modifierKey": "⌘/Ctrl",
+      "taskOnly": "This question can only be answered in its task.",
+      "sending": "Sending your answer…",
+      "notDelivered": "Your answer was not delivered",
+      "retry": "Try again"
+    },
     "settings": {
       "tabsLabel": "Tars settings categories",
       "general": "General",
       "models": "Models",
       "work": "Work",
-      "limits": "Work limits"
+      "limits": "Work limits",
+      "archiveMerged": "Archive the workspace after a merge",
+      "archiveMergedHint": "When a work's pull request merges, Tars archives the workspace it ran in. Nothing is deleted, and a workspace with unsaved changes or other open work is kept."
     },
     "completion": {
       "noSummary": "No final summary was recorded. Read the details for the reported result.",
@@ -2851,6 +2940,7 @@
         "confirm": "Execution result ready; confirm the endpoint before closing",
         "publish": "Result ready. Confirm publication to create a PR.",
         "publishFailed": "Publication failed; retry from its confirmation card",
+        "publishFailedBecause": "Publishing failed: {{reason}} Retry publishing, or cancel this work.",
         "mergeUnknown": "PR recorded; CI and merge are not confirmed",
         "publishing": "Creating the PR and waiting for confirmation from GitHub"
       }
@@ -2889,6 +2979,7 @@
     },
     "prChecks": {
       "stoppedUnavailable": "PR monitoring stopped: access unavailable",
+      "mergedDifferentHead": "PR merged a different commit",
       "leaveStopped": "Leave monitoring stopped",
       "leaveStoppedHint": "Keep the PR available for manual review.",
       "expired": "PR monitoring expired",
@@ -2960,7 +3051,7 @@
       "open": {
         "task": "Open task",
         "workspace": "Open workspace",
-        "fleet": "Open Fleet",
+        "fleet": "Open Bridge",
         "activity": "Open Activity"
       },
       "checks": {
@@ -2992,6 +3083,15 @@
         "keep": "Keep target",
         "chooseAgain": "Choose again",
         "cancel": "Cancel import"
+      }
+    },
+    "mergeArchive": {
+      "kept": "Merged. The workspace was kept: {{reasons}}. Use Clean up finished work to archive it.",
+      "reasons": {
+        "requesterWorkspace": "A request was made from this workspace",
+        "sharedWithActiveWork": "Other work is active in it",
+        "otherOpenTask": "Another task is open in it",
+        "other": "A safety check did not pass"
       }
     },
     "batch": {
@@ -3072,7 +3172,8 @@
         "cleanup": "Nothing here can be archived. To remove these cards from Work, use Clear in the Tars header and include Work.",
         "control": "Nothing here can be changed now."
       },
-      "close": "Close"
+      "close": "Close",
+      "mergeArchiveLead": "Archived the workspace after the merge"
     },
     "selection": {
       "choose": "Select work",
@@ -3092,6 +3193,281 @@
         "targetUnavailable": "The selected work is unavailable. Select an existing work item or clear the target."
       },
       "hint": "Type after @ to search work. Use arrow keys and Enter to select; Escape closes."
+    },
+    "merge": {
+      "reason": {
+        "notOwned": "Tars does not hold this work.",
+        "notCompleted": "Only work with an ended result and an open pull request can be merged.",
+        "inProgress": "Follow-up work, a publication or another merge of this work is under way. Wait for it to finish.",
+        "stale": "The work's published result changed after this merge was asked for. Ask again to merge the current pull request.",
+        "noPullRequest": "Tars has not opened a pull request for this work. Publish it first.",
+        "resultNotPublished": "The pull request holds an earlier result of this work. Publish the current result before merging.",
+        "pullRequestClosed": "The pull request was closed without merging.",
+        "alreadyMerged": "The pull request is already merged.",
+        "headMoved": "The pull request no longer points at the commit Tars verified and published. Verify and publish the current work before merging.",
+        "notMergeable": "GitHub does not report the pull request mergeable: a conflict, a required review or a branch rule holds it.",
+        "checksNotPassed": "A check failed or is still running. Tars does not merge past it; turn on auto-merge to merge when the checks pass.",
+        "autoMergeUnavailable": "This repository does not allow auto-merge. Ask to merge the pull request instead.",
+        "ghUnavailable": "Stave could not use the GitHub CLI. Install it, run gh auth login in a terminal, then try again.",
+        "mergeFailed": "GitHub refused the merge.",
+        "notByFollowUp": "An automatic follow-up cannot propose this merge.",
+        "unknown": "The pull request could not be merged."
+      }
+    },
+    "next": {
+      "actor": {
+        "you": "You",
+        "tars": "Tars",
+        "waiting": "Waiting",
+        "done": "Done"
+      },
+      "confirm": {
+        "pause": "You: confirm Tars's proposal to pause this work",
+        "resume": "You: confirm Tars's proposal to resume this work",
+        "cancel": "You: confirm Tars's proposal to cancel this work",
+        "takeover": "You: confirm Tars's proposal to hand this work to you",
+        "handBack": "You: confirm Tars's proposal to take this work back",
+        "acceptCompletion": "You: confirm Tars's proposal to accept this as done without a verified check",
+        "startNow": "You: confirm Tars's proposal to start this queued work now",
+        "extend": "You: confirm Tars's proposal to give this run more turns",
+        "retryStage": "You: confirm Tars's proposal to retry the current stage",
+        "skipStage": "You: confirm Tars's proposal to skip the current stage",
+        "signOff": "You: confirm Tars's proposal to sign off the waiting stage",
+        "approve": "You: confirm Tars's proposal to approve a request in the task",
+        "deny": "You: confirm Tars's proposal to deny a request in the task",
+        "answer": "You: confirm Tars's proposal to answer a question in the task",
+        "message": "You: confirm Tars's proposal to send your words to the task",
+        "requestChanges": "You: confirm Tars's proposal to request changes on the waiting stage"
+      },
+      "answer": "You: answer “{{question}}”",
+      "askBare": "You: answer Tars's question",
+      "unverified": "You: decide whether this is done — no check confirmed it",
+      "approval": "You: approve {{request}}",
+      "requestBare": "You: answer the request waiting in the task",
+      "signOff": "You: sign off the {{stage}} stage",
+      "signOffBare": "You: sign off the waiting stage",
+      "repeatedQuestion": "You: answer it yourself — the same question kept coming back",
+      "resultConfirm": "You: check the result and accept it",
+      "resultPublish": "You: confirm publishing to open a PR",
+      "resultPublishing": "Tars: opening the pull request",
+      "resultPublishFailed": "You: retry publishing — {{reason}}",
+      "mergedDifferentHead": "You: review the PR — it merged a different commit",
+      "resultReview": "You: review PR #{{number}}",
+      "resultReviewUnnumbered": "You: review the pull request",
+      "resultFollowUpQueued": "Waiting: your follow-up starts when a slot is free",
+      "repeatedResult": "You: decide how to continue — the same result kept coming back",
+      "unmet": "You: see which criteria are unmet",
+      "loop": "You: check the result — stopped as a likely loop",
+      "expired": "You: check the result — it ran too long",
+      "stopped": "You: see why it stopped",
+      "taskGone": "You: cancel and ask again — its task is gone",
+      "scopeGone": "You: cancel and ask again — its source workspace left the project",
+      "notVerified": "You: see what was not verified",
+      "userRunEnded": "You: resume so Tars can check what your run did",
+      "staleVerification": "You: ask Tars to check again — its last check is out of date",
+      "preparationFailed": "You: check the post-create command, then resume",
+      "workingChangesGone": "You: cancel and ask again — the saved copy of your changes is gone",
+      "taskChanged": "You: ask Tars to start this again — its task changed",
+      "agentUnavailable": "You: make the Supervisor agent available, then resume",
+      "unreadable": "You: check the task — Tars could not read it",
+      "controlledElsewhere": "You: continue in the task — it is controlled there now",
+      "turnStartFailed": "You: retry the stage — it could not start",
+      "noReport": "You: retry the stage — no report came back",
+      "actionFailed": "You: see what failed",
+      "blocker": "You: clear what blocks it: “{{missing}}”",
+      "blockerBare": "You: clear what blocks it",
+      "dailyLimit": "You: raise the daily limit, or wait for it to reset",
+      "pausedTaskChanged": "You: check the task, then resume",
+      "pausedRuntimeChanged": "You: resume to continue with the new provider settings",
+      "pausedWaitExpired": "You: resume, or tell Tars what to do — what it waited for did not happen",
+      "pausedLimitReached": "You: resume to continue past the old turn limit",
+      "queueCapacity": "Waiting: a free slot — {{active}} of {{limit}} running",
+      "queueStorageBusy": "Waiting: Stave is saving other changes — starts shortly",
+      "queueTurn": "Waiting: its turn in the queue",
+      "pausedByYou": "Waiting: paused by you",
+      "stoppedInTask": "Waiting: your next message in the task, or resume",
+      "takenOver": "Waiting: you took this over",
+      "providerLimit": "Waiting: provider limit resets {{time}}",
+      "dailyReset": "Waiting: the daily limit to reset",
+      "missingReservation": "You: check the run — no usage check is scheduled",
+      "providerLimitBare": "Waiting: the provider limit to reset",
+      "eventWait": "Waiting: {{event}}",
+      "eventWaitBare": "Waiting: an outside event",
+      "yourTurn": "Waiting: you are working in the task — Tars continues when you finish",
+      "nextCheck": "Waiting: Tars checks again at {{time}}",
+      "preparing": "Tars: preparing the workspace",
+      "stage": "Tars: on stage {{title}}",
+      "stageAttempt": "Tars: on stage {{title}}, attempt {{attempt}}",
+      "working": "Tars: working — no progress reported yet",
+      "stale": "Tars: working — nothing seen for {{duration}}",
+      "helper": "Tars: waiting for a helper to finish",
+      "checkingExisting": "Tars: checking the work already in this task",
+      "followingUp": "Tars: looking at the latest change",
+      "donePullRequest": "Done: PR #{{number}} open",
+      "donePullRequestUnnumbered": "Done: PR open",
+      "doneMerged": "Done: PR #{{number}} merged",
+      "doneMergedUnnumbered": "Done: PR merged",
+      "doneSummary": "Done: {{summary}}",
+      "doneVerified": "Done: the requested goal is complete",
+      "doneAccepted": "Done: accepted by you without a verified check",
+      "doneFinishedByUser": "Done: finished by you in the task — not verified by Tars",
+      "doneLaterRun": "Done: PR #{{number}} open — your later run left no result",
+      "doneLaterRunUnnumbered": "Done: PR open — your later run left no result",
+      "doneCancelled": "Done: cancelled — changes already made stay",
+      "publishReason": {
+        "notOwned": "Tars does not hold this work",
+        "notCompleted": "its run has not ended",
+        "notVerified": "the workspace does not match the verified revision",
+        "stale": "the work changed since the card was shown",
+        "noWorkspace": "its workspace is gone",
+        "noChanges": "there is nothing to publish",
+        "noRemote": "there is no GitHub remote named origin",
+        "baseUnavailable": "the base branch could not be read",
+        "ghUnavailable": "the GitHub CLI is not available",
+        "wrongBranch": "the workspace is not on the work's branch",
+        "alreadyPublished": "its pull request is already open",
+        "inProgress": "another publish is still running",
+        "publishFailed": "a publish step failed",
+        "notByFollowUp": "an automatic follow-up cannot publish",
+        "unknown": "it could not be published"
+      },
+      "button": {
+        "review": "Review",
+        "publish": "Publish",
+        "changeLimit": "Change limit",
+        "followUp": "Follow up"
+      },
+      "doneMergedKept": "Done: PR merged — the workspace was kept: {{reasons}}"
+    },
+    "profiles": {
+      "switcher": {
+        "label": "Profile: {{name}}",
+        "labelWithStatus": "Profile: {{name}}, {{status}}",
+        "group": "Profiles",
+        "new": "New profile…",
+        "manage": "Manage profiles…",
+        "edit": "Edit this profile…"
+      },
+      "dialog": {
+        "createTitle": "New profile",
+        "createDescription": "A profile is its own Tars, with its own conversation, work and instructions. Nothing is created until you press Create.",
+        "editTitle": "Edit profile",
+        "editDescription": "Changes apply from this profile's next message and next piece of work.",
+        "template": "Start from",
+        "templateHint": "A template fills the fields below. You can change any of them before you create the profile.",
+        "name": "Name",
+        "purpose": "Purpose",
+        "purposePlaceholder": "One line that says what this profile is for",
+        "instructions": "Instructions",
+        "instructionsHint": "Added after Tars's standing instructions, for this profile's conversation and its work.",
+        "scope": "Repositories",
+        "scopeAll": "All repositories",
+        "scopeHint": "Outside the chosen repositories, this profile says the work is out of scope and names a profile that covers it. It starts work there only when you ask for it in your own message and confirm.",
+        "scopeEmpty": "No repositories are registered yet, so this profile works in all of them.",
+        "scopeNone": "Choose at least one repository, or turn on All repositories.",
+        "autonomy": "How independently it acts",
+        "autonomyInherit": "Same as Tars settings ({{level}})",
+        "model": "Reasoning model",
+        "modelInherit": "Same as Tars settings",
+        "modelInheritDescription": "Uses the reasoning model chosen in Tars settings.",
+        "modelHint": "A model from another provider uses that provider's default account.",
+        "concurrent": "Work at the same time",
+        "concurrentOption_one": "{{count}} piece of work",
+        "concurrentOption_other": "{{count}} pieces of work",
+        "concurrentNone": "No limit of its own",
+        "concurrentHint": "More work waits in this profile's queue. The limit across all profiles in Tars settings still applies.",
+        "create": "Create",
+        "save": "Save",
+        "cancel": "Cancel",
+        "refusal": {
+          "nameTaken": "Another profile already has this name.",
+          "unknownRepository": "One of the repositories is no longer registered. Choose again.",
+          "tooMany": "There are too many profiles. Restore an archived one instead.",
+          "archived": "Restore this profile before you change it.",
+          "notFound": "This profile no longer exists.",
+          "defaultProfile": "The default profile cannot be archived.",
+          "unfinishedWork": "This profile still has unfinished work.",
+          "failed": "The profile could not be saved. Try again."
+        }
+      },
+      "manage": {
+        "title": "Profiles",
+        "description": "Each profile keeps its own conversation and work. Archiving hides a profile and keeps all of its history.",
+        "default": "Default",
+        "current": "Showing",
+        "archivedHeading": "Archived",
+        "open": "Open",
+        "edit": "Edit",
+        "archive": "Archive",
+        "restore": "Restore",
+        "moveUp": "Move {{name}} up",
+        "moveDown": "Move {{name}} down",
+        "pin": "Keep {{name}} at the top",
+        "unpin": "Stop keeping {{name}} at the top",
+        "archivedNotice": "{{name}} was archived. Its conversation and work are kept.",
+        "undo": "Undo",
+        "unfinishedTitle": "{{name}} cannot be archived yet",
+        "unfinishedWork_one": "{{count}} piece of work has not ended:",
+        "unfinishedWork_other": "{{count}} pieces of work have not ended:",
+        "unfinishedMessages_one": "{{count}} message is still being answered or waits for your decision.",
+        "unfinishedMessages_other": "{{count}} messages are still being answered or wait for your decision.",
+        "unfinishedMore_one": "and {{count}} more",
+        "unfinishedMore_other": "and {{count}} more",
+        "unfinishedHint": "Finish or stop them in this profile, then archive it.",
+        "scopeAll": "All repositories",
+        "scopeCount_one": "{{count}} repository",
+        "scopeCount_other": "{{count}} repositories",
+        "failed": "The change could not be saved. Try again.",
+        "close": "Close"
+      },
+      "suggestions": {
+        "title": "Suggested for you",
+        "hint": "From the work you gave Tars in the last 60 days. It is counted on this device and sent nowhere.",
+        "use": "Use",
+        "useLabel": "Use the suggestion {{name}}",
+        "dismiss": "Dismiss the suggestion {{name}}",
+        "evidence": {
+          "bugFixer": "{{matched}} of the {{total}} pieces of work in the last 60 days were bug fixes.",
+          "prFinisher": "{{matched}} of the {{total}} pieces of work in the last 60 days were about pull requests and reviews.",
+          "researcher": "{{matched}} of the {{total}} pieces of work in the last 60 days were investigations.",
+          "docsKeeper": "{{matched}} of the {{total}} pieces of work in the last 60 days were about documentation.",
+          "uiPolisher": "{{matched}} of the {{total}} pieces of work in the last 60 days were about the interface.",
+          "repository": "{{matched}} of the {{total}} pieces of work in the last 60 days were in {{repository}}."
+        }
+      },
+      "settingsNote": "These settings apply to every profile. The name, instructions, repositories, autonomy and reasoning model of \"{{name}}\" are in Edit this profile.",
+      "templates": {
+        "general": {
+          "name": "General",
+          "purpose": "Takes any request in any repository.",
+          "instructions": "Work on whatever I ask, in any repository.\n- Before starting, say the outcome in one sentence and which repository it is in.\n- Keep each piece of work small enough to review in one sitting; split a larger request.\n- When a request could mean two different things, ask before starting."
+        },
+        "bugFixer": {
+          "name": "Bug fixer",
+          "purpose": "Reproduces reported bugs and fixes them at the cause.",
+          "instructions": "Fix reported bugs.\n- Reproduce the bug first and keep the reproduction as a failing test.\n- Fix the cause, not the symptom, and say what the cause was.\n- Look for the same mistake elsewhere, then fix or list each place.\n- Do not refactor or add features while fixing a bug.\n- Finish with the test passing and the commands you ran."
+        },
+        "prFinisher": {
+          "name": "PR finisher",
+          "purpose": "Takes open pull requests to a state that can merge.",
+          "instructions": "Finish pull requests that are already open.\n- Read the review comments and failing checks before changing anything.\n- Address every unresolved comment: change the code, or reply with the reason it stays.\n- Fix a failing check at its cause; never skip, disable or weaken a check.\n- Keep the pull request's scope and suggest a follow-up for anything outside it.\n- Never merge without my confirmation."
+        },
+        "researcher": {
+          "name": "Researcher",
+          "purpose": "Investigates a question and reports findings without changing code.",
+          "instructions": "Answer questions by reading code, history and documentation.\n- Change no files and open no pull requests.\n- Give the conclusion first, then the evidence with file paths and line numbers.\n- Separate what you verified from what you infer, and say what you could not check.\n- When there are options, compare them and recommend one."
+        },
+        "docsKeeper": {
+          "name": "Docs keeper",
+          "purpose": "Keeps documentation in step with the code.",
+          "instructions": "Keep the documentation accurate.\n- Check every statement against the current code before writing it.\n- Update the page that already covers a topic instead of adding a new one.\n- Write plain, complete sentences and keep examples runnable.\n- Change documentation only; report code defects you find instead of fixing them.\n- Run the documentation checks the repository has."
+        },
+        "uiPolisher": {
+          "name": "UI polisher",
+          "purpose": "Fixes layout, spacing and visual defects with the design system.",
+          "instructions": "Fix visual and layout defects.\n- Use the product's design system components and tokens; add no one-off values.\n- Check the rendered page, not only the code: alignment, spacing, truncation and focus order.\n- Check light and dark themes, narrow and wide windows, and every language the product ships.\n- Show the screen before and after.\n- Change appearance only; keep behavior as it is."
+        }
+      }
     }
   },
   "contentSearch": {

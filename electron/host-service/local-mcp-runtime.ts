@@ -236,6 +236,8 @@ export interface TaskSupervisionSnapshot {
   workspaceId: string;
   taskId: string;
   repositoryPath: string | null;
+  /** True only when the workspace is gone for good: unregistered, not archived, and deleted or without history. */
+  workspaceGone?: boolean;
   exists: boolean;
   archived: boolean;
   providerId: ProviderId | null;
@@ -2292,13 +2294,14 @@ export async function getTaskSupervisionSnapshot(args: {
     pendingUserInputCount: 0,
   };
 
-  const { repositories } = await loadNormalizedRepositories();
+  const { repositories, store } = await loadNormalizedRepositories();
   const registration = findWorkspaceRegistration({
     repositories,
     workspaceId: args.workspaceId,
   });
   if (!registration) {
-    return missing;
+    // An archived workspace can come back with its tasks, a deleted one cannot.
+    return store.workspaceArchives.unregisteredFate(args.workspaceId) === "deleted" ? { ...missing, workspaceGone: true } : missing;
   }
 
   const session = await readSavedWorkspaceSession(args.workspaceId);
@@ -2307,7 +2310,6 @@ export async function getTaskSupervisionSnapshot(args: {
     return { ...missing, repositoryPath: registration.project.repositoryPath };
   }
 
-  const store = ensureHostServicePersistenceReady();
   const messages = decodeTaskMessages(
     store.loadTaskMessagesPage({
       workspaceId: args.workspaceId,
@@ -2489,6 +2491,7 @@ export async function stopManagedTaskTurn(args: {
   taskId: string;
   /** Local MCP only: refuse a task no external client drives or a delegation owns; checked in the queue. */
   externalOnly?: boolean;
+  stalledTurnId?: string; // stall watchdog only: stop exactly this turn of any task and keep its provider session for the restart
 }): Promise<{ workspaceId: string; taskId: string; stopped: boolean; turnId?: string; reason?: ManagedTaskStopRefusal }> {
   const { repositories } = await loadNormalizedRepositories();
   const registration = findWorkspaceRegistration({
@@ -2506,9 +2509,9 @@ export async function stopManagedTaskTurn(args: {
     if (!task) {
       throw new Error(`Task not found: ${args.taskId}`);
     }
-    const refusal = managedTaskStopRefusal({ task, activeTurnId: session.activeTurnIdsByTask[task.id], externalOnly: args.externalOnly });
-    if (refusal) return { workspaceId: args.workspaceId, taskId: task.id, stopped: false, ...(args.externalOnly ? { reason: refusal } : {}) };
-    const activeTurnId = session.activeTurnIdsByTask[task.id]!;
+    const activeTurnId = session.activeTurnIdsByTask[task.id];
+    const refusal = args.stalledTurnId ? (activeTurnId === args.stalledTurnId ? null : "notRunning") : managedTaskStopRefusal({ task, activeTurnId, externalOnly: args.externalOnly });
+    if (refusal || !activeTurnId) return { workspaceId: args.workspaceId, taskId: task.id, stopped: false, ...(args.externalOnly ? { reason: refusal ?? "notRunning" } : {}) };
 
     providerRuntime.abortTurn({ turnId: activeTurnId });
     providerRuntime.cleanupTask({ taskId: task.id });
@@ -2522,7 +2525,7 @@ export async function stopManagedTaskTurn(args: {
     });
     const providerSessionByTask = { ...session.providerSessionByTask };
     const providerGoalByTask = { ...session.providerGoalByTask };
-    delete providerSessionByTask[task.id];
+    if (!args.stalledTurnId) delete providerSessionByTask[task.id];
     delete providerGoalByTask[task.id];
     session = cacheWorkspaceSession(args.workspaceId, {
       ...session,

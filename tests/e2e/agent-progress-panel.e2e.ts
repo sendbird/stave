@@ -108,11 +108,11 @@ for (const lang of ["en", "ko"] as const) {
   }
 }
 
-test("View in the Task panel's Subagents tab opens delegated and in-turn subagents in the Agent panel", async ({ page }) => {
+test("View in the Task panel's Subagents section opens delegated and in-turn subagents in the Agent panel", async ({ page }) => {
   await page.setViewportSize({ width: 460, height: 960 });
   await page.goto("/?stavePreview=task-panel&task=agent-run&stuck=1&panelWidth=372");
   const frame = page.getByTestId("task-panel-frame");
-  await frame.getByRole("tab", { name: /Subagents/ }).click();
+  await frame.getByTestId("task-section-subagents").click();
   const list = frame.getByTestId("subagents-list");
   // A delegated task: the ledger's state, its controls, and the way back.
   await list.getByRole("button", { name: "View" }).first().click();
@@ -124,7 +124,7 @@ test("View in the Task panel's Subagents tab opens delegated and in-turn subagen
   await panel.getByRole("button", { name: "Close" }).click();
   await expect(frame.getByTestId("agent-progress-panel")).toHaveCount(0);
   // An in-turn subagent: its type in the fact row, not repeated in the title.
-  await frame.getByRole("tab", { name: /Subagents/ }).click();
+  await frame.getByTestId("task-section-subagents").click();
   await list.locator("li, [role=listitem], article, div").filter({ hasText: "Explore the users router" })
     .getByRole("button", { name: "View" }).first().click();
   await expect(panel.getByRole("heading", { level: 3 })).toHaveText("Explore the users router");

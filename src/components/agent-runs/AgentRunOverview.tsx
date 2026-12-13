@@ -1,10 +1,11 @@
+import { TaskStageProgress, TaskCriteria } from "./TaskRunProgress";
 import { RunTeamLimits } from "./RunTeamLimits";
 import { RunHeaderContract } from "./RunContract";
 import { StateMark } from "@/components/aui/components/StateMark";
 import { getStageDisplayTitle } from "@/lib/agent-runs/stage-display";
 import { formatTime } from "@/i18n/format";
 import { i18n, useTranslation } from "@/i18n";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { Bot, Gauge, ListChecks, ListOrdered } from "lucide-react";
 import { Button } from "@/components/aui/components/Button";
 import { Badge } from "@/components/aui/components/Badge";
@@ -79,10 +80,11 @@ export function AgentRunOverview(props: {
     .filter(Boolean)
     .join(" · ");
   const staged = agentRun.workflow.stages.length > 1;
+  const [expanded, setExpanded] = useState(true);
   const rows = useMemo(() => (staged ? projectAgentRunStages(detail, new Date(now)) : null), [detail, now, staged, i18n.language]);
   const observedPlan = useAgentRunProgress(detail);
   const plan = props.plan ?? observedPlan;
-  const delegates = useTaskSubagentSources(agentRun.leadTaskId, detail);
+  const delegates = useTaskSubagentSources(agentRun.leadTaskId, props.stateShownAbove && !status.eventWait ? null : detail);
   const subagents = delegates.rows;
   // A waiting run says how long, when Stave last looked and what its delegates need, as the composer line does.
   const describeLiveness = (clock: number) => {
@@ -135,6 +137,15 @@ export function AgentRunOverview(props: {
             </ElapsedClock>
           </div>
         )}
+        {props.stateShownAbove && rows ? (
+          <TaskStageProgress
+            rows={rows}
+            paused={agentRun.state === "paused"}
+            stopped={agentRun.state === "stopped"}
+            expanded={expanded}
+            onToggle={() => setExpanded(!expanded)}
+          />
+        ) : null}
         {status.recovery === "resume" && actions.onResume ? (
           <Button variant="secondary" size="xs" disabled={actions.busy} onClick={actions.onResume}>
             {i18n.t("agentRuns:limit.resume")}
@@ -174,7 +185,7 @@ export function AgentRunOverview(props: {
         </div>
       ) : null}
 
-      {rows ? (
+      {rows && (expanded || !props.stateShownAbove) ? (
         <section className={sx(styles.section, styles.sectionRule)} aria-label={i18n.t("agentRuns:agentRunOverview.ariaLabel3")}>
           <div className={sx(styles.sectionHeader)}>
             <ListOrdered aria-hidden className={sx(styles.sectionIcon)} />
@@ -211,11 +222,13 @@ export function AgentRunOverview(props: {
           <h3 className={sx(styles.sectionTitle)}>{i18n.t("agentRuns:agentRunOverview.agentRunOverview2")}</h3>
           <span className={sx(styles.sectionAside)}>{i18n.t("agentRuns:agentRunOverview.sentence1", { value1: met, value2: result.doneWhen.length })}</span>
         </div>
-        <AgentRunDoneWhen lines={result.doneWhen} staveChecks={result.staveChecks} />
+        <TaskCriteria lines={result.doneWhen} compact={props.stateShownAbove}>
+          <AgentRunDoneWhen lines={result.doneWhen} staveChecks={result.staveChecks} />
+        </TaskCriteria>
       </section>
 
-      <AgentRunDecisionLog detail={detail} />
-      <AgentRunSubagents rows={subagents} />
+      {!props.stateShownAbove ? <AgentRunDecisionLog detail={detail} /> : null}
+      {!props.stateShownAbove ? <AgentRunSubagents rows={subagents} /> : null}
       {detail.resources ? <RunTeamLimits resources={detail.resources} /> : null}
 
       {status.badge === "completed" ? (
@@ -226,7 +239,7 @@ export function AgentRunOverview(props: {
         </section>
       ) : null}
 
-      {detail.report ? (
+      {detail.report && !props.stateShownAbove ? (
         <AgentRunReportView report={detail.report} actions={props.reportActions} context="panel" agentOrigin />
       ) : null}
 

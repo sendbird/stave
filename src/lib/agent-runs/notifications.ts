@@ -67,7 +67,7 @@ function draft(
 }
 
 /**
- * A usage-limit pause with a known reset resumes on its own and stays quiet.
+ * A usage-limit pause with a reservation resumes on its own and stays quiet.
  * Without one the run is blocked until the user resumes it: one notification
  * per limited turn, so a later limit after a resume notifies again.
  */

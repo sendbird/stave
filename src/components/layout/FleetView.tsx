@@ -1,3 +1,5 @@
+import { FleetBridge } from "./FleetBridge";
+import type { BridgeFilter } from "@/lib/fleet/bridge-rows";
 import { FleetVirtualCardGrid } from "./FleetVirtualCardGrid";
 import { FleetBulkControl, FleetStopAllButton } from "./FleetBulkControl";
 import { useFleetSelectionStore } from "@/store/fleet-selection-store";
@@ -277,6 +279,7 @@ export function FleetView() {
   const [collapsedRepositories, setCollapsedRepositories] = useState<
     Record<string, boolean>
   >({});
+  const [bridgeFilter, setBridgeFilter] = useState<BridgeFilter | null>(null);
   const [boardFilter, setBoardFilter] = useState<FleetTaskTableFilter>("active");
   // Who owns the work; only the task-row layouts (Tree, Table) narrow by it.
   const [ownerFilter, setOwnerFilter] = useState<FleetOwnerFilter>("all");
@@ -598,6 +601,7 @@ export function FleetView() {
     const nextTarget =
       queue[selectedIndex >= 0 ? (selectedIndex + 1) % queue.length : 0];
     if (nextTarget) {
+      setBridgeFilter(null);
       openAttentionItem(nextTarget);
     }
   }, [attentionTargets, blockingItems, openAttentionItem, selectedAttentionId]);
@@ -616,6 +620,7 @@ export function FleetView() {
   );
   const showFocusedTask = useCallback(
     ({ taskKey, view }: { taskKey: string; view: FleetFocusView }) => {
+      setBridgeFilter(null);
       setBoardFilter(view.filter);
       setOwnerFilter(view.owner);
       setSearchQuery(view.query);
@@ -819,6 +824,14 @@ export function FleetView() {
           {tI18n("fleet:fleetView.pendingResultsLimit", { count: resultReviewTotal })}
         </p>
       ) : null}
+      <FleetBridge rows={bulkRows.rows} items={attentionTargets} nowMs={nowMs}
+        checking={queueStatus === "checking" || queueStatus === "incomplete" ||
+          bulkRows.load.pending.length > 0 || bulkRows.load.failed.length > 0}
+        filter={bridgeFilter} setFilter={(value) => {
+          setSelectedAttentionId(null);
+          setExpandedTaskKey(null);
+          setBridgeFilter(value);
+        }} onOpenTask={handleOpenTask} onOpenPr={openAttentionItemPr}>
       <div
         data-fleet-view-root="true"
         className={sx(styles.body)}
@@ -1150,6 +1163,7 @@ export function FleetView() {
           </div>
         </div>
       </div>
+      </FleetBridge>
       </>}
     </div>
   );

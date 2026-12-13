@@ -1,0 +1,66 @@
+import { localStack } from "@/lib/ui-layers.stylex";
+import * as stylex from "@stylexjs/stylex";
+import { vars } from "@/components/aui/tokens/tokens.stylex";
+
+const narrow = "@container (max-width: 47rem)";
+export const bridge = stylex.create({
+  root: { minWidth: 0, containerType: "inline-size", display: "flex", flexDirection: "column" },
+  open: { flexGrow: 1, minHeight: 0 },
+  bar: {
+    borderBottomColor: vars["--aui-color-border"],
+    borderBottomStyle: "solid",
+    borderBottomWidth: vars["--aui-border-width-hairline"],
+    display: "flex",
+    alignItems: "center",
+    gap: vars["--aui-space-4"],
+    paddingInline: vars["--aui-space-12"],
+    paddingBlock: vars["--aui-space-8"],
+    overflowX: "auto",
+    flexShrink: 0,
+  },
+  action: { flexShrink: 0, whiteSpace: "nowrap" },
+  cells: { display: { default: "flex", [narrow]: "none" }, marginInlineStart: "auto" },
+  cell: { display: "inline-flex", alignItems: "center", justifyContent: "center", padding: vars["--aui-space-4"] },
+  split: { display: "flex", minHeight: 0, flexGrow: 1 },
+  list: {
+    width: { default: "min(43%, 28rem)", [narrow]: "100%" },
+    borderInlineEndColor: vars["--aui-color-border"],
+    borderInlineEndStyle: "solid",
+    borderInlineEndWidth: vars["--aui-border-width-hairline"],
+    overflowY: "auto",
+    overscrollBehavior: "contain",
+    flexShrink: 0,
+  },
+  hideSmall: { display: { default: "block", [narrow]: "none" } },
+  detail: { flexGrow: 1, minWidth: 0, overflowY: "auto", overscrollBehavior: "contain" },
+  row: {
+    borderBottomColor: vars["--aui-color-border"],
+    borderBottomStyle: "solid",
+    borderBottomWidth: vars["--aui-border-width-hairline"],
+    width: "100%",
+    textAlign: "start",
+    display: "grid",
+    gridTemplateColumns: "auto minmax(0, 1fr) auto",
+    alignItems: "center",
+    columnGap: vars["--aui-space-8"],
+    rowGap: vars["--aui-space-4"],
+    paddingInline: vars["--aui-space-16"],
+    paddingBlock: vars["--aui-space-12"],
+    fontSize: vars["--aui-font-size-body"],
+    color: vars["--aui-color-text"],
+    backgroundColor: { default: vars["--aui-color-canvas"], ":hover": vars["--aui-color-surface-raised"] },
+  },
+  selected: { backgroundColor: vars["--aui-color-surface-raised"], boxShadow: `inset 3px 0 ${vars["--aui-color-accent"]}` },
+  title: { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontWeight: vars["--aui-font-weight-semibold"] },
+  meta: { gridColumn: "2 / -1", color: vars["--aui-color-text-muted"], fontSize: vars["--aui-font-size-caption"], overflowWrap: "anywhere" },
+  content: {
+    display: "flex", flexWrap: "wrap", alignItems: "center", gap: vars["--aui-space-8"],
+    paddingBlock: vars["--aui-space-8"], paddingInline: vars["--aui-space-16"],
+    color: vars["--aui-color-text-muted"], fontSize: vars["--aui-font-size-body"], overflowWrap: "anywhere",
+  },
+  summary: { color: vars["--aui-color-text"], width: "100%", whiteSpace: "pre-wrap" },
+  search: {
+    backgroundColor: vars["--aui-color-canvas"], position: "sticky", top: 0, zIndex: localStack["--stave-stack-overlay"],
+    paddingBlock: vars["--aui-space-8"], paddingInline: vars["--aui-space-12"],
+  },
+});

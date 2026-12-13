@@ -177,7 +177,7 @@ test("the Fleet table lists 100 tasks of 30 workspaces with the oldest approval 
 
   await page
     .getByTestId("top-bar")
-    .getByRole("button", { name: "Open Fleet View" })
+    .getByRole("button", { name: "Open Bridge" })
     .click();
   const layout = page.getByRole("radiogroup", { name: "Board layout" });
   await layout.getByRole("radio", { name: "Table" }).click();
@@ -226,7 +226,7 @@ test("the Fleet table lists 100 tasks of 30 workspaces with the oldest approval 
   // The choice is kept: Fleet reopens on the table.
   await page
     .getByTestId("top-bar")
-    .getByRole("button", { name: "Open Fleet View" })
+    .getByRole("button", { name: "Open Bridge" })
     .click();
   await expect(layout.getByRole("radio", { name: "Table" })).toHaveAttribute(
     "aria-checked",

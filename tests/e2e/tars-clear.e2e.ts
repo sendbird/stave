@@ -15,11 +15,6 @@ async function send(page: Page, text: string) {
   await editor(page).fill(text);
   await editor(page).press("Enter");
 }
-async function openLane(page: Page, name: string) {
-  const trigger = lane(page, name).getByRole("button", { name: new RegExp(`^${name === "done" ? "Done" : "Outputs"}`) }).first();
-  if ((await trigger.getAttribute("aria-expanded")) !== "true") await trigger.click();
-}
-
 test.describe("Tars clear, retention and suggestions", () => {
   test.use({ viewport: { width: 1440, height: 1000 } });
 
@@ -28,7 +23,7 @@ test.describe("Tars clear, retention and suggestions", () => {
     await expect(laneCount(page, "done")).toHaveText("1");
     await expect(laneCount(page, "needsYou")).toHaveText("1");
     await expect(laneCount(page, "running")).toHaveText("2");
-    await openLane(page, "done");
+    await expect(lane(page, "done")).toBeVisible();
     await lane(page, "done").locator('[data-tars-lane-clear="done"]').click();
     await expect(laneCount(page, "done")).toHaveText("0");
     await expect(lane(page, "done").locator("[data-tars-lane-hidden]")).toHaveText(/1 ended work item hidden/);
@@ -42,7 +37,7 @@ test.describe("Tars clear, retention and suggestions", () => {
 
     await page.reload();
     await expect(laneCount(page, "done")).toHaveText("0");
-    await openLane(page, "done");
+    await expect(lane(page, "done")).toBeVisible();
     await lane(page, "done").locator('[data-tars-lane-undo="done"]').click();
     await expect(laneCount(page, "done")).toHaveText("1");
     await expect(view(page).locator('[data-tars-clear-scopes="done"]')).toHaveAttribute("data-tars-clear-status", "undone");
@@ -143,7 +138,7 @@ test.describe("Tars clear, retention and suggestions", () => {
   test("clearing the conversation after Done keeps the Done lane's Undo, and that Undo leaves the conversation cleared", async ({ page }) => {
     await page.goto("/?stavePreview=tars&tray=true");
     await send(page, "Keep an eye on the billing export.");
-    await openLane(page, "done");
+    await expect(lane(page, "done")).toBeVisible();
     await lane(page, "done").locator('[data-tars-lane-clear="done"]').click();
     await expect(laneCount(page, "done")).toHaveText("0");
     await openClear(page);
@@ -158,7 +153,7 @@ test.describe("Tars clear, retention and suggestions", () => {
   test("retention hides old ended work by itself, and Until I clear it brings it back", async ({ page }) => {
     await page.goto("/?stavePreview=tars&tray=true&endedDaysAgo=10");
     await expect(laneCount(page, "done")).toHaveText("0");
-    await openLane(page, "done");
+    await expect(lane(page, "done")).toBeVisible();
     await expect(lane(page, "done").locator("[data-tars-lane-hidden]")).toHaveText(/1 ended work item hidden \(cleared or past the retention period\)/);
     await view(page).getByRole("button", { name: "Tars settings" }).click();
     const retention = page.getByLabel("Keep ended work in the panel");

@@ -1,4 +1,4 @@
-import { expect, test, type Locator } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 
 async function measureTextContrast(locator: Locator) {
   return locator.evaluate((element) => {
@@ -203,8 +203,33 @@ test("Fleet keeps durable needs actionable across cold workspace state", async (
   await page.goto("/");
   await page
     .getByTestId("top-bar")
-    .getByRole("button", { name: "Open Fleet View" })
+    .getByRole("button", { name: "Open Bridge" })
     .click();
+
+  const bridge = page.locator("[data-bridge]");
+  await expect(bridge.locator('[data-bridge-filter="all"]')).toContainText("2");
+  await expect(bridge.locator('[data-bridge-filter="attention"]')).toContainText("1");
+  await expect(bridge.locator('[data-bridge-filter="results"]')).toContainText("1");
+  await bridge.locator('[data-bridge-filter="attention"]').click();
+  const approval = bridge.locator("[data-bridge-row]").filter({ hasText: "Fleet fixture" });
+  await approval.click();
+  const detail = bridge.locator("[data-bridge-detail]");
+  await expect(detail).toContainText("This request was already answered or expired.");
+  await expect(detail.getByRole("button", { name: "Allow once" })).toHaveCount(0);
+  await expect(detail).toBeVisible();
+  await expect(approval).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath("bridge-details.png") });
+  await page.setViewportSize({ width: 400, height: 800 });
+  await expect(approval).toBeHidden();
+  await expect(detail).toBeVisible();
+  expect(await detail.evaluate((node) => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(1);
+  await detail.getByRole("button", { name: "Back to list" }).click();
+  await expect(approval).toBeFocused();
+  await bridge.locator('[data-bridge-filter="results"]').click();
+  await expect(bridge.locator("[data-bridge-row]").filter({ hasText: "Review summary" })).toBeVisible();
+  await expect(approval).toHaveCount(0);
+  await bridge.getByRole("button", { name: "Back to board" }).click();
+  await page.setViewportSize({ width: 1440, height: 900 });
 
   const needs = page.getByRole("region", { name: "Action required" });
   // The rail is layout-level, so it stays mounted regardless of board filter.
@@ -428,9 +453,7 @@ test("Fleet keeps durable needs actionable across cold workspace state", async (
   await expect(needs).toContainText("No action required");
 });
 
-test("answers a question and two approvals across three workspaces from Fleet rows with the keyboard", async ({
-  page,
-}, testInfo) => {
+async function openBridgeRequests(page: Page) {
   await page.addInitScript(() => {
     const repositoryPath = "/tmp/stave-fleet-rows";
     const workspaces = ["ws-rows-one", "ws-rows-two", "ws-rows-three"].map(
@@ -605,9 +628,113 @@ test("answers a question and two approvals across three workspaces from Fleet ro
   });
   await page
     .getByTestId("top-bar")
-    .getByRole("button", { name: "Open Fleet View" })
+    .getByRole("button", { name: "Open Bridge" })
     .click();
 
+}
+
+test("Bridge keeps an answer with the original request across rows and filters", async ({ page }) => {
+  await openBridgeRequests(page);
+  const bridge = page.locator("[data-bridge]");
+  const docs = bridge.locator("[data-bridge-row]").filter({ hasText: "Rewrite the setup guide" });
+  const detail = bridge.locator("[data-bridge-detail]");
+  await bridge.locator('[data-bridge-filter="attention"]').click();
+  await docs.click();
+  const audience = detail.getByRole("radio", { name: /Maintainers/ });
+  await detail.getByText("Maintainers", { exact: true }).click();
+  await bridge.locator("[data-bridge-row]").filter({ hasText: "Ship the release" }).click();
+  await expect(audience).toHaveCount(0);
+  await bridge.locator('[data-bridge-filter="all"]').click();
+  await docs.click();
+  await expect(audience).toBeChecked();
+});
+
+test("Bridge filters workspace PRs without counting them as requests or showing an empty match", async ({ page }) => {
+  await openBridgeRequests(page);
+  await page.evaluate(async () => {
+    const { useAppStore } = await import("/src/store/app.store.ts");
+    useAppStore.setState({
+      workspacePrInfoById: {
+        "ws-rows-one": { pr: null, derived: "checks_failed", lastFetched: Date.now() },
+        "ws-rows-two": { pr: null, derived: "ready_to_merge", lastFetched: Date.now() },
+      },
+    });
+  });
+  const bridge = page.locator("[data-bridge]");
+  const prs = bridge.getByText(/pull requests? without a conversation/);
+  await bridge.locator('[data-bridge-filter="results"]').click();
+  await expect(prs).toContainText("2 pull requests without a conversation");
+  await expect(prs.getByRole("button")).toHaveCount(2);
+  const empty = bridge.getByText("No conversations match.");
+  await expect(empty).toHaveCount(0);
+  await bridge.locator('[data-bridge-filter="attention"]').click();
+  await expect(prs).toHaveCount(0);
+  await bridge.locator('[data-bridge-filter="problems"]').click();
+  await expect(prs).toContainText("1 pull request without a conversation");
+  await expect(prs.getByRole("button")).toHaveText("deploy · Checks failed");
+  await bridge.getByRole("textbox").fill("docs");
+  await expect(prs).toHaveCount(0);
+  await expect(empty).toBeVisible();
+  await bridge.getByRole("textbox").fill("DEPLOY");
+  await expect(prs).toBeVisible();
+  await expect(empty).toHaveCount(0);
+});
+
+test("Bridge quick replies belong to one task and turn", async ({ page }) => {
+  await openBridgeRequests(page);
+  await page.evaluate(async () => {
+    const { useAppStore } = await import("/src/store/app.store.ts");
+    useAppStore.setState({ messagesByTask: { "task-deploy": [] } });
+  });
+  const bridge = page.locator("[data-bridge]");
+  await bridge.locator('[data-bridge-filter="all"]').click();
+  const deploy = bridge.locator("[data-bridge-row]").filter({ hasText: "Ship the release" });
+  const input = bridge.locator("[data-bridge-detail] textarea");
+  await deploy.click();
+  await input.fill("Verify staging before deploying");
+  await bridge.locator("[data-bridge-row]").filter({ hasText: "Tune the search index" }).click();
+  await deploy.click();
+  await expect(input).toHaveValue("Verify staging before deploying");
+  await page.evaluate(async () => {
+    const { useAppStore } = await import("/src/store/app.store.ts");
+    useAppStore.setState({ activeTurnIdsByTask: { "task-deploy": "turn-next" } });
+  });
+  await expect(input).toHaveValue("");
+});
+
+test("returning to Bridge during a pending quick reply cannot submit it twice", async ({ page }) => {
+  await openBridgeRequests(page);
+  await page.evaluate(async () => {
+    const { useAppStore } = await import("/src/store/app.store.ts");
+    useAppStore.setState({
+      messagesByTask: { "task-deploy": [] },
+      sendUserMessage: () => new Promise((resolve) => {
+        window.addEventListener("finish-queue", () => resolve({ status: "queued", taskId: "task-deploy", workspaceId: "ws-rows-one" }), { once: true });
+      }),
+    });
+  });
+  const bridge = page.locator("[data-bridge]");
+  await bridge.locator('[data-bridge-filter="all"]').click();
+  const deploy = bridge.locator("[data-bridge-row]").filter({ hasText: "Ship the release" });
+  const input = bridge.locator("[data-bridge-detail] textarea");
+  await deploy.click();
+  await input.fill("Verify staging before deploying");
+  const queue = bridge.getByRole("button", { name: "Queue next" });
+  await queue.click();
+  await expect(input).toBeDisabled();
+  await bridge.locator("[data-bridge-row]").filter({ hasText: "Tune the search index" }).click();
+  await deploy.click();
+  await expect(input).toBeDisabled();
+  await expect(queue).toBeDisabled();
+  await page.evaluate(() => window.dispatchEvent(new Event("finish-queue")));
+  await expect(input).toBeEnabled();
+  await expect(input).toHaveValue("");
+});
+
+test("answers a question and two approvals across three workspaces from Fleet rows with the keyboard", async ({
+  page,
+}, testInfo) => {
+  await openBridgeRequests(page);
   const needs = page.getByRole("region", { name: "Action required" });
   const rows = needs.locator("[data-fleet-attention-row]");
   await expect(rows).toHaveCount(3);
@@ -799,7 +926,7 @@ test("the bell and Fleet share one inbox: one read state, and ten requests answe
       activeTurnIdsByTask: Object.fromEntries(ids.map((index) => [`task-${index}`, `turn-${index}`])),
     } as never);
   });
-  await page.getByTestId("top-bar").getByRole("button", { name: "Open Fleet View" }).click();
+  await page.getByTestId("top-bar").getByRole("button", { name: "Open Bridge" }).click();
   const needs = page.getByRole("region", { name: "Action required" });
   const rows = needs.locator("[data-fleet-attention-row]");
   await expect(rows).toHaveCount(10);
@@ -900,7 +1027,7 @@ test("Clear all on In review says what it will do before it does it", async ({ p
   });
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/");
-  await page.getByTestId("top-bar").getByRole("button", { name: "Open Fleet View" }).click();
+  await page.getByTestId("top-bar").getByRole("button", { name: "Open Bridge" }).click();
   const needs = page.getByRole("region", { name: "Action required" });
   await needs.getByRole("button", { name: "Clear all 2 items in review" }).click();
   const menu = page.getByRole("menu");
