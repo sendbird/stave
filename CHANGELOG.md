@@ -1,3 +1,17 @@
+## [0.37.0](https://github.com/sendbird/stave/compare/v0.36.11...v0.37.0) (2026-12-13)
+
+### Changes
+
+- Use Radar to group workspaces by status and Bridge to answer requests, follow progress and review results across repositories. Unsent answers stay with their questions while you switch rows.
+- Follow conversations and agent runs in the same Overview, Outputs and Activity tabs. Consecutive approvals show who decided each request and when, with individual controls for pending requests.
+- Keep separate conversations and assignments in Tars profiles. Your saved Tars name carries over to the default profile. Answer agent requests in Tars and distinguish automatic checks from drafts you send yourself.
+- Browse images across loaded messages and save the original attachments available in Task and Tars. Image titles stay clear of macOS window controls. Scratch keeps pending attachments tied to the original task and Runner brings service and command controls together.
+- Agent runs recover from silent turns and recheck usage limits even when the reset time is unknown. Delegated work can wait in a queue, and the host verifies delivery before it counts a reply as sent.
+- Review a published pull request in Tars and request a merge. Stave rechecks the published revision before merging and can archive the execution workspace after the merge.
+- Preview what archiving a workspace will affect. Stave checks live blockers and checkout ownership again before proceeding. File operations preserve literal paths containing special characters.
+
+[Changes in #1149](https://github.com/sendbird/stave/pull/1149)
+
 ## [0.36.11](https://github.com/sendbird/stave/compare/v0.36.10...v0.36.11) (2026-12-12)
 
 ### Changes
