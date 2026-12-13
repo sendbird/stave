@@ -189,7 +189,7 @@ function LegacyWorkflowRunDetailView(props: AgentRunDetailViewProps) {
                     render: (
                       <TooltipTrigger
                         render={
-                          <Button variant="quiet" size="sm" iconOnly aria-label={i18n.t("agentRuns:agentRunPanel.ariaLabel2")} />
+                          <Button variant="quiet" size="xs" iconOnly aria-label={i18n.t("agentRuns:agentRunPanel.ariaLabel2")} />
                         }
                       />
                     ),

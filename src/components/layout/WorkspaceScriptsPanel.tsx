@@ -474,9 +474,8 @@ export function ScriptEntryRow(props: {
             <>
               <Tooltip content={tI18n("scripts:workspaceScriptsPanel.openInBrowser")}>
                 <Button
-                  size="icon"
+                  size="icon-sm"
                   variant="ghost"
-                  xstyle={toolStyles.iconButton}
                   onClick={() => openExternalUrl(state.orbitUrl ?? "")}
                   aria-label={tI18n("scripts:workspaceScriptsPanel.openOrbitUrlInBrowser")}
                 >
@@ -485,9 +484,8 @@ export function ScriptEntryRow(props: {
               </Tooltip>
               <Tooltip content={tI18n("scripts:workspaceScriptsPanel.copyUrl")}>
                 <Button
-                  size="icon"
+                  size="icon-sm"
                   variant="ghost"
-                  xstyle={toolStyles.iconButton}
                   onClick={() => void copyTextWithToasts(state.orbitUrl ?? "", i18n.t("common:clipboard.copied"))}
                   aria-label={tI18n("scripts:workspaceScriptsPanel.copyOrbitUrl")}
                 >

@@ -176,9 +176,8 @@ export function PromptInput(args: PromptInputProps) {
   const useComposerFrame = Boolean(framed && !minimal);
   const trayChrome = minimal && chrome === "tray";
   const useComposerWings = useComposerFrame && !isMobile;
-  // AUI `size` for icon-only controls on their lane's rung: `md` (36) in the classic toolbar, `sm` (32) on the framed
-  // shelf, in a wing and in overflow menus. Passing a size, not a literal box, keeps `controlSquares` in charge of both axes.
-  const composerIconButtonSize = useComposerWings ? "icon-sm" : "icon";
+  // Match the desktop model and effort controls while keeping mobile targets larger.
+  const composerIconButtonSize = isMobile ? "icon" : "icon-sm";
   const promptEnhancementReveal = usePromptEnhancementReveal({
     active: promptEnhancementRevealing,
     revealVersion: promptEnhancementRevealVersion,
