@@ -1,3 +1,17 @@
+## [0.37.1](https://github.com/sendbird/stave/compare/v0.37.0...v0.37.1) (2026-12-13)
+
+### Changes
+
+- Bridge opens on a conversation list with requests first. Answer questions, handle approvals, review results and resume paused tasks from the same view.
+- Open an agent's work overview to see assignment details, filter requests that need you and reopen a failed start as a draft. Recent results stay with the assignment that produced them.
+- The default agent workflow requires independent review for source changes. Shipper follows the saved workspace preference and stops after opening a draft pull request and checking CI.
+- Delegated work keeps its approval limits across restarts. Tasks retain the versions of callable workers and pass their full instructions to the provider.
+- Tars keeps queue changes and undo actions within the active profile and rechecks merged pull requests before archiving workspaces.
+- Task activity icons move during active steps and stop for approvals and questions. Expand the activity record to read interim messages after the final reply.
+- Scratch keeps your selection when new files arrive. Image previews align zoom and close controls, and adjacent toolbar actions share a height in both display densities.
+
+[Changes in #1151](https://github.com/sendbird/stave/pull/1151)
+
 ## [0.37.0](https://github.com/sendbird/stave/compare/v0.36.11...v0.37.0) (2026-12-13)
 
 ### Changes

@@ -87,7 +87,7 @@ Recommended next steps:
 - Agent performance for comparing delegated runs across workspaces, and task Outputs for inspecting saved answers and changes
 - git worktree-aware repository and workspace management
 - editable workspace kickoff proposals from external sources and prompts
-- Radar groups workspaces by status. Bridge brings questions, approvals, progress and results together across repositories.
+- Radar groups workspaces by status. Bridge lists conversations across repositories with requests first. Answer questions, handle approvals, review results and resume paused tasks there.
 - Tars profiles keep conversations and assignments separate. Answer requests, check results and follow pull requests through merge and workspace cleanup.
 - notifications, attachments, skill selection, custom model shortcuts, and theme presets
 - local-only MCP access for same-machine automation and tool-driven workflows
@@ -114,7 +114,7 @@ Recommended next steps:
 - [Bridge Guide](docs/features/fleet-needs-me.md) for working through approvals, questions, and blockers across every workspace
 - [Workspace Kickoff](docs/features/workspace-kickoff.md) for source matching, MCP resolution, and Information panel defaults
 - [Agent runs](docs/features/agent-runs.md) for assigning an outcome to an agent and following its stages
-- [Agents](docs/features/agents.md) for saving workers, assigning work to them and following each task's flow
+- [Agents](docs/features/agents.md) for checking assignment settings, filtering requests, reopening failed starts and reviewing recent results
 - [Structured Views](docs/features/structured-views.md) for tables, charts and stat tiles an agent draws in the conversation
 - [Workspace Scratch](docs/features/workspace-scratch.md) for following what an agent saves while it works
 - [External Activity](docs/features/external-activity.md) for watching Claude Code and Codex sessions started outside Stave
