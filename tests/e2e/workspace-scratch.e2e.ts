@@ -360,6 +360,7 @@ for (const width of [390, 1280]) {
     await page.evaluate(() => document.fonts.ready);
     const header = viewer.locator("header");
     const close = header.getByRole("button").last();
+    const zoomGroup = header.getByRole("button").first().locator("..");
     for (const factor of [1, 0.5, 2, 1]) {
       await page.evaluate(value => (window as any).changeZoom(value), factor);
       if (width > 512 && factor <= 1) {
@@ -376,6 +377,9 @@ for (const width of [390, 1280]) {
       }
       expect(await header.evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true);
       await expect(close).toBeInViewport({ ratio: 1 });
+      const closeBox = (await close.boundingBox())!;
+      expect(closeBox.width).toBe(closeBox.height);
+      expect(closeBox.height).toBe((await zoomGroup.boundingBox())!.height);
     }
     await page.evaluate(() => (window as any).changeFullScreen(true));
     await expect.poll(async () => {

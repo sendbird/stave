@@ -264,6 +264,7 @@ export function Lightbox({
                 render={
                   <Button
                     aria-label={closeLabel}
+                    xstyle={canZoom ? styles.zoomClose : undefined}
                     iconOnly
                     size="sm"
                     variant="secondary"
@@ -457,6 +458,14 @@ const styles = stylex.create({
     display: "flex",
     gap: vars["--aui-space-4"],
     padding: vars["--aui-space-4"],
+  },
+  // Match the zoom group's outer box while keeping all three glyphs at sm.
+  zoomClose: {
+    aspectRatio: "1",
+    inlineSize: {
+      default: `calc(${vars["--aui-control-height-sm"]} + 2 * (${vars["--aui-space-4"]} + ${vars["--aui-border-width-hairline"]}))`,
+      "@media (pointer: coarse)": `calc(${vars["--aui-control-height-xl"]} + 2 * (${vars["--aui-space-4"]} + ${vars["--aui-border-width-hairline"]}))`,
+    },
   },
   zoomReadout: {
     minInlineSize: vars["--aui-control-height-lg"],
