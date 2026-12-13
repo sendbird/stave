@@ -382,7 +382,7 @@ describe("agent editor", () => {
     const staged = renderToStaticMarkup(
       createElement(AgentEditor, { agent: { ...draft, workflow: getBuiltinAgent("shipper")!.workflow }, onSave: () => null }),
     );
-    for (const title of ["Validate", "Open draft PR", "Watch checks", "Ready for review", "Check in with me", "Only when stuck"]) {
+    for (const title of ["Validate", "Open draft PR", "Watch checks", "Check in with me", "Only when stuck"]) {
       expect(staged).toContain(title);
     }
   });

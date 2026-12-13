@@ -212,6 +212,10 @@ how long ended work stays in the panel, and usage. **Tars settings** therefore
 says so on a profile other than the default and links to **Edit this
 profile…**.
 
+A queue move reorders only the work in that profile. **Undo** and **Withdraw request**
+check which profile owns the original action, including a workspace edit or a
+batch. To undo an action after switching profiles, return to its original profile.
+
 With more than one profile, a notification names the profile its work belongs
 to ("PR finisher needs your decision: ..."), and opening it, or opening Tars
 work from Bridge or a task, shows that profile.
@@ -549,8 +553,9 @@ reports on the work.
   on its execution branch. Neither
   the lead nor its helpers may push, open pull requests, merge, deploy, send
   messages or spend money. Stave itself
-  commits, pushes and opens a **draft** pull request automatically for a verified
-  PR goal or matching saved allow rule at Balanced or Hands-off, or after you confirm a publish card. Stave merges
+  commits, pushes and opens a pull request automatically for a verified
+  PR goal or matching saved allow rule at Balanced or Hands-off, or after you confirm a publish card.
+  A verified result opens **ready for review**. An unverified result opens as a **draft**. Stave merges
   that pull request only through the merge action in [Merge a published pull request](#merge-a-published-pull-request); nothing is
   deployed or force-pushed. Agents that publish or deliver outside the
   workspace, such as Shipper, are never used. This is enforced by refusing
@@ -888,7 +893,7 @@ no Undo. Clearing keeps its separate Undo.
 - **Side view**: **Request**, **Report**, **Changes**, **Timeline** and **Review** of one
   responsibility, opened from an output, a flow stage or your words.
 - **Bridge**: the **Tars** owner label and **Tars decision** rows in
-  [Bridge](fleet-needs-me.md)'s attention inbox.
+  [Bridge](fleet-needs-me.md) under **Attention**.
 - **Task**: **Open task** leads to the execution conversation, where you answer
   the run's tool approvals and questions.
 - **Agents**: the Supervisor's **Work** list includes Tars's work once you turn
@@ -1481,10 +1486,9 @@ indicator uses the lanes' own names and the numbers their headers show
 disagree: running work that needs you is in **Needs you** and counted there.
 Outputs are not work, so the indicator does not count them; the **Outputs**
 button carries their number.
-Every header counts the cards under it. Work that Bridge lists several rows
-for (a question and the check of its result, or a pull request ready to merge
-and a quiet turn of one task) is one card and counts once; the card's detail
-lists each row. The sidebar's amber count is the same number.
+Every header counts the cards under it. A question and a result for the same
+work count once. In Bridge the same conversation can appear in both
+**Attention** and **Results**. The sidebar's amber count is the same number.
 The sidebar's Tars entry still counts what is actually running. Each lane
 header keeps its place at the top of the tray while you scroll through it,
 and an empty lane shows a zero count. In a wide window, collapse the tray to one line. The answer shortcut opens the original request without acting on it. When no work needs you, the line shows the most recently updated work. The
@@ -1767,7 +1771,7 @@ for review** or **Keep as draft**. A PR that is already ready only gets the pass
 Only your explicit choice marks a draft ready;
 zero reported checks do not count as passing. Marking a draft ready does not merge it.
 
-Publication requires a clean execution workspace matching the full verified revision; changed work must be committed and verified again. Transient PR-read failures retry with backoff. After three hours or an access failure, Tars shows a stopped notice with **Keep watching**, preserving the two-round automatic fix cap. A merge goal completes only when GitHub reports the PR merged, whether you merged it or asked Tars to. After the three hours end, a result that still waits on its PR is read only for that merge: once each time Stave starts, then after 30 minutes, 1 hour, 2 hours and every 4 hours. A merge of the published commit completes the work, a PR closed without a merge is recorded as closed, and checks and reviews stay unread until you choose **Keep watching**. A watch stopped by an access failure is not read again.
+Publication requires a clean execution workspace matching the full verified revision; changed work must be committed and verified again. Transient PR-read failures retry with backoff. After three hours or an access failure, Tars shows a stopped notice with **Keep watching**, preserving the two-round automatic fix cap. A merge goal completes only when GitHub reports the PR merged, whether you merged it or asked Tars to. After three hours, Stave checks only for a merge or closure when a result still waits on its PR or when a completed PR goal is eligible for automatic archiving. It checks once each time Stave starts, then after 30 minutes, 1 hour, 2 hours and every 4 hours. A merge of the published commit completes the work, a PR closed without a merge is recorded as closed, and checks and reviews stay unread until you choose **Keep watching**. After an access failure, eligible work gets up to four merge-only recovery attempts, after 30 minutes, 1 hour, 2 hours and 4 hours. Restarting Stave keeps the retry count. If access returns and the PR is open, slow merge checks continue. After four consecutive failures, use **Keep watching** to restart monitoring.
 
 Current-head unresolved code comments and changes-requested reviews wake Tars once per review round. At Balanced or Hands-off it continues the same work, branch and PR, then republishes only after verification; Careful asks first. Review rounds have a separate limit of two per PR across restarts and new heads, then Tars asks you. Approvals and reviews without requested changes only leave a short notice. Reads follow the same bounded PR-watch window; Tars does not post review replies on GitHub.
 
@@ -1985,9 +1989,7 @@ about no particular work appears only in the conversation.
 
 ### Controls from Bridge and the task
 
-Work Tars holds shows a compact **Tars** owner label in Bridge (Tree cards and
-the open tree's header, Cards task rows, Table task cells, a row's control
-panel) and on the run line above the task's composer. Stopping or taking over
+Work Tars holds shows a **Tars** owner label in the Bridge conversation list and on the run line above the task's composer. Stopping or taking over
 that work, from anywhere, goes through the same host check as a click in Tars
 and never cancels its run:
 
@@ -2295,7 +2297,7 @@ Conversation delegation keeps the selected account; other conversation runtime
 preferences, including its reasoning effort, are not copied into supervised
 work. A task's completion report remains distinct from host-verified checks or
 a live external outcome. Use [Bridge](fleet-needs-me.md) for the detailed
-cross-workspace attention inbox.
+cross-workspace conversation list.
 
 ## What Tars knows, and usage
 
@@ -2329,10 +2331,20 @@ applies, each part with its source and the editor that changes it:
     confirmed and the task it came from, and has the same edit and forget
     actions as the Memory section (forgetting offers **Undo**). When memory is
     turned off for a repository the view says its tasks receive none.
-- **What Tars does not remember**: with each message Tars rereads only the last
-  8 messages of the conversation and the current state of its work. Older
-  messages stay on screen but are not read again, and Tars saves no memories
-  from the conversation.
+- **What Tars does not remember**: Tars reads the current work and recent
+  conversation in this profile. It considers excerpts of the last 8 exchanges
+  and short excerpts of your own instructions for the same target from the
+  preceding 32 messages. When you select work or Tars follows it up, it also
+  checks the request that created that work (up to 4,000 characters) and your
+  later messages to that work in order (up to 128 messages and 8,000 characters).
+  Tars uses these updates to interpret corrections and withdrawals.
+  Separately, it reads up to 12 recent questions you answered by choosing a
+  reply for this target. A new choice for the same
+  question replaces the earlier choice. Clearing the conversation removes
+  this history from future planning. If instructions for the selected work
+  are missing, Tars is prompted to ask for the current scope. These excerpts and choices give context only and can be cut
+  for space. They grant no permission and create no repository memories.
+  Save a lasting restriction in **Never do** and remove it there when it ends.
 
 The view adds no memory store. It shows a time only where one is saved: the
 standing instructions' last save and each memory's last confirmation. The
@@ -2519,7 +2531,7 @@ A batch that was executing when Stave stopped reads as interrupted: its record s
 
 When Stave observes that the work's pull request merged at the commit Tars published, Tars archives that work's execution workspace by itself. This covers work that completes because of the merge and work whose goal was the pull request: that work completed when the pull request opened, and is archived when the merge is observed later. This is an archive only: the workspace's history, its branch and the remote branch stay, and nothing is deleted. Work that ends another way (you accepted it, you finished it in its task, a later run of yours followed the publication, or it has no pull request) is not archived automatically.
 
-Stave reads an open pull request for three hours after it opened. A pull request that merges after that is not observed for work that already completed, so its workspace stays until you archive it.
+After three hours, checks and review monitoring stop. With automatic archiving on, Stave continues checking eligible completed work for a merge at startup and at increasing intervals of up to four hours. The merge must match the saved PR URL and number, source branch and published commit in the same repository. The destination branch may change when an earlier PR in a stack merges. Stave leaves the workspace in place if it cannot verify that match.
 
 Tars archives only the workspace it created for that work. It leaves a workspace a request was made from, one that other unfinished work runs in, and one that holds another open task that is not the work's own task or a task its run delegated to. The archive is the cleanup center's automatic archive, so every blocker is read again with the workspace's execution stopped and none is forced: changed files, unpushed commits, hidden changes, a request waiting for your answer, an open terminal, a running turn or script, an unfinished publication.
 

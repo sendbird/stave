@@ -835,6 +835,8 @@ export const GetLocalMcpRequestLogArgsSchema = z
   .strict();
 
 const LocalMcpTaskRequestShape = {
+  expectedTurnId: z.string().min(1).max(200).optional(),
+  expectedMessageId: z.string().min(1).optional(),
   workspaceId: z.string().min(1).max(200),
   taskId: z.string().min(1).max(200),
   requestId: z.string().min(1).max(200),
@@ -847,7 +849,6 @@ export const LocalMcpApprovalResponseArgsSchema = z
 export const LocalMcpUserInputResponseArgsSchema = z
   .object({
     ...LocalMcpTaskRequestShape,
-    expectedMessageId: z.string().min(1).optional(),
     answers: z.record(z.string(), z.string()).optional(),
     denied: z.boolean().optional(),
     answerDelivered: z.boolean().optional(),

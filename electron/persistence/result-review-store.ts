@@ -219,6 +219,22 @@ export class ResultReviewStore {
   list(args: ListResultReviewsArgs = {}): ResultReviewPage {
     const predicates: string[] = [];
     const values: unknown[] = [];
+    if (args.latestForAssignments) {
+      // One indexed lookup per assignment. A later owner's turn cannot replace
+      // this owner's last result. IN also deduplicates overlapping intervals.
+      predicates.push(`id IN (
+        SELECT (
+          SELECT r.id FROM result_reviews AS r
+          WHERE r.project_path = json_extract(a.value, '$.repositoryPath')
+            AND r.workspace_id = json_extract(a.value, '$.workspaceId')
+            AND r.task_id = json_extract(a.value, '$.taskId')
+            AND r.created_at >= json_extract(a.value, '$.start')
+            AND (json_extract(a.value, '$.end') IS NULL OR r.created_at < json_extract(a.value, '$.end'))
+          ORDER BY r.created_at DESC, r.id DESC LIMIT 1
+        ) FROM json_each(?) AS a
+      )`);
+      values.push(JSON.stringify(args.latestForAssignments));
+    }
     if (args.latestPerTask) {
       // A newer read result still supersedes an older unread failure. Compare
       // against all history, not just rows surviving the caller's filters.

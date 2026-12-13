@@ -526,8 +526,8 @@
     "jumpToTheTaskWithTheMost": "모든 워크스페이스에서 가장 최근 완료된 턴의 작업으로 이동합니다.",
     "jumpToTheNewestCompletedTaskRun": "최근 완료된 작업 실행으로 이동합니다.",
     "openFleetView": "브리지 열기",
-    "openTheCrossWorkspaceAgentStatusView": "워크스페이스 전체 에이전트 상태 보기를 엽니다.",
-    "showAgentStatusAcrossWorkspaces": "모든 워크스페이스의 에이전트 상태를 표시합니다.",
+    "openTheCrossWorkspaceAgentStatusView": "여러 프로젝트의 대화를 열어 요청에 답하고 결과를 검토합니다.",
+    "showAgentStatusAcrossWorkspaces": "여러 프로젝트의 요청에 답하고 결과를 검토합니다.",
     "openSchedules": "일정 열기",
     "openWorkThatRunsOnItsOwn": "자동으로 실행되는 작업과 실행 기록을 엽니다.",
     "workThatRunsOnItsOwnAnd": "자동으로 실행되는 작업과 최근 결과.",
@@ -730,7 +730,7 @@
     "goHome": "홈으로 이동",
     "clearTheActiveTaskSelectionAndReturn": "활성 작업 선택을 해제하고 홈 화면으로 돌아갑니다.",
     "openFleetView": "브리지 열기",
-    "openTheCrossWorkspaceAgentStatusView": "워크스페이스 전체 에이전트 상태 보기를 엽니다.",
+    "openTheCrossWorkspaceAgentStatusView": "여러 프로젝트의 대화를 열어 요청에 답하고 결과를 검토합니다.",
     "openSchedules": "일정 열기",
     "openWorkThatRunsOnItsOwn": "자동으로 실행되는 작업과 실행 기록을 엽니다.",
     "openIssues": "이슈 열기",
@@ -911,7 +911,7 @@
       },
       "fleetClose": {
         "title": "브리지 닫기",
-        "description": "한 단계씩 되돌아갑니다. 열린 패널을 닫고, 포커스된 행에서 나오고, 검색을 지운 뒤 브리지를 닫습니다."
+        "description": "목록으로 돌아가고, 검색을 지운 뒤 브리지를 닫습니다."
       },
       "issuesNext": {
         "title": "다음 이슈",
@@ -1007,27 +1007,23 @@
       },
       "fleetRowAllow": {
         "title": "요청 한 번 허용",
-        "description": "승인 요청이 있는 브리지 행이나 알림 행에 포커스가 있을 때 한 번 허용합니다."
+        "description": "승인 요청이 있는 알림 행에 포커스가 있을 때 한 번 허용합니다."
       },
       "fleetRowDeny": {
         "title": "요청 거부",
-        "description": "승인 요청이 있는 브리지 행이나 알림 행에 포커스가 있을 때 거부합니다."
-      },
-      "fleetRowChoose": {
-        "title": "브리지 질문에 응답",
-        "description": "짧은 질문이 있는 브리지 행에 포커스가 있을 때 해당 번호의 옵션을 선택합니다."
+        "description": "승인 요청이 있는 알림 행에 포커스가 있을 때 거부합니다."
       },
       "fleetRowNext": {
-        "title": "다음 받은 항목 행",
-        "description": "브리지 받은 항목이나 알림 목록의 다음 행으로 이동합니다."
+        "title": "다음 행",
+        "description": "브리지 대화 목록이나 알림 목록의 다음 행으로 이동합니다."
       },
       "fleetRowPrevious": {
-        "title": "이전 받은 항목 행",
-        "description": "브리지 받은 항목이나 알림 목록의 이전 행으로 이동합니다."
+        "title": "이전 행",
+        "description": "브리지 대화 목록이나 알림 목록의 이전 행으로 이동합니다."
       },
       "fleetRowOpen": {
-        "title": "받은 항목 행 열기",
-        "description": "포커스된 행을 엽니다. 브리지에서는 제어 패널을, 알림 목록에서는 작업을 엽니다."
+        "title": "행 열기",
+        "description": "포커스된 행을 엽니다. 브리지에서는 대화를, 알림 목록에서는 작업을 엽니다."
       },
       "toggleTaskReview": {
         "title": "대화와 검토 전환",
@@ -1063,19 +1059,19 @@
       },
       "fleetSelectionToggle": {
         "title": "포커스한 작업 선택 전환",
-        "description": "브리지 또는 작업 기록에서 작업 행에 포커스가 있을 때 사용합니다."
+        "description": "작업 기록에서 작업 행에 포커스가 있을 때 사용합니다."
       },
       "fleetSelectionExtend": {
         "title": "작업 선택 범위 확장",
-        "description": "브리지 또는 작업 기록에서 작업 행에 포커스가 있을 때 사용합니다."
+        "description": "작업 기록에서 작업 행에 포커스가 있을 때 사용합니다."
       },
       "fleetSelectionAll": {
         "title": "보이는 작업 모두 선택",
-        "description": "브리지 또는 작업 기록에서 작업 행에 포커스가 있을 때 사용합니다."
+        "description": "작업 기록에서 작업 행에 포커스가 있을 때 사용합니다."
       },
       "fleetSelectionClear": {
         "title": "작업 선택 해제",
-        "description": "브리지 또는 작업 기록에서 작업 행에 포커스가 있을 때 사용합니다."
+        "description": "작업 기록에서 작업 행에 포커스가 있을 때 사용합니다."
       }
     },
     "ui": {
@@ -2756,7 +2752,7 @@
       },
       "forgets": {
         "title": "Tars가 기억하지 않는 것",
-        "body_other": "Tars는 메시지마다 이 대화의 최근 메시지 {{count}}개와 작업의 현재 상태만 다시 읽습니다. 그보다 오래된 메시지는 화면에 남아 있어도 다시 읽지 않으며, 대화 내용을 메모리로 저장하지 않습니다."
+        "body_other": "Tars는 최근 메시지 {{count}}개와 그 앞의 메시지 {{earlier}}개에서 사용자가 한 요청을 발췌해 읽습니다. 특정 작업을 다룰 때는 그 작업을 맡긴 요청과 이후에 보낸 지시, 최근 선택한 답변도 참고합니다. 대화 내용은 메모리로 저장하지 않습니다. 계속 지켜야 할 규칙은 설정의 ‘하지 말 것’에 저장하세요."
       }
     },
     "usage": {

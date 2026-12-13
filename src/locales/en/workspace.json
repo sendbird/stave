@@ -1719,6 +1719,14 @@
     "alreadyPreparing": "{{name}} is still being prepared. Wait for it to finish or open it from the sidebar."
   },
   "workspaceScratchPanel": {
+    "saveCopy": "Save a copy",
+    "copyVerified": "Saved and verified a copy at {{path}}.",
+    "copyErrors": {
+      "inside": "Choose a folder outside this workspace for {{name}}.",
+      "exists": "A file with that name already exists. Choose a new name for {{name}}.",
+      "changed": "{{name}} changed or disappeared. Check the latest file before saving a copy.",
+      "failed": "Could not save and verify a copy of {{name}}. Keep the original."
+    },
     "showList": "Show file list",
     "hideList": "Hide file list",
     "missing": "The selected file is no longer listed. Choose another file to preview or attach.",

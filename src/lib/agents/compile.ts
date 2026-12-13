@@ -324,7 +324,7 @@ export function compileAgent(args: {
 
   const model = resolveModel(agent, providerId);
   const tools = toolSupport(agent, providerId, role);
-  const permissionLevel = role === "primary" ? agentPermissionSupport(agent.permission, providerId) : null;
+  const permissionLevel = role === "primary" && agent.permission === "read-only" ? agentPermissionSupport(agent.permission, providerId) : null;
   const support: AgentSupportEntry[] = [
     instructionsSupport(providerId, role),
     modelSupport(model),

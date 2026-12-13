@@ -160,9 +160,9 @@ export function registerAgentRunHandlers() {
       };
     }
     try {
-      const result = await invokeAgentRun<{ agentRuns: AgentRun[] }>("list", parsed.data);
+      const result = await invokeAgentRun<{ agentRuns: AgentRun[]; nextOffset?: number | null }>("list", parsed.data);
       return result.ok
-        ? { ok: true, agentRuns: result.value.agentRuns, appStartedAt: APP_STARTED_AT }
+        ? { ok: true, ...result.value, appStartedAt: APP_STARTED_AT }
         : { ok: false, agentRuns: [], code: result.code, message: result.message };
     } catch (error) {
       return {

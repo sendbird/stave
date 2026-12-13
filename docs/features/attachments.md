@@ -47,6 +47,10 @@ thumbnail. Numbers under replies are local to each reply. The viewer counter
 is the position across the loaded messages. Close and reopen it after loading
 older messages to include them.
 
+On macOS the viewer title and tools share the window controls’ row. In a narrow
+window or at increased page zoom they move below the controls. Full screen
+reclaims the space used by those controls.
+
 Expand a text file in the sent message and choose **Download file** for the
 text shown there. **Open in editor** opens the current workspace file. A
 path-only or excluded attachment has no sent file contents to download.

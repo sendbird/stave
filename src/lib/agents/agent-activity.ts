@@ -86,18 +86,26 @@ export function summarizeAgentActivity(args: {
   };
 }
 
-/** UI: filter chips for the Work list, matched against an assignment's own state. */
-export const AGENT_ACTIVITY_FILTERS = ["all", "started", "failed", "interrupted"] as const;
+/** Activity filters use live task status for attention and running, otherwise the assignment start state. */
+export const AGENT_ACTIVITY_FILTERS = ["all", "attention", "running", "started", "failed", "interrupted"] as const;
 export type AgentActivityFilter = (typeof AGENT_ACTIVITY_FILTERS)[number];
 
 export const AGENT_ACTIVITY_FILTER_LABELS: Readonly<Record<AgentActivityFilter, string>> = {
   get all() { return i18n.t("agents:agentActivity.all"); },
+  get attention() { return i18n.t("agents:overview.attention"); },
+  get running() { return i18n.t("agents:overview.running"); },
   get started() { return i18n.t("agents:agentActivity.started"); },
   get failed() { return i18n.t("agents:agentActivity.failed"); },
   get interrupted() { return i18n.t("agents:agentActivity.interrupted"); },
 };
 
-export function matchesAgentActivityFilter(state: AssignmentState, filter: AgentActivityFilter): boolean {
+export function matchesAgentActivityFilter(state: AssignmentState, filter: AgentActivityFilter,
+  status?: FleetTaskStatus, attentionKind?: FleetAttentionKind,
+): boolean {
+  if (filter === "attention" || filter === "running") {
+    return state !== "failed" && classifyWorkQueueLane({ status, attentionKind }) ===
+      (filter === "attention" ? "action-required" : "in-progress");
+  }
   if (filter === "all") return true;
   if (filter === "started") return state === "started" || state === "preparing";
   return state === filter;

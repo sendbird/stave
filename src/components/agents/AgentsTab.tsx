@@ -1,12 +1,13 @@
 import { getStageDisplayTitle } from "@/lib/agent-runs/stage-display";
-import { getAgentDisplayName, getAgentDisplayAvoidWhen } from "@/lib/agents/display";
+import { getAgentDisplayName, getAgentDisplayDescription, getAgentDisplayAvoidWhen } from "@/lib/agents/display";
 import { i18n, useTranslation } from "@/i18n";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Archive, ArchiveRestore, Copy, Plus, RefreshCw, Rocket, Trash2 } from "lucide-react";
 import { Button } from "@/components/aui/components/Button";
 import { Tooltip } from "@/components/aui/components/Tooltip";
 import { Dialog } from "@/components/aui/components/Dialog";
-import { Select } from "@/components/aui/components/Select";
+import { SearchablePicker } from "@/components/layout/settings-searchable-picker";
+import { resolveReviewBeforeDone } from "@/lib/agents/review-before-done";
 import { TextField } from "@/components/aui/components/TextField";
 import { sx } from "@/components/aui/utils/stylex";
 import { type AgentAssignment } from "@/lib/agents/assign";
@@ -31,6 +32,7 @@ import {
   AGENT_PERMISSION_LABELS,
   DEFAULT_AGENT_CHECK_INS,
   AGENT_SOURCE_LABELS,
+  AGENT_WORKSPACE_LABELS,
   isUsableAs,
   type AgentConfig,
 } from "@/lib/agents/schema";
@@ -42,7 +44,7 @@ import { useAgentsViewStore } from "@/store/agents-view-store";
 import { workflowStyles as styles } from "../workflows/workflows.styles";
 import { AgentAvatar } from "./AgentAvatar";
 import { AgentEditor } from "./AgentEditor";
-import { AgentActivity, useTarsWorkFilter } from "./AgentActivity";
+import { AgentActivity, useAgentRoster, useTarsWorkFilter } from "./AgentActivity";
 import { AgentProfileHeader } from "./AgentProfileHeader";
 import { AgentsListResizeHandle, useAgentsListWidthStyle } from "./AgentsListResizeHandle";
 import { DeleteAgentDialog } from "./DeleteAgentDialog";
@@ -53,22 +55,61 @@ import { useRepositoryAgents } from "./useRepositoryAgents";
 const NO_NOTES: readonly AgentImportNote[] = [];
 
 /** Recent assignments of one agent, refreshed when the host reports a change. */
-function useAssignments(agentConfigId: string | null, excludeTars = false) {
-  const [assignments, setAssignments] = useState<AgentAssignment[]>([]);
-  const load = useCallback(async () => {
-    const api = window.api?.agents;
-    if (!api || !agentConfigId) {
-      setAssignments([]);
-      return;
-    }
-    const result = await api.listAssignments({ agentConfigId, limit: 10, ...(excludeTars ? { excludeTars } : {}) });
-    setAssignments(result.ok ? result.value : []);
-  }, [agentConfigId, excludeTars]);
+function useAssignments(agentConfigId: string, excludeTars: boolean) {
+  const [read, setRead] = useState<{ excludeTars: boolean; rows: AgentAssignment[] | null }>();
+  const [retry, setRetry] = useState(0);
   useEffect(() => {
+    const api = window.api?.agents;
+    let revision = 0;
+    async function load() {
+      const current = ++revision;
+      const result = await api?.listAssignments({ agentConfigId, limit: 100, ...(excludeTars ? { excludeTars } : {}) }).catch(() => null);
+      if (current === revision) setRead({ excludeTars, rows: result?.ok ? result.value : null });
+    }
     void load();
-    return window.api?.agents?.subscribeChanged(() => void load());
-  }, [load]);
-  return assignments;
+    const unsubscribe = api?.subscribeChanged(() => void load());
+    return () => { revision++; unsubscribe?.(); };
+  }, [agentConfigId, excludeTars, retry]);
+  return { rows: read?.excludeTars === excludeTars ? read.rows : undefined, retry: () => setRetry((n) => n + 1) };
+}
+
+function AssignmentTerms({ agent }: { agent: AgentConfig }) {
+  const { t } = useTranslation("agents");
+  const review = resolveReviewBeforeDone(agent);
+  const primary = isUsableAs(agent, "primary");
+  return (
+    <dl className={sx(agentStyles.terms)} data-testid="agent-terms">
+      <dt>{t("overview.place")}</dt>
+      <dd className={sx(agentStyles.term)}>{AGENT_WORKSPACE_LABELS[agent.workspace]}</dd>
+      <dt>{t("overview.savedPermission")}</dt>
+      <dd className={sx(agentStyles.term)}>
+        {AGENT_PERMISSION_LABELS[agent.permission]}
+        <div>{t(agent.permission === "read-only" ? "overview.readScope" : primary ? "overview.scope" : "overview.helperScope")}</div>
+      </dd>
+      <dt>{t("overview.done")}</dt>
+      <dd className={sx(agentStyles.term)}>
+        {agent.workflow?.length ? (
+          <details>
+            <summary className={sx(agentStyles.criteria)}>{agent.workflow.map(getStageDisplayTitle).join(" → ")}</summary>
+            {agent.workflow.map((stage) => (
+              <div key={stage.id}>
+                <strong>{getStageDisplayTitle(stage)}</strong>
+                {stage.kind === "ai" ? (
+                  <>
+                    <div>{stage.doneWhen}</div>
+                    {stage.acceptanceCriteria?.filter((criterion) => criterion.required).map((criterion, index) => (
+                      <div key={index}>{criterion.text}</div>
+                    ))}
+                  </>
+                ) : null}
+              </div>
+            ))}
+            <div>{AGENT_CHECK_IN_LABELS[agent.checkIns ?? DEFAULT_AGENT_CHECK_INS]}</div>
+          </details>
+        ) : !primary ? t("overview.helperDone") : review === "always" ? t("overview.always") : review === "off" ? t("overview.noReview") : t("overview.conditional")}
+      </dd>
+    </dl>
+  );
 }
 
 const IMPORT_OUTCOME_LABELS: Readonly<Record<AgentImportNote["outcome"], string>> = {
@@ -157,17 +198,20 @@ export function ProviderSupport(props: { agent: AgentConfig }) {
 }
 
 function AgentDetail(props: {
+  startEditing: boolean;
   agent: AgentConfig;
   notes: readonly AgentImportNote[];
   onDuplicate: () => void;
   onDelete: () => void;
   onSave: (agent: AgentConfig) => string | null;
 }) {
-  useTranslation();
   const { agent } = props;
   const tarsWork = useTarsWorkFilter(agent.id);
   const assignments = useAssignments(agent.id, tarsWork.excludeTars);
   const editable = agent.source === "custom";
+  const [settingsOpen, setSettingsOpen] = useState(props.startEditing);
+  const [visited, setVisited] = useState(props.startEditing);
+  const { t } = useTranslation("agents");
 
   const settings = (
     <div className={sx(agentStyles.pane, agentStyles.tabPane)}>
@@ -208,9 +252,9 @@ function AgentDetail(props: {
   return (
     <div className={sx(styles.scroll)}>
       <div className={sx(styles.editor, agentStyles.detail)}>
-        <div className={sx(styles.heading)}>
+        <div className={sx(styles.heading, agentStyles.wrap)}>
           <AgentProfileHeader agent={agent} />
-          <div className={sx(styles.headingActions)}>
+          <div className={sx(styles.headingActions, agentStyles.wrap)}>
             {isUsableAs(agent, "primary") && !agent.archived ? (
               <Button
                 size="sm"
@@ -219,6 +263,32 @@ function AgentDetail(props: {
                 <Rocket aria-hidden />
                 {i18n.t("agents:agentsTab.agentDetail")}</Button>
             ) : null}
+            <Button size="sm" variant="secondary" aria-expanded={settingsOpen} onClick={() => {
+              setVisited(true);
+              setSettingsOpen((open) => !open);
+            }}>{settingsOpen ? t("overview.back") : t("overview.settings")}</Button>
+          </div>
+        </div>
+        <div hidden={settingsOpen}>
+          <div className={sx(agentStyles.pane)} data-testid="agent-overview">
+            <AssignmentTerms agent={agent} />
+            {assignments.rows === undefined ? <p role="status" className={sx(styles.hint)}>{t("overview.loading")}</p>
+              : assignments.rows === null ? (
+                <div role="alert">
+                  {t("overview.failed")}
+                  <Button size="sm" variant="quiet" onClick={assignments.retry}>{i18n.t("common:actions.retry")}</Button>
+                </div>
+              ) : assignments.rows.length || tarsWork.toggle ? (
+                <AgentActivity assignments={assignments.rows} tarsWork={tarsWork.toggle}
+                  onRestore={isUsableAs(agent, "primary") && !agent.archived
+                    ? (text) => useAgentsUiStore.getState().openKickoffWithAgent({ agentConfigId: agent.id, text })
+                    : undefined} />
+              ) : <p className={sx(styles.hint)}>{t("overview.empty")}</p>}
+          </div>
+        </div>
+        {visited ? (
+          <div hidden={!settingsOpen}>
+            <div className={sx(styles.headingActions, agentStyles.wrap)}>
             <Button size="sm" variant="quiet" onClick={props.onDuplicate}>
               <Copy aria-hidden />
               {editable ? i18n.t("agents:agentsTab.agentDetail2") : i18n.t("agents:agentsTab.agentDetail3")}
@@ -234,10 +304,10 @@ function AgentDetail(props: {
                   {i18n.t("agents:agentsTab.agentDetail6")}</Button>
               </>
             ) : null}
+            </div>
+            {settings}
           </div>
-        </div>
-        <AgentActivity assignments={assignments} tarsWork={tarsWork.toggle} />
-        {settings}
+        ) : null}
       </div>
     </div>
   );
@@ -265,8 +335,8 @@ function UnusedFiles(props: { problems: ReadonlyArray<{ path: string; message: s
 }
 
 /**
- * The Agents tab: saved agents on the left, one agent's profile and editor on
- * the right. Custom agents are created ("New agent"), edited in a sectioned
+ * The Agents tab: a roster on the left and the selected agent's assignments,
+ * terms and latest outcomes on the right. Custom agents are created ("New agent"), edited in a sectioned
  * editor, and deleted; built-in and repository agents are read only, and
  * Duplicate makes an editable custom copy.
  */
@@ -275,6 +345,7 @@ export function AgentsTab() {
   const custom = useAppStore((state) => state.settings.customAgents);
   const updateSettings = useAppStore((state) => state.updateSettings);
   const [query, setQuery] = useState("");
+  const [editCopy, setEditCopy] = useState<string>();
   const [newOpen, setNewOpen] = useState(false);
   const [draft, setDraft] = useState<AgentConfig | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<AgentConfig | null>(null);
@@ -298,7 +369,9 @@ export function AgentsTab() {
     [repository.scan, custom, repositoryAgents, i18n.language],
   );
   const groups = useMemo(() => groupAgents(agents, query), [agents, query, i18n.language]);
-  const selected = agents.find((agent) => agent.id === selectedId) ?? agents[0] ?? null;
+  const roster = useAgentRoster();
+  const [initialId] = useState(() => [...roster.keys()].find((id) => agents.some((agent) => agent.id === id)));
+  const selected = agents.find((agent) => agent.id === (selectedId ?? initialId)) ?? agents[0] ?? null;
   const selectedNotes = useMemo(
     () =>
       selected?.source === "repository"
@@ -321,7 +394,7 @@ export function AgentsTab() {
 
   const duplicate = (agent: AgentConfig) => {
     const copy = duplicateAgent(agent, agents.map((candidate) => candidate.id));
-    if (!save(copy)) setSelectedId(copy.id);
+    if (!save(copy)) { setEditCopy(copy.id); setSelectedId(copy.id); }
   };
 
   const remove = (agent: AgentConfig) => {
@@ -391,13 +464,17 @@ export function AgentsTab() {
                     press="none"
                     aria-current={agent.id === selected?.id ? "true" : undefined}
                     xstyle={[styles.card, agent.id === selected?.id && styles.cardActive]}
-                    onClick={() => setSelectedId(agent.id)}
+                    onClick={() => { setEditCopy(undefined); setSelectedId(agent.id); }}
                   >
                     <span className={sx(agentStyles.rowLead)}>
-                      <AgentAvatar agent={agent} size="sm" aria-label={null} />
+                      <AgentAvatar agent={agent} size="sm" status={roster.get(agent.id)} aria-label={null} />
                       <span className={sx(agentStyles.rowText)}>
                         <span className={sx(styles.cardTitle, agent.archived && agentStyles.archived)}>{getAgentDisplayName(agent)}</span>
-                        <span className={sx(styles.cardMeta)}>{describeAgent(agent)}</span>
+                        <span className={sx(styles.cardMeta, agentStyles.brief)}>
+                          {roster.get(agent.id) === "needs-you" ? i18n.t("agents:agentActivity.waitingInput")
+                            : roster.has(agent.id) ? i18n.t("agents:agentActivity.running")
+                              : agent.archived ? i18n.t("agents:overview.archived") : getAgentDisplayDescription(agent)}
+                        </span>
                       </span>
                     </span>
                   </Button>
@@ -427,12 +504,14 @@ export function AgentsTab() {
       {selected ? (
         <div className={sx(styles.detail)}>
           <div className={sx(styles.compactPicker)}>
-            <Select
-              size="sm"
+            <SearchablePicker
+              searchPlaceholder={i18n.t("agents:agentsTab.ariaLabel4")}
+              placeholder={i18n.t("agents:agentsTab.ariaLabel7")}
+              emptyText={i18n.t("agents:overview.noMatch")}
               aria-label={i18n.t("agents:agentsTab.ariaLabel7")}
               value={selected.id}
-              options={agents.map((agent) => ({ value: agent.id, label: getAgentDisplayName(agent) }))}
-              onValueChange={(value) => setSelectedId(String(value))}
+              options={agents.map((agent) => ({ value: agent.id, label: getAgentDisplayName(agent), keywords: [getAgentDisplayDescription(agent), agent.name] }))}
+              onSelect={(value) => { setEditCopy(undefined); setSelectedId(value); }}
             />
             <Tooltip content={i18n.t("agents:agentsTab.title3")}>
               <Button size="sm" variant="quiet" iconOnly aria-label={i18n.t("agents:agentsTab.ariaLabel8")} onClick={() => setNewOpen(true)}>
@@ -457,6 +536,7 @@ export function AgentsTab() {
           </div>
           <AgentDetail
             key={selected.id}
+            startEditing={selected.id === editCopy}
             agent={selected}
             notes={selectedNotes}
             onDuplicate={() => duplicate(selected)}

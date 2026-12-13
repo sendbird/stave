@@ -1038,6 +1038,7 @@
       "label": "Search settings",
       "clear": "Clear settings search",
       "results": "Search results",
+      "scratchBackup": "To keep a Scratch file before archiving, select it in Scratch and choose Save a copy. This saves only that file.",
       "noMatches": "No settings match \"{{query}}\"."
     },
     "noRepositories": "No repositories yet",

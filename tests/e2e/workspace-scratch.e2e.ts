@@ -11,7 +11,7 @@ async function chooseFilter(page: Page, value: (typeof FILTERS)[number]) {
   await expect(page.getByRole("listbox")).toHaveCount(0);
 }
 
-test("lists scratch files newest first and previews the newest until one is picked", async ({ page }) => {
+test("lists scratch files newest first and preserves the selected preview", async ({ page }) => {
   await page.goto(FIXTURE);
   await expect(page.getByTestId("workspace-scratch-filter")).toHaveText("Results");
   await expect(page.getByRole("button", { name: /tests\.log/ })).toHaveCount(0);
@@ -46,6 +46,26 @@ test("lists scratch files newest first and previews the newest until one is pick
   await expect(page.getByRole("button", { name: "Attach to message" })).toHaveCount(0);
   await rows.first().click();
   await expect(page.getByTestId("scratch-preview-body")).toContainText("built");
+});
+
+test("incoming files leave the first preview and its save target intact", async ({ page }) => {
+  await page.goto(FIXTURE + "?width=320&worktree=1");
+  const preview = page.getByTestId("scratch-preview-body");
+  await expect(preview.getByRole("img")).toBeVisible();
+  await page.evaluate(() => (window as any).scratchFixture.addFile(".stave/scratch/new.md", "# Another file"));
+  await expect(page.getByRole("button", { name: /new\.md/ })).toBeVisible();
+  await expect(preview.getByRole("img")).toBeVisible();
+  const save = page.getByRole("button", { name: "Save a copy" });
+  await expect(save).toBeInViewport({ ratio: 1 });
+  await save.click();
+  await expect(page.getByText("Saved and verified a copy at /exports/20261124-153012-1.png.")).toBeVisible();
+  await page.getByRole("button", { name: /new\.md/ }).click();
+  await expect(preview).toHaveText(/Another file/);
+  await page.evaluate(() => {
+    (window as any).api.fs.saveScratchCopy = async () => ({ ok: false, reason: "changed" });
+  });
+  await save.click();
+  await expect(page.getByRole("alert").filter({ hasText: /new\.md changed or disappeared/ })).toBeAttached();
 });
 
 test("while the folder is watched the panel lists only on change notices, and polls when it cannot watch", async ({ page }) => {
@@ -310,9 +330,9 @@ test("a view with no files says so and drops the empty list and preview", async 
 });
 
 for (const width of [390, 1280]) {
-  test(`the image title clears native Mac controls at ${width}px and follows page zoom`, async ({ page }) => {
+  test(`the image title and toolbar align with native Mac controls at ${width}px and follow page zoom`, async ({ page }) => {
     await page.setViewportSize({ width, height: 800 });
-    await page.goto(FIXTURE + (width === 390 ? "?locale=ko&theme=dark" : ""));
+    await page.goto(FIXTURE + (width === 390 ? "?locale=ko&theme=dark&density=compact" : ""));
     const open = page.getByTestId("scratch-preview-body").getByRole("button");
     await expect(open).toBeVisible();
     await page.evaluate(() => {
@@ -321,28 +341,52 @@ for (const width of [390, 1280]) {
       Object.assign(host.api, {
         platform: "darwin",
         lens: { getHostZoomFactor: () => factor },
-        window: { subscribeZoomChanges(listener: (event: { factor: number }) => void) {
-          host.changeZoom = (value: number) => { factor = value; listener({ factor }); };
-          return () => { delete host.changeZoom; };
-        } },
+        window: {
+          subscribeFullScreenChanges(listener: (fullScreen: boolean) => void) {
+            host.changeFullScreen = listener;
+            return () => { delete host.changeFullScreen; };
+          },
+          subscribeZoomChanges(listener: (event: { factor: number }) => void) {
+            host.changeZoom = (value: number) => { factor = value; listener({ factor }); };
+            return () => { delete host.changeZoom; };
+          },
+        },
       });
     });
     await open.click();
     const viewer = page.getByTestId("image-lightbox");
     const heading = viewer.getByRole("heading");
-    await expect(heading).toBeVisible();
+    await expect(heading).toHaveText("lens/20261124-153012-1.png");
     await page.evaluate(() => document.fonts.ready);
-    for (const factor of [1, 0.5, 2]) {
-      if (factor !== 1) await page.evaluate(value => (window as any).changeZoom(value), factor);
-      // Native left inset 12 + button cluster 58 + gutter 10, or below the 40pt title bar.
-      await expect.poll(async () => {
-        const rect = (await heading.boundingBox())!;
-        return rect.x * factor >= 80 || rect.y * factor >= 40;
-      }).toBe(true);
-      const header = viewer.locator("header");
+    const header = viewer.locator("header");
+    const close = header.getByRole("button").last();
+    for (const factor of [1, 0.5, 2, 1]) {
+      await page.evaluate(value => (window as any).changeZoom(value), factor);
+      if (width > 512 && factor <= 1) {
+        // Buttons start at 16pt with a 16pt slot. Allow one point for physical-pixel rounding.
+        for (const control of [heading, close, header.getByRole("button").first()]) {
+          await expect.poll(async () => {
+            const rect = (await control.boundingBox())!;
+            return Math.abs((rect.y + rect.height / 2) * factor - 24);
+          }).toBeLessThanOrEqual(1);
+        }
+        expect((await heading.boundingBox())!.x * factor).toBeGreaterThanOrEqual(80);
+      } else {
+        await expect.poll(async () => (await heading.boundingBox())!.y * factor).toBeGreaterThanOrEqual(40);
+      }
       expect(await header.evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true);
-      await expect(header.getByRole("button").last()).toBeInViewport({ ratio: 1 });
+      await expect(close).toBeInViewport({ ratio: 1 });
     }
+    await page.evaluate(() => (window as any).changeFullScreen(true));
+    await expect.poll(async () => {
+      const rect = (await heading.boundingBox())!;
+      return rect.x < 80 && rect.y < 40;
+    }).toBe(true);
+    await page.evaluate(() => (window as any).changeFullScreen(false));
+    await expect.poll(async () => {
+      const rect = (await heading.boundingBox())!;
+      return width > 512 ? rect.x >= 80 : rect.y >= 40;
+    }).toBe(true);
     await page.keyboard.press("Escape");
     await expect(open).toBeFocused();
   });

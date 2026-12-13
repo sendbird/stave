@@ -175,3 +175,14 @@ test("withdrawal uses the actual execution scope and refuses an unavailable scop
   expect(f.current.messages.getAction(record.requestId)).toEqual(before);
   expect(f.scopeChecks.every(id => id === "execution")).toBe(true);
 });
+
+test("a profile switch cannot withdraw or reveal another profile's queued message", async () => {
+  const f = fixture();
+  const record = await f.queue("pending");
+  const input = { requestId: record.requestId, expectedRevision: record.revision, profileId: "another" };
+  const result = await undoTarsAction(input, { conversations: f.current.messages, responsibilities: f.current.store,
+    readRegistry: () => [], serialize: f.current.runtime.serializeUndo, withdrawDelivery: f.current.runtime.withdrawDelivery });
+  expect(result).toEqual({ record: null, refusal: "outOfScope" });
+  expect(f.current.messages.getAction(record.requestId)).toEqual(record);
+  expect((await f.withdraw(record.requestId)).refusal).toBeNull();
+});

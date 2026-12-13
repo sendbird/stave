@@ -359,12 +359,9 @@ parent PR:
 So a merged `develop` → `main` release PR never makes the PRs targeting
 `develop` look like its children.
 
-The top-bar PR area and Bridge show the position, such as **2 of 3 in stack**
-(shown once in the top bar, next to the PR status), with parent and child
-links. All workspaces of a repository share short-lived PR lists, so ten Bridge
-cards cost a handful of `gh` calls. Bridge reads stacks only for cards on screen,
-at most two at a time, and both surfaces re-read only when the PR's number,
-state or base changed. A re-read keeps the current stack on screen.
+The top bar shows the position next to the PR status, such as **2 of 3 in stack**,
+with parent and child links. A re-read keeps the current stack on screen.
+In Bridge, open the PR from the conversation detail.
 
 In the creation dialog, **Create stacked PR** targets the current parent PR's
 branch. After a parent merges, **Retarget children…** opens a dialog that lists

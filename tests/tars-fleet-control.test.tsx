@@ -41,7 +41,14 @@ function textOf(node: ReactNode): string {
 /** Render the panel and keep its element tree, so a test presses the real handlers without a DOM. */
 function renderPanel() {
   const sink: { tree: ReactNode } = { tree: null };
-  function Capture() { sink.tree = FleetTaskControlPanel({ target: TARGET, onOpenTask() {}, onClose() {} }); return sink.tree; }
+  function Capture() {
+    // The panel now routes to local controls or a pinned request in another project.
+    // Capture the selected controls so the test still presses their real handlers.
+    const panel = FleetTaskControlPanel({ target: TARGET, onOpenTask() {}, onClose() {} });
+    if (!panel || typeof panel.type !== "function") throw new Error("Expected the local task controls");
+    sink.tree = panel.type(panel.props);
+    return sink.tree;
+  }
   const html = renderToStaticMarkup(createElement(Capture));
   const buttons: Array<{ label: string; onClick: () => void }> = [];
   const visit = (node: ReactNode): void => {

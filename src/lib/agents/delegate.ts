@@ -1,7 +1,7 @@
 import { i18n } from "@/i18n/runtime";
-import type { DelegateTaskArgs } from "@/lib/runs/delegated-task";
+import type { DelegateTaskArgs, DelegatedTaskAccess, DelegatedTaskWorkspaceStrategy } from "@/lib/runs/delegated-task";
 import { compileAgent, snapshotAgent, type AgentSnapshot } from "./compile";
-import type { AgentConfig, AgentPermission } from "./schema";
+import type { AgentConfig, AgentPermission, AgentWorkspace } from "./schema";
 import { REVIEW_AGENT_ID, resolveReviewBeforeDone } from "./review-before-done";
 
 /**
@@ -58,8 +58,38 @@ function narrower(a: Profile, b: Profile): Profile {
   return PROFILE_RANK[a] <= PROFILE_RANK[b] ? a : b;
 }
 
+/**
+ * Where a delegated task runs when the caller did not name a workspace.
+ *
+ * An explicit workspace always wins. A read-only child, or one pinned to the
+ * commit checked out here (`expectedHead`), runs in this workspace whatever
+ * the agent says. Otherwise the agent's own workspace setting decides, so an
+ * agent that works on the change already in this workspace (Shipper) is not
+ * sent to a fresh worktree that lacks it. With no agent, or an agent that
+ * works in its own worktree, a writer gets a new worktree.
+ */
+export function resolveAgentDelegationWorkspace(input: {
+  requested?: DelegatedTaskWorkspaceStrategy;
+  access?: DelegatedTaskAccess;
+  expectedHead?: string;
+  agentWorkspace?: AgentWorkspace | null;
+  /** Name for the new worktree when one is created. */
+  newWorktreeName: string;
+}): DelegatedTaskWorkspaceStrategy {
+  if (input.requested) return input.requested;
+  if (input.access === "read-only" || input.expectedHead || input.agentWorkspace === "same-workspace")
+    return { mode: "same-workspace" };
+  return { mode: "new-worktree", name: input.newWorktreeName.slice(0, 120) };
+}
+
 export type AgentDelegationResult =
-  | { ok: true; args: DelegateTaskArgs; snapshot: AgentSnapshot }
+  | {
+      ok: true;
+      args: DelegateTaskArgs;
+      snapshot: AgentSnapshot;
+      /** The agent's own workspace setting, for {@link resolveAgentDelegationWorkspace}. */
+      workspaceMode: AgentWorkspace;
+    }
   | {
       ok: false;
       code: "not-allowed" | "not-a-delegate" | "provider-mismatch" | "widens-permission";
@@ -142,6 +172,7 @@ export function applyAgentToDelegation(input: {
   return {
     ok: true,
     snapshot,
+    workspaceMode: delegate.delegate.workspaceMode,
     args: {
       ...args,
       permissionProfile: profile,

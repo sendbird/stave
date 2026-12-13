@@ -51,6 +51,9 @@ export function SettingsSearchResults(props: {
     return search.empty ? (
       <div id={props.id} role="status" className={sx(styles.emptyResults)}>
         {t("settings:dialog.search.noMatches", { query: search.query })}
+        {/^(?:backup|back up|백업)$/i.test(search.query) && (
+          <p>{t("settings:dialog.search.scratchBackup")}</p>
+        )}
       </div>
     ) : null;
   }

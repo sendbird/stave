@@ -51,7 +51,7 @@ for (const locale of ["en", "ko"] as const) for (const width of [1440, 1024]) {
  await expect(page.getByRole('menuitem', {name: locale === "en" ? "Mark as read" : "읽음으로 표시", exact:true})).toHaveCount(0);
  await page.getByRole('menuitem', {name: locale === "en" ? "Mark as unread" : "읽지 않음으로 표시", exact:true}).click();
  await expect(first.locator('[data-task-unread="Alpha"]')).toBeVisible();
- await page.screenshot({path: `/tmp/gap-h1/after2/history-${locale}-${width}.png`});
+ await page.screenshot({path: test.info().outputPath(`history-${locale}-${width}.png`)});
  const saved = await page.evaluate(() => window.localStorage.getItem("stave:task-read-marks:v1"));
  expect(saved).toContain("Alpha");
  await first.getByRole('button', {name: locale === "en" ? "Read actions for Alpha" : "Alpha 읽음 메뉴"}).click();
@@ -72,41 +72,36 @@ async function seedApp(page: Page) {
     localStorage.setItem("stave:workspace-fallback:v1", JSON.stringify([{ ...workspace, snapshot }]));
     localStorage.setItem("stave-store", JSON.stringify({ state: {
       ...snapshot, repositoryPath, repositoryName: "Task read", workspaces: [workspace], activeWorkspaceId: workspace.id,
-      workspacePathById: { [workspace.id]: repositoryPath }, workspaceDefaultById: { [workspace.id]: true }, settings: { fleetBoardLayout: "cards" },
+      workspacePathById: { [workspace.id]: repositoryPath }, workspaceDefaultById: { [workspace.id]: true },
     }, version: 0 }));
     (window as unknown as { api: unknown }).api = { provider: { streamTurn: async () => [] }, terminal: { runCommand: async () => ({ ok: true, code: 0, stdout: "", stderr: "" }) }, sourceControl: { getStatus: async () => ({ ok: true, branch: "main", items: [], hasConflicts: false, stderr: "" }), getHistory: async () => ({ ok: true, items: [], stderr: "" }) } };
   });
   await page.goto("/");
 }
 
-test("Fleet card rows keep read controls outside the row button and name unread tasks; the sidebar keeps them in view", async ({ page }) => {
+test("task tab and sidebar read controls share the unread state without nesting buttons", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await seedApp(page);
   const sidebarTasks = page.getByTestId("workspace-progress-tasks");
   // Idle workspace with nothing unread or pinned: one line, no task rows.
   await expect(page.getByRole("navigation").first()).toBeVisible();
   await expect(sidebarTasks).toHaveCount(0);
-  await page.getByTestId("top-bar").getByRole("button", { name: "Open Bridge" }).click();
-  await page.getByRole("radiogroup", { name: "Board layout" }).getByRole("radio", { name: "Cards" }).click();
-  const row = page.locator('[data-fleet-task-row="true"]').filter({ hasText: "Read task 2" });
-  await expect(row).toHaveCount(1);
-  const item = page.getByRole("listitem").filter({ has: row });
-  await item.getByRole("button", { name: "Read actions for Read task 2", exact: true }).click();
+  const tab = page.locator('[data-pane-tab-chip="task:read-2"]');
+  await tab.click({ button: "right" });
   await page.getByRole("menuitem", { name: "Mark as unread", exact: true }).click();
-  await expect(item.locator('[data-task-unread="read-2"]')).toBeVisible();
-  // The menu did not toggle the row, the row's name says unread, and no button nests inside it.
-  await expect(row).toHaveAttribute("aria-expanded", "false");
-  await expect(row).toHaveAttribute("aria-label", /, unread$/);
-  expect(await row.locator("button").count()).toBe(0);
-  await page.evaluate(async () => { await document.fonts.ready; });
-  await page.locator("[data-agent-fleet-card], article").filter({ has: row }).first().screenshot({ path: "/tmp/gap-h1/after2/fleet-card-unread-en-light-1440.png" });
+  await expect(tab.locator('[data-task-unread="read-2"]')).toBeVisible();
   // The finished unread task now shows under its workspace, the rest fold away.
   await expect(sidebarTasks).toHaveCount(1);
   await expect(sidebarTasks.locator("[data-workspace-progress-task]")).toHaveCount(1);
   await expect(sidebarTasks.locator('[data-workspace-progress-task="read-2"]')).toHaveAttribute("aria-label", /unread$/);
   await expect(sidebarTasks.getByRole("button", { name: "+4 more tasks", exact: true })).toBeVisible();
-  await sidebarTasks.screenshot({ path: "/tmp/gap-h1/after2/sidebar-compact-en-light-1440.png" });
+  await sidebarTasks.screenshot({ path: test.info().outputPath("sidebar-compact.png") });
   await sidebarTasks.getByRole("button", { name: "+4 more tasks", exact: true }).click();
   await expect(sidebarTasks.locator("[data-workspace-progress-task]")).toHaveCount(5);
-  await sidebarTasks.screenshot({ path: "/tmp/gap-h1/after2/sidebar-expanded-en-light-1440.png" });
+  await sidebarTasks.screenshot({ path: test.info().outputPath("sidebar-expanded.png") });
+  const row = sidebarTasks.locator('[data-workspace-progress-task="read-2"]');
+  await expect(row.locator("button")).toHaveCount(0);
+  await sidebarTasks.getByRole("button", { name: "Read actions for Read task 2", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Mark as read", exact: true }).click();
+  await expect(tab.locator('[data-task-unread="read-2"]')).toHaveCount(0);
 });

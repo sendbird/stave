@@ -92,6 +92,24 @@ describe("run store", () => {
     expect(restored.listActiveAgentRuns()).toEqual([]);
   });
 
+  test("scopes history to the task before paging, with stable order on tied timestamps", () => {
+    for (const [id, task] of [["1", "mine"], ["2", "other"], ["3", "mine"]] as const) {
+      const change = startChange("history-" + id, task);
+      change.agentRun.state = "completed";
+      expect(store.create(change, AGENT_RUN_NOW)).toEqual({ ok: true });
+    }
+    expect(store.listAgentRunsForWorkspace("ws-1", 1, "mine", 0).map(run => run.id)).toEqual(["history-3"]);
+    expect(store.listAgentRunsForWorkspace("ws-1", 1, "mine", 1).map(run => run.id)).toEqual(["history-1"]);
+    expect(store.listAgentRunsForWorkspace("ws-1", 1, "mine", 2)).toEqual([]);
+    expect(store.listAgentRunsForWorkspace("ws-2", 1, "mine")).toEqual([]);
+    database.exec("UPDATE agent_runs SET consent_json = '{}' WHERE id = 'history-3'");
+    const first = store.workspaceRunPage("ws-1", 1, "mine");
+    expect(first).toEqual({ agentRuns: [], nextOffset: 1 });
+    const last = store.workspaceRunPage("ws-1", 1, "mine", first.nextOffset!);
+    expect(last.agentRuns.map(run => run.id)).toEqual(["history-1"]);
+    expect(last.nextOffset).toBeNull();
+  });
+
   test("round-trips a run, its stage records and its start event", () => {
     const change = startChange();
     expect(store.create(change, AGENT_RUN_NOW)).toEqual({ ok: true });

@@ -254,9 +254,8 @@
       "icon-metric": 2
     },
     "src/components/layout/fleet-view.styles.ts": {
-      "icon-metric": 12,
-      "tracking": 1,
-      "control-metric": 5
+      "icon-metric": 2,
+      "control-metric": 2
     },
     "src/components/layout/workspace-plans.styles.ts": {
       "custom-spinner": 1

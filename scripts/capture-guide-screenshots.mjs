@@ -839,13 +839,15 @@ const SHOTS = [
     name: "fleet",
     async capture({ page, locale, file, t }) {
       await openApp(page, locale, { approval: true, notifications: true, tarsQuestion: true });
+      await page.clock.setFixedTime(new Date(STAMP));
       await quietChrome(page);
       const openFleetLabel = await page.evaluate(async () => {
         const { i18n } = await import("/src/i18n/index.ts");
         return i18n.t("shell:topBarFleetAttention.openFleet");
       });
       await page.getByTestId("top-bar").getByRole("button", { name: openFleetLabel, exact: true }).click();
-      await page.locator("[data-fleet-view-root='true'] [data-tars-question-preview]").waitFor();
+      await page.locator('[data-bridge-filter="all"][aria-pressed="true"]').waitFor();
+      await page.locator("[data-bridge-detail]").waitFor();
       const notificationRegion = page.getByRole("region", { name: await t("ui:toastHost.notifications"), exact: true });
       for (const region of await notificationRegion.all()) {
         await region.evaluate((element) => { element.style.visibility = "hidden"; });
@@ -858,6 +860,7 @@ const SHOTS = [
     name: "bridge-attention",
     async capture({ page, locale, file, t }) {
       await openApp(page, locale, { approval: true });
+      await page.clock.setFixedTime(new Date(STAMP));
       await quietChrome(page);
       await page.getByTestId("sidebar-view-work-queue").click();
       const label = await t("shell:topBarFleetAttention.openFleet");

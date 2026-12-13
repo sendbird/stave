@@ -50,6 +50,10 @@ export function registerWindowHandlers() {
     return { isMaximized: window?.isMaximized() ?? false };
   });
 
+  ipcMain.handle("window:is-full-screen", (event) =>
+    BrowserWindow.fromWebContents(event.sender)?.isFullScreen() ?? false,
+  );
+
   ipcMain.handle("window:set-locale", (_event, args: unknown) => {
     const parsed = SetAppLocaleArgsSchema.safeParse(args);
     if (!parsed.success) {

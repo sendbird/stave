@@ -81,12 +81,13 @@ describe("the profile the panel shows", () => {
   test("names its profile on every call that takes one and leaves the shared calls alone", async () => {
     const calls: Array<[string, unknown]> = [];
     const record = (name: string) => async (...args: unknown[]) => { calls.push([name, args.at(-1)]); return null as never; };
-    const bridge = { get: record("get"), create: record("create"), act: record("act"), sendMessage: record("sendMessage"), getConversation: record("getConversation"),
+    const bridge = { get: record("get"), create: record("create"), act: record("act"), undoAction: record("undoAction"), sendMessage: record("sendMessage"), getConversation: record("getConversation"),
       cancelMessage: record("cancelMessage"), getDraft: record("getDraft"), saveDraft: record("saveDraft"), clear: record("clear"), getAway: record("getAway"),
       saveAway: record("saveAway"), configureConversation: record("configureConversation"), updateIdentity: record("updateIdentity") } as unknown as TarsBridgeApi;
     const scoped = scopeTarsBridge(bridge, "bugs");
     await scoped.create({} as never);
     await scoped.act({} as never);
+    await scoped.undoAction!({ requestId: "pause", expectedRevision: 1 });
     await scoped.sendMessage!({} as never);
     await scoped.getConversation!();
     await scoped.cancelMessage!({} as never);
@@ -95,7 +96,7 @@ describe("the profile the panel shows", () => {
     await scoped.clear!({} as never);
     await scoped.getAway!();
     await scoped.saveAway!({} as never);
-    expect(calls.map(([name]) => name)).toEqual(["create", "act", "sendMessage", "getConversation", "cancelMessage", "getDraft", "saveDraft", "clear", "getAway", "saveAway"]);
+    expect(calls.map(([name]) => name)).toEqual(["create", "act", "undoAction", "sendMessage", "getConversation", "cancelMessage", "getDraft", "saveDraft", "clear", "getAway", "saveAway"]);
     for (const [, scope] of calls) expect(scope).toEqual({ profileId: "bugs" });
     // Settings and identity are shared by every profile: the same functions, called with no profile.
     expect(scoped.configureConversation).toBe(bridge.configureConversation);

@@ -267,7 +267,7 @@ export const DelegateTaskToolInputSchema = z.object({
     ])
     .optional()
     .describe(
-      "Where the subagent runs. Defaults to a new worktree for a writer and this workspace for a read-only subagent or pinned work. A writer in this workspace is refused while another writing subagent runs here.",
+      "Where the subagent runs. Read-only or pinned work defaults to this workspace. Writers default to the saved agent's workspace setting, otherwise a new worktree. A writer in this workspace is refused while another writing subagent runs here.",
     ),
   title: z.string().optional().describe("Optional delegated task title."),
   delegationKey: z

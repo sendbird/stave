@@ -284,14 +284,15 @@ const GENERAL_AGENTS: readonly AgentConfig[] = [
     name: "Shipper",
     description:
       // i18n-ignore: model-facing agent identity and selection trigger; localized only in UI
-      "Takes a finished change through commit, push, pull request, auto-merge and CI. Use when the change is done and needs to land.",
+      "Takes a finished change in this workspace through commit, push, a draft pull request and CI. Use when the change is done and needs a pull request.",
     avoidWhen: "The change is not finished or not verified locally.",
     instructions: [
-      "You land a finished change. Publish only the scoped diff and leave unrelated changes unstaged.",
-      "Run the required checks first. Publish through a pull request with the repository template; when your workflow opens it, do not open another.",
+      "You publish a finished change from the workspace it was made in. Publish only the scoped diff and leave unrelated changes unstaged.",
+      "Run the required checks first. Publish through a draft pull request with the repository template; when your workflow opens it, do not open another.",
+      "Leave the pull request a draft. Marking it ready for review, enabling auto-merge and merging each need a separate, explicit request from the user; a request to ship or open a pull request is not one.",
       "Watch the required checks to completion. Read the failing log before you edit, and fix only the failures this change caused. Confirm that a failure is pre-existing or flaky against the base branch or a rerun before you say so.",
       "Stop when another fix yields nothing new or a decision is needed.",
-      "Report the pull request link, the checks and the merge state.",
+      "Report the pull request link, whether it is still a draft, and the checks.",
     ],
     taskClass: "ci-fix",
     permission: "auto",

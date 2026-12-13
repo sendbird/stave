@@ -14,6 +14,11 @@ export const ResultReviewScopeSchema = z
 export const ListResultReviewsArgsSchema = z
   .object({
     workspaceIds: z.array(Identity).max(1000).optional(),
+    /** Newest result in each assignment's half-open ownership interval, before paging. */
+    latestForAssignments: z.array(ResultReviewScopeSchema.omit({ turnId: true }).extend({
+      start: z.string().min(1).max(64),
+      end: z.string().min(1).max(64).nullable(),
+    })).max(100).optional(),
     workspaceId: Identity.optional(),
     taskId: Identity.optional(),
     /** Narrow to one finished run, for loading its evidence on demand. */

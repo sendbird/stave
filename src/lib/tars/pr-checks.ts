@@ -15,6 +15,8 @@ export const TarsPrWatchSchema = z.object({
   startedAt: z.iso.datetime(), nextAt: z.iso.datetime(), polls: z.number().int().min(0),
   stopped: z.enum(["closed", "merged", "mergedDifferentHead", "expired", "unavailable"]).nullable(),
   fixRounds: z.number().int().min(0).max(2),
+  /** Consecutive failed merge-only probes after access stopped. A manual rearm clears this. */
+  mergeReadFailures: z.number().int().min(0).max(4).optional(),
   reviewRounds: z.number().int().min(0).max(2).optional(),
   feedback: z.object({
     headSha: z.string().regex(/^[0-9a-f]{7,64}$/),

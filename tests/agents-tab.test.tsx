@@ -54,15 +54,16 @@ describe("agents view", () => {
     // The embedded Assign panel is gone; the detail offers Assign… which
     // opens Kickoff.
     expect(html).toContain("Assign…");
-    // A built-in that was never assigned has no Work list: the page goes
-    // straight from the header to its settings.
+    // Terms and assignment come before the editor, even with no recorded work.
+    expect(html).toContain('data-testid="agent-overview"');
+    expect(html).toContain("Done when");
+    expect(html).toContain("Agent settings");
     expect(html).not.toContain(">Work<");
     expect(html).not.toContain("Nothing assigned yet");
     expect(html).not.toContain("Recent work");
     expect(html).not.toContain(">History<");
     expect(html).not.toContain(">Preview<");
-    // Implementer can be a main agent, so its provider table stays.
-    expect(html).toContain("As a main agent");
+    expect(html).not.toContain("As a main agent");
   });
 
   test("a worker-only agent has no main-agent table of refusals", () => {
@@ -70,6 +71,30 @@ describe("agents view", () => {
     const main = renderToStaticMarkup(createElement(ProviderSupport, { agent: getBuiltinAgent("implementer")! }));
     expect(main).toContain("As a main agent");
     expect(main).not.toContain("can&#x27;t be used");
+  });
+
+  test("an ended assignment never inherits a new owner's question and only failed starts offer a draft", async () => {
+    const { AgentActivity } = await import("../src/components/agents/AgentActivity");
+    const { useFleetAttentionStore } = await import("../src/store/fleet-attention-store");
+    const initial = useFleetAttentionStore.getInitialState();
+    const previous = initial.snapshot;
+    const scope = { repositoryPath: "/tmp/repo", workspaceId: "workspace", taskId: "task" };
+    const row = { ...scope, agentConfigId: "reviewer", id: "former", state: "started", assignment: "Review",
+      createdAt: "2026-08-18T00:00:00.000Z", endedAt: "2026-08-19T00:00:00.000Z" };
+    try {
+      initial.snapshot = { ...previous, items: [{ ...scope, kind: "user-input", detail: "Someone else's request" } as never] };
+      const html = renderToStaticMarkup(createElement(AgentActivity, {
+        assignments: [row, { ...row, id: "failed", taskId: null, endedAt: null, state: "failed" },
+          { ...row, id: "interrupted", taskId: null, endedAt: null, state: "interrupted" }] as never,
+        onRestore() {},
+      }));
+      expect(html).toContain("Assignment ended");
+      expect(html).not.toContain("Someone else");
+      expect(html).not.toContain("Open question");
+      expect(html.match(/Reopen as draft/g)).toHaveLength(1);
+    } finally {
+      initial.snapshot = previous;
+    }
   });
 
   test("an assigned agent lists its work under Work", async () => {
@@ -90,7 +115,7 @@ describe("agents view", () => {
     expect(html).toContain("Tighten the sidebar spacing");
     expect(html).not.toContain("Keep keyboard order</span>");
     expect(html).toMatch(/data-tone="neutral"[^>]*>.*Started/);
-    expect(html).toContain("1 assignment ·");
+    expect(html).not.toContain("1 assignment ·");
     expect(renderToStaticMarkup(createElement(AgentActivity, { assignments: [] }))).toBe("");
   });
 });
@@ -104,13 +129,13 @@ describe("agent detail hierarchy", () => {
 
   test("the header says the model once and only flags Read only", async () => {
     const reviewer = getBuiltinAgent("reviewer")!;
-    expect(await chipsOf(reviewer)).toEqual(["Built-in", "Auto · prefers the other provider", "Read only"]);
-    expect(await chipsOf(getBuiltinAgent("implementer")!)).toEqual(["Built-in", "Auto"]);
+    expect(await chipsOf(reviewer)).toEqual(["Built-in", "Model · Auto · prefers the other provider", "Read only"]);
+    expect(await chipsOf(getBuiltinAgent("implementer")!)).toEqual(["Built-in", "Model · Auto"]);
     const pinned = { ...reviewer, permission: "auto" as const, model: { mode: "fixed" as const, providerId: "codex" as const, model: "gpt-5" } };
-    expect(await chipsOf(pinned)).toEqual(["Built-in", "gpt-5"]);
+    expect(await chipsOf(pinned)).toEqual(["Built-in", "Model · gpt-5"]);
   });
 
-  test("activity shows relative last used and no zero-value tiles", async () => {
+  test("activity shows the work count and each status and date without a duplicate summary", async () => {
     const { AgentActivity } = await import("../src/components/agents/AgentActivity");
     const row = (id: string, state: string, createdAt: string) =>
       ({ id, state, createdAt, taskId: null, assignment: "Do it" }) as never;
@@ -119,9 +144,9 @@ describe("agent detail hierarchy", () => {
         assignments: [row("a", "started", new Date(Date.now() - 3 * 86_400_000).toISOString()), row("b", "failed", "2019-01-01T00:00:00.000Z")],
       }),
     );
-    expect(html).toContain("2 assignments");
-    expect(html).toContain("1 couldn&#x27;t start");
-    expect(html).toContain("Last used");
+    expect(html).toMatch(/>Work <span[^>]*>2<\/span><\/h3>/);
+    expect(html).toContain("Couldn&#x27;t start");
+    expect(html).not.toContain("Last used");
     expect(html).toContain("3d ago");
     expect(html).not.toContain(">0<");
     expect(html).not.toContain("running");

@@ -7,11 +7,8 @@ const copy = {
 
 for (const [locale, theme] of [["en", "light"], ["en", "dark"], ["ko", "dark"]] as const) {
   test(`an editing agent offers Review before done in its Workflow (${locale}, ${theme})`, async ({ page }, testInfo) => {
-    await page.goto(`/?stavePreview=agents&edit=1&theme=${theme}`);
-    await page.evaluate(async ({ locale, modulePath }) => {
-      const { applyAppLocale } = await import(modulePath);
-      applyAppLocale(locale);
-    }, { locale, modulePath: "/src/i18n/index.ts" });
+    await page.goto(`/?stavePreview=agents&edit=1&theme=${theme}&lang=${locale}`);
+    await page.getByRole("button", { name: locale === "ko" ? "에이전트 설정" : "Agent settings" }).click();
     const strings = copy[locale];
     const label = page.locator("dt", { hasText: strings.label });
     await expect(label).toBeVisible();

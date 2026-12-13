@@ -8,7 +8,7 @@ import {
   type DelegatedTaskHostPort,
   type DelegatedTaskLedgerPort,
 } from "../electron/main/runs/delegated-task-coordinator";
-import { agentCallableIds, applyAgentToDelegation } from "@/lib/agents/delegate";
+import { agentCallableIds, applyAgentToDelegation, resolveAgentDelegationWorkspace } from "@/lib/agents/delegate";
 import { duplicateAgent } from "@/lib/agents/library";
 import { getBuiltinAgent } from "@/lib/agents/starters";
 import type { AgentPermission } from "@/lib/agents/schema";
@@ -255,5 +255,38 @@ describe("can call", () => {
     expect(applyAgentToDelegation({ args: delegateArgs(reviewer.id), agent: reviewer, parentCanCall: agentCallableIds(withReview) }).ok).toBe(true);
     const researcher = getBuiltinAgent("researcher")!;
     expect(applyAgentToDelegation({ args: delegateArgs(researcher.id), agent: researcher, parentCanCall: agentCallableIds(withReview) })).toMatchObject({ ok: false, code: "not-allowed" });
+  });
+});
+
+describe("delegation workspace", () => {
+  const name = "subagent-key";
+
+  test("an agent that works in this workspace runs here when the caller names none", () => {
+    const shipper = getBuiltinAgent("shipper")!;
+    const applied = applyAgentToDelegation({
+      args: { parentTaskId: PARENT_TASK, parentWorkspaceId: PARENT_WORKSPACE, providerId: "claude-code", prompt: "Open a draft PR.", agentConfigId: shipper.id } as DelegateTaskArgs,
+      agent: shipper,
+    });
+    expect(applied.ok && applied.workspaceMode).toBe("same-workspace");
+    expect(resolveAgentDelegationWorkspace({ agentWorkspace: "same-workspace", newWorktreeName: name })).toEqual({ mode: "same-workspace" });
+  });
+
+  test("a writer without such an agent still gets its own worktree", () => {
+    expect(resolveAgentDelegationWorkspace({ newWorktreeName: name })).toEqual({ mode: "new-worktree", name });
+    expect(resolveAgentDelegationWorkspace({ agentWorkspace: "new-worktree", newWorktreeName: name })).toEqual({ mode: "new-worktree", name });
+    expect(resolveAgentDelegationWorkspace({ access: "inherit", agentWorkspace: null, newWorktreeName: "x".repeat(200) })).toEqual({ mode: "new-worktree", name: "x".repeat(120) });
+  });
+
+  test("read-only and pinned work stay here, whatever the agent prefers", () => {
+    expect(resolveAgentDelegationWorkspace({ access: "read-only", agentWorkspace: "new-worktree", newWorktreeName: name })).toEqual({ mode: "same-workspace" });
+    expect(resolveAgentDelegationWorkspace({ expectedHead: "abc1234", agentWorkspace: "new-worktree", newWorktreeName: name })).toEqual({ mode: "same-workspace" });
+  });
+
+  test("an explicit workspace always wins over the agent's setting", () => {
+    const own = { mode: "new-worktree" as const, name: "my-branch", fromBranch: "main" };
+    expect(resolveAgentDelegationWorkspace({ requested: own, agentWorkspace: "same-workspace", newWorktreeName: name })).toEqual(own);
+    expect(resolveAgentDelegationWorkspace({ requested: { mode: "same-workspace" }, agentWorkspace: "new-worktree", newWorktreeName: name })).toEqual({ mode: "same-workspace" });
+    // An explicit worktree is kept even for a read-only child; access still decides what it may change.
+    expect(resolveAgentDelegationWorkspace({ requested: own, access: "read-only", newWorktreeName: name })).toEqual(own);
   });
 });

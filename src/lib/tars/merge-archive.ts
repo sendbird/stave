@@ -52,19 +52,21 @@ export function tarsMergeArchivePending(commit: string, at: string): TarsMergeAr
 /** Endings the user made themselves; their workspace is theirs to keep or archive. */
 const USER_ENDED = new Set(["finishedByUser", "acceptedWithoutVerification", "userRunAfterPublication"]);
 
-/**
- * Whether the merge the watch just read asks for the archive of work that was
- * already complete: its goal was the pull request, the run that published is
- * still the work's run, the merge is of the published commit, and no record
- * exists yet. `next` is the publication about to be saved; `row` is the work
- * as saved, so a merge that was already recorded starts nothing again.
- */
-export function tarsMergeArchivesCompletedWork(row: Pick<ArchiveRow, "state" | "agentRunId" | "publication" | "mergeArchive">
-  & { completionGoal?: string | null; executionPending?: boolean; detailCode?: string | null }, next: TarsPublication): boolean {
+type CompletedPrWork = Pick<ArchiveRow, "state" | "agentRunId" | "publication" | "mergeArchive">
+  & { completionGoal?: string | null; executionPending?: boolean; detailCode?: string | null };
+
+/** After the CI watch ends, only work that can still request an archive needs a merge read. */
+export function tarsAwaitsMergeForArchive(row: CompletedPrWork): boolean {
   return Boolean(row.state === "completed" && row.completionGoal === "pullRequest" && !row.executionPending && !row.mergeArchive
-    && !USER_ENDED.has(row.detailCode ?? "") && row.agentRunId && next.agentRunId === row.agentRunId
-    && next.state === "opened" && next.commit && next.watch?.stopped === "merged" && row.publication?.watch?.stopped !== "merged"
-    && next.checks?.headSha?.toLowerCase() === next.commit.toLowerCase());
+    && !USER_ENDED.has(row.detailCode ?? "") && row.agentRunId && row.publication?.agentRunId === row.agentRunId
+    && row.publication.state === "opened" && row.publication.commit && row.publication.watch?.stopped !== "merged");
+}
+
+/** A newly observed merge must still be the one this run published. */
+export function tarsMergeArchivesCompletedWork(row: CompletedPrWork, next: TarsPublication): boolean {
+  return tarsAwaitsMergeForArchive(row) && next.agentRunId === row.agentRunId && next.state === "opened"
+    && next.commit !== null && next.commit === row.publication?.commit && next.watch?.stopped === "merged"
+    && next.checks?.headSha?.toLowerCase() === next.commit.toLowerCase();
 }
 
 /** Absent (profiles saved before the setting existed) is on. */

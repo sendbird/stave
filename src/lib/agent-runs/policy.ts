@@ -454,6 +454,8 @@ function decideAiStage(
     if (record.status === "stuck" && !isReplyAfterStuck(last, observation.stageStuckAt)) {
       return { action: "idle" };
     }
+    // A user turn supersedes the report, but must not restart work while its helpers are outstanding.
+    if (record.report?.outcome === "complete" && observation.leadTask.activeDelegatedTaskCount > 0) return { action: "idle" };
     // The user's reply is guidance for this stage; the agent run picks it up.
     return startTurn({ agentRun, record, observation, reason: "continue-after-user" });
   }

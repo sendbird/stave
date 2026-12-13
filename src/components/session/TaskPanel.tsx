@@ -2,6 +2,7 @@ import { ChevronDown, ChevronRight, Network, Terminal } from "lucide-react";
 import { Button } from "@/components/aui/components/Button";
 import { AgentRunDecisionLog } from "@/components/agent-runs/AgentRunDecisionLog";
 import { TaskRunHistory, useLinkedTaskRun } from "./TaskRunHistory";
+import { TaskRunPicker } from "./TaskRunPicker";
 import { TaskTurnPlan } from "./TaskTurnPlan";
 import { i18n, useTranslation } from "@/i18n";
 import * as stylex from "@stylexjs/stylex";
@@ -223,6 +224,15 @@ export function TaskPanelView(props: {
     lastSections.set(taskKey, next);
     if (lastSections.size > 100) lastSections.delete(lastSections.keys().next().value!);
   }
+  function selectRun(agentRunId: string | null) {
+    const state = useAppStore.getState();
+    if (state.activeTaskId !== taskId || state.activeWorkspaceId !== workspaceId) return;
+    setSelectedTurnId(null);
+    choose("steps");
+    useAppStore.setState({
+      focusAgentRunRequest: agentRunId ? { taskId, agentRunId, nonce: (state.focusAgentRunRequest?.nonce ?? 0) + 1 } : null,
+    });
+  }
   const older = linkedRun && historical ? <TaskRunHistory key={linkedRun.agentRun.id} detail={linkedRun} section={shownSection} /> : null;
   return (
     <div className={sx(styles.root)}>
@@ -257,6 +267,14 @@ export function TaskPanelView(props: {
             choose("activity");
           } : undefined}
         />
+        <TaskRunPicker
+          workspaceId={workspaceId}
+          taskId={taskId}
+          current={agentRun}
+          selected={historical ? runFocus?.agentRunId : undefined}
+          linked={linkedRun}
+          onSelect={selectRun}
+        />
         {historical && runFocus ? (
           <div ref={runDetailsRef} tabIndex={-1} className={sx(styles.linked)} data-testid="task-linked-run">
             <p role="status" className={sx(styles.notice)}>
@@ -265,8 +283,7 @@ export function TaskPanelView(props: {
             </p>
             <Button size="xs" variant="secondary" onClick={() => {
               if (useAppStore.getState().focusAgentRunRequest === runFocus) {
-                useAppStore.setState({ focusAgentRunRequest: null });
-                choose("steps");
+                selectRun(null);
               }
             }}>{i18n.t("session:taskPanel.currentTask")}</Button>
           </div>

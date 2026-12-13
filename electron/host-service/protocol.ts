@@ -1107,7 +1107,7 @@ export interface HostServiceRequestMap {
   "tars.confirm-proposal": import("../../src/lib/tars/conversation").ConfirmTarsProposalInput;
   /** A direct control, admitted on the same path as a proposed control. */
   "tars.act": import("../../src/lib/tars/conversation").TarsActInput;
-  "tars.undo-action": import("../../src/lib/tars/action-undo").TarsUndoActionInput;
+  "tars.undo-action": import("../../src/lib/tars/action-undo").TarsUndoActionInput & import("../../src/lib/tars/profile-id").TarsProfileScope;
   /** Main-only application of a saved, explicit PR review choice. */
   "tars.pr-review": { decisionId: string };
   /** One publish card's confirmation, from a word proposal or a click; the host admits and runs it. */

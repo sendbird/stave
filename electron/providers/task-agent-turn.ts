@@ -1,5 +1,6 @@
 import type { AgentAssignment } from "../../src/lib/agents/assign";
 import { agentRuntimeOptions, compileTaskAgentRole } from "../../src/lib/agents/runtime-options";
+import { agentEditKey } from "../../src/lib/agents/compile";
 import { compileNativeSubagents } from "../../src/lib/agents/native-subagents";
 import type { AgentConfig } from "../../src/lib/agents/schema";
 import { resolveTurnPolicy, type TurnPolicy } from "../../src/lib/policy/turn-policy";
@@ -47,9 +48,15 @@ export function prepareTaskAgentTurn(args: {
     actor: { kind: "agent", access: compiled.permission === "read-only" ? "read-only" : "full" },
   }) : undefined;
   // Only a main Agent calls in-turn subagents; a subagent runs one level deep.
+  // An edit, archive or removal can withdraw a worker, never replace it in a running assignment.
+  const library = args.library ?? [];
+  const workers = assignment.workerVersions?.flatMap(({ id, version }) => {
+    const worker = library.find((item) => item.id === id);
+    return worker && !worker.archived && agentEditKey(worker) === version ? [worker] : [];
+  }) ?? library;
   const nativeSubagents = args.allowNativeSubagents !== false && compiled.role === "primary" && (turn.providerId === "claude-code" || turn.providerId === "codex")
     ? compileNativeSubagents({
-        lead: assignment.agent, library: args.library ?? [], providerId: turn.providerId, standards: assignment.standards,
+        lead: assignment.agent, library: workers, providerId: turn.providerId, standards: assignment.standards,
       })
     : [];
   const { nativeSubagents: _requested, nativePlanTools: _requestedPlan, ...baseWithoutSubagents } = base;
@@ -88,8 +95,9 @@ export function prepareTaskAgentTurn(args: {
       opencode: runtimeOptions.opencodeEffort })[turn.providerId] ?? null,
     permission: {
       source: compiled.role === "delegate" ? "delegation-policy" : "agent-autonomy",
-      agentLimit: compiled.permission,
-      support: (compiled.role === "delegate" && compiled.permission === "read-only") ||
+      agentLimit: compiled.role === "primary" && compiled.permission !== "read-only" ? "auto" : compiled.permission,
+      support: compiled.role === "primary" && compiled.permission !== "read-only" && turn.providerId !== "claude-code" && turn.providerId !== "codex"
+        ? "provider" : (compiled.role === "delegate" && compiled.permission === "read-only") ||
         compiled.support.find((entry) => entry.field === "permission")?.level === "instructed"
         ? "instructed" : "enforced",
       applied,

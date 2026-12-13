@@ -526,7 +526,7 @@ export const settingDefinitions = [
     fieldId: "settings-field-sidebar-view",
     titleKey: "settings:themeSection.sidebar.view.title",
     descriptionKey: "settings:themeSection.sidebar.view.description",
-    keywords: ["Radar", "Work queue", "레이더", "작업 대기열", "Bridge", "Fleet", "sidebar", "사이드바"],
+    keywords: ["Radar", "Work queue", "레이더", "작업 대기열", "Bridge", "브리지", "브릿지", "Fleet", "플릿", "sidebar", "사이드바"],
     schema: z.enum(["projects", "work-queue"]),
     defaultValue: "projects",
     scope: "app",

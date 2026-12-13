@@ -2591,17 +2591,14 @@ async function loadTaskInteractionSession(workspaceId: string, taskId: string, r
 
 export async function respondApproval(args: HostApprovalArgs) {
   const { repositories } = await loadNormalizedRepositories();
-  const registration = findWorkspaceRegistration({
-    repositories,
-    workspaceId: args.workspaceId,
-  });
-  if (!registration) {
-    throw new Error(`Workspace not found: ${args.workspaceId}`);
-  }
-
+  const registration = findWorkspaceRegistration({ repositories, workspaceId: args.workspaceId });
+  if (!registration) throw new Error(`Workspace not found: ${args.workspaceId}`);
   return workspaceProviderEventQueue.enqueue(args.workspaceId, async () => {
     const session = await loadTaskInteractionSession(args.workspaceId, args.taskId, args.expectedMessageId != null);
     const activeTurnId = session.activeTurnIdsByTask[args.taskId];
+    if (args.expectedTurnId && args.expectedTurnId !== activeTurnId) {
+      throw new ProviderDecisionDeliveryError("The turn changed before the response was sent.", "request-interrupted");
+    }
     // The reasons let a caller tell an approval that is gone from one that
     // failed to deliver, as the user-input path does.
     if (!activeTurnId) {

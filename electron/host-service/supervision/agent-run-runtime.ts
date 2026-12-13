@@ -214,7 +214,7 @@ type AgentRunStorePort = Pick<
   | "getActiveAgentRunForTask"
   | "listActiveAgentRuns"
   | "listAttentionAgentRuns"
-  | "listAgentRunsForWorkspace"
+  | "workspaceRunPage"
   | "listRecentAgentRuns"
   | "listRecentEvents"
   | "listEventsByKind"
@@ -460,7 +460,7 @@ export interface AgentRunRuntime {
   isDelegatedExecutionCurrent: (agentRunId: string, taskId: string, authority: DelegatedAgentRunAuthority) => boolean;
   activateDelegatedAgentRun: (args: { agentRunId: string; executionId: string }) => Promise<AgentRunDetail>;
   isDelegatedAgentRunActivated: (agentRunId: string) => boolean;
-  list: (args?: AgentRunListArgs) => Promise<{ agentRuns: AgentRun[] }>;
+  list: (args?: AgentRunListArgs) => Promise<{ agentRuns: AgentRun[]; nextOffset?: number | null }>;
   get: (args: AgentRunIdArgs) => Promise<AgentRunDetail>;
   /** What the agent run's turns spent; null for an unknown agent run or no usage reader. */
   readUsage: (args: AgentRunIdArgs) => AgentRunUsage | null;
@@ -2765,12 +2765,11 @@ export function createAgentRunRuntime(deps: AgentRunRuntimeDependencies): AgentR
       }, agentRunId);
     },
     list: async (args = {}) => {
-      const recent = args.workspaceId
-        ? store.listAgentRunsForWorkspace(args.workspaceId, args.limit)
-        : store.listRecentAgentRuns(args.limit);
+      const page = args.workspaceId ? store.workspaceRunPage(args.workspaceId, args.limit, args.leadTaskId, args.offset) : null;
+      const recent = page?.agentRuns ?? store.listRecentAgentRuns(args.limit);
       const active = args.includeActive ? store.listActiveAgentRuns().filter((run) => !args.workspaceId || run.workspaceId === args.workspaceId) : [];
       const attention = args.includeAttention ? store.listAttentionAgentRuns().filter((run) => !args.workspaceId || run.workspaceId === args.workspaceId) : [];
-      return { agentRuns: [...new Map([...recent, ...active, ...attention].map((run) => [run.id, run])).values()]
+      return { ...(args.leadTaskId && page ? { nextOffset: page.nextOffset } : {}), agentRuns: [...new Map([...recent, ...active, ...attention].map((run) => [run.id, run])).values()].filter((run) => !args.leadTaskId || run.leadTaskId === args.leadTaskId)
         .sort((a, b) => b.createdAt.localeCompare(a.createdAt)) };
     },
     get: getDetail,

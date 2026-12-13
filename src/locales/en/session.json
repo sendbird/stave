@@ -337,6 +337,7 @@
     "modelResolutionSummary5": "Permission source",
     "modelResolutionSummary6": "Delegation policy",
     "modelResolutionSummary7": "Agent ceiling",
+    "providerApprovals": "Provider approval settings",
     "modelResolutionSummary8": "Agent autonomy",
     "modelResolutionSummary9": "User settings",
     "modelResolutionSummary10": " · Asked in instructions",
@@ -443,6 +444,10 @@
     "retryFailedRefused_other": "{{count}} could not be retried; their rows say why."
   },
   "taskPanel": {
+    "run": "Run",
+    "runSearch": "Search by assignment or run ID",
+    "noRuns": "No matching runs.",
+    "runError": "Could not load earlier runs.",
     "taskPanelView": "Subagents are available in a local repository task.",
     "earlierTurn": "Earlier turn · {{time}}",
     "backToLatest": "Back to latest",

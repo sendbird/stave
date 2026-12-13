@@ -1,9 +1,11 @@
+import { toast } from "@/components/ui";
 import { ImageLightbox } from "@/components/ui/image-lightbox";
 import { EditorHtmlPreview } from "./editor-html-preview";
 import { EditorMarkdownPreview } from "./editor-markdown-preview";
 import { scratchArtifactKind } from "@/lib/workspace-scratch";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
+  Download,
   Maximize2,
   Paperclip,
   ScrollText,
@@ -83,6 +85,7 @@ export function ScratchFilePreview(props: {
   const [state, setState] = useState<PreviewState>({ status: "loading" });
   const [offset, setOffset] = useState(0);
   const [loadHtml, setLoadHtml] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [imageOpen, setImageOpen] = useState(false);
   const sectionRef = useRef<HTMLElement>(null);
   const scrollRef = useRef<HTMLDivElement | null>(null);
@@ -146,6 +149,23 @@ export function ScratchFilePreview(props: {
   }, [kind, state]);
 
   const name = scratchDisplayName(file.path);
+  const saveCopy = async () => {
+    const save = window.api?.fs?.saveScratchCopy;
+    if (!save || saving) return;
+    setSaving(true);
+    try {
+      const result = await save({ rootPath, filePath: file.path, sizeBytes: file.sizeBytes, mtimeMs: file.mtimeMs });
+      if (result.ok) {
+        toast.success(t("workspaceScratchPanel.copyVerified", { path: result.path }));
+      } else if (result.reason !== "cancelled") {
+        toast.error(t(`workspaceScratchPanel.copyErrors.${result.reason}`, { name }));
+      }
+    } catch {
+      toast.error(t("workspaceScratchPanel.copyErrors.failed", { name }));
+    } finally {
+      setSaving(false);
+    }
+  };
   const openInEditor = () => props.onOpenInEditor?.(file.path);
 
   return (
@@ -162,6 +182,18 @@ export function ScratchFilePreview(props: {
             else void sectionRef.current?.requestFullscreen();
           }}><Maximize2 /></Button>
         </Tooltip>
+        {typeof window !== "undefined" && window.api?.fs?.saveScratchCopy && <Tooltip content={t("workspaceScratchPanel.saveCopy")}>
+          <Button
+            size="xs"
+            variant="quiet"
+            iconOnly
+            disabled={saving}
+            aria-label={t("workspaceScratchPanel.saveCopy")}
+            onClick={() => void saveCopy()}
+          >
+            <Download />
+          </Button>
+        </Tooltip>}
         {props.onAttach && <Tooltip content={t("workspaceScratchPanel.attachToMessage")}>
           <Button
             size="xs"

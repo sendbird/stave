@@ -247,7 +247,7 @@ test("a subagent's request names it on the card and in the row's details, beside
   await expect(card).toContainText(/Network access\s*·\s*Needs your approval/);
 });
 
-async function seedFleet(page: Page, args: { managed: boolean }) {
+async function seedBridge(page: Page, args: { managed: boolean }) {
   await page.addInitScript((managed) => {
     const repositoryPath = "/tmp/stave-fleet-always";
     const workspaceId = "ws-fleet-always";
@@ -260,7 +260,7 @@ async function seedFleet(page: Page, args: { managed: boolean }) {
         id: taskId, title: "Fleet always", provider: "codex", updatedAt: "2026-11-03T01:00:00.000Z",
         unread: false, archivedAt: null,
         // A delegated child: managed through its host, and still shown in
-        // Fleet because only the parent's owner can answer it.
+        // Bridge because only the parent's owner can answer it.
         ...(managed ? { controlMode: "managed", controlOwner: "external", parentTaskId: "task-fleet-parent" } : {}),
       }],
       messagesByTask: {
@@ -345,17 +345,16 @@ async function seedFleet(page: Page, args: { managed: boolean }) {
     });
   });
   await page.getByTestId("top-bar").getByRole("button", { name: "Open Bridge" }).click();
-  const needs = page.getByRole("region", { name: "Action required" });
-  const row = needs.locator('[data-inbox-entry^="interaction:approval"]');
+  const row = page.locator("[data-bridge-row]").filter({ hasText: "Fleet always" });
   await expect(row).toHaveCount(1);
-  await row.locator("[data-inbox-trigger]").click();
-  const panelCard = row.locator('section[data-approval-request-id="approval-fleet"]');
+  await row.click();
+  const panelCard = page.locator('[data-bridge-detail] section[data-approval-request-id="approval-fleet"]');
   await expect(panelCard).toBeVisible();
   return panelCard;
 }
 
-test("the Fleet panel offers Always allow by the same rule and answers its focused card's shortcut", async ({ page }) => {
-  const card = await seedFleet(page, { managed: false });
+test("Bridge offers Always allow by the same rule and answers its focused card's shortcut", async ({ page }) => {
+  const card = await seedBridge(page, { managed: false });
   await expect(card.getByRole("button", { name: "Always allow" })).toBeVisible();
   await card.getByRole("button", { name: "Deny" }).focus();
   await page.keyboard.press("ControlOrMeta+Enter");
@@ -365,8 +364,62 @@ test("the Fleet panel offers Always allow by the same rule and answers its focus
   expect((await answers(page))[0]?.scope).toBeUndefined();
 });
 
-test("the Fleet panel of a task answered through its host does not offer Always allow", async ({ page }) => {
-  const card = await seedFleet(page, { managed: true });
+test("Bridge for a task answered through its host does not offer Always allow", async ({ page }) => {
+  const card = await seedBridge(page, { managed: true });
   await expect(card.getByRole("button", { name: /Allow once/ })).toBeVisible();
   await expect(card.getByRole("button", { name: "Always allow" })).toHaveCount(0);
+});
+
+test("Bridge answers a verified blocking request in another project without switching or granting always", async ({ page }) => {
+  await page.goto("/tests/e2e/fixtures/content-search.html");
+  await expect(page.locator("[data-bridge-row]")).toHaveCount(1);
+  await page.evaluate(async () => {
+    const { useAppStore } = await import("/src/store/app.store.ts");
+    const { useFleetAttentionStore } = await import("/src/store/fleet-attention-store.ts");
+    const createdAt = new Date().toISOString();
+    const sent: unknown[] = [];
+    Object.assign(window, { bridgeHostRequests: sent });
+    Object.assign(window.api!, {
+      provider: { listLiveTurns: async () => ({
+        ok: true, hostStartedAt: 1, turns: [{ providerId: "codex", taskId: "external-task", turnId: "external-turn", awaitingUser: true }],
+      }) },
+      localMcp: { respondApproval: async (payload: object) => {
+        sent.push(payload);
+        return { ok: true, result: { ...payload, ok: true } };
+      } },
+      persistence: {
+        listWorkspaces: () => {}, loadWorkspace: async () => null, upsertWorkspace: () => {},
+        loadTaskMessages: async () => ({ ok: true, page: {
+          totalCount: 1, offset: 0, limit: 1, hasMoreOlder: false,
+          messages: [{ id: "external-message", turnId: "external-turn", role: "assistant",
+            providerId: "codex", model: "m", content: "", parts: [{ type: "approval", toolName: "bash",
+              input: "bun test", description: "Run unit tests", requestId: "external-request",
+              supportsAllowAlways: true, trustedToolEntry: "bash:bun test", state: "approval-requested" }] }],
+        } }),
+      },
+    });
+    const repositoryPath = "/tmp/second-repository";
+    useAppStore.setState({ recentRepositories: [{ repositoryPath, repositoryName: "Second", workspaceDefaultById: { external: true }, workspaceBranchById: { external: "main" },
+      workspaces: [{ id: "external", name: "Review", updatedAt: createdAt }],
+    }] } as never);
+    useFleetAttentionStore.setState({ snapshot: {
+      ...useFleetAttentionStore.getState().snapshot,
+      items: [{ kind: "approval", id: "approval-external", source: "notification", repositoryPath,
+        repositoryName: "Second", workspaceId: "external", workspaceName: "Review", priority: 1, createdAt,
+        taskId: "external-task", taskTitle: "Review the release", turnId: "external-turn",
+        messageId: "external-message", requestId: "external-request", detail: "Run unit tests" }],
+    } } as never);
+  });
+  await page.locator("[data-bridge-row]").filter({ hasText: "Review the release" }).click();
+  const detail = page.locator("[data-bridge-detail]");
+  await expect(detail.getByRole("button", { name: "Always allow" })).toHaveCount(0);
+  await detail.getByRole("button", { name: "Deny" }).click();
+  await expect(detail).toContainText("Response delivered. The task can continue.");
+  expect(await page.evaluate(async () => {
+    const { useAppStore } = await import("/src/store/app.store.ts");
+    return [useAppStore.getState().activeWorkspaceId, (window as unknown as { bridgeHostRequests: unknown[] }).bridgeHostRequests];
+  })).toEqual(["ws-content", [{
+    workspaceId: "external", taskId: "external-task", requestId: "external-request", approved: false,
+    expectedTurnId: "external-turn", expectedMessageId: "external-message",
+  }]]);
 });

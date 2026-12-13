@@ -68,8 +68,9 @@ own, such as Implementer, does this by itself: its **Review before done**
 setting (Agents → the agent → **Workflow**, on **When behavior changes** by
 default) adds Work → Review → Fix review findings. Under **When behavior
 changes**, the Work agent assesses the verified result in its stage report
-and may recommend skipping independent review for low-risk work, regardless
-of file type. It recommends review when required, for changes that affect
+and may recommend skipping independent review for verified low-risk answers,
+documentation and standalone previews. Source files, settings and agent
+instructions still require review. It recommends review when required, for changes that affect
 behavior or contracts, or when the result or verification is uncertain.
 Stave keeps Review if the assessment is missing, the workspace revision no
 longer matches, or required checks or sign-offs remain. After an independent review passes
@@ -197,6 +198,12 @@ its helpers on its own provider.
    turn events are compacted.
 
 ## Interface Walkthrough
+
+In the task transcript, the five-line mark indicates thinking. Search, read,
+edit and terminal steps repeat a short icon movement until the activity changes.
+A blocking question or approval stops the animation, and reduced motion keeps
+icons static. Expand the trace to review interim messages after the turn ends.
+The final response remains visible when you collapse the trace.
 
 ### Entry Points
 
@@ -914,9 +921,7 @@ accounts, and its label shows whether the pool is on.
 
 A Run can wait for something outside it without ending. When the next step
 depends on a pull request's checks, a review, a time, or delegated work
-finishing, the agent calls `stave_wait_for_event` and ends its turn. Shipper
-uses it after opening a draft pull request: it waits for the checks, fixes
-what fails, and waits again.
+finishing, the agent calls `stave_wait_for_event` and ends its turn. Shipper uses a dedicated Watch checks action after opening a draft pull request.
 
 - While it waits the Run stays running and starts no turns. The run line and the Task panel read **Running ·
   Waiting · PR checks** (or **PR review**, **Scheduled time**, **Delegated work**) with what

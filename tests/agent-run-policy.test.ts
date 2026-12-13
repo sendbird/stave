@@ -173,6 +173,12 @@ describe("AI stages", () => {
     expect(
       decide(aggregate, observe({ lastEndedTurn: turn(), leadTask: { activeDelegatedTaskCount: 2 } })),
     ).toEqual({ action: "idle" });
+    const user = turn({ turnId: "turn-user", startedBy: "user", startedAt: "2026-09-26T10:05:00.000Z" });
+    const waiting = afterFirstTurn({ ...COMPLETE_REPORT, turnId: "prior-turn" });
+    expect(decide(waiting, observe({ lastEndedTurn: user, leadTask: { activeDelegatedTaskCount: 1 } })))
+      .toEqual({ action: "idle" });
+    expect(decide(waiting, observe({ lastEndedTurn: user, leadTask: { activeDelegatedTaskCount: 0 } })))
+      .toMatchObject({ action: "start-stage-turn", reason: "continue-after-user" });
     // The count the host observes (`countActiveDelegatedTasks`) is of working children.
     const working = (children: Parameters<typeof isDelegatedTaskWorking>[0][]) => children.filter(isDelegatedTaskWorking).length;
     const turnRunning = { phase: "waiting" as const };

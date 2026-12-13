@@ -92,6 +92,8 @@ export interface AgentAssignment {
   /** "Version used": the agent exactly as it was at the start, and its hash. */
   agentContentHash: string;
   agent: AgentConfig;
+  /** In-turn workers available at assignment. Older rows predate worker pinning. */
+  workerVersions?: { id: string; version: string }[];
   /** Older assignments are primary; delegated snapshots never use the primary compiler. */
   role?: "primary" | "delegate";
   assignment: string;

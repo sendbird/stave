@@ -173,6 +173,14 @@ export function WorkspaceScratchPanel(props: { visible: boolean }) {
     : undefined;
   const missing = selection?.workspaceId === workspaceId && !picked;
   const selected = missing ? undefined : picked ?? files[0];
+  // The first visible preview is a selection too. A new file may reorder
+  // the list, but must never replace what someone is reading or about to save.
+  const initialPath = selected?.path;
+  useEffect(() => {
+    if (props.visible && initialPath && selection?.workspaceId !== workspaceId) {
+      setSelection({ workspaceId, path: initialPath });
+    }
+  }, [props.visible, workspaceId, initialPath, selection]);
   const expanded = Boolean(selected && expandedPath === selected.path);
   const retention = isMainCheckout
     ? t("workspaceScratchPanel.retentionMainCheckout", { count: WORKSPACE_SCRATCH_RETENTION_DAYS })
@@ -314,7 +322,7 @@ export function WorkspaceScratchPanel(props: { visible: boolean }) {
               </div>
               {props.visible && selected ? (
                 <ScratchFilePreview
-                  key={workspaceId + selected.path}
+                  key={JSON.stringify([workspaceId, rootPath, selected.path])}
                   rootPath={rootPath}
                   file={selected}
                   onOpenInEditor={openInEditor}

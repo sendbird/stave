@@ -68,7 +68,7 @@ for (const theme of ["light", "dark"]) {
   });
 }
 
-test("Fleet header, toolbar and attention band share the 16px inset", async ({ page }) => {
+test("Bridge header, filters and conversation rows share the 16px inset", async ({ page }) => {
   await page.addInitScript(() => {
     const repositoryPath = "/tmp/fleet-inset";
     const updatedAt = new Date().toISOString();
@@ -84,9 +84,9 @@ test("Fleet header, toolbar and attention band share the 16px inset", async ({ p
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/");
   await page.getByTestId("top-bar").getByRole("button", { name: "Open Bridge" }).click();
-  await expect(page.locator("[data-fleet-view-root='true']")).toBeVisible();
+  await expect(page.locator("[data-bridge]")).toBeVisible();
   await expectSharedInset(page, [
-    page.locator('[class*="fleetStyles.toolbar"]'),
-    page.locator('[class*="attentionStyles.header"]'),
+    page.locator('[data-bridge-filters]'),
+    page.locator('[data-bridge-row]'),
   ]);
 });

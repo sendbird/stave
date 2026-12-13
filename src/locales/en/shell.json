@@ -530,8 +530,8 @@
     "jumpToTheTaskWithTheMost": "Jump to the task with the most recently completed turn across workspaces.",
     "jumpToTheNewestCompletedTaskRun": "Jump to the newest completed task run.",
     "openFleetView": "Open Bridge",
-    "openTheCrossWorkspaceAgentStatusView": "Open the cross-workspace agent status view.",
-    "showAgentStatusAcrossWorkspaces": "Show agent status across workspaces.",
+    "openTheCrossWorkspaceAgentStatusView": "Open conversations across projects to answer requests and review results.",
+    "showAgentStatusAcrossWorkspaces": "Answer requests and review results across projects.",
     "openSchedules": "Open Schedules",
     "openWorkThatRunsOnItsOwn": "Open work that runs on its own, and its run history.",
     "workThatRunsOnItsOwnAnd": "Work that runs on its own, and what it last did.",
@@ -735,7 +735,7 @@
     "goHome": "Go home",
     "clearTheActiveTaskSelectionAndReturn": "Clear the active task selection and return to the home view.",
     "openFleetView": "Open Bridge",
-    "openTheCrossWorkspaceAgentStatusView": "Open the cross-workspace agent status view.",
+    "openTheCrossWorkspaceAgentStatusView": "Open conversations across projects to answer requests and review results.",
     "openSchedules": "Open Schedules",
     "openWorkThatRunsOnItsOwn": "Open work that runs on its own, and its run history.",
     "openIssues": "Open Issues",
@@ -918,7 +918,7 @@
       },
       "fleetClose": {
         "title": "Close Bridge",
-        "description": "Step back one level: close the open panel, leave the focused row, clear the search, then close Bridge."
+        "description": "Return to the list, clear the search, then close Bridge."
       },
       "issuesNext": {
         "title": "Next issue",
@@ -1014,27 +1014,23 @@
       },
       "fleetRowAllow": {
         "title": "Allow a request once",
-        "description": "In a focused Bridge or notification row with an approval, allow it once."
+        "description": "In a focused notification row with an approval, allow it once."
       },
       "fleetRowDeny": {
         "title": "Deny a request",
-        "description": "In a focused Bridge or notification row with an approval, deny it."
-      },
-      "fleetRowChoose": {
-        "title": "Answer a Bridge question",
-        "description": "In a focused Bridge row with a short question, pick the option with that number."
+        "description": "In a focused notification row with an approval, deny it."
       },
       "fleetRowNext": {
-        "title": "Next inbox row",
-        "description": "Move to the next row of Bridge's inbox or the notification list."
+        "title": "Next row",
+        "description": "Move to the next row of the Bridge conversation list or the notification list."
       },
       "fleetRowPrevious": {
-        "title": "Previous inbox row",
-        "description": "Move to the previous row of Bridge's inbox or the notification list."
+        "title": "Previous row",
+        "description": "Move to the previous row of the Bridge conversation list or the notification list."
       },
       "fleetRowOpen": {
-        "title": "Open inbox row",
-        "description": "Open the focused row: its control panel in Bridge, its task from the notification list."
+        "title": "Open row",
+        "description": "Open the focused row: its conversation in Bridge, its task from the notification list."
       },
       "toggleTaskReview": {
         "title": "Switch between conversation and Review",
@@ -1070,19 +1066,19 @@
       },
       "fleetSelectionToggle": {
         "title": "Toggle focused task selection",
-        "description": "Bridge or Task History, with task rows focused."
+        "description": "In Task History, with task rows focused."
       },
       "fleetSelectionExtend": {
         "title": "Extend task selection",
-        "description": "Bridge or Task History, with task rows focused."
+        "description": "In Task History, with task rows focused."
       },
       "fleetSelectionAll": {
         "title": "Select all visible tasks",
-        "description": "Bridge or Task History, with task rows focused."
+        "description": "In Task History, with task rows focused."
       },
       "fleetSelectionClear": {
         "title": "Clear task selection",
-        "description": "Bridge or Task History, with task rows focused."
+        "description": "In Task History, with task rows focused."
       }
     },
     "ui": {
@@ -2822,8 +2818,8 @@
       },
       "forgets": {
         "title": "What Tars does not remember",
-        "body_one": "With each message Tars rereads only the last message of this conversation and the current state of its work. Older messages stay on screen but are not read again, and Tars saves no memories from the conversation.",
-        "body_other": "With each message Tars rereads only the last {{count}} messages of this conversation and the current state of its work. Older messages stay on screen but are not read again, and Tars saves no memories from the conversation."
+        "body_one": "Tars reads excerpts from the last message of this conversation and your requests from the preceding {{earlier}} messages. For a specific task it also checks your original request, later updates and recent choices. Tars saves no memories from the conversation. Save lasting restrictions in Never do.",
+        "body_other": "Tars reads excerpts from the last {{count}} messages of this conversation and your requests from the preceding {{earlier}} messages. For a specific task it also checks your original request, later updates and recent choices. Tars saves no memories from the conversation. Save lasting restrictions in Never do."
       }
     },
     "usage": {

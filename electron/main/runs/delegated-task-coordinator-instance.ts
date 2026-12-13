@@ -63,7 +63,7 @@ async function applyAgent(args: DelegateTaskArgs) {
   });
   return result.ok
     ? { ok: true as const, args: { ...result.args, prompt: args.prompt },
-        agentContentHash: result.snapshot.contentHash, snapshot: result.snapshot, standards }
+        agentContentHash: result.snapshot.contentHash, workspaceMode: result.workspaceMode, snapshot: result.snapshot, standards }
     : { ok: false as const, message: result.message };
 }
 

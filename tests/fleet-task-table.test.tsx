@@ -535,6 +535,8 @@ describe("Bridge conversation filters", () => {
     const pause = { workspaceId: row.workspaceId, providerId: "codex" as const, stoppedTurn: true, pausedAt: NOW, resetsAt: null, autoResumeAt: NOW + 60000 };
     expect(bridgeRows({ ...args, pauses: { idle: pause } })[0])
       .toMatchObject({ attention: false, progress: true, problems: false, state: "waiting" });
+    expect(bridgeRows({ ...args, pauses: { idle: { ...pause, autoResumeAt: undefined } } })[0])
+      .toMatchObject({ attention: true, progress: true, problems: true });
     expect(bridgeRows(args)[0]).toMatchObject({ attention: false, progress: false, problems: false, results: false });
   });
 });
