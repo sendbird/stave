@@ -1,3 +1,20 @@
+## [0.37.2](https://github.com/sendbird/stave/compare/v0.37.1...v0.37.2) (2026-12-14)
+
+### Changes
+
+- Open the plan above the composer while activity is folded. Active steps are easier to spot, long commands have shorter previews, and you can filter the history to failed calls.
+- Bridge highlights the selected conversation and gives requests more room. Approval commands wrap in full, and side answers, quoted replies and tool details are easier to read.
+- Keep drafts, selections, undo history and reading position separate across tasks. Collect quotes, mark turns to revisit and narrow search results by repository or date.
+- Jump to waiting tasks in collapsed projects. Pause routine completion alerts for an hour while questions, approvals and failures still reach you.
+- Reset selected sections of the Information panel and undo the reset from the notification. Plan files move to an archive. Resets made through Local MCP require manual restoration.
+- Move between changed rows and unresolved comments, recheck stale feedback before sending, compare run evidence and mark regions of Scratch images.
+- Find recent schedule failures, retry blocked continuations and check how many turns a restore will remove. If a remote rollback succeeds, retry only the local update.
+- Switching repositories no longer blocks workspace selection. A failed kickoff keeps its draft or retry action in the intended task.
+- Delegated stops target the right turn, including older active tasks. Handoffs retain recent checks and retries, and task activity distinguishes result delivery from unread status.
+- Update Electron, the build toolchain and runtime dependencies, including security fixes.
+
+References: [#1141](https://github.com/sendbird/stave/pull/1141), [#1153](https://github.com/sendbird/stave/pull/1153), [#1154](https://github.com/sendbird/stave/pull/1154), [#1155](https://github.com/sendbird/stave/pull/1155), [#1156](https://github.com/sendbird/stave/pull/1156), [#1157](https://github.com/sendbird/stave/pull/1157), [#1158](https://github.com/sendbird/stave/pull/1158), [#1159](https://github.com/sendbird/stave/pull/1159), [#1160](https://github.com/sendbird/stave/pull/1160), [#1161](https://github.com/sendbird/stave/pull/1161), [#1162](https://github.com/sendbird/stave/pull/1162), [#1163](https://github.com/sendbird/stave/pull/1163), [#1164](https://github.com/sendbird/stave/pull/1164)
+
 ## [0.37.1](https://github.com/sendbird/stave/compare/v0.37.0...v0.37.1) (2026-12-13)
 
 ### Changes
