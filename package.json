@@ -141,10 +141,10 @@
     "@typescript-eslint/parser": "^8.71.0",
     "@vitejs/plugin-react": "^6.1.1",
     "concurrently": "^10.1.0",
-    "electron": "44.10.1",
-    "electron-builder": "^26.15.3",
-    "electron-builder-squirrel-windows": "26.15.3",
-    "electron-vite": "^5.0.0",
+    "electron": "44.12.2",
+    "electron-builder": "^26.18.0",
+    "electron-builder-squirrel-windows": "26.18.0",
+    "electron-vite": "^6.0.0",
     "eslint": "^10.11.0",
     "license-checker": "25.0.1",
     "oxlint": "1.88.0",
@@ -160,9 +160,11 @@
     "hono": "4.13.26",
     "ip-address": "10.7.7",
     "katex": "0.18.2",
+    "node-gyp": "13.2.0",
     "path-to-regexp": "8.4.0",
     "proxy-addr": "2.0.8",
     "qs": "6.17.2",
+    "tar": "8.1.8",
     "zod": "4.6.6"
   }
 }
