@@ -731,7 +731,8 @@ export function createWorkspaceCleanupRuntime(ports: {
               let dependencyLink = false;
               try { dependencyLink = (await lstat(join(row.path, "node_modules"))).isSymbolicLink(); } catch { /* No dependency link. */ }
               const detached = isDetachedHead(row.branch);
-              const head = !linked && !keepWorktree && existsSync(row.path) ? await git(row.path, ["rev-parse", "--verify", "--quiet", "HEAD^{commit}"]) : null;
+              const checkout = !linked && !keepWorktree && existsSync(row.path) ? await lstat(row.path) : null;
+              const head = checkout ? await git(row.path, ["rev-parse", "--verify", "--quiet", "HEAD^{commit}"]) : null;
               const archivedTip = head?.ok ? head.stdout.trim() : null;
               if ((head && (!archivedTip || !/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/i.test(archivedTip))) || (confirmed?.tip && archivedTip && archivedTip !== confirmed.tip)) {
                 if (savedRef) await deleteSavedWorkspaceChanges(row.repositoryPath, savedRef);
@@ -754,8 +755,11 @@ export function createWorkspaceCleanupRuntime(ports: {
                 const linkedNow = owner?.linkedWorkspacePaths?.some(path => canonical(path) === canonical(row.path));
                 if (!owner || (owner.workspaceBranchById[row.id] ?? "") !== row.branch || Boolean(linkedNow) !== Boolean(linked) ||
                     (confirmed && confirmed.linked !== Boolean(linked))) throw new Error("ownershipChanged");
+                // Restore can recognize the original checkout if removal and rollback both fail.
+                const restoreCheckout = archivedTip && !detached && !savedRef && checkout?.isDirectory()
+                  ? { dev: checkout.dev, ino: checkout.ino } : undefined;
                 archive = ports.store().archiveWorkspacePersistence({ workspaceId: row.id, repositoryPath: row.repositoryPath, path: row.path, branch: row.branch, name: row.name, savedChangesRef: savedRef,
-                creationOptions: { ...(original ?? { useRootNodeModulesSymlink: dependencyLink, initCommand: repository.newWorkspaceInitCommand }), linkedWorktree: Boolean(linked), ...(linked ? { linkedSymlinkNames } : {}), ...(keepWorktree ? { keepWorktree: true } : {}), ...(archivedTip ? detached ? { detachedHead: archivedTip } : { archiveHead: archivedTip, ...(args.action === "archive" && deleteBranch ? { recreateArchivedBranch: true } : {}) } : {}) } }); }
+                creationOptions: { ...(original ?? { useRootNodeModulesSymlink: dependencyLink, initCommand: repository.newWorkspaceInitCommand }), linkedWorktree: Boolean(linked), ...(linked ? { linkedSymlinkNames } : {}), ...(keepWorktree ? { keepWorktree: true } : {}), ...(archivedTip ? detached ? { detachedHead: archivedTip } : { archiveHead: archivedTip, ...(args.action === "archive" && deleteBranch ? { recreateArchivedBranch: true } : {}) } : {}), ...(restoreCheckout ? { restoreCheckout } : {}) } }); }
               catch (error) {
                 if (savedRef) await deleteSavedWorkspaceChanges(row.repositoryPath, savedRef);
                 await unpin();
