@@ -63,7 +63,8 @@ durations and currencies use the formats your display language uses.
 
 Choose **Export** on a data table or **Copy table** on a Markdown table.
 The menu gives the row count and order before you copy. Markdown keeps links
-and inline code. TSV pastes into spreadsheet columns. A data table also
+and inline code. TSV preserves signed values such as `-1,234` and `-12.5%`
+and prefixes potential formulas with an apostrophe. A data table also
 offers a CSV download. These actions cover all matching rows across pages.
 To copy a rectangle on one page, use **Select cells** and check the range
 before copying.
