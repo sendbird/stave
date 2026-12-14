@@ -9,8 +9,9 @@ import { vars } from "../aui/tokens/tokens.stylex";
  * hand-rolled `height: 28`, `gap: 6`, `paddingInline: "0.625rem"` and picked its
  * own font weight, so the row read as five slightly different controls.
  *
- * One rung of the AUI control ramp (`sm`, 32px) for the whole row, centred in a
- * 48px bar with 8px of air above and below. The label stays on
+ * One rung of the AUI control ramp (`sm`, 32px) for the whole row on a fine
+ * pointer; coarse pointers use the shared 44px touch target. Both sizes stay
+ * centred in the 48px bar. The label stays on
  * `fontSizeCaption` + `fontWeightMedium` for every control including the
  * primary "Create PR" one: the bar is a dense chrome row read as a unit, and a
  * single 14px label among 12px siblings is exactly the mismatch being fixed.
@@ -27,6 +28,13 @@ export const topBarControlStyles = stylex.create({
     gap: vars["--aui-space-8"],
     height: vars["--aui-control-height-sm"],
     lineHeight: vars["--aui-line-height-control"],
+    // AUI Buttons raise their minimum to the touch-target size on coarse
+    // pointers. Keep the non-button top-bar controls on the same ramp so the
+    // Merged/status control and its peers stay aligned on touch devices too.
+    minBlockSize: {
+      default: vars["--aui-control-height-sm"],
+      "@media (pointer: coarse)": vars["--aui-control-height-xl"],
+    },
     paddingInline: vars["--aui-space-8"],
     // One line at one height. A host-layout button does not get the AUI
     // control's `nowrap`, so a two-word label ("Commit graph") inside a
