@@ -1374,6 +1374,20 @@
     "collapseResult": "결과 접기",
     "reportedHistory": "보고된 작업 이력"
   },
+  "traceInterimNotes": {
+    "label": "진행 메모"
+  },
+  "subagentFold": {
+    "allReceived": "모두 결과 수신",
+    "needsYou_other": "응답 필요 {{count}}명",
+    "working_other": "작업 중 {{count}}명",
+    "background_other": "백그라운드 {{count}}명",
+    "received_other": "결과 수신 {{count}}명",
+    "completed_other": "완료 {{count}}명",
+    "failed_other": "실패 {{count}}명",
+    "stopped_other": "중단 {{count}}명",
+    "unresolved_other": "상태 확인 불가 {{count}}명"
+  },
   "featureDiscovery": {
     "steering": "실행 중인 턴에 방향을 전달하려면 조종 기능을 켜세요.",
     "enable": "켜기",

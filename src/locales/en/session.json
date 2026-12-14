@@ -1441,6 +1441,28 @@
     "collapseResult": "Collapse result",
     "reportedHistory": "Reported work history"
   },
+  "traceInterimNotes": {
+    "label": "Progress notes"
+  },
+  "subagentFold": {
+    "allReceived": "All results received",
+    "needsYou_one": "{{count}} needs you",
+    "needsYou_other": "{{count}} need you",
+    "working_one": "{{count}} working",
+    "working_other": "{{count}} working",
+    "background_one": "{{count}} in the background",
+    "background_other": "{{count}} in the background",
+    "received_one": "{{count}} result received",
+    "received_other": "{{count}} results received",
+    "completed_one": "{{count}} finished",
+    "completed_other": "{{count}} finished",
+    "failed_one": "{{count}} failed",
+    "failed_other": "{{count}} failed",
+    "stopped_one": "{{count}} stopped",
+    "stopped_other": "{{count}} stopped",
+    "unresolved_one": "{{count}} status unknown",
+    "unresolved_other": "{{count}} status unknown"
+  },
   "featureDiscovery": {
     "steering": "Want to guide the running turn? Enable steering.",
     "enable": "Enable",

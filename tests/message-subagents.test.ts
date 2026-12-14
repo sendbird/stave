@@ -89,3 +89,92 @@ describe("in-turn subagent model", () => {
     expect(requested?.identity).toMatchObject({ model: "sonnet", modelEvidence: "requested" });
   });
 });
+
+describe("folded message subagents", () => {
+  const plan = async () => import("@/lib/delegation/message-subagent-fold");
+  const describeCounts = async () => (await import("@/components/session/message/message-subagents")).describeMessageSubagentCounts;
+  const delegated = (overrides: Partial<DelegatedTaskSummary>, key: string) => ({
+    ...child, delegationKey: key, stepId: key, delegatedTaskId: `child-${key}`, ...overrides,
+  });
+  function delegatedMessage(children: DelegatedTaskSummary[]): SubagentMessage {
+    return { role: "assistant", providerId: "codex", turnId: "turn-1", parts: children.map((entry, index) => ({
+      type: "tool_use" as const, toolName: "mcp__stave_local__stave_delegate_task", toolUseId: `call-${index}`,
+      input: JSON.stringify({ prompt: entry.delegationKey, title: entry.delegationKey }),
+      state: "output-available" as const, output: JSON.stringify({ delegation: { accepted: true, child: entry } }),
+    })) };
+  }
+
+  test("counts working, waiting, received and failed separately, and a finished child is received only with delivery evidence", async () => {
+    const { countMessageSubagents, classifyMessageSubagent } = await plan();
+    const live = [
+      delegated({}, "running"),
+      delegated({}, "asking"),
+      delegated({ phase: "completed", result: "Carried.", resultCarried: true, completedAt: finished.completedAt }, "carried"),
+      delegated({ phase: "completed", result: "Not carried.", resultCarried: false, completedAt: finished.completedAt }, "lost"),
+      delegated({ phase: "completed", result: "No evidence.", completedAt: finished.completedAt }, "quiet"),
+      delegated({ phase: "failed", reason: "Broke" }, "broken"),
+      delegated({ phase: "cancelled", reason: "Stopped by user" }, "stopped"),
+    ];
+    const rows = selectMessageSubagents({ message: delegatedMessage(live), taskId: "parent", children: live, blocked: { asking: "user-input" } });
+    expect(rows.map(classifyMessageSubagent)).toEqual(["working", "needsYou", "received", "completed", "completed", "failed", "stopped"]);
+    expect(countMessageSubagents(rows)).toEqual({ needsYou: 1, working: 1, received: 1, completed: 2, failed: 1, stopped: 1, unresolved: 0, total: 7 });
+  });
+
+  test("a launch handle alone is never a received result", async () => {
+    const { classifyMessageSubagent } = await plan();
+    // Accepted, but no live child to say what happened since.
+    const [admitted] = selectMessageSubagents({ message: message(), taskId: "parent" });
+    expect(classifyMessageSubagent(admitted!)).toBe("unresolved");
+    const spawn: SubagentMessage = { role: "assistant", providerId: "codex", turnId: "native-turn", parts: [{
+      type: "tool_use", toolName: "collaboration:spawn_agent", toolUseId: "spawn", input: JSON.stringify({ message: "Inspect tests" }),
+      state: "output-available", output: JSON.stringify({ newThreadId: "thread-child" }),
+    }] };
+    const [handle] = selectMessageSubagents({ message: spawn, taskId: "parent" });
+    expect(classifyMessageSubagent(handle!)).not.toBe("received");
+  });
+
+  test("another turn's graph and a newer execution do not leak into this message's counts", async () => {
+    const { countMessageSubagents } = await plan();
+    const graph = { turnId: "turn-2", rootKey: "root", orderedNodeKeys: ["n1"], nodesByKey: { n1: {
+      key: "n1", label: "Later helper", status: "running", progress: [], startedAt: 0, spawnedByToolUseId: "call-1",
+    } } } as never;
+    const rows = selectMessageSubagents({ message: message(), taskId: "parent", graph, children: [{ ...finished, attempt: 1 }] });
+    expect(countMessageSubagents(rows)).toMatchObject({ total: 1, working: 0, received: 0, unresolved: 1 });
+  });
+
+  test("open while the parent runs or a child is live; settled lists fold to the rows that need attention", async () => {
+    const { planMessageSubagents } = await plan();
+    const children = [
+      delegated({ phase: "completed", result: "Carried.", resultCarried: true, completedAt: finished.completedAt }, "carried"),
+      delegated({ phase: "failed", reason: "Broke" }, "broken"),
+      delegated({ phase: "completed", result: "Not carried.", resultCarried: false, completedAt: finished.completedAt }, "lost"),
+    ];
+    const settled = selectMessageSubagents({ message: delegatedMessage(children), taskId: "parent", children });
+    expect(planMessageSubagents(settled, { parentRunning: true }).open).toBe(true);
+    const folded = planMessageSubagents(settled, { parentRunning: false });
+    expect(folded.open).toBe(false);
+    expect(folded.shown.map((row) => row.ref.delegationKey)).toEqual(["broken", "lost"]);
+    // The reader's choice wins both ways.
+    expect(planMessageSubagents(settled, { parentRunning: false, choice: true }).shown).toHaveLength(3);
+    expect(planMessageSubagents(settled, { parentRunning: true, choice: false }).open).toBe(false);
+
+    const withLive = [...children, delegated({}, "background"), delegated({}, "asking")];
+    const rows = selectMessageSubagents({ message: delegatedMessage(withLive), taskId: "parent", children: withLive, blocked: { asking: "user-input" } });
+    const background = planMessageSubagents(rows, { parentRunning: false });
+    expect(background.open).toBe(true);
+    // A question first, then what still runs, then what settled, in call order.
+    expect(background.shown.map((row) => row.ref.delegationKey)).toEqual(["asking", "background", "carried", "broken", "lost"]);
+    // Folded by hand, the question and the background child stay in view.
+    expect(planMessageSubagents(rows, { parentRunning: false, choice: false }).shown.map((row) => row.ref.delegationKey))
+      .toEqual(["asking", "background", "broken", "lost"]);
+  });
+
+  test("the one-line summary names background work once the parent has ended", async () => {
+    const describe = await describeCounts();
+    const counts = { needsYou: 1, working: 2, received: 1, completed: 1, failed: 1, stopped: 0, unresolved: 0, total: 6 };
+    expect(describe(counts, { parentRunning: true })).toBe("1 needs you · 2 working · 1 result received · 1 finished · 1 failed");
+    expect(describe(counts, { parentRunning: false })).toBe("1 needs you · 2 in the background · 1 result received · 1 finished · 1 failed");
+    expect(describe({ ...counts, needsYou: 0, working: 0, completed: 0, failed: 0, received: 3, total: 3 }, { parentRunning: false }))
+      .toBe("All results received");
+  });
+});

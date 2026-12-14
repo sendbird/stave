@@ -99,6 +99,17 @@ export const assistantTraceStyles = stylex.create({
     paddingInlineEnd: vars["--aui-space-8"],
     paddingInlineStart: `calc(${vars["--aui-space-8"]} + ${vars["--aui-control-icon-size-md"]} + ${vars["--aui-space-8"]})`,
   },
+  /**
+   * A finished turn's progress notes above its reply. Muted ink rather than
+   * opacity, so links and code inside a note keep their own contrast.
+   */
+  interimNotes: {
+    color: vars["--aui-color-text-muted"],
+    display: "flex",
+    flexDirection: "column",
+    gap: vars["--aui-space-12"],
+    minWidth: 0,
+  },
   // Empty-state and stacking spacers.
   noResponse: {
     color: vars["--aui-color-text-muted"],

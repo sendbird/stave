@@ -1,6 +1,16 @@
 import { expect, test } from "bun:test";
 import type { AssistantTraceEntry } from "@/components/session/message/assistant-trace-builder";
-import { findTraceSearchEntry, foldAssistantTrace, getTraceElapsedMs } from "@/components/session/message/assistant-trace-folding";
+import {
+  findTraceSearchEntry,
+  foldAssistantTrace,
+  getTraceElapsedMs,
+  holdTraceReveal,
+  isTraceHistoryOpen,
+  selectInterimNotes,
+  toggleTraceFailures,
+  toggleTraceHistory,
+  type TraceDisclosure,
+} from "@/components/session/message/assistant-trace-folding";
 import type { ToolUsePart } from "@/types/chat";
 
 function step(
@@ -94,4 +104,59 @@ test("uses wall-clock time for active and completed turns and omits missing timi
   expect(getTraceElapsedMs({ startedAt })).toBeUndefined();
   expect(getTraceElapsedMs({ startedAt: "invalid", completedAt })).toBeUndefined();
   expect(getTraceElapsedMs({ startedAt: completedAt, completedAt: startedAt })).toBeUndefined();
+});
+
+test("interim notes are the reader-facing prose only, in the order it was written", () => {
+  const first = interim("First note");
+  const second = interim("Second note");
+  const reasoning: AssistantTraceEntry = { id: "reasoning-1", kind: "reasoning", isStreaming: false, parts: [{ type: "thinking", text: "Private reasoning" }] };
+  const notice = { id: "system-1", kind: "system", part: { type: "system_event", content: "Context compacted" } } as AssistantTraceEntry;
+  expect(selectInterimNotes([first, step("one"), reasoning, notice, second, step("two")])).toEqual([first, second]);
+  expect(selectInterimNotes([step("one")])).toEqual([]);
+});
+
+test("a finished trace never opens by preference; the reader's choice survives", () => {
+  const finishedTurn = { preference: false, revealing: false };
+  expect(isTraceHistoryOpen({}, finishedTurn)).toBe(false);
+  // Opened during the run in auto mode: preference, not choice, so it folds at completion.
+  expect(isTraceHistoryOpen({}, { preference: true, revealing: false })).toBe(true);
+  const opened = toggleTraceHistory({}, { open: false, preference: false });
+  expect(opened).toEqual({ choice: true });
+  expect(isTraceHistoryOpen(opened, finishedTurn)).toBe(true);
+  // Closing during an auto-opened live trace is a choice too.
+  expect(toggleTraceHistory({}, { open: true, preference: true })).toEqual({ choice: false });
+});
+
+test("a jump borrows the history and releasing it returns to the reader's earlier choice", () => {
+  const finishedTurn = { preference: false, revealing: false };
+  for (const before of [{}, { choice: false }] satisfies TraceDisclosure[]) {
+    const held = holdTraceReveal(before);
+    expect(held.choice).toBe(before.choice);
+    // Still open after the jump's target clears.
+    expect(isTraceHistoryOpen(held, finishedTurn)).toBe(true);
+    const released = toggleTraceHistory(held, { open: true, preference: false });
+    expect(released).toEqual({ choice: before.choice });
+    expect(isTraceHistoryOpen(released, finishedTurn)).toBe(false);
+  }
+  // A reader who had it open closes it with the same press.
+  const readerOpen = holdTraceReveal({ choice: true });
+  expect(toggleTraceHistory(readerOpen, { open: true, preference: false })).toEqual({ choice: false });
+  // A jump during the failed-call filter shows the target, not the filter.
+  expect(holdTraceReveal({ choice: false, failures: true })).toEqual({ choice: false, revealHold: true });
+});
+
+test("the failed-call filter returns to the history state it replaced", () => {
+  const finishedTurn = { preference: false, revealing: false };
+  const open: TraceDisclosure = { choice: true };
+  const filtered = toggleTraceFailures(open);
+  expect(isTraceHistoryOpen(filtered, finishedTurn)).toBe(false);
+  const restored = toggleTraceFailures(filtered);
+  expect(restored).toEqual({ choice: true });
+  expect(isTraceHistoryOpen(restored, finishedTurn)).toBe(true);
+  // Releasing a jump through the filter keeps the earlier choice as well.
+  const afterJump = toggleTraceFailures(toggleTraceFailures(holdTraceReveal({})));
+  expect(afterJump).toEqual({ choice: undefined });
+  expect(isTraceHistoryOpen(afterJump, finishedTurn)).toBe(false);
+  // Opening the history from the filter is an explicit open.
+  expect(toggleTraceHistory(filtered, { open: false, preference: false })).toEqual({ choice: true });
 });

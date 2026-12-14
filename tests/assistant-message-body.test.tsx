@@ -634,27 +634,106 @@ describe("AssistantMessageBody", () => {
     expect(html).not.toContain(screenshotOutput);
   });
 
-  test("opens folded history for finished interim messages when enabled", async () => {
+  const interimTurn = (isStreaming?: boolean) => createAssistantMessage({
+    isStreaming,
+    parts: [
+      { type: "text", text: "Inspecting the repo.", segmentId: "commentary-1" },
+      ...completedReadSteps(2),
+      { type: "text", text: "Checking the retry path.", segmentId: "commentary-2" },
+      ...completedReadSteps(2).map((part, index) => ({ ...part, toolUseId: `late-${index}` })),
+      { type: "text", text: "Patched the issue.", segmentId: "final-1" },
+    ],
+  });
+  const count = (html: string, text: string) => html.split(text).length - 1;
+
+  for (const traceExpansionMode of ["manual", "auto"] as const) {
+    test(`a finished ${traceExpansionMode} trace keeps history folded and lists interim messages above the reply`, async () => {
+      const { AssistantMessageBody } = await loadAssistantMessageBodies();
+      const html = renderToStaticMarkup(createElement(AssistantMessageBody, {
+        message: interimTurn(),
+        taskId: "task-1",
+        messageId: "message-1",
+        streamingEnabled: true,
+        traceExpansionMode,
+        showInterimMessages: true,
+      }));
+
+      expect(html).toMatch(/<button[^>]*aria-expanded="false"[^>]*data-trace-anchor="header"/);
+      expect(html).not.toContain('data-tool-use-id="read-0"');
+      const notes = html.match(/<div role="group" aria-label="Progress notes"[^>]*data-trace-interim-notes=""[^>]*>[\s\S]*?(?=<div[^>]*data-trace-anchor="response")/)?.[0];
+      expect(notes).toBeDefined();
+      // In the order written, each once, and the reply after them.
+      expect(notes!.indexOf("Inspecting the repo.")).toBeLessThan(notes!.indexOf("Checking the retry path."));
+      expect(notes).not.toContain("Patched the issue.");
+      expect(count(html, "Inspecting the repo.")).toBe(1);
+      expect(count(html, "Checking the retry path.")).toBe(1);
+      expect(count(html, "Patched the issue.")).toBe(1);
+      expect(html.indexOf("data-trace-interim-notes")).toBeLessThan(html.indexOf('data-trace-anchor="response"'));
+    });
+  }
+
+  test("interim messages stay inside history when the setting is off", async () => {
     const { AssistantMessageBody } = await loadAssistantMessageBodies();
     const html = renderToStaticMarkup(createElement(AssistantMessageBody, {
-      message: createAssistantMessage({
-        parts: [
-          { type: "text", text: "Inspecting the repo.", segmentId: "commentary-1" },
-          ...completedReadSteps(),
-          { type: "text", text: "Patched the issue.", segmentId: "final-1" },
-        ],
-      }),
+      message: interimTurn(),
+      taskId: "task-1",
+      messageId: "message-1",
+      streamingEnabled: true,
+      showInterimMessages: false,
+    }));
+    expect(html).not.toContain("data-trace-interim-notes");
+    expect(html).not.toContain("Inspecting the repo.");
+    expect(html).toContain("Patched the issue.");
+  });
+
+  test("a turn still running with streaming UI off is not treated as finished", async () => {
+    const { AssistantMessageBody } = await loadAssistantMessageBodies();
+    for (const traceExpansionMode of ["manual", "auto"] as const) {
+      const html = renderToStaticMarkup(createElement(AssistantMessageBody, {
+        message: interimTurn(true),
+        taskId: "task-1",
+        messageId: "message-1",
+        streamingEnabled: false,
+        traceExpansionMode,
+        showInterimMessages: true,
+      }));
+      expect(html).not.toContain("data-trace-interim-notes");
+      expect(html).toMatch(/<button[^>]*aria-expanded="false"[^>]*data-trace-anchor="header"/);
+    }
+  });
+
+  test("a jump into history shows each interim message once, in place", async () => {
+    const { AssistantMessageBody } = await loadAssistantMessageBodies();
+    const html = renderToStaticMarkup(createElement(AssistantMessageBody, {
+      message: interimTurn(),
       taskId: "task-1",
       messageId: "message-1",
       streamingEnabled: true,
       showInterimMessages: true,
+      revealTraceEntryId: "assistant-text-0",
     }));
-
     expect(html).toMatch(/<button[^>]*aria-expanded="true"[^>]*data-trace-anchor="header"/);
-    expect(html).toContain("Inspecting the repo.");
-    expect(html).toContain("Patched the issue.");
+    expect(html).not.toContain("data-trace-interim-notes");
+    expect(count(html, "Inspecting the repo.")).toBe(1);
+    expect(count(html, "Checking the retry path.")).toBe(1);
+    expect(html.indexOf("Inspecting the repo.")).toBeLessThan(html.indexOf('data-tool-use-id="read-0"'));
   });
 
+  test("a read-only past turn follows the same rule", async () => {
+    const { AssistantMessageBody } = await loadAssistantMessageBodies();
+    const html = renderToStaticMarkup(createElement(AssistantMessageBody, {
+      message: interimTurn(),
+      taskId: "task-1",
+      messageId: "message-1",
+      streamingEnabled: false,
+      traceExpansionMode: "manual",
+      showInterimMessages: true,
+      readOnly: true,
+    }));
+    expect(html).toMatch(/<button[^>]*aria-expanded="false"[^>]*data-trace-anchor="header"/);
+    expect(html).toContain("data-trace-interim-notes");
+    expect(count(html, "Inspecting the repo.")).toBe(1);
+  });
 
   test("the finished trace header starts with the reasoning mark and ends with the step count", async () => {
     const { AssistantMessageBody } = await loadAssistantMessageBodies();

@@ -52,7 +52,15 @@ import {
   type AssistantTraceEntry,
 } from "./assistant-trace-builder";
 import { AssistantTraceHeader } from "./assistant-trace-header";
-import { foldAssistantTrace } from "./assistant-trace-folding";
+import {
+  foldAssistantTrace,
+  holdTraceReveal,
+  isTraceHistoryOpen,
+  selectInterimNotes,
+  toggleTraceFailures,
+  toggleTraceHistory,
+  type TraceDisclosure,
+} from "./assistant-trace-folding";
 import { TraceScrollAnchor } from "./trace-scroll-anchor";
 import { TraceApproval, TraceClarification } from "./turn-event-decisions";
 import { TraceSystemNotice } from "./turn-event-notice";
@@ -524,7 +532,7 @@ export function AssistantMessageBody(args: {
   const isActivelyStreaming = Boolean(message.isStreaming);
   const isStreaming = streamingEnabled && isActivelyStreaming;
   const historyId = useId();
-  const [historyOverride, setHistoryOverride] = useState<boolean>();
+  const [disclosure, setDisclosure] = useState<TraceDisclosure>({});
   const hasActionableCapacityFailure = useMemo(() => {
     const candidateParts =
       message.displayParts && message.displayParts.length > 0
@@ -546,7 +554,6 @@ export function AssistantMessageBody(args: {
     () => buildAssistantTrace({ message, translate: t }),
     [message, t],
   );
-  const [inspectFailures, setInspectFailures] = useState(false);
   const { history, visible: pinned, stepCount } = useMemo(
     () => foldAssistantTrace(trace.entries, {
       isRunning: isActivelyStreaming,
@@ -559,23 +566,35 @@ export function AssistantMessageBody(args: {
     (revealToolUseId !== undefined && traceHasToolStep(history, revealToolUseId)) ||
     (revealTraceEntryId !== undefined && history.some((entry) => entry.id === revealTraceEntryId));
   const revealing = revealRequestId !== undefined || revealToolUseId !== undefined || revealTraceEntryId !== undefined;
-  const openByPreference = isStreaming
-    ? traceExpansionMode === "auto"
-    : showInterimMessages && !isActivelyStreaming &&
-      trace.interimTextParts.length > 0 && history.some((entry) => entry.kind === "assistant_text");
-  const historyOpen = revealsHistory || (historyOverride ?? openByPreference);
+  // Only a live trace opens by preference. A finished turn stays folded
+  // whatever the interim-message setting says, until the reader opens it.
+  const openByPreference = isStreaming && traceExpansionMode === "auto";
+  const historyOpen = isTraceHistoryOpen(disclosure, {
+    preference: openByPreference,
+    revealing: revealsHistory,
+  });
   const failures = useMemo(() => history.filter((entry) =>
     getTraceToolStep(entry)?.state === "output-error"), [history]);
   // The short view keeps decisions and live work in place. A failed step
   // remains inspectable even if a later attempt succeeded.
-  const failuresOpen = !historyOpen && inspectFailures && failures.length > 0;
+  const failuresOpen = !historyOpen && Boolean(disclosure.failures) && failures.length > 0;
+  /*
+   * Progress notes kept between the folded history and the reply once the
+   * turn has really finished. A turn shown without streaming UI is not
+   * finished until the provider says so, and open history already shows each
+   * note in place, so they never appear twice.
+   */
+  const interimNotes = useMemo(() => selectInterimNotes(history), [history]);
+  const showInterimNotes = showInterimMessages && !isActivelyStreaming &&
+    !historyOpen && interimNotes.length > 0;
   const visible = useMemo(() => {
     if (!failuresOpen) return pinned;
     const shown = new Set([...pinned, ...failures]);
     return history.filter((entry) => shown.has(entry));
   }, [failuresOpen, failures, history, pinned]);
   useEffect(() => {
-    if (revealsHistory) setHistoryOverride(true);
+    // The jump borrows the history; the reader's own choice stays as it was.
+    if (revealsHistory) setDisclosure(holdTraceReveal);
   }, [revealsHistory]);
   const hasPendingOrAnsweredQuestions = trace.entries.some((entry) => entry.kind === "user_input");
   const turnSources = useMemo(
@@ -738,10 +757,10 @@ export function AssistantMessageBody(args: {
               history={history.length > 0 ? {
                 id: historyId,
                 open: historyOpen,
-                toggle: () => {
-                  setInspectFailures(false);
-                  setHistoryOverride(!historyOpen);
-                },
+                toggle: () => setDisclosure((state) => toggleTraceHistory(state, {
+                  open: historyOpen,
+                  preference: openByPreference,
+                })),
                 stepCount,
               } : undefined}
             />
@@ -751,10 +770,7 @@ export function AssistantMessageBody(args: {
                 size="sm"
                 data-failed-tools=""
                 aria-pressed={failuresOpen}
-                onClick={() => {
-                  setHistoryOverride(false);
-                  setInspectFailures(!failuresOpen);
-                }}
+                onClick={() => setDisclosure(toggleTraceFailures)}
               >
                 {t("session:assistantTrace.failedTools", { count: failures.length })}
               </Button>
@@ -777,10 +793,32 @@ export function AssistantMessageBody(args: {
       ) : null}
 
       {!responseFollowsPinned && (!showTrace || historyOpen) ? responseBlock : null}
-      <MessageSubagents message={message} taskId={taskId} readOnly={readOnly} />
+      <MessageSubagents
+        message={message}
+        taskId={taskId}
+        readOnly={readOnly}
+        parentRunning={isActivelyStreaming}
+      />
       {trace.entries.filter((entry) => entry.kind === "user_input").map((entry) => (
         <TraceClarification readOnly={readOnly} key={entry.id} part={entry.part} taskId={taskId} messageId={messageId} />
       ))}
+
+      {showInterimNotes ? (
+        <div
+          role="group"
+          aria-label={t("session:traceInterimNotes.label")}
+          className={sx(styles.interimNotes, styles.spacedTop)}
+          data-trace-interim-notes=""
+        >
+          {interimNotes.map((entry) => (
+            <div key={entry.id} className={sx(styles.block)} data-trace-interim-note={entry.id}>
+              {entry.parts.map((part, index) => (
+                <MessageResponse key={`${entry.id}-${index}`}>{part.text}</MessageResponse>
+              ))}
+            </div>
+          ))}
+        </div>
+      ) : null}
 
       {responseFollowsPinned ? responseBlock : null}
       <TurnOutputs
@@ -841,7 +879,7 @@ export function AssistantMessageBody(args: {
   );
   const anchored = message.role === "assistant" ? (
     <TraceScrollAnchor
-      layoutKey={`${visible.map((entry) => entry.id).join(",")}|${historyOpen ? history.map((entry) => entry.id).join(",") : ""}`}
+      layoutKey={`${visible.map((entry) => entry.id).join(",")}|${historyOpen ? history.map((entry) => entry.id).join(",") : ""}|${showInterimNotes ? interimNotes.length : ""}`}
       revealing={revealing}
     >
       {body}

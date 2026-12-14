@@ -35,6 +35,67 @@ export function foldAssistantTrace(
   return { history, visible, stepCount: history.filter(getTraceToolStep).length };
 }
 
+/**
+ * The progress notes a finished turn may keep above its reply: only the prose
+ * the assistant wrote for the reader along the way, in the order it was
+ * written. Reasoning, tool input and output, system notices and the reply
+ * itself stay out.
+ */
+export function selectInterimNotes(history: readonly AssistantTraceEntry[]) {
+  return history.filter(
+    (entry): entry is Extract<AssistantTraceEntry, { kind: "assistant_text" }> =>
+      entry.kind === "assistant_text",
+  );
+}
+
+/**
+ * Who has the folded history open. `choice` is what the reader picked from
+ * the header and survives the turn finishing; without one, the preference
+ * decides. A jump to a step (conversation find, Activity, a decision link)
+ * and the failed-call filter only borrow the view: releasing them leaves
+ * `choice` as it was before.
+ */
+export type TraceDisclosure = {
+  choice?: boolean;
+  /** A jump opened the history for its target and holds it open. */
+  revealHold?: boolean;
+  /** The failed-call filter replaces the history with the failed steps. */
+  failures?: boolean;
+};
+
+export function isTraceHistoryOpen(
+  state: TraceDisclosure,
+  { preference, revealing }: { preference: boolean; revealing: boolean },
+): boolean {
+  if (revealing || state.revealHold) return true;
+  if (state.failures) return false;
+  return state.choice ?? preference;
+}
+
+/** A jump into the folded history holds it open without becoming the reader's choice. */
+export function holdTraceReveal(state: TraceDisclosure): TraceDisclosure {
+  return { choice: state.choice, revealHold: true };
+}
+
+/**
+ * The header button. Closing a history that a jump opened returns to the
+ * reader's earlier choice when that choice was closed; otherwise the press
+ * itself is the new choice.
+ */
+export function toggleTraceHistory(
+  state: TraceDisclosure,
+  { open, preference }: { open: boolean; preference: boolean },
+): TraceDisclosure {
+  if (!open) return { choice: true };
+  if (state.revealHold && !(state.choice ?? preference)) return { choice: state.choice };
+  return { choice: false };
+}
+
+/** The failed-call filter. Turning it off returns to the reader's earlier choice. */
+export function toggleTraceFailures(state: TraceDisclosure): TraceDisclosure {
+  return state.failures ? { choice: state.choice } : { choice: state.choice, failures: true };
+}
+
 export function getTraceElapsedMs(
   message: Pick<ChatMessage, "startedAt" | "completedAt">,
   nowMs?: number,
