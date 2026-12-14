@@ -31,7 +31,7 @@ export const delegatedTaskRowsStyles = stylex.create({
     padding: vars["--aui-space-8"],
   },
   composerLabel: {
-    fontSize: vars["--aui-font-size-caption"],
+    fontSize: vars["--aui-font-size-row"],
     fontWeight: vars["--aui-font-weight-medium"],
     color: vars["--aui-color-text"],
   },
@@ -40,7 +40,6 @@ export const delegatedTaskRowsStyles = stylex.create({
     minHeight: "4rem",
     resize: "vertical",
     backgroundColor: vars["--aui-color-canvas"],
-    fontSize: vars["--aui-font-size-caption"],
   },
   composerActions: {
     marginTop: "0.375rem",
@@ -49,7 +48,7 @@ export const delegatedTaskRowsStyles = stylex.create({
     alignItems: "center",
     gap: vars["--aui-space-4"],
   },
-  composerHint: { fontSize: vars["--aui-font-size-caption"], color: vars["--aui-color-text-muted"] },
+  composerHint: { fontSize: vars["--aui-font-size-row"], color: vars["--aui-color-text-muted"] },
   // Glyph inside a control, so it takes the control-icon floor rather than a
   // raw 12px that reads as a status mark.
   actionIcon: { width: vars["--aui-control-icon-size-sm"], height: vars["--aui-control-icon-size-sm"] },
@@ -75,7 +74,7 @@ export const delegatedTaskRowsStyles = stylex.create({
     overflow: "hidden",
     textOverflow: "ellipsis",
     whiteSpace: "nowrap",
-    fontSize: vars["--aui-font-size-caption"],
+    fontSize: vars["--aui-font-size-body"],
     color: vars["--aui-color-text"],
   },
   sectionRoot: { minWidth: 0 },

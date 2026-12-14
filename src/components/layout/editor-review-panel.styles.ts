@@ -108,8 +108,6 @@ export const editorReviewPanelStyles = stylex.create({
   },
   draftInput: {
     backgroundColor: vars["--aui-color-canvas"],
-    fontSize: vars["--aui-font-size-caption"],
-    lineHeight: "1.25rem",
     minHeight: 64,
     resize: "none",
   },

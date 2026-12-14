@@ -133,7 +133,7 @@ export const jiraConnectorStyles = stylex.create({
   },
   jqlArea: {
     fontFamily: vars["--aui-font-mono"],
-    fontSize: vars["--aui-font-size-caption"],
+    fontSize: vars["--aui-font-size-body"],
   },
   jqlFooter: {
     alignItems: "center",

@@ -390,7 +390,7 @@ const styles = stylex.create({
     alignItems: "baseline",
     display: "flex",
     flexShrink: 0,
-    fontSize: vars["--aui-font-size-caption"],
+    fontSize: vars["--aui-font-size-body"],
     gap: vars["--aui-space-4"],
     lineHeight: vars["--aui-line-height-tight"],
     margin: 0,
@@ -426,7 +426,7 @@ const styles = stylex.create({
   disclosure: { justifyContent: "flex-start", paddingInline: 0, width: "100%" },
   notice: {
     margin: 0,
-    fontSize: vars["--aui-font-size-caption"],
+    fontSize: vars["--aui-font-size-body"],
     lineHeight: vars["--aui-line-height-normal"],
     color: vars["--aui-color-text-muted"],
   },

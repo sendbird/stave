@@ -2,6 +2,8 @@ import * as stylex from "@stylexjs/stylex";
 
 import { vars } from "@/components/aui/tokens/tokens.stylex";
 
+export const topBarActionIconSize = vars["--aui-control-icon-size-md"];
+
 export const layoutShellStyles = stylex.create({
   editorPanel: { height: "100%", minWidth: 0, overflow: "hidden", width: "100%" },
   editorPanelBody: {
@@ -95,9 +97,9 @@ export const layoutShellStyles = stylex.create({
     borderRadius: vars["--aui-radius-control"],
     color: { default: vars["--aui-color-text-muted"], ":hover": vars["--aui-color-text"] },
     flexShrink: 0,
-    height: 32,
     padding: 0,
     position: "relative",
+    // Preserve horizontal room for file search on a narrow bar.
     width: 32,
   },
   // Restates the same properties at the same condition depth, so composing it
@@ -118,7 +120,7 @@ export const layoutShellStyles = stylex.create({
   // The top bar's group rule: between its action groups and before the
   // window controls.
   windowDivider: { backgroundColor: vars["--aui-color-border"], flexShrink: 0, height: 16, marginInline: vars["--aui-space-4"], width: 1 },
-  // The top bar's one 32px rung, like every other control in it.
+  // Keep the window controls' slot width while AUI owns the height.
   windowButton: {
     backgroundColor: {
       default: "transparent",
@@ -126,7 +128,6 @@ export const layoutShellStyles = stylex.create({
       ":active": vars["--aui-color-overlay-pressed"],
     },
     borderRadius: vars["--aui-radius-control"],
-    height: 32,
     padding: 0,
     width: 32,
   },

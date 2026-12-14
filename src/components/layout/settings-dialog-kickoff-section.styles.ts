@@ -120,7 +120,7 @@ export const kickoffSectionStyles = stylex.create({
   },
   monoInput: {
     fontFamily: vars["--aui-font-mono"],
-    fontSize: vars["--aui-font-size-caption"],
+    fontSize: vars["--aui-font-size-body"],
   },
   resolutionHint: {
     minBlockSize: 80,
@@ -194,8 +194,6 @@ export const kickoffSectionStyles = stylex.create({
     minBlockSize: 224,
     backgroundColor: vars["--aui-color-canvas"],
     fontFamily: vars["--aui-font-mono"],
-    fontSize: vars["--aui-font-size-caption"],
-    lineHeight: vars["--aui-line-height-control"],
   },
   promptFooter: {
     display: "flex",

@@ -66,14 +66,14 @@ const styles = stylex.create({
   intro: { display: "flex", flexDirection: "column", gap: vars["--aui-space-4"] },
   title: {
     color: vars["--aui-color-text"],
-    fontSize: vars["--aui-font-size-body"],
+    fontSize: vars["--aui-font-size-section"],
     fontWeight: vars["--aui-font-weight-medium"],
     lineHeight: vars["--aui-line-height-tight"],
     margin: 0,
   },
   reason: {
     color: vars["--aui-color-text-muted"],
-    fontSize: vars["--aui-font-size-caption"],
+    fontSize: vars["--aui-font-size-body"],
     lineHeight: vars["--aui-line-height-normal"],
     margin: 0,
   },

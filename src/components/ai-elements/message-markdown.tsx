@@ -54,6 +54,10 @@ import { chatTypeScaleVars } from "./message-text-scale";
 import { hardenSetextHeadings } from "./message-markdown.setext";
 import { remarkLineParagraphs } from "./message-markdown-line-paragraphs";
 import {
+  remarkListTableSpacing,
+  TABLE_AFTER_LIST_PARAGRAPH,
+} from "./message-markdown-list-tables";
+import {
   LruCache,
   markdownRenderBlocks,
   splitMessageMarkdown,
@@ -608,7 +612,10 @@ const markdownComponents: Components = {
       [isStreamingBlock, node],
     );
     const renderTable = (content: ReactNode, toolbar?: ReactNode) => (
-      <TranscriptWideBlock>
+      <TranscriptWideBlock xstyle={[
+        styles.tableBlock,
+        node?.properties[TABLE_AFTER_LIST_PARAGRAPH] === true && styles.tableAfterListParagraph,
+      ]}>
         {toolbar}
         <Table xstyle={styles.table}>
           {content}
@@ -665,8 +672,8 @@ const markdownComponents: Components = {
 export type MarkdownLineBreaks = "line" | "paragraph";
 
 const remarkPlugins = {
-  line: [remarkGfm, remarkMath],
-  paragraph: [remarkGfm, remarkMath, remarkLineParagraphs],
+  line: [remarkGfm, remarkMath, remarkListTableSpacing],
+  paragraph: [remarkGfm, remarkMath, remarkLineParagraphs, remarkListTableSpacing],
 } satisfies Record<MarkdownLineBreaks, unknown[]>;
 
 /**

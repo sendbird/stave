@@ -1,4 +1,6 @@
+import { useId, useState } from "react";
 import { i18n, useTranslation } from "@/i18n";
+import { chatTypeScaleVars } from "@/components/ai-elements/message-text-scale";
 import { ArrowUpRight } from "lucide-react";
 import { Button } from "@/components/aui/components/Button";
 import { sx } from "@/components/aui/utils/stylex";
@@ -16,6 +18,62 @@ import { useAgentRunActions, type AgentRunActions } from "./useAgentRunActions";
 import { useNow } from "./useAgentRun";
 import { agentRunResultStyles as styles } from "./agent-run-result.styles";
 import { agentRunStyles } from "./agent-runs.styles";
+
+function ResultChecks({ result }: { result: AgentRunResult }) {
+  useTranslation();
+  const met: AgentRunResult["doneWhen"] = [];
+  const pending: AgentRunResult["doneWhen"] = [];
+  for (const line of result.doneWhen) {
+    const passed = line.status === "met-reported" || line.status === "met-verified";
+    (passed ? met : pending).push(line);
+  }
+  if (!result.doneWhen.length && !result.staveChecks.length) return null;
+  return (
+    <div className={sx(styles.group)}>
+      <AgentRunDoneWhen lines={pending} staveChecks={result.staveChecks} />
+      {met.length > 0 ? (
+        <details>
+          <summary className={sx(styles.disclosure)}>{i18n.t("agentRuns:agentRunResultCard.metCriteria", { count: met.length })}</summary>
+          <AgentRunDoneWhen lines={met} />
+        </details>
+      ) : null}
+    </div>
+  );
+}
+
+function StageSummary({ summary, multiple }: { summary: AgentRunResult["summaries"][number]; multiple: boolean }) {
+  useTranslation();
+  const summaryId = useId();
+  const [expanded, setExpanded] = useState(false);
+  const fontSize = useAppStore((state) => state.settings.messageFontSize);
+  const { title, text, reviewVerdict } = summary;
+  const verdict = reviewVerdict
+    ? i18n.t(reviewVerdict === "passed" ? "agentRuns:agentRunResultCard.reviewPassed" : "agentRuns:agentRunResultCard.reviewChangesRequested")
+    : null;
+  const showTitle = multiple && (!verdict || title !== i18n.t("agentRuns:builtinStages.review"));
+  const long = text.length > 180 || text.split("\n").length > 3;
+  return (
+    <div className={sx(styles.summary)} style={chatTypeScaleVars(fontSize)}>
+      {showTitle ? <strong className={sx(styles.summaryLabel)}>{title}</strong> : null}
+      {verdict ? <strong className={sx(styles.summaryLabel)}>{verdict}</strong> : null}
+      {long ? (
+        <>
+          <span id={summaryId} className={sx(styles.summaryText, !expanded && styles.preview)}>{text}</span>
+          <Button
+            size="sm"
+            variant="quiet"
+            xstyle={styles.summaryAction}
+            aria-controls={summaryId}
+            aria-expanded={expanded}
+            onClick={() => setExpanded((value) => !value)}
+          >
+            {i18n.t(expanded ? "agentRuns:agentRunResultCard.collapseSummary" : "agentRuns:agentRunResultCard.fullSummary")}
+          </Button>
+        </>
+      ) : text}
+    </div>
+  );
+}
 
 function pluralFiles(count: number) {
   return i18n.t("agentRuns:counts.files", { count });
@@ -37,7 +95,7 @@ export function AgentRunOutcome(props: { result: AgentRunResult; actions?: Agent
   return (
     <>
       {result.changes || result.pullRequest ? (
-        <p className={sx(styles.facts)}>
+        <div className={sx(styles.facts)}>
           {result.changes ? (
             <span>
               {pluralFiles(result.changes.files)}{" "}
@@ -45,32 +103,21 @@ export function AgentRunOutcome(props: { result: AgentRunResult; actions?: Agent
               <span className={sx(agentRunStyles.removed)}>−{result.changes.deletions}</span>
             </span>
           ) : null}
-          {result.pullRequest ? <span>{i18n.t("agentRuns:agentRunResultCard.agentRunOutcome")}{result.pullRequest.number}</span> : null}
-        </p>
+          {result.pullRequest && actions.onOpenPullRequest ? (
+            <Button size="sm" variant="quiet" onClick={() => actions.onOpenPullRequest!(result.pullRequest!.url)}>
+              {i18n.t("agentRuns:agentRunResultCard.openPullRequest", { number: result.pullRequest.number })}<ArrowUpRight aria-hidden />
+            </Button>
+          ) : result.pullRequest ? <span>{i18n.t("agentRuns:agentRunResultCard.agentRunOutcome")}{result.pullRequest.number}</span> : null}
+        </div>
       ) : null}
       {result.independentReview ? (
         <p className={sx(styles.facts)} data-testid="agent-run-review-coverage">
           {reviewCoverageText(result.independentReview)}
         </p>
       ) : null}
-      {result.summaries.map(({ stageId, title, text, reviewVerdict }) => (
-        <p key={stageId} className={sx(styles.summary)}>
-          {result.summaries.length > 1 ? <><strong>{title}</strong><br /></> : null}
-          {reviewVerdict ? (
-            <><span className={sx(styles.headlineMeta)}>{i18n.t(reviewVerdict === "passed"
-              ? "agentRuns:agentRunResultCard.reviewPassed"
-              : "agentRuns:agentRunResultCard.reviewChangesRequested")}</span><br /></>
-          ) : null}
-          {text}
-        </p>
+      {result.summaries.map(summary => (
+        <StageSummary key={summary.stageId} summary={summary} multiple={result.summaries.length > 1} />
       ))}
-      {result.pullRequest && actions.onOpenPullRequest ? (
-        <div className={sx(styles.actions)}>
-          <Button size="xs" variant="secondary" onClick={() => actions.onOpenPullRequest!(result.pullRequest!.url)}>
-            {i18n.t("agentRuns:agentRunResultCard.agentRunOutcome3")}<ArrowUpRight aria-hidden />
-          </Button>
-        </div>
-      ) : null}
     </>
   );
 }
@@ -114,11 +161,8 @@ export function AgentRunResultCardView(props: {
       </div>
       {ready ? (
         <>
-          <AgentRunOutcome result={result} actions={actions} />
-          <div className={sx(styles.group)}>
-            <p className={sx(agentRunStyles.groupLabel)}>{i18n.t("agentRuns:agentRunResultCard.agentRunResultCardView")}</p>
-            <AgentRunDoneWhen lines={result.doneWhen} staveChecks={result.staveChecks} />
-          </div>
+          <AgentRunOutcome key={detail.agentRun.id} result={result} actions={actions} />
+          <ResultChecks result={result} />
         </>
       ) : (
         <>

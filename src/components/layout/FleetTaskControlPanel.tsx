@@ -1,3 +1,4 @@
+import { PromptTextarea } from "@/components/ai-elements/PromptTextarea";
 import { i18n, useTranslation, Trans } from "@/i18n";
 import { ArrowRight, CornerDownRight, ListPlus, Pause, Square, UserRoundCheck, X } from "lucide-react";
 import {
@@ -23,7 +24,7 @@ import {
   APPROVAL_DELIVERY_GUARD_MS,
   ToolApprovalCard,
 } from "@/components/session/ToolApprovalCard";
-import { Button, Loader, Textarea } from "@/components/ui";
+import { Button, Loader } from "@/components/ui";
 import { Tooltip } from "@/components/aui/components/Tooltip";
 import {
   resolveFleetCurrentTaskControlState,
@@ -829,7 +830,7 @@ function LocalTaskControls(args: FleetTaskControlPanelProps & { expectedIdentity
             {followUp ? args.followUpTurnId === "idle" ? tI18n("fleet:bridge.continue") : tI18n("fleet:bridge.followUp") : tI18n("fleet:fleetTaskControlPanel.quickReply")}</label>
           {!followUp && <p className={sx(styles.replyHint)}>
             {tI18n("fleet:fleetTaskControlPanel.steerChangesTheActiveTurnNowQueue")}</p>}
-          <Textarea
+          <PromptTextarea controlOnly
             id={`${panelId}-quick-reply`}
             value={reply}
             disabled={busyAction != null}

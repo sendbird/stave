@@ -7,7 +7,7 @@ import { IconTile, iconTileGlyphSizes } from "@/components/aui/components/IconTi
 import { vars } from "@/components/aui/tokens/tokens.stylex";
 import { describeUsageShort } from "@/lib/agent-runs/usage";
 import { sx } from "@/components/aui/utils/stylex";
-import { Textarea } from "@/components/ui/textarea";
+import { PromptTextarea } from "@/components/ai-elements/PromptTextarea";
 import type { AgentRunDetail } from "@/lib/agent-runs/api";
 import { currentStageRecord, AGENT_RUN_LIMITS } from "@/lib/agent-runs/domain";
 import {
@@ -102,7 +102,7 @@ export function SignOffCard(props: {
         >
           <label htmlFor={feedbackId} className={sx(styles.formLabel)}>
             {i18n.t("agentRuns:signOffCard.signOffCard3")}</label>
-          <Textarea
+          <PromptTextarea controlOnly
             id={feedbackId}
             value={feedback}
             maxLength={AGENT_RUN_LIMITS.maxFeedbackChars}
@@ -248,6 +248,6 @@ const styles = stylex.create({
   },
   formActions: { display: "flex", alignItems: "center", gap: "0.375rem" },
   form: { display: "flex", flexDirection: "column", gap: vars["--aui-space-8"], paddingInlineStart: INDENT },
-  formLabel: { fontSize: vars["--aui-font-size-caption"], color: vars["--aui-color-text-muted"] },
+  formLabel: { fontSize: vars["--aui-font-size-row"], color: vars["--aui-color-text-muted"] },
   indented: { paddingInlineStart: INDENT },
 });

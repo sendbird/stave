@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { buildAgentRunFixtures } from "../src/dev/agent-run-preview/agent-run-fixtures";
+import { AgentRunDoneWhen } from "../src/components/agent-runs/AgentRunDoneWhen";
 import { AgentRunResultCardView } from "../src/components/agent-runs/AgentRunResultCard";
 import { AgentRunBarView } from "../src/components/agent-runs/AgentRunBar";
 import { AgentRunDetailView } from "../src/components/agent-runs/AgentRunPanel";
@@ -133,6 +134,31 @@ describe("agent run result card", () => {
     expect(html).toContain("scroll container");
     expect(html).not.toContain("Ask for changes");
     expect(html).toContain("Open PR");
+  });
+
+  test("standalone checks do not announce an empty criteria list", () => {
+    const html = renderToStaticMarkup(createElement(AgentRunDoneWhen, { lines: [], staveChecks: ["bun test"] }));
+    expect(html).toContain("Checked by Stave");
+    expect(html).toContain("bun test");
+    expect(html).not.toContain("<ul");
+  });
+
+  test("long reports remain available and unverified criteria stay outside the collapsed group", () => {
+    const summary = "First line.\nSecond line.\nThird line.\nManual verification pending.";
+    const html = card({
+      ...runs.ready,
+      stages: runs.ready.stages.map((stage) =>
+        stage.report?.outcome === "complete" ? { ...stage, report: { ...stage.report, summary } } : stage,
+      ),
+    });
+    expect(html).toContain("Manual verification pending.");
+    expect(html).toContain('aria-expanded="false"');
+    expect(html).toContain("Full summary");
+    const [visible, folded] = html.split("<details>");
+    expect(visible).toContain("Not verified");
+    expect(visible).toContain("Checked by Stave");
+    expect(folded).toContain("Met criteria (2)");
+    expect(folded).toContain("Met · agent reported");
   });
 
   test("Open PR appears only when the run names a pull request", () => {

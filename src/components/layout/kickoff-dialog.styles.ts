@@ -145,12 +145,11 @@ export const kickoffStyles = stylex.create({
     minHeight: 176,
     resize: "vertical",
     backgroundColor: vars["--aui-color-canvas"],
-    fontSize: vars["--aui-font-size-body"],
     lineHeight: vars["--aui-line-height-relaxed"],
   },
   hint: {
     marginBlock: 0,
-    fontSize: vars["--aui-font-size-caption"],
+    fontSize: vars["--aui-font-size-row"],
     lineHeight: vars["--aui-line-height-normal"],
     color: vars["--aui-color-text-muted"],
   },

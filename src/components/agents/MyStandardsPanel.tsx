@@ -1,8 +1,8 @@
+import { PromptTextarea } from "@/components/ai-elements/PromptTextarea";
 import { i18n, useTranslation } from "@/i18n";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/aui/components/Button";
 import { Switch } from "@/components/aui/components/Switch";
-import { Textarea } from "@/components/aui/components/Textarea";
 import { sx } from "@/components/aui/utils/stylex";
 import { MY_STANDARDS_MAX_CHARS } from "@/lib/agents/standards";
 import { useAppStore } from "@/store/app.store";
@@ -22,21 +22,22 @@ export function MyStandardsPanel() {
   return (
     <div className={sx(styles.scroll)}>
       <div className={sx(styles.editor)}>
-        <div className={sx(styles.heading)}>
-          <div className={sx(styles.headingText)}>
-            <h2 className={sx(styles.emptyTitle)}>{i18n.t("agents:myStandardsPanel.myStandardsPanel")}</h2>
-            <p className={sx(styles.hint)}>
-              {i18n.t("agents:myStandardsPanel.myStandardsPanel2")}</p>
+        <div className={sx(styles.headingText)}>
+          <div className={sx(styles.heading, styles.standardsHeading)}>
+            <h2 className={sx(styles.standardsTitle)}>{i18n.t("agents:myStandardsPanel.myStandardsPanel")}</h2>
+            <div className={sx(styles.headingActions)}>
+              <Switch
+                aria-label={i18n.t("agents:myStandardsPanel.ariaLabel")}
+                checked={saved.enabled}
+                onCheckedChange={(enabled) => updateSettings({ patch: { myStandards: { ...saved, enabled } } })}
+              />
+            </div>
           </div>
-          <div className={sx(styles.headingActions)}>
-            <Switch
-              aria-label={i18n.t("agents:myStandardsPanel.ariaLabel")}
-              checked={saved.enabled}
-              onCheckedChange={(enabled) => updateSettings({ patch: { myStandards: { ...saved, enabled } } })}
-            />
-          </div>
+          <p className={sx(styles.hint)}>
+            {i18n.t(saved.enabled ? "agents:myStandardsPanel.myStandardsPanel5" : "agents:myStandardsPanel.myStandardsPanel6")}
+          </p>
         </div>
-        <Textarea
+        <PromptTextarea
           size="sm"
           aria-label={i18n.t("agents:myStandardsPanel.ariaLabel2")}
           placeholder={i18n.t("agents:myStandardsPanel.placeholder")}
@@ -51,11 +52,12 @@ export function MyStandardsPanel() {
           <Button size="sm" variant="quiet" disabled={!changed} onClick={() => setText(saved.text)}>
             {i18n.t("agents:myStandardsPanel.myStandardsPanel4")}</Button>
         </div>
-        <ul className={sx(styles.hint)}>
-          <li>{saved.enabled ? i18n.t("agents:myStandardsPanel.myStandardsPanel5") : i18n.t("agents:myStandardsPanel.myStandardsPanel6")}</li>
-          <li>{i18n.t("agents:myStandardsPanel.myStandardsPanel7")}</li>
-          <li>{i18n.t("agents:myStandardsPanel.myStandardsPanel8")}</li>
-        </ul>
+        <details className={sx(styles.hint)}>
+          <summary className={sx(styles.standardsDetails)}>{i18n.t("agents:myStandardsPanel.scope")}</summary>
+          <p>{i18n.t("agents:myStandardsPanel.myStandardsPanel2")}</p>
+          <p>{i18n.t("agents:myStandardsPanel.myStandardsPanel7")}</p>
+          <p>{i18n.t("agents:myStandardsPanel.myStandardsPanel8")}</p>
+        </details>
       </div>
     </div>
   );

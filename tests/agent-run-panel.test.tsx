@@ -89,9 +89,11 @@ describe("Run panel", () => {
     expect(html.match(/role="listitem"[^>]*aria-current="step"/g)).toHaveLength(1);
   });
 
-  test("the current stage opens and says what to expect; controls follow the state", () => {
+  test("the current stage opens with one status when its start time is unknown; controls follow the state", () => {
     const running = renderPanel(detailAtBuild());
-    expect(running).toContain("In progress");
+    expect(running).toMatch(/<button[^>]*aria-expanded="true"[^>]*><span[^>]*>Build<span[^>]*>[^<]*Running/);
+    expect(running.match(/>now</g)).toHaveLength(1);
+    expect(running).not.toContain("In progress for");
     expect(running).toContain("Instruction");
     // The instruction is folded until asked for.
     expect(running).not.toContain("Implement the smallest complete change");

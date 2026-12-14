@@ -42,19 +42,19 @@ export const agentRunStyles = stylex.create({
   /* Text ------------------------------------------------------------------- */
   notice: {
     margin: 0,
-    fontSize: vars["--aui-font-size-caption"],
+    fontSize: vars["--aui-font-size-body"],
     lineHeight: vars["--aui-line-height-normal"],
     color: vars["--aui-color-text-muted"],
   },
   error: {
     margin: 0,
-    fontSize: vars["--aui-font-size-caption"],
+    fontSize: vars["--aui-font-size-body"],
     lineHeight: vars["--aui-line-height-normal"],
     color: vars["--aui-color-danger-text"],
   },
   body: {
     margin: 0,
-    fontSize: vars["--aui-font-size-caption"],
+    fontSize: vars["--aui-font-size-body"],
     lineHeight: vars["--aui-line-height-relaxed"],
     color: vars["--aui-color-text"],
     overflowWrap: "anywhere",
@@ -73,7 +73,7 @@ export const agentRunStyles = stylex.create({
   headText: { display: "flex", flexDirection: "column", gap: 2, flex: "1 1 auto", minWidth: 0 },
   eyebrow: {
     margin: 0,
-    fontSize: vars["--aui-font-size-caption"],
+    fontSize: vars["--aui-font-size-row"],
     lineHeight: vars["--aui-line-height-normal"],
     color: vars["--aui-color-text-muted"],
     overflow: "hidden",
@@ -82,7 +82,7 @@ export const agentRunStyles = stylex.create({
   },
   title: {
     margin: 0,
-    fontSize: vars["--aui-font-size-body"],
+    fontSize: vars["--aui-font-size-section"],
     lineHeight: "1.35rem",
     fontWeight: vars["--aui-font-weight-medium"],
     color: vars["--aui-color-text"],
@@ -98,7 +98,7 @@ export const agentRunStyles = stylex.create({
     alignItems: "center",
     gap: vars["--aui-space-8"],
     minWidth: 0,
-    fontSize: vars["--aui-font-size-caption"],
+    fontSize: vars["--aui-font-size-body"],
     lineHeight: vars["--aui-line-height-normal"],
     color: vars["--aui-color-text-muted"],
   },
@@ -120,7 +120,7 @@ export const agentRunStyles = stylex.create({
   sectionTitle: {
     flex: "1 1 auto",
     margin: 0,
-    fontSize: vars["--aui-font-size-body"],
+    fontSize: vars["--aui-font-size-section"],
     lineHeight: vars["--aui-line-height-normal"],
     fontWeight: vars["--aui-font-weight-semibold"],
     color: vars["--aui-color-text"],
@@ -128,7 +128,7 @@ export const agentRunStyles = stylex.create({
   sectionIcon: { flex: "0 0 auto", width: 14, height: 14, color: vars["--aui-color-text-subtle"] },
   sectionAside: {
     flex: "0 0 auto",
-    fontSize: vars["--aui-font-size-caption"],
+    fontSize: vars["--aui-font-size-row"],
     color: vars["--aui-color-text-muted"],
     fontVariantNumeric: "tabular-nums",
   },
@@ -148,14 +148,14 @@ export const agentRunStyles = stylex.create({
   checkMark: { alignSelf: "start", alignItems: "center", blockSize: "1lh", display: "flex", width: 16, justifyContent: "center" },
   checkText: { minWidth: 0, overflowWrap: "anywhere" },
   criterionState: { fontSize: "inherit" },
-  checkDetail: { display: "block", marginBlockStart: 2, fontSize: vars["--aui-font-size-caption"], color: vars["--aui-color-text-muted"] },
+  checkDetail: { display: "block", marginBlockStart: 2, fontSize: vars["--aui-font-size-row"], color: vars["--aui-color-text-muted"] },
   checkState: {
-    fontSize: vars["--aui-font-size-caption"],
+    fontSize: vars["--aui-font-size-row"],
     fontWeight: vars["--aui-font-weight-medium"],
     color: vars["--aui-color-text-muted"],
     whiteSpace: "nowrap",
   },
-  checkNote: { margin: 0, fontSize: vars["--aui-font-size-caption"], color: vars["--aui-color-text-muted"] },
+  checkNote: { margin: 0, fontSize: vars["--aui-font-size-row"], color: vars["--aui-color-text-muted"] },
   decisionDetail: { display: "block", overflowWrap: "anywhere" },
 
   /* Facts (key/value) ------------------------------------------------------ */
@@ -165,7 +165,7 @@ export const agentRunStyles = stylex.create({
     columnGap: vars["--aui-space-16"],
     rowGap: vars["--aui-space-4"],
     margin: 0,
-    fontSize: vars["--aui-font-size-caption"],
+    fontSize: vars["--aui-font-size-body"],
     lineHeight: vars["--aui-line-height-normal"],
   },
   factLabel: { color: vars["--aui-color-text-muted"] },
@@ -200,7 +200,7 @@ export const agentRunStyles = stylex.create({
     borderWidth: vars["--aui-border-width-hairline"],
     borderStyle: "solid",
     borderColor: vars["--aui-color-border"],
-    fontSize: vars["--aui-font-size-micro"],
+    fontSize: vars["--aui-font-size-caption"],
     fontWeight: vars["--aui-font-weight-medium"],
     lineHeight: "18px",
     color: vars["--aui-color-text-muted"],
@@ -208,7 +208,7 @@ export const agentRunStyles = stylex.create({
   stageMeta: {
     flex: "0 0 auto",
     color: vars["--aui-color-text-muted"],
-    fontSize: vars["--aui-font-size-caption"],
+    fontSize: vars["--aui-font-size-row"],
     fontVariantNumeric: "tabular-nums",
   },
   chevron: {
@@ -235,7 +235,7 @@ export const agentRunStyles = stylex.create({
   stageGroup: { display: "flex", flexDirection: "column", gap: vars["--aui-space-8"], minWidth: 0 },
   groupLabel: {
     margin: 0,
-    fontSize: vars["--aui-font-size-caption"],
+    fontSize: vars["--aui-font-size-row"],
     lineHeight: "16px",
     fontWeight: vars["--aui-font-weight-medium"],
     letterSpacing: "0.02em",
@@ -262,7 +262,7 @@ export const agentRunStyles = stylex.create({
     alignItems: "center",
     gap: vars["--aui-space-8"],
     flexWrap: "wrap",
-    fontSize: vars["--aui-font-size-caption"],
+    fontSize: vars["--aui-font-size-row"],
     color: vars["--aui-color-text-muted"],
     fontVariantNumeric: "tabular-nums",
   },
@@ -301,7 +301,7 @@ export const agentRunStyles = stylex.create({
     lineHeight: vars["--aui-line-height-normal"],
     color: vars["--aui-color-text"],
   },
-  decisionReason: { fontSize: vars["--aui-font-size-caption"], lineHeight: vars["--aui-line-height-normal"], color: vars["--aui-color-text-muted"] },
+  decisionReason: { fontSize: vars["--aui-font-size-body"], lineHeight: vars["--aui-line-height-normal"], color: vars["--aui-color-text-muted"] },
   /**
    * Wraps an agent run's user bubble so it keeps its own width: the prompt row
    * under it may open wider (up to the column), and `MessageContent` fills its
@@ -326,7 +326,7 @@ export const agentRunStyles = stylex.create({
     overflow: "hidden",
     textOverflow: "ellipsis",
     whiteSpace: "nowrap",
-    fontSize: vars["--aui-font-size-caption"],
+    fontSize: vars["--aui-font-size-body"],
     lineHeight: vars["--aui-line-height-tight"],
   },
   /**
@@ -366,7 +366,7 @@ export const agentRunStyles = stylex.create({
   },
   promptStageDoneWhen: {
     color: vars["--aui-color-text-muted"],
-    fontSize: vars["--aui-font-size-caption"],
+    fontSize: vars["--aui-font-size-body"],
     lineHeight: vars["--aui-line-height-normal"],
     whiteSpace: "normal",
   },
@@ -387,7 +387,7 @@ export const agentRunStyles = stylex.create({
     borderRadius: vars["--aui-radius-control"],
     backgroundColor: vars["--aui-color-canvas-subtle"],
     color: vars["--aui-color-text-muted"],
-    fontSize: vars["--aui-font-size-caption"],
+    fontSize: vars["--aui-font-size-body"],
     lineHeight: vars["--aui-line-height-relaxed"],
     whiteSpace: "pre-wrap",
     overflowWrap: "anywhere",
@@ -398,7 +398,7 @@ export const agentRunStyles = stylex.create({
     gap: vars["--aui-space-4"],
     color: vars["--aui-color-accent"],
     textDecoration: { default: "none", ":hover": "underline" },
-    fontSize: vars["--aui-font-size-caption"],
+    fontSize: vars["--aui-font-size-body"],
     minWidth: 0,
   },
 
@@ -408,7 +408,7 @@ export const agentRunStyles = stylex.create({
     flexDirection: "column",
     gap: vars["--aui-space-4"],
     minWidth: 0,
-    fontSize: vars["--aui-font-size-caption"],
+    fontSize: vars["--aui-font-size-body"],
     lineHeight: vars["--aui-line-height-normal"],
   },
   evidenceHeading: { display: "flex", alignItems: "baseline", gap: vars["--aui-space-8"], minWidth: 0 },

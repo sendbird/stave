@@ -37,12 +37,9 @@ export function KickoffSourceWho(props: {
         aria-label={tI18n("kickoff:kickoffSourceWho.whoDoesTheWork")}
       />
       {props.children}
-      {props.who === "agent" && agent ? (
-        props.agentHint ? <p className={sx(kickoffStyles.hint)}>{props.agentHint}</p> : null
-      ) : (
-        <p className={sx(kickoffStyles.hint)}>
-          {tI18n("kickoff:kickoffSourceWho.prepareTheWorkspaceAndItsFirstTask")}</p>
-      )}
+      {props.who === "agent" && agent && props.agentHint ? (
+        <p className={sx(kickoffStyles.hint)}>{props.agentHint}</p>
+      ) : null}
     </div>
   );
 }

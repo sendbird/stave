@@ -1,10 +1,10 @@
+import { PromptTextarea } from "@/components/ai-elements/PromptTextarea";
 import { AgentCard } from "@/components/aui/components/AgentSummary";
 import { i18n, useTranslation } from "@/i18n";
 import * as stylex from "@stylexjs/stylex";
 import { RotateCcw } from "lucide-react";
 import { useId, useState, type ReactNode } from "react";
 import { StateMark } from "@/components/aui/components/StateMark";
-import { Textarea } from "@/components/aui/components/Textarea";
 import { ToggleGroup } from "@/components/aui/components/ToggleGroup";
 import { VisuallyHidden } from "@/components/aui/components/VisuallyHidden";
 import { WORK_STATE } from "@/components/aui/components/state-vocabulary";
@@ -252,7 +252,7 @@ function SubagentsTrayActions(props: {
             void submit();
           }}
         >
-          <Textarea
+          <PromptTextarea
             autoFocus
             size="sm"
             label={i18n.t("session:subagentsSection.retryFailedLabel")}

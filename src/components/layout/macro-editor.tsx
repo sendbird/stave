@@ -1,10 +1,7 @@
 import { I18N_NAMESPACES, useTranslation, i18n } from "@/i18n";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
-import {
-  Button,
-  Input,
-  Textarea,
-} from "@/components/ui";
+import { Button, Input } from "@/components/ui";
+import { PromptTextarea } from "@/components/ai-elements/PromptTextarea";
 import {
   getDefaultModelForProvider,
   getProviderLabel,
@@ -280,7 +277,7 @@ export function MacroEditor(props: MacroEditorProps) {
         description={t("settings:macroEditor.theTextInsertedIntoTheComposer")}
         layout="stacked"
       >
-        <Textarea
+        <PromptTextarea controlOnly
           id="macro-editor-body"
           value={body}
           onChange={(event) => setBody(event.target.value)}

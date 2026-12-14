@@ -218,7 +218,7 @@ export const workflowStyles = stylex.create({
   propertyRow: { display: "flex", alignItems: "center", gap: vars["--aui-space-8"], flexWrap: "wrap", minWidth: 0 },
   hint: {
     margin: 0,
-    fontSize: vars["--aui-font-size-caption"],
+    fontSize: vars["--aui-font-size-body"],
     lineHeight: vars["--aui-line-height-normal"],
     color: vars["--aui-color-text-muted"],
   },
@@ -365,6 +365,9 @@ export const workflowStyles = stylex.create({
     paddingInline: vars["--aui-space-24"],
     paddingBlock: vars["--aui-space-32"],
   },
+  standardsHeading: { justifyContent: "space-between", alignItems: "center" },
+  standardsDetails: { cursor: "pointer", color: vars["--aui-color-accent"] },
+  standardsTitle: { margin: 0, fontSize: vars["--aui-font-size-lead"], fontWeight: vars["--aui-font-weight-semibold"] },
   emptyTitle: { margin: 0, fontSize: vars["--aui-font-size-title"], fontWeight: vars["--aui-font-weight-semibold"] },
   emptyText: {
     margin: 0,

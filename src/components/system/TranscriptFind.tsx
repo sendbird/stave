@@ -168,6 +168,7 @@ const styles = stylex.create({
   },
   action: { flexShrink: 0 },
   field: {
+    fontSize: vars["--aui-font-size-body"],
     flexGrow: 1,
     flexShrink: 1,
     minWidth: 0,

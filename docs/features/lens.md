@@ -5,6 +5,8 @@
 - Lens is Stave's built-in workspace browser in the right rail.
 - It lets you preview a page, inspect DOM and runtime signals, save page artifacts, and send element or visual-comment context directly into the active task draft.
 
+On an empty tab, enter an address, start a development server or choose a port already running in the workspace.
+
 ## When To Use It
 
 - Use Lens when an AI task needs to inspect a live page instead of reasoning from code alone.

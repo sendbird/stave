@@ -78,7 +78,12 @@ export const fileSearchStyles = stylex.create({
     borderColor: vars["--aui-color-border-focus"],
     boxShadow: `0 0 0 3px ${vars["--aui-color-accent-soft"]}`,
   },
-  searchIcon: { color: vars["--aui-color-text-subtle"], flexShrink: 0, height: 14, width: 14 },
+  searchIcon: {
+    color: vars["--aui-color-text-subtle"],
+    flexShrink: 0,
+    blockSize: vars["--aui-control-icon-size-md"],
+    inlineSize: vars["--aui-control-icon-size-md"],
+  },
   input: {
     appearance: "none",
     backgroundColor: "transparent",
@@ -86,10 +91,9 @@ export const fileSearchStyles = stylex.create({
     color: vars["--aui-color-text"],
     flex: 1,
     fontFamily: vars["--aui-font-sans"],
-    // The bar reads as one dense chrome row: Caption everywhere, including the
-    // field's own text and placeholder. Body here made the search string a step
-    // larger than every label beside it.
-    fontSize: vars["--aui-font-size-caption"],
+    // Keep typed queries and placeholders at the same body size as other search
+    // fields. The surrounding shortcuts and metadata still use caption text.
+    fontSize: vars["--aui-font-size-body"],
     lineHeight: vars["--aui-line-height-control"],
     minWidth: 0,
     outlineStyle: "none",

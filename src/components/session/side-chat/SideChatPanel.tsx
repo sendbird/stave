@@ -1,3 +1,4 @@
+import { PromptTextarea } from "@/components/ai-elements/PromptTextarea";
 import { i18n, useTranslation } from "@/i18n";
 import { ArrowUp, Check, Copy, Eraser, MessageCircleQuestion, X } from "lucide-react";
 import { useEffect, useId, useRef, type KeyboardEvent } from "react";
@@ -6,7 +7,7 @@ import { Button as AuiButton } from "@/components/aui/components/Button";
 import { sx } from "@/components/aui/utils/stylex";
 import { MessageResponse } from "@/components/ai-elements/message";
 import { MESSAGE_BODY_LINE_HEIGHT } from "@/components/ai-elements/message-styles";
-import { Loader, Textarea } from "@/components/ui";
+import { Loader } from "@/components/ui";
 import { ClipboardCopyAnnouncement } from "@/components/system/ClipboardCopyAnnouncement";
 import { useClipboardCopy } from "@/hooks/use-clipboard-copy";
 import { getProviderLabel } from "@/lib/providers/model-catalog";
@@ -133,7 +134,7 @@ function SideChatCard(props: { taskId: string; host: TaskSurfaceMode }) {
       </div>
       <div className={sx(styles.footer)}>
         <div className={sx(styles.composer)}>
-          <Textarea
+          <PromptTextarea controlOnly
             ref={fieldRef}
             value={draft}
             rows={1}
@@ -210,7 +211,7 @@ function SideChatExchangeView(props: { taskId: string; exchange: SideChatExchang
   const answerFontSize = useAppStore((state) => state.settings.messageFontSize);
   return (
     <>
-      <p className={sx(styles.question)} data-testid="side-chat-question">
+      <p className={sx(styles.question)} style={{ fontSize: answerFontSize, lineHeight: MESSAGE_BODY_LINE_HEIGHT }} data-testid="side-chat-question">
         {exchange.question}
       </p>
       {exchange.status === "asking" ? (

@@ -29,7 +29,7 @@ export function installCleanupFixture() {
       return () => { changeListeners.delete(listener); };
     },
     listArchived: async () => structuredClone(rows.filter(row => row.archived)),
-    list: async () => structuredClone({ rows, policy, recent, subAgentWorktrees }),
+    list: async args => structuredClone({ rows: args?.taskId ? rows.map(row => ({ ...row, taskHead: "a".repeat(40) })) : rows, policy, recent, subAgentWorktrees }),
     removeSubAgentWorktree: async (args) => {
       const row = subAgentWorktrees.find(item => item.path === args.path && item.repositoryPath === args.repositoryPath);
       if (!row) return { ok: false, path: args.path, reason: "subAgentWorktreeMissing" };

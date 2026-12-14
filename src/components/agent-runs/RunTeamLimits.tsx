@@ -56,7 +56,7 @@ export function RunTeamLimits({ resources }: { resources: AgentResourceSnapshot 
 const metrics = stylex.create({
   helpers: { display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: vars["--aui-space-8"], margin: 0 },
   stat: { minWidth: 0 },
-  label: { fontSize: vars["--aui-font-size-caption"], color: vars["--aui-color-text-muted"] },
+  label: { fontSize: vars["--aui-font-size-row"], color: vars["--aui-color-text-muted"] },
   value: { margin: 0, marginTop: vars["--aui-space-4"], fontSize: vars["--aui-font-size-lead"], fontWeight: vars["--aui-font-weight-semibold"], fontVariantNumeric: "tabular-nums", color: vars["--aui-color-text"] },
   copy: { minWidth: 0, whiteSpace: "normal", overflowWrap: "anywhere" },
 });

@@ -192,14 +192,16 @@ test.describe("Tars clear, retention and suggestions", () => {
     await expect(view(page).locator("[data-tars-message]")).toHaveCount(before);
   });
 
-  test("new and existing empty profiles show default instructions, custom edits can be saved or reset", async ({ page }) => {
+  test("new profiles show default standing instructions", async ({ page }) => {
     await page.goto("/?stavePreview=tars&newProfile=true");
     await view(page).getByRole("button", { name: "Tars settings" }).click();
     const instructions = page.getByLabel("Standing instructions");
     await expect(instructions).toHaveValue(/^- Lead with the answer or the decision you need from me/);
     await expect(page.locator("[data-tars-instructions-default]")).toHaveCount(0);
+    await expect(instructions).toHaveCSS("font-size", "16px");
+  });
 
-    await page.evaluate(() => sessionStorage.clear());
+  test("existing empty profiles show default instructions and custom edits can be saved or reset", async ({ page }) => {
     await page.goto("/?stavePreview=tars");
     await view(page).getByRole("button", { name: "Tars settings" }).click();
     await expect(page.locator("[data-tars-instructions-default]")).toHaveCount(0);

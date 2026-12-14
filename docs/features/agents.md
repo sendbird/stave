@@ -322,6 +322,8 @@ is refused with the names it may call.
 
 ### My standards
 
+The switch shows whether your rules apply to new runs. Expand **How rules apply** for instruction order, active runs and exports.
+
 **My standards**, its own tab on the Agents surface, holds your own rules for
 every agent you run — how you want code written, reviewed or reported. Turned
 on, they are added after each agent's instructions when you assign work,

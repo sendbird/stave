@@ -575,7 +575,20 @@ as its origin, and the parent task's row names the parent workspace
 same-workspace delegation, and an archived or deleted parent or child produce
 no link, so those workspaces are ordinary top-level rows.
 
-Archiving a workspace with nested workspaces lists them in the confirmation
+When a task creates a workspace through Stave, the sidebar groups it under its parent in the same repository. An explicitly independent handoff stays separate. Creating a workspace does not start a subagent.
+
+Select **Wrap up task** above the prompt to review workspaces created by this task and its children. After a successful agent run, or when the model suggests cleanup at the end of a conversation, select **Review** or **Later**. Check the paths and branches, choose the workspaces to archive and confirm the count. Stave rechecks each selection, keeps branches and leaves the current task open. Shared workspaces, uncertain ownership, active work and unmerged changes stay on the list with a reason. Restore archived items in **Clean up workspaces**. Worktrees created directly with Git may have no task record.
+
+Use `stave_delegate_task` for a managed child. Creation records for
+`stave_create_workspace` and task links for `stave_run_task` support nesting
+and manual review without opting those workspaces into the delegation sweep.
+If admission ends after Stave prepares a worktree but before it records the
+delegation, Stave tries to archive the checkout with the usual safety checks
+and keeps its branch. An automatically named delegation can use an available
+branch name on retry. If you supplied the name and it is already taken, Stave
+explains the collision and suggests an available name when Git can find one.
+
+Archiving a workspace with nested subagent workspaces lists them in the confirmation
 with **Also archive N subagent workspaces** (on by default). They are archived
 first, deepest first, through the same archive action and checks; the first
 one refused stops before the parent and is named in the dialog.

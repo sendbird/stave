@@ -9,7 +9,7 @@ import { useEffect, useRef, useState } from "react";
 import { X } from "lucide-react";
 import { matchesSession } from "@/lib/lens/lens-log-format";
 import { Button } from "@/components/aui/components/Button";
-import { Textarea } from "@/components/aui/components/Textarea";
+import { PromptTextarea } from "@/components/ai-elements/PromptTextarea";
 import { useAppStore } from "@/store/app.store";
 import {
   buildLensAnnotationsAttachment,
@@ -312,7 +312,7 @@ function FeedbackEditor({
   const [edit, setEdit] = useState<string | null>(null);
   return (
     <div className={sx(feedbackStyles.editor)}>
-      <Textarea
+      <PromptTextarea
         label={i18n.t("lens:lensFeedbackTray.requestedChange")}
         size="sm"
         value={edit ?? annotation.comment}

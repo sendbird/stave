@@ -29,7 +29,7 @@ export const envEditorStyles = stylex.create({
   input: {
     height: 32,
     fontFamily: vars["--aui-font-mono"],
-    fontSize: vars["--aui-font-size-caption"],
+    fontSize: vars["--aui-font-size-body"],
   },
   equals: {
     color: vars["--aui-color-text-muted"],

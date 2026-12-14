@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { SqliteStore } from "../../electron/persistence/sqlite-store";
 import { createWorkspaceCleanupRuntime } from "../../electron/host-service/workspace-cleanup-runtime";
+import { withCreatedWorkspace } from "../../electron/host-service/repository-registry-update";
 import { workspaceExecutionGate } from "../../electron/shared/workspace-execution-gate";
 import { buildDelegatedTaskRunId, buildDelegatedTaskStepId, DELEGATED_TASK_DETACHED_REASON } from "../../src/lib/runs/delegated-task";
 import { createPendingRun, createPendingRunStep, RUN_LEDGER_SCHEMA_VERSION } from "../../src/lib/runs/run-domain";
@@ -72,11 +73,101 @@ async function main() {
 
     let clock = Date.parse("2027-01-01T00:00:00.000Z");
     const runtime = createWorkspaceCleanupRuntime({ store: () => store, hasTerminals: () => false, now: () => clock,
+      pr: async () => ({ ok: true, pr: null, stderr: "" }),
       git: async (cwd, args) => {
         calls.push(args);
         try { return { ok: true, code: 0, stdout: execFileSync("git", args, { cwd, env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }), stderr: "" }; }
         catch (error) { return { ok: false, code: 1, stdout: "", stderr: String(error) }; }
       } });
+    if (process.argv.includes("--task")) {
+      const taskId = "parent-task";
+      const list = async () => (await runtime.listForDialog(false, [], undefined, { taskId })).rows;
+      const childRow = async () => (await list()).find(row => row.id === "ws-child")!;
+      assert.deepEqual((await runtime.listForDialog(false, [], undefined, { taskId: "another-task" })).rows, []);
+      assert.ok((await childRow()).blockers.includes("subagentActive"));
+      assert.ok(!(await list()).some(row => row.id === "ws-parent" || row.id === "base"));
+      assert.ok(!(await list()).some(row => row.id === "ws-released" && !row.blockers.length));
+      store.completeRunStep({ ...childRun, idempotencyKey: "task:completed", resultArtifactRef: "stave://workspace/ws-child/task/child-task/turn/t1",
+        detail: { code: "child-turn-completed", responseText: "Done." }, now: NOW });
+      assert.ok((await childRow()).blockers.includes("subagentResultPending"));
+      const sequence = store.listRunReceipts({ runId: childRun.runId }).find(receipt => receipt.type === "completed")!.sequence;
+      store.delegatedAnswers.recordDelivered({ answers: [{ runId: childRun.runId, sequence }], parentTurnId: "parent-turn-2", now: NOW });
+      const ready = await childRow();
+      assert.deepEqual(ready.blockers, [], "The parent holds the unpushed local commit");
+      assert.equal(ready.taskHead, git(child, "rev-parse", "HEAD").trim());
+      const approval = {
+        taskId, action: "archive" as const, workspaceId: ready.id, repositoryPath: repo, confirmedTaskHead: ready.taskHead,
+        confirmedCheckout: { path: ready.path, branch: ready.branch, linked: false },
+      };
+      for (const override of [{ taskId: "another-task" }, { force: true }, { deleteBranch: true }, { action: "delete" as const },
+        { confirmedTaskHead: undefined }, { confirmedCheckout: undefined }, { confirmedCheckout: { ...approval.confirmedCheckout, path: parent } }]) {
+        assert.equal((await runtime.act({ ...approval, ...override })).ok, false);
+      }
+      writeFileSync(join(child, "draft.md"), "do not remove");
+      assert.equal((await runtime.act(approval)).reason, "changedFiles");
+      git(child, "add", "draft.md");
+      git(child, "commit", "-m", "draft");
+      git(child, "update-ref", "refs/remotes/origin/subagent-key", "HEAD");
+      assert.ok((await childRow()).blockers.includes("taskUnmerged"), "A pushed change is not a merged change");
+      assert.equal((await runtime.act({ ...approval, confirmedTaskHead: git(child, "rev-parse", "HEAD").trim() })).reason, "taskUnmerged");
+      git(parent, "merge", "--ff-only", "subagent-key");
+      assert.equal((await runtime.act(approval)).reason, "ownershipChanged", "The old approval no longer covers this commit");
+      assert.equal(existsSync(child), true);
+      const current = await childRow();
+      // An ordinary creation can arrive after the approval, without any child task.
+      // Keep it and its parent until a new preview has included it.
+      const nested = worktree("ordinary", "ordinary", "subagent-key");
+      const nestedId = "ws-ordinary";
+      const request = store.delegatedAnswers.origins.reserve({ workspaceId: nestedId, repositoryPath: repo, path: nested,
+        branch: "ordinary", parentTaskId: "child-task", parentWorkspaceId: ready.id, source: "create" });
+      store.saveRepositoryRegistry({ repositories: [withCreatedWorkspace(store.loadRepositoryRegistry()[0]!, {
+        id: nestedId, name: "Ordinary", branch: "ordinary", path: nested, now: NOW, select: false,
+      })] });
+      store.upsertWorkspace({ id: nestedId, name: "Ordinary", snapshot: { activeTaskId: "", tasks: [], messagesByTask: {} } });
+      store.delegatedAnswers.origins.registered(request);
+      assert.equal((await runtime.act({ ...approval, confirmedTaskHead: current.taskHead })).reason, "subagentHasNested");
+      const ordered = (await list()).filter(row => !row.blockers.length);
+      assert.deepEqual(ordered.map(row => row.id), [nestedId, "ws-child"]);
+      const nestedResult = await runtime.act({ ...approval, workspaceId: nestedId, confirmedTaskHead: ordered[0]!.taskHead,
+        confirmedCheckout: { path: nested, branch: "ordinary", linked: false } });
+      assert.equal(nestedResult.ok, true, String(nestedResult.reason));
+      const archived = await runtime.act({ ...approval, confirmedTaskHead: current.taskHead });
+      assert.equal(archived.ok, true, String(archived.reason));
+      assert.equal(existsSync(child), false);
+      assert.equal(git(repo, "rev-parse", "subagent-key").trim(), current.taskHead);
+      assert.equal((await childRow()).archived, true, "The task still accounts for archived work");
+      assert.equal((await runtime.act(approval)).ok, false);
+      store.close();
+      return;
+    }
+    if (process.argv.includes("--unclaimed")) {
+      const prepared = worktree("rejected-delegation", "rejected-delegation", "main");
+      const preparation = { workspaceId: "ws-rejected", repositoryPath: repo,
+        confirmedCheckout: { path: prepared, branch: "rejected-delegation", linked: false } };
+      const registered = withCreatedWorkspace(store.loadRepositoryRegistry()[0]!, {
+        id: preparation.workspaceId, name: "Rejected delegation", branch: preparation.confirmedCheckout.branch, path: prepared, now: NOW, select: false,
+      });
+      assert.equal(registered.activeWorkspaceId, "base");
+      store.saveRepositoryRegistry({ repositories: [registered] });
+      store.upsertWorkspace({
+        id: preparation.workspaceId, name: "Rejected delegation", snapshot: {
+          activeTaskId: "", tasks: [task("user-started-task")], messagesByTask: {},
+        },
+      });
+      assert.equal((await runtime.archiveUnclaimedDelegation(preparation)).reason, "ownershipChanged");
+      store.removeTaskFromWorkspace({ workspaceId: preparation.workspaceId, taskId: "user-started-task" });
+      writeFileSync(join(prepared, "draft.md"), "Keep this work");
+      assert.equal((await runtime.archiveUnclaimedDelegation(preparation)).ok, false);
+      assert.equal(existsSync(join(prepared, "draft.md")), true);
+      rmSync(join(prepared, "draft.md"));
+      const archive = await runtime.archiveUnclaimedDelegation(preparation);
+      assert.equal(archive.ok, true, String(archive.reason));
+      assert.equal(existsSync(prepared), false);
+      assert.equal(git(repo, "rev-parse", "rejected-delegation"), git(repo, "rev-parse", "main"), "The branch is kept and can restore the archived workspace");
+      assert.deepEqual(calls.flat().filter(arg => arg === "--force" || arg === "-f" || arg === "-D"), []);
+      store.close();
+      return;
+    }
     const kept = async () => (await runtime.annotateDelegatedChildren((await runtime.list()).rows)).find(row => row.id === "ws-child")?.subagent?.kept;
 
     // Still running: kept.
@@ -155,6 +246,7 @@ async function main() {
     assert.equal(archivedAgain.ok, true, String(archivedAgain.reason));
     const holds = Object.keys((store.readWorkspaceCleanupState() as { userRestoredAt?: Record<string, number> } | null)?.userRestoredAt ?? {});
     assert.deepEqual(holds, [JSON.stringify([repo, "ws-released"])], "Archiving again ends the child's restore hold");
+
     assert.deepEqual(calls.flat().filter(arg => arg === "--force" || arg === "-f" || arg === "-D"), []);
     store.close();
   } finally {

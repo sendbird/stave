@@ -1,3 +1,4 @@
+import { PromptTextarea } from "@/components/ai-elements/PromptTextarea";
 import { formatAutomationCadence, formatAutomationSchedule, formatAutomationRuntimePermissions, formatAutomationWeekday, getAutomationCadencePresetKeys, getAutomationPermissionModeKeys } from "@/lib/automation-presentation";
 import { i18n, useTranslation } from "@/i18n";
 import { Button as AuiButton } from "@/components/aui/components/Button";
@@ -16,7 +17,6 @@ import {
   SelectTrigger,
   SelectValue,
   Switch,
-  Textarea,
 } from "@/components/ui";
 import { AutomationInformationResourceCreator } from "@/components/layout/AutomationInformationResourceCreator";
 import { ChoiceButtons } from "@/components/layout/settings-dialog.shared";
@@ -764,7 +764,7 @@ export function AutomationEditor(props: {
               label={tI18n("automation:automationEditor.instructions")}
               description={tI18n("automation:automationEditor.theCompletePromptSentOnEveryRun")}
             >
-              <Textarea
+              <PromptTextarea controlOnly
                 value={props.draft.prompt}
                 onChange={(event) =>
                   props.onDraftChange({

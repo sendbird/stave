@@ -29,9 +29,9 @@ function capFor(surfaceWidth: number, width: Width) {
   return (surfaceWidth >= 90 * REM ? large : surfaceWidth >= 64 * REM ? regular : small) * REM;
 }
 
-async function seedTask(page: Page, options: { conversationWidth?: Width; lang?: "en" | "ko"; dark?: boolean; reply?: string } = {}) {
+async function seedTask(page: Page, options: { conversationWidth?: Width; lang?: "en" | "ko"; dark?: boolean; reply?: string; density?: "regular" | "compact" } = {}) {
   await page.addInitScript(
-    ({ reply, conversationWidth, lang, dark }) => {
+    ({ reply, conversationWidth, lang, dark, density }) => {
       const taskId = "task-transcript-width";
       const workspaceId = "ws-main";
       const messages = [
@@ -65,14 +65,14 @@ async function seedTask(page: Page, options: { conversationWidth?: Width; lang?:
             workspacePathById: { [workspaceId]: "/tmp/stave-project" },
             workspaceDefaultById: { [workspaceId]: true },
             isDarkMode: dark,
-            settings: { reasoningExpansionMode: "manual", language: lang, themeMode: dark ? "dark" : "light", conversationWidth },
+            settings: { reasoningExpansionMode: "manual", language: lang, themeMode: dark ? "dark" : "light", conversationWidth, uiDensity: density },
             ...snapshot,
           },
           version: 0,
         }),
       );
     },
-    { reply: options.reply ?? TRANSCRIPT_OVERFLOW_REPLY, conversationWidth: options.conversationWidth ?? "default", lang: options.lang ?? "en", dark: Boolean(options.dark) },
+    { reply: options.reply ?? TRANSCRIPT_OVERFLOW_REPLY, conversationWidth: options.conversationWidth ?? "default", lang: options.lang ?? "en", dark: Boolean(options.dark), density: options.density ?? "regular" },
   );
 }
 
@@ -209,6 +209,123 @@ test.describe("transcript width", () => {
     expect(table.width).toBeGreaterThan(column.width + 2);
     expect(Math.abs((await filter.boundingBox())!.x - table.x)).toBeLessThanOrEqual(1);
   });
+
+  for (const [lang, width, density, dark, paragraphs] of [
+    ["en", 1280, "regular", false, ["Actions and results", "Related reference", "Final count"]],
+    ["ko", 390, "compact", true, ["작업과 결과", "관련 문서", "최종 건수"]],
+  ] as const) {
+    test(`message tables use paragraph spacing on both sides at ${width}px (${lang}, ${density})`, async ({ page }) => {
+      await seedTask(page, {
+        lang, dark, density,
+        reply: [
+          paragraphs[0],
+          "| Action | Result |\n| --- | --- |\n| Sync | Complete |\n| Inspect | Waiting |",
+          paragraphs[1],
+          "| Document | Link |\n| --- | --- |\n| Guide | [Read](https://example.com/guide) |\n| API | `src/api.ts` |",
+          paragraphs[2],
+          "| Status | Count |\n| --- | --- |\n| Done | 1 |",
+        ].join("\n\n"),
+      });
+      await openTask(page, width);
+      await expect(page.locator("html")).toHaveAttribute("data-density", density);
+      const reply = page.locator('[data-message-id="a1"] article');
+      const tables = reply.locator("[data-transcript-wide] table");
+      await expect(tables).toHaveCount(3);
+      await expect(tables.nth(0).locator("th button")).toHaveCount(2);
+      await expect(tables.nth(1).locator("th button")).toHaveCount(0);
+      const spacing = await reply.evaluate((article) => {
+        const paragraphs = [...article.querySelectorAll("p")];
+        const tables = [...article.querySelectorAll("table")];
+        const bounds = (node: Element) => node.getBoundingClientRect();
+        return {
+          paragraphGap: Number.parseFloat(getComputedStyle(paragraphs[0]!).marginBlockEnd),
+          before: tables.map((table, index) => bounds(table).top - bounds(paragraphs[index]!).bottom),
+          after: paragraphs.slice(1).map((paragraph, index) => bounds(paragraph).top - bounds(tables[index]!).bottom),
+          trailing: bounds(paragraphs[0]!.parentElement!).bottom - bounds(tables.at(-1)!).bottom,
+        };
+      });
+      expect(spacing.paragraphGap).toBeGreaterThan(0);
+      spacing.before.forEach((gap, index) => {
+        expect.soft(Math.abs(gap - spacing.paragraphGap), `space before table ${index + 1}`).toBeLessThanOrEqual(0.5);
+      });
+      spacing.after.forEach((gap, index) => {
+        expect.soft(Math.abs(gap - spacing.paragraphGap), `space after table ${index + 1}`).toBeLessThanOrEqual(0.5);
+      });
+      expect.soft(Math.abs(spacing.trailing)).toBeLessThanOrEqual(0.5);
+    });
+
+    test(`list item tables use paragraph spacing on both sides at ${width}px (${lang}, ${density})`, async ({ page }) => {
+      await seedTask(page, {
+        lang, dark, density,
+        reply: [
+          paragraphs[0],
+          `- ${paragraphs[1]}`,
+          "  | Action | Result |\n  | --- | --- |\n  | Sync | Complete |",
+          `  ${paragraphs[2]}`,
+          "  | Status | Count |\n  | --- | --- |\n  | Done | 1 |",
+        ].join("\n\n"),
+      });
+      await openTask(page, width);
+      await expect(page.locator("html")).toHaveAttribute("data-density", density);
+      const reply = page.locator('[data-message-id="a1"] article');
+      await expect(reply.locator("li table")).toHaveCount(2);
+      const spacing = await reply.evaluate((article) => {
+        const item = article.querySelector("li")!;
+        const [before, between] = item.querySelectorAll(":scope > p");
+        const [firstTable, lastTable] = item.querySelectorAll("table");
+        const bounds = (node: Element) => node.getBoundingClientRect();
+        return {
+          paragraphGap: Number.parseFloat(getComputedStyle(article.querySelector("p")!).marginBlockEnd),
+          firstBefore: bounds(firstTable!).top - bounds(before!).bottom,
+          firstAfter: bounds(between!).top - bounds(firstTable!).bottom,
+          lastBefore: bounds(lastTable!).top - bounds(between!).bottom,
+          trailing: bounds(item).bottom - bounds(lastTable!).bottom,
+        };
+      });
+      expect(spacing.paragraphGap).toBeGreaterThan(0);
+      expect.soft(Math.abs(spacing.firstBefore - spacing.paragraphGap), "before the first table").toBeLessThanOrEqual(0.5);
+      expect.soft(Math.abs(spacing.firstAfter - spacing.paragraphGap), "after the first table").toBeLessThanOrEqual(0.5);
+      expect.soft(Math.abs(spacing.lastBefore - spacing.paragraphGap), "before the last table").toBeLessThanOrEqual(0.5);
+      expect.soft(Math.abs(spacing.trailing), "after the last table").toBeLessThanOrEqual(0.5);
+    });
+
+    test(`list tables respect the preceding block at ${width}px (${lang}, ${density})`, async ({ page }) => {
+      const table = "| Status | Count |\n| --- | --- |\n| Done | 1 |";
+      const indentedTable = table.replaceAll("\n", "\n  ");
+      await seedTask(page, {
+        lang, dark, density,
+        reply: [
+          paragraphs[0],
+          `- ${paragraphs[1]}\n  ${indentedTable}`,
+          paragraphs[1],
+          `- ## ${paragraphs[2]}\n\n  ${indentedTable}`,
+          paragraphs[2],
+          `- ${indentedTable}`,
+        ].join("\n\n"),
+      });
+      await openTask(page, width);
+      const reply = page.locator('[data-message-id="a1"] article');
+      await expect(reply.locator("li table")).toHaveCount(3);
+      const spacing = await reply.evaluate((article) => {
+        const [tight, titled, tableOnly] = article.querySelectorAll("li");
+        const heading = titled!.querySelector("h2")!;
+        const tightTableBlock = tight!.querySelector("table")!.closest("[data-slot=table-container]")!.parentElement!;
+        const bounds = (node: Element) => node.getBoundingClientRect();
+        return {
+          paragraphGap: Number.parseFloat(getComputedStyle(article.querySelector("p")!).marginBlockEnd),
+          tightParagraphCount: tight!.querySelectorAll(":scope > p").length,
+          tightTableGap: Number.parseFloat(getComputedStyle(tightTableBlock).marginBlockStart),
+          headingMargin: Number.parseFloat(getComputedStyle(heading).marginBlockEnd),
+          headingToTable: bounds(titled!.querySelector("table")!).top - bounds(heading).bottom,
+          tableOnlyLeading: bounds(tableOnly!.querySelector("table")!).top - bounds(tableOnly!).top,
+        };
+      });
+      expect(spacing.tightParagraphCount).toBe(0);
+      expect.soft(spacing.tightTableGap, "table after tight list text").toBe(spacing.paragraphGap);
+      expect.soft(Math.abs(spacing.headingToTable - spacing.headingMargin), "table after a list heading").toBeLessThanOrEqual(0.5);
+      expect.soft(Math.abs(spacing.tableOnlyLeading), "table at the start of a list item").toBeLessThanOrEqual(0.5);
+    });
+  }
 
   test("the conversation width setting picks the scale, in Korean and dark too", async ({ page }) => {
     for (const conversationWidth of ["narrow", "wide"] as const) {
