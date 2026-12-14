@@ -153,11 +153,6 @@ export interface ShelfRunControls {
   /** The toggle beside the line, or none when the details live in the Task panel. */
   detailToggle: "inline" | "floating" | null;
   /**
-   * The inline toggle unfolds the plan alone: the activity list lives in the
-   * Task panel, or there is no list to unfold yet.
-   */
-  planOnly: boolean;
-  /**
    * The Task panel button. `wide` drops it when the composer is narrow, where
    * the details are still one toggle away; `always` keeps it because it is the
    * only way to the activity.
@@ -166,26 +161,49 @@ export interface ShelfRunControls {
 }
 
 /**
- * One toggle for the line. It unfolds the activity where the placement says;
- * with nothing to unfold there, a plan still unfolds under the line, so the
- * steps stay one click away whatever the placement. The floating card lists
- * the plan with its activity, so it never gets a second, inline one.
+ * One toggle for the line: it unfolds the activity where the placement says.
+ * The plan is not part of it; it has its own row and its own fold.
  */
 export function resolveShelfRunControls(args: {
   detailHost: ShelfDetailHost;
   canExpand: boolean;
   canOpenPanel: boolean;
-  hasPlan?: boolean;
 }): ShelfRunControls {
   const activityToggle =
     args.detailHost === "panel" || !args.canExpand ? null : args.detailHost;
-  const planOnly =
-    activityToggle == null && Boolean(args.hasPlan) && args.detailHost !== "floating";
   return {
-    detailToggle: activityToggle ?? (planOnly ? "inline" : null),
-    planOnly,
+    detailToggle: activityToggle,
     panelButton: args.canOpenPanel ? (activityToggle ? "wide" : "always") : null,
   };
+}
+
+/**
+ * Which plan the shelf is showing, so a fold the user chose holds while that
+ * plan updates and a new plan opens again. A turn's plan belongs to the
+ * request that started it (the last user message that was not a steer); an
+ * agent run's plan belongs to its stage.
+ */
+export function resolveShelfPlanKey(args: {
+  taskId: string;
+  agentRunId: string | null;
+  stageIndex: number | null;
+  requestId: string | null;
+}): string {
+  return args.agentRunId
+    ? `${args.taskId}:run:${args.agentRunId}:${args.stageIndex ?? 0}`
+    : `${args.taskId}:request:${args.requestId ?? ""}`;
+}
+
+/** The id of the request a turn's plan belongs to; a string, so a selector stays stable. */
+export function selectShelfPlanRequestId(
+  messages: readonly { id: string; role: string; steeredIntoTurnId?: string | null }[] | undefined,
+): string | null {
+  if (!messages) return null;
+  for (let index = messages.length - 1; index >= 0; index -= 1) {
+    const message = messages[index];
+    if (message?.role === "user" && !message.steeredIntoTurnId) return message.id;
+  }
+  return null;
 }
 
 // ── Turn line ────────────────────────────────────────────────────────────

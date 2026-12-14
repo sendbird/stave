@@ -851,8 +851,6 @@
   "shelfPlan": {
     "remaining": "남은 계획",
     "toggleProgress": "{{action}} (전체 {{total}}개 중 {{done}}개 완료)",
-    "showDone_other": "완료 {{count}}개 보기",
-    "hideDone": "완료 숨기기",
     "showPlan": "계획 보기",
     "hidePlan": "계획 숨기기"
   },

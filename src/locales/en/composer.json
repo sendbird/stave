@@ -869,9 +869,6 @@
   "shelfPlan": {
     "remaining": "Unfinished plan",
     "toggleProgress": "{{action}} ({{done}} of {{total}} complete)",
-    "showDone_one": "Show {{count}} done",
-    "showDone_other": "Show {{count}} done",
-    "hideDone": "Hide done",
     "showPlan": "Show plan",
     "hidePlan": "Hide plan"
   },

@@ -196,9 +196,9 @@ test("the current plan stays available above an approval and after the turn, unt
     ] }] } } as never);
   });
   const shelf = page.getByTestId("composer-shelf");
-  const count = shelf.getByTestId("composer-shelf-todo-progress");
+  const count = shelf.getByTestId("shelf-plan-count");
   await expect(count).toContainText("1/2");
-  await count.click();
+  // The plan opens on its own, and the approval and its decisions stay on screen.
   await expect(shelf.getByTestId("shelf-plan")).toBeVisible();
   await expect(page.getByRole("region", { name: /Approval queue|승인 대기열/ })).toBeVisible();
   expect(await shelf.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
@@ -210,7 +210,7 @@ test("the current plan stays available above an approval and after the turn, unt
       { ...message, parts: message.parts!.slice(0, 1) },
     ] } } as never);
   });
-  await expect(shelf.getByText("남은 계획", { exact: true })).toBeVisible();
+  await expect(shelf.getByTestId("shelf-plan-toggle")).toContainText("남은 계획");
   await page.evaluate(async () => {
     const { useAppStore } = await import("/src/store/app.store.ts");
     const taskId = "task-geometry";

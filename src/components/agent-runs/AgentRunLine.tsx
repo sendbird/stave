@@ -71,6 +71,8 @@ export function AgentRunLineView(props: {
   detailToggle?: ShelfRunDetailToggle | null;
   /** A one-stage run's progress is its turn's to-do list. */
   todo?: ShelfTodoProgress | null;
+  /** The plan has its own row in the shelf; the line keeps it to its title and announcement. */
+  planShownElsewhere?: boolean;
   plan?: StagePlan | null;
   /** The run's delegates, each with its live state, on a line under the run's. */
   subagents?: readonly DelegationExchange[] | null;
@@ -117,7 +119,9 @@ export function AgentRunLineView(props: {
   const planText = staged || !plan?.items.length ? null : describeRunPlan(plan);
   // Beside the to-do segment, which already counts, the line says only the
   // step it is on; without one it says the count and the step in words.
-  const planWords = props.todo
+  const planWords = props.planShownElsewhere
+    ? null
+    : props.todo
     ? (planText ? (plan?.items.find((item) => item.status === "in_progress")?.content ?? null) : null)
     : planText;
   // While the run just works, the step leads the line as it does for a turn;
@@ -174,7 +178,7 @@ export function AgentRunLineView(props: {
                     reason ?? (stepLeads ? null : planWords && props.todo ? <span key="plan" className={sx(shelfStyles.strong)}>{planWords}</span> : planWords) ?? (showNow ? (
                       <TextShimmer key="now" active={!props.reducedMotion}>{props.nowPhrase}</TextShimmer>
                     ) : (
-                      progressing && !staged && !stepLeads ? i18n.t("agentRuns:agentRunLine.extraCopy3") : reason
+                      progressing && !staged && !stepLeads && !props.planShownElsewhere ? i18n.t("agentRuns:agentRunLine.extraCopy3") : reason
                     )),
                   ]
             }

@@ -122,6 +122,7 @@ import { useShallow } from "zustand/react/shallow";
 import { useShelfDetail } from "./composer-shelf/use-shelf-detail";
 
 const EMPTY_MESSAGES: ChatMessage[] = [];
+const NO_TODOS: TurnActivityTodo[] = [];
 const DELEGATED_TASKS_UNAVAILABLE = {
   ok: false as const,
   get error() { return i18n.t("session:turnActivity.extraCopy123"); },
@@ -256,6 +257,8 @@ function FloatingTurnActivityCard(props: { onClose: () => void }) {
         <TurnActivitySurface
           key={model.surfaceKey}
           {...visibleProps}
+          // The composer shelf gives the plan its own row; the card is the log.
+          todos={NO_TODOS}
           isLeaving={model.isLeaving}
           variant="floating"
           chrome="list"
