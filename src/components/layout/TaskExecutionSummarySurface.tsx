@@ -1,4 +1,5 @@
-import { formatDuration, formatNumber, formatPercent, formatCost } from "@/i18n/format";
+import { formatConversationContextPercent } from "@/components/ai-elements/prompt-input.utils";
+import { formatDateTime, formatDuration, formatNumber, formatPercent, formatCost } from "@/i18n/format";
 import { i18n, useTranslation } from "@/i18n";
 import {
   Activity,
@@ -19,7 +20,7 @@ import { Meter } from "@/components/aui/components/Meter";
 import { VisuallyHidden } from "@/components/aui/components/VisuallyHidden";
 import { cx, sx, type StyleXValue } from "@/components/aui/utils/stylex";
 import type { Tone } from "@/components/aui/utils/tone";
-import { usageThresholdTone, type UsageThresholdKind } from "@/lib/usage/usage-thresholds";
+import { usageThresholdTone } from "@/lib/usage/usage-thresholds";
 import { summaryStyles as styles } from "./task-execution-summary.styles";
 
 type MetricTone = Extract<Tone, "neutral" | "success" | "warning" | "danger">;
@@ -212,163 +213,57 @@ function joinDetails(parts: Array<string | undefined>) {
   return joined || undefined;
 }
 
-/**
- * Account limit and context headroom are one tile because they answer one
- * question: how much room is left before this run has to stop. Split across two
- * tiles they read as unrelated gauges, and they were the pair that pushed the
- * grid to an awkward seven.
- */
 /** A whole percent ("37%"), as account limits and cache rates are read. */
 function formatWholePercent(percent: number): string {
   return formatPercent(percent / 100, { maximumFractionDigits: 0 });
 }
 
-function formatContextPercent(usedPercent: number): string {
-  return formatPercent(usedPercent / 100, { minimumFractionDigits: usedPercent < 10 ? 1 : 0, maximumFractionDigits: usedPercent < 10 ? 1 : 0 });
-}
-
-interface HeadroomFact {
-  /** Which shared scale colours this reading: the context window or an account quota. */
-  kind: UsageThresholdKind;
-  /** 0–1. Lower means less room, so the tighter fact becomes the hero. */
-  remainingRatio: number | null;
-  usedPercent: number | null;
-  figure: string;
-  /** Names the meter, e.g. "59% used". */
-  usedLabel: string | null;
-}
-
-/**
- * The bar and the number change together, on the same scale the composer
- * context meter or the quota surfaces use for that reading.
- */
-function pressureTone(kind: UsageThresholdKind, usedPercent: number): MeterTone {
-  return usageThresholdTone(kind, usedPercent, "neutral");
-}
-
-function contextHeadroomFact(
-  headroom: NonNullable<TaskExecutionSummary["contextHeadroom"]["value"]>,
-): HeadroomFact | null {
-  if (headroom.remainingTokens !== undefined && headroom.totalTokens) {
-    const remainingRatio = headroom.remainingTokens / headroom.totalTokens;
-    const usedPercent = (1 - remainingRatio) * 100;
-    return {
-      kind: "context",
-      remainingRatio,
-      usedPercent,
-      figure: i18n.t("workspace:taskExecutionSummarySurface.contextLeft", { amount: formatCount(headroom.remainingTokens) }),
-      usedLabel: i18n.t("workspace:taskExecutionSummarySurface.percentUsed", { percent: formatContextPercent(usedPercent) }),
-    };
-  }
-  if (headroom.remainingTokens !== undefined) {
-    return {
-      kind: "context",
-      remainingRatio: null,
-      usedPercent: headroom.usedPercent ?? null,
-      figure: i18n.t("workspace:taskExecutionSummarySurface.contextLeft", { amount: formatCount(headroom.remainingTokens) }),
-      usedLabel:
-        headroom.usedPercent !== undefined
-          ? i18n.t("workspace:taskExecutionSummarySurface.percentUsed", { percent: formatContextPercent(headroom.usedPercent) })
-          : null,
-    };
-  }
-  if (headroom.usedPercent !== undefined) {
-    return {
-      kind: "context",
-      remainingRatio: (100 - headroom.usedPercent) / 100,
-      usedPercent: headroom.usedPercent,
-      figure: i18n.t("workspace:taskExecutionSummarySurface.contextLeft", { amount: formatContextPercent(100 - headroom.usedPercent) }),
-      usedLabel: i18n.t("workspace:taskExecutionSummarySurface.percentUsed", { percent: formatContextPercent(headroom.usedPercent) }),
-    };
-  }
-  return null;
-}
-
-function accountHeadroomFact(
-  limit: NonNullable<TaskExecutionSummary["accountLimit"]["value"]>,
-): HeadroomFact {
-  const used = Math.round(limit.usedPercent);
-  const left = Math.max(0, 100 - used);
-  return {
-    kind: "quota",
-    remainingRatio: left / 100,
-    usedPercent: used,
-    figure: i18n.t("workspace:taskExecutionSummarySurface.percentLeft", { percent: formatWholePercent(left) }),
-    usedLabel: i18n.t("workspace:taskExecutionSummarySurface.percentUsed", { percent: formatWholePercent(used) }),
-  };
-}
-
-function buildHeadroomDescriptor(
-  summary: TaskExecutionSummary,
-): SummaryMetricDescriptor {
-  const accountLimit = summary.accountLimit.value;
-  const contextHeadroom = summary.contextHeadroom.value;
-  const facts = [
-    contextHeadroom ? contextHeadroomFact(contextHeadroom) : null,
-    accountLimit ? accountHeadroomFact(accountLimit) : null,
-  ].filter((fact): fact is HeadroomFact => fact != null);
-  facts.sort((left, right) => {
-    if (left.remainingRatio == null) return 1;
-    if (right.remainingRatio == null) return -1;
-    return left.remainingRatio - right.remainingRatio;
+// Keep the conversation reading stable when a tighter account limit arrives.
+function buildHeadroomDescriptor(summary: TaskExecutionSummary): SummaryMetricDescriptor {
+  const context = summary.contextHeadroom.value;
+  const quota = summary.accountLimit.value;
+  const used = context?.usedPercent ?? (
+    context?.totalTokens && context.remainingTokens !== undefined
+      ? 100 * (context.totalTokens - context.remainingTokens) / context.totalTokens
+      : undefined
+  );
+  const tokens = context?.remainingTokens === undefined ? undefined
+    : i18n.t("workspace:taskExecutionSummarySurface.contextLeft", { amount: formatCount(context.remainingTokens) });
+  const contextText = used === undefined ? tokens : i18n.t("workspace:taskExecutionSummarySurface.percentUsed", {
+    percent: formatConversationContextPercent(used),
   });
-  const primary = facts[0];
-  const secondary = facts[1];
-  const provenance: TaskExecutionMetricProvenance = primary
-    ? "reported"
-    : "unavailable";
-  const tone: MeterTone =
-    primary?.usedPercent != null
-      ? pressureTone(primary.kind, primary.usedPercent)
-      : "neutral";
+  const remaining = quota && formatWholePercent(Math.max(0, 100 - Math.round(quota.usedPercent)));
+  const figure = contextText ?? (remaining ? i18n.t("workspace:taskExecutionSummarySurface.percentLeft", { percent: remaining }) : undefined);
   const parts: StatPart[] = [];
-  if (primary?.usedLabel) {
-    parts.push({ text: primary.usedLabel, tone: "neutral" });
+  if (tokens && used !== undefined) parts.push({ text: tokens, tone: "neutral" });
+  if (quota && remaining) {
+    if (contextText) parts.push({
+      text: i18n.t("workspace:taskExecutionSummarySurface.accountRemaining", { percent: remaining }),
+      tone: usageThresholdTone("quota", quota.usedPercent, "neutral"),
+    });
+    if (quota.label) parts.push({ text: quota.label, tone: "neutral" });
+    if (quota.resetsAt != null) parts.push({
+      text: i18n.t("workspace:taskExecutionSummarySurface.resets", {
+        time: formatDateTime(quota.resetsAt * 1000, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }),
+      }),
+      tone: "neutral",
+    });
   }
-  if (secondary) {
-    parts.push({ text: secondary.figure, tone: "neutral" });
-  }
-  if (accountLimit?.label) {
-    parts.push({ text: accountLimit.label, tone: "neutral" });
-  }
-  const value = primary
-    ? [
-        primary.figure,
-        primary.usedLabel,
-        secondary?.figure,
-        accountLimit?.label,
-      ]
-        .filter(Boolean)
-        .join(" · ")
-    : i18n.t("workspace:taskExecutionSummarySurface.notReported");
+  const quotaOnly = !contextText && quota != null;
+  const label = quotaOnly ? i18n.t("workspace:taskExecutionSummarySurface.accountLimit")
+    : i18n.t("workspace:taskExecutionSummarySurface.conversationContext");
+  const tone = used === undefined ? "neutral" : usageThresholdTone("context", used, "neutral");
   return {
     key: "headroom",
     icon: Gauge,
-    label: i18n.t("workspace:taskExecutionSummarySurface.headroom"),
-    figureTone: tone,
-    provenance,
-    value,
-    figure: primary?.figure,
+    label,
+    figure,
+    figureTone: quotaOnly ? usageThresholdTone("quota", quota.usedPercent, "neutral") : tone,
+    provenance: figure ? "reported" : "unavailable",
+    value: joinDetails([figure, ...parts.map((part) => part.text)]) ?? i18n.t("workspace:taskExecutionSummarySurface.notReported"),
     parts,
-    meter:
-      primary?.usedPercent != null
-        ? {
-            usedPercent: primary.usedPercent,
-            tone,
-            label:
-              joinDetails([primary.usedLabel ?? undefined, primary.figure]) ??
-              primary.figure,
-          }
-        : undefined,
-    detail: primary
-      ? joinDetails([
-          accountLimit ? summary.accountLimit.detail : undefined,
-          contextHeadroom ? summary.contextHeadroom.detail : undefined,
-        ])
-      : joinDetails([
-          summary.accountLimit.detail,
-          summary.contextHeadroom.detail,
-        ]),
+    meter: used !== undefined && contextText ? { usedPercent: used, tone, label: `${label} · ${contextText}` } : undefined,
+    detail: joinDetails([summary.contextHeadroom.detail, summary.accountLimit.detail]),
   };
 }
 

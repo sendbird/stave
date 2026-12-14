@@ -1,5 +1,6 @@
 import { i18n, useTranslation } from "@/i18n";
 import { useCallback, useMemo, useState } from "react";
+import { useScopedTaskId } from "./task-scope-context";
 import { useShallow } from "zustand/react/shallow";
 
 import { PromptInputContextMeter } from "@/components/ai-elements/prompt-input-context-meter";
@@ -63,15 +64,14 @@ function loadClaudeContextBreakdown(args: {
 
 export function ComposerContextDock() {
   useTranslation();
-  const [activeTaskId, messages, isTurnActive, providerId, sendUserMessage] =
+  const taskId = useScopedTaskId();
+  const [messages, isTurnActive, providerId, sendUserMessage] =
     useAppStore(
       useShallow((state) => {
-        const taskId = state.activeTaskId;
         const task = taskId
           ? state.tasks.find((entry) => entry.id === taskId)
           : null;
         return [
-          taskId,
           taskId
             ? (state.messagesByTask[taskId] ?? EMPTY_MESSAGES)
             : EMPTY_MESSAGES,
@@ -92,13 +92,13 @@ export function ComposerContextDock() {
   const [compactPending, setCompactPending] = useState(false);
 
   const onCompact = useCallback(async () => {
-    if (!activeTaskId || compactPending) {
+    if (!taskId || compactPending) {
       return;
     }
     setCompactPending(true);
     try {
       const result = await sendUserMessage({
-        taskId: activeTaskId,
+        taskId,
         content: "/compact",
         preservePromptDraft: true,
         turnOrigin: "utility",
@@ -111,15 +111,15 @@ export function ComposerContextDock() {
     } finally {
       setCompactPending(false);
     }
-  }, [activeTaskId, compactPending, sendUserMessage, i18n.language]);
+  }, [taskId, compactPending, sendUserMessage, i18n.language]);
 
   const usageMessageId = usage?.messageId;
   const loadBreakdown = useMemo(
     () =>
-      activeTaskId && usageMessageId && providerId === "claude-code"
-        ? () => loadClaudeContextBreakdown({ taskId: activeTaskId, messageId: usageMessageId })
+      taskId && usageMessageId && providerId === "claude-code"
+        ? () => loadClaudeContextBreakdown({ taskId, messageId: usageMessageId })
         : undefined,
-    [activeTaskId, providerId, usageMessageId],
+    [taskId, providerId, usageMessageId],
   );
 
   if (!usage) {
@@ -130,7 +130,7 @@ export function ComposerContextDock() {
     <PromptInputContextMeter
       /* One meter per conversation, so switching tasks is not a boundary
          crossing and a measured composition never leaks across tasks. */
-      key={activeTaskId ?? "draft"}
+      key={taskId ?? "draft"}
       providerId={providerId}
       loadBreakdown={loadBreakdown}
       usage={usage}

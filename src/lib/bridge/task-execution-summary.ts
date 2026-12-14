@@ -535,9 +535,10 @@ function buildUsageMetric(
 }
 
 function resolveContextHeadroomFromMessages(
+  providerId: ProviderId,
   messages: readonly ChatMessage[],
 ): { value: TaskExecutionContextHeadroom; sourceRef: string } | null {
-  const usage = resolveLatestConversationContextUsage(messages);
+  const usage = resolveLatestConversationContextUsage(messages, providerId);
   if (!usage) {
     return null;
   }
@@ -599,7 +600,7 @@ function buildContextHeadroomMetric(args: {
       sourceRefs: [`context:${args.providerId}`],
     };
   }
-  const derived = resolveContextHeadroomFromMessages(args.messages);
+  const derived = resolveContextHeadroomFromMessages(args.providerId, args.messages);
   return derived
     ? {
         value: derived.value,

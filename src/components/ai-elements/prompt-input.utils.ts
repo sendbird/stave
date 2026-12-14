@@ -500,10 +500,6 @@ export function resolveLatestConversationContextUsage(
     const used = usage.contextUsedTokens;
     const window = usage.contextWindowTokens;
     const percent = usage.contextUsedPercent;
-    if (used === undefined && window === undefined && percent === undefined) {
-      if (compacted) return null;
-      continue;
-    }
     if (used !== undefined && window !== undefined && window > 0) {
       return {
         usedPercent: percent ?? Math.min(100, (used / window) * 100),
@@ -519,6 +515,8 @@ export function resolveLatestConversationContextUsage(
         messageId: message.id,
       };
     }
+    // A partial report (for example, only the window size) cannot restore a stale reading.
+    if (compacted) return null;
   }
   return null;
 }
