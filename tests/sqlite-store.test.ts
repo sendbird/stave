@@ -962,11 +962,13 @@ describe("SqliteStore", () => {
         },
       } as unknown as Parameters<typeof store.upsertWorkspace>[0]);
 
-      const result = store.truncateTaskMessagesAfter({
-        workspaceId: "ws-1",
-        taskId: "task-1",
-        messageId: "m-2",
-      });
+      const boundary = { workspaceId: "ws-1", taskId: "task-1", messageId: "m-2" };
+      // A new message since the remote call must survive even a local retry.
+      expect(store.truncateTaskMessagesAfter({ ...boundary, expectedTail: ["m-3"] }))
+        .toEqual({ ok: false, removedCount: 0 });
+      const request = { ...boundary, expectedTail: ["m-3", "m-4"] };
+      const result = store.truncateTaskMessagesAfter(request);
+      expect(store.truncateTaskMessagesAfter(request)).toEqual({ ok: true, removedCount: 0 });
       store.upsertWorkspace({
         id: "ws-1",
         name: "Workspace One",
@@ -979,14 +981,16 @@ describe("SqliteStore", () => {
         },
       } as unknown as Parameters<typeof store.upsertWorkspace>[0]);
 
-      const page = store.loadTaskMessagesPage({
+      store.close();
+      const reopened = new SqliteStore({ dbPath });
+      const page = reopened.loadTaskMessagesPage({
         workspaceId: "ws-1",
         taskId: "task-1",
         limit: 10,
         offset: 0,
       });
-      const shell = store.loadWorkspaceShell({ workspaceId: "ws-1" });
-      store.close();
+      const shell = reopened.loadWorkspaceShell({ workspaceId: "ws-1" });
+      reopened.close();
 
       expect(result).toEqual({ ok: true, removedCount: 2 });
       expect(page?.messages.map((message) => message.id)).toEqual([

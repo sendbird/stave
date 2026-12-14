@@ -635,6 +635,8 @@ Reports from other work and other files say **Text only to** the selected work. 
 them directly in the execution task if it needs them. If opening a task fails,
 choose **Retry opening task** or **Close**. Leaving Tars cancels a pending open.
 
+If Codex has already rolled back, Stave retries only the local update once. If it still fails, Stave keeps the displayed messages and disconnects the changed session. Check the transcript before continuing.
+
 On narrow screens, open **More conversation actions** below a reply to fork or roll back. Expand consecutive approvals to see who decided each request and when beside the tool name. Pending requests keep their own allow and deny buttons.
 
 To follow up on something a task said, choose **Draft in Tars** under the

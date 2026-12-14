@@ -1727,6 +1727,7 @@ contextBridge.exposeInMainWorld("api", {
       ipcRenderer.invoke("persistence:load-workspace", args),
     loadTaskMessages: (args: TaskMessagePageQuery) => ipcRenderer.invoke("persistence:load-task-messages", args),
     truncateTaskMessagesAfter: async (args: {
+      expectedTail?: string[];
       before?: true;
       workspaceId: string;
       taskId: string;
