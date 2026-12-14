@@ -385,8 +385,8 @@ describe("AssistantMessageBody", () => {
 
     expect(html).toContain("Check page state");
     expect(html).not.toContain("stave-local:stave_lens_evaluate");
-    expect(html).toContain("stave-logo.svg");
-    expect(html.match(/stave-logo\.svg/g)).toHaveLength(1);
+    expect(html).not.toContain("stave-logo.svg");
+    expect(html.match(/lucide-app-window/g)).toHaveLength(1);
     expect(html).toContain("mcp__github__get_file_contents");
     expect(html).not.toContain("Get file contents");
     expect(html).toContain("mcp__stave-docs__search");

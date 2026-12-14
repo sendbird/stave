@@ -18,6 +18,15 @@ export const toolRunStyles = stylex.create({
     gap: vars["--aui-space-8"],
     minBlockSize: vars["--aui-control-height-sm"],
   },
+  // At the breakpoint where the summary stacks, keep the disclosure
+  // aligned with the title's line box, including its hover chevron.
+  iconLine: {
+    alignSelf: { default: "center", "@container (max-width: 22rem)": "flex-start" },
+    blockSize: `calc(${vars["--aui-font-size-body"]} * ${vars["--aui-line-height-tight"]})`,
+    display: "grid",
+    flexShrink: 0,
+    placeItems: "center",
+  },
   summary: {
     alignItems: "center",
     display: "flex",

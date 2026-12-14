@@ -22,11 +22,6 @@ export const assistantTraceStyles = stylex.create({
     gap: vars["--aui-space-4"],
   },
   history: { "--stave-trace-row-entrance": "0s" },
-  // Icon that tracks the surrounding font size (glyphs inside a text run).
-  glyphEm: {
-    height: "1.15em",
-    width: "1.15em",
-  },
   diffSummary: {
     alignItems: "center",
     display: "inline-flex",
