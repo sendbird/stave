@@ -9,6 +9,7 @@ import { focusRing } from "@/components/aui/recipes/focus-ring";
 import { inlineDisclosure } from "@/components/aui/recipes/inline-disclosure";
 import { vars } from "@/components/aui/tokens/tokens.stylex";
 import { sx } from "@/components/aui/utils/stylex";
+import { textShimmer } from "@/components/aui/recipes/text-shimmer";
 import { TraceActivityIcon } from "./TraceActivityIcon";
 import type { TraceSignal } from "./trace-activity";
 import { useTranslation } from "@/i18n";
@@ -57,7 +58,7 @@ export function AssistantTraceHeader({
         {approvalPending ? <History aria-hidden size={controlIconSizes.md} /> : glyph}
       </InlineDisclosureIcon>
       <span
-        className={sx(styles.label, isRunning && styles.running)}
+        className={sx(styles.label, isRunning && !waiting && !approvalPending && !runFailed && textShimmer.sweep)}
         title={approvalPending ? undefined : label}
         data-trace-streaming-part={isRunning ? "activity" : undefined}
         data-trace-streaming-label={isRunning ? "" : undefined}
@@ -118,9 +119,6 @@ const styles = stylex.create({
     overflow: "hidden",
     textOverflow: "ellipsis",
     whiteSpace: "nowrap",
-  },
-  running: {
-    color: vars["--aui-color-text"],
   },
   meta: {
     color: vars["--aui-color-text-muted"],

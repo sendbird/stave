@@ -72,7 +72,7 @@ describe("deriveAcpToolPresentation", () => {
 });
 
 describe("ACP tool events render like Claude and Codex trace rows", () => {
-  test("an execute tool call becomes a Bash row with a command chip", () => {
+  test("an execute tool call keeps its full command behind a short Bash chip", () => {
     const mapper = new AcpEventMapper();
     const [event] = mapper.mapNotification({
       sessionId: "session-1",
@@ -93,7 +93,9 @@ describe("ACP tool events render like Claude and Codex trace rows", () => {
       input: toolEvent.input,
     });
     expect(summary?.kind).toBe("command");
-    expect(summary?.text).toBe(LONG_COMMAND);
+    expect(summary?.text).toBe(LONG_COMMAND.split(" --left-right")[0] + "…");
+    expect(summary?.sourceKey).toBeUndefined();
+    expect(JSON.parse(toolEvent.input).command).toBe(LONG_COMMAND);
   });
 
   test("a search tool call becomes a Search row with a search chip", () => {

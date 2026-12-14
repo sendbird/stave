@@ -4,6 +4,10 @@ The composer follows the conversation reading size. Side chat answers, run promp
 
 Code fences with no language, or `text`, `plaintext`, `plain`, or `txt`, display without syntax colors. Copy controls remain available. Plain code uses the surrounding text color on the conversation surface, while syntax-highlighted code uses the editor palette. This preserves readability in custom themes with different editor and conversation surfaces.
 
+## Live progress
+
+Select the plan count above the composer to see the steps without expanding the conversation history. An unfinished plan stays visible until the next prompt. A workflow can show both its stage track and the current plan. Active work labels animate unless you prefer reduced motion. An ellipsis marks a shortened command. Expand the tool call to read the full command before acting.
+
 ## Tables, math, JSON and terminal output
 
 These blocks of a reply render as more than text. Tables and code fences switch once their block has finished streaming; until then they show as written.

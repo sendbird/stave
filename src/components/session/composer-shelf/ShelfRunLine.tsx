@@ -181,11 +181,11 @@ const SEGMENT_STYLES: Record<ShelfSegment, StyleXValue | null> = {
   pending: null,
 };
 
-/** `▮▮▮▯▯ 3/7` for the turn's to-do list; hidden when the composer is narrow. */
-export function ShelfTodoProgressView(props: { progress: ShelfTodoProgress }) {
+/** The count remains visible when there is no room for segments. */
+export function ShelfTodoProgressView(props: { progress: ShelfTodoProgress; detail?: ShelfRunDetailToggle | null }) {
   useTranslation();
   const { done, total, segments } = props.progress;
-  return (
+  const indicator = (
     <span
       className={sx(styles.progress)}
       data-testid="composer-shelf-todo-progress"
@@ -204,6 +204,24 @@ export function ShelfTodoProgressView(props: { progress: ShelfTodoProgress }) {
         {done}/{total}
       </span>
     </span>
+  );
+  const detail = props.detail;
+  if (!detail) return indicator;
+  const label = detail.open ? i18n.t("composer:shelfPlan.hidePlan") : i18n.t("composer:shelfPlan.showPlan");
+  return (
+    <Button
+      type="button"
+      variant="quiet"
+      size="xs"
+      title={label}
+      aria-expanded={detail.open}
+      aria-label={i18n.t("composer:shelfPlan.toggleProgress", { action: label, done, total })}
+      onClick={detail.onToggle}
+      xstyle={styles.planButton}
+    >
+      <span className={sx(styles.wideOnly)}>{i18n.t("ui:plan.plan")}</span>
+      {indicator}
+    </Button>
   );
 }
 

@@ -867,6 +867,8 @@
     "recordNone": "This task has no handoff record yet."
   },
   "shelfPlan": {
+    "remaining": "Unfinished plan",
+    "toggleProgress": "{{action}} ({{done}} of {{total}} complete)",
     "showDone_one": "Show {{count}} done",
     "showDone_other": "Show {{count}} done",
     "hideDone": "Hide done",

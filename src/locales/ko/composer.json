@@ -849,6 +849,8 @@
     "recordNone": "이 작업에는 아직 인계 기록이 없습니다."
   },
   "shelfPlan": {
+    "remaining": "남은 계획",
+    "toggleProgress": "{{action}} (전체 {{total}}개 중 {{done}}개 완료)",
     "showDone_other": "완료 {{count}}개 보기",
     "hideDone": "완료 숨기기",
     "showPlan": "계획 보기",

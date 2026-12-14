@@ -141,8 +141,8 @@ for (const locale of ["en", "ko"] as const) {
 
 test("the approval card's risk word and status word share a baseline", async ({ page }) => {
   await seed(page, { locale: "en", density: "regular" });
-  // The pending card lives in the reply's folded steps.
-  await page.getByRole("button", { name: /Finished|Ran/ }).first().click();
+  // A pending decision stays reachable while the activity history is folded.
+  await expect(page.locator('article button[data-trace-anchor="header"]')).toHaveAttribute("aria-expanded", "false");
   const card = page.locator('section[data-approval-request-id="geometry-1"]');
   await expect(card).toBeVisible();
   const delta = await card.evaluate((section) => {
@@ -161,7 +161,7 @@ test("the approval card's risk word and status word share a baseline", async ({ 
 for (const locale of ["en", "ko"] as const) {
   test(`approval keeps the whole title and status at narrow and wide widths in ${locale}`, async ({ page }) => {
     await seed(page, { locale, longTitle: true, density: locale === "en" ? "regular" : "compact" });
-    await page.getByRole("button", { name: /Finished|Ran|완료|실행/ }).first().click();
+    await expect(page.locator('article button[data-trace-anchor="header"]')).toHaveAttribute("aria-expanded", "false");
     const card = page.locator('section[data-approval-request-id="geometry-1"]');
     await expect(card).toBeVisible();
     for (const width of [320, 640]) {
@@ -181,3 +181,43 @@ for (const locale of ["en", "ko"] as const) {
     }
   });
 }
+
+test("the current plan stays available above an approval and after the turn, until the next request", async ({ page }) => {
+  await seed(page, { locale: "ko", density: "compact" });
+  await page.setViewportSize({ width: 760, height: 900 });
+  await page.evaluate(async () => {
+    const { useAppStore } = await import("/src/store/app.store.ts");
+    const taskId = "task-geometry";
+    const message = useAppStore.getState().messagesByTask[taskId]![0]!;
+    useAppStore.setState({ messagesByTask: { [taskId]: [{ ...message, parts: [
+      { type: "tool_use", toolUseId: "plan-a", toolName: "TodoWrite", state: "output-available",
+        input: JSON.stringify({ todos: [{ content: "A", status: "completed" }, { content: "B".repeat(150), status: "in_progress" }] }) },
+      ...message.parts!,
+    ] }] } } as never);
+  });
+  const shelf = page.getByTestId("composer-shelf");
+  const count = shelf.getByTestId("composer-shelf-todo-progress");
+  await expect(count).toContainText("1/2");
+  await count.click();
+  await expect(shelf.getByTestId("shelf-plan")).toBeVisible();
+  await expect(page.getByRole("region", { name: /Approval queue|승인 대기열/ })).toBeVisible();
+  expect(await shelf.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+  await page.evaluate(async () => {
+    const { useAppStore } = await import("/src/store/app.store.ts");
+    const taskId = "task-geometry";
+    const message = useAppStore.getState().messagesByTask[taskId]![0]!;
+    useAppStore.setState({ activeTurnIdsByTask: {}, messagesByTask: { [taskId]: [
+      { ...message, parts: message.parts!.slice(0, 1) },
+    ] } } as never);
+  });
+  await expect(shelf.getByText("남은 계획", { exact: true })).toBeVisible();
+  await page.evaluate(async () => {
+    const { useAppStore } = await import("/src/store/app.store.ts");
+    const taskId = "task-geometry";
+    useAppStore.setState({ messagesByTask: { [taskId]: [
+      ...useAppStore.getState().messagesByTask[taskId]!,
+      { id: "next", role: "user", providerId: "user", model: "user", content: "Next", parts: [] },
+    ] } } as never);
+  });
+  await expect(count).toHaveCount(0);
+});
