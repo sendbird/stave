@@ -59,13 +59,13 @@ export const STAGE_BLOCK_GUIDANCE = "Continue any implementation or verification
 
 // i18n-ignore: model-facing stage reporting contract
 const REPORTING_CONTRACT = [
-  "On completion, call `stave_report_stage` with a summary of the concrete outcome, decisions and reasons, evidence, and criterion statuses.",
+  "Call `stave_report_stage` on completion with the outcome, decisions and reasons, evidence and criterion statuses.",
   STAGE_BLOCK_GUIDANCE,
-  "These stage reporting requirements take precedence over any agent-specific report format.",
-  "Never report unverified work as complete. Mark a criterion you could not check as unverified, and cite the commands and tool calls you ran. When this stage requires final checks, run them yourself as lead in the same turn you report, through `stave_run_workspace_script` for script IDs bound to this run. Rerun helper checks: their results are not this lead turn's verification. Skip only checks you already ran on this revision in this reporting turn in a way Stave recorded. Provider results may lack an exit code or a workspace revision; use a successful Stave script check of unchanged work for current verification.",
+  "Stage reporting rules take precedence over any agent-specific report format.",
+  "Never report unverified work as complete. Mark unchecked criteria unverified. Cite commands and tool calls. As lead, run required final checks in the same turn you report, through `stave_run_workspace_script` for script IDs bound to this run. Rerun helper checks yourself. Skip only checks you already ran on this revision in this reporting turn in a way Stave recorded. Provider results may lack an exit code or a workspace revision; use a successful Stave script check of unchanged work for current verification.",
   "Copy each reported criterion's exact text. Put evidence and caveats in `evidence`.",
-  "Required criteria must be met: stage criteria before advancing, assignment criteria at the end. Label additional, optional checks with required: false and their actual status; do not downgrade user requirements or stage requirements to optional.",
-  "Do only this stage. Stave starts the next stage after your report, so do not begin later stages in this turn.",
+  "Required criteria must be met: stage criteria before advancing, assignment criteria at the end. Report actual statuses. Use required: false only for optional extras, never for user or stage requirements.",
+  "Stave starts the next stage after your report, so do not begin later stages in this turn.",
 ].join("\n\n");
 
 const PUBLISH_RULE =
