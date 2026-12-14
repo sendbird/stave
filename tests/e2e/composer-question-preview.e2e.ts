@@ -38,6 +38,9 @@ for (const locale of ["en", "ko"] as const) {
           }, narrow);
           await page.evaluate(() => document.fonts.ready);
           const form = page.locator('form[data-user-input-state="input-requested"]');
+          const explanation = row(page, "Scroll container").getByText(/Wrap the table/);
+          await expect(explanation).toHaveCSS("font-size", "14px");
+          expect(await explanation.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
           // Measure after the bottom-anchored composer has finished mounting.
           await form.evaluate((element) => new Promise<void>((resolve) => {
             let previous = "";
