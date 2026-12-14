@@ -26,9 +26,8 @@ export default defineConfig({
       alias: srcAlias,
     },
     build: {
-      externalizeDeps: {
-        include: mainExternalDeps,
-      },
+      // Bundle dependencies unless the explicit Rolldown list leaves them external.
+      externalizeDeps: false,
       rolldownOptions: {
         external: mainExternalDeps,
         input: {
@@ -56,9 +55,8 @@ export default defineConfig({
       alias: srcAlias,
     },
     build: {
-      externalizeDeps: {
-        include: preloadExternalDeps,
-      },
+      // A sandboxed preload can require Electron, but cannot load npm packages.
+      externalizeDeps: false,
       rolldownOptions: {
         external: preloadExternalDeps,
         input: {
