@@ -63,7 +63,8 @@ export function mountSplit() {
   hostRoot().render(
     <TaskScopeProvider taskId="scoped">
       <ComposerContextDock />
-      <TaskExecutionSummarySurface summary={summary} layout="panel" compact />
+      <TaskExecutionSummarySurface summary={summary} layout="panel" compact
+        showLatestActivity={false} omitKeys={["elapsed", "agents"]} omitUnreported />
     </TaskScopeProvider>,
   );
 }

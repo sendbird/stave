@@ -84,8 +84,8 @@ export const summaryStyles = stylex.create({
     borderStyle: "solid",
     borderWidth: vars["--aui-border-width-hairline"],
     display: "flex",
+    // Align figures from the top even when only one tile has a meter below it.
     flexDirection: "column",
-    justifyContent: "space-between",
     minWidth: 0,
     overflow: "hidden",
     paddingBlock: 10,

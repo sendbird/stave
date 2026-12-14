@@ -361,3 +361,29 @@ for (const [lang, theme, density, width] of [["en", "light", "regular", 480], ["
     await expect(panel.getByText("The client already sends page numbers.")).toBeVisible();
   });
 }
+
+for (const [lang, theme, density] of [["en", "light", "regular"], ["ko", "dark", "compact"]] as const) {
+  test(`task summary aligns figures with and without a meter in ${lang}/${theme}/${density}`, async ({ page }) => {
+    await open(page, `lang=${lang}&theme=${theme}&density=${density}`);
+    await page.evaluate(async () => (await import("/tests/e2e/fixtures/turn-outputs.tsx")).mountSplit());
+    const summary = page.locator('[data-output-test] [data-summary-layout="panel"]');
+    await expect(summary.locator("[data-metric]")).toHaveCount(2);
+    await page.evaluate(() => document.fonts.ready);
+    const usage = summary.locator('[data-metric="usage"] dd');
+    const context = summary.locator('[data-metric="headroom"] dd');
+    for (const width of [410, 300]) {
+      await summary.evaluate((node, width) => { node.style.width = `${width}px`; }, width);
+      const left = (await usage.boundingBox())!;
+      const right = (await context.boundingBox())!;
+      // Shared grid edges may round to adjacent device pixels.
+      if (width === 410) {
+        expect(right.x).toBeGreaterThan(left.x);
+        expect(Math.abs(left.y - right.y)).toBeLessThanOrEqual(0.5);
+      } else {
+        expect(right.y).toBeGreaterThan(left.y + left.height);
+        expect(Math.abs(left.x - right.x)).toBeLessThanOrEqual(0.5);
+      }
+      expect(await summary.evaluate((node) => node.scrollWidth - node.clientWidth)).toBe(0);
+    }
+  });
+}
