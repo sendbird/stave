@@ -11,7 +11,7 @@ test("palette opens cleanup, archive can be undone and archived work restored", 
   await row.getByRole("checkbox").click();
   await page.getByRole("button", { name: "Archive (1)", exact: true }).click();
   await expect(page.getByRole("dialog").last()).toContainText("tasks, messages and history");
-  await page.getByRole("button", { name: "Archive", exact: true }).click();
+  await page.getByRole("button", { name: "Remove 1 workspace folder", exact: true }).click();
   await expect(row).toContainText("Archived");
   await page.getByRole("button", { name: "Undo archive" }).click();
   await expect(row).not.toContainText("Archived");
@@ -43,7 +43,7 @@ test("blocked rows cannot be selected, zero-count actions are hidden and archive
   const reversible = footer.getByRole("group", { name: "Reversible actions" });
   const destructive = footer.getByRole("group", { name: "Destructive actions" });
   await expect(reversible.getByRole("button")).toHaveText(["Archive (1)", "Restore (1)"]);
-  await expect(destructive.getByRole("button")).toHaveText(["Delete permanently (2)"]);
+  await expect(destructive.getByRole("button")).toHaveText(["Delete permanently (1)"]);
   await expect(footer.getByRole("button", { name: /^Delete branches/ })).toHaveCount(0);
 });
 
@@ -77,7 +77,7 @@ test("a successful list retry cannot release a pending archive", async ({ page }
   await row.getByRole("checkbox").click();
   const archive = dialog.getByRole("button", { name: "Archive (1)", exact: true });
   await archive.click();
-  await page.getByRole("button", { name: "Archive", exact: true }).click();
+  await page.getByRole("button", { name: "Remove 1 workspace folder", exact: true }).click();
   // A read never runs while the archive is pending, so nothing can re-enable it early,
   // not even a cleanup change reported from elsewhere.
   await expect(retry).toHaveCount(0);
@@ -187,6 +187,7 @@ for (const width of [1440, 1024]) for (const [lang, theme, density] of [["en", "
 }
 
 test("mixed selection reports a blocked item and long lists virtualize", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 1100 });
   await page.goto("/?stavePreview=command-palette&cleanupPreview=1&many=1");
   await page.getByPlaceholder("Find a command, task, workspace, or setting").fill("Clean up workspaces");
   await page.getByText("Clean up workspaces", { exact: true }).click();
@@ -205,7 +206,7 @@ test("mixed selection reports a blocked item and long lists virtualize", async (
   await expect(page.getByRole("button", { name: "Archive (2)", exact: true })).toBeEnabled();
   expect(await page.locator('[data-testid^="cleanup-row-"]').count()).toBeLessThan(80);
   await page.getByRole("button", { name: "Archive (2)", exact: true }).click();
-  await page.getByRole("button", { name: "Archive", exact: true }).click();
+  await page.getByRole("button", { name: "Remove 2 workspace folders", exact: true }).click();
   await expect(page.getByRole("status")).toContainText("Completed 1; skipped 1.");
   await expect(page.getByTestId("cleanup-row-cleanup-dirty")).toContainText("Changed files");
 });
@@ -232,12 +233,12 @@ test("permanent delete confirmation focuses Cancel, ignores Enter and isolates E
   await page.goto("/?stavePreview=command-palette&cleanupPreview=1");
   await page.getByPlaceholder("Find a command, task, workspace, or setting").fill("Clean up workspaces");
   await page.getByText("Clean up workspaces", { exact: true }).click();
-  const row = page.getByTestId("cleanup-row-cleanup-one");
+  const row = page.getByTestId("cleanup-row-cleanup-archived");
   await row.getByRole("checkbox").click();
   await page.getByRole("button", { name: "Delete permanently (1)", exact: true }).click();
   const confirmation = page.getByRole("dialog").last();
   await expect(confirmation.getByRole("button", { name: "Cancel", exact: true })).toBeFocused();
-  await confirmation.getByRole("button", { name: "Confirm action", exact: true }).focus();
+  await confirmation.getByRole("button", { name: "Delete history permanently", exact: true }).focus();
   await page.keyboard.press("Enter");
   await expect(confirmation).toBeVisible();
   await page.keyboard.press("Escape");
@@ -298,7 +299,7 @@ for (const [lang, theme] of [["en", "light"], ["ko", "dark"]] as const) {
     const confirmation = page.getByRole("dialog").last();
     const save = confirmation.getByRole("checkbox", { name: lang === "en" ? "Save uncommitted changes and archive" : "커밋하지 않은 변경 사항을 저장하고 보관" });
     await expect(save).not.toBeChecked();
-    const confirm = confirmation.getByRole("button", { name: lang === "en" ? "Archive" : "보관하기", exact: true });
+    const confirm = confirmation.getByRole("button", { name: lang === "en" ? "Remove 1 workspace folder" : "작업 폴더 1개 제거", exact: true });
     await expect(confirm).toBeDisabled();
     await save.click();
     await expect(confirm).toBeEnabled();
@@ -337,7 +338,7 @@ for (const [lang, theme] of [["en", "light"], ["ko", "dark"]] as const) {
     const row = page.getByTestId("cleanup-row-cleanup-one");
     await row.getByRole("checkbox").click();
     await page.getByRole("button", { name: pick("Archive (1)", "보관 (1)"), exact: true }).click();
-    await page.getByRole("button", { name: pick("Archive", "보관하기"), exact: true }).click();
+    await page.getByRole("button", { name: pick("Remove 1 workspace folder", "작업 폴더 1개 제거"), exact: true }).click();
     const retry = page.getByRole("button", { name: pick("Retry archive", "보관 다시 시도"), exact: true });
     const keep = page.getByRole("button", { name: pick("Archive and keep files on disk", "파일을 디스크에 남기고 보관"), exact: true });
     await expect(retry).toBeVisible();
@@ -478,7 +479,7 @@ for (const [width, lang, theme] of [[1440, "en", "light"], [1024, "ko", "dark"],
       await page.screenshot({ animations: "disabled", path: `${shots}/subagents-${lang}-${theme}-${width}-confirm.png` });
     }
     // Enter never confirms a removal that cannot be undone.
-    const confirm = confirmation.getByRole("button", { name: pick("Confirm action", "작업 확인"), exact: true });
+    const confirm = confirmation.getByRole("button", { name: pick("Remove 1 workspace folder", "작업 폴더 1개 제거"), exact: true });
     await confirm.focus();
     await page.keyboard.press("Enter");
     await expect(confirmation).toBeVisible();
@@ -504,7 +505,7 @@ test("a sub-agent worktree that changed after listing is reported and kept", asy
   await page.getByRole("button", { name: "Select all ready" }).click();
   await expect(page.getByTestId("cleanup-subagent-row-agent-d4e5f6").getByRole("checkbox")).not.toBeChecked();
   await page.getByRole("button", { name: "Remove worktrees (2)", exact: true }).click();
-  await page.getByRole("button", { name: "Confirm action" }).click();
+  await page.getByRole("button", { name: "Remove 2 workspace folders" }).click();
   await expect(page.getByRole("status").filter({ hasText: "Completed" })).toHaveText("Completed 0; skipped 2.");
   await expect(page.locator("[data-cleanup-subagent-results]")).toContainText("agent-a1b2c3 · Changed files");
   await expect(ready).toBeVisible();
@@ -573,7 +574,7 @@ test("initial checks and disk scans show progress and can be cancelled", async (
     const original = list();
     const requests: Array<{ requestId: string | undefined; finish: () => void }> = [];
     const cancelled: string[] = [];
-    api.list = (args) => new Promise(resolve => requests.push({
+    api.list = (args) => args?.registryOnly ? Promise.reject() : new Promise(resolve => requests.push({
       requestId: args?.requestId,
       finish: () => { void original.then(resolve); },
     }));
@@ -645,7 +646,7 @@ for (const dismiss of ["stop", "close"] as const) {
     });
     await page.getByRole("button", { name: "Archive (2)", exact: true }).click();
     await page.getByRole("checkbox", { name: "Save uncommitted changes and archive" }).click();
-    await page.getByRole("button", { name: "Archive", exact: true }).click();
+    await page.getByRole("button", { name: "Remove 2 workspace folders", exact: true }).click();
     await expect(page.getByRole("dialog", { name: "Clean up workspaces" }).getByRole("status")).toHaveText("Archiving workspaces…");
     if (dismiss === "close") {
       await page.getByRole("button", { name: "Close", exact: true }).click();
@@ -696,7 +697,7 @@ for (const outcome of ["cancel", "fail"] as const) {
     }, outcome);
     await active.getByRole("checkbox").click();
     await page.getByRole("button", { name: "Archive (1)", exact: true }).click();
-    await page.getByRole("button", { name: "Archive", exact: true }).click();
+    await page.getByRole("button", { name: "Remove 1 workspace folder", exact: true }).click();
     if (outcome === "cancel") {
       await page.getByRole("button", { name: "Cancel checks" }).click();
       await expect(page.getByText("Cancelled.", { exact: true })).toBeVisible();
@@ -754,12 +755,11 @@ for (const [lang, theme] of [["en", "light"], ["ko", "dark"]] as const) {
 }
 
 for (const lang of ["en", "ko"] as const) {
-  test(`tidy finished workspaces reports what it did in one notice and shows why the rest was left (${lang})`, async ({ page }) => {
+  test(`tidy previews what is kept and runs only the confirmed selection (${lang})`, async ({ page }) => {
     const copy = lang === "en"
-      ? { query: "tidy", command: "Tidy finished workspaces", done: "Workspaces archived: 1 · Left: 1", left: "Uncommitted changes: 1", why: "See why", center: "Clean up workspaces", blocker: "Changed files", archived: "Archived" }
-      : { query: "정리", command: "끝난 워크스페이스 정리", done: "보관한 워크스페이스 1개 · 남겨 둔 항목 1개", left: "커밋하지 않은 변경 1개", why: "이유 보기", center: "워크스페이스 정리", blocker: "변경된 파일", archived: "보관됨" };
-    await page.goto(`/?stavePreview=command-palette&cleanupPreview=1&toasts=1&lang=${lang}`);
-    // The preview installs the simulated host with the palette.
+      ? { query: "tidy", command: "Tidy finished workspaces", done: "Workspaces archived: 1 · Left: 0", remove: "Remove 1 workspace folder", blocker: "Changed files" }
+      : { query: "정리", command: "끝난 워크스페이스 정리", done: "보관한 워크스페이스 1개 · 남겨 둔 항목 0개", remove: "작업 폴더 1개 제거", blocker: "변경된 파일" };
+    await page.goto(`/?stavePreview=command-palette&cleanupPreview=1&lang=${lang}`);
     await expect(page.locator("input[data-slot=command-input]")).toBeVisible();
     const requests = await page.evaluateHandle(() => {
       const api = window.api!.workspaceCleanup!;
@@ -770,15 +770,16 @@ for (const lang of ["en", "ko"] as const) {
     });
     await page.locator("input[data-slot=command-input]").fill(copy.query);
     await page.getByText(copy.command, { exact: true }).click();
-    // One host call for the open project, no confirmation in between.
-    await expect(page.getByText(copy.done, { exact: true })).toBeVisible();
-    expect(await requests.jsonValue()).toEqual([{ repositoryPath: "/tmp/preview/shop" }]);
-    await expect(page.getByText(copy.left, { exact: true })).toBeVisible();
-    await expect(page.getByRole("dialog", { name: copy.center })).toHaveCount(0);
-    await page.getByRole("button", { name: copy.why }).click();
-    const dialog = page.getByRole("dialog", { name: copy.center });
-    await expect(dialog.getByTestId("cleanup-row-cleanup-dirty")).toContainText(copy.blocker);
-    await expect(dialog.getByTestId("cleanup-row-cleanup-one")).toContainText(copy.archived);
+    const dialog = page.getByRole("dialog", { name: copy.command });
+    await expect(dialog).toContainText(copy.blocker);
+    expect(await requests.jsonValue()).toEqual([{ repositoryPath: "/tmp/preview/shop", dryRun: true, includeSelection: true }]);
+    await dialog.getByRole("checkbox", { name: "Finished work", exact: true }).check();
+    await dialog.getByRole("button", { name: copy.remove, exact: true }).click();
+    await expect(dialog.getByText(copy.done, { exact: true })).toBeVisible();
+    expect(await requests.jsonValue()).toEqual([
+      { repositoryPath: "/tmp/preview/shop", dryRun: true, includeSelection: true },
+      { repositoryPath: "/tmp/preview/shop", confirmed: [{ workspaceId: "cleanup-one", branch: "feat/finished", path: "/tmp/cleanup-preview/finished", tip: "1".repeat(40) }], deleteBranch: false },
+    ]);
   });
 }
 
@@ -810,7 +811,7 @@ test("archive confirmation keeps the original targets and stops when a new run a
     window.dispatchEvent(new Event("stave:workspace-cleanup-changed"));
   });
   await expect(dialog.getByRole("alert")).toContainText("A run is active");
-  await expect(dialog.getByRole("button", { name: "Archive", exact: true })).toHaveCount(0);
+  await expect(dialog.getByRole("button", { name: "Remove 1 workspace folder", exact: true })).toHaveCount(0);
   expect(await targets.innerText()).toBe(before);
   await dialog.getByRole("button", { name: "Cancel" }).click();
   await expect(page.getByTestId("cleanup-row-cleanup-one").getByRole("checkbox")).not.toBeChecked();
@@ -831,14 +832,14 @@ test("archive confirmation for an external folder never promises to remove it", 
   const dialog = page.getByRole("dialog").last();
   await expect(dialog.locator("[data-cleanup-keeps]")).toContainText("external folders");
   await expect(dialog.locator("[data-cleanup-removes]")).toHaveCount(0);
-  await expect(dialog.getByRole("button", { name: "Archive", exact: true })).toBeEnabled();
+  await expect(dialog.getByRole("button", { name: "Archive link only", exact: true })).toBeEnabled();
 });
 
 test("archive warning opens the exact new run without executing an archive", async ({ page }) => {
   await openCleanupFor(page, "cleanup-one");
   await page.getByRole("button", { name: "Archive (1)", exact: true }).click();
   const dialog = page.getByRole("dialog").last();
-  await expect(dialog.getByRole("button", { name: "Archive", exact: true }).locator("svg")).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Remove 1 workspace folder", exact: true })).toBeVisible();
   const target = await page.evaluateHandle(async () => {
     const { useFleetAgentRunsStore } = await import("/src/store/fleet-agent-runs-store.ts");
     const { useAppStore } = await import("/src/store/app.store.ts");
@@ -848,9 +849,35 @@ test("archive warning opens the exact new run without executing an archive", asy
     useFleetAgentRunsStore.setState({ details: { "new-run": { agentRun, stages: [{ status: "running" }] } } });
     return opened;
   });
-  await expect(dialog.getByRole("button", { name: "Archive", exact: true })).toHaveCount(0);
+  await expect(dialog.getByRole("button", { name: "Remove 1 workspace folder", exact: true })).toHaveCount(0);
   await dialog.getByRole("button", { name: "Open task" }).click();
   expect(await target.jsonValue()).toEqual([{ repositoryPath: "/tmp/cleanup-preview", workspaceId: "cleanup-one",
     taskId: "new-task", target: { kind: "run", agentRunId: "new-run" } }]);
   await target.dispose();
+});
+
+
+test("automatic tidy previews candidates and saves only after explicit confirmation", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 840 });
+  await page.goto("/?stavePreview=command-palette&cleanupPreview=1&theme=dark");
+  await page.waitForFunction(() => Boolean(window.api?.workspaceCleanup));
+  const requests = await page.evaluateHandle(async () => {
+    const api = window.api!.workspaceCleanup!;
+    const writes: unknown[] = [];
+    const original = api.automaticTidy!;
+    api.automaticTidy = async change => { if (change) writes.push(change); return original(change); };
+    const { setAutomaticTidy } = await import("/src/components/layout/workspace-tidy.ts");
+    setAutomaticTidy("/tmp/preview/shop", true);
+    return writes;
+  });
+  const dialog = page.getByRole("dialog", { name: "Review automatic tidy" });
+  await expect(dialog).toContainText("Finished work");
+  const delay = dialog.getByRole("combobox", { name: "Wait after the first eligible check" });
+  await expect(delay).toHaveValue("24");
+  expect(await requests.jsonValue()).toEqual([]);
+  await expect.poll(() => dialog.evaluate(node => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(1);
+  await delay.selectOption("168");
+  await dialog.getByRole("button", { name: "Enable automatic tidy" }).click();
+  await expect(dialog).toHaveCount(0);
+  expect(await requests.jsonValue()).toEqual([{ repositoryPath: "/tmp/preview/shop", enabled: true, delayHours: 168 }]);
 });

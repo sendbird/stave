@@ -4,7 +4,7 @@ import { DEFAULT_WORKSPACE_CLEANUP_POLICY, type SubAgentWorktreeRow, type Worksp
 export function installCleanupFixture() {
   const params = new URLSearchParams(window.location.search);
   if (!params.has("cleanupPreview")) return;
-  const base: WorkspaceCleanupRow = { id: "cleanup-one", repositoryPath: "/tmp/cleanup-preview", repositoryName: "tools", name: "Finished work", path: "/tmp/cleanup-preview/finished", branch: "feat/finished", archived: false, branchOnly: false, readOnly: false, archivedAt: null, lastActive: "2026-10-01T00:00:00.000Z", blockers: [], reasons: ["prMerged", "inactive:30"], bytes: 48 * 1024 * 1024, branchDeletable: true };
+  const base: WorkspaceCleanupRow = { id: "cleanup-one", repositoryPath: "/tmp/cleanup-preview", repositoryName: "tools", name: "Finished work", path: "/tmp/cleanup-preview/finished", branch: "feat/finished", archived: false, branchOnly: false, readOnly: false, archivedAt: null, lastActive: "2026-10-01T00:00:00.000Z", blockers: [], reasons: ["prMerged", "inactive:30"], checkoutTip: "1".repeat(40), bytes: 48 * 1024 * 1024, branchDeletable: true };
   let rows: WorkspaceCleanupRow[] = [base, { ...base, id: "cleanup-dirty", name: "Uncommitted work", path: "/tmp/cleanup-preview/dirty", blockers: ["changedFiles"] }, { ...base, id: "cleanup-archived", name: "Earlier work", archived: true, archivedAt: "2026-11-01T00:00:00.000Z", bytes: 0 }];
   if (params.has("cleanupSavePreview")) {
     Object.assign(rows.find(row => row.id === "cleanup-dirty")!, { blockers: ["changedFiles", "unpushedCommits"], canSaveChanges: true });
@@ -41,11 +41,12 @@ export function installCleanupFixture() {
     runNow: async () => ({ results: [] }),
     // The host decides what is finished; here every unblocked active row is, and a blocked one is left.
     tidy: async (args) => {
-      const active = rows.filter(row => !row.archived && !row.branchOnly);
+      const active = rows.filter(row => !row.archived && !row.branchOnly && (!args.confirmed || args.confirmed.some(target => target.workspaceId === row.id)));
       const finished = active.filter(row => row.blockers.length === 0);
-      for (const row of finished) { row.archived = true; row.archivedAt = new Date().toISOString(); }
+      if (!args.dryRun) for (const row of finished) { row.archived = true; row.archivedAt = new Date().toISOString(); }
       return { repositoryPath: args.repositoryPath,
-        archived: finished.map(row => ({ workspaceId: row.id, name: row.name, branch: row.branch, evidence: "pullRequest" as const })),
+        archived: finished.map(row => ({ workspaceId: row.id, name: row.name, branch: row.branch, evidence: "pullRequest" as const,
+          ...(args.dryRun && args.includeSelection ? { selection: { workspaceId: row.id, branch: row.branch, path: row.path, tip: row.checkoutTip! }, bytes: row.bytes } : {}) })),
         left: active.filter(row => row.blockers.length > 0).map(row => ({ id: row.id, name: row.name, branch: row.branch,
           reason: row.blockers.includes("changedFiles") ? "uncommittedChanges" as const : "checkFailed" as const, detail: row.blockers.join(",") })) };
     },

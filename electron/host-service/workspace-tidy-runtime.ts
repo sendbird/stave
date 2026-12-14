@@ -30,7 +30,7 @@ export interface WorkspaceTidyPorts {
   store: () => { loadRepositoryRegistry(): Array<{ repositoryPath: string; defaultBranch: string; linkedWorkspacePaths?: string[] }> };
   git: MergeEvidenceGit;
   /** One repository's cleanup rows from a plain list. */
-  rows: (repositoryPath: string) => Promise<WorkspaceCleanupRow[]>;
+  rows: (repositoryPath: string, selected?: ReadonlySet<string>) => Promise<WorkspaceCleanupRow[]>;
   /**
    * The ordinary archive without a confirmation. `guard` runs once the workspace's execution
    * is stopped, with the row as the action just read it again.
@@ -50,8 +50,13 @@ export interface WorkspaceTidyPorts {
   archiveFilesUnsafe: (workspacePath: string, workspaceId: string) => Promise<string | null>;
   /** An automatic action on this row failed within the last day. */
   recentlyFailed: (repositoryPath: string, rowId: string) => boolean;
+  restoredByUser?: (repositoryPath: string, rowId: string) => boolean;
   /** Canonical paths of the repositories that tidy automatically, in the cleanup state. */
-  automatic: { read: () => string[]; write: (paths: string[]) => void };
+  automatic: {
+    read: () => string[];
+    write: (paths: string[], change?: WorkspaceAutomaticTidyArgs) => void;
+    waiting?: (repositoryPath: string, candidates: { id: string; tip: string }[]) => ReadonlySet<string>;
+  };
 }
 
 /**
@@ -107,12 +112,12 @@ export function createWorkspaceTidy(ports: WorkspaceTidyPorts) {
     return { evidence: null, reached, tip };
   }
 
-  async function plan(repository: NonNullable<ReturnType<typeof registered>>, automatic: boolean): Promise<Planned[]> {
+  async function plan(repository: NonNullable<ReturnType<typeof registered>>, automatic: boolean, selected?: ReadonlySet<string>): Promise<Planned[]> {
     const { repositoryPath } = repository;
     const defaultBranch = repository.defaultBranch || "main";
     const linked = new Set((repository.linkedWorkspacePaths ?? []).map(canonical));
     // Leftover branches and archived workspaces are not tidied, so nothing is read for them.
-    const rows = (await ports.rows(repositoryPath)).filter(row => !row.branchOnly && !row.archived);
+    const rows = (await ports.rows(repositoryPath, selected)).filter(row => !row.branchOnly && !row.archived && (!selected || selected.has(row.id)));
     const facts = rows.map(row => ({ row, linked: Boolean(row.path) && linked.has(canonical(row.path)), held: heldBy(row, repositoryPath) }));
     const first = facts.map(item => classifyTidyRow(item));
     const bases = await defaultBranchCommits(ports.git, repositoryPath, defaultBranch).catch(() => []);
@@ -137,6 +142,7 @@ export function createWorkspaceTidy(ports: WorkspaceTidyPorts) {
           if (unsafe) decision = { kind: "left", reason: tidyLeftReason([unsafe]), detail: unsafe };
         }
         // A row whose automatic action failed is not retried for a day, as in the scheduled cleanup.
+        if (decision.kind === "tidy" && automatic && ports.restoredByUser?.(repositoryPath, row.id)) decision = { kind: "left", reason: "needsYou", detail: "recentlyRestored" };
         if (decision.kind === "tidy" && automatic && ports.recentlyFailed(repositoryPath, row.id)) decision = { kind: "left", reason: "checkFailed", detail: "automaticRetryLater" };
         if (decision.kind === "tidy" || decision.kind === "left") planned[index] = { row, decision, tip, ...(pullRequest ? { pullRequest } : {}) };
       }
@@ -156,22 +162,38 @@ export function createWorkspaceTidy(ports: WorkspaceTidyPorts) {
     const report: WorkspaceTidyReport = { repositoryPath, archived: [], left: [] };
     const leave = (row: WorkspaceCleanupRow, reason: WorkspaceTidyReport["left"][number]["reason"], detail: string | null) =>
       report.left.push({ id: row.id, name: row.name, branch: row.branch, reason, detail });
-    for (const { row, decision, tip, pullRequest } of await plan(repository, automatic)) {
+    const confirmed = args.confirmed && new Map(args.confirmed.map(target => [target.workspaceId, target]));
+    const planned = await plan(repository, automatic, confirmed && new Set(confirmed.keys()));
+    const waiting = automatic && !args.dryRun
+      ? ports.automatic.waiting?.(repositoryPath, planned.flatMap(item => item.decision.kind === "tidy" ? [{ id: item.row.id, tip: item.tip }] : []))
+      : undefined;
+    for (const { row, decision, tip, pullRequest } of planned) {
+      const target = confirmed?.get(row.id);
+      if (confirmed && !target) continue;
+      confirmed?.delete(row.id);
+      const observedTip = row.checkoutTip ?? tip;
+      if (target && (target.branch !== row.branch || target.path !== row.path || (observedTip && target.tip !== observedTip))) {
+        leave(row, "checkFailed", "checkoutTipChanged");
+        continue;
+      }
       if (decision.kind === "left") { leave(row, decision.reason, decision.detail); continue; }
+      if (waiting?.has(row.id)) { leave(row, "checkFailed", "automaticTidyDelay"); continue; }
       // Turning automatic tidying off stops a sweep that is already under way.
       if (automatic && !args.dryRun && !automaticOn(repositoryPath)) { leave(row, "checkFailed", "automaticTidyOff"); continue; }
       let failure: string | null = null;
+      let detail: string | null = null;
       if (!args.dryRun) {
         // The plan can be minutes old by the last row: the action proves both conditions again,
         // for the row as it is now.
         const check = async (current: WorkspaceCleanupRow) => {
           // The workspace was moved to another branch since the plan; the evidence is about the old one.
-          if (current.branch !== row.branch || current.branchOnly) return "ownershipChanged";
+          if (current.branch !== row.branch || current.path !== row.path || current.branchOnly) return "ownershipChanged";
           const held = heldBy(row, repositoryPath);
           if (held) return held;
           const unsafe = await ports.archiveFilesUnsafe(current.path, row.id);
           if (unsafe) return unsafe;
           const moved = await branchTip(repositoryPath, row.branch) !== tip;
+          if ((target || automatic) && moved) return "checkoutTipChanged";
           // Git is read again every time. A pull request that merged this tip stays merged, so it is
           // not asked for again; a branch that moved is read in full, its own pull request included.
           const fresh = await readEvidence(repositoryPath, defaultBranch, row.branch, undefined, moved ? undefined : pullRequest ?? null);
@@ -185,12 +207,23 @@ export function createWorkspaceTidy(ports: WorkspaceTidyPorts) {
           return refused ?? (automatic && !automaticOn(repositoryPath) ? "automaticTidyOff" : null);
         };
         // One failing row is reported and the rest still run.
-        const result = await ports.act({ action: "archive", workspaceId: row.id, repositoryPath }, automatic, guard)
+        const result = await ports.act({
+          action: "archive", workspaceId: row.id, repositoryPath,
+          ...(target ? { confirmedCheckout: { path: target.path, branch: target.branch, tip: target.tip, linked: false }, deleteBranch: args.deleteBranch === true } : {}),
+        }, automatic, guard)
           .catch((error): WorkspaceCleanupResult => ({ ok: false, workspaceId: row.id, action: "archive", reason: error instanceof Error ? error.message : "cleanupFailed" }));
         failure = result.ok ? null : result.reason ?? "cleanupFailed";
+        detail = result.ok ? result.reason : null;
       }
       if (failure) leave(row, tidyLeftReason(tidyReasonCodes(failure)), failure);
-      else report.archived.push({ workspaceId: row.id, name: row.name, branch: row.branch, evidence: decision.evidence });
+      else report.archived.push({
+        workspaceId: row.id, name: row.name, branch: row.branch, evidence: decision.evidence,
+        ...(args.dryRun && args.includeSelection ? { selection: { workspaceId: row.id, path: row.path, branch: row.branch, tip }, bytes: row.bytes } : {}),
+        ...(detail ? { detail } : {}),
+      });
+    }
+    for (const target of confirmed?.values() ?? []) {
+      report.left.push({ id: target.workspaceId, name: target.branch, branch: target.branch, reason: "checkFailed", detail: "ownershipChanged" });
     }
     return report;
   }
@@ -210,14 +243,14 @@ export function createWorkspaceTidy(ports: WorkspaceTidyPorts) {
   /** Reads the repositories that tidy automatically; with a change, turns one registered repository on or off first. */
   function automaticTidy(change?: WorkspaceAutomaticTidyArgs): WorkspaceAutomaticTidyResult {
     if (change) {
-      const { repositoryPath, enabled } = WorkspaceAutomaticTidyArgsSchema.parse(change);
+      const { repositoryPath, enabled, delayHours } = WorkspaceAutomaticTidyArgsSchema.parse(change);
       const repository = registered(repositoryPath);
       if (!repository) throw new Error("repositoryNotRegistered");
       // Paths of repositories that are no longer registered are dropped on the way.
       const paths = new Set(automaticRepositories().map(repo => canonical(repo.repositoryPath)));
       if (enabled) paths.add(canonical(repository.repositoryPath));
       else paths.delete(canonical(repository.repositoryPath));
-      ports.automatic.write([...paths]);
+      ports.automatic.write([...paths], { repositoryPath: canonical(repository.repositoryPath), enabled, delayHours });
     }
     return { repositories: automaticRepositories().map(repo => repo.repositoryPath) };
   }

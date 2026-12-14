@@ -1843,11 +1843,11 @@ async function handleAccountRequest(request: AnyHostServiceRequestEnvelope) {
     }
     case "workspace.cleanup-list": {
       // Main adds the sub-agent worktrees Activity sees running; the renderer's own arguments stay strict.
-      const { runningAgentWorktrees, scanDisk, requestId } = WorkspaceCleanupListArgsSchema.extend({ runningAgentWorktrees: RunningAgentWorktreesSchema.optional() }).parse(request.params);
+      const { runningAgentWorktrees, requestId, ...options } = WorkspaceCleanupListArgsSchema.extend({ runningAgentWorktrees: RunningAgentWorktreesSchema.optional() }).parse(request.params);
       const controller = new AbortController();
       if (requestId) cleanupLists.set(requestId, controller);
       try {
-        const listed = await workspaceCleanupRuntime.listForDialog(scanDisk, runningAgentWorktrees, requestId ? controller.signal : undefined);
+        const listed = await workspaceCleanupRuntime.listForDialog(options.scanDisk, runningAgentWorktrees, requestId ? controller.signal : undefined, options);
         await respond(request.id, listed);
       } finally {
         controller.abort();

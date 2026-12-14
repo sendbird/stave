@@ -56,8 +56,9 @@ The cleanup center is available to everyone, independently of Developer mode.
 Open **Clean up workspaces** from the command palette, a repository menu in the
 sidebar, or the Bridge header. Resource Manager retains its shortcut.
 
-The center groups all registered repositories and includes active workspaces,
-archived history, and eligible branches without a workspace. Review suggestions,
+The center lists registered workspaces immediately and checks the current
+project in the background. Choose **Show all projects** for the full inventory.
+The list includes active workspaces, archived history, and eligible branches without a workspace. Review suggestions,
 blockers and optional disk usage before selecting rows. Use modifier-click,
 shift-click or **Select all ready**, then choose **Archive**, **Delete
 permanently**, **Delete branches**, or **Restore**. Results include skipped
@@ -74,9 +75,10 @@ recovery actions remain available. Run **Refresh checks** to select rows again.
 Manual archive removes a managed worktree and preserves its branch, including
 local-only commits, and all conversation history. It removes the workspace
 from the sidebar and Bridge.
-Restore recreates the worktree when the branch exists. With no saved changes,
-a missing branch opens read-only history and offers to create a new workspace with a draft based on
-that history. Archiving a linked workspace removes only its saved link and
+New managed archives keep the commit used to recreate the worktree and, if
+needed, its branch. A conflicting path or branch leaves the workspace archived.
+An older archive without a saved commit can open as read-only history if its
+branch is gone. Archiving a linked workspace removes only its saved link and
 registry entry, preserving the external worktree and branch. Restore reapplies
 the saved dependency link and initialization command; progress and failures
 are shown in the center. For older workspaces without saved creation options,
@@ -96,7 +98,9 @@ lose them; choose **Archive and keep files on disk**, or create a branch first.
 A detached workspace has no branch to delete or pull request to check, and its
 uncommitted changes cannot be saved on archive.
 
-The sidebar's **Archive** confirmation includes saving uncommitted changes.
+The sidebar's **Archive** confirmation names the effect on the folder and
+includes saving uncommitted changes. Child workspaces are included only when
+you select them in that confirmation.
 In the cleanup center, select the workspace and turn on **Save uncommitted
 changes and archive** in the confirmation. This preserves staged changes,
 unstaged changes and untracked files on a hidden local Git reference.
@@ -177,21 +181,13 @@ merged and stays.
 
 ### Tidy finished workspaces
 
-**Tidy finished workspaces** archives the finished workspaces of one project in
-a single step, without a confirmation and without options. Choose it in a
-project's menu in the workspace sidebar (the `⋯` button or a right-click on the
-project row), in the sidebar header's menu next to **Clean up workspaces** (it
-tidies the open project), or in the command palette (also for the open
-project). Agents use `stave_tidy_workspaces`.
-
-It archives every workspace whose work is finished and leaves everything else
-untouched. Tidy deletes nothing that cannot be brought back: an archived
-workspace keeps its branch, its history and its place under **Archived**, and
-**Restore** brings its checkout back. It deletes no branch, touches no leftover
-branch, never deletes an archived workspace, never fetches and never changes a
-remote. To delete local branches, use **Clean up workspaces**, where you
-confirm each deletion; with the squash-merge evidence above it accepts
-branches that were squash-merged.
+**Tidy finished workspaces** shows the finished workspaces of one project. Open
+it from the project menu or the command palette, select the folders to remove,
+and confirm. Stave checks the selected commits again and reports each folder it
+could not remove. The branch and history are kept by default. You can also
+delete eligible local branches. Restore can recreate a deleted branch from its
+archived commit. A path or branch conflict leaves the workspace archived. The
+agent tool `stave_tidy_workspaces` also supports a read-only dry run.
 
 A workspace is finished only when both hold:
 
@@ -274,18 +270,10 @@ secret-like files that fit and reports how many it skipped.
 
 Each archive is checked again right before it runs, by the host and with the
 workspace's execution stopped, exactly as an archive from the cleanup center.
-A workspace that was moved to another branch since Tidy started and work that
-started meanwhile are left. A branch that moved to another commit is judged
-again for that commit: Git is read again, and its pull request too when Git's
-history alone does not prove the new commit. It is archived only when the new
-commit has evidence of its own.
-
-When it finishes, one notice reports how many workspaces were archived and how
-many were left, grouped by reason: in use, waiting for you, uncommitted
-changes, not merged, no commits of its own, or could not be checked. **See
-why** opens **Clean up workspaces**, which lists each workspace's blockers.
-When nothing was finished, the notice says so. A workspace whose archive fails
-is counted as left with its reason and the remaining ones still run.
+If a confirmed workspace's path or commit changes, or a new turn starts,
+Tidy leaves it in place and reports the reason. The remaining selected
+workspaces continue. Review the per-workspace results and use **Restore** for
+an archived workspace.
 
 Pull request evidence needs the GitHub CLI (`gh`) to be installed and signed
 in. Without it, Tidy still works from the two kinds of Git evidence and leaves
@@ -294,7 +282,11 @@ what only a pull request could prove. A dry run (`stave_tidy_workspaces` with
 merge check can leave unreferenced Git objects that Git's garbage collection
 removes.
 
-**Tidy automatically** runs the same thing in the background for one project.
+**Tidy automatically** previews the candidates before you enable it for a
+project. Pick no delay, 24 hours (the initial selection), or seven days from
+the first eligible check at the same commit. It runs on the hourly schedule,
+keeps branches and history, and leaves manually restored workspaces in place.
+The other cleanup rules and the Tars archive setting keep their own schedules.
 It is off by default. Turn it on with the checkable item in the project's
 sidebar menu or with the project's checkbox in **Settings > Workspaces**. Stave
 then tidies that project about once an hour and shortly after it starts, with
@@ -308,7 +300,7 @@ read the setting, it does not tidy.
 
 Claude Code sub-agents started with worktree isolation leave Git worktrees at
 `<project>/.claude/worktrees/agent-<id>`, usually on a `worktree-agent-<id>`
-branch. The cleanup center lists them for every registered project in a
+branch. The cleanup center lists them for the current project, or for every project when you widen the scope, in a
 **Left by sub-agents** section: "Worktrees left by Claude Code sub-agents. The
 branch is kept." Each row shows the folder, project, branch (or **Detached
 HEAD**), path, size when measured, and what blocks removal.

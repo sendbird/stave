@@ -31,3 +31,12 @@ test("automatic tidy runs only for opted-in repositories, records its actions as
   expect(executed.stderr).toBe("");
   expect(executed.status).toBe(0);
 }, 120_000);
+
+test.each([
+  ["confirmed", "confirmed tidy rejects a moved tip and restores a safely deleted branch"],
+  ["delay", "automatic tidy waits for the selected delay and leaves restored workspaces"],
+])("%s: %s", (scenario) => {
+  const executed = run(scenario);
+  expect(executed.stderr).toBe("");
+  expect(executed.status).toBe(0);
+}, 120_000);

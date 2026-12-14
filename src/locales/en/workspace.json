@@ -102,6 +102,7 @@
     "loadFailed": "Couldn't read the branches."
   },
   "cleanupDialog": {
+    "allProjects": "Show all projects",
     "title": "Clean up workspaces",
     "description": "{{repository}} · Review inactive workspaces before removing them.",
     "currentRepository": "Current repository",
@@ -521,7 +522,7 @@
     "text2": "1 item needs attention{{scope}}: {{reason}}",
     "valueNeedAttentionvalueMostUrgentValue": "{{value1}} need attention{{scope}}, most urgent: {{reason}}",
     "archiveWorkspaceValueItIsALinked": "Archive workspace \"{{value1}}\"? Its external worktree and branch are kept, along with all tasks, messages and history. Restore it from Archived or Clean up workspaces.",
-    "archiveWorkspaceValueStaveWillRemoveThe": "Archive workspace \"{{value1}}\"? Stave saves any uncommitted changes before removing the worktree. Stave keeps sensitive Git-ignored files such as .env files for restore. Other ignored files, including dependencies, build output and caches, are deleted. The branch, including local commits, and conversation history are kept. Restore it from Archived or Clean up workspaces.",
+    "archiveWorkspaceValueStaveWillRemoveThe": "Archive workspace \"{{value1}}\"? Stave saves any uncommitted changes before removing the worktree. Stave keeps sensitive Git-ignored files such as .env files for restore. Scratch files and other ignored files, including dependencies, build output and caches, are deleted. The branch, including local commits, and conversation history are kept. Restore it from Archived or Clean up workspaces.",
     "repositories": "Repositories",
     "workQueue": "Radar",
     "answerNeeded": "answer needed",
@@ -1506,6 +1507,16 @@
     }
   },
   "cleanupCenter": {
+    "removeFolders_one": "Remove {{count}} workspace folder",
+    "removeFolders_other": "Remove {{count}} workspace folders",
+    "archiveLinks_one": "Archive link only",
+    "archiveLinks_other": "Archive {{count}} links only",
+    "deleteHistory": "Delete history permanently",
+    "deleteLocalBranches": "Delete local branches",
+    "folderRetained": "Folder remains on disk",
+    "reclaimEstimate": "Estimated space to reclaim: {{size}}",
+    "reclaimUnknown_one": "{{count}} folder not measured",
+    "reclaimUnknown_other": "{{count}} folders not measured",
     "archiveRefused": "Could not archive the workspace. Open Clean up workspaces to review its blockers.",
     "title": "Clean up workspaces",
     "description": "Review every repository before removing anything. The host checks each item again when the action runs.",
@@ -1531,7 +1542,7 @@
     "archiveKeeps": "Kept · Branches, local commits, tasks, messages and history, external folders and ignored files Stave identifies as sensitive.",
     "archiveRemoves": "Removed · Managed worktrees, including Scratch files and other ignored files. Copy anything you need elsewhere first.",
     "archiveChanged": "Archive stopped for {{name}}",
-    "deleteConfirm": "Permanently delete the selected workspaces and all their tasks, messages, turns and events. Clean worktrees are removed. Branches are kept unless selected below. This cannot be undone.",
+    "deleteConfirm": "Permanently delete the selected archived workspaces, including their tasks, messages and recovery copies. Branches are kept unless selected below. This cannot be undone.",
     "branchConfirm": "Delete the selected branches. Safe deletion refuses unmerged work unless you explicitly allow force deletion.",
     "alsoDeleteBranch": "Delete eligible branches too",
     "forceDeleteBranch": "Force delete unmerged branches (commits may be lost)",
@@ -1567,6 +1578,10 @@
       "removeSubAgentWorktree_other": "Remove worktrees ({{count}})"
     },
     "reasons": {
+      "automaticTidyDelay": "Waiting for the automatic tidy delay",
+      "checkoutTipChanged": "The workspace commit changed. Refresh checks and confirm the new selection.",
+      "archiveBranchMoved": "The branch points to a different commit. Restore requires the original commit or an unused branch name.",
+      "recentlyRestored": "Restored by you. Automatic tidy leaves it in place.",
       "defaultWorkspace": "Default workspace",
       "currentWorkspace": "Current workspace",
       "ownershipChanged": "Workspace ownership changed",
@@ -1654,6 +1669,18 @@
       "automaticTidyOff": "Automatic tidying was turned off"
     },
     "tidy": {
+      "restored": "Workspace restored",
+      "delay": "Wait after the first eligible check",
+      "delayNone": "On the next check",
+      "delayDay": "24 hours",
+      "delayWeek": "7 days",
+      "reviewAutomatic": "Review automatic tidy",
+      "automaticReviewDescription": "Stave checks about once an hour and applies the delay below to folders whose work merged into the default branch. History and branches are kept. Other cleanup rules and Tars archive settings still apply.",
+      "previewDescription": "Select the finished workspaces whose folders you want to remove. Their branches and history are kept by default.",
+      "enableAutomatic": "Enable automatic tidy",
+      "selectFinished": "Select all finished workspaces",
+      "folderRemoved": "Worktree removed",
+      "branchDeletionDescription": "Delete eligible local branches. Remote branches stay, and Restore uses the archived commit.",
       "action": "Tidy finished workspaces",
       "paletteDescription": "Archive the finished workspaces of this project. Their branches stay.",
       "automatic": "Tidy automatically",

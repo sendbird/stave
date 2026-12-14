@@ -163,9 +163,11 @@ async function main() {
     };
     let failRemoval: string | null = null;
     const statusCalls: string[][] = [];
+    let gitReads = 0;
     let clock = Date.parse("2027-01-01T00:00:00.000Z");
     const runtime = createWorkspaceCleanupRuntime({ store: () => store, hasTerminals: () => false, pr, now: () => clock,
       git: async (cwd, args) => {
+        gitReads++;
         if (args.includes("status")) statusCalls.push(args);
         if (failRemoval && args[0] === "worktree" && args[1] === "remove" && args.includes(failRemoval)) return { ok: false, code: 1, stdout: "", stderr: "refused" };
         try { return { ok: true, code: 0, stdout: execFileSync("git", args, { cwd, env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }), stderr: "" }; }
@@ -177,6 +179,53 @@ async function main() {
       archives: JSON.stringify(store.listArchivedWorkspacesPersistence()),
     });
     const leftById = (report: WorkspaceTidyReport) => Object.fromEntries(report.left.map(row => [row.id, [row.reason, row.detail]]));
+
+    if (process.argv[2] === "confirmed") {
+      const before = gitReads;
+      const listed = await runtime.listForDialog(false, [], undefined, { repositoryPath: repo, registryOnly: true });
+      assert.equal(gitReads, before, "The first list reads only registered workspace identities");
+      assert.ok(listed.rows.some(row => row.id === "merged"));
+      assert.ok(listed.rows.every(row => row.repositoryPath === repo));
+      const dry = await runtime.tidy({ repositoryPath: repo, dryRun: true, includeSelection: true });
+      const chosen = (id: string) => dry.archived.find(item => item.workspaceId === id)!.selection!;
+      const original = chosen("merged");
+      const moved = chosen("squashed");
+      commitFile(paths.squashed!, "later.txt", "later", "test: branch moved after preview");
+      const report = await runtime.tidy({ repositoryPath: repo, confirmed: [original, moved], deleteBranch: true });
+      assert.deepEqual(report.archived.map(row => [row.workspaceId, row.detail]), [["merged", undefined]]);
+      assert.deepEqual(leftById(report).squashed, ["checkFailed", "checkoutTipChanged"]);
+      assert.ok(existsSync(paths.squashed!) && existsSync(paths["pr-merged"]!), "Moved and unselected worktrees stay");
+      assert.equal(branchExists(repo, "merged"), false);
+      const restore = () => runtime.act({ repositoryPath: repo, workspaceId: "merged", action: "restore" });
+      mkdirSync(paths.merged!);
+      writeFileSync(join(paths.merged!, "existing"), "unrelated");
+      assert.equal((await restore()).ok, false);
+      assert.equal(readFileSync(join(paths.merged!, "existing"), "utf8"), "unrelated");
+      rmSync(paths.merged!, { recursive: true });
+      git(repo, "branch", "merged", "main");
+      assert.equal((await restore()).reason, "archiveBranchMoved");
+      assert.ok(store.listArchivedWorkspacesPersistence().some(row => row.workspaceId === "merged"));
+      git(repo, "branch", "-d", "merged");
+      assert.equal((await restore()).ok, true);
+      assert.equal(tip(repo, "merged"), original.tip);
+      return;
+    }
+
+    if (process.argv[2] === "delay") {
+      runtime.automaticTidy({ repositoryPath: other, enabled: true, delayHours: 24 });
+      const [first] = await runtime.runAutomaticTidy();
+      assert.equal(first!.archived.length, 0);
+      assert.deepEqual(leftById(first!)["o-ok"], ["checkFailed", "automaticTidyDelay"]);
+      clock += 23 * 3_600_000;
+      assert.equal((await runtime.runAutomaticTidy())[0]!.archived.length, 0);
+      clock += 3_600_000;
+      assert.ok((await runtime.runAutomaticTidy())[0]!.archived.some(row => row.workspaceId === "o-ok"));
+      assert.equal((await runtime.act({ repositoryPath: other, workspaceId: "o-ok", action: "restore" })).ok, true);
+      const [afterRestore] = await runtime.runAutomaticTidy();
+      assert.deepEqual(leftById(afterRestore!)["o-ok"], ["needsYou", "recentlyRestored"]);
+      assert.equal(existsSync(otherPaths["o-ok"]!), true);
+      return;
+    }
 
     if (process.argv[2] === "automatic") {
       // GitHub is unreachable for this whole run: Git evidence still tidies.

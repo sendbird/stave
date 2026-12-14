@@ -113,6 +113,10 @@ test("archiving a parent found by search still lists the nested workspaces the s
   await page.getByRole("menuitem", { name: "Archive" }).click();
   const nested = page.getByTestId("archive-nested-workspaces");
   await expect(nested).toBeVisible();
+  await expect(nested.getByRole("checkbox")).not.toBeChecked();
+  await expect(page.getByRole("button", { name: "Remove 1 workspace folder", exact: true })).toBeVisible();
   // Deepest first, as they are archived: every nested workspace, not only the rows the search shows.
   await expect(nested.locator("li")).toHaveText(["subagent-nested", "subagent-docs", /^subagent-review-a-very-long/]);
+  await nested.getByRole("checkbox").check();
+  await expect(page.getByRole("button", { name: "Remove 4 workspace folders", exact: true })).toBeVisible();
 });

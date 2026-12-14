@@ -22,7 +22,7 @@ export function WorkspaceCleanupSettings({ repositories }: { repositories: Reado
     let live = true;
     const api = window.api?.workspaceCleanup;
     if (!api) { setMessage(t("cleanupCenter.unavailable")); return; }
-    void api.list().then((data) => { if (live) { setPolicy(data.policy); setReady(true); } }).catch(() => { if (live) setMessage(t("cleanupCenter.unavailable")); });
+    void api.list({ registryOnly: true }).then((data) => { if (live) { setPolicy(data.policy); setReady(true); } }).catch(() => { if (live) setMessage(t("cleanupCenter.unavailable")); });
     return () => { live = false; };
   }, [t]);
   return <SectionStack><SettingsCard title={t("cleanupCenter.policyTitle")} description={t("cleanupCenter.policyDescription")}>
