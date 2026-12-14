@@ -1,11 +1,12 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
+import { SearchTasksArgsSchema, type SearchTasksArgs, type TaskSearchResult } from "../../src/lib/task-search/task-search-ipc";
 import type {
   ManagedTaskStopRefusal,
   WorkspaceTaskSummary,
 } from "../host-service/local-mcp-task-list";
 
-export const TASK_TOOL_NAMES = ["stave_list_tasks", "stave_stop_task"] as const;
+export const TASK_TOOL_NAMES = ["stave_search_tasks", "stave_list_tasks", "stave_stop_task"] as const;
 
 const LIST_DEFAULT_LIMIT = 20;
 const LIST_MAX_LIMIT = 100;
@@ -17,6 +18,7 @@ export interface TaskToolCaller {
 }
 
 export interface TaskToolDeps {
+  search: (args: SearchTasksArgs) => Promise<TaskSearchResult[]>;
   list: (args: {
     workspaceId: string;
     includeArchived?: boolean;
@@ -62,6 +64,20 @@ function result(payload: Record<string, unknown>) {
  * work it has no claim to; those keep their own stop paths.
  */
 export function registerTaskTools(server: McpServer, deps: TaskToolDeps) {
+  server.registerTool(
+    "stave_search_tasks",
+    {
+      description:
+        "Find tasks by title, workspace, branch or project across registered projects. Supply an empty query for recent tasks. Returns task and workspace IDs for stave_get_task. Searches metadata only; archived tasks are opt-in and delegated children are omitted.",
+      inputSchema: SearchTasksArgsSchema,
+      annotations: { readOnlyHint: true },
+    },
+    async (args) => {
+      await deps.caller();
+      return result({ tasks: await deps.search(args) });
+    },
+  );
+
   server.registerTool(
     "stave_list_tasks",
     {

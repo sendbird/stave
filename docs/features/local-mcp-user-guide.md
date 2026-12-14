@@ -16,7 +16,7 @@ Use this when:
 
 - Stave is installed as a desktop app
 - the bot and Stave run on the same machine
-- you want the bot to create workspaces, run tasks, and answer approvals through Stave
+- you want the bot to create workspaces, run tasks, and respond to structured questions through Stave
 
 This is not a remote internet-facing setup. Stave's embedded server is loopback-only, and the app also publishes a companion stdio proxy path for hosts that cannot reach `127.0.0.1` directly.
 
@@ -33,8 +33,11 @@ Both transports provide the same tools and task flows:
 - create a git-worktree workspace
 - run a task prompt in that workspace
 - read task status and turn events
-- answer approval and user-input requests
+- respond to structured user-input requests when the task allows it
 - read and update the workspace Information panel
+- search tasks across projects, find saved agents, check the state of agent runs, and restore archived workspaces
+
+From a Stave chat, try "Find my recent tasks about billing", "Which saved agents can I delegate to?", "Show recent agent runs and their current stages", or "Restore the archived workspace for the billing fix." The tools also cover workspace cleanup, schedules and check-backs, delegation, repository memory, tracker issues and pull request context. Approvals are answered by the user in Stave. Permanent workspace deletion and turning on unattended schedules are user actions.
 
 The server also publishes a short MCP `instructions` string that names the tool families and repeats the two rules that most often waste a round trip (injected context is current; prefer Lens snapshots over raw dumps). Hosts that defer tool schemas until a tool is looked up still show these instructions, so the model can pick the right family without probing. The Lens sentence is dropped when the Lens browser tools are turned off.
 
@@ -56,10 +59,9 @@ If a provider needs extra user input while using Local MCP, Stave surfaces that 
 In Stave:
 
 1. Open `Settings`
-2. Go to `Providers`
-3. Open the `Stave` tab
-4. Find the `Local MCP Server` card
-5. Use the separate `Local MCP Request Log` card when you want inbound MCP request visibility; it appears only while **Developer mode** in `Settings → General` is on
+2. Go to `MCP`
+3. Find the `Local MCP Server` card
+4. Use the separate `Local MCP Request Log` card to inspect inbound requests. It appears while **Developer mode** in `Settings → General` is on
 
 You can manage:
 
@@ -133,16 +135,20 @@ If `Codex` auto-registration is enabled, Stave also keeps the current loopback U
 
 To find a task you did not start yourself, such as one of your tasks waiting on an answer, use:
 
+- `stave_search_tasks` — `{ query, repositoryPath?, since?, includeArchived?, limit? }`; searches titles, workspace names, branches and project names across registered projects. An empty query finds recent tasks. It returns task and workspace IDs for `stave_get_task`, up to 50 rows (20 by default). Message bodies and delegated children are outside the search scope
 - `stave_list_tasks` — `{ workspaceId?, includeArchived?, includeSubagents?, limit? }`; read only. Lists one workspace's tasks, most recently updated first (20 by default, up to 100), with `control` (`interactive` for a task that runs in Stave itself, including agent runs and schedules; `external` for one a Local MCP client or a subagent delegation drives; `stave` for one Stave holds managed control of), `activeTurnId`, and `pendingApprovalCount` and `pendingUserInputCount` from the task's latest 40 messages (`null` when its history cannot be read; `stave_get_task` reads 120 messages). Inside a Stave turn `workspaceId` defaults to the calling workspace. Archived tasks and subagents are left out unless you ask for them; `total` counts every match, `shown` the rows returned
 
 To clean up finished workspaces, use:
 
 - `stave_list_workspace_cleanup` — `{ repositoryPath?, includeArchived?, preview?, taskOnly?, suggestCleanup? }`; read only. In a Stave turn, set `taskOnly: true` to check the calling task and its descendants. Set `suggestCleanup: true` to offer a composer review when finished. Both use task safety checks instead of the project preview and never archive anything. Set `preview: true` for a [worktree cleanup preview](resource-manager.md#preview-worktree-cleanup), including disk use, merge and dirty status, and the blockers already listed by the tool. Lists workspaces with `blockers` (what stops archiving now: uncommitted changes, unpushed commits, a running turn, run or script, an open terminal, something waiting on you, unfinished Tars work or an open draft pull request, the default or selected workspace) and `reasons` (signs the work is finished, such as `branchMerged`, `prMerged` or `responsibilityEnded`). An active workspace a delegated subagent created, whose parent workspace is also active, also has `subagent`: its parent workspace and why Stave keeps it (`kept`, for example `subagentResultPending`; see [Child workspaces](delegated-tasks.md#child-workspaces)). Archived rows, children of an archived parent and rows whose delegation could not be read leave it out, so a missing `subagent` does not prove the workspace has no parent. `subAgentWorktrees` lists the [worktrees Claude Code sub-agents left](resource-manager.md#worktrees-left-by-sub-agents) with their `blockers`; no tool removes them, only the user in the cleanup center
 - `stave_archive_workspace` — `{ repositoryPath, workspaceId, deleteBranch? }`; archives one workspace through the same host path as the [cleanup center](resource-manager.md#clean-up-workspaces): Stave removes its worktree and keeps its tasks and history under Archived, where you can restore it. The host re-checks every blocker and refuses with their codes. `deleteBranch` deletes the local branch only when it is merged or pushed, never forced. A squash-merged branch counts as merged when its changes are already in the default branch or its pull request merged; see [squash merges](resource-manager.md#clean-up-workspaces). There is no permanent delete. It is not on the always-allowed list, so it asks for approval unless the task runs in a prompt-free permission mode, and read-only runs cannot call it
+- `stave_restore_workspace` — `{ repositoryPath, workspaceId }`. Find the IDs with `stave_list_workspace_cleanup({ includeArchived: true })`. Restore follows the cleanup center's checks and the caller's normal permission path. Read-only turns cannot call it. If recreating the checkout requires a saved setup command, the host returns `preparationRequiresUser`. Restore it in **Clean up workspaces**. If the branch is missing and Stave can only open the history, the result has `readOnly: true` and no setup command runs. A workspace restored through MCP remains eligible for automatic cleanup under the usual rules
 - `stave_tidy_workspaces` — `{ repositoryPath, dryRun? }`; [tidies one project](resource-manager.md#tidy-finished-workspaces) in a single call: archives every workspace whose work is finished and leaves everything else untouched. It deletes no branch: an archived workspace keeps its branch and history and can be restored. Stave decides what is finished: nothing stands in the way, and there is evidence the work shipped (its pull request merged into the default branch at or ahead of the local branch, its changes are already in the default branch, or the default branch contains the branch and the last commit that was made on it). The result lists `archived` and `left`; each left row has a `reason` (`inUse`, `needsYou`, `uncommittedChanges`, `notMerged`, `noWorkOfItsOwn` or `checkFailed`) and the blocker or failure codes in `detail`, for example `ignoredFilesNotSaved` for a workspace with an ignored file the archive should keep a copy of and cannot. `dryRun: true` returns the same report without changing any ref, checkout, index or setting; the merge check can still leave unreferenced Git objects. Like `stave_archive_workspace`, it is not on the always-allowed list and read-only runs cannot call it
 
 To delegate work from a task to a durable delegated task, use:
 
+- `stave_list_agents` — lists active built-in and saved agents, with their IDs and roles. Use an ID with the `delegate` role for `stave_delegate_task` if the calling agent is allowed to use it. When `savedAgentsReady` is false, the app has yet to load the saved list
+- `stave_list_agent_runs` — `{ workspaceId?, limit? }`; shows recent agent runs and their current stage, state and pause or stop reason. Omit the workspace to check across projects. Returns 20 rows by default, up to 50. An agent run's own stage can use `stave_get_agent_run` for its briefing
 - `stave_delegate_task`
 - `stave_list_delegated_tasks`
 - `stave_stop_delegated_task`

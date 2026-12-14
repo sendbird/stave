@@ -1,4 +1,10 @@
 {
+  "staveMcpTools": {
+    "restoreWorkspace": "Restore workspace",
+    "searchTasks": "Search tasks",
+    "listAgents": "View agents",
+    "listAgentRuns": "View agent runs"
+  },
   "activityTimestamp": {
     "updated": "Last updated {{time}}",
     "sent": "Sent {{time}}",

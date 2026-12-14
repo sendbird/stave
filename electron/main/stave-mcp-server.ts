@@ -36,12 +36,18 @@ import { registerPrTools } from "./stave-pr-tools";
 import { taskWorkspaceSummary } from "./task-workspace-summary";
 import { registerWorkspaceCleanupTools } from "./stave-workspace-cleanup-tools";
 import { registerTaskTools } from "./stave-task-tools";
+import { registerAgentDiscoveryTools } from "./stave-agent-discovery-tools";
+import { searchTasks } from "../persistence/task-search";
+import type { AgentRun } from "../../src/lib/agent-runs/domain";
+import { getCustomAgents, areCustomAgentsSynced } from "./agents/agent-registry";
+import { listAgents } from "../../src/lib/agents/library";
 import { runningExternalAgentWorktrees } from "./ipc/external-sessions";
 import { invokeHostService } from "./host-service-client";
 import {
   blockAgentRunStage,
   requestAgentRunResources,
   getAgentRunForGrant,
+  invokeAgentRun,
   reportAgentRunStage,
   waitForAgentRunEvent,
   runAgentWorkspaceScript,
@@ -720,6 +726,7 @@ function createToolServer(options?: {
   });
 
   registerTaskTools(server, {
+    search: async (args) => searchTasks(await ensurePersistenceReady(), args),
     list: listWorkspaceTasks,
     stop: stopExternalTask,
     caller: async () => {
@@ -727,6 +734,19 @@ function createToolServer(options?: {
       return caller.kind === "turn"
         ? { workspaceId: caller.grant.workspaceId, taskId: caller.grant.taskId }
         : null;
+    },
+  });
+
+  registerAgentDiscoveryTools(server, {
+    resolveCaller: () => resolveStaveMcpCaller(turnGrants),
+    listAgents: () => ({
+      agents: listAgents({ custom: getCustomAgents(), activeOnly: true }),
+      savedAgentsReady: areCustomAgentsSynced(),
+    }),
+    listRuns: async (args) => {
+      const result = await invokeAgentRun<{ agentRuns: AgentRun[] }>("list", args);
+      if (!result.ok) throw new Error(result.message);
+      return result.value.agentRuns;
     },
   });
 
@@ -740,6 +760,8 @@ function createToolServer(options?: {
     list: () => invokeHostService("workspace.cleanup-list", { runningAgentWorktrees: runningExternalAgentWorktrees() }),
     preview: (args) => invokeHostService("workspace.cleanup-preview", { ...args, runningAgentWorktrees: runningExternalAgentWorktrees() }),
     act: (args) => invokeHostService("workspace.cleanup-act", args),
+    resolveCaller: () => resolveStaveMcpCaller(turnGrants),
+    restore: (args) => invokeHostService("workspace.cleanup-restore-from-mcp", args),
     tidy: (args) => invokeHostService("workspace.cleanup-tidy", args),
   });
 
