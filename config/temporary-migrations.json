@@ -4,10 +4,11 @@
   "migrations": [
     {
       "id": "bridge-names",
-      "description": "Move the previous navigation, shortcut, sidebar, grouping and snooze keys and Tars open actions and control sources to Bridge. Remove after 0.39.x. Profiles skipping the migration may lose saved preferences and cannot read old Tars navigation.",
+      "description": "Move navigation, shortcut, sidebar, grouping, snoozes and Tars actions to Bridge. Redirect old public documentation bookmarks through 0.39.x. After removal in 0.40.0, profiles that skipped the migration may lose preferences and snoozes. A single old navigation target or control source can fail the entire Tars message or action list and prevent the conversation from opening. The old snooze table remains in skipped profiles and the bridge_actions_migrated marker table remains in migrated profiles. Old documentation bookmarks will stop redirecting.",
       "introducedAfter": "0.37.2",
       "removeInVersion": "0.40.0",
       "files": [
+        "scripts/build-pages-site.ts",
         "src/store/app-store-persistence.ts",
         "src/lib/task-context/schemas.ts",
         "src/store/bridge-grouping-store.ts",

@@ -1,6 +1,7 @@
 // temporary-migration: bridge-names
 import { Database } from "bun:sqlite";
 import { expect, test } from "bun:test";
+import { ZodError } from "zod";
 import { BridgeAttentionSnoozeStore } from "../electron/persistence/bridge-attention-snooze-store";
 import { TarsConversationStore } from "../electron/persistence/tars-conversation-store";
 import { moveBridgeStorage } from "@/lib/bridge/move-storage";
@@ -70,8 +71,15 @@ test("saved navigation and controls remain readable and deduplicated after upgra
       UPDATE tars_messages SET body_json=json_set(body_json,'$.decision.actions[0].target','fleet');
       UPDATE tars_action_receipts SET body_json=json_set(body_json,'$.action.target','fleet','$.requestHash','old'),request_hash='old';
       UPDATE tars_action_records SET body_json=json_set(body_json,'$.source','fleet','$.requestHash','old'),request_hash='old';`);
+    // Simulate reading an unmigrated profile before the next open runs the conversion.
+    expect(() => store.list()).toThrow(ZodError);
+    expect(() => store.listViews()).toThrow(ZodError);
+    expect(() => store.listActions()).toThrow(ZodError);
     for (let i = 0; i < 2; i++) {
       const reopened = new TarsConversationStore(db);
+      expect(reopened.list()).toEqual([saved]);
+      expect(reopened.listViews().map((view) => view.id)).toEqual([saved.id]);
+      expect(reopened.listActions()).toEqual([record]);
       expect(reopened.get(saved.id)).toEqual(saved);
       expect(reopened.recordReceipt(saved.id, saved.revision, 0, action, now)).toEqual(receipt);
       expect(reopened.recordAction(control, now)).toEqual(record);
