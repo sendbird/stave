@@ -266,7 +266,7 @@ S --> U: Reply · changed files · summary
 @caption A simplified turn. The approval step may not appear, depending on the permission preset.
 ```
 
-**Reading and composing**: code blocks without a language have no syntax colors. In a finished reply, a table of plain text sorts when you select a column header and gets a **Filter rows** field past 10 rows; `$…$`, `$$` blocks and `math` fences are typeset as math; `json` fences show a folding tree with **Show code**; and `ansi`, `console`, `terminal` and `output` fences show terminal colors. The composer follows the conversation reading size, including the smaller Task panel size; the minimal composer scales its monospace text and caret together.
+**Reading and composing**: code blocks without a language have no syntax colors. In a finished reply, a table of plain text sorts when you select a column header and gets a **Filter rows** field past 10 rows; `$…$`, `$$` blocks and `math` fences are typeset as math; `json` fences show a folding tree with **Show code**; and `ansi`, `console`, `terminal` and `output` fences show terminal colors. The composer follows the conversation reading size. Side chat answers, run prompts and quoted answers in panels follow your message and code sizes. The minimal composer scales its monospace text and caret together.
 
 **Task header** shows **Needs you**, **Problem**, **Working**, **Done · unseen**, or **Idle**. Select **Needs you** or **Problem** to jump to the waiting request, failed turn, Agent Run, or Tars decision or report. The header works in Review too. Approvals and delegated requests open in the composer, and stage sign-offs open the stage in Review. Use the PR status control for check failures, conflicts and requested changes.
 
@@ -1372,7 +1372,7 @@ Screens: [Schedules](https://github.com/sendbird/stave/blob/main/docs/screenshot
 
 ## Bridge
 
-Open **Bridge** in the sidebar or top bar. Work that needs you comes first. Each conversation shows its title, request or current activity, project and branch. On wide windows the first conversation opens beside the list. On narrow windows select a conversation and use **Back to list**.
+Open **Bridge** in the sidebar or top bar. Work that needs you comes first. Each conversation shows its title, request or current activity, project and branch. Look for the filled row with a right chevron to find the selected conversation. A clock shows how long a request has waited. On wide windows the first conversation opens beside the list. On narrow windows select a conversation and use **Back to list**.
 
 1. In **Attention**, check a command and its permission scope or answer a question. Use **Show request** to inspect another request in the same conversation.
 2. Choose **Next request** or press N. In the list, move with the arrow keys or J and K. Answers stay with their requests across filters and a visit to the task in the same window.

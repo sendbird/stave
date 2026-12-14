@@ -8,12 +8,7 @@ import {
   RESPONSE_COLLAPSE_MIN_LINES,
   shouldCollapseResponse,
 } from "@/components/ai-elements/collapsible-response.utils";
-import {
-  PANEL_MESSAGE_CODE_FONT_SIZE_MAX,
-  PANEL_MESSAGE_FONT_SIZE_MAX,
-  scaleMessageCodeFontSize,
-  scaleMessageFontSize,
-} from "@/components/ai-elements/message-text-scale";
+import { useAppStore } from "@/store/app.store";
 
 describe("estimateResponseLines", () => {
   test("drops blank lines and wraps long prose", () => {
@@ -40,24 +35,14 @@ describe("shouldCollapseResponse", () => {
   });
 });
 
-describe("panel text scale", () => {
-  test("caps the conversation sizes at the panel steps and keeps smaller settings", () => {
-    expect(scaleMessageFontSize("panel", 18)).toBe(PANEL_MESSAGE_FONT_SIZE_MAX);
-    expect(scaleMessageFontSize("panel", 12)).toBe(12);
-    expect(scaleMessageFontSize("conversation", 18)).toBe(18);
-    expect(scaleMessageCodeFontSize("panel", 14)).toBe(PANEL_MESSAGE_CODE_FONT_SIZE_MAX);
-    expect(scaleMessageCodeFontSize("conversation", 14)).toBe(14);
-  });
-});
-
 describe("CollapsibleResponse", () => {
-  test("renders Markdown with the conversation renderer at the panel size", () => {
+  test("renders Markdown with the conversation reader settings", () => {
     const html = renderToStaticMarkup(
       createElement(CollapsibleResponse, { text: "Done:\n\n- one\n- **two**" }),
     );
     expect(html).toContain("<ul");
     expect(html).toContain("<strong");
-    expect(html).toContain(`font-size:${PANEL_MESSAGE_FONT_SIZE_MAX}px`);
+    expect(html).toContain(`font-size:${useAppStore.getInitialState().settings.messageFontSize}px`);
     expect(html).not.toContain("Show all");
   });
 

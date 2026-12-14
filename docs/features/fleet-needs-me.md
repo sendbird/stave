@@ -6,6 +6,9 @@ Open **Bridge** from the sidebar or the top bar to see work across projects.
 The conversation list opens immediately, with work that needs you first.
 On a wide window the first conversation opens beside the list. On a narrow
 window select a conversation and use **Back to list** to return.
+The selected row has a filled background and a right chevron. The clock shows
+how long a request has waited, independently of the branch name. The detail
+view shows the full tool arguments even when they span several lines.
 
 ## Quick Start
 

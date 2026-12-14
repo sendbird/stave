@@ -20,7 +20,6 @@ import {
   useCodeScrollRegion,
 } from "./code-block";
 import { chatType } from "./chat-type.stylex";
-import { scaleMessageCodeFontSize, useMessageTextScale } from "./message-text-scale";
 
 /**
  * The 16 terminal colors in the conversation's own palette, so output reads
@@ -102,9 +101,7 @@ function TerminalLines({ lines }: { lines: readonly AnsiLine[] }) {
 
 function TerminalBody({ lines }: { lines: readonly AnsiLine[] }) {
   useTranslation();
-  const textScale = useMessageTextScale();
-  const settingsCodeFontSize = useAppStore((state) => state.settings.messageCodeFontSize);
-  const fontSize = scaleMessageCodeFontSize(textScale, settingsCodeFontSize);
+  const fontSize = useAppStore((state) => state.settings.messageCodeFontSize);
   const scrollHost = useRef<HTMLPreElement>(null);
   useCodeScrollRegion(scrollHost, String(lines.length), i18n.t("composer:message.codeScrollRegion"));
   return (

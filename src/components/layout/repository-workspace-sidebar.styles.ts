@@ -361,7 +361,7 @@ export const repositorySidebarStyles = stylex.create({
   },
   attentionCount: {
     color: vars["--aui-color-text-muted"],
-    fontSize: vars["--aui-font-size-micro"],
+    fontSize: vars["--aui-font-size-body"],
     fontVariantNumeric: "tabular-nums",
     fontWeight: vars["--aui-font-weight-medium"],
   },
@@ -378,14 +378,14 @@ export const repositorySidebarStyles = stylex.create({
   },
   /**
    * The running count, set like the repository row's workspace count: muted
-   * micro numerals, right-aligned with it, no chip. Only the unanswered count
+   * tabular numerals, right-aligned with it, no chip. Only the unanswered count
    * beside it is a badge, because it is the one that needs the user.
    */
   respondingCount: {
     alignItems: "center",
     color: vars["--aui-color-text-muted"],
     display: "inline-flex",
-    fontSize: vars["--aui-font-size-micro"],
+    fontSize: vars["--aui-font-size-body"],
     fontVariantNumeric: "tabular-nums",
     fontWeight: vars["--aui-font-weight-medium"],
     height: 20,
@@ -396,10 +396,10 @@ export const repositorySidebarStyles = stylex.create({
   respondingBadgeInline: {
     borderRadius: vars["--aui-radius-mark"],
     flexShrink: 0,
-    fontSize: vars["--aui-font-size-micro"],
+    fontSize: vars["--aui-font-size-body"],
     fontVariantNumeric: "tabular-nums",
     fontWeight: vars["--aui-font-weight-medium"],
-    height: 16,
+    height: 20,
     justifyContent: "center",
     minWidth: 20,
     paddingInline: vars["--aui-space-4"],

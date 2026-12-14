@@ -6,7 +6,6 @@ import { Button as AuiButton } from "@/components/aui/components/Button";
 import { sx } from "@/components/aui/utils/stylex";
 import { MessageResponse } from "@/components/ai-elements/message";
 import { MESSAGE_BODY_LINE_HEIGHT } from "@/components/ai-elements/message-styles";
-import { MessageTextScaleContext, scaleMessageFontSize } from "@/components/ai-elements/message-text-scale";
 import { Loader, Textarea } from "@/components/ui";
 import { ClipboardCopyAnnouncement } from "@/components/system/ClipboardCopyAnnouncement";
 import { useClipboardCopy } from "@/hooks/use-clipboard-copy";
@@ -208,8 +207,7 @@ function SideChatExchangeView(props: { taskId: string; exchange: SideChatExchang
   useTranslation();
   const { exchange, taskId } = props;
   const provider = getProviderLabel({ providerId: exchange.providerId });
-  // The panel's body size, like other answers quoted in a panel; a smaller user setting wins.
-  const answerFontSize = scaleMessageFontSize("panel", useAppStore((state) => state.settings.messageFontSize));
+  const answerFontSize = useAppStore((state) => state.settings.messageFontSize);
   return (
     <>
       <p className={sx(styles.question)} data-testid="side-chat-question">
@@ -228,9 +226,7 @@ function SideChatExchangeView(props: { taskId: string; exchange: SideChatExchang
             style={{ fontSize: `${answerFontSize}px`, lineHeight: MESSAGE_BODY_LINE_HEIGHT }}
             data-testid="side-chat-answer"
           >
-            <MessageTextScaleContext.Provider value="panel">
-              <MessageResponse>{exchange.answer}</MessageResponse>
-            </MessageTextScaleContext.Provider>
+            <MessageResponse>{exchange.answer}</MessageResponse>
           </div>
           <div className={sx(styles.actions)}>
             <CopyAnswerButton answer={exchange.answer} />

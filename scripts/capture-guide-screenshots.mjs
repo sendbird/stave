@@ -665,7 +665,8 @@ const SHOTS = [
       await openPreview(page, locale, "turn-events&toolDetails");
       const trace = page.locator("#event-1");
       const json = trace.locator("[data-tool-json-detail]");
-      await json.locator("summary").filter({ hasText: '"records":' }).click();
+      await json.getByRole("button", { expanded: false }).filter({ hasText: "{…" }).click();
+      await json.getByText('"status": "ready",', { exact: true }).waitFor();
       await settle(page);
       await save(page, trace, file, { padding: 16 });
     },
@@ -849,9 +850,9 @@ const SHOTS = [
       await page.locator('[data-bridge-filter="all"][aria-pressed="true"]').waitFor();
       await page.locator("[data-bridge-detail]").waitFor();
       const notificationRegion = page.getByRole("region", { name: await t("ui:toastHost.notifications"), exact: true });
-      for (const region of await notificationRegion.all()) {
-        await region.evaluate((element) => { element.style.visibility = "hidden"; });
-      }
+      await notificationRegion.evaluateAll((regions) => {
+        for (const region of regions) region.style.visibility = "hidden";
+      });
       await settle(page);
       await save(page, null, file);
     },

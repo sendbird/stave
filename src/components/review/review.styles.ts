@@ -130,7 +130,7 @@ export const reviewStyles = stylex.create({
   // The header's one action keeps its full label; the path gives up its directory first.
   diffAction: { flexShrink: 0 },
   diffTitle: { display: "flex", flexDirection: "column", gap: vars["--aui-space-2"], flex: "1 1 auto", minWidth: 0 },
-  diffRenamed: { fontFamily: vars["--aui-font-mono"], fontSize: vars["--aui-font-size-micro"], color: vars["--aui-color-text-subtle"], overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
+  diffRenamed: { fontFamily: vars["--aui-font-mono"], fontSize: vars["--aui-font-size-body"], color: vars["--aui-color-text-muted"], overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
   diffBody: { minHeight: 0, minWidth: 0 },
 
   /* Inspector -------------------------------------------------------------- */
