@@ -41,8 +41,9 @@ use [Inline HTML pages](inline-renders.md) instead.
 
 1. Ask for a data result, for example "Show the test suites by duration as a
    table."
-2. The trace shows a **Show data view** step, and the view appears above the
-   agent's reply, in the same place as inline HTML pages.
+2. The trace shows a **Show data view** step, and the view appears below the
+   final reply, in publication order with HTML pages. A view written inside the
+   response stays between the paragraphs that surround it.
 3. Sort, search, or page through a table, or hover a chart for values.
 
 ## The View Types

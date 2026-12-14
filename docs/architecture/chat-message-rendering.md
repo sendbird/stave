@@ -107,9 +107,13 @@ mirror the Codex investigation:
   failed calls routinely, so the failure stays marked on its own row.
 - The whole trace is history, in the order it happened, whatever the step
   count. Collapsed, a running trace still shows the latest interim update and
-  running subagents for steering, and a finished trace shows only its header.
+  running subagents for steering, and a finished trace keeps its header.
+  The interim-message preference shows progress prose outside folded history.
+  An expanded trace owns that same prose, so it is never rendered twice.
   Pending approvals and file changes awaiting a decision stay visible in both.
-  The final response lives in the body.
+  The final response lives in the body. Separately published pages and views
+  follow it in trace order. Deduplicate pages by render id, never by title.
+  Keep stable keys across completion so a live frame retains its state.
 - Activity jumps and transcript search open the matching history before
   focusing its row. The conversation holds a clicked disclosure in place.
   When a tool settles while the reader is inside its message, a surviving row

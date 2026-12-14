@@ -43,8 +43,10 @@ dev server. Inline pages are results the agent produced, not sites to browse.
    a bar chart."
 2. The agent may first check its page: the trace shows a **Preview HTML page**
    step, and nothing appears yet.
-3. The trace shows a **Show HTML page** step, and the page appears above the
-   agent's reply.
+3. The trace shows a **Show HTML page** step, and the page appears below the
+   final reply, in publication order with other pages and data views. When a
+   turn has several pages, each starts as a shorter preview. Expand one to
+   work with it at full size.
 4. Use the buttons beside the page title to **View source**, **Save as HTML
    file**, or **Expand** the page.
 
@@ -62,6 +64,10 @@ reply around it, unless the page sets its own size.
 - **View source**: shows the page's HTML exactly as the agent wrote it, with a
   **Copy** button.
 - **Save as HTML file**: saves that same HTML to a file you choose.
+- **Retry preview** reloads only this saved page. Unsaved changes inside
+  that page are lost. It does not call the agent or regenerate the page.
+  If the file is still missing after a retry, ask for a new page.
+  In a read-only turn a page cannot submit a message or change model context.
 - **Expand**: lifts the page over the window, below the title bar, so it has
   room. The page keeps its state (a filter you set, a tab you opened). Press
   `Esc`, click outside the page, or choose **Collapse** to return.

@@ -202,7 +202,7 @@ its helpers on its own provider.
 In the task transcript, the five-line mark indicates thinking. Search, read,
 edit and terminal steps repeat a short icon movement until the activity changes.
 A blocking question or approval stops the animation, and reduced motion keeps
-icons static. Expand the trace to review interim messages after the turn ends.
+icons static. Expand the trace for the complete record or enable interim messages to keep progress text above the final reply.
 The final response remains visible when you collapse the trace.
 
 ### Entry Points

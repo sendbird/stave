@@ -26,7 +26,14 @@ The conversation trace header shows a 5×5 activity mark and the current step wh
 When the turn ends, it folds into one line: **Worked for** and the elapsed time,
 with the number of steps on the right. The final answer is in the message body.
 
-Open the header to read every step, in the order it happened. While work runs,
+With interim messages enabled in Settings, finished turns keep the agent's
+progress updates above the answer. Opening the history moves those updates
+back between their original steps. This preference works with both manual
+and automatic trace expansion and does not open tool details.
+
+Open the header to read every step, in the order it happened. Tool icons
+identify the action, such as a browser window for a page check or a folder
+for workspace information. While work runs,
 the latest interim message and any running subagents stay visible under the
 header. A failed tool call is marked on its own row; it does not change the
 header, because agents often retry a failed call. Approvals and file changes
@@ -47,8 +54,8 @@ before using browser find or printing its contents.
 ## Quick Start
 
 1. Start a turn. The run line appears above the prompt input:
-   `Working · Edit file · ChatInput.tsx`, the to-do progress, the elapsed time
-   and **Stop**.
+   `Working · Edit file · ChatInput.tsx`, the elapsed time and **Stop**.
+   A plan opens in its own row when one is available.
 2. Choose the chevron at the end of the line to unfold the turn's rows under
    it, and choose it again to fold them away.
 3. Choose the panel button beside it to open the Task panel.
@@ -61,15 +68,15 @@ before using browser find or printing its contents.
 
 The shelf is one surface tucked behind the top of the prompt input. Its run,
 usage-limit, review and queue lines are divided by a hairline. It takes no room
-when there is no run, usage-limit pause, review or queued message to show.
+when there is no run, plan, usage-limit pause, review or queued message to show.
 
 | State | Shelf |
 | --- | --- |
-| Idle | Nothing. A queue left after you stopped a turn, or restored after a restart, keeps its own row. |
+| Idle | An unfinished plan stays until the next request. A queue left after you stopped a turn, or restored after a restart, keeps its own row. |
 | The next message switches provider | The switch line: `Switching to <provider>`, what it will receive, and `What it receives` for the details. See [Conversation Context](conversation-context.md#seeing-what-a-switch-sends). |
-| A turn is running | The run line: a status mark, `Working · <current step>`, the to-do count and cells, the elapsed time, **Stop**, the panel button and the details toggle. While the agent reasons, its newest thought shows in italics under the line, up to two lines, so you can stop a turn heading the wrong way without opening the details. |
+| A turn is running | The run line: a status mark, `Working · <current step>`, the elapsed time, **Stop**, the panel button and the details toggle. While the agent reasons, its newest thought shows in italics under the line, up to two lines, so you can stop a turn heading the wrong way without opening the details. |
 | Running with queued messages | The run line, then the queue line. |
-| Waiting on an approval or a question | An approval asks in the composer's approval row, which stands for the turn's wait, so the run line steps aside until it is answered (Stop stays in the composer). A question asks in its card above the shelf; the run line turns amber and reads `Waiting for your input` without asking again. The details stay folded behind the card. |
+| Waiting on an approval or a question | An approval asks in the composer's approval row, which stands for the turn's wait, so the run line steps aside until it is answered (Stop stays in the composer). A question replaces the editor below the shelf. The run line turns amber and reads `Waiting for your input` without asking again. The plan keeps its open or folded state. |
 | Quiet with no activity reported | After five minutes, the run line shows **Stalled**. Send a new message to interrupt and continue, or let Stave stop the turn after 20 minutes of silence. |
 | Quiet while work is reported | A running tool, provider retry or background task keeps the turn open. Stave shows a warning after 20 minutes without an update and stops the turn after 60 minutes of silence. |
 | Steering | `Steering · Waiting for the provider to accept your message` until the provider takes the steer. |
@@ -77,6 +84,12 @@ when there is no run, usage-limit pause, review or queued message to show.
 | An agent run | The agent's line replaces the turn's: see [With An Agent Run](#with-an-agent-run). |
 | Stopped at a usage limit | The usage-limit line: `Claude usage limit · resets 3:40 PM · in 1h 7m`, with **Resume at reset** and **Resume now**. See [When A Usage Limit Stops Work](#when-a-usage-limit-stops-work). |
 | A review runs in its own task | One line per review: `Reviewing · <model> · <elapsed>` with **View** and **Stop**, then `Review ready` with **Attach**, **View** and **Dismiss**. **View** opens the review in the [Agent panel](delegated-tasks.md#the-agent-panel) beside the conversation. It shows when the task is idle too. See [Review Tasks](review-tasks.md). |
+
+When there is a plan, expand or collapse it independently of the execution
+log. It opens with the completed, current and upcoming steps together. The
+header shows progress once. Long plans follow the current step until you
+scroll within the list. A question or approval keeps its actions available
+while the plan stays readable.
 
 There is exactly one status line for a run. The Task panel lists the rows
 under **Activity** without repeating it; its own state line uses the same
@@ -257,9 +270,9 @@ note so you can resume by hand.
 The shelf reads the composer's own width, not the window's:
 
 - 560px and wider: the full line.
-- Narrower: the to-do cells, the stage track and the panel button give way.
-  The count moves into the words (`Working · 3/7 · Edit file`, or
-  `Debugger · Cause 2/3`), Stop and the details toggle stay, and Steer keeps
+- Narrower: the plan count stays beside its title. The stage track gives way
+  to the stage name and position (`Debugger · Cause 2/3`). Stop and the
+  details toggle stay, and Steer keeps
   its icon. When the Task panel is the only way to the details, its button
   stays.
 
@@ -319,8 +332,8 @@ never draws a second status:
   `<Agent> · Stalled · No updates for 2m · Esc stops it…`, `Steering`,
   `Retrying` or `Failed` with the reason.
 - An agent with a workflow draws its stages as the compact track, naming the
-  stage and where it stands (`Cause 2/3`); a one-stage run shows its turn's
-  to-dos.
+  stage and where it stands (`Cause 2/3`). The current plan has its own
+  count, separate from the workflow stages.
 - **Stop**, **Take control**, and **Retry** while a stage is stuck; a legacy
   run offers **Take over** and **Resume** instead.
 - The panel button opens the Task panel; the details toggle unfolds the
@@ -455,9 +468,8 @@ exactly as the turn left them. The next turn replaces it.
 - Rows still lead to their tool call in the conversation.
 - The agent tree is read-only here. Delegated tasks that outlive the turn keep
   their full controls in the delegated task rows below it.
-- The composer shelf and the floating card clear when the turn ends. The shelf
-  has to give the composer its space back, and a floating card would leave a
-  finished turn hanging over the chat with no reason to go away.
+- The active run line and floating card clear when the turn ends. An unfinished
+  plan stays above the composer until you send the next request.
 
 ### Earlier Turns
 
@@ -515,14 +527,12 @@ anything went wrong. Its steps are still rebuilt from the conversation.
 
 ### Execution Metrics
 
-The activity list ends with a six-tile metrics grid: `Elapsed`, `Changes`,
-`Verification`, `Usage`, `Agents`, and `Headroom`. `Headroom` combines the
-remaining context tokens and the account limit usage, so the grid divides
-evenly across the 2-, 3-, and 6-column layouts instead of leaving a stray tile.
-In the Task panel, the outcome tiles (`Changes`, `Verification`, `Usage`,
-`Headroom`) sit under the rows, and a tile with nothing reported yet is left
-out rather than drawn empty. They stay two-up while the rail is at least
-`24rem` wide, and stack one tile per row when it is narrower.
+The composer and floating run details focus on current work. Open **Activity**
+in the Task panel for changes, verification and usage. Empty metrics are
+omitted. Conversation context uses the same task, provider and latest report
+as the composer. A reported percentage takes priority over a token estimate.
+The current account limit is separate and shows the remaining allowance and
+reset time when available. It can be low even with an almost empty conversation.
 
 - A tone color marks a tile that needs attention: failed verification, a
   blocked agent, or low context or account headroom.
@@ -607,8 +617,8 @@ out rather than drawn empty. They stay two-up while the rail is at least
 - **Resume at reset** runs while Stave is open and catches up after reopening. A usage limit is
   recognized from the provider's own limit message; a short per-request
   throttle is not treated as one.
-- `Headroom` reports remaining context only when the provider states it. A
-  live turn usually shows the account limit alone.
+- After compaction, the context reading can be absent until a new report.
+  A report from another provider does not fill the gap.
 - The full activity view (timings, the agent tree, the metrics) is kept only
   for the most recent turn, only for the last several tasks you ran one in, and
   only until the app is restarted. Earlier turns open as records: their steps
