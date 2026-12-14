@@ -328,7 +328,7 @@ Task panel > **Overview** > **Background** shows work Claude reported for the cu
 2. Open Review mode with the **Conversation / Review** switch above the task tab (Cmd/Ctrl+Alt+R). Leave line comments on the diff and send them with **Send review to agent**. See [Review and delegation](#review).
 3. Select **Create PR** in the top bar to open the pull request dialog, where you pick **Draft**, the merge method and auto-merge. A draft PR is never queued for auto-merge; mark it ready from the status chip or on GitHub. **Settings → Prompts → PR Completion → Open as draft by default** sets whether the dialog starts with Draft on, and each repository can override it in its repository settings. The generated description follows the repository's pull request template in `.github/`, the root or `docs/` (any letter case), or the first template in a `PULL_REQUEST_TEMPLATE/` folder. If the workspace has uncommitted changes, choose which files to commit. Unchecked staged changes stay staged. GitHub CLI (`gh`) must be signed in. Confirm to close the dialog and follow reviews, checks and publishing in a toast. If you stay on the same screen, the form reopens for failures and decisions. If you moved on, return to the original workspace and choose **Details** in the toast. If the selected files or source commit change while checks run, review the updated changes and confirm again. If automatic lint fixes change selected files, Stave also asks you to review those fixes before confirming again. Open the created PR from the success toast. If auto-merge could not be confirmed, the warning stays visible with the PR link and the reason. Confirmed edits, closes, merges and child PR base changes also run in the background.
 4. Once the PR exists, a status chip in the top bar lets you mark it ready, update the branch, merge, or open it on GitHub. Stave also checks the workspace branch's tracked remote branch if it has a different name.
-5. When the work is done, choose **Archive Workspace** from the workspace row's ⋮ menu. Turn on **Delete the git branch too** to delete the branch as well.
+5. When the work is done, choose **Archive Workspace** from the workspace row's ⋮ menu. The confirmation tells you whether the folder will be removed or the external link will be archived.
 
 The same status chip manages the pull request after it is open. **Edit details…** changes the title, the description and the requested reviewers: pick a suggested person, search by name or login, or type `@login` and press Enter. Saving sends only what you changed, and if someone edited the title or description on GitHub while the dialog was open, Stave keeps your text and warns before overwriting. **Convert to draft**, **Turn on auto-merge** or **Turn off auto-merge**, and **Close pull request…** act on an open pull request; closing asks first and keeps the branch. **Reopen pull request** is offered for a closed one. After a merge, **Archive workspace…** opens **Clean up workspaces** on this workspace, and Stave offers it once in a notice when it sees the merge. A pull request opened from **Source Control → Reviews** has the same actions under **More actions**.
 
@@ -1327,7 +1327,7 @@ Ask Tars to "stop everything", "pause all running work", resume all, or explicit
 
 Ask to "clean up the finished work" or choose **Clean up finished work** in Done. Each profile has its own preview, and confirmation applies to the items that preview showed. Cleanup archives execution workspaces and does not remove Work cards (use Clear for that). Ended work without a workspace is listed as **No workspace to archive**; when nothing can be archived, the card says why and offers only **Close** instead of a disabled action. Only completed or cancelled work with no running activity, pending/open PR, dirty files or unpushed commits can be archived; unfinished work is counted on one line. The host checks each workspace again when confirmed. When pull request status is unavailable, every item is skipped and one line says to sign in to GitHub CLI or use the cleanup center. The result record offers **Restore** for archives; an archive whose branch was deleted comes back read-only. If Stave stops while a cleanup or bulk control runs, its record shows what ran and offers **Continue** for the rest. Branch deletion and permanent deletion of already archived workspaces require an explicit request and cannot be undone; force deletion is never used.
 
-When the pull request of finished work merges at the commit Tars published, Tars archives the workspace it created for that work by itself. This includes work whose goal was to open the pull request: after the first three hours, eligible work is checked again after 30 minutes, one hour, two hours and then every four hours. If access fails on four retries, use **Keep watching**. These checks do not restart automatic CI fixes. Nothing is deleted: the branch and the remote branch stay, and the record this leaves in the conversation, **Archived the workspace after the merge**, offers **Restore**. Turn this off with **Archive the workspace after a merge** in Tars settings, on the **Work** tab. Tars does not archive a workspace you made a request from, one that other unfinished work or another open task of yours uses, or one with changed files, unpushed commits, a running turn, an open terminal or a request waiting for you. It retries for a few minutes while something is still running; otherwise the work's card in Done reads **Done: PR merged — the workspace was kept:** with the reason, and you archive it with **Clean up finished work** when it is ready. Work you accepted or finished yourself, and work without a pull request, is not archived automatically.
+When the pull request of finished work merges at the commit Tars published, Tars archives the workspace it created for that work by itself. This includes work whose goal was to open the pull request: after the first three hours, eligible work is checked again after 30 minutes, one hour, two hours and then every four hours. If access fails on four retries, use **Keep watching**. These checks do not restart automatic CI fixes. Tars removes the managed worktree and keeps the history, local branch and remote branch. The record this leaves in the conversation, **Archived the workspace after the merge**, offers **Restore**. Turn this off with **Archive the workspace after a merge** in Tars settings, on the **Work** tab. Tars does not archive a workspace you made a request from, one that other unfinished work or another open task of yours uses, or one with changed files, unpushed commits, a running turn, an open terminal or a request waiting for you. It retries for a few minutes while something is still running; otherwise the work's card in Done reads **Done: PR merged — the workspace was kept:** with the reason, and you archive it with **Clean up finished work** when it is ready. Work you accepted or finished yourself, and work without a pull request, is not archived automatically.
 
 
 @page review | Hand off | Review and delegation | guide
@@ -1677,8 +1677,7 @@ and in-use blockers. A merged PR counts only when its head commit matches the
 current local branch tip. An unknown status stays unknown, and a partial size
 is a lower bound. The preview changes no worktrees, files or branches.
 
-Open **Clean up workspaces** from the command palette or a repository menu. Review all repositories, suggested workspaces and branches,
-blockers and optional disk sizes. The dialog shows when it is checking
+Open **Clean up workspaces** from the command palette or a repository menu. The current project opens first. Use **Show all projects** to widen the scope. Review workspaces and branches, blockers and optional disk sizes. The dialog shows when it is checking
 workspaces or scanning disk usage. Choose **Cancel checks**, **Cancel scan**,
 or close the dialog to stop the read. During a batch action, choose **Stop
 after current item** or close the dialog to leave the remaining items
@@ -1688,8 +1687,7 @@ last checked list and recovery actions remain visible. Run **Refresh checks**
 to select rows again. Select rows to archive, restore or delete.
 Manual archive removes a managed worktree while preserving its branch, local
 commits and history. Use Undo in the cleanup center or the Repositories view's
-Archived shelf to restore it. Without saved
-changes, a missing branch opens history read-only and can seed a new workspace draft.
+Archived shelf to restore it. Restore can recreate a branch removed during cleanup from the archived commit. A conflicting branch or folder leaves the workspace archived. If you delete a retained branch outside Stave and the archive has no saved changes, Restore opens the history read-only.
 
 A workspace checked out on a commit rather than a branch (detached HEAD) keeps
 that commit on a hidden Git reference, and Restore checks the same commit out
@@ -1699,7 +1697,7 @@ a branch first. Such a workspace cannot save uncommitted changes on archive and
 has no branch to delete.
 
 You can also choose **Archive** from a workspace's sidebar menu. Confirming
-there saves any uncommitted changes before removing the worktree. In the cleanup
+there saves any uncommitted changes before removing the worktree. Include child workspaces explicitly in that confirmation. In the cleanup
 center, turn on **Save uncommitted changes and archive** in the confirmation.
 Staged, unstaged and untracked files are saved without moving the branch.
 Manual and automatic archive save up to 50 sensitive Git-ignored files such as
@@ -1724,8 +1722,7 @@ removes the saved reference. Saved archives can recreate a deleted branch and
 skip initialization commands during restore to protect the restored files.
 Automatic cleanup never chooses this option.
 
-**Delete permanently** is separate and confirms removal of history and the
-clean worktree. Confirmation opens with Cancel focused; Escape closes only the
+**Delete permanently** is offered for archived workspaces and separately confirms removal of history and recovery copies. Confirmation opens with Cancel focused; Escape closes only the
 confirmation, and Enter never confirms permanent deletion. Linked workspaces
 keep the external worktree and branch when archived. Restore re-applies dependency
 links and the configured initialization command, with progress and failure shown.
@@ -1744,13 +1741,11 @@ unpushed commits and running work remain protected. Recent cleanup records
 results and offers Restore for preserved history. Closing a tab with
 Cmd/Ctrl+W does not archive its task or workspace.
 
-**Tidy finished workspaces** archives the finished workspaces of one project
-in a single step, without a confirmation. Choose it in a project's menu in the
-workspace sidebar or in the command palette, which tidies the open project. It
-archives every workspace whose work is finished and leaves everything else as
-it is. It deletes no branch: an archived workspace keeps its branch and its
-history, and **Restore** brings it back. To delete local branches, use **Clean
-up workspaces**. Finished means that nothing stands in the way (no running
+**Tidy finished workspaces** previews one project's finished workspaces. Open it
+from the project menu or command palette. Select the folders to remove, then
+confirm. Stave checks that the selected commits still match. The workspace
+history and branches are kept by default, and you can also delete eligible
+local branches. Finished means that nothing stands in the way (no running
 work, nothing waiting for you, no uncommitted files, not the default or
 selected workspace) and that Stave found evidence the work merged: a pull
 request merged into the default branch, the same changes already in the
@@ -1762,11 +1757,11 @@ a copy of secret-like files such as `.env`, of files ignored on their own (a
 local note) and of ignored folders, and puts them back when you restore
 the workspace; only an ignored folder whose name marks build, cache or test
 output (`dist/`, `.cache/`, `test-results/`) is not copied. When a file cannot
-be copied (over 1 MB, or more than 50 files), the workspace is left alone. A notice reports how many
-workspaces were archived and how many were left; **See why** opens **Clean up
-workspaces**. Turn on **Tidy automatically** in the same menu or in **Settings
-> Workspaces** to run it for that project about once an hour. It is off by
-default. Pull request evidence needs the GitHub CLI; without it, Tidy uses Git
+be copied (over 1 MB, or more than 50 files), the workspace is left alone. The result lists folders removed and workspaces left in place. **Tidy automatically**
+is off by default. Before enabling it, review the candidates and choose no delay,
+24 hours or seven days from the first eligible check of the same commit. Stave
+checks about once an hour and leaves manually restored workspaces in place.
+Other cleanup rules and the Tars setting remain independent. Pull request evidence needs the GitHub CLI; without it, Tidy uses Git
 evidence only.
 
 Archived workspace history remains available in message search. Archived hits open read-only; Restore restores the workspace before editing. Bulk task archive skips archived workspaces until restored. Cleanup refuses work with unfinished turns, running children or active runs, and names what holds a workspace: work that is executing, waiting for you, paused or taken over, an open pull request, or a publish that did not finish. After the workspace's pull request merges the commit its branch is on, waiting or paused work and a failed publish no longer hold it. When only waiting or paused work refuses an archive, **Archive anyway** archives it and keeps the branch, the history and the work's record; it never overrules executing work, unsaved or unpushed changes or an open terminal.

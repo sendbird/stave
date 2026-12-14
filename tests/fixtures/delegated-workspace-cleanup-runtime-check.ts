@@ -81,9 +81,9 @@ async function main() {
       } });
     if (process.argv.includes("--task")) {
       const taskId = "parent-task";
-      const list = async () => (await runtime.listForDialog(false, [], undefined, taskId)).rows;
+      const list = async () => (await runtime.listForDialog(false, [], undefined, { taskId })).rows;
       const childRow = async () => (await list()).find(row => row.id === "ws-child")!;
-      assert.deepEqual((await runtime.listForDialog(false, [], undefined, "another-task")).rows, []);
+      assert.deepEqual((await runtime.listForDialog(false, [], undefined, { taskId: "another-task" })).rows, []);
       assert.ok((await childRow()).blockers.includes("subagentActive"));
       assert.ok(!(await list()).some(row => row.id === "ws-parent" || row.id === "base"));
       assert.ok(!(await list()).some(row => row.id === "ws-released" && !row.blockers.length));

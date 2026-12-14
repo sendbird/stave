@@ -165,7 +165,7 @@ export function RepositoryWorkspaceSidebar(args: {
     /** Delegated children nested under it, deepest first. */
     nested: ArchiveTarget[];
   } | null>(null);
-  const [nestedArchive, setNestedArchive] = useState<{ include: boolean; failure: { name: string; reason: string } | null }>({ include: true, failure: null });
+  const [nestedArchive, setNestedArchive] = useState<{ include: boolean; failure: { name: string; reason: string } | null }>({ include: false, failure: null });
   const [closingWorkspaceId, setClosingWorkspaceId] = useState<string | null>(
     null,
   );
@@ -348,15 +348,14 @@ export function RepositoryWorkspaceSidebar(args: {
       return null;
     }
     const isLinkedWorktree = workspaceToClose.confirmedArchive.checkout.linked;
-    const removesFolder = !isLinkedWorktree || (nestedArchive.include && workspaceToClose.nested.some(
-      child => !child.confirmedArchive.checkout.linked,
-    ));
+    const targets = [workspaceToClose, ...(nestedArchive.include ? workspaceToClose.nested : [])];
+    const folderCount = targets.filter(target => !target.confirmedArchive.checkout.linked).length;
     return {
       ...buildWorkspaceArchiveDialogCopy({ workspaceName: workspaceToClose.name, isLinkedWorktree }),
-      removesFolder,
+      folderCount,
     };
   }, [workspaceToClose, nestedArchive.include, i18n.resolvedLanguage]);
-  const removesFolder = archiveDialogCopy?.removesFolder && archiveError !== "worktreeLeftoverFiles";
+  const removesFolder = Boolean(archiveDialogCopy?.folderCount) && archiveError !== "worktreeLeftoverFiles";
   const archiveRetention = useArchiveRetention(
     workspaceToClose
       ? [workspaceToClose.id, ...(nestedArchive.include ? workspaceToClose.nested.map((child) => child.id) : [])]
@@ -1075,7 +1074,7 @@ export function RepositoryWorkspaceSidebar(args: {
                           disabled: repositoryBusy,
                           onSelect: () => void hydrateWorkspaces(),
                         },
-                        { key: "cleanup", label: tI18n("workspace:cleanupCenter.title"), onSelect: openWorkspaceCleanup },
+                        { key: "cleanup", label: tI18n("workspace:cleanupCenter.title"), onSelect: () => openWorkspaceCleanup({ repositoryPath: repository.repositoryPath }) },
                         { key: "tidy", label: tI18n("workspace:cleanupCenter.tidy.action"), onSelect: () => void tidyFinishedWorkspaces(repository.repositoryPath) },
                         {
                           key: "tidy-automatic",
@@ -1498,7 +1497,7 @@ export function RepositoryWorkspaceSidebar(args: {
                                                   isClosing={isClosingWorkspace}
                                                   onArchive={() => {
                                                     setArchiveError(null);
-                                                    setNestedArchive({ include: true, failure: null });
+                                                    setNestedArchive({ include: false, failure: null });
                                                     const repositoryPath = repository.repositoryPath;
                                                     const source = { repositoryPath, recentRepositories, workspacePathById, workspaceBranchById };
                                                     const capture = ({ id, name }: { id: string; name: string }): ArchiveTarget => ({
@@ -1835,7 +1834,7 @@ export function RepositoryWorkspaceSidebar(args: {
         open={Boolean(workspaceToClose)}
         title={tI18n("workspace:repositoryWorkspaceSidebar.archiveWorkspace")}
         description={archiveDialogCopy?.description ?? ""}
-        confirmLabel={tI18n(archiveError === "worktreeLeftoverFiles" ? "common:actions.close" : archiveError ? "workspace:cleanupCenter.retryArchive" : "workspace:repositoryWorkspaceSidebar.archive")}
+        confirmLabel={tI18n(archiveError === "worktreeLeftoverFiles" ? "common:actions.close" : archiveError ? "workspace:cleanupCenter.retryArchive" : removesFolder ? "workspace:cleanupCenter.removeFolders" : "workspace:cleanupCenter.archiveLinks", { count: archiveDialogCopy?.folderCount || 1 })}
         defaultFocus={archiveError ? "cancel" : undefined}
         loading={closingWorkspaceId !== null}
         onCancel={() => {
@@ -1848,6 +1847,11 @@ export function RepositoryWorkspaceSidebar(args: {
           <ArchiveNestedWorkspacesOption nested={workspaceToClose.nested} checked={nestedArchive.include} failure={nestedArchive.failure}
             onCheckedChange={(include) => setNestedArchive({ include, failure: null })} />
         ) : null}
+        {!archiveError && workspaceToClose && <>
+          <p className={sx(cleanupStyles.muted)}>{workspaceToClose.confirmedArchive.checkout.path}</p>
+          {removesFolder && !nestedArchive.include && <AuiButton type="button" size="sm" variant="outlined" disabled={closingWorkspaceId !== null}
+            onClick={() => archiveSelectedWorkspace(true)}>{tI18n("workspace:cleanupCenter.keepWorktree")}</AuiButton>}
+        </>}
         {/* What outlives the archive; the protections above and the recovery below come first. */}
         {!archiveError && workspaceToClose ? <WorkspaceArchiveRetention retention={archiveRetention} /> : null}
         {archiveError && workspaceToClose && (

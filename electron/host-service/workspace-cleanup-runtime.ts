@@ -92,20 +92,22 @@ export function createWorkspaceCleanupRuntime(ports: {
     timer.unref();
   }
   /**
-   * Drops a detached archive pin once nothing archived needs it. Call it only after
+   * Drops an archive pin once nothing archived needs it. Call it only after
    * the archive record is gone; a failure is retried once later, never while a
    * newer archive of the same workspace owns the pin again.
    */
-  async function dropDetachedPin(repositoryPath: string, workspaceId: string) {
+  async function dropArchivePin(repositoryPath: string, workspaceId: string) {
     const ref = detachedArchivePinRef(workspaceId);
     const drop = async () => {
       if (ports.store().listArchivedWorkspacesPersistence().some(record => record.workspaceId === workspaceId)) return true;
       return (await git(repositoryPath, ["update-ref", "-d", ref]).catch(() => null))?.ok === true;
     };
     if (await drop().catch(() => false)) return;
-    console.warn("[workspace-cleanup] detached archive pin could not be deleted; retrying once", { ref });
+    console.warn("[workspace-cleanup] archive pin could not be deleted; retrying once", { ref });
     const timer = setTimeout(() => {
-      void drop().catch(() => false).then(dropped => { if (!dropped) console.warn("[workspace-cleanup] detached archive pin was left in place", { ref }); });
+      const attempt = actionChain.then(drop).catch(() => false);
+      actionChain = attempt.then(() => {});
+      void attempt.then(dropped => { if (!dropped) console.warn("[workspace-cleanup] archive pin was left in place", { ref }); });
     }, 60_000);
     timer.unref();
   }
@@ -360,6 +362,7 @@ export function createWorkspaceCleanupRuntime(ports: {
     const reasons: string[] = [...row.reasons];
     if (row.leftoverFiles) blockers.push("worktreeLeftoverFiles");
     let branchDeletable = false;
+    let checkoutTip: string | undefined;
     const repository = ports.store().loadRepositoryRegistry().find(repo => repo.repositoryPath === row.repositoryPath);
     const linked = Boolean(repository?.linkedWorkspacePaths?.some(path => canonical(path) === canonical(row.path)) ||
       ports.store().listArchivedWorkspacesPersistence().find(record => record.workspaceId === row.id)?.creationOptions?.linkedWorktree);
@@ -373,6 +376,7 @@ export function createWorkspaceCleanupRuntime(ports: {
       const deep = thorough || action !== undefined || (!row.archived && !row.branchOnly);
       const resolved = await checkGit(row.repositoryPath, ["rev-parse", "--verify", "--quiet", `${branchRef}^{commit}`]);
       const tip = resolved.ok ? resolved.stdout.trim() : "";
+      if (/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/i.test(tip)) checkoutTip = tip;
       if (!merged && deep && await mergedByContent(row.repositoryPath, tip, base, signal)) {
         merged = true;
         if (preview) preview.branchMerge = "merged";
@@ -393,6 +397,8 @@ export function createWorkspaceCleanupRuntime(ports: {
       if (!checkoutMatches) blockers.push("ownershipChanged");
       if (!await checkoutOnRecordedBranch(row.path, row.branch, checkGit)) blockers.push("ownershipChanged");
       else if (detached && !linked) {
+        const head = await checkGit(row.path, ["rev-parse", "--verify", "--quiet", "HEAD^{commit}"]);
+        if (head.ok && /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/i.test(head.stdout.trim())) checkoutTip = head.stdout.trim();
         // Removing the checkout drops commits that only this detached HEAD reaches.
         const loose = await checkGit(row.path, ["rev-list", "--count", "HEAD", "--not", "--branches", "--tags", "--remotes"]);
         if (!loose.ok || !/^\d+$/.test(loose.stdout.trim())) blockers.push("checksUnavailable");
@@ -465,25 +471,27 @@ export function createWorkspaceCleanupRuntime(ports: {
       bytes = measurement.bytes;
       if (preview) preview.disk = measurement;
     }
-    return { ...row, linkedWorktree: linked, canSaveChanges: !linked && !detached && !row.archived && !row.branchOnly && blockers.includes("changedFiles") && blockers.every(blocker => blocker === "changedFiles" || blocker === "unpushedCommits"), blockers: [...new Set(blockers)], reasons, bytes, branchDeletable, ...(preview ? { preview } : {}) };
+    return { ...row, checkoutTip, linkedWorktree: linked, canSaveChanges: !linked && !detached && !row.archived && !row.branchOnly && blockers.includes("changedFiles") && blockers.every(blocker => blocker === "changedFiles" || blocker === "unpushedCommits"), blockers: [...new Set(blockers)], reasons, bytes, branchDeletable, ...(preview ? { preview } : {}) };
   }
   /** A `target` without an id lists that one repository's active workspaces, for Tidy. */
-  async function list(scanDisk = false, checkPr = false, target?: { id?: string; repositoryPath: string }, preview?: { repositoryPath?: string | undefined; includeArchived?: boolean | undefined }, signal?: AbortSignal, scope?: ReadonlyMap<string, TaskWorkspaceMember>) {
+  async function list(scanDisk = false, checkPr = false, target?: { id?: string; repositoryPath: string; selected?: ReadonlySet<string> }, preview?: { repositoryPath?: string | undefined; includeArchived?: boolean | undefined }, signal?: AbortSignal, dialog?: { repositoryPath?: string | undefined; registryOnly?: boolean | undefined; scope?: ReadonlyMap<string, TaskWorkspaceMember> }) {
     const store = ports.store();
     const rows: WorkspaceCleanupRow[] = [];
     const state = saved();
+    const scope = dialog?.scope;
     for (const repository of store.loadRepositoryRegistry()) {
       signal?.throwIfAborted();
       if (target && repository.repositoryPath !== target.repositoryPath) continue;
+      if (dialog?.repositoryPath && repository.repositoryPath !== dialog.repositoryPath) continue;
       if (preview?.repositoryPath && canonical(repository.repositoryPath) !== canonical(preview.repositoryPath)) continue;
       const owned = new Set(Object.values(repository.workspaceBranchById));
       const base = { repositoryPath: repository.repositoryPath, repositoryName: repository.repositoryName, blockers: [], reasons: [], bytes: null, branchDeletable: false };
       for (const workspace of repository.workspaces) rows.push({ ...base, id: workspace.id, name: workspace.name, path: repository.workspacePathById[workspace.id] ?? "", branch: repository.workspaceBranchById[workspace.id] ?? "", archived: false, readOnly: false, branchOnly: false, archivedAt: null, lastActive: repository.workspaceLastActiveAtById?.[workspace.id] ?? workspace.updatedAt });
       for (const archive of store.listArchivedWorkspacesPersistence({ repositoryPath: repository.repositoryPath })) {
         owned.add(archive.branch);
-        rows.push({ ...base, id: archive.workspaceId, name: archive.name, path: archive.path, branch: archive.branch, archived: true, leftoverFiles: hasWorkspaceArchiveLeftover(archive, state.recent), savedChanges: Boolean(archive.savedChangesRef), keptWorktree: Boolean(archive.creationOptions?.keepWorktree && existsSync(archive.path)), readOnly: archive.readOnly, branchOnly: false, archivedAt: archive.archivedAt, lastActive: archive.archivedAt });
+        rows.push({ ...base, id: archive.workspaceId, name: archive.name, path: archive.path, branch: archive.branch, archived: true, linkedWorktree: archive.creationOptions?.linkedWorktree, leftoverFiles: hasWorkspaceArchiveLeftover(archive, state.recent), savedChanges: Boolean(archive.savedChangesRef), keptWorktree: Boolean(archive.creationOptions?.keepWorktree && existsSync(archive.path)), readOnly: archive.readOnly, branchOnly: false, archivedAt: archive.archivedAt, lastActive: archive.archivedAt });
       }
-      if (preview || scope) continue;
+      if (preview || scope || (target && !target.id?.startsWith("branch:")) || dialog?.registryOnly) continue;
       const [branches, mergedBranches] = await Promise.all([
         git(repository.repositoryPath, ["for-each-ref", "--format=%(refname:short)%09%(upstream:track)", "refs/heads"], signal),
         git(repository.repositoryPath, ["for-each-ref", `--merged=refs/heads/${repository.defaultBranch}`, "--format=%(refname:short)", "refs/heads"], signal),
@@ -496,7 +504,11 @@ export function createWorkspaceCleanupRuntime(ports: {
         rows.push({ ...base, id: `branch:${branch}`, name: branch, path: "", branch, reasons: tracking === "[gone]" ? ["remoteBranchGone"] : [], archived: false, readOnly: false, branchOnly: true, archivedAt: null, lastActive: null });
       }
     }
-    const candidates = scope ? rows.filter(row => scope.has(row.id)) : target?.id !== undefined ? rows.filter(row => row.id === target.id) : target ? rows.filter(row => !row.archived && !row.branchOnly)
+    const recent = dialog?.repositoryPath ? state.recent.filter(result => result.repositoryPath === dialog.repositoryPath) : state.recent;
+    if (dialog?.registryOnly) return { rows, policy: state.policy, recent };
+    const candidates = scope ? rows.filter(row => scope.has(row.id))
+      : target?.id !== undefined ? rows.filter(row => row.id === target.id)
+      : target ? rows.filter(row => !row.archived && !row.branchOnly && (!target.selected || target.selected.has(row.id)))
       : preview && !preview.includeArchived ? rows.filter(row => !row.archived) : rows;
     const inspected = new Array<WorkspaceCleanupRow>(candidates.length);
     let cursor = 0;
@@ -517,7 +529,7 @@ export function createWorkspaceCleanupRuntime(ports: {
       }
     }));
     signal?.throwIfAborted();
-    return { rows: inspected, policy: state.policy, recent: state.recent };
+    return { rows: inspected, policy: state.policy, recent };
   }
   /**
    * `verify`, for an automatic archive only, replaces the `unpushedCommits`
@@ -553,6 +565,7 @@ export function createWorkspaceCleanupRuntime(ports: {
         const archive = ports.store().listArchivedWorkspacesPersistence().find(record => record.workspaceId === row.id);
         const options = archive?.creationOptions;
         const savedRef = archive?.savedChangesRef;
+        const archiveHead = options?.archiveHead;
         const preparation = !row.keptWorktree && !savedRef && !options?.linkedWorktree ? options?.initCommand : undefined;
         if (savedRef && existsSync(row.path)) throw new Error("savedChangesRestoreFilesExist");
         const linked = Boolean(options?.linkedWorktree);
@@ -571,6 +584,11 @@ export function createWorkspaceCleanupRuntime(ports: {
         // A missing checkout source retains read-only history without running setup.
         if (branchExists && preparation && restoreSource === "mcp") throw new Error("preparationRequiresUser");
         if (existsSync(row.path)) {
+          if (archiveHead && !row.keptWorktree) {
+            const existing = await lstat(row.path);
+            const restoreCheckout = options?.restoreCheckout;
+            if (!restoreCheckout || restoreCheckout.dev !== existing.dev || restoreCheckout.ino !== existing.ino) throw new Error("restorePathOccupied");
+          }
           const current = await inspect(row);
           const preparation = ports.store().listArchivedWorkspacesPersistence().find(record => record.workspaceId === row.id)?.creationOptions;
           // A failed preparation may leave generated files. The branch/common-dir
@@ -580,11 +598,16 @@ export function createWorkspaceCleanupRuntime(ports: {
           if (blocking.length) throw new Error(blocking.join(","));
           if (!branchExists) throw new Error("restorePathOccupied");
         }
+        // A saved snapshot has its own conflict reason even when the archive also records a tip.
         if (savedRef && branchExists) {
           const head = await git(row.repositoryPath, ["rev-parse", `refs/heads/${row.branch}`]);
           const original = await git(row.repositoryPath, ["rev-parse", `${savedRef}^1`]);
           if (!head.ok || !original.ok) throw new Error("savedChangesRestoreGitFailed");
           if (head.stdout.trim() !== original.stdout.trim()) throw new Error("savedChangesRestoreBranchMoved");
+        }
+        if (archiveHead && branchExists && !row.keptWorktree) {
+          const head = await git(row.repositoryPath, ["rev-parse", "--verify", `refs/heads/${row.branch}^{commit}`]);
+          if (!head.ok || head.stdout.trim() !== archiveHead) throw new Error("archiveBranchMoved");
         }
         // A saved restore removes only what it created, so the archive and its ref stay retryable.
         let createdBranch: string | null = null;
@@ -599,8 +622,9 @@ export function createWorkspaceCleanupRuntime(ports: {
           // Compare-and-delete keeps a branch that moved after this restore created it.
           if (createdBranch) await git(row.repositoryPath, ["update-ref", "-d", `refs/heads/${row.branch}`, createdBranch]);
         };
-        if (savedRef && !branchExists) {
-          const recreated = await git(row.repositoryPath, ["branch", "--", row.branch, `${savedRef}^1`]);
+        const recreateFrom = savedRef ? `${savedRef}^1` : options?.recreateArchivedBranch ? archiveHead : undefined;
+        if (recreateFrom && !branchExists) {
+          const recreated = await git(row.repositoryPath, ["branch", "--", row.branch, recreateFrom]);
           if (!recreated.ok) throw new Error("savedChangesRestoreGitFailed");
           const head = await git(row.repositoryPath, ["rev-parse", "--verify", `refs/heads/${row.branch}`]);
           createdBranch = head.ok ? head.stdout.trim() : null;
@@ -612,7 +636,11 @@ export function createWorkspaceCleanupRuntime(ports: {
               ? ["worktree", "add", "--detach", "--", row.path, detachedCommit]
               : ["worktree", "add", "--", row.path, row.branch]);
             if (!added.ok) throw new Error("worktreeRestoreFailed");
-            createdWorktree = Boolean(savedRef);
+            createdWorktree = true;
+            if (archiveHead && archive && !savedRef) {
+              const checkout = await lstat(row.path);
+              ports.store().workspaceArchives.recordRestoreCheckout(archive, checkout);
+            }
           }
           if (branchExists) {
             if (savedRef) await applySavedWorkspaceChanges(row.path, savedRef);
@@ -641,11 +669,12 @@ export function createWorkspaceCleanupRuntime(ports: {
         } catch (error) {
           // A partial checkout that cannot be proven snapshot-only is kept and reported instead.
           if (savedRef) await discardCreated();
+          else if (archiveHead && createdBranch && !createdWorktree) await discardCreated();
           throw error;
         }
         ports.store().restoreWorkspacePersistence({ workspaceId: row.id, readOnly: !branchExists });
         // Only a restored checkout holds the commit again; a read-only restore keeps the pin.
-        if (detached && branchExists) await dropDetachedPin(row.repositoryPath, row.id);
+        if ((detached || archiveHead) && branchExists) await dropArchivePin(row.repositoryPath, row.id);
         try {
           // The restore is durable now; a leftover ref only costs disk space.
           if (savedRef && branchExists) await deleteSavedWorkspaceChanges(row.repositoryPath, savedRef).catch(() => deferSavedChangesDeletion(row.repositoryPath, savedRef));
@@ -664,6 +693,7 @@ export function createWorkspaceCleanupRuntime(ports: {
         if (args.action === "archive" && (row.archived || row.branchOnly)) throw new Error("notActiveWorkspace");
         const confirmed = args.confirmedCheckout;
         if (confirmed && (confirmed.path !== row.path || confirmed.branch !== row.branch || confirmed.linked !== Boolean(row.linkedWorktree))) throw new Error("ownershipChanged");
+        if (confirmed?.tip && confirmed.tip !== row.checkoutTip) throw new Error("checkoutTipChanged");
         const preserveLocalWork = args.action === "archive" && (args.preserveLocalWork === true || Boolean(args.taskId)) && !automatic && !args.deleteBranch && !args.forceDeleteBranch;
         const keepWorktree = args.keepWorktree === true;
         if (keepWorktree && (!preserveLocalWork || args.saveChanges)) throw new Error("notActiveWorkspace");
@@ -682,8 +712,9 @@ export function createWorkspaceCleanupRuntime(ports: {
         const blockers = remainingBlockers(row, [...new Set([...row.blockers, ...hostBlockers(row, args.action)])]);
         if (blockers.length) throw new Error(blockers.join(","));
         if (args.action === "deleteBranch" && !row.branchOnly) throw new Error("branchHasWorkspace");
+        let branchKept = false;
         if (deleteBranch) {
-          if (!row.branchDeletable && !args.forceDeleteBranch) throw new Error("unmergedBranch");
+          if (!row.branchDeletable && !args.forceDeleteBranch && !(args.action === "archive" && confirmed?.tip)) throw new Error("unmergedBranch");
           if (args.forceDeleteBranch && args.action !== "delete") throw new Error("forceRequiresPermanentDelete");
         }
         const apply = async () => {
@@ -692,6 +723,7 @@ export function createWorkspaceCleanupRuntime(ports: {
           const provenTip = deleteBranch ? (await git(row.repositoryPath, ["rev-parse", "--verify", "--quiet", `${branchRef}^{commit}`])).stdout.trim() : "";
           const fresh = await inspect(row, false, false, args.action);
           if (!preserveLocalWork && willSave(row) && !willSave(fresh)) throw new Error("savedChangesUnavailable");
+          if (confirmed?.tip && confirmed.tip !== fresh.checkoutTip) throw new Error("checkoutTipChanged");
           const freshBlockers = remainingBlockers(fresh, fresh.blockers);
           if (freshBlockers.length) throw new Error(freshBlockers.join(","));
           const refused = verified ? await verify!() : guard ? await guard(fresh) : null;
@@ -703,7 +735,7 @@ export function createWorkspaceCleanupRuntime(ports: {
           const createArchive = (args.action === "archive" || args.action === "delete") && !row.archived;
           // An unattended archive has no one to confirm a loss, so it also refuses
           // changes Git hides from status and an unfinished merge or rebase.
-          const checkArchiveFiles = (preserveLocalWork || (unattended && args.action === "archive")) && !keepWorktree && !linked && existsSync(row.path);
+          const checkArchiveFiles = (preserveLocalWork || Boolean(confirmed) || (unattended && args.action === "archive")) && !keepWorktree && !linked && existsSync(row.path);
           if (checkArchiveFiles) await assertWorkspaceArchiveFilesSafe(row.path);
           // Persist recoverable ownership before removing its checkout. A failed
           // write must never leave active history pointing at a missing path.
@@ -711,15 +743,22 @@ export function createWorkspaceCleanupRuntime(ports: {
           const savedRef = saved?.ref;
           let archive = ports.store().listArchivedWorkspacesPersistence().find(record => record.workspaceId === row.id);
           let pinnedRef: string | null = null;
-          const unpin = async () => { if (pinnedRef) await dropDetachedPin(row.repositoryPath, row.id); };
+          const unpin = async () => { if (pinnedRef) await dropArchivePin(row.repositoryPath, row.id); };
           try {
             if (createArchive) {
               const original = ports.store().readWorkspaceCreationOptions({ workspaceId: row.id });
               let dependencyLink = false;
               try { dependencyLink = (await lstat(join(row.path, "node_modules"))).isSymbolicLink(); } catch { /* No dependency link. */ }
-              const detachedHead = isDetachedHead(row.branch) && !linked && existsSync(row.path) ? await git(row.path, ["rev-parse", "--verify", "--quiet", "HEAD^{commit}"]) : null;
-              if (detachedHead?.ok) {
-                const pinned = await git(row.repositoryPath, ["update-ref", detachedArchivePinRef(row.id), detachedHead.stdout.trim()]);
+              const detached = isDetachedHead(row.branch);
+              const checkout = !linked && !keepWorktree && existsSync(row.path) ? await lstat(row.path) : null;
+              const head = checkout ? await git(row.path, ["rev-parse", "--verify", "--quiet", "HEAD^{commit}"]) : null;
+              const archivedTip = head?.ok ? head.stdout.trim() : null;
+              if ((head && (!archivedTip || !/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/i.test(archivedTip))) || (confirmed?.tip && archivedTip && archivedTip !== confirmed.tip)) {
+                if (savedRef) await deleteSavedWorkspaceChanges(row.repositoryPath, savedRef);
+                throw new Error(archivedTip ? "checkoutTipChanged" : "checksUnavailable");
+              }
+              if (archivedTip) {
+                const pinned = await git(row.repositoryPath, ["update-ref", detachedArchivePinRef(row.id), archivedTip]);
                 if (!pinned.ok) {
                   if (savedRef) await deleteSavedWorkspaceChanges(row.repositoryPath, savedRef);
                   throw new Error("detachedCommitPinFailed");
@@ -736,8 +775,11 @@ export function createWorkspaceCleanupRuntime(ports: {
                 if (!owner || (owner.workspaceBranchById[row.id] ?? "") !== row.branch || Boolean(linkedNow) !== Boolean(linked) ||
                     (confirmed && confirmed.linked !== Boolean(linked))) throw new Error("ownershipChanged");
                 if (args.taskId) taskCleanup.assertMembership(args.taskId, fresh);
+                // Restore can recognize the original checkout if removal and rollback both fail.
+                const restoreCheckout = archivedTip && !detached && !savedRef && checkout?.isDirectory()
+                  ? { dev: checkout.dev, ino: checkout.ino } : undefined;
                 archive = ports.store().archiveWorkspacePersistence({ workspaceId: row.id, repositoryPath: row.repositoryPath, path: row.path, branch: row.branch, name: row.name, savedChangesRef: savedRef,
-                creationOptions: { ...(original ?? { useRootNodeModulesSymlink: dependencyLink, initCommand: repository.newWorkspaceInitCommand }), linkedWorktree: Boolean(linked), ...(linked ? { linkedSymlinkNames } : {}), ...(keepWorktree ? { keepWorktree: true } : {}), ...(detachedHead?.ok ? { detachedHead: detachedHead.stdout.trim() } : {}) } }); }
+                creationOptions: { ...(original ?? { useRootNodeModulesSymlink: dependencyLink, initCommand: repository.newWorkspaceInitCommand }), linkedWorktree: Boolean(linked), ...(linked ? { linkedSymlinkNames } : {}), ...(keepWorktree ? { keepWorktree: true } : {}), ...(archivedTip ? detached ? { detachedHead: archivedTip } : { archiveHead: archivedTip, ...(args.action === "archive" && deleteBranch ? { recreateArchivedBranch: true } : {}) } : {}), ...(restoreCheckout ? { restoreCheckout } : {}) } }); }
               catch (error) {
                 if (savedRef) await deleteSavedWorkspaceChanges(row.repositoryPath, savedRef);
                 await unpin();
@@ -764,6 +806,10 @@ export function createWorkspaceCleanupRuntime(ports: {
                   const reason = error instanceof Error ? error.message : "";
                   throw new Error(reason === "sensitiveFilesBackupConflict" || reason === "ignoredFilesNotSaved" ? reason : "sensitiveFilesBackupFailed");
                 }
+              }
+              if (removeCheckout && confirmed?.tip) {
+                const head = await git(row.path, ["rev-parse", "--verify", "--quiet", "HEAD^{commit}"]);
+                if (!head.ok || head.stdout.trim() !== confirmed.tip) throw new Error("checkoutTipChanged");
               }
               if (saved) await clearSavedWorkspaceChanges(row.path, saved, () => { savedStateCleared = true; });
               if (linked && args.action === "archive") await removeWorkspaceShelfLinks(row.repositoryPath, row.path, linkedSymlinkNames);
@@ -807,12 +853,15 @@ export function createWorkspaceCleanupRuntime(ports: {
           } finally { await saved?.dispose(); }
           // A partial removal leaves an archive the user can restore or delete after moving the folder.
           if (leftoverFiles && args.action === "delete") return;
-          if (deleteBranch) {
+          if (deleteBranch && !leftoverFiles) {
+            // Branch removal in a reversible archive requires a pinned commit.
+            const canDelete = args.action !== "archive" || Boolean(archive?.creationOptions?.archiveHead && archive.creationOptions.archiveHead === provenTip);
             // A forced deletion is the user's explicit choice in the permanent-delete dialog.
-            const deleted = args.forceDeleteBranch
+            const deleted = canDelete && (args.forceDeleteBranch
               ? (await git(row.repositoryPath, ["branch", "-D", "--", row.branch])).ok
-              : fresh.branchDeletable && provenTip !== "" && await deleteBranchAt(row.repositoryPath, row.branch, provenTip, repository.defaultBranch || "main");
-            if (!deleted) throw new Error("branchDeleteFailed");
+              : fresh.branchDeletable && provenTip !== "" && await deleteBranchAt(row.repositoryPath, row.branch, provenTip, repository.defaultBranch || "main"));
+            if (!deleted && !(args.action === "archive" && confirmed?.tip)) throw new Error("branchDeleteFailed");
+            branchKept = !deleted;
           }
           if (args.action === "delete") {
             const ref = ports.store().listArchivedWorkspacesPersistence().find(record => record.workspaceId === row.id)?.savedChangesRef;
@@ -820,7 +869,7 @@ export function createWorkspaceCleanupRuntime(ports: {
             if (ref) await deleteSavedWorkspaceChanges(row.repositoryPath, ref);
             ports.store().permanentDeleteWorkspace({ workspaceId: row.id });
             // The pin outlives a failed deletion so the archived commit stays protected.
-            if (isDetachedHead(row.branch)) await dropDetachedPin(row.repositoryPath, row.id);
+            await dropArchivePin(row.repositoryPath, row.id);
             delete result.sensitiveFilesSkipped;
           }
         };
@@ -831,7 +880,7 @@ export function createWorkspaceCleanupRuntime(ports: {
           await workspaceExecutionGate.stop({ workspaceId: row.id, workspacePath: row.path }, apply);
         }
         // The archive remains valid even when some files are left behind.
-        result = { ...result, ok: !(leftoverFiles && args.action === "delete"), reason: leftoverFiles ? "worktreeLeftoverFiles" : null };
+        result = { ...result, ok: !(leftoverFiles && args.action === "delete"), reason: leftoverFiles ? "worktreeLeftoverFiles" : branchKept ? "branchDeleteFailed" : null };
       }
     } catch (error) {
       delete result.sensitiveFilesSkipped;
@@ -860,11 +909,11 @@ export function createWorkspaceCleanupRuntime(ports: {
       : null;
     return act({ ...args, action: "archive" }, true, undefined, guard, true, true);
   }
-  // Tidy finished workspaces (`workspace-tidy.ts`): every action is the ordinary archive above, and no branch is deleted.
+  // Tidy uses the same archive and only deletes branches on an explicit manual request.
   const tidying = createWorkspaceTidy({
     store: ports.store, git,
     // A signal that never fires makes the list read `git status` without refreshing the index, as a preview does.
-    rows: async repositoryPath => (await list(false, false, { repositoryPath }, undefined, new AbortController().signal)).rows,
+    rows: async (repositoryPath, selected) => (await list(false, false, { repositoryPath, ...(selected ? { selected } : {}) }, undefined, new AbortController().signal)).rows,
     act: (args, automatic, guard) => act(args, automatic, undefined, guard, true, true),
     held: (workspaceId, repositoryPath) => delegated.held(workspaceId, repositoryPath),
     mergedPullRequest: async (repositoryPath, branch, tip) => await pullRequestEvidence(repositoryPath, branch, tip, true) === "merged"
@@ -882,6 +931,7 @@ export function createWorkspaceCleanupRuntime(ports: {
       } catch (error) { return error instanceof Error && error.message ? error.message : "checksUnavailable"; }
     },
     recentlyFailed: (repositoryPath, rowId) => saved().automaticFailureAt?.[failureKey(repositoryPath, rowId)] !== undefined,
+    restoredByUser: (repositoryPath, rowId) => saved().userRestoredAt?.[failureKey(repositoryPath, rowId)] !== undefined,
     automatic: {
       // An unreadable state must not run on the last opt-in it happened to read.
       read: () => {
@@ -889,11 +939,39 @@ export function createWorkspaceCleanupRuntime(ports: {
         if (!stateReadable) throw new Error("cleanupStateUnavailable");
         return state.automaticTidy ?? [];
       },
-      write: paths => {
+      write: (paths, change) => {
         const state = saved();
         if (!stateReadable) throw new Error("cleanupStateUnavailable");
         state.automaticTidy = paths;
+        if (change) {
+          const delays = { ...state.automaticTidyDelayHours };
+          const observations = { ...state.automaticTidyObserved };
+          delete observations[change.repositoryPath];
+          if (!change.enabled) delete delays[change.repositoryPath];
+          else if (change.delayHours !== undefined) delays[change.repositoryPath] = change.delayHours;
+          state.automaticTidyDelayHours = delays;
+          state.automaticTidyObserved = observations;
+        }
         ports.store().writeWorkspaceCleanupState(state);
+      },
+      waiting: (repositoryPath, candidates) => {
+        const state = saved();
+        if (!stateReadable) throw new Error("cleanupStateUnavailable");
+        const key = canonical(repositoryPath);
+        const hours = state.automaticTidyDelayHours?.[key] ?? 0;
+        if (!hours || !state.automaticTidy?.includes(key)) return new Set<string>();
+        const previous = state.automaticTidyObserved?.[key];
+        const current = now();
+        const pending = new Set<string>();
+        const observations = Object.fromEntries(candidates.map(({ id, tip }) => {
+          const observed = previous?.[id];
+          const since = observed?.tip === tip && observed.since <= current ? observed.since : current;
+          if (current - since < hours * 3_600_000) pending.add(id);
+          return [id, { tip, since }];
+        }));
+        state.automaticTidyObserved = { ...state.automaticTidyObserved, [key]: observations };
+        ports.store().writeWorkspaceCleanupState(state);
+        return pending;
       },
     },
   });
@@ -951,17 +1029,19 @@ export function createWorkspaceCleanupRuntime(ports: {
     return () => { clearInterval(timer); clearTimeout(firstTidy); clearTimeout(first); clearInterval(children); };
   }
   /** Worktrees Claude Code sub-agents left (`subagent-worktrees.ts`); `runningAgentWorktrees` comes from Activity in main. */
-  const listSubAgentWorktrees = (runningAgentWorktrees: readonly string[] = [], scanDisk = false, signal?: AbortSignal) => subAgents.list(runningAgentWorktrees, async folder =>
-    (scanDisk ? await disk.read(subAgentWorktreeDiskId(folder.path), folder.path, 0, signal) : disk.peek(subAgentWorktreeDiskId(folder.path), folder.path))?.bytes ?? null, undefined, signal);
-  async function listForDialog(scanDisk = false, runningAgentWorktrees: readonly string[] = [], signal?: AbortSignal, taskId?: string) {
-    if (taskId) {
-      const members = ports.store().delegatedAnswers.taskWorkspaces(taskId);
-      const listed = await list(scanDisk, false, undefined, undefined, signal, new Map(members.map(item => [item.workspaceId, item])));
+  const listSubAgentWorktrees = (runningAgentWorktrees: readonly string[] = [], scanDisk = false, signal?: AbortSignal, repositoryPath?: string) => subAgents.list(runningAgentWorktrees, async folder =>
+    (scanDisk ? await disk.read(subAgentWorktreeDiskId(folder.path), folder.path, 0, signal) : disk.peek(subAgentWorktreeDiskId(folder.path), folder.path))?.bytes ?? null, repositoryPath, signal);
+  async function listForDialog(scanDisk = false, runningAgentWorktrees: readonly string[] = [], signal?: AbortSignal, options?: { repositoryPath?: string | undefined; registryOnly?: boolean | undefined; taskId?: string | undefined }) {
+    if (options?.taskId) {
+      const members = ports.store().delegatedAnswers.taskWorkspaces(options.taskId);
+      const scope = new Map(members.map(item => [item.workspaceId, item]));
+      const listed = await list(scanDisk, false, undefined, undefined, signal, { scope });
       return { ...listed, rows: await taskCleanup.preview(members, listed.rows, signal), subAgentWorktrees: [] };
     }
+    if (options?.registryOnly) return list(false, false, undefined, undefined, signal, options);
     const [listed, subAgentWorktrees] = await Promise.all([
-      list(scanDisk, false, undefined, undefined, signal),
-      listSubAgentWorktrees(runningAgentWorktrees, scanDisk, signal),
+      list(scanDisk, false, undefined, undefined, signal, options),
+      listSubAgentWorktrees(runningAgentWorktrees, scanDisk, signal, options?.repositoryPath),
     ]);
     signal?.throwIfAborted();
     return { ...listed, rows: await delegated.annotate(listed.rows, signal), subAgentWorktrees };

@@ -104,14 +104,24 @@ test("a finished turn keeps every step folded, and opening it keeps the reading 
   await expect(history).toHaveAttribute("aria-expanded", "false");
   // A failed step folds with the rest; it is not pinned outside the history.
   await expect(failed).toHaveCount(0);
-  // Scroll as a reader would. A DOM scrollIntoView does not stop the
-  // conversation from following the latest output.
   const headerTop = () => history.evaluate((node) =>
     node.getBoundingClientRect().top - node.closest("[data-transcript-scroller]")!.getBoundingClientRect().top,
   );
-  await scroller.hover();
-  const viewportMiddle = await scroller.evaluate((node) => node.clientHeight / 2);
-  await page.mouse.wheel(0, (await headerTop()) - viewportMiddle);
+  const goToTranscriptStart = async () => {
+    // Use a keyboard scroll to leave follow-latest mode before placing the test anchor.
+    await scroller.evaluate((node) => {
+      node.tabIndex = -1;
+      node.focus({ preventScroll: true });
+    });
+    await page.keyboard.press("Home");
+    await expect.poll(() => scroller.evaluate((node) => node.scrollTop)).toBe(0);
+  };
+  await goToTranscriptStart();
+  // Position the reader before measuring what changes on the real disclosure click.
+  await history.evaluate((node) => {
+    const viewport = node.closest("[data-transcript-scroller]")!;
+    viewport.scrollTop += node.getBoundingClientRect().top - viewport.getBoundingClientRect().top - viewport.clientHeight / 2;
+  });
   await expect(history).toBeInViewport({ ratio: 1 });
   // Measure on the click itself, before the disclosure changes the layout.
   await history.evaluate((button: HTMLButtonElement) => {
@@ -133,6 +143,7 @@ test("a finished turn keeps every step folded, and opening it keeps the reading 
   await expect(failed.locator('[data-tool-run-status="failed"]')).toHaveCount(1);
   // Let the header's disclosure hold finish before reading further down.
   await page.waitForTimeout(600);
+  await goToTranscriptStart();
   const relativeTop = () => failed.evaluate((node) =>
     node.getBoundingClientRect().top - node.closest("[data-transcript-scroller]")!.getBoundingClientRect().top,
   );

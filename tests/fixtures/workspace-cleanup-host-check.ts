@@ -144,6 +144,19 @@ try {
   assert.ok(changed.length > previousChanges);
   assert.throws(() => workspaceExecutionGate.acquire({ workspaceId: "feature", cwd: path }), /archived/);
   git(repo, "worktree", "unlock", path);
+  store.close();
+  store = new SqliteStore({ dbPath: join(root, "state.sqlite"), runMaintenance: false });
+  // The same Git metadata at the same path cannot make a different directory the original checkout.
+  const originalCheckout = join(root, "original-checkout");
+  renameSync(path, originalCheckout);
+  mkdirSync(path);
+  writeFileSync(join(path, ".git"), readFileSync(join(originalCheckout, ".git")));
+  assert.equal(git(path, "rev-parse", "HEAD"), git(repo, "rev-parse", "feature"));
+  const occupiedRestore = await act("restore");
+  assert.deepEqual([occupiedRestore.ok, occupiedRestore.reason], [false, "restorePathOccupied"]);
+  assert.equal(store.listArchivedWorkspacesPersistence().length, 1);
+  rmSync(path, { recursive: true });
+  renameSync(originalCheckout, path);
   const restoreFromMcp = () => runtime.restoreFromMcp({ workspaceId, repositoryPath: repo });
   const userRestoreMarker = () => WorkspaceCleanupStateSchema.parse(store.readWorkspaceCleanupState())
     .userRestoredAt?.[JSON.stringify([repo, workspaceId])];

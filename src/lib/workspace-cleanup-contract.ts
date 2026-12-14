@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 const Id = z.string().min(1).max(4096);
+const TidyDelayHours = z.union([z.literal(0), z.literal(24), z.literal(168)]);
 export const CleanupRuleSchema = z.object({ enabled: z.boolean(), value: z.number().int().min(1).max(3650) }).strict();
 export const WorkspaceCleanupPolicySchema = z.object({
   merged: CleanupRuleSchema,
@@ -16,7 +17,10 @@ export const DEFAULT_WORKSPACE_CLEANUP_POLICY: WorkspaceCleanupPolicy = {
 export const WorkspaceCleanupPreviewArgsSchema = z.object({ repositoryPath: Id.optional(), includeArchived: z.boolean().optional() }).strict();
 export type WorkspaceCleanupPreviewArgs = z.infer<typeof WorkspaceCleanupPreviewArgsSchema>;
 export const WorkspaceCleanupRequestIdSchema = z.uuid();
-export const WorkspaceCleanupListArgsSchema = z.object({ taskId: Id.optional(), scanDisk: z.boolean().optional(), requestId: WorkspaceCleanupRequestIdSchema.optional() }).strict();
+export const WorkspaceCleanupListArgsSchema = z.object({
+  scanDisk: z.boolean().optional(), requestId: WorkspaceCleanupRequestIdSchema.optional(),
+  repositoryPath: Id.optional(), registryOnly: z.boolean().optional(), taskId: Id.optional(),
+}).strict();
 export const WorkspaceCleanupTargetSchema = z.object({ workspaceId: Id, repositoryPath: Id }).strict();
 export type WorkspaceCleanupTarget = z.infer<typeof WorkspaceCleanupTargetSchema>;
 export const WorkspaceCleanupTrashArgsSchema = WorkspaceCleanupTargetSchema;
@@ -29,7 +33,7 @@ export const WorkspaceCleanupActArgsSchema = z.object({
   confirmedTaskHead: TaskHead.optional(),
   action: z.enum(["archive", "delete", "restore", "deleteBranch", "removeWorktree"]),
   /** The checkout shown in a manual confirmation must still be the one being archived. */
-  confirmedCheckout: z.object({ path: z.string().max(4096), branch: z.string().max(4096), linked: z.boolean() }).strict().optional(),
+  confirmedCheckout: z.object({ path: z.string().max(4096), branch: z.string().max(4096), linked: z.boolean(), tip: z.string().regex(/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/i).optional() }).strict().optional(),
   /** Refuse if a concurrent Restore made the workspace active before execution. */
   archivedOnly: z.boolean().optional(),
   /** For confirmed manual archives: keep local-only commits on the retained branch. */
@@ -80,6 +84,7 @@ export const WorkspaceCleanupRowSchema = z.object({
   taskHead: TaskHead.optional(),
   id: Id, repositoryPath: Id, repositoryName: z.string(), name: z.string(), path: z.string(), branch: z.string(),
   linkedWorktree: z.boolean().optional(),
+  checkoutTip: WorkspaceCleanupActArgsSchema.shape.confirmedCheckout.unwrap().shape.tip,
   savedChanges: z.boolean().optional(), canSaveChanges: z.boolean().optional(), keptWorktree: z.boolean().optional(), leftoverFiles: z.boolean().optional(),
   archived: z.boolean(), branchOnly: z.boolean(), readOnly: z.boolean(), archivedAt: z.string().nullable(),
   lastActive: z.string().nullable(), blockers: z.array(z.string()), reasons: z.array(z.string()),
@@ -105,6 +110,8 @@ export const WorkspaceCleanupStateSchema = z.object({
   userRestoredAt: z.record(z.string(), z.number()).optional(),
   /** Canonical paths of the repositories that tidy finished workspaces automatically. */
   automaticTidy: z.array(Id).max(1000).optional(),
+  automaticTidyDelayHours: z.record(Id, TidyDelayHours).optional(),
+  automaticTidyObserved: z.record(Id, z.record(Id, z.object({ tip: z.string(), since: z.number() }))).optional(),
   policy: WorkspaceCleanupPolicySchema.strip().extend({ merged: CleanupRuleSchema.strip(), inactive: CleanupRuleSchema.strip(), archived: CleanupRuleSchema.strip(), maximum: CleanupRuleSchema.strip() }), recent: z.array(WorkspaceCleanupRecentSchema.strip()).max(200), lastRun: z.number(),
 }).strip();
 /**
@@ -156,7 +163,14 @@ export const WorkspaceCleanupRunResultSchema =z.object({ results: z.array(Worksp
  * what is finished (`electron/host-service/workspace-tidy.ts`); the renderer
  * only counts the report.
  */
-export const WorkspaceTidyArgsSchema = z.object({ repositoryPath: Id, dryRun: z.boolean().optional() }).strict();
+const TidyTarget = z.object({
+  workspaceId: Id, path: Id, branch: Id,
+  tip: WorkspaceCleanupActArgsSchema.shape.confirmedCheckout.unwrap().shape.tip.unwrap(),
+}).strict();
+export const WorkspaceTidyArgsSchema = z.object({
+  repositoryPath: Id, dryRun: z.boolean().optional(), includeSelection: z.boolean().optional(), confirmed: TidyTarget.array().optional(),
+  deleteBranch: z.boolean().optional(),
+}).strict();
 export type WorkspaceTidyArgs = z.infer<typeof WorkspaceTidyArgsSchema>;
 /** What proved the work shipped: a pull request merged into the default branch, the changes in the default branch, or the branch's last own commit reached by it. */
 export const WorkspaceTidyEvidenceSchema = z.enum(["pullRequest", "content", "ancestry"]);
@@ -171,12 +185,16 @@ export type WorkspaceTidyLeftReason = z.infer<typeof WorkspaceTidyLeftReasonSche
  */
 export const WorkspaceTidyReportSchema = z.object({
   repositoryPath: Id,
-  archived: z.array(z.object({ workspaceId: Id, name: z.string(), branch: z.string(), evidence: WorkspaceTidyEvidenceSchema }).strict()),
+  archived: z.array(z.object({
+    workspaceId: Id, name: z.string(), branch: z.string(), evidence: WorkspaceTidyEvidenceSchema,
+    selection: TidyTarget.optional(), bytes: z.number().nonnegative().nullable().optional(),
+    detail: z.string().nullable().optional(),
+  }).strict()),
   /** `detail` holds the host's comma-separated blocker or failure codes when there are any. */
   left: z.array(z.object({ id: Id, name: z.string(), branch: z.string(), reason: WorkspaceTidyLeftReasonSchema, detail: z.string().nullable() }).strict()),
 }).strict();
 export type WorkspaceTidyReport = z.infer<typeof WorkspaceTidyReportSchema>;
-export const WorkspaceAutomaticTidyArgsSchema = z.object({ repositoryPath: Id, enabled: z.boolean() }).strict();
+export const WorkspaceAutomaticTidyArgsSchema = z.object({ repositoryPath: Id, enabled: z.boolean(), delayHours: TidyDelayHours.optional() }).strict();
 export type WorkspaceAutomaticTidyArgs = z.infer<typeof WorkspaceAutomaticTidyArgsSchema>;
 /** Registered repository paths, as the registry spells them, that tidy automatically. */
 export const WorkspaceAutomaticTidyResultSchema = z.object({ repositories: z.array(Id) }).strict();

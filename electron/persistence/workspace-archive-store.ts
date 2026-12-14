@@ -12,7 +12,7 @@ export interface ArchivedWorkspaceRecord {
   readOnly: boolean;
   savedChangesRef?: string;
   leftoverWorktree?: { dev: number; ino: number } | "cleared";
-  creationOptions?: { useRootNodeModulesSymlink: boolean; initCommand?: string; linkedWorktree?: boolean; linkedSymlinkNames?: string[]; keepWorktree?: boolean; /** Commit a detached-HEAD checkout was on, used to re-create it on restore. */ detachedHead?: string };
+  creationOptions?: { useRootNodeModulesSymlink: boolean; initCommand?: string; linkedWorktree?: boolean; linkedSymlinkNames?: string[]; keepWorktree?: boolean; archiveHead?: string; recreateArchivedBranch?: boolean; restoreCheckout?: { dev: number; ino: number }; /** Commit a detached-HEAD checkout was on, used to re-create it on restore. */ detachedHead?: string };
 }
 
 /** Archive identity is separate from history; an absent marker means active. */
@@ -51,6 +51,11 @@ export class WorkspaceArchiveStore {
   recordLeftover(record: Pick<ArchivedWorkspaceRecord, "workspaceId" | "archivedAt" | "path">, leftover: NonNullable<ArchivedWorkspaceRecord["leftoverWorktree"]>) {
     this.db.prepare("UPDATE workspace_archives SET leftover_worktree_json = ? WHERE workspace_id = ? AND archived_at = ? AND path = ?")
       .run(JSON.stringify(leftover), record.workspaceId, record.archivedAt, record.path);
+  }
+
+  recordRestoreCheckout(record: ArchivedWorkspaceRecord, checkout: { dev: number; ino: number }) {
+    this.db.prepare("UPDATE workspace_archives SET creation_options_json = ? WHERE workspace_id = ? AND archived_at = ? AND path = ?")
+      .run(JSON.stringify({ ...record.creationOptions, restoreCheckout: checkout }), record.workspaceId, record.archivedAt, record.path);
   }
 
   /** Stale registry snapshots cannot resurrect archived identities or erase tombstones. */

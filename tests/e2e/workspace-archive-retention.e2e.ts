@@ -62,7 +62,7 @@ async function seed(page: Page, options: { lang: "en" | "ko"; failRead?: boolean
 test("the archive confirmation lists what is kept and what needs a server, before removing a managed folder", async ({ page }) => {
   const dialog = await seed(page, { lang: "en" });
   await expect(dialog).toHaveAttribute("data-confirm-tone", "danger");
-  const archive = dialog.getByRole("button", { name: "Archive" });
+  const archive = dialog.getByRole("button", { name: "Remove 1 workspace folder", exact: true });
   await expect(archive.locator("svg")).toBeVisible();
   await dialog.evaluate(node => {
     node.style.setProperty("--destructive", "rgb(120, 16, 64)");
@@ -93,15 +93,15 @@ test("the archive confirmation names both lists in Korean", async ({ page }) => 
 
 test("a failed run read leaves the archive confirmation without a retention summary", async ({ page }) => {
   const dialog = await seed(page, { lang: "en", failRead: true });
-  await expect(dialog.getByRole("button", { name: "Archive" })).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Remove 1 workspace folder", exact: true })).toBeVisible();
   await expect(dialog.getByTestId("archive-retention")).toHaveCount(0);
 });
 
 test("a linked workspace keeps its folder and a neutral confirmation", async ({ page }) => {
   const dialog = await seed(page, { lang: "en", linked: true });
   await expect(dialog).toHaveAttribute("data-confirm-tone", "neutral");
-  await expect(dialog.getByRole("button", { name: "Archive" })).toBeFocused();
-  await dialog.getByRole("button", { name: "Archive" }).click();
+  await expect(dialog.getByRole("button", { name: "Archive link only", exact: true })).toBeFocused();
+  await dialog.getByRole("button", { name: "Archive link only", exact: true }).click();
   await expect.poll(() => page.evaluate(() => JSON.parse(sessionStorage.getItem("archive-request") ?? "null"))).toMatchObject({
     workspaceId: "feature",
     repositoryPath: "/tmp/archive-retention",
@@ -115,7 +115,7 @@ test("a sidebar confirmation cannot archive another branch registered under the 
     const { useAppStore } = await import("/src/store/app.store.ts");
     useAppStore.setState((state) => ({ workspaceBranchById: { ...state.workspaceBranchById, feature: "replacement" } }));
   });
-  await dialog.getByRole("button", { name: "Archive" }).click();
+  await dialog.getByRole("button", { name: "Remove 1 workspace folder", exact: true }).click();
   await expect(dialog).toContainText("Workspace ownership changed");
   expect(await page.evaluate(() => sessionStorage.getItem("archive-request"))).toBeNull();
 });

@@ -26,6 +26,7 @@ export function useArchiveWarning(preview: WorkspaceCleanupRow[] | null, rows?: 
         Boolean(original.linkedWorktree) !== Boolean(next.linkedWorktree)) {
       return { name: original.name, reason: "ownershipChanged" };
     }
+    if (original.checkoutTip && original.checkoutTip !== next.checkoutTip) return { name: original.name, reason: "checkoutTipChanged" };
     const run = running.get(key);
     if (run) return { name: original.name, reason: "runningRun", run };
     const added = next.blockers.filter(reason => !original.blockers.includes(reason));
