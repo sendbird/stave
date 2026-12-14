@@ -19,6 +19,7 @@ function setup(options: { caller?: TaskToolCaller | null; stop?: Awaited<ReturnT
   const lists: Array<Parameters<TaskToolDeps["list"]>[0]> = [];
   const stops: Array<Parameters<TaskToolDeps["stop"]>[0]> = [];
   registerTaskTools({ registerTool: (name: string, _config: unknown, handler: Handler) => { tools.set(name, handler); } } as never, {
+    search: async () => [],
     list: async (args) => {
       lists.push(args);
       return { workspaceId: args.workspaceId, total: 7, tasks: [] };
@@ -70,7 +71,9 @@ describe("task MCP tools", () => {
   });
 
   test("listing runs everywhere without asking; stopping asks, and read-only runs cannot stop", () => {
-    expect([...TASK_TOOL_NAMES]).toEqual(["stave_list_tasks", "stave_stop_task"]);
+    expect([...TASK_TOOL_NAMES]).toEqual(["stave_search_tasks", "stave_list_tasks", "stave_stop_task"]);
+    expect(isAlwaysAllowedStaveLocalMcpTool("stave_search_tasks")).toBe(true);
+    expect(isPromptFreeStaveLocalMcpTool("stave_search_tasks", "dontAsk")).toBe(true);
     expect(isAlwaysAllowedStaveLocalMcpTool("mcp__stave-local-mcp__stave_list_tasks")).toBe(true);
     expect(READ_ONLY_DELEGATION_STAVE_TOOLS).toContain("stave_list_tasks");
     expect(isPromptFreeStaveLocalMcpTool("stave_list_tasks", "dontAsk")).toBe(true);
@@ -85,6 +88,7 @@ describe("task MCP tools", () => {
   test("the server instructions and the transcript name both tools", () => {
     const instructions = buildStaveLocalMcpServerInstructions();
     for (const name of TASK_TOOL_NAMES) expect(instructions).toContain(name);
+    expect(toStaveToolDisplayName("mcp__stave-local-mcp__stave_search_tasks")).toBe("Search tasks");
     expect(toStaveToolDisplayName("mcp__stave-local-mcp__stave_list_tasks")).toBe("View tasks");
     expect(toStaveToolDisplayName("mcp__stave-local-mcp__stave_stop_task")).toBe("Stop task");
   });

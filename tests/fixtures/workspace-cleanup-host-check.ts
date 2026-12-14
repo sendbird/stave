@@ -8,7 +8,7 @@ import { createWorkspaceCleanupRuntime } from "../../electron/host-service/works
 import { agentRunCleanupBlockers, attentionCleanupBlocker, responsibilityCleanupBlockers } from "../../electron/host-service/workspace-cleanup-work";
 import { fetchGitHubPrStatus } from "../../electron/host-service/scm-runtime";
 import { runCommandArgs } from "../../electron/main/utils/command";
-import { DEFAULT_WORKSPACE_CLEANUP_POLICY } from "../../src/lib/workspace-cleanup-contract";
+import { DEFAULT_WORKSPACE_CLEANUP_POLICY, WorkspaceCleanupStateSchema } from "../../src/lib/workspace-cleanup-contract";
 import { workspaceExecutionGate } from "../../electron/shared/workspace-execution-gate";
 
 async function main() {
@@ -157,8 +157,14 @@ try {
   assert.equal(store.listArchivedWorkspacesPersistence().length, 1);
   rmSync(path, { recursive: true });
   renameSync(originalCheckout, path);
-  const recovered = await act("restore");
-  assert.equal(recovered.ok, true, JSON.stringify(recovered));
+  const restoreFromMcp = () => runtime.restoreFromMcp({ workspaceId, repositoryPath: repo });
+  const userRestoreMarker = () => WorkspaceCleanupStateSchema.parse(store.readWorkspaceCleanupState())
+    .userRestoredAt?.[JSON.stringify([repo, workspaceId])];
+  assert.equal((await runtime.restoreFromMcp({ workspaceId, repositoryPath: remote })).reason, "ownershipChanged");
+  const restored = await Promise.all([restoreFromMcp(), restoreFromMcp()]);
+  assert.equal(restored[0]?.ok, true);
+  assert.equal(restored[1]?.reason, "notArchived");
+  assert.equal(userRestoreMarker(), undefined, "MCP must not record a direct user restore");
   assert.equal(store.listArchivedWorkspacesPersistence().length, 0);
   assert.equal(store.loadWorkspaceSnapshot({ workspaceId: "feature" })!.messagesByTask.task![0]!.content, "Keep history");
   const linkedShelfRoot = join(repo, ".stave", "workspaces");
@@ -178,6 +184,7 @@ try {
   rmSync(linkedShelfPath);
   assert.equal(git(repo, "show-ref", "--verify", "refs/heads/feature").includes("refs/heads/feature"), true);
   assert.equal((await act("restore")).ok, true, "Linked archives are restorable");
+  assert.equal(userRestoreMarker(), now, "Direct restores must still receive the user restore marker");
   assert.equal(existsSync(linkedShelfPath), true, "Restore recreates the internal external-worktree link");
   rmSync(linkedShelfPath);
   rmSync(unrelatedShelfPath);
@@ -191,6 +198,10 @@ try {
   assert.equal(existsSync(path), false);
   assert.equal(git(repo, "branch", "--list", "feature").trim(), "feature");
   assert.equal(store.loadWorkspaceSnapshot({ workspaceId: "feature" })!.messagesByTask.task![0]!.content, "Keep history");
+  assert.equal((await restoreFromMcp()).reason, "preparationRequiresUser");
+  assert.equal(existsSync(path), false, "MCP must refuse before recreating the checkout");
+  assert.equal(existsSync(initMarker), false, "MCP must not run the setup command");
+  assert.ok(store.listArchivedWorkspacesPersistence().some(record => record.workspaceId === workspaceId));
   mkdirSync(path);
   writeFileSync(join(path, "unrelated.txt"), "unrelated directory");
   assert.equal((await act("restore")).ok, false);

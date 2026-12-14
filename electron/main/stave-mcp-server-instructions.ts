@@ -17,9 +17,10 @@ export function buildStaveLocalMcpServerInstructions(options?: {
 }) {
   const lines = [
     "Tools for the Stave desktop app that is running this session.",
-    "Families: stave_*_workspace_* manage the workspace Information panel (notes, todos, custom fields, linked Jira/PR/Figma/Slack/Storybook resources; idempotent by key/URL); stave_remember/stave_forget/stave_list_repository_memories manage repository memory; stave_create_workspace/stave_run_task/stave_list_tasks/stave_stop_task drive tasks; stave_delegate_task and stave_*_delegated_task* start and drive subagents (answers return inline or next turn); stave_*_automation* (start a task on a schedule) and stave_*_wake_up* (check back on a task) manage the user's Schedules (new ones start paused); stave_respond_user_input answers a pending question. Approvals are answered only by the user in Stave.",
-    "Show, without being asked, what reads better than text. Data (a table, numbers across groups or over time, KPIs, a timeline): stave_show_view, a checked JSON spec Stave draws natively. A flow, architecture, UI layout, mockup or interactive page: stave_render_html, checked first with stave_preview_html. Keep short answers, code, and plain lists as text.",
-    "Context already injected into the prompt as [Retrieved Context] or [Stave Workspace Context] is current; do not call stave_get_workspace_information just to re-read it.",
+    "stave_*_workspace_* manages Information (notes, todos, fields and links). stave_remember/stave_forget/stave_list_repository_memories manage project memory. stave_create_workspace and stave_restore_workspace manage checkouts. Find tasks with stave_search_tasks or stave_list_tasks. Use stave_run_task or stave_stop_task to drive tasks.",
+    "Find saved agents with stave_list_agents and run status with stave_list_agent_runs. stave_delegate_task and stave_*_delegated_task* drive subagents. stave_*_automation* and stave_*_wake_up* manage Schedules. New task schedules start paused. stave_respond_user_input answers questions. Only the user answers approvals in Stave.",
+    "Show, without being asked, what reads better than text. Data (a table, chart, KPI or timeline): stave_show_view. A flow, architecture, UI layout, mockup or interactive page: stave_render_html, checked first with stave_preview_html. Keep short answers, code and plain lists as text.",
+    "[Retrieved Context] and [Stave Workspace Context] are current; use stave_get_workspace_information only for information you still need.",
   ];
   if (options?.browserToolsEnabled !== false) {
     lines.push(

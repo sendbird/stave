@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import type { StaveMcpCaller } from "../electron/main/stave-mcp-caller";
 import { registerWorkspaceCleanupTools, selectWorkspaceCleanupRows, WORKSPACE_CLEANUP_TOOL_NAMES } from "../electron/main/stave-workspace-cleanup-tools";
 import { isAlwaysAllowedStaveLocalMcpTool, isPromptFreeStaveLocalMcpTool } from "../electron/providers/stave-local-mcp-approval";
 import { DENIED_READ_ONLY_DELEGATION_STAVE_TOOLS, READ_ONLY_DELEGATION_STAVE_TOOLS } from "../src/lib/runs/read-only-delegation";
@@ -24,14 +25,17 @@ function setup(rows: WorkspaceCleanupRow[], result: { ok: boolean; reason: strin
   const acts: WorkspaceCleanupActArgs[] = [];
   const tidies: WorkspaceTidyArgs[] = [];
   const previewRequests: unknown[] = [];
+  let caller: StaveMcpCaller = { kind: "external" };
   const list = async () => ({ rows, subAgentWorktrees, policy: { merged: { enabled: false, value: 1 }, inactive: { enabled: false, value: 30 }, archived: { enabled: false, value: 30 }, maximum: { enabled: false, value: 10 } }, recent: [] });
   registerWorkspaceCleanupTools(server as never, {
     list,
     preview: async (args) => { previewRequests.push(args); return list(); },
     act: async (args) => { acts.push(args); return { ...result, workspaceId: args.workspaceId, action: args.action, workspaceName: "Fix search" }; },
+    resolveCaller: async () => caller,
+    restore: async (args) => { acts.push({ ...args, action: "restore" }); return { ...result, workspaceId: args.workspaceId, action: "restore", readOnly: false }; },
     tidy: async (args) => { tidies.push(args); return tidyReport; },
   });
-  return { tools: server.tools, acts, previewRequests, tidies };
+  return { tools: server.tools, acts, previewRequests, tidies, setCaller: (next: StaveMcpCaller) => { caller = next; } };
 }
 
 describe("workspace cleanup MCP tools", () => {
@@ -74,10 +78,10 @@ describe("workspace cleanup MCP tools", () => {
   });
 
   test("reading is allowed everywhere; archiving and tidying ask for approval and are denied to read-only runs", () => {
-    expect([...WORKSPACE_CLEANUP_TOOL_NAMES]).toEqual(["stave_list_workspace_cleanup", "stave_archive_workspace", "stave_tidy_workspaces"]);
+    expect([...WORKSPACE_CLEANUP_TOOL_NAMES]).toEqual(["stave_list_workspace_cleanup", "stave_archive_workspace", "stave_restore_workspace", "stave_tidy_workspaces"]);
     expect(isAlwaysAllowedStaveLocalMcpTool("stave_list_workspace_cleanup")).toBe(true);
     expect(READ_ONLY_DELEGATION_STAVE_TOOLS).toContain("stave_list_workspace_cleanup");
-    for (const tool of ["stave_archive_workspace", "stave_tidy_workspaces"]) {
+    for (const tool of ["stave_archive_workspace", "stave_restore_workspace", "stave_tidy_workspaces"]) {
       expect(isAlwaysAllowedStaveLocalMcpTool(tool)).toBe(false);
       // Tidy follows archive in every permission mode, including the read-only one that denies both.
       for (const mode of ["auto", "dontAsk"] as const) expect(isPromptFreeStaveLocalMcpTool(tool, mode)).toBe(isPromptFreeStaveLocalMcpTool("stave_archive_workspace", mode));
@@ -85,6 +89,27 @@ describe("workspace cleanup MCP tools", () => {
       expect(DENIED_READ_ONLY_DELEGATION_STAVE_TOOLS).toContain(tool);
       expect(READ_ONLY_DELEGATION_STAVE_TOOLS as readonly string[]).not.toContain(tool);
     }
+  });
+
+  test("returns the host refusal for a restore with a saved setup command", async () => {
+    const { tools, acts } = setup([row({ archived: true })], { ok: false, reason: "preparationRequiresUser" });
+    const restored = await tools.get("stave_restore_workspace")!.handler({ repositoryPath: REPO, workspaceId: "w1" });
+    expect(restored.structuredContent).toMatchObject({ restored: false, workspaceId: "w1", reason: "preparationRequiresUser" });
+    expect(acts).toEqual([{ action: "restore", repositoryPath: REPO, workspaceId: "w1" }]);
+  });
+
+  test("the registered restore handler rejects read-only turns before calling the host", async () => {
+    const { tools, acts, setCaller } = setup([row({ archived: true })]);
+    const grant = { taskId: "task", turnId: "turn", workspaceId: "w2", providerId: "codex" } as const;
+    const handler = tools.get("stave_restore_workspace")!.handler;
+    const target = { repositoryPath: REPO, workspaceId: "w1" };
+    setCaller({ kind: "turn", grant: { ...grant, autonomy: "read-only" } });
+    await expect(handler(target)).rejects.toThrow("Read-only turns cannot restore workspaces.");
+    expect(acts).toEqual([]);
+
+    setCaller({ kind: "turn", grant: { ...grant, autonomy: "ask" } });
+    expect((await handler(target)).structuredContent).toMatchObject({ restored: true });
+    expect(acts).toEqual([{ ...target, action: "restore" }]);
   });
 
   test("tidy asks the host once for the whole project and returns its report", async () => {

@@ -1,3 +1,13 @@
+import { i18n, type I18nKey } from "@/i18n/runtime";
+
+type StaveToolNameKey = Extract<I18nKey, `common:staveMcpTools.${string}`>;
+const LOCALIZED_STAVE_TOOL_NAMES = new Map<string, StaveToolNameKey>([
+  ["stave_restore_workspace", "common:staveMcpTools.restoreWorkspace"],
+  ["stave_search_tasks", "common:staveMcpTools.searchTasks"],
+  ["stave_list_agents", "common:staveMcpTools.listAgents"],
+  ["stave_list_agent_runs", "common:staveMcpTools.listAgentRuns"],
+]);
+
 const FRIENDLY_TOOL_DISPLAY_NAMES: Record<string, string> = {
   stave_lens_open_session: "Open browser",
   stave_lens_close_session: "Close browser",
@@ -81,7 +91,10 @@ const FRIENDLY_TOOL_DISPLAY_NAMES: Record<string, string> = {
   stave_request_secret: "Request secret",
 };
 
-const KNOWN_STAVE_TOOL_NAMES = new Set(Object.keys(FRIENDLY_TOOL_DISPLAY_NAMES));
+const KNOWN_STAVE_TOOL_NAMES = new Set([
+  ...Object.keys(FRIENDLY_TOOL_DISPLAY_NAMES),
+  ...LOCALIZED_STAVE_TOOL_NAMES.keys(),
+]);
 
 function getToolLeafName(toolName: string): string {
   const normalized = toolName.trim().toLowerCase();
@@ -143,6 +156,8 @@ export function toStaveToolDisplayName(toolName: string): string {
   }
 
   const leafName = getToolLeafName(trimmed);
+  const localizedName = LOCALIZED_STAVE_TOOL_NAMES.get(leafName);
+  if (localizedName) return i18n.t(localizedName);
   const friendlyName = FRIENDLY_TOOL_DISPLAY_NAMES[leafName];
   if (friendlyName) {
     return friendlyName;

@@ -21,7 +21,9 @@ export const WorkspaceCleanupListArgsSchema = z.object({
   scanDisk: z.boolean().optional(), requestId: WorkspaceCleanupRequestIdSchema.optional(),
   repositoryPath: Id.optional(), registryOnly: z.boolean().optional(), taskId: Id.optional(),
 }).strict();
-export const WorkspaceCleanupTrashArgsSchema = z.object({ workspaceId: Id, repositoryPath: Id }).strict();
+export const WorkspaceCleanupTargetSchema = z.object({ workspaceId: Id, repositoryPath: Id }).strict();
+export type WorkspaceCleanupTarget = z.infer<typeof WorkspaceCleanupTargetSchema>;
+export const WorkspaceCleanupTrashArgsSchema = WorkspaceCleanupTargetSchema;
 export const WorkspaceCleanupTrashResultSchema = z.object({ ok: z.boolean(), reason: z.string().nullable() }).strict();
 export type WorkspaceCleanupTrashArgs = z.infer<typeof WorkspaceCleanupTrashArgsSchema>;
 const TaskHead = z.string().regex(/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/i);
