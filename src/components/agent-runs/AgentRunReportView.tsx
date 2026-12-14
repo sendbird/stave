@@ -108,8 +108,8 @@ export function AgentRunReportView({
       data-testid="agent-run-report"
     >
       {standalone ? (
-        <div className={sx(styles.sectionHeader)}>
-          <IconTile size="xs" tone={outcome.tone}>
+        <div className={sx(styles.headRow)}>
+          <IconTile size="xs" xstyle={styles.reportTile} tone={outcome.tone}>
             <OutcomeIcon size={iconTileGlyphSizes.xs} />
           </IconTile>
           <div className={sx(styles.headText)}>

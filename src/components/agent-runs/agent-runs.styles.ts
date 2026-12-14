@@ -1,6 +1,9 @@
 import * as stylex from "@stylexjs/stylex";
 import { vars } from "../aui/tokens/tokens.stylex";
 
+const REPORT_LINE = "1.35rem";
+const AGENT_LINE = `calc(${vars["--aui-font-size-row"]} * ${vars["--aui-line-height-normal"]})`;
+
 const spin = stylex.keyframes({ to: { transform: "rotate(360deg)" } });
 
 /**
@@ -70,6 +73,8 @@ export const agentRunStyles = stylex.create({
   panel: { display: "flex", flexDirection: "column", gap: vars["--aui-space-20"], minWidth: 0 },
   head: { display: "flex", flexDirection: "column", gap: vars["--aui-space-12"], minWidth: 0 },
   headRow: { display: "flex", alignItems: "flex-start", gap: vars["--aui-space-12"], minWidth: 0 },
+  headTile: { blockSize: AGENT_LINE, inlineSize: AGENT_LINE },
+  reportTile: { blockSize: REPORT_LINE, inlineSize: REPORT_LINE },
   headText: { display: "flex", flexDirection: "column", gap: 2, flex: "1 1 auto", minWidth: 0 },
   eyebrow: {
     margin: 0,
@@ -83,7 +88,7 @@ export const agentRunStyles = stylex.create({
   title: {
     margin: 0,
     fontSize: vars["--aui-font-size-section"],
-    lineHeight: "1.35rem",
+    lineHeight: REPORT_LINE,
     fontWeight: vars["--aui-font-weight-medium"],
     color: vars["--aui-color-text"],
     display: "-webkit-box",
@@ -351,6 +356,12 @@ export const agentRunStyles = stylex.create({
     inlineSize: "100%",
     paddingBlock: vars["--aui-space-8"],
     textAlign: "start",
+  },
+  promptStageMark: {
+    display: "grid",
+    placeItems: "center",
+    flexShrink: 0,
+    blockSize: `calc(${vars["--aui-font-size-body"]} * ${vars["--aui-line-height-tight"]})`,
   },
   promptStageText: {
     display: "flex",

@@ -7,6 +7,10 @@ const rowFadeIn = stylex.keyframes({
   to: { opacity: 1 },
 });
 
+// The leading marks and timing share the first title line, even when the
+// title wraps or the user scales the root text.
+const TITLE_LINE = "1.25rem";
+
 export const workGraphTreeStyles = stylex.create({
   root: { minWidth: 0 },
   /* Body-semibold, and no uppercase or tracking: those were standing in
@@ -50,11 +54,11 @@ export const workGraphTreeStyles = stylex.create({
     flexDirection: "column",
   },
   rowRevealable: { cursor: "pointer" },
-  /* Same box as the status mark beside it (20px tall, centred), so the
+  /* Same box as the status mark beside it, so the
      chevron lines up with the label's first line however the copy wraps. */
   disclosure: {
     display: "flex",
-    height: 20,
+    blockSize: TITLE_LINE,
     width: vars["--aui-control-icon-size-sm"],
     flexShrink: 0,
     alignItems: "center",
@@ -114,7 +118,7 @@ export const workGraphTreeStyles = stylex.create({
   },
   statusIconWrap: {
     display: "flex",
-    height: 20,
+    blockSize: TITLE_LINE,
     flexShrink: 0,
     alignItems: "center",
   },
@@ -125,7 +129,7 @@ export const workGraphTreeStyles = stylex.create({
     alignItems: "center",
     gap: "0.375rem",
     fontSize: vars["--aui-font-size-body"],
-    lineHeight: "1.25rem",
+    lineHeight: TITLE_LINE,
     margin: 0,
   },
   labelLineTerminal: { color: vars["--aui-color-text-muted"] },
@@ -176,9 +180,8 @@ export const workGraphTreeStyles = stylex.create({
   },
   elapsed: {
     flexShrink: 0,
-    paddingTop: "0.125rem",
     fontSize: vars["--aui-font-size-caption"],
-    lineHeight: "1rem",
+    lineHeight: TITLE_LINE,
     fontVariantNumeric: "tabular-nums",
     color: vars["--aui-color-text-muted"],
   },

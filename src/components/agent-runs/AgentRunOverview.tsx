@@ -105,7 +105,7 @@ export function AgentRunOverview(props: {
     <section className={sx(styles.panel)} aria-label={`${status.agentName}: ${formatAgentRunBadge(status)}`} data-badge={status.badge} data-testid="agent-run-panel">
       <header className={sx(styles.head)}>
         <div className={sx(styles.headRow)}>
-          <IconTile size="sm" tone={status.tone}>
+          <IconTile size="sm" xstyle={styles.headTile} tone={status.tone}>
             <Bot size={iconTileGlyphSizes.sm} />
           </IconTile>
           <div className={sx(styles.headText)}>

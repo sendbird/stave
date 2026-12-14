@@ -166,9 +166,11 @@ export function AgentRunStageCard({ stage }: { stage: AgentRunPromptStage }) {
           "atelier-inline-disclosure-trigger",
         )}
       >
-        <InlineDisclosureIcon open={open}>
-          <Target size={controlIconSizes.md} />
-        </InlineDisclosureIcon>
+        <span className={sx(styles.promptStageMark)}>
+          <InlineDisclosureIcon open={open}>
+            <Target size={controlIconSizes.md} />
+          </InlineDisclosureIcon>
+        </span>
         <span className={sx(styles.promptStageText)}>
           <span className={sx(styles.promptStageTitle)}>{title}</span>
           <span className={sx(styles.promptStageDoneWhen)}>{i18n.t("agentRuns:agentRunPrompt.stageDoneWhen", { value: stage.doneWhen })}</span>

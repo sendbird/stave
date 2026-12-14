@@ -1,7 +1,7 @@
 {
   "version": 2,
   "description": "Existing literal spacing declarations. New or changed declarations must use AUI space tokens or densityPad. Remove fixed entries; do not regenerate or expand this baseline to pass the gate.",
-  "total": 668,
+  "total": 664,
   "files": {
     "src/components/agent-runs/AgentRunSummary.tsx": {
       "styles.identityText.gap = 2": 1,
@@ -16,7 +16,6 @@
     },
     "src/components/agent-runs/SignOffCard.tsx": {
       "styles.card.padding = \"0.625rem\"": 1,
-      "styles.title.paddingTop = 2": 1,
       "styles.actions.gap = \"0.375rem\"": 1,
       "styles.formActions.gap = \"0.375rem\"": 1
     },
@@ -863,8 +862,6 @@
       "turnActivityStyles.childBlockLead.paddingInline = 6": 1,
       "turnActivityStyles.rowTitleLine.gap = 6": 1,
       "turnActivityStyles.rowDetailLine.gap = 6": 1,
-      "turnActivityStyles.rowStartOffset.paddingTop = \"0.125rem\"": 1,
-      "turnActivityStyles.rowElapsed.paddingTop = \"0.125rem\"": 1,
       "turnActivityStyles.row.gap = \"0.625rem\"": 1,
       "turnActivityStyles.row.paddingBlock = 6": 1
     },
@@ -875,7 +872,6 @@
     "src/components/session/work-graph-tree.styles.ts": {
       "workGraphTreeStyles.row.paddingBlock = \"0.375rem\"": 1,
       "workGraphTreeStyles.labelLine.gap = \"0.375rem\"": 1,
-      "workGraphTreeStyles.elapsed.paddingTop = \"0.125rem\"": 1,
       "workGraphTreeStyles.content.marginBlock = `calc(-1 * ${vars[\"--aui-space-4\"]} - 0.125rem)`": 1,
       "workGraphTreeStyles.content.gap = \"0.625rem\"": 1,
       "workGraphTreeStyles.content.paddingBlock = \"0.375rem\"": 1

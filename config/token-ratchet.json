@@ -9,8 +9,7 @@
       "icon-metric": 5
     },
     "src/components/agent-runs/SignOffCard.tsx": {
-      "control-metric": 1,
-      "line-height": 1
+      "control-metric": 1
     },
     "src/components/agent-runs/AgentRunSummary.tsx": {
       "control-metric": 2,
@@ -21,7 +20,7 @@
     "src/components/agent-runs/agent-runs.styles.ts": {
       "icon-metric": 9,
       "custom-spinner": 1,
-      "line-height": 4,
+      "line-height": 3,
       "control-metric": 1,
       "tracking": 2,
       "radius": 1
@@ -593,9 +592,9 @@
       "icon-metric": 9
     },
     "src/components/ai-elements/user-input-card.styles.ts": {
-      "control-metric": 4,
+      "control-metric": 2,
       "icon-metric": 8,
-      "line-height": 9,
+      "line-height": 8,
       "focus-reset": 2,
       "tracking": 1
     },
@@ -743,9 +742,9 @@
     },
     "src/components/session/turn-activity.styles.ts": {
       "control-metric": 2,
-      "icon-metric": 7,
+      "icon-metric": 6,
       "tracking": 1,
-      "line-height": 6
+      "line-height": 2
     },
     "src/components/session/MessageTimeDetails.tsx": {
       "icon-metric": 2
@@ -801,8 +800,7 @@
       "line-height": 1
     },
     "src/components/session/work-graph-tree.styles.ts": {
-      "line-height": 6,
-      "icon-metric": 2,
+      "line-height": 4,
       "tracking": 1
     },
     "src/components/session/SessionLoadingState.tsx": {
