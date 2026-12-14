@@ -575,6 +575,14 @@ as its origin, and the parent task's row names the parent workspace
 same-workspace delegation, and an archived or deleted parent or child produce
 no link, so those workspaces are ordinary top-level rows.
 
+Use `stave_delegate_task` for work that belongs under a parent task.
+`stave_create_workspace` and `stave_run_task` are for independent work.
+If admission ends after Stave prepares a worktree but before it records the
+delegation, Stave tries to archive the checkout with the usual safety checks
+and keeps its branch. An automatically named delegation can use an available
+branch name on retry. If you supplied the name and it is already taken, Stave
+explains the collision and suggests an available name when Git can find one.
+
 Archiving a workspace with nested workspaces lists them in the confirmation
 with **Also archive N subagent workspaces** (on by default). They are archived
 first, deepest first, through the same archive action and checks; the first

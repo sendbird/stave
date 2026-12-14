@@ -125,8 +125,8 @@ If `Codex` auto-registration is enabled, Stave also keeps the current loopback U
    - if the host cannot reach `127.0.0.1` directly, launch `node <stdioProxyScript>` and use it as the MCP stdio server
 5. Call tools in this order:
    - `stave_register_repository`
-   - `stave_create_workspace`
-   - `stave_run_task`
+   - `stave_create_workspace` — creates an independent workspace. For a child workspace attached to the calling task, use `stave_delegate_task` with `workspace.mode: "new-worktree"`
+   - `stave_run_task` — starts or continues an independent task. For work tracked as a subagent of the calling task, use `stave_delegate_task`
    - `stave_get_task` — `{ workspaceId, taskId, turnId? }`; `turnId` reads the answer of that turn instead of the latest
    - `stave_respond_user_input` when the task asks a question
    - `stave_stop_task` — `{ workspaceId, taskId }`; stops the running turn of a task a Local MCP client started. The conversation stays, so `stave_run_task` with the same `taskId` continues it. Stave refuses, with a `reason`, a task that runs in Stave itself — yours, or one an agent run, schedule or tracker kickoff started (`notManaged`) — a task Stave holds managed control of (`notExternal`), a subagent (`delegated`; use `stave_stop_delegated_task`), the calling turn's own task (`self`) and a task with no running turn (`notRunning`). It asks for approval like `stave_run_task`, and read-only runs cannot call it

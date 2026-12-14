@@ -122,6 +122,13 @@ export function getDelegatedTaskCoordinator() {
       canStopTask: async (args) => !findTarsResponsibility((await ensurePersistenceReady()).tars.snapshot().responsibilities, args),
       dailyUsageLimit: async (providerId) => (await ensurePersistenceReady()).dailyUsage.refusal(providerId),
       getLedger: ensurePersistenceReady,
+      archiveUnclaimedWorkspace: async ({ workspaceId, repositoryPath, workspacePath, branch }) => {
+        const result = await invokeHostService("workspace.archive-unclaimed-delegation", {
+          workspaceId, repositoryPath,
+          confirmedCheckout: { path: workspacePath, branch, linked: false },
+        });
+        return result.ok && !result.reason;
+      },
       readResourceRoot: async (parentTaskId) => {
         const result = await invokeHostService("agent-run.invoke", { action: "resources-for-task", args: { taskId: parentTaskId } }) as AgentRunInvokeResult<{ rootRunId: string | null }>;
         if (!result.ok) throw new Error(result.message);

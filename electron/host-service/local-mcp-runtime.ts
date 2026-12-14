@@ -1430,6 +1430,8 @@ export async function createWorkspace(args: {
   signal?: AbortSignal;
   /** Trusted Tars retry of a previously prepared, deterministic worktree. */
   recoverExistingWorktree?: boolean;
+  /** A prepared delegation leaves the user's current workspace selected. */
+  selectWorkspace?: boolean;
   repositoryPath: string;
   name: string;
   /** Human-facing sidebar label. Falls back to the derived branch name. */
@@ -1623,6 +1625,7 @@ export async function createWorkspace(args: {
   upsertRegisteredRepository(store, (repositories) => ({
     repository: withCreatedWorkspace(findRepositoryByPath(repositories, repositoryPath) ?? repository, {
       id: workspaceId, name: workspaceDisplayName, branch: branchName, path: workspacePath, now: new Date().toISOString(),
+      select: args.selectWorkspace,
     }),
     result: undefined,
   }));

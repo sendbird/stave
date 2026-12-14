@@ -104,6 +104,7 @@ function createFakeTaskBackend() {
       workspaceId: `workspace-${args.name}`,
       workspacePath: `${args.repositoryPath}/.stave/workspaces/${args.name}`,
       repositoryPath: args.repositoryPath,
+      branch: args.name,
     }),
     getTaskStatus: async (args: { workspaceId: string; taskId: string }) => {
       if (!knownTaskIds.has(args.taskId)) {

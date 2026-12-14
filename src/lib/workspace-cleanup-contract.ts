@@ -36,6 +36,10 @@ export const WorkspaceCleanupActArgsSchema = z.object({
   workspaceId: Id, repositoryPath: Id, deleteBranch: z.boolean().optional(), forceDeleteBranch: z.boolean().optional(),
 }).strict();
 export type WorkspaceCleanupActArgs = z.infer<typeof WorkspaceCleanupActArgsSchema>;
+/** Internal main-to-host request for a checkout returned by delegated workspace creation. */
+export const UnclaimedDelegationArchiveArgsSchema = WorkspaceCleanupActArgsSchema
+  .pick({ workspaceId: true, repositoryPath: true, confirmedCheckout: true }).required();
+export type UnclaimedDelegationArchiveArgs = z.infer<typeof UnclaimedDelegationArchiveArgsSchema>;
 /**
  * The archive refusals a person may overrule with "Archive anyway": work that
  * waits for them, is paused, or whose pull request is open or unreadable.

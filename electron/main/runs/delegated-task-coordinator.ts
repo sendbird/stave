@@ -1,5 +1,6 @@
 import { isReadOnlyDelegationPolicy, type DelegationPermissionPolicy } from "../../../src/lib/runs/delegation-policy";
 import { REVIEW_AGENT_ID } from "../../../src/lib/agents/review-before-done";
+import { WorktreeCreationError } from "../../../src/lib/git-worktree-creation";
 import type { AgentSnapshot } from "../../../src/lib/agents/compile";
 import { resolveAgentDelegationWorkspace } from "../../../src/lib/agents/delegate";
 import type { AgentModel, AgentPermission, AgentWorkspace } from "../../../src/lib/agents/schema";
@@ -202,6 +203,8 @@ export interface DelegatedTaskWorkspaceLocation {
   repositoryPath: string;
 }
 
+export type CreatedDelegatedTaskWorkspace = DelegatedTaskWorkspaceLocation & { branch: string };
+
 export interface DelegatedTaskHostPort {
   runAgentRun?: (args: DelegatedAgentRunStart & { onPrepared: () => Promise<boolean> }) => Promise<AgentRunDetail>;
   readAgentRun?: (args: { agentRunId: string }) => Promise<DelegatedAgentRunRead | null>;
@@ -215,7 +218,7 @@ export interface DelegatedTaskHostPort {
     repositoryPath: string;
     name: string;
     fromBranch?: string;
-  }): Promise<DelegatedTaskWorkspaceLocation>;
+  }): Promise<CreatedDelegatedTaskWorkspace>;
   /**
    * "The task is gone" and "the task machinery could not be reached" are
    * different answers: the first closes a delegation, the second must never
@@ -301,6 +304,7 @@ function mcpSourceFor(providerId: ProviderId | undefined, accounts?: ProviderAcc
 
 interface DelegationDefaults {
   useAgentWorkspace?: boolean;
+  generatedWorkspaceName?: boolean;
   parentTurnId?: string;
   inheritedEffort?: DelegatedTaskEffort;
   accounts?: ProviderAccountSelection;
@@ -316,6 +320,7 @@ interface DelegatedTaskCoordinatorDependencies {
   resolveTurnRoute?: (input: import("../../../src/lib/routing/constrained-route").ConstrainedRouteInput) => Promise<import("../../../src/lib/routing/constrained-route").ConstrainedRouteResult>;
   getLedger: (() => DelegatedTaskLedgerPort) | (() => Promise<DelegatedTaskLedgerPort>);
   host: DelegatedTaskHostPort;
+  archiveUnclaimedWorkspace?: (workspace: CreatedDelegatedTaskWorkspace) => Promise<boolean>;
   concurrencyLimit: number;
   readResourceRoot?: (parentTaskId: string) => string | null | Promise<string | null>;
   /**
@@ -1327,17 +1332,23 @@ export function createDelegatedTaskCoordinator(
   };
 
   const resolveChildWorkspace = async (args: {
-    delegate: DelegateTaskArgs;
+    workspace: Extract<DelegateTaskArgs["workspace"], { mode: "new-worktree" }>;
     parentWorkspace: DelegatedTaskWorkspaceLocation;
+    generatedName?: boolean;
   }) => {
-    if (args.delegate.workspace.mode === "same-workspace") {
-      return args.parentWorkspace;
-    }
-    return dependencies.host.createWorkspace({
-      repositoryPath: args.parentWorkspace.repositoryPath,
-      name: args.delegate.workspace.name,
-      fromBranch: args.delegate.workspace.fromBranch,
+    const { name, fromBranch } = args.workspace;
+    const create = (name: string) => dependencies.host.createWorkspace({
+      repositoryPath: args.parentWorkspace.repositoryPath, name, fromBranch,
     });
+    try {
+      return await create(name);
+    } catch (error) {
+      const failure = error instanceof WorktreeCreationError ? error.failure : null;
+      if (args.generatedName && (failure?.code === "branch_exists" || failure?.code === "branch_checked_out") && failure.suggestedBranch) {
+        return create(failure.suggestedBranch);
+      }
+      throw error;
+    }
   };
 
   /**
@@ -1402,14 +1413,18 @@ export function createDelegatedTaskCoordinator(
   const stoppingTasks = new Set<string>();
   // A stop can finish while admission is awaiting a provider or a workspace.
   // Invalidate those requests without waiting on a lock held by the caller.
-  type Admission = { parentTaskId: string; stopped: boolean };
+  type Admission = {
+    parentTaskId: string;
+    stopped: boolean;
+    prepared?: { workspace: CreatedDelegatedTaskWorkspace; ledger: DelegatedTaskLedgerPort; runId: string; stepId: string };
+  };
   const pendingAdmissions = new Set<Admission>();
   const trackAdmission = async (
     parentTaskId: string,
     submit: (ticket: Admission) => Promise<DelegatedTaskActionResponse>,
   ) => {
     if (stoppingTasks.has(parentTaskId)) return rejected("invalid-state", null, "parent-stopping");
-    const ticket = { parentTaskId, stopped: false };
+    const ticket: Admission = { parentTaskId, stopped: false };
     pendingAdmissions.add(ticket);
     try {
       return await submit(ticket);
@@ -1480,11 +1495,32 @@ export function createDelegatedTaskCoordinator(
     // An effort the agent fixed is explicit; the parent's only fills a gap.
     const resourceRootRunId = await dependencies.readResourceRoot?.(args.parentTaskId);
     const effort = args.effort ?? defaults.inheritedEffort;
-    return withParentDelegationLock(args.parentTaskId, () =>
-      ticket.stopped
-        ? Promise.resolve(rejected("invalid-state", null, "parent-stopping"))
-        : admitDelegation(ticket, args, agentContentHash, agentAssignment, effort, resourceRootRunId, defaults, requested),
-    );
+    return withParentDelegationLock(args.parentTaskId, async () => {
+      if (ticket.stopped) return rejected("invalid-state", null, "parent-stopping");
+      let response: DelegatedTaskActionResponse;
+      let workspaceKept: string | undefined;
+      try {
+        response = await admitDelegation(ticket, args, agentContentHash, agentAssignment, effort, resourceRootRunId, defaults, requested);
+      } finally {
+        const prepared = ticket.prepared;
+        if (prepared && dependencies.archiveUnclaimedWorkspace) {
+          const { ledger, runId, stepId, workspace } = prepared;
+          try {
+            // A successful queue or claim owns this workspace, even if dispatch later fails.
+            if (ledger.getRunAggregate({ runId, stepId })?.run.ownership.workspaceId !== workspace.workspaceId &&
+                !await dependencies.archiveUnclaimedWorkspace(workspace)) workspaceKept = workspace.branch;
+          } catch (error) {
+            workspaceKept = workspace.branch;
+            reportError(error, { scope: "archive-unclaimed-workspace", runId });
+          }
+        }
+      }
+      if (!response.accepted && workspaceKept) {
+        const note = ` Stave kept the prepared workspace on branch "${workspaceKept}" because it could not safely archive it.`;
+        response = { ...response, message: (response.message ?? "").slice(0, Math.max(0, 500 - note.length)) + note.slice(0, 500) };
+      }
+      return response;
+    });
   };
 
   // ── Queue ───────────────────────────────────────────────────────────────
@@ -1732,17 +1768,23 @@ export function createDelegatedTaskCoordinator(
       return rejected("invalid-request", null, "A pinned commit needs the child to work in the same workspace.");
     }
     if (ticket.stopped) return rejected("invalid-state", null, "parent-stopping");
+    const unavailableSupervisor = args.lifecycle === "supervised" &&
+      (!agentAssignment || !dependencies.resolvePermissionPolicy || !dependencies.host.runAgentRun);
+    if (unavailableSupervisor && (!hold || (hold.kind === "usage-limit" && hold.scope))) {
+      return rejected("agent-refused", existingSummary, "Supervised saved-Agent execution is unavailable. No one-turn fallback was started.");
+    }
     // A retry reuses the workspace the delegation already owns; only a first
     // attempt may cut a new worktree.
-    const delegatedWorkspaceId =
-      existingSummary?.delegatedWorkspaceId ??
-      (
-        await resolveChildWorkspace({ delegate: args, parentWorkspace }).catch(
-          () => null,
-        )
-      )?.workspaceId;
-    if (!delegatedWorkspaceId) {
-      return rejected("workspace-unavailable", existingSummary);
+    let delegatedWorkspaceId = existingSummary?.delegatedWorkspaceId ?? parentWorkspace.workspaceId;
+    if (!existingSummary && args.workspace.mode === "new-worktree") {
+      try {
+        const workspace = await resolveChildWorkspace({ workspace: args.workspace, parentWorkspace, generatedName: defaults.generatedWorkspaceName });
+        ticket.prepared = { workspace, ledger, runId, stepId };
+        delegatedWorkspaceId = workspace.workspaceId;
+      } catch (error) {
+        const detail = error instanceof WorktreeCreationError ? error.message.slice(0, 500) : undefined;
+        return rejected("workspace-unavailable", existingSummary, detail);
+      }
     }
 
     const delegatedTaskId =
@@ -1753,11 +1795,6 @@ export function createDelegatedTaskCoordinator(
       turnId: null,
       providerId: args.providerId,
     };
-    const unavailableSupervisor = args.lifecycle === "supervised" &&
-      (!agentAssignment || !dependencies.resolvePermissionPolicy || !dependencies.host.runAgentRun);
-    if (unavailableSupervisor && (!hold || (hold.kind === "usage-limit" && hold.scope))) {
-      return rejected("agent-refused", existingSummary, "Supervised saved-Agent execution is unavailable. No one-turn fallback was started.");
-    }
     const enqueueStart = (hold: DelegationQueueHold, expectedUnstartedExecutionId?: string) => {
       if (ticket.stopped) return rejected("invalid-state", null, "parent-stopping");
       const reason = describeDelegationQueueHold(hold, new Date(now()));
@@ -2136,6 +2173,7 @@ export function createDelegatedTaskCoordinator(
         accounts: caller?.accounts,
         mcpTarget,
         ...(input.agentConfigId && !input.workspace ? { useAgentWorkspace: true } : {}),
+        ...(!input.workspace ? { generatedWorkspaceName: true } : {}),
         usageCheck: { override: input.usageOverride === "user-request" },
       },
       ticket,

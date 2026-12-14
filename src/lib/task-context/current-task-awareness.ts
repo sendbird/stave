@@ -309,8 +309,9 @@ const TOKEN_BUDGET_LINES = [
 ];
 
 const HANDOFF_PROCEDURE_LINES = [
-  "When you create a new Stave workspace to hand off follow-up work:",
-  "1. Use `stave_create_workspace` to create the target workspace and capture its `root` path.",
+  "For work that belongs under the current task, use `stave_delegate_task` when delegation is allowed. Pass `workspace: { mode: \"new-worktree\", name: \"...\" }` if the subagent needs a separate checkout. If this task must run solo, do its work here.",
+  "For an independent handoff, use the procedure below. `stave_create_workspace` and `stave_run_task` do not attach work to the current task.",
+  "1. Use `stave_create_workspace` to create the target workspace and capture the returned `workspace.workspacePath`.",
   "2. Write a plan file at the target's `.stave/context/plans/<taskIdPrefix>_<timestamp>.md`. Use the `Write` tool directly against the new worktree root returned by `stave_create_workspace`. Do NOT put the plan body into Notes.",
   "3. If no task id exists yet, use a placeholder prefix such as `handoff` and rename the file to `<newTaskIdPrefix>_<timestamp>.md` once a task id is assigned.",
   '4. In the target workspace\'s Notes, append ONLY a short pointer like "See plan: .stave/context/plans/<filename>.md". Do not duplicate the plan body into Notes.',

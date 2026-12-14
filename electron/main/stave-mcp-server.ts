@@ -603,7 +603,7 @@ function createToolServer(options?: {
     "stave_create_workspace",
     {
       description:
-        "Create a git-worktree-backed workspace inside a registered Stave project. A branch collision returns an error code and an available branch suggestion when one can be determined.",
+        "Create an independent git-worktree-backed workspace inside a registered Stave project. To create a workspace linked to the calling task, use stave_delegate_task with a new-worktree workspace when delegation is allowed. A branch collision returns an error code and an available branch suggestion when one can be determined.",
       inputSchema: {
         repositoryPath: z.string().min(1).describe("Project root path."),
         name: z
@@ -658,7 +658,7 @@ function createToolServer(options?: {
     "stave_run_task",
     {
       description:
-        "Create or continue a task in a workspace and start a provider turn for the given prompt.",
+        "Create or continue a task in a workspace and start a provider turn for the given prompt. A new task starts independently. Use stave_delegate_task for a subagent linked to the calling task when delegation is allowed.",
       inputSchema: {
         workspaceId: z.string().min(1).describe("Target workspace id."),
         prompt: z

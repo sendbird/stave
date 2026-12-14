@@ -24,6 +24,7 @@ import { tarsPublicationSettledByMerge } from "../../src/lib/tars/publication";
 import { workCleanupBlockers, responsibilityCleanupBlockers } from "./workspace-cleanup-work";
 import { worktreeStatusHasMeaningfulChanges } from "../../src/lib/workspace-archive-status";
 import { isDetachedHead } from "../../src/lib/detached-head";
+import type { UnclaimedDelegationArchiveArgs } from "../../src/lib/workspace-cleanup-contract";
 import { DEFAULT_WORKSPACE_CLEANUP_POLICY, WORKSPACE_ARCHIVE_FORCEABLE_REASONS, WorkspaceCleanupStateSchema, WorkspaceCleanupPolicySchema, WorkspaceCleanupActArgsSchema, SubAgentWorktreeRemoveArgsSchema, subAgentWorktreeDiskId, type SubAgentWorktreeRemoveArgs, type WorkspaceCleanupActArgs, type WorkspaceCleanupPolicy, type WorkspaceCleanupPreview, type WorkspaceCleanupResult, type WorkspaceCleanupRow, type WorkspaceTidyArgs } from "../../src/lib/workspace-cleanup-contract";
 
 const DAY = 86400_000;
@@ -834,6 +835,12 @@ export function createWorkspaceCleanupRuntime(ports: {
     actionChain = pending.then(() => {}, () => {});
     return pending;
   }
+  function archiveUnclaimedDelegation(args: UnclaimedDelegationArchiveArgs) {
+    const guard = async () => ports.store().listWorkspaceTasks({ workspaceId: args.workspaceId }).length
+      ? "ownershipChanged"
+      : null;
+    return act({ ...args, action: "archive" }, true, undefined, guard, true, true);
+  }
   // Tidy finished workspaces (`workspace-tidy.ts`): every action is the ordinary archive above, and no branch is deleted.
   const tidying = createWorkspaceTidy({
     store: ports.store, git,
@@ -967,7 +974,7 @@ export function createWorkspaceCleanupRuntime(ports: {
     return readWorkspaceDiskUsage([...workspaceDiskFolders(ports.store()), ...leftByAgents.map(folder => ({ workspaceId: subAgentWorktreeDiskId(folder.path),
       name: folder.name, repositoryPath: folder.repositoryPath, repositoryName: folder.repositoryName, archived: false, subAgentWorktree: true as const, path: folder.path }))], disk, refresh);
   };
-  return { list, preview, act, configure, runNow, runScheduled, start, diskUsage, listSubAgentWorktrees, listForDialog, removeSubAgentWorktree,
+  return { list, preview, act, archiveUnclaimedDelegation, configure, runNow, runScheduled, start, diskUsage, listSubAgentWorktrees, listForDialog, removeSubAgentWorktree,
     /** Tidy finished workspaces for one repository; `runAutomaticTidy` does it for every opted-in one. */
     tidy: (args: WorkspaceTidyArgs) => tidying.tidy(args), automaticTidy: tidying.automaticTidy, runAutomaticTidy: tidying.runAutomatic,
     /** Marks delegated children in Clean up workspaces with their parent and what keeps them. */

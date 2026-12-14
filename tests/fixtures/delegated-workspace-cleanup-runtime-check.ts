@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { SqliteStore } from "../../electron/persistence/sqlite-store";
 import { createWorkspaceCleanupRuntime } from "../../electron/host-service/workspace-cleanup-runtime";
+import { withCreatedWorkspace } from "../../electron/host-service/repository-registry-update";
 import { workspaceExecutionGate } from "../../electron/shared/workspace-execution-gate";
 import { buildDelegatedTaskRunId, buildDelegatedTaskStepId, DELEGATED_TASK_DETACHED_REASON } from "../../src/lib/runs/delegated-task";
 import { createPendingRun, createPendingRunStep, RUN_LEDGER_SCHEMA_VERSION } from "../../src/lib/runs/run-domain";
@@ -72,11 +73,40 @@ async function main() {
 
     let clock = Date.parse("2027-01-01T00:00:00.000Z");
     const runtime = createWorkspaceCleanupRuntime({ store: () => store, hasTerminals: () => false, now: () => clock,
+      pr: async () => ({ ok: true, pr: null, stderr: "" }),
       git: async (cwd, args) => {
         calls.push(args);
         try { return { ok: true, code: 0, stdout: execFileSync("git", args, { cwd, env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }), stderr: "" }; }
         catch (error) { return { ok: false, code: 1, stdout: "", stderr: String(error) }; }
       } });
+    if (process.argv.includes("--unclaimed")) {
+      const prepared = worktree("rejected-delegation", "rejected-delegation", "main");
+      const preparation = { workspaceId: "ws-rejected", repositoryPath: repo,
+        confirmedCheckout: { path: prepared, branch: "rejected-delegation", linked: false } };
+      const registered = withCreatedWorkspace(store.loadRepositoryRegistry()[0]!, {
+        id: preparation.workspaceId, name: "Rejected delegation", branch: preparation.confirmedCheckout.branch, path: prepared, now: NOW, select: false,
+      });
+      assert.equal(registered.activeWorkspaceId, "base");
+      store.saveRepositoryRegistry({ repositories: [registered] });
+      store.upsertWorkspace({
+        id: preparation.workspaceId, name: "Rejected delegation", snapshot: {
+          activeTaskId: "", tasks: [task("user-started-task")], messagesByTask: {},
+        },
+      });
+      assert.equal((await runtime.archiveUnclaimedDelegation(preparation)).reason, "ownershipChanged");
+      store.removeTaskFromWorkspace({ workspaceId: preparation.workspaceId, taskId: "user-started-task" });
+      writeFileSync(join(prepared, "draft.md"), "Keep this work");
+      assert.equal((await runtime.archiveUnclaimedDelegation(preparation)).ok, false);
+      assert.equal(existsSync(join(prepared, "draft.md")), true);
+      rmSync(join(prepared, "draft.md"));
+      const archive = await runtime.archiveUnclaimedDelegation(preparation);
+      assert.equal(archive.ok, true, String(archive.reason));
+      assert.equal(existsSync(prepared), false);
+      assert.equal(git(repo, "rev-parse", "rejected-delegation"), git(repo, "rev-parse", "main"), "The branch is kept and can restore the archived workspace");
+      assert.deepEqual(calls.flat().filter(arg => arg === "--force" || arg === "-f" || arg === "-D"), []);
+      store.close();
+      return;
+    }
     const kept = async () => (await runtime.annotateDelegatedChildren((await runtime.list()).rows)).find(row => row.id === "ws-child")?.subagent?.kept;
 
     // Still running: kept.
@@ -155,6 +185,7 @@ async function main() {
     assert.equal(archivedAgain.ok, true, String(archivedAgain.reason));
     const holds = Object.keys((store.readWorkspaceCleanupState() as { userRestoredAt?: Record<string, number> } | null)?.userRestoredAt ?? {});
     assert.deepEqual(holds, [JSON.stringify([repo, "ws-released"])], "Archiving again ends the child's restore hold");
+
     assert.deepEqual(calls.flat().filter(arg => arg === "--force" || arg === "-f" || arg === "-D"), []);
     store.close();
   } finally {
