@@ -63,6 +63,7 @@ const FRIENDLY_TOOL_DISPLAY_NAMES: Record<string, string> = {
   stave_preview_html: "Preview HTML page",
   stave_show_view: "Show data view",
   stave_clear_workspace_notes: "Clear workspace notes",
+  stave_reset_workspace_information: "Reset workspace information",
   stave_add_workspace_todo: "Add workspace todo",
   stave_update_workspace_todo: "Update workspace todo",
   stave_remove_workspace_todo: "Remove workspace todo",

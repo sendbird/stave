@@ -699,6 +699,25 @@ interface WindowFsApi {
   listFiles?: (args: {
     rootPath: string;
   }) => Promise<{ ok: boolean; files: string[]; stderr?: string }>;
+  archiveWorkspacePlans?: (args: { rootPath: string }) => Promise<
+    | {
+        ok: true;
+        archiveDirectory: string | null;
+        moves: import("../../electron/shared/workspace-plan-archive").WorkspacePlanFileMove[];
+      }
+    | { ok: false; stderr: string }
+  >;
+  restoreWorkspacePlans?: (args: {
+    rootPath: string;
+    moves: import("../../electron/shared/workspace-plan-archive").WorkspacePlanFileMove[];
+  }) => Promise<
+    | {
+        ok: true;
+        restored: import("../../electron/shared/workspace-plan-archive").WorkspacePlanFileMove[];
+        skipped: import("../../electron/shared/workspace-plan-archive").WorkspacePlanFileMove[];
+      }
+    | { ok: false; stderr: string }
+  >;
   listDirectory?: (args: {
     rootPath: string;
     directoryPath?: string;

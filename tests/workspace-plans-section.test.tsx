@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import type { ReactElement } from "react";
-import { listWorkspaceDocumentFilePaths, WorkspacePlansSection } from "@/components/layout/WorkspacePlansSection";
+import { WorkspacePlansSection } from "@/components/layout/WorkspacePlansSection";
+import { listWorkspaceDocumentFilePaths } from "@/lib/workspace-document-file-paths";
 
 const BASE_PROPS = {
   embedded: true,

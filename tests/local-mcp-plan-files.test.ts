@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { createWorkspacePlanFileWriter, isValidPlanFileName } from "../electron/host-service/local-mcp-plan-files";
 import { buildCodexStaveToolApprovalOverrides } from "../electron/providers/codex-app-server-config-overrides";
-import { isPromptFreeStaveLocalMcpTool } from "../electron/providers/stave-local-mcp-approval";
+import { isAlwaysAllowedStaveLocalMcpTool, isPromptFreeStaveLocalMcpTool } from "../electron/providers/stave-local-mcp-approval";
 
 const roots: string[] = [];
 function workspace() {
@@ -68,5 +68,11 @@ describe("read-only posture keeps Stave records reachable", () => {
     expect(isPromptFreeStaveLocalMcpTool("mcp__stave-local-mcp__stave_write_plan_file", "dontAsk")).toBe(true);
     expect(isPromptFreeStaveLocalMcpTool("mcp__stave-local-mcp__stave_clear_workspace_notes", "dontAsk")).toBe(false);
     expect(isPromptFreeStaveLocalMcpTool("mcp__stave-local-mcp__stave_run_task", "dontAsk")).toBe(false);
+  });
+
+  test("stave_reset_workspace_information is not prompt-free", () => {
+    expect(isPromptFreeStaveLocalMcpTool("stave_reset_workspace_information", "dontAsk")).toBe(false);
+    expect(isAlwaysAllowedStaveLocalMcpTool("stave_reset_workspace_information")).toBe(false);
+    expect(buildCodexStaveToolApprovalOverrides()["mcp_servers.stave-local.tools.stave_reset_workspace_information.approval_mode"]).toBeUndefined();
   });
 });

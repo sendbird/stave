@@ -19,7 +19,6 @@ import {
   buildWorkspacePlanListEntries,
   deleteWorkspacePlanFile,
   persistWorkspacePlanFile,
-  LEGACY_WORKSPACE_PLANS_DIRECTORY,
   WORKSPACE_PLANS_DIRECTORY,
   type WorkspacePlanListEntry,
 } from "@/lib/plans";
@@ -36,15 +35,14 @@ import { hostSurface } from "@/components/ui/host-surface.styles";
 import { informationRow } from "./information-row.styles";
 import { planStyles } from "./workspace-plans.styles";
 import { PlansListStatus, PlansSearchField } from "./workspace-plans-list-controls";
+import { listWorkspaceDocumentFilePaths } from "@/lib/workspace-document-file-paths";
 import {
-  EMPTY_FILE_PATHS,
   initialPlansListState,
   reducePlansList,
   resolvePlansListView,
   selectPlansListRows,
   shouldOfferPlansSearch,
   shouldShowPlansStatus,
-  type WorkspaceDocumentFilePaths,
 } from "./workspace-plans-list-state";
 
 interface WorkspacePlansSectionProps {
@@ -61,40 +59,6 @@ interface WorkspacePlansSectionProps {
 const EMPTY_DOCUMENT_SUMMARIES: Readonly<
   Record<string, WorkspaceDocumentSummary>
 > = {};
-
-/** The Markdown files in the workspace's document folders; throws when a folder could not be read. */
-export async function listWorkspaceDocumentFilePaths(
-  rootPath: string,
-): Promise<WorkspaceDocumentFilePaths> {
-  const listDirectory = window.api?.fs?.listDirectory;
-  if (!listDirectory) {
-    return EMPTY_FILE_PATHS;
-  }
-
-  const [currentResult, legacyResult] = await Promise.all([
-    listDirectory({ rootPath, directoryPath: WORKSPACE_PLANS_DIRECTORY }),
-    listDirectory({
-      rootPath,
-      directoryPath: LEGACY_WORKSPACE_PLANS_DIRECTORY,
-    }),
-  ]);
-  const markdownPaths = (result: typeof currentResult) => {
-    // An absent folder holds no plans; any other failed read is a failure, not
-    // "no plans", including a folder the OS refused to list.
-    if (!result?.ok || result.unreadable) {
-      if (!result?.ok && result?.missing) return [];
-      throw new Error(result?.stderr || "The plans folder could not be read.");
-    }
-    return result.entries
-      .filter((entry) => entry.type === "file" && entry.path.endsWith(".md"))
-      .map((entry) => entry.path);
-  };
-
-  return {
-    current: markdownPaths(currentResult),
-    legacy: markdownPaths(legacyResult),
-  };
-}
 
 function WorkspacePlansSectionBody(args: WorkspacePlansSectionProps) {
   const { t: tI18n } = useTranslation(["workspace", "common"]);

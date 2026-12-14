@@ -13,11 +13,43 @@ import { buildIntentGuardContextInput } from "@/lib/workspace-information";
 import { isAccountUsageBlockingFromState } from "@/store/account-usage-guard";
 import type { AppState } from "@/store/app-store.types";
 
+/**
+ * Drops a workspace's intent-guard verdict from both the live badge state and
+ * the retained copy, so a reset Information panel never resurrects it.
+ */
+export function createClearWorkspaceIntentCompliance(deps: {
+  setState: StoreApi<AppState>["setState"];
+  retainedByWorkspace: Map<string, TurnIntentComplianceResult>;
+  /**
+   * Bumped on every clear. A guard run started before the clear sees a newer
+   * generation when it finishes and drops its result.
+   */
+  clearGenerationByWorkspace: Map<string, number>;
+}): AppState["clearWorkspaceIntentCompliance"] {
+  return ({ workspaceId }) => {
+    deps.clearGenerationByWorkspace.set(
+      workspaceId,
+      (deps.clearGenerationByWorkspace.get(workspaceId) ?? 0) + 1,
+    );
+    deps.retainedByWorkspace.delete(workspaceId);
+    deps.setState((state) => {
+      if (state.turnIntentComplianceByWorkspace[workspaceId] === undefined) {
+        return state;
+      }
+      const next = { ...state.turnIntentComplianceByWorkspace };
+      delete next[workspaceId];
+      return { turnIntentComplianceByWorkspace: next };
+    });
+  };
+}
+
 export function createIntentGuardRunner(deps: {
   getState: StoreApi<AppState>["getState"];
   setState: StoreApi<AppState>["setState"];
   turnIdsWithFileEdits: Set<string>;
   retainedByWorkspace: Map<string, TurnIntentComplianceResult>;
+  /** Shared with `createClearWorkspaceIntentCompliance`. */
+  clearGenerationByWorkspace: Map<string, number>;
 }) {
   const restoreIntentCompliance = (args: {
     workspaceId: string;
@@ -91,6 +123,8 @@ export function createIntentGuardRunner(deps: {
       return;
     }
     const providerId = normalizePrePrReviewProvider(lane.providerId);
+    const startGeneration =
+      deps.clearGenerationByWorkspace.get(args.workspaceId) ?? 0;
     void reviewDiff({
       cwd: args.workspacePath,
       providerId,
@@ -109,6 +143,14 @@ export function createIntentGuardRunner(deps: {
     })
       .then((result) => {
         if (!result.ok) {
+          return;
+        }
+        // The panel was reset while this run was in flight; its verdict
+        // describes anchors that no longer exist.
+        if (
+          (deps.clearGenerationByWorkspace.get(args.workspaceId) ?? 0) !==
+          startGeneration
+        ) {
           return;
         }
         const compliance: TurnIntentComplianceResult = {
