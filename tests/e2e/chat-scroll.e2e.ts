@@ -230,6 +230,8 @@ async function getDistanceFromBottom(message: Locator) {
       }
       parent = parent.parentElement;
     }
+    // The task may have remounted between resolving the locator and reading it.
+    if (!node.isConnected) return Number.POSITIVE_INFINITY;
     throw new Error("Unable to find the conversation scroll container.");
   });
 }
@@ -246,6 +248,21 @@ async function expectLatestMessageAtBottom(
   await expect
     .poll(() => getDistanceFromBottom(latestMessage))
     .toBeLessThanOrEqual(BOTTOM_THRESHOLD_PX);
+}
+
+async function waitForSettledList(scroller: Locator) {
+  // A wheel can reveal unmeasured rows. Sample the actual resting viewport
+  // after the virtual list has applied its scroll correction.
+  await scroller.evaluate(async (node) => {
+    let previous = "";
+    let stableFrames = 0;
+    while (stableFrames < 3) {
+      await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+      const position = `${node.scrollTop}/${node.scrollHeight}`;
+      stableFrames = previous === position ? stableFrames + 1 : 0;
+      previous = position;
+    }
+  });
 }
 
 interface ScrollAnchorSnapshot {
@@ -448,6 +465,7 @@ test("submitting a new prompt restores the latest conversation position", async 
   const scrollContainer = page.getByTestId("conversation-scroll-task-alpha");
   await expectLatestMessageAtBottom(page, "task-alpha", 36);
 
+  await waitForSettledList(scrollContainer);
   await scrollContainer.hover();
   await page.mouse.wheel(0, -1_200);
   await expect
@@ -762,16 +780,36 @@ test("task, workspace, and panel changes preserve reading position while explici
   await expect(
     page.getByRole("button", { name: "Scroll to bottom" }),
   ).toBeVisible();
+  await waitForSettledList(alphaScrollContainer);
   const expectedAlphaAnchor = await getScrollAnchor(alphaScrollContainer);
   if (!expectedAlphaAnchor) {
     throw new Error("Unable to capture the scrolled Alpha task anchor.");
   }
+  // A fraction of the preceding row can peek in at the top after rounding.
+  // Track the same message and its signed offset, including after remeasurement.
+  const expectReadingPosition = async () => {
+    const error = () => alphaScrollContainer.evaluate((container, anchor) => {
+      const row = container.querySelector(`[data-message-id="${CSS.escape(anchor.messageId)}"]`);
+      if (!row) return Number.POSITIVE_INFINITY;
+      const view = container.getBoundingClientRect();
+      const rect = row.getBoundingClientRect();
+      if (rect.bottom <= view.top || rect.top >= view.bottom) return Number.POSITIVE_INFINITY;
+      return Math.abs(view.top - rect.top - anchor.offset);
+    }, expectedAlphaAnchor);
+    await expect.poll(error).toBeLessThanOrEqual(4);
+    await page.evaluate(async () => {
+      for (let i = 0; i < 10; i++) {
+        await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+      }
+    });
+    expect(await error()).toBeLessThanOrEqual(4);
+  };
 
   await betaTaskTab.click();
   await expectLatestMessageAtBottom(page, "task-beta", 44);
 
   await alphaTaskTab.click();
-  await expectScrollAnchor(alphaScrollContainer, expectedAlphaAnchor);
+  await expectReadingPosition();
   await expect(
     page.getByRole("button", { name: "Scroll to bottom" }),
   ).toBeVisible();
@@ -780,7 +818,7 @@ test("task, workspace, and panel changes preserve reading position while explici
   await expectLatestMessageAtBottom(page, "task-gamma", 40);
 
   await primaryWorkspaceButton.click();
-  await expectScrollAnchor(alphaScrollContainer, expectedAlphaAnchor);
+  await expectReadingPosition();
   await expect(
     page.getByRole("button", { name: "Scroll to bottom" }),
   ).toBeVisible();
@@ -922,7 +960,7 @@ test("a late image above the viewport leaves the reading line in place", async (
   await expect(page.getByRole("button", { name: "Scroll to bottom" })).toBeVisible();
   // Let the wheel gesture settle and the virtual list finish measuring the
   // new window before loading content into a previously measured row.
-  await page.waitForTimeout(250);
+  await waitForSettledList(scroller);
   const anchor = await getScrollAnchor(scroller);
   if (!anchor) throw new Error("Missing visible message");
   await scroller.evaluate(async (container) => {
