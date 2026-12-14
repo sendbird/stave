@@ -276,6 +276,7 @@ async function requestViaClaudeSdk(
       includePartialMessages: true,
       promptSuggestions: false,
       settingSources: [],
+      settingsDelivery: claudeExecutablePath ? "argv" : "initialize",
       plugins: [],
       cwd: process.cwd(),
       model,

@@ -58,7 +58,7 @@ function truncate(value: string, maxBytes: number) {
 }
 
 /** Child item ids are provider-local, so keep them out of the parent id space. */
-function foreignToolUseId(threadId: string, itemId: string) {
+export function foreignToolUseId(threadId: string, itemId: string) {
   return `child:${threadId.length}:${threadId}:${itemId}`;
 }
 

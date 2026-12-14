@@ -3,6 +3,12 @@ import { buildProviderOutputTruncationDisplay } from "@/lib/truncation-visibilit
 import { formatProviderErrorDisplay } from "@/lib/providers/error-display";
 
 const SYSTEM_EVENT_COPY = {
+  // i18n-ignore: stored runtime marker
+  "Claude transcript and settings writes lost.": "session:systemEvent.claudeWritesLost",
+  // i18n-ignore: stored runtime marker
+  "Claude settings writes lost.": "session:systemEvent.claudeSettingsLost",
+  // i18n-ignore: stored runtime marker
+  "Claude transcript writes lost.": "session:systemEvent.claudeTranscriptLost",
   // i18n-ignore: canonical provider compaction markers; presentation only
   "Compacting conversation context": "session:systemEvent.compacting",
   // i18n-ignore: canonical provider compaction markers; presentation only

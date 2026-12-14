@@ -282,6 +282,8 @@ Screens: [Approval request](https://github.com/sendbird/stave/blob/main/docs/scr
 
 **Progress line**: while a turn runs, the line above its steps shows only the step in progress (for example **Reading search.ts**). Before a step is available, it shows **Thinking**. The activity icon is a 5×5 grid that stays still when reduced motion is on. The elapsed time remains in the message footer. Once the turn ends it becomes the turn's title. A turn that searched or fetched the web ends with **Sources** and a count under the answer; open it to list each page once.
 
+Codex tool durations use the start and finish times reported by the server when available. If Claude reports a disk space or quota problem, the conversation shows whether messages, settings or both may be missing. Free up space before resuming. A successful answer can still be incomplete in Claude’s saved history.
+
 Thinking bodies render Markdown, including bold text, lists and code, both while running and after completion. Tool arguments, output and command lines have a copy icon; a check mark confirms success, and a failed copy reports an error. Completed command details show the reported exit code or **Exit unknown**. Select **Copy output** to copy the command’s output.
 
 Tool output, reasoning, and folded tool groups load their bodies on first open and keep them after closing. Open a body before using browser find or printing its contents.

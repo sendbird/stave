@@ -1063,7 +1063,7 @@ export type NormalizedProviderEvent =
        */
       parentToolUseId?: string;
       /**
-       * When the runtime first saw this call, in epoch ms, carried unchanged on
+       * Provider start or first runtime observation, in epoch ms, unchanged on
        * every later event for the same `toolUseId`. Absent means the start
        * was not observed — a consumer must not substitute its own clock.
        */
@@ -1083,7 +1083,7 @@ export type NormalizedProviderEvent =
       output: string;
       isError?: boolean;
       isPartial?: boolean;
-      /** When the runtime first saw the call finished, in epoch ms. */
+      /** Provider completion or first runtime observation, in epoch ms. */
       completedAt?: number;
       /** Explicit process status from a structured provider command result. */
       exitCode?: number | null;

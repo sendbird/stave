@@ -913,7 +913,9 @@ allows only read tools).
 
 Claude turns are handled in `electron/providers/claude-sdk-runtime.ts`.
 
-Current baseline: exact pin `@anthropic-ai/claude-agent-sdk@0.3.312` with bundled Claude Code `2.1.312` support. The published native binary is used without modification; custom executable overrides remain independently versioned.
+Current baseline: exact pin `@anthropic-ai/claude-agent-sdk@0.3.346` with bundled Claude Code `2.1.346` support. The published native binary is used without modification; custom executable overrides remain independently versioned.
+
+The bundled CLI accepts inline settings during initialization. An external executable keeps command-line settings because its version may predate 2.1.327. A `session_writes_lost` notice can follow a successful result. Stave reports affected transcript or global settings writes once in the primary conversation without changing the result or replaying the request.
 
 High-level flow:
 
@@ -1362,7 +1364,8 @@ When a task switches from one Codex model to another, Stave does not attempt to 
 ## Codex verification baseline
 
 - Codex App Server transport: a user-installed local `codex app-server`; Stave does not bundle or require one global CLI version.
-- Latest schema verification: `0.165.0` (verified October 29, 2026, including experimental notifications). This is a schema check, not a minimum supported version or evidence of a live model turn. Individual features retain their verified capability floors.
+- Latest schema verification: `0.177.4` (verified December 14, 2026, including experimental notifications). This is a schema check, not a minimum supported version or evidence of a live model turn. Individual features retain their verified capability floors.
+- Tool timing uses the lifecycle notification's millisecond timestamps when present. Completed items can supply a missing start via `item.startedAtMs`. Invalid or absent times fall back to runtime observation. Partial output never completes a tool.
 - Current Stave-supported Codex model IDs: `gpt-6.3-astra`, `gpt-6.2-sol`, `gpt-6.1-terra`, `gpt-6-luna` (default: `gpt-6.2-sol`; `gpt-6.1-sol` is the fallback when Sol 6.2 is unavailable, and `gpt-6-sol` the fallback for a pinned Sol 6.1; `gpt-6.1-terra` is the balanced tier and `gpt-5.6-terra` its fallback; `gpt-6.3-astra` is the frontier tier and `gpt-6.2-astra` its fallback, and `gpt-6-astra` the fallback for a pinned Astra 6.2). The 6.2 models were verified in the Codex CLI 0.168.0 `model/list` catalog on November 18, 2026. GPT-6.3 Astra was announced for Codex on December 11, 2026; on December 12, 2026 it was not yet listed by the Codex CLI 0.170.0 `model/list` catalog for the verifying account or bundled in Codex CLI 0.177.1. Codex CLI 0.177.3 lists it (verified December 12, 2026, with a completed turn on a ChatGPT account) with runtime default effort `low` and efforts `low` through `ultra` plus a new `persistent` effort that Stave does not offer yet; Stave keeps its own `medium` default.
 
 ### Default-effort ladder
@@ -1451,7 +1454,7 @@ One knock-on effect worth knowing:
 
 Stave requires a user-installed Codex CLI. Users must have Codex CLI available in their PATH or configured via `runtimeOptions.codexBinaryPath` / `STAVE_CODEX_CLI_PATH`. A user-configured binary path still takes precedence over auto-discovery. Stave does not currently enforce a semantic-version floor, so controls for newly adopted features must be capability-gated for older executables.
 
-The Codex App Server adapter advertises the `experimentalApi` capability during initialization for App Server features that require it. Thread and turn request payloads are checked against the generated `0.165.0` protocol surface, with capability downgrades for older executables. Optional response fields do not require raising the minimum supported version.
+The Codex App Server adapter advertises the `experimentalApi` capability during initialization for App Server features that require it. Thread and turn request payloads are checked against the generated `0.177.4` protocol surface, with capability downgrades for older executables. Optional response fields do not require raising the minimum supported version.
 
 Codex initialization has a 20-second deadline and shares one pending start per client. Before a model turn, explicit workspace-routing discovery failures during initialization, account reads and thread start/resume retry at most twice, after 500 ms and 1.5 seconds. Failed initialization retires its process before retrying; initialization timeouts also retry with a fresh process. Account and thread requests have a 30-second deadline; an ambiguous thread timeout never retries. Exhaustion ends the turn with a short localized error. This applies to primary and secondary read-only turns without changing cwd, trust, permissions or MCP isolation. Authentication failures and model turns are not replayed. This mitigation is Codex-specific; Claude has no App Server routing-discovery phase.
 

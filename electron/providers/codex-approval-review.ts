@@ -38,7 +38,7 @@ function actionToolName(action: Record<string, unknown>): string | null {
 }
 
 /**
- * Optional experimental notifications (Codex 0.165.0). Unknown variants are
+ * Optional experimental notifications (Codex 0.177.4). Unknown variants are
  * ignored; observing a native decision never answers an approval request.
  */
 export function createCodexApprovalReviewTracker(threadId: string) {

@@ -33,6 +33,29 @@ function toolEvents(events: BridgeEvent[]) {
 }
 
 describe("runtime tool timing", () => {
+  test("native times survive replay without closing the tool on partial output", () => {
+    const recorder = createToolTimingRecorder(clock(900));
+    recorder.observe("id", 100);
+    recorder.observe("id", 200, 300);
+    const input = { type: "tool", toolUseId: "id", toolName: "bash", input: "ls", state: "input-available" } as const;
+    const result = { type: "tool_result", tool_use_id: "id", output: "" } as const;
+    expect(recorder.stamp(input)).toEqual({ ...input, startedAt: 100 });
+    expect(recorder.stamp({ ...result, isPartial: true })).not.toHaveProperty("completedAt");
+    expect(recorder.stamp(result)).toMatchObject({ completedAt: 300 });
+    recorder.observe("id", 400, 500);
+    expect(recorder.stamp(result)).toMatchObject({ completedAt: 300 });
+  });
+
+  test("invalid, missing and reversed timestamps fall back to ordered local observations", () => {
+    for (const [start, end] of [[-1, NaN], [1.2, Infinity], [500, 100], [null, null], [undefined, 1]]) {
+      const recorder = createToolTimingRecorder(clock(200, 250));
+      recorder.observe("id", start, end);
+      expect(recorder.stamp({ type: "tool", toolUseId: "id", toolName: "bash", input: "ls", state: "input-available" }))
+        .toMatchObject({ startedAt: 200 });
+      expect(recorder.stamp({ type: "tool_result", tool_use_id: "id", output: "" })).toMatchObject({ completedAt: 250 });
+    }
+  });
+
   test("Claude: a tool_use starts the call and its tool_result ends it", () => {
     const recorder = createToolTimingRecorder(clock(1_000, 4_500));
     const started = mapClaudeMessageToEvents({

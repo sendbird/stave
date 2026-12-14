@@ -1,6 +1,6 @@
 /**
  * Codex side of MCP App views (MCP Apps UI extension). Verified against the
- * codex-cli 0.165.0 generated App Server schema:
+ * codex-cli 0.177.4 generated App Server schema:
  *
  * - `initialize` `capabilities.extensions` is an open object of "MCP extension
  *   settings declared by the app-server client"; Stave declares

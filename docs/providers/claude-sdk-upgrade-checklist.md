@@ -2,8 +2,8 @@
 
 Claude SDK exact pin이나 내장 Claude Code 동작을 바꿀 때 사용한다.
 
-- 현재: `@anthropic-ai/claude-agent-sdk@0.3.312`
-- 내장 Claude Code: `2.1.312`
+- 현재: `@anthropic-ai/claude-agent-sdk@0.3.346`
+- 내장 Claude Code: `2.1.346`
 - 관련 결정: [런타임 기능 채택 현황](./runtime-feature-adoption-plan.md)
 
 ## 1. 버전 확인

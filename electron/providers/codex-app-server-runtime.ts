@@ -190,7 +190,7 @@ import { createCodexDecisionDelivery } from "./codex-decision-delivery";
 import { writeCodexServerResponse } from "./codex-server-response";
 import { createCodexAppServerElicitationPauseController } from "./codex-elicitation-pause";
 import { mapCodexServerRequestPresentation } from "./codex-server-request-mapping";
-import { createCodexWorkerActivityMapper } from "./codex-worker-activity";
+import { createCodexWorkerActivityMapper, foreignToolUseId } from "./codex-worker-activity";
 import {
   parseProviderBrowserDomains,
   shouldActivateProviderBrowser,
@@ -2018,6 +2018,24 @@ export async function streamCodexWithAppServer(
       const events: BridgeEvent[] = eventCollector.events;
       let hasEmittedDone = false, awaitingQuestion = false;
       const toolTiming = createToolTimingRecorder(); // Observed tool start/end; every emitted event passes through it.
+      // App Server 0.177.4 also records timestamps on the item itself, so a
+      // completed-only notification can recover the original start.
+      const observeToolTime = (method: string, params: Record<string, unknown>, child?: string) => {
+        if (method !== "item/started" && method !== "item/completed") return;
+        const item = params.item;
+        if (!isRecord(item) || typeof item.id !== "string" || !item.id) return;
+        switch (item.type) {
+          case "commandExecution": case "mcpToolCall": case "fileChange": case "webSearch":
+            break;
+          case "collabToolCall": case "collabAgentToolCall": case "subAgentActivity": case "todo_list":
+            if (child) return;
+            break;
+          default: return;
+        }
+        const id = child ? foreignToolUseId(child, item.id) : item.id;
+        if (method === "item/started") toolTiming.observe(id, params.startedAtMs ?? item.startedAtMs);
+        else toolTiming.observe(id, item.startedAtMs, params.completedAtMs ?? item.completedAtMs);
+      };
       // Set once the prompt is built; usage events from then on carry it.
       let turnRequest: TurnRequestMeasurement | undefined;
       const emitBridgeEvent = (rawEvent: BridgeEvent) => {
@@ -2539,6 +2557,7 @@ export async function streamCodexWithAppServer(
             threadId: eventThreadId,
             params,
           });
+          if (mapped.events.length) observeToolTime(message.method, params, eventThreadId);
           emitBridgeEvents(mapped.events);
           return;
         }
@@ -2546,6 +2565,7 @@ export async function streamCodexWithAppServer(
           if (!appServerTurnId) turnSeenBeforeStart = true;
           return;
         }
+        observeToolTime(message.method, params);
         switch (message.method) {
           case "item/autoApprovalReview/completed":
             return approvalReviews.emitCompleted(params, appServerTurnId, emitBridgeEvent, abortRequested);

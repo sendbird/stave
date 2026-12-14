@@ -8,6 +8,24 @@ import { toCodexUserFacingErrorMessage } from "../electron/providers/codex-app-s
 
 afterEach(() => applyRuntimeLocale("en"));
 
+test("Claude write loss distinguishes messages and settings in both languages", () => {
+  for (const [locale, disk, resume, settings] of [
+    ["en", "disk space", "Resuming", "settings"],
+    ["ko", "디스크 공간", "재개", "설정"],
+  ] as const) {
+    applyRuntimeLocale(locale);
+    const transcript = formatSystemEventDisplay("Claude transcript writes lost.");
+    const config = formatSystemEventDisplay("Claude settings writes lost.");
+    const both = formatSystemEventDisplay("Claude transcript and settings writes lost.");
+    for (const text of [transcript, config, both]) expect(text).toContain(disk);
+    expect(transcript).toContain(resume);
+    expect(config).not.toContain(resume);
+    expect(config).toContain(settings);
+    expect(both).toContain(resume);
+    expect(both).toContain(settings);
+  }
+});
+
 test("Korean error presentation preserves canonical usage-limit and recovery classification", () => {
   const raw = toCodexUserFacingErrorMessage({ message: "usage_limit_exceeded" });
   applyRuntimeLocale("ko");

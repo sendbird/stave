@@ -293,6 +293,7 @@ class FakeChild extends EventEmitter {
         ...envelope,
         item: {
           ...item,
+          startedAtMs: this.scenario === "completed-only" ? 0 : null,
           status: "completed",
           result: { content: [{ type: "text", text: "Inspection complete" }] },
         },
@@ -948,9 +949,8 @@ describe("Codex App Server MCP lifecycle mapping", () => {
     // Read the stamps before any matcher touches the objects.
     const startedAt = (events[0] as { startedAt?: unknown }).startedAt;
     const completedAt = (events[2] as { completedAt?: unknown }).completedAt;
-    expect(typeof startedAt).toBe("number");
-    expect(typeof completedAt).toBe("number");
-    expect((completedAt as number) >= (startedAt as number)).toBe(true);
+    expect(startedAt).toBe(1);
+    expect(completedAt).toBe(2);
 
     expect(events).toEqual([
       {
@@ -1007,6 +1007,8 @@ describe("Codex App Server MCP lifecycle mapping", () => {
 
   test("keeps the completed-only MCP fallback mapping", async () => {
     const events = await streamScenario("completed-only");
+    expect(events[0]).toMatchObject({ startedAt: 0 });
+    expect(events[1]).toMatchObject({ completedAt: 2 });
 
     expect(events.map((event) => event.type)).toEqual(["tool", "tool_result"]);
     expect(events[0]).toMatchObject({

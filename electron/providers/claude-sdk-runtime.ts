@@ -1325,6 +1325,8 @@ export function buildClaudeQueryOptions(args: {
           plugins: [],
         }
       : {}),
+    // Only the bundled CLI is guaranteed to support settings over stdin (2.1.327+).
+    settingsDelivery: args.claudeExecutablePath ? "argv" : "initialize",
     ...(settings ? { settings } : {}),
     sandbox,
     // The reserved-key filter and runtime-owned spreads keep bound secrets
@@ -1792,6 +1794,7 @@ export function buildClaudeReadOnlyPromptOptions(args: {
     allowedTools: [],
     skills: [],
     settingSources: [],
+    settingsDelivery: args.claudeExecutablePath ? "argv" : "initialize",
     strictMcpConfig: true,
     mcpServers: {},
     sandbox: {
@@ -3175,6 +3178,8 @@ export async function streamClaudeWithSdk(
         args.runtimeOptions?.providerBrowserAutoFallbackDomains,
       ),
     });
+    let activeSessionId: string | undefined;
+    let reportedWriteLoss = false;
     // Observe effective modes without changing the requested permission policy.
     const claudeAutoModeNotice = createClaudeAutoModeNotice();
     const claudeQuestionCapabilities = createClaudeQuestionCapabilityTracker();
@@ -3776,8 +3781,7 @@ export async function streamClaudeWithSdk(
             sessionId: (message as SDKSystemMessage).session_id,
             mcpScopeKey: claudeMcpScopeKey,
           });
-        }
-        if (!secondaryReadOnly) {
+          activeSessionId = message.session_id;
           claudeAutoModeNotice.observeInit(message as SDKSystemMessage, stream);
         }
       }
@@ -3851,6 +3855,24 @@ export async function streamClaudeWithSdk(
         ) {
           hasStreamedThinking = true;
         }
+      }
+      // The CLI can report lost writes after a successful result. Keep the
+      // terminal reason intact and never copy session identifiers to the notice.
+      if (message.type === "system" && message.subtype === "session_writes_lost") {
+        if (abortRequested || reportedWriteLoss || !activeSessionId || message.session_id !== activeSessionId ||
+            !Array.isArray(message.lost)) continue;
+        const transcript = message.lost.includes("transcript") && Array.isArray(message.transcript_session_ids)
+          && message.transcript_session_ids.includes(activeSessionId);
+        const config = message.lost.includes("global_config");
+        if (!transcript && !config) continue;
+        reportedWriteLoss = true;
+        // i18n-ignore: canonical transcript markers translated at presentation
+        const content = transcript && config ? "Claude transcript and settings writes lost."
+          : transcript ? "Claude transcript writes lost." : "Claude settings writes lost.";
+        const notice: BridgeEvent = { type: "system", content };
+        eventCollector.append(notice);
+        args.onEvent?.(notice);
+        continue;
       }
       if (message.type === "rate_limit_event" && message.rate_limit_info?.status === "rejected") {
         const info = message.rate_limit_info;

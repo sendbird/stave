@@ -27,7 +27,7 @@ function fakeServer(options: { early?: Notification[]; notifications?: Notificat
   writeFileSync(executable, `#!${process.execPath}
 import { createInterface } from "node:readline";
 import { appendFileSync } from "node:fs";
-if (process.argv.includes("--version")) { console.log("codex-cli 0.165.0"); process.exit(0); }
+if (process.argv.includes("--version")) { console.log("codex-cli 0.177.4"); process.exit(0); }
 const options = ${JSON.stringify(options)};
 const send = (message) => console.log(JSON.stringify({ jsonrpc: "2.0", ...message }));
 let turnCount = 0;
