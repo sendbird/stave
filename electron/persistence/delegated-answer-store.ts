@@ -142,6 +142,14 @@ export class DelegatedAnswerStore {
     return listDelegatedWorkspaceLinks(this.db, options);
   }
 
+  /** The upgrade cut settles old answers without evidence of a particular parent turn. */
+  wasCarried(runId: string, sequence: number) {
+    return Boolean(this.db.prepare(`
+      SELECT 1 FROM delegated_answer_deliveries
+      WHERE run_id = ? AND sequence = ? AND parent_turn_id IS NOT NULL
+    `).get(runId, sequence));
+  }
+
   /** Whether a delegation still owes its parent an answer: one with text that no parent turn carried. */
   hasOwedAnswer(runId: string) {
     return Boolean(this.db.prepare(`

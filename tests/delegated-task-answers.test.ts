@@ -113,6 +113,18 @@ const long = (label: string) => `<${label}>`.padEnd(2_100, "x");
 const count = (content: string, label: string) => content.split(`    <${label}>`).length - 1;
 
 describe("owed subagent answers", () => {
+  test("only the answer a committed parent turn carried has a delivery confirmation", () => {
+    const store = new Ledger(new Database(":memory:"));
+    const { runId } = startChild(store, "check");
+    answer(store, "check", "t1", "First result", at(1));
+    const first = store.listReceipts({ runId }).at(-1)!.sequence;
+    expect(store.delegatedAnswers.wasCarried(runId, first)).toBe(false);
+    parentTurn(store, [], at(2));
+    answer(store, "check", "t2", "Second result", at(3));
+    expect(store.delegatedAnswers.wasCarried(runId, first)).toBe(true);
+    expect(store.delegatedAnswers.wasCarried(runId, store.listReceipts({ runId }).at(-1)!.sequence)).toBe(false);
+  });
+
   test("an answer deferred by the budget comes back although a newer message carries no record", () => {
     const store = new Ledger(new Database(":memory:"));
     for (let i = 0; i < 5; i += 1) { startChild(store, `k${i}`); answer(store, `k${i}`, `t${i}`, long(String(i)), at(i + 1)); }

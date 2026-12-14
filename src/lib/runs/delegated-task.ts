@@ -466,6 +466,8 @@ export const DelegatedTaskSummarySchema = z
     result: z.string().max(RUN_RESPONSE_TEXT_MAX_CHARS).optional(),
     /** When `result` was recorded; with `resultTurnId` it names that answer while the step moves on. */
     resultAt: z.string().datetime().optional(),
+    /** Only a recorded delivery to a parent turn confirms this exact answer. */
+    resultCarried: z.boolean().optional(),
     /** The child turn that produced `result`; absent on answers recorded before turns were kept. */
     resultTurnId: RunIdSchema.optional(),
     /** A supervised child whose run halted, paused or asked and waits for a person. */

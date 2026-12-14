@@ -14,6 +14,14 @@ These blocks of a reply render as more than text. Tables and code fences switch 
 - **Data views** in a `stave-view` fence, or shown with the `stave_show_view` tool, draw as a native table, chart, stat tiles, timeline or heatmap; see [Data views](structured-views.md).
 - **Terminal output** in an `ansi`, `console`, `terminal` or `output` fence, or any fence holding ANSI color escapes, shows its colors in the conversation's palette for the current theme. **Copy** copies the text without the escape codes.
 
+## Inspect failed calls
+
+Select the failed call count beside a turn's activity to see those steps
+without all the successful calls. Open a step for its original output.
+Pending approvals remain available. Select the count again for the summary,
+or expand the activity header for all steps in order. A failed attempt may
+have been followed by a successful retry.
+
 ## Conversation width
 
 The task chat and Tars share one width for their messages and their message box. Choose **Narrow**, **Default** or **Wide** in **Settings > Chat > Layout > Conversation width**. The width steps up with the conversation area's own width, so opening a side panel or pinning the Tars tray can move it down a step:
