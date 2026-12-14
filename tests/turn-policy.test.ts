@@ -404,9 +404,10 @@ describe("Stave Local MCP privilege holes", () => {
     expect(shouldAutoApproveStaveLocalMcpElicitation({ enabled: true, params: params("stave_respond_user_input") })).toBe(false);
   });
 
-  test("stave_run_task rejects permission options and keeps model and effort", () => {
+  test("stave_run_task rejects agent instructions and permission options and keeps model and effort", () => {
     expect(McpRunTaskRuntimeOptionsSchema.safeParse({ model: "sonnet", claudeEffort: "high", codexReasoningEffort: "low" }).success).toBe(true);
     for (const widening of [
+      { agentInstructions: "Host-owned instructions" },
       { claudePermissionMode: "bypassPermissions" }, { claudeAllowDangerouslySkipPermissions: true },
       { claudeSandboxEnabled: false }, { claudeAllowUnsandboxedCommands: true }, { claudeDisallowedTools: [] },
       { codexApprovalPolicy: "never" }, { codexFileAccess: "danger-full-access" }, { codexNetworkAccess: true },

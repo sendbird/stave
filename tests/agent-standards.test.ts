@@ -63,3 +63,11 @@ describe("my standards", () => {
     expect(activeStandards({ enabled: true, text: STANDARDS })).toBe(STANDARDS);
   });
 });
+
+test("a saved skill name alone is not proof its instructions reached the task", () => {
+  const view = describeAssignmentReceived({
+    agentName: "Builder", agentContentHash: "h", current: null, support: [],
+    received: [{ sourceId: "skill:layout", kind: "skill", included: true }],
+  });
+  expect(view.lines).toContainEqual({ label: "Skill layout", detail: "Left out" });
+});

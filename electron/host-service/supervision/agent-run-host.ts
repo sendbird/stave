@@ -251,13 +251,13 @@ export function createHostAgentRunRuntime(args: {
       const updated = await updateScmPrBody({ cwd, body: merge(current.body) });
       return updated.ok ? { ok: true, url: current.url } : { ok: false, detail: updated.stderr };
     },
-    notifyAgentRunProblem: ({ agentRun, detail }) =>
+    notifyAgentRunProblem: ({ agentRun, detail, dedupeKey }) =>
       localMcpRuntime.notifySupervisorProblem({
         workspaceId: agentRun.workspaceId,
         taskId: agentRun.leadTaskId,
         body: detail,
         payload: { source: "agent-run", agentRunId: agentRun.id },
-        dedupeKey: `agentRun.turn_failed:${agentRun.id}:${detail}`,
+        dedupeKey,
       }),
     readTurnUsage: ({ workspaceId, taskId, turnId }) => {
       const [turn] = persistence.listTurns({ workspaceId, taskId, turnId });

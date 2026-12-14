@@ -17,7 +17,7 @@ import {
 } from "../electron/main/runs/delegated-task-coordinator";
 import { buildDelegatedTaskRuntimeOptions } from "../src/lib/runs/delegated-task-runtime";
 import { resolveManagedTaskRuntimeOptions } from "../src/lib/providers/managed-task-runtime";
-import { DelegateTaskToolInputSchema, resolveDelegatedTaskWaitSeconds, type DelegateTaskArgs, type DelegatedTaskEffort } from "../src/lib/runs/delegated-task";
+import { DELEGATED_TASK_LIST_LIMIT, DelegateTaskToolInputSchema, resolveDelegatedTaskWaitSeconds, type DelegateTaskArgs, type DelegatedTaskEffort } from "../src/lib/runs/delegated-task";
 import {
   resolveDelegationPermissionPolicy,
   type DelegationPermissionPolicy,
@@ -1102,7 +1102,7 @@ describe("delegated task coordinator", () => {
     expect(stopped.accepted).toBe(true);
     expect(stopped.child?.phase).toBe("completed");
     expect(harness.stopTaskCalls).toEqual([
-      { workspaceId: PARENT_WORKSPACE, taskId: started.child?.delegatedTaskId },
+      { workspaceId: PARENT_WORKSPACE, taskId: started.child?.delegatedTaskId, expectedTurnId: "turn-1" },
     ]);
   });
 
@@ -2609,6 +2609,7 @@ describe("a detached helper whose turn ended", () => {
     expect(working.turnEndedAt).toBeUndefined();
     expect(isDelegatedTaskWorking(working)).toBe(true);
     expect((await harness.coordinator.stop({ ...key, reason: "wrong direction" })).child).toMatchObject({ phase: "cancelled", reason: "wrong direction" });
+    expect(harness.stopTaskCalls).toMatchObject([{ expectedTurnId: "turn-2" }]);
   });
 
   test("is recorded completed when its follow-up window ends, without a stop", async () => {
@@ -2776,4 +2777,94 @@ describe("a helper that cannot start yet waits in the queue", () => {
     expect(receipts.at(-1)).toMatchObject({ type: "cancelled", detail: { code: "delegation-queue-dropped" } });
     expect(harness.runTaskCalls).toHaveLength(0);
   });
+});
+
+test("a parent stop invalidates admissions still checking usage, even after the stop returns", async () => {
+  const entered = Promise.withResolvers<void>();
+  const resume = Promise.withResolvers<void>();
+  let pause = false;
+  const harness = createHarness({ dailyUsageLimit: async () => {
+    if (pause) {
+      entered.resolve();
+      await resume.promise;
+    }
+    return null;
+  } });
+  const parent = await harness.coordinator.delegate(delegateArgs({ lifecycle: "detached" }));
+  await harness.coordinator.waitForInFlight();
+  const parentTaskId = parent.child!.delegatedTaskId;
+  pause = true;
+  const pending = harness.coordinator.delegate(delegateArgs({ parentTaskId, delegationKey: "late" }));
+  await entered.promise;
+  const stopped = await harness.coordinator.stop({ parentTaskId: PARENT_TASK, delegationKey: "review-docs" });
+  resume.resolve();
+  expect(stopped.accepted).toBe(true);
+  expect(await pending).toMatchObject({ accepted: false, message: "parent-stopping" });
+  await harness.coordinator.waitForInFlight();
+  expect(harness.runTaskCalls).toHaveLength(1);
+  expect(await harness.coordinator.list({ parentTaskId })).toEqual([]);
+});
+
+test("a late start after cancellation stops only the acknowledged turn", async () => {
+  const started = Promise.withResolvers<void>();
+  const resume = Promise.withResolvers<void>();
+  const harness = createHarness({ runTask: async (args) => {
+    started.resolve();
+    await resume.promise;
+    args.onStarted?.("late-turn");
+    return { turnId: "late-turn" };
+  } });
+  await harness.coordinator.delegate(delegateArgs());
+  await started.promise;
+  await harness.coordinator.stop({ parentTaskId: PARENT_TASK, delegationKey: "review-docs" });
+  expect(harness.stopTaskCalls).toEqual([]);
+  resume.resolve();
+  await harness.coordinator.waitForInFlight();
+  expect(harness.stopTaskCalls).toMatchObject([{ expectedTurnId: "late-turn" }]);
+});
+
+test("a start acknowledged during the ownership check is stopped by its new turn id", async () => {
+  const checking = Promise.withResolvers<void>();
+  const owned = Promise.withResolvers<boolean>();
+  const ready = Promise.withResolvers<() => void>();
+  const done = Promise.withResolvers<void>();
+  const harness = createHarness({
+    canStopTask: async () => {
+      checking.resolve();
+      return owned.promise;
+    },
+    runTask: async (args) => {
+      ready.resolve(() => args.onStarted?.("acknowledged"));
+      await done.promise;
+      return { turnId: "acknowledged" };
+    },
+  });
+  await harness.coordinator.delegate(delegateArgs());
+  const acknowledge = await ready.promise;
+  const stopping = harness.coordinator.stop({ parentTaskId: PARENT_TASK, delegationKey: "review-docs" });
+  await checking.promise;
+  acknowledge();
+  owned.resolve(true);
+  expect((await stopping).accepted).toBe(true);
+  done.resolve();
+  await harness.coordinator.waitForInFlight();
+  expect(harness.stopTaskCalls).toMatchObject([{ expectedTurnId: "acknowledged" }]);
+});
+
+test("cascade stop still reaches an active child older than a full page of ended siblings", async () => {
+  const harness = createHarness();
+  const parent = await harness.coordinator.delegate(delegateArgs({ lifecycle: "detached" }));
+  await harness.coordinator.waitForInFlight();
+  const parentTaskId = parent.child!.delegatedTaskId;
+  const older = { parentTaskId, delegationKey: "older-active" };
+  await harness.coordinator.delegate(delegateArgs({ ...older, lifecycle: "detached" }));
+  await harness.coordinator.waitForInFlight();
+  for (let index = 0; index < DELEGATED_TASK_LIST_LIMIT; index++) {
+    const sibling = await harness.coordinator.delegate(delegateArgs({ parentTaskId, delegationKey: "ended-" + index }));
+    expect(sibling.accepted).toBe(true);
+    await harness.coordinator.waitForInFlight();
+  }
+  expect((await harness.coordinator.list({ parentTaskId })).some(row => row.delegationKey === older.delegationKey)).toBe(false);
+  await harness.coordinator.stop({ parentTaskId: PARENT_TASK, delegationKey: "review-docs" });
+  expect((await harness.coordinator.get(older))?.phase).toBe("completed");
 });

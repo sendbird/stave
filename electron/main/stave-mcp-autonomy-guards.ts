@@ -12,14 +12,15 @@ import { RuntimeOptionsObjectSchema } from "./ipc/schemas";
 type PermissionKey = (typeof PERMISSION_RUNTIME_OPTION_KEYS)[number];
 
 /**
- * `stave_run_task` runtime options: model, effort and the other non-permission
- * fields. The schema stays strict, so a permission key is rejected with an
+ * Agent instructions come from the saved assignment, never an MCP caller.
+ * The schema stays strict, so a host-owned option is rejected with an
  * error rather than dropped; the spawned turn takes its permissions from the
  * user's settings and the turn policy.
  */
-export const McpRunTaskRuntimeOptionsSchema = RuntimeOptionsObjectSchema.omit(
-  Object.fromEntries(PERMISSION_RUNTIME_OPTION_KEYS.map((key) => [key, true])) as Record<PermissionKey, true>,
-);
+export const McpRunTaskRuntimeOptionsSchema = RuntimeOptionsObjectSchema.omit({
+  ...Object.fromEntries(PERMISSION_RUNTIME_OPTION_KEYS.map((key) => [key, true])) as Record<PermissionKey, true>,
+  agentInstructions: true,
+});
 
 function assertNoUnattendedAutomation(input: AutomationUpsertInput) {
   if (input.trustPolicy === "unattended") {

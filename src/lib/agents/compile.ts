@@ -341,7 +341,8 @@ export function compileAgent(args: {
   ];
   const received: AgentReceivedInstruction[] = [
     { sourceId: `agent:${agent.id}`, kind: "agent", hash: snapshot.contentHash, included: true },
-    ...agent.skills.map((skill) => ({ sourceId: `skill:${skill}`, kind: "skill" as const, included: true })),
+    // Preset skill names are metadata. No role injects their contents here.
+    ...agent.skills.map((skill) => ({ sourceId: `skill:${skill}`, kind: "skill" as const, included: false })),
     ...(standards
       ? [{ sourceId: "standards", kind: "standards" as const, hash: hashAgentContent(standards), included: true }]
       : []),

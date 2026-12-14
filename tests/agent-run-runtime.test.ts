@@ -161,6 +161,7 @@ function createHarness(options: {
   const grants = new Map<string, AgentRunStageGrant>();
   const runCalls: Array<Parameters<AgentRunRuntimeDependencies["runSupervisedTurn"]>[0]> = [];
   const factCalls: Array<Parameters<AgentRunRuntimeDependencies["collectStageFacts"]>[0]> = [];
+  const notificationKeys: string[] = [];
   const notifications: string[] = [];
   const changes: AgentRunChangedEvent[] = [];
   const closedTurns: string[] = [];
@@ -220,7 +221,8 @@ function createHarness(options: {
     ...(options.performAction ? { performAction: options.performAction } : {}),
     ...(options.updatePullRequestBody ? { updatePullRequestBody: options.updatePullRequestBody } : {}),
     ...(options.userPermissionOptions ? { userPermissionOptions: options.userPermissionOptions } : {}),
-    notifyAgentRunProblem: ({ agentRun, detail }) => {
+    notifyAgentRunProblem: ({ agentRun, detail, dedupeKey }) => {
+      notificationKeys.push(dedupeKey);
       notifications.push(detail);
       log.push(`notify:${agentRun.leadTaskId}`);
     },
@@ -240,7 +242,7 @@ function createHarness(options: {
     runtime,
     runCalls,
     factCalls,
-    notifications,
+    notificationKeys, notifications,
     changes,
     closedTurns,
     log,
@@ -1047,6 +1049,18 @@ describe("run runtime: failures and restarts", () => {
     harness.setRunError(null);
     await harness.tick();
     expect(harness.runCalls).toHaveLength(1);
+  });
+
+  test("a retry with the same failure gets a distinct notification without using provider prose as its key", async () => {
+    const harness = createHarness();
+    harness.setRunError(new Error("provider unavailable"));
+    const agentRunId = await startedAgentRun(harness);
+    await harness.runtime.retryStage({ agentRunId, stageId: "draft", attempt: 1 });
+    await harness.tick();
+    expect(harness.notifications).toHaveLength(2);
+    expect(harness.notifications[0]).toBe(harness.notifications[1]);
+    expect(new Set(harness.notificationKeys).size).toBe(2);
+    for (const key of harness.notificationKeys) expect(key).not.toContain("provider unavailable");
   });
 
   test("a restart reports a start it interrupted and never replays it", async () => {

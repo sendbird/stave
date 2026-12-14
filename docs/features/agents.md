@@ -387,7 +387,9 @@ ended. The flow only reads the records that already exist; it changes nothing.
 For a task assigned to an agent, **What it received** lists the version of the
 agent the task runs (a short content hash), each instruction source that went
 in, and how firmly the instructions, tool limits, model and permission are held
-on that provider. If the agent was edited after the task started, the flow
+on that provider. Skills named in a saved agent are marked **Left out** because
+the assignment stores their names without attaching the skill instructions.
+You can attach a skill to a message with `$`. If the agent was edited after the task started, the flow
 says so: later turns keep the version used, and assigning again uses the edit.
 A change of colour or icon alone is not counted as an edit, since it does not
 change what the agent does.
