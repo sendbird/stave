@@ -844,6 +844,7 @@
     "commandResult4": "No output."
   },
   "inlineRender": {
+    "retry": "Retry preview",
     "comment": "Comment",
     "pickCommentTarget": "Select an element in the rendered page.",
     "commentTarget": "Selected element: {{target}}",

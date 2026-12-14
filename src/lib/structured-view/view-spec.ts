@@ -389,7 +389,7 @@ export function buildStructuredViewToolResult(spec: StructuredViewSpec) {
   return {
     [STRUCTURED_VIEW_RESULT_KEY]: { version: 1 as const, spec },
     // i18n-ignore: model-facing tool result, read by the agent, not the user
-    message: `Shown inline in the conversation above your reply. ${summarizeStructuredView(spec)} Refer to it in your reply instead of repeating its data.`,
+    message: `Shown inline in the conversation after your reply. ${summarizeStructuredView(spec)} Refer to it in your reply instead of repeating its data.`,
   };
 }
 

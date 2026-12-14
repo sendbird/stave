@@ -119,6 +119,9 @@ export const inlineHtmlRenderStyles = stylex.create({
     display: "block",
     inlineSize: "100%",
   },
+  preview: {
+    maxBlockSize: "min(32vh, 18rem)",
+  },
   frameExpanded: {
     blockSize: "100%",
     flex: "1 1 auto",

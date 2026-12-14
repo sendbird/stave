@@ -807,6 +807,7 @@
     "commandResult4": "출력이 없습니다."
   },
   "inlineRender": {
+    "retry": "미리보기 다시 시도",
     "comment": "댓글",
     "pickCommentTarget": "렌더링된 페이지에서 요소를 선택하세요.",
     "commentTarget": "선택한 요소: {{target}}",

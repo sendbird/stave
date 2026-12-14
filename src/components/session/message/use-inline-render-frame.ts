@@ -123,6 +123,7 @@ export function useInlineRenderFrameBridge(args: {
   renderId: string;
   taskId: string;
   title: string;
+  readOnly?: boolean;
   onSize: (height: number) => void;
   onScrollIntent: (() => void) | undefined;
   onUse: () => void;
@@ -146,6 +147,13 @@ export function useInlineRenderFrameBridge(args: {
       if (!frame || !event.source || event.source !== frame.contentWindow) return;
       const message = parseInlineRenderFrameMessage(event.data);
       if (!message) return;
+      if (current.readOnly && (message.kind === "message" || message.kind === "model-context")) {
+        if (message.id !== null) {
+          // i18n-ignore: protocol error for the page's script
+          reply(event.source, buildInlineRenderError(message.id, INLINE_RENDER_REQUEST_ERROR.declined, "This turn is read-only."));
+        }
+        return;
+      }
       switch (message.kind) {
         case "comment-target":
           if (document.activeElement === frame && navigator.userActivation?.isActive !== false) {
@@ -243,7 +251,7 @@ export function useInlineRenderFrameBridge(args: {
     confirmInFlight = false;
     setMessageRequest(null);
     const source = pending.source as Window;
-    if (!confirmed) {
+    if (!confirmed || latest.current.readOnly) {
       source.postMessage(
         buildInlineRenderError(
           pending.request.id,

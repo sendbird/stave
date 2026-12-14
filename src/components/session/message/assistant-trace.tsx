@@ -25,11 +25,8 @@ import {
 } from "@/components/session/chat-panel.utils";
 import { sx } from "@/components/aui/utils/stylex";
 import { assistantTraceStyles as styles } from "./assistant-trace.styles";
-import { parseInlineRenderToolOutput } from "@/lib/inline-render/inline-render";
-import { parseStructuredViewToolOutput } from "@/lib/structured-view/view-spec";
-import { StructuredViewList } from "@/components/ai-elements/structured-view-block";
+import { collectTurnOutputs, TurnOutputs } from "./turn-outputs";
 import { MessageSubagents } from "./message-subagents";
-import { InlineHtmlRenderList } from "./inline-html-render";
 import { SubmittedReportArtifacts } from "./submitted-report-artifacts";
 import { ReplyImageNumbersContext, ReplyToolImages } from "./tool-output-images";
 import {
@@ -612,37 +609,7 @@ export function AssistantMessageBody(args: {
       (row) => row.status !== "applied" || !diffPaths.has(row.filePath),
     );
   }, [allDiffParts, fileChangeSummaryRows]);
-  /*
-   * Pages an agent published this turn. They sit outside the collapsible
-   * trace, ahead of the reply that refers to them, so a collapsed trace never
-   * hides them. Matched by the result's shape, not the tool name.
-   */
-  const inlineRenders = useMemo(
-    () =>
-      trace.entries.flatMap((entry) => {
-        if (entry.kind !== "tool" || entry.part.state !== "output-available") return [];
-        const reference = parseInlineRenderToolOutput(entry.part.output);
-        return reference
-          ? [{ key: `${entry.id}-${reference.renderId}`, reference, toolInput: entry.part.input }]
-          : [];
-      }),
-    [trace.entries],
-  );
-  const inlineRenderIds = useMemo(
-    () => new Set(inlineRenders.map((render) => render.reference.renderId)),
-    [inlineRenders],
-  );
-  /* Views the agent drew with `stave_show_view`, placed like the pages above. */
-  const structuredViews = useMemo(
-    () =>
-      trace.entries.flatMap((entry) => {
-        if (entry.kind !== "tool" || entry.part.state !== "output-available") return [];
-        const spec = parseStructuredViewToolOutput(entry.part.output);
-        return spec ? [{ key: `${entry.id}-view`, spec }] : [];
-      }),
-    [trace.entries],
-  );
-  const hasInlineBlocks = inlineRenders.length > 0 || structuredViews.length > 0;
+  const outputs = useMemo(() => collectTurnOutputs(trace.entries), [trace.entries]);
   /*
    * Screenshots the assistant took, attached under the reply in the order
    * taken. The reply calls them "Image 1", "Image 2", and the tool steps in
@@ -694,10 +661,10 @@ export function AssistantMessageBody(args: {
   /*
    * Which text is the reply stays provisional while the turn runs: the next
    * tool call or question turns the trailing text into interim text, and that
-   * lives in the trace. Below the pinned rows (subagents, questions, published
-   * pages) such text would be drawn under them and then jump above them into
+   * lives in the trace. Below the pinned rows (subagents, questions) such text
+   * would be drawn under them and then jump above them into
    * the trace, so a running turn keeps it right under the trace instead. The
-   * finished reply follows the pinned rows, in the order they happened.
+   * finished reply follows the pinned rows and precedes separate outputs.
    */
   const responseFollowsPinned = !isActivelyStreaming;
   const showTrace = trace.showStreamingPlaceholder || visible.length > 0 || history.length > 0;
@@ -738,7 +705,7 @@ export function AssistantMessageBody(args: {
         data-trace-anchor="response"
         className={sx(
           styles.block,
-          responseFollowsPinned && (showTrace || hasInlineBlocks) && styles.spacedTop,
+          responseFollowsPinned && showTrace && styles.spacedTop,
           !responseFollowsPinned && hasPendingOrAnsweredQuestions && styles.spacedBottom,
         )}
       >
@@ -815,30 +782,20 @@ export function AssistantMessageBody(args: {
         <TraceClarification readOnly={readOnly} key={entry.id} part={entry.part} taskId={taskId} messageId={messageId} />
       ))}
 
-      {structuredViews.length > 0 ? (
-        <StructuredViewList
-          views={structuredViews}
-          xstyle={trace.entries.length > 0 && styles.spacedTop}
-        />
-      ) : null}
-
-      {inlineRenders.length > 0 ? (
-        <InlineHtmlRenderList
-          renders={inlineRenders}
-          taskId={taskId}
-          turnId={message.turnId ?? messageId}
-          readOnly={readOnly}
-          xstyle={trace.entries.length > 0 && styles.spacedTop}
-        />
-      ) : null}
-
       {responseFollowsPinned ? responseBlock : null}
+      <TurnOutputs
+        outputs={outputs}
+        taskId={taskId}
+        turnId={message.turnId ?? messageId}
+        readOnly={readOnly}
+        xstyle={(showTrace || responseBlock != null) && styles.spacedTop}
+      />
 
       {!isStreaming && message.turnId ? (
         <SubmittedReportArtifacts
           taskId={taskId}
           turnId={message.turnId}
-          inlineRenderIds={inlineRenderIds}
+          inlineRenderIds={outputs.inlineRenderIds}
           xstyle={styles.spacedTop}
         />
       ) : null}

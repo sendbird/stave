@@ -282,7 +282,7 @@ export function createEventSamples(): EventSample[] {
       title: "인라인 HTML 렌더",
       parts: [
         inlineRender(),
-        { type: "text", text: "위 차트는 이번 주 프로바이더별 사용량입니다." },
+        { type: "text", text: "아래 차트는 이번 주 프로바이더별 사용량입니다." },
       ],
     },
     {

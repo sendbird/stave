@@ -101,7 +101,7 @@ function viewPart(id: string, view: unknown): ToolUsePart {
   };
 }
 
-const REPLY = `The views above summarise the run. The same view can also be written as a fence:
+const REPLY = `The views below summarise the run. The same view can also be written as a fence:
 
 \`\`\`stave-view
 {"type": "stats", "items": [{"label": "Open issues", "value": 128, "delta": "-6", "status": "success"}, {"label": "Median review time", "value": "3.2 h"}]}

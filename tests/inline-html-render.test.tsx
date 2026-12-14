@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import { buildStructuredViewToolResult } from "@/lib/structured-view/view-spec";
 import { buildInlineRenderToolResult } from "@/lib/inline-render/inline-render";
 import type { ChatMessage } from "@/types/chat";
 
@@ -29,7 +30,7 @@ async function loadAssistantMessageBody() {
 
 function messageWithRender(): Pick<ChatMessage, "content" | "parts" | "isStreaming"> {
   return {
-    content: "The chart above compares the two weeks.",
+    content: "The chart below compares the two weeks.",
     isStreaming: false,
     parts: [
       {
@@ -44,13 +45,13 @@ function messageWithRender(): Pick<ChatMessage, "content" | "parts" | "isStreami
         ),
         state: "output-available",
       },
-      { type: "text", text: "The chart above compares the two weeks." },
+      { type: "text", text: "The chart below compares the two weeks." },
     ],
   };
 }
 
 describe("inline HTML render in the conversation", () => {
-  test("shows the page in a sandboxed frame ahead of the reply", async () => {
+  test("shows the page in a sandboxed frame after the reply", async () => {
     const AssistantMessageBody = await loadAssistantMessageBody();
     const html = renderToStaticMarkup(
       createElement(AssistantMessageBody, {
@@ -69,7 +70,32 @@ describe("inline HTML render in the conversation", () => {
     // The browser-only page carries its CSP in a meta tag ahead of the markup.
     expect(frame).toContain("Content-Security-Policy");
     // The reply's first sentence also titles the turn's header, so look for the reply itself.
-    expect(html.indexOf("<figure")).toBeLessThan(html.lastIndexOf("The chart above compares"));
+    expect(html.indexOf("<figure")).toBeGreaterThan(html.lastIndexOf("The chart below compares"));
+  });
+
+  test("orders separate outputs by publication and deduplicates only identical page ids", async () => {
+    const AssistantMessageBody = await loadAssistantMessageBody();
+    const message = messageWithRender();
+    const [page, answer] = message.parts;
+    const secondId = RENDER_ID.replace("0123", "4321");
+    const spec = buildStructuredViewToolResult({ type: "stats", items: [{ label: "Jobs", value: 2 }] });
+    const parts = [
+      page,
+      { ...page, toolUseId: "stats", toolName: "stave_show_view", output: JSON.stringify(spec) },
+      { ...page, toolUseId: "duplicate" },
+      { ...page, toolUseId: "version", output: JSON.stringify(
+        buildInlineRenderToolResult({ renderId: secondId, title: "Weekly spend", height: 300 }),
+      ) },
+      answer,
+    ];
+    const html = renderToStaticMarkup(createElement(AssistantMessageBody, {
+      message: { ...message, parts }, taskId: "task-1", messageId: "message-1", readOnly: true,
+    } as never));
+    expect(html.match(/<figure/g)).toHaveLength(2);
+    const view = html.indexOf('data-structured-view="stats"');
+    expect(view).toBeGreaterThan(html.indexOf("<figure"));
+    expect(view).toBeLessThan(html.lastIndexOf("<figure"));
+    expect(html).not.toContain('aria-label="Comment"');
   });
 
   test("leaves an ordinary tool output alone", async () => {

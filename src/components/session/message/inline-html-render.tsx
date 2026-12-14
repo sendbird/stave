@@ -9,13 +9,12 @@ import {
   type ReactNode,
 } from "react";
 import * as stylex from "@stylexjs/stylex";
-import { Check, Code2, Copy, Download, Maximize2, MessageSquarePlus, Minimize2, X } from "lucide-react";
+import { Check, Code2, Copy, Download, Maximize2, MessageSquarePlus, Minimize2, RotateCw, X } from "lucide-react";
 import { i18n, useTranslation } from "@/i18n";
 import { Button } from "@/components/aui/components/Button";
 import { Tooltip } from "@/components/aui/components/Tooltip";
 import { overlaySurface } from "@/components/aui/recipes/overlay-surface";
-import { vars } from "@/components/aui/tokens/tokens.stylex";
-import { sx, type StyleXValue } from "@/components/aui/utils/stylex";
+import { sx } from "@/components/aui/utils/stylex";
 import { useConversationFrameHost } from "@/components/ai-elements/conversation";
 import { toast } from "@/components/ui";
 import {
@@ -77,6 +76,7 @@ export const InlineHtmlRender = memo(function InlineHtmlRender(props: {
   turnId?: string;
   readOnly?: boolean;
   toolInput?: string;
+  preview?: boolean;
 }) {
   useTranslation();
   const { reference, taskId } = props;
@@ -94,6 +94,7 @@ export const InlineHtmlRender = memo(function InlineHtmlRender(props: {
     () => (bridge ? null : readInlineRenderInputHtml(props.toolInput)),
     [bridge, props.toolInput],
   );
+  const [attempt, setAttempt] = useState(0);
   const [availability, setAvailability] = useState<Availability>(() =>
     bridge ? "checking" : fallbackHtml ? "ready" : "unavailable",
   );
@@ -111,7 +112,7 @@ export const InlineHtmlRender = memo(function InlineHtmlRender(props: {
     return () => {
       cancelled = true;
     };
-  }, [bridge, reference.renderId]);
+  }, [bridge, reference.renderId, attempt]);
 
   // The URL is built once per page and policy: a new theme travels as a
   // message, so a theme change never reloads the page and loses its state.
@@ -197,6 +198,7 @@ export const InlineHtmlRender = memo(function InlineHtmlRender(props: {
     renderId: reference.renderId,
     taskId,
     title: reference.title,
+    readOnly: props.readOnly,
     onSize,
     onScrollIntent: frameHost?.markUserScrollIntent,
     onUse,
@@ -251,20 +253,16 @@ export const InlineHtmlRender = memo(function InlineHtmlRender(props: {
   const [source, setSource] = useState<string | null>(null);
   const toggleSource = useCallback(() => {
     setSourceOpen((open) => !open);
-    if (source !== null) return;
+    if (sourceOpen || source) return;
+    setSource(null);
     if (!bridge) {
       setSource(fallbackHtml ?? "");
       return;
     }
     void bridge.readSource({ renderId: reference.renderId }).then((result) => {
-      if (result.ok) {
-        setSource(result.html);
-      } else {
-        setSource("");
-        toast.error(i18n.t("session:inlineRender.sourceUnavailable"));
-      }
-    });
-  }, [bridge, fallbackHtml, reference.renderId, source]);
+      setSource(result.ok ? result.html : "");
+    }).catch(() => setSource(""));
+  }, [bridge, fallbackHtml, reference.renderId, source, sourceOpen]);
 
   const { status: copyStatus, copied, copy: copyText } = useClipboardCopy(COPIED_MS);
   const copySource = useCallback(() => {
@@ -290,21 +288,30 @@ export const InlineHtmlRender = memo(function InlineHtmlRender(props: {
     ? i18n.t("session:inlineRender.collapse")
     : i18n.t("session:inlineRender.expand");
 
+  const retry = () => {
+    setAvailability(bridge ? "checking" : fallbackHtml ? "ready" : "unavailable");
+    setAttempt((value) => value + 1);
+  };
   let body: ReactNode;
   if (availability !== "ready") {
     body = (
-      <p className={sx(styles.notice)}>
+      <div className={sx(styles.notice)} role="status">
         {availability === "checking"
           ? i18n.t("session:inlineRender.loading")
           : availability === "missing"
             ? i18n.t("session:inlineRender.missing")
             : i18n.t("session:inlineRender.unavailable")}
-      </p>
+        {availability === "missing" ? (
+          <Button size="xs" type="button" variant="quiet" onClick={retry}>
+            {i18n.t("session:inlineRender.retry")}
+          </Button>
+        ) : null}
+      </div>
     );
   } else if (slot.live) {
     body = (
       <iframe
-        key={networkPolicy}
+        key={`${networkPolicy}-${attempt}`}
         ref={frameRef}
         title={reference.title}
         src={frameSrc}
@@ -314,9 +321,11 @@ export const InlineHtmlRender = memo(function InlineHtmlRender(props: {
         allow=""
         loading="lazy"
         onLoad={postHostState}
+        onError={() => setAvailability("missing")}
         {...stylex.props(
           styles.frame,
           expanded ? styles.frameExpanded : dynamic.frameHeight(height),
+          props.preview && !expanded && styles.preview,
           dynamic.colorScheme(theme.appearance),
         )}
       />
@@ -327,7 +336,7 @@ export const InlineHtmlRender = memo(function InlineHtmlRender(props: {
     body = (
       <div
         data-inline-render-paused=""
-        {...stylex.props(styles.paused, dynamic.frameHeight(height))}
+        {...stylex.props(styles.paused, dynamic.frameHeight(height), props.preview && !expanded && styles.preview)}
       >
         {slot.waiting ? (
           <>
@@ -365,7 +374,7 @@ export const InlineHtmlRender = memo(function InlineHtmlRender(props: {
             {reference.title}
           </span>
           <span className={sx(styles.actions)}>
-            {modelContext ? (
+            {modelContext && !props.readOnly ? (
               <Tooltip content={i18n.t("session:inlineRender.contextSharedHint")}>
                 <Button
                   aria-label={i18n.t("session:inlineRender.clearContext")}
@@ -395,6 +404,11 @@ export const InlineHtmlRender = memo(function InlineHtmlRender(props: {
                 <MessageSquarePlus aria-hidden />
               </IconAction>
             ) : null}
+            {availability === "ready" && !messageRequest && !pickId && !target ? (
+              <IconAction label={i18n.t("session:inlineRender.retry")} onClick={retry}>
+                <RotateCw aria-hidden />
+              </IconAction>
+            ) : null}
             <IconAction label={sourceLabel} pressed={sourceOpen} onClick={toggleSource}>
               <Code2 aria-hidden />
             </IconAction>
@@ -415,7 +429,7 @@ export const InlineHtmlRender = memo(function InlineHtmlRender(props: {
           {sourceOpen ? (
             <div className={sx(styles.source, expanded && styles.sourceExpanded)}>
               <pre className={sx(styles.sourceText)}>
-                {source ?? i18n.t("session:inlineRender.loading")}
+                {source === null ? i18n.t("session:inlineRender.loading") : source || i18n.t("session:inlineRender.sourceUnavailable")}
               </pre>
               <Button
                 size="xs"
@@ -446,6 +460,7 @@ export const InlineHtmlRender = memo(function InlineHtmlRender(props: {
   previous.taskId === next.taskId &&
   previous.turnId === next.turnId &&
   previous.readOnly === next.readOnly &&
+  previous.preview === next.preview &&
   previous.toolInput === next.toolInput,
 );
 
@@ -471,35 +486,3 @@ function IconAction(props: {
     </Tooltip>
   );
 }
-
-/** Every page a turn published, in call order, outside the collapsible trace. */
-export function InlineHtmlRenderList(props: {
-  renders: ReadonlyArray<{ key: string; reference: InlineRenderReference; toolInput?: string }>;
-  taskId: string;
-  turnId?: string;
-  readOnly?: boolean;
-  xstyle?: StyleXValue;
-}) {
-  return (
-    <div className={sx(listStyles.list, props.xstyle)}>
-      {props.renders.map((render) => (
-        <InlineHtmlRender
-          key={render.key}
-          reference={render.reference}
-          taskId={props.taskId}
-          turnId={props.turnId}
-          readOnly={props.readOnly}
-          toolInput={render.toolInput}
-        />
-      ))}
-    </div>
-  );
-}
-
-const listStyles = stylex.create({
-  list: {
-    display: "grid",
-    gap: vars["--aui-space-12"],
-    minInlineSize: 0,
-  },
-});
