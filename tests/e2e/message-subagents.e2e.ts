@@ -17,7 +17,8 @@ for (const locale of ["en", "ko"] as const) {
         const row = region.getByTestId("exchange-row").first();
         await expect(region).toBeVisible();
         await expect(row).toContainText("4 call sites across 2 files.");
-        const history = page.locator("button[aria-expanded]").filter({ hasText: "12" }).first();
+        const history = page.locator('button[data-trace-anchor="header"]');
+        await expect(history).toContainText("13");
         await expect(history).toHaveAttribute("aria-expanded", "false");
         for (const width of [1100, 390]) {
           await page.setViewportSize({ width, height: 900 });
@@ -35,6 +36,7 @@ for (const locale of ["en", "ko"] as const) {
           expect(overflow).toBeLessThanOrEqual(1);
           // The run monitor stays a lifted card with its own state tag, never wider than the column.
           await expect(row.locator("[data-run-status]")).toHaveCount(1);
+          await expect(row.getByText("4 call sites across 2 files.", { exact: true })).toHaveCSS("font-size", "14px");
           const trigger = row.locator("button[aria-controls]");
           await expect(trigger).toHaveAccessibleName(locale === "en" ? "View result" : "결과 보기");
           await trigger.focus();

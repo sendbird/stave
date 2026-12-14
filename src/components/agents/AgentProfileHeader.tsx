@@ -38,7 +38,7 @@ export function AgentProfileHeader(props: { agent: AgentConfig; status?: AgentAv
       <AgentAvatar agent={agent} size="lg" status={props.status} aria-label={null} />
       <div className={sx(agentStyles.profileText)}>
         <h2 className={sx(agentStyles.profileName)}>{getAgentDisplayName(agent)}</h2>
-        <p className={sx(styles.hint)}>{getAgentDisplayDescription(agent)}</p>
+        <p className={sx(styles.hint, agentStyles.description)}>{getAgentDisplayDescription(agent)}</p>
         <div className={sx(agentStyles.chipRow)}>
           {chips.map((chip) => (
             <span key={chip} className={sx(styles.chip)}>

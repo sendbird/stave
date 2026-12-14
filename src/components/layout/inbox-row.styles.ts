@@ -222,7 +222,7 @@ export const inboxRowStyles = stylex.create({
   rowDetail: {
     color: vars["--aui-color-text-muted"],
     display: "-webkit-box",
-    fontSize: vars["--aui-font-size-caption"],
+    fontSize: vars["--aui-font-size-body"],
     overflow: "hidden",
     WebkitBoxOrient: "vertical",
     WebkitLineClamp: 2,
@@ -252,7 +252,7 @@ export const inboxRowStyles = stylex.create({
   rowError: {
     color: vars["--aui-color-danger-text"],
     flexBasis: "100%",
-    fontSize: vars["--aui-font-size-caption"],
+    fontSize: vars["--aui-font-size-body"],
     lineHeight: vars["--aui-line-height-normal"],
     order: 1,
     overflowWrap: "anywhere",
@@ -287,7 +287,7 @@ export const inboxRowStyles = stylex.create({
   },
   inlineNote: {
     color: vars["--aui-color-text-muted"],
-    fontSize: vars["--aui-font-size-caption"],
+    fontSize: vars["--aui-font-size-body"],
     lineHeight: vars["--aui-line-height-normal"],
     margin: 0,
     overflowWrap: "anywhere",

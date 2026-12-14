@@ -193,7 +193,7 @@ export const mcpConfigEditorStyles = stylex.create({
   },
   sharedStatus: {
     color: vars["--aui-color-text-muted"],
-    fontSize: vars["--aui-font-size-caption"],
+    fontSize: vars["--aui-font-size-body"],
     display: "flex",
     flexWrap: "wrap",
     gap: vars["--aui-space-8"],
@@ -237,7 +237,7 @@ export const mcpConfigEditorStyles = stylex.create({
     borderStyle: "solid",
     borderWidth: vars["--aui-border-width-hairline"],
     color: vars["--aui-color-text-muted"],
-    fontSize: vars["--aui-font-size-caption"],
+    fontSize: vars["--aui-font-size-body"],
     lineHeight: vars["--aui-space-20"],
     paddingBlock: vars["--aui-space-8"],
     paddingInline: vars["--aui-space-12"],

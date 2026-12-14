@@ -25,7 +25,7 @@ export const subagentCardStyles = stylex.create({
   // routed model keeps 8px from the identity it qualifies.
   meta: { display: "flex", alignItems: "center", columnGap: vars["--aui-space-8"], rowGap: vars["--aui-space-2"], flexWrap: "wrap", minWidth: 0, marginBlockStart: vars["--aui-space-4"] },
   trailing: { display: "inline-flex", alignItems: "center", gap: vars["--aui-space-8"], minWidth: 0 },
-  summary: { margin: 0, fontSize: vars["--aui-font-size-row"], lineHeight: vars["--aui-line-height-relaxed"], display: "-webkit-box", WebkitBoxOrient: "vertical", WebkitLineClamp: 3, overflow: "hidden", overflowWrap: "anywhere" },
+  summary: { margin: 0, fontSize: vars["--aui-font-size-body"], lineHeight: vars["--aui-line-height-relaxed"], display: "-webkit-box", WebkitBoxOrient: "vertical", WebkitLineClamp: 3, overflow: "hidden", overflowWrap: "anywhere" },
   tileIcon: { width: vars["--aui-control-icon-size-sm"], height: vars["--aui-control-icon-size-sm"] },
   chevron: { width: vars["--aui-control-icon-size-xs"], height: vars["--aui-control-icon-size-xs"] },
   icon: { width: vars["--aui-control-icon-size-sm"], height: vars["--aui-control-icon-size-sm"], flexShrink: 0, marginBlockStart: vars["--aui-space-2"] },

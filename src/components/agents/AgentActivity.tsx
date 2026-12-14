@@ -329,7 +329,7 @@ export function AgentActivity(props: { assignments: readonly AgentAssignment[]; 
                   )}
                   {props.onRestore && source.state === "failed" && !source.endedAt ? (
                     <div className={sx(agentStyles.retry)}>
-                      <Button size="xs" variant="secondary" onClick={() => props.onRestore?.(source.assignment)}>
+                      <Button size="sm" variant="secondary" onClick={() => props.onRestore?.(source.assignment)}>
                         {i18n.t("agents:overview.restore")}
                       </Button>
                     </div>
@@ -367,7 +367,7 @@ function WorkRowBody(props: { attention?: FleetAttentionItem; row: AgentAssignme
     <>
       <span className={sx(agentStyles.workLine)}>
         <span className={sx(agentStyles.workTitle)}>{props.row.assignment.split("\n")[0]}</span>
-        <Badge size="sm" tone={props.state.tone}>
+        <Badge size="md" tone={props.state.tone} xstyle={agentStyles.description}>
           <StateMark state={props.state.mark} size="xs" motion="still" />
           {props.state.label}
         </Badge>

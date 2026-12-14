@@ -30,7 +30,7 @@ export const settingsScopeStyles = stylex.create({
   },
   hint: {
     color: vars["--aui-color-text-muted"],
-    fontSize: vars["--aui-font-size-caption"],
+    fontSize: vars["--aui-font-size-body"],
     minInlineSize: 0,
   },
   trigger: {
