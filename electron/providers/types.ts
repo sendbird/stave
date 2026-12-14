@@ -259,14 +259,12 @@ export type BridgeEvent =
        */
       parentToolUseId?: string;
       /**
-       * When the runtime first saw this call, in epoch ms, carried unchanged on
-       * every later event for the same `toolUseId`. Stamped by the runtime as
-       * events arrive (`tool-timing.ts`), so a replayed or late-processed
-       * event keeps the time the call actually started. Absent means the
-       * start was not observed, never "now".
+       * Provider start or first runtime observation, in epoch ms, unchanged on
+       * every later event for the same `toolUseId`. Leave missing times unset
+       * during replay.
        */
       startedAt?: number;
-      /** When the call was first seen finished, on a terminal `state`. */
+      /** Provider completion or first terminal observation, in epoch ms. */
       completedAt?: number;
     }
   | {
@@ -276,8 +274,8 @@ export type BridgeEvent =
       isError?: boolean;
       isPartial?: boolean;
       /**
-       * When the runtime first saw the call finished, in epoch ms (see
-       * `tool.startedAt`). Absent on partial results and when not observed.
+       * Provider completion or first terminal observation, in epoch ms.
+       * Absent on partial results and when no time was recorded.
        */
       completedAt?: number;
       exitCode?: number | null;

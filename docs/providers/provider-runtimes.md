@@ -651,18 +651,20 @@ on the wire.
 
 ## Tool call timing
 
-Neither provider reports when a tool call started or finished, so each runtime
-records it as it handles the provider's messages
-(`electron/providers/tool-timing.ts`, one recorder per turn in both
-`claude-sdk-runtime.ts` and `codex-app-server-runtime.ts`). Every `tool` event
-carries `startedAt` (epoch ms, the first time that `toolUseId` was seen) and,
-once the call is seen finished, `completedAt`; a non-partial `tool_result`
-carries `completedAt`. Later events for the same call repeat the first values,
-so a follow-up result such as a captured MCP App view does not move the end.
-The renderer stores them on the tool part as ISO strings and the work graph
-uses them instead of the time it folded the event. A call with no observed time
-(including every call saved before this) has none; nothing fills one in from
-another clock. The turn trace (`TurnTraceTimeline`) reads these times.
+Codex uses the server's tool start and completion timestamps when available.
+A completed item can supply the original start if the opening notification
+was missed. For missing, invalid or out-of-order timestamps, Stave uses the
+time the runtime handled the event. Claude uses that local observation time.
+
+Both runtimes use one recorder per turn (`electron/providers/tool-timing.ts`).
+For each `toolUseId`, the recorder preserves the first recorded `startedAt`
+and sets `completedAt` on the first terminal tool state or non-partial
+`tool_result`. Both values are epoch milliseconds. Later results such as a
+captured MCP App view keep the same completion time.
+
+The renderer saves these times as ISO strings on the tool part. The work
+graph and turn trace use the recorded times. Replaying an older call with
+missing timestamps leaves them unset.
 
 ## MCP App views
 

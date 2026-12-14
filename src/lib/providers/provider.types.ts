@@ -1068,7 +1068,7 @@ export type NormalizedProviderEvent =
        * was not observed — a consumer must not substitute its own clock.
        */
       startedAt?: number;
-      /** When the call was first seen finished, on a terminal `state`. */
+      /** Provider completion or first terminal observation, in epoch ms. */
       completedAt?: number;
     }
   | {

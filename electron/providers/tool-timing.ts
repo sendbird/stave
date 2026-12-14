@@ -1,19 +1,15 @@
 import type { BridgeEvent } from "./types";
 
 /**
- * When each tool call of one turn started and finished, as the runtime saw it.
- *
- * Use provider times when available. The renderer cannot stamp
- * them: it folds events in batches, reads a buffered stream after a reload,
- * and replays saved events, so its clock says when an event was *processed*,
- * not when the call ran. The runtime handles each provider message as it
- * arrives, which makes this the one place an observed time is honest.
+ * Record each tool call's start and finish using provider timestamps when
+ * available and local observation times otherwise. The renderer may process
+ * events much later in a batch or during replay.
  *
  * Both runtimes create one recorder per turn and pass every event they emit
  * through `stamp`:
  *
- * - `tool` events carry `startedAt` — the first time this `toolUseId` was
- *   seen — on every emission, so a call announced as input-streaming, then
+ * - `tool` events carry the first recorded `startedAt` for this `toolUseId`
+ *   on every emission, so a call announced as input-streaming, then
  *   input-available, then output-available keeps one start.
  * - The first terminal observation (`tool` in `output-available` /
  *   `output-error`, or a non-partial `tool_result`) fixes `completedAt`, and
