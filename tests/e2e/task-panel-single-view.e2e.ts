@@ -326,3 +326,33 @@ test("a completed background command keeps the open log focused and scrolled", a
   expect(await log.evaluate((node, initialNode) => node === initialNode, original)).toBe(true);
   expect(await log.evaluate((node) => node.scrollTop)).toBe(scrollTop);
 });
+
+for (const [lang, theme, density, width] of [["en", "light", "regular", 480], ["ko", "dark", "compact", 320]] as const) {
+  test(`Agent overview shows the assignment and reasons without routine stages (${lang}, ${width})`, async ({ page }) => {
+    const query = `/?stavePreview=task-panel&task=agent-run&panelWidth=${width}&lang=${lang}&theme=${theme}&density=${density}`;
+    await page.goto(`${query}&run=automatic`);
+    const frame = page.getByTestId("task-panel-frame");
+    const panel = frame.getByTestId("agent-run-panel");
+    await expect(panel).toContainText("Add pagination to the /users API endpoint");
+    await expect(frame.getByTestId("task-state")).not.toContainText(COPY[lang].working);
+    await expect(frame.getByTestId("task-state-activity")).toContainText("bun test tests/users");
+    await expect(frame.getByRole("region", { name: COPY[lang].remaining })).toHaveCount(0);
+    await expect(frame.getByTestId("task-section-background")).toHaveCount(0);
+    await expect(frame.getByTestId("task-section-subagents")).toBeVisible();
+    await expect(panel.locator("[data-stage-track]")).toHaveCount(0);
+    await expect(panel.getByTestId("run-contract-header")).toHaveCount(0);
+    await page.goto(`${query}&run=reviewing`);
+    await expect(panel.getByText("Offset pagination", { exact: true })).toBeVisible();
+    await expect(panel.getByText("The client already sends page numbers.")).toBeVisible();
+    await expect(frame.getByText("The default page size is documented")).toHaveCount(1);
+    await expect(frame).not.toContainText("The assignment is complete and verified.");
+    await page.evaluate(() => document.fonts.ready);
+    expect(await panel.evaluate(node => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(1);
+    const toggle = panel.getByRole("button", { name: lang === "en" ? "Run details" : "실행 세부 정보" });
+    await toggle.click();
+    await expect(panel.getByTestId("run-contract-header")).toBeVisible();
+    await toggle.click();
+    await expect(panel.getByTestId("run-contract-header")).toHaveCount(0);
+    await expect(panel.getByText("The client already sends page numbers.")).toBeVisible();
+  });
+}

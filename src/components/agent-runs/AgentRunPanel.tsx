@@ -94,7 +94,7 @@ type AgentRunDetailViewProps = {
   decision?: AgentRunDecision | null;
   /**
    * The Task panel already states the run's state on its top line: drop the
-   * redundant badge row and retain the current stage and progress track.
+   * redundant badge row and fold routine Agent steps into Run details.
    */
   stateShownAbove?: boolean;
 };

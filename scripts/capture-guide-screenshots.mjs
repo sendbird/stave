@@ -820,12 +820,11 @@ const SHOTS = [
     viewport: { width: 448, height: 900 },
     async capture({ page, locale, file }) {
       // The Task panel uses the steps section for Overview.
-      await openPreview(page, locale, "task-panel&task=agent-run&run=blocked-evidence&theme=dark&panelWidth=416");
+      await openPreview(page, locale, "task-panel&task=agent-run&run=reviewing&theme=dark&panelWidth=416");
       await openTaskSection(page, "steps");
       await settle(page);
       await page.getByTestId("agent-run-panel").waitFor();
-      // The strip and its view together: the strip stays over the view it names.
-      await save(page, page.getByTestId("task-sections"), file, { padding: 12 });
+      await save(page, page.getByTestId("task-panel-frame"), file);
     },
   },
   {

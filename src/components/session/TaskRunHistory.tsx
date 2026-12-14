@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { StepRail } from "@/components/aui/components/StepRail";
 import { AgentRunDecisionLog } from "@/components/agent-runs/AgentRunDecisionLog";
 import { AgentRunReportView } from "@/components/agent-runs/AgentRunReportView";
+import { TaskRunDecisions, TaskRunDetails } from "@/components/agent-runs/TaskRunProgress";
 import { StageCard } from "@/components/agent-runs/StageCard";
 import { StageTrack } from "@/components/agent-runs/StageTrack";
 import { useTranslation } from "@/i18n";
@@ -53,7 +54,7 @@ export function TaskRunHistory({ detail, section }: { detail: AgentRunDetail; se
   const { t } = useTranslation("session");
   const { agentRun, report } = detail;
   if (section === "outputs") {
-    return report ? <AgentRunReportView report={report} agentOrigin={hasAgentOrigin(agentRun)} />
+    return report ? <AgentRunReportView taskRun={detail.agentRun} report={report} agentOrigin={hasAgentOrigin(agentRun)} />
       : <span>{t("taskPanel.noReport")}</span>;
   }
   const rows = projectAgentRunStages(detail, new Date(agentRun.updatedAt));
@@ -64,12 +65,15 @@ export function TaskRunHistory({ detail, section }: { detail: AgentRunDetail; se
         <>
           <strong>{agentRun.assignment}</strong>
           <span>{[status.label, status.reason, formatDateTime(agentRun.updatedAt)].filter(Boolean).join(" · ")}</span>
-          <StageTrack rows={rows} paused={agentRun.state === "paused"} size="md" showPercent={false} />
+          {hasAgentOrigin(agentRun) ? <TaskRunDecisions detail={detail} /> : null}
         </>
       ) : <AgentRunDecisionLog detail={detail} />}
-      <StepRail density="compact" role="list">
-        {rows.map((row) => <StageCard key={row.stage.id} row={row} last={row.index === rows.length - 1} />)}
-      </StepRail>
+      <TaskRunDetails required={section !== "steps" || !hasAgentOrigin(agentRun)}>
+        {section === "steps" ? <StageTrack rows={rows} paused={agentRun.state === "paused"} size="md" showPercent={false} /> : null}
+        <StepRail density="compact" role="list">
+          {rows.map((row) => <StageCard key={row.stage.id} row={row} last={row.index === rows.length - 1} />)}
+        </StepRail>
+      </TaskRunDetails>
     </>
   );
 }

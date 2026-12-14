@@ -1,3 +1,4 @@
+import { taskPanelCriteria } from "@/lib/agent-runs/task-panel-criteria";
 import type { AgentRunDetail } from "@/lib/agent-runs/api";
 import {
   agentRunChangesStage,
@@ -314,6 +315,8 @@ export function buildTaskPanelStatus(args: {
     pastTurnAt: null,
     reviewStage,
     request: requestOfStatus(status, pending),
-    remaining: run?.doneWhen.filter((line) => line.status === "unmet" || line.status === "unverified") ?? [],
+    remaining: run && args.agentRun
+      ? taskPanelCriteria(args.agentRun.agentRun, run.doneWhen).filter(line => line.status === "unmet" || line.status === "unverified")
+      : [],
   };
 }

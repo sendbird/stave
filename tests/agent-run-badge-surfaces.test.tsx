@@ -135,11 +135,16 @@ const TASK_STATE_OF_BADGE: Record<AgentRunStatus["badge"], TaskUserState> = {
   stopped: "stopped",
 };
 
-function expectTaskState(html: string, status: AgentRunStatus) {
+function expectTaskState(html: string, status: AgentRunStatus, agent = true) {
   // A running run between turns (a usage reset, PR checks) needs nobody: on hold.
   const state = status.waiting ? "on-hold" : TASK_STATE_OF_BADGE[status.badge];
   expect(badgesIn(html, "data-task-state")).toEqual([state]);
-  expect(html).toContain(`>${TASK_USER_STATE_LABELS[state]}<`);
+  if (agent && state === "working") {
+    expect(html).toContain(`role="img" aria-label="${TASK_USER_STATE_LABELS[state]}"`);
+    expect(html).not.toContain(`>${TASK_USER_STATE_LABELS[state]}<`);
+  } else {
+    expect(html).toContain(`>${TASK_USER_STATE_LABELS[state]}<`);
+  }
 }
 
 /** Every surface of an active run wears `status`. */
@@ -239,7 +244,7 @@ describe("one badge on every surface", () => {
       const surfaces = renderSurfaces(detail, messages);
       expect(badgesIn(surfaces.bar, "data-state")[0]).toBe(status.badge);
       for (const html of [surfaces.bridge, surfaces.sidebar]) expect(badgesIn(html)).toEqual([status.badge]);
-      expectTaskState(surfaces.taskPanel, status);
+      expectTaskState(surfaces.taskPanel, status, false);
       // Plain progress names no state on the legacy line; every other badge does, in full.
       if (status.badge !== "running") expect(surfaces.bar).toContain(formatAgentRunBadge(status));
       expect(surfaces.bridge).toContain(formatAgentRunBadge(status));

@@ -8,6 +8,9 @@ import { sx } from "@/components/aui/utils/stylex";
 import { useTranslation } from "@/i18n";
 import type { AgentRunStageRow } from "@/lib/agent-runs/agent-run-view";
 import type { DoneWhenStatus } from "@/lib/agent-runs/agent-run-status";
+import type { AgentRunDetail } from "@/lib/agent-runs/api";
+import { latestStageRecord } from "@/lib/agent-runs/domain";
+import { agentRunStyles as runStyles } from "./agent-runs.styles";
 import { StageTrack } from "./StageTrack";
 
 /** A stage count is a position in the plan, never an estimate of work remaining. */
@@ -71,3 +74,49 @@ const styles = stylex.create({
   track: { flex: "1 1 0", minWidth: 0, display: "grid", gap: vars["--aui-space-4"], gridTemplateColumns: "minmax(0, 1fr)" },
   label: { fontSize: vars["--aui-font-size-body"], color: vars["--aui-color-text-muted"], overflowWrap: "anywhere" },
 });
+
+/** The agent's routine and accounting stay available without pushing the result down. */
+export function TaskRunDetails({ children, required }: { children: ReactNode; required?: boolean }) {
+  const { t } = useTranslation("session");
+  const [expanded, setExpanded] = useState(false);
+  if (required) return children;
+  const Mark = expanded ? ChevronDown : ChevronRight;
+  return (
+    <>
+      <Button variant="quiet" size="xs" xstyle={runStyles.disclosureSummary} aria-expanded={expanded}
+        onClick={() => setExpanded(!expanded)}>
+        <Mark aria-hidden />{t("taskPanel.runDetails")}
+      </Button>
+      {expanded ? children : null}
+    </>
+  );
+}
+
+/** Only the latest attempt of each stage speaks for the current run. */
+export function TaskRunDecisions({ detail }: { detail: AgentRunDetail }) {
+  const { t } = useTranslation("agentRuns");
+  const decisions = new Map<string, Set<string>>();
+  for (const stage of detail.agentRun.workflow.stages) {
+    const report = latestStageRecord(detail.stages, stage.id)?.report;
+    if (report?.outcome !== "complete") continue;
+    for (const item of report.decisions) {
+      const reasons = decisions.get(item.decision) ?? new Set<string>();
+      reasons.add(item.reason);
+      decisions.set(item.decision, reasons);
+    }
+  }
+  if (!decisions.size) return null;
+  return (
+    <section className={sx(runStyles.section, runStyles.sectionRule)}>
+      <h3 className={sx(runStyles.sectionTitle)}>{t("stageCard.stageCard10")}</h3>
+      <ul className={sx(runStyles.itemList)}>
+        {Array.from(decisions, ([decision, reasons]) => (
+          <li key={decision} className={sx(runStyles.checkText)}>
+            <div className={sx(runStyles.decisionText)}>{decision}</div>
+            {Array.from(reasons, reason => <div key={reason} className={sx(runStyles.decisionReason)}>{reason}</div>)}
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}

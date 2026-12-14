@@ -5,6 +5,8 @@ import { selectTaskPanelWorkspaceLabel, TaskPanel, TaskPanelView } from "@/compo
 import { TaskPanelEmpty } from "@/components/session/TaskPanelEmpty";
 import { buildTaskPanelStatus } from "@/components/session/task-panel-state";
 import { openTaskInspection } from "@/components/session/task-inspection-navigation";
+import { AGENT_RUN_DEFAULT_DONE_WHEN, buildAgentRunWorkflow } from "@/lib/agent-runs/agent-run";
+import { taskPanelCriteria } from "@/lib/agent-runs/task-panel-criteria";
 import type { AgentRunDetail } from "@/lib/agent-runs/api";
 import type { TurnHistoryEntry } from "@/lib/providers/turn-history";
 import { untitledTaskTitle } from "@/lib/task-context/attached-task-context";
@@ -493,4 +495,39 @@ test("only a link to the same task in the same workspace may show a run", async 
   expect(matchesTaskRun(detail, workspaceId, "other", id)).toBe(false);
   expect(matchesTaskRun(detail, "other", leadTaskId, id)).toBe(false);
   expect(matchesTaskRun(detail, workspaceId, leadTaskId, "other")).toBe(false);
+});
+
+test("Agent overview keeps task conditions and recovery actions visible without the routine checklist", () => {
+  const workflow = buildAgentRunWorkflow({
+    agent: { name: "Lead", permission: "auto" }, now: new Date(), doneWhen: "CSV export handles quotes",
+  });
+  const detail = agentRunDetail(agentRunFixture({ workflow }));
+  detail.agentRun.origin = "agent";
+  const record = detail.stages[0]!;
+  record.status = "running";
+  expect(status({ agentRun: detail }).remaining.map(line => line.text)).toEqual(["CSV export handles quotes"]);
+  const overview = render({ agentRun: detail, repositoryPath: "/tmp/repo" });
+  expect(overview).not.toContain("task-section-subagents");
+  expect(overview).not.toContain("task-section-background");
+  expect(overview).not.toContain("Retry stage");
+  record.status = "blocked";
+  record.blockReason = "agent-blocked";
+  record.detail = "Provide a sample billing file";
+  const blocked = render({ agentRun: detail });
+  expect(blocked).toContain("Provide a sample billing file");
+  expect(blocked).toContain("Retry stage");
+  expect(blocked).toContain("Skip stage");
+});
+
+test("a built-in condition stays visible for failures, checks and explicit requirements", () => {
+  const workflow = buildAgentRunWorkflow({ agent: { name: "Lead", permission: "auto" }, now: new Date() });
+  const { agentRun } = agentRunFixture({ workflow });
+  const pending = { text: AGENT_RUN_DEFAULT_DONE_WHEN, status: "unverified" };
+  expect(taskPanelCriteria(agentRun, [pending])).toEqual([pending]);
+  agentRun.origin = "agent";
+  const failed = { ...pending, status: "unmet" };
+  const checked = { ...pending, checks: { passed: 0, total: 1 } };
+  expect(taskPanelCriteria(agentRun, [pending, failed, checked])).toEqual([failed, checked]);
+  agentRun.workflow.stages[0]!.acceptanceCriteria = [{ text: pending.text, required: true }];
+  expect(taskPanelCriteria(agentRun, [pending])).toEqual([pending]);
 });

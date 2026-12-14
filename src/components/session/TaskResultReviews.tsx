@@ -224,7 +224,7 @@ function TaskAgentRunReport(props: { workspaceId: string; taskId: string }) {
   return detail?.report ? (
     <details className={sx(styles.agentReport)}>
       <summary className={sx(styles.disclosure, focusRing.ring)}>{i18n.t("session:taskResultReviews.agentRunReport")}</summary>
-      <AgentRunReportView report={detail.report} actions={actions} agentOrigin={hasAgentOrigin(detail.agentRun)} />
+      <AgentRunReportView taskRun={detail.agentRun} report={detail.report} actions={actions} agentOrigin={hasAgentOrigin(detail.agentRun)} />
     </details>
   ) : null;
 }

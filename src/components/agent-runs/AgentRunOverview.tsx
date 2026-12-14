@@ -1,11 +1,12 @@
-import { TaskStageProgress, TaskCriteria } from "./TaskRunProgress";
+import { taskPanelCriteria } from "@/lib/agent-runs/task-panel-criteria";
+import { TaskRunDecisions, TaskRunDetails } from "./TaskRunProgress";
 import { RunTeamLimits } from "./RunTeamLimits";
 import { RunHeaderContract } from "./RunContract";
 import { StateMark } from "@/components/aui/components/StateMark";
 import { getStageDisplayTitle } from "@/lib/agent-runs/stage-display";
 import { formatTime } from "@/i18n/format";
 import { i18n, useTranslation } from "@/i18n";
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import { Bot, Gauge, ListChecks, ListOrdered } from "lucide-react";
 import { Button } from "@/components/aui/components/Button";
 import { Badge } from "@/components/aui/components/Badge";
@@ -26,7 +27,7 @@ import { AGENT_CHECK_IN_LABELS } from "@/lib/agents/schema";
 import { AgentRunDecisionLog } from "./AgentRunDecisionLog";
 import { AgentRunDoneWhen } from "./AgentRunDoneWhen";
 import { AgentRunPlan } from "./AgentRunPlan";
-import { AgentRunOutcome } from "./AgentRunResultCard";
+import { AgentRunOutcome, ResultChecks } from "./AgentRunResultCard";
 import { AgentRunReportView } from "./AgentRunReportView";
 import { AgentRunSummary } from "./AgentRunSummary";
 import { ElapsedClock } from "./ElapsedClock";
@@ -69,7 +70,10 @@ export function AgentRunOverview(props: {
   const result = describeAgentRunResult(detail, now, props.decision ?? null);
   const { status } = result;
   const active = isActiveAgentRunState(agentRun.state);
-  const met = result.doneWhen.filter((line) => line.status.startsWith("met")).length;
+  const panel = props.stateShownAbove;
+  // Open conditions already appear above the tabs. Keep the source of each successful check here.
+  const criteria = panel ? taskPanelCriteria(agentRun, result.doneWhen).filter(line => line.status.startsWith("met")) : result.doneWhen;
+  const met = result.doneWhen.filter(line => line.status.startsWith("met")).length;
   // The badge names the state; its subtitle and the line beside it say why, or how long.
   const describeStatus = (clock: number) => [
     status.subtitle,
@@ -80,7 +84,6 @@ export function AgentRunOverview(props: {
     .filter(Boolean)
     .join(" · ");
   const staged = agentRun.workflow.stages.length > 1;
-  const [expanded, setExpanded] = useState(true);
   const rows = useMemo(() => (staged ? projectAgentRunStages(detail, new Date(now)) : null), [detail, now, staged, i18n.language]);
   const observedPlan = useAgentRunProgress(detail);
   const plan = props.plan ?? observedPlan;
@@ -99,8 +102,58 @@ export function AgentRunOverview(props: {
       : liveness.notes.map((note) => note.text).join(" · ");
     return { ...liveness, text };
   };
-  // The run follows the agent's workflow: say which, so its stages are never a surprise.
-  const workflowTitle = staged ? agentRun.workflow.stages.map((stage) => getStageDisplayTitle(stage)).join(" → ") : null;
+  // The Task panel keeps workflow instructions and accounting behind Run details.
+  const workflowTitle = staged && !panel ? agentRun.workflow.stages.map((stage) => getStageDisplayTitle(stage)).join(" → ") : null;
+  const needsRecovery = rows?.some(row => row.current && (row.status === "blocked" || row.status === "stuck"));
+  const stageList = rows ? (
+    <section className={sx(styles.section, styles.sectionRule)} aria-label={i18n.t("agentRuns:agentRunOverview.ariaLabel3")}>
+      <div className={sx(styles.sectionHeader)}>
+        <ListOrdered aria-hidden className={sx(styles.sectionIcon)} />
+        <h3 className={sx(styles.sectionTitle)}>{i18n.t("agentRuns:agentRunOverview.agentRunOverview6")}</h3>
+        <span className={sx(styles.sectionAside)}>{i18n.t("agentRuns:agentRunOverview.sentence2", { value1: AGENT_CHECK_IN_LABELS[agentRun.consent.checkIns] })}</span>
+      </div>
+      <StepRail density="compact" role="list">
+        {rows.map((row) => {
+          const record = row.current && active ? latestStageRecord(detail.stages, row.stage.id) : null;
+          const identity = record ? { agentRunId: agentRun.id, stageId: record.stageId, attempt: record.attempt } : null;
+          return (
+            <StageCard
+              key={row.stage.id}
+              row={row}
+              last={row.index === rows.length - 1}
+              busy={actions.busy}
+              onShowTool={props.onShowTool}
+              {...(identity && onCommand
+                ? {
+                    onRetry: () => void onCommand("retryStage", identity),
+                    onSkip: () => void onCommand("skipStage", identity),
+                  }
+                : {})}
+            />
+          );
+        })}
+      </StepRail>
+    </section>
+  ) : null;
+  const usage = (
+    <>
+      {detail.resources ? <RunTeamLimits resources={detail.resources} /> : null}
+      <section className={sx(styles.section, styles.sectionRule)} aria-label={i18n.t("agentRuns:agentRunOverview.ariaLabel5")}>
+        <div className={sx(styles.sectionHeader)}>
+          <Gauge aria-hidden className={sx(styles.sectionIcon)} />
+          <h3 className={sx(styles.sectionTitle)}>{i18n.t("agentRuns:agentRunOverview.agentRunOverview8")}</h3>
+        </div>
+        <AgentRunSummary
+          agentRun={agentRun}
+          usage={detail.usage ?? null}
+          active={active}
+          activeTime={detail.activeTime ?? null}
+          now={now}
+          formatClock={formatClock}
+        />
+      </section>
+    </>
+  );
   return (
     <section className={sx(styles.panel)} aria-label={`${status.agentName}: ${formatAgentRunBadge(status)}`} data-badge={status.badge} data-testid="agent-run-panel">
       <header className={sx(styles.head)}>
@@ -137,15 +190,6 @@ export function AgentRunOverview(props: {
             </ElapsedClock>
           </div>
         )}
-        {props.stateShownAbove && rows ? (
-          <TaskStageProgress
-            rows={rows}
-            paused={agentRun.state === "paused"}
-            stopped={agentRun.state === "stopped"}
-            expanded={expanded}
-            onToggle={() => setExpanded(!expanded)}
-          />
-        ) : null}
         {status.recovery === "resume" && actions.onResume ? (
           <Button variant="secondary" size="xs" disabled={actions.busy} onClick={actions.onResume}>
             {i18n.t("agentRuns:limit.resume")}
@@ -168,8 +212,8 @@ export function AgentRunOverview(props: {
             }}
           </ElapsedClock>
         ) : null}
-        {!staged && !plan && active ? <p className={sx(styles.notice, styles.statusText)} title={describeRunPlan(plan)}>{describeRunPlan(plan)}</p> : null}
-        <RunHeaderContract detail={detail} />
+        {!panel && !staged && !plan && active ? <p className={sx(styles.notice, styles.statusText)} title={describeRunPlan(plan)}>{describeRunPlan(plan)}</p> : null}
+        {!panel ? <RunHeaderContract detail={detail} /> : null}
       </header>
 
       {props.failure ? (
@@ -185,51 +229,24 @@ export function AgentRunOverview(props: {
         </div>
       ) : null}
 
-      {rows && (expanded || !props.stateShownAbove) ? (
-        <section className={sx(styles.section, styles.sectionRule)} aria-label={i18n.t("agentRuns:agentRunOverview.ariaLabel3")}>
-          <div className={sx(styles.sectionHeader)}>
-            <ListOrdered aria-hidden className={sx(styles.sectionIcon)} />
-            <h3 className={sx(styles.sectionTitle)}>{i18n.t("agentRuns:agentRunOverview.agentRunOverview6")}</h3>
-            <span className={sx(styles.sectionAside)}>{i18n.t("agentRuns:agentRunOverview.sentence2", { value1: AGENT_CHECK_IN_LABELS[agentRun.consent.checkIns] })}</span>
-          </div>
-          <StepRail density="compact" role="list">
-            {rows.map((row) => {
-              const record = row.current && active ? latestStageRecord(detail.stages, row.stage.id) : null;
-              const identity = record ? { agentRunId: agentRun.id, stageId: record.stageId, attempt: record.attempt } : null;
-              return (
-                <StageCard
-                  key={row.stage.id}
-                  row={row}
-                  last={row.index === rows.length - 1}
-                  busy={actions.busy}
-                  onShowTool={props.onShowTool}
-                  {...(identity && onCommand
-                    ? {
-                        onRetry: () => void onCommand("retryStage", identity),
-                        onSkip: () => void onCommand("skipStage", identity),
-                      }
-                    : {})}
-                />
-              );
-            })}
-          </StepRail>
-        </section>
-      ) : null}
+      {panel && <TaskRunDecisions detail={detail} />}
+      {!panel || needsRecovery ? stageList : null}
 
-      <section className={sx(styles.section, styles.sectionRule)} aria-label={i18n.t("agentRuns:agentRunOverview.ariaLabel")}>
-        <div className={sx(styles.sectionHeader)}>
-          <ListChecks aria-hidden className={sx(styles.sectionIcon)} />
-          <h3 className={sx(styles.sectionTitle)}>{i18n.t("agentRuns:agentRunOverview.agentRunOverview2")}</h3>
-          <span className={sx(styles.sectionAside)}>{i18n.t("agentRuns:agentRunOverview.sentence1", { value1: met, value2: result.doneWhen.length })}</span>
-        </div>
-        <TaskCriteria lines={result.doneWhen} compact={props.stateShownAbove}>
-          <AgentRunDoneWhen lines={result.doneWhen} staveChecks={result.staveChecks} />
-        </TaskCriteria>
-      </section>
+      {panel ? (
+        <ResultChecks result={{ doneWhen: criteria, staveChecks: result.staveChecks }} />
+      ) : (
+        <section className={sx(styles.section, styles.sectionRule)} aria-label={i18n.t("agentRuns:agentRunOverview.ariaLabel")}>
+          <div className={sx(styles.sectionHeader)}>
+            <ListChecks aria-hidden className={sx(styles.sectionIcon)} />
+            <h3 className={sx(styles.sectionTitle)}>{i18n.t("agentRuns:agentRunOverview.agentRunOverview2")}</h3>
+            <span className={sx(styles.sectionAside)}>{i18n.t("agentRuns:agentRunOverview.sentence1", { value1: met, value2: criteria.length })}</span>
+          </div>
+          <AgentRunDoneWhen lines={criteria} staveChecks={result.staveChecks} />
+        </section>
+      )}
 
       {!props.stateShownAbove ? <AgentRunDecisionLog detail={detail} /> : null}
       {!props.stateShownAbove ? <AgentRunSubagents rows={subagents} /> : null}
-      {detail.resources ? <RunTeamLimits resources={detail.resources} /> : null}
 
       {status.badge === "completed" ? (
         <section className={sx(styles.section, styles.sectionRule)} aria-label={i18n.t("agentRuns:agentRunOverview.ariaLabel4")}>
@@ -243,20 +260,13 @@ export function AgentRunOverview(props: {
         <AgentRunReportView report={detail.report} actions={props.reportActions} context="panel" agentOrigin />
       ) : null}
 
-      <section className={sx(styles.section, styles.sectionRule)} aria-label={i18n.t("agentRuns:agentRunOverview.ariaLabel5")}>
-        <div className={sx(styles.sectionHeader)}>
-          <Gauge aria-hidden className={sx(styles.sectionIcon)} />
-          <h3 className={sx(styles.sectionTitle)}>{i18n.t("agentRuns:agentRunOverview.agentRunOverview8")}</h3>
-        </div>
-        <AgentRunSummary
-          agentRun={agentRun}
-          usage={detail.usage ?? null}
-          active={active}
-          activeTime={detail.activeTime ?? null}
-          now={now}
-          formatClock={formatClock}
-        />
-      </section>
+      {panel ? (
+        <TaskRunDetails>
+          <RunHeaderContract detail={detail} />
+          {!needsRecovery ? stageList : null}
+          {usage}
+        </TaskRunDetails>
+      ) : usage}
     </section>
   );
 }

@@ -1,7 +1,7 @@
 import { getAgentDisplayName } from "@/lib/agents/display";
 import { i18n, useTranslation } from "@/i18n";
 import * as stylex from "@stylexjs/stylex";
-import { useMemo } from "react";
+import { type ReactNode, useMemo } from "react";
 import { vars } from "@/components/aui/tokens/tokens.stylex";
 import { sx } from "@/components/aui/utils/stylex";
 import { describeDelegatedWork } from "@/components/agent-progress/use-agent-progress";
@@ -37,6 +37,8 @@ export function SubagentsSection(props: {
   repositoryPath: string;
   /** A managed task's subagents are read-only until the user takes over. */
   readOnly?: boolean;
+  /** The Agent overview only needs a disclosure when this listing has work or an error. */
+  renderGroup?: (content: ReactNode) => ReactNode;
 }) {
   useTranslation();
   const listing = useDelegatedTasks({
@@ -74,8 +76,10 @@ export function SubagentsSection(props: {
     return orderSubagentList(exchanges);
   }, [controller.blockedByDelegationKey, controller.children, graph, messages]);
 
+  const render = props.renderGroup ?? ((content: ReactNode) => content);
   if (rows.length === 0) {
-    return (
+    if (props.renderGroup && !listing.error) return null;
+    return render(
       <p className={sx(styles.muted)} role={listing.loading ? "status" : undefined}>
         {listing.loading
           ? i18n.t("session:subagentsSection.subagentsSection")
@@ -143,7 +147,7 @@ export function SubagentsSection(props: {
       stateLabel: describeExchangeStatus(item.exchange.outcome.status).label,
     });
   }
-  return (
+  return render(
     <>
       <SubagentsList
         items={items}
