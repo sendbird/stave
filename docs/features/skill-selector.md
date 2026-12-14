@@ -10,6 +10,28 @@
 
 This rendered example shows the right-rail Skills panel with installed skills grouped from shared and workspace roots.
 
+## Use one skill folder across workspaces and accounts
+
+Stave can attach the same checklist to a message in Claude, Codex, Cursor, or Kiro. Keep one copy on disk and point Stave at the folder that contains your skill directories.
+
+1. Create `~/shared-skills/review-ui/SKILL.md` with the example below. If you already maintain a collection, use its directory instead.
+2. In **Settings > Prompts & Skills > Skills**, turn on **Enabled** and **Auto suggest**. Set **Shared skills root** to `~/shared-skills`. Select the parent folder, not the individual file.
+3. Choose **Refresh** under **Detected skills**. Check the folder and skill count under **Roots**.
+4. In a task, type `$review-ui`, select the skill, and add a request such as “Review the settings dialog.” Switch accounts or providers and try the same search in another task.
+
+```markdown
+---
+name: review-ui
+description: Check the keyboard flow through a dialog.
+---
+
+Check whether you can reach each control by keyboard and whether closing the dialog returns focus to the opener. Report any steps you could not verify.
+```
+
+Update the files in one place and refresh the catalog after changes. If you use an installer, point Stave at the directory containing the actual files. The scanner skips symbolic links inside the root. Review third-party instructions before attaching them.
+
+The shared root controls Stave’s `$` picker. It does not install skills into a provider account, register slash commands, or enable automatic invocation. For automatic use outside the picker, configure each provider’s native discovery in the profile that runs the task.
+
 ## Discovery Model
 
 Stave reads three scope layers:

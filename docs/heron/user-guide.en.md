@@ -413,6 +413,15 @@ In a sent message's file list, each file says in text and an icon how it reached
 The Information panel, task context and the latest turn summary are attached to a turn only while **Settings > MCP > Local MCP Server** is on. If the AI seems unaware of your notes or links, check this first.
 ```
 
+## Use one skill folder across accounts
+
+1. Put each skill in its own folder, for example `~/shared-skills/review-ui/SKILL.md`. Use real files and folders. Stave skips symbolic links inside the shared folder.
+2. Open **Settings > Prompts & Skills > Skills**. Turn on **Enabled** and **Auto suggest**, then set **Shared skills root** to `~/shared-skills`.
+3. Choose **Refresh** under **Detected skills**. Check the count under **Roots**. Refresh again after updating the files.
+4. Type `$` in the composer and select the skill. You can use the same picker after switching accounts or providers.
+
+Stave attaches the selected instructions to that message. Configure each provider profile separately if you want the provider to find skills automatically or offer its own slash commands.
+
 ## Features that keep you in flow
 
 - **Side question**: the **Side question** icon (a speech bubble with a question mark) beside Attach in the composer, `/aside`, or Cmd/Ctrl+K then Q. The answer is read-only and never added to the task. Claude and Codex only.
