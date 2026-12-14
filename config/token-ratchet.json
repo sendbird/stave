@@ -48,7 +48,7 @@
     "src/components/layout/top-bar-notifications.styles.ts": {
       "icon-metric": 6
     },
-    "src/components/layout/fleet-attention-inbox.styles.ts": {
+    "src/components/layout/bridge-attention-inbox.styles.ts": {
       "tracking": 1,
       "icon-metric": 2,
       "control-metric": 2
@@ -186,7 +186,7 @@
       "control-metric": 1,
       "icon-metric": 2
     },
-    "src/components/layout/fleet-workspace-card.styles.ts": {
+    "src/components/layout/bridge-workspace-card.styles.ts": {
       "icon-metric": 10,
       "control-metric": 2
     },
@@ -250,7 +250,7 @@
       "tracking": 2,
       "icon-metric": 2
     },
-    "src/components/layout/fleet-view.styles.ts": {
+    "src/components/layout/bridge-view.styles.ts": {
       "icon-metric": 2,
       "control-metric": 2
     },
@@ -371,7 +371,7 @@
       "control-metric": 4,
       "custom-spinner": 1
     },
-    "src/components/layout/fleet-task-control-panel.styles.ts": {
+    "src/components/layout/bridge-task-control-panel.styles.ts": {
       "control-metric": 3,
       "icon-metric": 6
     },

@@ -33,7 +33,7 @@ export const HOST_SERVICE_EVENT_QUEUE_MAX_BYTES = 2 * 1024 * 1024;
 /**
  * Events that only say "this changed, read it again". Each is small, and
  * dropping one leaves a surface stale until something else changes (the Tars
- * tray, Fleet, a task's turn state), so they are not shed with bulk events.
+ * tray, Bridge, a task's turn state), so they are not shed with bulk events.
  */
 export const HOST_SERVICE_CHANGE_SIGNAL_EVENTS: ReadonlySet<string> = new Set([
   "tars.changed", "agent-run.changed", "agent.changed", "wake-up.changed", "workspace.cleanup-changed",

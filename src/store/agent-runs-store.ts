@@ -14,7 +14,7 @@ import { i18n } from "@/i18n/runtime";
  * Selectors must stay row-local and return stored references only (see
  * `docs/developer/zustand-selector-stability.md`).
  */
-import { useFleetAgentRunsStore } from "./fleet-agent-runs-store";
+import { useBridgeAgentRunsStore } from "./bridge-agent-runs-store";
 import { useEffect } from "react";
 import { create } from "zustand";
 import type {
@@ -262,7 +262,7 @@ export const useAgentRunsStore = create<AgentRunsState>()((set, get) => {
       // and the run never disagree about who holds it (Stop does the same in
       // `agent-run-send.ts`). Extend stays the run's own: it grants turns, not authority.
       if (command === "resume" || command === "takeOver") {
-        const detail = get().details[agentRunId] ?? useFleetAgentRunsStore.getState().details[agentRunId];
+        const detail = get().details[agentRunId] ?? useBridgeAgentRunsStore.getState().details[agentRunId];
         if (detail) {
           const outcome = await routeTarsOwnedIntent({
             target: tarsTaskTarget(detail.agentRun.leadTaskId, detail.agentRun.workspaceId, detail),

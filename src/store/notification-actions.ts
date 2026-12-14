@@ -256,7 +256,7 @@ function dropNotificationsFromSlice(
 /**
  * An archived workspace can never answer its pending approvals or questions
  * again, and unresolved attention notifications are exempt from expiry-based
- * pruning. Without this they pile up forever in the Fleet attention count.
+ * pruning. Without this they pile up forever in the Bridge attention count.
  */
 export async function purgeWorkspaceNotificationsAction(
   deps: NotificationActionDeps & { workspaceIds: readonly string[] },

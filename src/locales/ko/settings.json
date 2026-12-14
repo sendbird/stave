@@ -242,7 +242,7 @@
     "sidebar": {
       "title": "사이드바",
       "description": "왼쪽 사이드바에 표시할 워크스페이스 탐색 영역을 선택합니다.",
-      "fleetView": {
+      "bridgeView": {
         "title": "브리지 바로 가기",
         "description": "사이드바 머리글 영역에 브리지 항목을 표시합니다."
       },

@@ -16,13 +16,13 @@ import { normalizeInlineRenderNetworkPolicy } from "@/lib/inline-render/inline-r
 import {
   normalizeWorkspaceSettleAfterDays,
   normalizeWorkspaceSettlementMap,
-} from "@/lib/fleet/workspace-settlement";
+} from "@/lib/bridge/workspace-settlement";
 import { normalizeJiraConnectorSettings } from "@/lib/jira-connector/types";
 import { normalizeTrackerIssuesSettings } from "@/lib/tracker-issues/settings";
 import {
   mergeWorkspaceActivityStamps,
   pruneWorkspaceActivityStamps,
-} from "@/lib/fleet/workspace-activity";
+} from "@/lib/bridge/workspace-activity";
 import {
   normalizeNotificationSoundMode,
   normalizeNotificationSoundPreset,
@@ -93,7 +93,7 @@ import {
   normalizePersistedLensSettings,
   normalizeReasoningExpansionMode,
   normalizeSidebarNavView,
-  normalizeFleetBoardLayout,
+  normalizeBridgeBoardLayout,
   normalizeTurnActivityPlacement,
   normalizeComposerLayoutMode,
   normalizeConversationWidth,
@@ -294,6 +294,23 @@ export function createAppStorePersistenceOptions() {
       state.restoredQueueReleasedByTask = persistedQueueReleases(state.restoredQueueReleasedByTask);
       state.restartRecovery = normalizeRestartRecovery(state.restartRecovery);
       state.restartPendingTasks = (Array.isArray(state.restartPendingTasks) ? state.restartPendingTasks : []).flatMap(item => { const parsed = InterruptedTaskSchema.safeParse(item); return parsed.success ? [parsed.data] : []; });
+      // temporary-migration: bridge-names
+      const saved = state.settings as AppSettings & { sidebarShowFleetView?: boolean; fleetBoardLayout?: unknown };
+      if (saved?.sidebarShowFleetView !== undefined) {
+        saved.sidebarShowBridgeView ??= saved.sidebarShowFleetView;
+        delete saved.sidebarShowFleetView;
+      }
+      if (saved?.fleetBoardLayout !== undefined) {
+        saved.bridgeBoardLayout ??= normalizeBridgeBoardLayout(saved.fleetBoardLayout);
+        delete saved.fleetBoardLayout;
+      }
+      const keys = saved?.appShortcutKeys as Record<string, string> | undefined;
+      if (keys?.["navigation.fleet-view"] !== undefined) {
+        keys["navigation.bridge-view"] ??= keys["navigation.fleet-view"];
+        delete keys["navigation.fleet-view"];
+      }
+      if ((state.activeAppSurface?.kind as string) === "fleet-view") state.activeAppSurface = { kind: "bridge-view" };
+      // end temporary-migration: bridge-names
       const persistedSettings = state.settings;
       state.activeAppSurface = normalizeAppActiveSurface(
         state.activeAppSurface,
@@ -370,10 +387,10 @@ export function createAppStorePersistenceOptions() {
       state.settings.editorHtmlViewMode = normalizeEditorHtmlViewMode(
         raw.editorHtmlViewMode,
       );
-      state.settings.sidebarShowFleetView =
-        typeof raw.sidebarShowFleetView === "boolean"
-          ? raw.sidebarShowFleetView
-          : defaultSettings.sidebarShowFleetView;
+      state.settings.sidebarShowBridgeView =
+        typeof raw.sidebarShowBridgeView === "boolean"
+          ? raw.sidebarShowBridgeView
+          : defaultSettings.sidebarShowBridgeView;
       state.settings.sidebarShowAgents =
         typeof raw.sidebarShowAgents === "boolean"
           ? raw.sidebarShowAgents
@@ -385,8 +402,8 @@ export function createAppStorePersistenceOptions() {
       state.settings.sidebarNavView = normalizeSidebarNavView(
         raw.sidebarNavView,
       );
-      state.settings.fleetBoardLayout = normalizeFleetBoardLayout(
-        raw.fleetBoardLayout,
+      state.settings.bridgeBoardLayout = normalizeBridgeBoardLayout(
+        raw.bridgeBoardLayout,
       );
       state.settings.uiDensity = normalizeUiDensity(raw.uiDensity);
       state.settings.workQueueSettleOnMerge =
@@ -855,7 +872,7 @@ export function createAppStorePersistenceOptions() {
         state.workspacePathById = {};
         state.workspaceDefaultById = {};
       }
-      // Remembered repositories carry their own stamps; fold them in so a Fleet
+      // Remembered repositories carry their own stamps; fold them in so a Bridge
       // board opened before the first workspace switch still ranks correctly.
       // Then drop stamps for workspaces nothing remembers any more: workspace
       // ids are derived from paths, so a repository removed and later re-added

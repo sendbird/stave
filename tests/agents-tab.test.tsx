@@ -75,8 +75,8 @@ describe("agents view", () => {
 
   test("an ended assignment never inherits a new owner's question and only failed starts offer a draft", async () => {
     const { AgentActivity } = await import("../src/components/agents/AgentActivity");
-    const { useFleetAttentionStore } = await import("../src/store/fleet-attention-store");
-    const initial = useFleetAttentionStore.getInitialState();
+    const { useBridgeAttentionStore } = await import("../src/store/bridge-attention-store");
+    const initial = useBridgeAttentionStore.getInitialState();
     const previous = initial.snapshot;
     const scope = { repositoryPath: "/tmp/repo", workspaceId: "workspace", taskId: "task" };
     const row = { ...scope, agentConfigId: "reviewer", id: "former", state: "started", assignment: "Review",

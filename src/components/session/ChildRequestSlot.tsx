@@ -6,15 +6,15 @@ import { UserInputCard } from "@/components/ai-elements/user-input-card";
 import { AgentIdentity } from "@/components/delegation/AgentIdentity";
 import { sx } from "@/components/aui/utils/stylex";
 import {
-  isFleetRequestShown,
-  loadFleetInteraction,
-  loadFleetRequestFromOlderMessages,
-} from "@/lib/fleet/interaction-load";
+  isBridgeRequestShown,
+  loadBridgeInteraction,
+  loadBridgeRequestFromOlderMessages,
+} from "@/lib/bridge/interaction-load";
 import {
-  fleetInteractionOutlivesTurn,
-  respondToFleetInteraction,
-  type FleetInteractionResponse,
-} from "@/lib/fleet/interaction-respond";
+  bridgeInteractionOutlivesTurn,
+  respondToBridgeInteraction,
+  type BridgeInteractionResponse,
+} from "@/lib/bridge/interaction-respond";
 import { toast } from "@/lib/notifications/toast";
 import {
   selectDelegatedInteractionRequests,
@@ -45,7 +45,7 @@ export interface ChildPendingRequest {
  * The child's request exactly as the notification recorded it: same message,
  * still waiting, and in the same turn. An asynchronous question did not pause
  * its turn and can still be answered after it ends, so it is matched without
- * the turn, as sending it is (`respondToFleetInteraction`). Anything else is
+ * the turn, as sending it is (`respondToBridgeInteraction`). Anything else is
  * answered, expired, or belongs to another turn, and gets no controls.
  */
 export function findChildPendingRequest(args: {
@@ -61,7 +61,7 @@ export function findChildPendingRequest(args: {
   if (
     !found ||
     (expected.messageId && found.messageId !== expected.messageId) ||
-    (!fleetInteractionOutlivesTurn(found.part) && args.activeTurnId !== expected.turnId)
+    (!bridgeInteractionOutlivesTurn(found.part) && args.activeTurnId !== expected.turnId)
   ) {
     return null;
   }
@@ -86,7 +86,7 @@ function findChildRequestPart(messages: readonly ChatMessage[], expected: ChildR
 /**
  * Whether the loaded state proves the request is over, so the card may say
  * "answered or expired" and offer Close. Closing resolves the request for this
- * composer and for Fleet, so only evidence counts:
+ * composer and for Bridge, so only evidence counts:
  *
  * - The request's own part is loaded and no longer waiting. A request only
  *   moves forward, so a stale copy can show it waiting but never answered.
@@ -114,7 +114,7 @@ export function isChildRequestSettled(args: {
     const waiting = part.type === "approval" ? part.state === "approval-requested" : part.state === "input-requested";
     return !waiting || args.freshlyRead;
   }
-  if (isFleetRequestShown(messages, expected)) return false;
+  if (isBridgeRequestShown(messages, expected)) return false;
   return args.freshlyRead && messages.length >= (args.messageCount ?? 0);
 }
 
@@ -218,7 +218,7 @@ function ChildRequestCard(props: {
     () => isChildRequestSettled({ expected, taskLoaded: Boolean(childTask), messages, messageCount, activeTurnId, freshlyRead }),
     [activeTurnId, childTask, expected, freshlyRead, messageCount, messages],
   );
-  // Like a Fleet row, a request that is neither waiting nor proven over is
+  // Like a Bridge row, a request that is neither waiting nor proven over is
   // read: the child loads (or re-reads), then older pages until the request
   // shows. That covers a stale cache at mount, a request whose turn ended
   // while it waited (only a fresh read proves it expired), and a child dropped
@@ -241,8 +241,8 @@ function ChildRequestCard(props: {
   useEffect(() => {
     if (!needsRead || reading.current) return;
     reading.current = true;
-    loadFleetInteraction(expected)
-      .then(() => loadFleetRequestFromOlderMessages(expected))
+    loadBridgeInteraction(expected)
+      .then(() => loadBridgeRequestFromOlderMessages(expected))
       .then(
         () => {
           reading.current = false;
@@ -258,9 +258,9 @@ function ChildRequestCard(props: {
       );
   }, [expected, needsRead]);
 
-  function respond(response: FleetInteractionResponse) {
+  function respond(response: BridgeInteractionResponse) {
     if (busy) return;
-    const result = respondToFleetInteraction(expected, response);
+    const result = respondToBridgeInteraction(expected, response);
     if (!result.ok) {
       setRespondError(result.reason);
       return;
@@ -330,7 +330,7 @@ export function ChildRequestView(props: {
    * any more (`InteractionAnswerOutcome.unanswerable`): retrying cannot help.
    */
   unanswerable?: boolean;
-  onRespond: (response: FleetInteractionResponse) => void;
+  onRespond: (response: BridgeInteractionResponse) => void;
   /** Hides a request that has nothing left to answer. */
   onDismiss?: () => void;
 }) {
@@ -354,7 +354,7 @@ export function ChildRequestView(props: {
   // no longer be delivered, can be closed. Any other pending one is answered or
   // denied, one being delivered settles on its own, and one that could not be
   // read may still be waiting, so closing it would hide a live request from
-  // this composer and from Fleet.
+  // this composer and from Bridge.
   const dismissible = Boolean(props.onDismiss) && !busy &&
     (props.unanswerable === true || (props.settled && !pending && !error));
 

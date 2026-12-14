@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { FleetWorkspaceCard } from "@/components/layout/FleetWorkspaceCard";
+import { BridgeWorkspaceCard } from "@/components/layout/BridgeWorkspaceCard";
 import { WorkspaceProgressTaskTreeView } from "@/components/layout/WorkspaceProgressTaskTree";
 import { TaskReadMenu } from "@/components/session/TaskReadIndicator";
 import { resetTaskAutoReadSuppression, setTaskReadState } from "@/lib/task-read-state-client";
@@ -42,17 +42,17 @@ function buttonByAttribute(html: string, attribute: string) {
   return html.match(new RegExp(`<button[^>]*${attribute}[^>]*>`))?.[0] ?? "";
 }
 
-test("a Fleet card row keeps its read menu and unread mark outside the row button and names the unread state", () => {
-  const html = renderToStaticMarkup(createElement(FleetWorkspaceCard, {
+test("a Bridge card row keeps its read menu and unread mark outside the row button and names the unread state", () => {
+  const html = renderToStaticMarkup(createElement(BridgeWorkspaceCard, {
     repositoryPath: "/tmp/project", repositoryName: "project",
     workspace: { id: workspaceId, name: "billing", isDefault: false },
     isCurrentRepository: true, filter: "all", searchQuery: "", nowMs: Date.parse("2026-11-02T00:00:00Z"),
     attentionItems: [], expandedTaskKey: null, cardKey: "card",
     onOpenTask: () => {}, onOpenWorkspace: () => {}, onToggleTaskControl: () => {}, onVisibilityChange: () => {},
   } as never));
-  expect(html).toContain('data-fleet-task-row="true"');
+  expect(html).toContain('data-bridge-task-row="true"');
   expect(nestedButtons(html)).toBe(0);
-  const row = buttonByAttribute(html, 'data-fleet-task-row="true"');
+  const row = buttonByAttribute(html, 'data-bridge-task-row="true"');
   expect(row).toContain("unread");
   expect(html).toContain('aria-label="Read actions for Fix the billing table"');
 });

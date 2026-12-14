@@ -23,7 +23,7 @@ const row: TarsResponsibility = { id: "goal", requestId: "request", title: "Veri
 /** The tray card for one responsibility, wired to the given control handler as TarsView wires the host path. */
 const rowProps = (value: TarsResponsibility, onAct: (operation: TarsControlOperation) => void = () => {}) => ({
   card: buildTarsTray({ responsibilities: [value], attentionItems: [], runs: {} }).lanes[value.state === "completed" || value.state === "cancelled" ? "done" : "running"][0]!,
-  actions: { busy: false, onAct: (_row: TarsResponsibility, operation: TarsControlOperation) => onAct(operation), onConfirm() {}, onOpenTask() {}, onShowInFleet() {} },
+  actions: { busy: false, onAct: (_row: TarsResponsibility, operation: TarsControlOperation) => onAct(operation), onConfirm() {}, onOpenTask() {}, onShowInBridge() {} },
 });
 
 /**
@@ -55,7 +55,7 @@ describe("Tars UI", () => {
     expect(html).toContain("Talking with Tars needs a recent version of the Stave desktop app.");
     expect(html).not.toContain("Delegate and start");
   });
-  test("terminal responsibility keeps its task and Fleet row without active controls", () => {
+  test("terminal responsibility keeps its task and Bridge row without active controls", () => {
     const done = renderRow(rowProps({ ...row, state: "completed" }));
     // The card's title opens the task, so the detail's controls hold no second "Open task".
     expect(done.visible).toEqual([]);

@@ -1,6 +1,6 @@
 import { TaskUnreadDot, TaskReadMenu, withUnreadName } from "@/components/session/TaskReadIndicator";
 import { useTaskUnread, useUnreadTaskIds } from "@/lib/task-read-state-client";
-import { ensureFleetWorkspace } from "@/lib/fleet/archive-client";
+import { ensureBridgeWorkspace } from "@/lib/bridge/archive-client";
 import { toast } from "@/lib/notifications/toast";
 import { Pin } from "lucide-react";
 import { i18n, useTranslation } from "@/i18n";
@@ -25,10 +25,10 @@ import { Loader } from "@/components/ui";
 import { VisuallyHidden } from "@/components/aui/components/VisuallyHidden";
 import { ProviderMark } from "@/components/system/ProviderMark";
 import { sx } from "@/components/aui/utils/stylex";
-import { fleetStatusToWorkState, type FleetTaskStatus } from "@/lib/fleet/task-status";
+import { bridgeStatusToWorkState, type BridgeTaskStatus } from "@/lib/bridge/task-status";
 import { getProviderLabel } from "@/lib/providers/model-catalog";
 import type { ChatMessage, Task } from "@/types/chat";
-import { useFleetAttentionStore } from "@/store/fleet-attention-store";
+import { useBridgeAttentionStore } from "@/store/bridge-attention-store";
 import { useAppStore } from "@/store/app.store";
 import { workspaceProgressTaskTreeStyles as styles } from "./workspace-progress-task-tree.styles";
 import { TaskRunProgressMeta } from "./WorkspaceRunProgress";
@@ -38,7 +38,7 @@ const EMPTY_MESSAGES_BY_TASK: Record<string, ChatMessage[]> = {};
 const EMPTY_ACTIVE_TURN_IDS_BY_TASK: Record<string, string | undefined> = {};
 const EMPTY_OPEN_TASK_TAB_IDS: string[] = [];
 
-const STATUS_LABEL: Record<FleetTaskStatus, string> = {
+const STATUS_LABEL: Record<BridgeTaskStatus, string> = {
   get "waiting-input"() { return i18n.t("workspace:workspaceProgressTaskTree.awaitingInput"); },
   get "waiting-approval"() { return i18n.t("workspace:workspaceProgressTaskTree.awaitingApproval"); },
   get error() { return i18n.t("workspace:workspaceProgressTaskTree.error"); },
@@ -76,7 +76,7 @@ function SidebarTaskPin(args: { taskId: string; title: string; workspaceId: stri
     aria-pressed={args.pinned}
     aria-label={label}
     onClick={() => {
-      void ensureFleetWorkspace({ workspaceId: args.workspaceId })
+      void ensureBridgeWorkspace({ workspaceId: args.workspaceId })
         .then(() => useAppStore.getState().pinTask({ taskId: args.taskId, workspaceId: args.workspaceId, pinned: !args.pinned }))
         .catch(() => toast(i18n.t("panes:taskHistoryDrawer.pinFailed")));
     }}>
@@ -143,7 +143,7 @@ function WorkspaceProgressTaskRow(args: {
           <span className={sx(styles.rowTitle)}>{item.title}</span>
         </span>
         <span className={sx(styles.statusSlot)} title={statusLabel}>
-          <StateMark state={fleetStatusToWorkState(item.status)} />
+          <StateMark state={bridgeStatusToWorkState(item.status)} />
           <VisuallyHidden>{statusLabel}</VisuallyHidden>
         </span>
         {queuedLabel ? (
@@ -307,7 +307,7 @@ export const WorkspaceProgressTaskTree = memo(
       return entries.length > 0 ? JSON.stringify(entries) : "";
     });
     const queuedByTask = useMemo(() => parseTaskQueuedTurnEntries(queuedKey), [queuedKey]);
-    const attentionItems = useFleetAttentionStore((state) => state.snapshot.attentionItemsByWorkspaceId[args.workspaceId]);
+    const attentionItems = useBridgeAttentionStore((state) => state.snapshot.attentionItemsByWorkspaceId[args.workspaceId]);
     const items = useMemo(
       () =>
         buildWorkspaceProgressTaskItems({

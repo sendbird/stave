@@ -465,12 +465,12 @@ box task 2,1 | 작업 | 에이전트가 지정된 대화 | 한 번에 실행 하
 box run 3,1 primary | 실행 | 단계를 차례로 진행 | 완료 조건 · 팀 한도
 box stage 4,1 | 단계 | AI 단계 또는 Stave 동작 | 초안 PR · 검사 감시 · 스크립트
 box sub 3,2 | 위임 작업 | 하위 에이전트 | 리뷰어 등
-box fleet 4,2 | 브리지 | 내 조치가 필요할 때 | 답변 · 승인 · 확인
+box bridge 4,2 | 브리지 | 내 조치가 필요할 때 | 답변 · 승인 · 확인
 edge agent -> task main : 지정
 edge task -> run main : 시작
 edge run -> stage main : 차례로
 edge run -> sub dashed : 위임
-edge run -> fleet dashed : 사람이 필요함
+edge run -> bridge dashed : 사람이 필요함
 @caption 앱 코드의 에이전트 모델을 바탕으로 한 개념도입니다. 에이전트 자체는 아무것도 시작하지 않고, 지정될 때 실행이 생깁니다.
 ```
 
@@ -1333,7 +1333,7 @@ Screens: [하위 작업 결과](https://github.com/sendbird/stave/blob/main/docs
 
 대화 하나가 여러 조건에 해당할 수 있습니다. 대화가 없는 PR과 작업 생성 전에 멈춘 Tars 요청도 별도로 표시합니다. 다른 프로젝트에서도 대기 중인 요청을 확인할 수 있으면 한 번 허용하거나 거부하고, 진행을 멈춘 질문에 답할 수 있습니다. 전달 여부가 불확실하면 **다시 불러오기**로 확인하세요. 답을 다시 보내지는 않습니다. 진행을 멈추지 않은 질문은 프로젝트를 전환해 답하세요. 실행이 멈춘 이유에 따라 재개, 단계 재시도, 실행 환경 변경 확인을 선택할 수 있습니다.
 
-화면 보기: [브리지](https://github.com/sendbird/stave/blob/main/docs/screenshots/guide/ko/fleet.png) · [레이더와 브리지에서 승인 요청 확인](https://github.com/sendbird/stave/blob/main/docs/screenshots/guide/ko/bridge-attention.png)
+화면 보기: [브리지](https://github.com/sendbird/stave/blob/main/docs/screenshots/guide/ko/bridge.png) · [레이더와 브리지에서 승인 요청 확인](https://github.com/sendbird/stave/blob/main/docs/screenshots/guide/ko/bridge-attention.png)
 
 ## 알림과 이슈
 

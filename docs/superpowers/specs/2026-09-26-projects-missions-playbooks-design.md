@@ -69,7 +69,7 @@ Agent Builder prototype on this branch):
    Users choose mechanisms instead of outcomes.
 4. **Progress is split across five surfaces.** Turn Activity (live), Task
    Results (history), Task Collaboration (delegations), Information (latest
-   turn summary) and Fleet (attention). None answers "where is this piece of
+   turn summary) and Bridge (attention). None answers "where is this piece of
    work, and why did it go this way?"
 5. **Reusable instructions have four shapes.** Macros, runtime presets,
    `WORKFLOW_STARTERS` (defined, rendered nowhere) and the prototype's agent
@@ -144,7 +144,7 @@ every mapping and data migration.
 | Task Collaboration panel | **Mission** panel | panel id `mission` | Shows the mission when one exists and the team (workers, delegated tasks, advisor) always. |
 | Agent tree | **Work map** | `WorkMap` | The list view stays available. |
 
-Kept as they are: Task, Turn, Workspace, Worker, Advisor, Fleet, Work queue,
+Kept as they are: Task, Turn, Workspace, Worker, Advisor, Bridge, Work queue,
 Macro, Preset, Skill, Kickoff, Memory, Information, Action required, Ledger,
 Receipt, Occurrence. Names owned by other systems are untouched: Jira
 projects, the Crane `crane-tasks-v1` wire contract, and provider progress
@@ -511,7 +511,7 @@ off by you at 14:02". The transcript tells the same story as the panel.
 
 The report is assembled on completion, cancellation or stop, so a partial
 report is always available. It appears at the top of Task Results, in the
-Mission panel and on the Fleet card.
+Mission panel and on the Bridge card.
 
 ```text
 Mission complete · 34m · 2 sign-offs · 11 turns
@@ -559,7 +559,7 @@ Runs with Claude · Opus 5.5 · high · Guided permissions
 
 ### 8.7 Project home
 
-Opened from the sidebar (projects list above workspaces) and from Fleet.
+Opened from the sidebar (projects list above workspaces) and from Bridge.
 
 ```text
 Dashboard design-system move            3 running · 1 needs you · 7 done
@@ -578,14 +578,14 @@ Memory (12) · Library (31) · Starts when: PR review comments, Mon 09:00
 - The coordinator conversation opens beside the board; briefing it is how the
   user adds work.
 - Each mission row opens that mission's lead task with its Mission bar.
-- Sign-offs from any mission surface at the top and in Fleet.
+- Sign-offs from any mission surface at the top and in Bridge.
 - Check-in cadence, parallel limit, memory policy and start conditions are
   project settings.
 
-### 8.8 Fleet and notifications
+### 8.8 Bridge and notifications
 
 - New attention kinds: `mission-sign-off`, `mission-blocked`, `mission-stuck`,
-  ordered with approvals and questions. A sign-off from Fleet shows the same
+  ordered with approvals and questions. A sign-off from Bridge shows the same
   evidence summary as the task card.
 - A workspace card shows the mission's stage rail.
 - OS notifications fire on sign-off, blocker, stuck and completion. Sign-offs
@@ -603,7 +603,7 @@ Memory (12) · Library (31) · Starts when: PR review comments, Mon 09:00
 | Stave actions | `scm-runtime` (`gh pr create --draft`, `gh pr ready`, checks rollup query) |
 | Stage reporting | Local MCP `stave_get_mission`, `stave_report_stage`, `stave_block_stage`, exposed only under a per-turn mission grant beside the advisor and worker grants in `electron/providers/stave-turn-grants.ts`; Phase 2 `stave_propose_mission` |
 | Evidence cross-check | the Local MCP turn journal and normalized tool results for cited calls |
-| Attention projection | `src/lib/fleet/attention-projection.ts` |
+| Attention projection | `src/lib/bridge/attention-projection.ts` |
 | Renderer state | a mission slice with row-local selectors and no fresh containers from selectors |
 | UI | new `missions` and `playbooks` folders under `src/components/` |
 
@@ -684,7 +684,7 @@ In scope:
 - The `open-draft-pr`, `watch-checks` (with repair) and `mark-pr-ready` actions
 - Stage report MCP tools
 - Mission bar, Mission panel, transcript dividers, Mission report
-- Fleet attention kinds
+- Bridge attention kinds
 - The four starter playbooks
 - Pre-start checks
 - Metrics: user messages per mission, nudge and stuck rate per provider, and
@@ -721,7 +721,7 @@ Acceptance:
   start conditions.
 - `stave_propose_mission` for a scheduled triage playbook that reads Slack or
   other sources through the user's MCP servers.
-- A **Proposed** tab on Issues; Fleet shows only its count.
+- A **Proposed** tab on Issues; Bridge shows only its count.
 - Start conditions attach to a playbook in Phase 2 and to a project in Phase 3.
 - Auto-start only when the first stage is not a publish stage.
 - `run-script` (for example a preview deployment), Save as playbook, Share to
@@ -832,7 +832,7 @@ Phase 1 shipped as designed, with these deviations:
   PR, coordination and review.
 - **Spend.** Summed from the provider-reported usage of the mission's turns:
   the cost where the provider reports one (Claude), tokens otherwise (Codex),
-  on the sign-off card, the Mission panel, the report and the Fleet strip,
+  on the sign-off card, the Mission panel, the report and the Bridge strip,
   beside the turn budget and its near-limit warning.
 - **Metrics.** User replies, nudges, stuck stages and sign-off waits are
   computed from mission events for the report footer, and **Mission insights**
@@ -851,7 +851,7 @@ Phase 1 shipped as designed, with these deviations:
   effect authorized. An issue proposal starts through the ticket's kickoff, so
   the user picks its workspace.
 - **Proposed.** The Issues tab lists pending proposals with Start and Dismiss,
-  then those decided recently; Fleet's header shows the count. A triage
+  then those decided recently; Bridge's header shows the count. A triage
   mission's `stave_propose_mission` defaults to Request → PR and dedupes by the
   request's key. **Triage requests** is the triage template.
 

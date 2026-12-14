@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { buildFleetInbox } from "@/lib/fleet/inbox-model";
-import type { FleetAttentionItem } from "@/lib/fleet/attention-projection";
+import { buildBridgeInbox } from "@/lib/bridge/inbox-model";
+import type { BridgeAttentionItem } from "@/lib/bridge/attention-projection";
 import {
   getDelegatedAttentionRoot,
   resolveNotificationOpenTarget,
@@ -62,21 +62,21 @@ describe("delegated attention", () => {
       kind: "approval", requestId: "approval-1", messageId: "message-1" } });
   });
 
-  test("the inbox entry reads as the root task and names the child, in the bell and in Fleet", () => {
+  test("the inbox entry reads as the root task and names the child, in the bell and in Bridge", () => {
     const describe = (entry: { taskId: string | null; title: string; detail: string | null; workspaceName: string | null }) =>
       ({ taskId: entry.taskId, title: entry.title, detail: entry.detail, workspaceName: entry.workspaceName });
     // A notification with no item left (the bell's history).
-    expect(describe(buildFleetInbox({ items: [], notifications: [childApproval()] }).unlinkedEntries[0]!)).toEqual({
+    expect(describe(buildBridgeInbox({ items: [], notifications: [childApproval()] }).unlinkedEntries[0]!)).toEqual({
       taskId: "root", title: "Consult two models", detail: "Review cache · Shell: rg cache", workspaceName: "Root workspace" });
-    // Fleet's item for the same request settles on the same title.
-    const item: FleetAttentionItem = { id: "interaction:approval:child-workspace:child:approval-1", kind: "approval", priority: 1,
+    // Bridge's item for the same request settles on the same title.
+    const item: BridgeAttentionItem = { id: "interaction:approval:child-workspace:child:approval-1", kind: "approval", priority: 1,
       repositoryPath: "/tmp/project", repositoryName: "project", workspaceId: "child-workspace", workspaceName: "Child workspace",
       taskId: "child", taskTitle: "Review cache", requestId: "approval-1", createdAt: NOW, source: "live", detail: "Shell: rg cache" };
-    const inbox = buildFleetInbox({ items: [item], notifications: [childApproval()] });
+    const inbox = buildBridgeInbox({ items: [item], notifications: [childApproval()] });
     expect(inbox.unlinkedEntries).toEqual([]);
     expect(describe(inbox.itemEntries[0]!)).toEqual({
       taskId: "root", title: "Consult two models", detail: "Review cache · Shell: rg cache", workspaceName: "Root workspace" });
-    expect(describe(buildFleetInbox({ items: [], notifications: [childApproval({ payload: { toolName: "Shell", description: "rg cache" } })] })
+    expect(describe(buildBridgeInbox({ items: [], notifications: [childApproval({ payload: { toolName: "Shell", description: "rg cache" } })] })
       .unlinkedEntries[0]!)).toEqual({ taskId: "child", title: "Review cache", detail: "Shell: rg cache", workspaceName: "Child workspace" });
   });
 });

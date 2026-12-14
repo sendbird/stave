@@ -1,14 +1,14 @@
-import type { FleetAttentionKind } from "@/lib/fleet/attention-projection";
+import type { BridgeAttentionKind } from "@/lib/bridge/attention-projection";
 import {
   classifyTaskStatus,
-  resolveFleetTaskSurfaceStatus,
-  type FleetTaskStatus,
-} from "@/lib/fleet/task-status";
+  resolveBridgeTaskSurfaceStatus,
+  type BridgeTaskStatus,
+} from "@/lib/bridge/task-status";
 import {
   compareWorkAttention,
   rankWorkAttention,
   type WorkAttentionRank,
-} from "@/lib/fleet/work-attention-order";
+} from "@/lib/bridge/work-attention-order";
 import type { ProviderTurnActivitySnapshot } from "@/lib/providers/turn-status";
 import type { TaskAgent } from "@/store/agent-assignments-store";
 import type { ChatMessage, Task } from "@/types/chat";
@@ -48,7 +48,7 @@ export function collectAgentsWithWork(args: {
     string,
     ProviderTurnActivitySnapshot | undefined
   >;
-  attentionKindByTaskId?: Readonly<Record<string, FleetAttentionKind | undefined>>;
+  attentionKindByTaskId?: Readonly<Record<string, BridgeAttentionKind | undefined>>;
   currentFailureTaskIds?: ReadonlySet<string>;
   limit: number;
 }): { agents: AgentWork[]; total: number } {
@@ -60,7 +60,7 @@ export function collectAgentsWithWork(args: {
       continue;
     }
     const attentionKind = args.attentionKindByTaskId?.[task.id];
-    const status: FleetTaskStatus = resolveFleetTaskSurfaceStatus({
+    const status: BridgeTaskStatus = resolveBridgeTaskSurfaceStatus({
       activeTurnId: args.activeTurnIdsByTask[task.id],
       hasCurrentFailure: args.currentFailureTaskIds?.has(task.id) ?? attentionKind === "run-failed",
       status: classifyTaskStatus({

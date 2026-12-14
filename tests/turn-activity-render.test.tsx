@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { TurnActivitySurface } from "@/components/session/TurnActivity";
 import { turnActivityStyles } from "@/components/session/turn-activity.styles";
 import { sx } from "@/components/aui/utils/stylex";
-import { buildTaskExecutionSummary } from "@/lib/fleet/task-execution-summary";
+import { buildTaskExecutionSummary } from "@/lib/bridge/task-execution-summary";
 import { buildAutoRoutingDecisionRecord } from "@/lib/routing/auto-routing";
 import { routeTraceEntryFromRecord } from "@/components/auto-routing";
 
@@ -18,16 +18,16 @@ describe("TurnActivity", () => {
           role: "assistant",
           model: "gpt-5.6",
           providerId: "codex",
-          content: "Implemented Fleet controls.",
+          content: "Implemented Bridge controls.",
           startedAt: "2026-07-31T00:00:00.000Z",
           completedAt: "2026-07-31T00:00:02.000Z",
           usage: { inputTokens: 100, outputTokens: 20 },
           parts: [
             {
               type: "code_diff",
-              filePath: "src/Fleet.tsx",
+              filePath: "src/Bridge.tsx",
               oldContent: "",
-              newContent: "export const Fleet = true;\n",
+              newContent: "export const Bridge = true;\n",
               status: "accepted",
             },
           ],
@@ -158,16 +158,16 @@ describe("TurnActivity", () => {
           role: "assistant",
           model: "gpt-5.6",
           providerId: "codex",
-          content: "Implemented Fleet controls.",
+          content: "Implemented Bridge controls.",
           startedAt: "2026-07-31T00:00:00.000Z",
           completedAt: "2026-07-31T00:00:02.000Z",
           usage: { inputTokens: 100, outputTokens: 20 },
           parts: [
             {
               type: "code_diff",
-              filePath: "src/Fleet.tsx",
+              filePath: "src/Bridge.tsx",
               oldContent: "",
-              newContent: "export const Fleet = true;\n",
+              newContent: "export const Bridge = true;\n",
               status: "accepted",
             },
           ],
@@ -299,7 +299,7 @@ describe("TurnActivity", () => {
           parts: [
             {
               type: "code_diff",
-              filePath: "src/Fleet.tsx",
+              filePath: "src/Bridge.tsx",
               oldContent: "const a = 1;\n",
               newContent: "const a = 2;\nconst b = 3;\n",
               status: "accepted",

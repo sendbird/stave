@@ -24,7 +24,7 @@ export const TRACE_GLYPH_SIZE = controlIconSizes.md;
 /**
  * The one glyph per tool: command, file, edit, search, web, Stave's own tools,
  * and a wrench for any other tool. Every surface that draws a tool by its
- * name (the trace's tool rows, Fleet's agent cards) reads it from here.
+ * name (the trace's tool rows, Bridge's agent cards) reads it from here.
  */
 export function getToolIcon(toolName: string): ReactNode {
   if (isStaveToolName(toolName)) {

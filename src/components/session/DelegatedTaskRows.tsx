@@ -207,7 +207,7 @@ export function DelegatedTaskRowActions(
 
 /**
  * Opening a child reuses the same navigation every other cross-workspace task
- * link in the app uses, so a child opens exactly like a task opened from Fleet
+ * link in the app uses, so a child opens exactly like a task opened from Bridge
  * or from an automation run.
  */
 async function openTaskInWorkspace(args: {

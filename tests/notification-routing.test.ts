@@ -140,13 +140,13 @@ afterEach(() => {
 });
 
 describe("notification routing", () => {
-  test("opens Fleet View without changing the workspace active surface", () => {
+  test("opens Bridge View without changing the workspace active surface", () => {
     const previousWorkspaceSurface = useAppStore.getState().activeSurface;
 
-    useAppStore.getState().openFleetView();
+    useAppStore.getState().openBridgeView();
 
     expect(useAppStore.getState().activeAppSurface).toEqual({
-      kind: "fleet-view",
+      kind: "bridge-view",
     });
     expect(useAppStore.getState().activeSurface).toBe(previousWorkspaceSurface);
   });

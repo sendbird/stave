@@ -72,8 +72,8 @@ function runAppChordAction(
     case "navigation.home":
       store.clearTaskSelection();
       return;
-    case "navigation.fleet-view":
-      store.toggleFleetView();
+    case "navigation.bridge-view":
+      store.toggleBridgeView();
       return;
     case "navigation.automation-center":
       store.toggleAutomationCenter();

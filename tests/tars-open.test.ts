@@ -13,14 +13,14 @@ const NOW = "2026-11-12T12:00:00.000Z";
 test("open is strict and the planner's per-action reader preserves only valid navigation", () => {
   const valid = [
     { kind: "open", target: "task", id: "task" }, { kind: "open", target: "workspace", id: "source" },
-    { kind: "open", target: "fleet" }, { kind: "open", target: "activity" },
+    { kind: "open", target: "bridge" }, { kind: "open", target: "activity" },
   ];
   for (const action of valid) {
     expect(TarsOpenActionSchema.parse(action)).toEqual(action);
     expect(parseTarsDecisionOutput(JSON.stringify({ reply: "Opening", actions: [action] })).actions).toEqual([action]);
   }
   const invalid = [ { kind: "open", target: "task" }, { kind: "open", target: "workspace", id: " " },
-    { kind: "open", target: "fleet", id: "task" }, { kind: "open", target: "activity", command: "run" },
+    { kind: "open", target: "bridge", id: "task" }, { kind: "open", target: "activity", command: "run" },
     { kind: "open", target: "settings" }, { kind: "open", target: "task", id: "task", authority: true } ];
   for (const action of invalid) {
     expect(TarsOpenActionSchema.safeParse(action).success).toBe(false);
@@ -42,7 +42,7 @@ test("host immediately admits known screens, refuses unknown/ambiguous ids, reco
     let ticks = 0;
     let registry = REGISTRY;
     const actions: TarsDecisionAction[] = [ { kind: "open", target: "task", id: "task" }, { kind: "open", target: "workspace", id: "source" },
-      { kind: "open", target: "fleet" }, { kind: "open", target: "activity" }, { kind: "open", target: "task", id: "foreign" }, { kind: "open", target: "workspace", id: "foreign" } ];
+      { kind: "open", target: "bridge" }, { kind: "open", target: "activity" }, { kind: "open", target: "task", id: "foreign" }, { kind: "open", target: "workspace", id: "foreign" } ];
     // Separate saved replies follow the planner's one-navigation-per-reply limit.
     const saved = actions.map((action, index) => {
       const queued = conversations.create({ requestId: `message-${index}`, text: "Open the screen" }, NOW);
@@ -65,7 +65,7 @@ test("host immediately admits known screens, refuses unknown/ambiguous ids, reco
     expect(responsibilities.get(row.id)?.revision).toBe(2);
     const prompt = buildTarsPlannerPrompt(saved[0]!, testContext(responsibilities), []);
     expect(prompt).toContain("kind:'open'");
-    expect(prompt).toContain("task'|'workspace'|'fleet'|'activity");
+    expect(prompt).toContain("task'|'workspace'|'bridge'|'activity");
     expect(prompt).toContain("Unknown or ambiguous ids are refused");
     const baseline = selectNewTarsOpenRequests(receipts, null);
     expect(baseline.requests).toEqual([]);

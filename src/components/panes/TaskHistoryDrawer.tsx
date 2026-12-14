@@ -7,9 +7,9 @@ import { vars } from "@/components/aui/tokens/tokens.stylex";
 import { useEffect, useRef, useState } from "react";
 import { Checkbox } from "@/components/aui/components/Checkbox";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
-import { deleteFleetTask } from "@/lib/fleet/task-control-client";
-import { ensureFleetWorkspace } from "@/lib/fleet/archive-client";
-import { reconcileFleetSelection, toggleFleetSelection } from "@/lib/fleet/selection";
+import { deleteBridgeTask } from "@/lib/bridge/task-control-client";
+import { ensureBridgeWorkspace } from "@/lib/bridge/archive-client";
+import { reconcileBridgeSelection, toggleBridgeSelection } from "@/lib/bridge/selection";
 import { toast } from "@/lib/notifications/toast";
 import { useShallow } from "zustand/react/shallow";
 import { ModelIcon } from "@/components/ai-elements";
@@ -164,7 +164,7 @@ export function TaskHistoryDrawer(args: {
   useEffect(() => {
     const visible = new Set(visibleKey.split("\0"));
     setSelectedIds((previous) => {
-      const next = reconcileFleetSelection({ selectedKeys: previous, anchor: anchorRef.current }, [...visible]).selectedKeys;
+      const next = reconcileBridgeSelection({ selectedKeys: previous, anchor: anchorRef.current }, [...visible]).selectedKeys;
       return next.size === previous.size ? previous : next;
     });
   }, [visibleKey]);
@@ -176,7 +176,7 @@ export function TaskHistoryDrawer(args: {
   function toggleSelection(taskId: string, range = false) {
     const anchor = anchorRef.current;
     const visible = filteredTasks.map((task) => task.id);
-    setSelectedIds((previous) => toggleFleetSelection({ selectedKeys: previous, anchor }, taskId, visible, range).selectedKeys);
+    setSelectedIds((previous) => toggleBridgeSelection({ selectedKeys: previous, anchor }, taskId, visible, range).selectedKeys);
     if (!range || !anchor) anchorRef.current = taskId;
   }
 
@@ -199,7 +199,7 @@ export function TaskHistoryDrawer(args: {
   async function loadTargetWorkspace() {
     if (!targetWorkspaceId) return false;
     try {
-      await ensureFleetWorkspace({ workspaceId: targetWorkspaceId });
+      await ensureBridgeWorkspace({ workspaceId: targetWorkspaceId });
       return true;
     } catch {
       toast(i18n.t("panes:taskHistoryDrawer.pinFailed"));
@@ -268,7 +268,7 @@ export function TaskHistoryDrawer(args: {
     for (const taskId of deleteIds) {
       const task = tasks.find((item) => item.id === taskId);
       try {
-        const result = await deleteFleetTask({ workspaceId: targetWorkspaceId, taskId });
+        const result = await deleteBridgeTask({ workspaceId: targetWorkspaceId, taskId });
         if (result.ok) {
           deleted += 1;
           setFetchedShell((shell) => shell ? { ...shell, tasks: shell.tasks.filter((item) => item.id !== taskId) } : null);

@@ -4,7 +4,7 @@ import type { TarsActionReceipt } from "./conversation";
 /** Navigation has no execution or authority payload. Only scoped screens take an id. */
 export const TarsOpenActionSchema = z.object({
   kind: z.literal("open"),
-  target: z.enum(["task", "workspace", "fleet", "activity"]),
+  target: z.enum(["task", "workspace", "bridge", "activity"]),
   id: z.string().trim().min(1).max(256).optional(),
 }).strict().superRefine((action, context) => {
   if ((action.target === "task" || action.target === "workspace") !== (action.id !== undefined))

@@ -2,7 +2,7 @@ import { isPinnedReviewerStage, matchingIndependentReview, stageReviewVerdict } 
 import { describeAgentRunUsageLimit } from "./usage-limit";
 import { activeEventWait, describeEventWaitDetail, describeEventWaitLabel, eventWaitChecksLink, eventWaitTargetLabel, type AgentRunEventWait, type EventWaitChecksLink } from "./event-wait";
 import { getStageDisplayTitle } from "@/lib/agent-runs/stage-display";
-import { findTaskPendingDecision } from "@/lib/fleet/task-status";
+import { findTaskPendingDecision } from "@/lib/bridge/task-status";
 import { i18n } from "@/i18n/runtime";
 /**
  * How an agent run reads. A run is an agent run (`agent-run.ts`) with one
@@ -33,7 +33,7 @@ import { revisionsMatch } from "./verification-contract";
 export { extractRunAssignment };
 
 /**
- * The six badges a run wears. The sidebar mark, the Fleet card, the Run panel
+ * The six badges a run wears. The sidebar mark, the Bridge card, the Run panel
  * and the run line all read them from `describeAgentRunStatus`, so they never
  * disagree. Waiting for an event or a usage reset is still Running.
  */
@@ -54,7 +54,7 @@ export type AgentRunDecision = "question" | "approval";
 
 /**
  * The decision card a lead task holds open, from its turn (`user_input`,
- * `approval`) or its Fleet status (`waiting-input`, `waiting-approval`).
+ * `approval`) or its Bridge status (`waiting-input`, `waiting-approval`).
  */
 export function agentRunDecisionOf(pending: string | null | undefined): AgentRunDecision | null {
   if (pending === "approval" || pending === "waiting-approval") return "approval";
@@ -67,7 +67,7 @@ const decisionByMessages = new WeakMap<readonly ChatMessage[], AgentRunDecision 
 /**
  * The run's pending decision: a question or approval card its lead task's
  * messages hold unanswered. The one derivation every surface that shows a
- * run's badge uses, read from the same source as the Fleet card's status
+ * run's badge uses, read from the same source as the Bridge card's status
  * (`findTaskPendingDecision`), so answering one of two approvals leaves every
  * surface on Needs your answer. Not the turn's single `pendingInteraction`
  * hint, which only tracks the prompts blocking the current turn (an async
@@ -296,7 +296,7 @@ export function agentRunClockRunning(detail: AgentRunDetail): boolean {
 
 /**
  * How long the run has worked, or worked, in the shared duration words
- * (`2m 10s`), as Fleet reads a task: `agentRunElapsedMs`.
+ * (`2m 10s`), as Bridge reads a task: `agentRunElapsedMs`.
  */
 export function agentRunDuration(detail: AgentRunDetail, now: number): string {
   return formatDuration(agentRunElapsedMs(detail, now));

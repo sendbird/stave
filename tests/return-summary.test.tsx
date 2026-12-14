@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { applyAppLocale } from "@/i18n";
 import { ReturnSummaryCard } from "@/components/session/return-summary/ReturnSummaryCard";
 import { describeReturnSummary } from "@/components/session/return-summary/return-summary.utils";
-import type { FleetAttentionItem } from "@/lib/fleet/attention-projection";
+import type { BridgeAttentionItem } from "@/lib/bridge/attention-projection";
 import { applyHandoffDraft, emptyHandoffRecord, type HandoffDraft } from "@/lib/task-context/handoff-record";
 import {
   buildReturnSummary,
@@ -20,7 +20,7 @@ import {
   RETURN_AWAY_MS,
 } from "@/lib/task-context/return-summary";
 import { useAppStore } from "@/store/app.store";
-import { useFleetAttentionStore } from "@/store/fleet-attention-store";
+import { useBridgeAttentionStore } from "@/store/bridge-attention-store";
 import { taskHandoffKey, useTaskHandoffStore } from "@/store/task-handoff-store";
 import { useTaskReturnStore } from "@/store/task-return-store";
 import type { ChatMessage } from "@/types/chat";
@@ -65,7 +65,7 @@ const APPROVAL_NEED = {
   id: "need-1", kind: "approval", priority: 1, repositoryPath: "/tmp/p", repositoryName: "p",
   workspaceId: "ws-1", workspaceName: "Default", taskId: "task-1", createdAt: at(95), waitingSince: at(95),
   source: "live", detail: "Run tests",
-} as FleetAttentionItem;
+} as BridgeAttentionItem;
 
 afterEach(() => applyAppLocale("en"));
 
@@ -115,7 +115,7 @@ describe("the return summary's facts", () => {
     expect(countChangesSince(MESSAGES, captureReturnBaseline(MESSAGES))).toEqual({ turns: 0, files: 0, steps: 0 });
   });
 
-  test("why it stopped comes from Fleet's attention item and its wait, and decides the next action", () => {
+  test("why it stopped comes from Bridge's attention item and its wait, and decides the next action", () => {
     const waiting = buildReturnSummary({ messages: MESSAGES, record: null, need: APPROVAL_NEED, running: true, baseline: SEEN_AT_U2 });
     expect(waiting.stop).toEqual({ kind: "need", need: "approval", since: at(95), detail: "Run tests" });
     expect(waiting.next).toEqual({ kind: "answer" });
@@ -192,12 +192,12 @@ describe("the return summary's facts", () => {
     ];
     const now = Date.parse(at(220));
     // Caught up on the turns, the card's one row is the failure and its action.
-    const status = (need: FleetAttentionItem | null) => describeReturnSummary(
+    const status = (need: BridgeAttentionItem | null) => describeReturnSummary(
       buildReturnSummary({ messages, record: null, need, running: false, baseline: captureReturnBaseline(messages) }), now,
     ).rows.find((row) => row.id === "status");
     expect(status(null)?.action).toEqual({ label: "View failed message", target: { kind: "message", messageId: "latest" } });
-    // Fleet's failed run names its turn: the action goes to that turn's reply, not the newest one.
-    const runFailed = { ...APPROVAL_NEED, kind: "run-failed", detail: null } as FleetAttentionItem;
+    // Bridge's failed run names its turn: the action goes to that turn's reply, not the newest one.
+    const runFailed = { ...APPROVAL_NEED, kind: "run-failed", detail: null } as BridgeAttentionItem;
     expect(status({ ...runFailed, turnId: "turn-old" })?.action).toEqual({
       label: "View failed message", target: { kind: "message", messageId: "old" },
     });
@@ -238,7 +238,7 @@ describe("the return summary's facts", () => {
     const prWait = describeReturnSummary(
       buildReturnSummary({
         messages: MESSAGES, record: null, running: false, baseline: caughtUp,
-        need: { ...APPROVAL_NEED, kind: "pr-checks-failed", detail: null } as FleetAttentionItem,
+        need: { ...APPROVAL_NEED, kind: "pr-checks-failed", detail: null } as BridgeAttentionItem,
       }),
       Date.parse(at(220)),
     );
@@ -374,7 +374,7 @@ describe("returning to a task", () => {
     // Server rendering reads each store's initial state, so the return is seeded there.
     const app = useAppStore.getInitialState();
     const returns = useTaskReturnStore.getInitialState();
-    const attention = useFleetAttentionStore.getInitialState();
+    const attention = useBridgeAttentionStore.getInitialState();
     const handoff = useTaskHandoffStore.getInitialState();
     const original = {
       app: { activeWorkspaceId: app.activeWorkspaceId, messagesByTask: app.messagesByTask, activeTurnIdsByTask: app.activeTurnIdsByTask },

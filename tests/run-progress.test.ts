@@ -9,7 +9,7 @@ import {
   resolveRunIndicatorKind,
   resolveTurnWaitTarget,
   selectWorkspaceRunTask,
-} from "@/lib/fleet/run-progress";
+} from "@/lib/bridge/run-progress";
 import type { NormalizedProviderEvent, ProviderId } from "@/lib/providers/provider.types";
 import {
   applyProviderTurnActivityEvents,

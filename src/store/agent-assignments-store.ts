@@ -1,6 +1,6 @@
 /**
  * Renderer view of agent assignments, keyed by the task each one created, so
- * Fleet and task surfaces can say which agent a task runs as. Refreshed on
+ * Bridge and task surfaces can say which agent a task runs as. Refreshed on
  * `agents:changed`.
  *
  * Selectors return stored references only: read one task's entry

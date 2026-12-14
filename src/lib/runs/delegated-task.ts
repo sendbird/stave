@@ -824,7 +824,7 @@ export type DelegatedTaskIdentityValidation =
 
 /**
  * Compare the identity a control was rendered against with the delegation as it
- * stands now. This is the same contract the Fleet control plane applies to
+ * stands now. This is the same contract the Bridge control plane applies to
  * remote task actions: an action prepared against an identity that has since
  * moved is refused with a reason, never applied to whatever is there instead.
  */

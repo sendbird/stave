@@ -975,7 +975,7 @@ export const repositorySidebarStyles = stylex.create({
     borderColor: "transparent",
     color: vars["--aui-color-text"],
   },
-  // The active workspace while a global view (Fleet, Agents…) owns the main
+  // The active workspace while a global view (Bridge, Agents…) owns the main
   // column: the last place opened, not where the user is. No fill — the view's
   // nav row is the one selected item — only the full ink and the label's
   // weight (`labelActive`) mark it among the muted idle rows.

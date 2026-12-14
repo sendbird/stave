@@ -1,12 +1,12 @@
 import { useEffect, useMemo } from "react";
 import { i18n } from "@/i18n";
 import { useNow } from "@/components/agent-runs/useAgentRun";
-import type { FleetAttentionItem } from "@/lib/fleet/attention-projection";
+import type { BridgeAttentionItem } from "@/lib/bridge/attention-projection";
 import {
   buildSidebarWorkQueueSections,
   type SidebarWorkQueueGroup,
   type SidebarWorkQueueSectionGroup,
-} from "@/lib/fleet/sidebar-work-queue";
+} from "@/lib/bridge/sidebar-work-queue";
 import {
   findAutoSettleReason,
   normalizeWorkspaceSettleAfterDays,
@@ -14,7 +14,7 @@ import {
   type WorkspaceSettledReason,
   type WorkspaceSettlementSignals,
   type WorkspaceSettlementView,
-} from "@/lib/fleet/workspace-settlement";
+} from "@/lib/bridge/workspace-settlement";
 import { offerUndoToast } from "@/lib/notifications/pending-undo";
 import { isTaskArchived } from "@/lib/tasks";
 import { useAppStore } from "@/store/app.store";
@@ -32,7 +32,7 @@ function latestOpenTaskActivity(tasks: readonly Task[] | undefined): string | nu
   return latest;
 }
 
-function latestResultAt(items: readonly FleetAttentionItem[] | undefined): string | null {
+function latestResultAt(items: readonly BridgeAttentionItem[] | undefined): string | null {
   let latest: string | null = null;
   for (const item of items ?? []) {
     if (item.kind !== "result-ready") continue;
@@ -49,7 +49,7 @@ function latestResultAt(items: readonly FleetAttentionItem[] | undefined): strin
  */
 export function useWorkQueueSettlement(args: {
   groups: readonly SidebarWorkQueueGroup<SidebarWorkQueueEntry>[];
-  attentionItemsByWorkspaceId: Record<string, readonly FleetAttentionItem[] | undefined>;
+  attentionItemsByWorkspaceId: Record<string, readonly BridgeAttentionItem[] | undefined>;
 }): {
   sections: SidebarWorkQueueSectionGroup<SidebarWorkQueueEntry>[];
   viewById: Record<string, WorkspaceSettlementView>;

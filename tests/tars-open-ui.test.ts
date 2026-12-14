@@ -6,12 +6,12 @@ import type { TarsResponsibility } from "../src/lib/tars/types";
 const original = useAppStore.getState();
 afterEach(() => { resetTarsTaskOpen(); useAppStore.setState(original, true); });
 
-test("open activity and Fleet navigate the UI without invoking work controls", async () => {
+test("open activity and Bridge navigate the UI without invoking work controls", async () => {
   const calls: string[] = [];
-  useAppStore.setState({ openFleetView: () => { calls.push("fleet"); } });
+  useAppStore.setState({ openBridgeView: () => { calls.push("bridge"); } });
   await navigateTarsOpen({ kind: "open", target: "activity" }, [], () => calls.push("activity"));
-  await navigateTarsOpen({ kind: "open", target: "fleet" }, [], () => calls.push("activity"));
-  expect(calls).toEqual(["activity", "fleet"]);
+  await navigateTarsOpen({ kind: "open", target: "bridge" }, [], () => calls.push("activity"));
+  expect(calls).toEqual(["activity", "bridge"]);
 });
 
 test("a task opens in its own repository and execution workspace, and unknown tasks never navigate", async () => {

@@ -110,7 +110,7 @@ export function registerTarsHandlers() {
   // A dismissal names a saved decision only; main checks that it waits and records it. Nothing reaches the host.
   ipcMain.handle(TARS_IPC.dismissDecision, async (_event, rawInput: unknown, rawScope: unknown) =>
     (await getTarsConversationService()).dismissDecision(TarsDismissInputSchema.parse(rawInput), parseTarsProfileScope(rawScope).profileId));
-  // The snapshot is every profile's work together, each row naming its profile: Fleet, notifications and the sidebar count read all of it.
+  // The snapshot is every profile's work together, each row naming its profile: Bridge, notifications and the sidebar count read all of it.
   ipcMain.handle(TARS_IPC.get, (_event, input: unknown) => {
     z.undefined().parse(input);
     return invokeHostService("tars.invoke", { action: "get", args: undefined });

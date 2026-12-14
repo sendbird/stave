@@ -151,7 +151,7 @@ export interface CommandPaletteCommandHandlers {
   openInTerminal: (path: string) => Promise<void> | void;
   openInGhostty: (path: string) => Promise<void> | void;
   openInVSCode: (path: string) => Promise<void> | void;
-  openFleetView: () => void;
+  openBridgeView: () => void;
   openGitGraph: () => void;
   openAutomationCenter: () => void;
   openIssues: () => void;
@@ -450,24 +450,24 @@ const coreCommandDefinitions: CommandPaletteCoreCommandDefinition[] = [
     }),
   },
   {
-    id: "navigation.fleet-view",
-    get title() { return i18n.t("shell:commandPaletteRegistry.openFleetView"); },
+    id: "navigation.bridge-view",
+    get title() { return i18n.t("shell:commandPaletteRegistry.openBridgeView"); },
     get description() { return i18n.t("shell:commandPaletteRegistry.openTheCrossWorkspaceAgentStatusView"); },
     group: "navigation",
     icon: ListChecks,
-    keywords: ["bridge", "fleet", "conversations", "results", "action required", "status", "parallel", "needs input", "approvals"],
+    keywords: ["bridge", "conversations", "results", "action required", "status", "parallel", "needs input", "approvals"],
     shortcut: (modifierLabel) => `${modifierLabel}+K F`,
     build: (args) =>
       args.repositoryPath
         ? {
-            id: "navigation.fleet-view",
-            title: i18n.t("shell:commandPaletteRegistry.openFleetView"),
+            id: "navigation.bridge-view",
+            title: i18n.t("shell:commandPaletteRegistry.openBridgeView"),
             subtitle: i18n.t("shell:commandPaletteRegistry.showAgentStatusAcrossWorkspaces"),
             group: "navigation",
             icon: ListChecks,
-            keywords: ["bridge", "fleet", "conversations", "results", "action required", "status", "parallel", "needs input", "approvals"],
+            keywords: ["bridge", "conversations", "results", "action required", "status", "parallel", "needs input", "approvals"],
             shortcut: `${args.modifierLabel}+K F`,
-            run: args.commands.openFleetView,
+            run: args.commands.openBridgeView,
             source: "core",
           }
         : null,
@@ -1683,7 +1683,7 @@ export function resolveCommandPaletteContextRelevance(args: {
   }
 
   if (
-    action.id === "navigation.fleet-view" &&
+    action.id === "navigation.bridge-view" &&
     context.tasks.filter((task) => task.isResponding).length > 1
   ) {
     return { label: i18n.t("shell:commandPaletteRegistry.parallelWork"), score: 108 };

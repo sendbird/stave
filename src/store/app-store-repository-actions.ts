@@ -1,7 +1,7 @@
 import type { StoreApi } from "zustand";
 import type { PersistedTurnSummary } from "@/lib/db/turns.db";
 import { loadWorkspaceShellSummary } from "@/lib/db/workspaces.db";
-import { stampWorkspaceActive } from "@/lib/fleet/workspace-activity";
+import { stampWorkspaceActive } from "@/lib/bridge/workspace-activity";
 import { workspaceFsAdapter } from "@/lib/fs";
 import { WORKSPACE_APP_SURFACE } from "@/store/app-surface";
 import type { AppState } from "@/store/app-store.types";
@@ -236,7 +236,7 @@ export function createRepositoryActions(args: {
           activeWorkspaceId: nextRepository.activeWorkspaceId,
           // Opening a repository lands the user in this workspace without going
           // through switchWorkspace, so stamp it here too or the workspace people
-          // actually use would look dormant to Fleet.
+          // actually use would look dormant to Bridge.
           workspaceLastActiveAtById,
           ...(args.stayOnSurface ? {} : { activeAppSurface: WORKSPACE_APP_SURFACE }),
           repositoryPath: args.repositoryRootPath,

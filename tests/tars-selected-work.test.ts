@@ -240,7 +240,7 @@ test("every action kind stays on the selected work or is refused before admissio
     [{ kind: "ask", question: "Ready?", options: [{ label: "Ready", rationale: "Checks pass", effect: { kind: "prReview", responsibilityId: "other", headSha: "abcdef1", choice: "ready" } },
       { label: "Wait", rationale: "Not yet", effect: { kind: "reply" } }] }, "targetMismatch"],
     [{ kind: "open", target: "task", id: work.taskId }, null], [{ kind: "open", target: "task", id: "task-other" }, "targetMismatch"],
-    [{ kind: "open", target: "workspace", id: work.executionWorkspaceId }, null], [{ kind: "open", target: "fleet" }, "targetMismatch"],
+    [{ kind: "open", target: "workspace", id: work.executionWorkspaceId }, null], [{ kind: "open", target: "bridge" }, "targetMismatch"],
     [{ kind: "workspace", workspaceId: work.executionWorkspaceId, operation: "addTodo", text: "Check" }, null],
     [{ kind: "workspace", workspaceId: "source", operation: "addTodo", text: "Check" }, "targetMismatch"],
     [{ kind: "bulkControl", operation: "pause", scope: { kind: "ids", ids: [work.id] } }, null],
@@ -279,8 +279,8 @@ test("the host keeps newer action kinds on the selected work and leaves unselect
       ["applied", null], ["rejected", "targetMismatch"], ["rejected", "targetMismatch"], ["proposed", null], ["rejected", "targetMismatch"],
     ]);
     expect(await send("open-other", [{ kind: "open", target: "task", id: other.taskId! }])).toEqual([["rejected", "targetMismatch"]]);
-    expect(await send("open-fleet", [{ kind: "open", target: "fleet" }])).toEqual([["rejected", "targetMismatch"]]);
-    expect(await send("unselected", [{ kind: "open", target: "fleet" }, { kind: "clear", scopes: ["conversation"] }], false)).toEqual([["applied", null], ["proposed", null]]);
+    expect(await send("open-bridge", [{ kind: "open", target: "bridge" }])).toEqual([["rejected", "targetMismatch"]]);
+    expect(await send("unselected", [{ kind: "open", target: "bridge" }, { kind: "clear", scopes: ["conversation"] }], false)).toEqual([["applied", null], ["proposed", null]]);
     expect(f.responsibilities.snapshot().responsibilities).toHaveLength(2);
     expect(f.runControls).toEqual([]);
   } finally { await f.close(); }

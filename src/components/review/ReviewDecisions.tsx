@@ -11,7 +11,7 @@ import { toast } from "@/components/ui";
 import { formatDateTime } from "@/i18n/format";
 import type { AgentRunDetail } from "@/lib/agent-runs/api";
 import { AGENT_RUN_LIMITS } from "@/lib/agent-runs/domain";
-import type { FleetAttentionItem } from "@/lib/fleet/attention-projection";
+import type { BridgeAttentionItem } from "@/lib/bridge/attention-projection";
 import { offerUndoToast } from "@/lib/notifications/pending-undo";
 import type { ReviewScope } from "@/lib/review/review-scope";
 import { describeStageDecision, findStageRecord } from "@/lib/review/review-stage";
@@ -38,12 +38,12 @@ interface DecisionProps {
   read: readonly string[];
   data: ReviewData | null;
   latestTurnId: string | null;
-  /** The review that follows this one in Fleet's order, offered once this one is decided. */
-  nextReview?: FleetAttentionItem | null;
+  /** The review that follows this one in Bridge's order, offered once this one is decided. */
+  nextReview?: BridgeAttentionItem | null;
 }
 
 /** `Next review · <title>` with its J key, in the decision's place once it is made. */
-function NextReviewLabel(props: { item: FleetAttentionItem }) {
+function NextReviewLabel(props: { item: BridgeAttentionItem }) {
   useTranslation();
   return (
     <>
@@ -57,7 +57,7 @@ function NextReviewLabel(props: { item: FleetAttentionItem }) {
  * The approve slot's "Next review" once there is nothing left to decide here.
  * Focus moves onto it right after a decision, so Enter (or J) goes on.
  */
-function nextReviewAction(nextReview: FleetAttentionItem | null | undefined): {
+function nextReviewAction(nextReview: BridgeAttentionItem | null | undefined): {
   label: ReactNode;
   run: () => Promise<void>;
 } | null {

@@ -2,7 +2,7 @@ import { loadRepositoryRegistryState } from "@/lib/db/workspaces.db";
 import type { LocalMcpWorkspaceChange } from "@/lib/local-mcp/workspace-change";
 import { isWorkspaceArchiveInProgress } from "@/lib/workspace-cleanup-activity";
 import { useAppStore } from "@/store/app.store";
-import { refreshFleetWorkspaceShell } from "@/store/fleet-workspace-shells-store";
+import { refreshBridgeWorkspaceShell } from "@/store/bridge-workspace-shells-store";
 import { normalizeRecentRepositoryStates, type RecentRepositoryState } from "@/store/repository.utils";
 
 /**
@@ -10,7 +10,7 @@ import { normalizeRecentRepositoryStates, type RecentRepositoryState } from "@/s
  * without the user opening its repository. The event names the workspace; the
  * saved registry decides whether it exists and which repository owns it. Only
  * that one workspace is added: the open repository, the selected workspace and
- * each repository's remembered selection stay as they are. Fleet's stored task
+ * each repository's remembered selection stay as they are. Bridge's stored task
  * list for the workspace is read again, since the host may have added a task.
  */
 export async function syncHostWorkspaceChange(
@@ -54,5 +54,5 @@ export async function syncHostWorkspaceChange(
       }),
     };
   });
-  refreshFleetWorkspaceShell(workspace.id);
+  refreshBridgeWorkspaceShell(workspace.id);
 }

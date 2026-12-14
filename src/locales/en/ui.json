@@ -398,7 +398,7 @@
       "pending": "pending"
     }
   },
-  "agentFleet": {
+  "agentTree": {
     "title": "Agents",
     "totals": {
       "agents_one": "{{count}} agent",

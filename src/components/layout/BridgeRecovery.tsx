@@ -2,16 +2,16 @@ import { useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { useTranslation } from "@/i18n";
 import { currentStageRecord } from "@/lib/agent-runs/domain";
-import { canRecoverBlockedAgentRun } from "@/lib/fleet/agent-run-attention";
-import { loadBridgeTask } from "@/lib/fleet/interaction-load";
+import { canRecoverBlockedAgentRun } from "@/lib/bridge/agent-run-attention";
+import { loadBridgeTask } from "@/lib/bridge/interaction-load";
 import { getWorkspaceSessionForState } from "@/store/workspace-runtime-state";
-import type { BridgeRow } from "@/lib/fleet/bridge-rows";
+import type { BridgeRow } from "@/lib/bridge/bridge-rows";
 import { useAgentRunsStore } from "@/store/agent-runs-store";
 import { useAppStore } from "@/store/app.store";
-import { useFleetAgentRunsStore } from "@/store/fleet-agent-runs-store";
+import { useBridgeAgentRunsStore } from "@/store/bridge-agent-runs-store";
 
 export function BridgeRecovery({ conversation }: { conversation: BridgeRow }) {
-  const { t } = useTranslation(["agentRuns", "fleet"]);
+  const { t } = useTranslation(["agentRuns", "bridge"]);
   const { row, run: detail } = conversation;
   const pause = useAppStore(state => state.usageLimitPauseByTask[row.task.id]);
   const run = detail?.agentRun;
@@ -23,7 +23,7 @@ export function BridgeRecovery({ conversation }: { conversation: BridgeRow }) {
   const local = useAppStore(state => state.repositoryPath === row.repositoryPath);
   const pausedTask = local && pause?.workspaceId === row.workspaceId;
   if (!recover && !pausedTask) return null;
-  const changed = t("fleet:bridge.changed");
+  const changed = t("bridge:bridge.changed");
   const submit = async () => {
     if (sending.current || pending) return;
     sending.current = true;
@@ -31,7 +31,7 @@ export function BridgeRecovery({ conversation }: { conversation: BridgeRow }) {
     setError(undefined);
     try {
       if (recover && run) {
-        const runs = useFleetAgentRunsStore.getState();
+        const runs = useBridgeAgentRunsStore.getState();
         if (runs.details[run.id] !== detail) return setError(changed);
         const { runCommand } = useAgentRunsStore.getState();
         const stage = currentStageRecord(detail);

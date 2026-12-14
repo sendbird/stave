@@ -1,7 +1,7 @@
 /**
  * Shared, short-lived reads of a repository's pull requests.
  *
- * Stack lookups (top bar and every Fleet card) and agent PR discovery all ask
+ * Stack lookups (top bar and every Bridge card) and agent PR discovery all ask
  * the same questions about one repository: its default branch and owner, the
  * signed-in user, and its open or recently merged PRs. Workspaces are git
  * worktrees of one clone, so the cache key is the clone's common git

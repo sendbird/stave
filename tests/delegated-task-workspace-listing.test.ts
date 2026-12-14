@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { buildWorkspaceHoverPreview } from "@/components/layout/RepositoryWorkspaceSidebar.utils";
-import { selectFleetOpenTasks } from "@/lib/fleet/workspace-activity";
+import { selectBridgeOpenTasks } from "@/lib/bridge/workspace-activity";
 import {
   filterTasksByName,
   getRespondingTasks,
@@ -101,13 +101,13 @@ describe("workspace task listings exclude delegated tasks", () => {
     expect(filterTasksByName({ tasks: parentOnly, query: "" })).toBe(parentOnly);
   });
 
-  test("selectFleetOpenTasks counts neither archived nor delegated tasks", () => {
+  test("selectBridgeOpenTasks counts neither archived nor delegated tasks", () => {
     const archived = buildTask({
       id: "task-archived",
       archivedAt: "2026-08-09T00:00:00.000Z",
     });
     expect(
-      selectFleetOpenTasks([parent, child, archived]).map((task) => task.id),
+      selectBridgeOpenTasks([parent, child, archived]).map((task) => task.id),
     ).toEqual(["task-parent"]);
   });
 

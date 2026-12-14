@@ -244,7 +244,7 @@
     "sidebar": {
       "title": "Sidebar",
       "description": "Choose which workspace navigation surfaces appear in the left sidebar.",
-      "fleetView": {
+      "bridgeView": {
         "title": "Bridge shortcut",
         "description": "Show the Bridge entry in the sidebar header area."
       },

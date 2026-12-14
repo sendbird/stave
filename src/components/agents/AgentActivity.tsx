@@ -20,17 +20,17 @@ import {
   type AgentActivityFilter,
 } from "@/lib/agents/agent-activity";
 import { formatTimeAgo } from "@/i18n/format";
-import { classifyTaskStatus, fleetStatusToWorkState, resolveFleetTaskSurfaceStatus, type FleetTaskStatus } from "@/lib/fleet/task-status";
-import { useFleetAttentionStore } from "@/store/fleet-attention-store";
-import { getFleetAttentionTier, type FleetAttentionItem } from "@/lib/fleet/attention-projection";
-import { taskAttentionTarget, type TaskAttentionTarget } from "@/lib/fleet/task-attention";
-import { FLEET_ATTENTION_KIND_LABEL } from "@/lib/fleet/fleet-vocabulary";
+import { classifyTaskStatus, bridgeStatusToWorkState, resolveBridgeTaskSurfaceStatus, type BridgeTaskStatus } from "@/lib/bridge/task-status";
+import { useBridgeAttentionStore } from "@/store/bridge-attention-store";
+import { getBridgeAttentionTier, type BridgeAttentionItem } from "@/lib/bridge/attention-projection";
+import { taskAttentionTarget, type TaskAttentionTarget } from "@/lib/bridge/task-attention";
+import { BRIDGE_ATTENTION_KIND_LABEL } from "@/lib/bridge/bridge-vocabulary";
 import { useResultReviews } from "@/lib/reviews/useResultReviews";
 import { useAgentsViewStore } from "@/store/agents-view-store";
 import { useAppStore } from "@/store/app.store";
 import { useAgentAssignmentsStore } from "@/store/agent-assignments-store";
 import type { AppState } from "@/store/app-store.types";
-import { useFleetAgentRunsStore } from "@/store/fleet-agent-runs-store";
+import { useBridgeAgentRunsStore } from "@/store/bridge-agent-runs-store";
 import { useTarsSnapshotStore } from "@/store/tars-snapshot-store";
 import { TARS_EXECUTION_AGENT_ID } from "@/lib/tars/agents";
 import type { AgentRunDetail } from "@/lib/agent-runs/api";
@@ -41,22 +41,22 @@ import { workflowStyles as styles } from "../workflows/workflows.styles";
 import { agentStyles } from "./agents.styles";
 
 /**
- * Live Fleet status for a set of tasks, without an unstable selector: the
+ * Live Bridge status for a set of tasks, without an unstable selector: the
  * selector returns a JSON string, so a streamed token that changes no task's
  * status leaves it equal, and the parsed map is memoized here. Mirrors the
  * sidebar's `useAgentsWithWork` pattern. A task in another workspace is read
- * from that workspace's runtime cache, as its Fleet card reads it.
+ * from that workspace's runtime cache, as its Bridge card reads it.
  */
 function useStatusByTaskId(
   tasks: ReadonlyArray<{ taskId: string; workspaceId: string | null }>,
   currentFailureTaskIds: ReadonlySet<string>,
-): Record<string, FleetTaskStatus> {
+): Record<string, BridgeTaskStatus> {
   const key = JSON.stringify(tasks.map((entry) => [entry.taskId, entry.workspaceId]));
   const entries = useMemo(() => JSON.parse(key) as Array<[string, string | null]>, [key]);
   const serialized = useAppStore(
     useCallback(
       (state: AppState) => {
-        const byId: Record<string, FleetTaskStatus> = {};
+        const byId: Record<string, BridgeTaskStatus> = {};
         for (const [id, workspaceId] of entries) {
           const session = workspaceId && workspaceId !== state.activeWorkspaceId
             ? state.workspaceRuntimeCacheById[workspaceId]
@@ -64,7 +64,7 @@ function useStatusByTaskId(
           if (!session) continue;
           const task = session.tasks.find((candidate) => candidate.id === id);
           if (!task) continue;
-          byId[id] = resolveFleetTaskSurfaceStatus({
+          byId[id] = resolveBridgeTaskSurfaceStatus({
             hasCurrentFailure: currentFailureTaskIds.has(id),
             activeTurnId: session.activeTurnIdsByTask[id],
             status: classifyTaskStatus({
@@ -80,16 +80,16 @@ function useStatusByTaskId(
       [entries, currentFailureTaskIds],
     ),
   );
-  return useMemo(() => JSON.parse(serialized) as Record<string, FleetTaskStatus>, [serialized]);
+  return useMemo(() => JSON.parse(serialized) as Record<string, BridgeTaskStatus>, [serialized]);
 }
 
 /**
- * The newest agent run of each task Fleet knows (active, or ended in the last
+ * The newest agent run of each task Bridge knows (active, or ended in the last
  * half hour), keyed by task id. Selects the stable `details` map and derives
  * the index in a memo, never a new object in the selector.
  */
 function useRunByTaskId(): Record<string, AgentRunDetail> {
-  const details = useFleetAgentRunsStore((state) => state.details);
+  const details = useBridgeAgentRunsStore((state) => state.details);
   return useMemo(() => {
     const byTask: Record<string, AgentRunDetail> = {};
     for (const detail of Object.values(details)) {
@@ -137,7 +137,7 @@ export function useTarsWorkFilter(agentConfigId: string): { excludeTars: boolean
  * only pick a default on entry so a new request cannot move an open editor. */
 export function useAgentRoster() {
   const byTaskId = useAgentAssignmentsStore((state) => state.byTaskId);
-  const blocking = useFleetAttentionStore((state) => state.snapshot.blockingItems);
+  const blocking = useBridgeAttentionStore((state) => state.snapshot.blockingItems);
   const active = useAppStore((state) => state.activeTurnIdsByTask);
   return useMemo(() => {
     const roster = new Map<string, "needs-you" | "running">();
@@ -212,9 +212,9 @@ export function AgentActivity(props: { assignments: readonly AgentAssignment[]; 
   const tasks = useMemo(() => rows.flatMap((row) => row.taskId
     ? [{ taskId: row.taskId, workspaceId: row.workspaceId, repositoryPath: row.repositoryPath }] : []), [rows]);
   const hasResultsSource = props.assignments.some((row) => row.workspaceId && row.taskId && row.state === "started");
-  const attentionItems = useFleetAttentionStore((state) => state.snapshot.items);
+  const attentionItems = useBridgeAttentionStore((state) => state.snapshot.items);
   const byTask = useMemo(() => {
-    const scoped = new Map<string, FleetAttentionItem>();
+    const scoped = new Map<string, BridgeAttentionItem>();
     for (const item of attentionItems) {
       if (!item.taskId || scoped.has(item.taskId)) continue;
       if (tasks.some((task) => task.taskId === item.taskId && task.workspaceId === item.workspaceId &&
@@ -292,9 +292,9 @@ export function AgentActivity(props: { assignments: readonly AgentAssignment[]; 
             {(expanded ? filtered : filtered.slice(0, 5)).map((row) => {
               const source = original.get(row.id)!;
               const item = row.taskId ? byTask.get(row.taskId) : undefined;
-              const blocking = item && getFleetAttentionTier(item.kind) === "blocking" ? item : undefined;
+              const blocking = item && getBridgeAttentionTier(item.kind) === "blocking" ? item : undefined;
               const live = row.taskId ? statusByTaskId[row.taskId] : undefined;
-              // The run this agent is doing on the task, when Fleet has it.
+              // The run this agent is doing on the task, when Bridge has it.
               const run = row.taskId ? runByTaskId[row.taskId] : undefined;
               const ownRun = run && (!row.workspaceId || run.agentRun.workspaceId === row.workspaceId) &&
                 run.agentRun.workflow.name === row.agentName && run.agentRun.createdAt >= row.createdAt ? run : undefined;
@@ -304,11 +304,11 @@ export function AgentActivity(props: { assignments: readonly AgentAssignment[]; 
               const state = row.endedAt
                 ? { label: i18n.t("agents:overview.ended"), tone: "neutral" as const, mark: "stopped" as const }
                 : blocking
-                  ? { label: FLEET_ATTENTION_KIND_LABEL[blocking.kind], tone: "warning" as const, mark: "needs-you" as const }
+                  ? { label: BRIDGE_ATTENTION_KIND_LABEL[blocking.kind], tone: "warning" as const, mark: "needs-you" as const }
                 : runStatus
                   ? { label: formatAgentRunBadge(runStatus), tone: runStatus.tone, mark: runStatus.mark.state }
                 : live
-                  ? { label: FLEET_STATUS_LABELS[live], tone: FLEET_STATUS_TONES[live], mark: fleetStatusToWorkState(live) }
+                  ? { label: BRIDGE_STATUS_LABELS[live], tone: BRIDGE_STATUS_TONES[live], mark: bridgeStatusToWorkState(live) }
                   : { label: ASSIGNMENT_STATE_LABELS[row.state], tone: ASSIGNMENT_STATE_TONES[row.state], mark: ASSIGNMENT_WORK_STATES[row.state] };
               const body = <WorkRowBody row={source} attention={blocking} run={ownRun} state={state} />;
               return (
@@ -355,7 +355,7 @@ export function AgentActivity(props: { assignments: readonly AgentAssignment[]; 
  * run stands (plan or stage) and when it started. Each row subscribes only
  * to its task's live plan.
  */
-function WorkRowBody(props: { attention?: FleetAttentionItem; row: AgentAssignment; run: AgentRunDetail | undefined; state: { label: string; tone: BadgeTone; mark: WorkState } }) {
+function WorkRowBody(props: { attention?: BridgeAttentionItem; row: AgentAssignment; run: AgentRunDetail | undefined; state: { label: string; tone: BadgeTone; mark: WorkState } }) {
   useTranslation();
   const plan = useAgentRunProgress(props.run);
   const progress = props.run ? describeAgentRunProgress(props.run, plan) : null;
@@ -386,17 +386,17 @@ function WorkRowBody(props: { attention?: FleetAttentionItem; row: AgentAssignme
   );
 }
 
-const FLEET_STATUS_TONES: Readonly<Record<FleetTaskStatus, BadgeTone>> = {
+const BRIDGE_STATUS_TONES: Readonly<Record<BridgeTaskStatus, BadgeTone>> = {
   "waiting-input": "warning",
   "waiting-approval": "warning",
   error: "danger",
-  // A quiet turn is still working (Fleet's rule): no warning, only its words say it went quiet.
+  // A quiet turn is still working (Bridge's rule): no warning, only its words say it went quiet.
   stalled: "accent",
   running: "accent",
   idle: "neutral",
 };
 
-/** Each assignment state as a shared work state, for `StateMark`; a live task status uses Fleet's. */
+/** Each assignment state as a shared work state, for `StateMark`; a live task status uses Bridge's. */
 const ASSIGNMENT_WORK_STATES: Readonly<Record<AgentAssignment["state"], WorkState>> = {
   preparing: "working",
   started: "idle",
@@ -411,7 +411,7 @@ const ASSIGNMENT_STATE_TONES: Readonly<Record<AgentAssignment["state"], BadgeTon
   interrupted: "warning",
 };
 
-const FLEET_STATUS_LABELS: Readonly<Record<FleetTaskStatus, string>> = {
+const BRIDGE_STATUS_LABELS: Readonly<Record<BridgeTaskStatus, string>> = {
   get "waiting-input"() { return i18n.t("agents:agentActivity.waitingInput"); },
   get "waiting-approval"() { return i18n.t("agents:agentActivity.waitingApproval"); },
   get error() { return i18n.t("agents:agentActivity.error"); },

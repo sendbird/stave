@@ -8,7 +8,7 @@ import { settingsSharedStyles } from "../settings-dialog.shared.styles";
 import {
   normalizeWorkspaceSettleAfterDays,
   WORKSPACE_SETTLE_AFTER_DAY_OPTIONS,
-} from "@/lib/fleet/workspace-settlement";
+} from "@/lib/bridge/workspace-settlement";
 
 const SETTLE_AFTER_DAYS_OFF = "off";
 
@@ -23,8 +23,8 @@ const SIDEBAR_NAV_VIEW_FIELDS: readonly {
 
 export function SidebarSettingsCard() {
   const { t } = useTranslation(I18N_NAMESPACES);
-  const sidebarShowFleetView = useAppStore(
-    (state) => state.settings.sidebarShowFleetView,
+  const sidebarShowBridgeView = useAppStore(
+    (state) => state.settings.sidebarShowBridgeView,
   );
   const sidebarShowAgents = useAppStore((state) => state.settings.sidebarShowAgents);
   const sidebarShowAiUsage = useAppStore((state) => state.settings.sidebarShowAiUsage);
@@ -42,11 +42,11 @@ export function SidebarSettingsCard() {
       description={t("settings:themeSection.sidebar.description")}
     >
       <SwitchField
-        title={t("settings:themeSection.sidebar.fleetView.title")}
-        description={t("settings:themeSection.sidebar.fleetView.description")}
-        checked={sidebarShowFleetView}
+        title={t("settings:themeSection.sidebar.bridgeView.title")}
+        description={t("settings:themeSection.sidebar.bridgeView.description")}
+        checked={sidebarShowBridgeView}
         onCheckedChange={(checked) =>
-          updateSettings({ patch: { sidebarShowFleetView: checked } })
+          updateSettings({ patch: { sidebarShowBridgeView: checked } })
         }
       />
       <SwitchField

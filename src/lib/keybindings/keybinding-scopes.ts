@@ -3,13 +3,13 @@
  * window). A child is live only while its parent is.
  *
  * `exclusiveGroup` marks siblings that can never be live together: the main
- * column shows exactly one of the workspace, Fleet, Issues, Schedules, Agents,
+ * column shows exactly one of the workspace, Bridge, Issues, Schedules, Agents,
  * Usage or Tars, so their shortcuts may share keys.
  */
 export const KEYBINDING_SCOPES = {
   global: { parent: null, exclusiveGroup: null },
   workspace: { parent: "global", exclusiveGroup: "main-column" },
-  fleet: { parent: "global", exclusiveGroup: "main-column" },
+  bridge: { parent: "global", exclusiveGroup: "main-column" },
   issues: { parent: "global", exclusiveGroup: "main-column" },
   schedules: { parent: "global", exclusiveGroup: "main-column" },
   agents: { parent: "global", exclusiveGroup: "main-column" },

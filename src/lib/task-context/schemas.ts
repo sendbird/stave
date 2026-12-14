@@ -763,7 +763,11 @@ const WorkspaceActiveSurfaceSchema = z.preprocess((payload) => {
     payload &&
     typeof payload === "object" &&
     "kind" in payload &&
-    payload.kind === "fleet-view"
+    (payload.kind === "bridge-view"
+      // temporary-migration: bridge-names
+      || payload.kind === "fleet-view"
+      // end temporary-migration: bridge-names
+    )
   ) {
     return { kind: "task", taskId: "" };
   }

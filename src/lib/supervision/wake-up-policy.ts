@@ -651,9 +651,9 @@ export interface WakeUpObservation {
   pendingUserInputCount: number;
   fingerprint: WakeUpFingerprint | null;
   /**
-   * Result of `validateFleetQueueAction` against the live task. The supervisor
+   * Result of `validateBridgeQueueAction` against the live task. The supervisor
    * queues work onto a task from outside the task, which is exactly the
-   * staleness question the fleet control plane already answers.
+   * staleness question the bridge control plane already answers.
    */
   identity: { ok: true } | { ok: false; reason: string };
   /**
@@ -1223,7 +1223,7 @@ export interface WakeUpSummary {
 }
 
 /**
- * The shape the fleet surfaces read. Kept here so the renderer never has to
+ * The shape the bridge surfaces read. Kept here so the renderer never has to
  * reconstruct a reason sentence from enum values.
  */
 export function summarizeWakeUp(

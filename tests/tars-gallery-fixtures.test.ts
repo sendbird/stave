@@ -40,7 +40,7 @@ describe("Tars preview gallery", () => {
     expect(state("confirm:g-f1:0")).toMatchObject({ state: "retired", why: "superseded" });
     expect(state("confirm:g-m:1")).toMatchObject({ state: "waiting", checked: true, latest: true });
     expect(state("confirm:g-e1:0")?.answer?.status).toBe("applied");
-    expect(state("confirm:g-e2:0")).toMatchObject({ state: "answered", answer: null, record: { source: "fleet" } });
+    expect(state("confirm:g-e2:0")).toMatchObject({ state: "answered", answer: null, record: { source: "bridge" } });
     expect(state("confirm:g-e3:0")?.answer?.status).toBe("rejected");
     expect(state("confirm:g-e4:0")?.answer?.status).toBe("pending");
     expect(state("confirm:g-e5:0")).toMatchObject({ state: "retired", why: "superseded" });

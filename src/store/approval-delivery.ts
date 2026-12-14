@@ -40,7 +40,7 @@ export function selectApprovalAnswersThroughHost(
 /**
  * Whether a surface offers "Always allow" for this request: the runtime said
  * the grant is honored on later calls, and the answer goes straight to the
- * runtime. One rule for the transcript, the composer and Fleet.
+ * runtime. One rule for the transcript, the composer and Bridge.
  */
 export function canOfferAllowAlways(args: {
   part: Pick<ApprovalPart, "supportsAllowAlways">;

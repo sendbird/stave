@@ -135,7 +135,7 @@ export function clearNotificationHistoryInList(args: {
 /**
  * Notifications are scoped to a workspace. Once that workspace is archived the
  * request behind the notification can never be answered again, so the row is
- * dead weight that keeps inflating the Fleet attention count.
+ * dead weight that keeps inflating the Bridge attention count.
  */
 export function selectNotificationIdsForWorkspaces(args: {
   notifications: readonly AppNotification[];

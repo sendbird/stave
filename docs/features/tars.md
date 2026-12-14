@@ -893,7 +893,7 @@ no Undo. Clearing keeps its separate Undo.
 - **Side view**: **Request**, **Report**, **Changes**, **Timeline** and **Review** of one
   responsibility, opened from an output, a flow stage or your words.
 - **Bridge**: the **Tars** owner label and **Tars decision** rows in
-  [Bridge](fleet-needs-me.md) under **Attention**.
+  [Bridge](bridge-needs-me.md) under **Attention**.
 - **Task**: **Open task** leads to the execution conversation, where you answer
   the run's tool approvals and questions.
 - **Agents**: the Supervisor's **Work** list includes Tars's work once you turn
@@ -1267,7 +1267,7 @@ Control details beyond the [quick start table](#3-control-work):
 
 - **Take over** keeps the run paused for you rather than ending it. Taking over
   a task's run from the task itself or from Bridge has the same effect (see
-  [Controls from Bridge and the task](#controls-from-fleet-and-the-task)).
+  [Controls from Bridge and the task](#controls-from-bridge-and-the-task)).
 - **Hand back** continues within the same registered scope and, because you
   may have changed the result, completes the responsibility only after a final
   verification done after the hand-back. Handing back during the final
@@ -1983,7 +1983,7 @@ existing notification settings; desktop notifications are suppressed while
 Stave's window has focus.
 
 Decisions about work also wait in the tray's **Needs you** and as **Tars
-decision** rows in [Bridge](fleet-needs-me.md). Every Tars row there offers
+decision** rows in [Bridge](bridge-needs-me.md). Every Tars row there offers
 **Open in Tars**, and a single proposal also keeps its **Confirm**. A question
 about no particular work appears only in the conversation.
 
@@ -2296,7 +2296,7 @@ automatic follow-ups. Delegated work runs separately:
 Conversation delegation keeps the selected account; other conversation runtime
 preferences, including its reasoning effort, are not copied into supervised
 work. A task's completion report remains distinct from host-verified checks or
-a live external outcome. Use [Bridge](fleet-needs-me.md) for the detailed
+a live external outcome. Use [Bridge](bridge-needs-me.md) for the detailed
 cross-workspace conversation list.
 
 ## What Tars knows, and usage

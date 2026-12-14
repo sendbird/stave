@@ -140,7 +140,7 @@ A new independent slice, standalone-cli.store.ts in `src/store/`:
 | `nativeSessionIdByTab: Record<tabId, string \| undefined>` | persisted, drives `--resume` |
 
 `open` deliberately does **not** go through `activeAppSurface`. Its existing
-members `fleet-view` and `automation-center` _replace_ the workspace view
+members `bridge-view` and `automation-center` _replace_ the workspace view
 (`src/components/layout/AppShell.tsx:1241`); a floating panel composes over
 it instead.
 

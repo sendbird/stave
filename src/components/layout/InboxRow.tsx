@@ -1,4 +1,4 @@
-import { fleetSelectionRowMarker } from "./fleet-selection.stylex";
+import { bridgeSelectionRowMarker } from "./bridge-selection.stylex";
 import { useTranslation } from "@/i18n";
 import { formatAgeCompact, formatTimeAgo } from "@/i18n/format";
 import { AlertTriangle, CheckCircle2, GitMerge } from "lucide-react";
@@ -9,17 +9,17 @@ import { StateMark } from "@/components/aui/components/StateMark";
 import { focusRing } from "@/components/aui/recipes/focus-ring";
 import { sx, type StyleXValue } from "@/components/aui/utils/stylex";
 import { useNow } from "@/components/agent-runs/useAgentRun";
-import { FLEET_ATTENTION_WORK_STATE } from "@/components/layout/fleet-attention-marks";
+import { BRIDGE_ATTENTION_WORK_STATE } from "@/components/layout/bridge-attention-marks";
 import { PrStatusIcon } from "@/components/layout/PrStatusIcon";
-import type { FleetAttentionKind } from "@/lib/fleet/attention-projection";
-import { FLEET_ATTENTION_KIND_LABEL } from "@/lib/fleet/fleet-vocabulary";
-import type { FleetInboxEntry } from "@/lib/fleet/inbox-model";
-import { classifyWaitAge, type WaitAgeTone } from "@/lib/fleet/wait-age";
+import type { BridgeAttentionKind } from "@/lib/bridge/attention-projection";
+import { BRIDGE_ATTENTION_KIND_LABEL } from "@/lib/bridge/bridge-vocabulary";
+import type { BridgeInboxEntry } from "@/lib/bridge/inbox-model";
+import { classifyWaitAge, type WaitAgeTone } from "@/lib/bridge/wait-age";
 import type { WorkspacePrStatus } from "@/lib/pr-status";
 import { inboxRowStyles as styles } from "./inbox-row.styles";
 
 /** Which semantic family an entry belongs to; the Badge owns the colors. */
-export const INBOX_KIND_TONE: Record<FleetAttentionKind, BadgeTone> = {
+export const INBOX_KIND_TONE: Record<BridgeAttentionKind, BadgeTone> = {
   "user-input": "warning",
   approval: "warning",
   "run-failed": "danger",
@@ -38,7 +38,7 @@ export const INBOX_KIND_TONE: Record<FleetAttentionKind, BadgeTone> = {
 };
 
 export function InboxEntryIcon(props: {
-  kind: FleetAttentionKind;
+  kind: BridgeAttentionKind;
   prStatus?: WorkspacePrStatus;
 }) {
   switch (props.kind) {
@@ -52,7 +52,7 @@ export function InboxEntryIcon(props: {
     case "agent-run-stuck":
     case "tars-decision":
     case "tars-blocked":
-      return <StateMark state={FLEET_ATTENTION_WORK_STATE[props.kind]!} />;
+      return <StateMark state={BRIDGE_ATTENTION_WORK_STATE[props.kind]!} />;
     case "result-ready":
       return <CheckCircle2 className={sx(styles.needIcon)} aria-hidden="true" />;
     case "pr-ready-to-merge":
@@ -140,7 +140,7 @@ const WAIT_AGE_TICK_MS = 60_000;
  * recorded (`waitingSince`) is colored, and only the rows that block on the
  * user; the clock ticks only for those rows.
  */
-function useWaitTone(entry: FleetInboxEntry): WaitAgeTone {
+function useWaitTone(entry: BridgeInboxEntry): WaitAgeTone {
   const since = entry.tier === "blocking" ? entry.item?.waitingSince : undefined;
   const now = useNow(Boolean(since), WAIT_AGE_TICK_MS);
   return classifyWaitAge(since, now);
@@ -148,12 +148,12 @@ function useWaitTone(entry: FleetInboxEntry): WaitAgeTone {
 
 /**
  * One inbox entry as a row: its kind, when it began, the task it names, where
- * that task lives and what it says — the same in Fleet and in the bell. The
+ * that task lives and what it says — the same in Bridge and in the bell. The
  * surface adds what only it does: an inline answer (`body`), its actions, and
  * anything that opens under the row (`children`).
  */
 export function InboxRow(props: {
-  entry: FleetInboxEntry;
+  entry: BridgeInboxEntry;
   triggerId: string;
   /** The trigger's accessible name; the row adds the unread state to it. */
   triggerLabel: string;
@@ -181,13 +181,13 @@ export function InboxRow(props: {
   /**
    * One line: mark, title, where and what, age, then the body and actions on
    * the same line; anything that opens under the row takes the full width.
-   * Fleet's decision rail uses it so several requests fit above the board.
+   * Bridge's decision rail uses it so several requests fit above the board.
    */
   compact?: boolean;
   onFocus?: (event: FocusEvent<HTMLLIElement>) => void;
   onKeyDown?: (event: KeyboardEvent<HTMLLIElement>) => void;
 }) {
-  const { t } = useTranslation(["fleet"]);
+  const { t } = useTranslation(["bridge"]);
   const { entry } = props;
   const waitTone = useWaitTone(entry);
   const timeStyle = WAIT_TONE_STYLE[waitTone];
@@ -201,9 +201,9 @@ export function InboxRow(props: {
     return (
       <li
         ref={props.rowRef}
-        className={sx(styles.row, styles.rowCompact, props.selected && styles.rowSelected, props.rowStyle, Boolean(props.selectionKey) && fleetSelectionRowMarker)}
-        data-fleet-select-key={props.selectionKey}
-        data-fleet-attention-row={entry.item ? entry.id : undefined}
+        className={sx(styles.row, styles.rowCompact, props.selected && styles.rowSelected, props.rowStyle, Boolean(props.selectionKey) && bridgeSelectionRowMarker)}
+        data-bridge-select-key={props.selectionKey}
+        data-bridge-attention-row={entry.item ? entry.id : undefined}
         data-inbox-entry={entry.id}
         data-unread={entry.unread ? "true" : undefined}
         onFocus={props.onFocus}
@@ -218,7 +218,7 @@ export function InboxRow(props: {
           xstyle={[styles.rowTrigger, styles.rowTriggerCompact, focusRing.ringInset]}
           aria-label={
             entry.unread
-              ? t("fleet:inbox.unreadLabel", { label: props.triggerLabel })
+              ? t("bridge:inbox.unreadLabel", { label: props.triggerLabel })
               : props.triggerLabel
           }
           {...props.triggerProps}
@@ -226,7 +226,7 @@ export function InboxRow(props: {
           onClick={props.onActivate}
         >
           {entry.unread ? <span aria-hidden="true" className={sx(styles.unreadDot)} /> : null}
-          <span className={sx(styles.compactMark)} title={FLEET_ATTENTION_KIND_LABEL[entry.kind]}>
+          <span className={sx(styles.compactMark)} title={BRIDGE_ATTENTION_KIND_LABEL[entry.kind]}>
             <InboxEntryIcon kind={entry.kind} prStatus={entry.item?.prStatus} />
           </span>
           <span className={sx(styles.rowTitle, styles.compactTitle)}>{entry.title}</span>
@@ -249,9 +249,9 @@ export function InboxRow(props: {
   return (
     <li
       ref={props.rowRef}
-      className={sx(styles.row, props.selected && styles.rowSelected, props.rowStyle, Boolean(props.selectionKey) && fleetSelectionRowMarker)}
-      data-fleet-select-key={props.selectionKey}
-      data-fleet-attention-row={entry.item ? entry.id : undefined}
+      className={sx(styles.row, props.selected && styles.rowSelected, props.rowStyle, Boolean(props.selectionKey) && bridgeSelectionRowMarker)}
+      data-bridge-select-key={props.selectionKey}
+      data-bridge-attention-row={entry.item ? entry.id : undefined}
       data-inbox-entry={entry.id}
       data-unread={entry.unread ? "true" : undefined}
       onFocus={props.onFocus}
@@ -266,7 +266,7 @@ export function InboxRow(props: {
         xstyle={[styles.rowTrigger, focusRing.ringInset]}
         aria-label={
           entry.unread
-            ? t("fleet:inbox.unreadLabel", { label: props.triggerLabel })
+            ? t("bridge:inbox.unreadLabel", { label: props.triggerLabel })
             : props.triggerLabel
         }
         {...props.triggerProps}
@@ -277,7 +277,7 @@ export function InboxRow(props: {
           {entry.unread ? <span aria-hidden="true" className={sx(styles.unreadDot)} /> : null}
           <Badge variant="outlined" tone={INBOX_KIND_TONE[entry.kind]} xstyle={styles.needBadge}>
             <InboxEntryIcon kind={entry.kind} prStatus={entry.item?.prStatus} />
-            {FLEET_ATTENTION_KIND_LABEL[entry.kind]}
+            {BRIDGE_ATTENTION_KIND_LABEL[entry.kind]}
           </Badge>
           <span className={sx(styles.rowTime, timeStyle)} data-wait-tone={waitTone}>
             {formatTimeAgo(entry.at)}

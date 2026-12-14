@@ -4,7 +4,7 @@ import { createRequire } from "node:module";
 import { spawnSync } from "node:child_process";
 import path from "node:path";
 
-for (const scenario of ["turn", "child", "run"]) test(`cleanup and Fleet share persisted ${scenario} eligibility`, () => {
+for (const scenario of ["turn", "child", "run"]) test(`cleanup and Bridge share persisted ${scenario} eligibility`, () => {
   mkdirSync("test-results", { recursive: true });
   const root = mkdtempSync(path.resolve("test-results/cleanup-running-"));
   try {

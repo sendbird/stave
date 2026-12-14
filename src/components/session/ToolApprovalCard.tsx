@@ -228,7 +228,7 @@ function TrustedRuleNote(props: { entry: string }) {
 export type ToolApprovalCardProps = {
   part: ApprovalPart;
   onDecide: (decision: ToolApprovalDecision) => void;
-  /** `compact` outside the transcript: the composer, a child slot, Fleet. */
+  /** `compact` outside the transcript: the composer, a child slot, Bridge. */
   density?: "default" | "compact" | "grouped";
   /** Controlled in-flight state; omit to let the card track its own. */
   busy?: boolean;

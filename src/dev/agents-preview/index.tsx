@@ -11,7 +11,7 @@ import { sx } from "@/components/aui/utils/stylex";
 import type { AgentAssignment } from "@/lib/agents/assign";
 import { duplicateAgent } from "@/lib/agents/library";
 import { BUILTIN_AGENTS, getBuiltinAgent } from "@/lib/agents/starters";
-import { EMPTY_FLEET_ATTENTION, useFleetAttentionStore } from "@/store/fleet-attention-store";
+import { EMPTY_BRIDGE_ATTENTION, useBridgeAttentionStore } from "@/store/bridge-attention-store";
 import { applyCustomTheme, applyThemeClass, applyUiDensity } from "@/lib/themes/apply";
 import { BUILTIN_CUSTOM_THEMES } from "@/lib/themes/builtin-themes";
 import { useAppStore } from "@/store/app.store";
@@ -182,7 +182,7 @@ export function AgentsPreview() {
     if (params.get("lang")) applyAppLocale(params.get("lang"));
     installBridgeStubs();
     applyUiDensity({ density: params.get("density") === "compact" ? "compact" : "regular" });
-    useFleetAttentionStore.setState({ snapshot: { ...EMPTY_FLEET_ATTENTION, items: [{
+    useBridgeAttentionStore.setState({ snapshot: { ...EMPTY_BRIDGE_ATTENTION, items: [{
       id: "spacing-request", kind: "user-input", priority: 1, source: "live",
       repositoryPath: PREVIEW_ASSIGNMENT.repositoryPath, repositoryName: "preview-repo",
       workspaceId: "preview-workspace", workspaceName: "Settings",
@@ -196,8 +196,8 @@ export function AgentsPreview() {
       description: "Use for small UI fixes that must keep the design tokens and keyboard order.",
       appearance: { color: "violet" as const },
     };
-    const attention = useFleetAttentionStore.getState().snapshot;
-    useFleetAttentionStore.setState({ snapshot: { ...attention, blockingItems: attention.items } });
+    const attention = useBridgeAttentionStore.getState().snapshot;
+    useBridgeAttentionStore.setState({ snapshot: { ...attention, blockingItems: attention.items } });
     useAgentAssignmentsStore.setState({ byTaskId: indexAssignmentsByTask([{ ...PREVIEW_ASSIGNMENT, agent: custom }]), loaded: true });
     useAppStore.getState().updateSettings({
       patch: {

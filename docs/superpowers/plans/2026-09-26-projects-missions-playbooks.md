@@ -27,13 +27,13 @@ files that were planned but never created, stays out of the tracked docs.
 | 9 | Missions | `feat(missions): perform pull request stages as stave actions` |
 | 10 | Missions | `feat(missions): show missions in turn activity, panel and transcript`; `feat(missions): add mission report actions and show wake-ups`; `feat(missions): give mission surfaces one layout and hierarchy` |
 | 11 | Playbooks | `feat(playbooks): add the playbook builder and start mission sheet` |
-| 12 | Fleet | `feat(fleet): route mission attention, lanes and notifications` |
+| 12 | Bridge | `feat(bridge): route mission attention, lanes and notifications` |
 | 13 | Missions | `test(missions): cover request to pr end to end and document missions` |
 | 14 | Projects | `feat(projects): add project domain, storage and coordinator policy` |
 | 15 | Projects | `feat(projects): let coordinators start and review missions` |
 | 16 | Projects | `feat(projects): wake coordinators when their missions change` |
 | 17 | Projects | `feat(projects): scope memory and collect a project library` |
-| 18 | Projects | `feat(projects): add the project home, sidebar list and fleet rollup` |
+| 18 | Projects | `feat(projects): add the project home, sidebar list and bridge rollup` |
 | 19 | Projects | `test(projects): cover a two-mission project end to end and document projects` |
 
 Release note: the changes from 14 on reuse the word "Project" for a goal.
@@ -236,7 +236,7 @@ copy.
 | `Project`, `projects`, `registerProject`, `loadNormalizedProjects` | `Repository`, `repositories`, `registerRepository`, `loadNormalizedRepositories` |
 | `project-memory*`, table `project_memories`, `project_memory_settings` | `repository-memory*`, `repository_memories`, `repository_memory_settings` |
 | MCP `stave_list_projects`, `stave_register_project`, `stave_list_project_memories`, every `projectPath` parameter | `stave_list_repositories`, `stave_register_repository`, `stave_list_memories`, `repositoryPath` |
-| Fleet control identity `projectPath + workspaceId + taskId + turnId` | `repositoryPath + …` |
+| Bridge control identity `projectPath + workspaceId + taskId + turnId` | `repositoryPath + …` |
 | UI "Projects" sidebar view, Settings → Projects, "Project instructions", "Add project", Crane "Project mappings" | "Repositories", Settings → Repositories, "Repository instructions", "Add repository", "Repository mappings" |
 | the Project instructions and Project memory feature pages | `docs/features/repository-instructions.md`, `docs/features/repository-memory.md` |
 
@@ -427,7 +427,7 @@ As-built:
   - `mission-report` (evidence, report and lanes)
   - `automatic-turn-owner`
   - additions to `wake-up-runtime`, `wake-up-policy`,
-    `fleet-sidebar-work-queue` and `agent-platform-boundaries`
+    `bridge-sidebar-work-queue` and `agent-platform-boundaries`
   - fixture `tests/fixtures/agent-run-fixtures.ts`
 - Gates: typecheck, typecheck-main, focused tests (209), `bun run test:ci`.
 
@@ -671,7 +671,7 @@ As-built (PR 10a):
     A registered temporary migration `right-rail-mission-panel` maps saved
     layouts.
   - The collaboration components moved to a team folder (since folded
-    away: its last request helpers now live in `src/lib/fleet/`), and
+    away: its last request helpers now live in `src/lib/bridge/`), and
     `CollaborationPanel` became `TeamSection`, which renders below the
     mission.
   - The panel shows goal, status and age, check-ins, and Done when with
@@ -752,7 +752,7 @@ As-built (PR 10b and the design pass):
 - [x] `731b2510 feat(missions): give mission surfaces one layout and
   hierarchy` (fold into PR 10b when publishing):
   - `StageTrack.tsx`: one segment per stage, colored by status, names under
-    it when wide; shared by bar, panel and Fleet.
+    it when wide; shared by bar, panel and Bridge.
   - Mission bar is a shelf (`turn-activity-surface`, top radius, 0.75rem
     tuck) that shares the turn header geometry (12px inset, 24px mark slot,
     10px gap) so both lines start in one column. It leads with
@@ -800,11 +800,11 @@ As-built (PR 11, `df5b3a5d`):
 - [x] Tests: mission-start-consent, pre-start-checks, playbook-library,
   playbook-editor, e2e playbooks (4, run locally with Playwright).
 
-### PR 12 — `feat(fleet): route mission attention, lanes and notifications`
+### PR 12 — `feat(bridge): route mission attention, lanes and notifications`
 
 As-built (PR 12, `688f210b`):
 
-- [x] `src/store/fleet-agent-runs-store.ts`: active missions across workspaces
+- [x] `src/store/bridge-agent-runs-store.ts`: active missions across workspaces
   (list + get, `missions:changed`), raises mission notifications through
   `persistRendererNotifications` (sound, OS notification, toast; announced
   only when newly stored), batched sign-off reminder
@@ -816,9 +816,9 @@ As-built (PR 12, `688f210b`):
   (`src/lib/agent-runs/notifications.ts`). Deviation: renderer-raised rather
   than host-raised, because only renderer notifications get OS
   notifications and sounds.
-- [x] Fleet attention kinds `mission-sign-off` / `-blocked` / `-stuck`
-  (blocking, ordered with approvals), a sign-off button on the Fleet row
-  (same command and identity check), `FleetMissionStrip` on workspace cards,
+- [x] Bridge attention kinds `mission-sign-off` / `-blocked` / `-stuck`
+  (blocking, ordered with approvals), a sign-off button on the Bridge row
+  (same command and identity check), `BridgeMissionStrip` on workspace cards,
   mission lanes in the work queue (`useSidebarWorkQueueGroups`).
 - [x] Turn budget on sign-off cards and the panel (deviation: no spend yet).
 - [x] Ratchets lowered: `schemas.ts` 1620, `notification-store.ts` 488,
@@ -889,15 +889,15 @@ As-built (PR 17, `a331b3d3`):
   candidates unless auto-accept is on.
 - [x] Library links from mission reports, classified and grouped by mission.
 
-### PR 18 — `feat(projects): add the project home, sidebar list and fleet rollup`
+### PR 18 — `feat(projects): add the project home, sidebar list and bridge rollup`
 
 As-built (PR 18, `0cbffec0`):
 
 - [x] components/projects (removed): Projects view (list + picker below 60rem),
   project home (header chips, coordinator summary, Needs you / Running / Done
   lanes on one row grid, Memory / Library / Settings tabs), New project dialog
-  (goal, coordinator choice, ask-first option), Fleet rollup.
-- [x] `SidebarPrimaryNav` (Fleet View, Projects and open projects),
+  (goal, coordinator choice, ask-first option), Bridge rollup.
+- [x] `SidebarPrimaryNav` (Bridge View, Projects and open projects),
   `openProjects` app surface, palette entries, `useProjectsSync`.
 - [x] Preview `?stavePreview=projects` (`&empty=1`); Lens pass light and dark.
 - Deviations: the coordinator conversation opens in its task (**Open
@@ -924,7 +924,7 @@ Built after the twenty changes, closing deviations the As-built notes list:
 
 - [x] `feat(missions): show what missions and projects spend` —
   `src/lib/agent-runs/usage.ts` sums provider-reported turn usage; the sign-off
-  card, Mission panel, report, Fleet strip and project home show it.
+  card, Mission panel, report, Bridge strip and project home show it.
 - [x] `feat(missions): start a mission at a later stage` — **Start at** in the
   Start sheet; earlier stages are recorded as skipped.
 - [x] `feat(projects): choose the model a project mission runs on` — a model in
@@ -952,5 +952,5 @@ Built after the twenty changes, closing deviations the As-built notes list:
   needing work, a schedule, **Start on its own**), evaluated by
   supervision/proposal-runtime.ts (removed) with occurrences in
   `mission_trigger_seen` and proposals in `mission_proposals`; Issues →
-  **Proposed**, Fleet's **N proposed**, `stave_propose_mission` and the
+  **Proposed**, Bridge's **N proposed**, `stave_propose_mission` and the
   **Triage requests** template.

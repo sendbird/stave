@@ -12,8 +12,8 @@ import { SignOffCard } from "@/components/agent-runs/SignOffCard";
 import { EvidenceList } from "@/components/agent-runs/EvidenceList";
 import { StageDividerView } from "@/components/agent-runs/StageDivider";
 import { AgentRunPromptRow, AgentRunStageCard } from "@/components/agent-runs/AgentRunPrompt";
-import { FleetAgentRunStrip } from "@/components/agent-runs/FleetAgentRunStrip";
-import { useFleetAgentRunsStore } from "@/store/fleet-agent-runs-store";
+import { BridgeAgentRunStrip } from "@/components/agent-runs/BridgeAgentRunStrip";
+import { useBridgeAgentRunsStore } from "@/store/bridge-agent-runs-store";
 import { WakeUpSectionView } from "@/components/agent-runs/WakeUpSection";
 import type { WakeUp } from "@/lib/supervision/wake-up-policy";
 import type { AgentRunDetail } from "@/lib/agent-runs/api";
@@ -30,7 +30,7 @@ import { createWorkflowFromStarter, findWorkflowStarter } from "@/dev/fixtures/l
 import { applyAppLocale } from "@/i18n";
 import { applyCustomTheme, applyThemeClass } from "@/lib/themes/apply";
 import { BUILTIN_CUSTOM_THEMES } from "@/lib/themes/builtin-themes";
-import { agentRunFleetDetails, AgentRunPreviewCases } from "./agent-run-cases";
+import { agentRunBridgeDetails, AgentRunPreviewCases } from "./agent-run-cases";
 import { buildAgentRunFixtures } from "./agent-run-fixtures";
 import { PlanVisibilityCases } from "./plan-visibility-cases";
 import { StageProgressCases, type ProgressCase } from "./progress-cases";
@@ -258,17 +258,17 @@ const previewWakeUp = {
   trigger: { kind: "schedule", schedule: { every: 1, unit: "hours" } },
 } as unknown as WakeUp;
 
-function seedFleetAgentRuns() {
+function seedBridgeAgentRuns() {
   const as = (detail: AgentRunDetail, id: string, workspaceId: string) => ({
     ...detail,
     agentRun: { ...detail.agentRun, id, workspaceId },
   });
-  useFleetAgentRunsStore.setState({
+  useBridgeAgentRunsStore.setState({
     details: {
-      "fleet-sign-off": as(signOff, "fleet-sign-off", "fleet-a"),
-      "fleet-live": as(live, "fleet-live", "fleet-b"),
-      "fleet-stuck": as(stuck, "fleet-stuck", "fleet-c"),
-      ...agentRunFleetDetails(),
+      "bridge-sign-off": as(signOff, "bridge-sign-off", "bridge-a"),
+      "bridge-live": as(live, "bridge-live", "bridge-b"),
+      "bridge-stuck": as(stuck, "bridge-stuck", "bridge-c"),
+      ...agentRunBridgeDetails(),
     },
   });
 }
@@ -288,7 +288,7 @@ export function AgentRunPreview() {
   useLayoutEffect(() => { applyAppLocale(params.get("lang") ?? "en"); }, []);
   const now = Date.now();
   const actions = { onTakeOver: () => {}, onResume: () => {}, onOpenPanel: () => {} };
-  useLayoutEffect(() => { if (params.get("only") !== "plan-visibility") seedFleetAgentRuns(); }, []);
+  useLayoutEffect(() => { if (params.get("only") !== "plan-visibility") seedBridgeAgentRuns(); }, []);
   const width = Number(params.get("w")) || null;
   if (params.get("only") === "progress") {
     const runs = buildAgentRunFixtures(new Date(now - 4 * 60_000));
@@ -328,15 +328,15 @@ export function AgentRunPreview() {
               </div>
             </section>
           ))}
-          <section className={sx(styles.case)} data-preview-case="Fleet">
-            <p className={sx(styles.caption)}>Fleet workspace cards</p>
-            <div className={sx(styles.fleet)}>
-              {(["fleet-a", "fleet-b", "fleet-c", "fleet-f"] as const).map((workspaceId) => (
-                <div key={workspaceId} className={sx(styles.fleetCard)}>
-                  <div className={sx(styles.fleetHeader)}>
+          <section className={sx(styles.case)} data-preview-case="Bridge">
+            <p className={sx(styles.caption)}>Bridge workspace cards</p>
+            <div className={sx(styles.bridge)}>
+              {(["bridge-a", "bridge-b", "bridge-c", "bridge-f"] as const).map((workspaceId) => (
+                <div key={workspaceId} className={sx(styles.bridgeCard)}>
+                  <div className={sx(styles.bridgeHeader)}>
                     <strong>{workspaceId}</strong>
                   </div>
-                  <FleetAgentRunStrip workspaceId={workspaceId} onOpen={() => {}} />
+                  <BridgeAgentRunStrip workspaceId={workspaceId} onOpen={() => {}} />
                 </div>
               ))}
             </div>
@@ -443,17 +443,17 @@ export function AgentRunPreview() {
           </div>
         </section>
 
-        <section className={sx(styles.case)} data-preview-case="Fleet">
-          <p className={sx(styles.caption)}>Fleet workspace cards</p>
-          <div className={sx(styles.fleet)}>
-            {(["fleet-a", "fleet-b", "fleet-c"] as const).map((workspaceId, index) => (
-              <div key={workspaceId} className={sx(styles.fleetCard)}>
-                <div className={sx(styles.fleetHeader)}>
+        <section className={sx(styles.case)} data-preview-case="Bridge">
+          <p className={sx(styles.caption)}>Bridge workspace cards</p>
+          <div className={sx(styles.bridge)}>
+            {(["bridge-a", "bridge-b", "bridge-c"] as const).map((workspaceId, index) => (
+              <div key={workspaceId} className={sx(styles.bridgeCard)}>
+                <div className={sx(styles.bridgeHeader)}>
                   <strong>{["billing-overflow", "csv-export", "header-refactor"][index]}</strong>
                   <span className={sx(styles.caption)}>acme/app</span>
                 </div>
-                <FleetAgentRunStrip workspaceId={workspaceId} onOpen={() => {}} />
-                <div className={sx(styles.fleetTasks)}>1 task</div>
+                <BridgeAgentRunStrip workspaceId={workspaceId} onOpen={() => {}} />
+                <div className={sx(styles.bridgeTasks)}>1 task</div>
               </div>
             ))}
           </div>
@@ -587,8 +587,8 @@ const styles = stylex.create({
     borderRadius: vars["--aui-radius-panel"],
     backgroundColor: vars["--aui-color-surface"],
   },
-  fleet: { display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(16rem, 1fr))", gap: vars["--aui-space-12"] },
-  fleetCard: {
+  bridge: { display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(16rem, 1fr))", gap: vars["--aui-space-12"] },
+  bridgeCard: {
     display: "flex",
     flexDirection: "column",
     borderWidth: 1,
@@ -598,8 +598,8 @@ const styles = stylex.create({
     backgroundColor: vars["--aui-color-surface"],
     overflow: "hidden",
   },
-  fleetHeader: { display: "flex", flexDirection: "column", gap: 2, padding: vars["--aui-space-12"], fontSize: vars["--aui-font-size-body"] },
-  fleetTasks: {
+  bridgeHeader: { display: "flex", flexDirection: "column", gap: 2, padding: vars["--aui-space-12"], fontSize: vars["--aui-font-size-body"] },
+  bridgeTasks: {
     padding: vars["--aui-space-12"],
     borderTopWidth: 1,
     borderTopStyle: "solid",

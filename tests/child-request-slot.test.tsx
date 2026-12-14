@@ -102,7 +102,7 @@ describe("child requests in the parent composer", () => {
 
   test("approving from the parent answers the child's request and settles its notification", async () => {
     const { useAppStore } = await import("@/store/app.store");
-    const { respondToFleetInteraction } = await import("@/lib/fleet/interaction-respond");
+    const { respondToBridgeInteraction } = await import("@/lib/bridge/interaction-respond");
     const { selectDelegatedInteractionRequests } = await import("@/lib/notifications/delegated-attention");
     const select = () => selectDelegatedInteractionRequests({ notifications: useAppStore.getState().notifications,
       taskId: "parent", repositoryPath: REPOSITORY_PATH, now: Date.parse(NOW) });
@@ -110,7 +110,7 @@ describe("child requests in the parent composer", () => {
     expect(request.identity).toEqual({ repositoryPath: REPOSITORY_PATH, workspaceId: "child-workspace", taskId: "child",
       turnId: "child-turn", kind: "approval", requestId: "approval-1", messageId: "approval-message" });
 
-    expect(respondToFleetInteraction(request.identity, { kind: "approval", approved: true })).toMatchObject({ ok: true, messageId: "approval-message" });
+    expect(respondToBridgeInteraction(request.identity, { kind: "approval", approved: true })).toMatchObject({ ok: true, messageId: "approval-message" });
     await flush();
 
     expect(responses).toEqual([{ kind: "approval", workspaceId: "child-workspace", taskId: "child", requestId: "approval-1", approved: true }]);
@@ -122,10 +122,10 @@ describe("child requests in the parent composer", () => {
   for (const response of [{ answers: { "Which branch?": "Current" } }, { denied: true }]) {
     test(`a child's question settles after the host accepts ${response.denied ? "a decline" : "an answer"}`, async () => {
       const { useAppStore } = await import("@/store/app.store");
-      const { respondToFleetInteraction } = await import("@/lib/fleet/interaction-respond");
+      const { respondToBridgeInteraction } = await import("@/lib/bridge/interaction-respond");
       const identity = { repositoryPath: REPOSITORY_PATH, workspaceId: "child-workspace", taskId: "child", turnId: "child-turn",
         kind: "user-input" as const, requestId: "question-1", messageId: "question-message" };
-      const dispatch = respondToFleetInteraction(identity, { kind: "user-input", ...response });
+      const dispatch = respondToBridgeInteraction(identity, { kind: "user-input", ...response });
       if (!dispatch.ok) throw new Error(dispatch.reason);
       await expect(dispatch.delivery).resolves.toEqual({ status: "delivered" });
       expect(responses).toMatchObject([{ kind: "user-input", workspaceId: "child-workspace", taskId: "child", requestId: "question-1",
@@ -136,13 +136,13 @@ describe("child requests in the parent composer", () => {
 
   test("a transport failure stays answerable and is reported to the parent", async () => {
     const { useAppStore } = await import("@/store/app.store");
-    const { respondToFleetInteraction } = await import("@/lib/fleet/interaction-respond");
+    const { respondToBridgeInteraction } = await import("@/lib/bridge/interaction-respond");
     window.api.localMcp!.respondUserInput = async () => ({
       ok: false, reason: "write-failed", message: "Provider connection closed",
     });
     const identity = { repositoryPath: REPOSITORY_PATH, workspaceId: "child-workspace", taskId: "child", turnId: "child-turn",
       kind: "user-input" as const, requestId: "question-1", messageId: "question-message" };
-    const dispatch = respondToFleetInteraction(identity, { kind: "user-input", denied: true });
+    const dispatch = respondToBridgeInteraction(identity, { kind: "user-input", denied: true });
     if (!dispatch.ok) throw new Error(dispatch.reason);
     await expect(dispatch.delivery).resolves.toEqual({ status: "failed", message: "Provider connection closed" });
     const state = useAppStore.getState();
@@ -153,13 +153,13 @@ describe("child requests in the parent composer", () => {
 
   test("a definitive host refusal settles the expired question without recording the selected answer", async () => {
     const { useAppStore } = await import("@/store/app.store");
-    const { respondToFleetInteraction } = await import("@/lib/fleet/interaction-respond");
+    const { respondToBridgeInteraction } = await import("@/lib/bridge/interaction-respond");
     window.api.localMcp!.respondUserInput = async () => ({
       ok: false, reason: "request-interrupted", message: "The child turn ended",
     });
     const identity = { repositoryPath: REPOSITORY_PATH, workspaceId: "child-workspace", taskId: "child", turnId: "child-turn",
       kind: "user-input" as const, requestId: "question-1", messageId: "question-message" };
-    expect(respondToFleetInteraction(identity, { kind: "user-input", denied: true }).ok).toBe(true);
+    expect(respondToBridgeInteraction(identity, { kind: "user-input", denied: true }).ok).toBe(true);
     await flush();
     const state = useAppStore.getState();
     expect(state.notifications.find(({ id }) => id === questionNotification.id)?.resolvedAt).toEqual(expect.any(String));
@@ -169,10 +169,10 @@ describe("child requests in the parent composer", () => {
 
   test("a response prepared for another child turn is refused", async () => {
     const { useAppStore } = await import("@/store/app.store");
-    const { respondToFleetInteraction } = await import("@/lib/fleet/interaction-respond");
+    const { respondToBridgeInteraction } = await import("@/lib/bridge/interaction-respond");
     useAppStore.setState((state) => ({ workspaceRuntimeCacheById: { "child-workspace": {
       ...state.workspaceRuntimeCacheById["child-workspace"]!, activeTurnIdsByTask: { child: "replacement-turn" } } } }));
-    const result = respondToFleetInteraction({ repositoryPath: REPOSITORY_PATH, workspaceId: "child-workspace", taskId: "child",
+    const result = respondToBridgeInteraction({ repositoryPath: REPOSITORY_PATH, workspaceId: "child-workspace", taskId: "child",
       turnId: "child-turn", kind: "approval", requestId: "approval-1", messageId: "approval-message" }, { kind: "approval", approved: true });
     await flush();
     expect(result.ok).toBe(false);
@@ -195,7 +195,7 @@ describe("child requests in the parent composer", () => {
     expect(settled).toContain(close);
     // Not proven over: still answerable, not yet found, being delivered, or
     // unreadable (the request may still be waiting). Closing any of them would
-    // hide a live request from this composer and from Fleet.
+    // hide a live request from this composer and from Bridge.
     expect(render({ pending, settled: false })).not.toContain(close);
     expect(render({ settled: false })).toContain("Loading request…");
     expect(render({ settled: false })).not.toContain(close);
@@ -259,8 +259,8 @@ describe("child requests in the parent composer", () => {
     });
 
     test("Continue says the question can no longer be answered, so the card can be closed", async () => {
-      const { respondToFleetInteraction } = await import("@/lib/fleet/interaction-respond");
-      const dispatch = respondToFleetInteraction(identity, { kind: "user-input", answers: { "Which scope?": "Focused" } });
+      const { respondToBridgeInteraction } = await import("@/lib/bridge/interaction-respond");
+      const dispatch = respondToBridgeInteraction(identity, { kind: "user-input", answers: { "Which scope?": "Focused" } });
       if (!dispatch.ok) throw new Error(dispatch.reason);
       const outcome = await dispatch.delivery;
       expect(outcome).toMatchObject({ status: "failed", unanswerable: true });
@@ -273,8 +273,8 @@ describe("child requests in the parent composer", () => {
     });
 
     test("Decline to answer closes the question and its notification", async () => {
-      const { respondToFleetInteraction } = await import("@/lib/fleet/interaction-respond");
-      const dispatch = respondToFleetInteraction(identity, { kind: "user-input", denied: true });
+      const { respondToBridgeInteraction } = await import("@/lib/bridge/interaction-respond");
+      const dispatch = respondToBridgeInteraction(identity, { kind: "user-input", denied: true });
       if (!dispatch.ok) throw new Error(dispatch.reason);
       await expect(dispatch.delivery).resolves.toEqual({ status: "delivered" });
       expect(followUps).toEqual([]);
@@ -287,11 +287,11 @@ describe("child requests in the parent composer", () => {
 
   test("an approval the host no longer has waiting settles instead of failing again", async () => {
     const { useAppStore } = await import("@/store/app.store");
-    const { respondToFleetInteraction } = await import("@/lib/fleet/interaction-respond");
+    const { respondToBridgeInteraction } = await import("@/lib/bridge/interaction-respond");
     window.api.localMcp!.respondApproval = async () => ({
       ok: false, reason: "request-interrupted", message: "No active turn found for task child.",
     });
-    const dispatch = respondToFleetInteraction({ repositoryPath: REPOSITORY_PATH, workspaceId: "child-workspace", taskId: "child",
+    const dispatch = respondToBridgeInteraction({ repositoryPath: REPOSITORY_PATH, workspaceId: "child-workspace", taskId: "child",
       turnId: "child-turn", kind: "approval", requestId: "approval-1", messageId: "approval-message" }, { kind: "approval", approved: true });
     if (!dispatch.ok) throw new Error(dispatch.reason);
     await expect(dispatch.delivery).resolves.toEqual({ status: "skipped" });

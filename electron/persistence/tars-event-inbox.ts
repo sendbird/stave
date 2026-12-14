@@ -279,14 +279,14 @@ export class TarsEventInbox {
 
   /**
    * When the user last acted toward Tars other than by typing: a decision
-   * answer, a Confirm or any control click (Tars, Fleet, task view).
+   * answer, a Confirm or any control click (Tars, Bridge, task view).
    * Automatic controls and Tars-authored closures never replenish the budget.
    */
   private lastUserClickAt(): string | null {
     const tables = new Set((this.db.prepare(`SELECT name FROM sqlite_master WHERE type = 'table'
       AND name IN ('tars_action_records', 'tars_decision_answers')`).all() as Array<{ name: string }>).map((row) => row.name));
     const times = [...tables].map((table) => (this.db.prepare(`SELECT MAX(created_at) AS at FROM ${table}
-      WHERE json_extract(body_json, '$.source') IN ('click', 'fleet', 'task', 'key', 'words', 'drag')`).get() as { at: string | null }).at);
+      WHERE json_extract(body_json, '$.source') IN ('click', 'bridge', 'task', 'key', 'words', 'drag')`).get() as { at: string | null }).at);
     return times.reduce<string | null>((latest, at) => at && (!latest || at > latest) ? at : latest, null);
   }
 
@@ -359,7 +359,7 @@ export class TarsEventInbox {
     }
     return Boolean(this.db.prepare(`SELECT 1 FROM tars_action_records WHERE created_at > ?
       AND json_extract(body_json, '$.action.responsibilityId') = ?
-      AND json_extract(body_json, '$.source') IN ('click', 'fleet', 'task', 'key', 'words', 'drag') LIMIT 1`).get(at, responsibilityId));
+      AND json_extract(body_json, '$.source') IN ('click', 'bridge', 'task', 'key', 'words', 'drag') LIMIT 1`).get(at, responsibilityId));
   }
 
   /** Whether the user acted toward Tars in any way after this time; that clears an old exhaustion notice. */

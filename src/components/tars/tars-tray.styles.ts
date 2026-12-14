@@ -224,13 +224,13 @@ export const tarsFlowStyles = stylex.create({
   node: { display: "flex", flexDirection: "column", gap: vars["--aui-space-2"], minWidth: 0, paddingBlock: vars["--aui-space-4"], paddingInline: vars["--aui-space-4"] },
   nodeLabel: { margin: 0, color: vars["--aui-color-text-muted"], fontSize: vars["--aui-font-size-row"], lineHeight: vars["--aui-line-height-control"] },
   nodeText: { margin: 0, color: vars["--aui-color-text"], fontSize: vars["--aui-font-size-row"], lineHeight: vars["--aui-line-height-control"], overflowWrap: "anywhere" },
-  /** A stage node is the Fleet link for its task: the whole row is the hit target. */
+  /** A stage node is the Bridge link for its task: the whole row is the hit target. */
   stageButton: {
     display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "flex-start", gap: vars["--aui-space-8"], width: "100%", minWidth: 0,
     minHeight: vars["--aui-control-height-sm"], paddingBlock: vars["--aui-space-4"], paddingInline: vars["--aui-space-4"],
     borderRadius: vars["--aui-radius-control"], textAlign: "start", fontSize: "inherit", whiteSpace: "normal",
   },
-  /** A node that opens the side view, with its Fleet menu at the end of the row. */
+  /** A node that opens the side view, with its Bridge menu at the end of the row. */
   nodeRow: { display: "flex", alignItems: "flex-start", gap: vars["--aui-space-4"], minWidth: 0 },
   nodeMain: { display: "flex", flexDirection: "column", flex: 1, minWidth: 0 },
   /** The completion node's text inside its button keeps the button's own pad. */

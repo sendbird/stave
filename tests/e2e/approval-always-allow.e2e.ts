@@ -18,8 +18,8 @@ type SeededApproval = {
 const KEYS_A: SeededApproval = {
   requestId: "approval-keys",
   description: "Run the focused tests",
-  input: "bun test tests/fleet",
-  trustedToolEntry: "bash:bun test tests/fleet",
+  input: "bun test tests/bridge",
+  trustedToolEntry: "bash:bun test tests/bridge",
 };
 const KEYS_B: SeededApproval = {
   requestId: "approval-other",
@@ -249,45 +249,45 @@ test("a subagent's request names it on the card and in the row's details, beside
 
 async function seedBridge(page: Page, args: { managed: boolean }) {
   await page.addInitScript((managed) => {
-    const repositoryPath = "/tmp/stave-fleet-always";
-    const workspaceId = "ws-fleet-always";
-    const taskId = "task-fleet-always";
+    const repositoryPath = "/tmp/stave-bridge-always";
+    const workspaceId = "ws-bridge-always";
+    const taskId = "task-bridge-always";
     const snapshot = {
       activeTaskId: taskId,
       openTaskTabIds: [taskId],
       activeSurface: { kind: "task", taskId },
       tasks: [{
-        id: taskId, title: "Fleet always", provider: "codex", updatedAt: "2026-11-03T01:00:00.000Z",
+        id: taskId, title: "Bridge always", provider: "codex", updatedAt: "2026-11-03T01:00:00.000Z",
         unread: false, archivedAt: null,
         // A delegated child: managed through its host, and still shown in
         // Bridge because only the parent's owner can answer it.
-        ...(managed ? { controlMode: "managed", controlOwner: "external", parentTaskId: "task-fleet-parent" } : {}),
+        ...(managed ? { controlMode: "managed", controlOwner: "external", parentTaskId: "task-bridge-parent" } : {}),
       }],
       messagesByTask: {
         [taskId]: [{
-          id: "message-fleet-approval", role: "assistant", model: "gpt-5.5", providerId: "codex", content: "",
-          turnId: "turn-fleet-always", startedAt: "2026-11-03T01:09:00.000Z",
+          id: "message-bridge-approval", role: "assistant", model: "gpt-5.5", providerId: "codex", content: "",
+          turnId: "turn-bridge-always", startedAt: "2026-11-03T01:09:00.000Z",
           parts: [{
             type: "approval", toolName: "bash", description: "Run the focused tests",
-            input: "bun test tests/fleet", requestId: "approval-fleet",
-            supportsAllowAlways: true, trustedToolEntry: "bash:bun test tests/fleet",
+            input: "bun test tests/bridge", requestId: "approval-bridge",
+            supportsAllowAlways: true, trustedToolEntry: "bash:bun test tests/bridge",
             state: "approval-requested",
           }],
         }],
       },
-      activeTurnIdsByTask: { [taskId]: "turn-fleet-always" },
+      activeTurnIdsByTask: { [taskId]: "turn-bridge-always" },
     };
     window.localStorage.setItem(
       "stave:workspace-fallback:v1",
-      JSON.stringify([{ id: workspaceId, name: "fleet-always", updatedAt: "2026-11-03T01:00:00.000Z", snapshot }]),
+      JSON.stringify([{ id: workspaceId, name: "bridge-always", updatedAt: "2026-11-03T01:00:00.000Z", snapshot }]),
     );
     window.localStorage.setItem(
       "stave-store",
       JSON.stringify({
         state: {
           repositoryPath,
-          repositoryName: "stave-fleet-always",
-          workspaces: [{ id: workspaceId, name: "fleet-always", updatedAt: "2026-11-03T01:00:00.000Z" }],
+          repositoryName: "stave-bridge-always",
+          workspaces: [{ id: workspaceId, name: "bridge-always", updatedAt: "2026-11-03T01:00:00.000Z" }],
           activeWorkspaceId: workspaceId,
           workspaceBranchById: { [workspaceId]: "main" },
           workspacePathById: { [workspaceId]: repositoryPath },
@@ -300,11 +300,11 @@ async function seedBridge(page: Page, args: { managed: boolean }) {
     window.localStorage.setItem(
       "stave:notifications-fallback:v1",
       JSON.stringify([{
-        id: "notification-fleet-always", kind: "task.approval_requested", title: "Fleet always",
-        body: "bash: Run the focused tests", repositoryPath, repositoryName: "stave-fleet-always",
-        workspaceId, workspaceName: "fleet-always", taskId, taskTitle: "Fleet always", turnId: "turn-fleet-always",
+        id: "notification-bridge-always", kind: "task.approval_requested", title: "Bridge always",
+        body: "bash: Run the focused tests", repositoryPath, repositoryName: "stave-bridge-always",
+        workspaceId, workspaceName: "bridge-always", taskId, taskTitle: "Bridge always", turnId: "turn-bridge-always",
         providerId: "codex",
-        action: { type: "approval", requestId: "approval-fleet", messageId: "message-fleet-approval" },
+        action: { type: "approval", requestId: "approval-bridge", messageId: "message-bridge-approval" },
         payload: {}, createdAt: "2026-11-03T01:10:00.000Z", readAt: null, resolvedAt: null, expiresAt: null,
       }]),
     );
@@ -333,11 +333,11 @@ async function seedBridge(page: Page, args: { managed: boolean }) {
     const turnStatus = await import("/src/lib/providers/turn-status.ts");
     const state = useAppStore.getState();
     useAppStore.setState({
-      activeTurnIdsByTask: { ...state.activeTurnIdsByTask, "task-fleet-always": "turn-fleet-always" },
+      activeTurnIdsByTask: { ...state.activeTurnIdsByTask, "task-bridge-always": "turn-bridge-always" },
       providerTurnActivityByTask: turnStatus.startProviderTurnActivity({
         activityByTask: state.providerTurnActivityByTask,
-        taskId: "task-fleet-always",
-        turnId: "turn-fleet-always",
+        taskId: "task-bridge-always",
+        turnId: "turn-bridge-always",
         providerId: "codex",
         pendingInteraction: "approval",
         now: Date.now() - 12_000,
@@ -345,10 +345,10 @@ async function seedBridge(page: Page, args: { managed: boolean }) {
     });
   });
   await page.getByTestId("top-bar").getByRole("button", { name: "Open Bridge" }).click();
-  const row = page.locator("[data-bridge-row]").filter({ hasText: "Fleet always" });
+  const row = page.locator("[data-bridge-row]").filter({ hasText: "Bridge always" });
   await expect(row).toHaveCount(1);
   await row.click();
-  const panelCard = page.locator('[data-bridge-detail] section[data-approval-request-id="approval-fleet"]');
+  const panelCard = page.locator('[data-bridge-detail] section[data-approval-request-id="approval-bridge"]');
   await expect(panelCard).toBeVisible();
   return panelCard;
 }
@@ -359,7 +359,7 @@ test("Bridge offers Always allow by the same rule and answers its focused card's
   await card.getByRole("button", { name: "Deny" }).focus();
   await page.keyboard.press("ControlOrMeta+Enter");
   await expect.poll(() => answers(page)).toEqual([
-    expect.objectContaining({ requestId: "approval-fleet", approved: true }),
+    expect.objectContaining({ requestId: "approval-bridge", approved: true }),
   ]);
   expect((await answers(page))[0]?.scope).toBeUndefined();
 });
@@ -375,7 +375,7 @@ test("Bridge answers a verified blocking request in another project without swit
   await expect(page.locator("[data-bridge-row]")).toHaveCount(1);
   await page.evaluate(async () => {
     const { useAppStore } = await import("/src/store/app.store.ts");
-    const { useFleetAttentionStore } = await import("/src/store/fleet-attention-store.ts");
+    const { useBridgeAttentionStore } = await import("/src/store/bridge-attention-store.ts");
     const createdAt = new Date().toISOString();
     const sent: unknown[] = [];
     Object.assign(window, { bridgeHostRequests: sent });
@@ -402,8 +402,8 @@ test("Bridge answers a verified blocking request in another project without swit
     useAppStore.setState({ recentRepositories: [{ repositoryPath, repositoryName: "Second", workspaceDefaultById: { external: true }, workspaceBranchById: { external: "main" },
       workspaces: [{ id: "external", name: "Review", updatedAt: createdAt }],
     }] } as never);
-    useFleetAttentionStore.setState({ snapshot: {
-      ...useFleetAttentionStore.getState().snapshot,
+    useBridgeAttentionStore.setState({ snapshot: {
+      ...useBridgeAttentionStore.getState().snapshot,
       items: [{ kind: "approval", id: "approval-external", source: "notification", repositoryPath,
         repositoryName: "Second", workspaceId: "external", workspaceName: "Review", priority: 1, createdAt,
         taskId: "external-task", taskTitle: "Review the release", turnId: "external-turn",

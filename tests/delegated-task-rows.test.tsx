@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { DelegatedTaskRowActions } from "@/components/session/DelegatedTaskRows";
-import { FleetDelegationCards } from "@/components/layout/FleetDelegationCards";
+import { BridgeDelegationCards } from "@/components/layout/BridgeDelegationCards";
 import {
   DELEGATED_TASK_DETACHED_REASON,
   type DelegatedTaskActionResponse,
@@ -39,7 +39,7 @@ function renderRows(
   blockedByDelegationKey?: Record<string, "user-input" | "approval">,
 ) {
   return renderToStaticMarkup(
-    createElement(FleetDelegationCards, {
+    createElement(BridgeDelegationCards, {
       rows,
       errorByDelegationKey,
       blockedByDelegationKey,
@@ -53,7 +53,7 @@ function renderRows(
   );
 }
 
-describe("FleetDelegationCards", () => {
+describe("BridgeDelegationCards", () => {
   test("renders nothing at all when the task has no children", () => {
     expect(renderRows([])).toBe("");
   });
@@ -61,7 +61,7 @@ describe("FleetDelegationCards", () => {
   test("a listing that failed says so with Retry, instead of drawing no section", () => {
     const failed = (rows: readonly DelegatedTaskSummary[]) =>
       renderToStaticMarkup(
-        createElement(FleetDelegationCards, {
+        createElement(BridgeDelegationCards, {
           rows,
           busyDelegationKey: null,
           listError: "runs bridge unavailable",

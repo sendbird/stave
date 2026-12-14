@@ -8,7 +8,7 @@ for (const [lang, theme] of [["en", "light"], ["ko", "dark"]]) {
     const toggle = page.getByRole("switch", { name: title });
     await expect(toggle).not.toBeChecked();
     await expect(page.getByTestId("global-turn-limit")).toHaveCount(0);
-    await expect(page.locator("[data-fleet-activity-line]")).toHaveText(lang === "en" ? "Waiting for a free slot (3 ahead)" : "실행 자리 대기 중 (앞에 3개)");
+    await expect(page.locator("[data-bridge-activity-line]")).toHaveText(lang === "en" ? "Waiting for a free slot (3 ahead)" : "실행 자리 대기 중 (앞에 3개)");
     await toggle.click();
     const input = page.getByTestId("global-turn-limit");
     await expect(input).toHaveValue("4");

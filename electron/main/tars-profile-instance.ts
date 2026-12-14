@@ -21,7 +21,7 @@ export function getTarsProfileService(): Promise<TarsProfileService> {
 
 /**
  * A request that names both a profile and a work acts only when the work is
- * that profile's. A request without a profile (Fleet, a task's own run line)
+ * that profile's. A request without a profile (Bridge, a task's own run line)
  * acts on the work wherever it belongs.
  */
 export async function assertTarsProfileWork(scope: TarsProfileScope, responsibilityId: string): Promise<void> {

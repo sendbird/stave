@@ -5,7 +5,7 @@ import {
   resolveReturnContext,
 } from "@/lib/task-context/return-summary";
 import { useAppStore } from "@/store/app.store";
-import { useFleetAttention } from "@/store/fleet-attention-store";
+import { useBridgeAttention } from "@/store/bridge-attention-store";
 import { useTaskReturnStore } from "@/store/task-return-store";
 import type { ChatMessage } from "@/types/chat";
 import { selectTaskNeed } from "./return-summary.utils";
@@ -47,13 +47,13 @@ export interface ReturnAnchor {
  * Where the task's return summary sits in its conversation, or null when this
  * arrival has nothing to say (the same test the card makes: something changed,
  * or the task waits on you). Cheap enough for the transcript: it subscribes to
- * whether the task waits, not to Fleet's items. A new object comes with each
+ * whether the task waits, not to Bridge's items. A new object comes with each
  * conversation update: read its fields, not its identity.
  */
 export function useReturnAnchor(taskId: string, messages: readonly ChatMessage[]): ReturnAnchor | null {
   const workspaceId = useAppStore((state) => state.activeWorkspaceId);
   const arrival = useTaskReturnStore((state) => state.arrivalByTask[taskId]);
-  const waits = useFleetAttention((snapshot) => selectTaskNeed(snapshot.items, workspaceId, taskId) !== null);
+  const waits = useBridgeAttention((snapshot) => selectTaskNeed(snapshot.items, workspaceId, taskId) !== null);
   return useMemo(() => {
     if (!arrival) return null;
     const context = resolveReturnContext({ messages, arrival });

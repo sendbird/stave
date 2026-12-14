@@ -231,19 +231,19 @@ describe("mark-read rollback", () => {
     });
   }
 
-  test("Fleet's bulk read counts a failed save as failed, not as read", async () => {
-    const { fleetBulkOperations } = await import("@/components/layout/useFleetBulkActions");
-    const { applyFleetBulkPlan } = await import("@/lib/fleet/attention-bulk");
+  test("Bridge's bulk read counts a failed save as failed, not as read", async () => {
+    const { bridgeBulkOperations } = await import("@/components/layout/useBridgeBulkActions");
+    const { applyBridgeBulkPlan } = await import("@/lib/bridge/attention-bulk");
     autoSave = false;
-    const outcome = await applyFleetBulkPlan({ plan: { results: [], notificationIds: [approval.id], snoozes: [] },
-      operations: fleetBulkOperations(), resolvedAt: NOW, snoozedUntil: NOW });
+    const outcome = await applyBridgeBulkPlan({ plan: { results: [], notificationIds: [approval.id], snoozes: [] },
+      operations: bridgeBulkOperations(), resolvedAt: NOW, snoozedUntil: NOW });
     expect(outcome.read).toEqual([]);
     expect(outcome.failed).toBe(1);
     expect(await current()).toEqual(approval);
 
     autoSave = true;
-    const saved = await applyFleetBulkPlan({ plan: { results: [], notificationIds: [approval.id], snoozes: [] },
-      operations: fleetBulkOperations(), resolvedAt: NOW, snoozedUntil: NOW });
+    const saved = await applyBridgeBulkPlan({ plan: { results: [], notificationIds: [approval.id], snoozes: [] },
+      operations: bridgeBulkOperations(), resolvedAt: NOW, snoozedUntil: NOW });
     expect(saved.read).toEqual([approval.id]);
     expect(saved.failed).toBe(0);
   });

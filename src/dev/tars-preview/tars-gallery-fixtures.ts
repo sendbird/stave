@@ -360,11 +360,11 @@ export function buildTarsGalleryFixtures({ start, korean, tray, side, spreadUnti
     confirmAnswer(decisionId(), action, c.at(20), "click", "applied");
   }
   {
-    const c = begin("E2", "Confirmation: confirmed in Fleet", "확인: Fleet에서 확인함");
+    const c = begin("E2", "Confirmation: confirmed in Bridge", "확인: Bridge에서 확인함");
     const action = control(migration, "handBack", 3);
     const { decisionId } = propose("g-e2", c.at(), `${c.label}: ${l("give the migration notes back to Tars.", "마이그레이션 노트를 Tars에게 다시 넘겨 줘.")}`,
       l("Confirm below to hand it back.", "아래에서 확인하시면 다시 넘겨받습니다."), [action]);
-    record(decisionId(), c.at(20), "fleet", action, { status: "applied" });
+    record(decisionId(), c.at(20), "bridge", action, { status: "applied" });
     settleProposal(decisionId(), action, c.at(20), "applied");
   }
   {
@@ -552,7 +552,7 @@ export function buildTarsGalleryFixtures({ start, korean, tray, side, spreadUnti
       attempt: search.agentRunId, status: "exhausted", messageId: null, createdAt: exhaustedAt, processedAt: exhaustedAt });
   }
 
-  // I · What a click, Fleet, a task, a key, words or a drag leaves: one line each, never a user message.
+  // I · What a click, Bridge, a task, a key, words or a drag leaves: one line each, never a user message.
   {
     const c = begin("I", "Control and queue records", "제어와 큐 기록");
     said("g-i", c.at(), `${c.label}`, l("Below are the records your direct controls leave.", "아래는 직접 제어하신 동작이 남긴 기록입니다."));
@@ -563,7 +563,7 @@ export function buildTarsGalleryFixtures({ start, korean, tray, side, spreadUnti
     direct(release, "pause", "click");
     direct(release, "resume", "click");
     direct(migration, "takeover", "click");
-    direct(migration, "handBack", "fleet");
+    direct(migration, "handBack", "bridge");
     direct(webhook, "startNow", "click");
     direct(billing, "retryStage", "task");
     direct(docs, "acceptCompletion", "key");

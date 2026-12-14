@@ -5,7 +5,7 @@ import { resolveTarsWorkspace } from "../main/tars-scope";
 
 /** Read-only admission. No work, permission, run or scheduler changes accompany navigation. */
 export function admitTarsOpen(action: TarsOpenAction, registry: PersistenceRepositoryRegistryEntry[], rows: readonly TarsResponsibility[]): string | null {
-  if (action.target === "activity" || action.target === "fleet") return null;
+  if (action.target === "activity" || action.target === "bridge") return null;
   if (action.target === "workspace") {
     try { resolveTarsWorkspace(action.id!, registry); return null; }
     catch { return "The workspace is missing or ambiguous in the current registry."; }

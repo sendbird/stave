@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { trayRequestInfo, buildTarsTray, tarsCardActions, tarsControlsFor, tarsPendingProposalKeys, tarsStageSegments, tarsStepCount, tarsTrayStatus } from "../src/lib/tars/tray-model";
 import { buildTarsTrayFixtures } from "../src/dev/tars-preview/tars-fixtures";
 import { addTarsCardCases } from "../src/dev/tars-preview/tars-card-fixtures";
-import { collectFleetTarsAttentionItems } from "@/lib/fleet/attention-projection";
+import { collectBridgeTarsAttentionItems } from "@/lib/bridge/attention-projection";
 import { collectTarsAttention } from "../src/lib/tars/attention";
 import { countTarsWorkNeedingUser } from "../src/lib/tars/next-step";
 import type { TarsResponsibility } from "../src/lib/tars/types";
@@ -13,7 +13,7 @@ const card = (model: ReturnType<typeof buildTarsTray>, id: string) =>
   [...model.lanes.needsYou, ...model.lanes.running, ...model.lanes.done].find((value) => value.row.id === id)!;
 
 describe("Tars tray read model", () => {
-  test("lanes follow Fleet's attention rows, and each lane's count is the cards it holds", () => {
+  test("lanes follow Bridge's attention rows, and each lane's count is the cards it holds", () => {
     const f = buildTarsTrayFixtures(start);
     const model = buildTarsTray({ responsibilities: f.responsibilities, attentionItems: f.attentionItems, runs: f.runs, pendingDecisions: f.pendingDecisions });
     expect(model.lanes.needsYou.map((value) => value.row.id)).toEqual([f.ids.release]);
@@ -22,7 +22,7 @@ describe("Tars tray read model", () => {
     // Each lane's count is the number its header shows; the in-progress lane holds the running fix and the work the user took over,
     // and only the fix counts as running (the navigation status's number).
     expect(model.counts).toEqual({ needsYou: 1, inProgress: 2, done: 1, running: 1 });
-    // A Fleet row on the task (not a Tars kind) also lands the work in needs you: one more card, so one more in the count.
+    // A Bridge row on the task (not a Tars kind) also lands the work in needs you: one more card, so one more in the count.
     const signOff = { id: "agent-run-sign-off:run-billing", kind: "agent-run-sign-off", taskId: "task-billing", detail: "Stage 2 · Cause" };
     const both = buildTarsTray({ responsibilities: f.responsibilities, attentionItems: [...f.attentionItems, signOff], runs: f.runs, pendingDecisions: f.pendingDecisions });
     expect(both.counts.needsYou).toBe(2);
@@ -41,14 +41,14 @@ describe("Tars tray read model", () => {
     expect(foreign.counts.needsYou).toBe(0);
   });
 
-  test("the needs-you count is the cards the lane shows, in the tray and in the sidebar, however many rows Fleet lists for one piece of work", () => {
-    // The preview's state cases: three pieces of work need the user, and Fleet lists four rows for them
+  test("the needs-you count is the cards the lane shows, in the tray and in the sidebar, however many rows Bridge lists for one piece of work", () => {
+    // The preview's state cases: three pieces of work need the user, and Bridge lists four rows for them
     // (a question and the result review for one ready result). Two more rows are review notes for one
     // running task, which stays in progress with both listed in its card's detail.
     const f = buildTarsTrayFixtures(start);
     addTarsCardCases(f, start, false);
-    // Fleet's rows as the preview feeds them: the task rows as given, Tars's own from the snapshot.
-    const attentionItems = [...f.attentionItems.filter((item) => !item.kind.startsWith("tars-")), ...collectFleetTarsAttentionItems(collectTarsAttention(f))];
+    // Bridge's rows as the preview feeds them: the task rows as given, Tars's own from the snapshot.
+    const attentionItems = [...f.attentionItems.filter((item) => !item.kind.startsWith("tars-")), ...collectBridgeTarsAttentionItems(collectTarsAttention(f))];
     expect(attentionItems).toHaveLength(6);
     const model = buildTarsTray({ responsibilities: f.responsibilities, attentionItems, runs: f.runs, pendingDecisions: f.pendingDecisions });
     // The helper's question has no recorded start. Both dated requests come first.
@@ -105,7 +105,7 @@ describe("Tars tray read model", () => {
     expect(card(idle, "queued-work").row.queueWait).toBeUndefined();
   });
 
-  test("a Fleet decision row carries the live proposal for Confirm; a stale proposal offers none", () => {
+  test("a Bridge decision row carries the live proposal for Confirm; a stale proposal offers none", () => {
     const f = buildTarsTrayFixtures(start);
     const model = buildTarsTray({ responsibilities: f.responsibilities, attentionItems: f.attentionItems, runs: f.runs, pendingDecisions: f.pendingDecisions });
     expect(card(model, f.ids.release).attention).toEqual([{ item: f.attentionItems[0]!,
@@ -124,7 +124,7 @@ describe("Tars tray read model", () => {
     expect(billing).not.toHaveProperty("remainingTurns");
     expect(billing.helpers).toBe(2);
     expect(billing.owner).toBe("tars");
-    expect(billing.fleetTarget).toEqual({ workspaceId: "exec-billing", taskId: "task-billing" });
+    expect(billing.bridgeTarget).toEqual({ workspaceId: "exec-billing", taskId: "task-billing" });
     // No run read (pruned or not started): no progress, no helpers.
     const docs = card(model, f.ids.docs);
     expect([docs.progress, docs.helpers]).toEqual([null, null]);
@@ -144,7 +144,7 @@ describe("Tars tray read model", () => {
     expect(state("running")).toEqual(["pause", "takeover", "cancel"]);
     // Queued work leads with starting it now, ahead of its place in the queue.
     expect(state("queued")).toEqual(["startNow", "pause", "takeover", "cancel"]);
-    expect(tarsCardActions({ controls: state("queued"), attention: [], fleetTarget: null }).primary).toEqual({ kind: "control", operation: "startNow" });
+    expect(tarsCardActions({ controls: state("queued"), attention: [], bridgeTarget: null }).primary).toEqual({ kind: "control", operation: "startNow" });
     expect(state("paused")).toEqual(["resume", "takeover", "cancel"]);
     expect(state("blocked")).toEqual(["resume", "takeover", "cancel"]);
     expect(state("takenOver")).toEqual(["handBack", "cancel"]);
@@ -158,13 +158,13 @@ describe("Tars tray read model", () => {
     const f = fixtures();
     const model = buildTarsTray({ responsibilities: f.responsibilities, attentionItems: f.attentionItems, runs: f.runs, pendingDecisions: f.pendingDecisions });
     const kinds = (value: ReturnType<typeof tarsCardActions>) => [value.primary, ...value.more].map((action) => action?.kind === "control" ? action.operation : action?.kind);
-    expect(kinds(tarsCardActions(card(model, f.ids.release)))).toEqual(["confirm", "takeover", "fleet", "cancel"]);
-    expect(kinds(tarsCardActions(card(model, f.ids.billing)))).toEqual(["pause", "takeover", "fleet", "cancel"]);
-    expect(kinds(tarsCardActions(card(model, f.ids.docs)))).toEqual([undefined, "fleet"]);
+    expect(kinds(tarsCardActions(card(model, f.ids.release)))).toEqual(["confirm", "takeover", "bridge", "cancel"]);
+    expect(kinds(tarsCardActions(card(model, f.ids.billing)))).toEqual(["pause", "takeover", "bridge", "cancel"]);
+    expect(kinds(tarsCardActions(card(model, f.ids.docs)))).toEqual([undefined, "bridge"]);
     // A proposal for another control takes the main slot; the state's own control moves into the menu and Cancel is not offered twice.
     const running = card(model, f.ids.billing);
     const cancel = { ...running, attention: [{ item: { id: "d", kind: "tars-decision" }, decision: { messageId: "m", actionIndex: 0, responsibilityId: f.ids.billing, operation: "cancel" as const, expectedRevision: 2 } }] };
-    expect(kinds(tarsCardActions(cancel))).toEqual(["confirm", "pause", "takeover", "fleet"]);
+    expect(kinds(tarsCardActions(cancel))).toEqual(["confirm", "pause", "takeover", "bridge"]);
   });
 
   test("status is unknown until a read succeeds, and only live proposals can be confirmed", () => {

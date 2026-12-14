@@ -1,6 +1,6 @@
-import { resolveFleetCurrentTaskControlState } from "@/lib/fleet/control-plane";
-import type { FleetInboxEntry } from "@/lib/fleet/inbox-model";
-import { BELL_SHORT_QUESTION_OPTIONS, buildShortQuestionAnswers, classifyFleetInlineInteraction } from "@/lib/fleet/inline-interaction";
+import { resolveBridgeCurrentTaskControlState } from "@/lib/bridge/control-plane";
+import type { BridgeInboxEntry } from "@/lib/bridge/inbox-model";
+import { BELL_SHORT_QUESTION_OPTIONS, buildShortQuestionAnswers, classifyBridgeInlineInteraction } from "@/lib/bridge/inline-interaction";
 import { getDelegatedAttentionRoot } from "@/lib/notifications/delegated-attention";
 import { isTaskArchived, isTaskManaged } from "@/lib/tasks";
 import type { AppState, InteractionAnswerOutcome } from "@/store/app-store.types";
@@ -9,7 +9,7 @@ import type { ApprovalPart, UserInputPart } from "@/types/chat";
 export type BellAnswer = { approved: boolean } | { value: string };
 
 export function classifyBellQuickAnswer(part: ApprovalPart | UserInputPart) {
-  const inline = classifyFleetInlineInteraction(part, BELL_SHORT_QUESTION_OPTIONS);
+  const inline = classifyBridgeInlineInteraction(part, BELL_SHORT_QUESTION_OPTIONS);
   if (inline.kind === "short-question") {
     const { question } = inline;
     // All information required for a choice has to fit in the bell.
@@ -24,7 +24,7 @@ export function classifyBellQuickAnswer(part: ApprovalPart | UserInputPart) {
   return inline;
 }
 
-function getRequestIdentity(entry: FleetInboxEntry) {
+function getRequestIdentity(entry: BridgeInboxEntry) {
   if (entry.kind !== "approval" && entry.kind !== "user-input") return null;
   const notification = entry.notifications.find((item) => !item.resolvedAt);
   if (entry.notifications.some(getDelegatedAttentionRoot)) return null;
@@ -46,7 +46,7 @@ function getRequestIdentity(entry: FleetInboxEntry) {
 }
 
 /** The task and request a bell row answers, or null when it cannot answer one. */
-export function readBellRequestTarget(entry: FleetInboxEntry) {
+export function readBellRequestTarget(entry: BridgeInboxEntry) {
   const identity = getRequestIdentity(entry);
   return identity ? { taskId: identity.taskId, requestId: identity.requestId } : null;
 }
@@ -56,10 +56,10 @@ type BellRequest =
   | { status: "pending"; part: ApprovalPart | UserInputPart };
 
 /** Inspect the owning session only. Opening the bell never hydrates a task. */
-export function readBellRequest(state: AppState, entry: FleetInboxEntry): BellRequest {
+export function readBellRequest(state: AppState, entry: BridgeInboxEntry): BellRequest {
   const expected = getRequestIdentity(entry);
   if (!expected || !state.hasHydratedWorkspaces) return { status: "open" };
-  const current = resolveFleetCurrentTaskControlState({ state, expected });
+  const current = resolveBridgeCurrentTaskControlState({ state, expected });
   const session = state.activeWorkspaceId === expected.workspaceId
     ? state
     : state.workspaceRuntimeCacheById[expected.workspaceId];
@@ -90,7 +90,7 @@ export function readBellRequest(state: AppState, entry: FleetInboxEntry): BellRe
   return { status: "pending", part };
 }
 
-export async function settleBellRequest(state: AppState, entry: FleetInboxEntry) {
+export async function settleBellRequest(state: AppState, entry: BridgeInboxEntry) {
   const resolvedAt = new Date().toISOString();
   const ids = new Set(entry.notifications.map(({ id }) => id));
   const results = await Promise.all(state.notifications
@@ -101,7 +101,7 @@ export async function settleBellRequest(state: AppState, entry: FleetInboxEntry)
 
 export async function answerFromBell(
   getState: () => AppState,
-  entry: FleetInboxEntry,
+  entry: BridgeInboxEntry,
   answer: BellAnswer,
 ): Promise<InteractionAnswerOutcome> {
   const state = getState();

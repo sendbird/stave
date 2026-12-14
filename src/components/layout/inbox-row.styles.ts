@@ -3,7 +3,7 @@ import * as stylex from "@stylexjs/stylex";
 import { vars } from "../aui/tokens/tokens.stylex";
 
 /**
- * The one inbox row, shared by Fleet's attention rail and the notification
+ * The one inbox row, shared by Bridge's attention rail and the notification
  * bell: an entry reads, sits and is acted on the same way in both.
  */
 export const inboxRowStyles = stylex.create({
@@ -184,7 +184,7 @@ export const inboxRowStyles = stylex.create({
     marginInlineStart: "auto",
   },
   /*
-   * A blocking wait past `FLEET_WAIT_AGE_THRESHOLDS_MS`. The words take the
+   * A blocking wait past `BRIDGE_WAIT_AGE_THRESHOLDS_MS`. The words take the
    * same ink as `StateMark`'s needs-answer and failed words: the state color
    * mixed with body text for 4.5:1, from the theme's own `--state-*` values,
    * so every built-in theme already defines them.

@@ -19,7 +19,7 @@ import {
   useAgentAssignmentsStore,
   useAgentAssignmentsSync,
 } from "@/store/agent-assignments-store";
-import { useFleetAttentionStore } from "@/store/fleet-attention-store";
+import { useBridgeAttentionStore } from "@/store/bridge-attention-store";
 import { useAppStore } from "@/store/app.store";
 import type { AppState } from "@/store/app-store.types";
 import { useAgentsViewStore } from "@/store/agents-view-store";
@@ -41,7 +41,7 @@ function useAgentsWithWork() {
   useTranslation();
   useAgentAssignmentsSync();
   const byTaskId = useAgentAssignmentsStore((state) => state.byTaskId);
-  const attentionItems = useFleetAttentionStore((state) => state.snapshot.items);
+  const attentionItems = useBridgeAttentionStore((state) => state.snapshot.items);
   const currentFailureTaskIds = useMemo(() => new Set(attentionItems.filter((item) => item.kind === "run-failed").map((item) => item.taskId!)), [attentionItems]);
   const attentionKindByTaskId = useMemo(() => Object.fromEntries(
     [...attentionItems].reverse().filter((item) => item.taskId).map((item) => [item.taskId!, item.kind]),
@@ -70,19 +70,19 @@ function useAgentsWithWork() {
 }
 
 /**
- * The sidebar's top navigation: Fleet View, Agents with the agents at work and
+ * The sidebar's top navigation: Bridge View, Agents with the agents at work and
  * what waits for you, then AI usage (whose tabs include Agent performance)
  * and Activity outside Stave (its badge counts agents running there).
  */
-export function SidebarPrimaryNav(props: { showFleetView: boolean }) {
+export function SidebarPrimaryNav(props: { showBridgeView: boolean }) {
   useTranslation();
-  const fleetShortcut = useShortcutHint("navigation.fleet-view");
+  const bridgeShortcut = useShortcutHint("navigation.bridge-view");
   const agentsShortcut = useShortcutHint("navigation.agents");
   const usageShortcut = useShortcutHint("navigation.usage");
   const showAgents = useAppStore((state) => state.settings.sidebarShowAgents);
   const showAiUsage = useAppStore((state) => state.settings.sidebarShowAiUsage);
   const surface = useAppStore((state) => state.activeAppSurface.kind);
-  const openFleetView = useAppStore((state) => state.openFleetView);
+  const openBridgeView = useAppStore((state) => state.openBridgeView);
   const openTars = useAppStore((state) => state.openTars);
   const openAgents = useAppStore((state) => state.openAgents);
   const openUsage = useAppStore((state) => state.openUsage);
@@ -102,21 +102,21 @@ export function SidebarPrimaryNav(props: { showFleetView: boolean }) {
         <span className={sx(styles.label)}>{i18n.t("shell:tars.title")}</span>
         <TarsNavStatus counts={tarsCounts} />
       </AuiButton>
-      {props.showFleetView ? (
-        <AuiTooltip content={i18n.t("shell:sidebarPrimaryNav.fleetView")} shortcut={fleetShortcut}><AuiButton
+      {props.showBridgeView ? (
+        <AuiTooltip content={i18n.t("shell:sidebarPrimaryNav.bridgeView")} shortcut={bridgeShortcut}><AuiButton
           layout="host"
           type="button"
-          onClick={() => openFleetView()}
-          aria-label={i18n.t("shell:sidebarPrimaryNav.openFleetView")}
-          aria-current={surface === "fleet-view" ? "page" : undefined}
+          onClick={() => openBridgeView()}
+          aria-label={i18n.t("shell:sidebarPrimaryNav.openBridgeView")}
+          aria-current={surface === "bridge-view" ? "page" : undefined}
           xstyle={[
             repositorySidebarStyles.navButton,
             transition.colors,
-            surface === "fleet-view" ? repositorySidebarStyles.navButtonActive : repositorySidebarStyles.navButtonIdle,
+            surface === "bridge-view" ? repositorySidebarStyles.navButtonActive : repositorySidebarStyles.navButtonIdle,
           ]}
         >
           <ListChecks className={sx(repositorySidebarStyles.iconMd)} />
-          {i18n.t("shell:sidebarPrimaryNav.fleetView")}
+          {i18n.t("shell:sidebarPrimaryNav.bridgeView")}
         </AuiButton></AuiTooltip>
       ) : null}
       {showAgents ? (
@@ -188,16 +188,16 @@ export function SidebarPrimaryNav(props: { showFleetView: boolean }) {
   );
 }
 
-/** The collapsed sidebar's rail: Fleet View, Agents, AI usage and Activity, with a dot when an agent needs you or runs outside Stave. */
-export function SidebarPrimaryNavCollapsed(props: { showFleetView: boolean }) {
+/** The collapsed sidebar's rail: Bridge View, Agents, AI usage and Activity, with a dot when an agent needs you or runs outside Stave. */
+export function SidebarPrimaryNavCollapsed(props: { showBridgeView: boolean }) {
   useTranslation();
-  const fleetShortcut = useShortcutHint("navigation.fleet-view");
+  const bridgeShortcut = useShortcutHint("navigation.bridge-view");
   const agentsShortcut = useShortcutHint("navigation.agents");
   const usageShortcut = useShortcutHint("navigation.usage");
   const showAgents = useAppStore((state) => state.settings.sidebarShowAgents);
   const showAiUsage = useAppStore((state) => state.settings.sidebarShowAiUsage);
   const surface = useAppStore((state) => state.activeAppSurface.kind);
-  const openFleetView = useAppStore((state) => state.openFleetView);
+  const openBridgeView = useAppStore((state) => state.openBridgeView);
   const openTars = useAppStore((state) => state.openTars);
   const openAgents = useAppStore((state) => state.openAgents);
   const openUsage = useAppStore((state) => state.openUsage);
@@ -221,16 +221,16 @@ export function SidebarPrimaryNavCollapsed(props: { showFleetView: boolean }) {
         {tarsCounts.needsYou ? <span aria-hidden className={sx(styles.railDot)} data-tars-nav-dot="needsYou" />
           : tarsCounts.running ? <span aria-hidden className={sx(styles.railDot, styles.railDotRunning)} data-tars-nav-dot="running" /> : null}
       </TooltipTrigger><TooltipContent side="right">{describeTarsNavLabel(tarsCounts)}</TooltipContent></Tooltip>
-      {props.showFleetView ? (
+      {props.showBridgeView ? (
         <Tooltip>
           <TooltipTrigger
             render={
-              <Button variant="ghost" size="sm" xstyle={railButton(surface === "fleet-view")} onClick={() => openFleetView()} aria-label={i18n.t("shell:sidebarPrimaryNav.openFleetView")} aria-current={surface === "fleet-view" ? "page" : undefined} />
+              <Button variant="ghost" size="sm" xstyle={railButton(surface === "bridge-view")} onClick={() => openBridgeView()} aria-label={i18n.t("shell:sidebarPrimaryNav.openBridgeView")} aria-current={surface === "bridge-view" ? "page" : undefined} />
             }
           >
             <ListChecks className={sx(repositorySidebarStyles.iconMd)} />
           </TooltipTrigger>
-          <TooltipContent side="right">{i18n.t("shell:sidebarPrimaryNav.fleetView")}{fleetShortcut}</TooltipContent>
+          <TooltipContent side="right">{i18n.t("shell:sidebarPrimaryNav.bridgeView")}{bridgeShortcut}</TooltipContent>
         </Tooltip>
       ) : null}
       {showAgents ? (

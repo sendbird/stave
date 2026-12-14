@@ -3,7 +3,7 @@ import { i18n } from "@/i18n/runtime";
 import type { StoreApi } from "zustand";
 import { workspaceCleanupBlocker } from "@/lib/workspace-cleanup";
 import { loadWorkspaceShell } from "@/lib/db/workspaces.db";
-import { stampWorkspaceActive } from "@/lib/fleet/workspace-activity";
+import { stampWorkspaceActive } from "@/lib/bridge/workspace-activity";
 import { workspaceFsAdapter } from "@/lib/fs";
 import { normalizeComparablePath } from "@/lib/source-control-worktrees";
 import {

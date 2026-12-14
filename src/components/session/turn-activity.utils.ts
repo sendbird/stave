@@ -15,7 +15,7 @@ import type {
   RetainedTurnOutcome,
 } from "@/lib/providers/turn-status";
 import type { WorkGraphSummary } from "@/lib/work-graph/work-graph-tree";
-import { resolveTurnWaitTarget } from "@/lib/fleet/run-progress";
+import { resolveTurnWaitTarget } from "@/lib/bridge/run-progress";
 import type { AgentRunMarkKind } from "@/components/system/AgentRunMark";
 
 export type TurnActivityRowStatus =
@@ -785,7 +785,7 @@ export function formatTurnActivityCountsLabel(counts: TurnActivityCounts) {
 /**
  * Elapsed label in the shared duration words, so a row's elapsed time reads
  * like the same span anywhere else. The span goes in as measured and the
- * shared helper floors it, as Fleet does: 59.9s reads 59s, not a minute.
+ * shared helper floors it, as Bridge does: 59.9s reads 59s, not a minute.
  */
 export function formatTurnActivityElapsedSeconds(value: number) {
   return formatDuration(Math.max(0, value) * 1_000);

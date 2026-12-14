@@ -17,7 +17,7 @@ import { toolCallNodeKey } from "../src/lib/work-graph/work-graph.types";
 import {
   SIDEBAR_WORK_QUEUE_LANE_ORDER,
   buildSidebarWorkQueueLanes,
-} from "../src/lib/fleet/sidebar-work-queue";
+} from "../src/lib/bridge/sidebar-work-queue";
 import { AgentRunStore } from "../electron/persistence/agent-run-store";
 import { AgentRunStartInputSchema } from "../src/lib/agent-runs/domain";
 import {

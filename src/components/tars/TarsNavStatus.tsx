@@ -5,7 +5,7 @@ import { sx } from "@/components/aui/utils/stylex";
 import { CountBadge } from "@/components/system/CountBadge";
 import { countTarsWorkNeedingUser } from "@/lib/tars/next-step";
 import { isTarsWorkRunning } from "@/lib/tars/live-progress";
-import { useFleetAttentionStore } from "@/store/fleet-attention-store";
+import { useBridgeAttentionStore } from "@/store/bridge-attention-store";
 import { useTarsResponsibilities } from "@/store/tars-snapshot-store";
 import { tarsLiveStyles as styles } from "./tars-live.styles";
 
@@ -17,13 +17,13 @@ export interface TarsNavCounts {
 }
 
 /**
- * The sidebar's Tars counts, from the app-wide Tars snapshot and Fleet's
+ * The sidebar's Tars counts, from the app-wide Tars snapshot and Bridge's
  * attention rows. Both selectors return stored references; the counts are
  * derived outside them.
  */
 export function useTarsNavCounts(): TarsNavCounts {
   const responsibilities = useTarsResponsibilities();
-  const items = useFleetAttentionStore((state) => state.snapshot.items);
+  const items = useBridgeAttentionStore((state) => state.snapshot.items);
   return useMemo(() => ({
     running: responsibilities.filter(isTarsWorkRunning).length,
     needsYou: countTarsWorkNeedingUser(items, responsibilities),

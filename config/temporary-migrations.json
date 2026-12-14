@@ -3,6 +3,24 @@
   "policy": "Every entry is code that exists only to read or convert names Stave no longer uses, or to replay a rename on another branch. `bun run check:temporary-migrations` fails once package.json reaches removeInVersion; delete the marked blocks, the listed tests and the entry before that release. See AGENTS.md, Temporary Migrations.",
   "migrations": [
     {
+      "id": "bridge-names",
+      "description": "Move the previous navigation, shortcut, sidebar, grouping and snooze keys and Tars open actions and control sources to Bridge. Remove after 0.39.x. Profiles skipping the migration may lose saved preferences and cannot read old Tars navigation.",
+      "introducedAfter": "0.37.2",
+      "removeInVersion": "0.40.0",
+      "files": [
+        "src/store/app-store-persistence.ts",
+        "src/lib/task-context/schemas.ts",
+        "src/store/bridge-grouping-store.ts",
+        "src/lib/bridge/attention-snooze-client.ts",
+        "src/lib/bridge/move-storage.ts",
+        "electron/persistence/bridge-attention-snooze-store.ts",
+        "electron/persistence/migrate-bridge-actions.ts",
+        "tests/bridge-names.test.ts",
+        "electron/persistence/tars-conversation-store.ts"
+      ],
+      "tests": ["tests/bridge-names.test.ts"]
+    },
+    {
       "id": "retire-message-search-index",
       "description": "Remove the unused message FTS table and scan index when opening a profile created by the initial content search implementation. Derived documents and the task vocabulary remain supported.",
       "introducedAfter": "0.35.0",

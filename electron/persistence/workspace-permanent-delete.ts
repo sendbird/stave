@@ -30,7 +30,7 @@ export function deleteWorkspaceRelatedRows(db: Database.Database, workspaceId: s
   db.prepare(`DELETE FROM turn_events WHERE turn_id IN (SELECT id FROM turns WHERE ${scope})`).run(...params);
   for (const table of ["turns", "messages"]) db.prepare(`DELETE FROM ${table} WHERE ${scope}`).run(...params);
   const hasTable = (table: string) => Boolean(db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(table));
-  for (const table of ["task_handoff_records", "fleet_attention_snoozes", "tracker_issue_kickoffs", "workspace_document_revisions", "workspace_document_archived_workspaces"]) {
+  for (const table of ["task_handoff_records", "bridge_attention_snoozes", "tracker_issue_kickoffs", "workspace_document_revisions", "workspace_document_archived_workspaces"]) {
     if (hasTable(table)) db.prepare(`DELETE FROM ${table} WHERE workspace_id = ?`).run(workspaceId);
   }
   db.prepare("DELETE FROM tasks WHERE workspace_id = ?").run(workspaceId);

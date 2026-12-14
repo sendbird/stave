@@ -240,25 +240,25 @@ async function trayAndFlow(page: Page, id: string, testInfo: TestInfo, name: str
   return result;
 }
 
-/** Fleet's view of the same work: the owner label while Tars holds it, and its attention rows. */
-async function fleet(page: Page, testInfo: TestInfo, name: string) {
+/** Bridge's view of the same work: the owner label while Tars holds it, and its attention rows. */
+async function bridge(page: Page, testInfo: TestInfo, name: string) {
   await page.getByRole("button", { name: "Open Bridge" }).first().click();
   await page.waitForTimeout(3_000);
   const text = await page.locator("body").innerText().catch(() => "");
-  // Fleet keeps one row per fact: a run's own blocked row stands for a Tars blocked row of the same task.
+  // Bridge keeps one row per fact: a run's own blocked row stands for a Tars blocked row of the same task.
   const result = { ownerLabels: await page.locator("[data-tars-owner]").count(), actionRequired: Number(text.match(/(\d+) waiting on you/)?.[1] ?? 0),
     tarsDecisionRows: (text.match(/Tars decision/g) ?? []).length, tarsBlockedRows: (text.match(/Tars blocked/g) ?? []).length };
-  await page.screenshot({ path: testInfo.outputPath(`${name}-fleet.png`) });
+  await page.screenshot({ path: testInfo.outputPath(`${name}-bridge.png`) });
   return result;
 }
 
 /** Tars prepares the execution workspace in the host; the renderer loads it shortly after. Look until the owner label shows. */
-async function fleetWhileRunning(page: Page, testInfo: TestInfo, name: string) {
+async function bridgeWhileRunning(page: Page, testInfo: TestInfo, name: string) {
   const startedAt = Date.now();
-  let result = await fleet(page, testInfo, name);
+  let result = await bridge(page, testInfo, name);
   while (!result.ownerLabels && Date.now() - startedAt < 120_000) {
     await page.waitForTimeout(7_000);
-    result = await fleet(page, testInfo, name);
+    result = await bridge(page, testInfo, name);
   }
   return { ...result, afterMs: Date.now() - startedAt };
 }
@@ -372,7 +372,7 @@ test("A: words — Tars delegates real work that completes only on verified evid
     await expect.poll(async () => (await api.snapshot(page)).responsibilities.length, { timeout: 60_000 }).toBeGreaterThan(0);
     const id = (await api.snapshot(page)).responsibilities[0]!.id;
     const running = await watch(live, id, timeline, (row) => Boolean(row.agentRunId) || SETTLED.has(row.state), 120_000);
-    if (running.row.state === "running") entry.fleetWhileRunning = await fleetWhileRunning(page, testInfo, "A-running");
+    if (running.row.state === "running") entry.bridgeWhileRunning = await bridgeWhileRunning(page, testInfo, "A-running");
     const end = await watch(live, id, timeline, (row) => SETTLED.has(row.state) || (row.state === "waiting" && (row.detailCode === "runPaused")), DEADLINE_MS);
     const detail = end.row.agentRunId ? await api.run(page, end.row.agentRunId) : null;
     const stageOrder = detail ? [...new Set(detail.stages.filter((stage) => stage.status !== "skipped" && stage.startedAt)
@@ -394,9 +394,9 @@ test("A: words — Tars delegates real work that completes only on verified evid
     const reportText = await openReport(page, testInfo, "A");
     check(expectations, "the report shows criteria with their sources", Boolean(reportText && end.row.acceptanceCriteria.every((text) => reportText.includes(text))
       && /Verified by Stave|Provider result|Agent reported/.test(reportText)), reportText?.slice(0, 3_000) ?? null);
-    const fleetEnd = await fleet(page, testInfo, "A-end");
-    check(expectations, "Fleet parity: owner label while running, attention rows equal the tray's", Boolean((entry.fleetWhileRunning as { ownerLabels: number } | undefined)?.ownerLabels)
-      && fleetEnd.actionRequired === ui.attention, { whileRunning: entry.fleetWhileRunning, end: fleetEnd, trayAttention: ui.attention });
+    const bridgeEnd = await bridge(page, testInfo, "A-end");
+    check(expectations, "Bridge parity: owner label while running, attention rows equal the tray's", Boolean((entry.bridgeWhileRunning as { ownerLabels: number } | undefined)?.ownerLabels)
+      && bridgeEnd.actionRequired === ui.attention, { whileRunning: entry.bridgeWhileRunning, end: bridgeEnd, trayAttention: ui.attention });
     const worktree = worktreeOf(repositoryPath, end.row).path;
     // Verified work is committed on the execution branch for review; nothing leaves the machine.
     check(expectations, "committed on its own branch, nothing published", worktree ? Number(gitIn(worktree, "rev-list", "--count", "HEAD").trim()) > 1 && gitIn(worktree, "remote").trim() === "" : null,
@@ -437,8 +437,8 @@ test("B: clicks — pause, resume, take over and hand back a live run", async ({
       return result;
     };
     if (SETTLED.has(started.row.state)) throw new Error(`The run ended before the controls: ${started.row.state}`);
-    entry.fleetWhileRunning = await fleetWhileRunning(page, testInfo, "B-running");
-    check(expectations, "Fleet shows the Tars owner label on the running work", Boolean((entry.fleetWhileRunning as { ownerLabels: number }).ownerLabels), entry.fleetWhileRunning);
+    entry.bridgeWhileRunning = await bridgeWhileRunning(page, testInfo, "B-running");
+    check(expectations, "Bridge shows the Tars owner label on the running work", Boolean((entry.bridgeWhileRunning as { ownerLabels: number }).ownerLabels), entry.bridgeWhileRunning);
     const pause = await control("pause", "b-pause");
     const paused = await watch(live, id, timeline, (_row, run) => run?.agentRun.state === "paused", 60_000);
     check(expectations, "pause by click holds the responsibility and its run", pause.record.status === "applied" && paused.row.state === "paused" && paused.detail?.agentRun.pauseReason === "paused-by-user", results["b-pause"]);
@@ -554,8 +554,8 @@ test("C+D: a failing decisive check never completes, survives a restart mid-run 
     check(expectations, "C: no busy loop (no new model calls, turns or work for 60 s)", later.messages.length === plannerCalls && (laterRun?.agentRun.turnCount ?? 0) === turns
       && (await api.snapshot(page)).responsibilities.length === 1, { plannerCalls, later: later.messages.length, turns, laterTurns: laterRun?.agentRun.turnCount });
     const ui = await trayAndFlow(page, id, testInfo, "C");
-    const fleetEnd = await fleet(page, testInfo, "C-end");
-    check(expectations, "C: Fleet parity — the tray's attention rows match Fleet's Action required rows", fleetEnd.actionRequired === ui.attention, { tray: ui, fleet: fleetEnd });
+    const bridgeEnd = await bridge(page, testInfo, "C-end");
+    check(expectations, "C: Bridge parity — the tray's attention rows match Bridge's Action required rows", bridgeEnd.actionRequired === ui.attention, { tray: ui, bridge: bridgeEnd });
     entry.planner = plannerRecord(later);
     entry.turns = { tars: later.messages.length, run: laterRun?.agentRun.turnCount ?? null, maxTurns: laterRun?.agentRun.maxTurns ?? null };
     entry.usage = await usageOf(page, laterRun);

@@ -5,15 +5,15 @@ import { useAppStore } from "@/store/app.store";
 import type { TarsResponsibility } from "@/lib/tars/types";
 
 /**
- * Fleet's run details, plus the runs of Tars work Fleet no longer keeps (it
+ * Bridge's run details, plus the runs of Tars work Bridge no longer keeps (it
  * drops ended runs after a while), read once per responsibility revision so a
- * finished run's report and review stay available. Fleet's copy wins: it is
+ * finished run's report and review stay available. Bridge's copy wins: it is
  * the one kept current.
  */
-export function useTarsRunDetails(responsibilities: readonly TarsResponsibility[], fleetRuns: Readonly<Record<string, AgentRunDetail>>) {
+export function useTarsRunDetails(responsibilities: readonly TarsResponsibility[], bridgeRuns: Readonly<Record<string, AgentRunDetail>>) {
   const [read, setRead] = useState<Record<string, { key: string; detail: AgentRunDetail }>>({});
   const pending = useRef(new Map<string, Promise<AgentRunDetail | null>>());
-  const wanted = responsibilities.flatMap((row) => tarsRunIds(row).filter((id) => !fleetRuns[id]).map((id) => `${id}@${id === row.agentRunId ? row.revision : "ended"}`)).join("|");
+  const wanted = responsibilities.flatMap((row) => tarsRunIds(row).filter((id) => !bridgeRuns[id]).map((id) => `${id}@${id === row.agentRunId ? row.revision : "ended"}`)).join("|");
   const keys = useMemo(() => wanted ? wanted.split("|") : [], [wanted]);
   useEffect(() => {
     const api = typeof window === "undefined" ? undefined : window.api?.agentRuns;
@@ -36,13 +36,13 @@ export function useTarsRunDetails(responsibilities: readonly TarsResponsibility[
     return () => { active = false; };
   }, [keys]);
   return useMemo(() => {
-    const details: Record<string, AgentRunDetail> = { ...fleetRuns };
+    const details: Record<string, AgentRunDetail> = { ...bridgeRuns };
     for (const key of keys) {
       const id = key.slice(0, key.lastIndexOf("@"));
       if (read[id]?.key === key) details[id] = read[id].detail;
     }
     return details;
-  }, [fleetRuns, read, keys]);
+  }, [bridgeRuns, read, keys]);
 }
 
 /**

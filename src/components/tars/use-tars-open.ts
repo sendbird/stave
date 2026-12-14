@@ -74,7 +74,7 @@ export async function openTarsTask(request: TaskOpenRequest, rows: readonly Tars
 export async function navigateTarsOpen(action: TarsOpenAction, rows: readonly TarsResponsibility[], openActivity: () => void) {
   const store = useAppStore.getState();
   if (action.target === "activity") { openActivity(); return; }
-  if (action.target === "fleet") { store.openFleetView(); return; }
+  if (action.target === "bridge") { store.openBridgeView(); return; }
   if (action.target === "task") {
     await openTarsTask({ taskId: action.id! }, rows);
     return;

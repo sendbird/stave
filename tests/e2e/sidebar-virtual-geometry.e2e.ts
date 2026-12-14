@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { nextFrames } from "./fleet-scale.fixture";
+import { nextFrames } from "./bridge-scale.fixture";
 
 /** Seeds `repositories` repositories of `count` workspaces each and opens the app. */
 async function seedSidebar(page: Page, repositories: number, count: number) {

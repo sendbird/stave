@@ -109,7 +109,7 @@ export function useShownTarsBridge(): TarsBridgeApi | undefined {
 }
 
 /**
- * Shows the profile a work belongs to, for a notification or a Fleet row that
+ * Shows the profile a work belongs to, for a notification or a Bridge row that
  * opens it. `known` is the profile the caller already has for it (a
  * notification carries one), used when the work is not in the last snapshot;
  * with neither, the panel stays where it is.

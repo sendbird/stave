@@ -7,7 +7,7 @@ export function pullRequestStackRevision(pr: { number: number; state: string; ba
   return pr ? `${pr.number}:${pr.state}:${pr.baseRefName ?? ""}` : "";
 }
 
-/** Fleet can show dozens of cards; at most this many stack reads run at once. */
+/** Bridge can show dozens of cards; at most this many stack reads run at once. */
 export const MAX_CONCURRENT_STACK_READS = 2;
 let activeReads = 0;
 const waiting: Array<() => void> = [];

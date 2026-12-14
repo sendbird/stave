@@ -23,14 +23,14 @@ const PROGRESS_TONE: Record<StageState, ProgressTone> = {
 /**
  * An agent run's stages as one determinate progress bar, led by the stage in
  * progress and where it stands ("Verify 3/6"). One line high, so it fits the
- * composer status line and a Fleet card as well as the Progress tab.
+ * composer status line and a Bridge card as well as the Progress tab.
  *
  * Assistive technology reads the bar's value ("Stage 3 of 6, Verify,
  * running") and an ordered list of every stage with its status. The tone is
  * never carried by color alone: a waiting, failed or finished stage also
  * wears its mark before the name.
  *
- * Shared by the composer shelf's run line, the Agent run panel and Fleet cards,
+ * Shared by the composer shelf's run line, the Agent run panel and Bridge cards,
  * so every surface draws the same run the same way.
  */
 export function StageTrack(props: {

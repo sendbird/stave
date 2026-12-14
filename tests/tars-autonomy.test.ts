@@ -258,7 +258,7 @@ describe("host admission by autonomy level", () => {
       [tarsConfirmationRequestId(message.id, 1), "confirm", "proposal"],
       [tarsConfirmationRequestId(message.id, 2), "confirm", "control"],
     ]);
-    // The snapshot lists the held control like any other proposed control (the tray and Fleet read it).
+    // The snapshot lists the held control like any other proposed control (the tray and Bridge read it).
     expect(f.responsibilities.snapshot().pendingDecisions).toMatchObject([{ responsibilityId: queued.id, operation: "startNow", actionIndex: 2 }]);
   });
 

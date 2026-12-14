@@ -46,7 +46,7 @@ export function useTars(bridge: TarsBridgeApi | undefined) {
     if (!bridge) return false;
     setBusy(true);
     try {
-      // Other surfaces (Fleet, a task's run line) read ownership from the same snapshot.
+      // Other surfaces (Bridge, a task's run line) read ownership from the same snapshot.
       return await settle(async () => publishTarsSnapshot(await operation(bridge)));
     } finally { if (mounted.current) setBusy(false); }
   }, [bridge, settle]);

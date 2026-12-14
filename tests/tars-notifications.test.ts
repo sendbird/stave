@@ -3,8 +3,8 @@ import { applyAppLocale } from "@/i18n";
 import { describeTarsNotifications, readTarsNotificationTarget } from "@/lib/tars/notifications";
 import { createTarsNotificationSync } from "@/lib/tars/notification-sync";
 import { collectTarsAttention } from "@/lib/tars/attention";
-import { buildFleetAttentionProjection } from "@/lib/fleet/attention-projection";
-import { buildFleetInbox, selectBellEntries } from "@/lib/fleet/inbox-model";
+import { buildBridgeAttentionProjection } from "@/lib/bridge/attention-projection";
+import { buildBridgeInbox, selectBellEntries } from "@/lib/bridge/inbox-model";
 import { APP_NOTIFICATION_KINDS, isNotificationPendingAttention, type AppNotification, type AppNotificationCreateInput } from "@/lib/notifications/notification.types";
 import { buildNotificationToastOptions } from "@/lib/notifications/notification.utils";
 import { CreateNotificationArgsSchema } from "../electron/main/ipc/schemas";
@@ -139,17 +139,17 @@ test.each([
   expect(drafts.map((draft) => buildNotificationToastOptions(draft).title)).toEqual([...titles]);
 });
 
-test("Fleet and the bell share one unread entry per signal, including snoozes", () => {
+test("Bridge and the bell share one unread entry per signal, including snoozes", () => {
   const tars = snapshot();
   const notifications = describeTarsNotifications(tars).map(persisted);
-  const project = (snoozed: string[] = []) => buildFleetAttentionProjection({ notifications, liveWorkspaces: [], prWorkspaces: [],
+  const project = (snoozed: string[] = []) => buildBridgeAttentionProjection({ notifications, liveWorkspaces: [], prWorkspaces: [],
     tarsAttention: collectTarsAttention(tars), snoozedAttentionIds: new Set(snoozed) });
   const projection = project();
-  const inbox = buildFleetInbox({ items: projection.items, notifications });
+  const inbox = buildBridgeInbox({ items: projection.items, notifications });
   expect(inbox.unlinkedEntries).toEqual([]);
   expect(selectBellEntries(inbox, "unread").map((entry) => entry.id)).toEqual([notifications[0]!.id]);
   const snoozed = project([notifications[0]!.id]);
-  expect(selectBellEntries(buildFleetInbox({ items: snoozed.items, snoozedItems: snoozed.snoozedItems, notifications }), "all")).toEqual([]);
+  expect(selectBellEntries(buildBridgeInbox({ items: snoozed.items, snoozedItems: snoozed.snoozedItems, notifications }), "all")).toEqual([]);
 });
 
 test("a completed execution leaves one final Tars result per execution", () => {

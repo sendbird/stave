@@ -53,7 +53,7 @@ const pendingAsyncAnswers = new Set<string>();
 /**
  * Answers on their way to a provider or host, by `taskId:requestId`. A second
  * answer to the same request while the first is in flight — a double click,
- * the keyboard and a button, a Fleet row and the task — is dropped instead of
+ * the keyboard and a button, a Bridge row and the task — is dropped instead of
  * sent twice; the entry clears when the delivery settles either way.
  */
 const inFlightInteractionAnswers = new Set<string>();

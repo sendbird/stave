@@ -266,7 +266,7 @@ test("result group spacing moves absolute rails with their marks after a text re
         detail: null, createdAt: row.updatedAt };
       const host = document.createElement("div"); host.dataset.testid = "result-rail-regression"; host.style.width = "360px"; document.body.append(host);
       createRoot(host).render(h(TarsResultProvider, { responsibilities: [row], runs: loaded ? fixtures.runs : {}, activity: [activity], records: [],
-        actions: { busy: false, onAct: () => undefined, onConfirm: () => undefined, onOpenTask: () => undefined, onShowInFleet: () => undefined },
+        actions: { busy: false, onAct: () => undefined, onConfirm: () => undefined, onOpenTask: () => undefined, onShowInBridge: () => undefined },
         children: h(TarsRecordList, null, h(TarsRecordRow, { state: "applied", lead: "Previous record" }),
           h(TarsActivityNoticeLine, { notice: { activity, kind: "completed" } }), h(TarsRecordRow, { state: "applied", lead: "Next record" })) }));
     }, loaded);

@@ -63,7 +63,7 @@ Host modifications are intentional and retained when refreshing the bundle:
 
 - Small informational text reads `colorTextMuted`, not `colorTextSubtle`. Subtle is a 3:1 tier, under the 4.5:1 floor that 12px text needs, so the group labels, section labels, footers and shortcut hints in `Command`, `menu`, `listbox` and `select-styles`, the sidebar description and search shortcut, the calendar weekday row, activity and relative-time stamps, the clarification answer label, the diff viewer's line numbers, the file-change directory and `agentSurface.meta` use muted. Subtle stays on icons, disabled items and text at 14px and above.
 
-Host-authored files that live here but are not from the bundle: `components/state-vocabulary.ts` (the work-state vocabulary), `components/StateMark.tsx` (how every surface draws a work state, in the theme's `--state-*` colors) and `components/AgentFleet.tsx` with `components/AgentFleet.model.ts` and `components/AgentFleet.styles.ts` (main agents with their subagent trees, for Fleet's Tree layout; it composes the bundle's `Button`, `Dialog`, `DurationTimer`, `EmptyState`, `LoadingSurface` and `StateMark`). `StatusDot.tsx` and `agent-state.ts` are bundle files modified to read their state tones from that vocabulary.
+Host-authored files that live here but are not from the bundle: `components/state-vocabulary.ts` (the work-state vocabulary), `components/StateMark.tsx` (how every surface draws a work state, in the theme's `--state-*` colors) and `components/AgentTree.tsx` with `components/AgentTree.model.ts` and `components/AgentTree.styles.ts` (main agents with their subagent trees, for Bridge's Tree layout; it composes the bundle's `Button`, `Dialog`, `DurationTimer`, `EmptyState`, `LoadingSurface` and `StateMark`). `StatusDot.tsx` and `agent-state.ts` are bundle files modified to read their state tones from that vocabulary.
 
 `agent-state.ts` names its lifecycle union `AgentStepState` (the bundle calls it `AgentRunState`), and every consumer here follows. The host already has an `AgentRunState`: the state of a supervised agent run (`src/lib/agent-runs/domain.ts`). One name for two different unions let a tool row's state read as a run's, so the bundle's union takes the name of what it describes, one step of agent work. Keep the rename when refreshing the bundle.
 
@@ -217,7 +217,7 @@ Further host extensions:
   `Approval` carries one host extension, `density="compact"` (default
   `"default"`). It fits the same decision into a surface that draws its own
   boundary — the composer's approval queue, a delegated child's request slot,
-  a Fleet row or panel: the transcript's top rule goes, the gaps and padding
+  a Bridge row or panel: the transcript's top rule goes, the gaps and padding
   tighten one step, and the description and argument values clamp to three
   lines. The decision set, its words, `busy`, focus hand-off and the recorded
   outcome are unchanged, so the transcript (which keeps the default) and the
@@ -921,7 +921,7 @@ Further host extensions:
   another column or none sorts, one arrow for the sorted column), and the
   cell states `aria-sort` (`none` until it is the sorted column). The caller
   owns the order and the cycle, so a table keeps its own unsorted order (the
-  Fleet table's lanes) as the third state. The rest of the sort contract
+  Bridge table's lanes) as the third state. The rest of the sort contract
   follows the ADS `DataTable`'s sortable header; `DataTable` itself is not
   installed because its closure needs a windowing package the host does not
   ship.

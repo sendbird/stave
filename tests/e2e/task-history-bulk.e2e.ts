@@ -62,7 +62,7 @@ for (const options of [{ locale: "en", dark: false, width: 1440 }, { locale: "ko
     await expect(rows.nth(1).getByRole("checkbox")).toBeChecked();
     await rows.nth(2).click({ modifiers: ["ControlOrMeta"] });
     await expect(rows.nth(2).getByRole("checkbox")).toBeChecked();
-    await page.screenshot({ path: `/tmp/fleet-bulk/after/history-${options.locale}-${options.width}-3.png` });
+    await page.screenshot({ path: `/tmp/bridge-bulk/after/history-${options.locale}-${options.width}-3.png` });
     const restore = page.getByRole("button", { name: options.locale === "en" ? "Restore (3)" : "복원 (3)", exact: true });
     await restore.click();
     await expect(rows).toHaveCount(0);

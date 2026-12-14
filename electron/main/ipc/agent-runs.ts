@@ -25,7 +25,7 @@ import {
 
 /**
  * When this main process started, before it spawned the host. Every stop the
- * host records in this app session, boot-time ones included, is later; Fleet
+ * host records in this app session, boot-time ones included, is later; Bridge
  * restores older stops at launch without announcing them again.
  */
 const APP_STARTED_AT = new Date(Date.now() - process.uptime() * 1000).toISOString();

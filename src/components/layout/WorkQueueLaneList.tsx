@@ -8,13 +8,13 @@ import { transition } from "@/components/aui/recipes/transition";
 import { sx } from "@/components/aui/utils/stylex";
 import { repositorySidebarStyles } from "@/components/layout/repository-workspace-sidebar.styles";
 import { SidebarEmptyState } from "@/components/layout/SidebarEmptyState";
-import type { FleetAttentionItem } from "@/lib/fleet/attention-projection";
+import type { BridgeAttentionItem } from "@/lib/bridge/attention-projection";
 import {
   SIDEBAR_WORK_QUEUE_SECTIONS_COLLAPSED_BY_DEFAULT,
   type SidebarWorkQueueGroup,
   type SidebarWorkQueueSection,
-} from "@/lib/fleet/sidebar-work-queue";
-import type { WorkspaceSettlementView } from "@/lib/fleet/workspace-settlement";
+} from "@/lib/bridge/sidebar-work-queue";
+import type { WorkspaceSettlementView } from "@/lib/bridge/workspace-settlement";
 import type { SidebarWorkQueueEntry } from "./RepositoryWorkspaceSidebar.utils";
 import { useWorkQueueSettlement } from "./useWorkQueueSettlement";
 import { WorkQueueRow } from "./workspace-sidebar-rows";
@@ -44,8 +44,8 @@ function describeShelf(view: WorkspaceSettlementView | undefined): string | unde
 export function WorkQueueLaneList(props: {
   onNewWorkspace: () => void;
   groups: readonly SidebarWorkQueueGroup<SidebarWorkQueueEntry>[];
-  highestAttentionByWorkspaceId: Record<string, FleetAttentionItem | undefined>;
-  attentionItemsByWorkspaceId: Record<string, readonly FleetAttentionItem[] | undefined>;
+  highestAttentionByWorkspaceId: Record<string, BridgeAttentionItem | undefined>;
+  attentionItemsByWorkspaceId: Record<string, readonly BridgeAttentionItem[] | undefined>;
   onOpen: (target: { repositoryPath: string; workspaceId: string }) => void;
 }) {
   useTranslation();

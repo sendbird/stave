@@ -16,7 +16,7 @@ export type PaletteTaskScope = "workspace" | "all";
 /**
  * The palette's sections for a task scope. Under All repositories the open
  * workspace's own task rows give way to the search across repositories;
- * every other command, Fleet's row included, stays as it is.
+ * every other command, Bridge's row included, stays as it is.
  */
 export function filterSectionsForTaskScope<T extends { items: ReadonlyArray<{ id: string }> }>(
   sections: readonly T[],

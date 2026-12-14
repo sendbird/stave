@@ -11,9 +11,9 @@ import type { ProviderLiveTurnsResult } from "../src/lib/providers/live-turns";
 import { NativeNotificationResolvedSchema, type NativeNotificationResolved } from "../src/lib/notifications/native-notification-contract";
 import { TruncateTaskMessagesAfterArgsSchema, TruncateTaskMessagesResultSchema } from "../src/lib/task-context/conversation-truncation";
 import { TurnSnapshotOwnerSchema, TurnSnapshotRestoreSchema, TurnSnapshotListSchema, TurnSnapshotResultSchema, type TurnSnapshotOwner, type TurnSnapshotRestore } from "../src/lib/turn-snapshots";
-import { FleetArchiveArgsSchema, FleetArchiveResultSchema, type FleetArchiveArgs } from "../src/lib/fleet/host-control";
-import { FleetStopPreviewArgsSchema, FleetStopPreviewResultSchema, type FleetStopPreviewArgs } from "../src/lib/fleet/host-control";
-import { FleetTaskControlArgsSchema, FleetTaskControlResultSchema, FleetStopChildrenResultSchema, type FleetTaskControlArgs } from "../src/lib/fleet/host-control";
+import { BridgeArchiveArgsSchema, BridgeArchiveResultSchema, type BridgeArchiveArgs } from "../src/lib/bridge/host-control";
+import { BridgeStopPreviewArgsSchema, BridgeStopPreviewResultSchema, type BridgeStopPreviewArgs } from "../src/lib/bridge/host-control";
+import { BridgeTaskControlArgsSchema, BridgeTaskControlResultSchema, BridgeStopChildrenResultSchema, type BridgeTaskControlArgs } from "../src/lib/bridge/host-control";
 import { contentSearchPreload } from "./persistence/content-search-preload";
 import { TarsBatchInputSchema, TarsBatchRecordSchema, TarsBatchRecordsSchema } from "../src/lib/tars/batch";
 import { SubAgentWorktreeRemoveArgsSchema, SubAgentWorktreeRemoveResultSchema, WorkspaceCleanupRowSchema, WorkspaceCleanupListArgsSchema, WorkspaceCleanupRequestIdSchema, WorkspaceCleanupActArgsSchema, WorkspaceCleanupPolicySchema, WorkspaceCleanupListResultSchema, WorkspaceCleanupResultSchema, WorkspaceCleanupRunResultSchema, WorkspaceCleanupChangedSchema, WorkspaceCleanupTrashArgsSchema, WorkspaceCleanupTrashResultSchema, WorkspaceDiskUsageArgsSchema, WorkspaceDiskUsageReportSchema, WorkspaceTidyArgsSchema, WorkspaceTidyReportSchema, WorkspaceAutomaticTidyArgsSchema, WorkspaceAutomaticTidyResultSchema, type WorkspaceCleanupTrashArgs } from "../src/lib/workspace-cleanup-contract";
@@ -1803,21 +1803,21 @@ contextBridge.exposeInMainWorld("api", {
     setResultMarkedReviewed: (
       args: import("../src/lib/reviews/result-review").SetResultMarkedReviewedArgs,
     ) => ipcRenderer.invoke("persistence:set-result-marked-reviewed", args),
-    listFleetAttentionSnoozes: (
-      args?: import("../src/lib/fleet/attention-snooze").ListFleetAttentionSnoozesArgs,
+    listBridgeAttentionSnoozes: (
+      args?: import("../src/lib/bridge/attention-snooze").ListBridgeAttentionSnoozesArgs,
     ) =>
       ipcRenderer.invoke(
-        "persistence:list-fleet-attention-snoozes",
+        "persistence:list-bridge-attention-snoozes",
         args ?? {},
       ),
-    snoozeFleetAttention: (
-      args: import("../src/lib/fleet/attention-snooze").SnoozeFleetAttentionArgs,
-    ) => ipcRenderer.invoke("persistence:snooze-fleet-attention", args),
-    clearFleetAttentionSnoozes: (
-      args?: import("../src/lib/fleet/attention-snooze").ClearFleetAttentionSnoozesArgs,
+    snoozeBridgeAttention: (
+      args: import("../src/lib/bridge/attention-snooze").SnoozeBridgeAttentionArgs,
+    ) => ipcRenderer.invoke("persistence:snooze-bridge-attention", args),
+    clearBridgeAttentionSnoozes: (
+      args?: import("../src/lib/bridge/attention-snooze").ClearBridgeAttentionSnoozesArgs,
     ) =>
       ipcRenderer.invoke(
-        "persistence:clear-fleet-attention-snoozes",
+        "persistence:clear-bridge-attention-snoozes",
         args ?? {},
       ),
     listNotifications: (args?: { limit?: number; unreadOnly?: boolean }) =>
@@ -2322,10 +2322,10 @@ contextBridge.exposeInMainWorld("api", {
       }>,
   },
   taskControl: {
-    deletePermanently: async (args: FleetTaskControlArgs) => FleetTaskControlResultSchema.parse(await ipcRenderer.invoke("task-control:delete-permanently", FleetTaskControlArgsSchema.parse(args))),
-    archive: async (args: FleetArchiveArgs) => FleetArchiveResultSchema.parse(await ipcRenderer.invoke("task-control:archive", FleetArchiveArgsSchema.parse(args))),
-    previewStop: async (args: FleetStopPreviewArgs) => FleetStopPreviewResultSchema.parse(await ipcRenderer.invoke("task-control:preview-stop", FleetStopPreviewArgsSchema.parse(args))),
-    stopChildren: async (args: FleetTaskControlArgs) => FleetStopChildrenResultSchema.parse(await ipcRenderer.invoke("task-control:stop-children", FleetTaskControlArgsSchema.parse(args))),
+    deletePermanently: async (args: BridgeTaskControlArgs) => BridgeTaskControlResultSchema.parse(await ipcRenderer.invoke("task-control:delete-permanently", BridgeTaskControlArgsSchema.parse(args))),
+    archive: async (args: BridgeArchiveArgs) => BridgeArchiveResultSchema.parse(await ipcRenderer.invoke("task-control:archive", BridgeArchiveArgsSchema.parse(args))),
+    previewStop: async (args: BridgeStopPreviewArgs) => BridgeStopPreviewResultSchema.parse(await ipcRenderer.invoke("task-control:preview-stop", BridgeStopPreviewArgsSchema.parse(args))),
+    stopChildren: async (args: BridgeTaskControlArgs) => BridgeStopChildrenResultSchema.parse(await ipcRenderer.invoke("task-control:stop-children", BridgeTaskControlArgsSchema.parse(args))),
     takeOver: (args: { workspaceId: string; taskId: string }) =>
       ipcRenderer.invoke("task-control:take-over", args) as Promise<{
         ok: boolean;

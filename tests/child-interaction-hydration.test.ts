@@ -31,9 +31,9 @@ async function setup(cached = false) {
 
 test("cold child request hydration retains parent selection and the full durable message count", async () => {
   const store = await setup();
-  const { loadFleetInteraction } = await import("@/lib/fleet/interaction-load");
+  const { loadBridgeInteraction } = await import("@/lib/bridge/interaction-load");
   let bounded = false;
-  await loadFleetInteraction(expected, { loadWorkspaceShell: async () => shell, listActiveWorkspaceTurns: async () => turns,
+  await loadBridgeInteraction(expected, { loadWorkspaceShell: async () => shell, listActiveWorkspaceTurns: async () => turns,
     loadTaskMessagesPage: async args => { bounded = args.limit === 120 && args.preserveStreaming === true; return page; } });
   const state = store.getState();
   expect(bounded).toBe(true);
@@ -43,13 +43,13 @@ test("cold child request hydration retains parent selection and the full durable
   expect(state.workspaceRuntimeCacheById["child-workspace"]?.activeTurnIdsByTask.child).toBe("child-turn");
 });
 
-test("opening a cold Fleet request cannot revive an interactive turn from the previous host", async () => {
+test("opening a cold Bridge request cannot revive an interactive turn from the previous host", async () => {
   const store = await setup();
-  const { loadFleetInteraction } = await import("@/lib/fleet/interaction-load");
+  const { loadBridgeInteraction } = await import("@/lib/bridge/interaction-load");
   globalThis.window.api = { provider: { listLiveTurns: async () => ({
     ok: true, turns: [], hostStartedAt: Date.parse("2026-10-01T01:00:00Z"),
   }) } } as Window["api"];
-  await loadFleetInteraction(expected, {
+  await loadBridgeInteraction(expected, {
     loadWorkspaceShell: async () => ({
       ...shell, tasks: [{ ...child, controlMode: "interactive", parentTaskId: null }],
     }),
@@ -62,9 +62,9 @@ test("opening a cold Fleet request cannot revive an interactive turn from the pr
 for (const change of ["metadata", "messages", "turn"] as const) {
   test(`a ${change} update during the child read wins over the persisted snapshot`, async () => {
     const store = await setup(true);
-    const { loadFleetInteraction } = await import("@/lib/fleet/interaction-load");
+    const { loadBridgeInteraction } = await import("@/lib/bridge/interaction-load");
     let release!: (value: WorkspaceShell) => void;
-    const pending = loadFleetInteraction(expected, { loadWorkspaceShell: () => new Promise(resolve => { release = resolve; }),
+    const pending = loadBridgeInteraction(expected, { loadWorkspaceShell: () => new Promise(resolve => { release = resolve; }),
       listActiveWorkspaceTurns: async () => turns, loadTaskMessagesPage: async () => page });
     const cached = store.getState().workspaceRuntimeCacheById["child-workspace"]!;
     const updated = { ...cached,

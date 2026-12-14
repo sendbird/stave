@@ -54,7 +54,7 @@ import { isEditableShortcutTarget } from "@/components/layout/app-shell.shortcut
 import { CreateWorkspaceDialog } from "@/components/layout/CreateWorkspaceDialog";
 import { OpenPathDialog } from "@/components/layout/OpenPathDialog";
 import { StaveAppMenuButton } from "@/components/layout/StaveAppMenuButton";
-import { useFleetAttention } from "@/store/fleet-attention-store";
+import { useBridgeAttention } from "@/store/bridge-attention-store";
 import type { SectionId } from "@/components/layout/settings-dialog.schema";
 import { WorkspaceIdentityMark } from "@/components/layout/workspace-accent";
 import { WorkspaceAccountLimitIcon } from "@/components/layout/WorkspaceAccountLimitIcon";
@@ -80,11 +80,11 @@ import {
 } from "@/components/ui";
 import {
   classifyTaskStatus,
-  resolveFleetTaskSurfaceStatus,
-  compareFleetTaskStatus,
-  type FleetTaskStatus,
-} from "@/lib/fleet/task-status";
-import { workQueueAttentionPriority } from "@/lib/fleet/work-attention-order";
+  resolveBridgeTaskSurfaceStatus,
+  compareBridgeTaskStatus,
+  type BridgeTaskStatus,
+} from "@/lib/bridge/task-status";
+import { workQueueAttentionPriority } from "@/lib/bridge/work-attention-order";
 import { WorkQueueExpandButton } from "./WorkQueueExpandButton";
 import { WorkQueueLaneList } from "./WorkQueueLaneList";
 import { isDelegatedTask, isTaskArchived } from "@/lib/tasks";
@@ -182,7 +182,7 @@ export function RepositoryWorkspaceSidebar(args: {
     activeWorkspaceBranch,
     activeWorkspaceCwd,
     workspaceSidebarItemDisplayMode,
-    sidebarShowFleetView,
+    sidebarShowBridgeView,
     sidebarNavView,
     defaultBranch,
     repositoryWorkspaceInitCommand,
@@ -222,7 +222,7 @@ export function RepositoryWorkspaceSidebar(args: {
           state.repositoryPath ??
           undefined,
         state.layout.workspaceSidebarItemDisplayMode,
-        state.settings.sidebarShowFleetView,
+        state.settings.sidebarShowBridgeView,
         state.settings.sidebarNavView,
         state.defaultBranch,
         (state.repositoryPath
@@ -262,8 +262,8 @@ export function RepositoryWorkspaceSidebar(args: {
   const showingWorkspace = useAppStore(
     (state) => state.activeAppSurface.kind === "workspace",
   );
-  const highestAttentionByWorkspaceId = useFleetAttention((snapshot) => snapshot.highestAttentionByWorkspaceId);
-  const attentionItemsByWorkspaceId = useFleetAttention((snapshot) => snapshot.attentionItemsByWorkspaceId);
+  const highestAttentionByWorkspaceId = useBridgeAttention((snapshot) => snapshot.highestAttentionByWorkspaceId);
+  const attentionItemsByWorkspaceId = useBridgeAttention((snapshot) => snapshot.attentionItemsByWorkspaceId);
   const isWorkQueueView = sidebarNavView === "work-queue";
   const repositories = useMemo(() => {
     const rememberedCurrentRepository = currentRepositoryPath
@@ -377,8 +377,8 @@ export function RepositoryWorkspaceSidebar(args: {
     }
     return map;
   }, [recentRepositories, i18n.resolvedLanguage]);
-  const workspaceFleetStatusById = useMemo(() => {
-    const statusById: Record<string, FleetTaskStatus> = {};
+  const workspaceBridgeStatusById = useMemo(() => {
+    const statusById: Record<string, BridgeTaskStatus> = {};
     if (!isWorkQueueView) {
       // Only the Work queue view reads this — skip the per-task classification
       // pass entirely while the Projects tree is showing.
@@ -395,14 +395,14 @@ export function RepositoryWorkspaceSidebar(args: {
           continue;
         }
 
-        let bestStatus: FleetTaskStatus = "idle";
+        let bestStatus: BridgeTaskStatus = "idle";
         for (const task of runtimeState.tasks) {
           // A delegated child is surfaced under its parent, so its status must
           // not drive the workspace roll-up on its own.
           if (isTaskArchived(task) || isDelegatedTask(task)) {
             continue;
           }
-          const status = resolveFleetTaskSurfaceStatus({
+          const status = resolveBridgeTaskSurfaceStatus({
             hasCurrentFailure: attentionItemsByWorkspaceId[workspace.id]?.some((item) => item.taskId === task.id && item.kind === "run-failed") ?? false,
             activeTurnId: runtimeState.activeTurnIdsByTask[task.id],
             status: classifyTaskStatus({
@@ -412,7 +412,7 @@ export function RepositoryWorkspaceSidebar(args: {
             activity: providerTurnActivityByTask[task.id] ?? null,
             }),
           });
-          if (compareFleetTaskStatus(status, bestStatus) < 0) {
+          if (compareBridgeTaskStatus(status, bestStatus) < 0) {
             bestStatus = status;
           }
         }
@@ -439,7 +439,7 @@ export function RepositoryWorkspaceSidebar(args: {
             // exactly the way it narrows the tree.
             repositories: visibleRepositories,
             recentRepositoryLastOpenedAtByPath,
-            statusByWorkspaceId: workspaceFleetStatusById,
+            statusByWorkspaceId: workspaceBridgeStatusById,
             // Only needs that show a leading icon may pull a workspace up the
             // order (`workQueueAttentionPriority`, the shared rule).
             attentionPriorityByWorkspaceId: Object.fromEntries(
@@ -456,7 +456,7 @@ export function RepositoryWorkspaceSidebar(args: {
       visibleRepositories,
       recentRepositoryLastOpenedAtByPath,
       highestAttentionByWorkspaceId,
-      workspaceFleetStatusById, i18n.resolvedLanguage],
+      workspaceBridgeStatusById, i18n.resolvedLanguage],
   );
   const workQueueGroups = useSidebarWorkQueueGroups({
     entries: workQueueEntries,
@@ -798,7 +798,7 @@ export function RepositoryWorkspaceSidebar(args: {
                   aria-label={i18n.t("shell:sidebarPrimaryNav.globalViews")}
                   className={sx(repositorySidebarStyles.columnCenter)}
                 >
-                  <SidebarPrimaryNavCollapsed showFleetView={sidebarShowFleetView && repositories.length > 0} />
+                  <SidebarPrimaryNavCollapsed showBridgeView={sidebarShowBridgeView && repositories.length > 0} />
                 </nav>
               </div>
             ) : (
@@ -915,7 +915,7 @@ export function RepositoryWorkspaceSidebar(args: {
                   repositorySidebarStyles.navStackSpaced,
                 )}
               >
-                <SidebarPrimaryNav showFleetView={sidebarShowFleetView && repositories.length > 0} />
+                <SidebarPrimaryNav showBridgeView={sidebarShowBridgeView && repositories.length > 0} />
               </nav>
               <div
                 className={sx(repositorySidebarStyles.viewBar, panelBarStyles.bar)}
@@ -946,7 +946,7 @@ export function RepositoryWorkspaceSidebar(args: {
                     </TooltipTrigger>
                     <TooltipContent side="top">{tI18n("workspace:repositoryWorkspaceSidebar.openRepository")}</TooltipContent>
                   </Tooltip>
-                  {/* Row density is a tree-only concern; the queue instead opens its full view, the Fleet board. */}
+                  {/* Row density is a tree-only concern; the queue instead opens its full view, the Bridge board. */}
                   {isWorkQueueView ? <WorkQueueExpandButton /> : (
                     <DropdownMenu>
                       <Tooltip>

@@ -5,7 +5,7 @@ import { sx } from "@/components/aui/utils/stylex";
 import { toProviderWaveHueClass } from "@/components/ai-elements/provider-wave-tone.styles";
 import { Loader } from "@/components/ui";
 import type { LoaderVariant } from "@/components/ui/loader.types";
-import type { RunIndicatorKind } from "@/lib/fleet/run-progress";
+import type { RunIndicatorKind } from "@/lib/bridge/run-progress";
 import type { ProviderId } from "@/lib/providers/provider.types";
 
 /**

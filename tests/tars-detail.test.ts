@@ -125,8 +125,8 @@ describe("Tars detail producers", () => {
     expect(tarsObservation(run({ state: "completed" }))).toMatchObject({ state: "blocked", detailCode: "incompleteReport" });
     expect(tarsObservation(run({ state: "paused", pauseReason: "usage-limit", reasonDetail: null }, [])))
       .toEqual({ state: "waiting", detail: null, detailCode: "runPaused", detailParams: { reason: "missing-reservation" }, runTurns: base.agentRun.turnCount });
-    expect(tarsObservation(run({ state: "paused", pauseReason: "paused-by-user", reasonDetail: "Paused from Fleet." }, [])))
-      .toEqual({ state: "waiting", detail: "Paused from Fleet.", detailCode: "runPaused", detailParams: { reason: "paused-by-user" }, runTurns: base.agentRun.turnCount });
+    expect(tarsObservation(run({ state: "paused", pauseReason: "paused-by-user", reasonDetail: "Paused from Bridge." }, [])))
+      .toEqual({ state: "waiting", detail: "Paused from Bridge.", detailCode: "runPaused", detailParams: { reason: "paused-by-user" }, runTurns: base.agentRun.turnCount });
   });
 
   test("a stage turn that could not start is said by code, with the provider's words as an expandable diagnostic", () => {

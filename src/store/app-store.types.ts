@@ -1,5 +1,5 @@
 import type { HandoffFollowUpSectionId } from "@/lib/task-context/handoff-follow-up";
-import type { TaskAttentionTarget } from "@/lib/fleet/task-attention";
+import type { TaskAttentionTarget } from "@/lib/bridge/task-attention";
 import type { InterruptedTask, RestartRecovery } from "@/store/restart-continuation";
 import type {
   TaskProviderSessionState,
@@ -31,7 +31,7 @@ import type { WorkspacePrInfo } from "@/lib/pr-status";
 import type {
   WorkspaceSettledReason,
   WorkspaceSettlementRecord,
-} from "@/lib/fleet/workspace-settlement";
+} from "@/lib/bridge/workspace-settlement";
 import type { DelegatedTaskSummary } from "@/lib/runs/delegated-task";
 import type { TurnIntentComplianceResult } from "@/lib/source-control-review";
 import type { SkillCatalogEntry, SkillCatalogRoot } from "@/lib/skills/types";
@@ -205,7 +205,7 @@ export interface AppState
    * When the user last actually worked in each workspace, keyed by workspace
    * id. Persisted, and stamped wherever a workspace deliberately becomes the
    * active one: workspace switch, project open, and workspace creation. Turn
-   * activity is covered separately by task `updatedAt`, which Fleet folds in.
+   * activity is covered separately by task `updatedAt`, which Bridge folds in.
    * Distinct from `WorkspaceSummary.updatedAt`, which bumps on any snapshot
    * flush and so cannot tell a live workspace from a merely remembered one.
    */
@@ -214,7 +214,7 @@ export interface AppState
   workspacePrInfoById: Record<string, WorkspacePrInfo>;
   /**
    * Work queue settling per workspace (settled, snoozed, kept active, last
-   * message). Persisted; see `src/lib/fleet/workspace-settlement.ts`.
+   * message). Persisted; see `src/lib/bridge/workspace-settlement.ts`.
    */
   workspaceSettlementById: Record<string, WorkspaceSettlementRecord>;
   /** Claude/Codex usage for the bottom status bar – transient, not persisted. */
@@ -744,7 +744,7 @@ export interface AppState
   clearNotificationHistory: () => Promise<number>;
   openNotificationContext: (args: {
     notificationId: string;
-    targetSurface?: "task" | "fleet";
+    targetSurface?: "task" | "bridge";
   }) => Promise<NotificationContextOpenResult>;
   resolveNotificationApproval: (args: {
     notificationId: string;
@@ -817,7 +817,7 @@ export interface AppState
     };
     /**
      * What kind of turn this is. `"conversation"` is the task's own dialogue
-     * (typing, a queued follow-up, a plan approval, a Fleet reply);
+     * (typing, a queued follow-up, a plan approval, a Bridge reply);
      * `"utility"` is a purpose-built turn that is not (compare runs, kickoff,
      * a review sent to a chosen reviewer model).
      */
@@ -928,14 +928,14 @@ export interface AppState
   /**
    * Stops the task's turn. An active agent run is cancelled first, or paused
    * through Tars when Tars holds it. `keepAgentRun` stops only the turn, for a
-   * caller that already settled the run (a Fleet control Tars answered).
+   * caller that already settled the run (a Bridge control Tars answered).
    */
   abortTaskTurn: (args: { taskId: string; keepAgentRun?: boolean; cascade?: boolean; expectedTurnId?: string | null }) => void | Promise<boolean | void>;
   /**
    * Publish a parent's delegated-task listing into its active turn's work graph.
    *
    * The listing is read by the surface that shows it, but the graph is where
-   * both the Turn Activity tree and Fleet's agent count come from — so it has to
+   * both the Turn Activity tree and Bridge's agent count come from — so it has to
    * land on the shared snapshot rather than being merged per view, or the two
    * would report different fan-outs for the same turn. A no-op when the task has
    * no live turn, and reference-stable when the listing has not changed.

@@ -136,8 +136,8 @@ function record(state: TrackedState) {
 function openAppSurface(surface: SurfaceHistoryAppSurface) {
   const state = useAppStore.getState();
   switch (surface.kind) {
-    case "fleet-view":
-      state.openFleetView();
+    case "bridge-view":
+      state.openBridgeView();
       return;
     case "automation-center":
       state.openAutomationCenter();
@@ -270,8 +270,8 @@ export function canNavigateSurfaceHistory(direction: SurfaceHistoryDirection) {
 }
 
 /**
- * The global view one step back from the current place, e.g. `fleet-view`
- * while showing a task opened from Fleet. A string, so it is selector-stable.
+ * The global view one step back from the current place, e.g. `bridge-view`
+ * while showing a task opened from Bridge. A string, so it is selector-stable.
  */
 export function useBackAppSurfaceKind() {
   return useSurfaceHistoryStore((state) => getBackAppSurfaceKind(state.history));

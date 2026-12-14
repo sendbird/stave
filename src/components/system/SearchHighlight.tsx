@@ -6,7 +6,7 @@ import { splitSearchHighlight } from "@/lib/search-highlight";
 
 /**
  * Text with the characters a search matched marked, the same way wherever a
- * list is searched (the command palette, Fleet). The mark is a tint behind the
+ * list is searched (the command palette, Bridge). The mark is a tint behind the
  * text, so the matched characters keep their own color and weight.
  */
 export function SearchHighlight(props: { text: string; query: string }) {

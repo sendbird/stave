@@ -16,7 +16,7 @@ import {
 } from "@/components/ui";
 import { dispatchOpenTaskHistory } from "@/components/panes/pane-surface-actions";
 import { PaneNewTabSplitButton } from "@/components/panes/PaneNewTabSplitButton";
-import { TaskBackToFleet } from "@/components/panes/TaskBackToFleet";
+import { TaskBackToBridge } from "@/components/panes/TaskBackToBridge";
 import { TarsTaskRequest } from "@/components/tars/TarsTaskRequest";
 import { TaskHeaderAttention } from "./TaskHeaderAttention";
 import { TaskPaneHeaderActions } from "@/components/panes/TaskPaneHeaderActions";
@@ -42,7 +42,7 @@ export function PaneHeaderActions(props: IDockviewHeaderActionsProps) {
     <div className={sx(styles.root)} ref={rootRef}>
       {shownSurface?.kind === "task" && shownSurface.taskId ? (
         <>
-          <TaskBackToFleet taskId={shownSurface.taskId} compact={compact} />
+          <TaskBackToBridge taskId={shownSurface.taskId} compact={compact} />
           <TarsTaskRequest key={shownSurface.taskId} taskId={shownSurface.taskId} />
           <TaskHeaderAttention taskId={shownSurface.taskId} />
           <TaskPaneHeaderActions taskId={shownSurface.taskId} compact={compact} />

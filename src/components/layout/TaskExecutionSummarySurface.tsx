@@ -14,7 +14,7 @@ import type {
   TaskExecutionMetric,
   TaskExecutionMetricProvenance,
   TaskExecutionSummary,
-} from "@/lib/fleet/task-execution-summary";
+} from "@/lib/bridge/task-execution-summary";
 import { Meter } from "@/components/aui/components/Meter";
 import { VisuallyHidden } from "@/components/aui/components/VisuallyHidden";
 import { cx, sx, type StyleXValue } from "@/components/aui/utils/stylex";

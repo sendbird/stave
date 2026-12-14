@@ -172,7 +172,7 @@ describe("app shell shortcut gating", () => {
     });
   });
 
-  test("opens fleet view when F follows the chord before timeout", () => {
+  test("opens bridge view when F follows the chord before timeout", () => {
     expect(
       resolveShortcutChord({
         key: "f",
@@ -183,7 +183,7 @@ describe("app shell shortcut gating", () => {
         now: 150,
       }),
     ).toEqual({
-      action: "navigation.fleet-view",
+      action: "navigation.bridge-view",
       nextPendingChord: null,
       preventDefault: true,
       stopAppHandling: true,

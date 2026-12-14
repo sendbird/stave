@@ -164,7 +164,7 @@ export class TarsStore {
 
   /**
    * Decisions waiting on the user that are bound to a responsibility, in one
-   * list for Fleet and the tray. The receipts and answers live in the
+   * list for Bridge and the tray. The receipts and answers live in the
    * conversation store's tables on this same connection; a store opened
    * without them (tests, a fresh profile) has none.
    *

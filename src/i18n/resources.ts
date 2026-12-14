@@ -17,7 +17,7 @@ import en_workspace from "@/locales/en/workspace.json";
 import en_automation from "@/locales/en/automation.json";
 import en_kickoff from "@/locales/en/kickoff.json";
 import en_issues from "@/locales/en/issues.json";
-import en_fleet from "@/locales/en/fleet.json";
+import en_bridge from "@/locales/en/bridge.json";
 import en_sourceControl from "@/locales/en/sourceControl.json";
 import en_gitGraph from "@/locales/en/gitGraph.json";
 import en_session from "@/locales/en/session.json";
@@ -46,7 +46,7 @@ import ko_workspace from "@/locales/ko/workspace.json";
 import ko_automation from "@/locales/ko/automation.json";
 import ko_kickoff from "@/locales/ko/kickoff.json";
 import ko_issues from "@/locales/ko/issues.json";
-import ko_fleet from "@/locales/ko/fleet.json";
+import ko_bridge from "@/locales/ko/bridge.json";
 import ko_sourceControl from "@/locales/ko/sourceControl.json";
 import ko_gitGraph from "@/locales/ko/gitGraph.json";
 import ko_session from "@/locales/ko/session.json";
@@ -77,7 +77,7 @@ export const I18N_NAMESPACES = [
   "automation",
   "kickoff",
   "issues",
-  "fleet",
+  "bridge",
   "sourceControl",
   "gitGraph",
   "session",
@@ -112,7 +112,7 @@ export const sourceResources = {
   automation: en_automation,
   kickoff: en_kickoff,
   issues: en_issues,
-  fleet: en_fleet,
+  bridge: en_bridge,
   sourceControl: en_sourceControl,
   gitGraph: en_gitGraph,
   session: en_session,
@@ -146,7 +146,7 @@ export const resources = {
     automation: ko_automation,
     kickoff: ko_kickoff,
     issues: ko_issues,
-    fleet: ko_fleet,
+    bridge: ko_bridge,
     sourceControl: ko_sourceControl,
     gitGraph: ko_gitGraph,
     session: ko_session,

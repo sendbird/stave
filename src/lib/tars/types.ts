@@ -101,7 +101,7 @@ export const TarsStateSchema = z.enum([
 export type TarsState = z.infer<typeof TarsStateSchema>;
 
 /**
- * The controls a click, Fleet, a task or an admitted model proposal can apply.
+ * The controls a click, Bridge, a task or an admitted model proposal can apply.
  * - `acceptCompletion`: the user accepts work whose completion Stave could not verify.
  * - `startNow`: the user starts queued work at once, ahead of the queue and outside any configured admission limit.
  * - `extend`, `retryStage`, `skipStage`, `signOff`: what the user can do to the
@@ -519,7 +519,7 @@ export const TarsResponsibilitySchema = CreateTarsResponsibilityInputSchema.exte
   /**
    * Set by observation while `waiting` because a helper of the run (a task the
    * run delegated to, at any depth) waits on the user rather than the run's
-   * own task: that helper's task. Fleet shows the wait as rows on that task, so
+   * own task: that helper's task. Bridge shows the wait as rows on that task, so
    * the tray counts those rows for this responsibility. Absent otherwise.
    */
   waitingTaskId: IdSchema.optional(),
@@ -608,7 +608,7 @@ const TarsQuestionPreviewSchema = z.object({
 export type TarsQuestionPreview = z.infer<typeof TarsQuestionPreviewSchema>;
 
 /**
- * A decision that waits on the user and is bound to a responsibility. Fleet
+ * A decision that waits on the user and is bound to a responsibility. Bridge
  * and the tray show it as "Tars decision waiting". Rows saved before kinds
  * existed carry no `kind` and are proposed controls.
  */
@@ -684,7 +684,7 @@ export interface TarsProfilesBridgeApi {
 /**
  * A call that takes a `scope` acts inside the profile it names; without one it
  * acts as the default profile (a conversation call) or on the work wherever it
- * belongs (a control from Fleet or a task).
+ * belongs (a control from Bridge or a task).
  */
 export interface TarsBridgeApi {
   profiles?: TarsProfilesBridgeApi;

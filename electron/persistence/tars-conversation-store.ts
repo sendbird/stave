@@ -31,6 +31,9 @@ import { tarsProfileSettings } from "../../src/lib/tars/profiles";
 import { parseTarsDecisionId } from "../../src/lib/tars/decisions";
 import { ensureTarsProfileColumn, tarsProfileIdSql, TarsProfileStore } from "./tars-profile-store";
 
+// temporary-migration: bridge-names
+import { migrateBridgeActions } from "./migrate-bridge-actions";
+// end temporary-migration: bridge-names
 interface ConversationDatabase {
   exec(sql: string): unknown;
   prepare(sql: string): {
@@ -126,6 +129,9 @@ export class TarsConversationStore {
     // temporary-migration: drop-retired-tars-schedule-actions
     dropRetiredTarsScheduleActions(this.db);
     // end temporary-migration: drop-retired-tars-schedule-actions
+    // temporary-migration: bridge-names
+    migrateBridgeActions(this.db, hash);
+    // end temporary-migration: bridge-names
   }
 
   /**
@@ -835,7 +841,7 @@ export class TarsConversationStore {
   /**
    * A pending record is intent only. Its request ID is the retry identity of one click.
    * A confirmation (`confirm:<message>:<index>`) is one user decision whichever
-   * surface sends it, so its identity is the action alone: a retry from Fleet,
+   * surface sends it, so its identity is the action alone: a retry from Bridge,
    * the tray or the conversation joins the first record, which keeps its source.
    */
   recordAction(rawInput: TarsActInput, now: string): TarsActionRecord {
@@ -1351,7 +1357,7 @@ export class TarsConversationStore {
         .run(answer.revision, answer.status, JSON.stringify(answer), decisionId, existing.revision);
       else this.db.prepare("INSERT INTO tars_decision_answers (decision_id, revision, status, created_at, body_json) VALUES (?, ?, ?, ?, ?)")
         .run(decisionId, answer.revision, answer.status, now, JSON.stringify(answer));
-      // A closed decision leaves Fleet's rows and the tray with the snapshot's pending decisions.
+      // A closed decision leaves Bridge's rows and the tray with the snapshot's pending decisions.
       this.changes.emit("conversation", "snapshot");
       return { answer, refusal: null };
     });

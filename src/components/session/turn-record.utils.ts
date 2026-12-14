@@ -90,10 +90,10 @@ function describeApprovalStep(part: ApprovalPart): TurnActivityItem {
     part.state === "approval-responded" ? "completed" : part.state === "output-denied" ? "failed" : "pending";
   const title =
     part.state === "approval-responded"
-      ? i18n.t("fleet:taskExecutionSummary.approvalAnswered")
+      ? i18n.t("bridge:taskExecutionSummary.approvalAnswered")
       : part.state === "output-denied"
-        ? i18n.t("fleet:taskExecutionSummary.approvalDenied")
-        : i18n.t("fleet:taskExecutionSummary.approvalInterrupted");
+        ? i18n.t("bridge:taskExecutionSummary.approvalDenied")
+        : i18n.t("bridge:taskExecutionSummary.approvalInterrupted");
   const detail = truncateWorkText(part.description);
   return {
     id: `approval:${part.requestId}`,
@@ -110,10 +110,10 @@ function describeQuestionStep(part: UserInputPart): TurnActivityItem {
     part.state === "input-responded" ? "completed" : part.state === "input-denied" ? "failed" : "pending";
   const title =
     part.state === "input-responded"
-      ? i18n.t("fleet:taskExecutionSummary.questionAnswered")
+      ? i18n.t("bridge:taskExecutionSummary.questionAnswered")
       : part.state === "input-denied"
-        ? i18n.t("fleet:taskExecutionSummary.questionDeclined")
-        : i18n.t("fleet:taskExecutionSummary.questionInterrupted");
+        ? i18n.t("bridge:taskExecutionSummary.questionDeclined")
+        : i18n.t("bridge:taskExecutionSummary.questionInterrupted");
   const question = truncateWorkText(part.questions[0]?.question ?? "");
   return {
     id: `question:${part.requestId}`,

@@ -5,7 +5,7 @@ import { sx } from "@/components/aui/utils/stylex";
 import { Message, MessageContent } from "@/components/ai-elements/message";
 import { AgentRunBubbleFrame, AgentRunPromptRow, AgentRunStageCard, agentRunPromptLayout, resolveAgentRunPromptRow } from "@/components/agent-runs/AgentRunPrompt";
 import { AgentRunResultCardView } from "@/components/agent-runs/AgentRunResultCard";
-import { FleetAgentRunStrip } from "@/components/agent-runs/FleetAgentRunStrip";
+import { BridgeAgentRunStrip } from "@/components/agent-runs/BridgeAgentRunStrip";
 import { AgentRunBarView } from "@/components/agent-runs/AgentRunBar";
 import { ComposerShelfSurface } from "@/components/session/composer-shelf/ComposerShelf";
 import type { ShelfTurnAlert } from "@/components/session/composer-shelf/composer-shelf.utils";
@@ -44,8 +44,8 @@ const STEERING_TURN: ShelfTurnAlert = {
   detail: null,
 };
 
-/** Fleet cards for two runs in other workspaces; the page seeds them with its own. */
-export function agentRunFleetDetails(): Record<string, AgentRunDetail> {
+/** Bridge cards for two runs in other workspaces; the page seeds them with its own. */
+export function agentRunBridgeDetails(): Record<string, AgentRunDetail> {
   const runs = buildAgentRunFixtures(new Date(Date.now() - 4 * 60_000));
   const as = (detail: AgentRunDetail, id: string, workspaceId: string): AgentRunDetail => ({
     ...detail,
@@ -61,14 +61,14 @@ export function agentRunFleetDetails(): Record<string, AgentRunDetail> {
     } } },
   });
   return {
-    "fleet-agent-working": as(runs.working, "fleet-agent-working", "fleet-d"),
-    "fleet-agent-needs": as(runs.blocked, "fleet-agent-needs", "fleet-e"),
-    "fleet-agent-workflow": as(runs.workflow, "fleet-agent-workflow", "fleet-f"),
-    "fleet-agent-event-wait": as(runs.eventWait, "fleet-agent-event-wait", "fleet-g"),
-    "fleet-agent-checks-app": as(checksWait(runs.eventWait, "612", "https://github.com/acme/app/pull/612"), "fleet-agent-checks-app", "fleet-j"),
-    "fleet-agent-checks-web": as(checksWait(runs.eventWait, "https://github.com/acme/web/pull/612", "https://github.com/acme/web/pull/612"), "fleet-agent-checks-web", "fleet-k"),
-    "fleet-agent-taken-over": as(runs.takenOver, "fleet-agent-taken-over", "fleet-h"),
-    "fleet-agent-usage-unknown": as(runs.usageUnknown, "fleet-agent-usage-unknown", "fleet-i"),
+    "bridge-agent-working": as(runs.working, "bridge-agent-working", "bridge-d"),
+    "bridge-agent-needs": as(runs.blocked, "bridge-agent-needs", "bridge-e"),
+    "bridge-agent-workflow": as(runs.workflow, "bridge-agent-workflow", "bridge-f"),
+    "bridge-agent-event-wait": as(runs.eventWait, "bridge-agent-event-wait", "bridge-g"),
+    "bridge-agent-checks-app": as(checksWait(runs.eventWait, "612", "https://github.com/acme/app/pull/612"), "bridge-agent-checks-app", "bridge-j"),
+    "bridge-agent-checks-web": as(checksWait(runs.eventWait, "https://github.com/acme/web/pull/612", "https://github.com/acme/web/pull/612"), "bridge-agent-checks-web", "bridge-k"),
+    "bridge-agent-taken-over": as(runs.takenOver, "bridge-agent-taken-over", "bridge-h"),
+    "bridge-agent-usage-unknown": as(runs.usageUnknown, "bridge-agent-usage-unknown", "bridge-i"),
   };
 }
 
@@ -80,17 +80,17 @@ function previewDelegate(id: string, title: string, outcome: DelegationExchange[
   };
 }
 
-/** The preview's Fleet cards: workspace, card title, and the decision its lead task holds open. */
-const FLEET_CARDS = [
-  ["fleet-d", "billing-overflow", null],
-  ["fleet-d", "billing-overflow · a question open", "question"],
-  ["fleet-e", "csv-export", null],
-  ["fleet-f", "export-crash", null],
-  ["fleet-g", "pr-checks", null],
-  ["fleet-j", "pr-checks · acme/app, read by the host", null],
-  ["fleet-k", "pr-checks · acme/web, read by the host", null],
-  ["fleet-h", "taken-over", null],
-  ["fleet-i", "usage-limit", null],
+/** The preview's Bridge cards: workspace, card title, and the decision its lead task holds open. */
+const BRIDGE_CARDS = [
+  ["bridge-d", "billing-overflow", null],
+  ["bridge-d", "billing-overflow · a question open", "question"],
+  ["bridge-e", "csv-export", null],
+  ["bridge-f", "export-crash", null],
+  ["bridge-g", "pr-checks", null],
+  ["bridge-j", "pr-checks · acme/app, read by the host", null],
+  ["bridge-k", "pr-checks · acme/web, read by the host", null],
+  ["bridge-h", "taken-over", null],
+  ["bridge-i", "usage-limit", null],
 ] as const;
 
 export function AgentRunPreviewCases({ now, width }: { now: number; width: number | null }) {
@@ -310,16 +310,16 @@ export function AgentRunPreviewCases({ now, width }: { now: number; width: numbe
         </section>
       ))}
 
-      <section className={sx(styles.case)} data-preview-case="Agent run fleet">
-        <p className={sx(styles.caption)}>Fleet workspace cards</p>
-        <div className={sx(styles.fleet)}>
-          {FLEET_CARDS.map(([workspaceId, title, decision]) => (
-            <div key={title} className={sx(styles.fleetCard)}>
-              <div className={sx(styles.fleetHeader)}>
+      <section className={sx(styles.case)} data-preview-case="Agent run bridge">
+        <p className={sx(styles.caption)}>Bridge workspace cards</p>
+        <div className={sx(styles.bridge)}>
+          {BRIDGE_CARDS.map(([workspaceId, title, decision]) => (
+            <div key={title} className={sx(styles.bridgeCard)}>
+              <div className={sx(styles.bridgeHeader)}>
                 <strong>{title}</strong>
                 <span className={sx(styles.caption)}>acme/app</span>
               </div>
-              <FleetAgentRunStrip workspaceId={workspaceId} onOpen={() => {}} leadTaskDecision={decision} />
+              <BridgeAgentRunStrip workspaceId={workspaceId} onOpen={() => {}} leadTaskDecision={decision} />
             </div>
           ))}
         </div>
@@ -357,8 +357,8 @@ const styles = stylex.create({
     borderRadius: vars["--aui-radius-panel"],
     backgroundColor: vars["--aui-color-surface"],
   },
-  fleet: { display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(16rem, 1fr))", gap: vars["--aui-space-12"] },
-  fleetCard: {
+  bridge: { display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(16rem, 1fr))", gap: vars["--aui-space-12"] },
+  bridgeCard: {
     display: "flex",
     flexDirection: "column",
     borderWidth: 1,
@@ -368,7 +368,7 @@ const styles = stylex.create({
     backgroundColor: vars["--aui-color-surface"],
     overflow: "hidden",
   },
-  fleetHeader: { display: "flex", flexDirection: "column", gap: 2, padding: vars["--aui-space-12"], fontSize: vars["--aui-font-size-body"] },
+  bridgeHeader: { display: "flex", flexDirection: "column", gap: 2, padding: vars["--aui-space-12"], fontSize: vars["--aui-font-size-body"] },
 });
 
 /**

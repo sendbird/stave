@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 
 /**
- * The notification bell answers an approval with Fleet's words and keys:
+ * The notification bell answers an approval with Bridge's words and keys:
  * "A Allow" / "D Deny" with key hints, and Cmd/Ctrl+Enter (the common Allow
  * once key) or A on a focused row allows once.
  */
@@ -129,7 +129,7 @@ async function openBellApprovalRow(page: Page, options: { failFirstDelivery?: bo
 const sentAnswers = (page: Page) =>
   page.evaluate(() => (window as unknown as { __bellAnswers: unknown[] }).__bellAnswers);
 
-for (const key of ["a", "ControlOrMeta+Enter"] as const) test(`the bell's approval row shows Fleet's Allow and Deny and answers to ${key}`, async ({ page }) => {
+for (const key of ["a", "ControlOrMeta+Enter"] as const) test(`the bell's approval row shows Bridge's Allow and Deny and answers to ${key}`, async ({ page }) => {
   const { row } = await openBellApprovalRow(page);
   const allow = row.getByRole("button", { name: "Allow the request in Ship the release once" });
   const deny = row.getByRole("button", { name: "Deny the request in Ship the release" });

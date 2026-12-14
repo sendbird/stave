@@ -547,11 +547,11 @@ describe("task-context workspace schemas", () => {
     });
   });
 
-  test("normalizes legacy fleet view workspace surfaces to task fallback", () => {
+  test("normalizes legacy bridge view workspace surfaces to task fallback", () => {
     const parsed = parseWorkspaceShell({
       payload: {
         ...createWorkspaceBase(),
-        activeSurface: { kind: "fleet-view" },
+        activeSurface: { kind: "bridge-view" },
         messageCountByTask: {},
       },
     });

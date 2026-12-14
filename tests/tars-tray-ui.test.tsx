@@ -16,13 +16,13 @@ import { buildTarsFlow } from "../src/lib/tars/flow-model";
 import { buildTarsTray, TARS_CONVERSATION_MIN_WIDTH, TARS_TRAY_WIDTH, type TarsTrayDecision, type TarsTrayModel } from "../src/lib/tars/tray-model";
 import { buildTarsTrayFixtures } from "../src/dev/tars-preview/tars-fixtures";
 import { projectTarsDecisions } from "../src/lib/tars/decisions";
-import type { FleetFocusTarget } from "../src/store/fleet-focus-store";
+import type { BridgeFocusTarget } from "../src/store/bridge-focus-store";
 
 const start = new Date("2026-11-05T00:00:00.000Z");
 const fixtures = () => buildTarsTrayFixtures(start);
 const trayOf = (f: ReturnType<typeof fixtures>) =>
   buildTarsTray({ responsibilities: f.responsibilities, attentionItems: f.attentionItems, runs: f.runs, pendingDecisions: f.pendingDecisions });
-const noActions: TarsTrayActions = { busy: false, onAct() {}, onConfirm() {}, onOpenTask() {}, onShowInFleet() {} };
+const noActions: TarsTrayActions = { busy: false, onAct() {}, onConfirm() {}, onOpenTask() {}, onShowInBridge() {} };
 
 /** Renders through a capture component and returns the element tree, so a test can press real handlers without a DOM. */
 function capture(render: () => ReactNode) {
@@ -167,8 +167,8 @@ describe("Tars tray UI", () => {
     const f = fixtures();
     const card = trayOf(f).lanes.needsYou[0]!;
     const confirmed: TarsTrayDecision[] = [];
-    const fleet: FleetFocusTarget[] = [];
-    const props = { card, actions: { ...noActions, onConfirm: (value: TarsTrayDecision) => confirmed.push(value), onShowInFleet: (target: FleetFocusTarget) => fleet.push(target) } };
+    const bridge: BridgeFocusTarget[] = [];
+    const props = { card, actions: { ...noActions, onConfirm: (value: TarsTrayDecision) => confirmed.push(value), onShowInBridge: (target: BridgeFocusTarget) => bridge.push(target) } };
     const html = renderToStaticMarkup(createElement(TarsTrayCard, props));
     expect(html).toContain("Tars decision waiting");
     expect(html).toContain("Tars proposes to resume this work.");
@@ -181,7 +181,7 @@ describe("Tars tray UI", () => {
     view.press("Confirm resume");
     expect(confirmed).toEqual([{ messageId: "message-plan", actionIndex: 1, responsibilityId: f.ids.release, operation: "resume", expectedRevision: 3 }]);
     view.press("Show in Bridge");
-    expect(fleet).toEqual([{ workspaceId: "exec-release", taskId: "task-release" }]);
+    expect(bridge).toEqual([{ workspaceId: "exec-release", taskId: "task-release" }]);
   });
 
   test("the pinned layout restates the tray width and the conversation floor the model defines", () => {
@@ -211,8 +211,8 @@ describe("Tars flow block", () => {
 
   test("nodes run request → decision → stages → completion, and a stage opens its task in Bridge", () => {
     const flow = flowOf(fixtures());
-    const targets: FleetFocusTarget[] = [];
-    const view = capture(() => TarsFlowNodes({ flow, agentNameOf: (id) => id === "debugger" ? "Debugger" : undefined, onShowInFleet: (target) => targets.push(target) }));
+    const targets: BridgeFocusTarget[] = [];
+    const view = capture(() => TarsFlowNodes({ flow, agentNameOf: (id) => id === "debugger" ? "Debugger" : undefined, onShowInBridge: (target) => targets.push(target) }));
     const order = ["Request", "2 completion criteria", "Tars decision", "Assigned to Debugger", "Reproduce", "Cause", "Attempt 2", "Fix", "Completion", "Not finished yet"];
     let cursor = 0;
     for (const text of order) {
@@ -221,18 +221,18 @@ describe("Tars flow block", () => {
       cursor = at + text.length;
     }
     expect(view.html).toContain('aria-current="step"');
-    // Stage nodes are buttons, so Tab reaches them and Enter or a click opens Fleet.
+    // Stage nodes are buttons, so Tab reaches them and Enter or a click opens Bridge.
     expect((view.html.match(/<button[^>]*data-tars-flow-stage=/g) ?? []).length).toBe(3);
     const cause = flow.progress!.stages[1]!;
-    capture(() => TarsFlowStageNode({ stage: cause, target: flow.fleetTarget, onShowInFleet: (target) => targets.push(target) })).press("Show Cause in Bridge");
+    capture(() => TarsFlowStageNode({ stage: cause, target: flow.bridgeTarget, onShowInBridge: (target) => targets.push(target) })).press("Show Cause in Bridge");
     expect(targets).toEqual([{ workspaceId: "exec-billing", taskId: "task-billing" }]);
-    // Without a task there is no Fleet row, so the stage stays text.
-    expect(renderToStaticMarkup(createElement(TarsFlowStageNode, { stage: cause, target: null, onShowInFleet() {} }))).not.toContain("<button");
+    // Without a task there is no Bridge row, so the stage stays text.
+    expect(renderToStaticMarkup(createElement(TarsFlowStageNode, { stage: cause, target: null, onShowInBridge() {} }))).not.toContain("<button");
   });
 
   test("an applied delegation reads as its flow, not as a second receipt line; other receipts keep theirs", () => {
     const f = fixtures();
-    const flows: TarsFlowContext = { flowFor: () => flowOf(f), onShowInFleet() {} };
+    const flows: TarsFlowContext = { flowFor: () => flowOf(f), onShowInBridge() {} };
     const props = { message: f.message, receipts: [f.receipt], name: "Tars", busy: false, onCancel() {} };
     const plain = renderToStaticMarkup(createElement(TarsConversationMessage, props));
     expect(plain).toContain("Work added");

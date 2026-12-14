@@ -2,8 +2,8 @@ import { readFileSync } from "node:fs";
 import { describe, expect, test } from "bun:test";
 import { sx } from "../src/components/aui/utils/stylex";
 import { repositorySidebarStyles } from "../src/components/layout/repository-workspace-sidebar.styles";
-import type { FleetAttentionItem } from "../src/lib/fleet/attention-projection";
-import { FLEET_ATTENTION_PRIORITY } from "../src/lib/fleet/attention-projection";
+import type { BridgeAttentionItem } from "../src/lib/bridge/attention-projection";
+import { BRIDGE_ATTENTION_PRIORITY } from "../src/lib/bridge/attention-projection";
 import {
   buildCollapsedWorkspaceEntries,
   buildRepositorySidebarAttentionAlert,
@@ -514,7 +514,7 @@ describe("buildSidebarWorkQueueEntries", () => {
     ]);
   });
 
-  test("orders cold workspaces with durable Fleet attention above quiet ones", () => {
+  test("orders cold workspaces with durable Bridge attention above quiet ones", () => {
     const entries = buildSidebarWorkQueueEntries({
       repositories: baseRepositories,
       recentRepositoryLastOpenedAtByPath: {},
@@ -580,11 +580,11 @@ describe("formatWorkQueueWorkspaceLabel", () => {
   test("prefers the workspace label over its branch", () => {
     expect(
       formatWorkQueueWorkspaceLabel({
-        name: "fleet ux",
-        branch: "fix/fleet-ux-0811",
+        name: "bridge ux",
+        branch: "fix/bridge-ux-0811",
         isDefault: false,
       }),
-    ).toBe("fleet ux");
+    ).toBe("bridge ux");
   });
 
   test("falls back to the branch when the workspace has no label of its own", () => {
@@ -681,14 +681,14 @@ describe("buildWorkspaceArchiveDialogCopy", () => {
 
 describe("buildRepositorySidebarAttentionAlert", () => {
   function buildAttentionItem(
-    overrides: Partial<FleetAttentionItem>,
-  ): FleetAttentionItem {
+    overrides: Partial<BridgeAttentionItem>,
+  ): BridgeAttentionItem {
     return {
       id: overrides.id ?? "need-1",
       kind: overrides.kind ?? "user-input",
       priority:
         overrides.priority ??
-        FLEET_ATTENTION_PRIORITY[overrides.kind ?? "user-input"],
+        BRIDGE_ATTENTION_PRIORITY[overrides.kind ?? "user-input"],
       repositoryPath: "/tmp/project-a",
       repositoryName: "project-a",
       workspaceId: overrides.workspaceId ?? "ws-1",
@@ -696,7 +696,7 @@ describe("buildRepositorySidebarAttentionAlert", () => {
       createdAt: overrides.createdAt ?? "2026-01-01T00:00:00.000Z",
       source: overrides.source ?? "live",
       ...overrides,
-    } as FleetAttentionItem;
+    } as BridgeAttentionItem;
   }
 
   test("returns no alert when the repository has no needs at all", () => {

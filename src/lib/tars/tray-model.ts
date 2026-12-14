@@ -2,10 +2,10 @@ import { canAcceptTarsCompletion, isTarsUserRunCompletionPending } from "./compl
 import type { AgentRunUsage } from "@/lib/agent-runs/usage";
 import type { AgentRunDetail } from "@/lib/agent-runs/api";
 import { isActiveAgentRunState } from "@/lib/agent-runs/domain";
-import type { FleetFocusTarget } from "@/store/fleet-focus-store";
+import type { BridgeFocusTarget } from "@/store/bridge-focus-store";
 import { collectTarsAttention, isTarsResponsibilityTerminal, selectTarsAttentionRows, tarsStateSignalId, type TarsAttentionRowLike, type TarsLane } from "./attention";
 import { tarsLaneOf } from "./next-step";
-import { projectTarsRunProgress, tarsFleetTarget, tarsRunOf, type TarsRunProgress } from "./flow-model";
+import { projectTarsRunProgress, tarsBridgeTarget, tarsRunOf, type TarsRunProgress } from "./flow-model";
 import { tarsConfirmationRequestId } from "./conversation";
 import { isTarsTaskOperation, type TarsControlOperation, type TarsFollowUpState, type TarsPendingDecision, type TarsResponsibility, type TarsSnapshot } from "./types";
 import { tarsQueueOf } from "./queue-order";
@@ -43,7 +43,7 @@ export function tarsPendingProposalKeys(snapshot: Pick<TarsSnapshot, "responsibi
     signal.decision ? [tarsConfirmationRequestId(signal.decision.messageId, signal.decision.actionIndex)] : []));
 }
 
-/** The fields of a Fleet attention row the tray reads. */
+/** The fields of a Bridge attention row the tray reads. */
 export interface TarsTrayAttentionInput extends TarsAttentionRowLike {
   id: string;
   kind: string;
@@ -115,7 +115,7 @@ export interface TarsTrayCard<T extends TarsTrayAttentionInput = TarsTrayAttenti
   /** Null when Tars has nothing scheduled to look at. */
   followUp: TarsTrayFollowUp | null;
   controls: TarsControlOperation[];
-  fleetTarget: FleetFocusTarget | null;
+  bridgeTarget: BridgeFocusTarget | null;
   /** The work's own branch once its workspace exists (work admitted before branch naming keeps `tars/<id>`). */
   branch: string | null;
   /** Queued work's place in the queue (1 starts next) among all queued work; null once it started or ended. */
@@ -135,7 +135,7 @@ const holdsActiveSlot = isTarsWorkRunning;
 /**
  * What the header indicator and the lane headers count, one number per lane:
  * the cards the lane holds, so a header never says a number the user cannot
- * count under it. A card in `needsYou` may hold several of Fleet's rows; its
+ * count under it. A card in `needsYou` may hold several of Bridge's rows; its
  * detail lists them. `inProgress` holds what goes on without the user: work
  * Tars runs, work that waits with a known end, and work the user took over or
  * paused themselves. `running` counts only work that is actually running,
@@ -168,7 +168,7 @@ export function tarsControlsFor(row: Pick<TarsResponsibility, "state" | "detailC
   return [row.state === "paused" || row.state === "blocked" ? "resume" : "pause", "takeover", "cancel"];
 }
 
-/** The responsibility a Fleet row belongs to, by the same rule as the "needs you" count. */
+/** The responsibility a Bridge row belongs to, by the same rule as the "needs you" count. */
 function responsibilityOf<T extends TarsTrayAttentionInput>(item: T, responsibilities: readonly TarsResponsibility[]) {
   const [id] = selectTarsAttentionRows([item], responsibilities).responsibilityIds;
   return id;
@@ -197,7 +197,7 @@ export function trayRequestInfo(card: Pick<TarsTrayCard, "row" | "lane" | "atten
 
 export function buildTarsTray<T extends TarsTrayAttentionInput>(args: {
   responsibilities: readonly TarsResponsibility[];
-  /** Fleet's non-snoozed attention rows. */
+  /** Bridge's non-snoozed attention rows. */
   attentionItems: readonly T[];
   /** Agent runs this window has read, keyed by run id. */
   runs: Readonly<Record<string, AgentRunDetail>>;
@@ -212,7 +212,7 @@ export function buildTarsTray<T extends TarsTrayAttentionInput>(args: {
   const reviews = new Set(attentionItems.filter((item) => item.kind === "result-ready")
     .map((item) => item.tarsResponsibilityId ? item.tarsResponsibilityId : JSON.stringify([item.workspaceId, item.taskId])));
   const { rows } = selectTarsAttentionRows(attentionItems, responsibilities);
-  // A Fleet decision row carries the proposal's identity in its id; the snapshot holds the rest.
+  // A Bridge decision row carries the proposal's identity in its id; the snapshot holds the rest.
   const decisionSignals = collectTarsAttention({ responsibilities: [...responsibilities], pendingDecisions: args.pendingDecisions ?? [] });
   const liveDecisions = decisionSignals.filter((signal) => signal.decision);
   const stateRows = new Set(responsibilities.map(tarsStateSignalId));
@@ -257,7 +257,7 @@ export function buildTarsTray<T extends TarsTrayAttentionInput>(args: {
       attention,
       followUp: tarsTrayFollowUp(row, args.followUps ?? [], args.now),
       controls: tarsControlsFor(row),
-      fleetTarget: tarsFleetTarget(row),
+      bridgeTarget: tarsBridgeTarget(row),
       branch: tarsBranchOf(row),
       usage: run?.usage ?? null,
       queue: row.state === "queued" ? { position: queued.indexOf(row.id) + 1, total: queued.length } : null,
@@ -280,11 +280,11 @@ export function buildTarsTray<T extends TarsTrayAttentionInput>(args: {
   return { counts, lanes };
 }
 
-/** One action a card offers: a control, the Confirm of a waiting proposal, its Fleet row, or a move in the queue. */
+/** One action a card offers: a control, the Confirm of a waiting proposal, its Bridge row, or a move in the queue. */
 export type TarsCardAction =
   | { kind: "control"; operation: TarsControlOperation }
   | { kind: "confirm"; decision: TarsTrayDecision }
-  | { kind: "fleet" }
+  | { kind: "bridge" }
   | { kind: "move"; direction: "earlier" | "later" };
 
 /** The queue moves a queued card offers: ahead of the work before it, behind the work after it. */
@@ -301,7 +301,7 @@ export function tarsQueueMoves(queue: TarsTrayCard["queue"]): Array<"earlier" | 
  * lead the menu, Cancel stays last. The one action beside the card's state is
  * decided in `card-view.ts`.
  */
-export function tarsCardActions(card: Pick<TarsTrayCard, "controls" | "attention" | "fleetTarget"> & Partial<Pick<TarsTrayCard, "queue">>): { primary: TarsCardAction | null; more: TarsCardAction[] } {
+export function tarsCardActions(card: Pick<TarsTrayCard, "controls" | "attention" | "bridgeTarget"> & Partial<Pick<TarsTrayCard, "queue">>): { primary: TarsCardAction | null; more: TarsCardAction[] } {
   // An answer in the task (approve, answer, words) is confirmed only on the conversation card that shows it.
   const decisions = card.attention.flatMap((entry) => entry.decision && !isTarsTaskOperation(entry.decision.operation) ? [entry.decision] : []);
   const [decision, ...otherDecisions] = decisions;
@@ -312,7 +312,7 @@ export function tarsCardActions(card: Pick<TarsTrayCard, "controls" | "attention
     ...tarsQueueMoves(card.queue ?? null).map((direction): TarsCardAction => ({ kind: "move", direction })),
     ...otherDecisions.map((value): TarsCardAction => ({ kind: "confirm", decision: value })),
     ...controls.filter((operation) => operation !== "cancel").map((operation): TarsCardAction => ({ kind: "control", operation })),
-    ...(card.fleetTarget ? [{ kind: "fleet" } as const] : []),
+    ...(card.bridgeTarget ? [{ kind: "bridge" } as const] : []),
     ...(controls.includes("cancel") ? [{ kind: "control", operation: "cancel" } as const] : []),
   ];
   return { primary, more };

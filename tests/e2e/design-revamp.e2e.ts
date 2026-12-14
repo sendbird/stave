@@ -271,7 +271,7 @@ async function seedDesignShell(page: Page, options: SeedOptions = {}) {
   );
 }
 
-test("Fleet View exposes its operating model at a glance", async ({
+test("Bridge View exposes its operating model at a glance", async ({
   page,
 }, testInfo) => {
   await seedDesignShell(page);
@@ -299,7 +299,7 @@ test("Fleet View exposes its operating model at a glance", async ({
   await expect(page.locator("[data-bridge-row]").first()).toBeVisible();
 
   await page.screenshot({
-    path: testInfo.outputPath("fleet-view.png"),
+    path: testInfo.outputPath("bridge-view.png"),
     fullPage: true,
   });
 });
@@ -348,7 +348,7 @@ test("Compare starts with a shared brief and review contract", async ({
   await expect(candidateBModel).toContainText("GPT-5.6 Sol");
 });
 
-test("Compare preparation survives returning from Fleet View", async ({
+test("Compare preparation survives returning from Bridge View", async ({
   page,
 }) => {
   await seedDesignShell(page);

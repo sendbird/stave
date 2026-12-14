@@ -18,11 +18,11 @@ import { isTarsAnswerRetryable, tarsMessageView, type TarsActInput, type TarsAns
 import { planTarsQueueMove, tarsQueueOf } from "@/lib/tars/queue-order";
 import { isTarsWorkProposal, parseTarsDecisionId, previewTarsQuestion, tarsAnswerActRequestId, tarsUnverifiedDecisionId } from "@/lib/tars/decisions";
 import { matchTarsNeverRules, tarsActionDisposition, tarsActionKey } from "@/lib/tars/autonomy";
-import { collectFleetTarsAttentionItems, type FleetAttentionItem, type FleetAttentionKind } from "@/lib/fleet/attention-projection";
+import { collectBridgeTarsAttentionItems, type BridgeAttentionItem, type BridgeAttentionKind } from "@/lib/bridge/attention-projection";
 import { collectTarsAttention } from "@/lib/tars/attention";
-import { EMPTY_FLEET_ATTENTION, useFleetAttentionStore } from "@/store/fleet-attention-store";
-import { useFleetAgentRunsStore } from "@/store/fleet-agent-runs-store";
-import { useFleetFocusStore } from "@/store/fleet-focus-store";
+import { EMPTY_BRIDGE_ATTENTION, useBridgeAttentionStore } from "@/store/bridge-attention-store";
+import { useBridgeAgentRunsStore } from "@/store/bridge-agent-runs-store";
+import { useBridgeFocusStore } from "@/store/bridge-focus-store";
 import { publishTarsSnapshot } from "@/store/tars-snapshot-store";
 import { subscribeTarsProfiles } from "@/store/tars-profiles-store";
 import { buildTarsTrayFixtures } from "./tars-fixtures";
@@ -61,7 +61,7 @@ export function TarsPreview() {
     // `gallery=true`: every conversation case on one screen for design review (`tars-gallery-fixtures.ts`). Its cards need real work
     // to point at, so it always brings the tray and side-view work; the switches built on them (`live`, `queue`...) still apply.
     const galleryMode = params.get("gallery") === "true";
-    // `tray=true`: work in every tray lane, Fleet rows and agent runs for it, and a delegated flow in the conversation.
+    // `tray=true`: work in every tray lane, Bridge rows and agent runs for it, and a delegated flow in the conversation.
     const fixtures = params.get("tray") === "true" || galleryMode ? buildTarsTrayFixtures(new Date(now)) : null;
     // The run monitor's clock is live: the running stage started a few minutes before this page opened, not on the fixed fixture day.
     if (fixtures) for (const run of Object.values(fixtures.runs)) for (const stage of run.stages) {
@@ -108,7 +108,7 @@ export function TarsPreview() {
       const briefs = buildTarsBriefFixtures(new Date(now), params.get("lang") === "ko");
       for (const row of fixtures.responsibilities) if (briefs[row.id]) Object.assign(row, briefs[row.id]);
     }
-    // `cardStates=true`: work on hold, waiting on a helper's approval, running under review-only Fleet rows, asked about a ready result, and still being prepared (`tars-card-fixtures.ts`).
+    // `cardStates=true`: work on hold, waiting on a helper's approval, running under review-only Bridge rows, asked about a ready result, and still being prepared (`tars-card-fixtures.ts`).
     if (fixtures && params.get("cardStates") === "true") addTarsCardCases(fixtures, new Date(now), params.get("lang") === "ko");
     // `mergeArchive=true`: work whose pull request merged, one archived by Tars (with its record in the conversation) and one kept with its reason.
     const mergeArchived = fixtures && params.get("mergeArchive") === "true" ? addTarsMergeArchiveCases(fixtures, new Date(now)) : null;
@@ -226,16 +226,16 @@ export function TarsPreview() {
       : fixtures ? { settings: null, messages: [fixtures.message], receipts: [fixtures.receipt], activity: fixtures.activity, records: [] }
         : { settings: null, messages: [], receipts: [], activity: [], records: [] });
     if (params.has("withdrawal")) addTarsWithdrawalFixture(snapshot, conversation, now, params.get("lang") === "ko", params.get("capacity") === "true");
-    // Fleet's projection is not mounted here: publish its rows as the producer would. Tars rows come from the snapshot
-    // through Fleet's own projection, so the tray's "needs you" follows every decision kind; other fixture rows are copied.
-    const publishAttention = () => useFleetAttentionStore.setState({ snapshot: { ...EMPTY_FLEET_ATTENTION, queueStatus: "next",
-      items: [...(fixtures?.attentionItems ?? []).filter((item) => !item.kind.startsWith("tars-")).map((item): FleetAttentionItem => ({
-        id: item.id, kind: item.kind as string as FleetAttentionKind, priority: 0, repositoryPath: "/tmp/preview", repositoryName: "preview",
+    // Bridge's projection is not mounted here: publish its rows as the producer would. Tars rows come from the snapshot
+    // through Bridge's own projection, so the tray's "needs you" follows every decision kind; other fixture rows are copied.
+    const publishAttention = () => useBridgeAttentionStore.setState({ snapshot: { ...EMPTY_BRIDGE_ATTENTION, queueStatus: "next",
+      items: [...(fixtures?.attentionItems ?? []).filter((item) => !item.kind.startsWith("tars-")).map((item): BridgeAttentionItem => ({
+        id: item.id, kind: item.kind as string as BridgeAttentionKind, priority: 0, repositoryPath: "/tmp/preview", repositoryName: "preview",
         workspaceId: item.workspaceId ?? "exec-release", workspaceName: "Release check", taskId: item.taskId, createdAt: now, source: "live", ...(item.detail ? { detail: item.detail } : {}) })),
-      ...collectFleetTarsAttentionItems(collectTarsAttention(snapshot))] } });
+      ...collectBridgeTarsAttentionItems(collectTarsAttention(snapshot))] } });
     publishAttention();
     if (fixtures || side) {
-      useFleetAgentRunsStore.setState({ details: { ...fixtures?.runs, ...side?.runs, ...gallery?.runs }, loaded: true });
+      useBridgeAgentRunsStore.setState({ details: { ...fixtures?.runs, ...side?.runs, ...gallery?.runs }, loaded: true });
     }
     conversation.answers ??= [];
     conversation.publications ??= [];
@@ -316,7 +316,7 @@ export function TarsPreview() {
           : operation === "extend" || operation === "retryStage" || operation === "skipStage" || operation === "signOff" ? "running" : "queued";
       if (!error) snapshot = { ...snapshot, responsibilities: snapshot.responsibilities.map((candidate) => candidate.id !== responsibilityId ? candidate
         : { ...candidate, revision: expectedRevision + 1, state, reverifyAfter: operation === "handBack" ? now : candidate.reverifyAfter }),
-        // A control moves the revision past any proposal waiting on it, so Fleet's decision row ends with it.
+        // A control moves the revision past any proposal waiting on it, so Bridge's decision row ends with it.
         pendingDecisions: (snapshot.pendingDecisions ?? []).filter((decision) => decision.responsibilityId !== responsibilityId) };
       if (!error) publishAttention();
       const createdAt = new Date(clockBase() + (conversation.messages.length + conversation.records.length + 1) * 1000).toISOString();
@@ -583,8 +583,8 @@ export function TarsPreview() {
     if (profilesMode) subscribeTarsProfiles(shared);
     window.api = { ...window.api, tars: insights ? { ...shared, getUsage: insights.getUsage } : shared, ...(insights ? { repositoryMemory: insights.repositoryMemory } : {}), ...(side ? { sourceControl: { ...window.api?.sourceControl,
       getReviewDiff: async () => structuredClone(side.diff), getReviewFileDiff: async ({ path }: { path: string }) => side.fileDiff(path) } } : {}) } as typeof window.api;
-    // "Show in Fleet" leaves this preview's only surface; record where it would land.
-    useFleetFocusStore.subscribe(({ request }) => { if (request) document.documentElement.dataset.previewFleetFocus = `${request.workspaceId}/${request.taskId}`; });
+    // "Show in Bridge" leaves this preview's only surface; record where it would land.
+    useBridgeFocusStore.subscribe(({ request }) => { if (request) document.documentElement.dataset.previewBridgeFocus = `${request.workspaceId}/${request.taskId}`; });
     const empty = params.get("noRepositories") === "true";
     // The view mounts on Tars; Close leaves it (the view unmounts) and the reopen button below brings it back, as returning from a workspace would.
     useAppStore.getState().openTars();
@@ -601,7 +601,7 @@ export function TarsPreview() {
     }
     setReady(true);
   }, [taskRequest]);
-  // Only Close leaves the view here; "Show in Fleet" keeps it, recording where it would land instead.
+  // Only Close leaves the view here; "Show in Bridge" keeps it, recording where it would land instead.
   const closed = useAppStore((state) => state.activeAppSurface.kind === "workspace");
   if (!ready) return null;
   if (new URLSearchParams(window.location.search).has("fullShell")) return <AppShell />;

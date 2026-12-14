@@ -29,7 +29,7 @@ import type {
 import {
   buildTaskExecutionSummary,
   buildTaskReviewArtifact,
-} from "@/lib/fleet/task-execution-summary";
+} from "@/lib/bridge/task-execution-summary";
 import { isTrustedApprovalRequest } from "@/lib/providers/trusted-tools";
 import {
   findPendingApprovalMessageByRequestId,

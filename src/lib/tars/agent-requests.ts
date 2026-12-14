@@ -1,4 +1,4 @@
-import { BELL_SHORT_QUESTION_OPTIONS } from "@/lib/fleet/inline-interaction";
+import { BELL_SHORT_QUESTION_OPTIONS } from "@/lib/bridge/inline-interaction";
 import { tarsAskRequestRef, type TarsDecisionView } from "./decisions";
 import type { TarsControlInput, TarsPendingRequest, TarsResponsibility } from "./types";
 

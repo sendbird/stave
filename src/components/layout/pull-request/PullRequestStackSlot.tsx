@@ -4,7 +4,7 @@ import { PullRequestStackRetargetDialog } from "./PullRequestStackRetargetDialog
 import { useInViewport, usePullRequestStack } from "./use-pull-request-stack";
 
 /**
- * A Fleet card's stack: read only while the card is on screen, through the
+ * A Bridge card's stack: read only while the card is on screen, through the
  * shared concurrency bound, and refreshed when the PR itself changed.
  */
 export function PullRequestStackSlot(props: { cwd: string; branch?: string; prUrl?: string; enabled: boolean; revision?: string }) {

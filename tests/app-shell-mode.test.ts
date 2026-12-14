@@ -44,7 +44,7 @@ describe("sidebar settings", () => {
   test("defaults the sidebar to the Projects view", () => {
     const settings = useAppStore.getInitialState().settings;
 
-    expect(settings.sidebarShowFleetView).toBe(true);
+    expect(settings.sidebarShowBridgeView).toBe(true);
     expect(settings.sidebarNavView).toBe("projects");
   });
 

@@ -2134,7 +2134,7 @@ test("active runs remain in bounded history responses", async () => {
   expect((await h.runtime.list({ limit: 1, includeActive: true })).agentRuns.some((run) => run.id === id)).toBe(true);
 });
 
-test("Fleet loads pending expired runs outside the history limit and within the requested workspace", async () => {
+test("Bridge loads pending expired runs outside the history limit and within the requested workspace", async () => {
   expect(AgentRunListArgsSchema.safeParse({ workspaceId: "ws", leadTaskId: "task", offset: 200 }).success).toBe(true);
   expect(AgentRunListArgsSchema.safeParse({ leadTaskId: "task" }).success).toBe(false);
   expect(AgentRunListArgsSchema.safeParse({ workspaceId: "ws", offset: 100 }).success).toBe(false);

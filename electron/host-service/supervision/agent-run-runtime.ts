@@ -53,7 +53,7 @@ import { buildDelegatedTaskRuntimeOptions } from "../../../src/lib/runs/delegate
 import { isReadOnlyDelegationPolicy } from "../../../src/lib/runs/delegation-policy";
 import type { AgentAssignment } from "../../../src/lib/agents/assign";
 import { ZodError } from "zod";
-import { validateFleetQueueAction } from "../../../src/lib/fleet/control-plane";
+import { validateBridgeQueueAction } from "../../../src/lib/bridge/control-plane";
 import type {
   AgentRunChangedEvent,
   AgentRunDetail,
@@ -1189,8 +1189,8 @@ export function createAgentRunRuntime(deps: AgentRunRuntimeDependencies): AgentR
     const snapshot = await prepareRunTurn(signal, () => readSnapshot(agentRun));
     signal.throwIfAborted();
     // The supervisor queues work onto a task from outside it, which is the
-    // staleness question the fleet control plane already answers.
-    const identity = validateFleetQueueAction({
+    // staleness question the bridge control plane already answers.
+    const identity = validateBridgeQueueAction({
       expected: {
         repositoryPath: agentRun.repositoryPath,
         workspaceId: agentRun.workspaceId,

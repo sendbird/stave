@@ -470,7 +470,7 @@ test("a decision card answered by click leaves one record line and Tars's reply,
   await send(page, "What should happen with the release check?");
   const card = view.locator('[data-tars-decision-state="waiting"]');
   await expect(card).toContainText("Should I pause the release check until the staging deploy finishes?");
-  // The question waits in Fleet's projection, so the tray counts it like a proposed control; the running work moves to Needs you and is counted there.
+  // The question waits in Bridge's projection, so the tray counts it like a proposed control; the running work moves to Needs you and is counted there.
   await expect(view.getByRole("button", { name: "1 needs you", exact: true })).toBeVisible();
   // The options are a radio group: the recommended one starts chosen, a click chooses another, and Answer sends the choice.
   const keep = card.getByRole("radio", { name: /^Keep it running/ });
@@ -595,14 +595,14 @@ test("the tray shows where work stands and a delegated flow keeps its record, wi
   const stage = flow.locator('[data-tars-flow-stage="cause"]');
   await stage.focus();
   await page.keyboard.press("Enter");
-  // A stage node opens its place on the run timeline; Fleet stays in the node's menu.
+  // A stage node opens its place on the run timeline; Bridge stays in the node's menu.
   await expect(view.locator('[data-tars-side-view="timeline"]')).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(view.locator("[data-tars-side-view]")).toHaveCount(0);
   await expect(stage).toBeFocused();
   await flow.getByRole("button", { name: "More for Cause", exact: true }).click();
   await page.getByRole("menuitem", { name: "Show in Bridge", exact: true }).click();
-  await expect(page.locator("html")).toHaveAttribute("data-preview-fleet-focus", "exec-billing/task-billing");
+  await expect(page.locator("html")).toHaveAttribute("data-preview-bridge-focus", "exec-billing/task-billing");
   const release = tray.locator('[data-tars-card="release"]');
   // Confirm is the card's one action; Resume is not offered beside it, folded or in the detail.
   await openCardDetail(release);

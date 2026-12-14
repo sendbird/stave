@@ -1,6 +1,6 @@
 # Agent Platform Taxonomy And Boundaries
 
-Stave grew several ways to make an agent do more work — subagents, Fleet,
+Stave grew several ways to make an agent do more work — subagents, Bridge,
 Automations, the run ledger — and each was added for its own reason. This file
 fixes what each one is, what it is not, and which vocabulary the product uses,
 so the next capability lands in the right layer instead of beside a similar one.
@@ -16,7 +16,7 @@ Use these words in code, UI copy, and plans. Do not introduce synonyms.
 | --- | --- |
 | Task | One conversation with one provider inside one workspace. The unit everything else attaches to. |
 | Turn | One request/response cycle inside a task. Ends with exactly one terminal event. |
-| Attention item | One thing that wants the user: a question, an approval, a failed run, a PR state. `FleetAttentionItem`. |
+| Attention item | One thing that wants the user: a question, an approval, a failed run, a PR state. `BridgeAttentionItem`. |
 | Action required | The lane and inbox heading for blocking attention items. Replaces the older "Needs me". |
 | Ledger | The durable runs/steps/receipts record in `src/lib/runs/`. It records; it never executes. |
 | Receipt | One bounded record of how something started or ended. Never transcript text, never secrets. |
@@ -49,7 +49,7 @@ Lane names for workspace state are fixed and ordered:
 ## Four Layers
 
 Every concept belongs to exactly one layer, classified by scope (turn / task /
-fleet / personal responsibility) and lifetime (ephemeral / durable).
+bridge / personal responsibility) and lifetime (ephemeral / durable).
 
 ### Layer 1 — Turn runtime: help the current turn
 
@@ -120,11 +120,11 @@ person does not read as one where all of them are.
 
 ### Layer 2 — Supervision: see everything, intervene from anywhere
 
-Fleet-scoped, read plus control, no new execution semantics.
+Bridge-scoped, read plus control, no new execution semantics.
 
 | Concept | Role |
 | --- | --- |
-| Fleet | The cross-workspace surface: attention inbox, workspace cards, task control |
+| Bridge | The cross-workspace surface: attention inbox, workspace cards, task control |
 | Task control plane | Identity (`repositoryPath + workspaceId + taskId + turnId`) and staleness validation for remote actions |
 | Task execution summary | Provenance-tagged scorecard; missing data is never rendered as zero |
 | Sidebar work queue | The same lane model as one of the sidebar's two views (`Repositories` / `Work queue`) |

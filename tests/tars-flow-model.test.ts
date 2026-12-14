@@ -13,7 +13,7 @@ describe("Tars flow model", () => {
     const flow = buildTarsFlow({ receipt: f.receipt, row, run: f.runs["run-billing"] })!;
     expect(flow).toMatchObject({ responsibilityId: f.ids.billing, title: row.title, criteriaCount: 2, agentId: "debugger",
       reason: "The failure only shows on empty lists, so the Debugger reproduces it before changing code.",
-      state: "running", criteriaMet: null, fleetTarget: { workspaceId: "exec-billing", taskId: "task-billing" } });
+      state: "running", criteriaMet: null, bridgeTarget: { workspaceId: "exec-billing", taskId: "task-billing" } });
     expect(flow.progress!.stages.map((stage) => [stage.id, stage.status, stage.attempt, stage.current])).toEqual([
       ["reproduce", "completed", 1, false], ["cause", "running", 2, true], ["fix", "pending", 0, false]]);
     expect([flow.progress!.finished, flow.progress!.total]).toEqual([1, 3]);
@@ -29,7 +29,7 @@ describe("Tars flow model", () => {
   test("unknown parts stay unknown: no run means no stages, no report means no criteria count", () => {
     const f = buildTarsTrayFixtures(start);
     const flow = buildTarsFlow({ receipt: f.receipt, row: undefined, run: undefined })!;
-    expect(flow).toMatchObject({ title: f.receipt.action.kind === "delegate" ? f.receipt.action.title : "", state: null, progress: null, criteriaMet: null, fleetTarget: null });
+    expect(flow).toMatchObject({ title: f.receipt.action.kind === "delegate" ? f.receipt.action.title : "", state: null, progress: null, criteriaMet: null, bridgeTarget: null });
     const run = f.runs["run-billing"]!;
     const row = f.responsibilities.find((value) => value.id === f.ids.billing)!;
     const report = { acceptanceCriteria: [{ text: row.acceptanceCriteria[0]!, status: "met" as const }, { text: row.acceptanceCriteria[1]!, status: "unverified" as const }] };

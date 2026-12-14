@@ -260,7 +260,7 @@ test("a workflow without a permission mode runs Auto", () => {
 
 test("the panel's run figures leave out the ones nothing reported instead of drawing empty cells", async () => {
   const { TaskExecutionSummarySurface } = await import("@/components/layout/TaskExecutionSummarySurface");
-  const { buildTaskExecutionSummary } = await import("@/lib/fleet/task-execution-summary");
+  const { buildTaskExecutionSummary } = await import("@/lib/bridge/task-execution-summary");
   const summary = buildTaskExecutionSummary({
     providerId: "claude-code",
     messages: [{

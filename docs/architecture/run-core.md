@@ -3,7 +3,7 @@
 The run core is Stave's smallest durable substrate for bounded, non-interactive,
 read-only background provider execution. Its first and current consumer is
 Compare Judge. It is not a generic workflow engine or a prerequisite for
-Fleet, subagents, or Crane.
+Bridge, subagents, or Crane.
 
 The read-only limit belongs to the executor, not to the ledger: the ledger is
 shared bookkeeping and is meant to gain further clients rather than be copied.
@@ -224,7 +224,7 @@ lifecycle state remain outside this substrate.
 
 The current planned features intentionally use different paths:
 
-- Fleet projects existing live state, durable notifications, and PR state; it
+- Bridge projects existing live state, durable notifications, and PR state; it
   does not launch provider work.
 - A subagent is either an in-turn provider subagent or a delegated task, which
   the run ledger records as its own client (`delegated-task` runs).

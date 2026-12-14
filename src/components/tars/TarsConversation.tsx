@@ -40,7 +40,7 @@ import type { TarsConversationState } from "./use-tars-conversation";
 import { tarsStyles as styles } from "./tars.styles";
 import { tarsTrayStyles as trayStyles } from "./tars-tray.styles";
 import { selectTarsActivityNotices, type TarsFlow } from "@/lib/tars/flow-model";
-import type { FleetFocusTarget } from "@/store/fleet-focus-store";
+import type { BridgeFocusTarget } from "@/store/bridge-focus-store";
 import type { TarsSideViewTarget } from "@/lib/tars/side-view";
 import { TarsActivityNoticeLine, TarsFlowBlock } from "./TarsFlowBlock";
 import { TarsActionRecordLine } from "./TarsActionRecordLine";
@@ -90,7 +90,7 @@ const TARS_MESSAGE_LIMIT = TARS_MESSAGE_MAX_CHARS;
 export interface TarsFlowContext {
   /** The flow of an applied delegate receipt; null keeps the receipt line. */
   flowFor: (receipt: TarsActionReceipt) => TarsFlow | null;
-  onShowInFleet: (target: FleetFocusTarget) => void;
+  onShowInBridge: (target: BridgeFocusTarget) => void;
   /** Opens a flow node's part of the side view. */
   onOpenSide?: (target: TarsSideViewTarget) => void;
 }
@@ -226,7 +226,7 @@ export function TarsConversationMessage({ message, receipts, name, busy, onCance
     ...receipts.filter(receipt => isTarsBatchAction(receipt.action) && receipt.status !== "rejected").map(receipt => isTarsBatchAction(receipt.action) ? <TarsBatchProposal key={`batch:${receipt.actionIndex}`} action={receipt.action} receipt={receipt} /> : null),
     ...(clear ? [...clearViews.values()].map((view) => <TarsClearProposal key={`clear:${view.actionIndex}`} view={view} clear={clear} />) : []),
     ...flowed.map(({ receipt, flow }) => flow
-      ? <TarsFlowBlock key={`flow:${receipt.actionIndex}`} flow={flow} agentNameOf={agentNameOf} onShowInFleet={flows?.onShowInFleet} onOpenSide={flows?.onOpenSide} /> : null),
+      ? <TarsFlowBlock key={`flow:${receipt.actionIndex}`} flow={flow} agentNameOf={agentNameOf} onShowInBridge={flows?.onShowInBridge} onOpenSide={flows?.onOpenSide} /> : null),
   ];
   return <div className={sx(chrome.exchange)} data-tars-message={message.id} data-tars-message-origin={origin?.kind}>
     {head

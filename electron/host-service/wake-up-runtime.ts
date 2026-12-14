@@ -73,7 +73,7 @@ import {
   type PullRequestWatchSignal,
   type PullRequestWatchSnapshot,
 } from "../../src/lib/supervision/pull-request-watch";
-import { validateFleetQueueAction } from "../../src/lib/fleet/control-plane";
+import { validateBridgeQueueAction } from "../../src/lib/bridge/control-plane";
 import { refuseWakeUpForAgentRun } from "../../src/lib/supervision/automatic-turn-owner";
 import { REPLY_LANGUAGE_RULE } from "../../src/lib/supervision/reply-language";
 import type {
@@ -636,8 +636,8 @@ export function createWakeUpRuntime(
   }): WakeUpObservation {
     const { wakeUp, snapshot } = args;
     // The supervisor queues work onto a task from outside that task, which is
-    // exactly the staleness question the fleet control plane already answers.
-    const identity = validateFleetQueueAction({
+    // exactly the staleness question the bridge control plane already answers.
+    const identity = validateBridgeQueueAction({
       expected: {
         repositoryPath: wakeUp.repositoryPath,
         workspaceId: wakeUp.workspaceId,

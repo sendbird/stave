@@ -6,7 +6,7 @@ The hybrid layer below is an intermediate implementation inventory, not a
 completed design-system adoption. The input-adjacent collaboration shortcuts
 and actor-based inspector tabs were rejected. Do not replicate them. Current
 turn activity, assignment conversations and historical artifacts need access
-through their owning workflow. The route-local Fleet/Tasks alias switcher has
+through their owning workflow. The route-local Bridge/Tasks alias switcher has
 been removed; keep canonical product names and destinations. Whole-product
 navigation may change when it improves an evidenced user task. A standalone
 knowledge destination requires a distinct retrieval/reuse job before inclusion.
@@ -87,7 +87,7 @@ A finished run remains distinct from reviewed or verified work.
 
 ## Navigation and reusable work
 
-Existing project/task lists remain the primary navigation. Fleet and Tasks keep
+Existing project/task lists remain the primary navigation. Bridge and Tasks keep
 their existing placement and visibility preferences. Workspace Information holds
 shared instructions that apply to every task in the workspace.
 Schedules is the destination for scheduling repeatable agent work and reviewing

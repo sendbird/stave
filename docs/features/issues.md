@@ -13,7 +13,7 @@ Issues is a top-level surface that lists the tracker tickets assigned to you —
 Other surfaces fit better when:
 
 - Somebody else starts the work from Crane. That arrives as a remote dispatch approval dialog; see [Crane Connector Guide](crane-connector.md).
-- You want to see what already-running Stave work needs you. That is [Bridge Action Required](fleet-needs-me.md), not Issues.
+- You want to see what already-running Stave work needs you. That is [Bridge Action Required](bridge-needs-me.md), not Issues.
 - You want a recurring, unattended run. That is [Schedules](automations.md).
 
 ## Before You Start
@@ -169,7 +169,7 @@ Right-click a row and choose **Attach to `<workspace>`**. The ticket is register
 ## Related Docs
 
 - [Crane Connector Guide](crane-connector.md) — pairing, and jobs started from Crane
-- [Bridge Action Required Guide](fleet-needs-me.md) — approvals and questions across running work
+- [Bridge Action Required Guide](bridge-needs-me.md) — approvals and questions across running work
 - [Provider Sandbox and Approval Guide](provider-sandbox-and-approval.md) — what the autonomy presets mean
 - [Local MCP User Guide](local-mcp-user-guide.md) — the read-only tracker listing tool
 - [AgentRuns](agent-runs.md)

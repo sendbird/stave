@@ -385,7 +385,7 @@
       "editorReviewPanelStyles.commentRow.paddingInline = 10": 1,
       "editorReviewPanelStyles.draft.paddingInline = 10": 1
     },
-    "src/components/layout/fleet-attention-inbox.styles.ts": {
+    "src/components/layout/bridge-attention-inbox.styles.ts": {
       "attentionStyles.reviewHeader.paddingInlineEnd = 6": 1,
       "attentionStyles.reviewToggle.gap = 6": 1,
       "attentionStyles.reviewToggle.paddingBlock = 6": 1,
@@ -393,7 +393,7 @@
       "attentionStyles.snoozedFooter.paddingBlock = 6": 1,
       "attentionStyles.snoozedFooter.paddingInlineEnd = 6": 1
     },
-    "src/components/layout/fleet-workspace-card.styles.ts": {
+    "src/components/layout/bridge-workspace-card.styles.ts": {
       "cardStyles.header.paddingTop = 10": 1,
       "cardStyles.titleRow.gap = 6": 1,
       "cardStyles.taskRow.paddingBlock = 6": 1,
@@ -947,10 +947,10 @@
       "agentPreviewStyles.toggleGroup.gap = 6": 1
     },
     "src/dev/agent-run-preview/agent-run-cases.tsx": {
-      "styles.fleetHeader.gap = 2": 1
+      "styles.bridgeHeader.gap = 2": 1
     },
     "src/dev/agent-run-preview/index.tsx": {
-      "styles.fleetHeader.gap = 2": 1
+      "styles.bridgeHeader.gap = 2": 1
     },
     "src/dev/composer-frame-preview/composer-frame-preview.styles.ts": {
       "composerFramePreviewStyles.toggle.paddingInline = 10": 1,

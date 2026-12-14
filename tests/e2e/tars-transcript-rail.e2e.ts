@@ -146,7 +146,7 @@ test("record text follows the chat font size, one step under the messages", asyn
 test("who did it is a glyph with its sentence, and only values that open something look like controls", async ({ page }) => {
   await openGallery(page, "");
   const transcript = page.getByTestId("tars-transcript");
-  // No source word ("click", "Fleet", "words") is printed in a record.
+  // No source word ("click", "Bridge", "words") is printed in a record.
   await expect(transcript.locator("[data-tars-records]").getByText(/^(click|key|words|drag|task view)$/)).toHaveCount(0);
   const yours = transcript.locator('[data-tars-action-record] [data-tars-record-actor="you"]').first();
   await yours.scrollIntoViewIfNeeded();

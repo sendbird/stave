@@ -1,22 +1,22 @@
 import { i18n } from "@/i18n";
 import type {
-  FleetAttentionItem,
-  FleetAttentionKind,
-  FleetAttentionTier,
-} from "@/lib/fleet/attention-projection";
+  BridgeAttentionItem,
+  BridgeAttentionKind,
+  BridgeAttentionTier,
+} from "@/lib/bridge/attention-projection";
 import { repositorySidebarStyles } from "@/components/layout/repository-workspace-sidebar.styles";
-import { getFleetAttentionTaskKey, getFleetAttentionTier } from "@/lib/fleet/attention-projection";
+import { getBridgeAttentionTaskKey, getBridgeAttentionTier } from "@/lib/bridge/attention-projection";
 import {
   classifyTaskStatus,
-  resolveFleetTaskSurfaceStatus,
-  compareFleetTaskStatus,
-  type FleetTaskStatus,
-} from "@/lib/fleet/task-status";
-import { selectFleetOpenTasks } from "@/lib/fleet/workspace-activity";
+  resolveBridgeTaskSurfaceStatus,
+  compareBridgeTaskStatus,
+  type BridgeTaskStatus,
+} from "@/lib/bridge/task-status";
+import { selectBridgeOpenTasks } from "@/lib/bridge/workspace-activity";
 import {
   compareWithinWorkQueueLane,
   getWorkQueueLeadingAttentionKind,
-} from "@/lib/fleet/work-attention-order";
+} from "@/lib/bridge/work-attention-order";
 import type { ProviderId } from "@/lib/providers/provider.types";
 import type { ProviderTurnActivitySnapshot } from "@/lib/providers/turn-status";
 import { formatBranchLabel } from "@/lib/source-control-branch-label";
@@ -85,15 +85,15 @@ export const getWorkspaceLeadingAttentionKind = getWorkQueueLeadingAttentionKind
  * on you".
  */
 export interface RepositorySidebarAttentionAlert {
-  kind: FleetAttentionKind;
-  tier: FleetAttentionTier;
-  pending?: { item: FleetAttentionItem; taskCount: number };
+  kind: BridgeAttentionKind;
+  tier: BridgeAttentionTier;
+  pending?: { item: BridgeAttentionItem; taskCount: number };
   attentionItemCount: number;
   workspaceCount: number;
   label: string;
 }
 
-const REPOSITORY_ATTENTION_ALERT_LABEL: Record<FleetAttentionKind, string> = {
+const REPOSITORY_ATTENTION_ALERT_LABEL: Record<BridgeAttentionKind, string> = {
   get "user-input"() { return i18n.t("workspace:repositoryWorkspaceSidebar.answerNeeded"); },
   get approval() { return i18n.t("workspace:repositoryWorkspaceSidebar.approvalNeeded"); },
   get "run-failed"() { return i18n.t("workspace:repositoryWorkspaceSidebar.runFailed"); },
@@ -107,13 +107,13 @@ const REPOSITORY_ATTENTION_ALERT_LABEL: Record<FleetAttentionKind, string> = {
   get "agent-run-sign-off"() { return i18n.t("workspace:repositoryWorkspaceSidebar.signOffNeeded"); },
   get "agent-run-blocked"() { return i18n.t("workspace:repositoryWorkspaceSidebar.runBlocked"); },
   get "agent-run-stuck"() { return i18n.t("workspace:repositoryWorkspaceSidebar.runStuck"); },
-  // Fleet's own kind words, so the sidebar and Fleet name Tars's needs alike.
-  get "tars-decision"() { return i18n.t("fleet:vocabulary.kind.tarsDecision"); },
-  get "tars-blocked"() { return i18n.t("fleet:vocabulary.kind.tarsBlocked"); },
+  // Bridge's own kind words, so the sidebar and Bridge name Tars's needs alike.
+  get "tars-decision"() { return i18n.t("bridge:vocabulary.kind.tarsDecision"); },
+  get "tars-blocked"() { return i18n.t("bridge:vocabulary.kind.tarsBlocked"); },
 };
 
 function formatRepositoryAttentionAlertLabel(args: {
-  kind: FleetAttentionKind;
+  kind: BridgeAttentionKind;
   attentionItemCount: number;
   workspaceCount: number;
 }) {
@@ -124,7 +124,7 @@ function formatRepositoryAttentionAlertLabel(args: {
       : "";
   // Review-tier items are finished work nobody has confirmed yet, so claiming
   // they "need attention" would overstate them next to a genuinely blocked agent.
-  if (getFleetAttentionTier(args.kind) === "review") {
+  if (getBridgeAttentionTier(args.kind) === "review") {
     if (args.attentionItemCount <= 1) {
       return i18n.t("workspace:repositoryWorkspaceSidebar.text1", { scope: scope, reason: reason });
     }
@@ -141,7 +141,7 @@ function formatCountLabel(count: number, singular: string) {
 }
 
 interface RepositoryAttentionTierAccumulator {
-  topAttentionItem?: FleetAttentionItem;
+  topAttentionItem?: BridgeAttentionItem;
   attentionItemCount: number;
   workspaceIds: Set<string>;
 }
@@ -150,7 +150,7 @@ function createTierAccumulator(): RepositoryAttentionTierAccumulator {
   return { attentionItemCount: 0, workspaceIds: new Set<string>() };
 }
 
-function recordAttentionItem(target: RepositoryAttentionTierAccumulator, attentionItem: FleetAttentionItem) {
+function recordAttentionItem(target: RepositoryAttentionTierAccumulator, attentionItem: BridgeAttentionItem) {
   target.attentionItemCount += 1;
   target.workspaceIds.add(attentionItem.workspaceId);
   // Lower priority number wins; ties fall back to the older item so the
@@ -176,7 +176,7 @@ function recordAttentionItem(target: RepositoryAttentionTierAccumulator, attenti
  */
 export function buildRepositorySidebarAttentionAlert(args: {
   workspaces: readonly Pick<RepositorySidebarWorkspaceView, "id">[];
-  attentionItemsByWorkspaceId: Record<string, FleetAttentionItem[] | undefined>;
+  attentionItemsByWorkspaceId: Record<string, BridgeAttentionItem[] | undefined>;
 }): RepositorySidebarAttentionAlert | null {
   const requests = createTierAccumulator();
   const waitingTasks = new Set<string>();
@@ -190,11 +190,11 @@ export function buildRepositorySidebarAttentionAlert(args: {
       if (attentionItem.workspaceId === workspace.id && attentionItem.taskId &&
           (attentionItem.kind === "user-input" || attentionItem.kind === "approval" ||
            attentionItem.kind === "agent-run-sign-off" || attentionItem.kind === "tars-decision")) {
-        waitingTasks.add(getFleetAttentionTaskKey(workspace.id, attentionItem.taskId));
+        waitingTasks.add(getBridgeAttentionTaskKey(workspace.id, attentionItem.taskId));
         recordAttentionItem(requests, attentionItem);
       }
       const target =
-        getFleetAttentionTier(attentionItem.kind) === "blocking"
+        getBridgeAttentionTier(attentionItem.kind) === "blocking"
           ? blocking
           : review;
       recordAttentionItem(target, attentionItem);
@@ -211,7 +211,7 @@ export function buildRepositorySidebarAttentionAlert(args: {
   return {
     pending: requests.topAttentionItem ? { item: requests.topAttentionItem, taskCount: waitingTasks.size } : undefined,
     kind: topAttentionItem.kind,
-    tier: getFleetAttentionTier(topAttentionItem.kind),
+    tier: getBridgeAttentionTier(topAttentionItem.kind),
     attentionItemCount: selected.attentionItemCount,
     workspaceCount,
     label: formatRepositoryAttentionAlertLabel({
@@ -457,7 +457,7 @@ export interface SidebarWorkQueueEntry {
   branch?: string;
   isDefault: boolean;
   isActive: boolean;
-  status: FleetTaskStatus;
+  status: BridgeTaskStatus;
 }
 
 /**
@@ -476,7 +476,7 @@ export interface SidebarWorkQueueEntry {
 export function buildSidebarWorkQueueEntries(args: {
   repositories: RepositorySidebarCollapsedRepositoryView[];
   recentRepositoryLastOpenedAtByPath: Record<string, string>;
-  statusByWorkspaceId: Record<string, FleetTaskStatus>;
+  statusByWorkspaceId: Record<string, BridgeTaskStatus>;
   attentionPriorityByWorkspaceId?: Record<string, number | undefined>;
   activeWorkspaceId: string;
 }): SidebarWorkQueueEntry[] {
@@ -602,7 +602,7 @@ const UNTITLED_PROGRESS_TASK_FALLBACK = "Untitled Task";
 export interface WorkspaceProgressTaskItem {
   taskId: string;
   title: string;
-  status: FleetTaskStatus;
+  status: BridgeTaskStatus;
   providerId: ProviderId;
   pinned?: boolean;
 }
@@ -641,13 +641,13 @@ export function buildWorkspaceProgressTaskItems(args: {
     ProviderTurnActivitySnapshot | undefined
   >;
   openTaskTabIds?: readonly string[] | null;
-  attentionItems?: readonly FleetAttentionItem[];
+  attentionItems?: readonly BridgeAttentionItem[];
 }): WorkspaceProgressTaskItem[] {
   const messagesByTask = args.messagesByTask ?? {};
   const activeTurnIdsByTask = args.activeTurnIdsByTask ?? {};
   const providerTurnActivityByTask = args.providerTurnActivityByTask ?? {};
   const tasks = [...args.tasks];
-  const openTasks = selectFleetOpenTasks(tasks as Task[], {
+  const openTasks = selectBridgeOpenTasks(tasks as Task[], {
     openTaskTabIds: args.openTaskTabIds,
     activeTurnIdsByTask,
   });
@@ -655,7 +655,7 @@ export function buildWorkspaceProgressTaskItems(args: {
   return openTasks
     .map((task) => {
       const messages = messagesByTask[task.id] ?? [];
-      const status = resolveFleetTaskSurfaceStatus({
+      const status = resolveBridgeTaskSurfaceStatus({
         hasCurrentFailure: args.attentionItems?.some((item) => item.taskId === task.id && item.kind === "run-failed") ?? false,
         activeTurnId: activeTurnIdsByTask[task.id],
         status: classifyTaskStatus({
@@ -680,7 +680,7 @@ export function buildWorkspaceProgressTaskItems(args: {
     // Status and attention lead; a pin only lifts a task within its status.
     // Task History's manual order never applies here.
     .sort((left, right) => {
-      const statusOrder = compareFleetTaskStatus(left.status, right.status);
+      const statusOrder = compareBridgeTaskStatus(left.status, right.status);
       if (statusOrder !== 0) {
         return statusOrder;
       }

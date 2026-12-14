@@ -1,5 +1,5 @@
 import type { StoreApi } from "zustand";
-import type { TaskAttentionTarget } from "@/lib/fleet/task-attention";
+import type { TaskAttentionTarget } from "@/lib/bridge/task-attention";
 import { taskPanelLayoutPatch } from "@/lib/right-rail-panels";
 import type { AppState } from "./app-store.types";
 import { useTaskReviewModeStore } from "./task-review-mode-store";

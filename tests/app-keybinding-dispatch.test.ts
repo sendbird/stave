@@ -128,12 +128,12 @@ describe("app shell dispatch keeps the old key behavior", () => {
 describe("new shortcuts", () => {
   test("reopen runs only on the workspace; back and forward also on global views", () => {
     expect(candidates({ key: "T", metaKey: true, shiftKey: true })).toEqual(["tabs.reopen-closed"]);
-    expect(candidates({ key: "T", metaKey: true, shiftKey: true }, "fleet-view")).toEqual([]);
+    expect(candidates({ key: "T", metaKey: true, shiftKey: true }, "bridge-view")).toEqual([]);
     expect(candidates({ key: "[", code: "BracketLeft", metaKey: true })).toEqual(["navigation.back"]);
     expect(candidates({ key: "]", code: "BracketRight", ctrlKey: true })).toEqual(["navigation.forward"]);
-    // Fleet, Issues and the other views are places in the history too.
+    // Bridge, Issues and the other views are places in the history too.
     expect(candidates({ key: "[", code: "BracketLeft", metaKey: true }, "issues")).toEqual(["navigation.back"]);
-    expect(candidates({ key: "]", code: "BracketRight", metaKey: true }, "fleet-view")).toEqual(["navigation.forward"]);
+    expect(candidates({ key: "]", code: "BracketRight", metaKey: true }, "bridge-view")).toEqual(["navigation.forward"]);
   });
 
   test("back and forward never fire from an editable field", () => {
@@ -148,7 +148,7 @@ describe("Cmd/Ctrl+Z undo", () => {
     const { event, calls } = keyEvent({ key: "z", metaKey: true, target: focus });
     const handled = dispatchAppKeybinding({
       event,
-      context: { appSurfaceKind: "fleet-view" },
+      context: { appSurfaceKind: "bridge-view" },
       handlers: { "work-queue.undo": () => runPendingUndo() },
     });
     return { handled, calls };

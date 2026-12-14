@@ -24,7 +24,7 @@ re-capture updates what the guide shows without editing the links.
 
 ```bash
 node scripts/capture-guide-screenshots.mjs
-GUIDE_SCREENSHOT_ONLY=overview,fleet GUIDE_SCREENSHOT_LOCALES=ko node scripts/capture-guide-screenshots.mjs
+GUIDE_SCREENSHOT_ONLY=overview,bridge GUIDE_SCREENSHOT_LOCALES=ko node scripts/capture-guide-screenshots.mjs
 ```
 
 The script uses synthetic data only. Open every new image before committing it.

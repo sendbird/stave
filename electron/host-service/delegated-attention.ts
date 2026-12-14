@@ -6,7 +6,7 @@
  * answer, and an unanswered approval auto-denies. So a child's approval or
  * question is published like an interactive task's. The notification keeps the
  * child's identity — the child owns the request, and answering, reconciliation
- * and Fleet all key on it — and its payload names the root of the delegation
+ * and Bridge all key on it — and its payload names the root of the delegation
  * chain, the task the person is actually working in.
  *
  * A task driven by a real external controller has no parent and stays

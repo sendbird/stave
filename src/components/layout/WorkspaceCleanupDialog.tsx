@@ -454,7 +454,7 @@ export function WorkspaceCleanupDialog({ open, onOpenChange, focusWorkspaceId = 
           </>}
         </AsyncBoundary>}
       </div>
-      {/* Hide actions with nothing to act on, as the Fleet selection bar does. */}
+      {/* Hide actions with nothing to act on, as the Bridge selection bar does. */}
       <div className={sx(styles.footer)} data-cleanup-footer="">
         {([["reversible", REVERSIBLE_ACTIONS], ["destructive", DESTRUCTIVE_ACTIONS]] as const).map(([kind, actions]) => actions.some((action) => actionCount(action) > 0) ? <div key={kind} role="group" aria-label={t(kind === "reversible" ? "cleanupCenter.reversibleActions" : "cleanupCenter.destructiveActions")} className={sx(styles.actions)}>
           {actions.filter((action) => actionCount(action) > 0).map((action) => <Button key={action} size="sm" variant={kind === "destructive" ? "destructive" : "secondary"} disabled={selectionDisabled} onClick={() => { setSaveChanges(false); setDeleteBranch(false); setForceDeleteBranch(false); if (action === "archive") setArchivePreview(actionRows(action)); if (action === "delete") setDeletePreview(actionRows(action)); if (action === "restore") void act(action); else setConfirming(action); }}>{t(`cleanupCenter.actions.${action}`, { count: actionCount(action) })}</Button>)}

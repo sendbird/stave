@@ -156,14 +156,14 @@ describe("searching the app database", () => {
 
 describe("the palette's task scope", () => {
   const sections = [
-    { key: "navigation", items: [{ id: "navigation.fleet-view" }, { id: "task.select.t1" }, { id: "workspace.select.ws" }] },
+    { key: "navigation", items: [{ id: "navigation.bridge-view" }, { id: "task.select.t1" }, { id: "workspace.select.ws" }] },
     { key: "tasks-only", items: [{ id: "task.select.t2" }] },
   ];
 
-  test("All repositories trades this workspace's task rows for the search and keeps Fleet's row", () => {
+  test("All repositories trades this workspace's task rows for the search and keeps Bridge's row", () => {
     expect(filterSectionsForTaskScope(sections, "workspace")).toEqual(sections);
     expect(filterSectionsForTaskScope(sections, "all")).toEqual([
-      { key: "navigation", items: [{ id: "navigation.fleet-view" }, { id: "workspace.select.ws" }] },
+      { key: "navigation", items: [{ id: "navigation.bridge-view" }, { id: "workspace.select.ws" }] },
     ]);
   });
 

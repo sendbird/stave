@@ -42,7 +42,7 @@ One renderer per kind, wherever the event is shown:
 - An approval is drawn by
   [`ToolApprovalCard`](../../src/components/session/ToolApprovalCard.tsx) in the
   transcript, the composer's approval queue, a delegated child's request slot
-  and Fleet. Outside the transcript it uses the host `density="compact"`
+  and Bridge. Outside the transcript it uses the host `density="compact"`
   variant of `Approval`. Every surface uses the same words (`Allow once`,
   `Always allow` only where the provider keeps the grant, `Deny`) and blocks
   the decision set from the moment one is sent until the request leaves

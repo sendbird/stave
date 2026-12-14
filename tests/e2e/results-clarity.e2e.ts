@@ -99,17 +99,17 @@ test("auto-read outputs remain listed", async ({ page }) => {
   await expect(outputs.getByText(summary, { exact: true })).toBeVisible();
   const marked = await page.evaluate(async () => {
     const { useAppStore } = await import("/src/store/app.store.ts");
-    const { selectAutoReviewableResults, FLEET_RESULT_AUTO_REVIEW_DWELL_MS } = await import("/src/lib/fleet/result-auto-review.ts");
+    const { selectAutoReviewableResults, BRIDGE_RESULT_AUTO_REVIEW_DWELL_MS } = await import("/src/lib/bridge/result-auto-review.ts");
     const { listResultReviews, setResultsReviewed } = await import("/src/lib/reviews/result-review-client.ts");
     const state = useAppStore.getState();
     const page = await listResultReviews({ workspaceId: state.activeWorkspaceId!, taskId: state.activeTaskId! });
-    const nowMs = Date.now() + FLEET_RESULT_AUTO_REVIEW_DWELL_MS;
+    const nowMs = Date.now() + BRIDGE_RESULT_AUTO_REVIEW_DWELL_MS;
     const read = selectAutoReviewableResults({
       results: page.results,
       surface: { activeWorkspaceId: state.activeWorkspaceId!, visibleTaskId: state.activeTaskId!, windowFocused: true },
-      // The newest finished turn the task shows, as the Fleet dwell passes it.
+      // The newest finished turn the task shows, as the Bridge dwell passes it.
       latestResultTurnId: page.results[0]?.turnId ?? null,
-      dwellStartedAtMs: nowMs - FLEET_RESULT_AUTO_REVIEW_DWELL_MS,
+      dwellStartedAtMs: nowMs - BRIDGE_RESULT_AUTO_REVIEW_DWELL_MS,
       nowMs,
     });
     return setResultsReviewed({

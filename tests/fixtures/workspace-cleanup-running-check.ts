@@ -33,7 +33,7 @@ async function main() {
     });
     async function refuses(field: "turns" | "children" | "runs", blocker: string) {
       assert.equal(workspaceExecutionGate.isBusy({ workspaceId: "feature", workspacePath: path }), false);
-      const preview = store.previewFleetStop({ targets: [{ workspaceId: "feature", taskId: "parent" }] });
+      const preview = store.previewBridgeStop({ targets: [{ workspaceId: "feature", taskId: "parent" }] });
       assert.equal(preview[field], 1);
       const row = (await runtime.list()).rows.find(row => row.id === "feature")!;
       assert.ok(row.blockers.includes(blocker), `${field} missing from cleanup: ${JSON.stringify(row.blockers)}`);

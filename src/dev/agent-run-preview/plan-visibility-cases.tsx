@@ -2,13 +2,13 @@ import { useLayoutEffect, useMemo, useState } from "react";
 import { Button } from "@/components/aui/components/Button";
 import { sx } from "@/components/aui/utils/stylex";
 import { AgentRunOverview } from "@/components/agent-runs/AgentRunOverview";
-import { FleetAgentRunStrip } from "@/components/agent-runs/FleetAgentRunStrip";
+import { BridgeAgentRunStrip } from "@/components/agent-runs/BridgeAgentRunStrip";
 import { ComposerShelf } from "@/components/session/composer-shelf/ComposerShelf";
 import { TaskScopeProvider } from "@/components/session/task-scope-context";
 import { SubagentsSection } from "@/components/session/SubagentsSection";
 import { useAppStore } from "@/store/app.store";
 import { agentRunTaskKey, useAgentRunsStore } from "@/store/agent-runs-store";
-import { useFleetAgentRunsStore } from "@/store/fleet-agent-runs-store";
+import { useBridgeAgentRunsStore } from "@/store/bridge-agent-runs-store";
 import { appendProviderEventToAssistant } from "@/lib/session/provider-event-replay";
 import { resolveAgentRunPlan } from "@/lib/agent-runs/progress";
 import type { ChatMessage } from "@/types/chat";
@@ -51,7 +51,7 @@ export function PlanVisibilityCases({ width }: { width: number | null }) {
       messagesByTask: { ...state.messagesByTask, [taskId]: messages },
     }));
     useAgentRunsStore.setState({ workspaceId, loadedWorkspaceId: workspaceId, details: { [shown.agentRun.id]: shown }, agentRunIdByTask: { [agentRunTaskKey(workspaceId, taskId)]: shown.agentRun.id } });
-    useFleetAgentRunsStore.setState((state) => ({ details: { ...state.details, [shown.agentRun.id]: shown } }));
+    useBridgeAgentRunsStore.setState((state) => ({ details: { ...state.details, [shown.agentRun.id]: shown } }));
   }, [detail, provider, step, taskId, workspaceId]);
   const shownDetail = useAgentRunsStore((state) => state.details[detail.agentRun.id]) ?? detail;
   return (
@@ -62,7 +62,7 @@ export function PlanVisibilityCases({ width }: { width: number | null }) {
       </div>
       <TaskScopeProvider taskId={taskId}>
         <ComposerShelf framed={false} steering={false} queue={null} />
-        <FleetAgentRunStrip workspaceId={workspaceId} onOpen={() => {}} />
+        <BridgeAgentRunStrip workspaceId={workspaceId} onOpen={() => {}} />
         <AgentRunOverview detail={shownDetail} now={Date.now()} />
         <SubagentsSection workspaceId={workspaceId} taskId={taskId} repositoryPath="/tmp/preview-project" readOnly />
       </TaskScopeProvider>

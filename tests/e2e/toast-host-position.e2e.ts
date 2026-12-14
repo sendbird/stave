@@ -68,7 +68,7 @@ async function raiseToasts(page: Page) {
   await page.evaluate(async () => {
     const modulePath = "/src/lib/notifications/toast.ts";
     const { toast } = await import(modulePath);
-    toast.warning("Approval needed", { description: "Sort the Fleet table (2) · billing-table", duration: 0, position: "bottom-right" });
+    toast.warning("Approval needed", { description: "Sort the Bridge table (2) · billing-table", duration: 0, position: "bottom-right" });
     toast.loading("Creating workspace…", { description: "feat/meter-primitive", position: "bottom-right" });
     toast.error("Check failed", {
       duration: 0,
@@ -229,7 +229,7 @@ test("collapsed, the newest toast stays in front of the older ones", async ({ pa
     const modulePath = "/src/lib/notifications/toast.ts";
     const { toast } = await import(modulePath);
     toast.loading("Creating workspace…", { description: "feat/meter-primitive", position: "bottom-right" });
-    toast.warning("Approval needed", { description: "Sort the Fleet table (2) · billing-table", duration: 0, position: "bottom-right" });
+    toast.warning("Approval needed", { description: "Sort the Bridge table (2) · billing-table", duration: 0, position: "bottom-right" });
   });
   await expect(page.locator(".atelier-toast-stack")).toHaveCount(2);
   // Keep the pointer away so the stack stays collapsed.

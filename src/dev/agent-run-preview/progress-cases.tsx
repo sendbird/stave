@@ -31,7 +31,7 @@ export function StageProgressCases(props: {
   return (
     <>
       <section className={sx(styles.case)} data-preview-case="Stage progress">
-        <p className={sx(styles.caption)}>Stage track · every tone (sm, as in the composer and Fleet)</p>
+        <p className={sx(styles.caption)}>Stage track · every tone (sm, as in the composer and Bridge)</p>
         <div className={sx(styles.list)}>
           {props.cases.map(([label, detail, tone]) => (
             <div key={label} className={sx(styles.row)} data-progress-case={label}>

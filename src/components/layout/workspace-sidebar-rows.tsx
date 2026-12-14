@@ -1,4 +1,4 @@
-import { taskAttentionTarget } from "@/lib/fleet/task-attention";
+import { taskAttentionTarget } from "@/lib/bridge/task-attention";
 import { i18n, useTranslation } from "@/i18n";
 import { Button as AuiButton } from "@/components/aui/components/Button";
 import {
@@ -22,7 +22,7 @@ import { repositorySidebarStyles } from "@/components/layout/repository-workspac
 import { focusRing } from "@/components/aui/recipes/focus-ring";
 import { transition } from "@/components/aui/recipes/transition";
 import { sx } from "@/components/aui/utils/stylex";
-import type { WorkspaceSettlementView } from "@/lib/fleet/workspace-settlement";
+import type { WorkspaceSettlementView } from "@/lib/bridge/workspace-settlement";
 import { WorkQueueRowMenu } from "./WorkQueueRowActions";
 import {
   formatWorkQueueWorkspaceLabel,
@@ -38,7 +38,7 @@ import {
 import { PrStatusIcon } from "@/components/layout/PrStatusIcon";
 import { WORK_STATE, type WorkState } from "@/components/aui/components/state-vocabulary";
 import { StateMark } from "@/components/aui/components/StateMark";
-import { FLEET_ATTENTION_WORK_STATE } from "@/components/layout/fleet-attention-marks";
+import { BRIDGE_ATTENTION_WORK_STATE } from "@/components/layout/bridge-attention-marks";
 import { WorkspaceShortcutChip } from "@/components/layout/WorkspaceShortcutChip";
 import { WorkspaceIdentityMark } from "@/components/layout/workspace-accent";
 import { WorkspaceAccountLimitIcon } from "@/components/layout/WorkspaceAccountLimitIcon";
@@ -49,8 +49,8 @@ import {
 import { WorkspaceProgressTaskTree } from "@/components/layout/WorkspaceProgressTaskTree";
 import { useWorkspaceRunProgress } from "@/components/layout/WorkspaceRunProgress";
 import { AgentRunMark } from "@/components/system/AgentRunMark";
-import { FLEET_ATTENTION_KIND_LABEL } from "@/lib/fleet/fleet-vocabulary";
-import { formatRunProgressLabel, formatRunProgressSummary } from "@/lib/fleet/run-progress";
+import { BRIDGE_ATTENTION_KIND_LABEL } from "@/lib/bridge/bridge-vocabulary";
+import { formatRunProgressLabel, formatRunProgressSummary } from "@/lib/bridge/run-progress";
 import { PR_STATUS_VISUAL } from "@/lib/pr-status";
 import {
   SortableDropIndicator,
@@ -67,8 +67,8 @@ import {
   loadWorkspaceShellSummary,
   type WorkspaceShellSummary,
 } from "@/lib/db/workspaces.db";
-import { summarizeFleetRespondingTasks } from "@/lib/fleet/task-status";
-import type { FleetAttentionKind } from "@/lib/fleet/attention-projection";
+import { summarizeBridgeRespondingTasks } from "@/lib/bridge/task-status";
+import type { BridgeAttentionKind } from "@/lib/bridge/attention-projection";
 import { formatBranchLabel } from "@/lib/source-control-branch-label";
 import type { ProviderTurnActivitySnapshot } from "@/lib/providers/turn-status";
 import { useAppStore } from "@/store/app.store";
@@ -92,7 +92,7 @@ function resolveRespondingToneClass(args: {
     ProviderTurnActivitySnapshot | undefined
   >;
 }) {
-  const summary = summarizeFleetRespondingTasks({
+  const summary = summarizeBridgeRespondingTasks({
     tasks: args.tasks,
     messagesByTask: args.messagesByTask,
     activeTurnIdsByTask: args.activeTurnIdsByTask,
@@ -434,7 +434,7 @@ export const WorkspaceLeadingStatusIcon = memo(
     isDefault: boolean;
     rowId: string;
     busy?: "opening" | "creating";
-    attentionKind?: FleetAttentionKind;
+    attentionKind?: BridgeAttentionKind;
     /** A nested delegated child's phase (`delegationWorkState`), shown when nothing more specific is. */
     delegationState?: WorkState;
   }) {
@@ -475,8 +475,8 @@ export const WorkspaceLeadingStatusIcon = memo(
     }
 
     if (leadingAttentionKind) {
-      const needState = FLEET_ATTENTION_WORK_STATE[leadingAttentionKind];
-      const attentionLabel = FLEET_ATTENTION_KIND_LABEL[leadingAttentionKind];
+      const needState = BRIDGE_ATTENTION_WORK_STATE[leadingAttentionKind];
+      const attentionLabel = BRIDGE_ATTENTION_KIND_LABEL[leadingAttentionKind];
       if (needState) {
         const label = leadingAttentionKind === "turn-stalled" && progress?.kind === "stalled"
           ? formatRunProgressLabel(progress)
@@ -503,7 +503,7 @@ export const WorkspaceLeadingStatusIcon = memo(
         ? formatRunProgressLabel(progress)
         : progress?.kind === "waiting"
           ? formatRunProgressSummary(progress)
-          : i18n.t("fleet:runProgress.working");
+          : i18n.t("bridge:runProgress.working");
       return renderStatus(
         label,
         <AgentRunMark
@@ -535,7 +535,7 @@ export const WorkspaceLeadingStatusIcon = memo(
 
 export function WorkQueueRow(args: {
   entry: SidebarWorkQueueEntry;
-  attentionKind?: FleetAttentionKind;
+  attentionKind?: BridgeAttentionKind;
   onOpen: (target: { repositoryPath: string; workspaceId: string }) => void;
   /** Replaces the repository name, e.g. why a shelved row is shelved. */
   secondaryLabel?: string;
@@ -662,7 +662,7 @@ export const RepositoryAttentionAlertIcon = memo(
               })}
             />
           }>
-            <StateMark state={FLEET_ATTENTION_WORK_STATE[item.kind] ?? "needs-you"} />
+            <StateMark state={BRIDGE_ATTENTION_WORK_STATE[item.kind] ?? "needs-you"} />
             {taskCount}
           </TooltipTrigger>
           <TooltipContent side="right">{label}</TooltipContent>
@@ -677,8 +677,8 @@ export const RepositoryAttentionAlertIcon = memo(
           className={sx(repositorySidebarStyles.attentionDot)}
           aria-hidden="true"
         />
-      ) : FLEET_ATTENTION_WORK_STATE[alert.kind] ? (
-        <StateMark state={FLEET_ATTENTION_WORK_STATE[alert.kind]!} />
+      ) : BRIDGE_ATTENTION_WORK_STATE[alert.kind] ? (
+        <StateMark state={BRIDGE_ATTENTION_WORK_STATE[alert.kind]!} />
       ) : (
         <AlertTriangle
           className={sx(repositorySidebarStyles.attentionIconDanger)}

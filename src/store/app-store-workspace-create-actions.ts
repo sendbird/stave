@@ -2,7 +2,7 @@ import { runWorkspaceCleanupAction } from "@/lib/workspace-cleanup-activity";
 import { continueWorkspaceOnNewBranch } from "@/store/workspace-continue-here";
 import { i18n } from "@/i18n/runtime";
 import type { StoreApi } from "zustand";
-import { stampWorkspaceActive } from "@/lib/fleet/workspace-activity";
+import { stampWorkspaceActive } from "@/lib/bridge/workspace-activity";
 import { describeWorktreeCreationFailure } from "@/lib/git-worktree-creation";
 import { describeWorkspacePrCheckoutError, isSafeGitBranchName, parseWorkspacePrReference } from "@/lib/workspace-pr-checkout";
 import { createEmptyWorkspaceInformation, upsertWorkspaceResourceInState } from "@/lib/workspace-information";

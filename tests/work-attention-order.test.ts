@@ -3,26 +3,26 @@ import { buildSidebarWorkQueueEntries } from "@/components/layout/RepositoryWork
 import { collectAgentsWithWork } from "@/lib/agents/agent-work";
 import { orderAgentActivityRows, summarizeAgentActivity } from "@/lib/agents/agent-activity";
 import type { AgentAssignment } from "@/lib/agents/assign";
-import type { FleetAttentionItem, FleetAttentionKind } from "@/lib/fleet/attention-projection";
-import { FLEET_ATTENTION_PRIORITY } from "@/lib/fleet/attention-projection";
-import { orderFleetBoardWorkspaces } from "@/lib/fleet/fleet-board-order";
-import { buildSidebarWorkQueueLanes } from "@/lib/fleet/sidebar-work-queue";
-import type { FleetTaskStatus } from "@/lib/fleet/task-status";
+import type { BridgeAttentionItem, BridgeAttentionKind } from "@/lib/bridge/attention-projection";
+import { BRIDGE_ATTENTION_PRIORITY } from "@/lib/bridge/attention-projection";
+import { orderBridgeBoardWorkspaces } from "@/lib/bridge/bridge-board-order";
+import { buildSidebarWorkQueueLanes } from "@/lib/bridge/sidebar-work-queue";
+import type { BridgeTaskStatus } from "@/lib/bridge/task-status";
 import {
   classifyWorkQueueLane,
   compareWorkAttention,
   orderByWorkAttention,
   rankWorkAttention,
   workQueueAttentionPriority,
-} from "@/lib/fleet/work-attention-order";
+} from "@/lib/bridge/work-attention-order";
 import type { TaskAgent } from "@/store/agent-assignments-store";
 import type { ChatMessage } from "@/types/chat";
 
 interface Row {
   id: string;
-  status: FleetTaskStatus;
+  status: BridgeTaskStatus;
   activityAt: string;
-  attentionKind?: FleetAttentionKind;
+  attentionKind?: BridgeAttentionKind;
 }
 
 const at = (day: number) => `2026-10-0${day}T00:00:00.000Z`;
@@ -40,11 +40,11 @@ const ROWS: Row[] = [
 /** Lane, then waiting before failed, then newest first. */
 const EXPECTED = ["input", "approval", "failed", "running", "idle-new", "idle-old"];
 
-function attentionItem(workspaceId: string, kind: FleetAttentionKind): FleetAttentionItem {
+function attentionItem(workspaceId: string, kind: BridgeAttentionKind): BridgeAttentionItem {
   return {
     id: `${kind}:${workspaceId}`,
     kind,
-    priority: FLEET_ATTENTION_PRIORITY[kind],
+    priority: BRIDGE_ATTENTION_PRIORITY[kind],
     repositoryPath: `/tmp/${workspaceId}`,
     repositoryName: workspaceId,
     workspaceId,
@@ -58,7 +58,7 @@ function attentionItem(workspaceId: string, kind: FleetAttentionKind): FleetAtte
 function workQueueOrder(rows: readonly Row[], activeWorkspaceId = "") {
   const highest = Object.fromEntries(
     rows.flatMap((row) => (row.attentionKind ? [[row.id, attentionItem(row.id, row.attentionKind)]] : [])),
-  ) as Record<string, FleetAttentionItem | undefined>;
+  ) as Record<string, BridgeAttentionItem | undefined>;
   const entries = buildSidebarWorkQueueEntries({
     // One repository per workspace, so the queue's recency (a repository's
     // last-opened time) is each row's own activity time.
@@ -83,10 +83,10 @@ function workQueueOrder(rows: readonly Row[], activeWorkspaceId = "") {
   }).flatMap((group) => group.entries.map((entry) => entry.workspaceId));
 }
 
-/** The Fleet board: one repository's cards, once every card has reported. */
-function fleetBoardOrder(rows: readonly Row[], activeWorkspaceId = "") {
+/** The Bridge board: one repository's cards, once every card has reported. */
+function bridgeBoardOrder(rows: readonly Row[], activeWorkspaceId = "") {
   const byId = new Map(rows.map((row) => [row.id, row]));
-  return orderFleetBoardWorkspaces({
+  return orderBridgeBoardWorkspaces({
     workspaces: rows.map((row) => ({ id: row.id })),
     isCurrentRepository: true,
     reportOf: (workspace) => {
@@ -111,7 +111,7 @@ function agentActivityOrder(rows: readonly Row[]) {
   ).map((row) => row.id);
 }
 
-function messagesFor(status: FleetTaskStatus): ChatMessage[] {
+function messagesFor(status: BridgeTaskStatus): ChatMessage[] {
   switch (status) {
     case "waiting-input":
       return [{ id: "m", role: "assistant", parts: [{ type: "user_input", requestId: "r", state: "input-requested", questions: [] }] } as unknown as ChatMessage];
@@ -166,21 +166,21 @@ describe("the shared work attention rule", () => {
 
   test("a finished result does not pull a row up; a PR that cannot merge does", () => {
     expect(workQueueAttentionPriority("result-ready")).toBeUndefined();
-    expect(workQueueAttentionPriority("pr-merge-conflict")).toBe(FLEET_ATTENTION_PRIORITY["pr-merge-conflict"]);
+    expect(workQueueAttentionPriority("pr-merge-conflict")).toBe(BRIDGE_ATTENTION_PRIORITY["pr-merge-conflict"]);
     expect(workQueueAttentionPriority(undefined)).toBeUndefined();
   });
 });
 
-describe("Work queue, Fleet board and Agents order the same work the same way", () => {
+describe("Work queue, Bridge board and Agents order the same work the same way", () => {
   test("the same rows come out in the same order on every surface", () => {
     expect(workQueueOrder(ROWS)).toEqual(EXPECTED);
-    expect(fleetBoardOrder(ROWS)).toEqual(EXPECTED);
+    expect(bridgeBoardOrder(ROWS)).toEqual(EXPECTED);
     expect(agentActivityOrder(ROWS)).toEqual(EXPECTED);
     // The sidebar's Agents rows list only work to do now: action required and in progress.
     expect(agentsWithWorkOrder(ROWS)).toEqual(EXPECTED.filter((id) => !id.startsWith("idle")));
   });
 
-  test("attention items and the active workspace move rows identically in the Work queue and on the Fleet board", () => {
+  test("attention items and the active workspace move rows identically in the Work queue and on the Bridge board", () => {
     const rows: Row[] = [
       { id: "plain", status: "idle", activityAt: at(9) },
       { id: "ready-pr", status: "idle", activityAt: at(1), attentionKind: "pr-ready-to-merge" },
@@ -191,11 +191,11 @@ describe("Work queue, Fleet board and Agents order the same work the same way", 
     ];
     const expected = ["asks", "conflict", "ready-pr", "result", "active-idle", "plain"];
     expect(workQueueOrder(rows, "active-idle")).toEqual(expected);
-    expect(fleetBoardOrder(rows, "active-idle")).toEqual(expected);
+    expect(bridgeBoardOrder(rows, "active-idle")).toEqual(expected);
   });
 
-  test("the Fleet board keeps its stored order until every card has reported", () => {
-    const order = orderFleetBoardWorkspaces({
+  test("the Bridge board keeps its stored order until every card has reported", () => {
+    const order = orderBridgeBoardWorkspaces({
       workspaces: [{ id: "a" }, { id: "b" }],
       isCurrentRepository: false,
       reportOf: (workspace) => (workspace.id === "b" ? { leadingStatus: "waiting-input", activityAt: at(1) } : undefined),

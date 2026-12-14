@@ -3,7 +3,7 @@
  * workspace's other signals and keeps the highest-priority lane, so a
  * workspace still lands in exactly one lane.
  */
-import { SIDEBAR_WORK_QUEUE_LANE_ORDER, type SidebarWorkQueueLane } from "@/lib/fleet/sidebar-work-queue";
+import { SIDEBAR_WORK_QUEUE_LANE_ORDER, type SidebarWorkQueueLane } from "@/lib/bridge/sidebar-work-queue";
 import type { AgentRunDetail } from "./api";
 import {
   currentStageRecord,

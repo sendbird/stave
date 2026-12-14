@@ -21,7 +21,7 @@ function renderResults(query: string, includePages: boolean) {
 
 describe("resolveSettingsSearch", () => {
   test("Korean search terms point to the same sidebar and update controls", () => {
-    for (const query of ["브리지", "브릿지", "플릿", "레이더", "Bridge"]) {
+    for (const query of ["브리지", "브릿지", "레이더", "Bridge"]) {
       expect(resolveSettingsSearch(query, HIDDEN_DEVELOPER).fields.some(field => field.key === "sidebarNavView")).toBe(true);
     }
     expect(resolveSettingsSearch("업데이트", HIDDEN_DEVELOPER).pages)

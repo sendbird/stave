@@ -96,14 +96,14 @@ test("a refused request without a Task remains editable from activity", async ({
 test("a delayed older run read cannot replace the newer result in an uncached task", async ({ page }) => {
   await page.goto("/?stavePreview=tars&outputs=true&taskRequest=task-checkout");
   await page.locator('[data-tars-task-request="checkout"]').click();
-  const bridge = await page.evaluateHandle(async ({ fleet, tars }) => {
+  const bridge = await page.evaluateHandle(async ({ bridge, tars }) => {
     // Vite can append a revision query to the loaded store; use the instance the preview mounts.
     const loaded = (path: string) => performance.getEntriesByType("resource").reverse().find(entry => new URL(entry.name).pathname === path)?.name ?? path;
-    const { useFleetAgentRunsStore } = await import(loaded(fleet));
+    const { useBridgeAgentRunsStore } = await import(loaded(bridge));
     const { useTarsSnapshotStore, publishTarsSnapshot } = await import(loaded(tars));
-    const detail = useFleetAgentRunsStore.getState().details["run-checkout"];
+    const detail = useBridgeAgentRunsStore.getState().details["run-checkout"];
     const reads: Array<(reason: string) => void> = [];
-    useFleetAgentRunsStore.setState({ details: {} });
+    useBridgeAgentRunsStore.setState({ details: {} });
     Object.assign(window.api, { agentRuns: { get: () => new Promise(resolve => {
       reads.push(reason => resolve({ ok: true, agentRun: { ...detail, report: { ...detail.report, reason } } }));
     }) } });
@@ -116,7 +116,7 @@ test("a delayed older run read cannot replace the newer result in an uncached ta
         publishTarsSnapshot(snapshot);
       },
     };
-  }, { fleet: "/src/store/fleet-agent-runs-store.ts", tars: "/src/store/tars-snapshot-store.ts" });
+  }, { bridge: "/src/store/bridge-agent-runs-store.ts", tars: "/src/store/tars-snapshot-store.ts" });
   await page.getByRole("dialog").getByRole("button", { name: "Result report", exact: true }).click();
   await expect.poll(() => bridge.evaluate(api => api.count())).toBe(1);
   await bridge.evaluate(api => api.advance());

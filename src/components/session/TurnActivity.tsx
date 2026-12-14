@@ -97,7 +97,7 @@ import { useThrottledValue } from "@/hooks/use-throttled-value";
 import {
   buildTaskExecutionSummary,
   type TaskExecutionSummary,
-} from "@/lib/fleet/task-execution-summary";
+} from "@/lib/bridge/task-execution-summary";
 import type {
   ProviderId,
   ProviderWorkGraphCapabilities,

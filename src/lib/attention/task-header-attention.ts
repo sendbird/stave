@@ -1,22 +1,22 @@
-import { countNeedsYouTasks, deriveTaskAttention, mapFleetAttentionKind, type TaskAttentionFacts, type TaskAttentionRequest } from "./derive-task-attention";
-import type { FleetAttentionItem } from "@/lib/fleet/attention-projection";
-import { notificationBelongsToItem, type FleetInboxEntry } from "@/lib/fleet/inbox-model";
-import { taskAttentionTarget } from "@/lib/fleet/task-attention";
+import { countNeedsYouTasks, deriveTaskAttention, mapBridgeAttentionKind, type TaskAttentionFacts, type TaskAttentionRequest } from "./derive-task-attention";
+import type { BridgeAttentionItem } from "@/lib/bridge/attention-projection";
+import { notificationBelongsToItem, type BridgeInboxEntry } from "@/lib/bridge/inbox-model";
+import { taskAttentionTarget } from "@/lib/bridge/task-attention";
 import { getDelegatedAttentionRoot } from "@/lib/notifications/delegated-attention";
 import type { AppNotification } from "@/lib/notifications/notification.types";
 
-function attentionSince(item: FleetAttentionItem) {
+function attentionSince(item: BridgeAttentionItem) {
   return item.waitingSince ?? item.createdAt;
 }
 
-function newest(items: readonly FleetAttentionItem[], kind: FleetAttentionItem["kind"]) {
-  return items.reduce<FleetAttentionItem | undefined>((latest, item) =>
+function newest(items: readonly BridgeAttentionItem[], kind: BridgeAttentionItem["kind"]) {
+  return items.reduce<BridgeAttentionItem | undefined>((latest, item) =>
     item.kind === kind && (!latest || Date.parse(attentionSince(item)) > Date.parse(attentionSince(latest))) ? item : latest,
   undefined);
 }
 
-function requestForItem(item: FleetAttentionItem, delegatedTaskId?: string): TaskAttentionRequest | null {
-  const mapping = mapFleetAttentionKind(item.kind);
+function requestForItem(item: BridgeAttentionItem, delegatedTaskId?: string): TaskAttentionRequest | null {
+  const mapping = mapBridgeAttentionKind(item.kind);
   if (mapping?.state !== "needs-you" || item.kind === "agent-run-blocked" || item.tarsResult ||
       !taskAttentionTarget(item, Boolean(delegatedTaskId))) return null;
   return {
@@ -27,16 +27,16 @@ function requestForItem(item: FleetAttentionItem, delegatedTaskId?: string): Tas
   };
 }
 
-function blockFact(item: FleetAttentionItem, seen = false) {
+function blockFact(item: BridgeAttentionItem, seen = false) {
   return { id: item.id, since: attentionSince(item), recoveryAvailable: item.agentRunRecoveryAvailable === true, seen };
 }
 
-function tarsFact(item: FleetAttentionItem, seen = false) {
+function tarsFact(item: BridgeAttentionItem, seen = false) {
   return item.tarsResult ? { id: item.id, since: attentionSince(item), canAcceptCompletion: item.tarsResult.canAcceptCompletion, seen } : null;
 }
 
 /** Both global badges count the tasks that own live response routes. */
-export function countFleetNeedsYouTasks(entries: readonly FleetInboxEntry[]) {
+export function countBridgeNeedsYouTasks(entries: readonly BridgeInboxEntry[]) {
   const tasks = new Map<string, ReturnType<typeof deriveTaskAttention>>();
   for (const { item, workspaceId, taskId } of entries) {
     if (!item || !workspaceId || !taskId) continue;
@@ -56,15 +56,15 @@ export function deriveTaskHeaderAttention(args: {
   workspaceId: string;
   activeTurnId?: string;
   agentRunWorking?: boolean;
-  liveItems: readonly FleetAttentionItem[];
-  fleetItems: readonly FleetAttentionItem[];
+  liveItems: readonly BridgeAttentionItem[];
+  bridgeItems: readonly BridgeAttentionItem[];
   notifications: readonly AppNotification[];
 }) {
   const { taskId, workspaceId, activeTurnId, notifications } = args;
   const notificationById = new Map(notifications.map((item) => [item.id, item]));
   const items = new Map(args.liveItems.map((item) => [item.id, item]));
   const delegated = new Set<string>();
-  for (const item of args.fleetItems) {
+  for (const item of args.bridgeItems) {
     const notification = item.notificationId ? notificationById.get(item.notificationId) : undefined;
     const root = notification && !notification.resolvedAt ? getDelegatedAttentionRoot(notification) : null;
     if (root) {
@@ -77,7 +77,7 @@ export function deriveTaskHeaderAttention(args: {
     }
     items.set(item.id, item);
   }
-  const seen = (item: FleetAttentionItem) => item.agentRunNotificationId
+  const seen = (item: BridgeAttentionItem) => item.agentRunNotificationId
     ? Boolean(notificationById.get(item.agentRunNotificationId)?.readAt)
     : notifications.some((notification) => notification.readAt && notificationBelongsToItem(item, notification));
   const relevant = [...items.values()];
@@ -95,7 +95,7 @@ export function deriveTaskHeaderAttention(args: {
   const failure = newest(relevant.filter((item) => !seen(item)), "run-failed");
   const stall = newest(relevant, "turn-stalled");
   const result = newest(relevant.filter((item) => !item.tarsResult && !seen(item)), "result-ready");
-  const turnFact = (item: FleetAttentionItem | undefined) => {
+  const turnFact = (item: BridgeAttentionItem | undefined) => {
     const turnId = item?.turnId ?? item?.resultReview?.turnId;
     return item && turnId ? { turnId, since: attentionSince(item) } : null;
   };

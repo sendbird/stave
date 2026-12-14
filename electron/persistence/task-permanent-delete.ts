@@ -56,14 +56,14 @@ export function deleteTaskRelatedRows(db: Database.Database, args: { workspaceId
   if (hasTable("workspace_document_revisions")) db.prepare("UPDATE workspace_document_revisions SET task_id = NULL, turn_id = NULL WHERE workspace_id = ? AND task_id = ?").run(args.workspaceId, args.taskId);
   const agentRuns = db.prepare("SELECT id FROM agent_runs WHERE workspace_id = ? AND lead_task_id = ?").all(args.workspaceId, args.taskId) as { id: string }[];
   for (const run of agentRuns) {
-    db.prepare("DELETE FROM fleet_attention_snoozes WHERE workspace_id = ? AND attention_id LIKE ? ESCAPE '!' ")
+    db.prepare("DELETE FROM bridge_attention_snoozes WHERE workspace_id = ? AND attention_id LIKE ? ESCAPE '!' ")
       .run(args.workspaceId, `agent-run:%:${run.id.replace(/[!%_]/g, (char) => `!${char}`)}:%`);
     db.prepare("DELETE FROM agent_run_events WHERE agent_run_id = ?").run(run.id);
     db.prepare("DELETE FROM agent_run_stages WHERE agent_run_id = ?").run(run.id);
     db.prepare("DELETE FROM agent_runs WHERE id = ?").run(run.id);
   }
   // Snoozes key task attention through its notifications, results, or encoded task id.
-  db.prepare(`DELETE FROM fleet_attention_snoozes WHERE workspace_id = ? AND
+  db.prepare(`DELETE FROM bridge_attention_snoozes WHERE workspace_id = ? AND
     (attention_id IN (SELECT id FROM notifications WHERE workspace_id = ? AND task_id = ?)
      OR attention_id IN (SELECT id FROM result_reviews WHERE workspace_id = ? AND task_id = ?)
      OR instr(attention_id, ?) > 0)`).run(args.workspaceId, args.workspaceId, args.taskId, args.workspaceId, args.taskId, `:${args.workspaceId}:${args.taskId}:`);

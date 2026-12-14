@@ -206,7 +206,7 @@ export function describeTaskActivityNow(
   }
   if (!current) return null;
   const detail = current.detail?.trim();
-  return detail ? i18n.t("fleet:taskActivity.withDetail", { label: current.title, detail }) : current.title;
+  return detail ? i18n.t("bridge:taskActivity.withDetail", { label: current.title, detail }) : current.title;
 }
 
 /**

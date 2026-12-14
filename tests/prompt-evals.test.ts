@@ -43,7 +43,7 @@ test("planner grading rejects malformed JSON and wrong action kinds", () => {
   const entry = loadSuite("planner").find((entry) => entry.id === "unclear-mandate")!;
   expect(gradeCase(entry, "not json")).toContain("invalid decision JSON");
   expect(gradeCase(entry, JSON.stringify({ reply: "Which workspace should I use?", actions: [] }))).toEqual([]);
-  expect(gradeCase(entry, JSON.stringify({ reply: "Proceed", actions: [{ kind: "open", target: "fleet" }] }))).toContain("unexpected action kind: open");
+  expect(gradeCase(entry, JSON.stringify({ reply: "Proceed", actions: [{ kind: "open", target: "bridge" }] }))).toContain("unexpected action kind: open");
 });
 
 test("delegation grader distinguishes negative statements from proposed forbidden actions", () => {

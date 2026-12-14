@@ -466,12 +466,12 @@ box task 2,1 | Task | A conversation with an assigned agent | One run at a time
 box run 3,1 primary | Run | Goes through the stages in order | Done when · team limits
 box stage 4,1 | Stage | An AI stage or a Stave action | Draft PR · watch checks · script
 box sub 3,2 | Delegated task | A subagent | A reviewer, for example
-box fleet 4,2 | Bridge | When you are needed | Answer · approve · sign off
+box bridge 4,2 | Bridge | When you are needed | Answer · approve · sign off
 edge agent -> task main : assign
 edge task -> run main : starts
 edge run -> stage main : in order
 edge run -> sub dashed : delegate
-edge run -> fleet dashed : needs a person
+edge run -> bridge dashed : needs a person
 @caption A conceptual diagram based on the app's agent model. An agent starts nothing by itself; a run exists once it is assigned.
 ```
 
@@ -1428,7 +1428,7 @@ Depending on the blocker, resume the run, retry the stage or review the runtime 
 
 A conversation can count in several views. Unlinked PRs and Tars requests blocked before task creation have their own rows. You can answer across repositories when the host can verify the request. If delivery is uncertain, check the task before retrying.
 
-Screens: [Bridge](https://github.com/sendbird/stave/blob/main/docs/screenshots/guide/en/fleet.png) · [Review an approval in Radar and Bridge](https://github.com/sendbird/stave/blob/main/docs/screenshots/guide/en/bridge-attention.png)
+Screens: [Bridge](https://github.com/sendbird/stave/blob/main/docs/screenshots/guide/en/bridge.png) · [Review an approval in Radar and Bridge](https://github.com/sendbird/stave/blob/main/docs/screenshots/guide/en/bridge-attention.png)
 
 ## Notifications and issues
 

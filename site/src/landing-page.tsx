@@ -77,7 +77,7 @@ const FEATURES = [
   {
     title: "One inbox for every workspace",
     description:
-      "Fleet's \"Action required\" rail lists pending questions, approvals, run sign-offs, failed runs, and PR blockers across all your workspaces.",
+      "Bridge brings questions, approvals, run sign-offs, failed runs, and pull request blockers together across workspaces.",
     icon: Inbox,
   },
   {

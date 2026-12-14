@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { COMPARE_VARIANT_WORK_STATE, describeCompareVariantProgress } from "@/lib/compare-run-progress";
-import { buildTaskExecutionSummary } from "@/lib/fleet/task-execution-summary";
+import { buildTaskExecutionSummary } from "@/lib/bridge/task-execution-summary";
 import { createWorkGraph } from "@/lib/work-graph/work-graph-reducer";
 import type { ChatMessage } from "@/types/chat";
 

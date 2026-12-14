@@ -10,7 +10,7 @@ import type { TarsResponsibility } from "../src/lib/tars/types";
 
 // Ten minutes ago: the running fixture's run was last observed a minute ago, so its progress is current, not stale.
 const start = new Date(Date.now() - 10 * 60_000);
-const actions: TarsTrayActions = { busy: false, onAct() {}, onConfirm() {}, onOpenTask() {}, onShowInFleet() {}, onOpenSide() {}, onFollowUp() {}, onOpenWorkspace() {} };
+const actions: TarsTrayActions = { busy: false, onAct() {}, onConfirm() {}, onOpenTask() {}, onShowInBridge() {}, onOpenSide() {}, onFollowUp() {}, onOpenWorkspace() {} };
 
 /** The cases the card must read in three lines: my decision, running, queued, blocked, taken over, finished with a pull request. */
 function cases(): Record<"waiting" | "running" | "queued" | "blocked" | "held" | "finished", TarsTrayCardModel> {

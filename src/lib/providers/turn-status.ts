@@ -207,7 +207,7 @@ export type RetainedTurnOutcome = "completed" | "failed" | "stopped" | "unknown"
  * the live snapshot is gone.
  *
  * This is a slice of its own rather than a flag on `providerTurnActivityByTask`
- * because *presence* in that map is what Fleet, the pane tab chips, and the
+ * because *presence* in that map is what Bridge, the pane tab chips, and the
  * attention projection read as "this task is working". Leaving a finished turn
  * parked there would report every idle task as busy, which is a far worse bug
  * than the one replay fixes.
@@ -417,7 +417,7 @@ export function markProviderTurnInteractionResolved(args: {
  *
  * The listing is read by the surface, not streamed by the provider, so it
  * enters here rather than through `reduceWorkGraphEvent`. It lands on the same
- * snapshot every other view of the turn reads, which is the point: Fleet's
+ * snapshot every other view of the turn reads, which is the point: Bridge's
  * agent count and the Turn Activity tree derive from one graph, so a delegated
  * child cannot be counted by one and missing from the other.
  */
@@ -1120,7 +1120,7 @@ export function reduceProviderTurnActivityEvents(args: {
 
   return {
     // A cleanly completed turn still leaves the live map entirely: presence
-    // there is what Fleet, the pane tab chips, and the attention projection
+    // there is what Bridge, the pane tab chips, and the attention projection
     // read as "this task is working".
     activityByTask:
       turnCompleted && !turnErrorState

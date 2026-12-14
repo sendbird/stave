@@ -9,7 +9,7 @@ import { addTarsAgentRequestFixtures } from "../src/dev/tars-preview/tars-agent-
 import {
   collectTarsAgentRequests, orderTarsDock, tarsAgentAnswers, tarsAgentRequestForm, tarsAgentRequestId, tarsAgentRequestInput, TARS_AGENT_REQUEST_OPTION_MAX,
 } from "../src/lib/tars/agent-requests";
-import { BELL_SHORT_QUESTION_OPTIONS } from "../src/lib/fleet/inline-interaction";
+import { BELL_SHORT_QUESTION_OPTIONS } from "../src/lib/bridge/inline-interaction";
 import type { TarsActInput, TarsActResult, TarsActionRecord } from "../src/lib/tars/conversation";
 import type { TarsDecisionView } from "../src/lib/tars/decisions";
 import { stampTarsPendingRequests, TarsPendingRequestSchema, type TarsBridgeApi, type TarsPendingRequest, type TarsResponsibility, type TarsSnapshot } from "../src/lib/tars/types";

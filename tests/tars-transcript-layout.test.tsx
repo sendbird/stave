@@ -78,7 +78,7 @@ describe("records on the rail", () => {
   } as TarsActionRecord);
 
   test("a direct control names its actor in a sentence, never a bare source word", () => {
-    for (const [source, hint] of [["click", "You did this in Tars"], ["fleet", "You did this in Bridge"], ["task", "You did this in the task view"],
+    for (const [source, hint] of [["click", "You did this in Tars"], ["bridge", "You did this in Bridge"], ["task", "You did this in the task view"],
       ["words", "You answered in the conversation"]] as const) {
       const html = renderToStaticMarkup(<TarsActionRecordLine record={record(source)} title="Fix the upload" />);
       expect(html).toContain(`data-tars-record-actor="you"`);

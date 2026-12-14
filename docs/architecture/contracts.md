@@ -756,7 +756,7 @@ same connection:
   `optionCount` for display). A question about no work stays in the
   conversation only.
 
-Fleet (`collectTarsAttention`) turns each into one `tars-decision` row and the
+Bridge (`collectTarsAttention`) turns each into one `tars-decision` row and the
 tray counts those rows. Only a `confirm` row carries `tarsDecision` and the
 Confirm button; the others offer Open in Tars. An `unverifiedCompletion`
 decision speaks for its blocked work, so no `tars-blocked` row repeats it.
@@ -789,7 +789,7 @@ decision id (`confirm:<message>:<index>`, `ask:<message>:<index>` or
 reads the option from saved state, records the first answer in
 `tars_decision_answers` (`TarsDecisionAnswerSchema`) and applies its effect: a
 control goes through `tars.act` with request id `answer:<decision>` (a
-proposal keeps `confirm:<message>:<index>`, so Fleet and the tray join the same
+proposal keeps `confirm:<message>:<index>`, so Bridge and the tray join the same
 record) and the answer's source, so admission, revision checks and the
 one-transaction outcome are a click's. A reply creates the message
 `answer:<decision>` with `origin: { kind: "answer" }`. The same option again
@@ -857,7 +857,7 @@ against the first stage's `startHeadSha`. Outputs (`buildTarsOutputs`,
 `src/lib/tars/outputs-model.ts`) list a report once the run ended, changes
 when a stage recorded changed paths or a diff count, or recorded its change
 as unknown (listed without a count), a review once the
-reviewer reported, and the report's links. Tars reads a run Fleet no longer
+reviewer reported, and the report's links. Tars reads a run Bridge no longer
 keeps with `agent-runs:get`, once per responsibility revision.
 
 When a decision Tars made (`confirm` or `ask`) becomes invalid while its
@@ -1035,10 +1035,10 @@ IPC (`electron/main/ipc/tars.ts`, `window.api.tars`):
   profile without it. Calls that name a work (`tars:act`, `tars:publish`,
   `tars:publish-preview`, `tars:reprioritize`, `tars:get-brief`) are refused
   in main when the work belongs to another profile than the one named, and act
-  on the work wherever it belongs without a scope (Fleet and a task's own run
+  on the work wherever it belongs without a scope (Bridge and a task's own run
   line). `tars:create` and a batch preview take the profile from the scope.
 - `tars:get` stays the one snapshot of every profile's work, each row naming
-  its profile (`profileId`, absent for the default one): Fleet, notifications
+  its profile (`profileId`, absent for the default one): Bridge, notifications
   and the sidebar count read all of it, and the panel filters by the profile
   it shows. A profile change is announced as the `profiles` change scope.
 
@@ -1085,10 +1085,10 @@ returns it, within the same admitted scope, and sets `reverifyAfter` so a
 completion needs a final verification started after it. There is no direct
 state-writing control method.
 
-A click records its `source` (`TarsActSourceSchema`: `click` in Tars, `fleet`
-from a Fleet row's control panel, `task` from a task's run line, `key` or
+A click records its `source` (`TarsActSourceSchema`: `click` in Tars, `bridge`
+from a Bridge row's control panel, `task` from a task's run line, `key` or
 `words` for a decision card answered by key or by a bound short answer); main and
-host reject any other value, and the record's wording names the source. Fleet
+host reject any other value, and the record's wording names the source. Bridge
 and the task view resolve ownership from a fresh `tars:get` read before they
 act. While a responsibility holds the task or its own run (not completed,
 cancelled or taken over), a stop becomes `pause` and a take-over becomes
@@ -1101,11 +1101,11 @@ control and stops only the turn. When the pause is refused or cannot be sent,
 the run is kept and only a turn the run recorded as the user's own stops. If
 ownership cannot be read while the last snapshot or the run's workflow marker
 (`tars-<responsibility id>`) shows the work held, the run is kept and the
-reason is shown. Ownership is judged by the responsibility's own run: Fleet
+reason is shown. Ownership is judged by the responsibility's own run: Bridge
 and the task view pass the task's active run, so another run on the same task
 is never Tars's. The composer's agent picker refuses to record or release an
 agent on work Tars holds, since either ends its run.
-`abortTaskTurn({ keepAgentRun: true })` stops only the turn for a Fleet
+`abortTaskTurn({ keepAgentRun: true })` stops only the turn for a Bridge
 control Tars already answered. Other work keeps the direct path. Answer, approve, steer and queue are not ownership controls and
 stay task actions.
 
@@ -1193,7 +1193,7 @@ Focused coverage: `tests/tars-store.test.ts`,
 `tests/tars-runtime.test.ts`, `tests/tars-control.test.ts`,
 `tests/tars-agents.test.ts`, `tests/tars-execution-resources.test.ts`,
 `tests/tars-ui.test.tsx`, `tests/tars-settings-ui.test.tsx`,
-`tests/tars-fleet-control.test.tsx`, `tests/tars-task-stop.test.ts` and
+`tests/tars-bridge-control.test.tsx`, `tests/tars-task-stop.test.ts` and
 `tests/e2e/tars.e2e.ts`.
 
 ## Tracker Tasks Contract

@@ -3,7 +3,7 @@ import { i18n } from "@/i18n/runtime";
  * How far a run of stages has come, as one progress value: the fraction the
  * track fills, the stage boundaries it marks, the tone it takes and the words
  * assistive technology reads. The Agent run bar, the agent run bar, the Progress
- * tab and Fleet cards draw the same projection, so they agree on the number.
+ * tab and Bridge cards draw the same projection, so they agree on the number.
  *
  * Pure. The drawing lives in `src/components/agent-runs/StageTrack.tsx`.
  */

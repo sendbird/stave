@@ -4,7 +4,7 @@ import { isNotificationAttentionKind } from "./notification.types";
 import { canAnswerUserInputWithoutTurn } from "./interaction-policy";
 
 /**
- * Fleet is an auxiliary surface: the task window stays the authoritative place
+ * Bridge is an auxiliary surface: the task window stays the authoritative place
  * to answer a question, resolve an approval, or review a finished turn. These
  * helpers let the store keep durable notifications in sync with what already
  * happened in the task window, so a need never survives the interaction it

@@ -3,7 +3,7 @@ import type { UserInputQuestion } from "@/types/chat";
 /**
  * One answer encoding for every surface that answers a question card: the
  * composer card, the transcript's clarification, the child request slot and
- * Fleet's row.
+ * Bridge's row.
  *
  * Providers match an answer by the question it answers, so an answer is filed
  * under the question's own `key`, or its text when it has none (Claude reads

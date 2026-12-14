@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import { summarizeDiffLineChanges, type DiffLineChangeSummary } from "@/components/session/chat-panel.utils";
-import { findLatestFinishedTurnId } from "@/lib/fleet/result-auto-review";
+import { findLatestFinishedTurnId } from "@/lib/bridge/result-auto-review";
 import { useAppStore } from "@/store/app.store";
 import type { ChatMessage, CodeDiffPart } from "@/types/chat";
 

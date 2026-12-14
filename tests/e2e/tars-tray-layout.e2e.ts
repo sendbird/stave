@@ -329,7 +329,7 @@ test("project grouping keeps global queue moves, output ownership and clearing t
     const renderTray = (grouped: boolean) => createElement(TarsTray, { grouped,
       model: buildTarsTray({ responsibilities: rows.filter((row) => (!filtered || row.id !== "a") && (!cleared || row.id !== "done")), attentionItems: [], runs: {} }),
       actions: { busy: false, onAct: (_row: unknown, op: string) => log(op), onMove: (row: { id: string }, move: { direction: string }) => log(`${row.id}:${move.direction}`),
-        onConfirm: () => {}, onOpenTask: () => {}, onShowInFleet: () => {}, onOpenSide: (target: { responsibilityId: string }) => log(target.responsibilityId) },
+        onConfirm: () => {}, onOpenTask: () => {}, onShowInBridge: () => {}, onOpenSide: (target: { responsibilityId: string }) => log(target.responsibilityId) },
       clearing: { busy: false, done: { clearable: cleared ? 0 : 1, hidden: cleared ? 1 : 0, onUndo: cleared ? () => { cleared = false; render(); } : null }, outputs: { clearable: 0, hidden: 0, onUndo: null },
         onClear: () => { cleared = true; render(); } },
     });

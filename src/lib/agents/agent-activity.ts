@@ -1,12 +1,12 @@
-import type { FleetAttentionKind } from "@/lib/fleet/attention-projection";
+import type { BridgeAttentionKind } from "@/lib/bridge/attention-projection";
 import { i18n } from "@/i18n/runtime";
 import type { AgentAssignment, AssignmentState } from "./assign";
-import type { FleetTaskStatus } from "@/lib/fleet/task-status";
-import { classifyWorkQueueLane, orderByWorkAttention, rankWorkAttention } from "@/lib/fleet/work-attention-order";
+import type { BridgeTaskStatus } from "@/lib/bridge/task-status";
+import { classifyWorkQueueLane, orderByWorkAttention, rankWorkAttention } from "@/lib/bridge/work-attention-order";
 
 /**
  * The Activity summary of one agent, derived from its assignment rows and the
- * live Fleet status of the tasks those rows started. Pure so the header's
+ * live Bridge status of the tasks those rows started. Pure so the header's
  * counts are decided and tested here, and the component can memoize the result
  * outside any zustand selector — the selector only ever returns the raw store
  * slices, never a fresh object built from them.
@@ -14,7 +14,7 @@ import { classifyWorkQueueLane, orderByWorkAttention, rankWorkAttention } from "
  * "Running", "needs you" and "couldn't start" come from two sources that do
  * not overlap: an assignment's own start state carries "couldn't start"
  * (`failed`), while whether a started task is running or waiting is the live
- * Fleet status of its task id, exactly as the sidebar's `collectAgentsWithWork`
+ * Bridge status of its task id, exactly as the sidebar's `collectAgentsWithWork`
  * derives it. An assignment with no live status (a cold workspace) counts only
  * toward the total and "last used".
  */
@@ -22,7 +22,7 @@ import { classifyWorkQueueLane, orderByWorkAttention, rankWorkAttention } from "
 export interface AgentActivitySummary {
   /** Every recorded assignment for this agent. */
   total: number;
-  /** Tasks whose live Fleet status is `running`. */
+  /** Tasks whose live Bridge status is `running`. */
   running: number;
   /** Tasks that need the user: waiting for input or approval, or failed. */
   needsYou: number;
@@ -39,8 +39,8 @@ export interface AgentActivitySummary {
  */
 export function orderAgentActivityRows<T extends Pick<AgentAssignment, "taskId" | "createdAt">>(
   assignments: readonly T[],
-  statusByTaskId: Readonly<Record<string, FleetTaskStatus | undefined>>,
-  attentionKindByTaskId?: Readonly<Record<string, FleetAttentionKind | undefined>>,
+  statusByTaskId: Readonly<Record<string, BridgeTaskStatus | undefined>>,
+  attentionKindByTaskId?: Readonly<Record<string, BridgeAttentionKind | undefined>>,
 ): T[] {
   return orderByWorkAttention(assignments, (row) =>
     rankWorkAttention({
@@ -53,9 +53,9 @@ export function orderAgentActivityRows<T extends Pick<AgentAssignment, "taskId" 
 
 export function summarizeAgentActivity(args: {
   assignments: readonly AgentAssignment[];
-  /** Live Fleet status by task id, for the tasks the assignments started. */
-  statusByTaskId: Readonly<Record<string, FleetTaskStatus | undefined>>;
-  attentionKindByTaskId?: Readonly<Record<string, FleetAttentionKind | undefined>>;
+  /** Live Bridge status by task id, for the tasks the assignments started. */
+  statusByTaskId: Readonly<Record<string, BridgeTaskStatus | undefined>>;
+  attentionKindByTaskId?: Readonly<Record<string, BridgeAttentionKind | undefined>>;
 }): AgentActivitySummary {
   let running = 0;
   let waiting = 0;
@@ -100,7 +100,7 @@ export const AGENT_ACTIVITY_FILTER_LABELS: Readonly<Record<AgentActivityFilter, 
 };
 
 export function matchesAgentActivityFilter(state: AssignmentState, filter: AgentActivityFilter,
-  status?: FleetTaskStatus, attentionKind?: FleetAttentionKind,
+  status?: BridgeTaskStatus, attentionKind?: BridgeAttentionKind,
 ): boolean {
   if (filter === "attention" || filter === "running") {
     return state !== "failed" && classifyWorkQueueLane({ status, attentionKind }) ===

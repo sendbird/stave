@@ -577,7 +577,7 @@ No live cost or quality improvement is guaranteed by these containment limits.
 - [Agent runs and their stages](agent-runs.md) and [Playbooks (retired)](playbooks.md)
 - [Delegated tasks](delegated-tasks.md)
 - [Auto-routing](auto-routing.md)
-- [Bridge Action Required](fleet-needs-me.md)
+- [Bridge Action Required](bridge-needs-me.md)
 
 Agent instructions for a prompt-channel provider stay pending when the first
 turn is blocked, cancelled before execution, or fails during provider startup.

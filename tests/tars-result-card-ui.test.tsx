@@ -19,7 +19,7 @@ const activityOf = (row: TarsResponsibility, patch: Partial<TarsActivity> = {}):
   title: row.title, state: row.state, detail: row.detail, detailCode: row.detailCode, detailParams: row.detailParams, createdAt: START.toISOString(), ...patch });
 const noticeOf = (row: TarsResponsibility, patch: Partial<TarsActivity> = {}): TarsActivityNotice =>
   ({ activity: activityOf(row, patch), kind: row.state === "completed" ? "completed" : row.state === "cancelled" ? "cancelled" : "blocked" });
-const actions: TarsTrayActions = { busy: false, onAct: () => undefined, onConfirm: () => undefined, onOpenTask: () => undefined, onShowInFleet: () => undefined,
+const actions: TarsTrayActions = { busy: false, onAct: () => undefined, onConfirm: () => undefined, onOpenTask: () => undefined, onShowInBridge: () => undefined,
   onOpenSide: () => undefined, onPublish: () => undefined };
 
 /** The notice as the Tars view draws it: inside the provider that holds the work, its runs and the tray's handlers. */

@@ -9,7 +9,7 @@ import { vars } from "@/components/aui/tokens/tokens.stylex";
 import { sx } from "@/components/aui/utils/stylex";
 import { useDelegatedTasks } from "@/components/session/useDelegatedTasks";
 import { buildFlow, deriveFlowBase, FLOW_STATE_LABELS, type FlowNode } from "@/lib/agents/flow-view";
-import { buildTaskExecutionSummary } from "@/lib/fleet/task-execution-summary";
+import { buildTaskExecutionSummary } from "@/lib/bridge/task-execution-summary";
 import { describeAssignmentReceived } from "@/lib/agents/agents-view";
 import { listAgents } from "@/lib/agents/library";
 import { useAgentAssignmentsStore, useAgentAssignmentsSync, type TaskAgent } from "@/store/agent-assignments-store";

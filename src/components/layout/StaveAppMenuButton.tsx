@@ -49,7 +49,7 @@ export function StaveAppMenuButton(args?: {
   const [open, setOpen] = useState(false);
   const [
     clearTaskSelection,
-    openFleetView,
+    openBridgeView,
     openAgents,
     openAgentPerformance,
     openUsage,
@@ -64,7 +64,7 @@ export function StaveAppMenuButton(args?: {
       (state) =>
         [
           state.clearTaskSelection,
-          state.openFleetView,
+          state.openBridgeView,
           state.openAgents,
           state.openAgentPerformance,
           state.openUsage,
@@ -138,9 +138,9 @@ export function StaveAppMenuButton(args?: {
             <Home {...stylex.props(staveAppMenuStyles.itemIcon)} />
             {i18n.t("shell:staveAppMenuButton.home")}
           </DropdownMenuItem>
-          <DropdownMenuItem onSelect={() => openFleetView()}>
+          <DropdownMenuItem onSelect={() => openBridgeView()}>
             <LayoutGrid {...stylex.props(staveAppMenuStyles.itemIcon)} />
-            {i18n.t("shell:sidebarPrimaryNav.fleetView")}
+            {i18n.t("shell:sidebarPrimaryNav.bridgeView")}
           </DropdownMenuItem>
           <DropdownMenuItem onSelect={() => openAgents()}>
             <Bot {...stylex.props(staveAppMenuStyles.itemIcon)} />

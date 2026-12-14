@@ -38,7 +38,7 @@ import {
 } from "@/store/workspace-sidebar-fold-store";
 import { TopBarBranchDropdown } from "@/components/layout/TopBarBranchDropdown";
 import { TopBarFileSearch } from "@/components/layout/TopBarFileSearch";
-import { TopBarFleetAttention } from "@/components/layout/TopBarFleetAttention";
+import { TopBarBridgeAttention } from "@/components/layout/TopBarBridgeAttention";
 import { TopBarNotifications } from "@/components/layout/TopBarNotifications";
 import { TopBarOpenPR } from "@/components/layout/TopBarOpenPR";
 import { TopBarAutomations } from "@/components/layout/TopBarAutomations";
@@ -80,7 +80,7 @@ export function TopBar() {
   const workspaceSidebarCollapsed = useWorkspaceSidebarCollapsed();
   const sidebarShortcut = useShortcutHint("view.toggle-workspace-sidebar");
   const surfaceKind = useAppStore((state) => state.activeAppSurface.kind);
-  const surfaceLabel = surfaceKind === "tars" ? i18n.t("shell:tars.title") : surfaceKind === "fleet-view" ? i18n.t("shell:sidebarPrimaryNav.fleetView") : surfaceKind === "agents" ? i18n.t("shell:sidebarPrimaryNav.agents") : surfaceKind === "usage" ? i18n.t("shell:sidebarPrimaryNav.aIUsage") : surfaceKind === "issues" ? i18n.t("shell:appShortcuts.openIssues") : i18n.t("shell:appShortcuts.openSchedules");
+  const surfaceLabel = surfaceKind === "tars" ? i18n.t("shell:tars.title") : surfaceKind === "bridge-view" ? i18n.t("shell:sidebarPrimaryNav.bridgeView") : surfaceKind === "agents" ? i18n.t("shell:sidebarPrimaryNav.agents") : surfaceKind === "usage" ? i18n.t("shell:sidebarPrimaryNav.aIUsage") : surfaceKind === "issues" ? i18n.t("shell:appShortcuts.openIssues") : i18n.t("shell:appShortcuts.openSchedules");
   const hasRepositoryContext = Boolean(repositoryPath?.trim());
   const activeWorkspacePath = hasRepositoryContext
     ? (workspacePathById[activeWorkspaceId] ?? repositoryPath ?? "")
@@ -331,7 +331,7 @@ export function TopBar() {
             aria-label={i18n.t("shell:topBar.views")}
           >
             {hasRepositoryContext ? (
-              <TopBarFleetAttention noDragStyle={TOP_BAR_NO_DRAG_STYLE} />
+              <TopBarBridgeAttention noDragStyle={TOP_BAR_NO_DRAG_STYLE} />
             ) : null}
             <TopBarIssues noDragStyle={TOP_BAR_NO_DRAG_STYLE} />
             <TopBarAutomations noDragStyle={TOP_BAR_NO_DRAG_STYLE} />
