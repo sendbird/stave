@@ -14,6 +14,8 @@ import { randomUUID } from "node:crypto";
 import type { AgentAssignment } from "../../../src/lib/agents/assign";
 import { compileNativeSubagents } from "../../../src/lib/agents/native-subagents";
 import { agentEditKey, compileAgent, hashAgentContent, snapshotAgent } from "../../../src/lib/agents/compile";
+import { AgentConfigSchema } from "../../../src/lib/agents/schema";
+import { i18n } from "../../../src/i18n/runtime";
 import { releasedAgentInstructions } from "../../../src/lib/agents/runtime-options";
 import type { ProviderId } from "../../../src/lib/providers/provider.types";
 import type { AgentAssignmentStore } from "../../persistence/agent-assignment-store";
@@ -160,7 +162,11 @@ export function createAssignRuntime(deps: AssignRuntimeDependencies): AssignRunt
     recordTaskAgent(args) {
       const existing = deps.store.getByRequestId(args.requestId);
       if (existing) return existing;
-      const snapshot = snapshotAgent(args.agent);
+      // Generated assignments can bypass IPC validation. Apply the same
+      // normalization as turn preparation before persisting a version hash.
+      const parsed = AgentConfigSchema.safeParse(args.agent);
+      if (!parsed.success) throw new AssignError("invalid", i18n.t("agents:runtimeOptions.extraCopy394"));
+      const snapshot = snapshotAgent(parsed.data);
       const compiled = compileAgent({ snapshot, role: args.role ?? "primary", providerId: args.providerId, standards: args.standards });
       if (!compiled.ok) throw new AssignError("refused", compiled.message);
       const replaced = currentRow(args.taskId);
@@ -173,8 +179,8 @@ export function createAssignRuntime(deps: AssignRuntimeDependencies): AssignRunt
         id: newId(),
         requestId: args.requestId,
         requestHash: hashAgentContent({ requestId: args.requestId, agent: snapshot.contentHash }),
-        agentConfigId: args.agent.id,
-        agentName: args.agent.name,
+        agentConfigId: snapshot.agent.id,
+        agentName: snapshot.agent.name,
         agentContentHash: snapshot.contentHash,
         agent: snapshot.agent,
         ...(library && workers ? { workerVersions: workers.map(({ name }) => ({

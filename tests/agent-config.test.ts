@@ -236,14 +236,16 @@ describe("compileAgent", () => {
     expect(result.compiled.subagent.model).toBe("claude-sonnet-5");
   });
 
-  test("received instructions name the snapshot hash and each skill", () => {
+  test("configured skills stay identifiable without claiming their contents were delivered", () => {
     const snapshot = snapshotAgent(customAgent({ skills: ["accessibility"] }));
-    const result = compileAgent({ snapshot, role: "primary", providerId: "claude-code" });
-    if (!result.ok) throw new Error("expected ok");
-    expect(result.compiled.received).toEqual([
-      { sourceId: "agent:ui-maintainer", kind: "agent", hash: snapshot.contentHash, included: true },
-      { sourceId: "skill:accessibility", kind: "skill", included: true },
-    ]);
+    for (const role of ["primary", "worker", "delegate"] as const) {
+      const result = compileAgent({ snapshot, role, providerId: "claude-code" });
+      if (!result.ok) throw new Error(result.message);
+      expect(result.compiled.received).toEqual([
+        { sourceId: "agent:ui-maintainer", kind: "agent", hash: snapshot.contentHash, included: true },
+        { sourceId: "skill:accessibility", kind: "skill", included: false },
+      ]);
+    }
   });
 });
 

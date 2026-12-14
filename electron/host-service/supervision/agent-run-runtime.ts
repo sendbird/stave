@@ -338,7 +338,7 @@ export interface AgentRunRuntimeDependencies extends WorkspaceCheckDependencies,
     merge: (body: string) => string;
   }) => Promise<{ ok: true; url: string } | { ok: false; detail: string }>;
   /** Tells the user about a turn the agent run could not start. Never throws. */
-  notifyAgentRunProblem?: (args: { agentRun: AgentRun; detail: string }) => Promise<void> | void;
+  notifyAgentRunProblem?: (args: { agentRun: AgentRun; detail: string; dedupeKey: string }) => Promise<void> | void;
   /**
    * A turn's provider-reported usage and whether it has ended; null for an
    * unknown turn. Absent: agent runs show no spend.
@@ -1511,7 +1511,11 @@ export function createAgentRunRuntime(deps: AgentRunRuntimeDependencies): AgentR
 
   async function notify(agentRun: AgentRun, detail: string) {
     try {
-      await deps.notifyAgentRunProblem?.({ agentRun, detail });
+      // A retry can fail with identical prose. Deduplicate the recorded event,
+      // not the message, which may also include changing provider diagnostics.
+      await deps.notifyAgentRunProblem?.({
+        agentRun, detail, dedupeKey: `agentRun.turn_failed:${agentRun.id}:${ownEventSequence(agentRun.id)}`,
+      });
     } catch (error) {
       console.warn("[agent-runs] failed to notify about a run problem", error, {
         agentRunId: agentRun.id,

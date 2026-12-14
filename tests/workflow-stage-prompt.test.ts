@@ -147,3 +147,14 @@ describe("stage prompt", () => {
     expect(() => compileStagePrompt(input({ stageIndex: 8 }))).toThrow(RangeError);
   });
 });
+
+test("a delegated stage carries the task boundaries and evidence even without a pinned commit", () => {
+  const args = input();
+  const stages = args.workflow.stages.map((stage, index) => index === args.stageIndex && stage.kind === "ai"
+    ? { ...stage, agentConfigId: "builder", pinCommit: false } : stage);
+  const prompt = compileStagePrompt({ ...args, workflow: { ...args.workflow, stages } });
+  expect(prompt).toContain("assignment goal, scope and exclusions");
+  expect(prompt).toContain("applicable acceptance criteria");
+  expect(prompt).toContain("prior-stage results and unresolved checks");
+  expect(prompt).toContain("take precedence over any agent-specific report format");
+});
