@@ -142,3 +142,23 @@ describe("workspace cleanup MCP tools", () => {
     expect(selectWorkspaceCleanupRows([row({})], { repositoryPath: "/tmp/projects" })).toHaveLength(0);
   });
 });
+
+test("task cleanup is caller scoped, offers review only on request and never falls back to project cleanup", async () => {
+  const server = fakeServer();
+  const calls: boolean[] = [];
+  const unexpected = async () => { throw new Error("Unexpected project operation"); };
+  registerWorkspaceCleanupTools(server as never, {
+    list: unexpected, preview: unexpected, act: unexpected, tidy: unexpected,
+    taskList: async suggest => {
+      calls.push(suggest);
+      const rule = { enabled: false, value: 1 };
+      return { rows: [row({ blockers: ["taskProtected"] })], recent: [],
+        policy: { merged: rule, inactive: rule, archived: rule, maximum: rule } };
+    },
+  });
+  for (const args of [{ taskOnly: true, preview: true }, { suggestCleanup: true }]) {
+    const result = await server.tools.get("stave_list_workspace_cleanup")!.handler(args);
+    expect(result.structuredContent.workspaces).toMatchObject([{ workspaceId: "w1", blockers: ["taskProtected"] }]);
+  }
+  expect(calls).toEqual([false, true]);
+});

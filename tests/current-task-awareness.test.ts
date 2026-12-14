@@ -149,6 +149,10 @@ describe("buildCurrentTaskAwarenessRetrievedContextParts", () => {
       "`@web` requests the active provider's native external-browser integration",
     );
     expect(guidance).toContain("Handoff procedure:");
+    expect(guidance).toContain("use `stave_delegate_task` when delegation is allowed");
+    expect(guidance).toContain("If this task must run solo, do its work here.");
+    expect(guidance).toContain("tracks the workspace under this task without creating a delegation");
+    expect(guidance).toContain("suggestCleanup: true");
     expect(guidance).toContain(
       "Write a plan file at the target's `.stave/context/plans/<taskIdPrefix>_<timestamp>.md`",
     );

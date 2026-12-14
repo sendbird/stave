@@ -1,3 +1,4 @@
+import { taskWorkspaceSummary } from "../task-workspace-summary";
 import { DelegationSettingsSyncSchema } from "../../../src/lib/runs/delegation-policy";
 import { ReviewRevisionArgsSchema } from "../../../src/lib/reviews/review-revision";
 import { DelegatedTaskAnswersArgsSchema, withoutUnrecordableAnswers } from "../../../src/lib/runs/delegated-task-answers";
@@ -138,6 +139,8 @@ export function registerRunHandlers() {
       : invalidDelegatedTaskResponse();
   });
 
+  ipcMain.handle("delegations:workspace-summary", (_event, raw: unknown) =>
+    taskWorkspaceSummary(DelegatedTaskListArgsSchema.parse(raw).parentTaskId));
   ipcMain.handle("delegations:list", async (_event, rawArgs: unknown) => {
     const args = DelegatedTaskListArgsSchema.safeParse(rawArgs);
     return args.success ? await getDelegatedTaskCoordinator().list(args.data) : [];
@@ -145,7 +148,8 @@ export function registerRunHandlers() {
   // Workspaces created for delegated children, for the sidebar's nesting; read from the ledger.
   ipcMain.handle("delegations:list-workspace-links", async () => {
     try {
-      return (await ensurePersistenceReady()).delegatedAnswers.listWorkspaceLinks();
+      const answers = (await ensurePersistenceReady()).delegatedAnswers;
+      return [...answers.listWorkspaceLinks(), ...answers.origins.sidebarLinks()];
     } catch (error) {
       console.warn(`[delegated-task] could not read delegated workspace links: ${String(error)}`);
       return [];

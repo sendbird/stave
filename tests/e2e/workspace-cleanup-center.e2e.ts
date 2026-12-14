@@ -854,3 +854,38 @@ test("archive warning opens the exact new run without executing an archive", asy
     taskId: "new-task", target: { kind: "run", agentRunId: "new-run" } }]);
   await target.dispose();
 });
+
+for (const [lang, width, theme] of [["en", 1200, "light"], ["ko", 420, "dark"]] as const) {
+  test(`task wrap-up previews only related workspaces and preserves blocked work (${lang})`, async ({ page }) => {
+    const ko = lang === "ko";
+    await page.setViewportSize({ width, height: 820 });
+    await page.goto(`/?stavePreview=composer-frame&case=idle&cleanupPreview=${ko ? "agent" : "1"}&lang=${lang}&theme=${theme}`);
+    const shelf = page.getByTestId("task-wrap-up");
+    await expect(shelf).toContainText(ko ? "대상 확인" : "Review");
+    await page.evaluate(() => document.fonts.ready);
+    const layout = await shelf.evaluate(node => {
+      const center = (child: Element) => {
+        const rect = child.getBoundingClientRect();
+        return rect.top + rect.height / 2;
+      };
+      return { overflow: node.scrollWidth - node.clientWidth, offset: Math.abs(center(node.querySelector("svg")!) - center(node.querySelector("button")!)) };
+    });
+    expect(layout.overflow).toBeLessThanOrEqual(1);
+    expect(layout.offset).toBeLessThanOrEqual(1);
+    await shelf.getByRole("button", { name: ko ? "나중에" : "Later" }).click();
+    await shelf.getByRole("button", { name: ko ? "작업 마무리" : "Wrap up task" }).click();
+    const dialog = page.getByRole("dialog").last();
+    await expect(dialog).toContainText("feat/finished");
+    await expect(dialog.getByRole("checkbox").nth(1)).toBeDisabled();
+    await dialog.getByRole("button", { name: ko ? "1개 보관" : "Archive 1 workspace" }).click();
+    await expect(dialog).toContainText(ko ? "방금 보관함" : "Archived just now");
+    await expect(dialog).toContainText("Uncommitted work");
+  });
+}
+
+test("an ordinary reply offers manual wrap-up without assuming completion", async ({ page }) => {
+  await page.goto("/?stavePreview=composer-frame&case=idle&cleanupPreview=manual");
+  const shelf = page.getByTestId("task-wrap-up");
+  await expect(shelf.getByRole("button", { name: "Wrap up task" })).toBeVisible();
+  await expect(shelf.getByRole("button", { name: "Later" })).toHaveCount(0);
+});

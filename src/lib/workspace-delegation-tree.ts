@@ -25,6 +25,13 @@ export const DelegatedWorkspaceLinkSchema = z.object({
 export type DelegatedWorkspaceLink = z.infer<typeof DelegatedWorkspaceLinkSchema>;
 export const DelegatedWorkspaceLinkListSchema = z.array(DelegatedWorkspaceLinkSchema).max(5000);
 
+/** Creation alone is sufficient for nesting, never for delegated lifecycle or cleanup. */
+const CreatedWorkspaceLinkSchema = DelegatedWorkspaceLinkSchema
+  .pick({ childWorkspaceId: true, parentWorkspaceId: true, parentTaskId: true, createdAt: true })
+  .extend({ source: z.literal("creation"), phase: z.never().optional() });
+export const SidebarWorkspaceLinkListSchema = z.array(z.union([DelegatedWorkspaceLinkSchema, CreatedWorkspaceLinkSchema]));
+export type SidebarWorkspaceLink = z.infer<typeof SidebarWorkspaceLinkListSchema>[number];
+
 /** Rows past this depth keep their place under their own parent but stop indenting further. */
 export const MAX_DELEGATED_WORKSPACE_INDENT = 2;
 
@@ -32,7 +39,7 @@ export interface DelegatedWorkspaceTree {
   /** Child workspace id → the workspace it nests under. */
   parentById: ReadonlyMap<string, string>;
   /** The link each nested workspace was derived from. */
-  linkById: ReadonlyMap<string, DelegatedWorkspaceLink>;
+  linkById: ReadonlyMap<string, SidebarWorkspaceLink>;
 }
 
 const EMPTY_TREE: DelegatedWorkspaceTree = { parentById: new Map(), linkById: new Map() };
@@ -46,12 +53,12 @@ const EMPTY_TREE: DelegatedWorkspaceTree = { parentById: new Map(), linkById: ne
  */
 export function buildDelegatedWorkspaceTree(args: {
   workspaceIds: readonly string[];
-  links: readonly DelegatedWorkspaceLink[];
+  links: readonly SidebarWorkspaceLink[];
 }): DelegatedWorkspaceTree {
   if (args.links.length === 0 || args.workspaceIds.length < 2) return EMPTY_TREE;
   const listed = new Set(args.workspaceIds);
   const parentById = new Map<string, string>();
-  const linkById = new Map<string, DelegatedWorkspaceLink>();
+  const linkById = new Map<string, SidebarWorkspaceLink>();
   for (const link of args.links) {
     const { childWorkspaceId: child, parentWorkspaceId: parent } = link;
     if (child === parent || !listed.has(child) || !listed.has(parent) || parentById.has(child)) continue;
@@ -71,10 +78,10 @@ export interface NestedWorkspaceEntry<T> {
   /** `depth` clamped to `MAX_DELEGATED_WORKSPACE_INDENT`. */
   indent: number;
   parentId: string | null;
-  /** Every workspace nested under this one, at any depth. */
+  /** Every delegated workspace nested under this one, at any depth. */
   descendantCount: number;
   collapsed: boolean;
-  link: DelegatedWorkspaceLink | null;
+  link: SidebarWorkspaceLink | null;
 }
 
 /**
@@ -127,14 +134,14 @@ export function flattenDelegatedWorkspaceTree<T extends { id: string }>(args: {
   return entries;
 }
 
-/** Every workspace nested under `workspaceId`, nearest first, deepest last. */
+/** Every delegated workspace nested under `workspaceId`, nearest first, deepest last. */
 export function listDelegatedDescendants(tree: DelegatedWorkspaceTree, workspaceId: string): string[] {
   const result: string[] = [];
   const queue = [workspaceId];
   while (queue.length > 0) {
     const current = queue.shift()!;
     for (const [child, parent] of tree.parentById) {
-      if (parent === current && !result.includes(child)) {
+      if (parent === current && tree.linkById.get(child)?.phase && !result.includes(child)) {
         result.push(child);
         queue.push(child);
       }

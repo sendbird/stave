@@ -207,6 +207,14 @@ accepts it and keeps it in the request hash and the run's duplicate check, so a
 stored request or an older call that carries it is the same request when sent
 again (a finished delegation is not refused as `input-mismatch`).
 
+A newly prepared delegated worktree does not select the workspace. Until a
+queue or claim owns it, the coordinator is responsible for it within the
+parent's admission lock. When admission ends with no owning ledger row, main
+requests an unattended archive through `workspace.archive-unclaimed-delegation`.
+The host rechecks the checkout identity and refuses workspaces with tasks.
+Archive safeguards still apply and the branch stays. On a branch collision an
+automatically named request can try the available branch Git suggests.
+
 Before dispatch, the coordinator's accepted receipt records a deterministic
 supervisor id for the execution, its stored (inert) cap, frozen Agent hash and resolved
 delegation permission. Old rows without that id still use historical numeric

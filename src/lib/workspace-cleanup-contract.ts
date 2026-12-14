@@ -16,11 +16,15 @@ export const DEFAULT_WORKSPACE_CLEANUP_POLICY: WorkspaceCleanupPolicy = {
 export const WorkspaceCleanupPreviewArgsSchema = z.object({ repositoryPath: Id.optional(), includeArchived: z.boolean().optional() }).strict();
 export type WorkspaceCleanupPreviewArgs = z.infer<typeof WorkspaceCleanupPreviewArgsSchema>;
 export const WorkspaceCleanupRequestIdSchema = z.uuid();
-export const WorkspaceCleanupListArgsSchema = z.object({ scanDisk: z.boolean().optional(), requestId: WorkspaceCleanupRequestIdSchema.optional() }).strict();
+export const WorkspaceCleanupListArgsSchema = z.object({ taskId: Id.optional(), scanDisk: z.boolean().optional(), requestId: WorkspaceCleanupRequestIdSchema.optional() }).strict();
 export const WorkspaceCleanupTrashArgsSchema = z.object({ workspaceId: Id, repositoryPath: Id }).strict();
 export const WorkspaceCleanupTrashResultSchema = z.object({ ok: z.boolean(), reason: z.string().nullable() }).strict();
 export type WorkspaceCleanupTrashArgs = z.infer<typeof WorkspaceCleanupTrashArgsSchema>;
+const TaskHead = z.string().regex(/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/i);
 export const WorkspaceCleanupActArgsSchema = z.object({
+  /** A wrap-up approval is bound to this task, checkout and commit. */
+  taskId: Id.optional(),
+  confirmedTaskHead: TaskHead.optional(),
   action: z.enum(["archive", "delete", "restore", "deleteBranch", "removeWorktree"]),
   /** The checkout shown in a manual confirmation must still be the one being archived. */
   confirmedCheckout: z.object({ path: z.string().max(4096), branch: z.string().max(4096), linked: z.boolean() }).strict().optional(),
@@ -36,6 +40,10 @@ export const WorkspaceCleanupActArgsSchema = z.object({
   workspaceId: Id, repositoryPath: Id, deleteBranch: z.boolean().optional(), forceDeleteBranch: z.boolean().optional(),
 }).strict();
 export type WorkspaceCleanupActArgs = z.infer<typeof WorkspaceCleanupActArgsSchema>;
+/** Internal main-to-host request for a checkout returned by delegated workspace creation. */
+export const UnclaimedDelegationArchiveArgsSchema = WorkspaceCleanupActArgsSchema
+  .pick({ workspaceId: true, repositoryPath: true, confirmedCheckout: true }).required();
+export type UnclaimedDelegationArchiveArgs = z.infer<typeof UnclaimedDelegationArchiveArgsSchema>;
 /**
  * The archive refusals a person may overrule with "Archive anyway": work that
  * waits for them, is paused, or whose pull request is open or unreadable.
@@ -67,6 +75,7 @@ const WorkspaceCleanupPreviewSchema = z.object({
 }).strict();
 export type WorkspaceCleanupPreview = z.infer<typeof WorkspaceCleanupPreviewSchema>;
 export const WorkspaceCleanupRowSchema = z.object({
+  taskHead: TaskHead.optional(),
   id: Id, repositoryPath: Id, repositoryName: z.string(), name: z.string(), path: z.string(), branch: z.string(),
   linkedWorktree: z.boolean().optional(),
   savedChanges: z.boolean().optional(), canSaveChanges: z.boolean().optional(), keptWorktree: z.boolean().optional(), leftoverFiles: z.boolean().optional(),

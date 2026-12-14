@@ -96,3 +96,17 @@ describe("delegated workspace nesting", () => {
     expect(delegationWorkState(undefined)).toBeUndefined();
   });
 });
+
+
+test("a plain creation nests without inheriting the delegated archive cascade", () => {
+  const tree = buildDelegatedWorkspaceTree({
+    workspaceIds: ["parent", "handoff", "delegate"],
+    links: [
+      { source: "creation", parentWorkspaceId: "parent", childWorkspaceId: "handoff", parentTaskId: "task", createdAt: "2026-12-14" },
+      link("delegate", "handoff"),
+    ],
+  });
+  expect(tree.parentById.get("handoff")).toBe("parent");
+  expect(listDelegatedDescendants(tree, "parent")).toEqual([]);
+  expect(listDelegatedDescendants(tree, "handoff")).toEqual(["delegate"]);
+});

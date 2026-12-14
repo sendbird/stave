@@ -60,6 +60,7 @@ const DELEGATED_TASK_CHANNELS = [
   "delegations:review-revision",
   "delegations:stop",
   "delegations:sync-permission-settings",
+  "delegations:workspace-summary",
 ] as const;
 
 describe("delegated task IPC chain", () => {
@@ -82,6 +83,7 @@ describe("delegated task IPC chain", () => {
       "delegateTask",
       "listDelegatedTasks",
       "listDelegatedWorkspaceLinks",
+      "taskWorkspaceSummary",
       "collectDelegatedTaskAnswers",
       "getReviewRevision",
       "followUpDelegatedTask",

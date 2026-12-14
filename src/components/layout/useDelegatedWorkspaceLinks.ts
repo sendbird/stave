@@ -1,7 +1,7 @@
 import { useEffect, useSyncExternalStore } from "react";
 import {
-  DelegatedWorkspaceLinkListSchema,
-  type DelegatedWorkspaceLink,
+  SidebarWorkspaceLinkListSchema,
+  type SidebarWorkspaceLink,
 } from "@/lib/workspace-delegation-tree";
 
 /**
@@ -11,8 +11,8 @@ import {
  * workspace list changes; reads coalesce. The snapshot is replaced only when
  * its content changes, so subscribers see a stable reference.
  */
-const EMPTY: readonly DelegatedWorkspaceLink[] = [];
-let snapshot: readonly DelegatedWorkspaceLink[] = EMPTY;
+const EMPTY: readonly SidebarWorkspaceLink[] = [];
+let snapshot: readonly SidebarWorkspaceLink[] = EMPTY;
 let serialized = "[]";
 let started = false;
 let previewOverride = false;
@@ -21,7 +21,7 @@ let reading = false;
 let readAgain = false;
 const listeners = new Set<() => void>();
 
-function publish(next: readonly DelegatedWorkspaceLink[]) {
+function publish(next: readonly SidebarWorkspaceLink[]) {
   const text = JSON.stringify(next);
   if (text === serialized) return;
   serialized = text;
@@ -35,7 +35,7 @@ async function read() {
   if (reading) { readAgain = true; return; }
   reading = true;
   try {
-    const parsed = DelegatedWorkspaceLinkListSchema.safeParse(await list());
+    const parsed = SidebarWorkspaceLinkListSchema.safeParse(await list());
     if (parsed.success && !previewOverride) publish(parsed.data);
   } catch (error) {
     // Keep the last known nesting; the next change reads again.
@@ -72,14 +72,14 @@ const getSnapshot = () => snapshot;
  * Current links. `workspaceKey` names the workspace list the caller shows; a
  * change in it (a workspace created or archived) reads the links again.
  */
-export function useDelegatedWorkspaceLinks(workspaceKey: string): readonly DelegatedWorkspaceLink[] {
+export function useDelegatedWorkspaceLinks(workspaceKey: string): readonly SidebarWorkspaceLink[] {
   const links = useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
   useEffect(() => { refreshDelegatedWorkspaceLinks(); }, [workspaceKey]);
   return links;
 }
 
 /** Dev previews and rendered tests without a main process supply their own links. */
-export function setDelegatedWorkspaceLinksForPreview(links: readonly DelegatedWorkspaceLink[]) {
+export function setDelegatedWorkspaceLinksForPreview(links: readonly SidebarWorkspaceLink[]) {
   previewOverride = true;
-  publish(DelegatedWorkspaceLinkListSchema.parse(links));
+  publish(SidebarWorkspaceLinkListSchema.parse(links));
 }

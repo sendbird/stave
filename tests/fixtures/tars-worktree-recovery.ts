@@ -25,10 +25,31 @@ try {
   // Simulated crash boundary: Git committed the worktree, but no registry/snapshot was saved.
   let registry: unknown[] = [];
   const snapshots = new Map<string, unknown>();
+  const origin = { parentTaskId: "parent-task", parentWorkspaceId: "parent", source: "create" } as const;
+  const events: string[] = [];
+  const origins = {
+    reserve(args: { path: string }) {
+      expect(args).toMatchObject(origin);
+      expect(git("worktree", "list", "--porcelain")).not.toContain(args.path);
+      events.push("reserve");
+      return "creation-request";
+    },
+    registered(request: string) {
+      expect(request).toBe("creation-request");
+      expect(registry).toHaveLength(1);
+      expect(snapshots.size).toBeGreaterThan(0);
+      events.push("registered");
+    },
+    discard(request: string) {
+      expect(request).toBe("creation-request");
+      events.push("discard");
+    },
+  };
   mock.module("electron", () => ({ app: { getPath: () => directory } }));
   mock.module("../../electron/host-service/persistence", () => ({
     resolveHostServiceUserDataPath: () => directory,
     ensureHostServicePersistenceReady: () => ({
+      delegatedAnswers: { origins },
       loadRepositoryRegistry: () => registry,
       updateRepositoryRegistry: (update: (rows: unknown[]) => { repositories: unknown[]; result: unknown }) => {
         const result = update(registry); registry = result.repositories; return result.result;
@@ -45,10 +66,11 @@ try {
     git("-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "-c", "commit.gpgsign=false",
       "commit", "--allow-empty", "-m", "New base");
     expect(git("rev-parse", "main")).not.toBe(git("rev-parse", "conflict"));
-    const input = { repositoryPath: directory, name: "conflict", mode: "branch", fromBranch: "main" } as const;
+    const input = { origin, repositoryPath: directory, name: "conflict", mode: "branch", fromBranch: "main" } as const;
     expect(await runtime.createWorkspaceForLocalMcp(input)).toEqual({
       failure: { code: "branch_exists", branch: "conflict", suggestedBranch: "conflict-3" },
     });
+    expect(events).toEqual(["reserve", "discard"]);
     expect(git("worktree", "list", "--porcelain").match(/^worktree /gm)).toHaveLength(1);
     expect(git("rev-parse", "conflict")).toBe(commit);
   } else {
@@ -65,10 +87,12 @@ try {
     }
     const fromBranch = fresh ? "main" : "other-base";
     const result = await runtime.createWorkspace({
+      ...(fresh ? { origin } : {}),
       repositoryPath: directory, name: branch, mode: "branch", fromBranch, recoverExistingWorktree: !fresh,
       initCommand: `${fresh && !fallback ? "test -f node_modules/seed-proof && " : "test ! -d node_modules && "}printf initialized > preparation-proof`,
       useRootNodeModulesSymlink: false,
     });
+    expect(events).toEqual(fresh ? ["reserve", "registered"] : []);
     expect(result.workspacePath).toBe(workspacePath);
     expect(result.branch).toBe(branch);
     expect(readFileSync(path.join(workspacePath, "preparation-proof"), "utf8")).toBe("initialized");

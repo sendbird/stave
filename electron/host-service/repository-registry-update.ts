@@ -75,12 +75,13 @@ export function withCreatedWorkspace(repository: RecentRepositoryState, workspac
   branch: string;
   path: string;
   now: string;
+  select?: boolean;
 }): RecentRepositoryState {
   const { id, name, branch, path, now } = workspace;
   return {
     ...repository,
     lastOpenedAt: now,
-    activeWorkspaceId: id,
+    activeWorkspaceId: workspace.select === false ? repository.activeWorkspaceId : id,
     workspaces: [...repository.workspaces.filter((item) => item.id !== id), { id, name, updatedAt: now }],
     workspaceBranchById: { ...repository.workspaceBranchById, [id]: branch },
     workspacePathById: { ...repository.workspacePathById, [id]: path },

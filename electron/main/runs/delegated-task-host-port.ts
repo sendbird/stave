@@ -1,6 +1,6 @@
 import { DelegatedTaskTurnError } from "./delegated-task-turn-error";
 import { buildDelegatedTaskRuntimeOptions } from "../../../src/lib/runs/delegated-task-runtime";
-import type { DelegatedTaskHostPort } from "./delegated-task-coordinator";
+import type { CreatedDelegatedTaskWorkspace, DelegatedTaskHostPort } from "./delegated-task-coordinator";
 
 /**
  * The adapter between the delegated-task coordinator and the real task machinery.
@@ -51,15 +51,13 @@ export interface DelegatedTaskHostPortDependencies {
     }>
   >;
   createWorkspace: (args: {
+    origin: import("../../persistence/task-workspace-origins").WorkspaceOrigin;
     repositoryPath: string;
     name: string;
     mode: "branch";
+    selectWorkspace: false;
     fromBranch?: string;
-  }) => Promise<{
-    workspaceId: string;
-    workspacePath: string;
-    repositoryPath: string;
-  }>;
+  }) => Promise<CreatedDelegatedTaskWorkspace>;
   getTaskStatus: (args: {
     workspaceId: string;
     taskId: string;
@@ -229,18 +227,15 @@ export function createDelegatedTaskHostPort(
       return null;
     },
 
-    async createWorkspace({ repositoryPath, name, fromBranch }) {
-      const created = await dependencies.createWorkspace({
+    async createWorkspace({ repositoryPath, name, fromBranch, origin }) {
+      return dependencies.createWorkspace({
+        origin,
         repositoryPath,
         name,
         mode: "branch",
+        selectWorkspace: false,
         ...(fromBranch ? { fromBranch } : {}),
       });
-      return {
-        workspaceId: created.workspaceId,
-        workspacePath: created.workspacePath,
-        repositoryPath: created.repositoryPath,
-      };
     },
 
     async getTaskStatus({ workspaceId, taskId, turnId }) {
