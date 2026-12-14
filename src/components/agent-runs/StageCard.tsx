@@ -106,6 +106,7 @@ export function StageCard(props: {
   busy?: boolean;
   /** Opens the card on mount, for a surface that was asked to show this stage. Defaults to the current stage. */
   defaultExpanded?: boolean;
+  decisionsShownAbove?: boolean;
 }) {
   useTranslation();
   const { row } = props;
@@ -216,7 +217,7 @@ export function StageCard(props: {
               ) : null}
             </p>
           ) : null}
-          {report?.outcome === "complete" && report.decisions.length > 0 ? (
+          {!props.decisionsShownAbove && report?.outcome === "complete" && report.decisions.length > 0 ? (
             <div className={sx(styles.stageGroup)}>
               <p className={sx(styles.groupLabel)}>{i18n.t("agentRuns:stageCard.stageCard10")}</p>
               <ul className={sx(styles.list)}>

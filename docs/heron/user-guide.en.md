@@ -586,7 +586,7 @@ An agent reports a block when a specific prerequisite prevents progress. For an 
 The run line above the composer shows the buttons that fit: **Retry**, **Resume**, **Resume now**, **Continue**, **Stop**, and **Take control** (ends the run and continues as a normal chat on the same model). On a run Tars holds, marked **Tars**, **Stop** (here, in the composer or with Esc) halts that turn and holds the run instead of cancelling it; Tars still owns the work and goes on after your next turn in the task, or when you resume. **Take control** is Tars's take over, the only control that hands the work to you; it keeps the run paused for you.
 The result summary uses your chat message font size, including the preview and expanded text. The result card below the conversation shows unmet and unverified conditions. Expand **Met criteria** to see the evidence for completed checks. Select **Full summary** to read a long stage summary.
 
-The Task panel lists outstanding task conditions under **Still open**. Routine stage instructions stay out of that list. Under **Overview**, expand **Met criteria** to check the evidence or **Run details** to inspect stages, permissions, team limits and usage. Blocked and stuck stages show recovery actions directly.
+The Task panel lists outstanding task conditions under **Still open**. Default conditions appear only when the agent reports them as unmet or unverified. Under **Overview**, expand **Met criteria** to check the evidence or **Run details** to inspect stages, permissions, team limits and usage. Blocked and stuck stages show recovery actions directly.
 
 Select **Show rules** under **What this run does** for general approval rules and usage resets.
 

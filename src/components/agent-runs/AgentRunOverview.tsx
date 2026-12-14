@@ -120,6 +120,7 @@ export function AgentRunOverview(props: {
             <StageCard
               key={row.stage.id}
               row={row}
+              decisionsShownAbove={panel}
               last={row.index === rows.length - 1}
               busy={actions.busy}
               onShowTool={props.onShowTool}

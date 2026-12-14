@@ -314,7 +314,8 @@ is cut short; hover the line to read all of it.
    it stopped, why; when blocked, why it cannot go on; while `Waiting`, what it
    waits for and when it resumes.
 4. **Still open**: the run's completion conditions that are not met or not
-   verified yet. Routine Agent instructions and met conditions are omitted.
+   verified yet. Routine Agent instructions are hidden unless reported as
+   unmet or unverified. Met conditions are omitted.
 5. Three tabs: **Overview**, **Outputs** and **Activity**.
 
 **Overview** opens first. It shows the task plan and reported decisions

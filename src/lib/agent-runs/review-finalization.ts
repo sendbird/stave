@@ -105,10 +105,15 @@ export function describeStageReportReceipt(aggregate: AgentRunAggregate): string
     lines.push("No completed pinned reviewer delegation matches the reported revision and verdict.");
   }
   const workReview = skippableWorkReviewStage(agentRun);
+  const skipReason = workReview?.useWorkReviewAssessment ? workReviewSkipReason(aggregate) : null;
+  // Merge evidence arrives at turn end. Give the user the result even if there is no later turn.
+  if (!skipReason && workMergeCandidate(aggregate)) {
+    lines.push("Summarize the work delivered, verification and open items now. The review decision is pending until the host checks this commit. Do not announce completion or a skipped review.");
+    return lines.join(" ");
+  }
   const mayFinishAfterWork = workReview?.useWorkReviewAssessment
     ? current.report?.outcome === "complete" && current.report.reviewAssessment?.recommendation === "skip"
-      // Earlier turns' facts cannot yet contain the final commit's merge evidence.
-      && (!current.facts || workMergeCandidate(aggregate) !== undefined || workReviewSkipReason(aggregate) !== null)
+      && (!current.facts || skipReason !== null)
     : workReview?.skipIfWorkUnchanged;
   // There may be no later AI turn, even when the workflow lists more stages.
   if (agentRun.workflow.stages.slice(agentRun.currentStageIndex + 1).every((next) => next.kind === "action") ||

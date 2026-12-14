@@ -20,8 +20,6 @@ import { IconTile, iconTileGlyphSizes } from "@/components/aui/components/IconTi
 import { describeUsageShort } from "@/lib/agent-runs/usage";
 import { isVerifiedEvidence } from "@/lib/agent-runs/evidence";
 import { sx } from "@/components/aui/utils/stylex";
-import type { AgentRun } from "@/lib/agent-runs/domain";
-import { taskPanelCriteria } from "@/lib/agent-runs/task-panel-criteria";
 import type { AgentRunReport } from "@/lib/agent-runs/report";
 import { describeAgentRunMetrics, formatAgentRunReportMarkdown, reportDurationMs } from "@/lib/agent-runs/report-markdown";
 import { describeAgentRunAccountSwitch } from "@/lib/agent-runs/account-pool";
@@ -49,7 +47,6 @@ export function AgentRunReportView({
   report,
   actions = {},
   context = "standalone",
-  taskRun,
   agentOrigin = false,
 }: {
   report: AgentRunReport;
@@ -61,7 +58,6 @@ export function AgentRunReportView({
   context?: "panel" | "standalone";
   /** An agent run: its copy says "run", and a one-stage run's stage is not a figure. */
   agentOrigin?: boolean;
-  taskRun?: AgentRun;
 }) {
   useTranslation();
   const standalone = context === "standalone";
@@ -93,8 +89,8 @@ export function AgentRunReportView({
   // A one-stage run's steps are its plan; a workflow's are its stages.
   const planItems = report.stages.length === 1 ? report.stages[0]!.plan : null;
   const plan = planItems && planItems.length > 0 ? planItems : null;
-  const criteria = taskRun ? taskPanelCriteria(taskRun, report.acceptanceCriteria) : report.acceptanceCriteria;
-  const open = criteria.filter((criterion) => criterion.status !== "met");
+  // Saved reports contain actual results, never pending stage placeholders.
+  const open = report.acceptanceCriteria.filter((criterion) => criterion.status !== "met");
   const completedStages = report.stages.filter((stage) => stage.status === "completed").length;
   const duration = formatDuration(reportDurationMs(report));
   const spent = describeUsageShort(report.usage);

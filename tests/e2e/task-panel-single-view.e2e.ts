@@ -351,6 +351,11 @@ for (const [lang, theme, density, width] of [["en", "light", "regular", 480], ["
     const toggle = panel.getByRole("button", { name: lang === "en" ? "Run details" : "실행 세부 정보" });
     await toggle.click();
     await expect(panel.getByTestId("run-contract-header")).toBeVisible();
+    const work = panel.locator('button[aria-controls="agent-run-stage-work"]');
+    await work.click();
+    await expect(work).toHaveAttribute("aria-expanded", "true");
+    await expect(panel.getByText("Offset pagination", { exact: true })).toHaveCount(1);
+    await expect(panel.getByText("The client already sends page numbers.", { exact: true })).toHaveCount(1);
     await toggle.click();
     await expect(panel.getByTestId("run-contract-header")).toHaveCount(0);
     await expect(panel.getByText("The client already sends page numbers.")).toBeVisible();

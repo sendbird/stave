@@ -561,8 +561,12 @@ test.each(["merged", "squashed", "later commit", "dirty", "edited after report",
       }
       if (variant === "dirty" || variant === "later commit") write(3);
       if (variant === "later commit") git("commit", "-qam", "follow-up");
-      await h.runtime.reportStage({ agentRunKey: "key-turn-1", report: { summary: "Verified work",
+      const receipt = await h.runtime.reportStage({ agentRunKey: "key-turn-1", report: { summary: "Verified work",
         reviewAssessment: { recommendation: variant === "review requested" ? "review" : "skip", reason: "Checked delivery." } } });
+      if (variant !== "dirty" && variant !== "review requested") {
+        expect(receipt.note).toContain("review decision is pending");
+        expect(receipt.note).not.toContain("Write a final reply");
+      }
       if (variant === "edited after report") write(4);
       h.endTurn("turn-1");
       await h.tick();

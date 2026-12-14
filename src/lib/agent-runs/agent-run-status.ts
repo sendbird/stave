@@ -315,6 +315,8 @@ export interface AgentRunDoneWhenLine {
   text: string;
   status: DoneWhenStatus;
   label: string;
+  /** Derived from the stage definition before any criteria were reported. */
+  stageFallback?: true;
   /** A workspace check criterion: which of its actions passed. */
   checks?: WorkspaceCheckProgress;
 }
@@ -424,24 +426,20 @@ export function describeDoneWhen(detail: AgentRunDetail): AgentRunDoneWhenLine[]
         : line(criterion.text, criterion.status === "met" ? "met-reported" : criterion.status);
     });
   }
+  const fallback = (text: string, completed: boolean): AgentRunDoneWhenLine => ({
+    ...line(text, completed ? "met-reported" : "unverified"),
+    stageFallback: true,
+  });
   const stages = detail.agentRun.workflow.stages;
   if (stages.length > 1) {
-    // No criteria were reported: each AI stage's own line holds once that stage completes.
-    return stages.flatMap((candidate) =>
-      candidate.kind === "ai"
-        ? [
-            line(
-              candidate.doneWhen,
-              latestStageRecord(detail.stages, candidate.id)?.status === "completed" ? "met-reported" : "unverified",
-            ),
-          ]
-        : [],
-    );
+    return stages.flatMap((candidate) => candidate.kind === "ai"
+      ? [fallback(candidate.doneWhen, latestStageRecord(detail.stages, candidate.id)?.status === "completed")]
+      : []);
   }
   const text = stage?.kind === "ai" ? stage.doneWhen : (stage?.title ?? "");
   if (!text) return [];
   // No criteria were reported: the stage's own line holds once it reports complete.
-  return [line(text, record?.status === "completed" ? "met-reported" : "unverified")];
+  return [fallback(text, record?.status === "completed")];
 }
 
 /**

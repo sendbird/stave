@@ -164,7 +164,7 @@ describe("agent run result", () => {
 
   test("a run that reported no criteria shows the assignment's own line", () => {
     expect(describeDoneWhen(runs.working)).toEqual([
-      { text: "The table scrolls below 640px and the checks pass.", status: "unverified", label: "Not verified" },
+      { text: "The table scrolls below 640px and the checks pass.", status: "unverified", label: "Not verified", stageFallback: true },
     ]);
   });
 

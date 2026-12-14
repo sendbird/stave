@@ -54,9 +54,10 @@ export function TaskRunHistory({ detail, section }: { detail: AgentRunDetail; se
   const { t } = useTranslation("session");
   const { agentRun, report } = detail;
   if (section === "outputs") {
-    return report ? <AgentRunReportView taskRun={detail.agentRun} report={report} agentOrigin={hasAgentOrigin(agentRun)} />
+    return report ? <AgentRunReportView report={report} agentOrigin={hasAgentOrigin(agentRun)} />
       : <span>{t("taskPanel.noReport")}</span>;
   }
+  const agentOverview = section === "steps" && hasAgentOrigin(agentRun);
   const rows = projectAgentRunStages(detail, new Date(agentRun.updatedAt));
   const status = describeAgentRunStatus(detail, null);
   return (
@@ -65,13 +66,13 @@ export function TaskRunHistory({ detail, section }: { detail: AgentRunDetail; se
         <>
           <strong>{agentRun.assignment}</strong>
           <span>{[status.label, status.reason, formatDateTime(agentRun.updatedAt)].filter(Boolean).join(" · ")}</span>
-          {hasAgentOrigin(agentRun) ? <TaskRunDecisions detail={detail} /> : null}
+          {agentOverview ? <TaskRunDecisions detail={detail} /> : null}
         </>
       ) : <AgentRunDecisionLog detail={detail} />}
-      <TaskRunDetails required={section !== "steps" || !hasAgentOrigin(agentRun)}>
+      <TaskRunDetails required={!agentOverview}>
         {section === "steps" ? <StageTrack rows={rows} paused={agentRun.state === "paused"} size="md" showPercent={false} /> : null}
         <StepRail density="compact" role="list">
-          {rows.map((row) => <StageCard key={row.stage.id} row={row} last={row.index === rows.length - 1} />)}
+          {rows.map((row) => <StageCard key={row.stage.id} row={row} decisionsShownAbove={agentOverview} last={row.index === rows.length - 1} />)}
         </StepRail>
       </TaskRunDetails>
     </>

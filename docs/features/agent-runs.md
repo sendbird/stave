@@ -392,7 +392,8 @@ the turns used of the limit and what the agent run has spent, such as
 
 The Task panel shows the current action when available, requests for your
 input, results or blockers. **Still open** lists outstanding task conditions
-and checks. Routine instructions for Work, Review and Fix stay out of this list.
+and checks. Routine instructions for Work, Review and Fix stay hidden unless
+the agent reports the condition as unmet or unverified.
 
 - **Overview** shows the assignment, plan and reported decisions with their
   reasons. **Met criteria** expands to show completed checks.
