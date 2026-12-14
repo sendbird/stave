@@ -73,6 +73,7 @@ Recommended next steps:
 - English (default) and Korean throughout the app; switch in Settings or the home menu, with the choice saved across restarts
 - task-based Claude, Codex, Cursor Agent, Kiro CLI, and OpenCode chats with approvals, diffs, and queued follow-ups
 - usage-limit pauses with manual or reset-time resume, and restored queues that wait for you after a restart
+- plan steps above the composer, a failed-call filter and separate drafts and reading positions for each task
 - other tasks attached as context through title search or a sidebar drag, with a choice of the latest reply or recent conversation
 - Monaco editor, docked terminal, quick open, command palette, and source control actions
 - Lens browser panel for inspecting a live page and pulling DOM, console, or element context into a task draft
@@ -80,7 +81,7 @@ Recommended next steps:
 - Crane connector for queuing repository issues into approval-gated local Claude or Codex runs
 - Issues surface listing assigned Crane and Jira Cloud tickets with one-click local kickoff
 - workspace documents (plans, reports, specs) that agents revise in place, with every revision recorded
-- workspace-scoped notes, todos, PR links, Jira, Figma, Confluence, and Slack references
+- workspace-scoped notes, todos and links, with a selective Information panel reset that archives plan files and offers Undo
 - scheduled Claude and Codex automations with per-run results, repository selection, and reusable Information context
 - hand a goal to an agent and leave it: an Auto agent's run keeps going through approvals, turn limits, unanswered questions, pull request checks and usage resets, finishes only when the workspace check Stave runs itself passes, and calls you only for a decision ([how to work this way](docs/features/agent-runs.md#hand-off-a-goal-and-leave-it))
 - agents with a workflow: the stages you would otherwise prompt one by one — Stave opens the draft PR, watches checks, and checks in with you only where the agent says
@@ -92,7 +93,7 @@ Recommended next steps:
 - notifications, attachments, skill selection, custom model shortcuts, and theme presets
 - local-only MCP access for same-machine automation and tool-driven workflows
 - sortable tables, math, JSON trees, terminal colors and agent-drawn tables, charts and stat tiles right in the conversation
-- a live Scratch panel for the screenshots, logs and JSON an agent saves while it works
+- a live Scratch panel for screenshots, logs and JSON, with image region annotations that leave the original file intact
 - an opt-in Activity page for Claude Code and Codex sessions running outside Stave, and per-project tokens, cost and disk in Usage
 - a Task panel with Overview, Outputs and Activity for conversations and agent runs
 - manage an open pull request from Stave (edit, reviewers, draft, auto-merge, close, reopen) and hand its failing checks to an agent
