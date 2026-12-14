@@ -500,7 +500,7 @@ Main settings under **How it runs**:
 | -------------------- | ---------------------------------------------- | --------------------------------------------------------- |
 | Permission           | Auto and others                                | Saved settings alone do not predict approval prompts. Check the provider and execution mode. |
 | Check in with me     | Only when stuck (default), Before publishing, Every stage | When the run waits for your confirmation between stages |
-| Review before done   | When behavior changes (default), Always, Off   | Source and configuration changes go to independent review. Verified low-risk work with no file changes or only documentation and previews can finish in Work. |
+| Review before done   | When behavior changes (default), Always, Off   | Source and settings changes get reviewed unless Stave confirms they already merged into the default branch. Verified low-risk answers, docs and previews can also finish in Work. |
 
 ## Stages of a run
 
@@ -509,7 +509,7 @@ Work | Does the work against the instructions and done-when conditions.
 Review | Another agent reviews the changes read-only.
 Fix | Fixes what the review found. A fix that changed files goes back to Review once. A confirmed first independent review limits the scope to the fixes. Otherwise the Reviewer checks the original work too.
 ! Done check | Stave runs the workspace check command itself and confirms it passes.
-@caption Source and configuration changes go to independent review. Verified low-risk work with no file changes or only documentation and previews can finish in Work.
+@caption Source and settings changes get reviewed unless Stave confirms they already merged into the default branch. Verified low-risk answers, docs and previews can also finish in Work.
 ```
 
 New assignments select up to eight in-turn agents in the configured order. Editing a worker’s behavior or archiving it removes it from later turns. Reassign to use a new version. Unless you choose another workspace, Shipper validates the current workspace, opens a draft PR and watches CI. Request review readiness and auto-merge separately.
@@ -533,8 +533,7 @@ For a code flow, Researcher can show the normal and failure paths with sources a
 
 To compare two UI proposals, ask UI Polisher for interactive previews with the same example data and one task to try in both, such as finding a pending decision. Its recommendation should explain what you can find or do in each preview.
 
-By default a change to files gets an independent review, with a fix stage
-for findings. The Run checks the assignment's completion criteria at the end.
+Under the default setting, Work can recommend skipping Review and Fix for merged changes. Stave checks the exact clean commit against the remote default branch or a merged GitHub PR. New changes, uncertain merge status or outstanding checks or approvals keep the review in place. The Run checks the assignment's completion criteria at the end.
 Only an AI stage followed by another AI stage may leave criteria it adds for
 later stages. The stage before a Stave action must meet the criteria it adds.
 Each stage still reports its result and meets its own configured requirements.

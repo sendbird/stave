@@ -15,7 +15,9 @@ import {
   type FactSourceMessage,
 } from "../../../src/lib/agent-runs/facts";
 import { AGENT_RUN_LIMITS, type StageFacts } from "../../../src/lib/agent-runs/domain";
+import { isReviewOptionalDocument } from "../../../src/lib/agent-runs/review-finalization";
 import type { AgentRunWorkspaceState } from "../../../src/lib/agent-runs/report";
+import { parseGitRemoteRepository } from "../git-remote-repository";
 import type { ScmCommandRunner } from "../scm-runtime";
 import { readWorkspaceRevision } from "./workspace-revision";
 
@@ -84,10 +86,37 @@ function completePaths(result: { stdout: string; stdoutTruncated?: boolean }): s
   return fields.filter(Boolean);
 }
 
+/** A squash or rebase may leave the original tip outside the default branch's history. */
+async function mergedIntoDefault(run: ScmCommandRunner, cwd: string, commit: string): Promise<boolean> {
+  if (!/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(commit)) return false;
+  const base = await git(run, cwd, ["symbolic-ref", "--quiet", "refs/remotes/origin/HEAD"]);
+  const ref = base.stdout.trim();
+  const prefix = "refs/remotes/origin/";
+  if (!base.ok || !ref.startsWith(prefix)) return false;
+  if ((await git(run, cwd, ["merge-base", "--is-ancestor", commit, ref])).ok) return true;
+
+  const branch = await git(run, cwd, ["branch", "--show-current"]);
+  const head = branch.stdout.trim();
+  if (!branch.ok || !head || head === ref.slice(prefix.length)) return false;
+  const remote = await git(run, cwd, ["remote", "get-url", "origin"]);
+  const repo = remote.ok && parseGitRemoteRepository(remote.stdout);
+  if (!repo || repo.host !== "github.com") return false;
+  const result = await run({
+    command: "gh", cwd, timeoutMs: 5_000,
+    commandArgs: ["pr", "list", "--repo", `github.com/${repo.owner}/${repo.name}`, "--head", head, "--state", "all",
+      "--limit", "1", "--json", "state,headRefOid,headRefName,baseRefName,isCrossRepository"],
+  });
+  if (!result.ok || result.stdoutTruncated) return false;
+  const [pr] = JSON.parse(result.stdout);
+  return pr?.state === "MERGED" && pr.isCrossRepository === false && pr.headRefName === head &&
+    pr.baseRefName === ref.slice(prefix.length) && pr.headRefOid === commit;
+}
+
 /** Facts for one stage attempt from the turns it ran. */
 export async function collectStageFacts(args: {
   cwd: string | null;
   startHeadSha: string | null;
+  checkMergedCommit?: string;
   turnIds: ReadonlySet<string>;
   currentTurnId?: string;
   messages: readonly FactSourceMessage[];
@@ -101,10 +130,16 @@ export async function collectStageFacts(args: {
     args.cwd && args.startHeadSha
       ? await readChangedPathsSince({ cwd: args.cwd, sha: args.startHeadSha, run: args.run })
       : null;
+  // Finish any remote lookup before fingerprinting, so edits during the read invalidate the report.
+  const commit = args.checkMergedCommit;
+  const merged = args.cwd && commit && commit !== args.startHeadSha && changed && !changed.truncated &&
+    !changed.paths.every(isReviewOptionalDocument) &&
+    await mergedIntoDefault(args.run, args.cwd, commit).catch(() => false);
   const workspaceRevision = args.cwd ? await readWorkspaceRevision(args.cwd) : { status: "unknown" as const, reason: "unavailable" as const };
   return {
     ...extractStageFacts({ messages: args.messages, turnIds: args.turnIds, currentTurnId: args.currentTurnId, diff }),
     ...(changed ? { changedPaths: changed.paths, ...(changed.truncated ? { changedPathsTruncated: true } : {}) } : {}),
+    ...(merged && workspaceRevision.status === "known" && workspaceRevision.cleanCommit === commit ? { mergedWorkCommit: commit } : {}),
     workspaceRevision,
   };
 }

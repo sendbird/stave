@@ -485,6 +485,8 @@ export const StageFactsSchema = z
      */
     changedPaths: z.array(z.string().min(1).max(4096)).max(AGENT_RUN_LIMITS.facts.changedPaths).optional(),
     changedPathsTruncated: z.boolean().optional(),
+    /** Clean Work commit the host confirmed merged into the default branch. */
+    mergedWorkCommit: z.string().regex(/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/).optional(),
     currentTurnId: IdSchema.optional(),
     workspaceRevision: WorkspaceRevisionSchema.optional(),
     /**

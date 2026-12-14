@@ -219,6 +219,7 @@ export function createHostAgentRunRuntime(args: {
       collectStageFacts({
         cwd: factArgs.cwd,
         startHeadSha: factArgs.startHeadSha,
+        checkMergedCommit: factArgs.checkMergedCommit,
         turnIds: factArgs.turnIds,
         currentTurnId: factArgs.currentTurnId,
         messages:

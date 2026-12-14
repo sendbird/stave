@@ -4,7 +4,7 @@
 
 When you assign work to an agent, one owner carries it through a **Work**
 stage. By default, Implementer, Lead, Supervisor, Debugger and UI Polisher get
-an independent review if they change files. A saved **workflow** defines its
+an independent review for unmerged source changes. A saved **workflow** defines its
 own stages, including any Stave actions such as opening a draft pull request
 or watching its checks. The run checks in at the points you choose under
 **Check in with me**, or when it needs you.
@@ -69,9 +69,14 @@ setting (Agents → the agent → **Workflow**, on **When behavior changes** by
 default) adds Work → Review → Fix review findings. Under **When behavior
 changes**, the Work agent assesses the verified result in its stage report
 and may recommend skipping independent review for verified low-risk answers,
-documentation and standalone previews. Source files, settings and agent
-instructions still require review. It recommends review when required, for changes that affect
-behavior or contracts, or when the result or verification is uncertain.
+documentation and standalone previews. Work can also recommend skipping
+Review and Fix when the whole result has already merged. Stave checks that
+the clean commit is in the history of the local tracking ref for the remote
+default branch. For squash or rebase merges it can also confirm a merged
+GitHub PR from the same repository and branch to that default branch with
+the exact same head commit. A push, pending merge or later edit does not
+qualify. Work recommends review for other source, settings, agent instruction
+or behavior changes, explicit review requests and uncertain results.
 Stave keeps Review if the assessment is missing, the workspace revision no
 longer matches, or required checks or sign-offs remain. After an independent review passes
 on the final revision, Stave skips the repair if no required checks or

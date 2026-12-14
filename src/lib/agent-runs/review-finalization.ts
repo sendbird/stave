@@ -61,6 +61,15 @@ export function reReviewStageIndex(aggregate: AgentRunAggregate): number | null 
   return changed ? index - 1 : null;
 }
 
+/** Only a clean, newly committed result can need a merge lookup at turn end. */
+export function workMergeCandidate(aggregate: AgentRunAggregate): string | undefined {
+  const { report, startHeadSha } = currentStageRecord(aggregate);
+  if (!startHeadSha || report?.outcome !== "complete" || report.reviewAssessment?.recommendation !== "skip" ||
+      report.workspaceRevision?.status !== "known" || !skippableWorkReviewStage(aggregate.agentRun)?.useWorkReviewAssessment) return;
+  const commit = report.workspaceRevision.cleanCommit;
+  return commit !== startHeadSha ? commit : undefined;
+}
+
 /** Facts available when the report is recorded, before end-of-turn policy runs. */
 export function describeStageReportReceipt(aggregate: AgentRunAggregate): string {
   const { agentRun, stages } = aggregate;
@@ -98,7 +107,8 @@ export function describeStageReportReceipt(aggregate: AgentRunAggregate): string
   const workReview = skippableWorkReviewStage(agentRun);
   const mayFinishAfterWork = workReview?.useWorkReviewAssessment
     ? current.report?.outcome === "complete" && current.report.reviewAssessment?.recommendation === "skip"
-      && (!current.facts || workReviewSkipReason(aggregate) !== null)
+      // Earlier turns' facts cannot yet contain the final commit's merge evidence.
+      && (!current.facts || workMergeCandidate(aggregate) !== undefined || workReviewSkipReason(aggregate) !== null)
     : workReview?.skipIfWorkUnchanged;
   // There may be no later AI turn, even when the workflow lists more stages.
   if (agentRun.workflow.stages.slice(agentRun.currentStageIndex + 1).every((next) => next.kind === "action") ||
@@ -143,11 +153,11 @@ export function canFinishAfterReview(aggregate: AgentRunAggregate): boolean {
     collectAcceptanceCriteria(aggregate, true).every((criterion) => criterion.required === false || criterion.status === "met");
 }
 
-export type WorkReviewSkipReason = "work-unchanged" | "work-assessment";
+export type WorkReviewSkipReason = "work-unchanged" | "work-assessment" | "work-merged";
 
 // A worker recommendation cannot waive review of executable or unknown changes.
 // Git reports both names of a rename and changes in the index and working tree.
-function isReviewOptionalDocument(path: string): boolean {
+export function isReviewOptionalDocument(path: string): boolean {
   if (/(^|\/)(agents|claude|gemini|skill|copilot-instructions)\.md$/i.test(path)) return false;
   return /^(?:README\.md|CHANGELOG\.md|(?:docs|\.stave\/(?:context\/plans|scratch))\/.+\.(?:md|txt|html))$/.test(path);
 }
@@ -165,8 +175,11 @@ export function workReviewSkipReason(aggregate: AgentRunAggregate): WorkReviewSk
       unmetInheritedWorkspaceChecks(aggregate, record) !== null ||
       collectAcceptanceCriteria(aggregate, true).some((criterion) => criterion.required !== false && criterion.status !== "met")) return null;
   if (review.useWorkReviewAssessment) {
-    return record.report.reviewAssessment?.recommendation === "skip" && facts.changedPaths.every(isReviewOptionalDocument)
-      ? "work-assessment" : null;
+    if (record.report.reviewAssessment?.recommendation !== "skip") return null;
+    const merged = facts.mergedWorkCommit;
+    if (merged && facts.workspaceRevision?.status === "known" && facts.workspaceRevision.cleanCommit === merged &&
+        workMergeCandidate(aggregate) === merged) return "work-merged";
+    return facts.changedPaths.every(isReviewOptionalDocument) ? "work-assessment" : null;
   }
   return review.skipIfWorkUnchanged && facts.changedPaths.length === 0 ? "work-unchanged" : null;
 }

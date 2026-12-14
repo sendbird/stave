@@ -312,6 +312,8 @@ test("Work's receipt follows the review recommendation before the host observes 
   if (record.report?.outcome !== "complete") throw new Error("Expected report");
   record.facts!.changedPaths = ["src/main.ts"];
   expect(describeStageReportReceipt(aggregate)).not.toContain("Write a final reply");
+  record.report.workspaceRevision = { status: "known", revision: "published", cleanCommit: "e".repeat(40) };
+  expect(describeStageReportReceipt(aggregate)).toContain("Write a final reply");
   record.facts = null;
   expect(describeStageReportReceipt(aggregate)).toContain("Write a final reply");
   record.report = { ...record.report, reviewAssessment: { recommendation: "review", reason: "Behavior changed." } };

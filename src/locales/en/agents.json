@@ -146,7 +146,7 @@
     "reviewBehaviorChanges": "When behavior changes",
     "reviewAlways": "Always",
     "reviewOff": "Off",
-    "reviewBehaviorChangesHint": "Source and configuration changes go to independent review. Verified low-risk work with no file changes or only documentation and previews can finish in Work.",
+    "reviewBehaviorChangesHint": "Source and settings changes get reviewed unless Stave confirms they already merged into the default branch. Verified low-risk answers, docs and previews can also finish in Work.",
     "reviewAlwaysHint": "A run commits its verified change, then the Reviewer reviews every commit, on the other provider when it can, and the agent fixes what it found.",
     "reviewOffHint": "A run ends when the work is done and verified, without a review.",
     "agentWorkflowFieldWithReview": "Runs as one stage that plans its own steps, then the review below when it is on. Add stages to work in a fixed order."

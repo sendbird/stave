@@ -217,7 +217,9 @@ to pick up a new version. Earlier assignments without pins use the live catalog.
   recommend skipping Review and Fix review findings. Stave checks that the
   reported workspace revision still matches, the scope of changes is known,
   and no required checks or sign-offs remain. Missing assessments and
-  uncertain work go to Review. A result without file changes may still need
+  uncertain work go to Review. Work can also recommend skipping automatic
+  review when the entire result has already merged into the default branch.
+  Stave confirms the exact clean commit and keeps review for new changes. A result without file changes may still need
   review if the user asks for it or the conclusions need independent scrutiny.
   Under **Always**, research and answers are reviewed through their conclusions,
   sources and artifacts without an empty commit. A custom workflow follows its

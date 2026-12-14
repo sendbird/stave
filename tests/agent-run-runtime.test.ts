@@ -521,6 +521,66 @@ test.each([
   }
 });
 
+test.each(["merged", "squashed", "later commit", "dirty", "edited after report", "open", "other base", "fork", "unavailable", "review requested"] as const)(
+  "automatic review of published work (%s)", async (variant) => {
+    const cwd = mkdtempSync(join(tmpdir(), "stave-merged-work-"));
+    const git = (...args: string[]) => execFileSync("git", ["-c", "user.name=Test", "-c", "user.email=test@example.invalid", ...args], { cwd, encoding: "utf8" }).trim();
+    const write = (value: number) => writeFileSync(join(cwd, "app.ts"), `export const count = ${value};\n`);
+    let head = "";
+    let lookups = 0;
+    const h = createHarness({ workspacePath: cwd, extra: {
+      readHeadSha: () => readHeadSha({ cwd, run: runCommandArgs }),
+      collectStageFacts: (args) => collectStageFacts({ ...args, messages: [], run: async (command) => {
+        if (command.command !== "gh") return runCommandArgs(command);
+        lookups++;
+        if (variant === "unavailable") throw new Error("offline");
+        const pr = { state: variant === "open" ? "OPEN" : "MERGED", headRefOid: head, headRefName: "feature",
+          baseRefName: variant === "other base" ? "release" : "trunk", isCrossRepository: variant === "fork" };
+        return { ok: true, code: 0, stdout: JSON.stringify([pr]), stderr: "" };
+      } }),
+    } });
+    try {
+      git("init", "-q", "-b", "trunk");
+      git("remote", "add", "origin", "https://github.com/example/project.git");
+      write(1);
+      git("add", ".");
+      git("commit", "-qm", "seed");
+      git("update-ref", "refs/remotes/origin/trunk", "HEAD");
+      git("symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/trunk");
+      git("switch", "-qc", "feature");
+      const workflow = buildAgentRunWorkflow({ agent: { name: "Lead", permission: "auto" }, now: new Date(START) });
+      const id = await startedAgentRun(h, startInput({ workflow }));
+      write(2);
+      git("commit", "-qam", "change count");
+      head = git("rev-parse", "HEAD");
+      if (variant === "merged" || variant === "review requested") {
+        git("switch", "-q", "trunk");
+        git("merge", "-q", "--no-ff", "-m", "merge feature", "feature");
+        git("update-ref", "refs/remotes/origin/trunk", "HEAD");
+        git("switch", "-q", "feature");
+      }
+      if (variant === "dirty" || variant === "later commit") write(3);
+      if (variant === "later commit") git("commit", "-qam", "follow-up");
+      await h.runtime.reportStage({ agentRunKey: "key-turn-1", report: { summary: "Verified work",
+        reviewAssessment: { recommendation: variant === "review requested" ? "review" : "skip", reason: "Checked delivery." } } });
+      if (variant === "edited after report") write(4);
+      h.endTurn("turn-1");
+      await h.tick();
+      const skipped = variant === "merged" || variant === "squashed";
+      expect(h.aggregate(id).agentRun.state).toBe(skipped ? "completed" : "running");
+      expect(h.runCalls).toHaveLength(skipped ? 1 : 2);
+      if (!skipped) expect(h.current(id).stageId).toBe("review");
+      else expect(h.aggregate(id).stages.find(stage => stage.stageId === "review")?.detail).toContain(head.slice(0, 8));
+      expect(h.store.listEventsByKind(id, ["stage-skipped"]).map(event => event.detail.reason))
+        .toEqual(skipped ? ["work-merged", "work-merged"] : []);
+      expect(lookups).toBe(["merged", "dirty", "review requested"].includes(variant) ? 0 : 1);
+    } finally {
+      h.runtime.stop();
+      rmSync(cwd, { recursive: true, force: true });
+    }
+  },
+);
+
 test.each(["changes-requested", "passed"] as const)("results classify a run by its review stage's verdict (%s) with no re-review event", async (verdict) => {
   const h = createHarness();
   const workflow = buildAgentRunWorkflow({ agent: { name: "Supervisor", permission: "auto" }, now: new Date(START) });

@@ -1000,9 +1000,11 @@ export function applyAgentRunDecision(args: {
         const skipWorkReview = decision.skipWorkReview && automaticReviewSkipReason(aggregate);
         if (skipWorkReview) {
           // Both later stages are recorded as skipped, with the reason, and the run finishes.
-          const detail = skipWorkReview === "work-assessment" && record.report?.outcome === "complete"
-            ? i18n.t("agentRuns:policy.workAssessment", { reason: record.report.reviewAssessment?.reason })
-            : i18n.t("agentRuns:policy.workUnchanged");
+          const detail = skipWorkReview === "work-merged"
+            ? i18n.t("agentRuns:policy.workMerged", { commit: record.facts?.mergedWorkCommit?.slice(0, 8) })
+            : skipWorkReview === "work-assessment" && record.report?.outcome === "complete"
+              ? i18n.t("agentRuns:policy.workAssessment", { reason: record.report.reviewAssessment?.reason })
+              : i18n.t("agentRuns:policy.workUnchanged");
           const reviewIndex = agentRun.currentStageIndex + 1;
           const atReview = { ...aggregate, agentRun: withAgentRun(withoutEventWait(agentRun, now), { currentStageIndex: reviewIndex }, now) };
           const review = { ...enterStage({ aggregate: atReview, index: reviewIndex }), status: "skipped" as const, detail, endedAt: timestamp };
