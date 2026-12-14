@@ -69,5 +69,5 @@ export function TaskCriteria(props: {
 const styles = stylex.create({
   row: { display: "flex", gap: vars["--aui-space-8"], alignItems: "center", minWidth: 0 },
   track: { flex: "1 1 0", minWidth: 0, display: "grid", gap: vars["--aui-space-4"], gridTemplateColumns: "minmax(0, 1fr)" },
-  label: { fontSize: vars["--aui-font-size-caption"], color: vars["--aui-color-text-muted"], overflowWrap: "anywhere" },
+  label: { fontSize: vars["--aui-font-size-body"], color: vars["--aui-color-text-muted"], overflowWrap: "anywhere" },
 });

@@ -14,7 +14,7 @@
     },
     "src/components/agent-runs/AgentRunSummary.tsx": {
       "control-metric": 2,
-      "icon-metric": 6,
+      "icon-metric": 4,
       "tracking": 1,
       "line-height": 1
     },
@@ -303,7 +303,7 @@
     },
     "src/components/layout/editor-review-panel.styles.ts": {
       "control-metric": 8,
-      "line-height": 2
+      "line-height": 1
     },
     "src/components/layout/QuotaRing.tsx": {
       "icon-metric": 1
@@ -703,7 +703,7 @@
     },
     "src/components/session/composer-shelf/composer-shelf.styles.ts": {
       "icon-metric": 10,
-      "line-height": 2
+      "line-height": 1
     },
     "src/components/session/auto-route-line.styles.ts": {
       "control-metric": 1,

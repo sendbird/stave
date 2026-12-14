@@ -1,7 +1,8 @@
+import { PromptTextarea } from "@/components/ai-elements/PromptTextarea";
 import { i18n, useTranslation } from "@/i18n";
 import { ExternalLink, RotateCcw, ShieldCheck } from "lucide-react";
 
-import { Button, Loader, Switch, Textarea } from "@/components/ui";
+import { Button, Loader, Switch } from "@/components/ui";
 import {
   Sheet,
   SheetContent,
@@ -157,12 +158,11 @@ export function TrackerIssueKickoffSheet(props: TrackerIssueKickoffSheetProps) {
                 <RotateCcw className={sx(taskLayoutStyles.icon12)} />
                 {tI18n("issues:trackerIssueKickoffSheet.resetToTicket")}</Button>
             </div>
-            <Textarea
+            <PromptTextarea controlOnly
               id={`${ID_PREFIX}-instruction`}
               value={draft.instruction}
               onChange={(event) => draft.setInstruction(event.target.value)}
               rows={8}
-              xstyle={taskLayoutStyles.kickoffTextArea}
               aria-label={tI18n("issues:trackerIssueKickoffSheet.instructionForTheRun")}
             />
             <p className={sx(taskLayoutStyles.kickoffHint)}>

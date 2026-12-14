@@ -164,7 +164,7 @@ function BackgroundTaskRow({ row, live, workspaceId, taskId, turnId, now, readOn
               <div className={sx(inlineDisclosure.body)}>
                 {output.truncated ? <p className={sx(styles.note)}>{t("backgroundTasks.truncated")}</p> : null}
                 {/* Follows the end while the command still writes, until the reader scrolls up. */}
-                <CappedViewport label={t("backgroundTasks.log")} live={follow} tabIndex={0} xstyle={focusRing.ring}>
+                <CappedViewport label={t("backgroundTasks.log")} live={follow} tabIndex={0} xstyle={[focusRing.ring, styles.logViewport]}>
                   <pre className={sx(styles.log)}>{output.text}</pre>
                 </CappedViewport>
               </div>
@@ -182,11 +182,11 @@ const styles = stylex.create({
   description: {
     margin: 0,
     color: vars["--aui-color-text"],
-    fontSize: vars["--aui-font-size-caption"],
+    fontSize: vars["--aui-font-size-body"],
     fontWeight: vars["--aui-font-weight-medium"],
     overflowWrap: "anywhere",
   },
-  note: { margin: 0, color: vars["--aui-color-text-muted"], fontSize: vars["--aui-font-size-caption"], overflowWrap: "anywhere" },
+  note: { margin: 0, color: vars["--aui-color-text-muted"], fontSize: vars["--aui-font-size-row"], overflowWrap: "anywhere" },
   // The panel's empty notes are body size, like every other Task panel tab's.
   empty: {
     margin: 0,
@@ -196,12 +196,17 @@ const styles = stylex.create({
   },
   facts: { alignItems: "center", columnGap: vars["--aui-space-4"], display: "flex", flexWrap: "wrap" },
   separator: { color: vars["--aui-color-text-faint"] },
-  // The row's text size; the trigger keeps the inline-disclosure geometry, like the Stop action beside it.
-  logTrigger: { fontSize: vars["--aui-font-size-caption"] },
+  // Keep the disclosure aligned with the small Stop action.
+  logTrigger: { fontSize: vars["--aui-font-size-row"] },
+  logViewport: {
+    // The live viewport owns following. Removing Stop when the task ends
+    // must not let browser scroll anchoring move the reader's line.
+    overflowAnchor: "none",
+  },
   log: {
     color: vars["--aui-color-text"],
     fontFamily: vars["--aui-font-mono"],
-    fontSize: vars["--aui-font-size-caption"],
+    fontSize: vars["--aui-font-size-body"],
     lineHeight: vars["--aui-line-height-normal"],
     margin: 0,
     minInlineSize: 0,

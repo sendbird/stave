@@ -313,6 +313,7 @@ export const userInputCardStyles = stylex.create({
     "::placeholder": { color: vars["--aui-color-text-muted"] },
   },
   customInlineTextarea: {
+    lineHeight: vars["--aui-line-height-normal"],
     display: "block",
     maxHeight: 160,
     resize: "none",

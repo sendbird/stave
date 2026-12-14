@@ -221,6 +221,8 @@ If the workspace is created but saving it to the list fails, the first prompt is
 
 If an agent run cannot start, open the task from the warning to review its saved draft. If a failed message appears in the conversation, you can retry it there.
 
+The source, first task prompt and additional instructions use the chat message font size.
+
 Screens: [Kick off workspace](https://github.com/sendbird/stave/blob/main/docs/screenshots/guide/en/kickoff.png)
 
 ## 2. Open a task and send a request
@@ -482,6 +484,9 @@ task and is independent of delivery.
 ## Create an agent
 
 Open **Agents** in the sidebar (Cmd/Ctrl+K then G). The tabs are **Agents**, **My standards** and **Performance**.
+
+In **My standards**, expand **How rules apply** to check which runs use your rules and whether exports include them.
+
 Select **New agent**, use **Draft agent** to draft one from a description, then edit it.
 Agents come from three sources: built-in, custom, and from the repository (files such as `.claude/agents/`).
 Select an agent to see its model, workspace, saved permission, completion criteria and recent results. Select the **Needs you** count to see requests, then select it again to restore the list. The list covers the latest 100 assignments. Use the failed filter to find work that never started. **Reopen as draft** lets you check the request before starting a new assignment. Use **Agent settings** to edit the configuration.
@@ -578,7 +583,12 @@ A run's time is its **Active for** time: pauses, waits for your answer or sign-o
 An agent reports a block when a specific prerequisite prevents progress. For an environment or external service problem, Stave requires the agent to describe what failed or which dependency was unavailable. The blocked stage card shows the agent's evidence, and Tars can use it when deciding what to check next.
 
 The run line above the composer shows the buttons that fit: **Retry**, **Resume**, **Resume now**, **Continue**, **Stop**, and **Take control** (ends the run and continues as a normal chat on the same model). On a run Tars holds, marked **Tars**, **Stop** (here, in the composer or with Esc) halts that turn and holds the run instead of cancelling it; Tars still owns the work and goes on after your next turn in the task, or when you resume. **Take control** is Tars's take over, the only control that hands the work to you; it keeps the run paused for you.
+The result summary uses your chat message font size, including the preview and expanded text. The result card below the conversation shows unmet and unverified conditions. Expand **Met criteria** to see the evidence for completed checks. Select **Full summary** to read a long stage summary.
+
 The Task panel's top shows the run's state and the **Done when** lines still open; its **Overview** tab shows **What this run does**, **Done when**, **Team limits** and stage cards (**Retry stage**, **Skip stage**).
+
+Select **Show rules** under **What this run does** for general approval rules and usage resets. The current permissions and required approvals stay visible.
+
 Each done-when condition shows **Met · checked by Stave**, **Met · agent reported**, **Not met** or **Not verified**.
 In Overview, select the stage indicator to expand its details. With four or more completion criteria, the panel summarizes how many are met, unmet and unverified. Search earlier runs of this task and open one in a read-only view. Select **Current task** to return.
 

@@ -409,7 +409,7 @@ export const settingsSectionsStyles = stylex.create({
   },
   input8Mono: {
     fontFamily: vars["--aui-font-mono"],
-    fontSize: vars["--aui-font-size-caption"],
+    fontSize: vars["--aui-font-size-body"],
     blockSize: vars["--aui-control-height-xs"],
   },
 
@@ -1095,8 +1095,6 @@ export const settingsSectionsStyles = stylex.create({
   // --- prompt field reset ---
   promptTextarea: {
     fontFamily: vars["--aui-font-mono"],
-    fontSize: vars["--aui-font-size-caption"],
-    lineHeight: vars["--aui-line-height-relaxed"],
     minBlockSize: 120,
     resize: "vertical",
   },

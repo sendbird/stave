@@ -1,3 +1,4 @@
+import { PromptTextarea } from "@/components/ai-elements/PromptTextarea";
 import { useTranslation } from "@/i18n";
 import { formatNumber } from "@/i18n/format";
 import { useId, useState } from "react";
@@ -7,7 +8,6 @@ import { Select } from "@/components/aui/components/Select";
 import { ReviewSkillSelector, type ReviewSkillOption } from "@/components/ai-elements/review-skill-selector";
 import { vars } from "@/components/aui/tokens/tokens.stylex";
 import { sx } from "@/components/aui/utils/stylex";
-import { Textarea } from "@/components/ui";
 import {
   REVIEW_CUSTOM_PROMPT_MAX_CHARS,
   REVIEW_EVIDENCE_INSTRUCTIONS,
@@ -91,7 +91,7 @@ export function ReviewPromptPicker(args: {
       ) : (
         <div className={sx(styles.field)}>
           <label htmlFor={`${id}-custom`} className={sx(styles.label)}>{t("reviewPromptPicker.custom")}</label>
-          <Textarea
+          <PromptTextarea controlOnly
             id={`${id}-custom`}
             xstyle={styles.prompt}
             value={customPrompt}
@@ -111,7 +111,7 @@ export function ReviewPromptPicker(args: {
         <div id={`${id}-preview`} className={sx(styles.field)}>
           <p className={sx(styles.help)}>{t("reviewPromptPicker.previewDescription")}</p>
           {promptSource === "skill" && args.skillPreviewNote ? <p className={sx(styles.help)}>{args.skillPreviewNote}</p> : null}
-          <Textarea aria-label={t("reviewPromptPicker.previewLabel")} readOnly xstyle={styles.preview}
+          <PromptTextarea controlOnly aria-label={t("reviewPromptPicker.previewLabel")} readOnly xstyle={styles.preview}
             value={`${rubric || t("reviewPromptPicker.emptyRubric")}\n\n${REVIEW_EVIDENCE_INSTRUCTIONS}`} />
         </div>
       ) : null}

@@ -258,17 +258,18 @@
     "extraCopy38": "{{value1}} agent reported"
   },
   "myStandardsPanel": {
+    "scope": "How rules apply",
     "myStandardsPanel": "My standards",
-    "myStandardsPanel2": "Your own rules for every agent you run: how you want code written, reviewed or reported. They follow the agent's instructions and never replace them.",
+    "myStandardsPanel2": "Add rules after each agent’s own instructions.",
     "ariaLabel": "Use my standards",
     "ariaLabel2": "My standards",
     "placeholder": "For example: Prefer small commits. Name the tests you ran. Never change public API names without saying so.",
     "myStandardsPanel3": "Save",
     "myStandardsPanel4": "Discard",
-    "myStandardsPanel5": "On: added to agents you assign, delegate to or call as subagents.",
-    "myStandardsPanel6": "Off: agents run with their own instructions only.",
-    "myStandardsPanel7": "Work already running keeps the standards it started with. What it received shows them as a source.",
-    "myStandardsPanel8": "Kept in your settings only. They are never written into an exported agent file."
+    "myStandardsPanel5": "On for new runs, including delegated work and subagents.",
+    "myStandardsPanel6": "Off. Agents use their own instructions.",
+    "myStandardsPanel7": "Active runs keep their original rules.",
+    "myStandardsPanel8": "Saved in settings. Excluded from agent exports."
   },
   "newAgentDialog": {
     "message": "Drafting failed. Try again.",

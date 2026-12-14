@@ -25,24 +25,26 @@ export function AgentRunDoneWhen({ lines, staveChecks = [] }: {
   if (lines.length === 0 && staveChecks.length === 0) return null;
   return (
     <>
-    <ul className={sx(styles.checkList)} aria-label={i18n.t("agentRuns:agentRunDoneWhen.ariaLabel")}>
-      {lines.map((line) => {
-        const presentation = PRESENTATION[line.status];
-        const Icon = presentation.icon;
-        return (
-          <li key={line.text} className={sx(styles.check)}>
-            <span className={sx(styles.checkMark)}>
-              <Icon aria-hidden className={sx(styles.icon, presentation.mark)} />
-            </span>
-            <span className={sx(styles.checkText)}>
-              {line.text}
-              {line.checks ? <CriterionChecksNote checks={line.checks} /> : null}
-            </span>
-            <span className={sx(styles.checkState, styles.criterionState, presentation.label)}>{line.label}</span>
-          </li>
-        );
-      })}
-    </ul>
+    {lines.length > 0 ? (
+      <ul className={sx(styles.checkList)} aria-label={i18n.t("agentRuns:agentRunDoneWhen.ariaLabel")}>
+        {lines.map((line) => {
+          const presentation = PRESENTATION[line.status];
+          const Icon = presentation.icon;
+          return (
+            <li key={line.text} className={sx(styles.check)}>
+              <span className={sx(styles.checkMark)}>
+                <Icon aria-hidden className={sx(styles.icon, presentation.mark)} />
+              </span>
+              <span className={sx(styles.checkText)}>
+                {line.text}
+                {line.checks ? <CriterionChecksNote checks={line.checks} /> : null}
+              </span>
+              <span className={sx(styles.checkState, styles.criterionState, presentation.label)}>{line.label}</span>
+            </li>
+          );
+        })}
+      </ul>
+    ) : null}
     {staveChecks.length > 0 ? (
       <p className={sx(styles.checkNote, typeRoles.prose, styles.inline)} aria-label={i18n.t("agentRuns:agentRunDoneWhen.ariaLabel2")}>
         <CircleCheck aria-hidden className={sx(styles.iconSm, styles.toneDone)} />

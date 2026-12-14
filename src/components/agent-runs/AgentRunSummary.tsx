@@ -221,7 +221,7 @@ const styles = stylex.create({
     alignItems: "center",
     gap: 4,
     minWidth: 0,
-    fontSize: vars["--aui-font-size-caption"],
+    fontSize: vars["--aui-font-size-row"],
     color: vars["--aui-color-text-muted"],
   },
   separator: { color: vars["--aui-color-text-subtle"], paddingInline: 2 },
@@ -269,7 +269,7 @@ const styles = stylex.create({
   // A detail wraps rather than cut its qualifier ("pauses not counted") in a narrow panel.
   metricDetail: {
     overflowWrap: "anywhere",
-    fontSize: vars["--aui-font-size-caption"],
+    fontSize: vars["--aui-font-size-row"],
     color: vars["--aui-color-text-muted"],
     fontVariantNumeric: "tabular-nums",
   },
@@ -289,9 +289,9 @@ const styles = stylex.create({
     display: "flex",
     alignItems: "flex-start",
     gap: vars["--aui-space-8"],
-    fontSize: vars["--aui-font-size-caption"],
+    fontSize: vars["--aui-font-size-body"],
     lineHeight: vars["--aui-line-height-normal"],
     color: vars["--aui-color-text-muted"],
   },
-  noteIcon: { width: 12, height: 12, flex: "0 0 auto", marginTop: 3, color: vars["--aui-color-text-subtle"] },
+  noteIcon: { width: vars["--aui-control-icon-size-sm"], height: "1lh", flex: "0 0 auto", color: vars["--aui-color-text-subtle"] },
 });

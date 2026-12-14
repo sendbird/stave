@@ -41,11 +41,14 @@ export function describeStageMeta(row: AgentRunStageRow): string {
 function RunningStageNotice(props: { row: AgentRunStageRow }) {
   const { row } = props;
   const startedAt = row.record?.startedAt ? Date.parse(row.record.startedAt) : Number.NaN;
-  const measured = Number.isFinite(startedAt) && row.durationMs !== null;
+  // The stage header already shows the running state without a clock.
+  if (!Number.isFinite(startedAt) || row.durationMs === null) return null;
   return (
-    <ElapsedClock live={measured} now={measured ? startedAt + (row.durationMs ?? 0) : 0}>
+    <ElapsedClock live now={startedAt + row.durationMs}>
       {(clock) => (
-        <p className={sx(styles.notice)}>{i18n.t("agentRuns:stageCard.sentence8", { value1: measured ? i18n.t("agentRuns:remaining.presentationCopy6", { v1: formatDuration(clock - startedAt) }) : "" })}</p>
+        <p className={sx(styles.notice)}>
+          {i18n.t("agentRuns:stageCard.elapsed", { duration: formatDuration(clock - startedAt) })}
+        </p>
       )}
     </ElapsedClock>
   );
@@ -113,6 +116,8 @@ export function StageCard(props: {
   const meta = describeStageMeta(row);
   const troubled = row.status === "blocked" || row.status === "stuck";
   const recoverable = row.current && troubled;
+  const detail = row.status !== "completed" ? row.record?.detail : null;
+  const missing = report?.outcome === "blocked" && report.missing !== detail ? report.missing : null;
   const [expanded, setExpanded] = useState(props.defaultExpanded ?? row.current);
   // Opens when the stage becomes current or needs recovering, so Retry and
   // Skip are never folded away; the user can still close it again.
@@ -159,10 +164,10 @@ export function StageCard(props: {
       </Button>
       {expanded ? (
         <div id={bodyId} className={sx(styles.stageBody)}>
-          {row.record?.detail && row.status !== "completed" ? (
+          {detail ? (
             <div className={sx(styles.callout, !troubled && styles.calloutNeutral)} role={troubled ? "alert" : undefined}>
               <span>
-                <strong>{presentation.label}.</strong> {row.record.detail}
+                <strong>{presentation.label}.</strong> {detail}
               </span>
               {recoverable && (props.onRetry || props.onSkip) ? (
                 <div className={sx(styles.actions)}>
@@ -181,11 +186,13 @@ export function StageCard(props: {
             </div>
           ) : null}
           {report?.outcome === "complete" ? <p className={sx(styles.body)}>{report.summary}</p> : null}
-          {report?.outcome === "blocked" ? (
+          {report?.outcome === "blocked" && (missing || report.evidence || report.suggestedAction) ? (
             <div className={sx(styles.callout)}>
-              <span>
-                <strong>{i18n.t("agentRuns:stageCard.stageCard4")}</strong> {report.missing}
-              </span>
+              {missing ? (
+                <span>
+                  <strong>{i18n.t("agentRuns:stageCard.stageCard4")}</strong> {missing}
+                </span>
+              ) : null}
               {report.evidence ? (
                 <span className={sx(styles.blockEvidence)}>
                   <strong>{i18n.t("agentRuns:stageCard.reportedEvidence")}</strong> {report.evidence}

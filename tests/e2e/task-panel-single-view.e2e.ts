@@ -63,6 +63,14 @@ for (const [lang, theme, density, width, label] of [
     await frame.getByTestId("task-section-steps").click();
     const evidence = frame.getByText(label, { exact: true }).locator("..");
     await expect(evidence).toBeVisible();
+    // The task summary persists across tabs. Inside Overview the alert owns
+    // the reason, and the evidence below it must not repeat that reason.
+    const reason = "Restore access to the package registry.";
+    const summary = frame.getByRole("region", { name: lang === "en" ? "Why it cannot go on" : "계속할 수 없는 이유" });
+    await expect(summary.getByText(reason, { exact: true })).toBeVisible();
+    const overview = frame.getByRole("tabpanel");
+    await expect(overview.getByRole("alert")).toContainText(reason);
+    await expect(overview.getByText(reason)).toHaveCount(1);
     await expect(evidence).toContainText("The package registry returned HTTP 503");
     await page.evaluate(() => document.fonts.ready.then(() => undefined));
     const actions = frame.getByTestId("agent-run-panel");
@@ -74,6 +82,47 @@ for (const [lang, theme, density, width, label] of [
     expect(await evidence.evaluate((line) => line.scrollWidth)).toBeLessThanOrEqual(
       await evidence.evaluate((line) => line.clientWidth) + 1,
     );
+  });
+}
+
+for (const [lang, theme, width] of [["en", "light", 352], ["ko", "dark", 352], ["en", "dark", 550], ["ko", "light", 550]] as const) {
+  test(`run contract lines up its labels with the first line of each value (${lang}, ${width})`, async ({ page }) => {
+    await page.goto(`/?stavePreview=agent-run&only=agent-run&w=${width}&lang=${lang}&theme=${theme}`);
+    const panel = page.locator('[data-preview-case="Agent run panel workflow"]');
+    const contract = panel.getByTestId("run-contract-header");
+    await expect(contract.locator("dd")).toHaveCount(4);
+    await expect(contract.locator("dd").nth(2)).toHaveText(lang === "en" ? "All 3 stages report completion." : "3개 단계 모두 완료 보고");
+    const toggle = contract.getByRole("button", { name: lang === "en" ? "Show rules" : "규칙 보기" });
+    const guidance = contract.getByText(lang === "en" ? /Asks first for writes/ : /저장소 밖 쓰기/);
+    await expect(toggle).toHaveAttribute("aria-expanded", "false");
+    await expect(guidance).toBeHidden();
+    await toggle.press("Enter");
+    await expect(guidance).toBeVisible();
+    const hide = contract.getByRole("button", { name: lang === "en" ? "Hide rules" : "규칙 접기" });
+    await expect(hide).toHaveAttribute("aria-expanded", "true");
+    await hide.press("Space");
+    await expect(guidance).toBeHidden();
+    await expect(panel.locator('[aria-current="step"]')).toContainText(lang === "en" ? "In progress for" : "째 진행 중");
+    await page.evaluate(() => document.fonts.ready);
+    const metrics = await contract.locator("dt").evaluateAll((labels) => labels.map((label) => {
+      const value = label.nextElementSibling!;
+      const icon = label.querySelector("svg")!.getBoundingClientRect();
+      const box = value.getBoundingClientRect();
+      const line = parseFloat(getComputedStyle(value).lineHeight);
+      return {
+        labelSize: getComputedStyle(label).fontSize,
+        textSize: getComputedStyle(value).fontSize,
+        offset: icon.top + icon.height / 2 - (box.top + line / 2),
+        overflow: value.scrollWidth - value.clientWidth,
+      };
+    }));
+    for (const metric of metrics) {
+      expect(metric.labelSize).toBe("13px");
+      expect(metric.textSize).toBe("14px");
+      // The label icon and first line share a line box, allowing fractional pixel rounding.
+      expect(Math.abs(metric.offset)).toBeLessThanOrEqual(0.5);
+      expect(metric.overflow).toBeLessThanOrEqual(1);
+    }
   });
 }
 
@@ -162,6 +211,7 @@ for (const lang of ["en", "ko"] as const) {
     const state = frame.getByTestId("task-state");
     await expect(state).toContainText(copy.working);
     await expect(state.getByTestId("task-state-activity")).toHaveText("Run command · bun test tests/users");
+    await expect(state.getByTestId("task-state-activity")).toHaveCSS("font-size", "14px");
     // One line: the words never wrap and never widen the rail.
     const box = await state.boundingBox();
     expect(box!.height).toBeLessThan(32);
@@ -209,6 +259,7 @@ for (const [lang, theme, panelWidth, density] of [["en", "light", 420, "regular"
     const section = frame.getByRole("region", { name: lang === "en" ? "Background" : "백그라운드", exact: true });
     const rows = section.getByTestId("background-task-row");
     await expect(rows).toHaveCount(3);
+    await expect(rows.nth(0).getByText("Run the users integration tests")).toHaveCSS("font-size", "14px");
     await expect(rows.nth(0)).toContainText(lang === "en" ? "Provider confirmed" : "프로바이더 확인");
     await expect(rows.nth(2)).toContainText(lang === "en" ? "Inferred" : "추정");
     const stop = lang === "en" ? "Stop" : "중지";
@@ -223,6 +274,7 @@ for (const [lang, theme, panelWidth, density] of [["en", "light", 420, "regular"
     // The capped log box scrolls and follows the end; the text inside it only wraps.
     const tail = rows.nth(0).getByRole("log", { name: log });
     await expect(tail).toContainText(/Batch [1-9]/);
+    await expect(tail.locator("pre")).toHaveCSS("font-size", "14px");
     const initialTail = await tail.textContent();
     await expect(tail).not.toHaveText(initialTail!);
     await page.evaluate(() => document.fonts.ready);

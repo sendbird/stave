@@ -1,4 +1,5 @@
 import * as stylex from "@stylexjs/stylex";
+import { chatType } from "../ai-elements/chat-type.stylex";
 import { vars } from "../aui/tokens/tokens.stylex";
 
 /** Styles of the agent run's Result card. Existing AUI tokens only. */
@@ -6,7 +7,7 @@ export const agentRunResultStyles = stylex.create({
   card: {
     display: "flex",
     flexDirection: "column",
-    gap: vars["--aui-space-12"],
+    gap: vars["--aui-space-8"],
     minWidth: 0,
     marginBlock: vars["--aui-space-16"],
     padding: vars["--aui-space-12"],
@@ -25,29 +26,48 @@ export const agentRunResultStyles = stylex.create({
     overflow: "hidden",
     textOverflow: "ellipsis",
     whiteSpace: "nowrap",
-    fontSize: vars["--aui-font-size-body"],
+    fontSize: vars["--aui-font-size-section"],
     lineHeight: vars["--aui-line-height-normal"],
   },
   headlineState: { fontWeight: vars["--aui-font-weight-semibold"] },
-  headlineMeta: { color: vars["--aui-color-text-muted"] },
+  headlineMeta: { fontSize: vars["--aui-font-size-body"], color: vars["--aui-color-text-muted"] },
   group: { display: "flex", flexDirection: "column", gap: vars["--aui-space-8"], minWidth: 0 },
   facts: {
+    wordBreak: "keep-all",
+    overflowWrap: "anywhere",
     display: "flex",
     flexWrap: "wrap",
     alignItems: "center",
     columnGap: vars["--aui-space-12"],
     rowGap: vars["--aui-space-4"],
     margin: 0,
-    fontSize: vars["--aui-font-size-caption"],
+    fontSize: vars["--aui-font-size-body"],
     lineHeight: vars["--aui-line-height-normal"],
     color: vars["--aui-color-text-muted"],
     fontVariantNumeric: "tabular-nums",
   },
+  disclosure: {
+    cursor: "pointer",
+    color: vars["--aui-color-accent"],
+    fontSize: vars["--aui-font-size-body"],
+    lineHeight: vars["--aui-line-height-prose"],
+    overflowWrap: "anywhere",
+  },
+  summaryAction: { paddingInline: 0 },
+  summaryLabel: { display: "block", fontSize: chatType["--chat-type-secondary"], lineHeight: chatType["--chat-type-body-leading"] },
+  summaryText: { display: "block" },
+  preview: {
+    display: "-webkit-box",
+    WebkitBoxOrient: "vertical",
+    WebkitLineClamp: 2,
+    overflow: "hidden",
+    color: vars["--aui-color-text"],
+  },
   summary: {
     margin: 0,
+    fontSize: chatType["--chat-type-body"],
     whiteSpace: "pre-line",
-    fontSize: vars["--aui-font-size-body"],
-    lineHeight: vars["--aui-line-height-relaxed"],
+    lineHeight: chatType["--chat-type-body-leading"],
     color: vars["--aui-color-text"],
     overflowWrap: "anywhere",
   },

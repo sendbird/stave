@@ -1,3 +1,4 @@
+import { useAppStore } from "@/store/app.store";
 import { useTranslation } from "@/i18n";
 import { forwardRef, type ComponentPropsWithoutRef, type ReactNode } from "react";
 import { Check, PencilLine } from "lucide-react";
@@ -156,8 +157,10 @@ export const QuestionOptionInlineTextarea = forwardRef<
     xstyle?: Parameters<typeof sx>[number];
   }
 >(function QuestionOptionInlineTextarea({ xstyle, ...props }, ref) {
+  const fontSize = useAppStore((state) => state.settings.messageFontSize);
   return (
     <textarea
+      style={{ fontSize }}
       ref={ref}
       rows={1}
       className={sx(

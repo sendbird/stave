@@ -153,17 +153,19 @@
     "extraCopy8": "사용량"
   },
   "agentRunResultCard": {
+    "openPullRequest": "PR #{{number}} 열기",
+    "collapseSummary": "요약 접기",
+    "fullSummary": "전체 요약",
+    "metCriteria": "충족한 조건 {{count}}개",
     "agentRunOutcome": "PR 번호",
-    "agentRunOutcome3": "PR 열기",
-    "agentRunResultCardView": "완료 조건",
     "agentRunResultCardView2": "다시 시도",
     "agentRunResultCardView3": "직접 제어",
     "reviewPassed": "리뷰 통과",
     "reviewChangesRequested": "리뷰에서 수정 요청",
-    "reviewedFinalCommit": "최종 커밋 {{reviewed}}의 독립 리뷰가 기록됐습니다.",
-    "finalCommitUnreviewed": "마지막 독립 리뷰 커밋은 {{reviewed}}입니다. 최종 커밋 {{final}}은 이 리뷰 범위에 포함되지 않습니다.",
-    "finalChangesUnreviewed": "마지막 독립 리뷰 커밋은 {{reviewed}}입니다. 이후 워크스페이스 변경은 이 리뷰 범위에 포함되지 않습니다.",
-    "finalReviewUnknown": "마지막 독립 리뷰 커밋은 {{reviewed}}입니다. 최종 워크스페이스가 이 리뷰 범위에 포함되는지 확인할 수 없습니다."
+    "reviewedFinalCommit": "독립 리뷰 완료 · 최종 커밋 {{reviewed}}",
+    "finalCommitUnreviewed": "{{reviewed}} 리뷰 완료 · 최종 커밋 {{final}} 미검토",
+    "finalChangesUnreviewed": "{{reviewed}} 리뷰 완료 · 이후 변경 미검토",
+    "finalReviewUnknown": "{{reviewed}} 리뷰 완료 · 최종 변경 검토 여부 불명"
   },
   "agentRunSubagents": {
     "ariaLabel": "하위 에이전트",
@@ -227,7 +229,7 @@
     "label": "지침",
     "label2": "Stave가 수행하는 작업",
     "text": "{{value1}}\n\n완료 조건: {{value2}}",
-    "sentence8": "진행 중{{value1}}. 에이전트가 완료를 보고하면 단계 보고서가 여기에 표시됩니다.",
+    "elapsed": "{{duration}}째 진행 중",
     "extraCopy11": "먼저 확인합니다",
     "extraCopy13": "수정 시도 없음",
     "extraCopy12_other": "최대 {{value1}} 회 수정",
@@ -849,7 +851,6 @@
   "remaining": {
     "presentationCopy0": "{{v1}} 토큰",
     "presentationCopy4": "{{v1}}회 시도",
-    "presentationCopy6": "{{v1}} 동안",
     "presentationCopy7": "Stave 동작: {{v1}}",
     "presentationCopy402": "{{v1}} 다시",
     "presentationCopy414": "{{v1}} · 실행 중",
@@ -1086,6 +1087,8 @@
       "hideDetails": "접기"
     },
     "header": {
+      "show": "규칙 보기",
+      "hide": "규칙 접기",
       "title": "이 실행이 하는 일"
     },
     "label": {
@@ -1103,32 +1106,33 @@
       "withoutBranch": "{{workspace}} · {{place}}"
     },
     "change": {
-      "readOnly": "파일을 읽고 읽기 전용 명령만 실행하며, 아무것도 바꾸지 않습니다.",
-      "auto": "파일을 편집하고 명령을 실행합니다. 행동마다 자동 모드가 판단하고, 판단이 어려우면 묻습니다.",
-      "autoUnconfirmed": "파일을 편집하고 명령을 실행합니다. 행동마다 Codex 자동 검토가 판단하고 확신이 없으면 묻습니다. 다만 조직에서 자동 검토를 끄면 묻지 않고 편집합니다.",
-      "autoWithoutReviewer": "묻지 않고 파일을 편집하고 명령을 실행합니다. 이 Codex에는 Auto용 검토자가 없어 승인이 꺼집니다.",
-      "autoReviewOff": "묻지 않고 파일을 편집하고 명령을 실행합니다. 이 실행에서는 Codex 자동 검토가 꺼져 있어 승인이 꺼집니다.",
+      "readOnly": "파일을 읽고 읽기 전용 명령만 실행합니다.",
+      "auto": "편집과 명령은 자동 검토하고 불확실할 때 묻습니다.",
+      "autoUnconfirmed": "Codex가 편집과 명령을 검토하고 판단이 어려우면 묻습니다. 조직에서 검토를 끄면 묻지 않고 실행합니다.",
+      "autoWithoutReviewer": "Codex 자동 검토를 지원하지 않아 승인 없이 파일을 편집하고 명령을 실행합니다.",
+      "autoReviewOff": "이번 실행은 Codex 자동 검토가 꺼져 있어 승인 없이 파일을 편집하고 명령을 실행합니다.",
       "edits": "묻지 않고 파일을 편집하고 명령을 실행합니다.",
-      "guardrails": "항상 먼저 묻는 일: 저장소 밖 쓰기, 자격 증명 파일, 되돌릴 수 없는 원격 작업",
-      "effectsAllowed": "워크스페이스 밖에서도 할 수 있는 일: {{effects}} (묻지 않음).",
-      "effectsAsk": "워크스페이스 밖에서도 할 수 있는 일: {{effects}} (승인 후)."
+      "guardrails": "저장소 밖 쓰기, 자격 증명 파일 접근, 되돌릴 수 없는 원격 작업은 먼저 묻습니다.",
+      "effectsAllowed": "승인 없이 수행할 외부 작업 · {{effects}}",
+      "effectsAsk": "승인 후 수행할 외부 작업 · {{effects}}"
     },
     "done": {
-      "default": "과제를 끝내고 검증하면 완료합니다.",
+      "default": "작업 및 검증 완료",
       "when": "{{doneWhen}}",
-      "stages_other": "{{count}}개 단계가 각각 완료를 보고했을 때: {{stages}}",
-      "checkAll": "Stave가 {{scripts}}을(를) 직접 실행하며, 모두 통과해야 합니다.",
-      "checkAny": "Stave가 {{scripts}}을(를) 직접 실행하며, 하나만 통과해도 됩니다.",
-      "defaultCheck": "끝나기 전에 Stave가 {{scripts}}도 실행하며, 하나만 통과해도 됩니다.",
-      "defaultCheckUnknown": "워크스페이스에 액션 스크립트가 있으면 그중 하나가 통과해야 끝납니다."
+      "allStages_other": "{{count}}개 단계 모두 완료 보고",
+      "stages_other": "{{count}}개 단계 모두 완료 보고 · {{stages}}",
+      "checkAll": "Stave 검사 모두 통과 · {{scripts}}",
+      "checkAny": "Stave 검사 중 하나 이상 통과 · {{scripts}}",
+      "defaultCheck": "Stave 검사 중 하나 이상 통과 · {{scripts}}",
+      "defaultCheckUnknown": "워크스페이스에 실행 스크립트가 있으면 하나 이상 통과"
     },
     "comesBack": {
-      "everyStage": "첫 단계 이후 각 단계 전에 승인을 받습니다.",
-      "planAndPublishing": "계획 후와 게시 전에 승인을 받습니다.",
-      "whenStuck": "막히거나 답이 필요할 때만 묻습니다.",
-      "asksBefore": "다음 단계 전에 묻습니다: {{stages}}.",
-      "questions": "스스로 정하지 못한 질문은 사용자에게 옵니다.",
-      "usage": "사용량 한도에 도달하면 초기화를 기다렸다가 스스로 이어갑니다."
+      "everyStage": "두 번째 단계부터 매번 승인",
+      "planAndPublishing": "계획 후와 게시 전에 승인",
+      "whenStuck": "막히거나 답이 필요할 때만",
+      "asksBefore": "{{stages}} 시작 전 승인",
+      "questions": "직접 해결하지 못한 질문도 전달",
+      "usage": "사용량 한도 초기화 후 자동 재개"
     },
     "summary": {
       "permission": {

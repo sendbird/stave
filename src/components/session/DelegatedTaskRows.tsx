@@ -1,3 +1,4 @@
+import { PromptTextarea } from "@/components/ai-elements/PromptTextarea";
 import { i18n, useTranslation } from "@/i18n";
 import {
   ArrowRight,
@@ -18,7 +19,7 @@ import {
   type DelegatedTaskActionResult,
   type DelegatedTaskListingSource,
 } from "@/components/session/useDelegatedTasks";
-import { Button, Textarea } from "@/components/ui";
+import { Button } from "@/components/ui";
 import { sx, cx } from "@/components/aui/utils/stylex";
 import { delegatedTaskRowsStyles as styles } from "./delegated-task-rows.styles";
 import {
@@ -167,7 +168,7 @@ export function DelegatedTaskRowActions(
           <label htmlFor={composerId} className={sx(styles.composerLabel)}>
             {copy.label}
           </label>
-          <Textarea
+          <PromptTextarea controlOnly
             id={composerId}
             autoFocus
             value={prompt}

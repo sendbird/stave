@@ -149,22 +149,6 @@ export function LensPreviewSurface(args: {
                   </div>
                 </div>
               ) : null}
-              <ul {...stylex.props(w.onboardingList)}>
-                <li>
-                  <strong {...stylex.props(w.strong)}>
-                    {i18n.t("lens:lensPreviewSurface.inspectComment")}
-                  </strong>{" "}
-                  {i18n.t("lens:lensPreviewSurface.selectAnElementOrMarkAnArea")}
-                </li>
-                <li>
-                  <strong {...stylex.props(w.strong)}>{i18n.t("lens:lensPreviewSurface.checkBehavior")}</strong>{" "}
-                  {i18n.t("lens:lensPreviewSurface.useConsoleAndNetworkToInspectErrors")}
-                </li>
-                <li>
-                  <strong {...stylex.props(w.strong)}>{i18n.t("lens:lensPreviewSurface.keepEvidence")}</strong>{" "}
-                  {i18n.t("lens:lensPreviewSurface.captureAScreenshotOrDownloadPageAssets")}
-                </li>
-              </ul>
             </div>
           </section>
         ) : null}

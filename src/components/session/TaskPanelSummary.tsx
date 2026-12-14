@@ -258,7 +258,7 @@ const styles = stylex.create({
   },
   title: {
     color: vars["--aui-color-text-muted"],
-    fontSize: vars["--aui-font-size-caption"],
+    fontSize: vars["--aui-font-size-body"],
     fontWeight: vars["--aui-font-weight-medium"],
     margin: 0,
     minWidth: 0,
@@ -279,7 +279,7 @@ const styles = stylex.create({
   // The live step, on the state's line: muted, and cut with an ellipsis.
   activityNow: {
     color: vars["--aui-color-text-muted"],
-    fontSize: vars["--aui-font-size-caption"],
+    fontSize: vars["--aui-font-size-body"],
     fontWeight: vars["--aui-font-weight-regular"],
     marginInlineStart: vars["--aui-space-8"],
     minWidth: 0,
@@ -291,13 +291,13 @@ const styles = stylex.create({
   section: { display: "flex", flexDirection: "column", gap: vars["--aui-space-8"], minWidth: 0 },
   sectionLabel: {
     color: vars["--aui-color-text-muted"],
-    fontSize: vars["--aui-font-size-caption"],
+    fontSize: vars["--aui-font-size-row"],
     fontWeight: vars["--aui-font-weight-medium"],
     margin: 0,
   },
   text: {
     color: vars["--aui-color-text"],
-    fontSize: vars["--aui-font-size-caption"],
+    fontSize: vars["--aui-font-size-body"],
     lineHeight: vars["--aui-line-height-normal"],
     margin: 0,
     minWidth: 0,
@@ -316,7 +316,7 @@ const styles = stylex.create({
     borderRadius: vars["--aui-radius-mark"],
     color: vars["--aui-color-accent"],
     flexShrink: 0,
-    fontSize: vars["--aui-font-size-caption"],
+    fontSize: vars["--aui-font-size-body"],
     fontWeight: vars["--aui-font-weight-medium"],
     textDecoration: { default: "none", ":hover": "underline" },
   },
@@ -324,7 +324,7 @@ const styles = stylex.create({
   inlineAction: { paddingInline: 0 },
   linkDetail: {
     color: vars["--aui-color-text-muted"],
-    fontSize: vars["--aui-font-size-caption"],
+    fontSize: vars["--aui-font-size-row"],
     minWidth: 0,
     overflow: "hidden",
     textOverflow: "ellipsis",
