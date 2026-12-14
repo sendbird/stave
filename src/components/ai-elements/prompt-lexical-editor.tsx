@@ -11,12 +11,13 @@ import {
   useImperativeHandle,
   useMemo,
   useRef,
+  useState,
 } from "react";
 import { LexicalComposer } from "@lexical/react/LexicalComposer";
 import { useLexicalComposerContext } from "@lexical/react/LexicalComposerContext";
 import { ContentEditable } from "@lexical/react/LexicalContentEditable";
 import { LexicalErrorBoundary } from "@lexical/react/LexicalErrorBoundary";
-import { HistoryPlugin } from "@lexical/react/LexicalHistoryPlugin";
+import { PromptEditorHistory, readPromptSnapshot } from "./prompt-editor-history";
 import { OnChangePlugin } from "@lexical/react/LexicalOnChangePlugin";
 import { PlainTextPlugin } from "@lexical/react/LexicalPlainTextPlugin";
 import {
@@ -92,6 +93,7 @@ export interface PromptLexicalEditorHandle {
 }
 
 interface PromptLexicalEditorProps {
+  historyScope?: string;
   value: string;
   selectionRange?: PromptLexicalEditorSelectionRange;
   /**
@@ -924,6 +926,7 @@ export const PromptLexicalEditor = forwardRef<
       props.workspaceInformationReferenceOptions,
     ],
   );
+  const [prior] = useState(() => readPromptSnapshot(props.historyScope, props.value, getEditorTextContent));
   const initialConfig = useMemo(
     () => ({
       namespace: "StavePromptInput",
@@ -936,10 +939,10 @@ export const PromptLexicalEditor = forwardRef<
       onError: (error: Error) => {
         throw error;
       },
-      editorState: () => {
+      editorState: prior?.current ?? (() => {
         writePromptTextToEditor(props.value, tokenOptions);
         $getRoot().selectEnd();
-      },
+      }),
     }),
     [],
   );
@@ -989,7 +992,8 @@ export const PromptLexicalEditor = forwardRef<
           ErrorBoundary={LexicalErrorBoundary}
         />
       </div>
-      <HistoryPlugin />
+      <PromptEditorHistory initial={prior} scope={props.historyScope} syncTag={PROMPT_SYNC_TAG} readText={getEditorTextContent}
+        readRange={getSelectionSnapshotFromEditorState} writeRange={setSelectionFromCharacterRange} />
       <PromptLexicalEditablePlugin disabled={props.disabled} />
       <PromptLexicalSelectionPlugin
         onSelectionChange={props.onSelectionChange}

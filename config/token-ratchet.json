@@ -706,7 +706,7 @@
     },
     "src/components/session/composer-shelf/composer-shelf.styles.ts": {
       "icon-metric": 10,
-      "line-height": 4
+      "line-height": 2
     },
     "src/components/session/auto-route-line.styles.ts": {
       "control-metric": 1,

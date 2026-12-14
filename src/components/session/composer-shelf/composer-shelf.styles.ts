@@ -240,7 +240,7 @@ export const shelfStyles = stylex.create({
   quiet: { color: vars["--aui-color-text-muted"] },
   pressed: { color: vars["--aui-color-text"] },
   /** The front item's action keeps its glyph and drops its word when narrow. */
-  actionWord: { display: { default: "inline", [NARROW]: "none" } },
+  actionWord: { fontSize: vars["--aui-font-size-body"], display: { default: "inline", [NARROW]: "none" } },
 
   // ── Queue list ──────────────────────────────────────────────────────
   queueIcon: { width: 14, height: 14, color: vars["--aui-color-text-muted"] },
@@ -339,8 +339,8 @@ export const shelfStyles = stylex.create({
   },
   itemDelivery: {
     margin: 0,
-    fontSize: vars["--aui-font-size-caption"],
-    lineHeight: "1rem",
+    fontSize: vars["--aui-font-size-body"],
+    lineHeight: vars["--aui-line-height-normal"],
     color: vars["--aui-color-text-muted"],
   },
   itemCaution: {
@@ -348,8 +348,8 @@ export const shelfStyles = stylex.create({
     overflow: "hidden",
     textOverflow: "ellipsis",
     whiteSpace: "nowrap",
-    fontSize: vars["--aui-font-size-caption"],
-    lineHeight: "1rem",
+    fontSize: vars["--aui-font-size-body"],
+    lineHeight: vars["--aui-line-height-normal"],
     color: vars["--aui-color-warning-text"],
   },
   itemMeta: {

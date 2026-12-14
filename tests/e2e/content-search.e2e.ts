@@ -67,3 +67,19 @@ test("new palette queries invalidate old message results", async ({ page }) => {
   await expect(page.locator("[data-content-search-result]")).toHaveCount(0);
   await expect(page.getByRole("status").filter({ hasText: "No matching messages." })).toBeVisible();
 });
+
+test("repository and time filters fit the narrow palette without clipping the query", async ({ page }) => {
+  await page.goto("/?stavePreview=command-palette&lang=en&theme=light");
+  await page.getByTestId("task-scope-all").click();
+  await page.evaluate(() => document.fonts.ready);
+  for (const width of [480, 1250]) {
+    await page.setViewportSize({width,height:800});
+    const control = page.getByText("7 days",{exact:true});
+    await control.click();
+    const box = await control.boundingBox();
+    expect(box).not.toBeNull();
+    expect(box!.x).toBeGreaterThan(0);
+    expect(box!.x+box!.width).toBeLessThan(width);
+    await page.getByText("Any time",{exact:true}).click();
+  }
+});

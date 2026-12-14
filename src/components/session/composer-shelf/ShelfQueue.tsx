@@ -90,6 +90,7 @@ export interface ComposerShelfQueueProps {
   onClearAll?: () => void;
   onReorder?: (move: QueuedTurnMove) => void;
   /** Why the queue is holding instead of sending on its own; null while it drains. */
+  autoResume?: boolean;
   pause?: QueuePauseReason | null;
   /** Release a paused queue and send it in order. */
   onResume?: () => void;
@@ -560,6 +561,10 @@ function QueueItem(
         {dispatch.mismatchesComposer ? (
           <p className={sx(styles.itemCaution)}>{dispatch.caption}</p>
         ) : null}
+        {props.pause ? <p className={sx(styles.itemDelivery)}>
+          {props.pause === "restart" ? i18n.t("composer:editing.manual") :
+            props.autoResume ? i18n.t("composer:editing.automatic") : i18n.t("composer:editing.limit")}
+        </p> : null}
         {delivery ? <p className={sx(styles.itemDelivery)}>{i18n.t(DELIVERY_KEYS[delivery])}</p> : null}
       </div>
       {attachments ? <span className={sx(styles.itemMeta)}>{attachments}</span> : null}

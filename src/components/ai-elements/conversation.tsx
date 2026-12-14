@@ -683,6 +683,7 @@ interface ConversationVirtualListProps<T> {
   restoreItemIndex?: number;
   restoreItemId?: string;
   restoreItemOffset?: number;
+  onReadingLayoutChange?: (container: HTMLDivElement) => void;
   listRef?: MutableRefObject<VirtuosoHandle | null>;
 }
 
@@ -698,7 +699,7 @@ export function ConversationVirtualList<T>(
   } = useConversationContext();
   const virtuosoRef = useRef<VirtuosoHandle | null>(null);
   // Guard flag: while restoring to bottom, suppress Virtuoso's transient
-  // "not-at-bottom" reports that would disable followOutput prematurely.
+  // "not-at-bottom" reports that would disable following prematurely.
   const isRestoringRef = useRef(false);
   const lastForceScrollRequestRef = useRef<{
     scope?: string | number;
@@ -860,11 +861,15 @@ export function ConversationVirtualList<T>(
     };
   }, [containerEl, lastIndex, stickToBottomRef]);
 
+  const { onReadingLayoutChange } = props;
   const handleTotalListHeightChanged = useCallback(() => {
+    if (containerEl && !stickToBottomRef.current) {
+      if (isMeasurableScrollContainer(containerEl)) onReadingLayoutChange?.(containerEl);
+      return;
+    }
     if (
       !containerEl ||
       lastIndex < 0 ||
-      !stickToBottomRef.current ||
       getDistanceFromBottom(containerEl) <= AT_BOTTOM_THRESHOLD
     ) {
       return;
@@ -878,7 +883,7 @@ export function ConversationVirtualList<T>(
         setContainerResizeTick((current) => current + 1);
       }
     });
-  }, [containerEl, lastIndex, stickToBottomRef]);
+  }, [containerEl, lastIndex, onReadingLayoutChange, stickToBottomRef]);
 
   useEffect(() => {
     return () => {
@@ -980,7 +985,7 @@ export function ConversationVirtualList<T>(
       if (lastIndex < 0) {
         return;
       }
-      // Enable stickToBottom so followOutput keeps pinning new content.
+      // Enable stickToBottom so the list keeps pinning new content.
       stickToBottomRef.current = true;
       isRestoringRef.current = true;
       virtuosoRef.current?.scrollToIndex({
@@ -1070,7 +1075,7 @@ export function ConversationVirtualList<T>(
     };
 
     if (shouldForceRestoreBottom) {
-      // Re-enable stickToBottom so Virtuoso's followOutput keeps pinning new
+      // Re-enable stickToBottom so the list keeps pinning new
       // content after this forced restore (e.g. during streaming).
       stickToBottomRef.current = true;
       restoreToBottom("force-scroll-key");
@@ -1106,7 +1111,7 @@ export function ConversationVirtualList<T>(
         // race against its layout pipeline and end up with a stale
         // scrollHeight.
         const timerId = window.setTimeout(() => {
-          restoreToBottom("list-scope-change");
+          if (stickToBottomRef.current) restoreToBottom("list-scope-change");
         }, 60);
         return () => {
           window.clearTimeout(timerId);
@@ -1185,13 +1190,6 @@ export function ConversationVirtualList<T>(
     [setAtBottom],
   );
 
-  // Virtuoso's followOutput keeps the list pinned to the bottom when new content
-  // is appended and the user was already at the bottom. This replaces the manual
-  // auto-scroll logic that was causing jitter via cascading scroll commands.
-  const followOutput = useCallback(() => {
-    return stickToBottomRef.current ? "auto" : false;
-  }, []);
-
   return (
     <Virtuoso
       key={props.listKey}
@@ -1216,7 +1214,10 @@ export function ConversationVirtualList<T>(
       atBottomThreshold={AT_BOTTOM_THRESHOLD}
       atBottomStateChange={handleAtBottomChange}
       totalListHeightChanged={handleTotalListHeightChanged}
-      followOutput={followOutput}
+      // The resize and list effects above own following. A callback here
+      // still lets Virtuoso jump to the end on viewport changes before the
+      // scroll event can release the reader from the bottom.
+      followOutput={false}
       computeItemKey={props.itemKey}
       components={components}
       itemContent={props.itemContent}
