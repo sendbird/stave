@@ -34,6 +34,7 @@ export interface TraceToolSummary {
 
 const TRACE_SUMMARY_MAX_LENGTH = 160;
 const TRACE_COMMAND_SUMMARY_MAX_LENGTH = 84;
+const APPROVAL_COMMAND_SUMMARY_MAX_LENGTH = 200;
 
 // A display excerpt only. Do not parse shell syntax or change what runs.
 function commandExcerpt(raw: string): string | null {
@@ -120,6 +121,7 @@ export function normalizeTraceToolName(toolName: string) {
 export function deriveTraceToolSummary(args: {
   toolName: string;
   input: string;
+  surface?: "trace" | "approval";
 }): TraceToolSummary | null {
   const normalizedToolName = normalizeTraceToolName(args.toolName);
   const parsed = parseToolInputRecord(args.input);
@@ -135,7 +137,9 @@ export function deriveTraceToolSummary(args: {
     maxLength: number,
   ): TraceToolSummary | null {
     const raw = match?.value ?? args.input;
-    const text = kind === "command" ? commandExcerpt(raw) : getTrimmedPreview(raw, maxLength);
+    const text = kind === "command" && args.surface !== "approval"
+      ? commandExcerpt(raw)
+      : getTrimmedPreview(raw, maxLength);
     if (!text) {
       return null;
     }
@@ -165,7 +169,7 @@ export function deriveTraceToolSummary(args: {
       return fromField(
         "command",
         matchStringField(parsed, ["command"]),
-        TRACE_COMMAND_SUMMARY_MAX_LENGTH,
+        APPROVAL_COMMAND_SUMMARY_MAX_LENGTH,
       );
     case "read":
     case "write":
