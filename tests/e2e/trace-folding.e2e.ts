@@ -259,16 +259,26 @@ test("a find jump releases to the earlier folded state, and the failure filter r
   await expect(target).toBeFocused();
   await expect(header).toHaveAttribute("aria-expanded", "true");
   await expect(notes).toHaveCount(0);
-  // The jump is over; the history stays open for reading until the reader folds it.
+  // Keep the jump visible for reading, then release it when Find closes.
   await page.waitForTimeout(300);
   await expect(header).toHaveAttribute("aria-expanded", "true");
-  await header.click();
+  await query.press("Escape");
   await expect(header).toHaveAttribute("aria-expanded", "false");
   await expect(notes).toBeVisible();
   await expect(message.locator("[data-tool-use-id]")).toHaveCount(0);
 
-  // The reader opens the history; the failure filter borrows the view and gives it back.
+  // A history opened explicitly survives both a new query and closing Find.
   await header.click();
+  await page.getByRole("button", { name: "Find in conversation", exact: true }).click();
+  await query.fill("fresh snapshot");
+  await expect(page.getByRole("search").getByRole("status")).toHaveText(/\/ 1$/);
+  await query.press("Enter");
+  await expect(target).toBeFocused();
+  await query.fill("");
+  await query.press("Escape");
+  await expect(header).toHaveAttribute("aria-expanded", "true");
+
+  // The failure filter borrows the view and gives it back.
   await expect(message.locator("[data-tool-use-id]")).toHaveCount(24);
   const failures = message.getByRole("button", { name: "1 failed call" });
   await failures.click();

@@ -513,6 +513,7 @@ export function AssistantMessageBody(args: {
   revealToolUseId?: string;
   /** A decision linked from the return summary, including an answered approval. */
   revealRequestId?: string;
+  findTrace?: boolean;
   /** An indexed prose or tool-name match inside the trace. */
   revealTraceEntryId?: string;
 }) {
@@ -593,9 +594,15 @@ export function AssistantMessageBody(args: {
     return history.filter((entry) => shown.has(entry));
   }, [failuresOpen, failures, history, pinned]);
   useEffect(() => {
-    // The jump borrows the history; the reader's own choice stays as it was.
-    if (revealsHistory) setDisclosure(holdTraceReveal);
-  }, [revealsHistory]);
+    // A focus request lasts only a few frames. Find owns the reveal until
+    // the match changes or Find closes, preserving any manual toggles.
+    if (revealsHistory && !args.findTrace) setDisclosure(holdTraceReveal);
+  }, [revealsHistory, args.findTrace]);
+  useEffect(() => {
+    if (!args.findTrace) return;
+    setDisclosure(holdTraceReveal);
+    return () => setDisclosure((state) => state.revealHold ? { choice: state.choice } : state);
+  }, [args.findTrace]);
   const hasPendingOrAnsweredQuestions = trace.entries.some((entry) => entry.kind === "user_input");
   const turnSources = useMemo(
     () => (isActivelyStreaming ? [] : collectTurnWebSources(message.parts)),
