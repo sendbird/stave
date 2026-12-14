@@ -1,5 +1,5 @@
 import { createContext, useContext, type ReactNode } from "react";
-import { sx } from "@/components/aui/utils/stylex";
+import { sx, type XstyleProp } from "@/components/aui/utils/stylex";
 import { transcriptWideStyles as styles } from "./transcript-wide.styles";
 
 /**
@@ -25,17 +25,17 @@ export function TranscriptWideScope(props: {
 /**
  * A table: in a reply's top level it grows past the column only as far as its
  * columns need, centred on the column's axis and capped by the wide measure
- * and the transcript's gutters; elsewhere it is drawn as-is. Code blocks,
+ * and the transcript's gutters; elsewhere it stays in its parent measure. Code blocks,
  * diagrams and cards never take this path: they keep the column's edges and
  * scroll or scale inside them.
  */
-export function TranscriptWideBlock(props: { children?: ReactNode }) {
+export function TranscriptWideBlock(props: { children?: ReactNode } & XstyleProp) {
   const wide = useContext(TranscriptWideContext);
   if (!wide) {
-    return <>{props.children}</>;
+    return <div className={sx(props.xstyle)}>{props.children}</div>;
   }
   return (
-    <div className={sx(styles.lane)} data-transcript-wide="">
+    <div className={sx(styles.lane, props.xstyle)} data-transcript-wide="">
       <div className={sx(styles.breakout)}>{props.children}</div>
     </div>
   );

@@ -216,6 +216,10 @@ export const markdownStyles = stylex.create({
     textDecorationLine: "underline",
     textUnderlineOffset: 2,
   },
+  // Only the outer block can tell whether more Markdown follows the table.
+  tableBlock: {
+    marginBlockEnd: { default: MARKDOWN_BLOCK_GAP, ":last-child": 0 },
+  },
   /*
    * Sized by its content: at least the box it sits in, wider only as far as
    * its columns need. Columns take widths from their content, words stay
@@ -225,8 +229,6 @@ export const markdownStyles = stylex.create({
    * may grow.
    */
   table: {
-    marginTop: 0,
-    marginBottom: { default: MARKDOWN_BLOCK_GAP, ":last-child": 0 },
     inlineSize: "auto",
     minInlineSize: "100%",
     tableLayout: "auto",

@@ -608,7 +608,7 @@ const markdownComponents: Components = {
       [isStreamingBlock, node],
     );
     const renderTable = (content: ReactNode, toolbar?: ReactNode) => (
-      <TranscriptWideBlock>
+      <TranscriptWideBlock xstyle={styles.tableBlock}>
         {toolbar}
         <Table xstyle={styles.table}>
           {content}
