@@ -406,6 +406,73 @@ describe("a turn that finishes during a workspace transition stays finished", ()
     expectFinished(state.workspaceRuntimeCacheById["ws-main"], "task-main");
   });
 
+  test.each(["select", "cancel", "leave"] as const)("workspace selection during repository hydration (%s)", async (action) => {
+    const hold = createHold();
+    const otherPath = "/tmp/other-project";
+    const other = repositoryState(["other-main", "other-feature"]).recentRepositories[0]!;
+    const targetPath = `${otherPath}/feature`;
+    installWindow({
+      persistence: {
+        listWorkspaces: async () => {
+          await hold.wait();
+          return { ok: true, rows: other.workspaces };
+        },
+        loadWorkspace: async () => ({ ok: true, snapshot: null }),
+        loadWorkspaceShell: async ({ workspaceId }: { workspaceId: string }) => ({
+          ok: true,
+          shell: shell(`task-${workspaceId}`, 0),
+        }),
+        upsertWorkspace: async () => ({ ok: true }),
+      },
+    });
+    const store = await loadStore();
+    const initial = repositoryState(["ws-main"]);
+    store.setState({
+      ...store.getInitialState(),
+      ...initial,
+      recentRepositories: [...initial.recentRepositories, {
+        ...other,
+        repositoryPath: otherPath,
+        workspacePathById: { "other-main": otherPath, "other-feature": targetPath },
+      }],
+    });
+    const opening = store.getState().openRepository({ repositoryPath: otherPath });
+    pending = opening;
+    await within(hold.reached, "the destination repository's workspace inventory");
+    expect(store.getState().hasHydratedWorkspaces).toBe(false);
+    const controller = new AbortController();
+    const selecting = store.getState().switchWorkspace({
+      workspaceId: "other-feature",
+      ...(action === "cancel" ? { stayOnSurface: controller.signal } : {}),
+    });
+    const selection = action === "cancel"
+      ? selecting.catch((error: unknown) => error)
+      : selecting;
+    pending = Promise.all([opening, selection]);
+    if (action === "cancel") controller.abort();
+    const thirdPath = "/tmp/third-project";
+    if (action === "leave") {
+      await within(store.getState().openRepository({ repositoryPath: thirdPath }), "opening the third project");
+    }
+    hold.release();
+    await within(pending, "repository and workspace selection");
+    if (action === "cancel") expect(await selection).toHaveProperty("name", "AbortError");
+
+    const { repositoryPath, activeWorkspaceId, activeTaskId, hasHydratedWorkspaces } = store.getState();
+    expect(hasHydratedWorkspaces).toBe(true);
+    if (action === "leave") {
+      expect(repositoryPath).toBe(thirdPath);
+      expect(store.getState().workspacePathById[activeWorkspaceId]).toBe(thirdPath);
+      return;
+    }
+    expect({ repositoryPath, activeWorkspaceId, activeTaskId, hasHydratedWorkspaces }).toEqual({
+      repositoryPath: otherPath,
+      activeWorkspaceId: action === "select" ? "other-feature" : "other-main",
+      activeTaskId: action === "select" ? "task-other-feature" : "task-other-main",
+      hasHydratedWorkspaces: true,
+    });
+  });
+
   test("a turn finishing after a project switch collects memory for its own repository", async () => {
     const otherPath = "/tmp/other-project";
     memoryDatabase = new Database(":memory:");

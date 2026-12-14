@@ -87,7 +87,7 @@ describe("agent run send path", () => {
     const starts: unknown[] = [];
     registerAgentRunBridge({
       activeAgentRun: () => loaded ? { id: "existing", agentOrigin: true } : undefined,
-      ensureWorkspaceLoaded: async () => { await ready; loaded = true; },
+      resolveActiveAgentRun: async () => { await ready; loaded = true; return { id: "existing", agentOrigin: true }; },
       start: async (input) => { starts.push(input); return { ok: false, agentRun: null }; },
       cancel: async () => ({ ok: true, agentRun: null }), watchFirstPrompt: () => {},
     } as AgentRunBridge);
@@ -108,9 +108,10 @@ describe("agent run send path", () => {
     const starts: AgentRunStartArgs[] = [];
     registerAgentRunBridge({
       activeAgentRun: () => loaded ? null : undefined,
-      ensureWorkspaceLoaded: async () => {
+      resolveActiveAgentRun: async () => {
         if (outcome === "failed") throw new Error("load failed");
         loaded = outcome === "absent";
+        return loaded ? null : undefined;
       },
       start: async (input) => { starts.push(input); return { ok: true, agentRun: { agentRun: { id: "new" } } as AgentRunDetail }; },
       cancel: async () => ({ ok: true, agentRun: null }), watchFirstPrompt: () => {},
@@ -132,7 +133,7 @@ describe("agent run send path", () => {
     let starts = 0;
     registerAgentRunBridge({
       activeAgentRun: () => loaded ? { id: "existing", agentOrigin: true } : undefined,
-      ensureWorkspaceLoaded: async () => { await ready; loaded = true; },
+      resolveActiveAgentRun: async () => { await ready; loaded = true; return { id: "existing", agentOrigin: true }; },
       start: async () => { starts++; return { ok: false, agentRun: null }; },
       cancel: async () => ({ ok: true, agentRun: null }), watchFirstPrompt: () => {},
     });

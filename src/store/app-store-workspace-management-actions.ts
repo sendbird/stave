@@ -68,6 +68,18 @@ import {
 let workspaceSwitchMetricTokenCounter = 0;
 let workspaceIdentityRequestTokenCounter = 0;
 let activeWorkspaceIdentityRequestToken = 0;
+let pendingWorkspaceHydration: { repositoryPath: string | null; promise: Promise<void> } | null = null;
+
+export function runWorkspaceHydration(
+  repositoryPath: string | null,
+  hydrate: (repositoryPath: string | null) => Promise<void>,
+) {
+  const promise = hydrate(repositoryPath).finally(() => {
+    if (pendingWorkspaceHydration?.promise === promise) pendingWorkspaceHydration = null;
+  });
+  pendingWorkspaceHydration = { repositoryPath, promise };
+  return promise;
+}
 
 export function beginWorkspaceIdentityRequest() {
   workspaceIdentityRequestTokenCounter += 1;
@@ -488,6 +500,17 @@ export function createWorkspaceManagementActions(args: {
     },
     switchWorkspace: async ({ workspaceId, stayOnSurface }) => {
       stayOnSurface?.throwIfAborted();
+      const repositoryPath = get().repositoryPath;
+      const hydration = pendingWorkspaceHydration;
+      if (!get().hasHydratedWorkspaces && hydration && (
+        hydration.repositoryPath === repositoryPath || hydration.repositoryPath === null
+      )) {
+        // A workspace switch takes the same identity token as hydration.
+        // Wait for this repository's inventory so the switch cannot discard it.
+        await hydration.promise;
+        stayOnSurface?.throwIfAborted();
+        if (!get().hasHydratedWorkspaces || get().repositoryPath !== repositoryPath) return;
+      }
       const current = get();
       if (workspaceId === current.activeWorkspaceId) {
         if (!stayOnSurface && current.activeAppSurface.kind !== "workspace") {

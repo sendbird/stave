@@ -216,7 +216,11 @@ To start from existing material such as a Jira issue, a PR or a report, use **Ki
 Paste a link or a description and select **Resolve source**: Stave reads it and proposes the branch, label, Information panel links, and the first task's model and prompt. Edit anything before creating.
 **Skip AI** proposes the same from the link and text alone, without an AI.
 In **Who**, pick **Me** or a saved agent. In **Where**, pick a new workspace or the **Current workspace**. Confirm Kickoff to close the dialog and follow preparation in a toast. With **Start now** on, Stave sends the prompt in its assigned workspace after setup. Turn **Start now** off to keep it as a draft. Choose **Open** on the completion toast to see the task.
+
 If the workspace is created but saving it to the list fails, the first prompt is held. The preparation steps show the failed row with **Retry**; once a retry saves it, the same task sends its first prompt once. If that prompt already started meanwhile, it is not sent again.
+
+If an agent run cannot start, open the task from the warning to review its saved draft. If a failed message appears in the conversation, you can retry it there.
+
 Screens: [Kick off workspace](https://github.com/sendbird/stave/blob/main/docs/screenshots/guide/en/kickoff.png)
 
 ## 2. Open a task and send a request
