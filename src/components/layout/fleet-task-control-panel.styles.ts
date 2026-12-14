@@ -15,6 +15,7 @@ export const controlPanelStyles = stylex.create({
     paddingBlock: vars["--aui-space-12"],
     paddingInline: vars["--aui-space-16"],
   },
+  embedded: { backgroundColor: "transparent", borderTopWidth: 0, paddingBlock: 0, paddingInline: 0 },
   header: {
     alignItems: "flex-start",
     display: "flex",
@@ -34,7 +35,7 @@ export const controlPanelStyles = stylex.create({
   },
   subtitle: {
     color: vars["--aui-color-text-muted"],
-    fontSize: vars["--aui-font-size-caption"],
+    fontSize: vars["--aui-font-size-body"],
     marginTop: vars["--aui-space-2"],
   },
   headerActions: {
@@ -74,7 +75,7 @@ export const controlPanelStyles = stylex.create({
     borderStyle: "solid",
     borderWidth: vars["--aui-border-width-hairline"],
     color: vars["--aui-color-warning-text"],
-    fontSize: vars["--aui-font-size-caption"],
+    fontSize: vars["--aui-font-size-body"],
     marginTop: vars["--aui-space-12"],
     paddingBlock: vars["--aui-space-8"],
     paddingInline: vars["--aui-space-12"],
@@ -90,12 +91,12 @@ export const controlPanelStyles = stylex.create({
   },
   replyLabel: {
     color: vars["--aui-color-text"],
-    fontSize: vars["--aui-font-size-caption"],
+    fontSize: vars["--aui-font-size-body"],
     fontWeight: vars["--aui-font-weight-medium"],
   },
   replyHint: {
     color: vars["--aui-color-text-muted"],
-    fontSize: vars["--aui-font-size-caption"],
+    fontSize: vars["--aui-font-size-body"],
     marginTop: vars["--aui-space-2"],
   },
   replyInput: {
@@ -118,7 +119,7 @@ export const controlPanelStyles = stylex.create({
     borderStyle: "solid",
     borderWidth: vars["--aui-border-width-hairline"],
     color: vars["--aui-color-text-muted"],
-    fontSize: vars["--aui-font-size-caption"],
+    fontSize: vars["--aui-font-size-body"],
     marginTop: vars["--aui-space-12"],
     paddingBlock: vars["--aui-space-8"],
     paddingInline: vars["--aui-space-12"],
@@ -136,14 +137,14 @@ export const controlPanelStyles = stylex.create({
   },
   turnText: {
     color: vars["--aui-color-text-muted"],
-    fontSize: vars["--aui-font-size-caption"],
+    fontSize: vars["--aui-font-size-body"],
     minWidth: 0,
   },
   turnId: {
     fontFamily: vars["--aui-font-mono"],
   },
   status: {
-    fontSize: vars["--aui-font-size-caption"],
+    fontSize: vars["--aui-font-size-body"],
     marginTop: vars["--aui-space-8"],
     minHeight: 16,
   },

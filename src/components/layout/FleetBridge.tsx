@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, ArrowRight, CircleAlert, ListChecks } from "lucide-react";
+import { Activity as Pulse, ArrowLeft, ArrowRight, ChevronRight, CircleAlert, CircleHelp, Clock3, GitBranch, Inbox, ListChecks } from "lucide-react";
 import { Button as AuiButton } from "@/components/aui/components/Button";
+import { controlIconSizes } from "@/components/aui/recipes/control-metrics";
 import { transition } from "@/components/aui/recipes/transition";
 import { useTranslation } from "@/i18n";
 import { formatDuration, formatDateTime } from "@/i18n/format";
@@ -47,6 +48,7 @@ interface Props {
 }
 
 const filters = ["all", "attention", "progress", "results", "problems"] as const;
+const filterIcons = { all: Inbox, attention: CircleHelp, progress: Pulse, results: ListChecks, problems: CircleAlert };
 type Entry = { key: string; conversation?: BridgeRow } & ReturnType<typeof bridgeSignals>[number];
 type View = { filter: BridgeFilter; query: string; key: string | null; index: number; expanded: boolean };
 const initial: View = { filter: "all", query: "", key: null, index: 0, expanded: false };
@@ -78,10 +80,10 @@ function useSummary(entry: Entry) {
 
 function Activity({ row }: { row: FleetTaskRow }) {
   const live = useAppStore((s) => s.providerTurnActivityByTask[row.task.id]);
-  return live && live.turnId === row.activeTurnId ? <FleetTaskActivityLine activity={live} status={row.status} /> : null;
+  return live && live.turnId === row.activeTurnId ? <FleetTaskActivityLine xstyle={styles.activity} activity={live} status={row.status} /> : null;
 }
 
-function Summary({ entry, nowMs, owners }: Pick<Props, "nowMs" | "owners"> & { entry: Entry }) {
+function Summary({ entry, nowMs, owners, selected }: Pick<Props, "nowMs" | "owners"> & { entry: Entry; selected: boolean }) {
   const { t } = useTranslation(["fleet"]);
   const { state, title, place, label, reason } = useSummary(entry);
   const conversation = entry.conversation;
@@ -90,15 +92,20 @@ function Summary({ entry, nowMs, owners }: Pick<Props, "nowMs" | "owners"> & { e
   const age = since ? nowMs - Date.parse(since) : 0;
   const requests = conversation?.requests.length ?? 0;
   return <>
-    <StateMark state={state} motion="still" />
-    <span className={sx(styles.title)}>{title}</span>
-    <span className={sx(styles.status)}>{requests > 1 ? t("fleet:bridge.requests", { count: requests }) : label}</span>
-    {reason ? <span className={sx(styles.reason)}>{reason}</span> :
+    <StateMark state={state} size="md" motion="still" />
+    <span className={sx(styles.title)} title={title}>{title}</span>
+    <span className={sx(styles.status)}>{requests > 1 ? t("fleet:bridge.requests", { count: requests }) : label}
+      <ChevronRight aria-hidden size={controlIconSizes.lg} className={sx(!selected && styles.hidden)} />
+    </span>
+    {reason ? <span className={sx(styles.reason)} title={reason}>{reason}</span> :
       conversation?.row.activeTurnId && <span className={sx(styles.reason)}><Activity row={conversation.row} /></span>}
-    <span className={sx(styles.meta)}>{place}
-      {owner && " · " + FLEET_TASK_OWNER_LABEL[owner]}
-      {age > 0 && entry.attention && " · " + t("fleet:taskActivity.waiting", { duration: formatDuration(age) })}
-      {entry.results && state !== "ready" && " · " + t("fleet:bridge.results")}
+    <span className={sx(styles.meta, selected && styles.selectedMeta)}>
+      <span className={sx(styles.source)} title={place}>{place}</span>
+      {owner && <span>{FLEET_TASK_OWNER_LABEL[owner]}</span>}
+      {entry.results && state !== "ready" && <span>{t("fleet:bridge.results")}</span>}
+      {age > 0 && entry.attention && <span className={sx(styles.age)}>
+        <Clock3 size={controlIconSizes.sm} aria-hidden />{t("fleet:taskActivity.waiting", { duration: formatDuration(age) })}
+      </span>}
     </span>
   </>;
 }
@@ -176,14 +183,14 @@ function Details({ entry, back, next, reviewing, switchRef }: { switchRef: { cur
       <Button type="button" variant="ghost" size="sm" xstyle={styles.mobile} onClick={back}>
         <ArrowLeft aria-hidden />{t("fleet:bridge.back")}
       </Button>
-      <StateMark state={state} motion="still" />{label}
+      <StateMark state={state} size="md" motion="still" label={label} showLabel labelXstyle={styles.activity} />
       <span className={sx(styles.spacer)} />
       {target && <Button size="sm" variant="outline" onClick={openTask}>{t("fleet:fleetTaskControlPanel.openTask")}</Button>}
       {next && <Button size="sm" variant="ghost" onClick={next}>{reviewing ? t("fleet:bridge.nextResult") : t("fleet:bridge.next")}<ArrowRight aria-hidden /></Button>}
     </div>
     <div className={sx(styles.content)}>
       <h2 className={sx(styles.heading)}>{title}</h2>
-      {place}
+      {place && <span className={sx(styles.location)}><GitBranch size={controlIconSizes.md} aria-hidden />{place}</span>}
       {entry.conversation?.run && <span title={entry.conversation.run.agentRun.id}>
         {t("fleet:bridge.run", { id: entry.conversation.run.agentRun.id.slice(-8) })}
       </span>}
@@ -221,7 +228,9 @@ function Details({ entry, back, next, reviewing, switchRef }: { switchRef: { cur
     ))}
     {(expected || entry.attention) && controls}
     {result && <div className={sx(styles.content)} key={result.turnId}>
-      <strong>{row?.activeTurnId ? t("fleet:bridge.previous") : t("fleet:bridge.latest")}</strong>{formatDateTime(result.createdAt)}
+      <ListChecks aria-hidden size={controlIconSizes.lg} />
+      <strong className={sx(styles.resultLabel)}>{row?.activeTurnId ? t("fleet:bridge.previous") : t("fleet:bridge.latest")}</strong>
+      <time dateTime={result.createdAt}>{formatDateTime(result.createdAt)}</time>
       <p className={sx(styles.summary)}>{result.summary}</p>
       <div className={sx(styles.evidence)}>
         <RunEvidence result={result} onShowTurn={() => void focus({
@@ -297,7 +306,7 @@ export function FleetBridge(props: Props) {
   }, [selected]);
   const index = selected ? shown.indexOf(selected) : -1;
   const keys = useMemo(() => shown.map((entry) => entry.key), [shown]);
-  const windowed = useWindowedList({ keys, estimateSize: 82, overscan: 350, initialCount: 18,
+  const windowed = useWindowedList({ keys, estimateSize: 100, overscan: 350, initialCount: 18,
     insetStart: () => searchBar.current?.offsetHeight ?? 0,
     pinnedKeys: key ? [key] : [] });
   useLayoutEffect(() => {
@@ -412,13 +421,14 @@ export function FleetBridge(props: Props) {
   }}>
     <div className={sx(styles.bar)} data-bridge-filters="" role="group" aria-label={t("fleet:bridge.label")}>
       {filters.map((name) => {
+        const Icon = filterIcons[name];
         const count = name === "all" ? entries.length : entries.filter((entry) => entry[name]).length;
         if (name === "problems" && !count && filter !== name) return null;
         return <Button key={name} size="sm" xstyle={styles.action} data-bridge-filter={name}
           variant={name === filter ? "secondary" : "ghost"} aria-pressed={name === filter}
           onClick={() => reset(name, "")}>
-          {name === "problems" && <CircleAlert aria-hidden />}
-          {t(`fleet:bridge.${name}`)} {checking || failed ? "…" : count}
+          <Icon aria-hidden />
+          {t(`fleet:bridge.${name}`)} <span className={sx(styles.count)}>{checking || failed ? "…" : count}</span>
         </Button>;
       })}
       {checking && <span role="status">{t("fleet:bridge.checking")}</span>}
@@ -441,7 +451,7 @@ export function FleetBridge(props: Props) {
               aria-pressed={entry === selected} tabIndex={entry === selected || !selected && !slot.index ? 0 : -1}
               xstyle={[styles.row, entry === selected && styles.selected, focusRing.ringInset, transition.colors]}
               onClick={() => choose(slot.index)}>
-              <Summary entry={entry} nowMs={nowMs} owners={owners} />
+              <Summary selected={entry === selected} entry={entry} nowMs={nowMs} owners={owners} />
             </AuiButton>;
           })}
         </div>

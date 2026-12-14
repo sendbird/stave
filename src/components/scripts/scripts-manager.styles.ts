@@ -55,10 +55,10 @@ export const managerStyles = stylex.create({
     borderRadius: vars["--aui-radius-full"],
     paddingInline: vars["--aui-space-8"],
     paddingBlock: 0,
-    fontSize: vars["--aui-font-size-micro"],
+    fontSize: vars["--aui-font-size-body"],
   },
   subtitle: {
-    fontSize: vars["--aui-font-size-caption"],
+    fontSize: vars["--aui-font-size-body"],
     lineHeight: "1.25rem",
     color: vars["--aui-color-text-muted"],
   },

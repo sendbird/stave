@@ -37,13 +37,13 @@ export const taskSourceContextNoticeStyles = stylex.create({
     fontWeight: vars["--aui-font-weight-medium"],
     color: vars["--aui-color-text"],
   },
-  subtitle: { fontSize: vars["--aui-font-size-caption"], color: vars["--aui-color-text-muted"] },
+  subtitle: { fontSize: vars["--aui-font-size-body"], color: vars["--aui-color-text-muted"] },
   clearButton: {
     flexShrink: 0,
     borderRadius: vars["--aui-radius-control"],
     paddingInline: vars["--aui-space-8"],
     paddingBlock: vars["--aui-space-4"],
-    fontSize: vars["--aui-font-size-caption"],
+    fontSize: vars["--aui-font-size-body"],
     fontWeight: vars["--aui-font-weight-medium"],
     color: {
       default: vars["--aui-color-text-muted"],
@@ -66,7 +66,7 @@ export const taskSourceContextNoticeStyles = stylex.create({
     backgroundColor: vars["--aui-color-warning-soft"],
     paddingInline: "0.625rem",
     paddingBlock: "0.375rem",
-    fontSize: vars["--aui-font-size-caption"],
+    fontSize: vars["--aui-font-size-body"],
     color: vars["--aui-color-text"],
   },
   staleIcon: {
@@ -80,7 +80,7 @@ export const taskSourceContextNoticeStyles = stylex.create({
   refreshButton: {
     marginTop: vars["--aui-space-4"],
     borderRadius: vars["--aui-radius-control"],
-    fontSize: vars["--aui-font-size-caption"],
+    fontSize: vars["--aui-font-size-body"],
     fontWeight: vars["--aui-font-weight-medium"],
     textDecorationLine: "underline",
     textUnderlineOffset: "2px",
@@ -102,7 +102,7 @@ export const taskSourceContextNoticeStyles = stylex.create({
     gap: vars["--aui-space-4"],
     borderRadius: vars["--aui-radius-control"],
     paddingBlock: vars["--aui-space-4"],
-    fontSize: vars["--aui-font-size-caption"],
+    fontSize: vars["--aui-font-size-body"],
     fontWeight: vars["--aui-font-weight-medium"],
     color: {
       default: vars["--aui-color-text-muted"],
@@ -140,13 +140,13 @@ export const taskSourceContextNoticeStyles = stylex.create({
   attachedTitle: {
     minWidth: 0,
     flex: 1,
-    fontSize: vars["--aui-font-size-caption"],
+    fontSize: vars["--aui-font-size-body"],
     fontWeight: vars["--aui-font-weight-medium"],
     color: vars["--aui-color-text"],
   },
   staleTag: {
     marginLeft: "0.375rem",
-    fontSize: vars["--aui-font-size-micro"],
+    fontSize: vars["--aui-font-size-body"],
     fontWeight: vars["--aui-font-weight-regular"],
     color: vars["--aui-color-warning"],
   },
@@ -168,7 +168,7 @@ export const taskSourceContextNoticeStyles = stylex.create({
     whiteSpace: "pre-wrap",
     overflowWrap: "break-word",
     fontFamily: vars["--aui-font-sans"],
-    fontSize: vars["--aui-font-size-caption"],
+    fontSize: vars["--aui-font-size-body"],
     lineHeight: "1.25rem",
     color: vars["--aui-color-text-muted"],
   },

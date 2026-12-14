@@ -25,7 +25,6 @@ import { transition } from "@/components/aui/recipes/transition";
 import { cx, sx } from "@/components/aui/utils/stylex";
 import { MessageAction, MessageResponse } from "@/components/ai-elements/message";
 import { MESSAGE_BODY_LINE_HEIGHT } from "@/components/ai-elements/message-styles";
-import { MessageTextScaleContext, scaleMessageFontSize } from "@/components/ai-elements/message-text-scale";
 import { agentRunStyles as styles } from "./agent-runs.styles";
 
 /** A user message an agent run started: the user's own words and Stave's instructions. */
@@ -270,22 +269,17 @@ export function AgentRunPromptRow({
 
 /**
  * The prompt itself: Markdown, read with the conversation's own renderer at
- * the panel scale, as `CollapsibleResponse` quotes a subagent's assignment.
+ * the chosen reading size, as `CollapsibleResponse` quotes a subagent's assignment.
  * Shown whole once asked for, like that component's "Show all": a capped box
  * would nest a second scroller in the transcript, and its settled fade dims
  * the prompt's first heading before the reader has scrolled at all.
  */
 function AgentRunPromptBody({ text }: { text: string }) {
-  const fontSize = scaleMessageFontSize(
-    "panel",
-    useAppStore((state) => state.settings.messageFontSize),
-  );
+  const fontSize = useAppStore((state) => state.settings.messageFontSize);
   return (
-    <MessageTextScaleContext.Provider value="panel">
-      <div className={sx(styles.promptMarkdown)} style={{ fontSize: `${fontSize}px`, lineHeight: MESSAGE_BODY_LINE_HEIGHT }}>
-        <MessageResponse>{text}</MessageResponse>
-      </div>
-    </MessageTextScaleContext.Provider>
+    <div className={sx(styles.promptMarkdown)} style={{ fontSize: `${fontSize}px`, lineHeight: MESSAGE_BODY_LINE_HEIGHT }}>
+      <MessageResponse>{text}</MessageResponse>
+    </div>
   );
 }
 

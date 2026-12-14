@@ -5,7 +5,7 @@ export const resultStyles = stylex.create({
   // The right rail already paints the surface and pads it. Repeating both here
   // drew a second card inside the first one, so the panel owns layout only.
   panel: { minWidth: 0 },
-  agentReport: { marginBottom: vars["--aui-space-12"], fontSize: vars["--aui-font-size-caption"], color: vars["--aui-color-text-muted"] },
+  agentReport: { marginBottom: vars["--aui-space-12"], fontSize: vars["--aui-font-size-body"], color: vars["--aui-color-text-muted"] },
   heading: {
     margin: 0,
     fontSize: vars["--aui-font-size-body"],
@@ -150,7 +150,7 @@ export const resultStyles = stylex.create({
     paddingTop: vars["--aui-space-8"],
   },
   caption: {
-    fontSize: vars["--aui-font-size-caption"],
+    fontSize: vars["--aui-font-size-body"],
     lineHeight: vars["--aui-line-height-tight"],
     color: vars["--aui-color-text-muted"],
   },
@@ -173,7 +173,7 @@ export const resultStyles = stylex.create({
     gap: vars["--aui-space-8"],
   },
   status: {
-    fontSize: vars["--aui-font-size-caption"],
+    fontSize: vars["--aui-font-size-body"],
     lineHeight: vars["--aui-line-height-tight"],
     fontWeight: vars["--aui-font-weight-medium"],
     color: vars["--aui-color-text"],
@@ -183,7 +183,7 @@ export const resultStyles = stylex.create({
     color: vars["--aui-color-text-muted"],
   },
   timestamp: {
-    fontSize: vars["--aui-font-size-caption"],
+    fontSize: vars["--aui-font-size-body"],
     lineHeight: vars["--aui-line-height-tight"],
     fontVariantNumeric: "tabular-nums",
     color: vars["--aui-color-text-muted"],
@@ -243,7 +243,7 @@ export const resultStyles = stylex.create({
   muted: { color: vars["--aui-color-text-muted"] },
   reference: {
     minWidth: 0,
-    fontSize: vars["--aui-font-size-caption"],
+    fontSize: vars["--aui-font-size-body"],
     lineHeight: vars["--aui-line-height-tight"],
     color: vars["--aui-color-text-muted"],
   },
@@ -254,7 +254,7 @@ export const resultStyles = stylex.create({
     gridTemplateColumns: "auto minmax(0, 1fr)",
     columnGap: vars["--aui-space-12"],
     rowGap: 6,
-    fontSize: vars["--aui-font-size-caption"],
+    fontSize: vars["--aui-font-size-body"],
   },
   modelValue: {
     minWidth: 0,

@@ -360,7 +360,7 @@ async function openBridgeRequests(page: Page) {
             requestId: "approval-deploy",
             toolName: "Bash",
             description: "Publish the release build",
-            input: "bun run release",
+            input: "bun run lint &&\nbun run typecheck &&\nbun test &&\nbun run build &&\nbun run release",
             state: "approval-requested",
           }),
         ],
@@ -417,6 +417,28 @@ async function openBridgeRequests(page: Page) {
     .click();
 
 }
+
+test("Bridge exposes the whole approval command even with larger text", async ({ page }) => {
+  await openBridgeRequests(page);
+  const bridge = page.locator("[data-bridge]");
+  await bridge.locator("[data-bridge-row]").filter({ hasText: "Ship the release" }).click();
+  const command = bridge.locator("[data-bridge-detail] dd").filter({ hasText: "bun run release" });
+  await page.evaluate(() => { document.documentElement.style.fontSize = "125%"; });
+  for (const width of [1440, 760]) {
+    await page.setViewportSize({ width, height: 850 });
+    await expect(command).toBeVisible();
+    await expect(command).toHaveCSS("white-space", "pre-wrap");
+    const geometry = await command.evaluate((node) => ({
+      lines: node.textContent?.split("\n").length,
+      clipped: node.scrollHeight - node.clientHeight,
+      overflow: node.scrollWidth - node.clientWidth,
+    }));
+    expect(geometry.lines).toBe(5);
+    expect(geometry.clipped).toBeLessThanOrEqual(1);
+    expect(geometry.overflow).toBeLessThanOrEqual(1);
+    await expect(bridge.getByRole("button", { name: "Allow once" })).toBeVisible();
+  }
+});
 
 test("Bridge keeps an answer with the original request across rows and filters", async ({ page }) => {
   await openBridgeRequests(page);

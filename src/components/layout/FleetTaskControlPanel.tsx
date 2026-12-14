@@ -691,7 +691,7 @@ function LocalTaskControls(args: FleetTaskControlPanelProps & { expectedIdentity
     <section
       ref={panelRef}
       id={panelId}
-      className={sx(styles.panel)}
+      className={sx(styles.panel, args.embedded && styles.embedded)}
       aria-label={tI18n("fleet:fleetTaskControlPanel.controlsForValue", { value1: task?.title || args.target.taskTitle || "task" })}
       tabIndex={-1}
       onKeyDown={handlePanelKeyDown}
@@ -776,7 +776,7 @@ function LocalTaskControls(args: FleetTaskControlPanelProps & { expectedIdentity
           <ToolApprovalCard
             allowAlways={!answersThroughHost}
             busy={busyAction === "approval"}
-            density="compact"
+            density={args.embedded ? "default" : "compact"}
             disabled={busyAction != null}
             note={
               busyAction != null && busyAction !== "approval" ? (

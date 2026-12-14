@@ -20,7 +20,7 @@ export const toolRunWellStyles = stylex.create({
     alignItems: "center",
     columnGap: vars["--aui-space-8"],
     display: "grid",
-    fontSize: vars["--aui-font-size-caption"],
+    fontSize: vars["--aui-font-size-body"],
     gridTemplateColumns: {
       default: "auto minmax(0, max-content) minmax(5rem, 1fr) auto",
       // A narrow owner (a chat preview, a phone column): what the call did
@@ -123,7 +123,7 @@ export const toolRunWellStyles = stylex.create({
   },
   sectionLabel: {
     color: vars["--aui-color-text-muted"],
-    fontSize: vars["--aui-font-size-micro"],
+    fontSize: vars["--aui-font-size-body"],
     fontWeight: vars["--aui-font-weight-medium"],
     lineHeight: vars["--aui-line-height-tight"],
   },
@@ -133,7 +133,7 @@ export const toolRunWellStyles = stylex.create({
     boxShadow: `inset 0 0 0 ${vars["--aui-border-width-hairline"]} ${vars["--aui-color-border-subtle"]}`,
     color: vars["--aui-color-text-muted"],
     fontFamily: vars["--aui-font-mono"],
-    fontSize: vars["--aui-font-size-caption"],
+    fontSize: vars["--aui-font-size-section"],
     fontVariantLigatures: "none",
     lineHeight: vars["--aui-line-height-normal"],
     minInlineSize: 0,

@@ -21,7 +21,6 @@ import {
   useCodeScrollRegion,
 } from "./code-block";
 import { chatType } from "./chat-type.stylex";
-import { scaleMessageCodeFontSize, useMessageTextScale } from "./message-text-scale";
 
 type JsonContainer = Extract<JsonTreeNode, { kind: "object" | "array" }>;
 
@@ -158,9 +157,7 @@ function JsonNodeView({ name, node, depth, openDepth, comma }: JsonNodeViewProps
 
 function JsonTreeView({ document }: { document: JsonTreeDocument }) {
   useTranslation();
-  const textScale = useMessageTextScale();
-  const settingsCodeFontSize = useAppStore((state) => state.settings.messageCodeFontSize);
-  const fontSize = scaleMessageCodeFontSize(textScale, settingsCodeFontSize);
+  const fontSize = useAppStore((state) => state.settings.messageCodeFontSize);
   const scrollHost = useRef<HTMLPreElement>(null);
   useCodeScrollRegion(scrollHost, String(document.nodeCount), i18n.t("composer:message.codeScrollRegion"));
   return (

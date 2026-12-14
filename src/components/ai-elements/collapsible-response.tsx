@@ -7,15 +7,11 @@ import { collapsibleResponseStyles as styles } from "./collapsible-response.styl
 import { shouldCollapseResponse } from "./collapsible-response.utils";
 import { MessageResponse } from "./message";
 import { MESSAGE_BODY_LINE_HEIGHT } from "./message-styles";
-import {
-  MessageTextScaleContext,
-  scaleMessageFontSize,
-} from "./message-text-scale";
 
 /**
  * An answer quoted outside the conversation — a run's final answer, a
  * subagent's answer or assignment — rendered by the conversation's own
- * Markdown renderer at the panel scale. A long one opens collapsed behind
+ * Markdown renderer at the chosen reading size. A long one opens collapsed behind
  * "Show all", so the panel leads with the start of the answer and the rows
  * after it stay in reach.
  */
@@ -33,39 +29,34 @@ export function CollapsibleResponse(props: {
   const bodyId = useId();
   // Set here rather than trusted to the renderer: outside `MessageContent`
   // the body would otherwise inherit whatever its host panel uses.
-  const fontSize = scaleMessageFontSize(
-    "panel",
-    useAppStore((state) => state.settings.messageFontSize),
-  );
+  const fontSize = useAppStore((state) => state.settings.messageFontSize);
   const collapsed = collapsible && !expanded;
   return (
-    <MessageTextScaleContext.Provider value="panel">
-      <div className={sx(styles.root)}>
-        <div
-          id={bodyId}
-          className={sx(styles.body, collapsed && styles.bodyCollapsed)}
-          style={{ fontSize: `${fontSize}px`, lineHeight: MESSAGE_BODY_LINE_HEIGHT }}
-          data-collapsed={collapsed ? "true" : undefined}
-        >
-          <MessageResponse>{props.text}</MessageResponse>
-        </div>
-        {collapsible ? (
-          <Button
-            size="xs"
-            variant="quiet"
-            aria-expanded={expanded}
-            aria-controls={bodyId}
-            aria-label={
-              props.label
-                ? `${expanded ? i18n.t("composer:collapsibleResponse.extraCopy49") : i18n.t("composer:collapsibleResponse.extraCopy50")} ${props.label}`
-                : undefined
-            }
-            onClick={() => setExpanded((value) => !value)}
-          >
-            {expanded ? i18n.t("composer:collapsibleResponse.collapsibleResponse") : i18n.t("composer:collapsibleResponse.collapsibleResponse2")}
-          </Button>
-        ) : null}
+    <div className={sx(styles.root)}>
+      <div
+        id={bodyId}
+        className={sx(styles.body, collapsed && styles.bodyCollapsed)}
+        style={{ fontSize: `${fontSize}px`, lineHeight: MESSAGE_BODY_LINE_HEIGHT }}
+        data-collapsed={collapsed ? "true" : undefined}
+      >
+        <MessageResponse>{props.text}</MessageResponse>
       </div>
-    </MessageTextScaleContext.Provider>
+      {collapsible ? (
+        <Button
+          size="xs"
+          variant="quiet"
+          aria-expanded={expanded}
+          aria-controls={bodyId}
+          aria-label={
+            props.label
+              ? `${expanded ? i18n.t("composer:collapsibleResponse.extraCopy49") : i18n.t("composer:collapsibleResponse.extraCopy50")} ${props.label}`
+              : undefined
+          }
+          onClick={() => setExpanded((value) => !value)}
+        >
+          {expanded ? i18n.t("composer:collapsibleResponse.collapsibleResponse") : i18n.t("composer:collapsibleResponse.collapsibleResponse2")}
+        </Button>
+      ) : null}
+    </div>
   );
 }
