@@ -253,6 +253,41 @@ test.describe("transcript width", () => {
       });
       expect.soft(Math.abs(spacing.trailing)).toBeLessThanOrEqual(0.5);
     });
+
+    test(`list item tables use paragraph spacing on both sides at ${width}px (${lang}, ${density})`, async ({ page }) => {
+      await seedTask(page, {
+        lang, dark, density,
+        reply: [
+          paragraphs[0],
+          `- ${paragraphs[1]}`,
+          "  | Action | Result |\n  | --- | --- |\n  | Sync | Complete |",
+          `  ${paragraphs[2]}`,
+          "  | Status | Count |\n  | --- | --- |\n  | Done | 1 |",
+        ].join("\n\n"),
+      });
+      await openTask(page, width);
+      await expect(page.locator("html")).toHaveAttribute("data-density", density);
+      const reply = page.locator('[data-message-id="a1"] article');
+      await expect(reply.locator("li table")).toHaveCount(2);
+      const spacing = await reply.evaluate((article) => {
+        const item = article.querySelector("li")!;
+        const [before, between] = item.querySelectorAll(":scope > p");
+        const [firstTable, lastTable] = item.querySelectorAll("table");
+        const bounds = (node: Element) => node.getBoundingClientRect();
+        return {
+          paragraphGap: Number.parseFloat(getComputedStyle(article.querySelector("p")!).marginBlockEnd),
+          firstBefore: bounds(firstTable!).top - bounds(before!).bottom,
+          firstAfter: bounds(between!).top - bounds(firstTable!).bottom,
+          lastBefore: bounds(lastTable!).top - bounds(between!).bottom,
+          trailing: bounds(item).bottom - bounds(lastTable!).bottom,
+        };
+      });
+      expect(spacing.paragraphGap).toBeGreaterThan(0);
+      expect.soft(Math.abs(spacing.firstBefore - spacing.paragraphGap), "before the first table").toBeLessThanOrEqual(0.5);
+      expect.soft(Math.abs(spacing.firstAfter - spacing.paragraphGap), "after the first table").toBeLessThanOrEqual(0.5);
+      expect.soft(Math.abs(spacing.lastBefore - spacing.paragraphGap), "before the last table").toBeLessThanOrEqual(0.5);
+      expect.soft(Math.abs(spacing.trailing), "after the last table").toBeLessThanOrEqual(0.5);
+    });
   }
 
   test("the conversation width setting picks the scale, in Korean and dark too", async ({ page }) => {

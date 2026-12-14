@@ -3,23 +3,19 @@ import { vars } from "../aui/tokens/tokens.stylex";
 import { chatType } from "./chat-type.stylex";
 
 /**
- * StyleX has no descendant selector, so the two markdown descendant contracts
- * are published as CSS custom properties that the descendant reads:
- *
- * - `--md-li-paragraph-margin`: a list item flattens its own paragraphs'
- *   vertical margin (was `[&>p]:my-0`). The `paragraph` style reads it.
+ * List items flatten paragraph spacing. Tables inside them supply their own
+ * leading gap because the preceding paragraph no longer supplies it.
  *
  * Inline code inside a table cell (`[&_code]:whitespace-pre-wrap
  * [&_code]:break-all`) is handled in the component via the existing
  * `MarkdownTableCellContext` rather than a descendant selector.
  */
 const LI_PARAGRAPH_MARGIN = "--md-li-paragraph-margin";
+const LI_TABLE_START_MARGIN = "--md-li-table-start-margin";
 
 /**
- * One spacing rule for every block in a reply: a paragraph, list, table, code
- * block or rule ends with this gap and starts with none, so any two blocks sit
- * the same distance apart. Headings add more above than below
- * (`heading`), which ties each to the section it opens.
+ * Prose blocks normally put the gap after the block. Headings add more above
+ * than below (`heading`), which ties each to the section it opens.
  */
 export const MARKDOWN_BLOCK_GAP = vars["--aui-space-12"];
 const BLOCK_END = `var(${LI_PARAGRAPH_MARGIN}, ${MARKDOWN_BLOCK_GAP})`;
@@ -193,6 +189,7 @@ export const markdownStyles = stylex.create({
   listItem: {
     "::marker": { color: vars["--aui-color-text-muted"] },
     [LI_PARAGRAPH_MARGIN]: "0px",
+    [LI_TABLE_START_MARGIN]: MARKDOWN_BLOCK_GAP,
     marginBlock: vars["--aui-space-4"],
   },
   inlineCode: {
@@ -218,6 +215,7 @@ export const markdownStyles = stylex.create({
   },
   // Only the outer block can tell whether more Markdown follows the table.
   tableBlock: {
+    marginBlockStart: { default: `var(${LI_TABLE_START_MARGIN}, 0px)`, ":first-child": 0 },
     marginBlockEnd: { default: MARKDOWN_BLOCK_GAP, ":last-child": 0 },
   },
   /*
