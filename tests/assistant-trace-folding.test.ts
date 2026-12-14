@@ -32,9 +32,9 @@ const runningTurn = { isRunning: true, hasTrailingResponse: false };
 test("keeps every entry in history in the order it happened, whatever the step count", () => {
   const prose = interim("Intermediate note");
   const short = [step("one"), prose, step("two")];
-  expect(foldAssistantTrace(short, completedTurn)).toEqual({ visible: [], history: short, stepCount: 2 });
+  expect(foldAssistantTrace(short, completedTurn)).toEqual({ visible: [], writeWarnings: [], history: short, stepCount: 2 });
   const long = [...finished, prose];
-  expect(foldAssistantTrace(long, completedTurn)).toEqual({ visible: [], history: long, stepCount: 4 });
+  expect(foldAssistantTrace(long, completedTurn)).toEqual({ visible: [], writeWarnings: [], history: long, stepCount: 4 });
 });
 
 test("keeps failed tool steps inside history instead of pinning them outside", () => {
@@ -42,7 +42,7 @@ test("keeps failed tool steps inside history instead of pinning them outside", (
   const nonzeroExit = step("nonzero", "output-available", { exitCode: 1 });
   const running = step("running", "input-available");
   const entries = [step("one"), failure, nonzeroExit, step("two"), running];
-  expect(foldAssistantTrace(entries, runningTurn)).toEqual({ visible: [], history: entries, stepCount: 5 });
+  expect(foldAssistantTrace(entries, runningTurn)).toEqual({ visible: [], writeWarnings: [], history: entries, stepCount: 5 });
   expect(foldAssistantTrace(entries, completedTurn).visible).toEqual([]);
 });
 
@@ -159,4 +159,22 @@ test("the failed-call filter returns to the history state it replaced", () => {
   expect(isTraceHistoryOpen(afterJump, finishedTurn)).toBe(false);
   // Opening the history from the filter is an explicit open.
   expect(toggleTraceHistory(filtered, { open: false, preference: false })).toEqual({ choice: true });
+});
+
+test("save warnings appear once outside history while ordinary notices still fold", () => {
+  const notice = (content: string): AssistantTraceEntry => ({
+    kind: "system", id: content, part: { type: "system_event", content },
+  });
+  const other = notice("Context compacted");
+  for (const marker of ["Claude transcript writes lost.", "Claude settings writes lost.", "Claude transcript and settings writes lost."]) {
+    const warning = notice(marker);
+    const similar = notice(`Example: ${marker}`);
+    for (const turn of [runningTurn, completedTurn]) {
+      const folded = foldAssistantTrace([other, similar, warning, notice(marker)], turn);
+      expect(folded.writeWarnings).toEqual([warning]);
+      expect(folded.history).toEqual([other, similar]);
+      expect(folded.visible).toEqual([]);
+      expect(foldAssistantTrace([warning], turn).history).toEqual([]);
+    }
+  }
 });

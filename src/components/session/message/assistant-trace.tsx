@@ -1,4 +1,4 @@
-import { formatSystemEventDisplay } from "../system-event-display";
+import { formatSystemEventDisplay } from "@/lib/session/system-event-display";
 import { formatProviderErrorDisplay } from "@/lib/providers/error-display";
 import { i18n, useTranslation, type AppTFunction } from "@/i18n";
 import type { ReactNode } from "react";
@@ -555,7 +555,7 @@ export function AssistantMessageBody(args: {
     () => buildAssistantTrace({ message, translate: t }),
     [message, t],
   );
-  const { history, visible: pinned, stepCount } = useMemo(
+  const { history, visible: pinned, writeWarnings, stepCount } = useMemo(
     () => foldAssistantTrace(trace.entries, {
       isRunning: isActivelyStreaming,
       hasTrailingResponse: trace.responseParts.length > 0,
@@ -828,6 +828,11 @@ export function AssistantMessageBody(args: {
       ) : null}
 
       {responseFollowsPinned ? responseBlock : null}
+      {writeWarnings.map(({ id, part }) => (
+        <div key={id} className={sx(styles.spacedTop)}>
+          <MessagePartRenderer part={part} taskId={taskId} messageId={messageId} isStreaming={isStreaming} />
+        </div>
+      ))}
       <TurnOutputs
         outputs={outputs}
         taskId={taskId}

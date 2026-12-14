@@ -3,7 +3,10 @@ import { applyRuntimeLocale } from "@/i18n/runtime";
 import { formatProviderErrorDisplay } from "@/lib/providers/error-display";
 import { isUsageLimitErrorText } from "@/lib/providers/usage-limit-stop";
 import { parseProviderErrorNotice } from "@/lib/providers/provider-error-recovery";
-import { formatSystemEventDisplay } from "@/components/session/system-event-display";
+import { stepsFromMessages } from "@/lib/agent-progress/from-messages";
+import { buildTaskExecutionSummary } from "@/lib/bridge/task-execution-summary";
+import type { ChatMessage } from "@/types/chat";
+import { formatSystemEventDisplay } from "@/lib/session/system-event-display";
 import { toCodexUserFacingErrorMessage } from "../electron/providers/codex-app-server-errors";
 
 afterEach(() => applyRuntimeLocale("en"));
@@ -57,4 +60,24 @@ test("Claude mode observation and fallback notices translate without changing na
   expect(formatSystemEventDisplay("Auto isn't available right now; Claude will ask before actions.")).toBe("현재 Auto를 사용할 수 없어 Claude가 작업 전에 승인을 요청합니다.");
   expect(formatSystemEventDisplay("Auto isn't available for this model; Claude will ask before actions.")).toBe("이 모델에서는 Auto를 사용할 수 없어 Claude가 작업 전에 승인을 요청합니다.");
   expect(formatSystemEventDisplay("provider original permission mode output")).toBe("provider original permission mode output");
+});
+
+test("progress and activity use localized notices without rewriting messages or provider prose", () => {
+  for (const content of ["Claude transcript writes lost.", "Claude settings writes lost.",
+    "Claude transcript and settings writes lost.", "Context compacted", "Custom provider notice."]) {
+    const messages: ChatMessage[] = [{
+      role: "assistant", id: "answer", providerId: "claude-code", model: "sonnet",
+      content: "Done", parts: [{ type: "text", text: "Done" }, { type: "system_event", content }],
+    }];
+    for (const locale of ["ko", "en"] as const) {
+      applyRuntimeLocale(locale);
+      const expected = content === "Custom provider notice." ? content : formatSystemEventDisplay(content);
+      const progress = stepsFromMessages(messages, { live: false });
+      expect(progress.steps[0]?.text).toBe(expected);
+      expect(progress.result).toBe("Done");
+      const summary = buildTaskExecutionSummary({ providerId: "claude-code", taskId: "test", messages });
+      expect(summary.latestActivity.value?.label).toBe(expected);
+      expect(messages[0]!.parts.at(-1)).toEqual({ type: "system_event", content });
+    }
+  }
 });

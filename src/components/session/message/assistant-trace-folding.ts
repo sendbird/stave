@@ -1,3 +1,4 @@
+import { isClaudeWriteLoss } from "@/lib/session/system-event-display";
 import type { ChatMessage } from "@/types/chat";
 import { getTraceToolStep, type AssistantTraceEntry } from "./assistant-trace-builder";
 
@@ -12,7 +13,7 @@ function awaitsDecision(entry: AssistantTraceEntry, isRunning: boolean): boolean
 }
 
 /**
- * The whole trace is history, kept in the order it happened. While a turn runs,
+ * History preserves the original order of the folded steps. While a turn runs,
  * the collapsed trace still shows what steering needs: the latest interim
  * message and the subagents still working. Apart from pending decisions, a
  * finished turn shows no rows until the header opens. Tool failures stay on
@@ -22,8 +23,16 @@ export function foldAssistantTrace(
   entries: readonly AssistantTraceEntry[],
   { isRunning, hasTrailingResponse }: { isRunning: boolean; hasTrailingResponse: boolean },
 ) {
-  // Question cards already have their own position beside the trace.
-  const history = entries.filter((entry) => entry.kind !== "user_input");
+  // Questions and save warnings stay beside the reply, even when history opens.
+  const writeWarnings: Extract<AssistantTraceEntry, { kind: "system" }>[] = [];
+  const history = entries.filter((entry) => {
+    if (entry.kind === "user_input") return false;
+    if (entry.kind !== "system" || !isClaudeWriteLoss(entry.part.content)) return true;
+    if (!writeWarnings.some(({ part }) => part.content.trim() === entry.part.content.trim())) {
+      writeWarnings.push(entry);
+    }
+    return false;
+  });
   const latestInterim = isRunning && !hasTrailingResponse
     ? history.findLast((entry) => entry.kind === "assistant_text")
     : undefined;
@@ -32,7 +41,7 @@ export function foldAssistantTrace(
       entry === latestInterim ||
       (entry.kind === "subagent" && getTraceToolStep(entry)?.state !== "output-available")
     )));
-  return { history, visible, stepCount: history.filter(getTraceToolStep).length };
+  return { history, visible, writeWarnings, stepCount: history.filter(getTraceToolStep).length };
 }
 
 /**

@@ -1,4 +1,5 @@
 import { useMemo } from "react";
+import { useTranslation } from "@/i18n";
 import type { CompareRunVariant } from "@/lib/compare-runs";
 import { describeCompareVariantProgress } from "@/lib/compare-run-progress";
 import { buildTaskExecutionSummary } from "@/lib/bridge/task-execution-summary";
@@ -8,6 +9,7 @@ import type { ChatMessage } from "@/types/chat";
 const NO_MESSAGES: ChatMessage[] = [];
 
 export function useCompareVariantProgress(variant: CompareRunVariant) {
+  const { i18n } = useTranslation();
   const taskId = variant.taskId ?? null;
   const messages = useAppStore((state) => {
     if (!taskId || !variant.workspaceId) return undefined;
@@ -24,5 +26,5 @@ export function useCompareVariantProgress(variant: CompareRunVariant) {
       ...describeCompareVariantProgress({ summary, activityStartedAt: activity?.completedAt == null ? activity?.startedAt : null }),
       usage: usage ? { inputTokens: usage.promptTokens, outputTokens: usage.outputTokens, totalCostUsd: usage.totalCostUsd ?? undefined } : undefined,
     };
-  }, [activity, messages, taskId, variant.provider]);
+  }, [activity, messages, taskId, variant.provider, i18n.language]);
 }

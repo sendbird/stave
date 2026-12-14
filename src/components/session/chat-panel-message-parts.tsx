@@ -1,4 +1,5 @@
-import { formatSystemEventDisplay } from "./system-event-display";
+import { formatSystemEventDisplay, isClaudeWriteLoss } from "@/lib/session/system-event-display";
+import { Alert } from "@/components/aui/components/Alert";
 import { i18n, useTranslation } from "@/i18n";
 import { useState } from "react";
 import { LensToolPreview } from "@/components/panes/surfaces/lens/LensAutomationStatus";
@@ -174,6 +175,9 @@ export function MessagePartRenderer(args: {
     case "system_event": {
       if (!shouldRenderInlineSystemEvent({ content: part.content })) {
         return null;
+      }
+      if (isClaudeWriteLoss(part.content)) {
+        return <Alert tone="warning" role="status" title={formatSystemEventDisplay(part.content)} />;
       }
       if (part.content.trimStart().toLowerCase().startsWith("[error]")) {
         return (
