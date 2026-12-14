@@ -20,7 +20,7 @@ function WrappedRow(props: { value: string; label: string }) {
 describe("command adapter filter", () => {
   test("one rule: every word in the value or a keyword", () => {
     expect(commandItemMatches("", "open-bridge")).toBe(true);
-    expect(commandItemMatches("open fl", "open-bridge")).toBe(true);
+    expect(commandItemMatches("open br", "open-bridge")).toBe(true);
     expect(commandItemMatches("OPEN", "x", ["Open Bridge"])).toBe(true);
     expect(commandItemMatches("open zzz", "open-bridge")).toBe(false);
   });
@@ -44,7 +44,7 @@ describe("command adapter filter", () => {
 
 describe("search highlight", () => {
   test("marks every occurrence of every word, case-insensitively, merged", () => {
-    expect(searchHighlightRanges("Open Bridge View and open Issues", "open")).toEqual([[0, 4], [20, 24]]);
+    expect(searchHighlightRanges("Open Bridge View and open Issues", "open")).toEqual([[0, 4], [21, 25]]);
     expect(splitSearchHighlight("Quick Open File", "open file")).toEqual([
       { text: "Quick ", match: false },
       { text: "Open", match: true },
