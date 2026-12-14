@@ -43,3 +43,12 @@ test("a turned-off schedule reads Off next to Turn on, in the list and the detai
   await expect(page.getByText("꺼짐 · 수동으로만 실행", { exact: true })).toBeVisible();
   await expect(page.getByText("Manual only")).toHaveCount(0);
 });
+
+test("the last failure in saved history opens the selected schedule's run", async ({ page }) => {
+  await page.goto("/?stavePreview=schedules&lang=en");
+  await page.getByRole("button", { name: /^Daily repository review On/ }).click();
+  await expect(page.getByText("Saved history · 1 finished (1 failed) · 0 skipped")).toBeVisible();
+  await page.getByRole("button", { name: /^Latest failure/ }).click();
+  await expect(page.getByRole("heading", { name: "Daily repository review" })).toBeVisible();
+  await expect(page.getByText("The provider stopped before finishing.", { exact: true }).last()).toBeVisible();
+});

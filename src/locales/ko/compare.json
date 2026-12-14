@@ -15,6 +15,10 @@
     "newestFirst": "최신순"
   },
   "compareRunPanel": {
+    "baseRevision": "기준 {{revision}}",
+    "unknownBase": "기준 커밋 미확인",
+    "lastCheck": "최근 작업 검사 · 실행 {{ran}}건 · 생략 {{skipped}}건 · 실패 {{failures}}건",
+    "unknownCheck": "작업 검사 기록 없음",
     "creating": "생성 중",
     "kept": "유지됨",
     "discarded": "폐기됨",

@@ -15,7 +15,12 @@ Use a response's history actions to fork the conversation, restore the files sav
 
 1. Open a completed response through its message actions or the conversation rail.
 2. Choose `Restore files to before this turn`.
-3. Choose `Keep conversation, restore files`, or `Restore files and roll back conversation` when the provider supports conversation rollback.
+3. Choose `Keep conversation, restore files`, or use the combined option showing how many turns will be removed when conversation rollback is available. If that number changes, reopen the dialog.
+
+Use **Next loaded restore point** in the turn rail preview to cycle through
+loaded turns with saved file snapshots. Moving there changes no files.
+After a restart, a blocked continuation can be retried manually in the same
+session. A failed outgoing message has its own retry button.
 4. After restoring, use `Undo restore` to recover the files saved immediately before the restore.
 
 ## File Snapshots

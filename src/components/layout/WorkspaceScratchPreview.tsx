@@ -1,3 +1,4 @@
+import { ScratchRegion } from "./ScratchRegion";
 import { toast } from "@/components/ui";
 import { ImageLightbox } from "@/components/ui/image-lightbox";
 import { EditorHtmlPreview } from "./editor-html-preview";
@@ -86,6 +87,8 @@ export function ScratchFilePreview(props: {
   const [offset, setOffset] = useState(0);
   const [loadHtml, setLoadHtml] = useState(false);
   const [saving, setSaving] = useState(false);
+  const imageRef = useRef<HTMLImageElement>(null);
+  const [region, setRegion] = useState<{ src: string; width: number; height: number } | null>(null);
   const [imageOpen, setImageOpen] = useState(false);
   const sectionRef = useRef<HTMLElement>(null);
   const scrollRef = useRef<HTMLDivElement | null>(null);
@@ -235,11 +238,17 @@ export function ScratchFilePreview(props: {
             element.scrollHeight - element.scrollTop - element.clientHeight <= STICK_TO_BOTTOM_SLACK_PX;
         }}
       >
-        {state.status === "image" ? (
+        {region ? <ScratchRegion {...region} path={file.path} close={() => setRegion(null)} /> : state.status === "image" ? (
           <>
             <Button layout="host" onClick={() => setImageOpen(true)} aria-label={t("workspaceScratchPanel.expand")}>
-              <img className={sx(styles.previewImage)} src={state.dataUrl} alt={name} />
+              <img ref={imageRef} className={sx(styles.previewImage)} src={state.dataUrl} alt={name} />
             </Button>
+            <Button size="sm" variant="quiet" onClick={() => {
+              const image = imageRef.current;
+              if (image?.naturalWidth && image.naturalHeight) {
+                setRegion({ src: state.dataUrl, width: image.naturalWidth, height: image.naturalHeight });
+              }
+            }}>{t("workspaceScratchPanel.region")}</Button>
             {imageOpen && <ImageLightbox open imageSrc={state.dataUrl} alt={name} onClose={() => setImageOpen(false)} />}
           </>
         ) : state.status === "text" && state.tailOfBytes === null && artifactKind === "html" ? (

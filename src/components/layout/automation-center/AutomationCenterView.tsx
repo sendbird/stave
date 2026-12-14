@@ -1207,6 +1207,7 @@ export function AutomationCenterView() {
                   </div>
 
                   <AutomationLatestRun
+                    history={snapshot.runs}
                     run={latestRunByAutomationId.get(selectedAutomation.id) ?? null}
                     onOpenTask={(run) => void openRunResult(run)}
                     onOpenDetail={(run) => {

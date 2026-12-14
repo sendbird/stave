@@ -1,3 +1,5 @@
+import { scheduleEvidence } from "@/lib/review/review-evidence";
+import { formatNumber } from "@/i18n/format";
 import { useTranslation } from "@/i18n";
 import { ExternalLink } from "lucide-react";
 import { Badge } from "@/components/aui/components/Badge";
@@ -16,6 +18,7 @@ import { describeAutomationRunError } from "./automation-location";
 
 export function AutomationLatestRun(props: {
   run: AutomationRun | null;
+  history?: readonly AutomationRun[];
   onOpenTask: (run: AutomationRun) => void;
   onOpenDetail: (run: AutomationRun) => void;
 }) {
@@ -31,6 +34,7 @@ export function AutomationLatestRun(props: {
     );
   }
 
+  const evidence = props.history && scheduleEvidence(props.history, run.automationId);
   const presentation = getRunStatusPresentation(run.status);
   const summary = describeAutomationRunError(run) ?? run.resultPreview;
 
@@ -60,6 +64,21 @@ export function AutomationLatestRun(props: {
         <span>{formatRunDuration(run)}</span>
       </div>
 
+      {evidence ? (
+        <div className={sx(latestRunStyles.meta)}>
+          {tI18n("automation:automationLatestRun.sample", {
+            finished: formatNumber(evidence.finished),
+            failed: formatNumber(evidence.failures),
+            skipped: formatNumber(evidence.skipped),
+          })}
+          {evidence.failed ? (
+            <Button variant="ghost" size="sm" xstyle={latestRunStyles.actionButtonQuiet}
+              onClick={() => { if (evidence.failed) props.onOpenDetail(evidence.failed); }}>
+              {tI18n("automation:automationLatestRun.failure", { when: formatDateTime(evidence.failed.startedAt) })}
+            </Button>
+          ) : null}
+        </div>
+      ) : null}
       {summary ? (
         <p
           title={summary}

@@ -159,9 +159,6 @@
       "tracking": 2,
       "icon-metric": 2
     },
-    "src/components/layout/automation-center/schedule-rows.styles.ts": {
-      "line-height": 2
-    },
     "src/components/layout/automation-center/automation-location.styles.ts": {
       "line-height": 2
     },

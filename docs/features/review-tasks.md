@@ -26,6 +26,11 @@ writer when another model should change files.
 
 Select **View progress** on a comparison candidate with a linked task to read its steps in the Agent panel.
 
+The candidate columns show the comparison's starting commit when available
+and the most recent task check record still loaded for its workspace. Check
+counts separate executed, skipped and failed checks. A missing record means
+the evidence is unavailable. It does not certify a pass.
+
 In a compare run, each candidate's column shows its state, how long it ran (or
 has run so far), what its provider reported spending (dollars where reported,
 otherwise tokens), and, while it runs, what it is doing now. **Keep this one**

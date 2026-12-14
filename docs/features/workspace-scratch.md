@@ -121,3 +121,14 @@ If you switch tasks or workspaces while a file is being attached, Stave cancels 
 - [Lens Browser](lens.md)
 - [Workspace Scripts](workspace-scripts.md)
 - [Tars](tars.md)
+
+## Mark an image
+
+Choose **Mark an area** in an image preview. Drag a rectangle or type its
+left, top, width and height in source pixels. Zooming keeps those coordinates.
+Enter a description and copy the file path, rectangle and note. No file is
+modified or sent. A draft lasts while the preview stays open.
+
+For captures under `.stave/scratch/runs/<id>/`, **Logs from this run**
+shows listed `.log` files in that same run folder. Stave does not infer which
+run produced a file from its timestamp.

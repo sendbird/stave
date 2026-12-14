@@ -1,3 +1,4 @@
+import { useReviewSend } from "@/components/review/useReviewSend";
 import { i18n, useTranslation } from "@/i18n";
 import * as stylex from "@stylexjs/stylex";
 import { sx } from "@/components/aui/utils/stylex";
@@ -526,6 +527,7 @@ function EditorTabSurface({
       }),
     }));
   }, [tab?.filePath, sentAnchorContent, sentReviewCommentsForActiveTask]);
+  const reviewSend = useReviewSend(activeTaskId);
   const reviewDraft = resolveTaskReviewDraft(reviewDraftState, activeTaskId);
   const canAddReviewComment = Boolean(
     activeTaskId && tab && diffSessionKey && !tabContentUnavailable,
@@ -653,6 +655,7 @@ function EditorTabSurface({
       setReviewDraftState({
         taskId: activeTaskId,
         draft: {
+          baseRevision: tab.isDirty ? undefined : tab.baseRevision ?? undefined,
           filePath: tab.filePath,
           line,
           side: "modified",
@@ -672,6 +675,7 @@ function EditorTabSurface({
       filePath: reviewDraft.filePath,
       line: reviewDraft.line,
       side: reviewDraft.side,
+      baseRevision: reviewDraft.baseRevision,
       body: reviewDraft.body,
     });
     if (comment) {
@@ -683,7 +687,7 @@ function EditorTabSurface({
     if (!activeTaskId || reviewCommentsForActiveTask.length === 0) {
       return;
     }
-    void useAppStore.getState().submitReviewFeedback({ taskId: activeTaskId });
+    void reviewSend.check();
   }
   // The diff editor's shortcut reads this ref, so its registration does not
   // churn the review zones on every render.
@@ -694,10 +698,7 @@ function EditorTabSurface({
     if (!activeTaskId || !tab?.filePath || activeFileReviewComments.length === 0) {
       return;
     }
-    void useAppStore.getState().submitReviewFeedback({
-      taskId: activeTaskId,
-      filePath: tab.filePath,
-    });
+    void reviewSend.check(tab.filePath);
   }
 
   const buildDiffReviewControllerUpdate = useCallback(
@@ -1107,6 +1108,7 @@ function EditorTabSurface({
       data-testid="editor-surface"
       className={sx(styles.root)}
     >
+      {reviewSend.dialog}
       {!isGitGraphEditorTab(tab) ? (
         <EditorSurfaceToolbar
           tab={tab}

@@ -181,6 +181,10 @@ export function WorkspaceScratchPanel(props: { visible: boolean }) {
       setSelection({ workspaceId, path: initialPath });
     }
   }, [props.visible, workspaceId, initialPath, selection]);
+  // A directory named for a run is explicit provenance. Do not pair files by time or by agent alone.
+  const runFolder = selected?.path.match(/^([.]stave\/scratch\/runs\/[^/]+\/)/)?.[1];
+  const relatedLogs = runFolder && selected && scratchArtifactKind(selected.path) === "image"
+    ? listing?.files.filter(file => file.path.startsWith(runFolder) && /[.]log$/i.test(file.path)) : undefined;
   const expanded = Boolean(selected && expandedPath === selected.path);
   const retention = isMainCheckout
     ? t("workspaceScratchPanel.retentionMainCheckout", { count: WORKSPACE_SCRATCH_RETENTION_DAYS })
@@ -320,6 +324,10 @@ export function WorkspaceScratchPanel(props: { visible: boolean }) {
                   )}
                 </ul>
               </div>
+              {props.visible && selected && relatedLogs?.length ? (
+                <RunLogs key={JSON.stringify([workspaceId, rootPath, selected.path])}
+                  rootPath={rootPath} logs={relatedLogs} openInEditor={openInEditor} />
+              ) : null}
               {props.visible && selected ? (
                 <ScratchFilePreview
                   key={JSON.stringify([workspaceId, rootPath, selected.path])}
@@ -357,4 +365,15 @@ export function WorkspaceScratchPanel(props: { visible: boolean }) {
       {boundaryState.status === "ready" ? boundary : <div className={sx(styles.empty)}>{boundary}</div>}
     </div>
   );
+}
+
+/** Do not open log readers or subscribe to growing files until requested. */
+function RunLogs(props: { rootPath: string; logs: WorkspaceScratchFile[]; openInEditor: (path: string) => void }) {
+  const { t } = useTranslation(["workspace"]);
+  const [open, setOpen] = useState(false);
+  return <details className={sx(styles.runLogs)} onToggle={event => setOpen(event.currentTarget.open)}>
+    <summary>{t("workspaceScratchPanel.logs")}</summary>
+    {open && props.logs.map(log => <ScratchFilePreview key={log.path} rootPath={props.rootPath}
+      file={log} onOpenInEditor={props.openInEditor} />)}
+  </details>;
 }

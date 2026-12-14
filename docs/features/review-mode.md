@@ -102,6 +102,11 @@ Review is not saved across restarts: every task opens on its conversation.
 - **Output** under the files shows the turn's saved answer, whether it was
   marked reviewed and, apart from that, whether it was read (`Not reviewed
   yet · Read Oct 22, 9:30 AM`), or the stage's report.
+- **Previous changed row** and **Next changed row** cycle through changed
+  rows in the selected file. A split row counts once. The position resets
+  when you switch files or layouts. Moving through rows never marks a result
+  reviewed. The arrows in **Diff comments** cycle through unresolved
+  comments by file and line, across pending and sent comments.
 - The diff shows the selected file. **Comment in editor** opens it in the
   editor's diff, where you add line comments. **Back to Review** in that
   editor tab's toolbar returns to this task's Review on the same scope.

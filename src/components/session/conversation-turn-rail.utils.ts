@@ -6,6 +6,7 @@ const TURN_PREVIEW_MAX_LENGTH = 140;
 
 export interface ConversationTurnRailItem {
   messageId: string;
+  turnId?: string;
   messageIndex: number;
   providerId: "claude-code" | "codex";
   model: string;
@@ -62,6 +63,7 @@ export function buildConversationTurnRailItems(args: {
 
     items.push({
       messageId: message.id,
+      turnId: message.turnId,
       messageIndex,
       providerId: message.providerId,
       model: message.model,

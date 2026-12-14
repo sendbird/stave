@@ -44,6 +44,10 @@
    are) and select a run to inspect its full result. Filter runs by status
    and by schedule; the active filters show as chips with `Clear all`.
 
+In the selected schedule, **Latest run** separates finished and failed runs
+from skipped entries in saved history. The latest failure opens its details
+even after a successful run. **Run now** does not enable a paused schedule.
+
 ## Interface Walkthrough
 
 ### Entry Points

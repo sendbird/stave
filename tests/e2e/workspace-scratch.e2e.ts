@@ -263,7 +263,7 @@ test("filters and renders HTML and Markdown results", async ({ page }) => {
 
 test("opens an image in the shared viewer and returns to the selected file", async ({ page }) => {
   await page.goto(FIXTURE);
-  await page.getByTestId("scratch-preview-body").getByRole("button").click();
+  await page.getByTestId("scratch-preview-body").getByRole("button").filter({ has: page.getByRole("img") }).click();
   await expect(page.getByTestId("image-lightbox")).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(page.getByTestId("image-lightbox")).toHaveCount(0);
@@ -333,7 +333,7 @@ for (const width of [390, 1280]) {
   test(`the image title and toolbar align with native Mac controls at ${width}px and follow page zoom`, async ({ page }) => {
     await page.setViewportSize({ width, height: 800 });
     await page.goto(FIXTURE + (width === 390 ? "?locale=ko&theme=dark&density=compact" : ""));
-    const open = page.getByTestId("scratch-preview-body").getByRole("button");
+    const open = page.getByTestId("scratch-preview-body").getByRole("button").filter({ has: page.getByRole("img") });
     await expect(open).toBeVisible();
     await page.evaluate(() => {
       const host = window as any;
@@ -469,3 +469,41 @@ for (const width of [320, 720]) {
     expect(await panel.evaluate(node => node.scrollWidth <= node.clientWidth + 1)).toBe(true);
   });
 }
+
+test("an image region stays in original pixels at both zoom levels", async ({ page }) => {
+  await page.goto(FIXTURE + "?width=320");
+  await expect(page.getByTestId("scratch-preview-body").getByRole("img")).toBeVisible();
+  await page.getByRole("button", { name: "Mark an area" }).click();
+  const area = page.getByRole("img", { name: /original pixel coordinates/ });
+  const bounds = (await area.boundingBox())!;
+  await page.mouse.move(bounds.x + bounds.width / 4, bounds.y + bounds.height / 4);
+  await page.mouse.down();
+  await page.mouse.move(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
+  await page.mouse.up();
+  const values = () => page.getByRole("spinbutton").evaluateAll(nodes => nodes.map(node => Number((node as HTMLInputElement).value)));
+  const before = await values();
+  expect(Math.abs(before[0]! - 160)).toBeLessThanOrEqual(2);
+  expect(Math.abs(before[1]! - 100)).toBeLessThanOrEqual(2);
+  await page.getByRole("button", { name: "Zoom 2×" }).click();
+  expect(await values()).toEqual(before);
+  expect((await area.boundingBox())!.width).toBeCloseTo(bounds.width * 2, 0);
+  await page.getByRole("textbox", { name: "Describe this area" }).fill("This is the wrong row");
+  await expect(page.getByRole("button", { name: "Copy feedback with coordinates" })).toBeEnabled();
+});
+
+test("only explicitly paired logs accompany a saved image and arrivals keep the selected image", async ({ page }) => {
+  await page.goto(FIXTURE);
+  await expect(page.getByTestId("scratch-preview-body").getByRole("img")).toBeVisible();
+  await page.evaluate(() => {
+    const fixture = (window as any).scratchFixture;
+    fixture.addFile(".stave/scratch/runs/a/debug.log", "run a");
+    fixture.addFile(".stave/scratch/runs/b/debug.log", "run b");
+    fixture.addFile(".stave/scratch/runs/a/selected.png", "");
+  });
+  await page.getByRole("button", { name: /runs\/a\/selected.png/ }).first().click();
+  await page.getByText("Logs from this run").click();
+  await expect(page.getByText("run a", { exact: true })).toBeVisible();
+  await expect(page.getByText("run b", { exact: true })).toHaveCount(0);
+  await page.evaluate(() => (window as any).scratchFixture.addFile(".stave/scratch/runs/b/next.png", ""));
+  await expect(page.getByRole("img", { name: "runs/a/selected.png" })).toBeVisible();
+});

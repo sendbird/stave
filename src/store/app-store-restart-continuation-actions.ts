@@ -56,6 +56,9 @@ export function createRestartContinuationActions({ set, get, flushPersistence }:
   let recovering: Promise<void> | undefined;
   let recovered = false;
   const inFlight = new Set<string>();
+  // A blocked send never left the renderer. Permit only a fresh, explicit
+  // attempt in this session, keeping the durable restart guard in place.
+  const manualRetries = new Set<string>();
   const consume = (turnIds: readonly string[]) => {
     if (turnIds.length === 0) return true;
     set(state => ({ restartRecovery: { ...state.restartRecovery, consumedTurnIds: [...new Set([...state.restartRecovery.consumedTurnIds, ...turnIds])].slice(-10000) } }));
@@ -63,12 +66,12 @@ export function createRestartContinuationActions({ set, get, flushPersistence }:
   };
   const unlist = (turnId: string) => set(state => ({ interruptedTasks: state.interruptedTasks.filter(row => row.turnId !== turnId) }));
 
-  const readCandidate = async (item: InterruptedTask, context: { live: ProviderLiveTurns; reads: TaskOwnershipReads; shells: Map<string, Promise<Shell | null>> }): Promise<Verdict> => {
+  const readCandidate = async (item: InterruptedTask, context: { live: ProviderLiveTurns; reads: TaskOwnershipReads; shells: Map<string, Promise<Shell | null>> }, retryBlocked = false): Promise<Verdict> => {
     // Usage-limit recovery owns these delivery attempts. The generic restart
     // policy must never start a second continuation for an ambiguous send.
     if (isUsageLimitReservationId(item.turnId)) return SETTLE;
     const recovery = get().restartRecovery;
-    if (recovery.consumedTurnIds.includes(item.turnId)) return SETTLE;
+    if (!retryBlocked && recovery.consumedTurnIds.includes(item.turnId)) return SETTLE;
     if (hostRunsTaskTurn(context.live, item)) return SKIP;
     // Without the task's latest turn there is no proof nothing newer started.
     if (!window.api?.persistence?.listTaskTurns) return SKIP;
@@ -117,7 +120,9 @@ export function createRestartContinuationActions({ set, get, flushPersistence }:
     try {
       const live = await readLiveTurns();
       if (!live) return;
-      const verdict = await readCandidate(item, newContext(live));
+      const retryBlocked = manualRetries.has(item.turnId);
+      if (retryBlocked && automatic) return;
+      const verdict = await readCandidate(item, newContext(live), retryBlocked);
       if (verdict.kind === "settle") { consume([item.turnId]); unlist(item.turnId); return; }
       if (verdict.kind !== "offer" || !get().interruptedTasks.some(row => row.turnId === item.turnId)) return;
       if (automatic && restartContinuationDecision(get().settings.restartContinuation, get().restartRecovery.automaticTimesByTask[taskId] ?? [], Date.now()) !== "continue") return;
@@ -125,7 +130,8 @@ export function createRestartContinuationActions({ set, get, flushPersistence }:
       const page = await loadTaskMessagesPage({ workspaceId: item.workspaceId, taskId });
       // Check the host once more right before sending: the reads above took time.
       const latestLive = await readLiveTurns();
-      if (!latestLive || hostRunsTaskTurn(latestLive, item)) return;
+      if (!latestLive || hostRunsTaskTurn(latestLive, item) ||
+        !get().interruptedTasks.some(row => row.turnId === item.turnId)) return;
       const session = getWorkspaceSessionForState({ state: get(), workspaceId: item.workspaceId }) ?? buildWorkspaceSessionStateFromShell({ shell: verdict.shell });
       if (session.activeTurnIdsByTask[taskId]) return;
       // Restore the owning session without replacing the visible workspace.
@@ -136,10 +142,19 @@ export function createRestartContinuationActions({ set, get, flushPersistence }:
         ...(automatic ? { restartRecovery: { ...state.restartRecovery, automaticTimesByTask: { ...state.restartRecovery.automaticTimesByTask, [taskId]: [...(state.restartRecovery.automaticTimesByTask[taskId] ?? []).filter(time => time > Date.now() - 300000), Date.now()].slice(-3) } } } : {}),
       }));
       // Consume durably before sending, so a second startup never catches this turn up twice.
-      if (!consume([item.turnId])) return;
+      if (!consume([item.turnId])) {
+        manualRetries.add(item.turnId);
+        return;
+      }
+      manualRetries.delete(item.turnId);
       set(state => ({ interruptedTasks: state.interruptedTasks.filter(row => row.turnId !== item.turnId), restoredQueueReleasedByTask: { ...state.restoredQueueReleasedByTask, [taskId]: true } }));
       const result = await get().sendUserMessage({ taskId, content: buildRestartContinuationPrompt(), providerOverride: item.providerId, preservePromptDraft: true, runtimeOverrides: { autoRouting: false }, turnOrigin: "conversation" });
-      if (result.status === "blocked" || result.status === "send-failed") set(state => ({ interruptedTasks: [...state.interruptedTasks, item] }));
+      // A failed outgoing bubble already owns its Retry action. Offering a
+      // second continuation here would duplicate that send.
+      if (result.status === "blocked") {
+        manualRetries.add(item.turnId);
+        set(state => ({ interruptedTasks: [...state.interruptedTasks, item] }));
+      }
     } finally {
       inFlight.delete(taskId);
     }
@@ -198,6 +213,7 @@ export function createRestartContinuationActions({ set, get, flushPersistence }:
     continueInterruptedTask,
     dismissInterruptedTasks: ({ taskId } = {}) => {
       const dismissed = get().interruptedTasks.filter(item => !taskId || item.taskId === taskId);
+      for (const item of dismissed) manualRetries.delete(item.turnId);
       consume(dismissed.map(item => item.turnId));
       set(state => ({ interruptedTasks: state.interruptedTasks.filter(item => taskId && item.taskId !== taskId) }));
     },

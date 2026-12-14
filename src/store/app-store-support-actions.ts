@@ -706,7 +706,7 @@ export function createSupportActions(args: {
         approved,
       });
     },
-    addReviewComment: ({ taskId, filePath, line, side, body }) => {
+    addReviewComment: ({ taskId, filePath, line, side, body, baseRevision }) => {
       const normalizedTaskId = taskId.trim();
       const normalizedFilePath = filePath.trim();
       const normalizedBody = body.trim();
@@ -717,6 +717,7 @@ export function createSupportActions(args: {
       const normalizedLine =
         Number.isInteger(line) && line && line > 0 ? line : undefined;
       const comment: ReviewComment = {
+        ...(baseRevision ? { baseRevision } : {}),
         id: crypto.randomUUID(),
         filePath: normalizedFilePath,
         ...(normalizedLine ? { line: normalizedLine } : {}),

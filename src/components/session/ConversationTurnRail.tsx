@@ -1,3 +1,5 @@
+import { useTurnSnapshotCatalogView } from "./turn-snapshot-catalog";
+import { useAppStore } from "@/store/app.store";
 import { i18n, useTranslation } from "@/i18n";
 import { Button as AuiButton } from "@/components/aui/components/Button";
 import {
@@ -39,6 +41,10 @@ export const ConversationTurnRail = forwardRef<
 >(function ConversationTurnRail(props, forwardedRef) {
   useTranslation();
   const uid = useId();
+  const workspaceId = useAppStore(state => state.taskWorkspaceIdById[props.taskId]);
+  const catalog = useTurnSnapshotCatalogView(workspaceId, props.taskId);
+  const restorePoints = useMemo(() => props.items.filter(item =>
+    item.turnId && catalog.snapshotTurnIds.has(item.turnId)), [catalog, props.items]);
   const rootRef = useRef<HTMLElement>(null);
   const viewportRef = useRef<HTMLDivElement>(null);
   const previewRef = useRef<HTMLElement>(null);
@@ -423,6 +429,17 @@ export const ConversationTurnRail = forwardRef<
                 {renderedItem.responsePreview}
               </p>
             </div>
+            {restorePoints.some(point => point.turnId !== renderedItem.turnId) ? (
+              <AuiButton size="sm" variant="quiet" onClick={() => {
+                const point = restorePoints.find(item => item.messageIndex > renderedItem.messageIndex && item.turnId !== renderedItem.turnId)
+                  ?? restorePoints.find(item => item.turnId !== renderedItem.turnId);
+                if (!point) return;
+                setHoveredMessageId(null);
+                setPinnedMessageId(point.messageId);
+                focusItem(props.items.indexOf(point));
+                props.onNavigate(point);
+              }}>{i18n.t("session:turnFiles.nextPoint")}</AuiButton>
+            ) : null}
             <ConversationTurnActions
               key={renderedItem.messageId}
               taskId={props.taskId}

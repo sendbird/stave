@@ -83,9 +83,11 @@ const AUTOMATIONS = [
   }),
 ];
 
-const RUNS = [
+const RUNS: AutomationRun[] = [
   {
     id: "run-1",
+    trustPolicy: "review-required",
+    configHash: null,
     automationId: "auto-review",
     workspaceId: "preview-workspace",
     repositoryPath: "/tmp/preview-repo",
@@ -99,7 +101,7 @@ const RUNS = [
     resultPreview: null,
     error: "The provider stopped before finishing.",
   },
-] as unknown as AutomationRun[];
+];
 
 function wakeUp(patch: Record<string, unknown>): WakeUp {
   return {

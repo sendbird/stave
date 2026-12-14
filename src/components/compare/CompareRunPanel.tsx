@@ -17,7 +17,8 @@ import { useEffect, useMemo, useState, type KeyboardEvent } from "react";
 import { WORK_STATE } from "@/components/aui/components/state-vocabulary";
 import { sx } from "@/components/aui/utils/stylex";
 import { useNow } from "@/components/agent-runs/useAgentRun";
-import { formatCost, formatDuration, formatTokenCount } from "@/i18n/format";
+import { candidateEvidence } from "@/lib/review/review-evidence";
+import { formatNumber, formatCost, formatDuration, formatTokenCount } from "@/i18n/format";
 import { COMPARE_VARIANT_WORK_STATE } from "@/lib/compare-run-progress";
 import { useCompareVariantProgress } from "./use-compare-variant-progress";
 import { buildSourceControlSummary } from "@/components/layout/editor-panel.utils";
@@ -84,6 +85,18 @@ function getVariantStatusLabel(status: CompareRunVariant["status"]) {
     default:
       return WORK_STATE[COMPARE_VARIANT_WORK_STATE[status]].label;
   }
+}
+
+function CompareEvidence({ variant, base }: { variant: CompareRunVariant; base?: string }) {
+  const { t } = useTranslation(["compare"]);
+  const result = useAppStore(state => variant.workspaceId ? state.turnVerificationByWorkspace[variant.workspaceId] : undefined);
+  const evidence = candidateEvidence(variant, result);
+  return <div className={sx(styles.variantMetaRow)}>
+    <span title={base}>{base ? t("compare:compareRunPanel.baseRevision", { revision: base.slice(0, 10) }) : t("compare:compareRunPanel.unknownBase")}</span>
+    <span>{evidence ? t("compare:compareRunPanel.lastCheck", {
+      ran: formatNumber(evidence.ran), skipped: formatNumber(evidence.skipped), failures: formatNumber(evidence.failures),
+    }) : t("compare:compareRunPanel.unknownCheck")}</span>
+  </div>;
 }
 
 /** How long a candidate ran (`18m`, `12m so far`) and what it reported spending. */
@@ -754,6 +767,7 @@ export function CompareRunPanel(props: CompareRunPanelProps) {
                       <span className={sx(styles.variantConflicts)}>{t("compare:messages.conflicts", { count: summary.conflictCount })}</span>
                     ) : null}
                   </div>
+                  <CompareEvidence variant={variant} base={compareRun.baseCommit} />
                   <CompareVariantCurrentStep variant={variant} />
                 </div>
 

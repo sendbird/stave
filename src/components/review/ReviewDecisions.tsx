@@ -1,3 +1,4 @@
+import { useReviewSend } from "./useReviewSend";
 import { i18n, useTranslation } from "@/i18n";
 import { useEffect, useId, useRef, useState, type ReactNode, type RefObject } from "react";
 import { ApprovalBar } from "@/components/aui/components/ReviewStatus";
@@ -180,7 +181,7 @@ function TaskDecisions(props: DecisionProps) {
   const reviews = useResultReviews({ workspaceId: props.workspaceId, taskId: props.taskId, turnId: turnId ?? NO_TURN, limit: 1, includeEvidence: false });
   const result = turnId ? reviews.page.results[0] ?? null : null;
   const pending = useAppStore((state) => state.reviewCommentsByTask[props.taskId] ?? NO_COMMENTS);
-  const submitReviewFeedback = useAppStore((state) => state.submitReviewFeedback);
+  const reviewSend = useReviewSend(props.taskId);
   const [error, setError] = useState<string | null>(null);
   const regionRef = useRef<HTMLDivElement>(null);
   const focusAfter = useFocusAfterDecision(regionRef, Boolean(result?.markedReviewedAt));
@@ -210,12 +211,14 @@ function TaskDecisions(props: DecisionProps) {
   const next = canMark ? null : nextReviewAction(props.nextReview);
   const sendComments = pending.length ? async () => {
     setError(null);
-    const sent = await submitReviewFeedback({ taskId: props.taskId });
-    if (sent.status === "blocked") setError(i18n.t("review:decisions.task.sendFailed"));
-    else showTaskConversation(props.taskId);
+    await reviewSend.check(undefined, blocked => {
+      if (blocked) setError(i18n.t("review:decisions.task.sendFailed"));
+      else showTaskConversation(props.taskId);
+    });
   } : undefined;
   return (
     <div ref={regionRef} tabIndex={-1} className={sx(styles.decisions)} role="region" aria-label={i18n.t("review:decisions.label")}>
+      {reviewSend.dialog}
       <ApprovalBar
         state={state}
         stateLabel={stateLabel}

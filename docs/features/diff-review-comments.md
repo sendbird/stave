@@ -12,6 +12,12 @@
 
 ## Sending
 
+When you start a comment, Stave records the file revision. Sending checks
+that revision against the current file. Changed, missing, renamed, unsaved
+and unverifiable files, including old comments without revision data, are
+listed for confirmation. Cancel to inspect the file or choose **Send anyway**
+to keep the original line references.
+
 - **Send review to agent** in the editor toolbar sends every pending comment of
   the task.
 - **Send only this file's comments** in the toolbar's more-actions menu sends
