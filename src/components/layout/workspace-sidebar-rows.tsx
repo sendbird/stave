@@ -1,3 +1,4 @@
+import { taskAttentionTarget } from "@/lib/fleet/task-attention";
 import { i18n, useTranslation } from "@/i18n";
 import { Button as AuiButton } from "@/components/aui/components/Button";
 import {
@@ -635,9 +636,39 @@ export function WorkQueueRow(args: {
 export const RepositoryAttentionAlertIcon = memo(
   function ProjectAttentionAlertIcon(args: {
     alert: RepositorySidebarAttentionAlert;
+    collapsed: boolean;
+    repositoryPath: string;
     repositoryName: string;
   }) {
+    const { t } = useTranslation(["workspace"]);
     const { alert } = args;
+    const pending = args.collapsed ? alert.pending : null;
+    if (pending && pending.item.repositoryPath === args.repositoryPath && pending.item.taskId) {
+      const { item, taskCount } = pending;
+      const taskId = pending.item.taskId;
+      const label = t("workspace:workspaceSidebarRows.openRequest", {
+        name: args.repositoryName, count: taskCount, title: item.taskTitle || item.workspaceName,
+      });
+      return (
+        <Tooltip>
+          <TooltipTrigger render={
+            <AuiButton type="button" variant="quiet" size="xs"
+              xstyle={repositorySidebarStyles.requestShortcut}
+              aria-label={label}
+              data-testid={`project-attention-${args.repositoryName}`}
+              onClick={() => void useAppStore.getState().focusTaskAttention({
+                workspaceId: item.workspaceId, repositoryPath: args.repositoryPath,
+                taskId, target: taskAttentionTarget(item) ?? undefined,
+              })}
+            />
+          }>
+            <StateMark state={FLEET_ATTENTION_WORK_STATE[item.kind] ?? "needs-you"} />
+            {taskCount}
+          </TooltipTrigger>
+          <TooltipContent side="right">{label}</TooltipContent>
+        </Tooltip>
+      );
+    }
     // Review-tier needs are finished work awaiting confirmation, not a stalled
     // agent. They get a muted dot so the warning glyphs keep meaning "blocked".
     const icon =

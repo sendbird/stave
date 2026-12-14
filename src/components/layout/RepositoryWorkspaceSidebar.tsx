@@ -1310,6 +1310,8 @@ export function RepositoryWorkspaceSidebar(args: {
                                       {repositoryAttentionAlert ? (
                                         <RepositoryAttentionAlertIcon
                                           alert={repositoryAttentionAlert}
+                                          collapsed={collapsed}
+                                          repositoryPath={repository.repositoryPath}
                                           repositoryName={repository.repositoryName}
                                         />
                                       ) : (

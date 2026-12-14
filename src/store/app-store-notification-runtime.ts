@@ -1,3 +1,5 @@
+import { completionPauseUntil } from "@/lib/notifications/completion-pause";
+import { isViewingCompletion } from "@/lib/notifications/visible-completion";
 import { NativeNotificationResolvedSchema } from "@/lib/notifications/native-notification-contract";
 import { applyApprovalState, applyUserInputState } from "@/store/editor.utils";
 import { buildApprovalResolution } from "@/lib/approvals/approval-resolution";
@@ -118,7 +120,10 @@ export function createAppStoreNotificationRuntime(args: {
       if (!result.inserted || options?.silent) {
         return result.notification;
       }
-      if (result.notification.payload.tarsManaged === true) {
+      const { kind, workspaceId } = result.notification;
+      const paused = (kind === "task.turn_completed" || kind === "agent_run.completed") &&
+        workspaceId && completionPauseUntil(workspaceId);
+      if (result.notification.payload.tarsManaged === true || paused) {
         attentionSync.noteTurnOutcome(result.notification);
         return result.notification;
       }
@@ -171,13 +176,11 @@ export function createAppStoreNotificationRuntime(args: {
           suppress: isFocused,
         });
       }
-      showNotificationToast(result.notification, {
-        onOpen: () =>
-          void get().openNotificationContext({
-            notificationId,
-            targetSurface: "task",
-          }),
-      });
+      if (!isViewingCompletion(get(), result.notification)) {
+        showNotificationToast(result.notification, {
+          onOpen: () => void get().openNotificationContext({ notificationId, targetSurface: "task" }),
+        });
+      }
       attentionSync.noteTurnOutcome(result.notification);
       return result.notification;
     } catch (error) {

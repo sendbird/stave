@@ -1394,6 +1394,15 @@ When Stave reopens, requests that can no longer be answered move to history. Req
 
 - **Notifications** in the top bar collect questions, approvals and completions. The bell and Dock badges count tasks with a live action for you. An agent run notifies once each for a sign-off request, blocked, stuck and completed. Choose **Allow once** or **Deny** (Cmd/Ctrl+Enter or A, and D) for approvals; the row shows the request's summary and command first, and a risk-flagged or long request offers only **Deny** and **Open task**. Click a choice on a short question with up to four fixed options. Use **Open task** for longer questions, multi-step questions, multiple selections, typed answers, and persistent approvals. A sent answer is confirmed briefly before the row moves to History. Unavailable requests move to History without an answer, and delivery errors offer **Open task**. **Answer from notifications** in Desktop Notifications controls these shortcuts. New notices also show as toasts at the top-center. Branch status notices appear at the bottom-right, above the composer and the status bar.
 - **Issues** in the top bar lists the Crane and Jira issues assigned to you; **Assign to agent** opens Kickoff from the list, board or detail pane. You can edit the instruction before starting. Stave attaches the issue description, reproduction steps and linked PRs as reference material. If the list is newer, Stave refreshes the detail. If current detail is unavailable, it attaches the issue summary and any PR links available in the list. Connect them in **Settings > Integrations > Issues**. **Filter** opens one searchable list of source, status, priority, project and label values, and **Updated** beside it keeps tickets updated today or in the last 7, 30 or 90 days or this month; the applied filters show as chips you remove one at a time or with **Clear all**, beside the number of matching issues. For a bug with an existing fix PR, ask the agent to try the reporter’s original steps on the PR base and head and report both revisions and results.
+From the workspace row menu, choose **Pause completion alerts for 1 hour**.
+The bell keeps completed turns and agent runs. Pop-ups and sounds for those
+successes pause on this device. Questions, approvals, blockers and failures
+still notify you. Reopen the menu to check the end time or resume early.
+
+When you are already looking at the completed answer at the bottom of the
+active conversation, Stave skips that turn's in-app toast. Scrolling back,
+covering the answer, or switching to a different task keeps the toast.
+
 Screens: [Notification bell](https://github.com/sendbird/stave/blob/main/docs/screenshots/guide/en/notifications.png)
 
 ## Activity outside Stave
@@ -1770,6 +1779,14 @@ later; Mark as read clears its read indicators. The notification count
 follows the same mark. Reading does not approve requests or accept results.
 Output reading and task reading share the latest result's saved read mark,
 so they stay in sync after a restart.
+
+In **Repositories**, collapse a project to see how many tasks are waiting
+for an answer, approval or sign-off. Select the number to open the most
+urgent request. Two requests for the same task count once here. Expand the
+project to see its full set of alerts.
+
+A filled task pin keeps the task marked after you read it. Pinning does
+not change its execution or review status.
 
 Pin tasks in Task History or the sidebar. Task History lists pinned tasks
 first and otherwise uses recent activity. Drag a task or press Alt + Up/Down

@@ -111,6 +111,10 @@ describe("showNotificationToast", () => {
     const notification = buildTaskTurnCompletedNotificationInput(input);
 
     expect(notification?.body).toContain("1 changed file");
+    expect(notification?.dedupeKey).toBe("task.turn_completed:turn-summary");
+    expect(buildTaskTurnCompletedNotificationInput(input)?.dedupeKey).toBe(notification?.dedupeKey);
+    expect(buildTaskTurnCompletedNotificationInput({ ...input, turnId: "retry" })?.dedupeKey)
+      .toBe("task.turn_completed:retry");
     for (const reason of ["user_abort", "cancelled", "runtime_failure", "output_overflow"]) {
       const stopped = { ...input, events: [{ type: "done" as const, stop_reason: reason }] };
       expect(buildTaskTurnCompletedNotificationInput(stopped)).toBeNull();
