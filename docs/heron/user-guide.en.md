@@ -637,6 +637,8 @@ choose **Retry opening task** or **Close**. Leaving Tars cancels a pending open.
 
 On narrow screens, open **More conversation actions** below a reply to fork or roll back. Expand consecutive approvals to see who decided each request and when beside the tool name. Pending requests keep their own allow and deny buttons.
 
+Select the plan count above the composer to see the steps without expanding the conversation history. An unfinished plan stays visible until the next prompt. A workflow can show both its stage track and the current plan. Active work labels animate unless you prefer reduced motion. An ellipsis marks a shortened command. Expand the tool call to read the full command before acting.
+
 To follow up on something a task said, choose **Draft in Tars** under the
 message. Tars opens a draft with an excerpt of it; above the message box,
 **Context from:** names the task it came from and **Sends to:** the work it

@@ -181,3 +181,43 @@ for (const locale of ["en", "ko"] as const) {
     }
   });
 }
+
+test("the current plan stays available above an approval and after the turn, until the next request", async ({ page }) => {
+  await seed(page, { locale: "ko", density: "compact" });
+  await page.setViewportSize({ width: 760, height: 900 });
+  await page.evaluate(async () => {
+    const { useAppStore } = await import("/src/store/app.store.ts");
+    const taskId = "task-geometry";
+    const message = useAppStore.getState().messagesByTask[taskId]![0]!;
+    useAppStore.setState({ messagesByTask: { [taskId]: [{ ...message, parts: [
+      { type: "tool_use", toolUseId: "plan-a", toolName: "TodoWrite", state: "output-available",
+        input: JSON.stringify({ todos: [{ content: "A", status: "completed" }, { content: "B".repeat(150), status: "in_progress" }] }) },
+      ...message.parts!,
+    ] }] } } as never);
+  });
+  const shelf = page.getByTestId("composer-shelf");
+  const count = shelf.getByTestId("composer-shelf-todo-progress");
+  await expect(count).toContainText("1/2");
+  await count.click();
+  await expect(shelf.getByTestId("shelf-plan")).toBeVisible();
+  await expect(page.getByRole("region", { name: /Approval queue|승인 대기열/ })).toBeVisible();
+  expect(await shelf.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+  await page.evaluate(async () => {
+    const { useAppStore } = await import("/src/store/app.store.ts");
+    const taskId = "task-geometry";
+    const message = useAppStore.getState().messagesByTask[taskId]![0]!;
+    useAppStore.setState({ activeTurnIdsByTask: {}, messagesByTask: { [taskId]: [
+      { ...message, parts: message.parts!.slice(0, 1) },
+    ] } } as never);
+  });
+  await expect(shelf.getByText("남은 계획", { exact: true })).toBeVisible();
+  await page.evaluate(async () => {
+    const { useAppStore } = await import("/src/store/app.store.ts");
+    const taskId = "task-geometry";
+    useAppStore.setState({ messagesByTask: { [taskId]: [
+      ...useAppStore.getState().messagesByTask[taskId]!,
+      { id: "next", role: "user", providerId: "user", model: "user", content: "Next", parts: [] },
+    ] } } as never);
+  });
+  await expect(count).toHaveCount(0);
+});

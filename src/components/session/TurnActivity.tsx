@@ -268,6 +268,8 @@ function FloatingTurnActivityCard(props: { onClose: () => void }) {
 }
 
 export interface TurnActivityModel {
+  /** The latest incomplete plan can outlive the status line, never a new prompt. */
+  remainingPlan: { id: string; items: TurnActivityTodo[] } | null;
   /** What the surface shows, the leaving snapshot included; null when nothing does. */
   props: TurnActivitySurfaceProps | null;
   isLeaving: boolean;
@@ -665,6 +667,9 @@ export function useTurnActivityModel(args: {
 
   const visibleProps = surfaceProps ?? leavingProps;
   return {
+    remainingPlan: !visibleProps && todoPart && todos.some((item) => item.status !== "completed")
+      ? { id: todoPart.toolUseId ?? todoPart.input, items: todos }
+      : null,
     props: visibleProps,
     isLeaving: leavingProps != null,
     surfaceKey: `${taskId}:${visibleProps?.activeTurnId ?? ""}`,

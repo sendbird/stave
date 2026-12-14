@@ -186,7 +186,7 @@ export function AgentRunLineView(props: {
               <StageTrack rows={rows} paused={paused} showPercent={false} />
             </span>
           ) : props.todo ? (
-            <ShelfTodoProgressView progress={props.todo} />
+            <ShelfTodoProgressView progress={props.todo} detail={props.detailToggle} />
           ) : null
         }
         meta={

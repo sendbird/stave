@@ -209,9 +209,29 @@ export const shelfStyles = stylex.create({
   segmentActive: {
     backgroundColor: `color-mix(in oklch, ${vars["--aui-color-accent"]} 45%, transparent)`,
   },
+  planButton: {
+    color: vars["--aui-color-text"],
+    fontSize: vars["--aui-font-size-body"],
+    gap: vars["--aui-space-4"],
+    paddingInline: vars["--aui-space-4"],
+  },
+  planStep: {
+    flex: "1 1 auto",
+    minWidth: 0,
+    overflow: "hidden",
+    textAlign: "start",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+  },
+  planRow: {
+    width: "100%",
+    justifyContent: "start",
+    paddingInline: vars["--aui-space-12"],
+    gap: vars["--aui-space-8"],
+  },
   count: {
-    color: vars["--aui-color-text-muted"],
-    fontSize: vars["--aui-font-size-caption"],
+    color: vars["--aui-color-text"],
+    fontSize: vars["--aui-font-size-body"],
     fontVariantNumeric: "tabular-nums",
     whiteSpace: "nowrap",
   },

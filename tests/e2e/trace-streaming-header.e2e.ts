@@ -24,6 +24,12 @@ for (const locale of ["en", "ko"] as const) {
         ),
       ).toHaveCount(0);
 
+      await page.emulateMedia({ reducedMotion: "no-preference" });
+      await expect.poll(() => label.evaluate((el) => getComputedStyle(el).animationName)).not.toBe("none");
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      await expect.poll(() => label.evaluate((el) => getComputedStyle(el).animationName)).toBe("none");
+      await expect(label).not.toHaveCSS("color", "rgba(0, 0, 0, 0)");
+      await page.emulateMedia({ reducedMotion: "no-preference" });
       for (const width of [720, 240]) {
         await label.evaluate((element, value) => {
           const column = element.closest("section")!;
