@@ -36,7 +36,7 @@ function hastText(node: ElementContent): string {
   return node.children.map(hastText).join(node.tagName === "p" ? " " : "");
 }
 
-/** Whether an appendix's text holds every whitespace-separated term of `query`. */
+/** Match the same contiguous phrase as Find in the conversation. */
 export function detailsMatchQuery(text: string, query: string): boolean {
   const normalized = query.trim().toLocaleLowerCase();
   if (normalized.length < FIND_QUERY_MIN_CHARS) return false;
@@ -90,7 +90,9 @@ export function MarkdownDetailsSummary(props: { children?: ReactNode }) {
     !(Array.isArray(props.children) && props.children.length === 0);
   return (
     <summary className={sx(styles.summary, open && styles.summaryOpen, focusRing.ring)}>
-      <ChevronRight aria-hidden className={sx(styles.chevron, open && styles.chevronOpen)} />
+      <span aria-hidden className={sx(styles.mark)}>
+        <ChevronRight className={sx(styles.chevron, open && styles.chevronOpen)} />
+      </span>
       <span className={sx(styles.summaryLabel)}>
         {hasLabel ? props.children : i18n.t("composer:richContent.detailsFallback")}
       </span>
@@ -107,7 +109,7 @@ const styles = stylex.create({
   },
   summary: {
     display: "flex",
-    alignItems: "center",
+    alignItems: "flex-start",
     gap: vars["--aui-space-4"],
     listStyle: "none",
     cursor: "pointer",
@@ -127,8 +129,8 @@ const styles = stylex.create({
     minInlineSize: 0,
     overflowWrap: "anywhere",
   },
+  mark: { blockSize: "1lh", display: "grid", flexShrink: 0, placeItems: "center" },
   chevron: {
-    flexShrink: 0,
     inlineSize: "1em",
     blockSize: "1em",
     transitionProperty: "transform",

@@ -232,11 +232,29 @@ test.describe("details appendices", () => {
     await page.locator("[data-preview-find]").fill("");
     await expect(details).not.toHaveAttribute("open", "");
 
+    // A long summary keeps its disclosure mark on the first line.
+    const summary = details.locator("summary");
+    await summary.evaluate((node) => { node.style.inlineSize = "8em"; });
+    await page.evaluate(() => document.fonts.ready);
+    const checkMark = async () => {
+      const geometry = await summary.evaluate((node) => {
+        const icon = node.querySelector("svg")!.getBoundingClientRect();
+        const label = node.querySelector("span:not([aria-hidden])")!;
+        const box = label.getBoundingClientRect();
+        const line = Number.parseFloat(getComputedStyle(label).lineHeight);
+        return { lines: box.height / line, delta: icon.y + icon.height / 2 - box.y - line / 2 };
+      });
+      expect(geometry.lines).toBeGreaterThan(1.5);
+      expect(Math.abs(geometry.delta)).toBeLessThanOrEqual(0.5);
+    };
+    await checkMark();
+
     // The reader's own toggle, from the keyboard, sticks.
     await details.locator("summary").focus();
     await page.keyboard.press("Enter");
     await expect(details).toHaveAttribute("open", "");
     await expect(details.locator("table")).toBeVisible();
+    await checkMark();
     await page.keyboard.press("Enter");
     await expect(details).not.toHaveAttribute("open", "");
   });
