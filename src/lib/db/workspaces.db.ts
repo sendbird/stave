@@ -1,6 +1,6 @@
 import type { WorkspaceMcpAppTab } from "@/lib/panes/mcp-app-tab";
 import { projectReplayTextMessage, type ReplayTextMessage, type TaskMessagePage, type TaskMessagePageQuery } from "./task-message-page";
-import { TruncateTaskMessagesAfterArgsSchema, TruncateTaskMessagesResultSchema } from "@/lib/task-context/conversation-truncation";
+import { matchesExpectedTail, TruncateTaskMessagesAfterArgsSchema, TruncateTaskMessagesResultSchema } from "@/lib/task-context/conversation-truncation";
 import type { ChatMessage, EditorTab, PromptDraft, Task } from "@/types/chat";
 import type { ReviewComment } from "@/types/review";
 import {
@@ -170,6 +170,7 @@ interface RequiredPersistenceApi {
     }>;
   };
   truncateTaskMessagesAfter?: (args: {
+    expectedTail?: string[];
     before?: true;
     workspaceId: string;
     taskId: string;
@@ -671,6 +672,7 @@ export async function loadAllTaskMessages(args: {
 }
 
 export async function truncateTaskMessagesAfter(args: {
+  expectedTail?: string[];
   before?: true;
   workspaceId: string;
   taskId: string;
@@ -681,6 +683,7 @@ export async function truncateTaskMessagesAfter(args: {
   if (!persistence) {
     const rows = loadFallbackRows();
     let removedCount = 0;
+    let found = false;
     const nextRows = rows.map((row) => {
       if (row.id !== args.workspaceId) {
         return row;
@@ -693,6 +696,10 @@ export async function truncateTaskMessagesAfter(args: {
         return row;
       }
       const keepCount = targetIndex + (args.before ? 0 : 1);
+      if (args.expectedTail && !matchesExpectedTail(messages.slice(keepCount).map((message) => message.id), args.expectedTail)) {
+        throw new Error("Conversation changed during rollback");
+      }
+      found = true;
       removedCount = messages.length - keepCount;
       return {
         ...row,
@@ -705,6 +712,7 @@ export async function truncateTaskMessagesAfter(args: {
         },
       };
     });
+    if (!found && args.expectedTail) throw new Error("Missing rollback boundary");
     saveFallbackRows({ rows: nextRows });
     return removedCount;
   }

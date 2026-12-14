@@ -2,6 +2,10 @@
 
 Stave lets you choose how much freedom Claude or Codex gets before a turn starts.
 
+When a command is shortened above the composer, expand the approval row and
+scroll through the wrapped arguments before deciding. The details have their
+own scroll area so a long command leaves the conversation in view.
+
 ![Settings dialog showing Claude runtime controls such as permission mode, sandbox, and effort](../screenshots/provider-controls-claude.png)
 
 This example shows the Claude runtime controls inside Settings.

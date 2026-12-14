@@ -1,5 +1,10 @@
 # Delegated Tasks
 
+In a conversation, a returned result and its delivery to the parent are
+separate events. **Included in a parent turn** means a parent turn carrying
+that answer reached its provider. A missing confirmation does not mean the
+answer was lost. **Task unread** describes the child task independently.
+
 ## Summary
 
 A task can hand work to a **subagent**. The durable kind is a **delegated

@@ -124,6 +124,7 @@ export interface DelegationSetup {
 }
 
 export interface DelegationExchangeRef {
+  resultCarried?: boolean;
   toolUseId?: string;
   delegationKey?: string;
   delegatedTaskId?: string;
@@ -218,6 +219,9 @@ export function fromDelegatedTask(
       delegationKey: child.delegationKey,
       delegatedTaskId: child.delegatedTaskId,
       delegatedWorkspaceId: child.delegatedWorkspaceId,
+      ...(child.resultCarried !== undefined && child.result &&
+        (!child.resultTurnId || child.resultTurnId === child.delegatedTurnId)
+        ? { resultCarried: child.resultCarried } : {}),
       ...(child.delegatedTurnId ? { delegatedTurnId: child.delegatedTurnId } : {}),
     },
   };

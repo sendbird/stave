@@ -766,6 +766,8 @@
     "finished": "Finished",
     "workedFor": "Worked for {{time}}",
     "foldedSteps_one": "{{steps}} step",
+    "failedTools_one": "{{count}} failed call",
+    "failedTools_other": "{{count}} failed calls",
     "foldedSteps_other": "{{steps}} steps",
     "title": "System",
     "title2": "System",
@@ -824,6 +826,9 @@
     "openChild": "Open task",
     "noResult": "No result recorded",
     "resultReceived": "Result received",
+    "carried": "Included in a parent turn",
+    "unconfirmed": "Delivery to parent not confirmed",
+    "unreadChild": "{{receipt}} · Task unread",
     "needsAnswer": "Answer in the subagent task",
     "needsApproval": "Review approval in the subagent task",
     "questionTitle": "Question"

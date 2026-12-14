@@ -23,12 +23,12 @@ export interface ContentSearchState {
 const EMPTY: ContentSearchState = { status: "idle", results: [], nextOffset: null };
 
 /** Query generations invalidate both timers and in-flight responses, including unmount. */
-export function useContentSearch(args: { query: string; enabled: boolean; workspaceId?: string }) {
+export function useContentSearch(args: { query: string; enabled: boolean; workspaceId?: string; repositoryPath?: string; since?: string }) {
   const [state, setState] = useState<ContentSearchState>(EMPTY);
   const [offset, setOffset] = useState(0);
   const generation = useRef(0);
   const query = args.query.trim();
-  useEffect(() => setOffset(0), [query, args.workspaceId, args.enabled]);
+  useEffect(() => setOffset(0), [query, args.workspaceId, args.enabled, args.repositoryPath, args.since]);
   useEffect(() => {
     const request = ++generation.current;
     if (!args.enabled || query.length < 2) {
@@ -39,7 +39,7 @@ export function useContentSearch(args: { query: string; enabled: boolean; worksp
     let refresh: number | undefined;
     let waiting=false;
     const read = () => {
-      void searchTaskContent({ query, limit: 20, offset, ...(waiting ? {statusOnly:true} : {}), ...(args.workspaceId ? { workspaceId: args.workspaceId } : {}) })
+      void searchTaskContent({ query, limit: 20, offset, repositoryPath: args.repositoryPath, since: args.since, ...(waiting ? {statusOnly:true} : {}), ...(args.workspaceId ? { workspaceId: args.workspaceId } : {}) })
         .then((response) => {
           if (generation.current !== request) return;
           if(waiting && response.ok) {
@@ -57,7 +57,7 @@ export function useContentSearch(args: { query: string; enabled: boolean; worksp
     };
     const timer = window.setTimeout(read, 120);
     return () => { generation.current += 1; window.clearTimeout(timer); window.clearTimeout(refresh); };
-  }, [args.enabled, args.workspaceId, query, offset]);
+  }, [args.enabled, args.workspaceId, query, offset, args.repositoryPath, args.since]);
   return { ...state, nextPage: () => { if (state.nextOffset !== null) setOffset(state.nextOffset); }, firstPage: () => setOffset(0), offset };
 }
 

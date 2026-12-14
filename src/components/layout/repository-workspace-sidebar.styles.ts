@@ -349,6 +349,12 @@ export const repositorySidebarStyles = stylex.create({
   },
   attentionIconWarning: { color: vars["--aui-color-warning"], height: 14, width: 14 },
   attentionIconDanger: { color: vars["--aui-color-danger"], height: 14, width: 14 },
+  requestShortcut: {
+    fontSize: vars["--aui-font-size-body"],
+    fontVariantNumeric: "tabular-nums",
+    paddingInline: vars["--aui-space-4"],
+    gap: vars["--aui-space-4"],
+  },
   attentionSlot: {
     alignItems: "center",
     display: "inline-flex",

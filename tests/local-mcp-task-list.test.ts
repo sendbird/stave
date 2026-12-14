@@ -134,3 +134,12 @@ test("an external-only stop refuses tasks the user, a supervisor or a delegation
   expect(completedTurns).toEqual([]);
 });
 
+
+test("a delayed delegation stop cannot interrupt another turn of the same task", async () => {
+  tasks = [externalTask];
+  activeTurns = [{ id: "turn-current", taskId: "external" }];
+  const stop = (expectedTurnId: string) => runtime.stopManagedTaskTurn({ workspaceId, taskId: "external", expectedTurnId });
+  expect(await stop("turn-old")).toMatchObject({ stopped: false });
+  expect(completedTurns).toEqual([]);
+  expect(await stop("turn-current")).toMatchObject({ stopped: true, turnId: "turn-current" });
+});

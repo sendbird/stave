@@ -590,8 +590,7 @@
       "control-metric": 2
     },
     "src/components/ai-elements/question-option-row.styles.ts": {
-      "icon-metric": 9,
-      "line-height": 1
+      "icon-metric": 9
     },
     "src/components/ai-elements/user-input-card.styles.ts": {
       "control-metric": 4,
@@ -704,7 +703,7 @@
     },
     "src/components/session/composer-shelf/composer-shelf.styles.ts": {
       "icon-metric": 10,
-      "line-height": 4
+      "line-height": 2
     },
     "src/components/session/auto-route-line.styles.ts": {
       "control-metric": 1,

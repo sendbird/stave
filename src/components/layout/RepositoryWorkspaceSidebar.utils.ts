@@ -5,7 +5,7 @@ import type {
   FleetAttentionTier,
 } from "@/lib/fleet/attention-projection";
 import { repositorySidebarStyles } from "@/components/layout/repository-workspace-sidebar.styles";
-import { getFleetAttentionTier } from "@/lib/fleet/attention-projection";
+import { getFleetAttentionTaskKey, getFleetAttentionTier } from "@/lib/fleet/attention-projection";
 import {
   classifyTaskStatus,
   resolveFleetTaskSurfaceStatus,
@@ -87,6 +87,7 @@ export const getWorkspaceLeadingAttentionKind = getWorkQueueLeadingAttentionKind
 export interface RepositorySidebarAttentionAlert {
   kind: FleetAttentionKind;
   tier: FleetAttentionTier;
+  pending?: { item: FleetAttentionItem; taskCount: number };
   attentionItemCount: number;
   workspaceCount: number;
   label: string;
@@ -149,6 +150,22 @@ function createTierAccumulator(): RepositoryAttentionTierAccumulator {
   return { attentionItemCount: 0, workspaceIds: new Set<string>() };
 }
 
+function recordAttentionItem(target: RepositoryAttentionTierAccumulator, attentionItem: FleetAttentionItem) {
+  target.attentionItemCount += 1;
+  target.workspaceIds.add(attentionItem.workspaceId);
+  // Lower priority number wins; ties fall back to the older item so the
+  // label stays stable while a repository keeps accruing requests.
+  const { topAttentionItem } = target;
+  if (
+    !topAttentionItem ||
+    attentionItem.priority < topAttentionItem.priority ||
+    (attentionItem.priority === topAttentionItem.priority &&
+      attentionItem.createdAt.localeCompare(topAttentionItem.createdAt) < 0)
+  ) {
+    target.topAttentionItem = attentionItem;
+  }
+}
+
 /**
  * Rolls a repository's workspaces up into a single alert so the collapsed repository
  * row can show one indicator instead of a pile of badges.
@@ -161,6 +178,8 @@ export function buildRepositorySidebarAttentionAlert(args: {
   workspaces: readonly Pick<RepositorySidebarWorkspaceView, "id">[];
   attentionItemsByWorkspaceId: Record<string, FleetAttentionItem[] | undefined>;
 }): RepositorySidebarAttentionAlert | null {
+  const requests = createTierAccumulator();
+  const waitingTasks = new Set<string>();
   const blocking = createTierAccumulator();
   const review = createTierAccumulator();
 
@@ -168,23 +187,17 @@ export function buildRepositorySidebarAttentionAlert(args: {
     for (const attentionItem of args.attentionItemsByWorkspaceId[
       workspace.id
     ] ?? []) {
+      if (attentionItem.workspaceId === workspace.id && attentionItem.taskId &&
+          (attentionItem.kind === "user-input" || attentionItem.kind === "approval" ||
+           attentionItem.kind === "agent-run-sign-off" || attentionItem.kind === "tars-decision")) {
+        waitingTasks.add(getFleetAttentionTaskKey(workspace.id, attentionItem.taskId));
+        recordAttentionItem(requests, attentionItem);
+      }
       const target =
         getFleetAttentionTier(attentionItem.kind) === "blocking"
           ? blocking
           : review;
-      target.attentionItemCount += 1;
-      target.workspaceIds.add(workspace.id);
-      // Lower priority number wins; ties fall back to the older item so the
-      // label stays stable while a repository keeps accruing requests.
-      const { topAttentionItem } = target;
-      if (
-        !topAttentionItem ||
-        attentionItem.priority < topAttentionItem.priority ||
-        (attentionItem.priority === topAttentionItem.priority &&
-          attentionItem.createdAt.localeCompare(topAttentionItem.createdAt) < 0)
-      ) {
-        target.topAttentionItem = attentionItem;
-      }
+      recordAttentionItem(target, attentionItem);
     }
   }
 
@@ -196,6 +209,7 @@ export function buildRepositorySidebarAttentionAlert(args: {
 
   const workspaceCount = selected.workspaceIds.size;
   return {
+    pending: requests.topAttentionItem ? { item: requests.topAttentionItem, taskCount: waitingTasks.size } : undefined,
     kind: topAttentionItem.kind,
     tier: getFleetAttentionTier(topAttentionItem.kind),
     attentionItemCount: selected.attentionItemCount,

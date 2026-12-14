@@ -7,6 +7,7 @@ import { vars } from "@/components/aui/tokens/tokens.stylex";
 const railEase = "cubic-bezier(0.16, 1, 0.3, 1)";
 
 export const conversationTurnRailStyles = stylex.create({
+  markActions: { display: "flex", flexWrap: "wrap", gap: vars["--aui-space-4"] },
   // Floats over the conversation, so only its own affordances capture pointer
   // events; everything else stays transparent to clicks, drags, and wheel.
   root: {

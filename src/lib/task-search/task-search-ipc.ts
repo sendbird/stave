@@ -15,6 +15,8 @@ export const SearchTasksArgsSchema = z
   .object({
     /** Matched against titles and workspace, branch and repository names; empty lists the latest. */
     query: z.string().max(200),
+    repositoryPath: z.string().min(1).max(4096).optional(),
+    since: z.string().datetime().optional(),
     limit: z.number().int().min(1).max(TASK_SEARCH_MAX_LIMIT).optional(),
     /** Archived tasks are left out unless asked for. */
     includeArchived: z.boolean().optional(),

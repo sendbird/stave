@@ -1993,6 +1993,7 @@ interface WindowPersistenceApi {
     }>;
   };
   truncateTaskMessagesAfter?: (args: {
+    expectedTail?: string[];
     before?: true;
     workspaceId: string;
     taskId: string;

@@ -10,7 +10,7 @@ import {
   loadAllTaskMessages,
   truncateTaskMessagesAfter,
 } from "@/lib/db/workspaces.db";
-import { getProviderSessionCursor, setProviderSessionEntry } from "@/lib/providers/provider-sessions";
+import { getProviderSessionCursor, removeProviderSessionEntry, setProviderSessionEntry } from "@/lib/providers/provider-sessions";
 import {
   buildConversationTurnActionStateByMessageId,
   toProviderSessionTitle,
@@ -159,7 +159,8 @@ export function createConversationThreadActions(args: {
     incrementWorkspaceSnapshotVersion,
   } = args;
 
-  return {
+  const rollingBack = new Set<string>();
+  const actions: ConversationThreadActions = {
     createTaskFromHandoffItems: async ({ taskId, workspaceId, revision, sections }) => {
       const source = get().tasks.find((task) => task.id === taskId);
       if (!source || get().activeWorkspaceId !== workspaceId) {
@@ -407,140 +408,173 @@ export function createConversationThreadActions(args: {
       };
     },
 
-    rollbackConversationToMessage: async ({ taskId, messageId }) => {
-      const stateBefore = get();
-      const workspaceId =
-        stateBefore.taskWorkspaceIdById[taskId] ??
-        stateBefore.activeWorkspaceId;
-      if (!workspaceId) {
-        return failure(i18n.t("app:threadActions.noWorkspace"));
-      }
-      const completeMessages = await loadCompleteTaskMessages({
-        state: stateBefore,
-        taskId,
-        workspaceId,
-      });
-      const targetIndex = completeMessages.findIndex(
-        (message) => message.id === messageId,
-      );
-      const target = completeMessages[targetIndex];
-      if (!target || target.role !== "assistant") {
-        return failure(i18n.t("app:threadActions.selectedResponseMissing"));
-      }
-
-      const accountProfileId = target.nativeAccountProfileId ?? SYSTEM_ACCOUNT_PROFILE_ID;
-      const accountOptions = { ...(target.providerId === "claude-code" ? { claudeAccountProfileId: accountProfileId } : { codexAccountProfileId: accountProfileId }), claudeBinaryPath: stateBefore.settings.claudeBinaryPath || undefined, codexBinaryPath: stateBefore.settings.codexBinaryPath || undefined };
-      const providerSession = stateBefore.providerSessionByTask[taskId];
-      const actionState = buildConversationTurnActionStateByMessageId({
-        messages: completeMessages,
-        providerSession,
-        hasActiveTurn: Boolean(stateBefore.activeTurnIdsByTask[taskId]),
-      }).get(messageId)?.rollback;
-      if (
-        !actionState?.enabled ||
-        actionState.rollbackTurnCount === undefined
-      ) {
-        return failure(
-          actionState?.reason ?? i18n.t("app:threadActions.rollbackUnavailable"),
-        );
-      }
-      const sessionCursor = getProviderSessionCursor({
-        accountProfileId,
-        sessions: providerSession,
-        providerId: "codex",
-      });
-      const rollbackCodexThread = window.api?.provider?.rollbackCodexThread;
-      if (!sessionCursor) {
-        return failure(i18n.t("app:threadActions.codexRollbackUnavailable"));
-      }
-
-      if (actionState.rollbackTurnCount > 0) {
-        if (!rollbackCodexThread) {
-          return failure(i18n.t("app:threadActions.codexRollbackUnavailable"));
-        }
-        const result = await rollbackCodexThread({
-          threadId: sessionCursor.nativeSessionId,
-          numTurns: actionState.rollbackTurnCount,
-          runtimeOptions: accountOptions,
-        });
-        if (!result.ok) {
-          return failure(result.detail);
-        }
-      }
-
-      const remainingMessages = completeMessages.slice(0, targetIndex + 1);
-      let persistenceFailure: string | null = null;
+    rollbackConversationToMessage: async (request) => {
+      if (rollingBack.has(request.taskId)) return failure(i18n.t("app:threadActions.rollbackUnavailable"));
+      rollingBack.add(request.taskId);
       try {
-        await truncateTaskMessagesAfter({
-          workspaceId,
-          taskId,
-          messageId,
-        });
-      } catch (error) {
-        persistenceFailure =
-          error instanceof Error ? error.message : String(error);
+        return await rollback(request);
+      } finally {
+        rollingBack.delete(request.taskId);
       }
-
-      set((state) => ({
-        tasks: state.tasks.map((task) =>
-          task.id === taskId
-            ? {
-                ...task,
-                provider: "codex",
-                updatedAt: buildRecentTimestamp(),
-              }
-            : task,
-        ),
-        messagesByTask: {
-          ...state.messagesByTask,
-          [taskId]: trimLoadedTaskMessages({ messages: remainingMessages }),
-        },
-        messageCountByTask: {
-          ...state.messageCountByTask,
-          [taskId]: remainingMessages.length,
-        },
-        providerSessionByTask: {
-          ...state.providerSessionByTask,
-          // Rewind replaces the task's sessions, including every prior native cursor.
-          [taskId]: setProviderSessionEntry({ providerId: "codex", accountProfileId,
-            entry: { nativeSessionId: sessionCursor.nativeSessionId, syncedThroughMessageId: messageId },
-          }),
-        },
-        providerGoalByTask: {
-          ...state.providerGoalByTask,
-          [taskId]: null,
-        },
-        nativeSessionReadyByTask: {
-          ...state.nativeSessionReadyByTask,
-          [taskId]: true,
-        },
-        workspaceSnapshotVersion: incrementWorkspaceSnapshotVersion(state),
-      }));
-      const cleanupTask = window.api?.provider?.cleanupTask;
-      if (cleanupTask) {
-        try {
-          await cleanupTask({ taskId });
-        } catch (error) {
-          console.warn("[conversation-rollback] Runtime cleanup failed", {
-            taskId,
-            detail: error instanceof Error ? error.message : String(error),
-          });
-        }
-      }
-      await get().flushActiveWorkspaceSnapshot();
-
-      if (persistenceFailure) {
-        return failure(
-          i18n.t("app:threadActions.persistenceFailure", { detail: persistenceFailure }),
-        );
-      }
-      return {
-        ok: true,
-        detail:
-          actionState.rollbackTurnCount > 0
-            ? i18n.t("notifications:conversationThreadActions.rolledBack", { count: actionState.rollbackTurnCount })
-            : i18n.t("notifications:appStoreConversationThreadActions.returnedTheTaskToThisCodexResponseWorkspaceFilesWereNotChanged"),
-      };
     },
   };
+
+  const rollback: ConversationThreadActions["rollbackConversationToMessage"] = async ({ taskId, messageId }) => {
+    const stateBefore = get();
+    const workspaceId =
+      stateBefore.taskWorkspaceIdById[taskId] ??
+      stateBefore.activeWorkspaceId;
+    if (!workspaceId) {
+      return failure(i18n.t("app:threadActions.noWorkspace"));
+    }
+    const completeMessages = await loadCompleteTaskMessages({
+      state: stateBefore,
+      taskId,
+      workspaceId,
+    });
+    const targetIndex = completeMessages.findIndex(
+      (message) => message.id === messageId,
+    );
+    const target = completeMessages[targetIndex];
+    if (!target || target.role !== "assistant") {
+      return failure(i18n.t("app:threadActions.selectedResponseMissing"));
+    }
+
+    const current = get();
+    if (current.activeTurnIdsByTask[taskId] ||
+        current.messagesByTask[taskId] !== stateBefore.messagesByTask[taskId] ||
+        current.providerSessionByTask[taskId] !== stateBefore.providerSessionByTask[taskId]) {
+      return failure(i18n.t("app:threadActions.rollbackUnavailable"));
+    }
+    const accountProfileId = target.nativeAccountProfileId ?? SYSTEM_ACCOUNT_PROFILE_ID;
+    const accountOptions = { ...(target.providerId === "claude-code" ? { claudeAccountProfileId: accountProfileId } : { codexAccountProfileId: accountProfileId }), claudeBinaryPath: stateBefore.settings.claudeBinaryPath || undefined, codexBinaryPath: stateBefore.settings.codexBinaryPath || undefined };
+    const providerSession = stateBefore.providerSessionByTask[taskId];
+    const actionState = buildConversationTurnActionStateByMessageId({
+      messages: completeMessages,
+      providerSession,
+      hasActiveTurn: Boolean(stateBefore.activeTurnIdsByTask[taskId]),
+    }).get(messageId)?.rollback;
+    if (
+      !actionState?.enabled ||
+      actionState.rollbackTurnCount === undefined
+    ) {
+      return failure(
+        actionState?.reason ?? i18n.t("app:threadActions.rollbackUnavailable"),
+      );
+    }
+    const sessionCursor = getProviderSessionCursor({
+      accountProfileId,
+      sessions: providerSession,
+      providerId: "codex",
+    });
+    const rollbackCodexThread = window.api?.provider?.rollbackCodexThread;
+    if (!sessionCursor) {
+      return failure(i18n.t("app:threadActions.codexRollbackUnavailable"));
+    }
+
+    if (actionState.rollbackTurnCount > 0) {
+      if (!rollbackCodexThread) {
+        return failure(i18n.t("app:threadActions.codexRollbackUnavailable"));
+      }
+      const result = await rollbackCodexThread({
+        threadId: sessionCursor.nativeSessionId,
+        numTurns: actionState.rollbackTurnCount,
+        runtimeOptions: accountOptions,
+      });
+      if (!result.ok) {
+        return failure(result.detail);
+      }
+    }
+
+    const cleanupTask = window.api?.provider?.cleanupTask;
+    if (cleanupTask) {
+      try {
+        await cleanupTask({ taskId });
+      } catch (error) {
+        console.warn("[conversation-rollback] Runtime cleanup failed", {
+          taskId,
+          detail: error instanceof Error ? error.message : String(error),
+        });
+      }
+    }
+    const remainingMessages = completeMessages.slice(0, targetIndex + 1);
+    const boundary = {
+      workspaceId, taskId, messageId,
+      expectedTail: completeMessages.slice(targetIndex + 1).map((message) => message.id),
+    };
+    try {
+      await truncateTaskMessagesAfter(boundary).catch(() => truncateTaskMessagesAfter(boundary));
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : String(error);
+      if (actionState.rollbackTurnCount === 0) return failure(detail);
+
+      // The remote mutation already succeeded. Never resume its stale cursor
+      // or discard local messages on the strength of that response alone.
+      set((state) => {
+        const sessions = state.providerSessionByTask[taskId];
+        const cursor = getProviderSessionCursor({ sessions, providerId: "codex", accountProfileId });
+        if (cursor?.nativeSessionId !== sessionCursor.nativeSessionId) return state;
+        return {
+          providerSessionByTask: {
+            ...state.providerSessionByTask,
+            [taskId]: removeProviderSessionEntry({ sessions, providerId: "codex", accountProfileId }),
+          },
+          nativeSessionReadyByTask: { ...state.nativeSessionReadyByTask, [taskId]: false },
+          workspaceSnapshotVersion: incrementWorkspaceSnapshotVersion(state),
+        };
+      });
+      try {
+        await get().flushActiveWorkspaceSnapshot();
+      } catch (snapshotError) {
+        return failure(i18n.t("app:threadActions.persistenceFailure", { detail: String(snapshotError) }));
+      }
+      return failure(i18n.t("app:threadActions.persistenceFailure", { detail }));
+    }
+
+    set((state) => ({
+      tasks: state.tasks.map((task) =>
+        task.id === taskId
+          ? {
+              ...task,
+              provider: "codex",
+              updatedAt: buildRecentTimestamp(),
+            }
+          : task,
+      ),
+      messagesByTask: {
+        ...state.messagesByTask,
+        [taskId]: trimLoadedTaskMessages({ messages: remainingMessages }),
+      },
+      messageCountByTask: {
+        ...state.messageCountByTask,
+        [taskId]: remainingMessages.length,
+      },
+      providerSessionByTask: {
+        ...state.providerSessionByTask,
+        // Rewind replaces the task's sessions, including every prior native cursor.
+        [taskId]: setProviderSessionEntry({ providerId: "codex", accountProfileId,
+          entry: { nativeSessionId: sessionCursor.nativeSessionId, syncedThroughMessageId: messageId },
+        }),
+      },
+      providerGoalByTask: {
+        ...state.providerGoalByTask,
+        [taskId]: null,
+      },
+      nativeSessionReadyByTask: {
+        ...state.nativeSessionReadyByTask,
+        [taskId]: true,
+      },
+      workspaceSnapshotVersion: incrementWorkspaceSnapshotVersion(state),
+    }));
+    await get().flushActiveWorkspaceSnapshot();
+
+    return {
+      ok: true,
+      detail:
+        actionState.rollbackTurnCount > 0
+          ? i18n.t("notifications:conversationThreadActions.rolledBack", { count: actionState.rollbackTurnCount })
+          : i18n.t("notifications:appStoreConversationThreadActions.returnedTheTaskToThisCodexResponseWorkspaceFilesWereNotChanged"),
+    };
+  };
+  return actions;
 }

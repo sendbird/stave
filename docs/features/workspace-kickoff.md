@@ -162,9 +162,13 @@ are retained on the proposal for diagnostics; no source body is logged.
 
 The initial prompt, provider, and runtime overrides are saved with the workspace
 before its first send. Startup addresses the created task by its returned ID.
-If a send is blocked, the prompt stays ready. If submission cannot be confirmed,
-open the created task and check its messages before sending again. Kickoff does
-not automatically repeat a send or create another workspace after that failure.
+When starting a saved agent in the background, Stave checks for an active run
+in the new task's own workspace. If the run cannot start, the warning explains
+why when that information is available, and the draft stays with the task.
+If the send fails before it reaches the provider and a failed message appears,
+use **Retry** on that message. If submission cannot be confirmed, open the
+created task and check its messages before sending again. Kickoff does not
+automatically repeat a send or create another workspace after that failure.
 Workspace initialization warnings remain visible alongside startup warnings.
 
 When the worktree is created but saving the workspace to the registry fails,

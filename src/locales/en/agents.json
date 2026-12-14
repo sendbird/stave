@@ -363,7 +363,7 @@
     "message3": "Delegated tasks run on {{value1}}, not {{value2}}.",
     "extraCopy350": "The agent pins {{value1}}; the provider default is used instead.",
     "extraCopy351": "Some of this agent's tool limits are not enforced here; they are stated in the instructions.",
-    "extraCopy352": "Delegated tasks receive the agent instructions at the start of the delegation prompt.",
+    "extraCopy352": "Stave supplies the assigned agent's instructions on each delegated turn.",
     "extraCopy353": "This provider has no instruction channel Stave controls; instructions precede the first message.",
     "extraCopy360": "Kiro has no read-only mode; it asks before every tool."
   },

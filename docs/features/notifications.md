@@ -21,6 +21,17 @@ answer remain available. Restoring an existing notification is silent.
 
 Stave keeps the 50 most recent notifications and deletes older ones automatically. Approval and input requests that are still waiting for you are never deleted by this limit, no matter how old they are. Neither is the notification for an agent run that is still stopped for you, so restarting or updating Stave never raises the same stop again as a new "Needs you". A stop that began before this launch comes back quietly and already read, including a run that expired during an earlier session. A stop that begins while Stave starts up, such as a run that expired or lost its workspace while Stave was closed, still makes a sound and a banner, and so does a stop whose start Stave can no longer find in the run's recent history.
 
+## Pause Routine Completions
+
+From the workspace row menu, choose **Pause completion alerts for 1 hour**.
+The bell keeps completed turns and agent runs. Pop-ups and sounds for those
+successes pause on this device. Questions, approvals, blockers and failures
+still notify you. Reopen the menu to check the end time or resume early.
+
+When you are already looking at the completed answer at the bottom of the
+active conversation, Stave skips that turn's in-app toast. Scrolling back,
+covering the answer, or switching to a different task keeps the toast.
+
 ## Open The Center
 
 - Click the bell icon in the top bar.

@@ -168,6 +168,8 @@ export const commandPaletteStyles = stylex.create({
   },
   resultCount: { flexShrink: 0, fontVariantNumeric: "tabular-nums" },
   /** The task scope switch under the input: this workspace, or every repository. */
+  filters: { flexWrap: "wrap" },
+  repository: { flexGrow: 1, flexBasis: "10rem", minInlineSize: 0 },
   scopeRow: {
     alignItems: "center",
     borderBlockEndColor: vars["--aui-color-border-subtle"],

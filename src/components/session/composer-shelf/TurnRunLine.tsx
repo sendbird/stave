@@ -248,7 +248,7 @@ export const TurnRunLine = memo(function TurnRunLine(props: {
             ]}
           />
         }
-        progress={todo ? <ShelfTodoProgressView progress={todo} /> : null}
+        progress={todo ? <ShelfTodoProgressView progress={todo} detail={props.detail} /> : null}
         meta={
           elapsed ? (
             <span title={i18n.t("composer:turnRunLine.title", { value1: elapsed })}>

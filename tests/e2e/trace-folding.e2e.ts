@@ -51,6 +51,21 @@ async function openTranscript(page: Page) {
   return page.locator(`[data-message-id="${messageId}"]`);
 }
 
+test("failed calls can be inspected separately and in context", async ({ page }) => {
+  const message = await openTranscript(page);
+  const failures = message.getByRole("button", { name: "1 failed call" });
+  const header = message.locator('button[data-trace-anchor="header"]');
+  await failures.click();
+  await expect(failures).toHaveAttribute("aria-pressed", "true");
+  await expect(message.locator("[data-tool-use-id]")).toHaveCount(1);
+  await expect(message.locator('[data-tool-use-id="failed"]')).toBeVisible();
+  await header.click();
+  await expect(message.locator("[data-tool-use-id]")).toHaveCount(24);
+  await expect(failures).toHaveAttribute("aria-pressed", "false");
+  await header.click();
+  await expect(message.locator("[data-tool-use-id]")).toHaveCount(0);
+});
+
 test("Activity reveals and focuses the exact step inside collapsed history", async ({ page }) => {
   const message = await openTranscript(page);
   // A failed tool step does not turn the summary into a failure.
@@ -175,6 +190,13 @@ for (const { locale, theme, density, width } of [
     const finished = page.locator("#finished-with-failure").locator("..").locator('button[data-trace-anchor="header"]');
     await expect(finished).toHaveAttribute("aria-expanded", "false");
     await expect(finished.locator(".lucide-brain")).toHaveCount(1);
+    const failedCalls = finished.locator("..").locator("[data-failed-tools]");
+    await expect(failedCalls).toBeVisible();
+    const headerBox = (await finished.boundingBox())!;
+    const filterBox = (await failedCalls.boundingBox())!;
+    expect(filterBox.x).toBeGreaterThanOrEqual(headerBox.x + headerBox.width - 0.5);
+    expect(filterBox.x + filterBox.width).toBeLessThanOrEqual(width);
+    expect(Math.abs(headerBox.y + headerBox.height / 2 - filterBox.y - filterBox.height / 2)).toBeLessThanOrEqual(0.5);
     for (const node of [header, finished]) {
       const geometry = await node.evaluate((element) => {
         const boxes = Array.from(element.children, (child) => child.getBoundingClientRect());

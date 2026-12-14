@@ -98,6 +98,28 @@ for (const [locale, theme, density] of [
       await page.keyboard.press("Escape");
       await expect(page.getByRole("menu")).toBeHidden();
       await menu.blur();
+
+      // Two requests belong to one task. Collapsing changes the unit to tasks.
+      await toggle.click();
+      await expect(alert).toHaveRole("button");
+      await expect(alert).toHaveText("1");
+      await expect(alert).toHaveAccessibleName(/Scale task 0000/);
+      await alert.focus();
+      await checkLayout();
+      await toggle.click();
+      await expect(alert).toHaveRole("status");
     }
+    await page.evaluate(async () => {
+      const { useAppStore } = await import("/src/store/app.store.ts");
+      useAppStore.setState({ focusTaskAttention: async (target: unknown) => {
+        Object.assign(window, { capturedRequest: target });
+      } });
+    });
+    await toggle.click();
+    await alert.press("Enter");
+    expect(await page.evaluate(() => Reflect.get(window, "capturedRequest"))).toMatchObject({
+      repositoryPath: "/tmp/fleet-scale/repository-0", workspaceId: "scale-workspace-0",
+      taskId: "scale-0000", target: { kind: "request", requestId: "question-0" },
+    });
   });
 }

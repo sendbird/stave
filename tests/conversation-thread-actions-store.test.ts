@@ -299,7 +299,13 @@ describe("conversation thread store actions", () => {
     ]);
   });
 
-  test.each(["system-default", "11111111-1111-4111-8111-111111111111"])("rolls Codex back and truncates the local task at the same response (%s)", async (accountProfileId) => {
+  test.each([
+    ["system-default", 0],
+    ["11111111-1111-4111-8111-111111111111", 0],
+    ["system-default", 1],
+    ["system-default", 2],
+    ["11111111-1111-4111-8111-111111111111", 2],
+  ] as const)("rolls Codex back once for %s with %i local failures", async (accountProfileId, failures) => {
     const rollbackCalls: unknown[] = [];
     const truncateCalls: unknown[] = [];
     const cleanupCalls: unknown[] = [];
@@ -322,6 +328,7 @@ describe("conversation thread store actions", () => {
           upsertWorkspace: async () => ({ ok: true }),
           truncateTaskMessagesAfter: async (args: unknown) => {
             truncateCalls.push(args);
+            if (truncateCalls.length <= failures) throw new Error("disk unavailable");
             return { ok: true, removedCount: 1 };
           },
         },
@@ -372,17 +379,28 @@ describe("conversation thread store actions", () => {
       flushActiveWorkspaceSnapshot: async () => {},
     });
 
-    const result = await useAppStore
-      .getState()
-      .rollbackConversationToMessage({ taskId: "task-1", messageId: "m-2" });
+    const request = { taskId: "task-1", messageId: "m-2" };
+    const rollback = useAppStore.getState().rollbackConversationToMessage;
+    const pending = rollback(request);
+    expect((await rollback(request)).ok).toBe(false);
+    const result = await pending;
 
-    expect(result.ok).toBe(true);
+    expect(result.ok).toBe(failures < 2);
     expect(rollbackCalls).toEqual([{ threadId: "thread-1", numTurns: 1, runtimeOptions: { codexAccountProfileId: accountProfileId, claudeBinaryPath: undefined, codexBinaryPath: undefined } }]);
-    expect(truncateCalls).toEqual([
-      { workspaceId: "ws-1", taskId: "task-1", messageId: "m-2" },
-    ]);
+    const boundary = { workspaceId: "ws-1", taskId: "task-1", messageId: "m-2", expectedTail: ["m-3"] };
+    expect(truncateCalls).toEqual(failures ? [boundary, boundary] : [boundary]);
     expect(cleanupCalls).toEqual([{ taskId: "task-1" }]);
     const state = useAppStore.getState();
+    if (failures === 2) {
+      expect(result.detail).toContain("disk unavailable");
+      expect(state.messagesByTask["task-1"]?.map((message) => message.id)).toEqual(["m-1", "m-2", "m-3"]);
+      expect(state.messageCountByTask["task-1"]).toBe(3);
+      expect(getProviderSessionCursor({ sessions: state.providerSessionByTask["task-1"], providerId: "codex", accountProfileId })).toBeFalsy();
+      expect(state.providerSessionByTask["task-1"]?.["claude-code"]?.nativeSessionId).toBe("session-later");
+      expect((await state.rollbackConversationToMessage({ taskId: "task-1", messageId: "m-2" })).ok).toBe(false);
+      expect(rollbackCalls).toHaveLength(1);
+      return;
+    }
     expect(
       state.messagesByTask["task-1"]?.map((message) => message.id),
     ).toEqual(["m-1", "m-2"]);
@@ -479,6 +497,7 @@ describe("conversation thread store actions", () => {
         workspaceId: "ws-1",
         taskId: "task-1",
         messageId: "codex-target",
+        expectedTail: ["claude-later"],
       },
     ]);
     expect(useAppStore.getState().messagesByTask["task-1"]).toHaveLength(1);

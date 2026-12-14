@@ -1,13 +1,13 @@
 import { afterEach, expect, test } from "bun:test";
 import { createAgentRun } from "../src/lib/agent-runs/domain";
-import type { AgentRunStartArgs } from "../src/lib/agent-runs/api";
+import type { AgentRunChangedEvent, AgentRunDetail, AgentRunListArgs, AgentRunStartArgs } from "../src/lib/agent-runs/api";
 import type { AgentAssignment, RecordTaskAgentInput } from "../src/lib/agents/assign";
 import { getBuiltinAgent } from "../src/lib/agents/starters";
 import { buildKickoffFirstTaskPrompt } from "../src/lib/kickoff-brief";
 import { buildDeterministicKickoffProposal, classifyKickoffSource, DEFAULT_KICKOFF_SOURCE_CONFIGS } from "../src/lib/workspace-kickoff";
 import { useAppStore } from "../src/store/app.store";
 import { useAgentAssignmentsStore } from "../src/store/agent-assignments-store";
-import { useAgentRunsStore } from "../src/store/agent-runs-store";
+import { agentRunsStoreBridge, useAgentRunsStore } from "../src/store/agent-runs-store";
 import { registerAgentRunBridge } from "../src/store/agent-run-send";
 import { recordKickoffTaskAgent } from "../src/store/kickoff-agent-assignment";
 import { usePendingAutoRoutingStore } from "../src/store/pending-auto-routing-store";
@@ -38,14 +38,17 @@ function seedWorkspace(workspaceId: string) {
   });
 }
 
-function install(options: { refuseRun?: boolean; refuseRecord?: boolean; failSave?: boolean; realCreate?: boolean } = {}) {
+function install(options: { refuseRun?: boolean; refuseRecord?: boolean; failSave?: boolean; realCreate?: boolean; failRunList?: boolean } = {}) {
   const order: string[] = [];
   let registeredWorkspaceIds: string[] = [];
   const starts: AgentRunStartArgs[] = [];
+  const runLists: AgentRunListArgs[] = [];
   let plainTurns = 0;
   let listReads = 0;
   let createdWorkspaces = 0;
   let saved: WorkspaceSnapshot | undefined;
+  let detail: AgentRunDetail | undefined;
+  const runListeners = new Set<(event: AgentRunChangedEvent) => void>();
   const api = {
     agents: {
       recordTask: async (input: RecordTaskAgentInput) => {
@@ -80,6 +83,16 @@ function install(options: { refuseRun?: boolean; refuseRecord?: boolean; failSav
     sourceControl: { createWorktree: async () => null },
     terminal: { runCommand: async () => ({ ok: true, code: 0, stdout: "", stderr: "" }) },
     agentRuns: {
+      get: async () => ({ ok: true, agentRun: detail }),
+      subscribeChanged: (listener: (event: AgentRunChangedEvent) => void) => {
+        runListeners.add(listener);
+        return () => { runListeners.delete(listener); };
+      },
+      list: async (args: AgentRunListArgs) => {
+        runLists.push(args);
+        if (options.failRunList) throw new Error("Run list unavailable");
+        return { ok: true, agentRuns: [] };
+      },
       start: async (input: AgentRunStartArgs) => {
         order.push("start-run");
         starts.push(input);
@@ -90,7 +103,8 @@ function install(options: { refuseRun?: boolean; refuseRecord?: boolean; failSav
         if (options.refuseRun) return { ok: false, agentRun: null, code: "refused", message: "Lead task unavailable" };
         const change = createAgentRun({ id: "kickoff-run", input, repositoryPath: "/tmp/kickoff",
           fingerprint: { providerId: "codex", model: "gpt-6.1-sol" }, now: new Date() });
-        return { ok: true, agentRun: { agentRun: change.agentRun, stages: change.upserts, events: [], report: null } };
+        detail = { agentRun: change.agentRun, stages: change.upserts, events: [], report: null };
+        return { ok: true, agentRun: detail };
       },
     },
     provider: { startPushTurn: async () => { plainTurns++; throw new Error("Unexpected plain turn"); } },
@@ -126,13 +140,24 @@ function install(options: { refuseRun?: boolean; refuseRecord?: boolean; failSav
     cancel: async () => ({ ok: true, agentRun: null }),
     watchFirstPrompt: () => {},
   });
-  return { order, starts, plainTurns: () => plainTurns, listReads: () => listReads, createdWorkspaces: () => createdWorkspaces };
+  return {
+    order, starts, runLists, saved: () => saved, plainTurns: () => plainTurns,
+    listReads: () => listReads, createdWorkspaces: () => createdWorkspaces,
+    cancelBeforeFirstPrompt: () => {
+      if (!detail) throw new Error("No run to cancel");
+      const agentRun = { ...detail.agentRun, state: "cancelled" as const,
+        updatedAt: new Date(Date.parse(detail.agentRun.updatedAt) + 1).toISOString() };
+      detail = { ...detail, agentRun };
+      for (const listener of runListeners) listener({ ...agentRun, agentRunId: agentRun.id });
+    },
+    watchingRunCount: () => runListeners.size,
+  };
 }
 
-function kickoff(current: boolean, startFirstTask = true, providerId: "claude-code" | "codex" = "codex", trackerIssue?: ReturnType<typeof TrackerIssueDetailSchema.parse>) {
+function kickoff(current: boolean, startFirstTask = true, providerId: "claude-code" | "codex" = "codex", trackerIssue?: ReturnType<typeof TrackerIssueDetailSchema.parse>, background = false) {
   return runWorkspaceKickoff({
     input: {
-      proposal: proposal(), startFirstTask, firstTaskProvider: providerId, trackerIssue,
+      proposal: proposal(), startFirstTask, firstTaskProvider: providerId, trackerIssue, background,
       ...(current ? { target: { kind: "current-workspace" as const, workspaceId: "current" } } : {}),
       beforeFirstTurn: ({ workspaceId, taskId, prompt }) => recordKickoffTaskAgent({
         requestId: "kickoff:test", workspaceId, taskId, repositoryPath: "/tmp/kickoff",
@@ -180,6 +205,60 @@ test("a kickoff into a real new workspace registers it before the run checks the
   expect(port.starts).toHaveLength(1);
   expect(port.starts[0]).toMatchObject({ workspaceId: result.workspaceId, leadTaskId: result.taskId });
   expect(port.plainTurns()).toBe(0);
+});
+
+test.each(["started", "lookup failed", "run refused"])("background agent kickoff uses the target workspace's run lookup (%s)", async (outcome) => {
+  const port = install({ realCreate: true, failRunList: outcome === "lookup failed", refuseRun: outcome === "run refused" });
+  useAgentRunsStore.setState({ workspaceId: "current", loadedWorkspaceId: "current" });
+  registerAgentRunBridge(agentRunsStoreBridge);
+
+  const result = await kickoff(false, true, "codex", undefined, true);
+  expect(result.startup).toBe(outcome === "started" ? "started" : "blocked");
+  const workspaceId = result.workspaceId!;
+  const taskId = result.taskId!;
+  expect(port.runLists).toEqual([{ workspaceId, leadTaskId: taskId, includeActive: true }]);
+  expect(port.starts.map(({ workspaceId, leadTaskId }) => ({ workspaceId, leadTaskId }))).toEqual(
+    outcome === "lookup failed" ? [] : [{ workspaceId, leadTaskId: taskId }],
+  );
+  const state = useAppStore.getState();
+  expect(state.activeWorkspaceId).toBe("current");
+  expect(useAgentRunsStore.getState().loadedWorkspaceId).toBe("current");
+  expect(state.promptDraftByTask[taskId]).toBeUndefined();
+  const expectedDraft = outcome === "started" ? "" : buildKickoffFirstTaskPrompt(proposal());
+  expect(state.workspaceRuntimeCacheById[workspaceId]?.promptDraftByTask[taskId]?.text).toBe(expectedDraft);
+  await flushPendingSnapshotPersists(workspaceId);
+  expect(port.saved()?.promptDraftByTask?.[taskId]?.text).toBe(expectedDraft);
+  if (outcome === "run refused") expect(result.message).toContain("Lead task unavailable");
+  expect(state.failedSendsByTask[taskId]).toBeUndefined();
+  expect(port.plainTurns()).toBe(0);
+});
+
+test("a background run that ends before dispatch restores its draft without opening the workspace", async () => {
+  const port = install({ realCreate: true });
+  useAgentRunsStore.setState({ workspaceId: "current", loadedWorkspaceId: "current" });
+  registerAgentRunBridge(agentRunsStoreBridge);
+  const result = await kickoff(false, true, "codex", undefined, true);
+  expect(result.startup).toBe("started");
+  const workspaceId = result.workspaceId!;
+  const taskId = result.taskId!;
+  const expectedDraft = buildKickoffFirstTaskPrompt(proposal());
+  const recovered = Promise.withResolvers<void>();
+  const unsubscribe = useAppStore.subscribe((state) => {
+    if (state.workspaceRuntimeCacheById[workspaceId]?.promptDraftByTask[taskId]?.text === expectedDraft) recovered.resolve();
+  });
+  try {
+    expect(port.watchingRunCount()).toBe(1);
+    port.cancelBeforeFirstPrompt();
+    await recovered.promise;
+    expect(port.watchingRunCount()).toBe(0);
+    expect(usePendingAutoRoutingStore.getState().byTaskId[taskId]).toBeUndefined();
+    expect(useAppStore.getState().activeWorkspaceId).toBe("current");
+    expect(useAppStore.getState().failedSendsByTask[taskId]).toBeUndefined();
+    await flushPendingSnapshotPersists(workspaceId);
+    expect(port.saved()?.promptDraftByTask?.[taskId]?.text).toBe(expectedDraft);
+  } finally {
+    unsubscribe();
+  }
 });
 
 test("a refused kickoff run preserves its prompt and never dispatches a plain turn", async () => {

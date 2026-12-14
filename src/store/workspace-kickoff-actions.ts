@@ -503,9 +503,13 @@ async function finishKickoff(args: {
     if (result.status === "blocked") {
       restorePromptIfEmpty();
       return warning(
-        `${made} ${i18n.t("kickoff:workspaceKickoffActions.firstTaskNotStarted")}`,
+        [`${made} ${i18n.t("kickoff:workspaceKickoffActions.firstTaskNotStarted")}`, result.message].filter(Boolean).join("\n"),
         "blocked",
       );
+    }
+    if (result.status === "send-failed") {
+      // The send parked the unsent prompt in the transcript for recovery.
+      return warning(`${made} ${result.message}`, "blocked");
     }
     return warning(
       `${made} ${i18n.t("kickoff:workspaceKickoffActions.startupUnconfirmed")}`,

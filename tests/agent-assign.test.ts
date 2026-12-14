@@ -306,3 +306,16 @@ test("a saved approval preference is not reported as an enforced main-agent ceil
     })?.provenance.permission.support).toBe("provider");
   }
 });
+
+test("an invalid generated configuration is refused before recording or replacing a task agent", () => {
+  const { runtime, store } = harness();
+  const args = {
+    requestId: "initial", taskId: "working", workspaceId: "ws-1", repositoryPath: "/tmp/repo",
+    agent: getBuiltinAgent("implementer")!, providerId: "codex" as const, model: null, assignment: "Check the build",
+  };
+  const original = runtime.recordTaskAgent(args);
+  const agent = { ...args.agent, instructions: "x".repeat(8000) + " extra rules" };
+  expect(() => runtime.recordTaskAgent({ ...args, requestId: "invalid", agent })).toThrow();
+  expect(store.getByRequestId("invalid")).toBeNull();
+  expect(runtime.agentForTask(args.taskId)).toEqual(original.agent);
+});

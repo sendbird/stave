@@ -7,6 +7,7 @@ import { sameAssistantTraceEntry } from "./assistant-trace-entry-equality";
 import { FileCode2 } from "lucide-react";
 import type { AgentStepState } from "@/components/aui/components/agent-state";
 import { StepRail } from "@/components/aui/components/StepRail";
+import { Button } from "@/components/aui/components/Button";
 import { ToolRun } from "@/components/aui/components/ToolRun";
 import { MessageResponse } from "@/components/ai-elements";
 import { TranscriptWideScope } from "@/components/ai-elements/transcript-wide";
@@ -47,6 +48,7 @@ import type {
 } from "@/types/chat";
 import {
   buildAssistantTrace,
+  getTraceToolStep,
   joinReasoningText,
   traceHasDecision,
   traceHasToolStep,
@@ -547,7 +549,8 @@ export function AssistantMessageBody(args: {
     () => buildAssistantTrace({ message, translate: t }),
     [message, t],
   );
-  const { history, visible, stepCount } = useMemo(
+  const [inspectFailures, setInspectFailures] = useState(false);
+  const { history, visible: pinned, stepCount } = useMemo(
     () => foldAssistantTrace(trace.entries, {
       isRunning: isActivelyStreaming,
       hasTrailingResponse: trace.responseParts.length > 0,
@@ -564,6 +567,16 @@ export function AssistantMessageBody(args: {
     : showInterimMessages && !isActivelyStreaming &&
       trace.interimTextParts.length > 0 && history.some((entry) => entry.kind === "assistant_text");
   const historyOpen = revealsHistory || (historyOverride ?? openByPreference);
+  const failures = useMemo(() => history.filter((entry) =>
+    getTraceToolStep(entry)?.state === "output-error"), [history]);
+  // The short view keeps decisions and live work in place. A failed step
+  // remains inspectable even if a later attempt succeeded.
+  const failuresOpen = !historyOpen && inspectFailures && failures.length > 0;
+  const visible = useMemo(() => {
+    if (!failuresOpen) return pinned;
+    const shown = new Set([...pinned, ...failures]);
+    return history.filter((entry) => shown.has(entry));
+  }, [failuresOpen, failures, history, pinned]);
   useEffect(() => {
     if (revealsHistory) setHistoryOverride(true);
   }, [revealsHistory]);
@@ -747,20 +760,39 @@ export function AssistantMessageBody(args: {
     <ReplyImageNumbersContext.Provider value={replyImageNumbers}>
       {showTrace ? (
         <div className={sx(styles.trace)}>
-          <AssistantTraceHeader
-            approvalPending={approvalPending}
-            activity={streamingActivity}
-            waiting={waiting}
-            isRunning={isStreaming}
-            runFailed={hasActionableCapacityFailure}
-            timing={message}
-            history={history.length > 0 ? {
-              id: historyId,
-              open: historyOpen,
-              toggle: () => setHistoryOverride(!historyOpen),
-              stepCount,
-            } : undefined}
-          />
+          <div className={sx(failures.length > 0 && !revealsHistory && styles.traceControls)}>
+            <AssistantTraceHeader
+              approvalPending={approvalPending}
+              activity={streamingActivity}
+              waiting={waiting}
+              isRunning={isStreaming}
+              runFailed={hasActionableCapacityFailure}
+              timing={message}
+              history={history.length > 0 ? {
+                id: historyId,
+                open: historyOpen,
+                toggle: () => {
+                  setInspectFailures(false);
+                  setHistoryOverride(!historyOpen);
+                },
+                stepCount,
+              } : undefined}
+            />
+            {failures.length > 0 && !revealsHistory ? (
+              <Button
+                variant="quiet"
+                size="sm"
+                data-failed-tools=""
+                aria-pressed={failuresOpen}
+                onClick={() => {
+                  setHistoryOverride(false);
+                  setInspectFailures(!failuresOpen);
+                }}
+              >
+                {t("session:assistantTrace.failedTools", { count: failures.length })}
+              </Button>
+            ) : null}
+          </div>
           {!historyOpen && noteIndex > 0 ? renderRows(liveNote ? visible.slice(0, noteIndex) : visible) : null}
           {!responseFollowsPinned && !historyOpen ? responseBlock : null}
           {liveNote && visible.length > noteIndex + 1 ? renderRows(visible.slice(noteIndex + 1)) : null}
