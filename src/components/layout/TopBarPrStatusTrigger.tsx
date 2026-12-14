@@ -75,10 +75,7 @@ export function TopBarPrStatusTrigger(props: {
               xstyle={[
                 topBarControlStyles.control,
                 openPrStyles.trigger,
-                // Draft is the neutral tone. A badge fill here is a
-                // different chip from the branch switcher and Commit
-                // graph beside it; those share `surface`. Colored
-                // tones keep the status fill.
+                // Only the fill and ink vary by PR status.
                 visual.tone === "neutral"
                   ? topBarControlStyles.surface
                   : prToneBadgeStyles[visual.tone],

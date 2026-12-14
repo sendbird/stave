@@ -232,6 +232,66 @@ test("a merged pull request offers archiving its workspace in the cleanup center
   expect((await harness(page)).requests).toEqual([]);
 });
 
+for (const pointer of ["fine", "coarse"] as const) {
+  test.describe(`Top bar with a ${pointer} pointer`, () => {
+    test.use({ hasTouch: pointer === "coarse" });
+
+    for (const { lang, theme, density, statusMenu, merged, graph, pathActions, fileSearch } of [
+      {
+        lang: "en", theme: "light", density: "regular",
+        statusMenu: "Open PR status menu", merged: "Merged", graph: "Commit graph",
+        pathActions: "Open workspace path actions", fileSearch: "Go to file",
+      },
+      {
+        lang: "ko", theme: "dark", density: "compact",
+        statusMenu: "PR 상태 메뉴 열기", merged: "병합됨", graph: "커밋 그래프",
+        pathActions: "워크스페이스 경로 동작 열기", fileSearch: "파일로 이동",
+      },
+    ]) {
+      test(`Merged shares its neighbors' frame (${lang}, ${theme}, ${density})`, async ({ page }) => {
+        await installHarness(page, { state: "MERGED" });
+        await page.setViewportSize({ width: 1440, height: 800 });
+        await page.goto(`/?stavePreview=create-pr&topbar=1&lang=${lang}&theme=${theme}&density=${density}`);
+
+        const topBar = page.getByTestId("top-bar");
+        const status = topBar.getByRole("button", { name: statusMenu });
+        const commitGraph = topBar.getByRole("button", { name: graph });
+        const pathMenu = topBar.getByRole("button", { name: pathActions });
+        await expect(status).toHaveText(merged);
+        await page.evaluate(() => document.fonts.ready);
+        expect(await page.evaluate((value) => matchMedia(`(pointer: ${value})`).matches, pointer)).toBe(true);
+
+        const controlSize = pointer === "coarse" ? 44 : density === "compact" ? 28 : 32;
+        for (const width of [1440, 880]) {
+          await page.setViewportSize({ width, height: 800 });
+          const graphBox = (await commitGraph.boundingBox())!;
+          const statusBox = (await status.boundingBox())!;
+          expect.soft(statusBox.height).toBe(controlSize);
+          expect.soft(graphBox.height).toBe(controlSize);
+          // Half a CSS pixel allows centered rows on a fractional layout grid.
+          expect.soft(Math.abs(statusBox.y - graphBox.y)).toBeLessThanOrEqual(0.5);
+          expect.soft(statusBox.x).toBeGreaterThanOrEqual(graphBox.x + graphBox.width);
+          await expect.soft(status).toHaveCSS("border-top-color", await commitGraph.evaluate(
+            (button) => getComputedStyle(button).borderTopColor,
+          ));
+          await expect.soft(status).toHaveCSS("border-top-width", "1px");
+          await expect.soft(status).not.toHaveCSS("background-color", await commitGraph.evaluate(
+            (button) => getComputedStyle(button).backgroundColor,
+          ));
+          await expect.soft(pathMenu).toHaveCSS("width", `${controlSize}px`);
+          await expect.soft(pathMenu).toHaveCSS("height", `${controlSize}px`);
+          if (width === 880) {
+            const search = topBar.getByRole("button", { name: fileSearch });
+            await expect.soft(search).toHaveCSS("width", `${controlSize}px`);
+            await expect.soft(search).toHaveCSS("height", `${controlSize}px`);
+            expect.soft(graphBox.width).toBe(controlSize);
+          }
+        }
+      });
+    }
+  });
+}
+
 test("editing sends only the changed fields and the reviewer changes", async ({ page }) => {
   await installHarness(page);
   await openPreview(page);
