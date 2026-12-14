@@ -245,7 +245,11 @@ for (const provider of ["codex", "claude-code"] as const) {
     let starts = 0;
     registerAgentRunBridge({
       activeAgentRun: () => loaded ? { id: "existing", agentOrigin: true, providerId: provider } : undefined,
-      ensureWorkspaceLoaded: async () => { await ready; loaded = true; },
+      resolveActiveAgentRun: async () => {
+        await ready;
+        loaded = true;
+        return { id: "existing", agentOrigin: true, providerId: provider };
+      },
       start: async () => { starts++; return { ok: false, agentRun: null }; },
       cancel: async () => ({ ok: true, agentRun: null }), watchFirstPrompt: () => {},
     });
@@ -267,7 +271,7 @@ test("hydration failure preserves newer input and dispatches neither a run nor a
     const ready = new Promise<void>((_, reject) => { fail = () => reject(new Error("load failed")); });
     let starts = 0;
     registerAgentRunBridge({
-      activeAgentRun: () => undefined, ensureWorkspaceLoaded: () => ready,
+      activeAgentRun: () => undefined, resolveActiveAgentRun: async () => { await ready; return undefined; },
       start: async () => { starts++; return { ok: false, agentRun: null }; },
       cancel: async () => ({ ok: true, agentRun: null }), watchFirstPrompt: () => {},
     });
@@ -288,7 +292,7 @@ test("leaving a workspace during hydration keeps its unsent prompt recoverable",
   const ready = new Promise<void>((resolve) => { release = resolve; });
   let starts = 0;
   registerAgentRunBridge({
-    activeAgentRun: () => undefined, ensureWorkspaceLoaded: () => ready,
+    activeAgentRun: () => undefined, resolveActiveAgentRun: async () => { await ready; return undefined; },
     start: async () => { starts++; return { ok: false, agentRun: null }; },
     cancel: async () => ({ ok: true, agentRun: null }), watchFirstPrompt: () => {},
   });
