@@ -1,5 +1,6 @@
 import * as stylex from "@stylexjs/stylex";
 
+import { controlHeights, controlSquares } from "../aui/recipes/control-metrics";
 import { vars } from "../aui/tokens/tokens.stylex";
 
 /**
@@ -9,23 +10,26 @@ import { vars } from "../aui/tokens/tokens.stylex";
  * hand-rolled `height: 28`, `gap: 6`, `paddingInline: "0.625rem"` and picked its
  * own font weight, so the row read as five slightly different controls.
  *
- * One rung of the AUI control ramp (`sm`, 32px) for the whole row, centred in a
- * 48px bar with 8px of air above and below. The label stays on
+ * One rung of the AUI control ramp (`sm`, 32px) for the whole row on a fine
+ * pointer; coarse pointers use the shared 44px touch target. Both sizes stay
+ * centred in the 48px bar. The label stays on
  * `fontSizeCaption` + `fontWeightMedium` for every control including the
  * primary "Create PR" one: the bar is a dense chrome row read as a unit, and a
  * single 14px label among 12px siblings is exactly the mismatch being fixed.
- * Emphasis in this row is carried by fill and border, not by type size.
+ * Keep the same visible frame across neutral and tinted controls.
  */
-export const topBarControlStyles = stylex.create({
+const controlStyles = stylex.create({
   control: {
     alignItems: "center",
+    borderColor: vars["--aui-color-border-subtle"],
     borderRadius: vars["--aui-radius-control"],
+    borderStyle: "solid",
+    borderWidth: vars["--aui-border-width-hairline"],
     display: "inline-flex",
     flexShrink: 0,
     fontSize: vars["--aui-font-size-caption"],
     fontWeight: vars["--aui-font-weight-medium"],
     gap: vars["--aui-space-8"],
-    height: vars["--aui-control-height-sm"],
     lineHeight: vars["--aui-line-height-control"],
     paddingInline: vars["--aui-space-8"],
     // One line at one height. A host-layout button does not get the AUI
@@ -34,22 +38,17 @@ export const topBarControlStyles = stylex.create({
     // neighbour on a tight bar.
     whiteSpace: "nowrap",
   },
-  /** Bordered chrome fill shared by the path chip, branch chip, Commit graph, and buttons. */
+  /** Neutral fill shared by the path chip, branch chip and Commit graph. */
   surface: {
     backgroundColor: {
       default: vars["--aui-color-canvas"],
       ":hover": vars["--aui-color-overlay-hover"],
     },
-    borderColor: vars["--aui-color-border-subtle"],
-    borderStyle: "solid",
-    borderWidth: vars["--aui-border-width-hairline"],
     color: { default: vars["--aui-color-text-muted"], ":hover": vars["--aui-color-text"] },
   },
-  /** Square the control and drop the inline gutter for glyph-only triggers. */
   iconOnly: {
     justifyContent: "center",
     paddingInline: 0,
-    width: vars["--aui-control-height-sm"],
   },
   /** Glyphs inside a `sm` control: the AUI rung, not a hand-picked 12/14/16. */
   icon: {
@@ -58,6 +57,12 @@ export const topBarControlStyles = stylex.create({
     inlineSize: vars["--aui-control-icon-size-sm"],
   },
 });
+
+export const topBarControlStyles = {
+  ...controlStyles,
+  control: [controlStyles.control, controlHeights.sm],
+  iconOnly: [controlStyles.iconOnly, controlSquares.sm],
+};
 
 /**
  * The bar's content is the container its controls measure, so what gives way
@@ -74,6 +79,7 @@ export const topBarControlStyles = stylex.create({
  */
 const TOP_BAR_SEARCH = "@container topBar (min-width: 56rem)";
 const TOP_BAR_LABELS = "@container topBar (min-width: 60rem)";
+const TOP_BAR_TOUCH = "@media (pointer: coarse)";
 
 /** The narrowest the workspace path chip gets before the path is all ellipsis. */
 const PATH_CHIP_MIN_WIDTH = 72;
@@ -147,7 +153,10 @@ export const topBarStyles = stylex.create({
     alignItems: "center",
     display: "flex",
     flexShrink: 1,
-    minWidth: `calc(${PATH_CHIP_MIN_WIDTH}px + ${vars["--aui-control-height-sm"]})`,
+    minWidth: {
+      default: `calc(${PATH_CHIP_MIN_WIDTH}px + ${vars["--aui-control-height-sm"]})`,
+      [TOP_BAR_TOUCH]: `calc(${PATH_CHIP_MIN_WIDTH}px + ${vars["--aui-control-height-xl"]})`,
+    },
   },
   // Composed after `topBarControlStyles.control` + `.surface`; this only
   // states what makes it the leading half of a segmented pair.
@@ -170,10 +179,15 @@ export const topBarStyles = stylex.create({
     borderStartStartRadius: 0,
   },
   pathMenu: { minWidth: 184 },
-  // Geometry, type and fill come from `topBarControlStyles`; only the
-  // disabled fade (no active workspace) is local, as on the PR trigger.
   gitGraphButton: {
+    // Use the whole square for the glyph when the label collapses.
+    justifyContent: "center",
+    minInlineSize: {
+      default: vars["--aui-control-height-sm"],
+      [TOP_BAR_TOUCH]: vars["--aui-control-height-xl"],
+    },
     opacity: { default: 1, ":disabled": vars["--aui-opacity-disabled"] },
+    paddingInline: { default: 0, [TOP_BAR_LABELS]: vars["--aui-space-8"] },
   },
   // A text label that steps aside for its icon on a narrow bar; the
   // control's `aria-label` and tooltip still name it.

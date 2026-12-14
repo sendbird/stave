@@ -1,5 +1,5 @@
 import { i18n, useTranslation } from "@/i18n";
-import { memo, useId, useMemo } from "react";
+import { memo, useId, useMemo, useState } from "react";
 import * as stylex from "@stylexjs/stylex";
 import { Flag, MapPin, PencilLine, Undo2, type LucideIcon } from "lucide-react";
 import { vars } from "@/components/aui/tokens/tokens.stylex";
@@ -39,9 +39,9 @@ function ContractValue(props: { value: string | string[] }) {
   );
 }
 
-function ContractList(props: { contract: RunContract }) {
+function ContractList(props: { id: string; contract: RunContract }) {
   return (
-    <dl className={sx(styles.list)}>
+    <dl id={props.id} className={sx(styles.list)}>
       {SECTIONS.map(({ key, icon: Icon, label }) => (
         <div key={key} className={sx(styles.row)}>
           <dt className={sx(styles.label)}>
@@ -52,17 +52,6 @@ function ContractList(props: { contract: RunContract }) {
         </div>
       ))}
     </dl>
-  );
-}
-
-/** The four lines of a run contract, each under its label. */
-export function RunContractView(props: { title: string; contract: RunContract; testId?: string }) {
-  useTranslation();
-  return (
-    <section className={sx(styles.contract)} aria-label={props.title} data-testid={props.testId}>
-      <p className={sx(styles.title)}>{props.title}</p>
-      <ContractList contract={props.contract} />
-    </section>
   );
 }
 
@@ -270,6 +259,8 @@ export function RunHeaderContract(props: { detail: AgentRunDetail }) {
   const codexAutoReview = useCodexAutoReview();
   const messages = useAppStore((state) => state.messagesByTask[agentRun.leadTaskId]);
   const confirmedApprovals = useMemo(() => confirmedApprovalsOfRun(messages, props.detail.events), [messages, props.detail.events]);
+  const [expanded, setExpanded] = useState(false);
+  const listId = useId();
   const contract = buildRunContract({
     workspace,
     permission: permission ?? (agentRun.consent.permissionMode === "auto" ? "auto" : null),
@@ -277,22 +268,37 @@ export function RunHeaderContract(props: { detail: AgentRunDetail }) {
     codexAutoReview,
     confirmedApprovals,
     workflow: agentRun.workflow,
+    stagesShown: true,
     authorizedEffectStageIds: agentRun.consent.authorizedEffectStageIds,
-  });
-  return <RunContractView title={i18n.t("agentRuns:runContract.header.title")} contract={contract} testId="run-contract-header" />;
+  }, { includeGuidance: expanded });
+  const title = i18n.t("agentRuns:runContract.header.title");
+  return (
+    <section className={sx(styles.contract)} aria-label={title} data-testid="run-contract-header">
+      <div className={sx(styles.heading)}>
+        <p className={sx(styles.title)}>{title}</p>
+        <Button size="xs" variant="quiet" aria-expanded={expanded} aria-controls={listId}
+          xstyle={styles.toggle} onClick={() => setExpanded((value) => !value)}>
+          {i18n.t(expanded ? "agentRuns:runContract.header.hide" : "agentRuns:runContract.header.show")}
+        </Button>
+      </div>
+      <ContractList id={listId} contract={contract} />
+    </section>
+  );
 }
 
 /** The shelf row is the container (`shelfStyles.row`); these steps keep the title and permission readable. */
 const DROP_CHECK_INS = "@container (max-width: 400px)";
 
 const styles = stylex.create({
+  heading: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: vars["--aui-space-8"], flexWrap: "wrap" },
+  toggle: { fontSize: vars["--aui-font-size-row"] },
   contract: { display: "flex", flexDirection: "column", gap: vars["--aui-space-4"], minWidth: 0 },
-  title: { margin: 0, fontSize: vars["--aui-font-size-caption"], fontWeight: vars["--aui-font-weight-medium"], color: vars["--aui-color-text"] },
-  list: { margin: 0, display: "grid", gridTemplateColumns: "max-content minmax(0, 1fr)", columnGap: vars["--aui-space-12"], rowGap: vars["--aui-space-4"] },
+  title: { margin: 0, fontSize: vars["--aui-font-size-body"], fontWeight: vars["--aui-font-weight-semibold"], color: vars["--aui-color-text"] },
+  list: { margin: 0, display: "grid", gridTemplateColumns: "max-content minmax(0, 1fr)", columnGap: vars["--aui-space-8"], rowGap: vars["--aui-space-4"] },
   row: { display: "contents" },
-  label: { display: "flex", alignItems: "flex-start", gap: vars["--aui-space-4"], fontSize: vars["--aui-font-size-caption"], lineHeight: vars["--aui-line-height-normal"], color: vars["--aui-color-text-muted"], whiteSpace: "nowrap" },
-  icon: { width: 13, height: 13, flexShrink: 0, marginTop: 2 },
-  value: { margin: 0, minWidth: 0, fontSize: vars["--aui-font-size-caption"], lineHeight: vars["--aui-line-height-normal"], color: vars["--aui-color-text"], overflowWrap: "anywhere" },
+  label: { display: "flex", alignItems: "center", alignSelf: "start", gap: vars["--aui-space-4"], fontSize: vars["--aui-font-size-row"], lineHeight: vars["--aui-line-height-body"], color: vars["--aui-color-text-muted"], whiteSpace: "nowrap" },
+  icon: { width: vars["--aui-control-icon-size-sm"], height: vars["--aui-control-icon-size-sm"], flexShrink: 0 },
+  value: { margin: 0, minWidth: 0, wordBreak: "keep-all", fontSize: vars["--aui-font-size-body"], lineHeight: vars["--aui-line-height-body"], color: vars["--aui-color-text"], overflowWrap: "anywhere" },
   subline: { display: "block", color: vars["--aui-color-text-muted"] },
   /** Under the line, aligned with its words: row padding + the 20px mark + the gap. */
   details: {

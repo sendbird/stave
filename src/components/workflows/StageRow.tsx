@@ -1,3 +1,4 @@
+import { PromptTextarea } from "@/components/ai-elements/PromptTextarea";
 import { i18n, useTranslation } from "@/i18n";
 import { formatDuration } from "@/i18n/format";
 import { useId } from "react";
@@ -16,7 +17,6 @@ import {
 import { Button } from "@/components/aui/components/Button";
 import { DropdownMenu } from "@/components/aui/components/DropdownMenu";
 import { TextField } from "@/components/aui/components/TextField";
-import { Textarea } from "@/components/aui/components/Textarea";
 import { Tooltip } from "@/components/aui/components/Tooltip";
 import { Tooltip as UiTooltip, TooltipContent, TooltipTrigger } from "@/components/ui";
 import { sx } from "@/components/aui/utils/stylex";
@@ -279,7 +279,7 @@ function AiStageFields(props: {
   const role: RoleValue = stage.role ?? "none";
   return (
     <>
-      <Textarea
+      <PromptTextarea
         label={i18n.t("agentRuns:stageRow.label8")}
         description={i18n.t("agentRuns:stageRow.description4")}
         value={stage.instruction}
@@ -290,7 +290,7 @@ function AiStageFields(props: {
         error={props.issues.get("instruction")}
         onChange={(event) => props.onChange({ ...stage, instruction: event.target.value })}
       />
-      <Textarea
+      <PromptTextarea
         label={i18n.t("agentRuns:stageRow.label9")}
         description={i18n.t("agentRuns:stageRow.description5")}
         value={stage.doneWhen}

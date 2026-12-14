@@ -168,7 +168,7 @@ export const taskLayoutStyles = stylex.create({
     width: 16,
   },
   searchInput: {
-    fontSize: vars["--aui-font-size-caption"],
+    fontSize: vars["--aui-font-size-body"],
     height: 32,
     paddingInlineStart: "2rem",
     width: "16rem",
@@ -783,10 +783,6 @@ export const taskLayoutStyles = stylex.create({
     display: "flex",
     gap: vars["--aui-space-8"],
     justifyContent: "space-between",
-  },
-  kickoffTextArea: {
-    fontSize: vars["--aui-font-size-caption"],
-    lineHeight: vars["--aui-line-height-normal"],
   },
   kickoffHint: {
     color: vars["--aui-color-text-muted"],

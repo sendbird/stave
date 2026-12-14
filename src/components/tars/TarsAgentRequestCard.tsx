@@ -6,7 +6,7 @@ import { Alert } from "@/components/aui/components/Alert";
 import { Button as AuiButton } from "@/components/aui/components/Button";
 import { IconTile, iconTileGlyphSizes } from "@/components/aui/components/IconTile";
 import { Kbd } from "@/components/aui/components/Kbd";
-import { Textarea } from "@/components/aui/components/Textarea";
+import { PromptTextarea } from "@/components/ai-elements/PromptTextarea";
 import { VisuallyHidden } from "@/components/aui/components/VisuallyHidden";
 import { agentSurface } from "@/components/aui/recipes/agent-surface";
 import { focusRing } from "@/components/aui/recipes/focus-ring";
@@ -71,7 +71,7 @@ function TarsAgentQuestionField({ question, draft, disabled, name, labelledBy, s
   const custom = draft && "custom" in draft ? draft.custom : "";
   const fieldLabel = t("shell:tars.request.answerLabel", { question: question.question });
   if (!question.options.length) {
-    return <Textarea size="sm" autoResize maxRows={6} rows={2} maxLength={TARS_AGENT_ANSWER_MAX_CHARS} value={custom} disabled={disabled}
+    return <PromptTextarea size="sm" autoResize maxRows={6} rows={2} maxLength={TARS_AGENT_ANSWER_MAX_CHARS} value={custom} disabled={disabled}
       aria-label={fieldLabel} placeholder={t("shell:tars.request.answerPlaceholder")} data-tars-agent-request-text={question.key}
       onChange={(event) => onDraft({ custom: event.target.value })} />;
   }

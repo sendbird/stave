@@ -14,7 +14,7 @@
     },
     "src/components/agent-runs/AgentRunSummary.tsx": {
       "control-metric": 2,
-      "icon-metric": 6,
+      "icon-metric": 4,
       "tracking": 1,
       "line-height": 1
     },
@@ -203,7 +203,7 @@
       "line-height": 2
     },
     "src/components/layout/layout-shell.styles.ts": {
-      "control-metric": 7,
+      "control-metric": 5,
       "icon-metric": 14,
       "radius": 1
     },
@@ -274,7 +274,7 @@
       "line-height": 3
     },
     "src/components/layout/top-bar-file-search.styles.ts": {
-      "icon-metric": 4,
+      "icon-metric": 2,
       "focus-reset": 1,
       "tracking": 1,
       "control-metric": 2
@@ -303,13 +303,13 @@
     },
     "src/components/layout/editor-review-panel.styles.ts": {
       "control-metric": 8,
-      "line-height": 2
+      "line-height": 1
     },
     "src/components/layout/QuotaRing.tsx": {
       "icon-metric": 1
     },
     "src/components/layout/top-bar-update.styles.ts": {
-      "control-metric": 2,
+      "control-metric": 1,
       "custom-spinner": 1,
       "tracking": 1
     },
@@ -703,7 +703,7 @@
     },
     "src/components/session/composer-shelf/composer-shelf.styles.ts": {
       "icon-metric": 10,
-      "line-height": 2
+      "line-height": 1
     },
     "src/components/session/auto-route-line.styles.ts": {
       "control-metric": 1,

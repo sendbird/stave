@@ -39,7 +39,7 @@ export const workbenchStyles = stylex.create({
     transform: "translateY(-50%)",
     color: vars["--aui-color-text-muted"],
   },
-  searchInput: { height: 28, paddingLeft: 28, fontSize: vars["--aui-font-size-caption"] },
+  searchInput: { height: 28, paddingLeft: 28, fontSize: vars["--aui-font-size-body"] },
   filters: {
     display: "flex",
     alignItems: "center",
@@ -112,7 +112,7 @@ export const workbenchStyles = stylex.create({
     alignItems: "center",
     justifyContent: "center",
     padding: vars["--aui-space-16"],
-    fontSize: vars["--aui-font-size-caption"],
+    fontSize: vars["--aui-font-size-body"],
     color: vars["--aui-color-text-muted"],
   },
   pre: {
@@ -235,7 +235,7 @@ export const workbenchStyles = stylex.create({
     display: "flex",
     flexDirection: "column",
     gap: vars["--aui-space-4"],
-    fontSize: vars["--aui-font-size-caption"],
+    fontSize: vars["--aui-font-size-body"],
     color: vars["--aui-color-text-muted"],
   },
   overlay: {
@@ -245,7 +245,7 @@ export const workbenchStyles = stylex.create({
     display: "flex",
     flexDirection: "column",
     alignItems: "center",
-    justifyContent: "center",
+    justifyContent: "flex-start",
     overflow: "auto",
     backgroundColor: vars["--aui-color-canvas"],
     padding: vars["--aui-space-24"],
@@ -254,6 +254,7 @@ export const workbenchStyles = stylex.create({
   onboarding: {
     width: "100%",
     maxWidth: "28rem",
+    flexShrink: 0,
     marginBlock: "auto",
     display: "flex",
     flexDirection: "column",
@@ -261,7 +262,7 @@ export const workbenchStyles = stylex.create({
   },
   onboardingIcon: { width: 24, height: 24, color: vars["--aui-color-accent"] },
   onboardingTitle: {
-    fontSize: vars["--aui-font-size-heading"],
+    fontSize: vars["--aui-font-size-lead"],
     fontWeight: vars["--aui-font-weight-semibold"],
   },
   onboardingCopy: {
@@ -272,22 +273,6 @@ export const workbenchStyles = stylex.create({
   actions: { display: "flex", flexWrap: "wrap", gap: vars["--aui-space-8"] },
   /** The empty Lens's "Running in this workspace" ports: a caption over their buttons. */
   runningServers: { display: "flex", flexDirection: "column", gap: vars["--aui-space-4"] },
-  onboardingList: {
-    display: "flex",
-    flexDirection: "column",
-    gap: vars["--aui-space-12"],
-    margin: 0,
-    borderTopWidth: 1,
-    borderTopStyle: "solid",
-    borderTopColor: vars["--aui-color-border"],
-    paddingTop: vars["--aui-space-16"],
-    paddingLeft: 0,
-    fontSize: vars["--aui-font-size-caption"],
-    lineHeight: vars["--aui-line-height-relaxed"],
-    color: vars["--aui-color-text-muted"],
-    listStylePosition: "inside",
-  },
-  strong: { color: vars["--aui-color-text"] },
   loading: {
     pointerEvents: "none",
     position: "absolute",
@@ -320,7 +305,7 @@ export const workbenchStyles = stylex.create({
     backgroundColor: vars["--aui-color-surface-raised"],
     paddingInline: vars["--aui-space-12"],
     paddingBlock: vars["--aui-space-12"],
-    fontSize: vars["--aui-font-size-caption"],
+    fontSize: vars["--aui-font-size-body"],
     color: vars["--aui-color-text"],
   },
   errorTitle: { fontWeight: vars["--aui-font-weight-medium"] },

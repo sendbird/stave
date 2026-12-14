@@ -114,7 +114,7 @@
       "description": "Font sizes and families applied to the shared chat surface.",
       "messageFontSize": {
         "title": "Message font size",
-        "description": "Prose font size for chat messages. Line height scales proportionally.",
+        "description": "Applies to chat messages, prompts and replies, including Kick off.",
         "ariaLabel": "Message font size"
       },
       "codeFontSize": {

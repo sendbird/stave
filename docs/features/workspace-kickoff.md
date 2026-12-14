@@ -10,6 +10,8 @@ and lets you edit everything before creating the worktree.
 If model resolution is unavailable, deterministic URL and text parsing still
 produces a usable preview.
 
+The source, first task prompt and additional instructions follow your chat message font size.
+
 ## Quick Start
 
 1. Open a repository in Stave.

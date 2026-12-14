@@ -28,7 +28,7 @@ import type { AppUpdateStatusSnapshot } from "@/lib/app-update";
 import { getRespondingTasks } from "@/lib/tasks";
 import { sx } from "@/components/aui/utils/stylex";
 import { useAppStore } from "@/store/app.store";
-import { layoutShellStyles } from "./layout-shell.styles";
+import { layoutShellStyles, topBarActionIconSize } from "./layout-shell.styles";
 import { updateStyles } from "./top-bar-update.styles";
 
 function InfoRow(args: { label: string; value: string | null }) {
@@ -163,6 +163,7 @@ export function TopBarUpdate(props: { noDragStyle: CSSProperties }) {
                 <Button
                   variant="ghost"
                   size="sm"
+                  iconSize={topBarActionIconSize}
                   xstyle={[
                     updateStyles.trigger,
                     hasUpdate && updateStyles.triggerHasUpdate,

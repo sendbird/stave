@@ -31,6 +31,7 @@ import {
   rankFileSearchResults,
   splitFileSearchPath,
 } from "./file-search-utils";
+import { topBarActionIconSize } from "./layout-shell.styles";
 import { fileSearchStyles } from "./top-bar-file-search.styles";
 import { topBarControlStyles } from "./top-bar.styles";
 
@@ -284,6 +285,7 @@ export function TopBarFileSearch({ noDragStyle }: TopBarFileSearchProps) {
           ref={compactTriggerRef}
           layout="host"
           size="sm"
+          iconSize={topBarActionIconSize}
           type="button"
           xstyle={[
             topBarControlStyles.control,

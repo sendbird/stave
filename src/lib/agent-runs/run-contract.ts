@@ -35,6 +35,8 @@ export interface RunContractInput {
    */
   confirmedApprovals?: Pick<ProviderRuntimeOptions, "codexApprovalPolicy" | "codexApprovalsReviewer"> | null;
   workflow: Pick<Workflow, "stages" | "checkIns">;
+  /** In the panel the workflow and its stages already appear around the contract. */
+  stagesShown?: boolean;
   authorizedEffectStageIds: readonly string[];
   /**
    * The default workspace check admission may add: whether it applies to this
@@ -146,9 +148,9 @@ function describeApprovals(input: RunContractInput): string {
   return i18n.t(APPROVAL_KEYS[approvalKind(input)]);
 }
 
-function describeChange(input: RunContractInput): string[] {
+function describeChange(input: RunContractInput, includeGuidance: boolean): string[] {
   const lines = [describeApprovals(input)];
-  if (input.permission !== "read-only") lines.push(i18n.t("agentRuns:runContract.change.guardrails"));
+  if (includeGuidance && input.permission !== "read-only") lines.push(i18n.t("agentRuns:runContract.change.guardrails"));
   const effects = input.workflow.stages.filter(stageHasExternalEffect);
   const allowed = effects.filter((stage) => input.authorizedEffectStageIds.includes(stage.id)).map(effectName);
   const asks = effects.filter((stage) => !input.authorizedEffectStageIds.includes(stage.id)).map(effectName);
@@ -164,6 +166,8 @@ function describeDone(input: RunContractInput): string[] {
   if (stages.length === 1 && ai.length === 1) {
     const doneWhen = ai[0]!.doneWhen;
     lines.push(doneWhen === AGENT_RUN_DEFAULT_DONE_WHEN ? i18n.t("agentRuns:runContract.done.default") : i18n.t("agentRuns:runContract.done.when", { doneWhen }));
+  } else if (input.stagesShown && stages.length > 1) {
+    lines.push(i18n.t("agentRuns:runContract.done.allStages", { count: stages.length }));
   } else {
     lines.push(i18n.t("agentRuns:runContract.done.stages", { count: stages.length, stages: stages.map(getStageDisplayTitle).join(" → ") }));
   }
@@ -192,19 +196,21 @@ const CHECK_IN_KEYS = {
   "when-stuck": "agentRuns:runContract.comesBack.whenStuck",
 } as const satisfies Record<CheckIns, string>;
 
-function describeComesBack(input: RunContractInput): string[] {
+function describeComesBack(input: RunContractInput, includeGuidance: boolean): string[] {
   const lines: string[] = [i18n.t(CHECK_IN_KEYS[input.workflow.checkIns])];
   const run = { workflow: { stages: input.workflow.stages }, consent: { checkIns: input.workflow.checkIns, authorizedEffectStageIds: [...input.authorizedEffectStageIds] } } as Parameters<typeof resolveConsentStageSignOff>[0];
   const asking = input.workflow.stages.flatMap((stage, index) => index > 0 && resolveConsentStageSignOff(run, index) === "ask" ? [getStageDisplayTitle(stage)] : []);
   if (asking.length) lines.push(i18n.t("agentRuns:runContract.comesBack.asksBefore", { stages: formatList(asking) }));
-  // "Only when it is stuck or needs an answer" already says where questions go.
+  if (!includeGuidance) return lines;
+  // The when-stuck line already covers questions.
   if (input.workflow.checkIns !== "when-stuck") lines.push(i18n.t("agentRuns:runContract.comesBack.questions"));
   lines.push(i18n.t("agentRuns:runContract.comesBack.usage"));
   return lines;
 }
 
-export function buildRunContract(input: RunContractInput): RunContract {
-  return { where: describeWhere(input.workspace), change: describeChange(input), done: describeDone(input), comesBack: describeComesBack(input) };
+/** Only common guidance folds. Keep permissions, external effects and approval gates visible. */
+export function buildRunContract(input: RunContractInput, { includeGuidance = true } = {}): RunContract {
+  return { where: describeWhere(input.workspace), change: describeChange(input, includeGuidance), done: describeDone(input), comesBack: describeComesBack(input, includeGuidance) };
 }
 
 /**

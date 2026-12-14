@@ -227,7 +227,7 @@ export const Textarea = forwardRef<HTMLTextAreaElement, TextareaProps>(
         <span
           aria-hidden
           className={sx(styles.sizer, sizeStyles[size])}
-          style={{ maxBlockSize }}
+          style={{ maxBlockSize, fontSize: style?.fontSize }}
         >
           {value}{" "}
         </span>

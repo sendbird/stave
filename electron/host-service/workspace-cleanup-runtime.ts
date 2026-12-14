@@ -9,9 +9,11 @@ import { createWorkspaceDiskUsage, readWorkspaceDiskUsage, workspaceDiskFolders,
 import { createSubAgentWorktrees } from "./subagent-worktrees";
 import { createDelegatedWorkspaceCleanup } from "./delegated-workspace-cleanup";
 import { contentMergedInto, defaultBranchCommits } from "./workspace-branch-merge";
+import { createTaskWorkspaceCleanup, isTaskArchive } from "./task-workspace-cleanup";
 import { createWorkspaceTidy } from "./workspace-tidy-runtime";
 import { lstat, symlink } from "node:fs/promises";
 import { join, resolve } from "node:path";
+import type { TaskWorkspaceMember } from "../persistence/task-workspace-origins";
 import type { SqliteStore } from "../persistence/sqlite-store";
 import { runCommandArgs } from "../main/utils/command";
 import { runWorkspaceLifecycleGit, removeWorkspaceLifecycleWorktree, fetchGitHubPrStatus } from "./scm-runtime";
@@ -24,6 +26,7 @@ import { tarsPublicationSettledByMerge } from "../../src/lib/tars/publication";
 import { workCleanupBlockers, responsibilityCleanupBlockers } from "./workspace-cleanup-work";
 import { worktreeStatusHasMeaningfulChanges } from "../../src/lib/workspace-archive-status";
 import { isDetachedHead } from "../../src/lib/detached-head";
+import type { UnclaimedDelegationArchiveArgs } from "../../src/lib/workspace-cleanup-contract";
 import { DEFAULT_WORKSPACE_CLEANUP_POLICY, WORKSPACE_ARCHIVE_FORCEABLE_REASONS, WorkspaceCleanupStateSchema, WorkspaceCleanupPolicySchema, WorkspaceCleanupActArgsSchema, SubAgentWorktreeRemoveArgsSchema, subAgentWorktreeDiskId, type SubAgentWorktreeRemoveArgs, type WorkspaceCleanupActArgs, type WorkspaceCleanupPolicy, type WorkspaceCleanupPreview, type WorkspaceCleanupResult, type WorkspaceCleanupRow, type WorkspaceCleanupTarget, type WorkspaceTidyArgs } from "../../src/lib/workspace-cleanup-contract";
 
 const DAY = 86400_000;
@@ -68,6 +71,7 @@ export function createWorkspaceCleanupRuntime(ports: {
     recentlyFailed: (repositoryPath, workspaceId) => saved().automaticFailureAt?.[failureKey(repositoryPath, workspaceId)] !== undefined,
     restoredByUser: (repositoryPath, workspaceId) => saved().userRestoredAt?.[failureKey(repositoryPath, workspaceId)] !== undefined,
   });
+  const taskCleanup = createTaskWorkspaceCleanup({ store: ports.store, git, held: delegated.held, mergedByContent });
   const mergedAtByWorkspace = new Map<string, number>();
   /** Workspaces whose last inspection read their pull request as merged at the branch tip (`workspace-cleanup-work.ts`). */
   const shippedWorkspaces = new Set<string>();
@@ -464,7 +468,7 @@ export function createWorkspaceCleanupRuntime(ports: {
     return { ...row, linkedWorktree: linked, canSaveChanges: !linked && !detached && !row.archived && !row.branchOnly && blockers.includes("changedFiles") && blockers.every(blocker => blocker === "changedFiles" || blocker === "unpushedCommits"), blockers: [...new Set(blockers)], reasons, bytes, branchDeletable, ...(preview ? { preview } : {}) };
   }
   /** A `target` without an id lists that one repository's active workspaces, for Tidy. */
-  async function list(scanDisk = false, checkPr = false, target?: { id?: string; repositoryPath: string }, preview?: { repositoryPath?: string | undefined; includeArchived?: boolean | undefined }, signal?: AbortSignal) {
+  async function list(scanDisk = false, checkPr = false, target?: { id?: string; repositoryPath: string }, preview?: { repositoryPath?: string | undefined; includeArchived?: boolean | undefined }, signal?: AbortSignal, scope?: ReadonlyMap<string, TaskWorkspaceMember>) {
     const store = ports.store();
     const rows: WorkspaceCleanupRow[] = [];
     const state = saved();
@@ -479,7 +483,7 @@ export function createWorkspaceCleanupRuntime(ports: {
         owned.add(archive.branch);
         rows.push({ ...base, id: archive.workspaceId, name: archive.name, path: archive.path, branch: archive.branch, archived: true, leftoverFiles: hasWorkspaceArchiveLeftover(archive, state.recent), savedChanges: Boolean(archive.savedChangesRef), keptWorktree: Boolean(archive.creationOptions?.keepWorktree && existsSync(archive.path)), readOnly: archive.readOnly, branchOnly: false, archivedAt: archive.archivedAt, lastActive: archive.archivedAt });
       }
-      if (preview) continue;
+      if (preview || scope) continue;
       const [branches, mergedBranches] = await Promise.all([
         git(repository.repositoryPath, ["for-each-ref", "--format=%(refname:short)%09%(upstream:track)", "refs/heads"], signal),
         git(repository.repositoryPath, ["for-each-ref", `--merged=refs/heads/${repository.defaultBranch}`, "--format=%(refname:short)", "refs/heads"], signal),
@@ -492,7 +496,7 @@ export function createWorkspaceCleanupRuntime(ports: {
         rows.push({ ...base, id: `branch:${branch}`, name: branch, path: "", branch, reasons: tracking === "[gone]" ? ["remoteBranchGone"] : [], archived: false, readOnly: false, branchOnly: true, archivedAt: null, lastActive: null });
       }
     }
-    const candidates = target?.id !== undefined ? rows.filter(row => row.id === target.id) : target ? rows.filter(row => !row.archived && !row.branchOnly)
+    const candidates = scope ? rows.filter(row => scope.has(row.id)) : target?.id !== undefined ? rows.filter(row => row.id === target.id) : target ? rows.filter(row => !row.archived && !row.branchOnly)
       : preview && !preview.includeArchived ? rows.filter(row => !row.archived) : rows;
     const inspected = new Array<WorkspaceCleanupRow>(candidates.length);
     let cursor = 0;
@@ -500,6 +504,11 @@ export function createWorkspaceCleanupRuntime(ports: {
       while (!signal?.aborted && cursor < candidates.length) {
         const index = cursor++;
         const row = candidates[index]!;
+        // Closed and excluded items are shown for accountability only.
+        if (scope && (row.archived || scope.get(row.id)?.protected)) {
+          inspected[index] = row.leftoverFiles ? { ...row, blockers: ["worktreeLeftoverFiles"] } : row;
+          continue;
+        }
         const activity = [row.lastActive, ...store.listWorkspaceTasks({ workspaceId: row.id }).map(task => task.updatedAt)]
           .filter((value): value is string => Boolean(value) && Number.isFinite(Date.parse(value!))).sort((a, b) => Date.parse(b) - Date.parse(a));
         const details = preview ? initialPreview() : undefined;
@@ -532,6 +541,7 @@ export function createWorkspaceCleanupRuntime(ports: {
     let enteredGate = false;
     let wasSuspended = false;
     try {
+      if ((args.taskId || args.confirmedTaskHead) && !isTaskArchive(args)) throw new Error("ownershipChanged");
       const row = (await list(false, false, { id: args.workspaceId, repositoryPath: args.repositoryPath })).rows.find(row => row.id === args.workspaceId && row.repositoryPath === args.repositoryPath);
       if (!row) throw new Error("ownershipChanged");
       if (args.archivedOnly && !row.archived) throw new Error("notArchived");
@@ -654,7 +664,7 @@ export function createWorkspaceCleanupRuntime(ports: {
         if (args.action === "archive" && (row.archived || row.branchOnly)) throw new Error("notActiveWorkspace");
         const confirmed = args.confirmedCheckout;
         if (confirmed && (confirmed.path !== row.path || confirmed.branch !== row.branch || confirmed.linked !== Boolean(row.linkedWorktree))) throw new Error("ownershipChanged");
-        const preserveLocalWork = args.action === "archive" && args.preserveLocalWork === true && !automatic && !args.deleteBranch && !args.forceDeleteBranch;
+        const preserveLocalWork = args.action === "archive" && (args.preserveLocalWork === true || Boolean(args.taskId)) && !automatic && !args.deleteBranch && !args.forceDeleteBranch;
         const keepWorktree = args.keepWorktree === true;
         if (keepWorktree && (!preserveLocalWork || args.saveChanges)) throw new Error("notActiveWorkspace");
         const willSave = (current: WorkspaceCleanupRow) => args.action === "archive" && args.saveChanges === true && current.canSaveChanges === true;
@@ -686,6 +696,7 @@ export function createWorkspaceCleanupRuntime(ports: {
           if (freshBlockers.length) throw new Error(freshBlockers.join(","));
           const refused = verified ? await verify!() : guard ? await guard(fresh) : null;
           if (refused) throw new Error(refused);
+          if (args.taskId) await taskCleanup.verify(args.taskId, fresh, args.confirmedTaskHead!);
           const repository = ports.store().loadRepositoryRegistry().find(repo => repo.repositoryPath === row.repositoryPath)!;
           const linked = repository.linkedWorkspacePaths?.some(path => canonical(path) === canonical(row.path)) || ports.store().listArchivedWorkspacesPersistence().find(record => record.workspaceId === row.id)?.creationOptions?.linkedWorktree;
           const linkedSymlinkNames = linked ? await listWorkspaceShelfLinks(row.repositoryPath, row.path) : [];
@@ -724,6 +735,7 @@ export function createWorkspaceCleanupRuntime(ports: {
                 const linkedNow = owner?.linkedWorkspacePaths?.some(path => canonical(path) === canonical(row.path));
                 if (!owner || (owner.workspaceBranchById[row.id] ?? "") !== row.branch || Boolean(linkedNow) !== Boolean(linked) ||
                     (confirmed && confirmed.linked !== Boolean(linked))) throw new Error("ownershipChanged");
+                if (args.taskId) taskCleanup.assertMembership(args.taskId, fresh);
                 archive = ports.store().archiveWorkspacePersistence({ workspaceId: row.id, repositoryPath: row.repositoryPath, path: row.path, branch: row.branch, name: row.name, savedChangesRef: savedRef,
                 creationOptions: { ...(original ?? { useRootNodeModulesSymlink: dependencyLink, initCommand: repository.newWorkspaceInitCommand }), linkedWorktree: Boolean(linked), ...(linked ? { linkedSymlinkNames } : {}), ...(keepWorktree ? { keepWorktree: true } : {}), ...(detachedHead?.ok ? { detachedHead: detachedHead.stdout.trim() } : {}) } }); }
               catch (error) {
@@ -745,7 +757,7 @@ export function createWorkspaceCleanupRuntime(ports: {
                   // Nobody confirms a Tidy archive: it also keeps the ignored files that look like someone's
                   // own, and it must keep a copy of every file it should or leave the checkout. The plan's
                   // check can be stale or miss copies an earlier attempt left; this is the one that counts.
-                  const skipped = await saveArchiveSensitiveFiles(row.path, sensitiveFilesPath(), ignored, keepIgnored
+                  const skipped = await saveArchiveSensitiveFiles(row.path, sensitiveFilesPath(), ignored, keepIgnored || args.taskId
                     ? { keep: await ignoredFilesToKeep(row.path, ignored), requireAll: true } : {});
                   if (skipped) result.sensitiveFilesSkipped = skipped;
                 } catch (error) {
@@ -759,6 +771,9 @@ export function createWorkspaceCleanupRuntime(ports: {
                 if (checkArchiveFiles) await assertWorkspaceArchiveFilesSafe(row.path);
                 const adminDir = await git(row.path, ["rev-parse", "--absolute-git-dir"]);
                 removedRecord = adminDir.ok && worktreeRecordIntact(adminDir.stdout.trim()) ? adminDir.stdout.trim() : null;
+                if (args.taskId && (!await checkoutOnRecordedBranch(row.path, row.branch) || await taskCleanup.head(row) !== args.confirmedTaskHead)) {
+                  throw new Error("ownershipChanged");
+                }
                 const removed = ports.git ? await git(row.repositoryPath, ["worktree", "remove", "--", row.path]) : await removeWorkspaceLifecycleWorktree(row.repositoryPath, row.path);
                 if (!removed.ok) throw new Error("worktreeRemoveFailed");
               }
@@ -838,6 +853,12 @@ export function createWorkspaceCleanupRuntime(ports: {
     const pending = actionChain.then(() => perform(args, automatic, verify, guard, unattended, keepIgnored));
     actionChain = pending.then(() => {}, () => {});
     return pending;
+  }
+  function archiveUnclaimedDelegation(args: UnclaimedDelegationArchiveArgs) {
+    const guard = async () => ports.store().listWorkspaceTasks({ workspaceId: args.workspaceId }).length
+      ? "ownershipChanged"
+      : null;
+    return act({ ...args, action: "archive" }, true, undefined, guard, true, true);
   }
   // Tidy finished workspaces (`workspace-tidy.ts`): every action is the ordinary archive above, and no branch is deleted.
   const tidying = createWorkspaceTidy({
@@ -932,7 +953,12 @@ export function createWorkspaceCleanupRuntime(ports: {
   /** Worktrees Claude Code sub-agents left (`subagent-worktrees.ts`); `runningAgentWorktrees` comes from Activity in main. */
   const listSubAgentWorktrees = (runningAgentWorktrees: readonly string[] = [], scanDisk = false, signal?: AbortSignal) => subAgents.list(runningAgentWorktrees, async folder =>
     (scanDisk ? await disk.read(subAgentWorktreeDiskId(folder.path), folder.path, 0, signal) : disk.peek(subAgentWorktreeDiskId(folder.path), folder.path))?.bytes ?? null, undefined, signal);
-  async function listForDialog(scanDisk = false, runningAgentWorktrees: readonly string[] = [], signal?: AbortSignal) {
+  async function listForDialog(scanDisk = false, runningAgentWorktrees: readonly string[] = [], signal?: AbortSignal, taskId?: string) {
+    if (taskId) {
+      const members = ports.store().delegatedAnswers.taskWorkspaces(taskId);
+      const listed = await list(scanDisk, false, undefined, undefined, signal, new Map(members.map(item => [item.workspaceId, item])));
+      return { ...listed, rows: await taskCleanup.preview(members, listed.rows, signal), subAgentWorktrees: [] };
+    }
     const [listed, subAgentWorktrees] = await Promise.all([
       list(scanDisk, false, undefined, undefined, signal),
       listSubAgentWorktrees(runningAgentWorktrees, scanDisk, signal),
@@ -972,7 +998,7 @@ export function createWorkspaceCleanupRuntime(ports: {
     return readWorkspaceDiskUsage([...workspaceDiskFolders(ports.store()), ...leftByAgents.map(folder => ({ workspaceId: subAgentWorktreeDiskId(folder.path),
       name: folder.name, repositoryPath: folder.repositoryPath, repositoryName: folder.repositoryName, archived: false, subAgentWorktree: true as const, path: folder.path }))], disk, refresh);
   };
-  return { list, preview, act, configure, runNow, runScheduled, start, diskUsage, listSubAgentWorktrees, listForDialog, removeSubAgentWorktree,
+  return { list, preview, act, archiveUnclaimedDelegation, configure, runNow, runScheduled, start, diskUsage, listSubAgentWorktrees, listForDialog, removeSubAgentWorktree,
     restoreFromMcp: (args: WorkspaceCleanupTarget) => act({ ...args, action: "restore", restoreSource: "mcp" }),
     /** Tidy finished workspaces for one repository; `runAutomaticTidy` does it for every opted-in one. */
     tidy: (args: WorkspaceTidyArgs) => tidying.tidy(args), automaticTidy: tidying.automaticTidy, runAutomaticTidy: tidying.runAutomatic,

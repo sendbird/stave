@@ -33,6 +33,7 @@ import {
 } from "../../src/lib/repository-memory";
 import { registerAgentRunTools } from "./stave-agent-run-tools";
 import { registerPrTools } from "./stave-pr-tools";
+import { taskWorkspaceSummary } from "./task-workspace-summary";
 import { registerWorkspaceCleanupTools } from "./stave-workspace-cleanup-tools";
 import { registerTaskTools } from "./stave-task-tools";
 import { registerAgentDiscoveryTools } from "./stave-agent-discovery-tools";
@@ -609,8 +610,9 @@ function createToolServer(options?: {
     "stave_create_workspace",
     {
       description:
-        "Create a git-worktree-backed workspace inside a registered Stave project. A branch collision returns an error code and an available branch suggestion when one can be determined.",
+        "Create a git worktree in a registered project. Stave tracks it under the calling task for cleanup. This starts no agent. For a managed subagent use stave_delegate_task when delegation is allowed. A branch collision returns an error code and an available branch suggestion when one can be determined.",
       inputSchema: {
+        independent: z.boolean().optional().describe("Only when the user explicitly requests an independent workspace. Excludes it from task cleanup."),
         repositoryPath: z.string().min(1).describe("Project root path."),
         name: z
           .string()
@@ -650,7 +652,13 @@ function createToolServer(options?: {
     },
     async (input) => {
       try {
-        return toStructuredResult({ workspace: await createWorkspace(input) });
+        const caller = await resolveStaveMcpCaller(turnGrants);
+        const { independent, ...options } = input;
+        const origin = caller.kind === "turn" && caller.grant.workspaceId
+          ? { parentTaskId: caller.grant.taskId, parentWorkspaceId: caller.grant.workspaceId,
+              source: independent ? "independent" as const : "create" as const }
+          : undefined;
+        return toStructuredResult({ workspace: await createWorkspace({ ...options, origin }) });
       } catch (error) {
         if (error instanceof WorktreeCreationError) {
           return { ...toStructuredResult({ error: { ...error.failure, message: error.message } }), isError: true };
@@ -664,7 +672,7 @@ function createToolServer(options?: {
     "stave_run_task",
     {
       description:
-        "Create or continue a task in a workspace and start a provider turn for the given prompt.",
+        "Create or continue a task in a workspace and start a provider turn for the given prompt. A new task starts independently. Use stave_delegate_task for a subagent linked to the calling task when delegation is allowed.",
       inputSchema: {
         workspaceId: z.string().min(1).describe("Target workspace id."),
         prompt: z
@@ -743,6 +751,12 @@ function createToolServer(options?: {
   });
 
   registerWorkspaceCleanupTools(server, {
+    taskList: async (suggest) => {
+      const taskId = callerTaskId(await resolveStaveMcpCaller(turnGrants));
+      const result = await invokeHostService("workspace.cleanup-list", { taskId, runningAgentWorktrees: runningExternalAgentWorktrees() });
+      if (suggest) await taskWorkspaceSummary(taskId, true);
+      return result;
+    },
     list: () => invokeHostService("workspace.cleanup-list", { runningAgentWorktrees: runningExternalAgentWorktrees() }),
     preview: (args) => invokeHostService("workspace.cleanup-preview", { ...args, runningAgentWorktrees: runningExternalAgentWorktrees() }),
     act: (args) => invokeHostService("workspace.cleanup-act", args),

@@ -1,3 +1,4 @@
+import { PromptTextarea } from "@/components/ai-elements/PromptTextarea";
 import { i18n, useTranslation } from "@/i18n";
 import { useMemo, useState } from "react";
 import type * as React from "react";
@@ -6,7 +7,6 @@ import { Button } from "@/components/aui/components/Button";
 import { Checkbox } from "@/components/aui/components/Checkbox";
 import { Select } from "@/components/aui/components/Select";
 import { TextField } from "@/components/aui/components/TextField";
-import { Textarea } from "@/components/aui/components/Textarea";
 import { sx } from "@/components/aui/utils/stylex";
 import {
   AGENT_COLOR_CHART_INDEX,
@@ -181,7 +181,7 @@ export function AgentEditor(props: {
           </dd>
           <dt className={sx(styles.propertyLabel)}>{i18n.t("agents:agentEditor.agentEditor3")}</dt>
           <dd className={sx(styles.propertyValue)}>
-            <Textarea
+            <PromptTextarea
               size="sm"
               aria-label={i18n.t("agents:agentEditor.ariaLabel3")}
               value={draft.description}
@@ -195,7 +195,7 @@ export function AgentEditor(props: {
       </Section>
 
       <Section title={i18n.t("agents:agentEditor.title2")}>
-        <Textarea
+        <PromptTextarea
           size="sm"
           aria-label={i18n.t("agents:agentEditor.ariaLabel4")}
           value={draft.instructions}
@@ -354,7 +354,7 @@ export function AgentEditor(props: {
               <dl className={sx(styles.properties)}>
               <dt className={sx(styles.propertyLabel)}>{i18n.t("agents:agentEditor.content")}</dt>
               <dd className={sx(styles.propertyValue)}>
-                <Textarea
+                <PromptTextarea
                   size="sm"
                   aria-label={i18n.t("agents:agentEditor.ariaLabel12")}
                   value={draft.avoidWhen ?? ""}

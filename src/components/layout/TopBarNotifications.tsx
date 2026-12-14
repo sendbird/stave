@@ -40,6 +40,7 @@ import { useAppStore } from "@/store/app.store";
 import { useFleetAttention } from "@/store/fleet-attention-store";
 import { sx } from "@/components/aui/utils/stylex";
 import { SegmentedControl } from "@/components/system/SegmentedControl";
+import { topBarActionIconSize } from "./layout-shell.styles";
 import { notificationsStyles } from "./top-bar-notifications.styles";
 
 const HISTORY_PAGE_SIZE = 20;
@@ -394,6 +395,7 @@ export function TopBarNotifications(props: { noDragStyle: CSSProperties }) {
                   ref={notificationsTriggerRef}
                   variant="ghost"
                   size="icon-sm"
+                  iconSize={topBarActionIconSize}
                   xstyle={notificationsStyles.trigger}
                   style={props.noDragStyle}
                   aria-label={i18n.t("shell:topBarNotifications.notifications")}
@@ -405,7 +407,7 @@ export function TopBarNotifications(props: { noDragStyle: CSSProperties }) {
                 />
               }
             >
-              <Bell className={sx(notificationsStyles.triggerIcon)} />
+              <Bell />
             </PopoverTrigger>
           </span>
         </Tooltip>

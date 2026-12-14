@@ -74,8 +74,6 @@ export function DispatchRuntimeFields(props: DispatchRuntimeFieldsProps) {
         <div className={sx(dispatchFieldStyles.rowText)}>
           <p className={sx(dispatchFieldStyles.fieldLabel)}>
             {tI18n("kickoff:dispatchRuntimeFields.modelAndEffort")}</p>
-          <p className={sx(dispatchFieldStyles.rowDescription)}>
-            {tI18n("kickoff:dispatchRuntimeFields.samePickerAsTheComposerIncludingReasoning")}</p>
         </div>
         <ModelEffortSelector
           value={draft.selectedModelOption}

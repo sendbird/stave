@@ -229,8 +229,10 @@ and what still needs your sign-off, when the run counts as done (when that is
 more than the default "complete and verified"), the stages that ask first, and
 how attachments travel. The workspace is already in the
 bar under the composer. Details stays open or closed for every task until you
-change it, also after a restart. The Run panel's header shows the full contract
-as **What this run does**, with these four parts:
+change it, also after a restart. The Run panel keeps the current permissions, external actions,
+approval gates and completion checks visible. Select **Show rules** under
+**What this run does** to see general approval and usage-reset guidance.
+**Hide rules** folds that guidance again. The four parts are
 
 - **Works in**: the task's workspace, its branch, and whether it is the
   repository folder or the run's own worktree.
@@ -238,9 +240,7 @@ as **What this run does**, with these four parts:
   provider's auto mode deciding each action and asking when it cannot. The
   line follows the options the run applies: on a Codex without its reviewer
   for Auto, the run falls back to approvals off, and the line says it edits
-  without asking. Before a run, Codex Auto is stated as unconfirmed ("asks you
-  when unsure, unless your organization turns automatic review off; then it
-  edits without asking"), because an organization's managed policy is read
+  without asking. Before a run, Codex Auto is stated as unconfirmed ("Codex reviews edits and commands and asks when unsure. If your organization disables review, it proceeds without asking."), because an organization's managed policy is read
   only when a turn starts. During a run, the header follows what Codex
   confirmed for the run's current turn once that turn started, and stays
   unconfirmed until then (and for turns recorded before Codex confirmed its
@@ -254,10 +254,15 @@ as **What this run does**, with these four parts:
   workspace checks Stave runs itself, with whether every script must pass or
   one is enough. For a write agent whose workspace has action scripts, the
   default check (one passing script) is named too.
-- **Checks with you**: the check-in level, the stages that ask first,
+- **Your input**: the check-in level, the stages that ask first,
   questions it cannot settle (said separately unless it already checks in only
   when stuck), and that at a usage limit it waits for the reset and continues
   on its own.
+
+The conversation result card keeps unmet and unverified conditions in view.
+Expand **Met criteria** to see which checks Stave verified and which the agent
+reported. Select **Full summary** to read a long stage summary.
+The summary, its two-line preview and the expanded text use your chat message font size.
 
 ### Check in with me
 

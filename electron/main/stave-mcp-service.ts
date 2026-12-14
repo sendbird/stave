@@ -335,6 +335,7 @@ export async function registerRepository(args: {
 }
 
 export async function createWorkspace(args: {
+  origin?: import("../persistence/task-workspace-origins").WorkspaceOrigin;
   repositoryPath: string;
   name: string;
   label?: string;
@@ -343,6 +344,7 @@ export async function createWorkspace(args: {
   fromBranchKind?: "local" | "remote";
   initCommand?: string;
   useRootNodeModulesSymlink?: boolean;
+  selectWorkspace?: boolean;
 }) {
   const result = await invokeLocalMcp<Awaited<ReturnType<
     typeof import("../host-service/local-mcp-runtime").createWorkspaceForLocalMcp

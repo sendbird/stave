@@ -1,9 +1,10 @@
+import { PromptTextarea } from "@/components/ai-elements/PromptTextarea";
 import { i18n, useTranslation } from "@/i18n";
 import { MessageSquarePlus, Trash2, X } from "lucide-react";
 import { useEffect, useRef, type KeyboardEvent, type MouseEvent } from "react";
 import { sx } from "@/components/aui/utils/stylex";
 import { editorReviewPanelStyles as styles } from "@/components/layout/editor-review-panel.styles";
-import { Button, Kbd, Textarea } from "@/components/ui";
+import { Button, Kbd } from "@/components/ui";
 import { Tooltip } from "@/components/aui/components/Tooltip";
 import type { ReviewComment, ReviewCommentDraft } from "@/types/review";
 import type { SentReviewCommentState, SentReviewCommentView } from "@/lib/sent-review-comments";
@@ -169,7 +170,7 @@ export function EditorReviewPanel(args: {
 
       {args.draft ? (
         <div className={sx(styles.draft)}>
-          <Textarea
+          <PromptTextarea controlOnly
             ref={draftInputRef}
             value={args.draft.body}
             onChange={(event) => args.onDraftBodyChange(event.target.value)}

@@ -1,7 +1,8 @@
 import { withUserLanguage } from "../src/lib/supervision/reply-language";
+import { WorktreeCreationError } from "../src/lib/git-worktree-creation";
 import { DETACHED_FOLLOW_UP_WINDOW_MS, MCP_DELEGATION_FOLLOW_UP_WINDOW_MS, isDelegatedTaskWorking, isQueuedDelegatedTask, resolveDelegatedTaskControls } from "../src/lib/runs/delegated-task";
 import { taskCompletionSignalOf } from "../src/lib/supervision/task-completion-signal";
-import { describe, expect, test } from "bun:test";
+import { describe, expect, mock, test } from "bun:test";
 import { Database } from "bun:sqlite";
 import { RunLedgerStore } from "../electron/persistence/run-ledger-store";
 import { DelegatedAnswerStore } from "../electron/persistence/delegated-answer-store";
@@ -12,6 +13,7 @@ import { freezeAdaptivePolicy } from "../electron/host-service/supervision/adapt
 import {
   createDelegatedTaskCoordinator,
   deriveDelegationKey,
+  type CreatedDelegatedTaskWorkspace,
   type DelegatedTaskHostPort,
   type DelegatedTaskLedgerPort,
 } from "../electron/main/runs/delegated-task-coordinator";
@@ -105,7 +107,7 @@ function createHost(
       const workspaceId = `workspace-${name}`;
       const workspacePath = `${REPOSITORY_PATH}/.stave/workspaces/${name}`;
       knownWorkspaces.set(workspaceId, workspacePath);
-      return { workspaceId, workspacePath, repositoryPath: REPOSITORY_PATH };
+      return { workspaceId, workspacePath, repositoryPath: REPOSITORY_PATH, branch: name };
     },
     async getTaskStatus({ taskId, turnId }) {
       if (hostUnavailable) {
@@ -151,6 +153,7 @@ function createHarness(
   options: Parameters<typeof createHost>[0] & { concurrencyLimit?: number; readOnly?: boolean;
     /** Resolve with the real policy, pinning it per delegated task like the host store does. */
     realPolicy?: boolean;
+    archiveUnclaimedWorkspace?: Parameters<typeof createDelegatedTaskCoordinator>[0]["archiveUnclaimedWorkspace"];
     parentDefaults?: { providerId: "claude-code" | "codex"; effort?: DelegatedTaskEffort } | null;
     readHead?: (workspacePath: string) => Promise<string | null>;
     readWorkspaceRevision?: (workspacePath: string) => Promise<import("../src/lib/agent-runs/verification-contract").WorkspaceRevision>;
@@ -184,6 +187,7 @@ function createHarness(
     createDelegatedTaskCoordinator({
       getLedger: () => createLedgerPort(store, delegatedAnswers),
       host: hostHarness.host,
+      archiveUnclaimedWorkspace: options.archiveUnclaimedWorkspace,
       concurrencyLimit: options.concurrencyLimit ?? 3,
       readHead: options.readHead,
       readWorkspaceRevision: options.readWorkspaceRevision,
@@ -1870,6 +1874,65 @@ describe("stave_delegate_task defaults", () => {
     ...overrides,
   });
 
+  test("archives an unclaimed checkout after a parent Run changes and retries the same generated worktree request", async () => {
+    let root = "original-run";
+    const archive = mock(async (_workspace: CreatedDelegatedTaskWorkspace) => true);
+    const harness = createHarness({ readResourceRoot: () => root, archiveUnclaimedWorkspace: archive });
+    const create = harness.host.createWorkspace;
+    const branches = new Set<string>();
+    harness.host.createWorkspace = async (args) => {
+      if (branches.has(args.name)) {
+        throw new WorktreeCreationError({ code: "branch_exists", branch: args.name, suggestedBranch: `${args.name}-2` });
+      }
+      const workspace = await create(args);
+      branches.add(args.name);
+      root = "replacement-run";
+      return workspace;
+    };
+    const request = toolInput({ provider: "codex", delegationKey: "retry-preparation" });
+    const refused = await harness.coordinator.delegateFromTool(request);
+    expect(refused).toMatchObject({ accepted: false, reason: "agent-refused", child: null });
+    expect(refused.message).toContain("changed during admission");
+    expect(archive).toHaveBeenCalledTimes(1);
+    expect(archive.mock.calls[0]?.[0]).toMatchObject({ branch: "subagent-retry-preparation" });
+    expect(await harness.coordinator.list({ parentTaskId: PARENT_TASK })).toEqual([]);
+
+    const retry = await harness.coordinator.delegateFromTool(request);
+    expect(retry).toMatchObject({ accepted: true, child: {
+      parentTaskId: PARENT_TASK, delegatedWorkspaceId: "workspace-subagent-retry-preparation-2",
+    } });
+    await harness.coordinator.waitForInFlight();
+    expect(archive).toHaveBeenCalledTimes(1);
+  });
+
+  test("preserves a rejected claim's checkout when archiving is unsafe and reports the exact branch", async () => {
+    const archive = mock(async () => false);
+    const harness = createHarness({ archiveUnclaimedWorkspace: archive });
+    harness.store.claimStep = () => ({ accepted: false, reason: "run-conflict", run: null, step: null, receipts: [] });
+    const response = await harness.coordinator.delegateFromTool(toolInput({
+      provider: "codex", workspace: { mode: "new-worktree", name: "explicit-child" },
+    }));
+    expect(response).toMatchObject({ accepted: false, child: null });
+    expect(response.message).toContain('kept the prepared workspace on branch "explicit-child"');
+    expect(archive).toHaveBeenCalledTimes(1);
+    expect(harness.runTaskCalls).toHaveLength(0);
+  });
+
+  test("reports the branch conflict and available name for an explicitly named new worktree", async () => {
+    const harness = createHarness();
+    harness.host.createWorkspace = mock(async () => {
+      throw new WorktreeCreationError({
+        code: "branch_checked_out", branch: "explicit-child", path: "/tmp/stave/child", suggestedBranch: "explicit-child-2",
+      });
+    });
+    const response = await harness.coordinator.delegateFromTool(toolInput({
+      provider: "codex", workspace: { mode: "new-worktree", name: "explicit-child" },
+    }));
+    expect(response).toMatchObject({ accepted: false, reason: "workspace-unavailable" });
+    expect(response.message).toContain("explicit-child-2");
+    expect(harness.host.createWorkspace).toHaveBeenCalledTimes(1);
+  });
+
   test("the tool schema requires only the prompt and offers access, not profiles", () => {
     const shape = DelegateTaskToolInputSchema.shape;
     const required = Object.entries(shape).filter(([, field]) => !field.isOptional()).map(([name]) => name);
@@ -2803,6 +2866,34 @@ test("a parent stop invalidates admissions still checking usage, even after the 
   await harness.coordinator.waitForInFlight();
   expect(harness.runTaskCalls).toHaveLength(1);
   expect(await harness.coordinator.list({ parentTaskId })).toEqual([]);
+});
+
+test("a parent stop archives the unclaimed child checkout returned by an in-flight creation", async () => {
+  const created = Promise.withResolvers<void>();
+  const resume = Promise.withResolvers<void>();
+  const archive = mock(async (_workspace: CreatedDelegatedTaskWorkspace) => true);
+  const harness = createHarness({ archiveUnclaimedWorkspace: archive });
+  const parent = await harness.coordinator.delegate(delegateArgs({ lifecycle: "detached" }));
+  await harness.coordinator.waitForInFlight();
+  const create = harness.host.createWorkspace;
+  harness.host.createWorkspace = async (args) => {
+    const workspace = await create(args);
+    created.resolve();
+    await resume.promise;
+    return workspace;
+  };
+  const pending = harness.coordinator.delegate(delegateArgs({
+    parentTaskId: parent.child!.delegatedTaskId, delegationKey: "late-checkout",
+    workspace: { mode: "new-worktree", name: "late-checkout" },
+  }));
+  await created.promise;
+  const stopped = await harness.coordinator.stop({ parentTaskId: PARENT_TASK, delegationKey: "review-docs" });
+  resume.resolve();
+  expect(stopped.accepted).toBe(true);
+  expect(await pending).toMatchObject({ accepted: false, child: null, message: "parent-stopping" });
+  expect(archive).toHaveBeenCalledTimes(1);
+  expect(archive.mock.calls[0]?.[0]).toMatchObject({ branch: "late-checkout" });
+  expect(harness.runTaskCalls).toHaveLength(1);
 });
 
 test("a late start after cancellation stops only the acknowledged turn", async () => {

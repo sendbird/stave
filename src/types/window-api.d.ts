@@ -281,7 +281,8 @@ interface WindowRunsApi {
   ) => Promise<DelegatedTaskActionResponse>;
   listDelegatedTasks?: (args: DelegatedTaskListArgs) => Promise<DelegatedTaskList>;
   /** Workspaces created for delegated children and their parents; see `workspace-delegation-tree.ts`. */
-  listDelegatedWorkspaceLinks?: () => Promise<import("@/lib/workspace-delegation-tree").DelegatedWorkspaceLink[]>;
+  taskWorkspaceSummary?: (parentTaskId: string) => Promise<{ ids: string[]; suggested: boolean }>;
+  listDelegatedWorkspaceLinks?: () => Promise<import("@/lib/workspace-delegation-tree").SidebarWorkspaceLink[]>;
   /** Subagent answers no turn of the parent carried yet; see `delegated-task-answers.ts`. */
   collectDelegatedTaskAnswers?: (args: import("@/lib/runs/delegated-task-answers").DelegatedTaskAnswersArgs) => Promise<import("@/lib/runs/delegated-task-answers").OwedDelegatedTaskAnswers>;
   getReviewRevision?: (args: import("@/lib/reviews/review-revision").ReviewRevisionArgs) => Promise<import("@/lib/reviews/review-revision").ReviewRevisionState | null>;

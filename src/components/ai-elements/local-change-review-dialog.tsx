@@ -19,7 +19,8 @@ import {
   composerControlAttributes,
 } from "@/components/ai-elements/composer-control-density";
 import { Checkbox } from "@/components/aui/components/Checkbox";
-import { Button, Input, Loader, Textarea } from "@/components/ui";
+import { Button, Input, Loader } from "@/components/ui";
+import { PromptTextarea } from "@/components/ai-elements/PromptTextarea";
 import {
   Dialog,
   DialogClose,
@@ -663,7 +664,7 @@ export function LocalChangeReviewDialog(args: LocalChangeReviewDialogProps) {
                   : i18n.t("composer:localChangeReviewDialog.focusDescription")}
               </p>
             </div>
-            <Textarea
+            <PromptTextarea controlOnly
               id={`${idPrefix}-instructions`}
               maxLength={REVIEW_TASK_INSTRUCTIONS_MAX_CHARS}
               value={instructions}
@@ -690,7 +691,7 @@ export function LocalChangeReviewDialog(args: LocalChangeReviewDialogProps) {
               aria-labelledby={`${idPrefix}-criteria-label`}
               onLoad={setCriteria}
             />
-            <Textarea
+            <PromptTextarea controlOnly
               id={`${idPrefix}-criteria`}
               value={criteria}
               onChange={(event) => setCriteria(event.target.value)}

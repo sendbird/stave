@@ -15,6 +15,7 @@ import { createTarsBatchRuntime } from "./host-service/tars-batch";
 import { createHostTarsMergeArchiver } from "./host-service/tars-merge-archive";
 import { createWorkspaceCleanupRuntime } from "./host-service/workspace-cleanup-runtime";
 import { WorkspaceCleanupListArgsSchema, WorkspaceCleanupRequestIdSchema, WorkspaceCleanupPreviewArgsSchema, WorkspaceCleanupActArgsSchema, WorkspaceCleanupTargetSchema, WorkspaceCleanupPolicySchema, WorkspaceDiskUsageArgsSchema, SubAgentWorktreeRemoveArgsSchema, RunningAgentWorktreesSchema, WorkspaceTidyArgsSchema, WorkspaceAutomaticTidyArgsSchema } from "../src/lib/workspace-cleanup-contract";
+import { UnclaimedDelegationArchiveArgsSchema } from "../src/lib/workspace-cleanup-contract";
 import { z as cleanupZ } from "zod";
 import { undoTarsAction } from "./host-service/tars-action-undo";
 import { setRunQuestionAnswerer } from "./host-service/run-question-answer";
@@ -1843,11 +1844,11 @@ async function handleAccountRequest(request: AnyHostServiceRequestEnvelope) {
     }
     case "workspace.cleanup-list": {
       // Main adds the sub-agent worktrees Activity sees running; the renderer's own arguments stay strict.
-      const { runningAgentWorktrees, scanDisk, requestId } = WorkspaceCleanupListArgsSchema.extend({ runningAgentWorktrees: RunningAgentWorktreesSchema.optional() }).parse(request.params);
+      const { runningAgentWorktrees, scanDisk, requestId, taskId } = WorkspaceCleanupListArgsSchema.extend({ runningAgentWorktrees: RunningAgentWorktreesSchema.optional() }).parse(request.params);
       const controller = new AbortController();
       if (requestId) cleanupLists.set(requestId, controller);
       try {
-        const listed = await workspaceCleanupRuntime.listForDialog(scanDisk, runningAgentWorktrees, requestId ? controller.signal : undefined);
+        const listed = await workspaceCleanupRuntime.listForDialog(scanDisk, runningAgentWorktrees, requestId ? controller.signal : undefined, taskId);
         await respond(request.id, listed);
       } finally {
         controller.abort();
@@ -1875,6 +1876,8 @@ async function handleAccountRequest(request: AnyHostServiceRequestEnvelope) {
       await respond(request.id, await workspaceCleanupRuntime.act(WorkspaceCleanupActArgsSchema.parse(request.params))); return;
     case "workspace.cleanup-restore-from-mcp":
       await respond(request.id, await workspaceCleanupRuntime.restoreFromMcp(WorkspaceCleanupTargetSchema.parse(request.params))); return;
+    case "workspace.archive-unclaimed-delegation":
+      await respond(request.id, await workspaceCleanupRuntime.archiveUnclaimedDelegation(UnclaimedDelegationArchiveArgsSchema.parse(request.params))); return;
     case "workspace.cleanup-configure":
       await respond(request.id, workspaceCleanupRuntime.configure(WorkspaceCleanupPolicySchema.parse(request.params))); return;
     case "workspace.disk-usage":

@@ -88,7 +88,7 @@ export const paneTabChipStyles = stylex.create({
     },
   },
   renameInput: {
-    fontSize: vars["--aui-font-size-caption"],
+    fontSize: vars["--aui-font-size-body"],
     height: 20,
     minWidth: 0,
     paddingInline: vars["--aui-space-4"],

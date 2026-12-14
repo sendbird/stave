@@ -1130,12 +1130,13 @@
     "name": "Name",
     "devServer": "Dev server",
     "checkTheRepository": "Check the repository",
+    "commandLabel": "Command",
     "command": "command",
     "cancel": "Cancel",
     "saving": "Saving…",
     "saveValue": "Save {{noun}}",
     "process": "process",
-    "savedGuidance": "Saved to this workspace. You choose when to run it. Advanced targets, environment and triggers are available in settings."
+    "savedGuidance": "Run manually. Set triggers in Settings."
   },
   "workspaceTurnSummary": {
     "details": "Details",
@@ -1505,6 +1506,24 @@
       "mergedAndInactive": "PR merged · no unpushed commits · inactive for at least 14 days"
     }
   },
+  "wrapUp": {
+    "title": "Wrap up task",
+    "related_one": "{{count}} related workspace",
+    "related_other": "{{count}} related workspaces",
+    "ready_one": "Ready to archive {{count}} of {{total}} workspaces",
+    "ready_other": "Ready to archive {{count}} of {{total}} workspaces",
+    "review": "Review",
+    "later": "Later",
+    "description": "Choose workspaces created for this task. The current task stays open. Restore archived workspaces in Clean up workspaces.",
+    "busy": "Checking workspaces…",
+    "error": "Could not refresh the list. Check the results before continuing.",
+    "empty": "No related workspaces found.",
+    "done": "Archived just now",
+    "close": "Close",
+    "retry": "Retry",
+    "archive_one": "Archive {{count}} workspace",
+    "archive_other": "Archive {{count}} workspaces"
+  },
   "cleanupCenter": {
     "archiveRefused": "Could not archive the workspace. Open Clean up workspaces to review its blockers.",
     "title": "Clean up workspaces",
@@ -1640,6 +1659,8 @@
       "gitOperationInProgress": "A Git operation is in progress in this worktree",
       "hiddenChanges": "Git is hiding tracked files from its normal change check",
       "keptWorktree": "Restore the workspace before removing its retained files",
+      "taskProtected": "Independent, shared or unverified workspace",
+      "taskUnmerged": "Changes are missing from the parent or default branch",
       "subagentActive": "The subagent is still working",
       "subagentRetryable": "The subagent ended without success and can still be retried here",
       "subagentResultPending": "The parent task has not received the result yet",

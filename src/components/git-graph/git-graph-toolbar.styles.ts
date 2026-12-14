@@ -164,7 +164,7 @@ export const gitGraphToolbarStyles = stylex.create({
     height: vars["--aui-control-height-sm"],
     borderRadius: vars["--aui-radius-control"],
     paddingLeft: vars["--aui-space-32"],
-    fontSize: vars["--aui-font-size-caption"],
+    fontSize: vars["--aui-font-size-body"],
   },
   searchInputWithMatches: {
     paddingRight: "9rem",

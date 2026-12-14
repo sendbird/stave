@@ -1,8 +1,8 @@
+import { PromptTextarea } from "@/components/ai-elements/PromptTextarea";
 import { I18N_NAMESPACES, useTranslation } from "@/i18n";
 import { useEffect, useState } from "react";
 import { RefreshCcw } from "lucide-react";
 import { useShallow } from "zustand/react/shallow";
-import { Textarea } from "@/components/ui";
 import { Button } from "@/components/aui/components/Button";
 import { sx } from "@/components/aui/utils/stylex";
 import { settingsSectionsStyles as styles } from "../settings-dialog-sections.styles";
@@ -60,7 +60,7 @@ function PromptField({
 
   return (
     <LabeledField title={title} description={description}>
-      <Textarea
+      <PromptTextarea controlOnly
         xstyle={styles.promptTextarea}
         value={draft}
         onChange={(event) => setDraft(event.target.value)}

@@ -256,17 +256,18 @@
     "extraCopy38": "에이전트가 {{value1}}개 보고함"
   },
   "myStandardsPanel": {
+    "scope": "규칙 적용 범위",
     "myStandardsPanel": "내 기준",
-    "myStandardsPanel2": "실행하는 모든 에이전트에 적용할 개인 규칙입니다. 코드 작성, 리뷰, 보고 방식을 설정하세요. 에이전트 지침에 추가되며 이를 대체하지 않습니다.",
+    "myStandardsPanel2": "각 에이전트의 지침 뒤에 내 규칙을 추가합니다.",
     "ariaLabel": "내 기준 사용",
     "ariaLabel2": "내 기준",
     "placeholder": "예: 작은 커밋을 선호합니다. 실행한 테스트 이름을 보고하세요. 공개 API 이름을 변경하기 전에 알리세요.",
     "myStandardsPanel3": "저장",
     "myStandardsPanel4": "취소",
-    "myStandardsPanel5": "켜짐: 지정하거나 위임하는 에이전트와 하위 에이전트에 추가됩니다.",
-    "myStandardsPanel6": "꺼짐: 에이전트 자체 지침만 사용합니다.",
-    "myStandardsPanel7": "진행 중인 작업은 시작할 때의 기준을 유지합니다. 받은 내용에서 기준의 출처를 확인할 수 있습니다.",
-    "myStandardsPanel8": "사용자 설정에만 보관합니다. 내보낸 에이전트 파일에는 쓰지 않습니다."
+    "myStandardsPanel5": "새 실행과 위임 작업, 하위 에이전트에 적용됩니다.",
+    "myStandardsPanel6": "꺼짐 · 에이전트의 지침만 사용합니다.",
+    "myStandardsPanel7": "진행 중인 실행에는 시작할 때의 규칙이 유지됩니다.",
+    "myStandardsPanel8": "설정에만 저장되며 에이전트를 내보낼 때 제외됩니다."
   },
   "newAgentDialog": {
     "message": "초안 작성에 실패했습니다. 다시 시도하세요.",

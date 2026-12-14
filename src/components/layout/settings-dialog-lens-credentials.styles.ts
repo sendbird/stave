@@ -71,7 +71,7 @@ export const lensCredentialsStyles = stylex.create({
   },
   hostInput: {
     fontFamily: vars["--aui-font-mono"],
-    fontSize: vars["--aui-font-size-caption"],
+    fontSize: vars["--aui-font-size-body"],
     blockSize: vars["--aui-control-height-sm"],
   },
   removeHost: {
@@ -100,7 +100,7 @@ export const lensCredentialsStyles = stylex.create({
     fontWeight: vars["--aui-font-weight-medium"],
   },
   fieldControl: {
-    fontSize: vars["--aui-font-size-caption"],
+    fontSize: vars["--aui-font-size-body"],
     blockSize: vars["--aui-control-height-sm"],
   },
   /** Reproduces `space-y-1.5` between a label's text and its following block. */
