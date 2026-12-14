@@ -10,7 +10,7 @@ export const turnTraceTimelineStyles = stylex.create({
   },
   note: {
     margin: 0,
-    fontSize: vars["--aui-font-size-caption"],
+    fontSize: vars["--aui-font-size-body"],
     lineHeight: vars["--aui-line-height-normal"],
     color: vars["--aui-color-text-muted"],
   },
@@ -34,7 +34,7 @@ export const turnTraceTimelineStyles = stylex.create({
   },
   unreportedHeading: {
     margin: 0,
-    fontSize: vars["--aui-font-size-caption"],
+    fontSize: vars["--aui-font-size-body"],
     fontWeight: vars["--aui-font-weight-semibold"],
     color: vars["--aui-color-text-muted"],
   },
@@ -50,7 +50,7 @@ export const turnTraceTimelineStyles = stylex.create({
     display: "flex",
     gap: vars["--aui-space-8"],
     minWidth: 0,
-    fontSize: vars["--aui-font-size-caption"],
+    fontSize: vars["--aui-font-size-body"],
     lineHeight: vars["--aui-line-height-normal"],
     color: vars["--aui-color-text"],
   },

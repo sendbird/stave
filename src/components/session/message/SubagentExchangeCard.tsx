@@ -53,7 +53,7 @@ export function SubagentExchangeCard(props: {
     <ExchangeIdentity compact size="caption" exchange={exchange} />
   </span>;
   const figures = [!live ? duration : null, cost !== undefined ? formatCost(cost, "USD") : null].filter((value) => value !== null);
-  const disclosure = <Button size="2xs" variant="quiet" aria-expanded={expanded} aria-controls={detailId}
+  const disclosure = <Button size="sm" variant="quiet" aria-expanded={expanded} aria-controls={detailId}
     onClick={() => setExpanded(!expanded)}>
     {expanded ? i18n.t("session:subagentCard.collapseResult") : i18n.t("session:subagentCard.viewResult")}
     {expanded ? <ChevronDown aria-hidden className={sx(styles.chevron)} /> : <ChevronRight aria-hidden className={sx(styles.chevron)} />}

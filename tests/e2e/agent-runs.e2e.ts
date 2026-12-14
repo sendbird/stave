@@ -21,6 +21,10 @@ test.describe("run surfaces", () => {
     await page.goto("/?stavePreview=agent-run");
     const card = page.getByTestId("agent-run-sign-off");
     await expect(card).toContainText("Ready to start Verify?");
+    await page.evaluate(() => document.fonts.ready);
+    const report = card.getByText(/Wrapped the table/);
+    await expect(report).toHaveCSS("font-size", "15px");
+    expect(await report.evaluate((node) => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(1);
     await expect(card.getByRole("button", { name: "Start Verify" })).toBeVisible();
     await card.getByRole("button", { name: "Ask for changes" }).click();
     await expect(card.getByLabel(/What should change/)).toBeFocused();

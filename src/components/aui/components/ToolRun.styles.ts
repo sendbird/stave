@@ -175,7 +175,7 @@ export const toolRunStyles = stylex.create({
   sectionContent: {
     color: vars["--aui-color-text"],
     fontFamily: vars["--aui-font-mono"],
-    fontSize: vars["--aui-font-size-caption"],
+    fontSize: vars["--aui-font-size-body"],
     fontVariantLigatures: "none",
     lineHeight: vars["--aui-line-height-normal"],
     minInlineSize: 0,

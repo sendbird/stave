@@ -168,6 +168,7 @@ export const styles = stylex.create({
   // held the meta at full width, so a long meta (a file path, a command)
   // squeezed the span's own name to a letter.
   name: {
+    fontSize: vars["--aui-font-size-body"],
     flexShrink: 0,
     maxInlineSize: "100%",
     minInlineSize: 0,

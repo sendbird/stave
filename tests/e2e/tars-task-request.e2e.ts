@@ -11,6 +11,8 @@ for (const [language, width, theme] of [["en", 1440, "light"], ["ko", 390, "dark
       language === "en" ? "Fix the billing export when the invoice list is empty." : "인보이스 목록이 비어 있을 때 결제 내보내기를 고쳐 줘.");
     await page.evaluate(() => document.fonts.ready);
     const section = sheet.locator('[data-tars-brief-text="request"]');
+    await expect(section).toHaveCSS("font-size", "16px");
+    await expect(sheet.locator("[data-tars-brief-criterion]").first()).toHaveCSS("font-size", "14px");
     const contained = await section.evaluate(el => {
       const rect = el.getBoundingClientRect();
       return rect.left >= 0 && rect.right <= document.documentElement.clientWidth + 1;

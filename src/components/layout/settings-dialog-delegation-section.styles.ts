@@ -7,7 +7,7 @@ export const delegationStyles = stylex.create({
   status: {
     color: vars["--aui-color-text-muted"],
     display: "grid",
-    fontSize: vars["--aui-font-size-caption"],
+    fontSize: vars["--aui-font-size-body"],
     gap: vars["--aui-space-4"],
     lineHeight: vars["--aui-line-height-normal"],
   },
@@ -29,7 +29,7 @@ export const delegationStyles = stylex.create({
   },
   openSettingsLink: {
     textAlign: "start",
-    fontSize: vars["--aui-font-size-caption"],
+    fontSize: vars["--aui-font-size-body"],
     textUnderlineOffset: 2,
     color: {
       default: vars["--aui-color-text-muted"],

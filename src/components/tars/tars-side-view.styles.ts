@@ -1,4 +1,5 @@
 import * as stylex from "@stylexjs/stylex";
+import { chatType } from "@/components/ai-elements/chat-type.stylex";
 import { vars } from "@/components/aui/tokens/tokens.stylex";
 
 export const tarsSideViewStyles = stylex.create({
@@ -67,7 +68,7 @@ export const tarsSideViewStyles = stylex.create({
   criterion: { display: "flex", flexDirection: "column", gap: vars["--aui-space-8"], minWidth: 0 },
   criterionHead: { display: "flex", alignItems: "flex-start", gap: vars["--aui-space-8"], minWidth: 0 },
   /** The 13px interface row (AUI #809 S2). */
-  criterionText: { flex: 1, minWidth: 0, margin: 0, color: vars["--aui-color-text"], fontSize: vars["--aui-font-size-row"], lineHeight: vars["--aui-line-height-control"], overflowWrap: "anywhere" },
+  criterionText: { flex: 1, minWidth: 0, margin: 0, color: vars["--aui-color-text"], fontSize: vars["--aui-font-size-body"], lineHeight: vars["--aui-line-height-control"], overflowWrap: "anywhere" },
   badge: { flexShrink: 0 },
   row: { display: "flex", flexWrap: "wrap", alignItems: "center", gap: vars["--aui-space-8"], minWidth: 0 },
   /** The changes view: files above the selected file's diff, each scrolling in the body. */
@@ -83,7 +84,7 @@ export const tarsSideViewStyles = stylex.create({
    */
   savedText: {
     margin: 0, minWidth: 0, paddingInline: vars["--aui-space-12"], paddingBlock: vars["--aui-space-8"],
-    color: vars["--aui-color-text"], fontSize: vars["--aui-font-size-row"], lineHeight: vars["--aui-line-height-relaxed"],
+    color: vars["--aui-color-text"], fontSize: chatType["--chat-type-body"], lineHeight: chatType["--chat-type-body-leading"],
     whiteSpace: "pre-wrap", overflowWrap: "anywhere", tabSize: 4,
   },
   /** A criterion keeps the line breaks it was written with. */

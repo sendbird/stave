@@ -98,6 +98,9 @@ for (const locale of ["en", "ko"]) {
 
       for (const width of [360, 760]) {
         await page.setViewportSize({ width, height: 900 });
+        await expect(read).toHaveCSS("font-size", "14px");
+        await expect(grep).toHaveCSS("font-size", "14px");
+        await expect(json).toHaveCSS("font-size", "14px");
         const geometry = await sample.evaluate((element) => {
           const trace = element.querySelector("[data-tool-run-status]")!.getBoundingClientRect();
           return Array.from(element.querySelectorAll("[data-tool-read-detail], [data-tool-match-detail], [data-tool-json-detail]"), (detail) => {
