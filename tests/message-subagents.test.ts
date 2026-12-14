@@ -142,6 +142,19 @@ describe("folded message subagents", () => {
     expect(countMessageSubagents(rows)).toMatchObject({ total: 1, working: 0, received: 0, unresolved: 1 });
   });
 
+  test("missing and superseded child attempts stay visible in a folded list", async () => {
+    const { planMessageSubagents } = await plan();
+    for (const children of [[], [{ ...finished, attempt: 1 }]]) {
+      const rows = selectMessageSubagents({ message: message(), taskId: "parent", children });
+      for (const choice of [undefined, false]) {
+        const folded = planMessageSubagents(rows, { parentRunning: false, choice });
+        expect(folded.open).toBe(false);
+        expect(folded.counts.unresolved).toBe(1);
+        expect(folded.shown).toEqual(rows);
+      }
+    }
+  });
+
   test("open while the parent runs or a child is live; settled lists fold to the rows that need attention", async () => {
     const { planMessageSubagents } = await plan();
     const children = [

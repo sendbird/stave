@@ -97,6 +97,21 @@ describe("TSV fields", () => {
     expect(tsvField("a\tb\nc")).toBe("a b c");
   });
 
+  test("Markdown and structured tables preserve signed grouped numbers and percentages", async () => {
+    const values = ["-1,234", "-12.5%", "+1,234,567.89%", "-0.2", "-1e-3"];
+    const model = tableCopyModelFromHast(await tableOf([
+      "| Amount |", "| --- |", ...values.map((value) => `| ${value} |`),
+    ].join("\n")))!;
+    expect(tableToTsv(model, values.map((_, index) => index))).toBe(["Amount", ...values].join("\n"));
+    expect(textRowsToTsv([values])).toBe(values.join("\t"));
+  });
+
+  test("formatted prefixes cannot hide a formula or malformed grouping", () => {
+    for (const value of ["-1,23", "-1,,234", "-12%+1", " +1,234-5", "-1,234=2", "-SUM(1,2)", "=1", "@cmd"]) {
+      expect(tsvField(value)).toBe("'" + value);
+    }
+  });
+
   test("structured rows become TSV and Markdown with escaped pipes", () => {
     expect(textRowsToTsv([["a", "b"], ["1", "+x"]])).toBe("a\tb\n1\t'+x");
     expect(textRowsToMarkdown(["Name", "Count"], [null, "right"], [["a|b", "1,204"]])).toBe(

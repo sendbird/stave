@@ -188,6 +188,10 @@ export function tableToMarkdown(model: TableCopyModel, rowOrder: readonly number
   return lines.join("\n");
 }
 
+// Match the entire signed value before stripping any display formatting.
+// A numeric prefix alone could also begin a spreadsheet formula.
+const SIGNED_DISPLAY_NUMBER = /^[+-](?:(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?|\.\d+)%?$/;
+
 /**
  * One TSV field. Embedded line breaks and tabs would add rows or columns in
  * the destination spreadsheet, and text a spreadsheet would run as a formula
@@ -195,7 +199,12 @@ export function tableToMarkdown(model: TableCopyModel, rowOrder: readonly number
  */
 export function tsvField(value: string): string {
   const text = value.replace(/[\t\r\n]+/g, " ");
-  return /^\s*[=+@-]/.test(text) && !Number.isFinite(Number(text)) ? "'" + text : text;
+  const trimmed = text.trim();
+  if (!/^[=+@-]/.test(trimmed)) return text;
+  const numeric = SIGNED_DISPLAY_NUMBER.test(trimmed)
+    ? trimmed.replaceAll(",", "").replace(/%$/, "")
+    : trimmed;
+  return Number.isFinite(Number(numeric)) ? text : "'" + text;
 }
 
 /** Rows of text as TSV, one line per row. */

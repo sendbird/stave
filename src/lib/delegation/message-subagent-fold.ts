@@ -54,12 +54,12 @@ export function countMessageSubagents(rows: readonly DelegationExchange[]): Mess
 /**
  * A row that stays in view when the list is folded: a person has to answer
  * it, it is still running (in the background once the parent turn ended), it
- * failed or was stopped, or its result was not delivered to the parent.
+ * failed, stopped, has unknown status or did not deliver its result.
  */
 export function needsMessageSubagentAttention(exchange: DelegationExchange): boolean {
   const state = classifyMessageSubagent(exchange);
   return state === "needsYou" || state === "working" || state === "failed" || state === "stopped" ||
-    (state === "completed" && exchange.ref.resultCarried === false);
+    state === "unresolved" || (state === "completed" && exchange.ref.resultCarried === false);
 }
 
 const ORDER: Record<MessageSubagentState, number> = {

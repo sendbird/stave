@@ -372,6 +372,10 @@ for (const { locale, theme, width } of [
         Object.assign(children[0]!, { phase: "completed", result: "No open redirects.", resultCarried: true, completedAt: new Date().toISOString() });
         change({ parentTaskId: "parent" });
       });
+      fixture("Fixture: retry child", () => {
+        children[0]!.attempt += 1;
+        change({ parentTaskId: "parent" });
+      });
       fixture("Fixture: child asks", () => {
         useAppStore.setState({ notifications: [{ id: "question", kind: "task.user_input_requested", taskId: "c1", resolvedAt: null }] as never });
       });
@@ -421,6 +425,14 @@ for (const { locale, theme, width } of [
     await expect(summary).toHaveText(ko ? "모두 결과 수신" : "All results received");
     await expect(fold).toHaveAttribute("aria-expanded", "true");
     await expect(rows).toHaveCount(2);
+    // A retry supersedes the original call. Folding must leave that call reachable.
+    await page.getByRole("button", { name: "Fixture: retry child" }).click();
+    await expect(rows.first()).toHaveAttribute("data-exchange-status", "unresolved");
+    await fold.click();
+    await expect(fold).toHaveAttribute("aria-expanded", "false");
+    await expect(rows).toHaveCount(1);
+    await expect(rows).toHaveAttribute("data-exchange-status", "unresolved");
+    await expect(rows.getByTestId("subagent-view-progress")).toBeVisible();
   });
 }
 

@@ -414,8 +414,9 @@ result back in the Delegation card or the delegated task row.
 ### Check On A Child
 
 In the conversation, expand **Subagent results** to inspect individual runs.
-Settled results fold into a summary when the parent finishes. Pending requests
-and work continuing in the background remain reachable. A start receipt alone
+Settled results fold into a summary when the parent finishes. Even when folded,
+the list shows pending requests, failures, background work and tasks whose
+status is unknown. Use **View progress** to check a task. A start receipt alone
 does not mean the parent has received the answer.
 
 Read the child rows in the parent's turn activity. Each row shows the child's

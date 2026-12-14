@@ -17,3 +17,8 @@ test("pasted text cannot introduce a spreadsheet formula or additional cells", (
   expect(displayedTsv([["skip", "=A1", "-12"], ["skip", "a\tb\nc", " +1+2"]],
     { anchor: { row: 1, col: 2 }, end: { row: 0, col: 1 } })).toBe("'=A1\t-12\na b c\t' +1+2");
 });
+
+test("a selected range preserves formatted negatives and still quotes expressions", () => {
+  expect(displayedTsv([["skip", "-1,234", "-12.5%", "-12%+1"]],
+    { anchor: { row: 0, col: 1 }, end: { row: 0, col: 3 } })).toBe("-1,234\t-12.5%\t'-12%+1");
+});
