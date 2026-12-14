@@ -93,7 +93,6 @@ for (const width of [384, 760]) {
           await expect(plan.getByText(/^Open the pull request/)).toBeVisible();
         }
       }
-      await shelf.screenshot({ path: `.stave/scratch/agents/shelf/plan-visibility-${width}-${theme}.png` });
     });
   }
 }

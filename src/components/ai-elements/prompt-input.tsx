@@ -444,7 +444,7 @@ export function PromptInput(args: PromptInputProps) {
   const toolbarFit = useComposerToolbarFit({ enabled: !minimal && !useComposerWings, toolbarIds: composerControlLayout.toolbar, nodes: composerControlNodes,
     demotedCount: composerControlLayout.overflow.filter((id) => composerControlNodes[id]).length, activeIds: activeComposerControls });
   if (pendingUserInput && onUserInputSubmit && onUserInputDeny) {
-    return (
+    const question = (
       <div
         className={cx("prompt-input-shell", sx(promptInputStyles.pendingShell))}
         data-testid="user-input-composer"
@@ -474,6 +474,9 @@ export function PromptInput(args: PromptInputProps) {
         />
       </div>
     );
+    // The question replaces the input, not the shelf. Keep the same frame
+    // and top slot mounted so the plan retains the reader's fold choice.
+    return useComposerFrame && frameTop ? <ComposerFrame top={frameTop}>{question}</ComposerFrame> : question;
   }
   const {
     canCustomizeComposerControls,

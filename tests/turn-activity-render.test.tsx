@@ -87,7 +87,7 @@ describe("TurnActivity", () => {
         );
         expect(html).not.toContain("data-summary-layout");
         expect(html).not.toContain("Task execution summary");
-        for (const label of ["Changes", "Verification", "Usage", "Headroom"]) {
+        for (const label of ["Changes", "Verification", "Usage", "Conversation context", "Account limit"]) {
           expect(html).not.toContain(`>${label}<`);
         }
       }
@@ -152,7 +152,7 @@ describe("TurnActivity", () => {
     expect(failed).toContain('data-rest-mark="failed"');
   });
 
-  test("the summary tiles drop Elapsed and Agents and share one Headroom tile", () => {
+  test("the summary omits elapsed and agents and labels missing context explicitly", () => {
     const executionSummary = buildTaskExecutionSummary({
       providerId: "codex",
       messages: [
@@ -190,10 +190,7 @@ describe("TurnActivity", () => {
     expect(html).toContain("Task execution summary");
     expect(html).toContain("1 file");
     expect(html).toContain("120 tokens");
-    // Account limit and context headroom share one "Headroom" tile. The shelf
-    // drops the Elapsed and Agents tiles: the header already shows elapsed and
-    // the Agents block above already counts the agents.
-    expect(html).toContain("Headroom");
+    expect(html).toContain("Conversation context");
     expect(html).not.toContain('data-metric="elapsed"');
     expect(html).not.toContain('data-metric="agents"');
     expect(html).not.toContain(">Context left<");
@@ -262,13 +259,13 @@ describe("TurnActivity", () => {
       }),
     );
 
-    expect(html).toContain("Headroom");
+    expect(html).toContain("Conversation context");
     expect(html).toContain("Not reported");
     expect(html).not.toContain("67% limit");
     expect(html).not.toContain("Standard");
   });
 
-  test("reads headroom as room left and colors the diff", () => {
+  test("labels quota alone as account allowance and colors the diff", () => {
     const executionSummary = buildTaskExecutionSummary({
       providerId: "codex",
       messages: [
@@ -363,8 +360,9 @@ describe("TurnActivity", () => {
     expect(html).toContain("+2");
     expect(html).toContain("−1");
     expect(html).toContain("33% left");
-    expect(html).toContain("67% used");
-    expect(html).toContain('role="meter"');
+    expect(html).toContain("Account limit");
+    expect(html).not.toContain("Conversation context");
+    expect(html).not.toContain('role="meter"');
     expect(html).not.toContain("% limit");
   });
 
@@ -410,10 +408,10 @@ describe("TurnActivity", () => {
       }),
     );
 
-    // The Headroom tile reports what is left, so a 3.671% used report reads as
-    // 96% remaining rather than repeating the used figure.
-    expect(html).toContain("96% ctx left");
-    expect(html).not.toContain("3.7% ctx");
+    expect(html).toContain("Conversation context");
+    expect(html).toContain("3.7% used");
+    expect(html).toContain('role="meter"');
+    expect(html).not.toContain("96% ctx left");
     expect(html).toContain("0.0541 credits");
     expect(html).not.toContain("0 tokens");
   });

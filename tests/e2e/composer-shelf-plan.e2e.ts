@@ -90,7 +90,6 @@ for (const theme of ["light", "dark"]) {
       }));
       // One line, however narrow: the step truncates instead of wrapping.
       expect(folded.stepHeight).toBeLessThanOrEqual(folded.lineHeight + 1);
-      await page.screenshot({ path: `.stave/scratch/agents/shelf/plan-folded-${width}-${theme}.png` });
     });
   }
 }
@@ -125,11 +124,20 @@ test("a long plan scrolls inside the shelf and can be reached from the keyboard"
   const box = await plan.evaluate((element) => ({ height: element.getBoundingClientRect().height, scrollHeight: element.scrollHeight, viewport: window.innerHeight }));
   expect(box.height).toBeLessThanOrEqual(box.viewport * 0.25 + 1);
   expect(box.scrollHeight).toBeGreaterThan(box.height);
+  const current = plan.locator('[aria-current="step"]');
+  await expect(current).toBeInViewport();
   // The prompt stays on screen.
   await expect(page.locator("[data-prompt-input-root]")).toBeInViewport();
   await page.getByTestId("shelf-plan-toggle").focus();
   await page.keyboard.press("Tab");
   await expect(plan).toBeFocused();
+  await page.keyboard.press("Home");
+  await expect.poll(() => plan.evaluate((element) => element.scrollTop)).toBe(0);
+  await writePlan(page, long.map((item, i) => ({
+    ...item, status: i < 11 ? "completed" : i === 11 ? "in_progress" : "pending",
+  })));
+  await expect(current).toContainText("Step 12 ");
+  expect(await plan.evaluate((element) => element.scrollTop)).toBe(0);
   await page.keyboard.press("End");
   await expect.poll(() => plan.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
 });
@@ -174,13 +182,12 @@ for (const placement of ["docked", "floating"]) {
     const detail = page.getByTestId("turn-activity");
     await expect(detail.first()).toBeVisible();
     await expect(page.getByRole("region", { name: "Task execution summary" })).toHaveCount(0);
-    for (const label of ["Changes", "Verification", "Usage", "Headroom"]) {
+    for (const label of ["Changes", "Verification", "Usage", "Conversation context", "Account limit"]) {
       await expect(detail.getByText(label, { exact: true })).toHaveCount(0);
     }
     // The plan stays in its own row, listed once.
     await expect(page.getByText(/^Move the queue into the shelf/)).toHaveCount(1);
     await expect(shelf.getByTestId("shelf-plan")).toBeVisible();
-    await page.screenshot({ path: `.stave/scratch/agents/shelf/run-detail-${placement}.png` });
   });
 }
 

@@ -177,22 +177,21 @@ test("monitors active agents and tasks in a stacked composer shelf", async ({
     });
   });
 
-  const activity = page.getByTestId("turn-activity");
+  const activity = page.getByTestId("composer-shelf");
+  const run = activity.getByTestId("composer-shelf-run");
   await expect(activity).toBeVisible();
-  await expect(activity).toHaveAccessibleName("Turn activity");
-  await expect(activity.getByTestId("turn-activity-loader")).toBeVisible();
-  await expect(
-    activity.getByTestId("turn-activity-loader").locator(".stave-loader"),
-  ).toHaveAttribute(
-    "data-loader-variant",
-    "handoff",
-  );
+  await expect(activity).toHaveAccessibleName("Turn activity and queue");
+  await expect(run.getByTestId("turn-activity-loader").locator("[data-aui-loader-mark]")).toBeVisible();
+  const expand = run.getByRole("button", { name: "Show activity details" });
+  const collapse = run.getByRole("button", { name: "Hide activity details" });
+  await expand.click();
+  await expect(activity.getByTestId("turn-activity-list")).toContainText("Inspect Lens diagnostics");
   // The summary tiles live in the Task panel; the composer's activity is the log.
   await expect(
     activity.getByRole("region", { name: "Task execution summary" }),
   ).toHaveCount(0);
   await expect(activity).toContainText("Inspect Lens diagnostics");
-  await expect(activity).toContainText("2 running · 1 done");
+  await expect(activity.getByTestId("shelf-plan-count")).toHaveText("1/2");
   await expect(
     activity.getByText("Verify the stacked activity shelf"),
   ).toBeVisible();
@@ -203,7 +202,7 @@ test("monitors active agents and tasks in a stacked composer shelf", async ({
   await expect(activity.locator(".animate-spin")).toHaveCount(0);
   await expect(page.getByText(/^Running ·/)).toHaveCount(0);
 
-  const stack = page.getByTestId("turn-activity-stack");
+  const stack = activity;
   const promptInput = page.locator("[data-prompt-input-root]");
   const conversation = page.getByTestId(
     "conversation-scroll-task-turn-activity",
@@ -217,10 +216,10 @@ test("monitors active agents and tasks in a stacked composer shelf", async ({
   });
   const layout = await page.evaluate(() => {
     const activityElement = document.querySelector<HTMLElement>(
-      '[data-testid="turn-activity"]',
+      '[data-testid="composer-shelf"]',
     );
     const stackElement = document.querySelector<HTMLElement>(
-      '[data-testid="turn-activity-stack"]',
+      '[data-testid="composer-shelf"]',
     );
     const promptElement = document.querySelector<HTMLElement>(
       "[data-prompt-input-root]",
@@ -253,7 +252,7 @@ test("monitors active agents and tasks in a stacked composer shelf", async ({
       ).boxShadow,
       headlineBottom:
         activityElement
-          .querySelector<HTMLElement>("p[aria-live]")
+          .querySelector<HTMLElement>('[data-testid="shelf-plan"] li:last-child')
           ?.getBoundingClientRect().bottom ?? null,
     };
   });
@@ -293,29 +292,21 @@ test("monitors active agents and tasks in a stacked composer shelf", async ({
     path: testInfo.outputPath("turn-activity-expanded-summary.png"),
   });
 
-  const collapse = activity.getByRole("button", {
-    name: "Minimize turn activity",
-  });
+  // Activity folds independently. The plan has its own count and toggle.
   await expect(collapse).toHaveAttribute("aria-expanded", "true");
   await collapse.click();
-  const expand = activity.getByRole("button", {
-    name: "Expand turn activity",
-  });
   await expect(expand).toHaveAttribute("aria-expanded", "false");
-  await expect(
-    activity.getByText("Verify the stacked activity shelf"),
-  ).toBeHidden();
+  await expect(activity.getByTestId("turn-activity-list")).toBeHidden();
+  const plan = activity.getByTestId("shelf-plan");
+  await expect(plan.getByText("Verify the stacked activity shelf")).toBeVisible();
+  await expect(plan.getByText("Review Lens diagnostics")).toBeVisible();
+  await activity.getByTestId("shelf-plan-toggle").click();
+  await expect(plan).toBeHidden();
   await expand.click();
-  await expect(
-    activity.getByText("Verify the stacked activity shelf"),
-  ).toBeVisible();
-  await expect(activity.getByText("Review Lens diagnostics")).toBeVisible();
-  await expect(collapse).toHaveAttribute("aria-expanded", "true");
+  await expect(activity.getByTestId("turn-activity-list")).toBeVisible();
+  await expect(plan).toBeHidden();
   await collapse.click();
-  await expect(
-    activity.getByText("Verify the stacked activity shelf"),
-  ).toBeHidden();
-  await expect(activity.getByText("Review Lens diagnostics")).toBeHidden();
+  await expect(activity.getByTestId("shelf-plan-toggle")).toContainText("Verify the stacked activity shelf");
 
   await activity.screenshot({
     path: testInfo.outputPath("turn-activity.png"),
@@ -389,6 +380,8 @@ test("monitors active agents and tasks in a stacked composer shelf", async ({
   // drops the row that would duplicate the card.
   await expect(activity).toBeVisible();
   await expect(activity).toContainText("Waiting for your input");
+  await expect(activity.getByTestId("shelf-plan-toggle")).toHaveAttribute("aria-expanded", "false");
+  await expect(activity.getByTestId("shelf-plan-count")).toHaveText("1/2");
   await expect(activity.getByText("Input needed")).toHaveCount(0);
   await expect(page.getByTestId("turn-activity-list")).toHaveCount(0);
   const userInputComposer = page.getByTestId("user-input-composer");
@@ -426,7 +419,7 @@ test("monitors active agents and tasks in a stacked composer shelf", async ({
 
   const questionLayout = await page.evaluate(() => {
     const activityElement = document.querySelector<HTMLElement>(
-      '[data-testid="turn-activity"]',
+      '[data-testid="composer-shelf"]',
     );
     const composerElement = document.querySelector<HTMLElement>(
       '[data-testid="user-input-composer"]',
@@ -622,6 +615,7 @@ test("keeps activity rows mounted while their status changes", async ({
   // Each round is one realistic provider flush. A tool changing status should
   // keep the same DOM row and natural list height; only a genuinely new or
   // removed activity should change the shelf's footprint.
+  let firstRound = true;
   const applyRound = async (
     round: Array<{ id: string; status: "running" | "completed" }>,
   ) => {
@@ -673,6 +667,10 @@ test("keeps activity rows mounted while their status changes", async ({
         },
       });
     }, round);
+    if (firstRound) {
+      await page.getByRole("button", { name: "Show activity details" }).click();
+      firstRound = false;
+    }
     // Outlast the row-content throttle.
     await page.waitForTimeout(200);
     const box = await page.getByTestId("turn-activity").boundingBox();

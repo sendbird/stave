@@ -64,7 +64,7 @@ export function ShelfPlan(props: {
         {open ? <ChevronDown aria-hidden /> : <ChevronUp aria-hidden />}
       </Button>
       {open ? (
-        <ShelfPlanBody id={bodyId} label={title}>
+        <ShelfPlanBody id={bodyId} label={title} current={current}>
           {/* Remounts on task switches; the entrance would replay every step. */}
           <TranscriptEntranceScope>
             <Plan steps={steps} title={title} titleHidden count={false} announce={false} />
@@ -80,23 +80,40 @@ export function ShelfPlan(props: {
  * Only a list that actually scrolls takes a tab stop, so the keyboard can
  * reach the steps below the fold without an empty stop on a short plan.
  */
-function ShelfPlanBody(props: { id: string; label: ReactNode; children: ReactNode }) {
+function ShelfPlanBody(props: { id: string; label: ReactNode; current?: StagePlan["items"][number]; children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
+  const followedTop = useRef<number | null>(0);
   const [scrolls, setScrolls] = useState(false);
   useLayoutEffect(() => {
     const element = ref.current;
     if (!element) return;
-    const measure = () => setScrolls(element.scrollHeight > element.clientHeight + 1);
+    // Follow the current step inside this list only. Once the reader moves
+    // away, a provider update must not move the list or the conversation.
+    const measure = () => {
+      setScrolls(element.scrollHeight > element.clientHeight + 1);
+      if (followedTop.current == null) return;
+      const step = element.querySelector('[aria-current="step"]');
+      if (!step) return;
+      const bounds = element.getBoundingClientRect();
+      const row = step.getBoundingClientRect();
+      if (row.top < bounds.top || row.bottom > bounds.bottom) {
+        element.scrollTop += row.top - bounds.top - Math.max(0, (bounds.height - row.height) / 2);
+      }
+      followedTop.current = element.scrollTop;
+    };
     measure();
     if (typeof ResizeObserver === "undefined") return;
     const observer = new ResizeObserver(measure);
     observer.observe(element);
     if (element.firstElementChild) observer.observe(element.firstElementChild);
     return () => observer.disconnect();
-  }, []);
+  }, [props.current]);
   return (
     <div
       ref={ref}
+      onScroll={(event) => {
+        if (event.currentTarget.scrollTop !== followedTop.current) followedTop.current = null;
+      }}
       id={props.id}
       data-testid="shelf-plan"
       data-scrolls={scrolls ? "true" : undefined}
