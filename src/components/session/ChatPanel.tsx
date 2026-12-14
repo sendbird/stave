@@ -967,7 +967,7 @@ function ChatPanelMessageList(props: {
       container.getBoundingClientRect().top + line.offset;
     if (Math.abs(delta) > 1) container.scrollTop += delta;
   }, []);
-  const requestedTurn = useRef<string | null>(null);
+  const requestedTurn = useRef<{ messageId: string; pendingUntil: number } | null>(null);
   const turnRailRef = useRef<ConversationTurnRailHandle | null>(null);
   const turnRailNavigationFrameRef = useRef<number | null>(null);
   const retainedScrollToLatestMessageNonceRef = useRef(0);
@@ -1709,16 +1709,25 @@ function ChatPanelMessageList(props: {
         withInnerLayout={usesInnerLayout}
         onScrollPositionChange={({ atBottom, container }) => {
           readingLine.current = null;
-          const explicit = requestedTurn.current;
+          const navigation = requestedTurn.current;
+          const explicit = navigation?.messageId;
           const target = explicit ? container.querySelector<HTMLElement>(
             `[data-conversation-turn-id="${escapeAttributeSelectorValue(explicit)}"]`,
           ) : null;
           const bounds = target?.getBoundingClientRect();
           const viewport = container.getBoundingClientRect();
-          if (!bounds || bounds.bottom <= viewport.top || bounds.top >= viewport.bottom) {
-            requestedTurn.current = null;
+          if (navigation) {
+            // Ignore the outgoing rows until the virtual list first shows the
+            // destination. Once it arrives, ordinary scrolling wins immediately.
+            if (bounds && bounds.bottom > viewport.top && bounds.top < viewport.bottom) {
+              navigation.pendingUntil = 0;
+            } else if (Date.now() < navigation.pendingUntil) {
+              return;
+            } else {
+              requestedTurn.current = null;
+            }
           }
-          const nextActiveRailMessageId = requestedTurn.current ?? (atBottom
+          const nextActiveRailMessageId = requestedTurn.current?.messageId ?? (atBottom
             ? turnRailItems.at(-1)?.messageId
             : findActiveConversationTurnMessageId({
                 turns: Array.from(
@@ -1936,15 +1945,16 @@ function ChatPanelMessageList(props: {
             turnRailNavigationFrameRef.current = window.requestAnimationFrame(
               () => {
                 turnRailNavigationFrameRef.current = null;
+                requestedTurn.current = {
+                  messageId: item.messageId,
+                  pendingUntil: Date.now() + TRANSCRIPT_STEP_ANCHOR_HOLD_MS,
+                };
+                readingLine.current = null;
                 virtuosoRef.current?.scrollToIndex({
                   index: item.messageIndex,
                   align: "center",
                   behavior: "auto",
                 });
-                // Virtuoso may synchronously report the pre-settled viewport
-                // while it measures the target row. Preserve the user's explicit
-                // choice until stable row geometry drives the next report.
-                requestedTurn.current = item.messageId;
                 turnRailRef.current?.setActiveMessageId(item.messageId);
               },
             );

@@ -1241,16 +1241,6 @@ export function ChatInputComposer(args: ChatInputComposerProps) {
     queuedTurns,
   ]);
 
-  useEffect(
-    () => () => {
-      commitPromptDraftText({
-        taskId: syncedDraftRef.current.taskId,
-        text: draftTextRef.current,
-      });
-    },
-    [],
-  );
-
   useEffect(() => {
     const flushDraftText = () => {
       commitPromptDraftText({
@@ -1265,6 +1255,7 @@ export function ChatInputComposer(args: ChatInputComposerProps) {
     return () => {
       unregister();
       window.removeEventListener("beforeunload", flushDraftText);
+      flushDraftText();
     };
   }, []);
 

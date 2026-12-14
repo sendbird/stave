@@ -299,6 +299,7 @@ test("conversation turn rail previews, navigates, and explains provider capabili
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/");
 
+  await expectLatestMessageAtBottom(page, "task-alpha", 36);
   const rail = page.getByTestId("conversation-turn-rail");
   const preview = page.getByTestId("conversation-turn-preview");
   const firstTick = rail.locator(
@@ -473,9 +474,13 @@ test("submitting a new prompt restores the latest conversation position", async 
     .toBeLessThanOrEqual(BOTTOM_THRESHOLD_PX);
 });
 
-test("inactive tabs use a borderless tint hover and compact top-bar controls stay aligned", async ({
-  page,
-}) => {
+for (const [density, height] of [["regular", 32], ["compact", 28]] as const) {
+  test(`inactive tabs use a borderless tint hover and top-bar controls stay aligned (${density})`, async ({ page }) => {
+    await checkTopBar(page, density, height);
+  });
+}
+
+async function checkTopBar(page: Page, density: "regular" | "compact", height: number) {
   await installChatScrollHarness(page);
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/");
@@ -486,6 +491,7 @@ test("inactive tabs use a borderless tint hover and compact top-bar controls sta
       "xpath=ancestor::*[contains(concat(' ', normalize-space(@class), ' '), ' dv-tab ')][1]",
     );
   await expect(inactiveTab).toHaveClass(/dv-inactive-tab/);
+  await page.evaluate((mode) => { document.documentElement.dataset.uiDensity = mode; }, density);
   await page.mouse.move(0, 0);
   const restingStyle = await inactiveTab.evaluate((element) => {
     const style = window.getComputedStyle(element);
@@ -585,7 +591,7 @@ test("inactive tabs use a borderless tint hover and compact top-bar controls sta
     };
   });
   expect(fileSearchChrome).toMatchObject({
-    height: "28px",
+    height: `${height}px`,
     borderTopWidth: "1px",
     borderRightWidth: "1px",
     borderBottomWidth: "1px",
@@ -612,7 +618,7 @@ test("inactive tabs use a borderless tint hover and compact top-bar controls sta
 
   const compactControlRects = await Promise.all([
     page
-      .getByRole("button", { name: "open-workspace-path-actions" })
+      .getByRole("button", { name: "Open workspace path actions" })
       .evaluate((element) => {
         const rect = element.getBoundingClientRect();
         return { height: rect.height, centerY: rect.y + rect.height / 2 };
@@ -640,7 +646,7 @@ test("inactive tabs use a borderless tint hover and compact top-bar controls sta
     }),
   ]);
   expect(compactControlRects.map(({ height }) => height)).toEqual([
-    28, 28, 28, 28,
+    height, height, height, height,
   ]);
   const compactControlCenterYs = compactControlRects.map(
     ({ centerY }) => centerY,
@@ -648,7 +654,7 @@ test("inactive tabs use a borderless tint hover and compact top-bar controls sta
   expect(
     Math.max(...compactControlCenterYs) - Math.min(...compactControlCenterYs),
   ).toBeLessThanOrEqual(0.5);
-});
+}
 
 test("split task panes keep both conversations visible across focus changes", async ({
   page,
@@ -869,6 +875,7 @@ test("task changes preserve a selection and parked drafts exchange without sendi
   await expect(editor).toBeVisible();
   await editor.focus();
   await page.keyboard.insertText("alpha");
+  await expect(editor).toHaveText("alpha");
   await page.keyboard.press("Shift+ArrowLeft");
   const selection = () => page.evaluate(() => document.getSelection()?.toString());
   await expect.poll(selection).toBe("a");
