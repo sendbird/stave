@@ -13,14 +13,8 @@ export const openPrStyles = stylex.create({
   minWidthZero: { minWidth: 0 },
 
   // --- Top-bar triggers ---------------------------------------------------
-  // Composed after `topBarControlStyles.control`, which owns the 32px height,
-  // `space8` gutter/gap, and the caption/medium label shared by the whole top
-  // bar row. Only the border and the disabled fade are local here, because a
-  // colored PR tone repaints the fill. The neutral Draft trigger does not: it
-  // composes `topBarControlStyles.surface` so it matches the row.
+  // The shared top-bar recipe owns the frame. PR state supplies the fill.
   trigger: {
-    borderStyle: "solid",
-    borderWidth: vars["--aui-border-width-hairline"],
     opacity: { default: 1, ":disabled": vars["--aui-opacity-disabled"] },
   },
   triggerGroup: { alignItems: "center", display: "flex", gap: vars["--aui-space-8"] },
@@ -29,7 +23,6 @@ export const openPrStyles = stylex.create({
       default: vars["--aui-color-canvas"],
       ":hover": vars["--aui-color-overlay-hover"],
     },
-    borderColor: vars["--aui-color-border-subtle"],
     color: vars["--aui-color-text"],
   },
   statusIcon: {

@@ -16,7 +16,6 @@ export const updateStyles = stylex.create({
     borderRadius: vars["--aui-radius-control"],
     color: { default: vars["--aui-color-text-muted"], ":hover": vars["--aui-color-text"] },
     flexShrink: 0,
-    height: 32,
     padding: 0,
     position: "relative",
     width: 32,

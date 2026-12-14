@@ -5,7 +5,7 @@ import { Tooltip } from "@/components/aui/components/Tooltip";
 import { Button, Popover, PopoverTrigger } from "@/components/ui";
 import { StandaloneCliPopoverContent } from "@/components/layout/standalone-cli/StandaloneCliPopover";
 import * as stylex from "@stylexjs/stylex";
-import { layoutShellStyles } from "./layout-shell.styles";
+import { layoutShellStyles, topBarActionIconSize } from "./layout-shell.styles";
 import { useAppStore } from "@/store/app.store";
 import { useStandaloneCliStore } from "@/store/standalone-cli.store";
 
@@ -61,6 +61,7 @@ export function TopBarStandaloneCli(props: { noDragStyle: CSSProperties }) {
               <Button
                 variant="ghost"
                 size="sm"
+                iconSize={topBarActionIconSize}
                 aria-label={label}
                 style={props.noDragStyle}
                 xstyle={[
