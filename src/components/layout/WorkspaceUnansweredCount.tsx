@@ -1,8 +1,8 @@
 import { useTranslation } from "@/i18n";
 import { Badge } from "@/components/ui";
 import { sx, type StyleXValue } from "@/components/aui/utils/stylex";
-import { countUnansweredInteractions } from "@/lib/fleet/inbox-model";
-import { useFleetAttention } from "@/store/fleet-attention-store";
+import { countUnansweredInteractions } from "@/lib/bridge/inbox-model";
+import { useBridgeAttention } from "@/store/bridge-attention-store";
 import { repositorySidebarStyles } from "./repository-workspace-sidebar.styles";
 
 /**
@@ -11,7 +11,7 @@ import { repositorySidebarStyles } from "./repository-workspace-sidebar.styles";
  * attention snapshot. Nothing renders when there are none.
  */
 export function useWorkspaceUnansweredCount(workspaceId: string) {
-  return useFleetAttention((snapshot) =>
+  return useBridgeAttention((snapshot) =>
     countUnansweredInteractions(snapshot.attentionItemsByWorkspaceId[workspaceId]),
   );
 }

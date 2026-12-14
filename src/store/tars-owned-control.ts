@@ -90,7 +90,7 @@ export async function tarsHoldsTask(target: TarsOwnershipTarget, bridge: TarsBri
 const pendingRequests = new Map<string, string>();
 
 /**
- * Sends a Fleet or task-view stop or take-over through Tars when an active
+ * Sends a Bridge or task-view stop or take-over through Tars when an active
  * Tars responsibility holds the work. Ownership is read fresh first, so the
  * control names the current revision and never misses newly delegated work.
  * When ownership cannot be read and the last snapshot or the run's own Tars

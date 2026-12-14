@@ -1,6 +1,6 @@
 import { normalizeInlineRenderNetworkPolicy } from "@/lib/inline-render/inline-render";
 import { normalizeRoutingDecision } from "@/lib/providers/routing-decision";
-import { normalizeWorkspaceSettleAfterDays } from "@/lib/fleet/workspace-settlement";
+import { normalizeWorkspaceSettleAfterDays } from "@/lib/bridge/workspace-settlement";
 import { i18n } from "@/i18n/runtime";
 import { providersWithChangedAccount, resetRateLimitsForProviders } from "@/store/rate-limits-account-reset";
 import type { StoreApi } from "zustand";
@@ -46,7 +46,7 @@ import {
   normalizeLensSessionScope,
   normalizeReasoningExpansionMode,
   normalizeSidebarNavView,
-  normalizeFleetBoardLayout,
+  normalizeBridgeBoardLayout,
   normalizeTurnActivityPlacement,
   normalizeComposerLayoutMode,
   normalizeEditorHtmlViewMode,
@@ -429,10 +429,10 @@ export function createSettingsActions(args: {
           : {
               sidebarNavView: normalizeSidebarNavView(patch.sidebarNavView),
             }),
-        ...(patch.fleetBoardLayout === undefined
+        ...(patch.bridgeBoardLayout === undefined
           ? {}
           : {
-              fleetBoardLayout: normalizeFleetBoardLayout(patch.fleetBoardLayout),
+              bridgeBoardLayout: normalizeBridgeBoardLayout(patch.bridgeBoardLayout),
             }),
         ...(patch.workQueueSettleAfterDays === undefined
           ? {}

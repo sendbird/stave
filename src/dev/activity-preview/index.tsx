@@ -79,8 +79,8 @@ export function ActivityPreview() {
     </div>
     <div className={sx(styles.body)}>
       <nav className={sx(styles.sidebar)} aria-label="Sidebar preview">
-        <SidebarPrimaryNav showFleetView={false} />
-        <div className={sx(styles.rail)}><SidebarPrimaryNavCollapsed showFleetView={false} /></div>
+        <SidebarPrimaryNav showBridgeView={false} />
+        <div className={sx(styles.rail)}><SidebarPrimaryNavCollapsed showBridgeView={false} /></div>
       </nav>
       <div className={sx(styles.frame)} style={width ? { maxInlineSize: width } : undefined}>
         <div className={sx(appShellStyles.mainSurface)}>

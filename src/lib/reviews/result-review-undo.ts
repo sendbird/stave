@@ -34,7 +34,7 @@ export type ResultReviewUndoOutcome = "undone" | "changed-elsewhere";
  * the mark is what made it read.
  *
  * Only the mark this decision wrote is taken back. Another surface may have
- * marked, unmarked or read the result since (Fleet's bulk review, a second
+ * marked, unmarked or read the result since (Bridge's bulk review, a second
  * window), and Undo must never erase that: when the stored mark is no longer
  * the one `saved` returned, nothing is written. The check and the writes are
  * separate calls, so a write landing between them is not caught.

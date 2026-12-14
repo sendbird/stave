@@ -2,7 +2,7 @@ import type { AppActiveSurface } from "@/store/app-surface";
 
 /**
  * Back/forward history of the places the user visited: a workspace plus the
- * task, editor or Lens tab in it, or a global view (Fleet, Schedules, Issues,
+ * task, editor or Lens tab in it, or a global view (Bridge, Schedules, Issues,
  * Agents, AI usage). Visiting a new place after going back drops the forward
  * entries, the way a browser does.
  */
@@ -156,7 +156,7 @@ export function moveSurfaceHistory(
 
 /**
  * The global view one step back, when the current entry was reached from it
- * directly (Fleet, then a task opened from Fleet); null otherwise.
+ * directly (Bridge, then a task opened from Bridge); null otherwise.
  */
 export function getBackAppSurfaceKind(
   history: SurfaceHistory,

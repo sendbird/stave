@@ -203,3 +203,105 @@ test("external agent cards keep long titles, actions and facts inside narrow and
     expect(geometry.titleHeight).toBeLessThanOrEqual(2 * geometry.line + 1);
   }
 });
+
+// The real mark (including a nested loader), not its outer wrapper, must
+// stay centered within half a CSS pixel of the first line after rounding.
+async function expectMarks(rows: Locator, icon: string, text: string) {
+  await expect(rows.first()).toBeVisible();
+  for (const row of await rows.all()) {
+    expect.soft(Math.abs(await firstLineDelta(row, icon, text)), (await row.textContent())?.slice(0, 80)).toBeLessThanOrEqual(0.5);
+  }
+}
+
+for (const [width, language, theme, density, size] of [
+  [420, "ko", "dark", "compact", 20],
+  [1000, "en", "light", "regular", 16],
+] as const) {
+  test(`plan and activity marks follow the title line in every placement (${language}, ${theme})`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 960 });
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    for (const placement of ["docked", "floating", "panel"]) {
+      await page.goto(`/?stavePreview=composer-frame&case=running&placement=${placement}&theme=${theme}`);
+      const plan = page.getByTestId("shelf-plan");
+      await expect(plan.locator("li")).toHaveCount(7);
+      if (placement !== "panel") {
+        const name = placement === "docked" ? "Show activity details" : "Show the activity card";
+        await page.getByRole("button", { name, exact: true }).click();
+      }
+      await page.evaluate(async ({ language, density, size }) => {
+        const themeModule = "/src/lib/themes/apply.ts";
+        const runtime = "/src/i18n/runtime.ts";
+        (await import(themeModule)).applyUiDensity({ density });
+        await (await import(runtime)).i18n.changeLanguage(language);
+        document.documentElement.style.fontSize = size + "px";
+        await document.fonts.ready;
+      }, { language, density, size });
+      await expect(page.locator("html")).toHaveCSS("font-size", size + "px");
+      await expectMarks(plan.locator("li"), "[data-aui-loader-mark], svg", '[class*="planStyles.stepTitle"]');
+      await expectMarks(page.locator("[data-turn-activity-item-id]"), "svg", "p > span");
+    }
+  });
+}
+
+test("message, subagent and run headers align to the first line of their copy", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  for (const preview of ["turn-events", "agent-messages", "agent-run"]) {
+    await page.goto("/?stavePreview=" + preview);
+    await expect(page.locator("svg").first()).toBeVisible();
+    await page.evaluate(() => document.fonts.ready);
+    for (const width of [380, 960]) {
+      await page.setViewportSize({ width, height: 900 });
+      if (preview === "turn-events") {
+        await expectMarks(page.locator('li:has(> [class*="planStyles.stepTitle"])'), "[data-aui-loader-mark], svg", '[class*="planStyles.stepTitle"]');
+        await expectMarks(page.locator('header:has([class*="userInputCardStyles.headerTitle"])'), "svg", "h3");
+      } else if (preview === "agent-messages") {
+        await expectMarks(page.locator('[data-run-status] [class*="runStyles.head "]:has(> [aria-hidden])'), "svg", "h3");
+      } else {
+        await expectMarks(page.getByTestId("agent-run-sign-off"), "svg", "p");
+        await expectMarks(page.getByTestId("agent-run-panel").locator("header").filter({ has: page.locator('[class*="agentRunStyles.headRow"]') }), "svg", "p");
+        await expectMarks(page.locator('[data-preview-case="Report only"]').getByTestId("agent-run-report"), "svg", "h3");
+        await expectMarks(page.locator('button:has([class*="promptStageTitle"])'), "[data-aui-inline-disclosure-icon]", '[class*="promptStageTitle"]');
+      }
+    }
+  }
+});
+
+test("agent branches keep both marks aligned when text is enlarged", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/?stavePreview=aui-regressions");
+  const branch = page.getByRole("treeitem", { name: /^aui-trace-polish-v2/ });
+  await expect(branch).toBeVisible();
+  await page.evaluate(async () => {
+    document.documentElement.style.fontSize = "20px";
+    await document.fonts.ready;
+  });
+  await expect(page.locator("html")).toHaveCSS("font-size", "20px");
+  await expectMarks(branch, "[data-work-graph-disclosure] svg", "p > span");
+  await expectMarks(branch, "[data-state]", "p > span");
+});
+
+// These rows can grow below their title. Check the painted glyph, not the
+// full-height button or an enclosing tile that could hide a baseline gap.
+for (const [preview, row, mark, label] of [
+  ["task-panel&return=idle", 'h2:has(> [class*="headerIcon"]):has(> span)', "svg", "span"],
+  ["turn-events", '[class*="noticeContent"]', "[data-aui-inline-disclosure-icon]", '[class*="noticeTitle"]'],
+  ["agent-progress", '[data-step-id]:has([class*="childTitle"])', ".lucide-bot", '[class*="childTitle"]'],
+  ["github-pr-activity", 'button:has([class*="inboxRowRepo"])', ".lucide-git-pull-request", '[class*="inboxRowRepo"] > span'],
+  ["information-rows", '[class*="linkRowBody"]:has(> [class*="linkRowMark"] svg)', "svg", '[class*="linkRowTitleLine"] button'],
+  ["aui-regressions", '[class*="boardCardKeyGroup"]', "svg", '[class*="boardCardKey "]'],
+  ["lens-review", 'p[role="status"][class*="verdict"]', "svg", "span"],
+  ["tars&requests=approval", '[data-tars-agent-request] [class*="confirmHeader"]', "svg", "p"],
+  ["kickoff", '[class*="headerRow"]:has(.lucide-rocket)', ".lucide-rocket", "h2"],
+] as const) {
+  for (const [width, lang, theme, density] of [[1200, "en", "light", "regular"], [400, "ko", "dark", "compact"]] as const) {
+    test(`leading marks stay on the first line in ${preview} (${lang}, ${theme})`, async ({ page }) => {
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      await page.setViewportSize({ width, height: 980 });
+      await page.goto(`/?stavePreview=${preview}&lang=${lang}&theme=${theme}&density=${density}`);
+      const rows = page.locator(row).filter({ visible: true });
+      await expect(rows.first()).toBeVisible();
+      await page.evaluate(() => document.fonts.ready);
+      await expectMarks(rows, mark, label);
+    });
+  }
+}

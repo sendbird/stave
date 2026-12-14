@@ -872,7 +872,7 @@ export const useAppStore = create<AppState>()(
           });
           // Turns that died with the previous app session get their pending
           // requests interrupted during hydration, so their durable needs must
-          // be settled too instead of waiting in Fleet forever.
+          // be settled too instead of waiting in Bridge forever.
           const hydrated = getWorkspaceSessionForState({
             state: get(),
             workspaceId: args.workspaceId,

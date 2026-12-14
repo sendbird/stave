@@ -2,7 +2,7 @@ import { describe, expect, it } from "bun:test";
 import {
   buildTaskExecutionSummary,
   buildTaskReviewArtifact,
-} from "@/lib/fleet/task-execution-summary";
+} from "@/lib/bridge/task-execution-summary";
 import type {
   NormalizedProviderEvent,
   RateLimitsSnapshotResponse,

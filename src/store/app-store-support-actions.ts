@@ -120,7 +120,7 @@ export function createSupportActions(args: {
 
   const openNotificationContextInternal = async (
     source: AppNotification,
-    options: { targetSurface?: "task" | "fleet" } = {},
+    options: { targetSurface?: "task" | "bridge" } = {},
   ): Promise<NotificationContextOpenResult> => {
     const tarsTarget = readTarsNotificationTarget(source);
     if (tarsTarget) {
@@ -191,19 +191,19 @@ export function createSupportActions(args: {
         workspaceId,
         repositoryPath,
       });
-      if (options.targetSurface === "fleet") {
-        get().openFleetView();
+      if (options.targetSurface === "bridge") {
+        get().openBridgeView();
       }
       return { status: "opened" };
     }
 
-    if (options.targetSurface === "fleet") {
+    if (options.targetSurface === "bridge") {
       await get().focusTaskAttention({
         taskId,
         workspaceId,
         repositoryPath,
       });
-      get().openFleetView();
+      get().openBridgeView();
       return { status: "opened" };
     }
 

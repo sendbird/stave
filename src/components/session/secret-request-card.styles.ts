@@ -31,8 +31,7 @@ export const secretRequestCardStyles = stylex.create({
   icon: {
     color: vars["--aui-color-warning-text"],
     flexShrink: 0,
-    height: vars["--aui-control-icon-size-md"],
-    marginTop: vars["--aui-space-2"],
+    height: "1lh",
     width: vars["--aui-control-icon-size-md"],
   },
   headerBody: {

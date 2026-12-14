@@ -229,14 +229,14 @@ describe("conflict detection", () => {
   });
 
   test("exclusive surfaces may share keys", () => {
-    expect(scopesOverlap("fleet", "issues")).toBe(false);
-    expect(scopesOverlap("fleet", "composer")).toBe(false);
+    expect(scopesOverlap("bridge", "issues")).toBe(false);
+    expect(scopesOverlap("bridge", "composer")).toBe(false);
     expect(scopesOverlap("composer", "git-graph")).toBe(true);
     expect(scopesOverlap("global", "lens")).toBe(true);
     expect(
       findKeybindingConflicts({
         entries: [
-          entry({ id: "fleet", keys: ["escape"], scope: "fleet" }),
+          entry({ id: "bridge", keys: ["escape"], scope: "bridge" }),
           entry({ id: "issues", keys: ["escape"], scope: "issues" }),
         ],
       }),

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { buildRunProgress, formatRunProgressLabel } from "../src/lib/fleet/run-progress";
+import { buildRunProgress, formatRunProgressLabel } from "../src/lib/bridge/run-progress";
 import {
   markProviderTurnStalled,
   type ProviderTurnActivitySnapshot,

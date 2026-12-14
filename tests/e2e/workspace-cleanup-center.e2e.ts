@@ -841,12 +841,12 @@ test("archive warning opens the exact new run without executing an archive", asy
   const dialog = page.getByRole("dialog").last();
   await expect(dialog.getByRole("button", { name: "Remove 1 workspace folder", exact: true })).toBeVisible();
   const target = await page.evaluateHandle(async () => {
-    const { useFleetAgentRunsStore } = await import("/src/store/fleet-agent-runs-store.ts");
+    const { useBridgeAgentRunsStore } = await import("/src/store/bridge-agent-runs-store.ts");
     const { useAppStore } = await import("/src/store/app.store.ts");
     const opened: unknown[] = [];
     useAppStore.setState({ focusTaskAttention: async (args: unknown) => { opened.push(args); } });
     const agentRun = { id: "new-run", repositoryPath: "/tmp/cleanup-preview", workspaceId: "cleanup-one", leadTaskId: "new-task", state: "running" };
-    useFleetAgentRunsStore.setState({ details: { "new-run": { agentRun, stages: [{ status: "running" }] } } });
+    useBridgeAgentRunsStore.setState({ details: { "new-run": { agentRun, stages: [{ status: "running" }] } } });
     return opened;
   });
   await expect(dialog.getByRole("button", { name: "Remove 1 workspace folder", exact: true })).toHaveCount(0);

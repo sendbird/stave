@@ -5,7 +5,7 @@ import { WorkQueueRow } from "../src/components/layout/workspace-sidebar-rows";
 import type { SidebarWorkQueueEntry } from "../src/components/layout/RepositoryWorkspaceSidebar.utils";
 import { useAppStore } from "../src/store/app.store";
 import {
-  FLEET_VIEW_APP_SURFACE,
+  BRIDGE_VIEW_APP_SURFACE,
   WORKSPACE_APP_SURFACE,
 } from "../src/store/app-surface";
 
@@ -49,7 +49,7 @@ describe("workspace row: current place", () => {
   test("on a global view the active row is only the last opened, styled apart", () => {
     Object.assign(app, { activeAppSurface: WORKSPACE_APP_SURFACE });
     const current = render(true);
-    Object.assign(app, { activeAppSurface: FLEET_VIEW_APP_SURFACE });
+    Object.assign(app, { activeAppSurface: BRIDGE_VIEW_APP_SURFACE });
     const lastOpened = render(true);
     expect(lastOpened).not.toContain("aria-current");
     // Not the selected fill: its own quieter class set.

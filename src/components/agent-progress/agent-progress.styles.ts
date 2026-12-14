@@ -257,6 +257,7 @@ export const agentProgressStyles = stylex.create({
     textOverflow: "ellipsis",
     whiteSpace: "nowrap",
   },
+  childLead: { alignSelf: "flex-start", height: `calc(${vars["--aui-font-size-body"]} * ${vars["--aui-line-height-normal"]})` },
   childIcon: {
     color: vars["--aui-color-text-muted"],
     flexShrink: 0,

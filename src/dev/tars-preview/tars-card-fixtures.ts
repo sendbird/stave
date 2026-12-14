@@ -22,7 +22,7 @@ export const TARS_CARD_CASE_IDS = { hold: "card-hold", helper: "card-helper", si
  * - `card-hold`: its run waits for a usage reset with a known time (on hold);
  * - `card-helper`: it waits on a helper, whose task holds an approval in
  *   another workspace (the card opens that task, not the work's own);
- * - `card-signals`: it runs while Fleet lists a pull request ready to merge
+ * - `card-signals`: it runs while Bridge lists a pull request ready to merge
  *   and a quiet turn for its task (review rows; it still reads as working);
  * - `card-question`: its result waits for a check and Tars asks a question
  *   about it (the question is answered first);

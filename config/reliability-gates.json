@@ -119,31 +119,31 @@
       ]
     },
     {
-      "id": "fleet-inline-control-plane",
-      "title": "Fleet actions target fresh task identities",
+      "id": "bridge-inline-control-plane",
+      "title": "Bridge actions target fresh task identities",
       "invariant": "Inline answers, approvals, steering, queueing, and stop actions revalidate project, workspace, task, turn, and request identity before delivery.",
       "testFiles": [
-        "tests/fleet-control-plane.test.ts",
-        "tests/fleet-task-control-panel.test.ts",
+        "tests/bridge-control-plane.test.ts",
+        "tests/bridge-task-control-panel.test.ts",
         "tests/bridge-persistence-regression.test.ts"
       ],
       "assertionRefs": [
-        "src/lib/fleet/control-plane.ts",
-        "src/components/layout/FleetTaskControlPanel.tsx",
+        "src/lib/bridge/control-plane.ts",
+        "src/components/layout/BridgeTaskControlPanel.tsx",
         "src/store/app-store-provider-interaction-actions.ts"
       ]
     },
     {
       "id": "task-execution-summary",
       "title": "Task review metrics preserve provenance",
-      "invariant": "Fleet, Turn Activity, and completion notifications reuse reported or derived task metrics and never present missing checks, usage, or context headroom as zero.",
+      "invariant": "Bridge, Turn Activity, and completion notifications reuse reported or derived task metrics and never present missing checks, usage, or context headroom as zero.",
       "testFiles": [
         "tests/task-execution-summary.test.ts",
         "tests/turn-activity-render.test.tsx",
         "tests/app-notification-builders.test.ts"
       ],
       "assertionRefs": [
-        "src/lib/fleet/task-execution-summary.ts",
+        "src/lib/bridge/task-execution-summary.ts",
         "src/components/layout/TaskExecutionSummarySurface.tsx",
         "src/store/app-notification-builders.ts"
       ]
@@ -156,12 +156,12 @@
         "tests/agent-platform-boundaries.test.ts",
         "tests/delegated-task-coordinator.test.ts",
         "tests/delegated-task-ledger.test.ts",
-        "tests/fleet-sidebar-work-queue.test.ts"
+        "tests/bridge-sidebar-work-queue.test.ts"
       ],
       "assertionRefs": [
         "docs/architecture/agent-platform-taxonomy.md",
         "electron/main/runs/delegated-task-coordinator.ts",
-        "src/lib/fleet/sidebar-work-queue.ts",
+        "src/lib/bridge/sidebar-work-queue.ts",
         "src/lib/providers/utility-inference.ts",
         "src/lib/automations.ts",
         "src/lib/runs/delegated-task.ts",

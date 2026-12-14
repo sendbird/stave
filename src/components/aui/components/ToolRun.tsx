@@ -266,7 +266,9 @@ function ToolRunRoot({
         )}
         data-tool-run-status={status}
       >
-        <InlineDisclosureIcon disclosure={false}>{glyph}</InlineDisclosureIcon>
+        <span className={sx(toolRunStyles.iconLine)}>
+          <InlineDisclosureIcon disclosure={false}>{glyph}</InlineDisclosureIcon>
+        </span>
         {summary}
         {liveRegion}
       </div>
@@ -306,7 +308,9 @@ function ToolRunRoot({
           )
         }
       >
-        <InlineDisclosureIcon open={open}>{glyph}</InlineDisclosureIcon>
+        <span className={sx(toolRunStyles.iconLine)}>
+          <InlineDisclosureIcon open={open}>{glyph}</InlineDisclosureIcon>
+        </span>
         {summary}
       </CollapsibleTrigger>
       <CollapsiblePanel

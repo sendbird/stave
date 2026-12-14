@@ -168,8 +168,8 @@
         "manual": "Manual"
       },
       "interimMessages": {
-        "title": "Open history with interim messages",
-        "description": "Automatically open finished history that contains interim assistant messages."
+        "title": "Show interim messages above finished replies",
+        "description": "When a turn finishes, keep the messages the assistant wrote along the way in muted text between the folded history and the reply. The history itself stays folded until you open it."
       },
       "turnRail": {
         "title": "Show conversation turn rail",
@@ -244,7 +244,7 @@
     "sidebar": {
       "title": "Sidebar",
       "description": "Choose which workspace navigation surfaces appear in the left sidebar.",
-      "fleetView": {
+      "bridgeView": {
         "title": "Bridge shortcut",
         "description": "Show the Bridge entry in the sidebar header area."
       },

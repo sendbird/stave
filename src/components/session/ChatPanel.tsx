@@ -7,6 +7,7 @@ import { useTurnHasSnapshot } from "./turn-snapshot-catalog";
 import { SearchHighlight } from "@/components/system/SearchHighlight";
 import { useWholeTaskFind } from "./use-whole-task-find";
 import { TranscriptFind } from "@/components/system/TranscriptFind";
+import { MessageFindQueryContext } from "@/components/ai-elements/markdown-details";
 import { ConversationFindTrigger } from "./conversation-find";
 import { conversationFindMarker } from "./conversation-find.stylex";
 import { isConversationFindShortcut } from "./conversation-find-matching";
@@ -244,6 +245,7 @@ interface MessageRowProps {
   revealRequestId?: string;
   /** The indexed search match the transcript is revealing inside this message. */
   revealTraceEntryId?: string;
+  findTrace?: boolean;
   searchMatch?: { query: string; snippet: string };
   /** The return summary sits beside this message: where you had left off. */
   returnSummary?: "before" | "after";
@@ -588,6 +590,7 @@ const MessageRow = memo(function MessageRow(args: MessageRowProps) {
                     showInterimMessages={showInterimMessages}
                     revealToolUseId={args.revealToolUseId}
                     revealRequestId={args.revealRequestId}
+                    findTrace={args.findTrace}
                     revealTraceEntryId={args.revealTraceEntryId}
                   />
                 </TranscriptWideScope>
@@ -1297,6 +1300,7 @@ function ChatPanelMessageList(props: {
   const [transcriptRevealTick, setTranscriptRevealTick] = useState(0);
   // The step being revealed (a tool call, or an approval or answer you gave):
   // its row opens the trace that holds it, and focus moves once it is on screen.
+  const [findTraceMessageId, setFindTraceMessageId] = useState<string>();
   const [searchMatch, setSearchMatch] = useState<{
     messageId: string;
     query: string;
@@ -1413,6 +1417,7 @@ function ChatPanelMessageList(props: {
         ? findTraceSearchEntry(buildAssistantTrace({ message }).entries, searchQuery)
         : undefined;
       const messageId = message.id;
+      setFindTraceMessageId(finding && searchQuery && (traceEntry || toolUseId) ? messageId : undefined);
       setRevealedStep(
         decision
           ? { messageId, requestId: decision.requestId }
@@ -1425,6 +1430,7 @@ function ChatPanelMessageList(props: {
     }
   }, [
     focusTranscriptToolRequest,
+    finding,
     hasOlderMessages,
     loadTaskMessages,
     taskId,
@@ -1640,6 +1646,11 @@ function ChatPanelMessageList(props: {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [props.findScopeId]);
+  const clearFindMatch = () => {
+    setSearchMatch(null);
+    setFindTraceMessageId(undefined);
+    setRevealedStep((step) => step?.searchQuery ? null : step);
+  };
   const stepFind = (backward: boolean) => {
     void wholeTaskFind.step(backward).then((hit) => {
       if (!hit) return;
@@ -1656,18 +1667,20 @@ function ChatPanelMessageList(props: {
     });
   };
   return (
-    <>
+    // Find opens the `<details>` appendices that hold the query while it is open.
+    <MessageFindQueryContext.Provider value={finding ? findQuery : ""}>
       {finding ? (
         <TranscriptFind
           query={findQuery}
           onQuery={(value) => {
             setFindQuery(value);
-            setSearchMatch(null);
+            clearFindMatch();
           }}
           onStep={stepFind}
           onClose={(restoresFocus) => {
             setFocusFindTrigger(!restoresFocus);
             setFinding(false);
+            clearFindMatch();
           }}
           label={i18n.t("common:transcriptFind.wholeTask")}
           canStep={wholeTaskFind.results.length > 0}
@@ -1846,6 +1859,7 @@ function ChatPanelMessageList(props: {
             itemContent={(index, message) => (
               <MessageRow
                 taskId={taskId}
+                findTrace={findTraceMessageId === message.id}
                 searchMatch={
                   searchMatch?.messageId === message.id
                     ? searchMatch
@@ -1961,7 +1975,7 @@ function ChatPanelMessageList(props: {
           }}
         />
       ) : null}
-    </>
+    </MessageFindQueryContext.Provider>
   );
 }
 

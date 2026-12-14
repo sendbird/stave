@@ -192,7 +192,7 @@ export const workflowStyles = stylex.create({
     lineHeight: vars["--aui-line-height-normal"],
   },
   bannerNeutral: { backgroundColor: vars["--aui-color-canvas-subtle"] },
-  bannerIcon: { flex: "0 0 auto", width: 14, height: 14, marginTop: 2, color: vars["--aui-color-danger-text"] },
+  bannerIcon: { flex: "0 0 auto", width: 14, height: "1lh", color: vars["--aui-color-danger-text"] },
   bannerIconNeutral: { color: vars["--aui-color-text-muted"] },
   bannerIconWarning: { color: vars["--aui-color-warning-text"] },
   bannerBody: { display: "flex", flexDirection: "column", gap: vars["--aui-space-4"], minWidth: 0 },

@@ -63,19 +63,6 @@ export function StructuredViewBlock(props: { spec: StructuredViewSpec; xstyle?: 
   );
 }
 
-export function StructuredViewList(props: {
-  views: ReadonlyArray<{ key: string; spec: StructuredViewSpec }>;
-  xstyle?: StyleXValue;
-}) {
-  return (
-    <div className={sx(styles.list, props.xstyle)}>
-      {props.views.map((view) => (
-        <StructuredViewBlock key={view.key} spec={view.spec} />
-      ))}
-    </div>
-  );
-}
-
 /**
  * A `stave-view` fence in a reply. While the reply streams the JSON is
  * incomplete, so the placeholder holds its place; a fence that is not a valid

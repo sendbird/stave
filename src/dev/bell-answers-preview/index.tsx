@@ -4,12 +4,12 @@ import { TopBarNotifications } from "@/components/layout/TopBarNotifications";
 import { vars } from "@/components/aui/tokens/tokens.stylex";
 import { sx } from "@/components/aui/utils/stylex";
 import { applyAppLocale } from "@/i18n";
-import { collectFleetNotificationAttentionItems } from "@/lib/fleet/attention-projection";
-import { buildFleetInbox } from "@/lib/fleet/inbox-model";
+import { collectBridgeNotificationAttentionItems } from "@/lib/bridge/attention-projection";
+import { buildBridgeInbox } from "@/lib/bridge/inbox-model";
 import type { AppNotification } from "@/lib/notifications/notification.types";
 import { applyThemeClass } from "@/lib/themes/apply";
 import { useAppStore } from "@/store/app.store";
-import { EMPTY_FLEET_ATTENTION, publishFleetAttention } from "@/store/fleet-attention-store";
+import { EMPTY_BRIDGE_ATTENTION, publishBridgeAttention } from "@/store/bridge-attention-store";
 import type { ApprovalPart, ChatMessage, Task, UserInputPart } from "@/types/chat";
 
 const styles = stylex.create({
@@ -119,10 +119,10 @@ export function BellAnswersPreview() {
       }));
       const publish = () => {
         const { notifications } = useAppStore.getState();
-        const items = collectFleetNotificationAttentionItems(notifications);
-        publishFleetAttention({
-          ...EMPTY_FLEET_ATTENTION, items,
-          inbox: buildFleetInbox({ items, notifications }),
+        const items = collectBridgeNotificationAttentionItems(notifications);
+        publishBridgeAttention({
+          ...EMPTY_BRIDGE_ATTENTION, items,
+          inbox: buildBridgeInbox({ items, notifications }),
           needsYouTaskCount: items.length,
         });
       };

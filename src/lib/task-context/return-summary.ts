@@ -1,4 +1,4 @@
-import type { FleetAttentionItem, FleetAttentionKind } from "@/lib/fleet/attention-projection";
+import type { BridgeAttentionItem, BridgeAttentionKind } from "@/lib/bridge/attention-projection";
 import { classifyProviderTurnStopReason } from "@/lib/providers/turn-stop-reason";
 import type { TaskHandoffRecord } from "@/lib/task-context/handoff-record";
 import type { ApprovalPart, ChatMessage } from "@/types/chat";
@@ -7,7 +7,7 @@ import type { ApprovalPart, ChatMessage } from "@/types/chat";
  * The summary a task shows when you come back to it: the last decision, what
  * changed while you were away, why it stopped and what to do next, each with
  * the place it comes from. It is read from what Stave already holds (the
- * loaded conversation, the handoff record, Fleet's attention items); nothing
+ * loaded conversation, the handoff record, Bridge's attention items); nothing
  * is stored for it.
  */
 
@@ -43,10 +43,10 @@ export interface ReturnBaseline {
 export type ReturnStop =
   | {
       kind: "need";
-      need: FleetAttentionKind;
+      need: BridgeAttentionKind;
       since: string | null;
       detail: string | null;
-      tarsDecision?: { responsibilityId: string; decisionId: string; preview?: FleetAttentionItem["tarsQuestionPreview"] };
+      tarsDecision?: { responsibilityId: string; decisionId: string; preview?: BridgeAttentionItem["tarsQuestionPreview"] };
     }
   | { kind: "running" }
   | { kind: "finished" | "failed" | "stopped"; at: string | null }
@@ -314,7 +314,7 @@ export function resolveReturnContext(args: {
 
 function resolveStop(args: {
   messages: readonly ChatMessage[];
-  need: FleetAttentionItem | null;
+  need: BridgeAttentionItem | null;
   running: boolean;
 }): ReturnStop {
   if (args.need) {
@@ -341,7 +341,7 @@ function resolveStop(args: {
 }
 
 /**
- * The reply that failed: for a failed run Fleet reported, the reply of the
+ * The reply that failed: for a failed run Bridge reported, the reply of the
  * turn it names (the message it names when that reply belongs to the turn);
  * for a conversation whose last reply failed, that reply. None when the turn
  * is not loaded or the attention item names no turn, so an older failure in
@@ -349,7 +349,7 @@ function resolveStop(args: {
  */
 function findFailedReplyId(args: {
   messages: readonly ChatMessage[];
-  need: FleetAttentionItem | null;
+  need: BridgeAttentionItem | null;
   stop: ReturnStop;
 }): string | undefined {
   if (args.stop.kind === "need") {
@@ -370,7 +370,7 @@ function inspectFailure(messageId: string | undefined): ReturnNext {
 function resolveNext(
   stop: ReturnStop,
   record: TaskHandoffRecord | null,
-  failure: { messages: readonly ChatMessage[]; need: FleetAttentionItem | null },
+  failure: { messages: readonly ChatMessage[]; need: BridgeAttentionItem | null },
 ): ReturnNext {
   if (stop.kind === "need") {
     switch (stop.need) {
@@ -401,8 +401,8 @@ function resolveNext(
 export function buildReturnSummary(args: {
   messages: readonly ChatMessage[];
   record: TaskHandoffRecord | null;
-  /** The task's most urgent Fleet attention item, if any. */
-  need: FleetAttentionItem | null;
+  /** The task's most urgent Bridge attention item, if any. */
+  need: BridgeAttentionItem | null;
   running: boolean;
   /** What you had seen at the last visit (`resolveLastVisit`). */
   baseline: ReturnBaseline;

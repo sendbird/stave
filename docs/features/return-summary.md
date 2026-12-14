@@ -15,7 +15,7 @@
 
 - You switch back to a task you left running, or open Stave the next day.
 - You want to know whether the task needs you before reading the conversation.
-- For every task at once, use [Bridge](fleet-needs-me.md) instead.
+- For every task at once, use [Bridge](bridge-needs-me.md) instead.
 
 ## Before You Start
 

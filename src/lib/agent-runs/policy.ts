@@ -88,7 +88,7 @@ export interface LeadTaskObservation {
   workspaceGone?: boolean;
   taskExists: boolean;
   taskArchived: boolean;
-  /** The fleet control plane's staleness check against the agent run identity. */
+  /** The bridge control plane's staleness check against the agent run identity. */
   identity: { ok: true } | { ok: false; reason: string };
   fingerprint: AgentRunFingerprint | null;
   activeTurn: ObservedTurn | null;

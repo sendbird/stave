@@ -1,12 +1,12 @@
 import { useMemo } from "react";
-import type { FleetAttentionItem } from "@/lib/fleet/attention-projection";
+import type { BridgeAttentionItem } from "@/lib/bridge/attention-projection";
 import {
   buildSidebarWorkQueueLanes,
   type SidebarWorkQueueSignals,
-} from "@/lib/fleet/sidebar-work-queue";
-import type { FleetTaskStatus } from "@/lib/fleet/task-status";
+} from "@/lib/bridge/sidebar-work-queue";
+import type { BridgeTaskStatus } from "@/lib/bridge/task-status";
 import { agentRunLanesByWorkspace } from "@/lib/agent-runs/lanes";
-import { useFleetAgentRunsStore } from "@/store/fleet-agent-runs-store";
+import { useBridgeAgentRunsStore } from "@/store/bridge-agent-runs-store";
 
 /**
  * The work queue's lanes. Grouping runs here, outside the Zustand selector, so
@@ -16,12 +16,12 @@ import { useFleetAgentRunsStore } from "@/store/fleet-agent-runs-store";
  * and each workspace's agent runs add the lane they ask for.
  */
 export function useSidebarWorkQueueGroups<
-  T extends { workspaceId: string; status?: FleetTaskStatus },
+  T extends { workspaceId: string; status?: BridgeTaskStatus },
 >(args: {
   entries: readonly T[];
-  highestAttentionByWorkspaceId: Record<string, FleetAttentionItem | undefined>;
+  highestAttentionByWorkspaceId: Record<string, BridgeAttentionItem | undefined>;
 }) {
-  const agentRunDetails = useFleetAgentRunsStore((state) => state.details);
+  const agentRunDetails = useBridgeAgentRunsStore((state) => state.details);
   const { entries, highestAttentionByWorkspaceId } = args;
   return useMemo(() => {
     const agentRunLaneByWorkspaceId = agentRunLanesByWorkspace(Object.values(agentRunDetails));

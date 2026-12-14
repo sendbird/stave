@@ -8,7 +8,7 @@ import { subscribeTarsProfiles } from "./tars-profiles-store";
 /**
  * The last Tars snapshot any surface read: the app-wide subscription's reads
  * (`useTarsChangeSubscription`, which follows `tars:changed`), the Tars view's
- * own reads, a control's result, and the one read Fleet or a task makes when
+ * own reads, a control's result, and the one read Bridge or a task makes when
  * it mounts. A control always reads ownership fresh first.
  */
 export const useTarsSnapshotStore = create<{ snapshot: TarsSnapshot | null }>(() => ({ snapshot: null }));

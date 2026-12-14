@@ -4,17 +4,17 @@ import { UserInputCard, type UserInputDraft } from "@/components/ai-elements/use
 import { sx } from "@/components/aui/utils/stylex";
 import { ToolApprovalCard } from "@/components/session/ToolApprovalCard";
 import { useTranslation } from "@/i18n";
-import { answerBridgeHostRequest, readBridgeHostRequest } from "@/lib/fleet/bridge-host-request";
-import type { FleetInteractionControlIdentity } from "@/lib/fleet/control-plane";
-import type { FleetInteractionResponse } from "@/lib/fleet/interaction-respond";
-import { controlPanelStyles as styles } from "./fleet-task-control-panel.styles";
+import { answerBridgeHostRequest, readBridgeHostRequest } from "@/lib/bridge/bridge-host-request";
+import type { BridgeInteractionControlIdentity } from "@/lib/bridge/control-plane";
+import type { BridgeInteractionResponse } from "@/lib/bridge/interaction-respond";
+import { controlPanelStyles as styles } from "./bridge-task-control-panel.styles";
 
 export function BridgeHostRequest({ request, draftKey, drafts }: {
-  request: FleetInteractionControlIdentity;
+  request: BridgeInteractionControlIdentity;
   draftKey: string;
   drafts?: Map<string, UserInputDraft>;
 }) {
-  const { t } = useTranslation(["fleet", "common"]);
+  const { t } = useTranslation(["bridge", "common"]);
   const [part, setPart] = useState<Awaited<ReturnType<typeof readBridgeHostRequest>>>();
   const [revision, refresh] = useState(0);
   const [status, setStatus] = useState<"ready" | "sending" | "delivered" | "closed" | "unknown">("ready");
@@ -33,7 +33,7 @@ export function BridgeHostRequest({ request, draftKey, drafts }: {
     setStatus("ready");
     refresh(value => value + 1);
   };
-  const submit = async (response: FleetInteractionResponse) => {
+  const submit = async (response: BridgeInteractionResponse) => {
     if (!part || sending.current) return;
     sending.current = true;
     setStatus("sending");
@@ -45,11 +45,11 @@ export function BridgeHostRequest({ request, draftKey, drafts }: {
   return <div className={sx(styles.section)}>
     {status === "delivered" || status === "unknown" || status === "closed" ? (
       <span role="status">{status === "delivered"
-        ? t("fleet:fleetTaskControlPanel.responseDeliveredTheTaskCanContinue")
-        : status === "closed" ? t("fleet:fleetTaskControlPanel.thisRequestWasAlreadyAnsweredOrExpired")
-        : t("fleet:fleetTaskControlPanel.theRequestChangedDeliveryCannotBeConfirmed")}</span>
+        ? t("bridge:bridgeTaskControlPanel.responseDeliveredTheTaskCanContinue")
+        : status === "closed" ? t("bridge:bridgeTaskControlPanel.thisRequestWasAlreadyAnsweredOrExpired")
+        : t("bridge:bridgeTaskControlPanel.theRequestChangedDeliveryCannotBeConfirmed")}</span>
     ) : !part ? (
-      <span role="status">{part === undefined ? t("fleet:inlineAnswer.loading") : t("fleet:inlineAnswer.otherRepository")}</span>
+      <span role="status">{part === undefined ? t("bridge:inlineAnswer.loading") : t("bridge:inlineAnswer.otherRepository")}</span>
     ) : part.type === "approval" ? (
       <ToolApprovalCard part={part} allowAlways={false} density="compact" busy={busy} disabled={busy}
         onDecide={({ approved }) => void submit({ kind: "approval", approved })} />

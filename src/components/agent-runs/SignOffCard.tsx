@@ -192,7 +192,7 @@ const styles = stylex.create({
     color: vars["--aui-color-text"],
   },
   header: { display: "flex", alignItems: "flex-start", gap: vars["--aui-space-8"], minWidth: 0 },
-  tile: { flex: "0 0 auto" },
+  tile: { flex: "0 0 auto", blockSize: vars["--aui-line-height-control"], inlineSize: vars["--aui-line-height-control"] },
   body: { display: "flex", flexDirection: "column", gap: vars["--aui-space-2"], flex: "1 1 auto", minWidth: 0 },
   // The position wraps under the question when the card is narrow.
   titleRow: {
@@ -208,9 +208,8 @@ const styles = stylex.create({
     flex: "1 1 auto",
     margin: 0,
     minWidth: 0,
-    paddingTop: 2,
     fontSize: vars["--aui-font-size-body"],
-    lineHeight: "1.25rem",
+    lineHeight: vars["--aui-line-height-control"],
     fontWeight: vars["--aui-font-weight-medium"],
   },
   position: {

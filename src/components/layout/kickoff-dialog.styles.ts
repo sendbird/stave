@@ -63,13 +63,13 @@ export const kickoffStyles = stylex.create({
   },
   headerRow: {
     display: "flex",
-    alignItems: "center",
+    alignItems: "flex-start",
     gap: vars["--aui-space-12"],
   },
   headerMark: {
     display: "grid",
-    width: 36,
-    height: 36,
+    width: vars["--aui-line-height-lead"],
+    height: vars["--aui-line-height-lead"],
     flexShrink: 0,
     placeItems: "center",
     borderRadius: vars["--aui-radius-panel"],

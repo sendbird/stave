@@ -45,6 +45,6 @@ export const optionStyles = stylex.create({
   hint: { paddingInline: vars["--aui-space-4"], fontSize: vars["--aui-font-size-caption"], lineHeight: "16px", color: vars["--aui-color-text-muted"] },
   callout: { display: "flex", alignItems: "flex-start", gap: vars["--aui-space-8"], paddingInline: 10, paddingBlock: vars["--aui-space-8"], fontSize: vars["--aui-font-size-caption"], lineHeight: "20px", color: vars["--aui-color-text-muted"] },
   warning: { color: vars["--aui-color-warning-text"], backgroundColor: vars["--aui-color-warning-soft"], borderRadius: vars["--aui-radius-control"] },
-  calloutIcon: { marginTop: vars["--aui-space-2"], width: 14, height: 14, flexShrink: 0 },
+  calloutIcon: { width: 14, height: "1lh", flexShrink: 0 },
   calloutBody: { minWidth: 0, flex: 1 },
 });

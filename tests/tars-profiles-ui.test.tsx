@@ -346,7 +346,7 @@ describe("notifications", () => {
     expect(useTarsNotificationFocusStore.getState().request).toMatchObject({ responsibilityId: "release" });
     clearTarsNotificationFocus(useTarsNotificationFocusStore.getState().request!.id);
 
-    // A Fleet row or a task opens the work the same way.
+    // A Bridge row or a task opens the work the same way.
     openTarsAt({ kind: "brief", responsibilityId: "crash" });
     expect(useTarsProfilesStore.getState().activeId).toBe("bugs");
   });

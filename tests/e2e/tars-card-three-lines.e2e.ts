@@ -176,7 +176,7 @@ for (const lang of ["en", "ko"] as const) for (const density of ["regular", "com
 
 for (const [lang, width] of [["ko", 390], ["en", 1440]] as const) {
   test(`the tray has exactly three groups, each header counts the cards it shows, and the indicator says the same numbers · ${lang} · ${width}px`, async ({ page }) => {
-    // Fleet lists rows for the work that needs the user here; work that runs under review-only rows, waits on a limit or was taken over stays in progress.
+    // Bridge lists rows for the work that needs the user here; work that runs under review-only rows, waits on a limit or was taken over stays in progress.
     const view = await openTray(page, `tray=true&live=true&cardStates=true&lang=${lang}`, width);
     const lanes = await page.locator("[data-tars-tray-lane]").evaluateAll((nodes) => nodes.map((node) => [
       node.getAttribute("data-tars-tray-lane")!, { count: Number(node.querySelector("[data-tars-lane-count]")!.textContent), cards: node.querySelectorAll("[data-tars-card]").length }]));
@@ -215,7 +215,7 @@ test("cases beyond the lanes read right: on hold, a helper's request, review-onl
   const cases = [
     { id: "card-hold", lane: "running", actor: "waiting", rows: 3, controls: ["title", "details", "shortcut:workspace"] },
     { id: "card-helper", lane: "needsYou", actor: "you", rows: 3, controls: ["title", "details", "shortcut:workspace", "openTask"] },
-    // A pull request ready to merge and a quiet turn are Fleet's review rows: the work still runs.
+    // A pull request ready to merge and a quiet turn are Bridge's review rows: the work still runs.
     { id: "card-signals", lane: "running", actor: "tars", rows: 3, controls: ["title", "details", "shortcut:workspace"] },
     { id: "card-question", lane: "needsYou", actor: "you", rows: 3, controls: ["title", "details", "shortcut:workspace", "answer"] },
     // Work that has not started has no task to open, no workspace to go to and no button: two lines.

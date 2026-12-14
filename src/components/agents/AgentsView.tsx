@@ -27,7 +27,7 @@ const TAB_NOTES: Record<AgentsViewTab, string> = {
 
 /**
  * The Agents surface: saved agents (with their workflows), the standards added
- * to every agent, and how their ended runs went (Performance). One of Fleet
+ * to every agent, and how their ended runs went (Performance). One of Bridge
  * View, Automations, Issues, Agents and AI usage owns the main column at a
  * time; the tab is held in `useAgentsViewStore` so a deep link can open this
  * surface on a given tab.

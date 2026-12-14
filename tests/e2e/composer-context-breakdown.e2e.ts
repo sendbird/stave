@@ -9,7 +9,7 @@ import { expect, test, type Page } from "@playwright/test";
  * line. English and Korean, light and dark, a wide and a narrow composer.
  */
 
-const TRIGGER = { en: /^Conversation context 72% used, 28,000 tokens left$/, ko: /^대화 컨텍스트 72% 사용됨, 28,000 토큰 남음$/ };
+const TRIGGER = { en: /^Conversation context 72% used: 72,000 of 100,000 tokens, 28,000 tokens left$/, ko: /^대화 컨텍스트 72% 사용됨: 100,000 중 72,000 토큰, 28,000 토큰 남음$/ };
 
 async function open(page: Page, args: { locale: "en" | "ko"; dark: boolean; narrow: boolean; provider?: "codex" }) {
   const params = new URLSearchParams({ stavePreview: "composer-frame", case: "idle", lang: args.locale });

@@ -146,7 +146,7 @@ function ChildRow(props: { step: AgentStep; onOpen?: (step: AgentStep) => void }
   const state = step.status === "running" ? "working" : step.status === "error" ? "failed" : "ready";
   const body = (
     <>
-      <Bot aria-hidden className={sx(s.childIcon)} />
+      <Bot aria-hidden className={sx(s.childIcon, s.childLead)} />
       <span className={sx(s.childBody)}>
         <span className={sx(s.childTitle)}>{title}</span>
         {asked && asked !== title ? <span className={sx(s.childSentence)}>{asked}</span> : null}

@@ -4,7 +4,7 @@ import type { TarsPublishReason } from "./publication";
 import type { TarsControlOperation, TarsPendingDecision, TarsQuestionPreview, TarsResponsibility, TarsSnapshot } from "./types";
 
 /**
- * The one rule for Tars-owned work that waits on the user. Fleet's attention
+ * The one rule for Tars-owned work that waits on the user. Bridge's attention
  * projection turns these signals into rows, and the Tars tray reads the same
  * projection, so the two can never disagree about what needs the user.
  *
@@ -14,7 +14,7 @@ import type { TarsControlOperation, TarsPendingDecision, TarsQuestionPreview, Ta
  * - `tars-blocked`: the responsibility is blocked (for example its run ended
  *   without meeting the criteria), or its result is ready but publishing it
  *   failed (`isTarsPublicationFailed`), which only the user can get past.
- *   Fleet drops it when another attention row already speaks for the same
+ *   Bridge drops it when another attention row already speaks for the same
  *   task, so one fact is one row.
  */
 export type TarsAttentionKind = "tars-decision" | "tars-blocked" | "result-ready";
@@ -50,7 +50,7 @@ export function isTarsPublicationFailed(row: Pick<TarsResponsibility, "state" | 
   return row.state === "resultReady" && row.publication?.state === "failed";
 }
 
-/** Fleet's row id for a pending decision; a proposal keeps the id it had before decision kinds existed. */
+/** Bridge's row id for a pending decision; a proposal keeps the id it had before decision kinds existed. */
 export function tarsDecisionSignalId(decision: Pick<TarsPendingDecision, "kind" | "responsibilityId" | "messageId" | "actionIndex" | "expectedRevision">) {
   return decision.kind === "unverifiedCompletion" || decision.messageId === null || decision.actionIndex === null
     ? `tars:decision:unverified:${decision.responsibilityId}:${decision.expectedRevision}`
@@ -141,9 +141,9 @@ export function collectTarsAttention(
 /** Where a responsibility sits in the tray; `tarsLaneOf` (`next-step.ts`) decides it from the work's next step. */
 export type TarsLane = "needsYou" | "running" | "done";
 
-/** The fields of a Fleet attention row this rule reads. */
+/** The fields of a Bridge attention row this rule reads. */
 export interface TarsAttentionRowLike {
-  /** Fleet's row id; a Tars decision's id says which decision it is (`tarsDecisionSignalId`). */
+  /** Bridge's row id; a Tars decision's id says which decision it is (`tarsDecisionSignalId`). */
   id?: string;
   kind?: string;
   taskId?: string;
@@ -154,7 +154,7 @@ export interface TarsAttentionRowLike {
  * The attention rows that belong to Tars-owned work, and the responsibilities
  * they point at: rows on the work's own task, and while the work waits on a
  * helper (`waitingTaskId`), rows on that helper's task. The tray reads the
- * same projection Fleet shows, so the two agree about which work needs the user.
+ * same projection Bridge shows, so the two agree about which work needs the user.
  */
 export function selectTarsAttentionRows<T extends TarsAttentionRowLike>(
   items: readonly T[],

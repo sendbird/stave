@@ -3,7 +3,7 @@
  * docs/screenshots/guide/<locale>/<name>.png.
  *
  *   node scripts/capture-guide-screenshots.mjs
- *   GUIDE_SCREENSHOT_ONLY=overview,fleet GUIDE_SCREENSHOT_LOCALES=ko node scripts/capture-guide-screenshots.mjs
+ *   GUIDE_SCREENSHOT_ONLY=overview,bridge GUIDE_SCREENSHOT_LOCALES=ko node scripts/capture-guide-screenshots.mjs
  *
  * It reuses a Vite dev server on GUIDE_SCREENSHOT_PORT (default 4319) or starts
  * `bun run dev` there. Every shot uses synthetic data: the app shell is seeded
@@ -320,7 +320,7 @@ async function newPage(browser, locale, viewport = VIEWPORT) {
 
 /**
  * Seeds the full app shell. `scenario` adds the conversation, an approval, the
- * Information panel content and Fleet notifications.
+ * Information panel content and Bridge notifications.
  */
 async function openApp(page, locale, scenario = {}) {
   const copy = COPY[locale];
@@ -837,16 +837,16 @@ const SHOTS = [
     },
   },
   {
-    name: "fleet",
+    name: "bridge",
     async capture({ page, locale, file, t }) {
       await openApp(page, locale, { approval: true, notifications: true, tarsQuestion: true });
       await page.clock.setFixedTime(new Date(STAMP));
       await quietChrome(page);
-      const openFleetLabel = await page.evaluate(async () => {
+      const openBridgeLabel = await page.evaluate(async () => {
         const { i18n } = await import("/src/i18n/index.ts");
-        return i18n.t("shell:topBarFleetAttention.openFleet");
+        return i18n.t("shell:topBarBridgeAttention.openBridge");
       });
-      await page.getByTestId("top-bar").getByRole("button", { name: openFleetLabel, exact: true }).click();
+      await page.getByTestId("top-bar").getByRole("button", { name: openBridgeLabel, exact: true }).click();
       await page.locator('[data-bridge-filter="all"][aria-pressed="true"]').waitFor();
       await page.locator("[data-bridge-detail]").waitFor();
       const notificationRegion = page.getByRole("region", { name: await t("ui:toastHost.notifications"), exact: true });
@@ -864,7 +864,7 @@ const SHOTS = [
       await page.clock.setFixedTime(new Date(STAMP));
       await quietChrome(page);
       await page.getByTestId("sidebar-view-work-queue").click();
-      const label = await t("shell:topBarFleetAttention.openFleet");
+      const label = await t("shell:topBarBridgeAttention.openBridge");
       await page.getByTestId("top-bar").getByRole("button", { name: label, exact: true }).click();
       await page.locator('[data-bridge-filter="attention"]').click();
       await page.locator("[data-bridge-row]").first().click();

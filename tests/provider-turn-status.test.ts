@@ -1430,7 +1430,7 @@ describe("retained turn activity", () => {
       now: 3000,
       events: [{ type: "done" }],
     });
-    // The live map is the thing Fleet reads as "busy", so a clean turn still
+    // The live map is the thing Bridge reads as "busy", so a clean turn still
     // has to leave it entirely.
     expect(reduced.activityByTask["task-1"]).toBeUndefined();
 

@@ -4,7 +4,7 @@ import {
   settleApprovalDelivery,
   type ApprovalDeliveryPhase,
 } from "@/components/session/approval-delivery-guard";
-import type { FleetInboxEntry } from "@/lib/fleet/inbox-model";
+import type { BridgeInboxEntry } from "@/lib/bridge/inbox-model";
 import type { AppState, InteractionAnswerOutcome } from "@/store/app-store.types";
 import { useAppStore } from "@/store/app.store";
 import {
@@ -20,7 +20,7 @@ export const BELL_ANSWER_FEEDBACK_MS = 2_000;
 export type BellAnswerStatus = "sending" | "settling" | "delivered" | "deliveredEarlier" | "skipped" | "failed";
 
 type AnswerFeedback = {
-  entry: FleetInboxEntry;
+  entry: BridgeInboxEntry;
   index: number;
   status: BellAnswerStatus;
 };
@@ -34,7 +34,7 @@ type AnswerFeedback = {
  */
 export async function deliverBellAnswer(
   getState: () => AppState,
-  entry: FleetInboxEntry,
+  entry: BridgeInboxEntry,
   answer: BellAnswer,
 ): Promise<InteractionAnswerOutcome | null> {
   const target = "approved" in answer ? readBellRequestTarget(entry) : null;
@@ -71,7 +71,7 @@ export function useBellAnswerFeedback() {
     return () => current.forEach(window.clearTimeout);
   }, []);
 
-  async function submitAnswer(entry: FleetInboxEntry, index: number, answer?: BellAnswer) {
+  async function submitAnswer(entry: BridgeInboxEntry, index: number, answer?: BellAnswer) {
     if (pending.current.has(entry.id)) return;
     const state = useAppStore.getState();
     if (!answer && readBellRequest(state, entry).status !== "stale") return;

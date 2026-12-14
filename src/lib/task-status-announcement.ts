@@ -1,5 +1,5 @@
 import type { I18nKey } from "@/i18n/runtime";
-import { classifyTaskStatus } from "@/lib/fleet/task-status";
+import { classifyTaskStatus } from "@/lib/bridge/task-status";
 import { classifyProviderTurnStopReason } from "@/lib/providers/turn-status";
 import type { ChatMessage } from "@/types/chat";
 
@@ -61,7 +61,7 @@ function resolveSettledState(messages: readonly ChatMessage[]): TaskAnnouncement
 
 /**
  * The open task's state in the announcement vocabulary. It reads the same
- * classification Fleet and the sidebar use, so every surface agrees.
+ * classification Bridge and the sidebar use, so every surface agrees.
  */
 export function resolveTaskAnnouncementState(args: {
   messages: readonly ChatMessage[];

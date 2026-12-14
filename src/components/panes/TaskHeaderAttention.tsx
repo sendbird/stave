@@ -9,10 +9,10 @@ import { sx } from "@/components/aui/utils/stylex";
 import { useTranslation } from "@/i18n";
 import { deriveTaskHeaderAttention } from "@/lib/attention/task-header-attention";
 import type { TaskAttentionState } from "@/lib/attention/derive-task-attention";
-import { collectFleetLiveAttentionItems } from "@/lib/fleet/attention-projection";
-import { activeAgentRunAttentionKind, isSupervisedTaskTurn } from "@/lib/fleet/agent-run-attention";
+import { collectBridgeLiveAttentionItems } from "@/lib/bridge/attention-projection";
+import { activeAgentRunAttentionKind, isSupervisedTaskTurn } from "@/lib/bridge/agent-run-attention";
 import { useAppStore } from "@/store/app.store";
-import { useFleetAttention } from "@/store/fleet-attention-store";
+import { useBridgeAttention } from "@/store/bridge-attention-store";
 import { useTaskAgentRun } from "@/store/agent-runs-store";
 
 /** Each attention state as a work state, drawn with the shared mark and its word. */
@@ -30,11 +30,11 @@ export function TaskHeaderAttention({ taskId }: { taskId: string }) {
     state.activeWorkspaceId, state.tasks.find((entry) => entry.id === taskId), state.messagesByTask[taskId],
     state.activeTurnIdsByTask[taskId], state.providerTurnActivityByTask[taskId], state.repositoryPath, state.notifications,
   ] as const));
-  const fleetItems = useFleetAttention((snapshot) => snapshot.items);
+  const bridgeItems = useBridgeAttention((snapshot) => snapshot.items);
   const agentRun = useTaskAgentRun(workspaceId, taskId);
   const liveItems = useMemo(() => {
     if (!task) return [];
-    const rows = collectFleetLiveAttentionItems([{
+    const rows = collectBridgeLiveAttentionItems([{
       repositoryPath: repositoryPath ?? "", repositoryName: "", workspaceId, workspaceName: "",
       tasks: [task], messagesByTask: { [taskId]: messages ?? [] },
       activeTurnIdsByTask: { [taskId]: activeTurnId }, providerTurnActivityByTask: { [taskId]: activity },
@@ -42,9 +42,9 @@ export function TaskHeaderAttention({ taskId }: { taskId: string }) {
     return rows.filter((item) => item.kind !== "run-failed" || !item.turnId || !agentRun || !isSupervisedTaskTurn(agentRun, taskId, item.turnId));
   }, [task, taskId, messages, activity, activeTurnId, repositoryPath, workspaceId, agentRun]);
   const { attention, target } = useMemo(() => deriveTaskHeaderAttention({
-    taskId, workspaceId, activeTurnId, liveItems, fleetItems, notifications,
+    taskId, workspaceId, activeTurnId, liveItems, bridgeItems, notifications,
     agentRunWorking: agentRun?.agentRun.state === "running" && !activeAgentRunAttentionKind(agentRun),
-  }), [taskId, workspaceId, activeTurnId, liveItems, fleetItems, notifications, agentRun]);
+  }), [taskId, workspaceId, activeTurnId, liveItems, bridgeItems, notifications, agentRun]);
   const { key, state } = presentation[attention.state];
   const label = t(key);
   if (!task) return null;

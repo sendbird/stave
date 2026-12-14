@@ -163,14 +163,14 @@ export function AgentGlyphSwap({
       {leaving ? (
         <span
           aria-hidden
-          className={sx(styles.cell, agentMotion.glyphOut)}
+          className={sx(styles.cell, styles.glyphCell, agentMotion.glyphOut)}
           key={`out-${leaving.key}`}
         >
           {leaving.node}
         </span>
       ) : null}
       <span
-        className={sx(styles.cell, count > 0 && agentMotion.glyphIn)}
+        className={sx(styles.cell, styles.glyphCell, count > 0 && agentMotion.glyphIn)}
         key={`in-${count}`}
       >
         {children}
@@ -275,6 +275,9 @@ const styles = stylex.create({
     display: "inline-grid",
     placeItems: "center",
   },
+  // Lay out both glyphs as boxes. An inline mark on a text baseline
+  // otherwise adds the inherited line's descent below the icon.
+  glyphCell: { display: "grid", placeItems: "center" },
   cell: {
     gridArea: "1 / 1",
     minInlineSize: 0,

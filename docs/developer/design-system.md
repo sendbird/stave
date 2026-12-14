@@ -110,7 +110,7 @@ same thing the same way.
   its glyph in its state token, optionally with its word; only `working`
   moves (a short arc turns round its ring in the glyph's box), and reduced
   motion settles it on the still glyph. Each domain keeps its own state
-  type and maps it to a `WorkState`, as Fleet rows, run badges, the task panel
+  type and maps it to a `WorkState`, as Bridge rows, run badges, the task panel
   and the sidebar do. The path for a new state display is token, then
   `WorkState`, then `StateMark`: never paint a state with a role color, and
   never draw a second glyph set.
@@ -138,12 +138,12 @@ same thing the same way.
 
 Patterns combine work components into the moments an agent workflow repeats.
 
-- Resume: picking work back up starts from what is known. Fleet puts the
-  decisions waiting on you in a bounded band on top (`FleetAttentionInbox`,
+- Resume: picking work back up starts from what is known. Bridge puts the
+  decisions waiting on you in a bounded band on top (`BridgeAttentionInbox`,
   rows drawn by `InboxRow`, the same row the notification bell uses), where a
   short question or an approval is answered in its row, and the board of
   running work below it, where each running task says what it last did
-  (`FleetTaskActivityLine`). `WorkspaceResumeBrief` keeps a workspace's shared
+  (`BridgeTaskActivityLine`). `WorkspaceResumeBrief` keeps a workspace's shared
   instructions across its tasks.
 - Review: work is checked against what it produced. `DiffViewer` and
   `FileChangeSummary` show what changed, review comments are anchored to the
@@ -194,7 +194,7 @@ step from `space12`; text sizes do not change, and fixed geometry such as the
 
 A global surface's title row is `GlobalPageHeader`, and whoever owns the
 page edge owns its inline inset. On a surface whose body runs edge to edge
-(Fleet, Schedules, Agents, Issues, Tars) the header is the full-bleed top band
+(Bridge, Schedules, Agents, Issues, Tars) the header is the full-bleed top band
 and keeps the default `placement="surface"`: it draws the inset and a divider
 across the surface. Inside a centred page column that already pads its content
 (Activity, AI usage) it takes `placement="column"` and adds no inset, so the
@@ -225,7 +225,7 @@ small panels, keyboard focus, and custom theme changes in the built renderer.
 
 ## Product destinations
 
-Fleet presents work across workspaces. Tasks select and organize work. Information
+Bridge presents work across workspaces. Tasks select and organize work. Information
 holds workspace goals, decisions, and evidence; repository memory has its
 own collection controls. Schedules run repeatable agent work and keep run
 history. There is no separate Knowledge or Today destination.

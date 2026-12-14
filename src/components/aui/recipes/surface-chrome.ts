@@ -47,18 +47,4 @@ export const surfaceChrome = stylex.create({
     transitionProperty: "background-color, border-color, color",
     transitionTimingFunction: vars["--aui-motion-ease-color"],
   },
-  /**
-   * The `+1` optical nudge that drops a leading glyph onto the first line of
-   * copy. A 16px glyph box centred against a 20px line box sits one pixel high
-   * because the cap height, not the box, is what the eye aligns to.
-   *
-   * §8 permits sub-4px optical corrections and requires each site to carry its
-   * reason; three components (`Alert`, `Banner`, `Callout`) carried the same
-   * decision as three separate copies, which is the drift shape §1.7 exists to
-   * prevent — the value could be tuned in one and left in the others with no
-   * check failing. One decision, one place.
-   */
-  leadingGlyphNudge: {
-    marginBlockStart: 1,
-  },
 });

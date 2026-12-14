@@ -31,7 +31,7 @@ The Preview exercises these visible cases in one trace:
 
 - thinking matrix and streaming reasoning viewport
 - Read, Grep, Bash, Edit, and Stave-owned MCP rows
-- human-readable Stave tool titles and Stave identity, while third-party MCP
+- human-readable Stave tool titles and action icons, while third-party MCP
   identity remains unchanged, including servers whose names merely begin with
   `stave-`
 - successful output, live input, elapsed time, and a failed tool result
@@ -138,7 +138,8 @@ construction even though they are not separate `NormalizedProviderEvent` types.
   (`Citation.List`) of the URLs its web searches and fetches returned, once
   each, in first-seen order. No inline citation marks: nothing reports which
   sentence came from which page.
-- Stave-owned MCP tools use the Stave icon and an action-oriented title. Only
+- Stave-owned MCP tools use muted action icons and titles. Icons align with
+  the title even when the command wraps to a second line. Only
   the exact managed `stave-local` / `stave-local-mcp` namespaces and known bare
   Stave tool names qualify; other MCP servers retain their existing identity
   and naming treatment even when their names begin with `stave-`.

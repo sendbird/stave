@@ -98,7 +98,7 @@ describe("a Stop in the task of work Tars owns", () => {
     f.close();
   });
   test("a pause from anywhere else stands until the user resumes it", async () => {
-    for (const source of ["click", "fleet"] as const) {
+    for (const source of ["click", "bridge"] as const) {
       const f = fixture("running");
       await f.act("pause", source);
       expect(f.current()).toMatchObject({ state: "paused" });
@@ -193,7 +193,7 @@ describe("while the user's own turn runs in the task", () => {
   test("no command that starts or moves the run is applied: no second turn beside the user's", async () => {
     const f = fixture("paused");
     f.task.userTurnActive = true;
-    for (const source of ["click", "fleet", "automatic"] as const) {
+    for (const source of ["click", "bridge", "automatic"] as const) {
       const record = await f.act("resume", source);
       expect(record).toMatchObject({ status: "rejected", reason: "taskBusy" });
     }

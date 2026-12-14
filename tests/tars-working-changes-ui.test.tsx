@@ -17,7 +17,7 @@ import type { TarsResponsibility } from "../src/lib/tars/types";
 const start = new Date("2026-11-05T00:00:00.000Z");
 const COMMIT = "3fa9c1d2e4b5a6978877665544332211aabbccdd";
 const SNAPSHOT = { kind: "snapshot" as const, commit: COMMIT, ref: "refs/stave/tars/message/0f1e2d3c4b5a6978" };
-const noActions: TarsTrayActions = { busy: false, onAct() {}, onConfirm() {}, onOpenTask() {}, onShowInFleet() {} };
+const noActions: TarsTrayActions = { busy: false, onAct() {}, onConfirm() {}, onOpenTask() {}, onShowInBridge() {} };
 afterEach(() => applyAppLocale("en"));
 
 const message: TarsMessage = { id: "message", requestId: "request", text: "Fix it on top of my edits", providerId: "codex", model: "test-model",

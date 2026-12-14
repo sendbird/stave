@@ -417,7 +417,7 @@ export function createTaskLifecycleActions(args: {
         get().dismissUsageLimitPause({ taskId });
       }
       // An archived task is settled by definition: it must not keep asking
-      // for an answer or a review from Fleet.
+      // for an answer or a review from Bridge.
       attentionSync.markTaskNotificationsRead(taskId);
       attentionSync.syncTaskInteractions({
         taskId,

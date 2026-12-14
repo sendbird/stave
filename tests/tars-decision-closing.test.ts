@@ -9,7 +9,7 @@ import { createTarsConversationService } from "../electron/main/tars-conversatio
 import { applyTarsDecision } from "../electron/host-service/tars-decisions";
 import { createTarsRuntime } from "../electron/host-service/tars-runtime";
 import { actTars } from "../electron/host-service/tars-control";
-import { buildFleetAttentionProjection } from "@/lib/fleet/attention-projection";
+import { buildBridgeAttentionProjection } from "@/lib/bridge/attention-projection";
 import { collectTarsAttention } from "@/lib/tars/attention";
 import { buildTarsTray } from "@/lib/tars/tray-model";
 import { tarsConfirmationRequestId, type TarsDecision, type TarsDecisionAction, type TarsMessage } from "../src/lib/tars/conversation";
@@ -80,34 +80,34 @@ function fixture(replies: TarsDecision[] = []) {
   const decisions = () => projectTarsDecisions({ messages: conversations.list(100), receipts: conversations.list(100).flatMap((message) => conversations.listReceipts(message.id)),
     records: conversations.listActions(100), answers: conversations.listAnswers(100), activity: responsibilities.listActivity(100),
     responsibilities: responsibilities.snapshot().responsibilities });
-  const fleetRows = () => buildFleetAttentionProjection({ notifications: [], liveWorkspaces: [], prWorkspaces: [], tarsAttention: collectTarsAttention(responsibilities.snapshot()) })
+  const bridgeRows = () => buildBridgeAttentionProjection({ notifications: [], liveWorkspaces: [], prWorkspaces: [], tarsAttention: collectTarsAttention(responsibilities.snapshot()) })
     .items.filter((item) => item.kind === "tars-decision");
-  return { conversations, responsibilities, runtime, service, queue, runControls, responsibility, send, followUp, decisions, fleetRows };
+  return { conversations, responsibilities, runtime, service, queue, runControls, responsibility, send, followUp, decisions, bridgeRows };
 }
 
 const resume = (row: TarsResponsibility): TarsDecisionAction => ({ kind: "control", responsibilityId: row.id, expectedRevision: row.revision, operation: "resume" });
 
 describe("dismissing a waiting card", () => {
-  test("a proposal is dismissed once, for good: it leaves Fleet and the tray with the snapshot and can no longer be confirmed", async () => {
+  test("a proposal is dismissed once, for good: it leaves Bridge and the tray with the snapshot and can no longer be confirmed", async () => {
     const f = fixture();
     const row = f.responsibility("paused");
     f.queue.push({ reply: "Confirm to resume.", actions: [resume(row)] });
     const message = await f.send("Resume the release check");
     const decisionId = tarsConfirmationRequestId(message.id, 0);
-    expect(f.fleetRows()).toHaveLength(1);
+    expect(f.bridgeRows()).toHaveLength(1);
     const first = f.service.dismissDecision({ decisionId, source: "click" });
     expect(first).toMatchObject({ refusal: null, answer: { decisionId, source: "click", effect: { kind: "dismiss" }, status: "applied", label: null, actRequestId: null } });
     // Idempotent: the same dismissal again returns the saved one, by key or click.
     expect(f.service.dismissDecision({ decisionId, source: "key" })).toEqual(first);
-    // The card, the snapshot, Fleet and the tray agree: nothing waits.
+    // The card, the snapshot, Bridge and the tray agree: nothing waits.
     expect(f.decisions()).toEqual([expect.objectContaining({ id: decisionId, state: "dismissed", closure: first.answer, answer: null })]);
     const snapshot = f.responsibilities.snapshot();
     expect(snapshot.pendingDecisions).toEqual([]);
-    expect(f.fleetRows()).toEqual([]);
+    expect(f.bridgeRows()).toEqual([]);
     expect(buildTarsTray({ responsibilities: snapshot.responsibilities, attentionItems: [], runs: {}, pendingDecisions: snapshot.pendingDecisions }).counts.needsYou).toBe(0);
-    // Nothing applied, and nothing can apply it any more: not an answer, not a confirmation from Fleet.
+    // Nothing applied, and nothing can apply it any more: not an answer, not a confirmation from Bridge.
     expect(await f.service.answerDecision({ decisionId, optionIndex: 0, source: "click" })).toEqual({ answer: null, refusal: "notWaiting" });
-    expect((await actTars({ requestId: decisionId, responsibilityId: row.id, expectedRevision: row.revision, operation: "resume", source: "fleet" },
+    expect((await actTars({ requestId: decisionId, responsibilityId: row.id, expectedRevision: row.revision, operation: "resume", source: "bridge" },
       { conversations: f.conversations, runtime: f.runtime, now: () => NOW })).record).toMatchObject({ status: "rejected", reason: "stale" });
     expect(f.runControls).toEqual([]);
     expect(f.responsibilities.get(row.id)?.state).toBe("paused");
@@ -163,7 +163,7 @@ describe("waiting cards follow their own work", () => {
     await f.send("Unrelated: what is on the release branch?");
     expect(f.decisions().filter((view) => view.messageId === message.id).map((view) => view.state)).toEqual(["waiting", "waiting"]);
     expect(f.responsibilities.snapshot().pendingDecisions).toHaveLength(2);
-    expect(f.fleetRows()).toHaveLength(2);
+    expect(f.bridgeRows()).toHaveLength(2);
     f.queue.push({ reply: "Here is that work.", actions: [{ kind: "show", responsibilityId: paused.id, view: "report" }] });
     await f.send("Show that work's report.");
     expect(f.decisions().filter((view) => view.messageId === message.id)).toEqual([
@@ -171,7 +171,7 @@ describe("waiting cards follow their own work", () => {
       expect.objectContaining({ kind: "ask", state: "waiting", why: null }),
     ]);
     expect(f.responsibilities.snapshot().pendingDecisions).toEqual([expect.objectContaining({ responsibilityId: other.id })]);
-    expect(f.fleetRows()).toHaveLength(1);
+    expect(f.bridgeRows()).toHaveLength(1);
   });
 
   test("Tars's own follow-up about other work does not retire a waiting proposal", async () => {

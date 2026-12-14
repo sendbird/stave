@@ -58,13 +58,14 @@ export const resultStyles = stylex.create({
   rowChevron: {
     display: "inline-flex",
     flexShrink: 0,
-    marginTop: 2,
+    alignItems: "center",
+    height: `calc(${vars["--aui-font-size-body"]} * ${vars["--aui-line-height-normal"]})`,
     color: vars["--aui-color-text-muted"],
     transitionProperty: "transform",
     transitionDuration: "150ms",
   },
   rowChevronOpen: { transform: "rotate(90deg)" },
-  outcomeIcon: { display: "inline-flex", flexShrink: 0, marginTop: 2 },
+  outcomeIcon: { display: "inline-flex", flexShrink: 0 },
   outcomeFinished: { color: vars["--aui-color-success-text"] },
   outcomeFailed: { color: vars["--aui-color-danger-text"] },
   rowText: {

@@ -237,7 +237,7 @@ the queue exactly the way it narrows the tree.
 
 ## Related Docs
 
-- [Bridge Action Required](fleet-needs-me.md)
+- [Bridge Action Required](bridge-needs-me.md)
 
 ## Scale
 

@@ -10,7 +10,7 @@ import { SidebarPrimaryNav, SidebarPrimaryNavCollapsed } from "@/components/layo
 import { getCommandPaletteCoreCommands } from "@/components/layout/command-palette-registry";
 import {
   AGENTS_APP_SURFACE,
-  FLEET_VIEW_APP_SURFACE,
+  BRIDGE_VIEW_APP_SURFACE,
   USAGE_APP_SURFACE,
   WORKSPACE_APP_SURFACE,
   createAppSurfaceActions,
@@ -58,7 +58,7 @@ describe("Agent performance lives on the Agents surface", () => {
   test("openAgentPerformance opens Agents on the Performance tab from every surface", () => {
     for (const start of [
       WORKSPACE_APP_SURFACE,
-      FLEET_VIEW_APP_SURFACE,
+      BRIDGE_VIEW_APP_SURFACE,
       AGENTS_APP_SURFACE,
       USAGE_APP_SURFACE,
       { kind: "usage", providerId: "codex", accountProfileId: "system-default" } as const,
@@ -90,10 +90,10 @@ describe("Agent performance lives on the Agents surface", () => {
     const menu = readFileSync(path.join(repoRoot, "src/components/layout/StaveAppMenuButton.tsx"), "utf8");
     expect(menu).toContain("openAgentPerformance");
     expect(menu).not.toContain("openResults");
-    const view = readFileSync(path.join(repoRoot, "src/components/layout/FleetView.tsx"), "utf8");
-    expect(view).toContain("<FleetBridge");
+    const view = readFileSync(path.join(repoRoot, "src/components/layout/BridgeView.tsx"), "utf8");
+    expect(view).toContain("<BridgeBoard");
     expect(view).not.toContain("openAgentPerformance");
-    expect(getCommandPaletteCoreCommands().some((entry) => entry.id.startsWith("fleet.bulk."))).toBe(false);
+    expect(getCommandPaletteCoreCommands().some((entry) => entry.id.startsWith("bridge.bulk."))).toBe(false);
   });
 
   test("the store exposes no separate Results surface", () => {
@@ -146,7 +146,7 @@ describe("AI usage is one screen", () => {
 
   test("the sidebar has one AI usage entry and no separate Agent performance button", () => {
     for (const Component of [SidebarPrimaryNav, SidebarPrimaryNavCollapsed]) {
-      const html = renderToStaticMarkup(createElement(Component, { showFleetView: true }));
+      const html = renderToStaticMarkup(createElement(Component, { showBridgeView: true }));
       expect(html).toContain(i18n.t("shell:sidebarPrimaryNav.aIUsage"));
       expect(html).not.toContain(i18n.t("shell:sidebarPrimaryNav.results"));
     }

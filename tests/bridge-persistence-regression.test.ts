@@ -5918,7 +5918,7 @@ describe("workspace store hydration ordering", () => {
     ).toEqual([]);
   });
 
-  test("Fleet-style steer and queue target an inactive workspace without clearing its composer", async () => {
+  test("Bridge-style steer and queue target an inactive workspace without clearing its composer", async () => {
     const localStorage = createMemoryStorage();
     const steerCalls: Array<{ turnId: string; text: string }> = [];
     (globalThis as { window: unknown }).window = {
@@ -6012,13 +6012,13 @@ describe("workspace store hydration ordering", () => {
 
     const steered = await useAppStore.getState().sendUserMessage({
       taskId: inactiveTask.id,
-      content: "Steer from Fleet",
+      content: "Steer from Bridge",
       submitIntent: "steer",
       preservePromptDraft: true,
     });
     const queued = await useAppStore.getState().sendUserMessage({
       taskId: inactiveTask.id,
-      content: "Queue from Fleet",
+      content: "Queue from Bridge",
       submitIntent: "queue",
       preservePromptDraft: true,
     });
@@ -6030,7 +6030,7 @@ describe("workspace store hydration ordering", () => {
     expect(steerCalls).toEqual([
       {
         turnId: "turn-inactive-control",
-        text: "Steer from Fleet",
+        text: "Steer from Bridge",
       },
     ]);
     expect(cached?.promptDraftByTask[inactiveTask.id]?.text).toBe(
@@ -6040,12 +6040,12 @@ describe("workspace store hydration ordering", () => {
       cached?.promptDraftByTask[inactiveTask.id]?.queuedTurns?.map(
         (item) => item.content,
       ),
-    ).toEqual(["Queue from Fleet"]);
+    ).toEqual(["Queue from Bridge"]);
     expect(
       cached?.messagesByTask[inactiveTask.id]?.some(
         (message) =>
           message.role === "user" &&
-          message.content === "Steer from Fleet" &&
+          message.content === "Steer from Bridge" &&
           message.steeredIntoTurnId === "turn-inactive-control",
       ),
     ).toBe(true);
@@ -8742,7 +8742,7 @@ describe("workspace store hydration ordering", () => {
     });
   });
 
-  test("Fleet interaction actions preserve the exact request within a shared message", async () => {
+  test("Bridge interaction actions preserve the exact request within a shared message", async () => {
     const approvalCalls: string[] = [];
     const inputCalls: string[] = [];
     setWindowContext({
@@ -9007,7 +9007,7 @@ describe("workspace store hydration ordering", () => {
     });
     await Bun.sleep(0);
     expect(hint()).toBeNull();
-    // The async question stays open for Fleet; only the turn's hint ignores it.
+    // The async question stays open for Bridge; only the turn's hint ignores it.
     expect(
       useAppStore.getState().messagesByTask[taskId]?.[0]?.parts[0],
     ).toMatchObject({ requestId: "async-question", state: "input-requested" });

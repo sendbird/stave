@@ -17,10 +17,10 @@ import {
   SetResultsReviewedArgsSchema,
 } from "../../../src/lib/reviews/result-review";
 import {
-  ClearFleetAttentionSnoozesArgsSchema,
-  ListFleetAttentionSnoozesArgsSchema,
-  SnoozeFleetAttentionArgsSchema,
-} from "../../../src/lib/fleet/attention-snooze";
+  ClearBridgeAttentionSnoozesArgsSchema,
+  ListBridgeAttentionSnoozesArgsSchema,
+  SnoozeBridgeAttentionArgsSchema,
+} from "../../../src/lib/bridge/attention-snooze";
 import {
   TurnSpendArgsSchema,
   type TurnSpendResponse,
@@ -135,23 +135,23 @@ export function registerPersistenceHandlers() {
     const store = await ensurePersistenceReady();
     return { ok: true, updated: store.resultReviews.setManyReviewed(parsed.data) };
   });
-  ipcMain.handle("persistence:list-fleet-attention-snoozes", async (_event, args: unknown) => {
-    const parsed = ListFleetAttentionSnoozesArgsSchema.safeParse(args ?? {});
+  ipcMain.handle("persistence:list-bridge-attention-snoozes", async (_event, args: unknown) => {
+    const parsed = ListBridgeAttentionSnoozesArgsSchema.safeParse(args ?? {});
     if (!parsed.success) return { ok: false, snoozes: [] };
     const store = await ensurePersistenceReady();
-    return { ok: true, snoozes: store.fleetAttentionSnoozes.list(parsed.data) };
+    return { ok: true, snoozes: store.bridgeAttentionSnoozes.list(parsed.data) };
   });
-  ipcMain.handle("persistence:snooze-fleet-attention", async (_event, args: unknown) => {
-    const parsed = SnoozeFleetAttentionArgsSchema.safeParse(args);
+  ipcMain.handle("persistence:snooze-bridge-attention", async (_event, args: unknown) => {
+    const parsed = SnoozeBridgeAttentionArgsSchema.safeParse(args);
     if (!parsed.success) return { ok: false, snooze: null };
     const store = await ensurePersistenceReady();
-    return { ok: true, snooze: store.fleetAttentionSnoozes.snooze(parsed.data) };
+    return { ok: true, snooze: store.bridgeAttentionSnoozes.snooze(parsed.data) };
   });
-  ipcMain.handle("persistence:clear-fleet-attention-snoozes", async (_event, args: unknown) => {
-    const parsed = ClearFleetAttentionSnoozesArgsSchema.safeParse(args ?? {});
+  ipcMain.handle("persistence:clear-bridge-attention-snoozes", async (_event, args: unknown) => {
+    const parsed = ClearBridgeAttentionSnoozesArgsSchema.safeParse(args ?? {});
     if (!parsed.success) return { ok: false, cleared: 0 };
     const store = await ensurePersistenceReady();
-    return { ok: true, cleared: store.fleetAttentionSnoozes.clear(parsed.data) };
+    return { ok: true, cleared: store.bridgeAttentionSnoozes.clear(parsed.data) };
   });
   ipcMain.handle("persistence:get-bootstrap-status", async () => {
     return getPersistenceBootstrapStatus();

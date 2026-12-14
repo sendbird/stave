@@ -1,5 +1,3 @@
-import { Button } from "@/components/aui/components/Button";
-import { ChevronDown, ChevronUp } from "lucide-react";
 import { TaskWrapUp, useTaskWrapUp } from "./TaskWrapUp";
 import { ShelfPlan } from "./ShelfPlan";
 import { i18n, useTranslation } from "@/i18n";
@@ -16,7 +14,7 @@ import {
 import { cx, sx } from "@/components/aui/utils/stylex";
 import { AgentRunBar } from "@/components/agent-runs/AgentRunBar";
 import { RunStartNotice, useRunStartPlanned } from "@/components/agent-runs/RunContract";
-import { hasAgentOrigin, type AgentRunPromptFit } from "@/lib/agent-runs/agent-run";
+import type { AgentRunPromptFit } from "@/lib/agent-runs/agent-run";
 import { useScopedTaskId } from "@/components/session/task-scope-context";
 import {
   TurnActivitySurface,
@@ -29,11 +27,11 @@ import { taskPanelLayoutPatch } from "@/lib/right-rail-panels";
 import { useAppStore } from "@/store/app.store";
 import {
   resolveShelfDetailHost,
+  resolveShelfPlanKey,
   resolveShelfRunControls,
   resolveShelfRunSource,
   selectComposerShelfRows,
-  summarizeShelfTodos,
-  type ShelfTodoProgress,
+  selectShelfPlanRequestId,
 } from "./composer-shelf.utils";
 import { shelfStyles as styles } from "./composer-shelf.styles";
 import { ShelfQueue, type ComposerShelfQueueProps } from "./ShelfQueue";
@@ -46,7 +44,7 @@ import { useProviderAccountBlocker } from "@/lib/providers/use-provider-account-
 import type { ProviderId } from "@/lib/providers/provider.types";
 import { useShelfReviews } from "./use-shelf-reviews";
 import { hasPausedUsageLimitWork } from "@/store/task-work-pause";
-import { ShelfTodoProgressView, type ShelfRunDetailToggle, type ShelfRunPanelButton } from "./ShelfRunLine";
+import type { ShelfRunDetailToggle, ShelfRunPanelButton } from "./ShelfRunLine";
 import { TurnRunLine } from "./TurnRunLine";
 import { useShelfDetail } from "./use-shelf-detail";
 
@@ -60,12 +58,13 @@ const NO_TODOS: { content: string; status: "pending" | "in_progress" | "complete
  * queued message — whatever `settings.turnActivityPlacement` says, and it is
  * the one place a run's state is written while it runs.
  *
- * The placement only decides where the details open: the chevron unfolds the
- * plan and the turn's list under the line (`docked`), shows the floating card
- * (`floating`), or unfolds only the plan while the panel button is the way to
- * the activity (`panel`). The plan shares the run line when possible. It gets a
- * separate row when a workflow track or an interaction takes that space,
- * or when an unfinished plan outlives the turn.
+ * The placement only decides where the activity opens: the chevron unfolds
+ * the turn's list under the line (`docked`) or shows the floating card
+ * (`floating`), and the panel button is the way to it (`panel`). The plan is
+ * not part of the activity: it has its own row, open by default, with the one
+ * `Plan 2/3` header and its own fold, whatever the placement. It stays while
+ * an approval or a question takes the run line's place, and while an
+ * unfinished plan outlives its turn.
  *
  * Memoized on primitives and a stable queue: the composer around it
  * re-renders on every keystroke, and the shelf's own subscriptions are what
@@ -174,14 +173,13 @@ export const ComposerShelf = memo(function ComposerShelf(props: {
     detailHost,
     canExpand,
     canOpenPanel: true,
-    hasPlan: planItems.length > 0,
   });
   const detailToggle = useMemo<ShelfRunDetailToggle | null>(
     () =>
       controls.detailToggle
-        ? { kind: controls.detailToggle, open, onToggle: () => setOpen(!open), planOnly: controls.planOnly }
+        ? { kind: controls.detailToggle, open, onToggle: () => setOpen(!open) }
         : null,
-    [controls.detailToggle, controls.planOnly, open, setOpen],
+    [controls.detailToggle, open, setOpen],
   );
   const openPanel = useCallback(
     () => setLayout({ patch: taskPanelLayoutPatch() }),
@@ -196,19 +194,14 @@ export const ComposerShelf = memo(function ComposerShelf(props: {
   );
   const onStop = useCallback(() => abortTaskTurn({ taskId, cascade: true }), [abortTaskTurn, taskId]);
   const delegates = useTaskSubagentSources(taskId, agentRun);
-  const todo = useMemo<ShelfTodoProgress | null>(
-    () => summarizeShelfTodos(planItems),
-    [planItems],
-  );
-  // The open details: the plan first, then the activity list without the
-  // to-dos the plan already lists.
+  const hasPlan = planItems.length > 0;
+  // The open activity list, without the to-dos the plan row already lists.
   const detailOpenInline = open && controls.detailToggle === "inline";
   // With the to-dos gone, a list with no work of its own would be an empty band.
   const activityBeyondPlan =
-    planItems.length === 0 ||
+    !hasPlan ||
     (turnProps != null && (turnProps.workItems.length > 0 || turnProps.autoRouting != null));
-  const activityInline =
-    detailOpenInline && !controls.planOnly && turnProps != null && activityBeyondPlan;
+  const activityInline = detailOpenInline && turnProps != null && activityBeyondPlan;
   // A stage waiting for sign-off already asks in its card above the shelf.
   const currentStage = agentRun?.agentRun.workflow.stages[agentRun.agentRun.currentStageIndex];
   const signOffShown =
@@ -216,17 +209,30 @@ export const ComposerShelf = memo(function ComposerShelf(props: {
     currentStage != null &&
     latestStageRecord(agentRun.stages, currentStage.id)?.status === "awaiting-sign-off";
 
-  // A workflow's stage track is a different measure from the current plan.
-  // A pending approval also displaces the ordinary run line.
-  const separatePlan = Boolean(todo && (!runRowSource || (agentRun &&
-    (agentRun.agentRun.workflow.stages.length > 1 || !hasAgentOrigin(agentRun.agentRun)))));
-  const planKey = JSON.stringify([taskId, agentRun?.agentRun.id, agentRun?.agentRun.currentStageIndex, plan?.turnId ?? turn.remainingPlan?.id ?? turn.surfaceKey]);
-  const [expandedPlan, setExpandedPlan] = useState<string | null>(null);
-  const separateOpen = (Boolean(runRowSource) && detailOpenInline) || expandedPlan === planKey;
-  const step = planItems.find((item) => item.status === "in_progress") ??
-    planItems.find((item) => item.status === "pending");
+  // The plan opens by default. A fold the user chose holds while the same plan
+  // updates (the same request, or the same stage of a run); a new plan opens.
+  const planRequestId = useAppStore((state) => selectShelfPlanRequestId(state.messagesByTask[taskId]));
+  const planKey = resolveShelfPlanKey({
+    taskId,
+    agentRunId: agentRun?.agentRun.id ?? null,
+    stageIndex: agentRun?.agentRun.currentStageIndex ?? null,
+    requestId: planRequestId,
+  });
+  const [foldedPlanByTask, setFoldedPlanByTask] = useState<Readonly<Record<string, string>>>({});
+  const planOpen = foldedPlanByTask[taskId] !== planKey;
+  const togglePlan = useCallback(
+    () =>
+      setFoldedPlanByTask((folded) => {
+        const next = { ...folded };
+        if (folded[taskId] === planKey) delete next[taskId];
+        else next[taskId] = planKey;
+        return next;
+      }),
+    [planKey, taskId],
+  );
+  const planUnfinished = planItems.some((item) => item.status !== "completed");
   const wrapUp = useTaskWrapUp(taskId, !liveTurnId && !runLive && !queueCount && !cardOwnsFocus && !props.approvalShown && !limited);
-  const surfaceVisible = rows.length > 0 || separatePlan || Boolean(wrapUp);
+  const surfaceVisible = rows.length > 0 || hasPlan || Boolean(wrapUp);
   const shownBefore = useRef(false);
   useEffect(() => {
     shownBefore.current = surfaceVisible;
@@ -235,8 +241,9 @@ export const ComposerShelf = memo(function ComposerShelf(props: {
     return null;
   }
   // Only the run line is left and it is on its way out: the whole shelf goes.
+  // An unfinished plan stays after its turn, so the shelf does too.
   const surfaceLeaving =
-    !wrapUp && runSource === "turn" && turn.isLeaving && queueCount === 0 && !limited && reviewCount === 0 && !rows.includes("account");
+    !wrapUp && runSource === "turn" && turn.isLeaving && queueCount === 0 && !limited && reviewCount === 0 && !rows.includes("account") && !planUnfinished;
 
   return (
     <section
@@ -274,8 +281,8 @@ export const ComposerShelf = memo(function ComposerShelf(props: {
             <AgentRunBar
               panelKeep={panel?.keep}
               detailToggle={detailToggle}
-              todo={todo}
               plan={plan}
+              planShownElsewhere={hasPlan}
               subagents={delegates.rows}
               delegatedChildren={delegates.children}
               reasonShownElsewhere={signOffShown}
@@ -291,45 +298,27 @@ export const ComposerShelf = memo(function ComposerShelf(props: {
               onStop={onStop}
             />
           ) : null}
-          {detailOpenInline && !separatePlan ? (
-            <ShelfPlan
-              key={`${taskId}:${plan?.turnId ?? turn.surfaceKey}`}
-              items={planItems}
-              live={Boolean(liveTurnId) && !turnProps?.activity?.pendingInteraction}
-            />
-          ) : null}
           {activityInline && turnProps ? (
             <TurnActivitySurface
               key={turn.surfaceKey}
               {...turnProps}
-              todos={planItems.length > 0 ? NO_TODOS : turnProps.todos}
+              todos={hasPlan ? NO_TODOS : turnProps.todos}
               variant="docked"
               chrome="list"
             />
           ) : null}
         </ShelfRow>
       ) : null}
-      {separatePlan && todo ? (
+      {hasPlan ? (
         <ShelfRow joining={shownBefore.current}>
-          <Button
-            type="button"
-            size="sm"
-            variant="quiet"
-            xstyle={[styles.planButton, styles.planRow]}
-            aria-expanded={separateOpen}
-            onClick={() => {
-              if (detailOpenInline) setOpen(false);
-              setExpandedPlan(separateOpen ? null : planKey);
-            }}
-          >
-            {turn.remainingPlan ? i18n.t("composer:shelfPlan.remaining") : i18n.t("ui:plan.plan")}
-            <span className={sx(styles.planStep)}>{step?.content}</span>
-            <ShelfTodoProgressView progress={todo} />
-            {separateOpen ? <ChevronDown aria-hidden /> : <ChevronUp aria-hidden />}
-          </Button>
-          {separateOpen ? (
-            <ShelfPlan key={planKey} items={planItems} live={Boolean(liveTurnId) && !cardOwnsFocus && !props.approvalShown} />
-          ) : null}
+          <ShelfPlan
+            key={planKey}
+            items={planItems}
+            live={Boolean(liveTurnId) && !cardOwnsFocus && !props.approvalShown}
+            open={planOpen}
+            onToggle={togglePlan}
+            title={turn.remainingPlan && !agentRun ? i18n.t("composer:shelfPlan.remaining") : undefined}
+          />
         </ShelfRow>
       ) : null}
       {limited && usageLimitPause ? (

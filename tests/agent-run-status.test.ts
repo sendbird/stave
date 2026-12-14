@@ -55,7 +55,7 @@ describe("agent run state", () => {
     });
   });
 
-  test("a run's duration reads like any elapsed span, as Fleet reads a task", () => {
+  test("a run's duration reads like any elapsed span, as Bridge reads a task", () => {
     const detail = runs.working;
     const created = Date.parse(detail.agentRun.createdAt);
     expect(agentRunDuration({ ...detail, agentRun: { ...detail.agentRun, state: "running" } }, created + 12_000)).toBe("12s");

@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { seedFleetScale } from "./fleet-scale.fixture";
+import { seedBridgeScale } from "./bridge-scale.fixture";
 
 for (const [locale, theme, density] of [
   ["en", "light", "regular"],
@@ -12,7 +12,7 @@ for (const [locale, theme, density] of [
         kind: "task.user_input_requested",
         title: "Waiting for an answer",
         body: "Which option should we use?",
-        repositoryPath: "/tmp/fleet-scale/repository-0",
+        repositoryPath: "/tmp/bridge-scale/repository-0",
         repositoryName: "Repository 0",
         workspaceId: "scale-workspace-0",
         workspaceName: "Workspace 0",
@@ -27,12 +27,12 @@ for (const [locale, theme, density] of [
         expiresAt: null,
       }))));
     });
-    await seedFleetScale(page, { workspaces: 2, tasksPerWorkspace: 1 });
+    await seedBridgeScale(page, { workspaces: 2, tasksPerWorkspace: 1 });
     const sidebar = page.getByTestId("project-workspace-sidebar");
-    const toggle = sidebar.getByTestId("toggle-project-/tmp/fleet-scale/repository-0");
+    const toggle = sidebar.getByTestId("toggle-project-/tmp/bridge-scale/repository-0");
     const row = toggle.locator("..");
     const alert = row.getByTestId("project-attention-Repository 0");
-    const more = row.getByTestId("project-actions-/tmp/fleet-scale/repository-0");
+    const more = row.getByTestId("project-actions-/tmp/bridge-scale/repository-0");
     const actionGroup = more.locator("..");
     const actions = actionGroup.getByRole("button", { includeHidden: true });
     const menu = actionGroup.locator('button[aria-haspopup="menu"]');
@@ -118,7 +118,7 @@ for (const [locale, theme, density] of [
     await toggle.click();
     await alert.press("Enter");
     expect(await page.evaluate(() => Reflect.get(window, "capturedRequest"))).toMatchObject({
-      repositoryPath: "/tmp/fleet-scale/repository-0", workspaceId: "scale-workspace-0",
+      repositoryPath: "/tmp/bridge-scale/repository-0", workspaceId: "scale-workspace-0",
       taskId: "scale-0000", target: { kind: "request", requestId: "question-0" },
     });
   });

@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { ExchangeDetail } from "@/components/delegation/ExchangeDetail";
 import { TaskExecutionSummarySurface } from "@/components/layout/TaskExecutionSummarySurface";
 import { fromDelegatedTask } from "@/lib/delegation/exchange";
-import { buildTaskExecutionSummary } from "@/lib/fleet/task-execution-summary";
+import { buildTaskExecutionSummary } from "@/lib/bridge/task-execution-summary";
 
 /**
  * A detail surface reads spend to the hundredth of a cent, so a small run's

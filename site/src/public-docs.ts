@@ -349,9 +349,9 @@ export const PUBLIC_DOC_SECTIONS: PublicDocSection[] = [
         previewImage: "screenshots/guide/en/notifications.png",
       },
       {
-        routePath: "fleet-needs-me",
-        sourcePath: "docs/features/fleet-needs-me.md",
-        title: "Fleet Action Required",
+        routePath: "bridge-needs-me",
+        sourcePath: "docs/features/bridge-needs-me.md",
+        title: "Bridge",
         description:
           "Work through questions, approvals, failed runs, results, and pull request blockers across every workspace.",
       },

@@ -8,7 +8,7 @@ import { expect, test, type Page } from "@playwright/test";
 type SeededApproval = { requestId: string; description: string; input: string };
 
 const APPROVAL_A = { requestId: "approval-a", description: "Read the environment file", input: "cat .env" };
-const APPROVAL_B = { requestId: "approval-b", description: "Run the focused tests", input: "bun test tests/fleet" };
+const APPROVAL_B = { requestId: "approval-b", description: "Run the focused tests", input: "bun test tests/bridge" };
 
 async function seedTwoApprovals(page: Page) {
   await seedApprovals(page, [APPROVAL_A, APPROVAL_B]);

@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import type { CompareRunVariant } from "@/lib/compare-runs";
 import { describeCompareVariantProgress } from "@/lib/compare-run-progress";
-import { buildTaskExecutionSummary } from "@/lib/fleet/task-execution-summary";
+import { buildTaskExecutionSummary } from "@/lib/bridge/task-execution-summary";
 import { useAppStore } from "@/store/app.store";
 import type { ChatMessage } from "@/types/chat";
 

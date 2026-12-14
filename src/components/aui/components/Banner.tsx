@@ -1,7 +1,6 @@
 import * as stylex from "@stylexjs/stylex";
 import * as React from "react";
 
-import { surfaceChrome } from "../recipes/surface-chrome";
 import { themeProps, themeSlotProps } from "../theming/theme-props";
 import { vars } from "../tokens/tokens.stylex";
 import { cx, sx, type XstyleProp } from "../utils/stylex";
@@ -96,7 +95,7 @@ export function BannerRoot({
       <Icon
         aria-hidden
         {...themeSlotProps("banner", "media")}
-        className={sx(surfaceChrome.leadingGlyphNudge, toneIconStyles[tone])}
+        className={sx(styles.media, toneIconStyles[tone])}
         size={18}
       />
       <div className={sx(styles.copy)}>{copy}</div>
@@ -212,6 +211,9 @@ const styles = stylex.create({
   iconSuccess: { color: vars["--aui-color-success"] },
   iconWarning: { color: vars["--aui-color-warning"] },
   iconDanger: { color: vars["--aui-color-danger"] },
+  media: {
+    blockSize: `calc(${vars["--aui-font-size-body"]} * ${vars["--aui-line-height-tight"]})`,
+  },
   copy: {
     display: "grid",
     gap: vars["--aui-space-4"],

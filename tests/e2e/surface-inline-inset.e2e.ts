@@ -70,13 +70,13 @@ for (const theme of ["light", "dark"]) {
 
 test("Bridge header, filters and conversation rows share the 16px inset", async ({ page }) => {
   await page.addInitScript(() => {
-    const repositoryPath = "/tmp/fleet-inset";
+    const repositoryPath = "/tmp/bridge-inset";
     const updatedAt = new Date().toISOString();
     const tasks = [{ id: "task-1", title: "Task 1", provider: "codex", updatedAt, unread: false, archivedAt: null, controlMode: "interactive", controlOwner: "stave" }];
     const workspace = { id: "ws", name: "ws", updatedAt };
     const snapshot = { activeTaskId: "task-1", tasks, messagesByTask: {}, openTaskTabIds: ["task-1"] };
     localStorage.setItem("stave:workspace-fallback:v1", JSON.stringify([{ ...workspace, snapshot }]));
-    localStorage.setItem("stave-store", JSON.stringify({ state: { ...snapshot, repositoryPath, repositoryName: "Fleet inset", workspaces: [workspace],
+    localStorage.setItem("stave-store", JSON.stringify({ state: { ...snapshot, repositoryPath, repositoryName: "Bridge inset", workspaces: [workspace],
       activeWorkspaceId: workspace.id, workspacePathById: { [workspace.id]: repositoryPath }, workspaceDefaultById: { [workspace.id]: true } }, version: 0 }));
     (window as unknown as { api: unknown }).api = { provider: { streamTurn: async () => [] }, terminal: { runCommand: async () => ({ ok: true, code: 0, stdout: "", stderr: "" }) },
       sourceControl: { getStatus: async () => ({ ok: true, branch: "main", items: [], hasConflicts: false, stderr: "" }), getHistory: async () => ({ ok: true, items: [], stderr: "" }) } };

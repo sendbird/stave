@@ -24,14 +24,13 @@ export const truncationWarningStyles = stylex.create({
     fontSize: "0.875em",
   },
   icon: {
-    marginTop: vars["--aui-space-2"],
+    lineHeight: vars["--aui-line-height-tight"],
     flexShrink: 0,
     width: vars["--aui-control-icon-size-md"],
-    height: vars["--aui-control-icon-size-md"],
+    height: "1lh",
   },
   iconCompact: {
     width: vars["--aui-control-icon-size-sm"],
-    height: vars["--aui-control-icon-size-sm"],
   },
   body: {
     minWidth: 0,

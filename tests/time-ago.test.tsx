@@ -8,7 +8,7 @@ import { RunHistoryRow } from "@/components/session/TaskResultReviews";
 import { describeReturnSummary } from "@/components/session/return-summary/return-summary.utils";
 import { RelativeTime } from "@/components/system/RelativeTime";
 import { Accordion } from "@/components/ui/accordion";
-import type { FleetInboxEntry } from "@/lib/fleet/inbox-model";
+import type { BridgeInboxEntry } from "@/lib/bridge/inbox-model";
 import { emptyResumeBriefFields } from "@/lib/workspace-resume-brief";
 
 const AHEAD_MS = 3 * 60 * 60_000;
@@ -36,7 +36,7 @@ describe("a past event stamped ahead of the clock reads just now", () => {
       title: "Add CSV export", detail: null, repositoryPath: null, repositoryName: null,
       workspaceId: "ws-1", workspaceName: "main", taskId: "task-1",
       at: new Date(Date.now() + AHEAD_MS).toISOString(), unread: false, error: false,
-    } as unknown as FleetInboxEntry;
+    } as unknown as BridgeInboxEntry;
     const html = renderToStaticMarkup(createElement(InboxRow, { entry, triggerId: "row-1", triggerLabel: "Add CSV export", onActivate: () => {} }));
     expect(html).toContain(">just now<");
   });

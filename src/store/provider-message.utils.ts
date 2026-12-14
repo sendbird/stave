@@ -169,7 +169,7 @@ export function findLatestPendingApproval(args: {
  * single `pendingInteraction` hint: answering one of two approvals leaves the
  * other open. Only the turn's own rows count, so a prompt an earlier turn left
  * behind never raises it. An async question blocks no turn (it can outlive
- * the one that asked), so it never raises the hint; Fleet still counts it.
+ * the one that asked), so it never raises the hint; Bridge still counts it.
  */
 export function remainingPendingInteraction(
   messages: ChatMessage[] | undefined,

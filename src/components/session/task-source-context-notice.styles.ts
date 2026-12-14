@@ -70,9 +70,8 @@ export const taskSourceContextNoticeStyles = stylex.create({
     color: vars["--aui-color-text"],
   },
   staleIcon: {
-    marginTop: "0.125rem",
     width: 14,
-    height: 14,
+    height: "1lh",
     flexShrink: 0,
     color: vars["--aui-color-warning"],
   },

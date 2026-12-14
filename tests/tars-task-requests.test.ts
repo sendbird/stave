@@ -258,7 +258,7 @@ describe("Task operation rules", () => {
 test("the tray never confirms an answer in the task: only the conversation card, which shows it, does", async () => {
   const { tarsCardActions } = await import("../src/lib/tars/tray-model");
   const decision = (operation: TarsControlOperation) => ({ responsibilityId: "r", messageId: "m", actionIndex: 0, operation, expectedRevision: 1, proposedAt: NOW });
-  const card = (operation: TarsControlOperation) => ({ controls: ["pause", "takeover", "cancel"] as TarsControlOperation[], fleetTarget: null,
+  const card = (operation: TarsControlOperation) => ({ controls: ["pause", "takeover", "cancel"] as TarsControlOperation[], bridgeTarget: null,
     attention: [{ item: { kind: "tars-decision" } as never, decision: decision(operation) }] });
   expect(tarsCardActions(card("approve")).primary).toEqual({ kind: "control", operation: "pause" });
   expect(tarsCardActions(card("message")).more.some((action) => action.kind === "confirm")).toBe(false);

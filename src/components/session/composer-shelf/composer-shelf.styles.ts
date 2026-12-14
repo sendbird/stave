@@ -133,19 +133,6 @@ export const shelfStyles = stylex.create({
     WebkitLineClamp: 2,
   },
   /**
-   * The tool call under a plan step: the thought's slot (composed after
-   * `thought`, so it keeps that alignment), on one line and upright, so the
-   * shelf stays two lines high.
-   */
-  action: {
-    display: "block",
-    fontStyle: "normal",
-    overflowWrap: "normal",
-    textOverflow: "ellipsis",
-    whiteSpace: "nowrap",
-    WebkitLineClamp: "unset",
-  },
-  /**
    * A wrapper inside the mark centers its glyph as a flex box. A bare span is
    * a block with a text line, so an inline-flex loader in it rides the font's
    * baseline and strut and lands off the row's center.

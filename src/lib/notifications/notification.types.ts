@@ -112,7 +112,7 @@ export function isNotificationPendingAttention(
 /**
  * Rows retention never drops while they still hold: an unanswered request,
  * and an agent run's notification for the stop it is in now. That stop's row
- * is its dedupe record; Fleet re-reads active runs at launch, so losing the
+ * is its dedupe record; Bridge re-reads active runs at launch, so losing the
  * row raised the same stop as new on every restart. Batched sign-off
  * reminders (`source: "agent-run-reminder"`) age out like other history.
  * The SQLite store states the same rule as `KEPT_UNTIL_RESOLVED_SQL`.
@@ -126,7 +126,7 @@ export function isNotificationKeptUntilResolved(
 
 /**
  * Unresolved rows Stave raises again from live state at every launch: an
- * agent run's current stop (Fleet) and an open Tars request (Tars sync). The
+ * agent run's current stop (Bridge) and an open Tars request (Tars sync). The
  * row is the only record that it was raised, so removing it brings it back as
  * new. A completed Tars result (`tarsCompletion`) is not one: Tars sync treats
  * completed work as seen at launch and never raises it again.

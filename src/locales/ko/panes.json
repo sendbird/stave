@@ -31,8 +31,8 @@
     "pdfPageFailed": "이 페이지를 표시할 수 없습니다."
   },
   "paneHeaderActions": {
-    "backToFleetView": "브리지로 돌아가기",
-    "fleetView": "브리지",
+    "backToBridgeView": "브리지로 돌아가기",
+    "bridgeView": "브리지",
     "createNewPaneTab": "새 패널 탭 생성",
     "newTask": "새 작업",
     "newCLISession": "새 CLI 세션",

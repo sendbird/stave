@@ -6,7 +6,7 @@
  * the run has sat in its wait, when Stave last looked at what it waits for,
  * a delegate that needs the user, and delegated work that finished without
  * the run moving on. Every surface that shows a waiting run (the composer
- * shelf, the Fleet card, the Progress tab) reads them from here so the three
+ * shelf, the Bridge card, the Progress tab) reads them from here so the three
  * never disagree.
  *
  * Pure: the clock is an argument.
@@ -38,7 +38,7 @@ export const EVENT_WAIT_OBSERVATION_STALE_MS = 3 * 60_000;
 /** How long after its delegated work ended a run is expected to have moved on. */
 export const DELEGATED_WAIT_RESUME_GRACE_MS = 60_000;
 
-/** How long a wait has run, in the shared duration words, as Fleet reads it. */
+/** How long a wait has run, in the shared duration words, as Bridge reads it. */
 export function formatWaitDuration(ms: number): string {
   return formatDuration(ms);
 }
@@ -151,7 +151,7 @@ export function describeDelegatedWait(args: DelegatedWaitSources & {
 }
 
 /**
- * Everything a compact surface (a Fleet card, the Progress tab's status line)
+ * Everything a compact surface (a Bridge card, the Progress tab's status line)
  * says about a waiting run: the waited count and the notes, warnings first.
  * Null `since` when the run does not wait for an event.
  */

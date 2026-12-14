@@ -135,3 +135,44 @@ test("the run transcript renders the prompt and the run with the conversation's 
   expect(html).toContain("data-turn-model-chip");
   expect(html.indexOf("Tighten the sidebar")).toBeLessThan(html.indexOf("gaps are"));
 });
+
+test("a past turn keeps history folded, lists its interim messages and folds settled subagents", async () => {
+  const { useAppStore } = await import("@/store/app.store");
+  // Static rendering reads the store's server snapshot, which is its initial state.
+  const settings = useAppStore.getInitialState().settings;
+  const previous = settings.showInterimMessages;
+  settings.showInterimMessages = true;
+  try {
+    const messages: ChatMessage[] = [{
+      id: "a",
+      role: "assistant",
+      model: "claude-sonnet-5",
+      providerId: "claude-code",
+      content: "",
+      turnId: "turn",
+      parts: [
+        { type: "text", text: "Reading the sidebar first." },
+        { type: "tool_use", toolUseId: "read", toolName: "Read", input: JSON.stringify({ file_path: "a.ts" }), state: "output-available", output: "ok" },
+        {
+          type: "tool_use", toolUseId: "agent", toolName: "Task", state: "output-available", output: "Two call sites.",
+          input: JSON.stringify({ description: "Find callers", subagent_type: "Explore" }),
+        },
+        { type: "text", text: "Tightened the gaps." },
+      ],
+    } as ChatMessage];
+    const html = renderToStaticMarkup(
+      createElement(RunTurnTranscript, { messages, taskId: "task", turnId: "turn" }),
+    );
+    expect(html).toMatch(/<button[^>]*aria-expanded="false"[^>]*data-trace-anchor="header"/);
+    expect(html).toContain("data-trace-interim-notes");
+    expect(html.split("Reading the sidebar first.").length - 1).toBe(1);
+    expect(html.indexOf("Reading the sidebar first.")).toBeLessThan(html.indexOf("Tightened the gaps."));
+    // A settled subagent folds into its one line; nothing in a past turn asks for action.
+    expect(html).toMatch(/data-testid="message-subagents" data-folded=""/);
+    expect(html).toMatch(/<button[^>]*aria-expanded="false"[^>]*data-subagent-fold-trigger=""/);
+    expect(html).toContain("All results received");
+    expect(html).not.toContain('data-testid="exchange-row"');
+  } finally {
+    settings.showInterimMessages = previous;
+  }
+});

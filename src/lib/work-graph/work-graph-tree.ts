@@ -8,7 +8,7 @@ import {
 
 /**
  * How the graph reads on a screen: a depth-annotated tree for the Turn Activity
- * surface, a one-line summary for Fleet, and the rule that decides which
+ * surface, a one-line summary for Bridge, and the rule that decides which
  * per-agent controls a node may offer.
  *
  * Pure and React-free on purpose — the ordering, the counts, and above all the
@@ -123,7 +123,7 @@ export function buildWorkGraphTree(graph: WorkGraph): WorkGraphTreeRow[] {
   // Anything the walk could not reach — a parent cycle the reducer did not get
   // to re-root, or any other malformed chain — is surfaced at the top level
   // rather than dropped: an agent shown in the wrong place is still better
-  // than one that vanished from both the tree and the Fleet count.
+  // than one that vanished from both the tree and the Bridge count.
   for (const key of graph.orderedNodeKeys) {
     if (!visited.has(key) && key !== graph.rootKey) {
       walk(key, 1);
@@ -141,14 +141,14 @@ export interface WorkGraphSummary {
   completedCount: number;
   /** Deepest nesting level present, 0 when the graph is flat. */
   maxDepth: number;
-  /** One line for Fleet, e.g. `3 agents · 1 blocked`. */
+  /** One line for Bridge, e.g. `3 agents · 1 blocked`. */
   label: string;
 }
 
 /**
- * The compact Fleet line.
+ * The compact Bridge line.
  *
- * Fleet shows many tasks at once, so this deliberately reports only what would
+ * Bridge shows many tasks at once, so this deliberately reports only what would
  * make someone open the task: how much is in flight, and whether anything is
  * stuck on them. A blocked agent leads because it is the only state a person
  * can act on from the list.

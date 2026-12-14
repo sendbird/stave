@@ -92,7 +92,7 @@ function notifyMemoryChanged() {
   window.dispatchEvent(new Event(REPOSITORY_MEMORY_CHANGED_EVENT));
 }
 
-/** The task a memory came from, in its own workspace: the same way Fleet and a delegated child open one. */
+/** The task a memory came from, in its own workspace: the same way Bridge and a delegated child open one. */
 function openSourceTask(task: RepositoryMemorySourceTask, repositoryPath: string) {
   void useAppStore.getState().focusTaskAttention({
     taskId: task.taskId,

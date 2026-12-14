@@ -40,7 +40,11 @@ export const tarsDecisionStyles = stylex.create({
   keys: { display: "inline-flex", alignItems: "center", gap: vars["--aui-space-4"], flexShrink: 0 },
   /** What it does to which work, then a tag only when it says something the buttons do not (it can't be undone, the work is still being checked). Narrow, the tags wrap under the heading. */
   confirmHeader: { display: "flex", flexWrap: "wrap", alignItems: "flex-start", columnGap: vars["--aui-space-12"], rowGap: vars["--aui-space-8"], minWidth: 0 },
-  icon: { flexShrink: 0 },
+  icon: {
+    flexShrink: 0,
+    blockSize: `calc(${TEXT} * ${TEXT_LEADING})`,
+    inlineSize: `calc(${TEXT} * ${TEXT_LEADING})`,
+  },
   heading: { display: "flex", flexDirection: "column", alignItems: "flex-start", gap: vars["--aui-space-4"], flex: "1 1 14rem", minWidth: 0 },
   title: { margin: 0, minWidth: 0, color: vars["--aui-color-text"], fontSize: TEXT, fontWeight: vars["--aui-font-weight-medium"], lineHeight: TEXT_LEADING, overflowWrap: "anywhere" },
   /** The work the decision is about: a question's "About …" line, a confirmation's work chip. */

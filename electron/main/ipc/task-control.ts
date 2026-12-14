@@ -1,9 +1,9 @@
-import { FleetArchiveArgsSchema, FleetArchiveResultSchema } from "../../../src/lib/fleet/host-control";
+import { BridgeArchiveArgsSchema, BridgeArchiveResultSchema } from "../../../src/lib/bridge/host-control";
 import { isTaskManaged } from "../../../src/lib/tasks";
 import { findTarsResponsibility } from "../../../src/lib/tars/ownership";
-import { FleetStopPreviewArgsSchema, FleetStopPreviewResultSchema } from "../../../src/lib/fleet/host-control";
-import { stopFleetChildren } from "./fleet-stop-children";
-import { FleetTaskControlArgsSchema, FleetTaskControlResultSchema, FleetStopChildrenResultSchema } from "../../../src/lib/fleet/host-control";
+import { BridgeStopPreviewArgsSchema, BridgeStopPreviewResultSchema } from "../../../src/lib/bridge/host-control";
+import { stopBridgeChildren } from "./bridge-stop-children";
+import { BridgeTaskControlArgsSchema, BridgeTaskControlResultSchema, BridgeStopChildrenResultSchema } from "../../../src/lib/bridge/host-control";
 import { getDelegatedTaskCoordinator } from "../runs/delegated-task-coordinator-instance";
 import { ensurePersistenceReady } from "../state";
 import { ipcMain } from "electron";
@@ -21,45 +21,45 @@ const TaskTakeOverArgsSchema = z
 export function registerTaskControlHandlers() {
   ipcMain.handle("task-control:archive", async (_event, raw: unknown) => {
     try {
-      const args = FleetArchiveArgsSchema.parse(raw);
-      return FleetArchiveResultSchema.parse((await ensurePersistenceReady()).archiveFleetTask(args));
+      const args = BridgeArchiveArgsSchema.parse(raw);
+      return BridgeArchiveResultSchema.parse((await ensurePersistenceReady()).archiveBridgeTask(args));
     } catch {
-      return FleetArchiveResultSchema.parse({ ok: false, reason: "failed" });
+      return BridgeArchiveResultSchema.parse({ ok: false, reason: "failed" });
     }
   });
   ipcMain.handle("task-control:preview-stop", async (_event, raw: unknown) => {
     try {
-      const args = FleetStopPreviewArgsSchema.parse(raw);
+      const args = BridgeStopPreviewArgsSchema.parse(raw);
       const store = await ensurePersistenceReady();
-      const result = store.previewFleetStop(args);
+      const result = store.previewBridgeStop(args);
       const responsibilities = store.tars.snapshot().responsibilities;
       for (const item of result.items) {
         const task = store.loadWorkspaceShell({ workspaceId: item.workspaceId })?.tasks.find((candidate) => candidate.id === item.taskId);
         item.owned = Number(Boolean(task && (isTaskManaged({ controlMode: task.controlMode ?? "interactive" }) || findTarsResponsibility(responsibilities, item))));
       }
       result.owned = result.items.reduce((sum, item) => sum + item.owned, 0);
-      return FleetStopPreviewResultSchema.parse(result);
+      return BridgeStopPreviewResultSchema.parse(result);
     } catch {
-      return FleetStopPreviewResultSchema.parse({ ok: false, turns: 0, children: 0, runs: 0, owned: 0, items: [], reason: "preview-failed" });
+      return BridgeStopPreviewResultSchema.parse({ ok: false, turns: 0, children: 0, runs: 0, owned: 0, items: [], reason: "preview-failed" });
     }
   });
   ipcMain.handle("task-control:delete-permanently", async (_event, raw: unknown) => {
     try {
-      const args = FleetTaskControlArgsSchema.parse(raw);
+      const args = BridgeTaskControlArgsSchema.parse(raw);
       const store = await ensurePersistenceReady();
       store.removeTaskFromWorkspace({ ...args, permanently: true });
-      return FleetTaskControlResultSchema.parse({ ok: true });
+      return BridgeTaskControlResultSchema.parse({ ok: true });
     } catch (error) {
-      return FleetTaskControlResultSchema.parse({ ok: false, reason: error instanceof z.ZodError ? "invalid-request" : "protected" });
+      return BridgeTaskControlResultSchema.parse({ ok: false, reason: error instanceof z.ZodError ? "invalid-request" : "protected" });
     }
   });
   ipcMain.handle("task-control:stop-children", async (_event, raw: unknown) => {
     try {
-      const args = FleetTaskControlArgsSchema.parse(raw);
+      const args = BridgeTaskControlArgsSchema.parse(raw);
       const store = await ensurePersistenceReady();
-      return FleetStopChildrenResultSchema.parse(await stopFleetChildren(store, getDelegatedTaskCoordinator(), args));
+      return BridgeStopChildrenResultSchema.parse(await stopBridgeChildren(store, getDelegatedTaskCoordinator(), args));
     } catch (error) {
-      return FleetStopChildrenResultSchema.parse({ ok: false, stopped: 0, skipped: [], reason: error instanceof z.ZodError ? "invalid-request" : "failed" });
+      return BridgeStopChildrenResultSchema.parse({ ok: false, stopped: 0, skipped: [], reason: error instanceof z.ZodError ? "invalid-request" : "failed" });
     }
   });
 

@@ -11,8 +11,8 @@ import {
   unsettleWorkspaceRecord,
   type WorkspaceSettlementRecord,
   type WorkspaceSettlementSignals,
-} from "@/lib/fleet/workspace-settlement";
-import { buildSidebarWorkQueueSections } from "@/lib/fleet/sidebar-work-queue";
+} from "@/lib/bridge/workspace-settlement";
+import { buildSidebarWorkQueueSections } from "@/lib/bridge/sidebar-work-queue";
 import { createWorkspaceSettlementActions } from "@/store/app-store-workspace-settlement-actions";
 import type { AppState } from "@/store/app-store.types";
 

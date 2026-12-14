@@ -97,7 +97,7 @@ function createContext(
       openInGhostty: async () => {},
       openInTerminal: async () => {},
       openInVSCode: async () => {},
-      openFleetView: () => {},
+      openBridgeView: () => {},
       openAutomationCenter: () => {},
       openAgents: () => {},
       openAgentPerformance: () => {},
@@ -226,7 +226,7 @@ describe("command palette registry", () => {
     expect(
       actions.some(
         (item) =>
-          item.id === "navigation.fleet-view" && item.shortcut === "Cmd+K F",
+          item.id === "navigation.bridge-view" && item.shortcut === "Cmd+K F",
       ),
     ).toBe(true);
     expect(
@@ -250,17 +250,17 @@ describe("command palette registry", () => {
     expect(actions.find((item) => item.id === "workspace.kickoff")?.icon).toBe(
       Rocket,
     );
-    // One icon, one destination: the grid is Fleet View, the robot is Agents,
+    // One icon, one destination: the grid is Bridge View, the robot is Agents,
     // and tasks have their own icon.
-    const fleet = actions.find((item) => item.id === "navigation.fleet-view");
-    expect(fleet?.icon).toBe(ListChecks);
-    expect(fleet?.keywords).not.toContain("agents");
+    const bridge = actions.find((item) => item.id === "navigation.bridge-view");
+    expect(bridge?.icon).toBe(ListChecks);
+    expect(bridge?.keywords).not.toContain("agents");
     expect(actions.find((item) => item.id === "navigation.agents")?.icon).toBe(Bot);
     expect(actions.find((item) => item.id === "task.new")?.icon).toBe(MessageSquarePlus);
     expect(actions.find((item) => item.id === "task.select.task-2")?.icon).toBe(MessagesSquare);
     expect(
       actions.filter((item) => item.icon === ListChecks).map((item) => item.id),
-    ).toEqual(["navigation.fleet-view"]);
+    ).toEqual(["navigation.bridge-view"]);
     expect(actions.find((item) => item.id === "view.show-scripts")?.title).toBe(
       "Show Runner",
     );
@@ -648,7 +648,7 @@ describe("command palette registry", () => {
 test("discovery commands remain available without developer mode", () => {
   const context = createContext();
   const actions = buildCommandPaletteGroups(context).flatMap((group) => group.items);
-  for (const id of ["navigation.resources", "navigation.secret-requests", "navigation.pr-check-back", "workspaces.cleanup", "navigation.fleet-view", "navigation.agents", "navigation.results", "task.compare-providers"]) {
+  for (const id of ["navigation.resources", "navigation.secret-requests", "navigation.pr-check-back", "workspaces.cleanup", "navigation.bridge-view", "navigation.agents", "navigation.results", "task.compare-providers"]) {
     const action = actions.find((item) => item.id === id);
     expect(action, id).toBeDefined();
     expect(action?.subtitle, id).toBeTruthy();

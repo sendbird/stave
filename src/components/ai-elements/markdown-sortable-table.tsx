@@ -16,6 +16,11 @@ import { sx } from "@/components/aui/utils/stylex";
 import { TextField } from "@/components/aui/components/TextField";
 import { TableCell, TableRow } from "@/components/ui/table";
 import {
+  tableCopyModelFromHast,
+  tableToMarkdown,
+  tableToTsv,
+} from "@/lib/markdown/table-copy";
+import {
   TABLE_FILTER_ROW_THRESHOLD,
   nextTableSort,
   visibleTableRowIndices,
@@ -24,6 +29,9 @@ import {
   type TableSortState,
 } from "@/lib/markdown/table-sort";
 import { chatType } from "./chat-type.stylex";
+import { localStack } from "@/lib/ui-layers.stylex";
+import { markdownTableMarker } from "./markdown-table.stylex";
+import { TableCopyMenu } from "./table-copy-menu";
 
 interface MarkdownTableSortValue {
   headerCells: readonly Element[];
@@ -51,43 +59,79 @@ function headerCellsOf(table: Element): Element[] {
 }
 
 /**
- * A reply's table whose cells are plain text: its headers sort the rows
- * (ascending, descending, then back to the written order) and, past
+ * A finished table in a reply. Its copy menu copies the rows on screen, in
+ * their current order, as Markdown (each cell's source, so links and code
+ * survive) or as TSV. A table with a filter row keeps the menu in that row; a
+ * short one floats it over its top corner on hover or focus, so the table
+ * keeps the paragraph spacing around it.
+ *
+ * When its cells are plain text (`table` is set) its headers also sort the
+ * rows (ascending, descending, then back to the written order) and, past
  * {@link TABLE_FILTER_ROW_THRESHOLD} rows, a field above it filters them.
  * The cells keep the Markdown rendering; only the row order and visibility
  * change.
  */
 export function SortableMarkdownTable(props: {
   node: Element;
-  table: PlainTable;
-  /** Draws the table; `toolbar` goes inside the same wide breakout, on the table's edges. */
-  renderTable: (children: ReactNode, toolbar?: ReactNode) => ReactNode;
+  /** The table's plain text, or null when a cell holds links, code or math (no sorting). */
+  table: PlainTable | null;
+  /** The Markdown the table was rendered from, for the cells' source. */
+  source?: string;
+  /**
+   * Draws the table; `toolbar` goes inside the same wide breakout, on the
+   * table's edges, and `overlay` over its corner (see {@link markdownTableFrameXstyle}).
+   */
+  renderTable: (children: ReactNode, toolbar?: ReactNode, overlay?: ReactNode) => ReactNode;
   children?: ReactNode;
 }) {
   useTranslation();
   const filterId = useId();
   const [sort, setSort] = useState<TableSortState | null>(null);
   const [query, setQuery] = useState("");
-  const { node, table } = props;
+  const { node, table, source } = props;
   const headerCells = useMemo(() => headerCellsOf(node), [node]);
+  // A table with no body rows has nothing to copy.
+  const copyModel = useMemo(() => {
+    const model = tableCopyModelFromHast(node, source);
+    return model && model.rows.length > 0 ? model : null;
+  }, [node, source]);
   const visibleRows = useMemo(
-    () => visibleTableRowIndices(table.rows, sort, query),
-    [query, sort, table.rows],
+    () => (table ? visibleTableRowIndices(table.rows, sort, query) : null),
+    [query, sort, table],
   );
-  const value = useMemo<MarkdownTableSortValue>(
-    () => ({
-      headerCells,
-      sort,
-      onSort: (column) => setSort((current) => nextTableSort(current, column)),
-      visibleRows,
-      columnCount: table.columns.length,
-    }),
-    [headerCells, sort, table.columns.length, visibleRows],
+  const value = useMemo<MarkdownTableSortValue | null>(
+    () =>
+      table && visibleRows
+        ? {
+            headerCells,
+            sort,
+            onSort: (column) => setSort((current) => nextTableSort(current, column)),
+            visibleRows,
+            columnCount: table.columns.length,
+          }
+        : null,
+    [headerCells, sort, table, visibleRows],
   );
-  const filterable = table.rows.length > TABLE_FILTER_ROW_THRESHOLD;
+  const filterable = table !== null && table.rows.length > TABLE_FILTER_ROW_THRESHOLD;
+  const totalRows = copyModel?.rows.length ?? 0;
+  const copyRows = useMemo(
+    () => visibleRows ?? Array.from({ length: totalRows }, (_, index) => index),
+    [totalRows, visibleRows],
+  );
 
-  const filter = filterable ? (
-    <div className={sx(styles.filterBar)}>
+  const copyMenu = copyModel ? (
+    <TableCopyMenu
+      rowCount={copyRows.length}
+      totalRows={totalRows}
+      sorted={sort !== null}
+      size={filterable ? "sm" : "xs"}
+      getMarkdown={() => tableToMarkdown(copyModel, copyRows)}
+      getTsv={() => tableToTsv(copyModel, copyRows)}
+    />
+  ) : null;
+
+  const toolbar = filterable ? (
+    <div className={sx(styles.filterBar)} data-markdown-table-toolbar="">
       <TextField
         controlOnly
         size="sm"
@@ -102,18 +146,23 @@ export function SortableMarkdownTable(props: {
       {query.trim() ? (
         <span className={sx(styles.filterCount)} aria-live="polite">
           {i18n.t("composer:richBlock.tableFilterCount", {
-            shown: visibleRows.length,
-            total: table.rows.length,
+            shown: copyRows.length,
+            total: totalRows,
           })}
         </span>
       ) : null}
+      {copyMenu ? <span className={sx(styles.copySlot)}>{copyMenu}</span> : null}
     </div>
   ) : null;
+  const overlay = !filterable && copyMenu ? (
+    <div className={sx(styles.overlay)} data-markdown-table-overlay="">{copyMenu}</div>
+  ) : null;
 
-  return (
-    <MarkdownTableSortContext.Provider value={value}>
-      {props.renderTable(props.children, filter)}
-    </MarkdownTableSortContext.Provider>
+  const rendered = props.renderTable(props.children, toolbar, overlay);
+  return value ? (
+    <MarkdownTableSortContext.Provider value={value}>{rendered}</MarkdownTableSortContext.Provider>
+  ) : (
+    rendered
   );
 }
 
@@ -156,9 +205,40 @@ export function MarkdownTableBodyRows(props: { children?: ReactNode }) {
 const styles = stylex.create({
   filterBar: {
     display: "flex",
+    flexWrap: "wrap",
     alignItems: "center",
     gap: vars["--aui-space-8"],
     marginBottom: vars["--aui-space-8"],
+    minInlineSize: 0,
+  },
+  copySlot: {
+    display: "flex",
+    marginInlineStart: "auto",
+  },
+  frame: {
+    position: "relative",
+    minInlineSize: 0,
+  },
+  // Over the header row's end, on the surface so it covers the label beneath.
+  overlay: {
+    position: "absolute",
+    insetBlockStart: vars["--aui-space-4"],
+    insetInlineEnd: vars["--aui-space-4"],
+    zIndex: localStack["--stave-stack-floating"],
+    display: "flex",
+    borderRadius: vars["--aui-radius-control"],
+    backgroundColor: vars["--aui-color-surface"],
+    opacity: {
+      default: 0,
+      ":focus-within": 1,
+      [stylex.when.ancestor(":hover", markdownTableMarker)]: 1,
+      "@media (hover: none)": 1,
+    },
+    transitionProperty: "opacity",
+    transitionDuration: {
+      default: vars["--aui-motion-duration-fast"],
+      "@media (prefers-reduced-motion: reduce)": "0s",
+    },
   },
   filterInput: {
     maxInlineSize: "16rem",
@@ -176,3 +256,11 @@ const styles = stylex.create({
     paddingBlock: vars["--aui-space-8"],
   },
 });
+
+/**
+ * Styles for the block a reply table draws in: it positions the copy button
+ * that floats over the table's top corner and reveals it while the table is
+ * hovered. Applied to the existing block rather than a new wrapper so the
+ * table keeps its place in the block's spacing rules.
+ */
+export const markdownTableFrameXstyle = [styles.frame, markdownTableMarker];

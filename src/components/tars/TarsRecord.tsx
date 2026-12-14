@@ -59,7 +59,7 @@ export function TarsRecordMark({ state, icon, size = "sm" }: { state: TarsRecord
 
 /**
  * Who did what a record says. `you`: the user did it directly (a click in
- * Tars, a key, a short answer, Fleet, the task view, a drag). `tars`: Tars
+ * Tars, a key, a short answer, Bridge, the task view, a drag). `tars`: Tars
  * did it from the user's message. `hint` says it in a sentence, for the
  * tooltip and for assistive technology.
  */

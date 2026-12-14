@@ -46,7 +46,7 @@ export const SetResultMarkedReviewedArgsSchema = ResultReviewScopeSchema.extend(
 }).strict();
 
 /**
- * Bulk form of `SetResultReviewedArgs`, used by Fleet's `Clear` action. Clearing
+ * Bulk form of `SetResultReviewedArgs`, used by Bridge's `Clear` action. Clearing
  * a full review queue can touch every pending row the surface paged in, so the
  * write is one transaction and one IPC round trip instead of up to 200.
  */

@@ -5,11 +5,11 @@ import { useShallow } from "zustand/react/shallow";
 import { sx } from "@/components/aui/utils/stylex";
 import { Button } from "@/components/ui";
 import { useTranslation } from "@/i18n";
-import type { FleetInboxEntry } from "@/lib/fleet/inbox-model";
+import type { BridgeInboxEntry } from "@/lib/bridge/inbox-model";
 import { useAppStore } from "@/store/app.store";
 import { readApprovalDeliveryPhase, useApprovalDeliveryVersion } from "@/components/session/approval-delivery-guard";
 import { classifyBellQuickAnswer, readBellRequest, readBellRequestTarget, type BellAnswer } from "@/store/bell-quick-answer";
-import { ApprovalRowButtons, describeApprovalRowKeys, resolveApprovalRowKey } from "./FleetRowInlineAnswer";
+import { ApprovalRowButtons, describeApprovalRowKeys, resolveApprovalRowKey } from "./BridgeRowInlineAnswer";
 import { InboxRow } from "./InboxRow";
 import { inboxRowStyles } from "./inbox-row.styles";
 import { notificationsStyles } from "./top-bar-notifications.styles";
@@ -22,7 +22,7 @@ const styles = stylex.create({
 });
 
 export function BellInboxRow(props: {
-  entry: FleetInboxEntry;
+  entry: BridgeInboxEntry;
   history: boolean;
   triggerLabel: string;
   feedback?: BellAnswerStatus;
@@ -35,7 +35,7 @@ export function BellInboxRow(props: {
   children?: ReactNode;
 }) {
   const { entry, feedback } = props;
-  const { t } = useTranslation(["shell", "fleet", "notifications", "ui"]);
+  const { t } = useTranslation(["shell", "bridge", "notifications", "ui"]);
   const interaction = !props.history && (entry.kind === "approval" || entry.kind === "user-input");
   const request = useAppStore(useShallow((state) => interaction ? readBellRequest(state, entry) : null));
   // The composer and the bell send approvals through one guard, so a request gets one decision on its way.
@@ -86,7 +86,7 @@ export function BellInboxRow(props: {
   const canAllow = approval?.summary != null;
   const shortQuestion = !failed && inline?.kind === "short-question" ? inline : null;
   const showOpenTask = interaction && (failed || (!feedback && !stale && !canAllow && !shortQuestion));
-  const note = sending ? t("fleet:inlineAnswer.sending")
+  const note = sending ? t("bridge:inlineAnswer.sending")
     : chooseAgain ? t("ui:approval.deliveryUnconfirmed")
     : feedback === "delivered" ? t("shell:topBarNotifications.answerSent")
     : feedback === "deliveredEarlier" ? t("notifications:asyncQuestionAnswer.earlierAnswerDelivered")

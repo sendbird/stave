@@ -186,7 +186,7 @@ describe("ActivityView", () => {
     globalThis.window = { api: {} } as Window & typeof globalThis;
     try {
       for (const Component of [SidebarPrimaryNav, SidebarPrimaryNavCollapsed]) {
-        const idle = renderToStaticMarkup(createElement(Component, { showFleetView: false }));
+        const idle = renderToStaticMarkup(createElement(Component, { showBridgeView: false }));
         expect(idle).toContain("data-external-activity-nav");
         expect(idle).toContain(`aria-label="${i18n.t("shell:externalActivity.nav")}"`);
         resetExternalActivity();
@@ -205,7 +205,7 @@ describe("ActivityView", () => {
     const previous = initial.runningCount;
     initial.runningCount = 3;
     try {
-      const html = renderToStaticMarkup(createElement(SidebarPrimaryNavCollapsed, { showFleetView: false }));
+      const html = renderToStaticMarkup(createElement(SidebarPrimaryNavCollapsed, { showBridgeView: false }));
       const activity = html.slice(html.indexOf("data-external-activity-nav"));
       expect(activity).toContain("data-external-activity-dot");
       expect(activity).toContain(`aria-label="${i18n.t("shell:externalActivity.navRunning", { count: 3 })}"`);

@@ -3,7 +3,7 @@ import type { AgentRunDetail } from "../agent-runs/api";
 import type { TarsControlOperation } from "./conversation";
 import type { TarsResponsibility, TarsSnapshot, TarsState } from "./types";
 
-/** What a Fleet row or a task view knows about the work it shows. */
+/** What a Bridge row or a task view knows about the work it shows. */
 export interface TarsOwnershipTarget {
   taskId?: string | null;
   /**

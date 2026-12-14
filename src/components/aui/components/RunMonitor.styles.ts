@@ -56,13 +56,13 @@ export const runStyles = stylex.create({
   tile: {
     alignItems: "center",
     backgroundColor: vars["--aui-color-surface-raised"],
-    blockSize: 28,
+    blockSize: vars["--aui-line-height-control"],
     borderRadius: vars["--aui-radius-control"],
     boxShadow: `inset 0 0 0 ${vars["--aui-border-width-hairline"]} ${vars["--aui-color-ring"]}, ${vars["--aui-elevation-raised"]}`,
     color: vars["--aui-color-text-muted"],
     display: "grid",
     flexShrink: 0,
-    inlineSize: 28,
+    inlineSize: vars["--aui-line-height-control"],
     placeItems: "center",
   },
   // Host: one `minmax(0, 1fr)` column. An implicit `auto` track sizes to the

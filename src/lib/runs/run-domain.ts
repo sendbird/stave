@@ -44,7 +44,7 @@ export const RunOriginSchema = z
   .object({
     kind: z.enum([
       "compare-run",
-      "fleet",
+      "bridge",
       "advisor",
       "crane",
       "manual",

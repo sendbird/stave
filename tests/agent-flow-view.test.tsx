@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { buildBaseSteps, buildFlow, deriveFlowBase, type FlowAssignmentInput, type FlowBaseInput } from "@/lib/agents/flow-view";
 import type { AgentRunDetail } from "@/lib/agent-runs/api";
 import type { DelegatedTaskSummary } from "@/lib/runs/delegated-task";
-import type { TaskExecutionSummary } from "@/lib/fleet/task-execution-summary";
+import type { TaskExecutionSummary } from "@/lib/bridge/task-execution-summary";
 import type { WorkspacePrInfo } from "@/lib/pr-status";
 import type { ChatMessage } from "@/types/chat";
 import { createElement } from "react";

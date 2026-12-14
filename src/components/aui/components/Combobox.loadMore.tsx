@@ -4,7 +4,6 @@ import { AlertTriangle } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type * as React from "react";
 
-import { surfaceChrome } from "../recipes/surface-chrome";
 import { vars } from "../tokens/tokens.stylex";
 import { sx } from "../utils/stylex";
 import { Button } from "./Button";
@@ -303,10 +302,7 @@ export function LoadFailure({
     >
       <AlertTriangle
         aria-hidden
-        className={sx(
-          styles.failureIcon,
-          footer && surfaceChrome.leadingGlyphNudge,
-        )}
+        className={sx(styles.failureIcon)}
         size={16}
       />
       <span
@@ -410,7 +406,7 @@ const styles = stylex.create({
    * The only thing tone paints. It gets its own row in the stacked arm — a
    * glyph beside centred copy leaves the mark hanging off the first line while
    * the text centres under itself — and drops back beside the message in the
-   * strip, where `leadingGlyphNudge` puts it on the line.
+   * strip, where the row centers the glyph and label together.
    */
   failureIcon: {
     color: vars["--aui-color-danger"],

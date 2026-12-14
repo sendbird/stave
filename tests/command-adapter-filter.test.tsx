@@ -19,10 +19,10 @@ function WrappedRow(props: { value: string; label: string }) {
 
 describe("command adapter filter", () => {
   test("one rule: every word in the value or a keyword", () => {
-    expect(commandItemMatches("", "open-fleet")).toBe(true);
-    expect(commandItemMatches("open fl", "open-fleet")).toBe(true);
-    expect(commandItemMatches("OPEN", "x", ["Open Fleet"])).toBe(true);
-    expect(commandItemMatches("open zzz", "open-fleet")).toBe(false);
+    expect(commandItemMatches("", "open-bridge")).toBe(true);
+    expect(commandItemMatches("open br", "open-bridge")).toBe(true);
+    expect(commandItemMatches("OPEN", "x", ["Open Bridge"])).toBe(true);
+    expect(commandItemMatches("open zzz", "open-bridge")).toBe(false);
   });
 
   test("a group of wrapped rows is not pruned as empty", () => {
@@ -30,21 +30,21 @@ describe("command adapter filter", () => {
       createElement(Command, null,
         createElement(CommandList, null,
           createElement(CommandGroup, { heading: "Navigation" },
-            createElement(WrappedRow, { value: "open-fleet", label: "Open Fleet View" }),
+            createElement(WrappedRow, { value: "open-bridge", label: "Open Bridge View" }),
             createElement(WrappedRow, { value: "open-usage", label: "Open AI usage" }),
           ),
         ),
       ),
     );
     expect(html).toContain("Navigation");
-    expect(html).toContain("Open Fleet View");
+    expect(html).toContain("Open Bridge View");
     expect(html).toContain("Open AI usage");
   });
 });
 
 describe("search highlight", () => {
   test("marks every occurrence of every word, case-insensitively, merged", () => {
-    expect(searchHighlightRanges("Open Fleet View and open Issues", "open")).toEqual([[0, 4], [20, 24]]);
+    expect(searchHighlightRanges("Open Bridge View and open Issues", "open")).toEqual([[0, 4], [21, 25]]);
     expect(splitSearchHighlight("Quick Open File", "open file")).toEqual([
       { text: "Quick ", match: false },
       { text: "Open", match: true },

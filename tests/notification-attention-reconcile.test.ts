@@ -149,7 +149,7 @@ describe("notification attention reconcile", () => {
     ).toEqual([]);
   });
 
-  test("settles an interrupted question so it stops asking from Fleet", () => {
+  test("settles an interrupted question so it stops asking from Bridge", () => {
     expect(
       findSettledInteractionNotificationIds({
         notifications: [buildUserInputNotification()],

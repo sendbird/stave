@@ -300,7 +300,7 @@ describe("durable result review", () => {
     expect(store.list({ pendingOnly: true }).total).toBe(3);
   });
 
-  test("listed rows match the renderer contract so Fleet can clear them", () => {
+  test("listed rows match the renderer contract so Bridge can clear them", () => {
     const store = new ResultReviewStore(db);
     insert();
     const [row] = store.list({ includeEvidence: false }).results;
@@ -310,7 +310,7 @@ describe("durable result review", () => {
       repositoryName: "Project",
     });
 
-    // Fleet's `Clear all` builds each scope from a listed row. A row whose
+    // Bridge's `Clear all` builds each scope from a listed row. A row whose
     // identity keys drift from the schema fails renderer validation before
     // the bulk write is ever sent.
     const args = SetResultsReviewedArgsSchema.parse({

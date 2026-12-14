@@ -1,7 +1,7 @@
 import type { AgentRunDetail } from "@/lib/agent-runs/api";
 import { isActiveAgentRunState, latestStageRecord, type StageStatus } from "@/lib/agent-runs/domain";
 import { getStageDisplayTitle } from "@/lib/agent-runs/stage-display";
-import type { FleetFocusTarget } from "@/store/fleet-focus-store";
+import type { BridgeFocusTarget } from "@/store/bridge-focus-store";
 import type { TarsActionReceipt, TarsActionRecord } from "./conversation";
 import type { TarsActivity, TarsResponsibility, TarsState } from "./types";
 
@@ -57,8 +57,8 @@ export function tarsRunOf(row: Pick<TarsResponsibility, "agentRunId"> | undefine
   return row?.agentRunId ? runs[row.agentRunId] : undefined;
 }
 
-/** Fleet's row for a responsibility's task; null before the task exists. */
-export function tarsFleetTarget(row: Pick<TarsResponsibility, "taskId" | "workspaceId" | "executionWorkspaceId">): FleetFocusTarget | null {
+/** Bridge's row for a responsibility's task; null before the task exists. */
+export function tarsBridgeTarget(row: Pick<TarsResponsibility, "taskId" | "workspaceId" | "executionWorkspaceId">): BridgeFocusTarget | null {
   return row.taskId ? { workspaceId: row.executionWorkspaceId ?? row.workspaceId, taskId: row.taskId } : null;
 }
 
@@ -88,7 +88,7 @@ export interface TarsFlow {
   progress: TarsRunProgress | null;
   /** Criteria the run's final report marks met; null until there is a report. */
   criteriaMet: number | null;
-  fleetTarget: FleetFocusTarget | null;
+  bridgeTarget: BridgeFocusTarget | null;
 }
 
 
@@ -111,7 +111,7 @@ export function buildTarsFlow(args: {
     state: row?.state ?? null,
     progress: run ? projectTarsRunProgress(run) : null,
     criteriaMet: met,
-    fleetTarget: row ? tarsFleetTarget(row) : null,
+    bridgeTarget: row ? tarsBridgeTarget(row) : null,
   };
 }
 

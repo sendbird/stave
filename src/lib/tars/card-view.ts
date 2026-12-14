@@ -17,7 +17,7 @@ import { isTarsTaskOperation, type TarsControlOperation, type TarsResponsibility
 /**
  * A Tars work card says one thing about its work: who has to do what next,
  * with at most one button. `next-step.ts` decides the step as a code from the
- * stored row and Fleet's rows; this file says that code as one translated
+ * stored row and Bridge's rows; this file says that code as one translated
  * line ("You: see which criteria are unmet") and picks the button, using what
  * only this window knows (the run it read, the turn it observes).
  */
@@ -155,7 +155,7 @@ function wordedLine(code: WordedCode, card: CardFacts, view: TarsNextView): stri
       return proposal ? i18n.t(CONFIRM_KEY[proposal.operation]) : i18n.t("shell:tars.next.askBare");
     }
     case "ask":
-      // Fleet's row wraps the question in its own sentence; the line quotes the question itself, as Tars asked it.
+      // Bridge's row wraps the question in its own sentence; the line quotes the question itself, as Tars asked it.
       return asked(card.attention.find((entry) => entry.question)?.question, i18n.t("shell:tars.next.askBare"));
     case "approval": {
       const pending = pendingOf(row, "approval");

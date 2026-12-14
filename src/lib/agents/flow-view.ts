@@ -7,7 +7,7 @@ import type { DelegatedTaskSummary } from "@/lib/runs/delegated-task";
 import type { RunStatus } from "@/lib/runs/run-domain";
 import type { WorkspacePrInfo, WorkspacePrStatus } from "@/lib/pr-status";
 import type { TurnVerificationResult } from "@/lib/workspace-scripts";
-import type { TaskExecutionSummary } from "@/lib/fleet/task-execution-summary";
+import type { TaskExecutionSummary } from "@/lib/bridge/task-execution-summary";
 import { getTodoProgress } from "@/lib/todo-progress";
 import { findLatestTodoPart } from "@/components/session/turn-todo.utils";
 import { findLatestPendingToolInteraction } from "@/store/provider-message.utils";
@@ -23,7 +23,7 @@ import type { AgentConfig } from "./schema";
  * Distinct from the Work graph, which shows one turn's live fan-out.
  */
 
-/** Same words as Fleet: "Action required" is anything waiting on the user. */
+/** Same words as Bridge: "Action required" is anything waiting on the user. */
 export const FLOW_STATES = ["waiting", "running", "action-required", "done", "failed", "skipped", "cancelled"] as const;
 export type FlowState = (typeof FLOW_STATES)[number];
 
@@ -67,7 +67,7 @@ export interface FlowAssignmentInput {
   agentConfigId?: string;
   /**
    * The colour and icon in the assignment's agent snapshot, so the node shows
-   * the avatar the task's other surfaces (sidebar, Fleet, composer) show.
+   * the avatar the task's other surfaces (sidebar, Bridge, composer) show.
    */
   agentAppearance?: AgentConfig["appearance"];
   providerId: string;
@@ -184,7 +184,7 @@ const VERIFICATION_STATE: Readonly<Record<FlowVerificationInput["status"], FlowS
   fail: "failed",
 };
 
-/** GitHub's own merge gate, mapped to Fleet words. */
+/** GitHub's own merge gate, mapped to Bridge words. */
 const PR_STATE: Readonly<Record<WorkspacePrStatus, FlowState>> = {
   no_pr: "waiting",
   draft: "running",

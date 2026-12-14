@@ -29,7 +29,7 @@ export function LensReviewRecordView(props: {
     <section className={sx(styles.record)} aria-label={i18n.t("lens:lensReviewRecord.savedRegion")}>
       <p className={sx(styles.verdict)} role="status">
         {confirmed ? <CircleCheck aria-hidden className={sx(styles.verdictIcon)} /> : <RotateCcw aria-hidden className={sx(styles.verdictIcon)} />}
-        {describeLensReviewVerdict(record)}
+        <span>{describeLensReviewVerdict(record)}</span>
       </p>
       {after && props.original ? (
         <ReviewVersionCompare

@@ -41,6 +41,12 @@ export const turnEventDecisionStyles = stylex.create({
    */
   notice: {
     alignItems: "center",
+    display: "flex",
+    minInlineSize: 0,
+  },
+  // Keep the group centered inside the target even when only one line is present.
+  noticeContent: {
+    alignItems: "flex-start",
     columnGap: vars["--aui-space-8"],
     display: "flex",
     minInlineSize: 0,
@@ -49,6 +55,12 @@ export const turnEventDecisionStyles = stylex.create({
    * Ink comes from `agentSurface.rowLabel`, composed before this key at the
    * call site: a notice line is the same row label as a `ToolRun` title.
    */
+  noticeMark: {
+    alignItems: "center",
+    blockSize: `calc(${vars["--aui-font-size-body"]} * ${vars["--aui-line-height-tight"]})`,
+    display: "flex",
+    flexShrink: 0,
+  },
   noticeTitle: {
     fontSize: vars["--aui-font-size-body"],
     fontWeight: vars["--aui-font-weight-medium"],

@@ -96,7 +96,7 @@ const KNOWN_STAVE_TOOL_NAMES = new Set([
   ...LOCALIZED_STAVE_TOOL_NAMES.keys(),
 ]);
 
-function getToolLeafName(toolName: string): string {
+export function getToolLeafName(toolName: string): string {
   const normalized = toolName.trim().toLowerCase();
   const withoutGenericPrefix = normalized.replace(/^tool[-_:]?/, "");
   const namespaceLeaf = withoutGenericPrefix.split(":").at(-1) ?? withoutGenericPrefix;

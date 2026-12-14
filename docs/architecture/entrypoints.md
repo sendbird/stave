@@ -154,11 +154,11 @@ Codex tab of `src/components/layout/settings-dialog-providers-section.tsx`.
    that starts stage turns, and `agent-run-actions.ts` for the Stave actions
    (draft PR, checks, ready for review)
 3. `src/store/agent-runs-store.ts` (the workspace in view) and
-   `src/store/fleet-agent-runs-store.ts` (every workspace, notifications) for
+   `src/store/bridge-agent-runs-store.ts` (every workspace, notifications) for
    renderer state
 4. `src/lib/agent-runs/agent-run.ts` for how an agent's workflow becomes a run,
    and `src/components/agent-runs/` for the status line, panel, sign-off card
-   and Fleet strip
+   and Bridge strip
 5. `src/components/agents/AgentWorkflowField.tsx` (over
    `src/components/workflows/StageList.tsx`) for the agent editor's Workflow
 6. `docs/features/agent-runs.md` and `docs/features/agents.md` for the user

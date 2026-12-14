@@ -145,11 +145,10 @@ export const craneApprovalStyles = stylex.create({
     padding: vars["--aui-space-16"],
   },
   privacyIcon: {
-    blockSize: vars["--aui-control-icon-size-sm"],
+    blockSize: vars["--aui-line-height-control"],
     color: vars["--aui-color-text-muted"],
     flexShrink: 0,
     inlineSize: vars["--aui-control-icon-size-sm"],
-    marginBlockStart: 2,
   },
   privacyText: {
     display: "flex",

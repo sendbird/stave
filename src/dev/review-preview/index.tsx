@@ -5,8 +5,8 @@ import { vars } from "@/components/aui/tokens/tokens.stylex";
 import { sx } from "@/components/aui/utils/stylex";
 import { TaskReviewSurface } from "@/components/review/TaskReviewSurface";
 import { Toaster } from "@/components/ui";
-import { compareFleetAttentionItems, FLEET_ATTENTION_PRIORITY, type FleetAttentionItem } from "@/lib/fleet/attention-projection";
-import { EMPTY_FLEET_ATTENTION, useFleetAttentionStore } from "@/store/fleet-attention-store";
+import { compareBridgeAttentionItems, BRIDGE_ATTENTION_PRIORITY, type BridgeAttentionItem } from "@/lib/bridge/attention-projection";
+import { EMPTY_BRIDGE_ATTENTION, useBridgeAttentionStore } from "@/store/bridge-attention-store";
 import { useSentReviewCommentsStore } from "@/store/sent-review-comments-store";
 import { buildAgentRunFixtures } from "@/dev/agent-run-preview/agent-run-fixtures";
 import type { ReviewScope } from "@/lib/review/review-scope";
@@ -21,7 +21,7 @@ import { useTaskReviewModeStore } from "@/store/task-review-mode-store";
  * agent run waiting for sign-off after its Reproduce stage.
  * `&scope=turn|stage|branch|uncommitted` opens that scope (default: turn),
  * `&diff=error|empty` makes the change read fail or come back empty,
- * `&queue=1` adds two more reviews waiting in Fleet, `&comments=1` adds a
+ * `&queue=1` adds two more reviews waiting in Bridge, `&comments=1` adds a
  * second pending comment and two sent ones,
  * `&theme=dark` or `&theme=<built-in theme id>` and `&lang=ko` apply.
  */
@@ -33,7 +33,7 @@ const STAGE_START = "3f2a9c1d0b8e7f6a5c4d3e2f1a0b9c8d7e6f5a4b";
 const HEAD = "9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b3a2f1e0d";
 
 /**
- * `&queue=1`: two more tasks wait for review in Fleet, one before this task
+ * `&queue=1`: two more tasks wait for review in Bridge, one before this task
  * and one after it, so Next review and J / K have somewhere to go.
  */
 const COMMENTS = params.get("comments") === "1";
@@ -179,14 +179,14 @@ function seed() {
   const chosen: ReviewScope | undefined = scope === "stage" ? { kind: "stage", agentRunId: detail.agentRun.id, stageId: "reproduce", attempt: 1 }
     : scope === "branch" ? { kind: "branch" } : scope === "uncommitted" ? { kind: "uncommitted" } : undefined;
   useTaskReviewModeStore.getState().openReview(TASK_ID, chosen);
-  // Fleet's snapshot as its producer would publish it: each task's result
+  // Bridge's snapshot as its producer would publish it: each task's result
   // waits for review, oldest first.
-  const items = PREVIEW_TASKS.map((task): FleetAttentionItem => ({
-    id: `result-ready:${task.id}`, kind: "result-ready", priority: FLEET_ATTENTION_PRIORITY["result-ready"], source: "result",
+  const items = PREVIEW_TASKS.map((task): BridgeAttentionItem => ({
+    id: `result-ready:${task.id}`, kind: "result-ready", priority: BRIDGE_ATTENTION_PRIORITY["result-ready"], source: "result",
     repositoryPath: "/tmp/preview-repo", repositoryName: "preview-repo", workspaceId: WORKSPACE_ID, workspaceName: "Preview",
     taskId: task.id, taskTitle: task.title, turnId: task.turnId, createdAt: task.createdAt, waitingSince: task.createdAt,
-  })).sort(compareFleetAttentionItems);
-  useFleetAttentionStore.setState({ snapshot: { ...EMPTY_FLEET_ATTENTION, items, count: items.length, reviewItems: items } });
+  })).sort(compareBridgeAttentionItems);
+  useBridgeAttentionStore.setState({ snapshot: { ...EMPTY_BRIDGE_ATTENTION, items, count: items.length, reviewItems: items } });
 }
 
 export function ReviewPreview() {

@@ -10,12 +10,12 @@ for (const theme of ["light", "dark"] as const) {
       applyAppLocale("en");
       const store = useAppStore.getState();
       store.updateSettings({ patch: {
-        sidebarShowFleetView: false, sidebarShowAgents: false, sidebarShowAiUsage: false,
+        sidebarShowBridgeView: false, sidebarShowAgents: false, sidebarShowAiUsage: false,
       } });
       store.setDarkMode({ enabled: theme === "dark" });
     }, theme);
     for (const [label, kind, agentsTab] of [
-      ["Bridge", "fleet-view", "agents"],
+      ["Bridge", "bridge-view", "agents"],
       ["Agents", "agents", "agents"],
       // Agent performance is the Agents view's Performance tab.
       ["Agent performance", "agents", "performance"],

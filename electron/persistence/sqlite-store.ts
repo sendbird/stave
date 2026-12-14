@@ -5,10 +5,10 @@ import { readMessageIdTurnId } from "../../src/lib/session/message-id";
 import { manageStoredTarsNotification } from "./tars-notification-policy";
 import { TurnSnapshotStore, flushDeletedTurnSnapshotRefs } from "./turn-snapshot-store";
 import { TurnAdmissionStore } from "./turn-admission-store";
-import { archiveFleetTask } from "./fleet-task-archive";
-import type { FleetArchiveArgs, FleetArchiveResult } from "../../src/lib/fleet/host-control";
-import { readFleetStopPreview } from "./fleet-stop-preview";
-import type { FleetStopPreviewArgs } from "../../src/lib/fleet/host-control";
+import { archiveBridgeTask } from "./bridge-task-archive";
+import type { BridgeArchiveArgs, BridgeArchiveResult } from "../../src/lib/bridge/host-control";
+import { readBridgeStopPreview } from "./bridge-stop-preview";
+import type { BridgeStopPreviewArgs } from "../../src/lib/bridge/host-control";
 import { assertTaskCanBeDeleted, withoutTaskInShell, deleteTaskSourceRows, deleteTaskRelatedRows, withoutDeletedSnapshotTasks, releaseDeletedTaskChildren, preserveReleasedTaskParents } from "./task-permanent-delete";
 import { registerContentSearchTextFunction } from "./content-search-text";
 import { ContentSearchStore } from "./content-search-store";
@@ -97,7 +97,7 @@ import { RepositoryMemoryStore } from "./repository-memory-store";
 import { ResultReviewStore } from "./result-review-store";
 import { NotificationStore } from "./notification-store";
 import { recoverInterruptedTaskNotifications } from "./restart-notifications";
-import { FleetAttentionSnoozeStore } from "./fleet-attention-snooze-store";
+import { BridgeAttentionSnoozeStore } from "./bridge-attention-snooze-store";
 import { LensReviewRecordStore } from "./lens-review-record-store";
 import { WorkspaceDirectionDraftStore } from "./workspace-direction-drafts";
 import { WorkspaceDocumentStore } from "./workspace-document-store";
@@ -209,7 +209,7 @@ export class SqliteStore {
   get workspaceArchives() { return this.workspaceArchiveStore; }
   readonly turnSnapshots: TurnSnapshotStore;
   readonly resultReviews: ResultReviewStore;
-  readonly fleetAttentionSnoozes: FleetAttentionSnoozeStore;
+  readonly bridgeAttentionSnoozes: BridgeAttentionSnoozeStore;
   readonly lensReviewRecords: LensReviewRecordStore;
   readonly directionDrafts: WorkspaceDirectionDraftStore;
   readonly documents: WorkspaceDocumentStore;
@@ -281,7 +281,7 @@ export class SqliteStore {
     );
     this.turnSnapshots = new TurnSnapshotStore(this.db);
     this.resultReviews = new ResultReviewStore(this.db);
-    this.fleetAttentionSnoozes = new FleetAttentionSnoozeStore(this.db);
+    this.bridgeAttentionSnoozes = new BridgeAttentionSnoozeStore(this.db);
     this.lensReviewRecords = new LensReviewRecordStore(this.db, this.artifactRootDir);
     this.directionDrafts = new WorkspaceDirectionDraftStore(this.db);
     this.documents = new WorkspaceDocumentStore(this.db);
@@ -2213,12 +2213,12 @@ export class SqliteStore {
     return messageCount === null ? { ok: false, messageCount: 0 } : { ok: true, messageCount };
   }
 
-  archiveFleetTask(args: FleetArchiveArgs): FleetArchiveResult {
-    return archiveFleetTask(this, this.db, this.workspaceArchives, args, this.tars.snapshot());
+  archiveBridgeTask(args: BridgeArchiveArgs): BridgeArchiveResult {
+    return archiveBridgeTask(this, this.db, this.workspaceArchives, args, this.tars.snapshot());
   }
 
-  previewFleetStop(args: FleetStopPreviewArgs) {
-    return readFleetStopPreview(this.db, args);
+  previewBridgeStop(args: BridgeStopPreviewArgs) {
+    return readBridgeStopPreview(this.db, args);
   }
 
   removeTaskFromWorkspace(args: { workspaceId: string; taskId: string; permanently?: boolean }) {

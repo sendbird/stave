@@ -27,7 +27,7 @@ import { trayRequestInfo, tarsQueueMoves, type TarsTrayCard as TarsTrayCardModel
 import type { TarsControlOperation, TarsResponsibility } from "@/lib/tars/types";
 import type { TarsOutput } from "@/lib/tars/outputs-model";
 import type { TarsSideViewKind, TarsSideViewTarget } from "@/lib/tars/side-view";
-import type { FleetFocusTarget } from "@/store/fleet-focus-store";
+import type { BridgeFocusTarget } from "@/store/bridge-focus-store";
 import { tarsTrayStyles as styles } from "./tars-tray.styles";
 import { TarsTrayCard } from "./TarsWorkCard";
 import { useAppStore } from "@/store/app.store";
@@ -48,7 +48,7 @@ export interface TarsTrayActions {
   /** Shows the work's waiting decision card in the conversation, where it is answered; absent, such a card offers Open task. */
   onViewProgress?: (row: TarsResponsibility, run: AgentRunDetail) => void;
   onAnswer?: (row: TarsResponsibility) => void;
-  onShowInFleet: (target: FleetFocusTarget) => void;
+  onShowInBridge: (target: BridgeFocusTarget) => void;
   /** Opens the side view; absent where there is none (a card then has no report, request, timeline or changes link). */
   onOpenSide?: (target: TarsSideViewTarget) => void;
   /** Opens the execution workspace Tars created for the work; absent, a card offers no workspace shortcut. */

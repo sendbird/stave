@@ -18,7 +18,7 @@ import {
   type WorkspaceSettlementRecord,
   type WorkspaceSettlementView,
   type WorkspaceSnoozePreset,
-} from "@/lib/fleet/workspace-settlement";
+} from "@/lib/bridge/workspace-settlement";
 import { offerUndoToast } from "@/lib/notifications/pending-undo";
 import { useAppStore } from "@/store/app.store";
 import { renderSidebarRowMenuEntries, SidebarRowContextMenu, type SidebarRowMenuEntry } from "./sidebar-row-menus";

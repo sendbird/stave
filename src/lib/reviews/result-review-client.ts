@@ -215,7 +215,7 @@ export async function setResultMarkedReviewed(
 }
 
 /**
- * Bulk acknowledgement, used by Fleet's `Clear` action and by dwell-based auto
+ * Bulk acknowledgement, used by Bridge's `Clear` action and by dwell-based auto
  * review. Returns how many rows actually changed so the caller can report a
  * count it observed rather than the size of the batch it hoped to write.
  */

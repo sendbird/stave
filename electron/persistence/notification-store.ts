@@ -40,9 +40,9 @@ const AGENT_RUN_STOP_KINDS_SQL = APP_NOTIFICATION_KINDS.filter(isAgentRunAttenti
 /**
  * An agent run's notification for the stop it is in now (a sign-off, a
  * blocker, a stuck stage) is also the dedupe record that keeps Stave from
- * raising that stop again. Fleet re-reads every active run at launch, so a
+ * raising that stop again. Bridge re-reads every active run at launch, so a
  * row the history cap or read expiry dropped came back as a new "Needs you"
- * on every restart. The row stays until Fleet resolves it once the run moves
+ * on every restart. The row stays until Bridge resolves it once the run moves
  * on. Batched sign-off reminders are not a stop of their own and age out.
  */
 const AGENT_RUN_STOP_SQL = `(kind IN (${AGENT_RUN_STOP_KINDS_SQL}) AND resolved_at IS NULL AND json_extract(payload_json, '$.source') IS 'agent-run')`;
@@ -261,7 +261,7 @@ export class NotificationStore {
       ),
     );
     const unreadOnly = args?.unreadOnly === true;
-    // A current agent run stop is listed even once read, so Fleet can resolve
+    // A current agent run stop is listed even once read, so Bridge can resolve
     // it when the run moves on instead of keeping it forever.
     const pendingAttentionPredicate = `(
       (kind IN (${ATTENTION_KINDS_SQL})

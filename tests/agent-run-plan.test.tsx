@@ -106,13 +106,15 @@ test("an ended run's report shows its plan on the same Plan, still", () => {
   expect(rows(html).find((row) => row.current)?.text).toBe("Implement the fix, Pending");
 });
 
-test("the shelf's plan keeps its fold and leaves the count to the run line", () => {
-  const html = renderToStaticMarkup(createElement(ShelfPlan, { items, live: true }));
+test("the shelf's plan lists every step under its one header, with the count said once", () => {
+  const html = renderToStaticMarkup(createElement(ShelfPlan, { items, live: true, open: true, onToggle: () => {} }));
   expect(html).toContain('role="group"');
+  // The header's `1/3`, not the design system's own `1 / 3`.
   expect(html).not.toContain("1 / 3");
-  expect(html).not.toContain("steps complete");
-  expect(html).toContain("Show 1 done");
+  expect(html.match(/1\/3/g)).toHaveLength(1);
+  expect(html).not.toContain("Show 1 done");
   expect(rows(html)).toEqual([
+    { current: false, text: "Inspect the contract, Completed" },
     { current: true, text: "Implement the fix, Running" },
     { current: false, text: "Open the pull request, Pending" },
   ]);

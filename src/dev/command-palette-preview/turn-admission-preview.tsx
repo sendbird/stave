@@ -2,7 +2,7 @@ import * as stylex from "@stylexjs/stylex";
 import { vars } from "@/components/aui/tokens/tokens.stylex";
 import { sx } from "@/components/aui/utils/stylex";
 import { SettingsDelegationSection } from "@/components/layout/settings-dialog-delegation-section";
-import { FleetTaskActivityLine } from "@/components/layout/FleetTaskActivityLine";
+import { BridgeTaskActivityLine } from "@/components/layout/BridgeTaskActivityLine";
 import { startProviderTurnActivity, applyProviderTurnActivityEvents } from "@/lib/providers/turn-status";
 
 const activity = applyProviderTurnActivityEvents({
@@ -14,7 +14,7 @@ const activity = applyProviderTurnActivityEvents({
 export function TurnAdmissionPreview() {
   return <main className={sx(styles.page)}>
     <SettingsDelegationSection />
-    <FleetTaskActivityLine activity={activity} status="running" />
+    <BridgeTaskActivityLine activity={activity} status="running" />
   </main>;
 }
 const styles = stylex.create({

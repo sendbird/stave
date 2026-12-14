@@ -15,7 +15,7 @@ import { visibleSteerMessageSegments } from "@/lib/session/steer-message-segment
 import { useAppStore } from "@/store/app.store";
 import { TarsQuestionPreview } from "@/components/tars/TarsQuestionPreview";
 import { openTarsAt } from "@/store/tars-notification-focus-store";
-import { useFleetAttention } from "@/store/fleet-attention-store";
+import { useBridgeAttention } from "@/store/bridge-attention-store";
 import { useSideChatStore } from "@/store/side-chat-store";
 import { taskHandoffKey, useTaskHandoffStore } from "@/store/task-handoff-store";
 import { useTaskReturnStore } from "@/store/task-return-store";
@@ -88,7 +88,7 @@ export function ReturnSummaryCard(props: { taskId: string }) {
   // What the transcript draws, so the card counts what its anchor counted.
   const allMessages = useMemo(() => visibleSteerMessageSegments(storedMessages), [storedMessages]);
   const running = useAppStore((state) => Boolean(state.activeTurnIdsByTask[taskId]));
-  const need = useFleetAttention((snapshot) => selectTaskNeed(snapshot.items, workspaceId, taskId));
+  const need = useBridgeAttention((snapshot) => selectTaskNeed(snapshot.items, workspaceId, taskId));
   const recordKey = taskHandoffKey(workspaceId, taskId);
   const record = useTaskHandoffStore((state) => state.records[recordKey]);
   const loadRecord = useTaskHandoffStore((state) => state.load);

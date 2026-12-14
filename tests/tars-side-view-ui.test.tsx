@@ -21,7 +21,7 @@ import { projectTarsReport, projectTarsReview } from "../src/lib/tars/report-mod
 import { buildTarsFlow } from "../src/lib/tars/flow-model";
 import type { TarsSideViewTarget } from "../src/lib/tars/side-view";
 import type { TarsControlOperation, TarsResponsibility } from "../src/lib/tars/types";
-import type { FleetFocusTarget } from "../src/store/fleet-focus-store";
+import type { BridgeFocusTarget } from "../src/store/bridge-focus-store";
 
 const start = new Date("2026-11-05T00:00:00.000Z");
 const fixtures = () => buildTarsSideViewFixtures(start);
@@ -49,10 +49,10 @@ function capture(render: () => ReactNode) {
 function actionsRecording() {
   const opened: TarsSideViewTarget[] = [];
   const acted: TarsControlOperation[] = [];
-  const fleet: FleetFocusTarget[] = [];
+  const bridge: BridgeFocusTarget[] = [];
   const actions: TarsTrayActions = { busy: false, onAct: (_row: TarsResponsibility, operation) => acted.push(operation), onConfirm() {}, onOpenTask() {},
-    onShowInFleet: (target) => fleet.push(target), onOpenSide: (target) => opened.push(target) };
-  return { actions, opened, acted, fleet };
+    onShowInBridge: (target) => bridge.push(target), onOpenSide: (target) => opened.push(target) };
+  return { actions, opened, acted, bridge };
 }
 
 /** The card's one action as the card renders it, so a test can press it without a DOM. */
@@ -73,7 +73,7 @@ describe("blocked work navigation (A6)", () => {
     primaryOf(card, actions).press("Open report");
     expect(opened).toEqual([{ responsibilityId: "search", kind: "report", focus: { unmet: true } }]);
     expect(view.html).toContain('data-tars-card-primary="openReport"');
-    // Without a side view (Fleet's own surfaces), the card has no report link.
+    // Without a side view (Bridge's own surfaces), the card has no report link.
     expect(renderToStaticMarkup(createElement(TarsTrayCard, { card, actions: { ...actions, onOpenSide: undefined } }))).not.toContain("data-tars-open-report");
   });
 
@@ -97,17 +97,17 @@ describe("blocked work navigation (A6)", () => {
     expect(opened).toEqual([{ responsibilityId: "search", kind: "report", focus: { unmet: true } }]);
   });
 
-  test("its report offers only the controls its state admits, through the tray's host path; Fleet stays beside them", async () => {
+  test("its report offers only the controls its state admits, through the tray's host path; Bridge stays beside them", async () => {
     await applyAppLocale("en");
     const f = fixtures();
     const search = f.responsibilities.find((row) => row.id === "search")!;
-    const { actions, acted, fleet } = actionsRecording();
+    const { actions, acted, bridge } = actionsRecording();
     const view = capture(() => TarsBlockedNextSteps({ row: search, decision: undefined, actions }));
     expect(view.labels).toEqual(["Resume", "Take over", "Cancel work", "Open task", "Show in Bridge"]);
     view.press("Resume");
     view.press("Show in Bridge");
     expect(acted).toEqual(["resume"]);
-    expect(fleet).toEqual([{ workspaceId: "exec-search", taskId: "task-search" }]);
+    expect(bridge).toEqual([{ workspaceId: "exec-search", taskId: "task-search" }]);
     // An unverified completion answers through its decision card, never a bare Resume.
     const unverified = { ...search, detailCode: "unverifiedCompletion" as const };
     expect(capture(() => TarsBlockedNextSteps({ row: unverified, decision: undefined, actions })).labels).toEqual(["Open task", "Show in Bridge"]);
@@ -126,14 +126,14 @@ describe("blocked work navigation (A6)", () => {
     const stuck = flow.progress!.stages.find((stage) => stage.id === "work")!;
     expect(stuck).toMatchObject({ status: "stuck", reason: "The benchmark needs the production dataset, which this workspace does not have." });
     const opened: string[] = [];
-    const fleet: FleetFocusTarget[] = [];
-    const view = capture(() => TarsFlowStageNode({ stage: stuck, target: flow.fleetTarget, onShowInFleet: (target) => fleet.push(target), onOpen: () => opened.push("unmet") }));
+    const bridge: BridgeFocusTarget[] = [];
+    const view = capture(() => TarsFlowStageNode({ stage: stuck, target: flow.bridgeTarget, onShowInBridge: (target) => bridge.push(target), onOpen: () => opened.push("unmet") }));
     expect(view.html).toContain("data-tars-flow-reason");
     expect(view.html).toContain("which this workspace does not have");
-    // The node itself opens the side view; Fleet moved to its menu (the web e2e presses it).
+    // The node itself opens the side view; Bridge moved to its menu (the web e2e presses it).
     view.press(view.labels.find((label) => label.startsWith("Work"))!);
     expect(opened).toEqual(["unmet"]);
-    expect(fleet).toEqual([]);
+    expect(bridge).toEqual([]);
     expect(view.html).toContain("cannot continue: open the report&#x27;s unmet criteria");
     const review = buildTarsFlow({ receipt: f.receipts[0]!, row: f.responsibilities[0], run: f.runs["run-checkout"] })!.progress!.stages.find((stage) => stage.id === "review")!;
     expect(review.review).toBe(true);

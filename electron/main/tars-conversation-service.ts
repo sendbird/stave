@@ -726,7 +726,7 @@ export function createTarsConversationService(ports: ConversationPorts) {
     },
     /**
      * The user's Dismiss on a waiting card: the decision stops waiting without
-     * an option, so it leaves Fleet and the tray, and nothing applies. The
+     * an option, so it leaves Bridge and the tray, and nothing applies. The
      * same dismissal again returns the saved one; an answered decision is
      * refused. Stave's unverified-completion choice leaves its work blocked.
      */

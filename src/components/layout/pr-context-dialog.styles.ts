@@ -31,7 +31,7 @@ export const prContextStyles = stylex.create({
     paddingBlock: vars["--aui-space-8"],
     paddingInline: vars["--aui-space-12"],
   },
-  errorIcon: { flexShrink: 0, height: 14, marginTop: vars["--aui-space-2"], width: 14 },
+  errorIcon: { flexShrink: 0, height: "1lh", width: 14 },
   errorMessage: { flex: 1, minWidth: 0 },
   body: {
     display: "flex",

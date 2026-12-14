@@ -1,4 +1,5 @@
-import { useEffect, useId, useState, type ReactNode } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
+import { Expand } from "lucide-react";
 import * as stylex from "@stylexjs/stylex";
 import { i18n, useTranslation } from "@/i18n";
 import { Button } from "@/components/aui/components/Button";
@@ -7,11 +8,15 @@ import { sx } from "@/components/aui/utils/stylex";
 import { isDarkDocument } from "@/lib/themes/theme-change";
 import { useAppStore } from "@/store/app.store";
 import { sanitizeMermaidSvg } from "./mermaid-sanitize";
+import { MermaidViewer } from "./mermaid-viewer";
+import { mermaidParseError, sourceLine, type MermaidParseError } from "./mermaid-viewport";
 
 type DiagramState =
   | { status: "drawing" }
   | { status: "ready"; svg: string }
-  | { status: "failed" };
+  | { status: "failed"; error: MermaidParseError | null };
+
+type DrawResult = { svg: string } | { error: MermaidParseError | null };
 
 let mermaidModule: Promise<typeof import("mermaid")["default"]> | null = null;
 
@@ -21,7 +26,7 @@ function loadMermaid() {
   return mermaidModule;
 }
 
-async function drawDiagram(args: { id: string; code: string; dark: boolean }): Promise<string | null> {
+async function drawDiagram(args: { id: string; code: string; dark: boolean }): Promise<DrawResult> {
   const mermaid = await loadMermaid();
   const fontFamily =
     typeof document === "undefined"
@@ -38,15 +43,22 @@ async function drawDiagram(args: { id: string; code: string; dark: boolean }): P
     flowchart: { htmlLabels: false },
     ...(fontFamily ? { fontFamily } : {}),
   });
-  if (!(await mermaid.parse(args.code, { suppressErrors: true }))) return null;
+  try {
+    await mermaid.parse(args.code);
+  } catch (error) {
+    // Where the parser stopped, so the reader can find the line in the source.
+    return { error: mermaidParseError(error) };
+  }
   const { svg } = await mermaid.render(args.id, args.code);
-  return sanitizeMermaidSvg(svg);
+  return { svg: sanitizeMermaidSvg(svg) };
 }
 
 /**
  * A ```mermaid block drawn as a diagram once the reply has finished
  * streaming; half a diagram is a parse error, not a picture. The source is one
- * click away, and a diagram that cannot be drawn falls back to it.
+ * click away, and a diagram that cannot be drawn falls back to it with the
+ * line the parser stopped on. A diagram too large for the column opens in a
+ * dialog that pans, zooms and fits it.
  */
 export function MermaidBlock(props: { code: string; isStreaming: boolean; source: ReactNode }) {
   useTranslation();
@@ -55,17 +67,27 @@ export function MermaidBlock(props: { code: string; isStreaming: boolean; source
   const id = `stave-mermaid-${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`;
   const [showSource, setShowSource] = useState(false);
   const [diagram, setDiagram] = useState<DiagramState>({ status: "drawing" });
+  const [viewing, setViewing] = useState(false);
+  const expandButton = useRef<HTMLButtonElement>(null);
+  const toggleButton = useRef<HTMLButtonElement>(null);
+  // "Show source" in the dialog hides the Enlarge button, so focus returns to the toggle.
+  const sourceRequested = useRef(false);
+  const viewerSvg = useMemo(
+    () => (diagram.status === "ready" ? diagram.svg.replaceAll(id, `${id}-viewer`) : ""),
+    [diagram, id],
+  );
 
   useEffect(() => {
     if (props.isStreaming) return;
     let cancelled = false;
     setDiagram({ status: "drawing" });
     drawDiagram({ id, code: props.code, dark: isDarkDocument(darkModeSetting) })
-      .then((svg) => {
-        if (!cancelled) setDiagram(svg ? { status: "ready", svg } : { status: "failed" });
+      .then((result) => {
+        if (cancelled) return;
+        setDiagram("svg" in result ? { status: "ready", svg: result.svg } : { status: "failed", error: result.error });
       })
       .catch(() => {
-        if (!cancelled) setDiagram({ status: "failed" });
+        if (!cancelled) setDiagram({ status: "failed", error: null });
       });
     return () => {
       cancelled = true;
@@ -74,10 +96,21 @@ export function MermaidBlock(props: { code: string; isStreaming: boolean; source
 
   if (props.isStreaming) return <>{props.source}</>;
   if (diagram.status === "failed") {
+    const excerpt = sourceLine(props.code, diagram.error?.line ?? null);
     return (
-      <div className={sx(styles.stack)}>
+      <div className={sx(styles.stack)} data-mermaid-error="">
         {props.source}
         <p className={sx(styles.note)}>{i18n.t("composer:mermaid.failed")}</p>
+        {excerpt && diagram.error?.line ? (
+          <p className={sx(styles.note)} data-mermaid-error-line={diagram.error.line}>
+            {i18n.t("composer:richContent.mermaidErrorLine", { line: diagram.error.line, excerpt })}
+          </p>
+        ) : null}
+        {diagram.error?.message ? (
+          <p className={sx(styles.note, styles.detail)}>
+            {i18n.t("composer:richContent.mermaidErrorMessage", { message: diagram.error.message })}
+          </p>
+        ) : null}
       </div>
     );
   }
@@ -97,10 +130,33 @@ export function MermaidBlock(props: { code: string; isStreaming: boolean; source
         </figure>
       )}
       <div className={sx(styles.toolbar)}>
-        <Button size="xs" type="button" variant="quiet" onClick={() => setShowSource((value) => !value)}>
+        {!showSource && diagram.status === "ready" ? (
+          <Button ref={expandButton} size="xs" type="button" variant="quiet" onClick={() => setViewing(true)}
+            data-mermaid-expand="">
+            <Expand aria-hidden />
+            {i18n.t("composer:richContent.mermaidExpand")}
+          </Button>
+        ) : null}
+        <Button ref={toggleButton} size="xs" type="button" variant="quiet" onClick={() => setShowSource((value) => !value)}>
           {showSource ? i18n.t("composer:mermaid.showDiagram") : i18n.t("composer:mermaid.showCode")}
         </Button>
       </div>
+      {diagram.status === "ready" ? (
+        <MermaidViewer
+          open={viewing}
+          onOpenChange={(open) => {
+            if (open) sourceRequested.current = false;
+            setViewing(open);
+          }}
+          svg={viewerSvg}
+          onShowSource={() => {
+            sourceRequested.current = true;
+            setShowSource(true);
+            setViewing(false);
+          }}
+          finalFocus={() => (sourceRequested.current ? toggleButton.current : expandButton.current)}
+        />
+      ) : null}
     </div>
   );
 }
@@ -110,6 +166,8 @@ const styles = stylex.create({
     display: "grid",
     gap: vars["--aui-space-4"],
     minInlineSize: 0,
+    // The reply's block gap, as the math and code blocks keep it.
+    marginBottom: { default: vars["--aui-space-12"], ":last-child": 0 },
   },
   frame: {
     borderColor: vars["--aui-color-border-subtle"],
@@ -128,7 +186,12 @@ const styles = stylex.create({
   },
   toolbar: {
     display: "flex",
+    flexWrap: "wrap",
     justifyContent: "flex-end",
+    gap: vars["--aui-space-4"],
+  },
+  detail: {
+    overflowWrap: "anywhere",
   },
   note: {
     color: vars["--aui-color-text-muted"],

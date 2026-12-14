@@ -4,7 +4,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { TurnActivitySurface } from "@/components/session/TurnActivity";
 import { turnActivityStyles } from "@/components/session/turn-activity.styles";
 import { sx } from "@/components/aui/utils/stylex";
-import { buildTaskExecutionSummary } from "@/lib/fleet/task-execution-summary";
+import { buildTaskExecutionSummary } from "@/lib/bridge/task-execution-summary";
+import { TaskExecutionSummarySurface } from "@/components/layout/TaskExecutionSummarySurface";
 import { buildAutoRoutingDecisionRecord } from "@/lib/routing/auto-routing";
 import { routeTraceEntryFromRecord } from "@/components/auto-routing";
 
@@ -18,16 +19,16 @@ describe("TurnActivity", () => {
           role: "assistant",
           model: "gpt-5.6",
           providerId: "codex",
-          content: "Implemented Fleet controls.",
+          content: "Implemented Bridge controls.",
           startedAt: "2026-07-31T00:00:00.000Z",
           completedAt: "2026-07-31T00:00:02.000Z",
           usage: { inputTokens: 100, outputTokens: 20 },
           parts: [
             {
               type: "code_diff",
-              filePath: "src/Fleet.tsx",
+              filePath: "src/Bridge.tsx",
               oldContent: "",
-              newContent: "export const Fleet = true;\n",
+              newContent: "export const Bridge = true;\n",
               status: "accepted",
             },
           ],
@@ -78,17 +79,19 @@ describe("TurnActivity", () => {
     const metrics = panel.slice(panel.indexOf('data-summary-layout="panel"'));
     expect(metrics).toContain('data-metric="usage"');
 
-    const docked = renderToStaticMarkup(
-      createElement(TurnActivitySurface, {
-        ...baseProps,
-        variant: "docked",
-      }),
-    );
-    expect(docked).toContain('data-summary-layout="shelf"');
-    expect(docked).not.toContain('data-summary-layout="panel"');
-    expect(docked).not.toMatch(
-      /data-testid="turn-activity-list"[\s\S]*<\/div>\s*<section[^>]*data-summary-layout=/,
-    );
+    // The docked list and the floating card are the run's log: no tiles.
+    for (const variant of ["docked", "floating"] as const) {
+      for (const chrome of ["header", "list"] as const) {
+        const html = renderToStaticMarkup(
+          createElement(TurnActivitySurface, { ...baseProps, variant, chrome }),
+        );
+        expect(html).not.toContain("data-summary-layout");
+        expect(html).not.toContain("Task execution summary");
+        for (const label of ["Changes", "Verification", "Usage", "Conversation context", "Account limit"]) {
+          expect(html).not.toContain(`>${label}<`);
+        }
+      }
+    }
   });
 
   test("swaps the header loader for an outcome glyph once the turn ends", () => {
@@ -149,7 +152,7 @@ describe("TurnActivity", () => {
     expect(failed).toContain('data-rest-mark="failed"');
   });
 
-  test("reuses the task execution summary in the expanded shelf", () => {
+  test("the summary omits elapsed and agents and labels missing context explicitly", () => {
     const executionSummary = buildTaskExecutionSummary({
       providerId: "codex",
       messages: [
@@ -158,16 +161,16 @@ describe("TurnActivity", () => {
           role: "assistant",
           model: "gpt-5.6",
           providerId: "codex",
-          content: "Implemented Fleet controls.",
+          content: "Implemented Bridge controls.",
           startedAt: "2026-07-31T00:00:00.000Z",
           completedAt: "2026-07-31T00:00:02.000Z",
           usage: { inputTokens: 100, outputTokens: 20 },
           parts: [
             {
               type: "code_diff",
-              filePath: "src/Fleet.tsx",
+              filePath: "src/Bridge.tsx",
               oldContent: "",
-              newContent: "export const Fleet = true;\n",
+              newContent: "export const Bridge = true;\n",
               status: "accepted",
             },
           ],
@@ -175,32 +178,19 @@ describe("TurnActivity", () => {
       ],
     });
     const html = renderToStaticMarkup(
-      createElement(TurnActivitySurface, {
-        activeTurnId: "turn-summary",
-        activity: {
-          turnId: "turn-summary",
-          providerId: "codex",
-          startedAt: 1_000,
-          lastEventAt: 2_000,
-          stalledAt: null,
-          pendingInteraction: null,
-          workItemsById: {},
-          orderedWorkItemIds: [],
-        },
-        isPlanPreparing: false,
-        workItems: [],
-        todos: [],
-        executionSummary,
+      // The tiles the docked shelf used to show; the Task panel shows them now.
+      createElement(TaskExecutionSummarySurface, {
+        compact: true,
+        summary: executionSummary,
+        showLatestActivity: false,
+        omitKeys: ["elapsed", "agents"],
       }),
     );
 
     expect(html).toContain("Task execution summary");
     expect(html).toContain("1 file");
     expect(html).toContain("120 tokens");
-    // Account limit and context headroom share one "Headroom" tile. The shelf
-    // drops the Elapsed and Agents tiles: the header already shows elapsed and
-    // the Agents block above already counts the agents.
-    expect(html).toContain("Headroom");
+    expect(html).toContain("Conversation context");
     expect(html).not.toContain('data-metric="elapsed"');
     expect(html).not.toContain('data-metric="agents"');
     expect(html).not.toContain(">Context left<");
@@ -260,32 +250,22 @@ describe("TurnActivity", () => {
       },
     });
     const html = renderToStaticMarkup(
-      createElement(TurnActivitySurface, {
-        activeTurnId: "turn-cursor",
-        activity: {
-          turnId: "turn-cursor",
-          providerId: "cursor",
-          startedAt: 1_000,
-          lastEventAt: 2_000,
-          stalledAt: null,
-          pendingInteraction: null,
-          workItemsById: {},
-          orderedWorkItemIds: [],
-        },
-        isPlanPreparing: false,
-        workItems: [],
-        todos: [],
-        executionSummary,
+      // The tiles the docked shelf used to show; the Task panel shows them now.
+      createElement(TaskExecutionSummarySurface, {
+        compact: true,
+        summary: executionSummary,
+        showLatestActivity: false,
+        omitKeys: ["elapsed", "agents"],
       }),
     );
 
-    expect(html).toContain("Headroom");
+    expect(html).toContain("Conversation context");
     expect(html).toContain("Not reported");
     expect(html).not.toContain("67% limit");
     expect(html).not.toContain("Standard");
   });
 
-  test("reads headroom as room left and colors the diff", () => {
+  test("labels quota alone as account allowance and colors the diff", () => {
     const executionSummary = buildTaskExecutionSummary({
       providerId: "codex",
       messages: [
@@ -299,7 +279,7 @@ describe("TurnActivity", () => {
           parts: [
             {
               type: "code_diff",
-              filePath: "src/Fleet.tsx",
+              filePath: "src/Bridge.tsx",
               oldContent: "const a = 1;\n",
               newContent: "const a = 2;\nconst b = 3;\n",
               status: "accepted",
@@ -380,8 +360,9 @@ describe("TurnActivity", () => {
     expect(html).toContain("+2");
     expect(html).toContain("−1");
     expect(html).toContain("33% left");
-    expect(html).toContain("67% used");
-    expect(html).toContain('role="meter"');
+    expect(html).toContain("Account limit");
+    expect(html).not.toContain("Conversation context");
+    expect(html).not.toContain('role="meter"');
     expect(html).not.toContain("% limit");
   });
 
@@ -423,13 +404,14 @@ describe("TurnActivity", () => {
         workItems: [],
         todos: [],
         executionSummary,
+        variant: "panel",
       }),
     );
 
-    // The Headroom tile reports what is left, so a 3.671% used report reads as
-    // 96% remaining rather than repeating the used figure.
-    expect(html).toContain("96% ctx left");
-    expect(html).not.toContain("3.7% ctx");
+    expect(html).toContain("Conversation context");
+    expect(html).toContain("3.7% used");
+    expect(html).toContain('role="meter"');
+    expect(html).not.toContain("96% ctx left");
     expect(html).toContain("0.0541 credits");
     expect(html).not.toContain("0 tokens");
   });

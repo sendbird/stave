@@ -4,7 +4,7 @@ import {
   deriveTaskAttention,
   deriveWorkspaceAttention,
   detectAttentionTransitions,
-  mapFleetAttentionKind,
+  mapBridgeAttentionKind,
   type TaskAttention,
   type TaskAttentionFacts,
   type TaskAttentionRequest,
@@ -16,7 +16,7 @@ import {
   taskAttentionFactsFromTurnReceipt,
   taskAttentionRequestFromPart,
 } from "@/lib/attention/task-attention-fact-adapters";
-import { FLEET_ATTENTION_PRIORITY, type FleetAttentionKind } from "@/lib/fleet/attention-projection";
+import { BRIDGE_ATTENTION_PRIORITY, type BridgeAttentionKind } from "@/lib/bridge/attention-projection";
 import { createTurnReceipt, type TurnTerminalReceipt } from "@/lib/providers/turn-terminal-receipt";
 import type { ApprovalPart, UserInputPart } from "@/types/chat";
 
@@ -55,17 +55,17 @@ const kindCases = {
   "pr-merge-conflict": [null, {}],
   "pr-behind-base": [null, {}],
   "pr-ready-to-merge": [null, {}],
-} satisfies Record<FleetAttentionKind, [TaskAttentionState | null, TaskAttentionFacts]>;
+} satisfies Record<BridgeAttentionKind, [TaskAttentionState | null, TaskAttentionFacts]>;
 
-describe("Fleet kind mapping", () => {
-  test("covers the complete current Fleet priority list", () => {
-    expect(Object.keys(kindCases).sort()).toEqual(Object.keys(FLEET_ATTENTION_PRIORITY).sort());
+describe("Bridge kind mapping", () => {
+  test("covers the complete current Bridge priority list", () => {
+    expect(Object.keys(kindCases).sort()).toEqual(Object.keys(BRIDGE_ATTENTION_PRIORITY).sort());
   });
 
-  for (const kind of Object.keys(kindCases) as FleetAttentionKind[]) {
+  for (const kind of Object.keys(kindCases) as BridgeAttentionKind[]) {
     test(kind, () => {
       const [state, facts] = kindCases[kind];
-      expect(mapFleetAttentionKind(kind)).toEqual(state ? { state, reason: kind } : null);
+      expect(mapBridgeAttentionKind(kind)).toEqual(state ? { state, reason: kind } : null);
       expect(deriveTaskAttention(facts)).toMatchObject({
         state: state ?? "idle",
         reason: state ? kind : null,

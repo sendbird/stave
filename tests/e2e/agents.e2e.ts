@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { seedFleetScale } from "./fleet-scale.fixture";
+import { seedBridgeScale } from "./bridge-scale.fixture";
 
 /*
  * The Agents tab on the dev preview (`?stavePreview=agents`), which seeds one
@@ -190,14 +190,14 @@ test("failed starts only restore a Kickoff draft and reviewed results remain dis
 
 test("opening an assignment and returning from the task keeps the same agent selected", async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
-  await seedFleetScale(page, { workspaces: 2, tasksPerWorkspace: 4 });
+  await seedBridgeScale(page, { workspaces: 2, tasksPerWorkspace: 4 });
   await page.evaluate(() => {
     Object.assign(window.api!, { agents: {
       subscribeChanged: () => () => {},
       listAssignments: async ({ agentConfigId }: { agentConfigId: string }) => ({
         ok: true, value: agentConfigId === "reviewer" ? [{
           id: "review", agentConfigId, agentName: "Reviewer", assignment: "Check layout bounds", state: "started",
-          workspaceId: "scale-workspace-0", repositoryPath: "/tmp/fleet-scale/repository-0",
+          workspaceId: "scale-workspace-0", repositoryPath: "/tmp/bridge-scale/repository-0",
           taskId: "scale-0001", createdAt: new Date().toISOString(),
         }] : [],
       }),

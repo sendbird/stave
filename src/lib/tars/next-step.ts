@@ -1,5 +1,5 @@
 import type { AgentRunPauseReason, AgentRunStopReason } from "@/lib/agent-runs/domain";
-import type { FleetAttentionKind } from "@/lib/fleet/attention-projection";
+import type { BridgeAttentionKind } from "@/lib/bridge/attention-projection";
 import { isTarsResponsibilityTerminal, selectTarsAttentionRows, tarsStateSignalId, type TarsAttentionRowLike, type TarsLane } from "./attention";
 import { canAcceptTarsCompletion, tarsGoalNext } from "./completion";
 import { TarsDetailCodeSchema, type TarsDetailCode, type TarsResponsibility, type TarsStageWait } from "./types";
@@ -8,7 +8,7 @@ import { TarsDetailCodeSchema, type TarsDetailCode, type TarsResponsibility, typ
  * Who has to do what next for one piece of Tars work, as a code.
  *
  * Every stored state, detail code, pause and stop reason, stage wait, queue
- * wait and Fleet attention kind ends in exactly one code here, and each code
+ * wait and Bridge attention kind ends in exactly one code here, and each code
  * names one actor. The tray files work by that actor (`tarsLaneOf`), the card
  * says the code as one line (`card-view.ts`), and the sidebar counts the
  * same lane, so the three cannot disagree.
@@ -53,7 +53,7 @@ export const TARS_NEXT_ACTOR = {
 
 export type TarsNextCode = keyof typeof TARS_NEXT_ACTOR;
 
-/** The fields of one Fleet attention row this rule reads; `confirms` marks a Tars proposal that is still live. */
+/** The fields of one Bridge attention row this rule reads; `confirms` marks a Tars proposal that is still live. */
 export interface TarsNextAttention { id?: string; kind?: string; confirms?: boolean }
 
 export type TarsNextRow = Pick<TarsResponsibility, "id" | "revision" | "state" | "detailCode" | "detailParams" | "completionGoal" | "publication" | "executionPending"
@@ -61,7 +61,7 @@ export type TarsNextRow = Pick<TarsResponsibility, "id" | "revision" | "state" |
 
 export interface TarsNextFacts {
   row: TarsNextRow;
-  /** Fleet's rows for this work (its own task, a helper's task, and Tars's own kinds). */
+  /** Bridge's rows for this work (its own task, a helper's task, and Tars's own kinds). */
   attention: readonly TarsNextAttention[];
   /** Tars's next automatic look, when this window knows it; it never changes the lane. */
   followUp?: "pending" | "deferred" | "following" | "exhausted" | "exhaustedResult" | "nextCheck" | null;
@@ -69,7 +69,7 @@ export interface TarsNextFacts {
   eventWait?: boolean;
 }
 
-/** What each Fleet kind means for the work's next step. Review rows stop nothing and ask nothing: they stay a note in the card's detail. */
+/** What each Bridge kind means for the work's next step. Review rows stop nothing and ask nothing: they stay a note in the card's detail. */
 type AttentionRole = "tars" | "approval" | "question" | "signOff" | "stuck" | "blocked" | "failed" | "stateRow" | "note";
 const ATTENTION_ROLE = {
   "tars-decision": "tars", "tars-blocked": "stateRow",
@@ -77,10 +77,10 @@ const ATTENTION_ROLE = {
   "agent-run-stuck": "stuck", "agent-run-blocked": "blocked", "run-failed": "failed",
   "turn-stalled": "note", "result-ready": "note", "pr-ready-to-merge": "note", "pr-checks-failed": "note", "pr-changes-requested": "note",
   "pr-merge-conflict": "note", "pr-behind-base": "note",
-} as const satisfies Record<FleetAttentionKind, AttentionRole>;
+} as const satisfies Record<BridgeAttentionKind, AttentionRole>;
 
 function roleOf(kind: string | undefined): AttentionRole {
-  return kind && Object.hasOwn(ATTENTION_ROLE, kind) ? ATTENTION_ROLE[kind as FleetAttentionKind] : "note";
+  return kind && Object.hasOwn(ATTENTION_ROLE, kind) ? ATTENTION_ROLE[kind as BridgeAttentionKind] : "note";
 }
 
 const PAUSE_REASON_CODE = {
@@ -187,7 +187,7 @@ function requestCode(row: TarsNextRow, roles: ReadonlySet<AttentionRole>): TarsN
   return waiting && row.detailCode === "waitingForUser" ? "taskRequest" : null;
 }
 
-/** What Fleet says stopped the work's task, when the row itself does not say it. */
+/** What Bridge says stopped the work's task, when the row itself does not say it. */
 function haltCode(row: TarsNextRow, roles: ReadonlySet<AttentionRole>): TarsNextCode | null {
   const gate = row.state === "waiting" && row.stageWait?.kind === "gate" ? row.stageWait.gate : undefined;
   if (gate) return STAGE_GATE_CODE[gate];
@@ -214,7 +214,7 @@ export function tarsNextStep(facts: TarsNextFacts): TarsNextCode {
   if ((row.state === "resultReady" || row.state === "completed") && !row.executionPending
     && row.publication?.watch?.stopped === "mergedDifferentHead") return "mergedDifferentHead";
   if (isTarsResponsibilityTerminal(row)) return doneCode(row);
-  // While work is held by choice, what Fleet lists for its task neither stops it nor asks anything new: it goes on when the user says.
+  // While work is held by choice, what Bridge lists for its task neither stops it nor asks anything new: it goes on when the user says.
   const roles = new Set(heldByChoice(row) ? [] : facts.attention.map((entry) => roleOf(entry.kind)));
   const request = requestCode(row, roles);
   if (request) return facts.followUp === "exhausted" ? "repeatedQuestion" : request;
@@ -249,7 +249,7 @@ export function tarsLaneOfStep(code: TarsNextCode): TarsLane {
 }
 
 /**
- * Where a responsibility sits in the tray, from its row and Fleet's rows for
+ * Where a responsibility sits in the tray, from its row and Bridge's rows for
  * it. Work the user took over or paused themselves is in progress: nobody is
  * blocked, and it goes on when they say. A running work whose only rows are
  * review notes (a pull request's status, a quiet turn) stays in progress too.
@@ -260,7 +260,7 @@ export function tarsLaneOf(row: TarsNextRow, attention: readonly TarsNextAttenti
 
 /**
  * How many pieces of Tars work need the user: the cards the tray's "needs
- * you" lane holds, one per piece of work however many rows Fleet lists for it.
+ * you" lane holds, one per piece of work however many rows Bridge lists for it.
  * The lane header, the tray's indicator and the sidebar's Tars entry all say
  * this number.
  */

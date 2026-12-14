@@ -23,8 +23,8 @@ function findStageWaitEvent(detail: AgentRunDetail): AgentRunEvent | null {
  * attempt. Without such an event (it scrolled out of the loaded tail) the run's
  * last update is the closest recorded time.
  *
- * used by: `listWaitingSignOffs` (`src/store/fleet-agent-runs-store.ts`) and
- * Fleet's attention projection (`src/lib/fleet/attention-projection.ts`).
+ * used by: `listWaitingSignOffs` (`src/store/bridge-agent-runs-store.ts`) and
+ * Bridge's attention projection (`src/lib/bridge/attention-projection.ts`).
  */
 export function resolveAgentRunAttentionSince(detail: AgentRunDetail): string {
   return findStageWaitEvent(detail)?.createdAt ?? detail.agentRun.updatedAt;
@@ -38,7 +38,7 @@ export function resolveAgentRunAttentionSince(detail: AgentRunDetail): string {
  * or the expiry, not from the older block. Null when the loaded events do not
  * hold it.
  *
- * used by: `planAgentRunNotificationWrite` (`src/store/fleet-agent-runs-store.ts`).
+ * used by: `planAgentRunNotificationWrite` (`src/store/bridge-agent-runs-store.ts`).
  */
 export function findAgentRunStopEvent(detail: AgentRunDetail): AgentRunEvent | null {
   const { state } = detail.agentRun;

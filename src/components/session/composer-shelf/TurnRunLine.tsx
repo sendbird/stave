@@ -27,30 +27,31 @@ import {
   formatProviderTurnIdleDuration,
 } from "@/lib/providers/turn-status";
 import { summarizeWorkGraph } from "@/lib/work-graph/work-graph-tree";
-import { describeRunWaitLabel, resolveTurnWaitTarget } from "@/lib/fleet/run-progress";
+import { describeRunWaitLabel, resolveTurnWaitTarget } from "@/lib/bridge/run-progress";
 import {
   describeTurnRunLabel,
   resolveTurnRunHeadline,
   resolveTurnRunState,
-  summarizeShelfTodos,
 } from "./composer-shelf.utils";
 import { shelfStyles as styles } from "./composer-shelf.styles";
 import {
   SHELF_RUN_STATE_INK,
   ShelfRunLine,
   ShelfRunText,
-  ShelfTodoProgressView,
   type ShelfRunDetailToggle,
   type ShelfRunPanelButton,
 } from "./ShelfRunLine";
 
+const NO_TODOS: TurnActivitySurfaceProps["todos"] = [];
+
 /**
- * The run line for a plain turn: `Working · Edit file · ChatInput.tsx`, the
- * to-do progress, elapsed time, Stop, and the way to the details. Stalled,
- * steering, a provider retry and a failure are tones of this one line.
+ * The run line for a plain turn: `Working · Edit file · ChatInput.tsx`,
+ * elapsed time, Stop, and the way to the details. Stalled, steering, a
+ * provider retry and a failure are tones of this one line.
  *
- * Reads the same throttled rows as the list, so the current step named here is
- * always a row the list would show.
+ * The plan is not on it: the shelf gives the plan its own row, which names the
+ * step and the count once. The line says what the turn is doing right now,
+ * from the same throttled rows the list draws, minus the to-dos.
  */
 export const TurnRunLine = memo(function TurnRunLine(props: {
   surface: TurnActivitySurfaceProps;
@@ -98,7 +99,7 @@ export const TurnRunLine = memo(function TurnRunLine(props: {
         retrying,
         idleLabel: null,
         isStalled,
-        todos: surface.todos,
+        todos: NO_TODOS,
         workItems: surface.workItems,
         turnStartedAt,
         hasPendingInteractionCard: surface.hasPendingInteractionCard,
@@ -109,7 +110,6 @@ export const TurnRunLine = memo(function TurnRunLine(props: {
       isStalled,
       pendingInteraction,
       surface.hasPendingInteractionCard,
-      surface.todos,
       surface.workItems,
       turnError,
       turnErrorRecoverable,
@@ -131,10 +131,6 @@ export const TurnRunLine = memo(function TurnRunLine(props: {
     () => resolveTurnActivityFeaturedItem(items),
     [items],
   );
-  const todo = useMemo(
-    () => summarizeShelfTodos(surface.todos),
-    [surface.todos],
-  );
 
   const tone = resolveTurnRunState({
     pendingInteraction,
@@ -154,7 +150,7 @@ export const TurnRunLine = memo(function TurnRunLine(props: {
   // A main loop blocked on its helpers says so instead of "Working".
   const label =
     activity?.admission?.state === "queued"
-      ? i18n.t("fleet:taskActivity.waitingSlot", { count: activity.admission.ahead })
+      ? i18n.t("bridge:taskActivity.waitingSlot", { count: activity.admission.ahead })
       : runKind === "waiting" && tone === "active" && activity
       ? describeRunWaitLabel(resolveTurnWaitTarget(activity))
       : describeTurnRunLabel(tone, pendingInteraction);
@@ -180,25 +176,10 @@ export const TurnRunLine = memo(function TurnRunLine(props: {
     replayOutcome: surface.replayOutcome,
     activity,
   });
-  // With a plan, the step it is on leads the line and the tool call it is
-  // making goes under it: the step changes a few times a turn, the tool every
-  // second. A wait, a stall or a failure keeps the line, as it has to be said.
-  const step =
-    tone === "active" && completedAt == null
-      ? (surface.todos.find((item) => item.status === "in_progress")?.content ?? null)
-      : null;
-  const action = [runKind === "waiting" ? label : null, headline.text, headline.detail]
-    .filter(Boolean)
-    .join(" · ");
-  const words = [step ?? label, step ? action : null, step ? null : headline.text, step ? null : headline.detail]
-    .filter(Boolean)
-    .join(" · ");
-  const detailOpen = props.detail?.kind === "inline" && props.detail.open;
+  const words = [label, headline.text, headline.detail].filter(Boolean).join(" · ");
   // Only while the agent is working on its own: a pending question or a
-  // stall already says what the line needs to say. Under a step, the tool
-  // call takes the second line and the thought waits for the open details.
-  const thought =
-    tone === "active" && completedAt == null && (!step || detailOpen) ? latestThought : null;
+  // stall already says what the line needs to say.
+  const thought = tone === "active" && completedAt == null ? latestThought : null;
 
   return (
     <>
@@ -229,10 +210,10 @@ export const TurnRunLine = memo(function TurnRunLine(props: {
         }
         text={
           <ShelfRunText
-            label={step ?? label}
+            label={label}
             tone={SHELF_RUN_STATE_INK[tone]}
             title={words}
-            parts={step ? undefined : [
+            parts={[
               headline.text ? (
                 <span key="headline" className={sx(styles.strong)}>
                   {headline.live ? (
@@ -248,7 +229,6 @@ export const TurnRunLine = memo(function TurnRunLine(props: {
             ]}
           />
         }
-        progress={todo ? <ShelfTodoProgressView progress={todo} detail={props.detail} /> : null}
         meta={
           elapsed ? (
             <span title={i18n.t("composer:turnRunLine.title", { value1: elapsed })}>
@@ -271,15 +251,6 @@ export const TurnRunLine = memo(function TurnRunLine(props: {
         panel={props.panel}
         detail={props.detail}
       />
-      {step && action && !(detailOpen && thought) ? (
-        <p className={sx(styles.thought, styles.action)} data-testid="composer-shelf-action" title={action}>
-          {headline.live ? (
-            <TextShimmer active={!reducedMotion}>{action}</TextShimmer>
-          ) : (
-            action
-          )}
-        </p>
-      ) : null}
       {thought ? (
         <p className={sx(styles.thought)} data-testid="composer-shelf-thought" title={thought}>
           {thought}

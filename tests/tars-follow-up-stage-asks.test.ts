@@ -113,7 +113,7 @@ describe("an immediate follow-up for a stage that asks the user", () => {
     const userPaused = f.responsibility("running");
     const usageLimit = f.responsibility("running");
     const approval = f.responsibility("running");
-    f.observations.set(userPaused.id, { state: "waiting", detail: "Paused from Fleet." });
+    f.observations.set(userPaused.id, { state: "waiting", detail: "Paused from Bridge." });
     f.observations.set(usageLimit.id, { state: "waiting", detail: "usage-limit", detailCode: "runPaused", detailParams: { reason: "usage-limit" } });
     f.observations.set(approval.id, { state: "waiting", detail: "The execution task is waiting for your input or approval.", detailCode: "waitingForUser", detailParams: null });
     await f.settle();

@@ -1,6 +1,6 @@
 import { createRoot } from "react-dom/client";
 import { applyAppLocale } from "@/i18n";
-import { FleetView } from "@/components/layout/FleetView";
+import { BridgeView } from "@/components/layout/BridgeView";
 import { StaveDesignProvider } from "@/components/system/StaveDesignProvider";
 import { useAppStore } from "@/store/app.store";
 import { applyThemeClass } from "@/lib/themes/apply";
@@ -41,4 +41,4 @@ useAppStore.setState({
   messagesByTask: {}, openTaskTabIds: ["title-task"], activeTaskId: "title-task",
   focusTaskAttention: async (target) => { opened.push(target); },
 });
-createRoot(document.getElementById("root")!).render(<StaveDesignProvider><FleetView /></StaveDesignProvider>);
+createRoot(document.getElementById("root")!).render(<StaveDesignProvider><BridgeView /></StaveDesignProvider>);

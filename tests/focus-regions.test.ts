@@ -52,7 +52,7 @@ describe("F6 dispatch", () => {
   test("F6 and Shift+F6 run on the workspace and on global views", () => {
     expect(candidates({ key: "F6" })).toEqual(["navigation.next-region"]);
     expect(candidates({ key: "F6", shiftKey: true })).toEqual(["navigation.previous-region"]);
-    expect(candidates({ key: "F6" }, "fleet-view")).toEqual(["navigation.next-region"]);
+    expect(candidates({ key: "F6" }, "bridge-view")).toEqual(["navigation.next-region"]);
   });
 
   test("they are the way out of a field, the composer and the terminal included", () => {

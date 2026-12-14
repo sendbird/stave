@@ -9,7 +9,7 @@ import {
   type SurfaceHistoryLocation,
 } from "@/lib/panes/surface-history";
 
-const view = (kind: "fleet-view" | "agents"): SurfaceHistoryLocation => ({
+const view = (kind: "bridge-view" | "agents"): SurfaceHistoryLocation => ({
   appSurface: { kind },
 });
 
@@ -83,26 +83,26 @@ describe("surface history", () => {
   });
 
   test("records global views beside workspace places and steps through both", () => {
-    // Fleet, then Agents opened from Fleet, then a task.
-    let history = visitAll([at("ws", "a"), view("fleet-view"), view("agents"), at("ws", "b")]);
+    // Bridge, then Agents opened from Bridge, then a task.
+    let history = visitAll([at("ws", "a"), view("bridge-view"), view("agents"), at("ws", "b")]);
     expect(history.entries).toHaveLength(4);
     const back = findSurfaceHistoryStep(history, "back", () => true);
     expect(back?.location).toEqual(view("agents"));
     history = moveSurfaceHistory(history, back!.index);
-    expect(findSurfaceHistoryStep(history, "back", () => true)?.location).toEqual(view("fleet-view"));
+    expect(findSurfaceHistoryStep(history, "back", () => true)?.location).toEqual(view("bridge-view"));
   });
 
   test("the same global view twice is one entry; usage scopes are distinct", () => {
     const usage = (providerId?: "codex"): SurfaceHistoryLocation => ({
       appSurface: providerId ? { kind: "usage", providerId } : { kind: "usage" },
     });
-    const history = visitAll([view("fleet-view"), view("fleet-view"), usage(), usage("codex"), usage("codex")]);
-    expect(history.entries).toEqual([view("fleet-view"), usage(), usage("codex")]);
+    const history = visitAll([view("bridge-view"), view("bridge-view"), usage(), usage("codex"), usage("codex")]);
+    expect(history.entries).toEqual([view("bridge-view"), usage(), usage("codex")]);
   });
 
   test("names the global view one step back, only when it is directly behind", () => {
-    let history = visitAll([at("ws", "a"), view("fleet-view"), at("ws", "b")]);
-    expect(getBackAppSurfaceKind(history)).toBe("fleet-view");
+    let history = visitAll([at("ws", "a"), view("bridge-view"), at("ws", "b")]);
+    expect(getBackAppSurfaceKind(history)).toBe("bridge-view");
     history = recordSurfaceVisit(history, at("ws", "c"));
     expect(getBackAppSurfaceKind(history)).toBeNull();
     expect(getBackAppSurfaceKind(EMPTY_SURFACE_HISTORY)).toBeNull();

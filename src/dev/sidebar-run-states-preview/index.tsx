@@ -11,7 +11,7 @@ import {
 } from "@/components/layout/workspace-sidebar-rows";
 import { workspaceRowLabelProps } from "@/components/layout/RepositoryWorkspaceSidebar.utils";
 import { TooltipProvider } from "@/components/ui";
-import type { FleetAttentionKind } from "@/lib/fleet/attention-projection";
+import type { BridgeAttentionKind } from "@/lib/bridge/attention-projection";
 import type { NormalizedProviderEvent, ProviderId } from "@/lib/providers/provider.types";
 import {
   applyProviderTurnActivityEvents,
@@ -31,7 +31,7 @@ interface PreviewRow {
   providerId: ProviderId;
   isDefault?: boolean;
   busy?: "opening" | "creating";
-  attentionKind?: FleetAttentionKind;
+  attentionKind?: BridgeAttentionKind;
   /** Events the turn reported, oldest first, each `msAgo` before now. */
   batches?: { msAgo: number; events: NormalizedProviderEvent[] }[];
   stalledMsAgo?: number;

@@ -468,7 +468,7 @@ describe("the conversation shows where the words stand", () => {
     const { renderToStaticMarkup } = await import("react-dom/server");
     const { i18n, applyAppLocale } = await import("../src/i18n");
     const { TarsActionRecordLine } = await import("../src/components/tars/TarsActionRecordLine");
-    const base = { requestId: "confirm:m:0", source: "fleet" as const, requestHash: "a".repeat(64), status: "applied" as const, error: null, reason: null,
+    const base = { requestId: "confirm:m:0", source: "bridge" as const, requestHash: "a".repeat(64), status: "applied" as const, error: null, reason: null,
       action: { kind: "control" as const, responsibilityId: "r", expectedRevision: 2, operation: "message" as const, input: { text: "Go on." } },
       revision: 2, createdAt: NOW, updatedAt: NOW };
     const delivery = (status: "queued" | "delivered" | "cancelled", reason: "takenOver" | null = null) => ({ status, agentRunId: "run", reason,

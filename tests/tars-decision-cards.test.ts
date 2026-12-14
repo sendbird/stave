@@ -11,7 +11,7 @@ import { handleTarsDecisionKey } from "../src/components/tars/TarsDecisionCard";
 import { applyTarsDecision } from "../electron/host-service/tars-decisions";
 import { createTarsRuntime } from "../electron/host-service/tars-runtime";
 import { actTars } from "../electron/host-service/tars-control";
-import { buildFleetAttentionProjection } from "@/lib/fleet/attention-projection";
+import { buildBridgeAttentionProjection } from "@/lib/bridge/attention-projection";
 import { collectTarsAttention } from "@/lib/tars/attention";
 import { buildTarsTray } from "@/lib/tars/tray-model";
 import {
@@ -167,7 +167,7 @@ describe("answering a decision", () => {
     expect(() => f.service.sendMessage({ requestId: `answer:${decisionId}`, text: "Explain first" })).toThrow(/reserved/);
   });
 
-  test("a proposed control's card confirms on the same path as Fleet and the tray", async () => {
+  test("a proposed control's card confirms on the same path as Bridge and the tray", async () => {
     const f = fixture();
     const row = f.responsibility("paused");
     f.queue.push({ reply: "Confirm to resume.", actions: [{ kind: "control", responsibilityId: row.id, expectedRevision: row.revision, operation: "resume" }] });
@@ -177,8 +177,8 @@ describe("answering a decision", () => {
     await f.runtime.drain();
     expect(f.conversations.getReceipt(message.id, 0)!.status).toBe("applied");
     expect(f.acts).toEqual([`${decisionId}:words`]);
-    // A retry from Fleet joins the same record instead of resuming twice.
-    await actTars({ requestId: decisionId, responsibilityId: row.id, expectedRevision: row.revision, operation: "resume", source: "fleet" },
+    // A retry from Bridge joins the same record instead of resuming twice.
+    await actTars({ requestId: decisionId, responsibilityId: row.id, expectedRevision: row.revision, operation: "resume", source: "bridge" },
       { conversations: f.conversations, runtime: f.runtime, now: () => NOW });
     expect(f.runControls).toEqual(["resume"]);
   });
@@ -278,8 +278,8 @@ describe("short answers in words", () => {
   });
 });
 
-describe("Fleet and tray parity for every decision kind", () => {
-  test("an ask and an unverified completion are Fleet decision rows with Open in Tars, counted once each in the tray", async () => {
+describe("Bridge and tray parity for every decision kind", () => {
+  test("an ask and an unverified completion are Bridge decision rows with Open in Tars, counted once each in the tray", async () => {
     const f = fixture();
     const paused = f.responsibility("paused");
     const unverified = f.responsibility("blocked", { detail: "Reported without a verified check.", detailCode: "unverifiedCompletion" });
@@ -294,7 +294,7 @@ describe("Fleet and tray parity for every decision kind", () => {
     const signals = collectTarsAttention(snapshot);
     // Stave's decision speaks for the blocked work: no second, blocked row.
     expect(signals.map((signal) => signal.kind)).toEqual(["tars-decision", "tars-decision", "tars-decision"]);
-    const projection = buildFleetAttentionProjection({ notifications: [], liveWorkspaces: [], prWorkspaces: [], tarsAttention: signals });
+    const projection = buildBridgeAttentionProjection({ notifications: [], liveWorkspaces: [], prWorkspaces: [], tarsAttention: signals });
     const rows = projection.items.filter((item) => item.kind === "tars-decision");
     expect(rows).toHaveLength(3);
     // Only the single-action proposal carries what Confirm applies; the others open Tars.
@@ -355,7 +355,7 @@ describe("review follow-ups", () => {
     expect(bindTarsShortAnswer("1", [raw])).toMatchObject({ optionIndex: 0 });
   });
 
-  test("answering one responsibility's proposal retires only that responsibility's alternatives, and a stale Fleet row cannot confirm a retired one", async () => {
+  test("answering one responsibility's proposal retires only that responsibility's alternatives, and a stale Bridge row cannot confirm a retired one", async () => {
     const f = fixture();
     const first = f.responsibility("paused");
     const second = f.responsibility("paused");
@@ -366,7 +366,7 @@ describe("review follow-ups", () => {
     expect(f.decisions().map((view) => [view.actionIndex, view.state, view.why])).toEqual([[0, "answered", null], [1, "retired", "settled"], [2, "waiting", null]]);
     expect(f.responsibilities.snapshot().pendingDecisions.map((decision) => decision.responsibilityId)).toEqual([second.id]);
     const stale = await actTars({ requestId: tarsConfirmationRequestId(message.id, 1), responsibilityId: first.id, expectedRevision: first.revision,
-      operation: "cancel", source: "fleet" }, { conversations: f.conversations, runtime: f.runtime, now: () => NOW });
+      operation: "cancel", source: "bridge" }, { conversations: f.conversations, runtime: f.runtime, now: () => NOW });
     expect(stale.record).toMatchObject({ status: "rejected", reason: "stale" });
     expect(f.responsibilities.get(first.id)!.state).not.toBe("cancelled");
   });

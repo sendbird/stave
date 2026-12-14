@@ -384,7 +384,7 @@
       "pending": "대기"
     }
   },
-  "agentFleet": {
+  "agentTree": {
     "title": "에이전트",
     "totals": {
       "agents_other": "에이전트 {{count}}개",

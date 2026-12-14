@@ -19,7 +19,7 @@ import {
   DEFAULT_INLINE_RENDER_NETWORK_POLICY,
   type InlineRenderNetworkPolicy,
 } from "@/lib/inline-render/inline-render";
-import { DEFAULT_WORKSPACE_SETTLE_AFTER_DAYS } from "@/lib/fleet/workspace-settlement";
+import { DEFAULT_WORKSPACE_SETTLE_AFTER_DAYS } from "@/lib/bridge/workspace-settlement";
 import { DEFAULT_PULL_REQUEST_WATCH_ENABLED } from "@/lib/supervision/pull-request-watch";
 import { DEFAULT_LONG_LIVED_BRANCHES_TEXT } from "@/lib/pull-request-stack";
 import type {
@@ -139,8 +139,8 @@ export interface AppSettings extends WorkspaceKickoffSettings {
    * applies. Text keeps its size.
    */
   uiDensity: UiDensity;
-  /** Show the Fleet View shortcut in the left workspace sidebar. */
-  sidebarShowFleetView: boolean;
+  /** Show the Bridge View shortcut in the left workspace sidebar. */
+  sidebarShowBridgeView: boolean;
   /** Show Agents and its active agent rows in the left sidebar. */
   sidebarShowAgents: boolean;
   /** Show the AI usage shortcut in the left sidebar. */
@@ -152,10 +152,10 @@ export interface AppSettings extends WorkspaceKickoffSettings {
    */
   sidebarNavView: SidebarNavView;
   /**
-   * Fleet View's board: every open task as an agent with its subagents (the
+   * Bridge View's board: every open task as an agent with its subagents (the
    * default), workspace cards, or one table of every open task.
    */
-  fleetBoardLayout: FleetBoardLayout;
+  bridgeBoardLayout: BridgeBoardLayout;
   /** Work queue: settle a workspace once its PR merges after your last message. */
   workQueueSettleOnMerge: boolean;
   /** Work queue: settle after this many days without activity; `null` is off. */
@@ -706,13 +706,13 @@ export function normalizeSidebarNavView(value: unknown): SidebarNavView {
 }
 
 /**
- * Fleet View's board layout: `tree` (every open task as a main agent with its
+ * Bridge View's board layout: `tree` (every open task as a main agent with its
  * subagent tree, the default), `cards` (one card per workspace) or `table`
  * (one row per open task across every workspace, longest wait first).
  */
-export type FleetBoardLayout = "tree" | "cards" | "table";
+export type BridgeBoardLayout = "tree" | "cards" | "table";
 
-export function normalizeFleetBoardLayout(value: unknown): FleetBoardLayout {
+export function normalizeBridgeBoardLayout(value: unknown): BridgeBoardLayout {
   return value === "cards" || value === "table" ? value : "tree";
 }
 
@@ -727,11 +727,11 @@ export const defaultSettings: AppSettings = {
   themeMode: "dark",
   customThemeId: null,
   uiDensity: "regular",
-  sidebarShowFleetView: true,
+  sidebarShowBridgeView: true,
   sidebarShowAgents: true,
   sidebarShowAiUsage: true,
   sidebarNavView: "projects",
-  fleetBoardLayout: "tree",
+  bridgeBoardLayout: "tree",
   workQueueSettleOnMerge: true,
   workQueueSettleAfterDays: DEFAULT_WORKSPACE_SETTLE_AFTER_DAYS,
   userCustomThemes: [],

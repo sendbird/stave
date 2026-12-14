@@ -15,9 +15,9 @@ import type { GetPrStackArgs, GetPrStackResult, RetargetPrStackArgs, RetargetPrS
 import type { ProviderLiveTurnsResult } from "../lib/providers/live-turns";
 import type { NativeNotificationResolved } from "../lib/notifications/native-notification-contract";
 import type { TurnSnapshotsApi } from "../lib/turn-snapshots";
-import type { FleetArchiveArgs, FleetArchiveResult } from "../lib/fleet/host-control";
-import type { FleetStopPreviewArgs, FleetStopPreviewResult } from "../lib/fleet/host-control";
-import type { FleetTaskControlArgs, FleetTaskControlResult, FleetStopChildrenResult } from "../lib/fleet/host-control";
+import type { BridgeArchiveArgs, BridgeArchiveResult } from "../lib/bridge/host-control";
+import type { BridgeStopPreviewArgs, BridgeStopPreviewResult } from "../lib/bridge/host-control";
+import type { BridgeTaskControlArgs, BridgeTaskControlResult, BridgeStopChildrenResult } from "../lib/bridge/host-control";
 import type { McpAppBridgeApi } from "@/lib/mcp-app/mcp-app-bridge";
 import type { AppLocale } from "@/i18n/locale";
 import type { LensReviewApi } from "@/lib/lens/lens-review.types";
@@ -1094,10 +1094,10 @@ interface WindowJiraConnectorApi {
 }
 
 interface WindowTaskControlApi {
-  deletePermanently?: (args: FleetTaskControlArgs) => Promise<FleetTaskControlResult>;
-  archive?: (args: FleetArchiveArgs) => Promise<FleetArchiveResult>;
-  previewStop?: (args: FleetStopPreviewArgs) => Promise<FleetStopPreviewResult>;
-  stopChildren?: (args: FleetTaskControlArgs) => Promise<FleetStopChildrenResult>;
+  deletePermanently?: (args: BridgeTaskControlArgs) => Promise<BridgeTaskControlResult>;
+  archive?: (args: BridgeArchiveArgs) => Promise<BridgeArchiveResult>;
+  previewStop?: (args: BridgeStopPreviewArgs) => Promise<BridgeStopPreviewResult>;
+  stopChildren?: (args: BridgeTaskControlArgs) => Promise<BridgeStopChildrenResult>;
   takeOver?: (args: { workspaceId: string; taskId: string }) => Promise<{
     ok: boolean;
     workspaceId?: string;
@@ -2171,20 +2171,20 @@ interface WindowPersistenceApi {
     ok: boolean;
     result: import("@/lib/reviews/result-review").ResultReview | null;
   }>;
-  listFleetAttentionSnoozes?: (
-    args?: import("@/lib/fleet/attention-snooze").ListFleetAttentionSnoozesArgs,
+  listBridgeAttentionSnoozes?: (
+    args?: import("@/lib/bridge/attention-snooze").ListBridgeAttentionSnoozesArgs,
   ) => Promise<{
     ok: boolean;
-    snoozes: import("@/lib/fleet/attention-snooze").FleetAttentionSnooze[];
+    snoozes: import("@/lib/bridge/attention-snooze").BridgeAttentionSnooze[];
   }>;
-  snoozeFleetAttention?: (
-    args: import("@/lib/fleet/attention-snooze").SnoozeFleetAttentionArgs,
+  snoozeBridgeAttention?: (
+    args: import("@/lib/bridge/attention-snooze").SnoozeBridgeAttentionArgs,
   ) => Promise<{
     ok: boolean;
-    snooze: import("@/lib/fleet/attention-snooze").FleetAttentionSnooze | null;
+    snooze: import("@/lib/bridge/attention-snooze").BridgeAttentionSnooze | null;
   }>;
-  clearFleetAttentionSnoozes?: (
-    args?: import("@/lib/fleet/attention-snooze").ClearFleetAttentionSnoozesArgs,
+  clearBridgeAttentionSnoozes?: (
+    args?: import("@/lib/bridge/attention-snooze").ClearBridgeAttentionSnoozesArgs,
   ) => Promise<{ ok: boolean; cleared: number }>;
   listNotifications?: (args?: {
     limit?: number;

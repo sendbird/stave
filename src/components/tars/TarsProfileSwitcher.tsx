@@ -14,7 +14,7 @@ import type { TarsAutonomyLevel } from "@/lib/tars/autonomy";
 import type { TarsProfile, TarsProfileResult } from "@/lib/tars/profiles";
 import type { TarsBridgeApi } from "@/lib/tars/types";
 import { useAppStore } from "@/store/app.store";
-import { useFleetAttentionStore } from "@/store/fleet-attention-store";
+import { useBridgeAttentionStore } from "@/store/bridge-attention-store";
 import { dismissTarsProfileSuggestion, publishTarsProfiles, refreshTarsProfiles, setActiveTarsProfile, useTarsProfilesStore } from "@/store/tars-profiles-store";
 import { useTarsResponsibilities } from "@/store/tars-snapshot-store";
 import { TarsProfileDialog, type TarsProfileRepository, type TarsProfileSaveFailure } from "./TarsProfileDialog";
@@ -109,7 +109,7 @@ export function openTarsProfileEditor(id: string) {
 
 function useTarsProfileCounts(profiles: readonly TarsProfile[]) {
   const responsibilities = useTarsResponsibilities();
-  const attention = useFleetAttentionStore((state) => state.snapshot.items);
+  const attention = useBridgeAttentionStore((state) => state.snapshot.items);
   return useMemo(() => countTarsProfiles(profiles, responsibilities, attention), [attention, profiles, responsibilities]);
 }
 

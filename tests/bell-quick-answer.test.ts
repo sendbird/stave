@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, mock, spyOn, test } from "bun:test";
-import { collectFleetNotificationAttentionItems } from "@/lib/fleet/attention-projection";
-import { buildFleetInbox } from "@/lib/fleet/inbox-model";
+import { collectBridgeNotificationAttentionItems } from "@/lib/bridge/attention-projection";
+import { buildBridgeInbox } from "@/lib/bridge/inbox-model";
 import type { AppNotification } from "@/lib/notifications/notification.types";
 import type { ProviderDecisionResponse, ProviderId } from "@/lib/providers/provider.types";
 import { startProviderTurnActivity } from "@/lib/providers/turn-status";
@@ -95,8 +95,8 @@ async function seed(part: ApprovalPart | UserInputPart, providerId: ProviderId =
     notifications: [notification],
     markNotificationRead,
   }, true);
-  const entry = buildFleetInbox({
-    items: collectFleetNotificationAttentionItems([notification]),
+  const entry = buildBridgeInbox({
+    items: collectBridgeNotificationAttentionItems([notification]),
     notifications: [notification],
   }).itemEntries[0]!;
   schedule = spyOn(globalThis, "setTimeout");

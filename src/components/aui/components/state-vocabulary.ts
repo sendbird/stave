@@ -19,7 +19,7 @@ import type { StatusDotTone } from "./StatusDot";
 /**
  * The one vocabulary for the state of agent work. Every surface that shows
  * state reads its glyph, color and word from here, so a state never wears two
- * shapes: `StateMark` draws it (Fleet rows and the inbox, run badges and run
+ * shapes: `StateMark` draws it (Bridge rows and the inbox, run badges and run
  * lines, task tab and task panel marks, sidebar needs and task rows), and
  * `StatusDot` and the tool-run states in `agent-state.ts` take its tone. The glyph is the redundant non-color cue: a
  * color-blind reader tells the states apart by shape alone.

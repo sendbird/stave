@@ -220,7 +220,7 @@ describe("right rail toolbar", () => {
 describe("shortcut hints", () => {
   test("a Cmd/Ctrl+K chord shows both steps and follows the user's key", () => {
     expect(
-      resolveKeybindingDisplay("navigation.fleet-view", { platform: "mac" }),
+      resolveKeybindingDisplay("navigation.bridge-view", { platform: "mac" }),
     ).toEqual({ sequences: [["⌘", "K"], ["F"]], sequenceJoiner: "then" });
     expect(
       resolveKeybindingDisplay("view.show-explorer", {

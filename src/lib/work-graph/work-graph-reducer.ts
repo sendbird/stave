@@ -249,7 +249,7 @@ function appendProgress(progress: string[], line: string | undefined) {
  *
  * A cycle cannot be drawn: the tree walk starts at the root, a cycle's members
  * are reachable from nowhere, and both nodes silently vanish from the tree and
- * the Fleet summary. That happens with only two nodes and one confused
+ * the Bridge summary. That happens with only two nodes and one confused
  * provider — A arrives naming B before B exists, then B arrives naming A. The
  * losing claim is re-rooted instead of accepted: a node drawn at the top level
  * is wrong about its position but present, the same trade the tree already

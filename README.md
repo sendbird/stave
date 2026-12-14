@@ -112,7 +112,7 @@ Recommended next steps:
 - [Local MCP User Guide](docs/features/local-mcp-user-guide.md) for same-machine automation setup
 - [Crane Connector Guide](docs/features/crane-connector.md) for pairing Crane with this Stave installation and approving issue runs locally
 - [Issues Guide](docs/features/issues.md) for reviewing assigned Crane and Jira tickets and kicking one off locally
-- [Bridge Guide](docs/features/fleet-needs-me.md) for working through approvals, questions, and blockers across every workspace
+- [Bridge Guide](docs/features/bridge-needs-me.md) for working through approvals, questions, and blockers across every workspace
 - [Workspace Kickoff](docs/features/workspace-kickoff.md) for source matching, MCP resolution, and Information panel defaults
 - [Agent runs](docs/features/agent-runs.md) for assigning an outcome to an agent and following its stages
 - [Agents](docs/features/agents.md) for checking assignment settings, filtering requests, reopening failed starts and reviewing recent results

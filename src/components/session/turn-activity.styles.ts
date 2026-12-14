@@ -22,6 +22,10 @@ const rowIn = stylex.keyframes({
 
 const SHELF_MOTION_DURATION = "200ms";
 
+// The leading marks and timing share the first title line, even when the
+// title wraps or the user scales the root text.
+const TITLE_LINE = "1.25rem";
+
 export const turnActivityStyles = stylex.create({
   // The Task panel's Activity tab before any turn: a note on the same inset
   // as the other tabs' notes (Steps, Subagents, Background, Outputs), read
@@ -220,7 +224,7 @@ export const turnActivityStyles = stylex.create({
   },
   headline: {
     flex: 1,
-    lineHeight: "1.25rem",
+    lineHeight: TITLE_LINE,
     margin: 0,
     minWidth: 0,
     overflow: "hidden",
@@ -356,11 +360,6 @@ export const turnActivityStyles = stylex.create({
     paddingInline: 6,
     paddingTop: vars["--aui-space-8"],
   },
-  childBlockPadded: {
-    paddingBottom: vars["--aui-space-4"],
-    paddingInline: 6,
-    paddingTop: vars["--aui-space-8"],
-  },
   // The backlink leads the list, so it takes the row inset without the gap a
   // block spends separating itself from the rows above.
   childBlockLead: {
@@ -377,7 +376,7 @@ export const turnActivityStyles = stylex.create({
     alignItems: "center",
     display: "flex",
     flexShrink: 0,
-    height: 20,
+    blockSize: TITLE_LINE,
   },
   rowBody: {
     flex: 1,
@@ -387,7 +386,7 @@ export const turnActivityStyles = stylex.create({
     alignItems: "center",
     display: "flex",
     gap: 6,
-    lineHeight: "1.25rem",
+    lineHeight: TITLE_LINE,
     margin: 0,
     minWidth: 0,
     fontSize: vars["--aui-font-size-body"],
@@ -477,8 +476,7 @@ export const turnActivityStyles = stylex.create({
     flexShrink: 0,
     fontSize: vars["--aui-font-size-caption"],
     fontVariantNumeric: "tabular-nums",
-    lineHeight: "1rem",
-    paddingTop: "0.125rem",
+    lineHeight: TITLE_LINE,
   },
   // An agent row's timing facts, held apart like the row's own children.
   rowTiming: {
@@ -490,8 +488,7 @@ export const turnActivityStyles = stylex.create({
     flexShrink: 0,
     fontSize: vars["--aui-font-size-caption"],
     fontVariantNumeric: "tabular-nums",
-    lineHeight: "1rem",
-    paddingTop: "0.125rem",
+    lineHeight: TITLE_LINE,
   },
   // Row shell — plain or interactive; the interactive one composes the AUI
   // quiet-button chrome / focus ring at the call site.

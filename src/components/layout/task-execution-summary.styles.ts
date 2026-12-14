@@ -223,14 +223,14 @@ export const summaryStyles = stylex.create({
   activityIcon: {
     color: vars["--aui-color-text-muted"],
     flexShrink: 0,
-    height: 14,
-    marginTop: vars["--aui-space-2"],
+    height: vars["--aui-line-height-caption"],
     width: 14,
   },
   activityBody: {
     minWidth: 0,
   },
   activityHeading: {
+    lineHeight: vars["--aui-line-height-caption"],
     color: vars["--aui-color-text-muted"],
     fontSize: vars["--aui-font-size-caption"],
     fontWeight: vars["--aui-font-weight-semibold"],

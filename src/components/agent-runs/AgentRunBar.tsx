@@ -70,6 +70,8 @@ export interface AgentRunLineShelfProps {
   panelKeep?: "always" | "wide";
   detailToggle?: ShelfRunDetailToggle | null;
   todo?: ShelfTodoProgress | null;
+  /** The plan has its own row in the shelf, so the line does not say it again. */
+  planShownElsewhere?: boolean;
   plan?: import("@/lib/agent-runs/domain").StagePlan | null;
   subagents?: readonly import("@/lib/delegation/exchange").DelegationExchange[] | null;
   /** The ledger rows behind the delegates, for whether delegated work should have woken the run. */

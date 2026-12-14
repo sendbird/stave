@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import type { FleetAttentionItem } from "@/lib/fleet/attention-projection";
-import { classifyWaitAge, FLEET_WAIT_AGE_THRESHOLDS_MS } from "@/lib/fleet/wait-age";
+import type { BridgeAttentionItem } from "@/lib/bridge/attention-projection";
+import { classifyWaitAge, BRIDGE_WAIT_AGE_THRESHOLDS_MS } from "@/lib/bridge/wait-age";
 import { findReviewQueueAnchor, locateInReviewQueue, selectReviewQueue } from "@/lib/review/review-queue";
 import type { ResultReview } from "@/lib/reviews/result-review";
 import { undoResultMarkedReviewed, type ResultReviewUndoOperations } from "@/lib/reviews/result-review-undo";
@@ -12,7 +12,7 @@ const HOUR = 60 * MINUTE;
 
 describe("wait age thresholds", () => {
   test("the shared table is one hour for warning and a day for danger", () => {
-    expect(FLEET_WAIT_AGE_THRESHOLDS_MS).toEqual({ warningMs: HOUR, dangerMs: 24 * HOUR });
+    expect(BRIDGE_WAIT_AGE_THRESHOLDS_MS).toEqual({ warningMs: HOUR, dangerMs: 24 * HOUR });
   });
 
   test("an age is neutral under an hour, warning from an hour, danger from a day", () => {
@@ -36,7 +36,7 @@ describe("wait age thresholds", () => {
   });
 });
 
-function item(id: string, overrides: Partial<FleetAttentionItem> = {}): FleetAttentionItem {
+function item(id: string, overrides: Partial<BridgeAttentionItem> = {}): BridgeAttentionItem {
   return {
     id,
     kind: "result-ready",

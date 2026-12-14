@@ -27,7 +27,7 @@ import {
 } from "@/lib/delegation/format";
 import { countSubagentFilters, subagentFilterOf } from "@/lib/delegation/subagent-list";
 import { describeSubagentState, planSubagentLine } from "@/lib/delegation/subagent-summary";
-import { fleetStatusToWorkState, type FleetDisplayStatus } from "@/lib/fleet/task-status";
+import { bridgeStatusToWorkState, type BridgeDisplayStatus } from "@/lib/bridge/task-status";
 import type { DelegatedTaskSummary } from "@/lib/runs/delegated-task";
 import { createWorkGraph } from "@/lib/work-graph/work-graph-reducer";
 import { providerAgentNodeKey, type AgentNode, type WorkGraphStatus } from "@/lib/work-graph/work-graph.types";
@@ -117,8 +117,8 @@ describe("work-graph statuses", () => {
   });
 });
 
-describe("Fleet task statuses", () => {
-  const EXPECTED: Record<FleetDisplayStatus, WorkState> = {
+describe("Bridge task statuses", () => {
+  const EXPECTED: Record<BridgeDisplayStatus, WorkState> = {
     "waiting-input": "needs-you",
     "waiting-approval": "approval",
     error: "failed",
@@ -130,8 +130,8 @@ describe("Fleet task statuses", () => {
   };
 
   test("every status has one work state", () => {
-    for (const [status, state] of Object.entries(EXPECTED) as Array<[FleetDisplayStatus, WorkState]>) {
-      expect([status, fleetStatusToWorkState(status)]).toEqual([status, state]);
+    for (const [status, state] of Object.entries(EXPECTED) as Array<[BridgeDisplayStatus, WorkState]>) {
+      expect([status, bridgeStatusToWorkState(status)]).toEqual([status, state]);
     }
   });
 });

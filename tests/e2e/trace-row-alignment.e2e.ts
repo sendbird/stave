@@ -135,3 +135,47 @@ for (const locale of ["en", "ko"]) {
     });
   }
 }
+
+for (const [locale, density, width, fontSize] of [
+  ["en", "regular", 1000, 18],
+  ["ko", "compact", 360, 22],
+] as const) {
+  test(`managed tools share the tool column and text center (${locale}, ${density})`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 960 });
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.goto("/?stavePreview=agent-messages");
+    await page.getByRole("slider").fill(String(fontSize));
+    if (locale === "en") await page.getByRole("button", { name: "Dark", exact: true }).click();
+    await page.evaluate(async ({ locale, density }) => {
+      const runtime = "/src/i18n/runtime.ts";
+      const theme = "/src/lib/themes/apply.ts";
+      (await import(theme)).applyUiDensity({ density });
+      await (await import(runtime)).i18n.changeLanguage(locale);
+      await document.fonts.ready;
+    }, { locale, density });
+    for (const title of ["WebSearch", "Check page state", "Read workspace context"]) {
+      const label = page.getByText(title, { exact: true }).first();
+      await expect(label).toBeVisible();
+      const metrics = await label.evaluate((text) => {
+        const slot = text.closest("button")!.querySelector("[data-aui-inline-disclosure-icon]")!;
+        const glyph = slot.querySelector("[data-aui-inline-disclosure-glyph] > *")!;
+        const g = glyph.getBoundingClientRect();
+        const t = text.getBoundingClientRect();
+        const s = slot.getBoundingClientRect();
+        return {
+          dx: g.x + g.width / 2 - (s.x + s.width / 2),
+          dy: g.y + g.height / 2 - (t.y + t.height / 2),
+          sizeDelta: g.height - s.height,
+          stroke: glyph.getAttribute("stroke"),
+          muted: getComputedStyle(glyph).color === getComputedStyle(slot).color,
+        };
+      });
+      // Allow only rounding of the fractional line height in the single-line row.
+      expect(Math.abs(metrics.dy), title).toBeLessThanOrEqual(0.5);
+      expect(Math.abs(metrics.dx), title).toBeLessThanOrEqual(0.5);
+      expect(metrics.sizeDelta, title).toBe(0);
+      expect(metrics.stroke, title).toBe("currentColor");
+      expect(metrics.muted, title).toBe(true);
+    }
+  });
+}

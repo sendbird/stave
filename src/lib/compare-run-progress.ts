@@ -1,6 +1,6 @@
 import type { WorkState } from "@/components/aui/components/state-vocabulary";
 import type { CompareRunVariantStatus } from "@/lib/compare-runs";
-import type { TaskExecutionSummary } from "@/lib/fleet/task-execution-summary";
+import type { TaskExecutionSummary } from "@/lib/bridge/task-execution-summary";
 
 /**
  * Each candidate status as the shared work state `StateMark` draws. Preparing

@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { applyAppLocale } from "@/i18n";
 import { formatTime } from "@/i18n/format";
 import type { AgentRunDetail } from "@/lib/agent-runs/api";
-import { FLEET_ATTENTION_TIER, collectFleetTarsAttentionItems } from "@/lib/fleet/attention-projection";
+import { BRIDGE_ATTENTION_TIER, collectBridgeTarsAttentionItems } from "@/lib/bridge/attention-projection";
 import en from "@/locales/en/shell.json";
 import ko from "@/locales/ko/shell.json";
 import { buildTarsTrayFixtures } from "../src/dev/tars-preview/tars-fixtures";
@@ -32,7 +32,7 @@ const ready = (goal: TarsResponsibility["completionGoal"], extra: Partial<TarsRe
   ({ state: "resultReady", completionGoal: goal, resultVerifiedRunId: "agent-run-1", ...extra });
 const request = (kind: TarsPendingRequest["kind"], extra: Partial<TarsPendingRequest> = {}): TarsPendingRequest =>
   ({ kind, ref: "ref-1", requestId: "request-1", messageId: "message-1", taskId: "task-1", workspaceId: "ws-1", toolName: "", summary: "", ...extra });
-const fleet = (kind: string, extra: Partial<TarsTrayAttentionInput> = {}): TarsTrayAttentionInput => ({ id: `${kind}:task-1`, kind, taskId: "task-1", workspaceId: "ws-1", ...extra });
+const bridge = (kind: string, extra: Partial<TarsTrayAttentionInput> = {}): TarsTrayAttentionInput => ({ id: `${kind}:task-1`, kind, taskId: "task-1", workspaceId: "ws-1", ...extra });
 const proposal = (operation: TarsPendingDecision["operation"], row: TarsResponsibility): TarsPendingDecision =>
   ({ responsibilityId: row.id, messageId: "message-plan", actionIndex: 0, operation, expectedRevision: row.revision, proposedAt: TARS_AT });
 
@@ -51,11 +51,11 @@ interface Case {
   lane: TarsLane;
 }
 
-/** One piece of work as its tray card, with Fleet's own rows for its state and decisions plus the rows given. */
+/** One piece of work as its tray card, with Bridge's own rows for its state and decisions plus the rows given. */
 function cardOf(c: Pick<Case, "row" | "decisions" | "attention" | "followUp" | "run">) {
   const row = work(c.row);
   const pendingDecisions = c.decisions?.(row) ?? [];
-  const attentionItems = [...collectFleetTarsAttentionItems(collectTarsAttention({ responsibilities: [row], pendingDecisions })), ...(c.attention ?? [])];
+  const attentionItems = [...collectBridgeTarsAttentionItems(collectTarsAttention({ responsibilities: [row], pendingDecisions })), ...(c.attention ?? [])];
   const model = buildTarsTray({ responsibilities: [row], attentionItems, runs: c.run ? { [row.agentRunId!]: c.run } : {}, pendingDecisions });
   const card = Object.values(model.lanes).flat()[0]!;
   return c.followUp ? { ...card, followUp: c.followUp } : card;
@@ -107,18 +107,18 @@ const CASES: Case[] = [
   { n: "19", row: { state: "waiting", detailCode: "waitingForUser", detail: "waiting", pendingRequests: [request("approval", { toolName: "Bash", summary: "bun run db:migrate --target invoices" })] },
     code: "approval", line: "You: approve Bash: bun run db:migrate --target invoices", primary: { kind: "answer" }, lane: "needsYou" },
   { n: "19b", row: { state: "waiting", detailCode: "waitingForUser", detail: "waiting", waitingTaskId: "task-helper" },
-    attention: [fleet("approval", { id: "interaction:approval:exec-helper:task-helper:request-1", taskId: "task-helper", workspaceId: "exec-helper", detail: "Bash: run the database migration" })],
+    attention: [bridge("approval", { id: "interaction:approval:exec-helper:task-helper:request-1", taskId: "task-helper", workspaceId: "exec-helper", detail: "Bash: run the database migration" })],
     code: "approval", line: "You: approve Bash: run the database migration", primary: { kind: "openTask", request: { taskId: "task-helper", workspaceId: "exec-helper" } }, lane: "needsYou" },
-  { n: "19c", attention: [fleet("approval")], code: "approval", line: "You: answer the request waiting in the task", primary: { kind: "openTask" }, lane: "needsYou" },
+  { n: "19c", attention: [bridge("approval")], code: "approval", line: "You: answer the request waiting in the task", primary: { kind: "openTask" }, lane: "needsYou" },
   { n: "20", row: { state: "waiting", detailCode: "waitingForUser", detail: "waiting", pendingRequests: [request("question", { summary: "A question", questions: [{ key: "column", question: "Keep the old column?", options: ["Yes", "No"] }] })] },
     code: "question", line: "You: answer “Keep the old column?”", primary: { kind: "answer" }, lane: "needsYou" },
-  { n: "20b", attention: [fleet("user-input", { detail: "Which region should it deploy to?" })], code: "question", line: "You: answer “Which region should it deploy to?”", primary: { kind: "openTask" }, lane: "needsYou" },
+  { n: "20b", attention: [bridge("user-input", { detail: "Which region should it deploy to?" })], code: "question", line: "You: answer “Which region should it deploy to?”", primary: { kind: "openTask" }, lane: "needsYou" },
   { n: "21", row: { state: "waiting", stageWait: { kind: "question", missing: "Which region should it deploy to?" } }, code: "stageQuestion", line: "You: answer “Which region should it deploy to?”", primary: { kind: "openTask" }, lane: "needsYou" },
-  { n: "22", attention: [fleet("agent-run-sign-off")], view: { live: { running: true, freshness: "fresh", observedAt: null, stage } }, code: "signOff", line: "You: sign off the Verify stage",
+  { n: "22", attention: [bridge("agent-run-sign-off")], view: { live: { running: true, freshness: "fresh", observedAt: null, stage } }, code: "signOff", line: "You: sign off the Verify stage",
     primary: { kind: "openTask", review: true }, lane: "needsYou" },
   { n: "22b", row: { state: "waiting", stageWait: { kind: "signOff" } }, code: "signOff", line: "You: sign off the waiting stage", primary: { kind: "openTask", review: true }, lane: "needsYou" },
   { n: "22c", row: { state: "waiting", detailCode: "waitingForUser", detail: "waiting" }, code: "taskRequest", line: "You: answer the request waiting in the task", primary: { kind: "openTask" }, lane: "needsYou" },
-  { n: "23", attention: [fleet("user-input", { detail: "Which region should it deploy to?" })], followUp: { status: "exhausted", at: null }, code: "repeatedQuestion",
+  { n: "23", attention: [bridge("user-input", { detail: "Which region should it deploy to?" })], followUp: { status: "exhausted", at: null }, code: "repeatedQuestion",
     line: "You: answer it yourself — the same question kept coming back", primary: { kind: "openTask" }, lane: "needsYou" },
 
   // 3. The result is ready.
@@ -141,7 +141,7 @@ const CASES: Case[] = [
   { n: "32", row: blocked("runStopped", "turn-cap-reached"), code: "loop", line: "You: check the result — stopped as a likely loop", primary: { kind: "openReport" }, lane: "needsYou" },
   { n: "33", row: blocked("runStopped", "expired"), code: "expired", line: "You: check the result — it ran too long", primary: { kind: "openReport" }, lane: "needsYou" },
   { n: "34", row: blocked("runStopped"), code: "stopped", line: "You: see why it stopped", primary: { kind: "openTask" }, lane: "needsYou" },
-  { n: "34b", attention: [fleet("run-failed", { detail: "The provider returned an error." })], code: "stopped", line: "You: see why it stopped", primary: { kind: "openTask" }, lane: "needsYou" },
+  { n: "34b", attention: [bridge("run-failed", { detail: "The provider returned an error." })], code: "stopped", line: "You: see why it stopped", primary: { kind: "openTask" }, lane: "needsYou" },
   { n: "34c", row: { state: "blocked", detail: "Free text from an older host.", detailCode: null }, code: "stopped", line: "You: see why it stopped", primary: { kind: "openTask" }, lane: "needsYou" },
   { n: "35", row: blocked("runStopped", "task-unavailable"), code: "taskGone", line: "You: cancel and ask again — its task is gone", primary: { kind: "control", operation: "cancel" }, lane: "needsYou" },
   { n: "35b", row: blocked("taskUnavailable"), code: "taskGone", line: "You: cancel and ask again — its task is gone", primary: { kind: "control", operation: "cancel" }, lane: "needsYou" },
@@ -166,10 +166,10 @@ const CASES: Case[] = [
   { n: "44c", row: { ...blocked("ownershipChanged"), state: "paused" }, code: "controlledElsewhere", line: "You: continue in the task — it is controlled there now", primary: { kind: "openTask" }, lane: "needsYou" },
   { n: "45", row: { state: "waiting", detail: "The stage could not start.", detailCode: "turnStartFailed" }, code: "turnStartFailed", line: "You: retry the stage — it could not start",
     primary: { kind: "control", operation: "retryStage" }, lane: "needsYou" },
-  { n: "46", attention: [fleet("agent-run-stuck")], code: "noReport", line: "You: retry the stage — no report came back", primary: { kind: "control", operation: "retryStage" }, lane: "needsYou" },
+  { n: "46", attention: [bridge("agent-run-stuck")], code: "noReport", line: "You: retry the stage — no report came back", primary: { kind: "control", operation: "retryStage" }, lane: "needsYou" },
   { n: "46b", row: { state: "waiting", stageWait: { kind: "gate", gate: "stuck" } }, code: "noReport", line: "You: retry the stage — no report came back", primary: { kind: "control", operation: "retryStage" }, lane: "needsYou" },
   { n: "46c", row: { state: "waiting", stageWait: { kind: "gate", gate: "reportingUnavailable" } }, code: "noReport", line: "You: retry the stage — no report came back", primary: { kind: "control", operation: "retryStage" }, lane: "needsYou" },
-  { n: "47", attention: [fleet("agent-run-blocked")], code: "actionFailed", line: "You: see what failed", primary: { kind: "openReport" }, lane: "needsYou" },
+  { n: "47", attention: [bridge("agent-run-blocked")], code: "actionFailed", line: "You: see what failed", primary: { kind: "openReport" }, lane: "needsYou" },
   { n: "47b", row: { state: "waiting", stageWait: { kind: "gate", gate: "actionFailed" } }, code: "actionFailed", line: "You: see what failed", primary: { kind: "openReport" }, lane: "needsYou" },
   { n: "48", row: { state: "waiting", stageWait: { kind: "gate", gate: "blocker", missing: "The staging database is down" } }, code: "blocker", line: "You: clear what blocks it: “The staging database is down”",
     primary: { kind: "openTask" }, lane: "needsYou" },
@@ -215,8 +215,8 @@ const CASES: Case[] = [
   { n: "69", row: blocked("executionExists"), code: "checkingExisting", line: "Tars: checking the work already in this task", primary: null, lane: "running" },
   { n: "70", followUp: { status: "pending", at: null }, code: "followingUp", line: "Tars: looking at the latest change", primary: null, lane: "running" },
   { n: "70b", followUp: { status: "following", at: null }, code: "followingUp", line: "Tars: looking at the latest change", primary: null, lane: "running" },
-  ...Object.entries(FLEET_ATTENTION_TIER).filter(([kind, tier]) => tier === "review" && !kind.startsWith("tars-")).map(([kind]): Case => ({ n: `71:${kind}`,
-    attention: [fleet(kind, { detail: `Fleet says ${kind}` })], code: "working", line: "Tars: working — no progress reported yet", primary: null, lane: "running" })),
+  ...Object.entries(BRIDGE_ATTENTION_TIER).filter(([kind, tier]) => tier === "review" && !kind.startsWith("tars-")).map(([kind]): Case => ({ n: `71:${kind}`,
+    attention: [bridge(kind, { detail: `Bridge says ${kind}` })], code: "working", line: "Tars: working — no progress reported yet", primary: null, lane: "running" })),
 
   // 7. Ended.
   { n: "72", row: { state: "completed", publication: publication() }, code: "donePullRequest", line: "Done: PR #123 open", primary: { kind: "openPullRequest", url: PR, number: 123 }, lane: "done" },
@@ -276,7 +276,7 @@ describe("the next action of Tars work: one line and at most one button for ever
   });
 });
 
-describe("what Fleet lists never moves held work, and a decision Tars asks always does", () => {
+describe("what Bridge lists never moves held work, and a decision Tars asks always does", () => {
   test("work the user took over or paused stays in progress whatever its task asks; Tars's own question still needs them", () => {
     for (const held of [work({ state: "takenOver" }), work({ state: "paused" }), work({ state: "paused", detailCode: "stoppedInTask", detail: "stopped" })]) {
       for (const kind of ["approval", "user-input", "agent-run-sign-off", "run-failed", "agent-run-stuck", "agent-run-blocked"])

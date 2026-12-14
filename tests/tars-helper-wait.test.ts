@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, test } from "bun:test";
 import path from "node:path";
 import { applyAppLocale } from "@/i18n";
-import { buildFleetAttentionProjection } from "@/lib/fleet/attention-projection";
+import { buildBridgeAttentionProjection } from "@/lib/bridge/attention-projection";
 import { collectTarsAttention, selectTarsAttentionRows } from "@/lib/tars/attention";
 import { buildTarsTray } from "@/lib/tars/tray-model";
 import type { TarsResponsibility } from "@/lib/tars/types";
@@ -12,7 +12,7 @@ import { followUpFixture } from "./tars-follow-up-fixture";
 // A Tars responsibility's lead run delegated a supervised helper, and the
 // helper's stage blocked to ask the user. The helper stays `running` with a
 // blocked stage (the run engine's wait for a reply in the helper's task), the
-// lead keeps waiting in its own stage, and Fleet shows the helper's row. Tars
+// lead keeps waiting in its own stage, and Bridge shows the helper's row. Tars
 // must say the work waits on the user and count that same row.
 
 beforeEach(async () => { await applyAppLocale("en"); });
@@ -117,17 +117,17 @@ function runHostScenario() {
   return JSON.parse(result.stdout.toString()) as Record<"working" | "blocked" | "afterRestart" | "answered", { row: TarsResponsibility; asks: number }>;
 }
 
-/** Fleet's projection over the lead and helper runs, and the tray read from it. */
-function fleetAndTray(row: TarsResponsibility, helper: ReturnType<typeof helperRunDetail>) {
+/** Bridge's projection over the lead and helper runs, and the tray read from it. */
+function bridgeAndTray(row: TarsResponsibility, helper: ReturnType<typeof helperRunDetail>) {
   const place = { repositoryPath: TEAM.repositoryPath, repositoryName: "repo", workspaceId: TEAM.workspaceId, workspaceName: "Execution" };
-  const projection = buildFleetAttentionProjection({ notifications: [], liveWorkspaces: [], prWorkspaces: [],
+  const projection = buildBridgeAttentionProjection({ notifications: [], liveWorkspaces: [], prWorkspaces: [],
     agentRuns: [{ ...place, detail: leadRunDetail(row) }, { ...place, detail: helper }],
     tarsAttention: collectTarsAttention({ responsibilities: [row] }) });
   const tray = buildTarsTray({ responsibilities: [row], attentionItems: projection.items, runs: {} });
   return { actionRequired: projection.blockingItems.length, needsYou: tray.counts.needsYou, lane: tray.lanes.needsYou.length ? "needsYou" : "running" };
 }
 
-describe("the host observes the helper's wait, once, across restarts, and the tray agrees with Fleet", () => {
+describe("the host observes the helper's wait, once, across restarts, and the tray agrees with Bridge", () => {
   const steps = runHostScenario();
 
   test("the responsibility waits on the user while the helper asks, and runs again once it is answered", () => {
@@ -149,10 +149,10 @@ describe("the host observes the helper's wait, once, across restarts, and the tr
     expect(steps.answered.asks).toBe(1);
   });
 
-  test("Fleet parity: the tray counts the helper's Action required row for the responsibility", () => {
-    const blocked = fleetAndTray(steps.blocked.row, helperRunDetail({ status: "blocked", turnCount: 2, interrupted: true }));
+  test("Bridge parity: the tray counts the helper's Action required row for the responsibility", () => {
+    const blocked = bridgeAndTray(steps.blocked.row, helperRunDetail({ status: "blocked", turnCount: 2, interrupted: true }));
     expect(blocked).toEqual({ actionRequired: 1, needsYou: 1, lane: "needsYou" });
-    const answered = fleetAndTray(steps.answered.row, helperRunDetail({ status: "running", turnCount: 3 }));
+    const answered = bridgeAndTray(steps.answered.row, helperRunDetail({ status: "running", turnCount: 3 }));
     expect(answered).toEqual({ actionRequired: 0, needsYou: 0, lane: "running" });
   });
 

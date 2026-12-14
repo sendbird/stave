@@ -4,8 +4,10 @@ import { Copy, TableCellsSplit } from "lucide-react";
 import { Button } from "@/components/aui/components/Button";
 import { focusRing } from "@/components/aui/recipes/focus-ring";
 import { vars } from "@/components/aui/tokens/tokens.stylex";
+import { sx } from "@/components/aui/utils/stylex";
 import { copyTextWithToasts } from "@/hooks/use-clipboard-copy";
 import { useTranslation } from "@/i18n";
+import { tsvField } from "@/lib/markdown/table-copy";
 
 type Point = { row: number; col: number };
 type Range = { anchor: Point; end: Point };
@@ -18,13 +20,24 @@ const between = (value: number, a: number, b: number) => Math.min(a, b) <= value
 export function displayedTsv(cells: readonly string[][], { anchor, end }: Range) {
   return cells.slice(Math.min(anchor.row, end.row), Math.max(anchor.row, end.row) + 1)
     .map(row => row.slice(Math.min(anchor.col, end.col), Math.max(anchor.col, end.col) + 1)
-      .map(value => {
-        const text = value.replace(/[\t\r\n]+/g, " ");
-        return /^\s*[=+@-]/.test(text) && !Number.isFinite(Number(text)) ? "'" + text : text;
-      }).join("\t")).join("\n");
+      .map(tsvField).join("\t")).join("\n");
 }
 
-export function useStructuredTableRange(cells: string[][]) {
+/** The selected rectangle's size and corners, top-left first. */
+export function selectionBounds({ anchor, end }: Range) {
+  const top = Math.min(anchor.row, end.row);
+  const left = Math.min(anchor.col, end.col);
+  const rows = Math.abs(anchor.row - end.row) + 1;
+  const columns = Math.abs(anchor.col - end.col) + 1;
+  return { rows, columns, count: rows * columns, from: { row: top, col: left }, to: { row: top + rows - 1, col: left + columns - 1 } };
+}
+
+/**
+ * Cell-range selection for a structured table. `columnLabels` and
+ * `rowOffset` (the rows on earlier pages) let the status line name the
+ * selected corners as the reader sees them: a column and a row number.
+ */
+export function useStructuredTableRange(cells: string[][], columnLabels: readonly string[] = [], rowOffset = 0) {
   const { t } = useTranslation(["composer", "common"]);
   const toggle = useRef<HTMLButtonElement>(null);
   const refs = useRef(new Map<string, HTMLElement>());
@@ -36,6 +49,22 @@ export function useStructuredTableRange(cells: string[][]) {
     if (range) void copyTextWithToasts(displayedTsv(cells, range), t("common:clipboard.copied"));
   };
   const hint = t("composer:structuredView.selectionHint");
+  const bounds = range ? selectionBounds(range) : null;
+  const corner = (point: Point) => t("composer:richContent.selectionCell", {
+    column: columnLabels[point.col] ?? String(point.col + 1),
+    row: rowOffset + point.row + 1,
+  });
+  const status = bounds ? (
+    <span className={sx(styles.status)} role="status" data-structured-table-selection="">
+      {t("composer:richContent.selectionCells", {
+        count: bounds.count,
+        rows: bounds.rows,
+        columns: bounds.columns,
+        from: corner(bounds.from),
+        to: corner(bounds.to),
+      })}
+    </span>
+  ) : null;
   const controls = <>
     <Button ref={toggle} variant="quiet" size="sm" iconOnly disabled={!cells.length}
       title={hint} aria-label={t("composer:structuredView.selectCells")} aria-pressed={!!range}
@@ -79,10 +108,16 @@ export function useStructuredTableRange(cells: string[][]) {
         event.preventDefault();
       }}>{text || "—"}</Button>;
   }
-  return { controls, cell };
+  return { controls, cell, status };
 }
 
 const styles = stylex.create({
   cell: { width: "100%", textAlign: "inherit", color: "inherit", cursor: "cell", userSelect: "none" },
   selected: { backgroundColor: vars["--aui-color-selection-fill"], color: "var(--accent-foreground)" },
+  status: {
+    color: vars["--aui-color-text-muted"],
+    fontSize: vars["--aui-font-size-caption"],
+    minInlineSize: 0,
+    overflowWrap: "anywhere",
+  },
 });

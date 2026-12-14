@@ -326,7 +326,7 @@ export class ResultReviewStore {
   /**
    * Acknowledges (or reopens) many results at once.
    *
-   * Wrapped in a savepoint so a partial clear can never be observed: Fleet
+   * Wrapped in a savepoint so a partial clear can never be observed: Bridge
    * reports "N cleared" from the return value, and a half-applied bulk write
    * would make that count a lie while leaving the rail inconsistent with it.
    * A savepoint rather than BEGIN keeps this safe if a caller already opened a

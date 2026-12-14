@@ -29,7 +29,7 @@ db.exec(`INSERT INTO runs VALUES ('child-run','delegated-task','task','task','/t
   INSERT INTO workspace_document_revisions (workspace_id,file_path,revision,author,task_id,turn_id,content_hash,content,created_at) VALUES ('workspace','plan.md',1,'agent','task','turn','hash','plan','now');
   INSERT INTO notifications (id,kind,title,body,workspace_id,task_id,payload_json,created_at) VALUES ('notice','task.turn_completed','Done','Done','workspace','task','{}','now');
   INSERT INTO result_reviews (id,project_path,project_name,workspace_id,workspace_name,task_id,task_title,turn_id,outcome,summary,created_at) VALUES ('result','/tmp/project','Project','workspace','Workspace','task','Task','turn','completed','Done','now');
-  INSERT INTO fleet_attention_snoozes VALUES ('turn:result-ready:workspace:task:turn','workspace','tomorrow','now');`);
+  INSERT INTO bridge_attention_snoozes VALUES ('turn:result-ready:workspace:task:turn','workspace','tomorrow','now');`);
 db.prepare("INSERT INTO result_review_evidence VALUES (?,?)").run(JSON.stringify(["/tmp/project", "workspace", "task", "turn"]), "{}");
 const artifactPath = path.join(path.dirname(dbPath), "artifacts", "turn-event.json");
 mkdirSync(path.dirname(artifactPath), {recursive:true});
@@ -56,7 +56,7 @@ assert.equal((db.prepare("SELECT count(*) AS n FROM artifacts WHERE id='payload'
 assert.equal((db.prepare("SELECT count(*) AS n FROM lens_review_records WHERE id='review'").get() as {n:number}).n, 1);
 db.exec("DROP TRIGGER refuse_delete");
 remove();
-for (const table of ["runs", "run_steps", "run_receipts", "tasks", "messages", "turns", "turn_events", "wake_ups", "wake_up_occurrences", "task_handoff_records", "notifications", "result_reviews", "result_review_evidence", "fleet_attention_snoozes"]) {
+for (const table of ["runs", "run_steps", "run_receipts", "tasks", "messages", "turns", "turn_events", "wake_ups", "wake_up_occurrences", "task_handoff_records", "notifications", "result_reviews", "result_review_evidence", "bridge_attention_snoozes"]) {
   assert.equal((db.prepare(`SELECT count(*) AS n FROM ${table}`).get() as {n:number}).n, ["tasks", "turns", "turn_events"].includes(table) ? 1 : 0, `${scope} deletion left rows in ${table}`);
 }
 assert.equal((db.prepare("SELECT task_id FROM agent_assignments WHERE id='assignment'").get() as {task_id:null}).task_id, null);

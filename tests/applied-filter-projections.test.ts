@@ -1,12 +1,12 @@
 import { describe, expect, test } from "bun:test";
 
-import { fleetAppliedFilters } from "@/lib/fleet/fleet-applied-filters";
+import { bridgeAppliedFilters } from "@/lib/bridge/bridge-applied-filters";
 import { automationRunAppliedFilters } from "@/components/layout/automation-center/automation-center.utils";
 
 describe("applied filter chips", () => {
-  test("Fleet shows a chip only for what narrows the board from Active with no search", () => {
-    expect(fleetAppliedFilters({ filter: "active", query: "  " })).toEqual([]);
-    const chips = fleetAppliedFilters({ filter: "running", query: " login " });
+  test("Bridge shows a chip only for what narrows the board from Active with no search", () => {
+    expect(bridgeAppliedFilters({ filter: "active", query: "  " })).toEqual([]);
+    const chips = bridgeAppliedFilters({ filter: "running", query: " login " });
     expect(chips.map((chip) => chip.id)).toEqual(["status", "query"]);
     expect(chips.map((chip) => `${chip.property} ${chip.operator} ${chip.value}`)).toEqual([
       "Status is Working",

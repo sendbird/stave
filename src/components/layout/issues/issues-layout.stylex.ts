@@ -295,6 +295,7 @@ export const taskLayoutStyles = stylex.create({
     gap: vars["--aui-space-8"],
     justifyContent: "space-between",
   },
+  boardCardSource: { display: "grid", flexShrink: 0, placeItems: "center" },
   boardCardKeyGroup: {
     alignItems: "center",
     display: "flex",

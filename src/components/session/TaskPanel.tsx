@@ -24,7 +24,7 @@ import { untitledTaskTitle } from "@/lib/task-context/attached-task-context";
 import { isTaskManaged } from "@/lib/tasks";
 import { useAppStore } from "@/store/app.store";
 import type { AppState } from "@/store/app-store.types";
-import { useFleetAgentRunsStore } from "@/store/fleet-agent-runs-store";
+import { useBridgeAgentRunsStore } from "@/store/bridge-agent-runs-store";
 import { useAgentRunsStore, useTaskAgentRun } from "@/store/agent-runs-store";
 import { BackgroundTasksSection } from "./BackgroundTasksSection";
 import { TaskResultReviews } from "./TaskResultReviews";
@@ -103,8 +103,8 @@ export function TaskPanel() {
   const latestAgentRun = useTaskAgentRun(workspaceId, taskId);
   const runFocus = useAppStore((state) => state.focusAgentRunRequest?.taskId === taskId ? state.focusAgentRunRequest : null);
   const localRun = useAgentRunsStore((state) => runFocus ? state.details[runFocus.agentRunId] : undefined);
-  const fleetRun = useFleetAgentRunsStore((state) => runFocus ? state.details[runFocus.agentRunId] : undefined);
-  const linked = useLinkedTaskRun(workspaceId, taskId, runFocus, localRun ?? fleetRun ?? (latestAgentRun?.agentRun.id === runFocus?.agentRunId ? latestAgentRun : undefined));
+  const bridgeRun = useBridgeAgentRunsStore((state) => runFocus ? state.details[runFocus.agentRunId] : undefined);
+  const linked = useLinkedTaskRun(workspaceId, taskId, runFocus, localRun ?? bridgeRun ?? (latestAgentRun?.agentRun.id === runFocus?.agentRunId ? latestAgentRun : undefined));
   if (!workspaceId || !taskId || !task) {
     return <TaskPanelEmpty hasWorkspace={Boolean(workspaceId)} />;
   }

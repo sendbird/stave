@@ -3,7 +3,7 @@ import { useAgentsViewStore } from "@/store/agents-view-store";
 
 /**
  * App-level surfaces swap out the main content column while the sidebar, top
- * bar, and right rail stay mounted. Fleet View, Automations, Issues, Agents
+ * bar, and right rail stay mounted. Bridge View, Automations, Issues, Agents
  * and AI usage are peers here: exactly one of them can own the column at a time.
  *
  * Agent performance is the Agents surface's Performance tab, not a surface of
@@ -14,7 +14,7 @@ import { useAgentsViewStore } from "@/store/agents-view-store";
  */
 export type AppActiveSurface =
   | { kind: "workspace" }
-  | { kind: "fleet-view" }
+  | { kind: "bridge-view" }
   | { kind: "automation-center" }
   | { kind: "issues" }
   | { kind: "agents" }
@@ -32,8 +32,8 @@ export type AppOverlaySurfaceKind = Exclude<
 export const WORKSPACE_APP_SURFACE = {
   kind: "workspace",
 } satisfies AppActiveSurface;
-export const FLEET_VIEW_APP_SURFACE = {
-  kind: "fleet-view",
+export const BRIDGE_VIEW_APP_SURFACE = {
+  kind: "bridge-view",
 } satisfies AppActiveSurface;
 export const AUTOMATION_CENTER_APP_SURFACE = {
   kind: "automation-center",
@@ -53,7 +53,7 @@ export const USAGE_APP_SURFACE = { kind: "usage" } satisfies AppActiveSurface;
 export const ACTIVITY_APP_SURFACE = { kind: "activity" } satisfies AppActiveSurface;
 
 const APP_SURFACE_BY_KIND: Record<AppOverlaySurfaceKind, AppActiveSurface> = {
-  "fleet-view": FLEET_VIEW_APP_SURFACE,
+  "bridge-view": BRIDGE_VIEW_APP_SURFACE,
   "automation-center": AUTOMATION_CENTER_APP_SURFACE,
   issues: ISSUES_APP_SURFACE,
   agents: AGENTS_APP_SURFACE,
@@ -96,9 +96,9 @@ export function setAppSurfaceBackNavigator(
 }
 
 export interface AppSurfaceActions {
-  openFleetView: () => void;
-  closeFleetView: () => void;
-  toggleFleetView: () => void;
+  openBridgeView: () => void;
+  closeBridgeView: () => void;
+  toggleBridgeView: () => void;
   openAutomationCenter: () => void;
   closeAutomationCenter: () => void;
   toggleAutomationCenter: () => void;
@@ -172,9 +172,9 @@ export function createAppSurfaceActions<TState extends AppSurfaceState>(
   const openAgents = open("agents");
 
   return {
-    openFleetView: open("fleet-view"),
-    closeFleetView: close("fleet-view"),
-    toggleFleetView: toggle("fleet-view"),
+    openBridgeView: open("bridge-view"),
+    closeBridgeView: close("bridge-view"),
+    toggleBridgeView: toggle("bridge-view"),
     openAutomationCenter: open("automation-center"),
     closeAutomationCenter: close("automation-center"),
     toggleAutomationCenter: toggle("automation-center"),

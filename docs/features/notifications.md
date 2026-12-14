@@ -36,7 +36,7 @@ covering the answer, or switching to a different task keeps the toast.
 
 - Click the bell icon in the top bar.
 - A badge shows how many unread items you have.
-- The bell holds the same inbox as [Bridge](fleet-needs-me.md), drawn with
+- The bell holds the same inbox as [Bridge](bridge-needs-me.md), drawn with
   the same rows: every request, failure, result and pull request item Bridge
   lists, plus notifications that no longer have an item behind them. An item
   reads and is read the same in both places.
@@ -176,7 +176,7 @@ notification, not one per agent run.
 
 ## Related Docs
 
-- [Bridge Action Required](fleet-needs-me.md)
+- [Bridge Action Required](bridge-needs-me.md)
 - [Runtime Safety Controls](provider-sandbox-and-approval.md)
 - [Latest Turn Summary](workspace-latest-turn-summary.md)
 - [Command Palette](command-palette.md)

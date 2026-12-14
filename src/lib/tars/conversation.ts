@@ -614,12 +614,12 @@ export const TarsReceiptOutcomeSchema = z.discriminatedUnion("status", [
 export type TarsReceiptOutcome = z.infer<typeof TarsReceiptOutcomeSchema>;
 
 /**
- * Where a direct control came from: a click in Tars, a Fleet row's controls,
+ * Where a direct control came from: a click in Tars, a Bridge row's controls,
  * a task's own run controls, or a decision card answered by key or by a
  * bound short answer. Every source takes the same admission path and
  * is recorded in the conversation; only the record's wording differs.
  */
-export const TarsActSourceSchema = z.enum(["click", "fleet", "task", "key", "words", "automatic"]);
+export const TarsActSourceSchema = z.enum(["click", "bridge", "task", "key", "words", "automatic"]);
 export type TarsActSource = z.infer<typeof TarsActSourceSchema>;
 
 /** A direct control (a click) admitted by the host on the same path as a proposed control. */

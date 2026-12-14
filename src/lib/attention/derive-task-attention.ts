@@ -1,4 +1,4 @@
-import type { FleetAttentionKind } from "@/lib/fleet/attention-projection";
+import type { BridgeAttentionKind } from "@/lib/bridge/attention-projection";
 
 const STATE_PRIORITY = {
   "needs-you": 0,
@@ -11,7 +11,7 @@ const STATE_PRIORITY = {
 export type TaskAttentionState = keyof typeof STATE_PRIORITY;
 
 // PR status is a separate facet and does not enter task attention facts.
-const FLEET_KIND_STATE = {
+const BRIDGE_KIND_STATE = {
   "user-input": "needs-you",
   approval: "needs-you",
   "agent-run-sign-off": "needs-you",
@@ -27,21 +27,21 @@ const FLEET_KIND_STATE = {
   "pr-merge-conflict": null,
   "pr-behind-base": null,
   "pr-ready-to-merge": null,
-} as const satisfies Record<FleetAttentionKind, TaskAttentionState | null>;
+} as const satisfies Record<BridgeAttentionKind, TaskAttentionState | null>;
 
-type FleetKindWithState<State extends TaskAttentionState> = {
-  [Kind in FleetAttentionKind]: (typeof FLEET_KIND_STATE)[Kind] extends State
+type BridgeKindWithState<State extends TaskAttentionState> = {
+  [Kind in BridgeAttentionKind]: (typeof BRIDGE_KIND_STATE)[Kind] extends State
     ? Kind
     : never;
-}[FleetAttentionKind];
+}[BridgeAttentionKind];
 
-type FleetAttentionMapping = {
-  [State in TaskAttentionState]: { state: State; reason: FleetKindWithState<State> }
+type BridgeAttentionMapping = {
+  [State in TaskAttentionState]: { state: State; reason: BridgeKindWithState<State> }
 }[TaskAttentionState];
 
-export function mapFleetAttentionKind(kind: FleetAttentionKind): FleetAttentionMapping | null {
-  const state = FLEET_KIND_STATE[kind];
-  return state === null ? null : { state, reason: kind } as FleetAttentionMapping;
+export function mapBridgeAttentionKind(kind: BridgeAttentionKind): BridgeAttentionMapping | null {
+  const state = BRIDGE_KIND_STATE[kind];
+  return state === null ? null : { state, reason: kind } as BridgeAttentionMapping;
 }
 
 /** Each owner identifies a current response route verified by the caller. */
@@ -55,7 +55,7 @@ export type TaskAttentionRequestOwner =
 export interface TaskAttentionRequest {
   /** Stable across observations and unique within the task, including routed requests. */
   id: string;
-  kind: FleetKindWithState<"needs-you">;
+  kind: BridgeKindWithState<"needs-you">;
   /** Null for a pending record whose response route is missing or expired. */
   owner: TaskAttentionRequestOwner | null;
   since: string | null;
@@ -93,7 +93,7 @@ type AnswerableRequest = TaskAttentionRequest & { owner: TaskAttentionRequestOwn
 
 export interface TaskAttention {
   state: TaskAttentionState;
-  reason: FleetKindWithState<TaskAttentionState> | "active-turn" | "waiting-for-child" | null;
+  reason: BridgeKindWithState<TaskAttentionState> | "active-turn" | "waiting-for-child" | null;
   requests: readonly AnswerableRequest[];
   /** When the selected reason began, if recorded. */
   since: string | null;
@@ -150,12 +150,12 @@ export function deriveTaskAttention(facts: TaskAttentionFacts): TaskAttention {
       seen.add(id);
       return true;
     });
-    return { state: FLEET_KIND_STATE[first.kind], reason: first.kind, requests: unique, since: first.since };
+    return { state: BRIDGE_KIND_STATE[first.kind], reason: first.kind, requests: unique, since: first.since };
   }
 
   const lastSeen = timestamp(facts.lastSeenAt, -Infinity);
   const unseen = (value: string | null | undefined): value is string => timestamp(value, -Infinity) > lastSeen;
-  const problems: Array<{ reason: FleetKindWithState<"problem"> | "agent-run-blocked"; since: string }> = [];
+  const problems: Array<{ reason: BridgeKindWithState<"problem"> | "agent-run-blocked"; since: string }> = [];
   // A new turn or a newer successful result supersedes a terminal failure.
   if (turnFailure && (!activeTurnId || turnFailure.turnId === activeTurnId) &&
       unseen(turnFailure.since) && timestamp(lastResultAt, -Infinity) <= Date.parse(turnFailure.since)) {
@@ -181,7 +181,7 @@ export function deriveTaskAttention(facts: TaskAttentionFacts): TaskAttention {
     return { state: "working", reason: "waiting-for-child", requests: [], since: facts.waitingForChild.since };
   }
   if (unseen(lastResultAt)) {
-    return { state: FLEET_KIND_STATE["result-ready"], reason: "result-ready", requests: [], since: lastResultAt };
+    return { state: BRIDGE_KIND_STATE["result-ready"], reason: "result-ready", requests: [], since: lastResultAt };
   }
   return { state: "idle", reason: null, requests: [], since: null };
 }

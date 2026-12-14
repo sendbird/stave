@@ -174,6 +174,27 @@ async function duplicateDocsShell() {
     .replaceAll('="./assets/', '="../../assets/')
     .replaceAll('="../favicon.svg"', '="../../favicon.svg"');
 
+  // temporary-migration: bridge-names
+  // Bookmarks reach the static host before the docs app can resolve a route.
+  const oldRoute = "fleet-needs-me";
+  const bridgeRoute = "bridge-needs-me";
+  const routes = flattenPublicDocs();
+  if (
+    !routes.some((doc) => doc.routePath === bridgeRoute) ||
+    routes.some((doc) => doc.routePath === oldRoute)
+  ) {
+    throw new Error("Invalid Bridge documentation redirect.");
+  }
+  const redirectDir = path.join(outputRoot, "docs", oldRoute);
+  const target = routeHref(oldRoute, bridgeRoute);
+  await mkdir(redirectDir, { recursive: true });
+  await writeFile(path.join(redirectDir, "index.html"), `<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Bridge</title>
+<script>location.replace("${target}" + location.search + location.hash)</script>
+<noscript><meta http-equiv="refresh" content="0;url=${target}"></noscript>
+</head><body><a href="${target}">Bridge</a></body></html>`);
+  // end temporary-migration: bridge-names
+
   for (const doc of flattenPublicDocs()) {
     const outputPath = path.join(
       outputRoot,

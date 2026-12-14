@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 
 /**
- * Review with two more results waiting in Fleet (`queue=1`): "Tidy the
+ * Review with two more results waiting in Bridge (`queue=1`): "Tidy the
  * invoice export" waited longest, then this task, then "Audit the settings
  * sidebar".
  */

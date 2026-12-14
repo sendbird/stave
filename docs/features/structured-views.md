@@ -41,22 +41,36 @@ use [Inline HTML pages](inline-renders.md) instead.
 
 1. Ask for a data result, for example "Show the test suites by duration as a
    table."
-2. The trace shows a **Show data view** step, and the view appears above the
-   agent's reply, in the same place as inline HTML pages.
+2. The trace shows a **Show data view** step, and the view appears below the
+   final reply, in publication order with HTML pages. A view written inside the
+   response stays between the paragraphs that surround it.
 3. Sort, search, or page through a table, or hover a chart for values.
 
 ## The View Types
 
 | Type | What you see | What you can do |
 | --- | --- | --- |
-| Table | Up to 500 rows and 40 columns, 10 rows per page | Select a column header to sort, type in **Filter rows** to keep rows containing every word, move between pages, and **Export CSV** for the rows on screen in their current order |
-| Chart | A line, area, bar, series, pie, bar list, interval, or heatmap chart | Hover or use the arrow keys for values; some charts offer a table view |
+| Table | Up to 500 rows and 40 columns, 10 rows per page | Select a column header to sort, type in **Filter rows** to keep rows containing every word, move between pages, or choose **Export** for all matching rows in the current order |
+| Chart | A line, area, bar, series, pie, bar list, interval, or heatmap chart | Hover or use the arrow keys for values. Switch to **Table** to read or copy the data |
 | Stats | Up to 12 headline numbers, each with an optional change, trend line, and note | Read the change colored by its meaning: fewer incidents read as good news |
 | Timeline | Bars on a date axis, grouped by row, with an optional "now" line | Hover a bar for its dates |
-| Heatmap | A grid of rows and columns shaded by value | Hover a cell for its value |
+| Heatmap | A grid of rows and columns shaded by value | Hover a cell for its value or choose **Table** to inspect the readings |
 
 A title and a short summary can sit above any view. Numbers, percentages,
 durations and currencies use the formats your display language uses.
+
+### Copying Data
+
+Choose **Export** on a data table or **Copy table** on a Markdown table.
+The menu gives the row count and order before you copy. Markdown keeps links
+and inline code. TSV pastes into spreadsheet columns. A data table also
+offers a CSV download. These actions cover all matching rows across pages.
+To copy a rectangle on one page, use **Select cells** and check the range
+before copying.
+
+On charts and heatmaps, **Table** shows the readings and marks missing values
+with a dash. A zero is a recorded value. The heading shows the unit when the
+agent supplied one. Choose **Chart** to return to the graphic.
 
 ## A View Written In A Reply
 
@@ -87,7 +101,7 @@ with a note saying what is wrong.
 
 - **The agent wrote a table in Markdown instead.** Markdown tables of plain
   text still sort, and get a filter past 10 rows. Ask for a data view when you
-  want paging, export, or a chart.
+  want paging, a CSV file, or a chart.
 - **"This view could not be drawn, so its source is shown".** The block's JSON
   is not a valid view. The note names the field to fix; ask the agent to
   correct it.

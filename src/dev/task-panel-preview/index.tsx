@@ -34,8 +34,8 @@ import { useSideChatStore, type SideChatExchange } from "@/store/side-chat-store
 import { SideChatPanel } from "@/components/session/side-chat/SideChatPanel";
 import { ReturnSummaryCard } from "@/components/session/return-summary/ReturnSummaryCard";
 import { useTaskReturnStore } from "@/store/task-return-store";
-import { EMPTY_FLEET_ATTENTION, useFleetAttentionStore } from "@/store/fleet-attention-store";
-import { buildFleetAttentionProjection, type FleetAttentionItem } from "@/lib/fleet/attention-projection";
+import { EMPTY_BRIDGE_ATTENTION, useBridgeAttentionStore } from "@/store/bridge-attention-store";
+import { buildBridgeAttentionProjection, type BridgeAttentionItem } from "@/lib/bridge/attention-projection";
 import type { ChatMessage } from "@/types/chat";
 import { AttentionPane } from "./attention-pane";
 import { PREVIEW_ANSWERED_APPROVAL, PREVIEW_HANDOFF_PROPOSAL, stubTaskHandoff, stubTurnHistory } from "./turn-history-fixtures";
@@ -917,9 +917,9 @@ function seedStores(args: { task: string; pending: string | null; placement: str
 
   if (params.has("attention")) {
     const state = useAppStore.getState();
-    useFleetAttentionStore.setState({ snapshot: {
-      ...EMPTY_FLEET_ATTENTION,
-      ...buildFleetAttentionProjection({
+    useBridgeAttentionStore.setState({ snapshot: {
+      ...EMPTY_BRIDGE_ATTENTION,
+      ...buildBridgeAttentionProjection({
         notifications: [],
         prWorkspaces: [],
         liveWorkspaces: [{
@@ -1049,7 +1049,7 @@ export function TaskPanelPreview() {
         arrivalByTask: { [PLAIN_TASK_ID]: { at: new Date(now).toISOString(), leftAt: null, baseline: null } },
         collapsedByTask: returning === "collapsed" ? { [PLAIN_TASK_ID]: { at: new Date(now).toISOString(), collapsed: true } } : {},
       });
-      const approval: FleetAttentionItem = {
+      const approval: BridgeAttentionItem = {
         id: "preview-return-need",
         kind: "approval",
         priority: 1,
@@ -1063,8 +1063,8 @@ export function TaskPanelPreview() {
         source: "live",
         detail: "Run the sidebar tests",
       };
-      useFleetAttentionStore.setState({
-        snapshot: { ...EMPTY_FLEET_ATTENTION, items: returning === "need" ? [approval] : [] },
+      useBridgeAttentionStore.setState({
+        snapshot: { ...EMPTY_BRIDGE_ATTENTION, items: returning === "need" ? [approval] : [] },
       });
     }
     if (side) {

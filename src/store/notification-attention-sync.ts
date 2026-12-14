@@ -13,7 +13,7 @@ import type { ChatMessage } from "@/types/chat";
 
 /**
  * Keeps durable notifications aligned with the task window, which owns every
- * interaction. Fleet and the notification center only mirror what is left, so a
+ * interaction. Bridge and the notification center only mirror what is left, so a
  * need must never outlive the request or result it describes.
  */
 export interface NotificationAttentionSyncDeps {

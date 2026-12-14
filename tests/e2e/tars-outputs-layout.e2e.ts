@@ -74,7 +74,7 @@ for (const [lang, theme] of [["en", "light"], ["ko", "dark"]] as const) for (con
 
     // The tray has exactly three groups, in this order; the outputs are not one of them.
     expect((await readHeads()).map((head) => head.lane)).toEqual(["needsYou", "running", "done"]);
-    // A card's group is who its line names, and each header counts the cards under it: work with several of Fleet's rows is still one card.
+    // A card's group is who its line names, and each header counts the cards under it: work with several of Bridge's rows is still one card.
     const lanes = await readHeads();
     expect(await page.locator("[data-tars-card]").evaluateAll((nodes) => nodes.filter((node) => {
       const actor = node.getAttribute("data-tars-next-actor"), lane = node.closest("[data-tars-tray-lane]")!.getAttribute("data-tars-tray-lane");

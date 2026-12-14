@@ -6,7 +6,7 @@ import {
   type DelegationPermissionSettings,
 } from "../runs/delegation-policy";
 
-/** Unanswered managed approvals expire; the user can answer them through Fleet. */
+/** Unanswered managed approvals expire; the user can answer them through Bridge. */
 export const MANAGED_TASK_APPROVAL_TIMEOUT_MS = 5 * 60 * 1000;
 
 /**

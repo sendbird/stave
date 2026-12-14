@@ -20,7 +20,7 @@ import type { TarsActivity, TarsDecisionKind, TarsPendingRequest, TarsQuestionPr
  * the re-ask scan all read this one projection of saved state.
  */
 
-/** A confirmation keeps its proposal's request id, so Fleet, the tray and the card join one record. */
+/** A confirmation keeps its proposal's request id, so Bridge, the tray and the card join one record. */
 export function tarsAnswerActRequestId(decisionId: string) {
   return decisionId.startsWith("confirm:") ? decisionId : `answer:${decisionId}`;
 }
@@ -133,7 +133,7 @@ export type TarsDecisionOption =
 
 /**
  * `waiting`: the user can answer. `answered`: an answer (or, for a proposed
- * control, a confirmation from Fleet or the tray) settled it. `invalid`: a
+ * control, a confirmation from Bridge or the tray) settled it. `invalid`: a
  * target moved past its revision or ended. `retired`: it stopped waiting for
  * a reason that needs nothing from anyone (a newer proposal, the conversation
  * moving on, a sibling answered, or the work settled elsewhere). `dismissed`:
@@ -166,7 +166,7 @@ export interface TarsDecisionView {
   closure?: TarsDecisionAnswer | null;
   /** It belongs to the newest message and nothing was said after it: only then may a short answer bind to it. */
   latest: boolean;
-  /** A confirmation made outside the card (Fleet, the tray): its record. */
+  /** A confirmation made outside the card (Bridge, the tray): its record. */
   record: TarsActionRecord | null;
   /** Words it sent to a busy task: where their delivery stands (`TarsMessageDelivery`); null otherwise. */
   delivery: TarsMessageDelivery | null;

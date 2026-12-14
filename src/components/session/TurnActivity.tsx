@@ -97,7 +97,7 @@ import { useThrottledValue } from "@/hooks/use-throttled-value";
 import {
   buildTaskExecutionSummary,
   type TaskExecutionSummary,
-} from "@/lib/fleet/task-execution-summary";
+} from "@/lib/bridge/task-execution-summary";
 import type {
   ProviderId,
   ProviderWorkGraphCapabilities,
@@ -122,6 +122,7 @@ import { useShallow } from "zustand/react/shallow";
 import { useShelfDetail } from "./composer-shelf/use-shelf-detail";
 
 const EMPTY_MESSAGES: ChatMessage[] = [];
+const NO_TODOS: TurnActivityTodo[] = [];
 const DELEGATED_TASKS_UNAVAILABLE = {
   ok: false as const,
   get error() { return i18n.t("session:turnActivity.extraCopy123"); },
@@ -256,6 +257,8 @@ function FloatingTurnActivityCard(props: { onClose: () => void }) {
         <TurnActivitySurface
           key={model.surfaceKey}
           {...visibleProps}
+          // The composer shelf gives the plan its own row; the card is the log.
+          todos={NO_TODOS}
           isLeaving={model.isLeaving}
           variant="floating"
           chrome="list"
@@ -1449,17 +1452,9 @@ export const TurnActivitySurface = memo(function TurnActivitySurface(
                   />
                 ) : null}
               </DelegationsBlock>
-              {/* Docked and floating keep the tiles in the scrolling list.
-                  The panel pins them to the rail floor below. */}
-              {variant !== "panel" && props.executionSummary ? (
-                <TaskExecutionSummarySurface
-                  compact
-                  summary={props.executionSummary}
-                  showLatestActivity={false}
-                  omitKeys={["elapsed", "agents"]}
-                  className={sx(styles.childBlockPadded)}
-                />
-              ) : null}
+              {/* The summary tiles belong to the Task panel, pinned to the rail
+                  floor below. The docked list and the floating card show the
+                  run itself: what needs the user is already one of its rows. */}
             </div>
           </div>
         ) : null}

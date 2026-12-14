@@ -9,7 +9,7 @@ import type { ScmReviewDiffResult } from "@/lib/review/review-diff-contract";
 /**
  * Which files the delegated children's worktrees changed in common, per
  * parent task. Read only while a parent's Subagents tab is open; the last
- * answer stays here, so Fleet can show its count without reading git itself.
+ * answer stays here, so Bridge can show its count without reading git itself.
  */
 
 export type WorktreeRead =

@@ -13,7 +13,7 @@ import {
   formatRunProgressSummary,
   selectWorkspaceRunTask,
   type RunProgress,
-} from "@/lib/fleet/run-progress";
+} from "@/lib/bridge/run-progress";
 import type { StyleXValue } from "@/components/aui/utils/stylex";
 import type { ProviderTurnActivitySnapshot } from "@/lib/providers/turn-status";
 import type { ProviderId } from "@/lib/providers/provider.types";

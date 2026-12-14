@@ -11,7 +11,7 @@ export interface TarsNotificationTarget { responsibilityId: string; decisionId?:
 type NotificationKey = "decisionRequested" | "resultReady" | "blocked";
 
 /**
- * Tray, Fleet and notifications read the same live facts, never action
+ * Tray, Bridge and notifications read the same live facts, never action
  * receipts. With more than one active profile a notification names the profile
  * its work belongs to and carries it, so opening it shows that profile.
  */
@@ -29,7 +29,7 @@ export function describeTarsNotifications(snapshot: TarsSnapshot, profiles: read
   };
   const owner = (responsibilityId: string) => { const profile = profileOf(responsibilityId); return profile ? { profileId: profile.id } : {}; };
   const decisionsByWork = new Set(signals.filter((signal) => signal.kind === "tars-decision").map((signal) => signal.responsibilityId));
-  // As in Fleet, a decision already speaks for blocked work; announce it once.
+  // As in Bridge, a decision already speaks for blocked work; announce it once.
   const notifications: AppNotificationCreateInput[] = signals.filter((signal) => signal.kind !== "tars-blocked" || !decisionsByWork.has(signal.responsibilityId)).map((signal) => {
     const kind = signal.kind === "tars-blocked" ? "tars.blocked"
       : signal.prompt?.kind === "resultReady" ? "tars.result_ready" : "tars.decision_requested";

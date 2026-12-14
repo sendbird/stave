@@ -4,7 +4,7 @@ import {
   snoozeWorkspaceRecord,
   unsettleWorkspaceRecord,
   type WorkspaceSettlementRecord,
-} from "@/lib/fleet/workspace-settlement";
+} from "@/lib/bridge/workspace-settlement";
 import type { AppState } from "@/store/app-store.types";
 
 type WorkspaceSettlementActionKey =

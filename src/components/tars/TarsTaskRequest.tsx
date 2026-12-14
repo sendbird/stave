@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { ToggleGroup } from "@/components/aui/components/ToggleGroup";
-import { useFleetAgentRunsStore } from "@/store/fleet-agent-runs-store";
+import { useBridgeAgentRunsStore } from "@/store/bridge-agent-runs-store";
 import { projectTarsReport } from "@/lib/tars/report-model";
 import { tarsRunOf } from "@/lib/tars/flow-model";
 import { TarsReportPanel } from "./TarsReportPanel";
@@ -56,8 +56,8 @@ function TaskRequestSheet({ row, close }: { row: TarsResponsibility; close: () =
 }
 
 function TaskResult({ row, close }: { row: TarsResponsibility; close: () => void }) {
-  const fleetRuns = useFleetAgentRunsStore(state => state.details);
-  const runs = useTarsRunDetails([row], fleetRuns);
+  const bridgeRuns = useBridgeAgentRunsStore(state => state.details);
+  const runs = useTarsRunDetails([row], bridgeRuns);
   const run = tarsRunOf(row, runs);
   const report = useMemo(() => projectTarsReport(row, run), [row, run]);
   const publish = tarsBridge()?.publish ? () => { close(); openTarsAt({ kind: "publish", responsibilityId: row.id }); } : undefined;

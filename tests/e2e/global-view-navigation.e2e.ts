@@ -67,11 +67,11 @@ async function seed(page: Page) {
   }, REPOSITORY_PATH);
 }
 
-const fleetBoard = (page: Page) => page.locator("[data-bridge]");
+const bridgeBoard = (page: Page) => page.locator("[data-bridge]");
 
-async function openFleet(page: Page) {
+async function openBridge(page: Page) {
   await page.getByTestId("top-bar").getByRole("button", { name: "Open Bridge" }).click();
-  await expect(fleetBoard(page)).toBeVisible();
+  await expect(bridgeBoard(page)).toBeVisible();
 }
 
 async function focusedRegion(page: Page) {
@@ -87,7 +87,7 @@ test.beforeEach(async ({ page }) => {
   await expect(page.getByTestId("top-bar")).toBeVisible();
   await expect(page.locator('[data-workspace-item="ws-nav-0"]')).toBeVisible();
   // The browser bridge lists the worktrees git knows; this path has none, so
-  // the second workspace is put back the way fleet-agent-tree.e2e does.
+  // the second workspace is put back the way bridge-agent-tree.e2e does.
   await page.evaluate(async (repositoryPath) => {
     const { useAppStore } = await import("/src/store/app.store.ts");
     const workspaces = [0, 1].map((index) => ({
@@ -104,38 +104,38 @@ test.beforeEach(async ({ page }) => {
   await expect(page.locator('[data-workspace-item="ws-nav-1"]')).toBeVisible();
 });
 
-test("closing a view goes back one step, and Back returns to Fleet from its task", async ({ page }) => {
-  await openFleet(page);
+test("closing a view goes back one step, and Back returns to Bridge from its task", async ({ page }) => {
+  await openBridge(page);
 
-  // Bridge → Agents → Esc returns to Fleet, not the workspace.
+  // Bridge → Agents → Esc returns to Bridge, not the workspace.
   await page.getByTestId("project-workspace-sidebar").getByRole("button", { name: /^Agents/ }).first().click();
-  await expect(fleetBoard(page)).toHaveCount(0);
+  await expect(bridgeBoard(page)).toHaveCount(0);
   await page.keyboard.press("Escape");
-  await expect(fleetBoard(page)).toBeVisible();
+  await expect(bridgeBoard(page)).toBeVisible();
 
   // Pick the second agent and open its task in the other workspace: the
-  // header's back button returns to Fleet with the same agent still open.
+  // header's back button returns to Bridge with the same agent still open.
   const review = page.locator("[data-bridge-row]").filter({ hasText: "Review the API shape" });
   await review.click();
   await expect(review).toHaveAttribute("aria-pressed", "true");
   await page.locator("[data-bridge-detail]").getByRole("button", { name: "Open task", exact: true }).click();
-  const back = page.getByTestId("task-back-to-fleet");
+  const back = page.getByTestId("task-back-to-bridge");
   await expect(back).toBeVisible();
   await expect(back).toHaveAccessibleName("Back to Bridge");
   await back.click();
-  await expect(fleetBoard(page)).toBeVisible();
+  await expect(bridgeBoard(page)).toBeVisible();
   await expect(review).toHaveAttribute("aria-pressed", "true");
 
   // The same step from the keyboard.
   await page.locator("[data-bridge-detail]").getByRole("button", { name: "Open task", exact: true }).click();
-  await expect(page.getByTestId("task-back-to-fleet")).toBeVisible();
+  await expect(page.getByTestId("task-back-to-bridge")).toBeVisible();
   await page.locator("body").click({ position: { x: 1, y: 1 } });
   await page.keyboard.press("ControlOrMeta+BracketLeft");
-  await expect(fleetBoard(page)).toBeVisible();
+  await expect(bridgeBoard(page)).toBeVisible();
 
-  // Closing Fleet goes one step back from Fleet: to where it was first opened.
-  await page.getByTestId("close-fleet-view").and(page.getByRole("button", { name: "Close Bridge", exact: true })).click();
-  await expect(fleetBoard(page)).toHaveCount(0);
+  // Closing Bridge goes one step back from Bridge: to where it was first opened.
+  await page.getByTestId("close-bridge-view").and(page.getByRole("button", { name: "Close Bridge", exact: true })).click();
+  await expect(bridgeBoard(page)).toHaveCount(0);
   await expect(page.locator('[data-workspace-item="ws-nav-0"] [aria-current="page"]')).toHaveCount(1);
 });
 
@@ -147,11 +147,11 @@ test("only the current place carries aria-current", async ({ page }) => {
   const fill = () => activeRow.evaluate((element) => getComputedStyle(element).backgroundColor);
   await expect.poll(fill).not.toBe(transparent);
 
-  await openFleet(page);
+  await openBridge(page);
   await expect(activeRow.locator('[aria-current="page"]')).toHaveCount(0);
   await expect(sidebar.locator('[aria-current="page"]')).toHaveCount(1);
   await expect(sidebar.locator('[aria-current="page"]')).toContainText("Bridge");
-  // The group's selected wash fades out (a fast transition) while Fleet shows.
+  // The group's selected wash fades out (a fast transition) while Bridge shows.
   await expect.poll(fill).toBe(transparent);
 });
 

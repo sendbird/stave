@@ -1,7 +1,7 @@
 import { mkdir } from "node:fs/promises";
 
 // Screenshots are written only on request, never in the CI gate.
-const artifacts = process.env.FLEET_SCALE_ARTIFACTS ?? null;
+const artifacts = process.env.BRIDGE_SCALE_ARTIFACTS ?? null;
 import { expect, test } from "@playwright/test";
 
 test("workspace lists keep bounded rows and navigate across offscreen repository boundaries", async ({ page }) => {

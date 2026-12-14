@@ -28,6 +28,6 @@ export const feedbackStyles = stylex.create({
   hint: { fontSize: vars["--aui-font-size-caption"], color: vars["--aui-color-text-muted"] },
   record: { display: "flex", flexDirection: "column", gap: vars["--aui-space-8"], minWidth: 0 },
   compareImage: { display: "block", width: "100%", height: "100%", objectFit: "contain" },
-  verdict: { display: "flex", alignItems: "center", gap: vars["--aui-space-4"], margin: 0, fontSize: vars["--aui-font-size-caption"], color: vars["--aui-color-text"] },
-  verdictIcon: { width: 14, height: 14, flexShrink: 0, color: vars["--aui-color-text-muted"] },
+  verdict: { display: "flex", alignItems: "flex-start", gap: vars["--aui-space-4"], margin: 0, fontSize: vars["--aui-font-size-caption"], color: vars["--aui-color-text"] },
+  verdictIcon: { width: 14, height: "1lh", flexShrink: 0, color: vars["--aui-color-text-muted"] },
 });

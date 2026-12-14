@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, test } from "bun:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { AgentFleet, hasAgentFleetNumbers, sizeAgentFleetCard } from "@/components/aui/components/AgentFleet";
+import { AgentTree, hasAgentTreeNumbers, sizeAgentTreeCard } from "@/components/aui/components/AgentTree";
 import { applyAppLocale } from "@/i18n";
 import {
   computeSharedFiles,
@@ -164,15 +164,15 @@ describe("reading a worktree's changes", () => {
   });
 });
 
-describe("Fleet's count of shared files", () => {
+describe("Bridge's count of shared files", () => {
   test("a main card with shared files shows the count on its numbers line", () => {
     applyAppLocale("en");
     const agent = { id: "a", name: "Add pagination", status: "running" as const, sharedFileCount: 2 };
-    expect(hasAgentFleetNumbers(agent)).toBe(true);
-    expect(sizeAgentFleetCard(agent, "main")).toBe("full");
-    expect(hasAgentFleetNumbers({ ...agent, sharedFileCount: undefined })).toBe(false);
-    const markup = renderToStaticMarkup(createElement(AgentFleet, { agents: [agent], open: null }));
+    expect(hasAgentTreeNumbers(agent)).toBe(true);
+    expect(sizeAgentTreeCard(agent, "main")).toBe("full");
+    expect(hasAgentTreeNumbers({ ...agent, sharedFileCount: undefined })).toBe(false);
+    const markup = renderToStaticMarkup(createElement(AgentTree, { agents: [agent], open: null }));
     expect(markup).toContain("2 shared files");
-    expect(renderToStaticMarkup(createElement(AgentFleet, { agents: [{ ...agent, sharedFileCount: 0 }], open: null }))).not.toContain("shared file");
+    expect(renderToStaticMarkup(createElement(AgentTree, { agents: [{ ...agent, sharedFileCount: 0 }], open: null }))).not.toContain("shared file");
   });
 });

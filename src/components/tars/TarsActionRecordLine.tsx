@@ -65,7 +65,7 @@ function DeliveryLine({ delivery, children, wait }: { delivery: TarsMessageDeliv
 
 /**
  * The user did it directly: in Tars by pointer or key, by a short answer in
- * the conversation, from Fleet, from the task view, or by a drag in the queue.
+ * the conversation, from Bridge, from the task view, or by a drag in the queue.
  * The record shows a person glyph; the sentence says where.
  */
 export function useTarsDirectActor(): (source: TarsActionRecordSource) => TarsRecordActor {

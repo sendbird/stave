@@ -327,7 +327,7 @@ export function createTaskCoreActions(args: {
         messageCountByTask: stateBefore.messageCountByTask,
       });
       // Reviewing a task in the task window is the normal way to clear its
-      // turn outcomes; Fleet only mirrors what has not been looked at yet.
+      // turn outcomes; Bridge only mirrors what has not been looked at yet.
       attentionSync.markTaskNotificationsRead(taskId);
       attentionSync.syncTaskInteractions({
         taskId,

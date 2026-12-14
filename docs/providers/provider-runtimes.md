@@ -2063,7 +2063,7 @@ Every approval part records who decided it, what and when
 `src/lib/approvals/approval-resolution.ts`). Parts saved before the record load
 without it.
 
-- A person's answer (the transcript card, the composer queue, Fleet, a parent's
+- A person's answer (the transcript card, the composer queue, Bridge, a parent's
   child slot, a notification) is recorded by `resolveApproval` with source
   `user` and the grant that was sent (`once`, or `always` when the request
   offered it); a host-owned turn's answer is recorded by the host's
@@ -2075,7 +2075,7 @@ without it.
   `approval_resolved` (`requestId`, `toolName`, a one-line `input`, `decision`,
   `source` `rule` or `provider-auto`, `reason`, `decidedAt`). Replay records it
   on the shown request's part, or adds an unprompted part (`prompted: false`)
-  that the transcript, the provider history and Fleet's activity line skip.
+  that the transcript, the provider history and Bridge's activity line skip.
   - Claude (`canUseTool`): the permission mode's allow or deny
     (`provider-auto`, `permission-mode`), an autonomous turn's allow
     (`autonomy`; Auto and Bypass turns and agent tasks), a

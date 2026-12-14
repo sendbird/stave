@@ -1,6 +1,6 @@
 import { i18n } from "@/i18n";
 import { formatDuration } from "@/i18n/format";
-import type { FleetAttentionItem, FleetAttentionKind } from "@/lib/fleet/attention-projection";
+import type { BridgeAttentionItem, BridgeAttentionKind } from "@/lib/bridge/attention-projection";
 import { formatToolDisplayName } from "@/lib/providers/subagent-identity";
 import { describeToolOperationLabel } from "@/lib/providers/tool-activity";
 import type { WorkState } from "@/components/aui/components/state-vocabulary";
@@ -45,7 +45,7 @@ export interface ReturnRow {
   action: { label: string; target: ReturnLinkTarget } | null;
   /** The task waits on you: this row's action is the card's primary one. */
   primary: boolean;
-  tarsQuestionPreview?: FleetAttentionItem["tarsQuestionPreview"];
+  tarsQuestionPreview?: BridgeAttentionItem["tarsQuestionPreview"];
 }
 
 export interface ReturnView {
@@ -66,9 +66,9 @@ interface ReturnStatus {
   action: { label: string; target: ReturnLinkTarget } | null;
 }
 
-/** The task's most urgent attention item, from Fleet's shared snapshot. */
-export function selectTaskNeed(items: readonly FleetAttentionItem[], workspaceId: string, taskId: string) {
-  let need: FleetAttentionItem | null = null;
+/** The task's most urgent attention item, from Bridge's shared snapshot. */
+export function selectTaskNeed(items: readonly BridgeAttentionItem[], workspaceId: string, taskId: string) {
+  let need: BridgeAttentionItem | null = null;
   for (const item of items) {
     if (item.taskId !== taskId || item.workspaceId !== workspaceId) continue;
     if (!need || item.priority < need.priority) need = item;
@@ -98,7 +98,7 @@ function decisionLink(decision: ReturnDecision): ReturnRow["action"] {
   };
 }
 
-const NEED_KEYS: Partial<Record<FleetAttentionKind, { since: string; plain: string; state: WorkState }>> = {
+const NEED_KEYS: Partial<Record<BridgeAttentionKind, { since: string; plain: string; state: WorkState }>> = {
   approval: { since: "session:returnSummary.stopApprovalSince", plain: "session:returnSummary.stopApproval", state: "approval" },
   "user-input": { since: "session:returnSummary.stopQuestionSince", plain: "session:returnSummary.stopQuestion", state: "needs-you" },
   "run-failed": { since: "session:returnSummary.stopFailedSince", plain: "session:returnSummary.stopFailedNeed", state: "failed" },
@@ -120,7 +120,7 @@ function describeStop(stop: ReturnStop, now: number): Pick<ReturnStatus, "state"
     case "need": {
       const keys = NEED_KEYS[stop.need] ?? WAITING_KEYS;
       const waitedMs = stop.since ? now - Date.parse(stop.since) : Number.NaN;
-      // Told in whole minutes, as Fleet tells the same wait.
+      // Told in whole minutes, as Bridge tells the same wait.
       const text = Number.isFinite(waitedMs) && waitedMs >= 60_000
         ? i18n.t(keys.since as "session:returnSummary.stopWaitingSince", {
             duration: formatDuration(Math.floor(waitedMs / 60_000) * 60_000),
@@ -232,7 +232,7 @@ export function describeReturnSummary(summary: ReturnSummary, now: number): Retu
     const decision = summary.stop.tarsDecision;
     if (decision) {
       row.action = {
-        label: i18n.t("fleet:tarsAttention.openInTars"),
+        label: i18n.t("bridge:tarsAttention.openInTars"),
         target: { kind: "tars-decision", responsibilityId: decision.responsibilityId, decisionId: decision.decisionId },
       };
       row.tarsQuestionPreview = decision.preview;

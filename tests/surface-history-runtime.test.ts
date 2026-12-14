@@ -74,14 +74,14 @@ afterEach(() => {
 
 describe("surface history runtime: global views", () => {
   test("closing a view opened from another view returns to it, then to the workspace", async () => {
-    useAppStore.getState().openFleetView();
+    useAppStore.getState().openBridgeView();
     useAppStore.getState().openAgentPerformance();
     expect(surfaceKind()).toBe("agents");
 
     useAppStore.getState().closeAgents();
-    expect(surfaceKind()).toBe("fleet-view");
+    expect(surfaceKind()).toBe("bridge-view");
 
-    useAppStore.getState().closeFleetView();
+    useAppStore.getState().closeBridgeView();
     // Going back to a workspace place awaits the workspace switch.
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(surfaceKind()).toBe("workspace");
@@ -89,13 +89,13 @@ describe("surface history runtime: global views", () => {
     expect(openedSurfaces).toEqual([{ kind: "task", taskId: "a" }]);
   });
 
-  test("Back from a task opened in Fleet returns to Fleet, Forward to the task", async () => {
-    useAppStore.getState().openFleetView();
+  test("Back from a task opened in Bridge returns to Bridge, Forward to the task", async () => {
+    useAppStore.getState().openBridgeView();
     showTask("b");
-    expect(getBackAppSurfaceKind(readSurfaceHistory())).toBe("fleet-view");
+    expect(getBackAppSurfaceKind(readSurfaceHistory())).toBe("bridge-view");
 
     expect(await navigateSurfaceHistory("back")).toBe(true);
-    expect(surfaceKind()).toBe("fleet-view");
+    expect(surfaceKind()).toBe("bridge-view");
     expect(canNavigateSurfaceHistory("forward")).toBe(true);
 
     expect(await navigateSurfaceHistory("forward")).toBe(true);
@@ -114,21 +114,21 @@ describe("surface history runtime: global views", () => {
     resetSurfaceHistory();
     useAppStore.setState({ activeWorkspaceId: "", activeAppSurface: WORKSPACE_APP_SURFACE });
     stop = startSurfaceHistoryTracking();
-    useAppStore.getState().openFleetView();
+    useAppStore.getState().openBridgeView();
     expect(canNavigateSurfaceHistory("back")).toBe(false);
-    useAppStore.getState().closeFleetView();
+    useAppStore.getState().closeBridgeView();
     expect(surfaceKind()).toBe("workspace");
   });
 
   test("leaving for the workspace does not go back", () => {
-    useAppStore.getState().openFleetView();
+    useAppStore.getState().openBridgeView();
     useAppStore.getState().openAutomationCenter();
     useAppStore.getState().exitToWorkspace("automation-center");
     expect(surfaceKind()).toBe("workspace");
   });
 
   test("a multi-step switch records only where it lands", async () => {
-    useAppStore.getState().openFleetView();
+    useAppStore.getState().openBridgeView();
     await runSurfaceTransition(async () => {
       // A workspace switch shows the workspace's last tab before the task.
       showTask("a");
@@ -141,6 +141,6 @@ describe("surface history runtime: global views", () => {
       workspaceId: "ws",
       surface: { kind: "task", taskId: "b" },
     });
-    expect(getBackAppSurfaceKind(history)).toBe("fleet-view");
+    expect(getBackAppSurfaceKind(history)).toBe("bridge-view");
   });
 });

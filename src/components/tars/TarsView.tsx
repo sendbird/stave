@@ -17,10 +17,10 @@ import { GlobalPageHeader } from "@/components/system/GlobalPageHeader";
 import { panelBarStyles } from "@/components/layout/panel-bar.constants";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from "@/components/ui/sheet";
 import { useAppStore } from "@/store/app.store";
-import { useFleetAttention } from "@/store/fleet-attention-store";
+import { useBridgeAttention } from "@/store/bridge-attention-store";
 import { openAgentProgress } from "@/store/agent-progress-panel-store";
-import { useFleetAgentRunsStore } from "@/store/fleet-agent-runs-store";
-import { openFleetAt } from "@/store/fleet-focus-store";
+import { useBridgeAgentRunsStore } from "@/store/bridge-agent-runs-store";
+import { openBridgeAt } from "@/store/bridge-focus-store";
 import { publishTarsSnapshot } from "@/store/tars-snapshot-store";
 import type { TarsFollowUpState, TarsResponsibility } from "@/lib/tars/types";
 import {
@@ -126,15 +126,15 @@ function TarsViewContent({ profile }: { profile: TarsProfile | null }) {
   const agentNames = useMemo(() => new Map(listAgents({ custom: appSettings.customAgents, activeOnly: false })
     .map((agent) => [agent.id, getAgentDisplayName(agent)])), [appSettings.customAgents]);
   const availability = useAppStore((state) => state.providerAvailability);
-  // The tray reads Fleet's own rows and runs, so its "needs you" can never disagree with Fleet.
-  const attentionItems = useFleetAttention((snapshot) => snapshot.items);
-  const fleetRuns = useFleetAgentRunsStore((state) => state.details);
+  // The tray reads Bridge's own rows and runs, so its "needs you" can never disagree with Bridge.
+  const attentionItems = useBridgeAttention((snapshot) => snapshot.items);
+  const bridgeRuns = useBridgeAgentRunsStore((state) => state.details);
   const sharedApi = typeof window !== "undefined" ? window.api?.tars : undefined;
   const profileId = profile?.id;
   // Every call from this panel names its profile; the bridge itself is shared by all of them.
   const api = useMemo(() => sharedApi && profileId ? scopedTarsBridge(sharedApi, profileId) : sharedApi, [profileId, sharedApi]);
   const { snapshot: shared, error, busy, command, refresh } = useTars(api);
-  // The shared snapshot holds every profile's work (Fleet and the sidebar read all of it); this panel shows its own.
+  // The shared snapshot holds every profile's work (Bridge and the sidebar read all of it); this panel shows its own.
   const snapshot = useMemo(() => shared && profileId ? tarsSnapshotForProfile(shared, profileId) : shared, [profileId, shared]);
   const conversation = useTarsConversation(api);
   const name = profile?.name ?? shared?.identity.name ?? t("shell:tars.title");
@@ -175,7 +175,7 @@ function TarsViewContent({ profile }: { profile: TarsProfile | null }) {
     return { providerId, model: providerId === "codex" ? appSettings.modelCodex : appSettings.modelClaude, maxTurns: TARS_DEFAULT_MAX_TURNS, runtimeHints: buildTarsRuntimeHints(providerId, appSettings) };
   }, [appSettings, availability]);
   const responsibilities = snapshot?.responsibilities ?? NO_RESPONSIBILITIES;
-  const runs = useTarsRunDetails(responsibilities, fleetRuns);
+  const runs = useTarsRunDetails(responsibilities, bridgeRuns);
   const cleared = snapshot?.cleared;
   const outputs = useMemo(() => buildTarsOutputs({ responsibilities, runs, cleared: cleared?.outputs }), [cleared?.outputs, responsibilities, runs]);
   const sideRow = side ? responsibilities.find((row) => row.id === side.target.responsibilityId) : undefined;
@@ -237,7 +237,7 @@ function TarsViewContent({ profile }: { profile: TarsProfile | null }) {
       const row = responsibilities.find((candidate) => candidate.id === receipt.responsibilityId);
       return buildTarsFlow({ receipt, row, run: tarsRunOf(row, runs) });
     },
-    onShowInFleet: openFleetAt,
+    onShowInBridge: openBridgeAt,
     onOpenSide: openSide,
   }), [openSide, responsibilities, runs]);
   // The work that actually runs now, oldest first, for the composer band; queued, paused and waiting work is not in it.
@@ -311,13 +311,13 @@ function TarsViewContent({ profile }: { profile: TarsProfile | null }) {
     void submit({ requestId: tarsConfirmationRequestId(decision.messageId, decision.actionIndex), responsibilityId: decision.responsibilityId,
       expectedRevision: decision.expectedRevision, operation: decision.operation });
   }
-  /** A card's answer: its decision id makes a retry apply once; the snapshot is read again so Fleet and the tray follow. */
+  /** A card's answer: its decision id makes a retry apply once; the snapshot is read again so Bridge and the tray follow. */
   async function answer(input: TarsAnswerInput) {
     const result = await conversation.answer(input);
     void refresh();
     return result;
   }
-  /** A card's Dismiss: the decision leaves Fleet and the tray, so the snapshot is read again like after an answer. */
+  /** A card's Dismiss: the decision leaves Bridge and the tray, so the snapshot is read again like after an answer. */
   const dismissDecision = conversation.dismiss ? async (input: TarsDismissInput) => {
     const result = await conversation.dismiss!(input);
     void refresh();
@@ -400,7 +400,7 @@ function TarsViewContent({ profile }: { profile: TarsProfile | null }) {
       setTrayPopoverOpen(false);
       openAgentProgress({ kind: "tars", runId: run.agentRun.id, snapshot: run, title: row.title });
     },
-    onOpenTask: (row, request) => { if (request) openRequestTask({ responsibilityId: row.id, ...request }); else void open(row); }, onAnswer: (row) => { setTrayPopoverOpen(false); controller.current?.showDecision(row.id); }, onShowInFleet: openFleetAt, onOpenSide: openSide, onPublish: openPublish,
+    onOpenTask: (row, request) => { if (request) openRequestTask({ responsibilityId: row.id, ...request }); else void open(row); }, onAnswer: (row) => { setTrayPopoverOpen(false); controller.current?.showDecision(row.id); }, onShowInBridge: openBridgeAt, onOpenSide: openSide, onPublish: openPublish,
     // The work's own workspace, the one Tars created for it; a workspace that is gone says so in the navigation bar.
     onOpenWorkspace: (row) => { if (row.executionWorkspaceId) void navigateTarsOpen({ kind: "open", target: "workspace", id: row.executionWorkspaceId }, responsibilities, openActivity).catch(navigationFailed); },
     ...(api?.reprioritize ? { onMove: (row: TarsResponsibility, move: TarsQueueMove, source: TarsQueueMoveSource) => void moveInQueue(row, move, source) } : {}) };

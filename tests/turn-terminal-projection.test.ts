@@ -11,7 +11,7 @@ import { repositoryLocalMcpTaskTurnActivityEvent } from "@/lib/local-mcp/task-tu
 import { createEmptyWorkspaceState } from "@/store/workspace-session-state";
 import { applyHostTaskTurnSync } from "@/store/host-task-turn-sync";
 import { resolveTaskUserState, resolveTurnEnding } from "@/lib/task-user-state";
-import { classifyTaskStatus } from "@/lib/fleet/task-status";
+import { classifyTaskStatus } from "@/lib/bridge/task-status";
 import { ChatMessageSchema } from "@/lib/task-context/schemas";
 import {
   buildTaskTurnCompletedNotificationInput, buildTaskTurnFailedNotificationInput,
@@ -20,14 +20,14 @@ import { attachTurnReceiptToSession } from "../electron/host-service/local-mcp-t
 
 const task = { id: "task", title: "Task", provider: "codex" as const, updatedAt: "2026-10-01", unread: false, archivedAt: null };
 const scope = { repositoryPath: "/tmp/project", repositoryName: "project", workspaces: [], recentRepositories: [] };
-const cases: Array<{ label: string; events: NormalizedProviderEvent[]; outcome: string; status: string; fleet: string; notification: string | null }> = [
+const cases: Array<{ label: string; events: NormalizedProviderEvent[]; outcome: string; status: string; bridge: string; notification: string | null }> = [
   {
     label: "normal response",
     events: [
       { type: "text", text: "Finished" },
       { type: "done", stop_reason: "completed" },
     ],
-    outcome: "completed", status: "Completed", fleet: "idle",
+    outcome: "completed", status: "Completed", bridge: "idle",
     notification: "task.turn_completed",
   },
   {
@@ -35,7 +35,7 @@ const cases: Array<{ label: string; events: NormalizedProviderEvent[]; outcome: 
     events: [
       { type: "done", stop_reason: "completed" },
     ],
-    outcome: "failed", status: "Failed", fleet: "error",
+    outcome: "failed", status: "Failed", bridge: "error",
     notification: "task.turn_failed",
   },
   {
@@ -44,7 +44,7 @@ const cases: Array<{ label: string; events: NormalizedProviderEvent[]; outcome: 
       { type: "tool_result", tool_use_id: "tool", output: "Done" },
       { type: "done" },
     ],
-    outcome: "completed", status: "Completed", fleet: "idle",
+    outcome: "completed", status: "Completed", bridge: "idle",
     notification: "task.turn_completed",
   },
   {
@@ -54,7 +54,7 @@ const cases: Array<{ label: string; events: NormalizedProviderEvent[]; outcome: 
       { type: "error", message: "Runtime failed", recoverable: false },
       { type: "done", stop_reason: "completed" },
     ],
-    outcome: "failed", status: "Failed", fleet: "error",
+    outcome: "failed", status: "Failed", bridge: "error",
     notification: "task.turn_failed",
   },
   {
@@ -63,7 +63,7 @@ const cases: Array<{ label: string; events: NormalizedProviderEvent[]; outcome: 
       { type: "text", text: "Partial" },
       { type: "done", stop_reason: "user_abort" },
     ],
-    outcome: "cancelled", status: "Stopped", fleet: "idle",
+    outcome: "cancelled", status: "Stopped", bridge: "idle",
     notification: null,
   },
   {
@@ -73,7 +73,7 @@ const cases: Array<{ label: string; events: NormalizedProviderEvent[]; outcome: 
       { type: "text", text: "Retry succeeded" },
       { type: "done", stop_reason: "end_turn" },
     ],
-    outcome: "completed", status: "Completed", fleet: "idle",
+    outcome: "completed", status: "Completed", bridge: "idle",
     notification: "task.turn_completed",
   },
   {
@@ -83,7 +83,7 @@ const cases: Array<{ label: string; events: NormalizedProviderEvent[]; outcome: 
       { type: "text", text: "Trailing output" },
       { type: "done", stop_reason: "runtime_failure" },
     ],
-    outcome: "failed", status: "Failed", fleet: "error",
+    outcome: "failed", status: "Failed", bridge: "error",
     notification: "task.turn_failed",
   },
 ];
@@ -119,7 +119,7 @@ for (const provider of ["claude-code", "codex", "cursor", "kiro"] as const) {
       expect(message.terminalReceipt?.outcome).toBe(fixture.outcome);
       expect(message.terminalReceipt?.responseText).toBeNull();
       expect(panelState({ activity: null, retained: null, message })).toBe(PANEL_STATE[fixture.status]!);
-      expect(classifyTaskStatus({ task, messages: [message] })).toBe(fixture.fleet);
+      expect(classifyTaskStatus({ task, messages: [message] })).toBe(fixture.bridge);
       const session = {
         ...createEmptyWorkspaceState(), tasks: [task],
         messagesByTask: { task: [message] }, activeTurnIdsByTask: {},

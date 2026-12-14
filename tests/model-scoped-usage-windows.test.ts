@@ -17,7 +17,7 @@ import {
   headlineUsagePercent,
 } from "../src/components/layout/status-bar-usage.utils";
 import { describeUsageWindow } from "../src/components/layout/status-bar-usage-strip.utils";
-import { buildTaskExecutionSummary } from "../src/lib/fleet/task-execution-summary";
+import { buildTaskExecutionSummary } from "../src/lib/bridge/task-execution-summary";
 import { summarizeProviderUsage } from "../electron/host-service/supervision/provider-usage-context";
 import type { ChatMessage } from "../src/types/chat";
 

@@ -53,8 +53,10 @@ export function PlanNoteRow({
       )}
       data-plan-step-kind="note"
     >
-      <span aria-hidden className={sx(styles.mark)}>
-        <MessageSquare size={12} strokeWidth={1.75} />
+      <span aria-hidden className={sx(styles.markSlot)}>
+        <span className={sx(styles.mark)}>
+          <MessageSquare size={12} strokeWidth={1.75} />
+        </span>
       </span>
       <span className={sx(styles.copy)}>
         <span className={sx(styles.quote)}>{item.title}</span>
@@ -118,6 +120,12 @@ const styles = stylex.create({
     columnGap: vars["--aui-space-12"],
     gridTemplateColumns: "auto minmax(0, 1fr)",
   },
+  markSlot: {
+    display: "grid",
+    placeItems: "center",
+    marginBlockStart: vars["--aui-space-4"],
+    blockSize: `calc(${vars["--aui-font-size-body"]} * ${vars["--aui-line-height-tight"]})`,
+  },
   mark: {
     alignItems: "center",
     backgroundColor: vars["--aui-color-warning-soft"],
@@ -127,7 +135,6 @@ const styles = stylex.create({
     display: "inline-flex",
     inlineSize: 16,
     justifyContent: "center",
-    marginBlockStart: vars["--aui-space-8"],
   },
   // The note itself is a warm well — a request in flight, not a step.
   copy: {

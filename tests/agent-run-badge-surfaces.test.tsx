@@ -5,7 +5,7 @@ import { applyRuntimeLocale } from "@/i18n/runtime";
 import { buildAgentRunFixtures } from "../src/dev/agent-run-preview/agent-run-fixtures";
 import { AgentRunBar } from "../src/components/agent-runs/AgentRunBar";
 import { AgentRunResultCard } from "../src/components/agent-runs/AgentRunResultCard";
-import { FleetAgentRunStripView } from "../src/components/agent-runs/FleetAgentRunStrip";
+import { BridgeAgentRunStripView } from "../src/components/agent-runs/BridgeAgentRunStrip";
 import { TaskSupervisionMarks } from "../src/components/agent-runs/TaskSupervisionMarks";
 import { AgentActivity } from "../src/components/agents/AgentActivity";
 import { TaskPanelView } from "../src/components/session/TaskPanel";
@@ -20,12 +20,12 @@ import {
 import { TASK_USER_STATE_LABELS, type TaskUserState } from "../src/lib/task-user-state";
 import { useAppStore } from "../src/store/app.store";
 import { agentRunTaskKey, useAgentRunsStore } from "../src/store/agent-runs-store";
-import { useFleetAgentRunsStore } from "../src/store/fleet-agent-runs-store";
+import { useBridgeAgentRunsStore } from "../src/store/bridge-agent-runs-store";
 import type { ApprovalPart, ChatMessage, UserInputPart } from "../src/types/chat";
 import { agentRunDetail, agentRunFixture, patchCurrent } from "./fixtures/agent-run-fixtures";
 
 /*
- * Spec 7.1: the run line, the task's mark, the Fleet card, Agent activity and
+ * Spec 7.1: the run line, the task's mark, the Bridge card, Agent activity and
  * the result card show the same badge for the same run, and the Task panel
  * states the one task state that badge maps to (`resolveTaskUserState`). Every surface is fed the way the app
  * feeds it: the run sits in the stores, its lead task's messages hold the
@@ -39,7 +39,7 @@ const runs = buildAgentRunFixtures(START);
 /* Server rendering reads each store's initial state, so the run is seeded there. */
 const app = useAppStore.getInitialState();
 const agentRuns = useAgentRunsStore.getInitialState();
-const fleetRuns = useFleetAgentRunsStore.getInitialState();
+const bridgeRuns = useBridgeAgentRunsStore.getInitialState();
 const original = {
   app: {
     activeWorkspaceId: app.activeWorkspaceId,
@@ -50,13 +50,13 @@ const original = {
     workspaceRuntimeCacheById: app.workspaceRuntimeCacheById,
   },
   agentRuns: { details: agentRuns.details, agentRunIdByTask: agentRuns.agentRunIdByTask },
-  fleetRuns: { details: fleetRuns.details },
+  bridgeRuns: { details: bridgeRuns.details },
 };
 
 afterEach(() => {
   Object.assign(app, original.app);
   Object.assign(agentRuns, original.agentRuns);
-  Object.assign(fleetRuns, original.fleetRuns);
+  Object.assign(bridgeRuns, original.bridgeRuns);
   applyRuntimeLocale("en");
 });
 
@@ -74,7 +74,7 @@ function seed(detail: AgentRunDetail, messages: ChatMessage[]) {
     providerTurnActivityByTask: {},
   });
   Object.assign(agentRuns, { details: { [id]: detail }, agentRunIdByTask: { [agentRunTaskKey(workspaceId, leadTaskId)]: id } });
-  Object.assign(fleetRuns, { details: { [id]: detail } });
+  Object.assign(bridgeRuns, { details: { [id]: detail } });
 }
 
 function render<P extends object>(component: FunctionComponent<P>, props: P) {
@@ -111,8 +111,8 @@ function renderSurfaces(detail: AgentRunDetail, messages: ChatMessage[]) {
       workspaceId, taskId: leadTaskId, repositoryPath: null, managed: false, taskTitle: "Billing export", workspaceLabel: "main", agentRun: detail,
     }),
     sidebar: render(TaskSupervisionMarks, { taskId: leadTaskId }),
-    // What FleetWorkspaceCard hands its strip: the same derivation over the lead task's messages.
-    fleet: render(FleetAgentRunStripView, { detail, onOpen: () => {}, leadTaskDecision: agentRunDecisionOfMessages(messages) }),
+    // What BridgeWorkspaceCard hands its strip: the same derivation over the lead task's messages.
+    bridge: render(BridgeAgentRunStripView, { detail, onOpen: () => {}, leadTaskDecision: agentRunDecisionOfMessages(messages) }),
     activity: hasAgentOrigin(detail.agentRun)
       ? render(AgentActivity, {
         assignments: [{
@@ -147,8 +147,8 @@ function expectOneBadge(surfaces: ReturnType<typeof renderSurfaces>, status: Age
   const named = `${status.agentName}: ${formatAgentRunBadge(status)}`;
   // The line carries the badge as its state.
   expect(badgesIn(surfaces.bar, "data-state")[0]).toBe(status.badge);
-  for (const html of [surfaces.sidebar, surfaces.fleet]) expect(badgesIn(html)).toEqual([status.badge]);
-  for (const html of [surfaces.sidebar, surfaces.fleet]) expect(html).toContain(named);
+  for (const html of [surfaces.sidebar, surfaces.bridge]) expect(badgesIn(html)).toEqual([status.badge]);
+  for (const html of [surfaces.sidebar, surfaces.bridge]) expect(html).toContain(named);
   expectTaskState(surfaces.taskPanel, status);
   if (surfaces.activity !== null) expect(surfaces.activity).toContain(formatAgentRunBadge(status));
   // The result card stays away while the run is active: the bar owns its state.
@@ -199,7 +199,7 @@ describe("one badge on every surface", () => {
       expect(formatAgentRunBadge(status)).toBe(words);
       const surfaces = renderSurfaces(runs.working, messages);
       expectOneBadge(surfaces, status);
-      for (const html of [surfaces.sidebar, surfaces.fleet, surfaces.activity!]) expect(html).toContain(words);
+      for (const html of [surfaces.sidebar, surfaces.bridge, surfaces.activity!]) expect(html).toContain(words);
       expect(surfaces.bar).toContain(`data-state="${words === "작업 중" ? "running" : "needs-answer"}"`);
     }
   });
@@ -226,7 +226,7 @@ describe("one badge on every surface", () => {
     }
   });
 
-  test("a legacy run's line, panel, Fleet card and mark wear the same badge", () => {
+  test("a legacy run's line, panel, Bridge card and mark wear the same badge", () => {
     const base = agentRunFixture();
     const cases: Array<[AgentRunDetail, ChatMessage[]]> = [
       [agentRunDetail(base), []],
@@ -238,16 +238,16 @@ describe("one badge on every surface", () => {
       const status = describeAgentRunStatus(detail, agentRunDecisionOfMessages(messages));
       const surfaces = renderSurfaces(detail, messages);
       expect(badgesIn(surfaces.bar, "data-state")[0]).toBe(status.badge);
-      for (const html of [surfaces.fleet, surfaces.sidebar]) expect(badgesIn(html)).toEqual([status.badge]);
+      for (const html of [surfaces.bridge, surfaces.sidebar]) expect(badgesIn(html)).toEqual([status.badge]);
       expectTaskState(surfaces.taskPanel, status);
       // Plain progress names no state on the legacy line; every other badge does, in full.
       if (status.badge !== "running") expect(surfaces.bar).toContain(formatAgentRunBadge(status));
-      expect(surfaces.fleet).toContain(formatAgentRunBadge(status));
+      expect(surfaces.bridge).toContain(formatAgentRunBadge(status));
     }
     expect(describeAgentRunStatus(cases[1]![0], agentRunDecisionOfMessages(cases[1]![1])).badge).toBe("needs-answer");
   });
 
-  test("Agent activity reads a run in another workspace from that workspace's cache, as its Fleet card does", () => {
+  test("Agent activity reads a run in another workspace from that workspace's cache, as its Bridge card does", () => {
     const detail = runs.working;
     expect(hasAgentOrigin(detail.agentRun)).toBe(true);
     const messages = [assistant([approval("a1")])];

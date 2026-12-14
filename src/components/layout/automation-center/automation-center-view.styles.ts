@@ -159,10 +159,9 @@ export const centerStyles = stylex.create({
     padding: vars["--aui-space-12"],
   },
   errorIcon: {
-    blockSize: 14,
+    blockSize: "1lh",
     flexShrink: 0,
     inlineSize: 14,
-    marginBlockStart: 2,
   },
 
   loadingPane: {

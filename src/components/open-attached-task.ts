@@ -4,7 +4,7 @@ import { useAppStore } from "@/store/app.store";
 
 /**
  * Opens a task a chip attached as context, the same way a subagent row or a
- * Fleet link opens one. A chip only names a workspace, not a project, so a
+ * Bridge link opens one. A chip only names a workspace, not a project, so a
  * task from a workspace this project does not list is not switched to.
  */
 export async function openAttachedTask(args: { taskId: string; workspaceId: string }) {

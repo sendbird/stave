@@ -492,7 +492,7 @@ describe("work graph tolerates late, duplicate, and partial events", () => {
   test("a two-node parent cycle re-roots instead of dropping both nodes", () => {
     // Two confused ownership claims — A says it ran inside B, B says it ran
     // inside A — close a loop the tree walk can never reach from the root.
-    // Accepting both silently removed both agents from the tree and the Fleet
+    // Accepting both silently removed both agents from the tree and the Bridge
     // count; the later claim is re-rooted instead.
     const cyclic = reduceAll(graph(), [
       toolEvent({

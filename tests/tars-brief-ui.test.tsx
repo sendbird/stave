@@ -168,7 +168,7 @@ describe("where the request view opens", () => {
     const tray = buildTarsTray({ responsibilities: [...fixtures.responsibilities, row], attentionItems: [], runs: fixtures.runs });
     const cards = Object.values(tray.lanes).flat();
     const opened: TarsSideViewTarget[] = [];
-    const actions: TarsTrayActions = { busy: false, onAct() {}, onConfirm() {}, onOpenTask() {}, onShowInFleet() {}, onOpenSide: (target) => opened.push(target) };
+    const actions: TarsTrayActions = { busy: false, onAct() {}, onConfirm() {}, onOpenTask() {}, onShowInBridge() {}, onOpenSide: (target) => opened.push(target) };
     const card = cards.find((entry) => entry.row.id === row.id)!;
     expect(card.queue).not.toBeNull();
     expect(renderToStaticMarkup(createElement(TarsTrayCard, { card, actions }))).toContain(`data-tars-monitor-brief="${row.id}"`);
@@ -176,7 +176,7 @@ describe("where the request view opens", () => {
     view.press(`Open task request for ${row.title}`);
     expect(opened).toEqual([{ responsibilityId: row.id, kind: "brief" }]);
     for (const other of cards) expect(renderToStaticMarkup(createElement(TarsTrayCard, { card: other, actions }))).toContain(`data-tars-monitor-brief="${other.row.id}"`);
-    // Without a side view (Fleet's own surfaces) there is nothing to open.
+    // Without a side view (Bridge's own surfaces) there is nothing to open.
     expect(renderToStaticMarkup(createElement(TarsTrayCard, { card, actions: { ...actions, onOpenSide: undefined } }))).not.toContain("data-tars-monitor-brief");
   });
 

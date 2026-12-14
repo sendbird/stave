@@ -3,7 +3,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { buildAgentRunFixtures } from "../src/dev/agent-run-preview/agent-run-fixtures";
 import { AgentRunBarView } from "../src/components/agent-runs/AgentRunBar";
-import { FleetAgentRunStripView } from "../src/components/agent-runs/FleetAgentRunStrip";
+import { BridgeAgentRunStripView } from "../src/components/agent-runs/BridgeAgentRunStrip";
 import type { AgentRunDetail } from "../src/lib/agent-runs/api";
 import { describeAgentRunStatus } from "../src/lib/agent-runs/agent-run-status";
 import type { AgentRunEventWait } from "../src/lib/agent-runs/event-wait";
@@ -75,7 +75,7 @@ const bar = (detail: AgentRunDetail, subagents: readonly DelegationExchange[] | 
 
 describe("the waited count", () => {
   test("reads like any elapsed span, from when the run last settled, and names that moment", () => {
-    // The same words Fleet uses for a wait, so one wait never reads two ways.
+    // The same words Bridge uses for a wait, so one wait never reads two ways.
     expect(formatWaitDuration(45_000)).toBe("45s");
     expect(formatWaitDuration(6 * MINUTE + 5_000)).toBe("6m 5s");
     const since = Date.parse(baseWait.waitingSince!);
@@ -289,7 +289,7 @@ describe("the delegates under the run line", () => {
   });
 });
 
-describe("the run line, Fleet card and Progress tab while waiting", () => {
+describe("the run line, Bridge card and Progress tab while waiting", () => {
   test("the run line shows the waited count with its moment and the host's last look", () => {
     const html = bar(withWait({ kind: "delegated_completion", target: null }, { eventWaitObservedAt: iso(NOW - 5_000) }));
     expect(html).toContain('data-testid="agent-run-waited"');
@@ -303,12 +303,12 @@ describe("the run line, Fleet card and Progress tab while waiting", () => {
     expect(bar(runs.waiting)).not.toContain('data-testid="agent-run-waited"');
   });
 
-  test("the Fleet card shows the waited count and a stale host in the warning ink", () => {
-    const html = renderToStaticMarkup(createElement(FleetAgentRunStripView, {
+  test("the Bridge card shows the waited count and a stale host in the warning ink", () => {
+    const html = renderToStaticMarkup(createElement(BridgeAgentRunStripView, {
       detail: withWait({}, { eventWaitObservedAt: iso(Date.now() - 10 * MINUTE) }),
       onOpen: () => {},
     }));
-    expect(html).toContain('data-testid="fleet-wait-note"');
+    expect(html).toContain('data-testid="bridge-wait-note"');
     expect(html).toContain("Not checked for 10m");
     expect(html).toContain('title="Waiting since ');
     // No plan was reported, so the card names none: no placeholder text.

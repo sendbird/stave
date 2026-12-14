@@ -14,7 +14,7 @@ export function useScopedTaskAgentRun() {
 /**
  * The question or approval card a run's lead task holds unanswered, which
  * turns the run's badge to Needs your answer: read from its messages, as the
- * Fleet card reads it (`agentRunDecisionOfMessages`). The selector returns a
+ * Bridge card reads it (`agentRunDecisionOfMessages`). The selector returns a
  * primitive, remembered per messages array.
  */
 export function useAgentRunDecision(leadTaskId: string | null | undefined): AgentRunDecision | null {
@@ -24,7 +24,7 @@ export function useAgentRunDecision(leadTaskId: string | null | undefined): Agen
 }
 
 /**
- * How often a run's one-line surface (the composer line, the Fleet strip)
+ * How often a run's one-line surface (the composer line, the Bridge strip)
  * re-reads its ages ("waited 5m", "checked 2m ago"). Its elapsed span reads
  * the shared one-second clock in `ElapsedClock` instead.
  */

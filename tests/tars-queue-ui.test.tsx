@@ -71,7 +71,7 @@ describe("queue priority controls", () => {
     const tray = queueFixtures();
     const card = tray.lanes.running.find((entry) => entry.row.id === "search")!;
     const moves: Array<[string, TarsQueueMove, TarsQueueMoveSource]> = [];
-    const actions: TarsTrayActions = { busy: false, onAct() {}, onConfirm() {}, onOpenTask() {}, onShowInFleet() {},
+    const actions: TarsTrayActions = { busy: false, onAct() {}, onConfirm() {}, onOpenTask() {}, onShowInBridge() {},
       onMove: (row, move, source) => moves.push([row.id, move, source]) };
     const { handlers } = handlersOf(() => TarsCardActions({ card, actions }));
     handlers.get("Do first")!();
@@ -84,7 +84,7 @@ describe("queue priority controls", () => {
 
   test("queued cards carry a labelled grip with its keys only when there is something to reorder with", async () => {
     const tray = queueFixtures();
-    const actions: TarsTrayActions = { busy: false, onAct() {}, onConfirm() {}, onOpenTask() {}, onShowInFleet() {}, onMove() {} };
+    const actions: TarsTrayActions = { busy: false, onAct() {}, onConfirm() {}, onOpenTask() {}, onShowInBridge() {}, onMove() {} };
     const html = renderToStaticMarkup(createElement(TarsTray, { model: tray, actions }));
     expect((html.match(/data-tars-queue-grip=/g) ?? []).length).toBe(3);
     expect(html).toContain('aria-label="Reorder Speed up the search index"');

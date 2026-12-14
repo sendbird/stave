@@ -35,9 +35,8 @@ export const gitGraphViewStyles = stylex.create({
     color: vars["--aui-color-danger-text"],
   },
   errorIcon: {
-    marginTop: 2,
     width: 14,
-    height: 14,
+    height: "1lh",
     flexShrink: 0,
   },
   errorText: {

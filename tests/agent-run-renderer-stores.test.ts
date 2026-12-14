@@ -4,14 +4,14 @@ import { isOlderAgentRunDetail } from "../src/lib/agent-runs/agent-run-view";
 import { describeAgentRunNotification } from "../src/lib/agent-runs/notifications";
 import type { AppNotification } from "../src/lib/notifications/notification.types";
 import { useAppStore } from "../src/store/app.store";
-import { buildFleetAttentionProjection } from "../src/lib/fleet/attention-projection";
+import { buildBridgeAttentionProjection } from "../src/lib/bridge/attention-projection";
 import {
   dropEndedAgentRuns,
   ENDED_AGENT_RUN_RETENTION_MS,
   planAgentRunNotificationWrite,
-  subscribeFleetRunNotificationReconciliation,
-  useFleetAgentRunsStore,
-} from "../src/store/fleet-agent-runs-store";
+  subscribeBridgeRunNotificationReconciliation,
+  useBridgeAgentRunsStore,
+} from "../src/store/bridge-agent-runs-store";
 import {
   agentRunsStoreBridge,
   agentRunTaskKey,
@@ -79,7 +79,7 @@ function resetStores() {
     failureByAgentRun: {},
     pendingByAgentRun: {},
   });
-  useFleetAgentRunsStore.setState({ details: {}, latestRunByTask: {}, loaded: false, unreadRunIds: null });
+  useBridgeAgentRunsStore.setState({ details: {}, latestRunByTask: {}, loaded: false, unreadRunIds: null });
 }
 
 beforeEach(resetStores);
@@ -159,10 +159,10 @@ describe("run details in the renderer", () => {
       get: async ({ agentRunId }: { agentRunId: string }) => ({ ok: true, agentRun: agentRunId === "recent" ? recent : ended }),
     });
     const created = captureNotificationCreates();
-    await useFleetAgentRunsStore.getState().load();
+    await useBridgeAgentRunsStore.getState().load();
     expect(created).toEqual([]);
-    expect(Object.keys(useFleetAgentRunsStore.getState().details)).toEqual(["recent"]);
-    await useFleetAgentRunsStore.getState().refresh("recent");
+    expect(Object.keys(useBridgeAgentRunsStore.getState().details)).toEqual(["recent"]);
+    await useBridgeAgentRunsStore.getState().refresh("recent");
     expect(created).toEqual([state === "completed" ? "agent_run.completed" : "agent_run.blocked"]);
   });
 
@@ -174,12 +174,12 @@ describe("run details in the renderer", () => {
     installAgentRunsApi({ list: async () => ({ ok: true, agentRuns: runs.map((detail) => detail.agentRun) }),
       get: async ({ agentRunId }: { agentRunId: string }) => ({ ok: true, agentRun: runs.find((detail) => detail.agentRun.id === agentRunId) }) });
     const created = captureNotificationCreates();
-    await useFleetAgentRunsStore.getState().load();
-    expect(useFleetAgentRunsStore.getState().details).toEqual({});
+    await useBridgeAgentRunsStore.getState().load();
+    expect(useBridgeAgentRunsStore.getState().details).toEqual({});
     expect(created).toEqual([]);
     // A delayed read after the successor was pruned cannot resurrect the expiry.
-    await useFleetAgentRunsStore.getState().refresh("old");
-    expect(useFleetAgentRunsStore.getState().details).toEqual({});
+    await useBridgeAgentRunsStore.getState().refresh("old");
+    expect(useBridgeAgentRunsStore.getState().details).toEqual({});
     expect(created).toEqual([]);
   });
 
@@ -197,21 +197,21 @@ describe("run details in the renderer", () => {
       useAppStore.setState((state) => ({ notifications: state.notifications.map((notification) => notification.id === id
         ? { ...notification, readAt: at(3), resolvedAt } : notification) }));
     } });
-    const off = subscribeFleetRunNotificationReconciliation();
+    const off = subscribeBridgeRunNotificationReconciliation();
     try {
       const hydrate = () => useAppStore.setState({ notifications: [obsolete, currentNotification, completion] });
       if (notificationsFirst) hydrate();
       expect(read).toEqual([]);
-      useFleetAgentRunsStore.setState({ details: { current }, loaded: true, unreadRunIds: new Set() });
+      useBridgeAgentRunsStore.setState({ details: { current }, loaded: true, unreadRunIds: new Set() });
       if (!notificationsFirst) hydrate();
       expect(read).toEqual(["old-blocker"]);
       expect(useAppStore.getState().notifications.find((notification) => notification.id === "old-blocker")?.resolvedAt).toBeDefined();
-      useFleetAgentRunsStore.getState().pruneEnded(Date.now());
+      useBridgeAgentRunsStore.getState().pruneEnded(Date.now());
       expect(read).toEqual(["old-blocker"]);
     } finally { off(); useAppStore.setState(before, true); }
   });
 
-  test("cold Fleet restores an old expired request regardless of notification reads or cache age", async () => {
+  test("cold Bridge restores an old expired request regardless of notification reads or cache age", async () => {
     const pending = readAt(0, [], { id: "expired", state: "stopped" });
     pending.agentRun.stopReason = "expired";
     let requested: unknown;
@@ -220,26 +220,26 @@ describe("run details in the renderer", () => {
       get: async () => ({ ok: true, agentRun: pending }),
     });
     const created = captureNotificationCreates();
-    await useFleetAgentRunsStore.getState().load();
+    await useBridgeAgentRunsStore.getState().load();
     expect(created).toEqual(["agent_run.blocked"]);
     expect(requested).toMatchObject({ includeAttention: true });
-    useFleetAgentRunsStore.getState().pruneEnded(AGENT_RUN_NOW.getTime() + 60 * 60_000);
-    const detail = useFleetAgentRunsStore.getState().details.expired!;
+    useBridgeAgentRunsStore.getState().pruneEnded(AGENT_RUN_NOW.getTime() + 60 * 60_000);
+    const detail = useBridgeAgentRunsStore.getState().details.expired!;
     expect(detail).toBeDefined();
     const input = { notifications: [], liveWorkspaces: [], prWorkspaces: [], agentRuns: [{ detail,
       repositoryPath: "/tmp/repo", repositoryName: "Repo", workspaceId: "ws-1", workspaceName: "Workspace" }] };
-    const current = buildFleetAttentionProjection(input);
+    const current = buildBridgeAttentionProjection(input);
     expect(current.blockingItems).toHaveLength(1);
-    expect(buildFleetAttentionProjection({ ...input, snoozedAttentionIds: new Set([current.items[0]!.id]) }).items).toEqual([]);
-    expect(buildFleetAttentionProjection(input).blockingItems).toHaveLength(1);
-    expect(buildFleetAttentionProjection({ ...input, suppressedOutcomeTaskKeys: new Set([JSON.stringify(["ws-1", "task-1"])]) }).items).toEqual([]);
+    expect(buildBridgeAttentionProjection({ ...input, snoozedAttentionIds: new Set([current.items[0]!.id]) }).items).toEqual([]);
+    expect(buildBridgeAttentionProjection(input).blockingItems).toHaveLength(1);
+    expect(buildBridgeAttentionProjection({ ...input, suppressedOutcomeTaskKeys: new Set([JSON.stringify(["ws-1", "task-1"])]) }).items).toEqual([]);
   });
 
   test("an incomplete run read does not claim authority over missing requests", async () => {
     installAgentRunsApi({ list: async () => ({ ok: true, agentRuns: [readAt(0).agentRun] }),
       get: async () => ({ ok: false, agentRun: null }) });
-    await useFleetAgentRunsStore.getState().load();
-    expect(useFleetAgentRunsStore.getState().loaded).toBe(false);
+    await useBridgeAgentRunsStore.getState().load();
+    expect(useBridgeAgentRunsStore.getState().loaded).toBe(false);
   });
 
   test("state advancement marks stale blocker episodes read before cache eviction", async () => {
@@ -256,11 +256,11 @@ describe("run details in the renderer", () => {
         read.push(id);
         useAppStore.setState((state) => ({ notifications: state.notifications.map((notification) => ({ ...notification, readAt: at(3), resolvedAt })) }));
       } });
-    useFleetAgentRunsStore.setState({ loaded: true, unreadRunIds: new Set(), details: { [blocked.agentRun.id]: blocked } });
-    const off = subscribeFleetRunNotificationReconciliation();
+    useBridgeAgentRunsStore.setState({ loaded: true, unreadRunIds: new Set(), details: { [blocked.agentRun.id]: blocked } });
+    const off = subscribeBridgeRunNotificationReconciliation();
     try {
       installAgentRunsApi({ get: async () => ({ ok: true, agentRun: completion }) });
-      await useFleetAgentRunsStore.getState().refresh(completion.agentRun.id);
+      await useBridgeAgentRunsStore.getState().refresh(completion.agentRun.id);
       expect(read).toEqual([draft.id]);
     } finally { off(); useAppStore.setState(before, true); }
   });
@@ -288,9 +288,9 @@ describe("run details in the renderer", () => {
     await useAgentRunsStore.getState().refreshAgentRun("agent-run-1");
     expect(useAgentRunsStore.getState().details["agent-run-1"]).toBe(newer);
 
-    useFleetAgentRunsStore.setState({ details: { "agent-run-1": newer } });
-    await useFleetAgentRunsStore.getState().refresh("agent-run-1");
-    expect(useFleetAgentRunsStore.getState().details["agent-run-1"]).toBe(newer);
+    useBridgeAgentRunsStore.setState({ details: { "agent-run-1": newer } });
+    await useBridgeAgentRunsStore.getState().refresh("agent-run-1");
+    expect(useBridgeAgentRunsStore.getState().details["agent-run-1"]).toBe(newer);
   });
 
   test("a failed command belongs to the stage it was about, not to the next stage's card", async () => {
@@ -345,7 +345,7 @@ describe("run details in the renderer", () => {
     expect(selectAgentRunTurnDivider(state, "ws-1", "task-1", "turn-unknown")).toBeNull();
   });
 
-  test("Fleet keeps an ended run for half an hour after it ends, and active ones always", () => {
+  test("Bridge keeps an ended run for half an hour after it ends, and active ones always", () => {
     const ended = readAt(0, [], { id: "ended", state: "stopped" });
     const running = readAt(0, [], { id: "running" });
     const details = { ended, running };
@@ -353,9 +353,9 @@ describe("run details in the renderer", () => {
     expect(dropEndedAgentRuns(details, end + ENDED_AGENT_RUN_RETENTION_MS)).toBe(details);
     expect(Object.keys(dropEndedAgentRuns(details, end + ENDED_AGENT_RUN_RETENTION_MS + 1))).toEqual(["running"]);
 
-    useFleetAgentRunsStore.setState({ details });
-    useFleetAgentRunsStore.getState().pruneEnded(end + 2 * ENDED_AGENT_RUN_RETENTION_MS);
-    expect(Object.keys(useFleetAgentRunsStore.getState().details)).toEqual(["running"]);
+    useBridgeAgentRunsStore.setState({ details });
+    useBridgeAgentRunsStore.getState().pruneEnded(end + 2 * ENDED_AGENT_RUN_RETENTION_MS);
+    expect(Object.keys(useBridgeAgentRunsStore.getState().details)).toEqual(["running"]);
   });
 
   test("a superseded expiry is discarded before the newer run leaves the cache", () => {
@@ -482,7 +482,7 @@ describe("agent run stops across a relaunch", () => {
       get: async ({ agentRunId }: { agentRunId: string }) => ({ ok: true, agentRun: agentRunId === "old-run" ? old : fresh }),
     });
     const created = captureCreates();
-    await useFleetAgentRunsStore.getState().load();
+    await useBridgeAgentRunsStore.getState().load();
     const byRun = new Map(created.map((row) => [row.id.includes("old-run") ? "old" : "fresh", row]));
     expect(created).toHaveLength(2);
     expect(byRun.get("old")!.readAt).toEqual(expect.any(String));
@@ -499,8 +499,8 @@ describe("agent run stops across a relaunch", () => {
       useAppStore.setState((state) => ({ notifications: state.notifications.map((notification) => notification.id === id
         ? { ...notification, resolvedAt } : notification) }));
     } });
-    useFleetAgentRunsStore.setState({ details: { [current.agentRun.id]: current }, loaded: true, unreadRunIds: new Set() });
-    const off = subscribeFleetRunNotificationReconciliation();
+    useBridgeAgentRunsStore.setState({ details: { [current.agentRun.id]: current }, loaded: true, unreadRunIds: new Set() });
+    const off = subscribeBridgeRunNotificationReconciliation();
     try {
       expect(resolved).toEqual(["old-stop"]);
     } finally { off(); useAppStore.setState(before, true); }
@@ -537,17 +537,17 @@ describe("agent run stops across a relaunch", () => {
     const resolved = holdNotifications(["readable-stale", "unreadable"]);
     useAppStore.setState((state) => ({ notifications: state.notifications.map((notification) => notification.id === "stop-readable-stale"
       ? { ...notification, payload: { ...notification.payload, agentRunId: "readable" } } : notification) }));
-    const off = subscribeFleetRunNotificationReconciliation();
+    const off = subscribeBridgeRunNotificationReconciliation();
     try {
-      await useFleetAgentRunsStore.getState().load();
-      expect(useFleetAgentRunsStore.getState().loaded).toBe(false);
+      await useBridgeAgentRunsStore.getState().load();
+      expect(useBridgeAgentRunsStore.getState().loaded).toBe(false);
       expect(resolved).toEqual(["stop-readable-stale"]);
 
       unreadableFails = false;
-      await useFleetAgentRunsStore.getState().retryUnread();
-      expect(useFleetAgentRunsStore.getState().loaded).toBe(true);
-      expect(useFleetAgentRunsStore.getState().unreadRunIds?.size).toBe(0);
-      expect(useFleetAgentRunsStore.getState().details.unreadable).toBeDefined();
+      await useBridgeAgentRunsStore.getState().retryUnread();
+      expect(useBridgeAgentRunsStore.getState().loaded).toBe(true);
+      expect(useBridgeAgentRunsStore.getState().unreadRunIds?.size).toBe(0);
+      expect(useBridgeAgentRunsStore.getState().details.unreadable).toBeDefined();
       expect(resolved).toEqual(["stop-readable-stale", "stop-unreadable"]);
     } finally { off(); useAppStore.setState(before, true); }
   });
@@ -564,15 +564,15 @@ describe("agent run stops across a relaunch", () => {
     });
     captureCreates();
     const resolved = holdNotifications(["deleted"]);
-    const off = subscribeFleetRunNotificationReconciliation();
+    const off = subscribeBridgeRunNotificationReconciliation();
     try {
-      await useFleetAgentRunsStore.getState().load();
-      expect(useFleetAgentRunsStore.getState().loaded).toBe(false);
+      await useBridgeAgentRunsStore.getState().load();
+      expect(useBridgeAgentRunsStore.getState().loaded).toBe(false);
       expect(resolved).toEqual([]);
 
       listed = [kept.agentRun];
-      await useFleetAgentRunsStore.getState().retryUnread();
-      expect(useFleetAgentRunsStore.getState().loaded).toBe(true);
+      await useBridgeAgentRunsStore.getState().retryUnread();
+      expect(useBridgeAgentRunsStore.getState().loaded).toBe(true);
       expect(resolved).toEqual(["stop-deleted"]);
     } finally { off(); useAppStore.setState(before, true); }
   });
@@ -586,23 +586,23 @@ describe("agent run stops across a relaunch", () => {
       get: () => hangs ? new Promise<never>(() => {}) : Promise.resolve({ ok: true, agentRun: run }),
     });
     captureCreates();
-    useFleetAgentRunsStore.setState({ unreadRunIds: new Set(["slow"]), loaded: false });
+    useBridgeAgentRunsStore.setState({ unreadRunIds: new Set(["slow"]), loaded: false });
     jest.useFakeTimers();
     try {
       let settled = false;
-      const first = useFleetAgentRunsStore.getState().retryUnread().then(() => { settled = true; });
+      const first = useBridgeAgentRunsStore.getState().retryUnread().then(() => { settled = true; });
       // The read starts after the listing answers; let it start, then let its wait run out.
       for (let step = 0; step < 50 && !settled; step += 1) {
         await Promise.resolve();
         jest.advanceTimersByTime(120_000);
       }
       await first;
-      expect(useFleetAgentRunsStore.getState().loaded).toBe(false);
+      expect(useBridgeAgentRunsStore.getState().loaded).toBe(false);
 
       hangs = false;
-      await useFleetAgentRunsStore.getState().retryUnread();
-      expect(useFleetAgentRunsStore.getState().loaded).toBe(true);
-      expect(useFleetAgentRunsStore.getState().details.slow).toBeDefined();
+      await useBridgeAgentRunsStore.getState().retryUnread();
+      expect(useBridgeAgentRunsStore.getState().loaded).toBe(true);
+      expect(useBridgeAgentRunsStore.getState().details.slow).toBeDefined();
     } finally { jest.useRealTimers(); useAppStore.setState(before, true); }
   });
 });

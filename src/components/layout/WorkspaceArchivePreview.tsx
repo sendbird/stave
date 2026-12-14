@@ -5,7 +5,7 @@ import { Button } from "@/components/ui";
 import { useTranslation } from "@/i18n";
 import type { WorkspaceCleanupRow } from "@/lib/workspace-cleanup-contract";
 import { useAppStore } from "@/store/app.store";
-import { useFleetAgentRunsStore } from "@/store/fleet-agent-runs-store";
+import { useBridgeAgentRunsStore } from "@/store/bridge-agent-runs-store";
 import { cleanupStyles as styles } from "./workspace-cleanup-center.styles";
 import { workspaceCleanupReasonText } from "./workspace-cleanup-reasons";
 
@@ -13,7 +13,7 @@ export const cleanupRowKey = (row: Pick<WorkspaceCleanupRow, "repositoryPath" | 
 
 /** A refreshed selection must never silently shrink a batch the user is confirming. */
 export function useArchiveWarning(preview: WorkspaceCleanupRow[] | null, rows?: WorkspaceCleanupRow[]) {
-  const details = useFleetAgentRunsStore(state => preview ? state.details : null);
+  const details = useBridgeAgentRunsStore(state => preview ? state.details : null);
   if (!preview || !details) return null;
   const current = new Map(rows?.map(row => [cleanupRowKey(row), row]));
   const running = new Map(Object.values(details)
@@ -41,7 +41,7 @@ export function WorkspaceArchivePreview({ rows, warning, close }: {
   warning: ReturnType<typeof useArchiveWarning>;
   close: () => void;
 }) {
-  const { t } = useTranslation(["workspace", "fleet"]);
+  const { t } = useTranslation(["workspace", "bridge"]);
   const run = warning?.run;
   return <>
     <div className={sx(styles.archiveDetail)} data-cleanup-keeps="">
@@ -59,7 +59,7 @@ export function WorkspaceArchivePreview({ rows, warning, close }: {
           repositoryPath: run.repositoryPath, workspaceId: run.workspaceId, taskId: run.leadTaskId,
           target: { kind: "run", agentRunId: run.id },
         });
-      }}>{t("fleet:fleetTaskControlPanel.openTask")}</Button>}>
+      }}>{t("bridge:bridgeTaskControlPanel.openTask")}</Button>}>
       {workspaceCleanupReasonText(warning.reason)}
     </Banner>}
   </>;

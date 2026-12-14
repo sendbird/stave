@@ -3,10 +3,10 @@ import type { RecentRepositoryState } from "@/lib/repository";
 import type { WorkspaceShellSummary } from "@/lib/db/workspaces.db";
 import { syncHostWorkspaceChange } from "@/store/host-workspace-sync";
 import {
-  requestFleetWorkspaceShell,
-  resetFleetWorkspaceShells,
-  useFleetWorkspaceShellsStore,
-} from "@/store/fleet-workspace-shells-store";
+  requestBridgeWorkspaceShell,
+  resetBridgeWorkspaceShells,
+  useBridgeWorkspaceShellsStore,
+} from "@/store/bridge-workspace-shells-store";
 
 // The host creates Tars execution workspaces while the user looks at another
 // repository. Its `local-mcp.workspace-changed` signal is the only thing that
@@ -75,7 +75,7 @@ beforeEach(() => {
       },
     },
   };
-  resetFleetWorkspaceShells();
+  resetBridgeWorkspaceShells();
 });
 
 afterEach(() => {
@@ -84,7 +84,7 @@ afterEach(() => {
   } else {
     delete (globalThis as { window?: unknown }).window;
   }
-  resetFleetWorkspaceShells();
+  resetBridgeWorkspaceShells();
 });
 
 describe("a workspace the host created appears without opening its repository", () => {
@@ -150,14 +150,14 @@ describe("a workspace the host created appears without opening its repository", 
     expect(read()).toBe(before);
   });
 
-  test("Fleet reads the workspace's task list again when this visit already read it", async () => {
+  test("Bridge reads the workspace's task list again when this visit already read it", async () => {
     const other = repository(OTHER, ["base:other"]);
     const { store } = storeOpenAt(other, [other, repository(STAVE, ["base:stave"])]);
-    // Fleet read the workspace between createWorkspace and createIdleTask: no task yet.
+    // Bridge read the workspace between createWorkspace and createIdleTask: no task yet.
     const empty = { tasks: [], openTaskTabIds: [] } as unknown as WorkspaceShellSummary;
-    requestFleetWorkspaceShell(NEW_ID, async () => empty);
+    requestBridgeWorkspaceShell(NEW_ID, async () => empty);
     await Promise.resolve();
-    expect(useFleetWorkspaceShellsStore.getState().byWorkspaceId[NEW_ID]).toEqual({ status: "loaded", shell: empty });
+    expect(useBridgeWorkspaceShellsStore.getState().byWorkspaceId[NEW_ID]).toEqual({ status: "loaded", shell: empty });
 
     const withTask = { tasks: [{ id: "task-tars-1" }], openTaskTabIds: [] } as unknown as WorkspaceShellSummary;
     (window as unknown as { api: { persistence: Record<string, unknown> } }).api.persistence.loadWorkspaceShellSummary =
@@ -165,7 +165,7 @@ describe("a workspace the host created appears without opening its repository", 
     await syncHostWorkspaceChange({ workspaceId: NEW_ID, repositoryPath: STAVE }, store);
     await new Promise((resolve) => setTimeout(resolve, 0));
 
-    const entry = useFleetWorkspaceShellsStore.getState().byWorkspaceId[NEW_ID];
+    const entry = useBridgeWorkspaceShellsStore.getState().byWorkspaceId[NEW_ID];
     expect(entry?.status).toBe("loaded");
     expect((entry as { shell: WorkspaceShellSummary }).shell.tasks.map((item) => item.id)).toEqual(["task-tars-1"]);
   });

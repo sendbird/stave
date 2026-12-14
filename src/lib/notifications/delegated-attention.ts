@@ -1,5 +1,5 @@
 import { i18n } from "@/i18n/runtime";
-import type { FleetInteractionControlIdentity } from "@/lib/fleet/control-plane";
+import type { BridgeInteractionControlIdentity } from "@/lib/bridge/control-plane";
 import type { ProviderId } from "@/lib/providers/provider.types";
 import {
   getNotificationInteractionMessageId,
@@ -105,7 +105,7 @@ export function isDelegatedAttentionFor(
 export interface DelegatedInteractionRequest {
   notificationId: string;
   /** The child's request, as the identity-checked respond path expects it. */
-  identity: FleetInteractionControlIdentity & { turnId: string };
+  identity: BridgeInteractionControlIdentity & { turnId: string };
   childTaskTitle: string;
   providerId: ProviderId | null;
   createdAt: string;

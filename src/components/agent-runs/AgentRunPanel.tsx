@@ -150,7 +150,7 @@ function LegacyWorkflowRunDetailView(props: AgentRunDetailViewProps) {
     <section className={sx(styles.panel)} aria-label={i18n.t("agentRuns:agentRunPanel.ariaLabel", { value1: agentRun.workflow.name })} data-badge={badge.badge} data-testid="agent-run-panel">
       <header className={sx(styles.head)}>
         <div className={sx(styles.headRow)}>
-          <IconTile size="sm" tone={TILE_TONES[badge.tone]}>
+          <IconTile size="sm" xstyle={styles.headTile} tone={TILE_TONES[badge.tone]}>
             <Target size={iconTileGlyphSizes.sm} />
           </IconTile>
           <div className={sx(styles.headText)}>

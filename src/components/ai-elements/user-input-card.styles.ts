@@ -87,8 +87,8 @@ export const userInputCardStyles = stylex.create({
   },
   headerBadge: {
     display: "flex",
-    width: 32,
-    height: 32,
+    inlineSize: vars["--aui-line-height-control"],
+    blockSize: vars["--aui-line-height-control"],
     flexShrink: 0,
     alignItems: "center",
     justifyContent: "center",
@@ -101,7 +101,7 @@ export const userInputCardStyles = stylex.create({
   headerTitle: {
     fontSize: vars["--aui-font-size-body"],
     fontWeight: vars["--aui-font-weight-semibold"],
-    lineHeight: "20px",
+    lineHeight: vars["--aui-line-height-control"],
     color: vars["--aui-color-text"],
   },
   headerDetail: {

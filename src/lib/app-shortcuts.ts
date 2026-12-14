@@ -14,7 +14,7 @@ export type AppShortcutAllowedKey = (typeof APP_SHORTCUT_ALLOWED_KEYS)[number];
 
 export type AppShortcutCommandId =
   | "navigation.home"
-  | "navigation.fleet-view"
+  | "navigation.bridge-view"
   | "navigation.automation-center"
   | "navigation.issues"
   | "navigation.usage"
@@ -49,8 +49,8 @@ export const APP_SHORTCUT_DEFINITIONS: readonly AppShortcutDefinition[] = [
     defaultKey: "h",
   },
   {
-    commandId: "navigation.fleet-view",
-    get title() { return i18n.t("shell:appShortcuts.openFleetView"); },
+    commandId: "navigation.bridge-view",
+    get title() { return i18n.t("shell:appShortcuts.openBridgeView"); },
     get description() { return i18n.t("shell:appShortcuts.openTheCrossWorkspaceAgentStatusView"); },
     defaultKey: "f",
   },

@@ -22,11 +22,6 @@ export const assistantTraceStyles = stylex.create({
     gap: vars["--aui-space-4"],
   },
   history: { "--stave-trace-row-entrance": "0s" },
-  // Icon that tracks the surrounding font size (glyphs inside a text run).
-  glyphEm: {
-    height: "1.15em",
-    width: "1.15em",
-  },
   diffSummary: {
     alignItems: "center",
     display: "inline-flex",
@@ -98,6 +93,17 @@ export const assistantTraceStyles = stylex.create({
     paddingBottom: vars["--aui-space-8"],
     paddingInlineEnd: vars["--aui-space-8"],
     paddingInlineStart: `calc(${vars["--aui-space-8"]} + ${vars["--aui-control-icon-size-md"]} + ${vars["--aui-space-8"]})`,
+  },
+  /**
+   * A finished turn's progress notes above its reply. Muted ink rather than
+   * opacity, so links and code inside a note keep their own contrast.
+   */
+  interimNotes: {
+    color: vars["--aui-color-text-muted"],
+    display: "flex",
+    flexDirection: "column",
+    gap: vars["--aui-space-12"],
+    minWidth: 0,
   },
   // Empty-state and stacking spacers.
   noResponse: {

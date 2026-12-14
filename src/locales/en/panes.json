@@ -32,8 +32,8 @@
     "pdfPageFailed": "Unable to render this page."
   },
   "paneHeaderActions": {
-    "backToFleetView": "Back to Bridge",
-    "fleetView": "Bridge",
+    "backToBridgeView": "Back to Bridge",
+    "bridgeView": "Bridge",
     "createNewPaneTab": "Create new pane tab",
     "newTask": "New task",
     "newCLISession": "New CLI session",

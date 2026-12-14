@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import type { ChatMessage, ToolUsePart } from "@/types/chat";
 
 declare global {
@@ -22,10 +22,26 @@ const tool = (id: string, state: ToolUsePart["state"] = "output-available"): Too
   output: id === "late" ? "Running checks\n".repeat(20) : undefined,
 });
 
-async function openTranscript(page: Page) {
-  await page.setViewportSize({ width: 1000, height: 620 });
+const secondInterim = "The retry path writes twice.";
+
+async function openTranscript(page: Page, options: {
+  /** Settings applied before the message arrives. */
+  settings?: { showInterimMessages?: boolean; chatStreamingEnabled?: boolean };
+  /** A second interim message between the reads and the late step. */
+  secondInterim?: boolean;
+  running?: boolean;
+  query?: string;
+  width?: number;
+} = {}) {
+  await page.setViewportSize({ width: options.width ?? 1000, height: 620 });
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await page.goto("/tests/e2e/fixtures/conversation-time.html");
+  await page.goto(`/tests/e2e/fixtures/conversation-time.html${options.query ?? ""}`);
+  if (options.settings) {
+    await page.evaluate((patch) => {
+      const store = window.__contentSearchFixtureStore;
+      store.setState({ settings: { ...store.getState().settings, ...patch } });
+    }, options.settings);
+  }
   const message: ChatMessage = {
     id: messageId,
     role: "assistant",
@@ -33,10 +49,11 @@ async function openTranscript(page: Page) {
     model: "gpt-6.2-sol",
     content: `${interim}\n${answer}`,
     startedAt: "2026-11-22T10:00:00Z",
-    completedAt: "2026-11-22T10:01:30Z",
+    ...(options.running ? { isStreaming: true } : { completedAt: "2026-11-22T10:01:30Z" }),
     parts: [
       { type: "text", text: interim },
       ...Array.from({ length: 22 }, (_, index) => tool(`read-${index}`)),
+      ...(options.secondInterim ? [{ type: "text" as const, text: secondInterim }] : []),
       tool("late", "input-available"),
       tool("failed", "output-error"),
       { type: "text", text: `${answer}\n\n${"Result detail. ".repeat(600)}` },
@@ -168,6 +185,144 @@ test("a finished turn keeps every step folded, and opening it keeps the reading 
   await expect(message.locator('[data-tool-use-id="late"] [data-tool-run-status="done"]')).toHaveCount(1);
   await expect.poll(relativeTop).toBeCloseTo(-5, 0);
   expect(await scroller.evaluate((node) => node.scrollTop)).toBeGreaterThan(0);
+});
+
+/** The note text the reader sees, in order, and whether it uses the muted text token. */
+async function readInterimNotes(message: Locator) {
+  const notes = message.locator("[data-trace-interim-notes]");
+  return notes.evaluate((element) => {
+    const probe = document.createElement("span");
+    probe.style.color = "var(--aui-color-text-muted)";
+    element.append(probe);
+    const muted = getComputedStyle(probe).color;
+    probe.remove();
+    const reply = element.closest("[data-message-id]")!.querySelector('[data-trace-anchor="response"]')!;
+    return {
+      texts: Array.from(element.querySelectorAll("[data-trace-interim-note]"), (note) => note.textContent?.trim()),
+      muted: getComputedStyle(element).color === muted,
+      replyMuted: getComputedStyle(reply).color === muted,
+      aboveReply: element.getBoundingClientRect().bottom <= reply.getBoundingClientRect().top,
+      overflow: element.scrollWidth - element.clientWidth,
+    };
+  });
+}
+
+for (const { lang, theme, width } of [
+  { lang: "en", theme: "light", width: 1000 },
+  { lang: "ko", theme: "dark", width: 360 },
+]) {
+  test(`a finished turn lists its interim messages between the folded history and the reply at ${width}px in ${lang}/${theme}`, async ({ page }) => {
+    const message = await openTranscript(page, {
+      settings: { showInterimMessages: true },
+      secondInterim: true,
+      query: `?lang=${lang}&theme=${theme}`,
+      width,
+    });
+    const header = message.locator('button[data-trace-anchor="header"]');
+    const notes = message.locator("[data-trace-interim-notes]");
+    await expect(header).toHaveAttribute("aria-expanded", "false");
+    await expect(notes).toBeVisible();
+    await expect(notes).toHaveAccessibleName(lang === "en" ? "Progress notes" : "진행 메모");
+    await expect(message.locator("[data-tool-use-id]")).toHaveCount(0);
+    expect(await readInterimNotes(message)).toEqual({
+      texts: [interim, secondInterim], muted: true, replyMuted: false, aboveReply: true, overflow: 0,
+    });
+    // Opening shows each note once, in place; folding brings the notes back.
+    await header.focus();
+    await page.keyboard.press("Enter");
+    await expect(header).toHaveAttribute("aria-expanded", "true");
+    await expect(notes).toHaveCount(0);
+    await expect(message.getByText(interim, { exact: true })).toHaveCount(1);
+    await expect(message.getByText(secondInterim, { exact: true })).toHaveCount(1);
+    const order = await message.locator("[data-folded-trace-history] [data-trace-anchor]").evaluateAll(
+      (rows) => rows.map((row) => row.getAttribute("data-trace-anchor")),
+    );
+    expect(order.indexOf("assistant-text-0")).toBe(0);
+    expect(order.indexOf("assistant-text-23")).toBe(order.length - 3);
+    await page.keyboard.press("Enter");
+    await expect(header).toHaveAttribute("aria-expanded", "false");
+    await expect(notes).toBeVisible();
+  });
+}
+
+test("a find jump releases to the earlier folded state, and the failure filter restores an open history", async ({ page }) => {
+  const message = await openTranscript(page, { settings: { showInterimMessages: true } });
+  const header = message.locator('button[data-trace-anchor="header"]');
+  const notes = message.locator("[data-trace-interim-notes]");
+  await expect(notes).toBeVisible();
+  await page.getByRole("button", { name: "Find in conversation", exact: true }).click();
+  const query = page.getByRole("textbox", { name: "Search all task messages" });
+  await query.fill("fresh snapshot");
+  await expect(page.getByRole("search").getByRole("status")).toHaveText("0 / 1");
+  await query.press("Enter");
+  const target = message.locator('[data-folded-trace-history] [data-trace-anchor="assistant-text-0"]');
+  await expect(target).toBeFocused();
+  await expect(header).toHaveAttribute("aria-expanded", "true");
+  await expect(notes).toHaveCount(0);
+  // Keep the jump visible for reading, then release it when Find closes.
+  await page.waitForTimeout(300);
+  await expect(header).toHaveAttribute("aria-expanded", "true");
+  await query.press("Escape");
+  await expect(header).toHaveAttribute("aria-expanded", "false");
+  await expect(notes).toBeVisible();
+  await expect(message.locator("[data-tool-use-id]")).toHaveCount(0);
+
+  // A history opened explicitly survives both a new query and closing Find.
+  await header.click();
+  await page.getByRole("button", { name: "Find in conversation", exact: true }).click();
+  await query.fill("fresh snapshot");
+  await expect(page.getByRole("search").getByRole("status")).toHaveText(/\/ 1$/);
+  await query.press("Enter");
+  await expect(target).toBeFocused();
+  await query.fill("");
+  await query.press("Escape");
+  await expect(header).toHaveAttribute("aria-expanded", "true");
+
+  // The failure filter borrows the view and gives it back.
+  await expect(message.locator("[data-tool-use-id]")).toHaveCount(24);
+  const failures = message.getByRole("button", { name: "1 failed call" });
+  await failures.click();
+  await expect(failures).toHaveAttribute("aria-pressed", "true");
+  await expect(header).toHaveAttribute("aria-expanded", "false");
+  await expect(message.locator("[data-tool-use-id]")).toHaveCount(1);
+  await failures.click();
+  await expect(failures).toHaveAttribute("aria-pressed", "false");
+  await expect(header).toHaveAttribute("aria-expanded", "true");
+  await expect(message.locator("[data-tool-use-id]")).toHaveCount(24);
+  await expect(notes).toHaveCount(0);
+});
+
+test("with streaming UI off a running turn is not finished, and history the reader opened stays open", async ({ page }) => {
+  const message = await openTranscript(page, {
+    settings: { showInterimMessages: true, chatStreamingEnabled: false },
+    running: true,
+  });
+  const header = message.locator('button[data-trace-anchor="header"]');
+  const notes = message.locator("[data-trace-interim-notes]");
+  await expect(header).toHaveAttribute("aria-expanded", "false");
+  await expect(notes).toHaveCount(0);
+  const complete = () => page.evaluate((messageId) => {
+    const store = window.__contentSearchFixtureStore;
+    const { activeTaskId, messagesByTask } = store.getState();
+    store.setState({
+      messagesByTask: {
+        ...messagesByTask,
+        [activeTaskId]: messagesByTask[activeTaskId].map((message) => message.id === messageId
+          ? { ...message, isStreaming: false, completedAt: "2026-11-22T10:01:30Z" }
+          : message),
+      },
+    });
+  }, messageId);
+  await header.click();
+  await expect(header).toHaveAttribute("aria-expanded", "true");
+  await complete();
+  // Finishing does not fold what the reader opened, and the notes do not repeat it.
+  await expect(message.locator('[data-tool-use-id="failed"] [data-tool-run-status="failed"]')).toHaveCount(1);
+  await expect(header).toHaveAttribute("aria-expanded", "true");
+  await expect(notes).toHaveCount(0);
+  await header.click();
+  await expect(notes).toBeVisible();
+  await expect(message.getByText(interim, { exact: true })).toHaveCount(1);
 });
 
 for (const { locale, theme, density, width } of [

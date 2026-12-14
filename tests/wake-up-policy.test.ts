@@ -254,7 +254,7 @@ describe("decision priority", () => {
     expect(decision).toHaveProperty("detail");
   });
 
-  test("pauses when the fleet control plane rejects the task identity", () => {
+  test("pauses when the bridge control plane rejects the task identity", () => {
     const decision = decideWakeUpAction({
       wakeUp: createWakeUpFixture(),
       observation: observe({

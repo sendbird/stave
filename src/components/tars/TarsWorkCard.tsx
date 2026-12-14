@@ -15,7 +15,7 @@ import { sx } from "@/components/aui/utils/stylex";
 import { agentRunStyles } from "@/components/agent-runs/agent-runs.styles";
 import { DailyLimitSettingsLink } from "@/components/usage/DailyLimits";
 import { describeUsageShort } from "@/lib/agent-runs/usage";
-import { FLEET_ATTENTION_KIND_LABEL } from "@/lib/fleet/fleet-vocabulary";
+import { BRIDGE_ATTENTION_KIND_LABEL } from "@/lib/bridge/bridge-vocabulary";
 import { orderTarsDock } from "@/lib/tars/agent-requests";
 import { isTarsPublicationFailed, tarsStateSignalId } from "@/lib/tars/attention";
 import { describeTarsPublishFailure, tarsCardShortcuts, tarsNextAction, tarsTaskOpens, type TarsCardPrimary, type TarsNextAction } from "@/lib/tars/card-view";
@@ -59,13 +59,13 @@ function describeAttention(row: TarsResponsibility, entry: TarsTrayAttentionRow<
     return { label: i18n.t("shell:tars.tray.attention.blocked"), text: isTarsPublicationFailed(row) ? describeTarsPublishFailure(row)
       : describeTarsResponsibilityDetail(row) ?? i18n.t("shell:tars.tray.blockedDetail") };
   }
-  const label = (FLEET_ATTENTION_KIND_LABEL as Readonly<Record<string, string | undefined>>)[item.kind];
+  const label = (BRIDGE_ATTENTION_KIND_LABEL as Readonly<Record<string, string | undefined>>)[item.kind];
   return { label: label ?? i18n.t("shell:tars.tray.attention.other"), text: item.detail?.trim() || null };
 }
 
-/** What an action is called: its control, the proposal it confirms, the Fleet row, or a queue move. */
+/** What an action is called: its control, the proposal it confirms, the Bridge row, or a queue move. */
 function actionLabel(action: TarsCardAction) {
-  if (action.kind === "fleet") return i18n.t("shell:tars.tray.showInFleet");
+  if (action.kind === "bridge") return i18n.t("shell:tars.tray.showInBridge");
   if (action.kind === "confirm") return i18n.t(`shell:tars.tray.confirm.${action.decision.operation}`);
   if (action.kind === "move") return i18n.t(action.direction === "earlier" ? "shell:tars.tray.moveEarlier" : "shell:tars.tray.moveLater");
   return i18n.t(CONTROL_LABEL[action.operation]);
@@ -81,7 +81,7 @@ function isShown(action: TarsCardAction, shown: TarsCardPrimary | null | undefin
 /**
  * The controls in a card's detail, on one line: the state's own control
  * (pause, resume, hand back) or a waiting proposal's Confirm, then one menu
- * with the rest (take over, accept, the queue moves, Show in Fleet, Cancel
+ * with the rest (take over, accept, the queue moves, Show in Bridge, Cancel
  * last). `shown` is the action the card already shows under its line, which
  * is left out here so no control appears twice. The work's task opens from
  * the card's title. A proposal that cannot be undone wears the danger tone,
@@ -95,7 +95,7 @@ export function TarsCardActions({ card, actions, shown }: { card: TarsTrayCardMo
   // Queue moves need the host's move path; a bridge without it offers none.
   const more = offered.more.filter((action) => (action.kind !== "move" || actions.onMove) && !isShown(action, shown));
   const run = (action: TarsCardAction) => {
-    if (action.kind === "fleet") { if (card.fleetTarget) actions.onShowInFleet(card.fleetTarget); return; }
+    if (action.kind === "bridge") { if (card.bridgeTarget) actions.onShowInBridge(card.bridgeTarget); return; }
     if (action.kind === "move") { actions.onMove?.(row, { direction: action.direction }, "click"); return; }
     if (action.kind === "confirm") actions.onConfirm(action.decision);
     else actions.onAct(row, action.operation);
@@ -115,7 +115,7 @@ export function TarsCardActions({ card, actions, shown }: { card: TarsTrayCardMo
         <Button {...props} variant="ghost" size="icon-xs" aria-label={moreLabel} data-tars-more-actions={row.id} />
       </Tooltip> }}
       groups={[{ items: more.map((action) => ({ label: actionLabel(action), tone: action.kind === "control" && action.operation === "cancel" ? "danger" as const : "neutral" as const,
-        disabled: action.kind !== "fleet" && actions.busy, onSelect: () => run(action) })) }]} /> : null}
+        disabled: action.kind !== "bridge" && actions.busy, onSelect: () => run(action) })) }]} /> : null}
   </div>;
 }
 

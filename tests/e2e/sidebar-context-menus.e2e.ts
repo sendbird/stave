@@ -1,12 +1,12 @@
 import { expect, test, type Page } from "@playwright/test";
-import { seedFleetScale } from "./fleet-scale.fixture";
+import { seedBridgeScale } from "./bridge-scale.fixture";
 
-const REPOSITORY = "/tmp/fleet-scale/repository-0";
+const REPOSITORY = "/tmp/bridge-scale/repository-0";
 
 async function seed(page: Page) {
   await page.setViewportSize({ width: 1280, height: 860 });
   // Two workspaces in one repository: the default one and a removable one.
-  await seedFleetScale(page, { workspaces: 4, tasksPerWorkspace: 3 });
+  await seedBridgeScale(page, { workspaces: 4, tasksPerWorkspace: 3 });
   const sidebar = page.getByTestId("project-workspace-sidebar");
   const toggle = sidebar.getByTestId(`toggle-project-${REPOSITORY}`);
   await expect(toggle).toBeVisible();

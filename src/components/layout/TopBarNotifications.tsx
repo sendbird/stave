@@ -14,9 +14,9 @@ import {
   toast,
 } from "@/components/ui";
 import { ConfirmDialog } from "@/components/layout/ConfirmDialog";
-import { FleetAttentionBulkMenu } from "@/components/layout/FleetAttentionBulkMenu";
-import { useFleetBulkActions } from "@/components/layout/useFleetBulkActions";
-import { clearFleetAttentionSnoozes } from "@/lib/fleet/attention-snooze-client";
+import { BridgeAttentionBulkMenu } from "@/components/layout/BridgeAttentionBulkMenu";
+import { useBridgeBulkActions } from "@/components/layout/useBridgeBulkActions";
+import { clearBridgeAttentionSnoozes } from "@/lib/bridge/attention-snooze-client";
 import { CountBadge } from "@/components/system/CountBadge";
 import {
   countClearableHistory,
@@ -29,15 +29,15 @@ import { BellInboxRow } from "@/components/layout/BellInboxRow";
 import { useBellAnswerFeedback } from "@/components/layout/useBellAnswerFeedback";
 import { markInboxEntryRead, openInboxEntry } from "@/components/layout/inbox-actions";
 import { inboxRowStyles as rowStyles } from "@/components/layout/inbox-row.styles";
-import { describeFleetAttentionPrimaryAction } from "@/lib/fleet/fleet-vocabulary";
+import { describeBridgeAttentionPrimaryAction } from "@/lib/bridge/bridge-vocabulary";
 import {
   selectBellEntries,
   selectBellHistory,
-  type FleetInboxEntry,
-} from "@/lib/fleet/inbox-model";
+  type BridgeInboxEntry,
+} from "@/lib/bridge/inbox-model";
 import { isTaskArchived } from "@/lib/tasks";
 import { useAppStore } from "@/store/app.store";
-import { useFleetAttention } from "@/store/fleet-attention-store";
+import { useBridgeAttention } from "@/store/bridge-attention-store";
 import { sx } from "@/components/aui/utils/stylex";
 import { SegmentedControl } from "@/components/system/SegmentedControl";
 import { topBarActionIconSize } from "./layout-shell.styles";
@@ -58,22 +58,22 @@ const VIEW_LABEL_KEY = {
 } as const satisfies Record<NotificationView, string>;
 
 /** "Open approval for Review cache in checkout", the name both inboxes give a row. */
-export function describeInboxEntryLabel(entry: FleetInboxEntry) {
-  const action = describeFleetAttentionPrimaryAction(entry.kind);
+export function describeInboxEntryLabel(entry: BridgeInboxEntry) {
+  const action = describeBridgeAttentionPrimaryAction(entry.kind);
   return entry.workspaceName
-    ? i18n.t("fleet:fleetAttentionInbox.rowLabel", {
+    ? i18n.t("bridge:bridgeAttentionInbox.rowLabel", {
         action,
         title: entry.title,
         workspace: entry.workspaceName,
       })
-    : i18n.t("fleet:fleetAttentionInbox.rowLabelNoWorkspace", {
+    : i18n.t("bridge:bridgeAttentionInbox.rowLabelNoWorkspace", {
         action,
         title: entry.title,
       });
 }
 
 /**
- * The notification bell: the same inbox as Fleet's rail, drawn with the same
+ * The notification bell: the same inbox as Bridge's rail, drawn with the same
  * row, so an entry reads and is read the same in both. All, Unread and Errors
  * filter the live inbox; History keeps what was read and has no item left.
  */
@@ -102,11 +102,11 @@ export function TopBarNotifications(props: { noDragStyle: CSSProperties }) {
     ),
   );
   const notificationCount = useAppStore((state) => state.notifications.length);
-  const inbox = useFleetAttention((snapshot) => snapshot.inbox);
-  const attentionItems = useFleetAttention((snapshot) => snapshot.items);
-  const snoozedAttentionIds = useFleetAttention((snapshot) => snapshot.snoozedAttentionIds);
-  const snoozedCount = useFleetAttention((snapshot) => snapshot.snoozedCount);
-  const bulk = useFleetBulkActions();
+  const inbox = useBridgeAttention((snapshot) => snapshot.inbox);
+  const attentionItems = useBridgeAttention((snapshot) => snapshot.items);
+  const snoozedAttentionIds = useBridgeAttention((snapshot) => snapshot.snoozedAttentionIds);
+  const snoozedCount = useBridgeAttention((snapshot) => snapshot.snoozedCount);
+  const bulk = useBridgeBulkActions();
   const { feedback, submitAnswer } = useBellAnswerFeedback();
   const [open, setOpen] = useState(false);
   const [pendingActionId, setPendingActionId] = useState<string | null>(null);
@@ -123,9 +123,9 @@ export function TopBarNotifications(props: { noDragStyle: CSSProperties }) {
     setPendingActionId("restore-snoozed");
     try {
       await Promise.all(Array.from({ length: Math.ceil(snoozedAttentionIds.length / 1000) }, (_, index) =>
-        clearFleetAttentionSnoozes({ attentionIds: snoozedAttentionIds.slice(index * 1000, (index + 1) * 1000) })));
+        clearBridgeAttentionSnoozes({ attentionIds: snoozedAttentionIds.slice(index * 1000, (index + 1) * 1000) })));
     } catch {
-      toast.error(i18n.t("fleet:fleetView.snoozedItemsWereNotRestoredRetry"));
+      toast.error(i18n.t("bridge:bridgeView.snoozedItemsWereNotRestoredRetry"));
     } finally {
       setPendingActionId(null);
     }
@@ -168,13 +168,13 @@ export function TopBarNotifications(props: { noDragStyle: CSSProperties }) {
     history: historyEntries.length,
   };
   const unreadCount = unreadEntries.length;
-  const needsYouTaskCount = useFleetAttention((snapshot) => snapshot.needsYouTaskCount);
+  const needsYouTaskCount = useBridgeAttention((snapshot) => snapshot.needsYouTaskCount);
   const historyCount = historyEntries.length;
   const clearableHistoryCount = countClearableHistory(historyEntries);
   const hasEntries = allEntries.length > 0 || historyCount > 0 || visibleEntries.length > 0;
   // A failed read keeps the list it had under a notice, and before any list it
   // is an error with Retry, never "no notifications".
-  const inboxState: AsyncState<FleetInboxEntry[]> =
+  const inboxState: AsyncState<BridgeInboxEntry[]> =
     notificationsLoad.status === "error"
       ? notificationCount > 0 || hasEntries
         ? { status: "ready", data: visibleEntries, stale: true, refreshError: notificationsLoad.message }
@@ -216,7 +216,7 @@ export function TopBarNotifications(props: { noDragStyle: CSSProperties }) {
     }
   }
 
-  function handleMarkRead(entry: FleetInboxEntry) {
+  function handleMarkRead(entry: BridgeInboxEntry) {
     markInboxEntryRead(entry);
     setArchivedPrompt((current) =>
       current && entry.notifications.some((item) => item.id === current.notificationId)
@@ -241,7 +241,7 @@ export function TopBarNotifications(props: { noDragStyle: CSSProperties }) {
     }
   }
 
-  async function handleOpenEntry(entry: FleetInboxEntry) {
+  async function handleOpenEntry(entry: BridgeInboxEntry) {
     setPendingActionId(`open:${entry.id}`);
     try {
       const result = await openInboxEntry(entry);
@@ -278,7 +278,7 @@ export function TopBarNotifications(props: { noDragStyle: CSSProperties }) {
     }
   }
 
-  function renderEntry(entry: FleetInboxEntry, index: number) {
+  function renderEntry(entry: BridgeInboxEntry, index: number) {
     const entryTask = entry.taskId
       ? (tasks.find((task) => task.id === entry.taskId) ?? null)
       : null;
@@ -462,7 +462,7 @@ export function TopBarNotifications(props: { noDragStyle: CSSProperties }) {
                   ? i18n.t("shell:topBarNotifications.allCaughtUpBrowseReadHistoryBelow")
                   : i18n.t("shell:topBarNotifications.noNotificationsYet")}
             </p>
-            <FleetAttentionBulkMenu
+            <BridgeAttentionBulkMenu
               items={attentionItems}
               busy={bulk.applying || pendingActionId !== null}
               onApply={(plan) => { void bulk.apply(plan); }}
@@ -470,12 +470,12 @@ export function TopBarNotifications(props: { noDragStyle: CSSProperties }) {
             {snoozedCount > 0 ? (
               <div className={sx(notificationsStyles.headerActions)}>
                 <span className={sx(notificationsStyles.headerSubtitle)}>
-                  {i18n.t("fleet:fleetAttentionInbox.snoozedCount", { count: snoozedCount })}
+                  {i18n.t("bridge:bridgeAttentionInbox.snoozedCount", { count: snoozedCount })}
                 </span>
                 <Button size="sm" variant="ghost" disabled={bulk.applying || pendingActionId !== null}
-                  aria-label={i18n.t("fleet:fleetAttentionInbox.restoreValueSnoozedItems", { snoozedCount })}
+                  aria-label={i18n.t("bridge:bridgeAttentionInbox.restoreValueSnoozedItems", { snoozedCount })}
                   onClick={() => { void restoreSnoozed(); }}>
-                  {i18n.t("fleet:fleetAttentionInbox.restore")}
+                  {i18n.t("bridge:bridgeAttentionInbox.restore")}
                 </Button>
               </div>
             ) : null}

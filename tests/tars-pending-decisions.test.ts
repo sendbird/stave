@@ -1,5 +1,5 @@
 import { collectTarsAttention } from "../src/lib/tars/attention";
-import { collectFleetTarsAttentionItems } from "../src/lib/fleet/attention-projection";
+import { collectBridgeTarsAttentionItems } from "../src/lib/bridge/attention-projection";
 import { projectTarsDecisions } from "../src/lib/tars/decisions";
 import { buildReturnSummary } from "../src/lib/task-context/return-summary";
 import { describeReturnSummary } from "../src/components/session/return-summary/return-summary.utils";
@@ -59,7 +59,7 @@ function fixture(options: { validScope?: boolean } = {}) {
 }
 
 describe("Tars pending decisions in the snapshot", () => {
-  test("Tars, Fleet and return summaries use the saved question until its revision moves", async () => {
+  test("Tars, Bridge and return summaries use the saved question until its revision moves", async () => {
     const f = fixture();
     const row = f.responsibility("paused");
     const priorEvidence = "Workspace check: the release command is still waiting for staging.";
@@ -73,12 +73,12 @@ describe("Tars pending decisions in the snapshot", () => {
     const preview = { question, priorEvidence, options: options.map(({ label, rationale }) => ({ label, rationale })), recommended: null };
     const snapshot = await f.runtime.get();
     const signal = collectTarsAttention(snapshot)[0]!;
-    const fleet = collectFleetTarsAttentionItems([signal])[0]!;
+    const bridge = collectBridgeTarsAttentionItems([signal])[0]!;
     const receipt = f.conversations.getReceipt(message.id, 0)!;
     const card = projectTarsDecisions({ messages: [message], receipts: [receipt], records: [], answers: [], activity: [], responsibilities: snapshot.responsibilities })[0]!;
     expect(card).toMatchObject({ ...preview, id: signal.decisionId, state: "waiting" });
-    expect(fleet.tarsQuestionPreview).toEqual(preview);
-    const summary = buildReturnSummary({ messages: [], record: null, need: fleet, running: false, baseline: { partsByMessage: {}, finished: [] } });
+    expect(bridge.tarsQuestionPreview).toEqual(preview);
+    const summary = buildReturnSummary({ messages: [], record: null, need: bridge, running: false, baseline: { partsByMessage: {}, finished: [] } });
     expect(describeReturnSummary(summary, Date.parse(LATER)).rows[0]).toMatchObject({
       tarsQuestionPreview: preview,
       action: { target: { kind: "tars-decision", responsibilityId: row.id, decisionId: card.id } },
@@ -88,14 +88,14 @@ describe("Tars pending decisions in the snapshot", () => {
     expect(collectTarsAttention(await f.runtime.get())).toEqual([]);
   });
 
-  test.each(["implementation", "pullRequest"] as const)("Fleet shows the same unverified completion choices for %s", async (completionGoal) => {
+  test.each(["implementation", "pullRequest"] as const)("Bridge shows the same unverified completion choices for %s", async (completionGoal) => {
     const f = fixture();
     const row = f.responsibility("running", completionGoal);
     f.store.patch(row.id, row.revision, { state: "blocked", detailCode: "unverifiedCompletion" }, NOW);
     const snapshot = f.store.snapshot();
-    const fleet = collectFleetTarsAttentionItems(collectTarsAttention(snapshot))[0]!;
-    const options = fleet.tarsQuestionPreview?.options;
-    expect(fleet.tarsQuestionPreview?.recommended).toBeNull();
+    const bridge = collectBridgeTarsAttentionItems(collectTarsAttention(snapshot))[0]!;
+    const options = bridge.tarsQuestionPreview?.options;
+    expect(bridge.tarsQuestionPreview?.recommended).toBeNull();
     expect(options?.map(({ label }) => label)).toEqual(completionGoal === "implementation"
       ? ["Accept as done", "Cancel work", "Ask Tars for new verification work"]
       : ["Cancel work", "Ask Tars for new verification work"]);
@@ -244,13 +244,13 @@ describe("Tars pending decisions in the snapshot", () => {
     const f = fixture();
     const row = f.responsibility("takenOver");
     const message = await f.propose(row, "handBack");
-    // Fleet and the tray confirm the same proposal while the first is still in flight.
-    const [fromFleet, fromTray] = await Promise.all([f.confirm(row, message.id, "handBack", "fleet"), f.confirm(row, message.id, "handBack")]);
-    expect(fromFleet.record).toEqual(fromTray.record);
-    expect(fromFleet.record).toMatchObject({ status: "applied", source: "fleet" });
+    // Bridge and the tray confirm the same proposal while the first is still in flight.
+    const [fromBridge, fromTray] = await Promise.all([f.confirm(row, message.id, "handBack", "bridge"), f.confirm(row, message.id, "handBack")]);
+    expect(fromBridge.record).toEqual(fromTray.record);
+    expect(fromBridge.record).toMatchObject({ status: "applied", source: "bridge" });
     expect(f.controls).toEqual(["handBack"]);
     // A later retry from another surface replays the settled record.
-    expect((await f.confirm(row, message.id, "handBack", "task")).record).toEqual(fromFleet.record);
+    expect((await f.confirm(row, message.id, "handBack", "task")).record).toEqual(fromBridge.record);
     expect(f.controls).toEqual(["handBack"]);
   });
 
@@ -259,13 +259,13 @@ describe("Tars pending decisions in the snapshot", () => {
     const row = f.responsibility("paused");
     const requestId = tarsConfirmationRequestId("message", 0);
     const input = { requestId, responsibilityId: row.id, expectedRevision: row.revision, operation: "resume" as const };
-    const first = f.conversations.recordAction({ ...input, source: "fleet" }, NOW);
+    const first = f.conversations.recordAction({ ...input, source: "bridge" }, NOW);
     expect(f.conversations.recordAction({ ...input, source: "click" }, LATER)).toEqual(first);
     expect(() => f.conversations.recordAction({ ...input, operation: "cancel", source: "click" }, LATER)).toThrow("different action");
-    expect(() => f.conversations.recordAction({ ...input, expectedRevision: row.revision + 1, source: "fleet" }, LATER)).toThrow("different action");
+    expect(() => f.conversations.recordAction({ ...input, expectedRevision: row.revision + 1, source: "bridge" }, LATER)).toThrow("different action");
     // Ordinary clicks keep their source in the identity.
     f.conversations.recordAction({ ...input, requestId: "click-1", source: "click" }, NOW);
-    expect(() => f.conversations.recordAction({ ...input, requestId: "click-1", source: "fleet" }, NOW)).toThrow("different action");
+    expect(() => f.conversations.recordAction({ ...input, requestId: "click-1", source: "bridge" }, NOW)).toThrow("different action");
   });
 
   test("a confirmation saved with the earlier source-bound identity still accepts a retry from another surface", () => {
@@ -273,11 +273,11 @@ describe("Tars pending decisions in the snapshot", () => {
     const row = f.responsibility("paused");
     const requestId = tarsConfirmationRequestId("legacy", 0);
     const action = { kind: "control" as const, responsibilityId: row.id, expectedRevision: row.revision, operation: "resume" as const };
-    const record = { requestId, source: "fleet", requestHash: createHash("sha256").update(JSON.stringify({ source: "fleet", action })).digest("hex"),
+    const record = { requestId, source: "bridge", requestHash: createHash("sha256").update(JSON.stringify({ source: "bridge", action })).digest("hex"),
       action, status: "pending", error: null, reason: null, revision: 1, createdAt: NOW, updatedAt: NOW };
     f.database.prepare("INSERT INTO tars_action_records (request_id, request_hash, revision, created_at, body_json) VALUES (?, ?, ?, ?, ?)")
       .run(requestId, record.requestHash, 1, NOW, JSON.stringify(record));
     expect(f.conversations.recordAction({ requestId, responsibilityId: row.id, expectedRevision: row.revision, operation: "resume", source: "click" }, LATER))
-      .toMatchObject({ source: "fleet", status: "pending" });
+      .toMatchObject({ source: "bridge", status: "pending" });
   });
 });

@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { buildFleetAttentionProjection } from "../src/lib/fleet/attention-projection";
+import { buildBridgeAttentionProjection } from "../src/lib/bridge/attention-projection";
 import type { ResultReview } from "../src/lib/reviews/result-review";
 
 const result: ResultReview = {
@@ -24,18 +24,18 @@ test("pending result remains actionable without its notification; exact review r
     prWorkspaces: [],
     resultReviews: [result],
   };
-  expect(buildFleetAttentionProjection(args).reviewItems[0]).toMatchObject({
+  expect(buildBridgeAttentionProjection(args).reviewItems[0]).toMatchObject({
     source: "result",
     resultReview: result,
   });
   expect(
-    buildFleetAttentionProjection({
+    buildBridgeAttentionProjection({
       ...args,
       resultReviews: [{ ...result, reviewedAt: "2026-09-05T01:00:00Z" }],
     }).count,
   ).toBe(0);
   expect(
-    buildFleetAttentionProjection({
+    buildBridgeAttentionProjection({
       ...args,
       knownWorkspaceIds: new Set(["elsewhere"]),
     }).count,
@@ -59,9 +59,9 @@ test("read notifications cannot suppress or recreate a durable review", () => {
     prWorkspaces: [],
     resultReviews: [result],
   };
-  expect(buildFleetAttentionProjection(args).count).toBe(1);
+  expect(buildBridgeAttentionProjection(args).count).toBe(1);
   expect(
-    buildFleetAttentionProjection({
+    buildBridgeAttentionProjection({
       ...args,
       notifications: [{ ...notification, readAt: null }],
       resultReviews: [],

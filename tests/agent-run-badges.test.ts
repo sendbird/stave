@@ -4,7 +4,7 @@ import { formatDateTime } from "@/i18n/format";
 import { WORK_STATE } from "@/components/aui/components/state-vocabulary";
 import { buildAgentRunFixtures } from "@/dev/agent-run-preview/agent-run-fixtures";
 import type { AgentRunDetail } from "@/lib/agent-runs/api";
-import { classifyTaskStatus } from "@/lib/fleet/task-status";
+import { classifyTaskStatus } from "@/lib/bridge/task-status";
 import type { ApprovalPart, ChatMessage, UserInputPart } from "@/types/chat";
 import {
   AGENT_RUN_BADGES,
@@ -103,7 +103,7 @@ describe("agent run badges: the projection table", () => {
     }
   });
 
-  test("a decision reads from the turn and from the Fleet status alike", () => {
+  test("a decision reads from the turn and from the Bridge status alike", () => {
     expect(agentRunDecisionOf("user_input")).toBe("question");
     expect(agentRunDecisionOf("waiting-input")).toBe("question");
     expect(agentRunDecisionOf("approval")).toBe("approval");
@@ -111,7 +111,7 @@ describe("agent run badges: the projection table", () => {
     for (const none of [null, undefined, "running", "idle", "error"]) expect(agentRunDecisionOf(none)).toBeNull();
   });
 
-  test("the run's decision is the unanswered card in the lead task's messages, as Fleet reads it", () => {
+  test("the run's decision is the unanswered card in the lead task's messages, as Bridge reads it", () => {
     const approval = (requestId: string, state: ApprovalPart["state"]): ApprovalPart =>
       ({ type: "approval", toolName: "Bash", description: "Run it", requestId, state });
     const question = (state: UserInputPart["state"]): UserInputPart =>
@@ -125,7 +125,7 @@ describe("agent run badges: the projection table", () => {
       // Answering one of two leaves the other open.
       [messages(approval("a", "approval-responded"), approval("b", "approval-requested")), "approval"],
       [messages(approval("a", "approval-responded"), approval("b", "output-denied")), null],
-      // A question first, as Fleet ranks it.
+      // A question first, as Bridge ranks it.
       [messages(approval("a", "approval-requested"), question("input-requested")), "question"],
       [messages(question("input-responded")), null],
     ];

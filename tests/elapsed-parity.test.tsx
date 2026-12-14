@@ -2,11 +2,11 @@ import { describe, expect, test } from "bun:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { ChainOfThought, ChainOfThoughtTrigger } from "@/components/ai-elements/chain-of-thought";
-import { FleetQuietDuration, FleetTaskActivityLine } from "@/components/layout/FleetTaskActivityLine";
+import { BridgeQuietDuration, BridgeTaskActivityLine } from "@/components/layout/BridgeTaskActivityLine";
 import { InboxRow } from "@/components/layout/InboxRow";
 import { formatTurnActivityElapsedSeconds } from "@/components/session/turn-activity.utils";
 import { agentRunDuration } from "@/lib/agent-runs/agent-run-status";
-import type { FleetInboxEntry } from "@/lib/fleet/inbox-model";
+import type { BridgeInboxEntry } from "@/lib/bridge/inbox-model";
 import { formatProviderTurnElapsedDuration, type ProviderTurnActivitySnapshot } from "@/lib/providers/turn-status";
 import { agentRunDetail, agentRunFixture } from "./fixtures/agent-run-fixtures";
 
@@ -14,12 +14,12 @@ const SPAN_MS = 2 * 60_000 + 10_000;
 
 /**
  * One elapsed value, two minutes and ten seconds, as each surface that shows
- * it reads it. Fleet, the Run panel, the turn's own status and the inbox the
- * bell shares with Fleet use one vocabulary, so the same moment never reads
+ * it reads it. Bridge, the Run panel, the turn's own status and the inbox the
+ * bell shares with Bridge use one vocabulary, so the same moment never reads
  * "2m" in one place, "2m 10s" in another and "2 minutes ago" in a third.
  */
 describe("the same elapsed value reads the same everywhere", () => {
-  test("Fleet task rows", () => {
+  test("Bridge task rows", () => {
     const now = Date.now();
     const activity = {
       startedAt: now - SPAN_MS,
@@ -29,11 +29,11 @@ describe("the same elapsed value reads the same everywhere", () => {
       workItemsById: {},
       pendingInteraction: null,
     } as unknown as ProviderTurnActivitySnapshot;
-    expect(renderToStaticMarkup(createElement(FleetTaskActivityLine, { activity, status: "running" }))).toContain("Running for 2m 10s");
-    expect(renderToStaticMarkup(createElement(FleetQuietDuration, { since: new Date(now - SPAN_MS).toISOString() }))).toContain("No updates for 2m 10s");
+    expect(renderToStaticMarkup(createElement(BridgeTaskActivityLine, { activity, status: "running" }))).toContain("Running for 2m 10s");
+    expect(renderToStaticMarkup(createElement(BridgeQuietDuration, { since: new Date(now - SPAN_MS).toISOString() }))).toContain("No updates for 2m 10s");
   });
 
-  test("the Run panel and Fleet's run strip", () => {
+  test("the Run panel and Bridge's run strip", () => {
     const now = Date.now();
     const aggregate = agentRunFixture();
     const detail = agentRunDetail({
@@ -60,20 +60,20 @@ describe("the same elapsed value reads the same everywhere", () => {
       { isStreaming: false, defaultOpen: false, durationSeconds, summaryItems: [] },
       createElement(ChainOfThoughtTrigger),
     ));
-    expect(renderToStaticMarkup(createElement(FleetTaskActivityLine, { activity: activity(59_900), status: "running" }))).toContain("Running for 59s");
+    expect(renderToStaticMarkup(createElement(BridgeTaskActivityLine, { activity: activity(59_900), status: "running" }))).toContain("Running for 59s");
     expect(formatTurnActivityElapsedSeconds(59.9)).toBe("59s");
     expect(thoughtFor(59.9)).toContain(">59s<");
     expect(formatTurnActivityElapsedSeconds(0.4)).toBe("<1s");
     expect(thoughtFor(0.4)).toContain(">&lt;1s<");
   });
 
-  test("the inbox Fleet and the bell share", () => {
+  test("the inbox Bridge and the bell share", () => {
     const entry = {
       id: "item-1", item: null, notifications: [], kind: "user_input", tier: "needs-you",
       title: "Add CSV export", detail: null, repositoryPath: null, repositoryName: null,
       workspaceId: "ws-1", workspaceName: "main", taskId: "task-1",
       at: new Date(Date.now() - SPAN_MS).toISOString(), unread: false, error: false,
-    } as unknown as FleetInboxEntry;
+    } as unknown as BridgeInboxEntry;
     const html = renderToStaticMarkup(createElement(InboxRow, { entry, triggerId: "row-1", triggerLabel: "Add CSV export", onActivate: () => {} }));
     expect(html).toContain(">2m ago<");
   });

@@ -134,13 +134,13 @@ test("refreshing the same PR keeps the stack on screen", async ({ page }) => {
   expect(await page.evaluate(() => (window as unknown as Win).vanished)).toBe(false);
 });
 
-test("Fleet stack reads run two at a time and only for cards on screen", async ({ page }) => {
+test("Bridge stack reads run two at a time and only for cards on screen", async ({ page }) => {
   await page.setViewportSize({ width: 1024, height: 600 });
   await mount(page, {
     script: `const w = window; w.active = 0; w.peak = 0; w.reads = [];
       w.api = { sourceControl: { getPrStack: async ({ branch }) => { w.reads.push(branch); w.active += 1; w.peak = Math.max(w.peak, w.active); await new Promise(r => setTimeout(r, 150)); w.active -= 1; return { ok: true, stack: null, code: null }; } } };`,
     render: `const w = window; const React = w.React;
-      w.root.render(React.createElement("div", { style: { height: "300px", overflow: "auto" }, id: "fleet-scroll" },
+      w.root.render(React.createElement("div", { style: { height: "300px", overflow: "auto" }, id: "bridge-scroll" },
         Array.from({ length: 10 }, (_, i) => React.createElement("div", { key: i, style: { height: "120px" } },
           React.createElement(w.modules.PullRequestStackSlot, { cwd: "/tmp/ws" + i, branch: "b" + i, enabled: true, revision: i + ":OPEN:main" })))));`,
   });
@@ -149,7 +149,7 @@ test("Fleet stack reads run two at a time and only for cards on screen", async (
   const visible = await page.evaluate(() => (window as unknown as Win & { reads: string[] }).reads.slice());
   expect(visible.length).toBeLessThan(10);
   expect(visible).not.toContain("b9");
-  await page.evaluate(() => { document.getElementById("fleet-scroll")!.scrollTop = 10_000; });
+  await page.evaluate(() => { document.getElementById("bridge-scroll")!.scrollTop = 10_000; });
   await expect.poll(() => page.evaluate(() => (window as unknown as Win & { reads: string[] }).reads)).toContain("b9");
   expect(await page.evaluate(() => (window as unknown as Win).peak)).toBeLessThanOrEqual(2);
 });

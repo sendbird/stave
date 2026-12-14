@@ -1,4 +1,4 @@
-import { useFleetAttention } from "@/store/fleet-attention-store";
+import { useBridgeAttention } from "@/store/bridge-attention-store";
 import { WorkspaceCleanupHost } from "./WorkspaceCleanupDialog";
 import { i18n, useTranslation } from "@/i18n";
 import { STAVE_OPEN_MODEL_SELECTOR_EVENT, requestSettingsFocus } from "@/lib/providers/accounts-navigation";
@@ -17,7 +17,7 @@ import type { ProviderId } from "@/lib/providers/provider.types";
 import { GlobalCommandPalette } from "@/components/layout/GlobalCommandPalette";
 import { TaskStatusAnnouncer } from "@/components/layout/TaskStatusAnnouncer";
 import { TopBar } from "@/components/layout/TopBar";
-import { FleetView } from "@/components/layout/FleetView";
+import { BridgeView } from "@/components/layout/BridgeView";
 import { AutomationCenterView } from "@/components/layout/automation-center/AutomationCenterView";
 import { TarsView } from "@/components/tars/TarsView";
 import { AgentsView } from "@/components/agents/AgentsView";
@@ -36,8 +36,8 @@ import {
 import { closePaneSurface } from "@/components/panes/pane-surface-actions";
 import { openTaskSideQuestion, toggleTaskReview } from "@/components/panes/task-surface-entry";
 import { useEditorPaneFocus } from "@/components/panes/use-editor-pane-focus";
-import { useFleetResultAutoReview } from "@/components/layout/useFleetResultAutoReview";
-import { FleetAttentionProducer } from "@/components/layout/FleetAttentionProducer";
+import { useBridgeResultAutoReview } from "@/components/layout/useBridgeResultAutoReview";
+import { BridgeAttentionProducer } from "@/components/layout/BridgeAttentionProducer";
 import { TaskReturnTracker } from "@/components/session/return-summary/TaskReturnTracker";
 import { resolveLatestCompletedTurnTarget } from "@/components/layout/command-palette-navigation";
 import { useScriptsCommandPaletteContributor } from "@/components/layout/command-palette-scripts";
@@ -135,7 +135,7 @@ const DEFAULT_LAYOUT = createDefaultLayoutState();
 
 export function AppShell() {
   useTranslation();
-  const needsYouTaskCount = useFleetAttention((snapshot) => snapshot.needsYouTaskCount);
+  const needsYouTaskCount = useBridgeAttention((snapshot) => snapshot.needsYouTaskCount);
   const [
     repositoryPath,
     repositoryName,
@@ -167,7 +167,7 @@ export function AppShell() {
     saveActiveEditorTab,
     refreshRepositoryFiles,
     refreshWorkspaces,
-    openFleetView,
+    openBridgeView,
     openAutomationCenter,
     openIssues,
     closeIssues,
@@ -213,7 +213,7 @@ export function AppShell() {
           state.saveActiveEditorTab,
           state.refreshRepositoryFiles,
           state.refreshWorkspaces,
-          state.openFleetView,
+          state.openBridgeView,
           state.openAutomationCenter,
           state.openIssues,
           state.closeIssues,
@@ -230,8 +230,8 @@ export function AppShell() {
   );
   // Editor open actions only set activeEditorTabId; reveal the pane for them.
   useEditorPaneFocus();
-  // Reading a finished turn in the task window acknowledges its Fleet row.
-  useFleetResultAutoReview();
+  // Reading a finished turn in the task window acknowledges its Bridge row.
+  useBridgeResultAutoReview();
   const panelRowRef = useRef<HTMLDivElement>(null);
   const contentRowRef = useRef<HTMLDivElement>(null);
   const pendingLayoutPatchRef = useRef<Partial<LayoutState> | null>(null);
@@ -876,7 +876,7 @@ export function AppShell() {
         openInVSCode: async (path: string) => {
           await window.api?.shell?.openInVSCode?.({ path });
         },
-        openFleetView: () => openFleetView(),
+        openBridgeView: () => openBridgeView(),
         openGitGraph: focusOrCreateGitGraphSurface,
         openAutomationCenter: () => openAutomationCenter(),
         openIssues: () => openIssues(),
@@ -983,7 +983,7 @@ export function AppShell() {
       handleOpenKeyboardShortcuts,
       handleOpenSettings,
       modifierLabel,
-      openFleetView,
+      openBridgeView,
       openAutomationCenter,
       openIssues,
       openAgents,
@@ -1018,7 +1018,7 @@ export function AppShell() {
       i18n.language,
     ],
   );
-  const showFleetView = activeAppSurface.kind === "fleet-view";
+  const showBridgeView = activeAppSurface.kind === "bridge-view";
   const showAutomationCenter = activeAppSurface.kind === "automation-center";
   const showIssues = activeAppSurface.kind === "issues";
   const showAgents = activeAppSurface.kind === "agents";
@@ -1032,7 +1032,7 @@ export function AppShell() {
         </div>
       ) : null}
       <Toaster />
-      <FleetAttentionProducer />
+      <BridgeAttentionProducer />
       <TaskReturnTracker />
       <ConfirmDialog tone="neutral"
         open={showCloseConfirm}
@@ -1171,8 +1171,8 @@ export function AppShell() {
                 className={sx(appShellStyles.mainColumn)}
               >
                 <div className={sx(appShellStyles.mainSurface)}>
-                  {showFleetView ? (
-                    <FleetView />
+                  {showBridgeView ? (
+                    <BridgeView />
                   ) : showAutomationCenter ? (
                     <AutomationCenterView />
                   ) : activeAppSurface.kind === "tars" ? (

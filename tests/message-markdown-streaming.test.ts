@@ -97,9 +97,16 @@ describe("MarkdownMessage block rendering", () => {
   });
 
   test("every intermediate streamed render is the Markdown of the text so far", () => {
+    // A finished table gains a copy button; the block a reply is still
+    // writing has none yet, like its sorting, while the whole-document render
+    // treats every table as finished. Compare the Markdown, not that chrome.
+    const withoutTableToolbar = (html: string) =>
+      html.replace(/<div[^>]*data-markdown-table-(?:toolbar|overlay)=""[^>]*>.*?<\/div>/g, "");
     for (const name of ["nestedList", "table", "unclosedFence", "setextHardened"]) {
       for (const prefix of prefixes(FIXTURES[name]!)) {
-        expect(innerHtml(render(prefix, true))).toBe(renderWholeDocument(prefix));
+        expect(withoutTableToolbar(innerHtml(render(prefix, true)))).toBe(
+          withoutTableToolbar(renderWholeDocument(prefix)),
+        );
       }
     }
   });

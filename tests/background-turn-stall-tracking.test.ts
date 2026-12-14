@@ -531,7 +531,7 @@ describe("background workspace turn activity tracking", () => {
     emit({ type: "done" }, { sequence: 5, done: true });
     await Bun.sleep(50);
 
-    // The live entry still has to go: its presence is what Fleet, the tab
+    // The live entry still has to go: its presence is what Bridge, the tab
     // chips, and the attention projection read as "this task is working".
     expect(
       useAppStore.getState().providerTurnActivityByTask["task-a"],

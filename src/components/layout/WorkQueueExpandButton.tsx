@@ -6,13 +6,13 @@ import { Button, Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui
 import { useAppStore } from "@/store/app.store";
 
 /**
- * The Work queue's expand control. Fleet View is the Work queue's full view:
+ * The Work queue's expand control. Bridge View is the Work queue's full view:
  * every workspace as a card, in the same order (`work-attention-order.ts`),
  * with the attention rail and board filters the sidebar has no room for.
  */
 export function WorkQueueExpandButton() {
-  const { t } = useTranslation(["fleet"]);
-  const openFleetView = useAppStore((state) => state.openFleetView);
+  const { t } = useTranslation(["bridge"]);
+  const openBridgeView = useAppStore((state) => state.openBridgeView);
   return (
     <Tooltip>
       <TooltipTrigger
@@ -22,15 +22,15 @@ export function WorkQueueExpandButton() {
             variant="ghost"
             size="sm"
             xstyle={repositorySidebarStyles.chromeButtonSidebar}
-            onClick={() => openFleetView()}
+            onClick={() => openBridgeView()}
             data-testid="work-queue-open-full-view"
-            aria-label={t("fleet:sidebarWorkQueue.openFullView")}
+            aria-label={t("bridge:sidebarWorkQueue.openFullView")}
           />
         }
       >
         <Maximize2 className={sx(repositorySidebarStyles.iconMd)} />
       </TooltipTrigger>
-      <TooltipContent side="top">{t("fleet:sidebarWorkQueue.openFullView")}</TooltipContent>
+      <TooltipContent side="top">{t("bridge:sidebarWorkQueue.openFullView")}</TooltipContent>
     </Tooltip>
   );
 }

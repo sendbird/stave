@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import type { ApprovalPart, UserInputPart } from "@/types/chat";
-import type { FleetInteractionControlIdentity } from "@/lib/fleet/control-plane";
+import type { BridgeInteractionControlIdentity } from "@/lib/bridge/control-plane";
 
 const original = globalThis.window;
-const target: FleetInteractionControlIdentity = {
+const target: BridgeInteractionControlIdentity = {
   repositoryPath: "/tmp/other-project", workspaceId: "other", taskId: "task", requestId: "ask",
   messageId: "message", turnId: "turn", kind: "approval",
 };
@@ -59,7 +59,7 @@ afterEach(async () => {
 });
 
 test("Bridge pins an approval to the waiting host turn and message without touching the active project", async () => {
-  const { readBridgeHostRequest, answerBridgeHostRequest } = await import("@/lib/fleet/bridge-host-request");
+  const { readBridgeHostRequest, answerBridgeHostRequest } = await import("@/lib/bridge/bridge-host-request");
   const shown = await readBridgeHostRequest(target);
   expect(shown?.type).toBe("approval");
   expect(await answerBridgeHostRequest(target, shown!, { kind: "approval", approved: true, scope: "always" })).toBe("unknown");
@@ -72,7 +72,7 @@ test("Bridge pins an approval to the waiting host turn and message without touch
 });
 
 test("a different turn, message, payload or repository cannot take the answer", async () => {
-  const { readBridgeHostRequest, answerBridgeHostRequest } = await import("@/lib/fleet/bridge-host-request");
+  const { readBridgeHostRequest, answerBridgeHostRequest } = await import("@/lib/bridge/bridge-host-request");
   const shown = await readBridgeHostRequest(target);
   expect(shown).toBeTruthy();
   expect(await readBridgeHostRequest({ ...target, repositoryPath: "/tmp/not-registered" })).toBeNull();
@@ -86,7 +86,7 @@ test("a different turn, message, payload or repository cannot take the answer", 
 });
 
 test("only a blocking question can be answered through a different project's host", async () => {
-  const { readBridgeHostRequest, answerBridgeHostRequest } = await import("@/lib/fleet/bridge-host-request");
+  const { readBridgeHostRequest, answerBridgeHostRequest } = await import("@/lib/bridge/bridge-host-request");
   const expected = { ...target, kind: "user-input" as const };
   part = { ...question, delivery: "async" };
   expect(await readBridgeHostRequest(expected)).toBeNull();
@@ -100,7 +100,7 @@ test("only a blocking question can be answered through a different project's hos
 });
 
 test("a Bridge follow-up preserves the current transcript and never hydrates another project", async () => {
-  const { loadBridgeTask } = await import("@/lib/fleet/interaction-load");
+  const { loadBridgeTask } = await import("@/lib/bridge/interaction-load");
   const app = await store();
   const existing = { id: "live", role: "assistant", content: "In progress", parts: [] };
   app.setState({
@@ -118,7 +118,7 @@ test("a Bridge follow-up preserves the current transcript and never hydrates ano
 
 for (const kind of ["approval", "user-input"] as const) {
   test(`a confirmed remote ${kind} clears only the matching request, even when already read`, async () => {
-    const { readBridgeHostRequest, answerBridgeHostRequest } = await import("@/lib/fleet/bridge-host-request");
+    const { readBridgeHostRequest, answerBridgeHostRequest } = await import("@/lib/bridge/bridge-host-request");
     const expected = { ...target, kind };
     part = kind === "approval" ? approval : question;
     const notification = { ...target, id: "right", readAt: "2026-01-01T00:00:00Z",
@@ -142,7 +142,7 @@ for (const kind of ["approval", "user-input"] as const) {
 }
 
 test("a late reply shows the recorded decision and never resubmits it", async () => {
-  const { readBridgeHostRequest, answerBridgeHostRequest } = await import("@/lib/fleet/bridge-host-request");
+  const { readBridgeHostRequest, answerBridgeHostRequest } = await import("@/lib/bridge/bridge-host-request");
   const shown = await readBridgeHostRequest(target);
   window.api.localMcp!.respondApproval = async () => ({ ok: false, reason: "already-answered" });
   expect(await answerBridgeHostRequest(target, shown!, { kind: "approval", approved: true })).toBe("closed");
@@ -171,7 +171,7 @@ test("cancelling the Bridge project switch during the outgoing save leaves the f
 });
 
 test("a failed host read cannot cache an old unfinished turn and block the next resume", async () => {
-  const { loadBridgeTask } = await import("@/lib/fleet/interaction-load");
+  const { loadBridgeTask } = await import("@/lib/bridge/interaction-load");
   const app = await store();
   const expected = { ...target, repositoryPath: "/tmp/current-project" };
   const task = { id: "task", title: "Resume me", provider: "codex" };

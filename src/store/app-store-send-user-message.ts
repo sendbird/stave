@@ -1,7 +1,7 @@
 import { collectInlineRenderCommentContext } from "@/lib/inline-render/inline-render-comment";
 import { collectLensLogContext } from "@/lib/lens/lens-log-attachment";
 import { isWorkspacePreparing, useWorkspaceCreationStore } from "@/store/workspace-creation-progress";
-import { noteWorkspaceMessage } from "@/lib/fleet/workspace-settlement";
+import { noteWorkspaceMessage } from "@/lib/bridge/workspace-settlement";
 import { i18n } from "@/i18n/runtime";
 import { selectedProviderAccount, snapshotProviderAccounts } from "@/lib/providers/provider-account-selection";
 import { labelNativeImageAttachments } from "@/store/attachment-image-delivery";

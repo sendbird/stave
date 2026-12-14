@@ -2,7 +2,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { buildAgentRunFixtures } from "../src/dev/agent-run-preview/agent-run-fixtures";
-import { FleetAgentRunStripView } from "../src/components/agent-runs/FleetAgentRunStrip";
+import { BridgeAgentRunStripView } from "../src/components/agent-runs/BridgeAgentRunStrip";
 import type { AgentRunDetail } from "../src/lib/agent-runs/api";
 import { agentRunWaitChecksLink } from "../src/lib/agent-runs/agent-run-status";
 import {
@@ -89,15 +89,15 @@ describe("the Checks page of a run's active checks wait", () => {
   });
 });
 
-describe("the Fleet run line", () => {
+describe("the Bridge run line", () => {
   const render = (detail: AgentRunDetail) =>
-    renderToStaticMarkup(createElement(FleetAgentRunStripView, { detail, onOpen: () => {} }));
+    renderToStaticMarkup(createElement(BridgeAgentRunStripView, { detail, onOpen: () => {} }));
 
   test("offers the Checks page of the pull request the host confirmed, beside the line that opens the task", () => {
     const html = render(withWait({ target: "612", watch: watchOn(612, `${HOST}/acme/app/pull/612`) }));
     expect(html).toContain(`href="${HOST}/acme/app/pull/612/checks"`);
     expect(html).toContain("Open PR #612 checks in browser");
-    expect(html).toContain('data-fleet-wait-checks="github.com/acme/app"');
+    expect(html).toContain('data-bridge-wait-checks="github.com/acme/app"');
     // The line itself still opens the task; the link is its sibling, not nested in it.
     expect(html).toContain("Open the task.");
     expect(html).not.toMatch(/<button[^>]*>(?:(?!<\/button>).)*<a /s);
@@ -110,7 +110,7 @@ describe("the Fleet run line", () => {
 
   test("offers nothing for a wait the host has not confirmed", () => {
     const html = render(withWait({ target: "612" }));
-    expect(html).not.toContain("data-fleet-wait-checks");
+    expect(html).not.toContain("data-bridge-wait-checks");
     expect(html).not.toContain("/checks");
   });
 });

@@ -117,11 +117,11 @@ export function renderContentSearchGroup(props: { search: ContentSearchState; qu
   </CommandGroup>;
 }
 
-export function FleetContentSearchResults(props: { search: ReturnType<typeof useContentSearch>; query: string }) {
+export function BridgeContentSearchResults(props: { search: ReturnType<typeof useContentSearch>; query: string }) {
   const { t } = useTranslation(["shell"]);
   if (props.search.status === "idle") return null;
   const notice = contentSearchStatus(props.search);
-  return <section className={sx(styles.fleetResults)} aria-label={t("shell:contentSearch.heading")} data-fleet-content-results="">
+  return <section className={sx(styles.bridgeResults)} aria-label={t("shell:contentSearch.heading")} data-bridge-content-results="">
     {notice ? <p role="status" className={sx(styles.notice)}>{notice}</p> : null}
     {props.search.results.length > 0 ? <Table density="compact">
       <TableHeader><TableRow><TableHead>{t("shell:contentSearch.heading")}</TableHead></TableRow></TableHeader>
@@ -149,7 +149,7 @@ const styles = stylex.create({
   place: { color: vars["--aui-color-text-muted"], fontSize: vars["--aui-font-size-caption"], overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
   parentItem: { color: vars["--aui-color-text-muted"], paddingInline: vars["--aui-space-12"], paddingBlock: vars["--aui-space-4"], fontSize: vars["--aui-font-size-caption"] },
   paletteItem: { alignItems: "flex-start", minWidth: 0, paddingBlock: vars["--aui-space-8"], paddingInline: vars["--aui-space-12"] },
-  fleetResults: { minWidth: 0, paddingBlock: vars["--aui-space-8"], paddingInline: vars["--aui-space-16"] },
+  bridgeResults: { minWidth: 0, paddingBlock: vars["--aui-space-8"], paddingInline: vars["--aui-space-16"] },
   resultButton: { display: "flex", textAlign: "start", width: "100%", minWidth: 0, padding: vars["--aui-space-8"] },
   notice: { margin: 0, paddingBlock: vars["--aui-space-8"], color: vars["--aui-color-text-muted"], fontSize: vars["--aui-font-size-caption"] },
 });

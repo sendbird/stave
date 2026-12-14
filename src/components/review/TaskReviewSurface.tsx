@@ -8,7 +8,7 @@ import { SideChatPanel } from "@/components/session/side-chat/SideChatPanel";
 import { AsyncBoundary } from "@/components/system/AsyncBoundary";
 import { isEditableShortcutTarget } from "@/components/layout/app-shell.shortcuts";
 import type { AgentRunDetail } from "@/lib/agent-runs/api";
-import { findLatestFinishedTurnId } from "@/lib/fleet/result-auto-review";
+import { findLatestFinishedTurnId } from "@/lib/bridge/result-auto-review";
 import { findStageRecord, stageToReview } from "@/lib/review/review-stage";
 import type { ReviewQueuePosition } from "@/lib/review/review-queue";
 import { getSyntaxHighlighter } from "@/lib/syntax-highlight";

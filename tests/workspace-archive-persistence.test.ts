@@ -76,7 +76,7 @@ for (const scenario of ["history", "paths", "delete", "tombstones"]) test(`archi
       if (${JSON.stringify(scenario)} === "delete") {
         const permanentDelete = store.permanentDeleteWorkspace?.bind(store) ?? store.closeWorkspace.bind(store);
         before.prepare("INSERT INTO notifications(id,kind,title,body,workspace_id,payload_json,created_at) VALUES('n','test','Title','Body','workspace','{}','2026-01-01')").run();
-        const relatedTables = ["runs","run_steps","run_receipts","agent_runs","agent_run_stages","agent_run_events","result_reviews","result_review_evidence","wake_ups","wake_up_occurrences","lens_review_records","task_handoff_records","fleet_attention_snoozes","tracker_issue_kickoffs","workspace_document_revisions","workspace_document_archived_workspaces"];
+        const relatedTables = ["runs","run_steps","run_receipts","agent_runs","agent_run_stages","agent_run_events","result_reviews","result_review_evidence","wake_ups","wake_up_occurrences","lens_review_records","task_handoff_records","bridge_attention_snoozes","tracker_issue_kickoffs","workspace_document_revisions","workspace_document_archived_workspaces"];
         // Populate real tables using their required fields; FK owners precede children.
         for (const table of relatedTables) {
           const columns = before.prepare("PRAGMA table_info("+table+")").all().filter(column => column.notnull && column.dflt_value === null || column.pk);

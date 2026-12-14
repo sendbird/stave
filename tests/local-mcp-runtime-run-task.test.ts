@@ -1610,7 +1610,7 @@ describe("local MCP runtime runTask", () => {
     ).toEqual(["error", "done"]);
   });
 
-  test("empty durable receipt publishes Fleet failure and matches task status", async () => {
+  test("empty durable receipt publishes Bridge failure and matches task status", async () => {
     const offset = persistedNotifications.length;
     const result = await runtime.runTask({
       workspaceId: WORKSPACE_ID,

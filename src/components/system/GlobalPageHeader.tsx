@@ -6,7 +6,7 @@ import { sx } from "@/components/aui/utils/stylex";
 /**
  * Where the header sits, which decides who owns the page's inline inset:
  * - `surface` (default): the full-bleed top band of a surface whose body runs
- *   edge to edge (Fleet, Schedules, Agents, Issues, Tars). The header owns the
+ *   edge to edge (Bridge, Schedules, Agents, Issues, Tars). The header owns the
  *   inset and its divider spans the surface. Full-bleed surfaces share one
  *   inline inset, `space16`, so the header, toolbars and first column start on
  *   the same edge.

@@ -10,8 +10,10 @@ import {
   stepQueuedTurnMove,
   resolveShelfDetailHost,
   resolveShelfDetailOpen,
+  resolveShelfPlanKey,
   resolveShelfRunControls,
   resolveShelfRunKey,
+  selectShelfPlanRequestId,
   resolveShelfRunSource,
   resolveShelfTurnAlert,
   resolveTurnRunHeadline,
@@ -169,18 +171,10 @@ describe("where details open", () => {
   test("inline and floating get a toggle and keep the panel button only when wide", () => {
     expect(resolveShelfRunControls({ detailHost: "inline", canExpand: true, canOpenPanel: true })).toEqual({
       detailToggle: "inline",
-      planOnly: false,
       panelButton: "wide",
     });
     expect(resolveShelfRunControls({ detailHost: "floating", canExpand: true, canOpenPanel: true })).toEqual({
       detailToggle: "floating",
-      planOnly: false,
-      panelButton: "wide",
-    });
-    // A plan joins the activity under the same toggle instead of adding one.
-    expect(resolveShelfRunControls({ detailHost: "inline", canExpand: true, canOpenPanel: true, hasPlan: true })).toEqual({
-      detailToggle: "inline",
-      planOnly: false,
       panelButton: "wide",
     });
   });
@@ -188,34 +182,36 @@ describe("where details open", () => {
   test("the panel button is the only way in, and never dropped, when nothing else opens details", () => {
     expect(resolveShelfRunControls({ detailHost: "panel", canExpand: true, canOpenPanel: true })).toEqual({
       detailToggle: null,
-      planOnly: false,
       panelButton: "always",
     });
     // An agent run between turns has no list to unfold.
     expect(resolveShelfRunControls({ detailHost: "inline", canExpand: false, canOpenPanel: true })).toEqual({
       detailToggle: null,
-      planOnly: false,
       panelButton: "always",
     });
   });
 
-  test("a plan still unfolds in place when the activity lives elsewhere, and the panel button stays", () => {
-    expect(resolveShelfRunControls({ detailHost: "panel", canExpand: true, canOpenPanel: true, hasPlan: true })).toEqual({
-      detailToggle: "inline",
-      planOnly: true,
-      panelButton: "always",
-    });
-    expect(resolveShelfRunControls({ detailHost: "inline", canExpand: false, canOpenPanel: true, hasPlan: true })).toEqual({
-      detailToggle: "inline",
-      planOnly: true,
-      panelButton: "always",
-    });
-    // The floating card lists the plan with its activity; no second inline copy.
-    expect(resolveShelfRunControls({ detailHost: "floating", canExpand: false, canOpenPanel: true, hasPlan: true })).toEqual({
-      detailToggle: null,
-      planOnly: false,
-      panelButton: "always",
-    });
+  test("a fold the user chose follows the plan: the same request or run stage keeps it, a new one opens", () => {
+    const request = resolveShelfPlanKey({ taskId: "t", agentRunId: null, stageIndex: null, requestId: "u1" });
+    expect(resolveShelfPlanKey({ taskId: "t", agentRunId: null, stageIndex: null, requestId: "u1" })).toBe(request);
+    expect(resolveShelfPlanKey({ taskId: "t", agentRunId: null, stageIndex: null, requestId: "u2" })).not.toBe(request);
+    expect(resolveShelfPlanKey({ taskId: "other", agentRunId: null, stageIndex: null, requestId: "u1" })).not.toBe(request);
+    const stage = resolveShelfPlanKey({ taskId: "t", agentRunId: "run", stageIndex: 0, requestId: "u1" });
+    // A run's next turn sends a new prompt, but its stage still owns the plan.
+    expect(resolveShelfPlanKey({ taskId: "t", agentRunId: "run", stageIndex: 0, requestId: "u2" })).toBe(stage);
+    expect(resolveShelfPlanKey({ taskId: "t", agentRunId: "run", stageIndex: 1, requestId: "u2" })).not.toBe(stage);
+  });
+
+  test("a turn's plan belongs to the last request, not to a steer sent into it", () => {
+    expect(selectShelfPlanRequestId(undefined)).toBeNull();
+    expect(selectShelfPlanRequestId([{ id: "a1", role: "assistant" }])).toBeNull();
+    expect(selectShelfPlanRequestId([
+      { id: "u1", role: "user" },
+      { id: "a1", role: "assistant" },
+      { id: "steer", role: "user", steeredIntoTurnId: "turn-1" },
+      { id: "a2", role: "assistant" },
+    ])).toBe("u1");
+    expect(selectShelfPlanRequestId([{ id: "u1", role: "user" }, { id: "u2", role: "user" }])).toBe("u2");
   });
 
   test("details start collapsed by default", () => {

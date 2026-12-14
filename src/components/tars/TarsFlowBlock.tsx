@@ -22,7 +22,7 @@ import { isTarsResponsibilityTerminal } from "@/lib/tars/attention";
 import { describeTarsResponsibilityDetail, describeTarsResponsibilityDiagnostic } from "@/lib/tars/detail";
 import type { TarsActivityNotice, TarsFlow, TarsFlowStage } from "@/lib/tars/flow-model";
 import type { TarsSideViewTarget } from "@/lib/tars/side-view";
-import type { FleetFocusTarget } from "@/store/fleet-focus-store";
+import type { BridgeFocusTarget } from "@/store/bridge-focus-store";
 import { TarsDiagnosticDetail } from "./TarsDiagnosticDetail";
 import { TarsRecordDetail, TarsRecordRow, TarsWorkChip, type TarsRecordState } from "./TarsRecord";
 import { TarsResultCard, useTarsResult } from "./TarsResultCard";
@@ -58,19 +58,19 @@ export function tarsFlowStageTarget(responsibilityId: string, stage: Pick<TarsFl
   return stage.review ? { responsibilityId, kind: "review" } : { responsibilityId, kind: "timeline", focus: { stageId: stage.id } };
 }
 
-/** "Show in Fleet" for a node whose main click opens the side view. */
-function NodeMenu({ title, target, onShowInFleet }: { title: string; target: FleetFocusTarget | null; onShowInFleet?: (target: FleetFocusTarget) => void }) {
+/** "Show in Bridge" for a node whose main click opens the side view. */
+function NodeMenu({ title, target, onShowInBridge }: { title: string; target: BridgeFocusTarget | null; onShowInBridge?: (target: BridgeFocusTarget) => void }) {
   const { t } = useTranslation(["shell"]);
-  if (!target || !onShowInFleet) return null;
+  if (!target || !onShowInBridge) return null;
   return <DropdownMenu placement="bottom-end"
     trigger={<Ellipsis aria-hidden />}
     triggerProps={{ render: (props) => <Tooltip content={t("shell:tars.tray.moreActionsHint")}><Button {...props} variant="ghost" size="icon-sm" aria-label={t("shell:tars.flow.nodeMenu", { title })} /></Tooltip> }}
-    groups={[{ items: [{ label: t("shell:tars.tray.showInFleet"), onSelect: () => onShowInFleet(target) }] }]} />;
+    groups={[{ items: [{ label: t("shell:tars.tray.showInBridge"), onSelect: () => onShowInBridge(target) }] }]} />;
 }
 
-export function TarsFlowStageNode({ stage, target, onShowInFleet, onOpen }: {
-  stage: TarsFlowStage; target: FleetFocusTarget | null; onShowInFleet?: (target: FleetFocusTarget) => void;
-  /** Opens the stage in the side view; Fleet then moves to the node's menu. */
+export function TarsFlowStageNode({ stage, target, onShowInBridge, onOpen }: {
+  stage: TarsFlowStage; target: BridgeFocusTarget | null; onShowInBridge?: (target: BridgeFocusTarget) => void;
+  /** Opens the stage in the side view; Bridge then moves to the node's menu. */
   onOpen?: () => void;
 }) {
   const { t } = useTranslation(["shell"]);
@@ -90,20 +90,20 @@ export function TarsFlowStageNode({ stage, target, onShowInFleet, onOpen }: {
           aria-current={stage.current ? "step" : undefined} data-tars-flow-stage={stage.id} onClick={onOpen}>{content}</Button>
         {reason}
       </div>
-      <NodeMenu title={stage.title} target={target} onShowInFleet={onShowInFleet} />
+      <NodeMenu title={stage.title} target={target} onShowInBridge={onShowInBridge} />
     </div>;
   }
-  // Without the side view a stage opens its task's row in Fleet; without a task there is nowhere to go, so the node stays text.
-  return target && onShowInFleet
+  // Without the side view a stage opens its task's row in Bridge; without a task there is nowhere to go, so the node stays text.
+  return target && onShowInBridge
     ? <Button variant="ghost" size="sm" layout="host" xstyle={styles.stageButton} title={t("shell:tars.flow.openStage", { title: stage.title })}
-      aria-current={stage.current ? "step" : undefined} data-tars-flow-stage={stage.id} onClick={() => onShowInFleet(target)}>{content}</Button>
+      aria-current={stage.current ? "step" : undefined} data-tars-flow-stage={stage.id} onClick={() => onShowInBridge(target)}>{content}</Button>
     : <div className={sx(styles.stageStatic)} aria-current={stage.current ? "step" : undefined} data-tars-flow-stage={stage.id}>{content}</div>;
 }
 
 /** Request → Tars decision → each stage → completion, as one vertical run. */
-export function TarsFlowNodes({ flow, agentNameOf, onShowInFleet, onOpenSide }: {
-  flow: TarsFlow; agentNameOf?: (agentId: string) => string | undefined; onShowInFleet?: (target: FleetFocusTarget) => void;
-  /** Opens a node's part of the side view; absent, stage nodes lead to Fleet. */
+export function TarsFlowNodes({ flow, agentNameOf, onShowInBridge, onOpenSide }: {
+  flow: TarsFlow; agentNameOf?: (agentId: string) => string | undefined; onShowInBridge?: (target: BridgeFocusTarget) => void;
+  /** Opens a node's part of the side view; absent, stage nodes lead to Bridge. */
   onOpenSide?: (target: TarsSideViewTarget) => void;
 }) {
   const { t } = useTranslation(["shell"]);
@@ -137,7 +137,7 @@ export function TarsFlowNodes({ flow, agentNameOf, onShowInFleet, onOpenSide }: 
     </StepRail.Step>
     {flow.progress
       ? flow.progress.stages.map((stage) => <StepRail.Step key={stage.id} role="listitem" marker={<StageMarker status={stage.status} />}>
-        <TarsFlowStageNode stage={stage} target={flow.fleetTarget} onShowInFleet={onShowInFleet}
+        <TarsFlowStageNode stage={stage} target={flow.bridgeTarget} onShowInBridge={onShowInBridge}
           onOpen={onOpenSide ? () => onOpenSide(tarsFlowStageTarget(flow.responsibilityId, stage)) : undefined} />
       </StepRail.Step>)
       : <StepRail.Step role="listitem" marker={<NodeMarker state="queued" />}>
@@ -166,8 +166,8 @@ export function TarsFlowNodes({ flow, agentNameOf, onShowInFleet, onOpenSide }: 
  * transcript never repeats live progress. Unfolded, it lists the request,
  * Tars's decision, each stage and the completion, which open in the side view.
  */
-export function TarsFlowBlock({ flow, agentNameOf, onShowInFleet, onOpenSide, defaultOpen = false }: {
-  flow: TarsFlow; agentNameOf?: (agentId: string) => string | undefined; onShowInFleet?: (target: FleetFocusTarget) => void;
+export function TarsFlowBlock({ flow, agentNameOf, onShowInBridge, onOpenSide, defaultOpen = false }: {
+  flow: TarsFlow; agentNameOf?: (agentId: string) => string | undefined; onShowInBridge?: (target: BridgeFocusTarget) => void;
   onOpenSide?: (target: TarsSideViewTarget) => void; defaultOpen?: boolean;
 }) {
   const { t } = useTranslation(["shell"]);
@@ -182,7 +182,7 @@ export function TarsFlowBlock({ flow, agentNameOf, onShowInFleet, onOpenSide, de
     </CollapsibleTrigger>
     <CollapsiblePanel className={cx(sx(inlineDisclosure.panel), "atelier-motion-collapse")}>
       <div className={cx(sx(inlineDisclosure.body), "atelier-motion-panel-inner")}>
-        <TarsFlowNodes flow={flow} agentNameOf={agentNameOf} onShowInFleet={onShowInFleet} onOpenSide={onOpenSide} />
+        <TarsFlowNodes flow={flow} agentNameOf={agentNameOf} onShowInBridge={onShowInBridge} onOpenSide={onOpenSide} />
       </div>
     </CollapsiblePanel>
   </CollapsibleRoot>;

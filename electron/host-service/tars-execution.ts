@@ -17,7 +17,7 @@ import { classifyStageEvidence, isVerifiedEvidence } from "../../src/lib/agent-r
 import { revisionsMatch } from "../../src/lib/agent-runs/verification-contract";
 import { buildAgentRunTurnOutcomeKey, currentStageRecord, latestStageRecord } from "../../src/lib/agent-runs/domain";
 import { parseAgentRunTurnStartFailure } from "../../src/lib/agent-runs/turn-start-failure";
-import { activeAgentRunAttentionKind } from "../../src/lib/fleet/agent-run-attention";
+import { activeAgentRunAttentionKind } from "../../src/lib/bridge/agent-run-attention";
 
 // i18n-ignore: model-facing instructions, not user interface copy
 const TARS_POLICY_SCOPE = "Work within this responsibility, its acceptance criteria and registered repository.";
@@ -585,12 +585,12 @@ export interface TarsHelperRead {
  * The work also waits on the user while a helper of its run does. The lead
  * then sits in its own stage waiting for the helper, so its own observation
  * says "running"; the helper says what the user is asked. A helper waits on
- * the user by the rule Fleet shows for its task (`activeAgentRunAttentionKind`)
+ * the user by the rule Bridge shows for its task (`activeAgentRunAttentionKind`)
  * or by a request pending in its task. A helper's stage that asks (blocked,
  * stuck or awaiting sign-off) is the team asking the user, so it is judged at
  * once like the run's own stage (`stageAsksUser`); a paused helper or a
  * pending request is a plain wait. `waitingTaskId` names the helper's task, so
- * the tray counts the rows Fleet shows there. Null when no helper waits.
+ * the tray counts the rows Bridge shows there. Null when no helper waits.
  */
 export function tarsHelperObservation(helpers: readonly TarsHelperRead[]): TarsExecutionObservation | null {
   const waits = helpers.flatMap(({ detail, pendingRequests }): Array<{ asks: boolean; observation: TarsExecutionObservation }> => {

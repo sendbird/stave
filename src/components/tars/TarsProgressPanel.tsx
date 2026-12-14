@@ -9,7 +9,7 @@ import { useNow } from "@/components/agent-runs/useAgentRun";
 import { getStageDisplayTitle } from "@/lib/agent-runs/stage-display";
 import { textStep } from "@/lib/agent-progress/step-builders";
 import type { AgentProgressTarget } from "@/store/agent-progress-panel-store";
-import { useFleetAgentRunsStore } from "@/store/fleet-agent-runs-store";
+import { useBridgeAgentRunsStore } from "@/store/bridge-agent-runs-store";
 import { useAppStore } from "@/store/app.store";
 import type { ChatMessage } from "@/types/chat";
 
@@ -37,7 +37,7 @@ export function TarsProgressPanel({ target, chrome }: {
   chrome: AgentPanelChrome;
 }) {
   const { t, i18n } = useTranslation(["session"]);
-  const detail = useFleetAgentRunsStore((state) => state.details[target.runId]) ?? target.snapshot;
+  const detail = useBridgeAgentRunsStore((state) => state.details[target.runId]) ?? target.snapshot;
   const { agentRun: run } = detail;
   const now = useNow(run.state === "running", 1_000);
   const context = { taskId: run.leadTaskId, workspaceId: run.workspaceId };

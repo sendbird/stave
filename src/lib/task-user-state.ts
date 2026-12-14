@@ -22,7 +22,7 @@ import type { ChatMessage } from "@/types/chat";
  *
  * One pure function decides it from facts the surfaces already hold, so two
  * surfaces never disagree about the same task. The Task panel reads only this;
- * other surfaces (the Tars card, Fleet) can adopt it without a new vocabulary.
+ * other surfaces (the Tars card, Bridge) can adopt it without a new vocabulary.
  */
 export const TASK_USER_STATES = ["working", "on-hold", "waiting", "blocked", "finished", "stopped"] as const;
 export type TaskUserState = (typeof TASK_USER_STATES)[number];
@@ -138,7 +138,7 @@ export function resolveTaskUserState(facts: TaskStateFacts): TaskUserStatus | nu
       return status("stopped", { reason: turn.error });
     case "cancelled":
       return status("stopped", { reason: i18n.t("session:taskState.stoppedByYou") });
-    // An ending nobody reported is not a failure: Fleet reads it as idle too.
+    // An ending nobody reported is not a failure: Bridge reads it as idle too.
     case "completed":
     case "unknown":
       return status("finished", { result });

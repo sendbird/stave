@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { applyAppLocale } from "@/i18n";
 import type { AgentRunDetail } from "@/lib/agent-runs/api";
-import { collectFleetTarsAttentionItems, FLEET_ATTENTION_TIER } from "@/lib/fleet/attention-projection";
+import { collectBridgeTarsAttentionItems, BRIDGE_ATTENTION_TIER } from "@/lib/bridge/attention-projection";
 import { buildTarsSideViewFixtures } from "../src/dev/tars-preview/tars-side-fixtures";
 import { buildTarsTrayFixtures } from "../src/dev/tars-preview/tars-fixtures";
 import { collectTarsAttention, tarsStateSignalId } from "../src/lib/tars/attention";
@@ -13,7 +13,7 @@ import type { TarsPendingDecision, TarsResponsibility } from "../src/lib/tars/ty
 const start = new Date("2026-11-05T00:00:00.000Z");
 const can = { answer: true, report: true };
 
-/** One piece of work as its tray card, with the Fleet rows and decisions given. */
+/** One piece of work as its tray card, with the Bridge rows and decisions given. */
 function cardOf(row: TarsResponsibility, extra: { attention?: TarsTrayAttentionInput[]; decisions?: TarsPendingDecision[]; runs?: Parameters<typeof buildTarsTray>[0]["runs"] } = {}) {
   const model = buildTarsTray({ responsibilities: [row], attentionItems: extra.attention ?? [], runs: extra.runs ?? {}, pendingDecisions: extra.decisions ?? [] });
   return Object.values(model.lanes).flat()[0]!;
@@ -67,15 +67,15 @@ describe("a Tars work card's next action, from the preview's work", () => {
     expect(read(release)).toMatchObject({ lane: "running", code: "pausedByYou", line: "Waiting: paused by you", primary: { kind: "control", operation: "resume" } });
   });
 
-  test("a question Tars asks quotes the question itself, not Fleet's sentence around it", async () => {
+  test("a question Tars asks quotes the question itself, not Bridge's sentence around it", async () => {
     await applyAppLocale("en");
     const row = billing();
     const decisions: TarsPendingDecision[] = [{ kind: "ask", responsibilityId: row.id, messageId: "message-ask", actionIndex: 0, operation: null,
       expectedRevision: row.revision, proposedAt: start.toISOString(), question: "Which database should the export read?", optionCount: 2 }];
-    const attention = collectFleetTarsAttentionItems(collectTarsAttention({ responsibilities: [row], pendingDecisions: decisions }));
+    const attention = collectBridgeTarsAttentionItems(collectTarsAttention({ responsibilities: [row], pendingDecisions: decisions }));
     expect(attention[0]!.detail).toBe("Tars asks: Which database should the export read?");
     expect(read(row, { attention, decisions })).toMatchObject({ lane: "needsYou", code: "ask", line: "You: answer “Which database should the export read?”", primary: { kind: "answer" } });
-    // A window that has Fleet's row but not the decision yet says there is a question, without quoting Fleet.
+    // A window that has Bridge's row but not the decision yet says there is a question, without quoting Bridge.
     expect(read(row, { attention })).toMatchObject({ code: "ask", line: "You: answer Tars's question" });
     // A view that cannot show the decision card offers no button; the card's title still opens the task.
     expect(read(row, { attention, decisions }, { answer: false, report: true }).primary).toBeNull();
@@ -83,7 +83,7 @@ describe("a Tars work card's next action, from the preview's work", () => {
 
   test("a request that waits in a helper's task opens that task in its own workspace, not the work's task", async () => {
     await applyAppLocale("en");
-    // The lead waits on a helper (`waitingTaskId`); Fleet's row for the approval sits on the helper's task, in the workspace the helper runs in.
+    // The lead waits on a helper (`waitingTaskId`); Bridge's row for the approval sits on the helper's task, in the workspace the helper runs in.
     const waiting: TarsResponsibility = { ...billing(), state: "waiting", detail: "A helper task is waiting for your input or approval.", detailCode: "waitingForUser", waitingTaskId: "task-helper" };
     const approval: TarsTrayAttentionInput = { id: "interaction:approval:exec-helper:task-helper:request-1", kind: "approval", taskId: "task-helper", workspaceId: "exec-helper", detail: "Bash: run the database migration" };
     expect(read(waiting, { attention: [approval] })).toMatchObject({ lane: "needsYou", code: "approval", line: "You: approve Bash: run the database migration",
@@ -98,13 +98,13 @@ describe("a Tars work card's next action, from the preview's work", () => {
     expect(read(search, { runs: side.runs }, { answer: true, report: false }).primary).toBeNull();
   });
 
-  test("Fleet's review-only rows never change the line or the group: only a real request or a real stop does", async () => {
+  test("Bridge's review-only rows never change the line or the group: only a real request or a real stop does", async () => {
     await applyAppLocale("en");
     const f = tray();
-    const row = (kind: string): TarsTrayAttentionInput => ({ id: `${kind}:task-billing`, kind, taskId: "task-billing", workspaceId: "exec-billing", detail: `Fleet says ${kind}` });
+    const row = (kind: string): TarsTrayAttentionInput => ({ id: `${kind}:task-billing`, kind, taskId: "task-billing", workspaceId: "exec-billing", detail: `Bridge says ${kind}` });
     const working = read(billing(), { runs: f.runs });
     const seen: Record<string, string> = {};
-    for (const [kind, tier] of Object.entries(FLEET_ATTENTION_TIER)) {
+    for (const [kind, tier] of Object.entries(BRIDGE_ATTENTION_TIER)) {
       if (kind.startsWith("tars-")) continue;
       const view = read(billing(), { runs: f.runs, attention: [row(kind)] });
       if (tier === "review") expect(view, kind).toEqual(working);
@@ -116,14 +116,14 @@ describe("a Tars work card's next action, from the preview's work", () => {
     expect(cardOf(billing(), { runs: f.runs, attention: [row("pr-ready-to-merge")] }).attention).toHaveLength(1);
   });
 
-  test("work the user took over or paused is in progress with one way back; what Fleet lists for its task changes nothing", async () => {
+  test("work the user took over or paused is in progress with one way back; what Bridge lists for its task changes nothing", async () => {
     await applyAppLocale("en");
     const migration = tray().responsibilities.find((row) => row.id === "migration")!;
     const held = { lane: "running", code: "takenOver", actor: "waiting", line: "Waiting: you took this over", primary: { kind: "control", operation: "handBack" } } as const;
     expect(read(migration)).toEqual(held);
     const taken: TarsResponsibility = { ...migration, taskId: "task-migration" };
     for (const kind of ["approval", "user-input", "run-failed", "agent-run-stuck"])
-      expect(read(taken, { attention: [{ id: `${kind}:task-migration`, kind, taskId: "task-migration", detail: `Fleet says ${kind}` }] }), kind).toEqual(held);
+      expect(read(taken, { attention: [{ id: `${kind}:task-migration`, kind, taskId: "task-migration", detail: `Bridge says ${kind}` }] }), kind).toEqual(held);
     // A decision Tars itself asks about the work still needs the user.
     const ask: TarsTrayAttentionInput = { id: "tars:decision:message-ask:0", kind: "tars-decision", detail: "Tars asks: should I pick this up again?", tarsResponsibilityId: migration.id };
     expect(read(migration, { attention: [ask] })).toMatchObject({ lane: "needsYou", code: "ask", primary: { kind: "answer" } });
@@ -140,14 +140,14 @@ describe("a Tars work card's next action, from the preview's work", () => {
     const checkout: TarsResponsibility = { ...side.responsibilities.find((row) => row.id === "checkout")!, state: "resultReady", completionGoal: "confirmation" };
     const decisions: TarsPendingDecision[] = [{ kind: "ask", responsibilityId: checkout.id, messageId: "message-ask", actionIndex: 0, operation: null,
       expectedRevision: checkout.revision, proposedAt: start.toISOString(), question: "Should the saved card stay first on mobile too?", optionCount: 2 }];
-    // Fleet's own rows for the snapshot: the question, and the result review Stave adds for every result that is ready.
-    const attention = collectFleetTarsAttentionItems(collectTarsAttention({ responsibilities: [checkout], pendingDecisions: decisions }));
+    // Bridge's own rows for the snapshot: the question, and the result review Stave adds for every result that is ready.
+    const attention = collectBridgeTarsAttentionItems(collectTarsAttention({ responsibilities: [checkout], pendingDecisions: decisions }));
     expect(attention.map((item) => item.id)).toEqual(["tars:decision:message-ask:0", tarsStateSignalId(checkout)]);
     expect(read(checkout, { attention, decisions, runs: side.runs })).toMatchObject({ code: "ask", line: "You: answer “Should the saved card stay first on mobile too?”", primary: { kind: "answer" } });
-    // A control Tars proposes for the same result keeps its Confirm, whichever row Fleet lists first.
+    // A control Tars proposes for the same result keeps its Confirm, whichever row Bridge lists first.
     const proposal: TarsPendingDecision[] = [{ responsibilityId: checkout.id, messageId: "message-plan", actionIndex: 0, operation: "acceptCompletion",
       expectedRevision: checkout.revision, proposedAt: start.toISOString() }];
-    const rows = collectFleetTarsAttentionItems(collectTarsAttention({ responsibilities: [checkout], pendingDecisions: proposal }));
+    const rows = collectBridgeTarsAttentionItems(collectTarsAttention({ responsibilities: [checkout], pendingDecisions: proposal }));
     for (const order of [rows, [...rows].reverse()]) expect(read(checkout, { attention: order, decisions: proposal, runs: side.runs })).toMatchObject({ code: "confirm",
       primary: { kind: "confirm", decision: { messageId: "message-plan", actionIndex: 0, operation: "acceptCompletion" } } });
     // Once it is answered only the result review is left, which opens the report.
@@ -237,14 +237,14 @@ describe("a ready result whose publication failed", () => {
       branch: "feat/checkout", base: "main", commitMessage: "feat: show the saved card first", title: "feat: show the saved card first", url: null, number: null,
       error: "gh pr create failed.", reason, updatedAt: start.toISOString() } });
 
-  test("needs the user: Fleet and the card say why, and the card offers the retry", async () => {
+  test("needs the user: Bridge and the card say why, and the card offers the retry", async () => {
     await applyAppLocale("en");
     const f = side();
     const failed = failedOf(f.responsibilities.find((row) => row.id === "checkout")!);
-    const attention = collectFleetTarsAttentionItems(collectTarsAttention({ responsibilities: [failed] }));
+    const attention = collectBridgeTarsAttentionItems(collectTarsAttention({ responsibilities: [failed] }));
     expect(attention).toMatchObject([{ id: tarsStateSignalId(failed), kind: "tars-blocked", tarsResponsibilityId: failed.id,
       detail: "Publishing this result failed: Stave could not use the GitHub CLI. Install it, run gh auth login in a terminal, then try again. Retry it in Tars." }]);
-    expect(FLEET_ATTENTION_TIER[attention[0]!.kind]).toBe("blocking");
+    expect(BRIDGE_ATTENTION_TIER[attention[0]!.kind]).toBe("blocking");
     const model = buildTarsTray({ responsibilities: [failed], attentionItems: attention, runs: f.runs });
     expect(model.counts).toMatchObject({ needsYou: 1, done: 0 });
     expect(model.lanes.needsYou[0]!.controls).toEqual(["cancel"]);
@@ -260,7 +260,7 @@ describe("a ready result whose publication failed", () => {
     const failed = failedOf(f.responsibilities.find((row) => row.id === "checkout")!);
     const opened = { ...failed.publication!, state: "opened" as const, failedStep: null, error: null, reason: null, url: "https://github.com/example/web/pull/12", number: 12 };
     const lanes = (row: TarsResponsibility) => {
-      const attention = collectFleetTarsAttentionItems(collectTarsAttention({ responsibilities: [row] }));
+      const attention = collectBridgeTarsAttentionItems(collectTarsAttention({ responsibilities: [row] }));
       return buildTarsTray({ responsibilities: [row], attentionItems: attention, runs: f.runs }).counts;
     };
     expect(lanes(failed)).toMatchObject({ needsYou: 1, done: 0 });

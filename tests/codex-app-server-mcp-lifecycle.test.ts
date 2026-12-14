@@ -997,7 +997,7 @@ describe("Codex App Server MCP lifecycle mapping", () => {
     });
     // The agentless MCP progress ping must not mint a phantom agent node in
     // the work graph: nothing would ever settle it, so every MCP-heavy turn
-    // would show perpetual "running" agents and inflate the Fleet count. The
+    // would show perpetual "running" agents and inflate the Bridge count. The
     // spawn call itself is the only agent this fan-out has.
     const workGraph = activity["task-full-lifecycle"]!.workGraph;
     const summary = summarizeWorkGraph(workGraph);

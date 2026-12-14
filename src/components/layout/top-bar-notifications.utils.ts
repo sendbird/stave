@@ -1,5 +1,5 @@
 import { i18n } from "@/i18n";
-import type { FleetInboxEntry } from "@/lib/fleet/inbox-model";
+import type { BridgeInboxEntry } from "@/lib/bridge/inbox-model";
 import {
   isNotificationHistoryClearable,
   isNotificationUnread,
@@ -7,7 +7,7 @@ import {
 } from "@/lib/notifications/notification.types";
 
 /**
- * The bell's views. All, Unread and Errors filter the live inbox (every Fleet
+ * The bell's views. All, Unread and Errors filter the live inbox (every Bridge
  * item and the notifications still unread); History holds what was read and
  * has no item left.
  */
@@ -25,7 +25,7 @@ export function getNextNotificationView(args: {
  * for the user and an open Tars request stay, so a History holding only
  * those has nothing to clear.
  */
-export function countClearableHistory(entries: readonly Pick<FleetInboxEntry, "notifications">[]) {
+export function countClearableHistory(entries: readonly Pick<BridgeInboxEntry, "notifications">[]) {
   return entries.filter((entry) => entry.notifications.some(isNotificationHistoryClearable)).length;
 }
 
