@@ -2,6 +2,8 @@ import * as stylex from "@stylexjs/stylex";
 
 import { vars } from "../aui/tokens/tokens.stylex";
 
+const rowSpace = `calc(${vars["--aui-space-4"]} + ${vars["--aui-space-2"]})`;
+
 /** The status word next to a task's glyph only fits once the board is wide. */
 const WIDE = "@media (min-width: 40rem)";
 
@@ -43,7 +45,7 @@ export const cardStyles = stylex.create({
     minWidth: 0,
     paddingBottom: vars["--aui-space-8"],
     paddingInline: vars["--aui-space-12"],
-    paddingTop: 10,
+    paddingTop: `calc(${vars["--aui-space-8"]} + ${vars["--aui-space-2"]})`,
   },
   headerMain: {
     flexBasis: 0,
@@ -53,7 +55,7 @@ export const cardStyles = stylex.create({
   titleRow: {
     alignItems: "center",
     display: "flex",
-    gap: 6,
+    gap: rowSpace,
     minWidth: 0,
   },
   name: {
@@ -146,7 +148,7 @@ export const cardStyles = stylex.create({
     gap: vars["--aui-space-8"],
     minHeight: 36,
     minWidth: 0,
-    paddingBlock: 6,
+    paddingBlock: rowSpace,
     paddingInlineEnd: vars["--aui-space-12"],
     paddingInlineStart: vars["--aui-space-16"],
     position: "relative",
@@ -229,14 +231,14 @@ export const cardStyles = stylex.create({
     gap: vars["--aui-space-8"],
     marginTop: "auto",
     minWidth: 0,
-    paddingBlock: 6,
+    paddingBlock: rowSpace,
     paddingInline: vars["--aui-space-12"],
   },
   todo: {
     alignItems: "center",
     display: "flex",
     flexShrink: 0,
-    gap: 6,
+    gap: rowSpace,
   },
   todoTrack: {
     backgroundColor: vars["--aui-color-track"],

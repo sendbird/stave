@@ -2,6 +2,8 @@ import * as stylex from "@stylexjs/stylex";
 
 import { vars } from "../aui/tokens/tokens.stylex";
 
+const rowSpace = `calc(${vars["--aui-space-4"]} + ${vars["--aui-space-2"]})`;
+
 export const attentionStyles = stylex.create({
   // Fills the band above the board; the band bounds its height.
   root: {
@@ -108,7 +110,7 @@ export const attentionStyles = stylex.create({
     alignItems: "center",
     display: "flex",
     gap: vars["--aui-space-4"],
-    paddingInlineEnd: 6,
+    paddingInlineEnd: rowSpace,
   },
   reviewToggle: {
     alignItems: "center",
@@ -117,9 +119,9 @@ export const attentionStyles = stylex.create({
       ":hover": vars["--aui-color-overlay-hover"],
     },
     display: "flex",
-    gap: 6,
+    gap: rowSpace,
     minHeight: 32,
-    paddingBlock: 6,
+    paddingBlock: rowSpace,
     paddingInline: vars["--aui-space-12"],
     textAlign: "left",
     width: "100%",
@@ -141,10 +143,10 @@ export const attentionStyles = stylex.create({
     borderTopStyle: "solid",
     borderTopWidth: vars["--aui-border-width-hairline"],
     display: "flex",
-    gap: 6,
+    gap: rowSpace,
     minHeight: 32,
-    paddingBlock: 6,
-    paddingInlineEnd: 6,
+    paddingBlock: rowSpace,
+    paddingInlineEnd: rowSpace,
     paddingInlineStart: vars["--aui-space-12"],
   },
   snoozedLabel: {

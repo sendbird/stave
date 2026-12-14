@@ -598,7 +598,7 @@ const styles = stylex.create({
     backgroundColor: vars["--aui-color-surface"],
     overflow: "hidden",
   },
-  bridgeHeader: { display: "flex", flexDirection: "column", gap: 2, padding: vars["--aui-space-12"], fontSize: vars["--aui-font-size-body"] },
+  bridgeHeader: { display: "flex", flexDirection: "column", gap: vars["--aui-space-2"], padding: vars["--aui-space-12"], fontSize: vars["--aui-font-size-body"] },
   bridgeTasks: {
     padding: vars["--aui-space-12"],
     borderTopWidth: 1,
