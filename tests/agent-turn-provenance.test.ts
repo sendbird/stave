@@ -216,3 +216,20 @@ test("a Claude agent run's Auto stays native Auto for every saved permission but
   }
   h.db.close();
 });
+
+test("host-generated instructions keep their reporting tail beyond the caller input limit", () => {
+  for (const role of ["primary", "delegate"] as const) {
+    for (const providerId of ["claude-code", "codex"] as const) {
+      const h = harness();
+      const agent = { ...getBuiltinAgent("implementer")!, instructions: "a".repeat(8000) };
+      h.runtime.recordTaskAgent({
+        requestId: "long", taskId: "task", workspaceId: "workspace", repositoryPath: "/tmp/repo",
+        agent, role, providerId, model: null, assignment: "Check the build", standards: "b".repeat(4000),
+      });
+      const instructions = h.prepare(providerId).runtimeOptions.agentInstructions!;
+      expect(instructions.length).toBeGreaterThan(12_000);
+      expect(instructions).toContain("Report with these sections:");
+      h.db.close();
+    }
+  }
+});

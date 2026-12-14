@@ -79,14 +79,23 @@ describe("deriveTraceToolSummary", () => {
     });
   });
 
-  test("uses a longer preview limit for bash summary chips", () => {
+  test("marks truncated command previews explicitly", () => {
     expect(deriveTraceToolSummary({
       toolName: "bash",
       input: "x".repeat(240),
     })).toEqual({
       kind: "command",
-      text: "x".repeat(200),
+      text: "x".repeat(83) + "…",
     });
+  });
+
+  test("leaves full multiline and long command fields in expanded details", () => {
+    for (const command of ["x".repeat(84) + "\nnext", "bun test\nbun run lint", "bun test " + "file.ts ".repeat(18)]) {
+      const summary = deriveTraceToolSummary({ toolName: "Bash", input: JSON.stringify({ command }) });
+      expect(summary?.text.endsWith("…")).toBe(true);
+      expect(summary?.text.length).toBeLessThanOrEqual(84);
+      expect(summary?.sourceKey).toBeUndefined();
+    }
   });
 
   test("normalizes Codex web_search aliases", () => {

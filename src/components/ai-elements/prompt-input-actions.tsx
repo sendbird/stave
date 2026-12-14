@@ -35,6 +35,7 @@ export function PromptInputActions(args: {
   sideQuestionControl: ReactNode;
   contextMeter: ReactNode;
   minimal: boolean;
+  draftActions?: ReactNode;
   attachmentsEnabled: boolean;
   hasReviewControl: boolean;
   workspaceCwd: PromptInputProps["workspaceCwd"];
@@ -104,6 +105,7 @@ export function PromptInputActions(args: {
       {args.sideQuestionControl ? (
         <ComposerToolbarSlot id={COMPOSER_SIDE_QUESTION_SLOT}>{args.sideQuestionControl}</ComposerToolbarSlot>
       ) : null}
+      {args.draftActions}
       {args.attachmentsEnabled ? <Tooltip>
         <TooltipTrigger
           type="button"

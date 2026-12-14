@@ -216,7 +216,11 @@ To start from existing material such as a Jira issue, a PR or a report, use **Ki
 Paste a link or a description and select **Resolve source**: Stave reads it and proposes the branch, label, Information panel links, and the first task's model and prompt. Edit anything before creating.
 **Skip AI** proposes the same from the link and text alone, without an AI.
 In **Who**, pick **Me** or a saved agent. In **Where**, pick a new workspace or the **Current workspace**. Confirm Kickoff to close the dialog and follow preparation in a toast. With **Start now** on, Stave sends the prompt in its assigned workspace after setup. Turn **Start now** off to keep it as a draft. Choose **Open** on the completion toast to see the task.
+
 If the workspace is created but saving it to the list fails, the first prompt is held. The preparation steps show the failed row with **Retry**; once a retry saves it, the same task sends its first prompt once. If that prompt already started meanwhile, it is not sent again.
+
+If an agent run cannot start, open the task from the warning to review its saved draft. If a failed message appears in the conversation, you can retry it there.
+
 Screens: [Kick off workspace](https://github.com/sendbird/stave/blob/main/docs/screenshots/guide/en/kickoff.png)
 
 ## 2. Open a task and send a request
@@ -267,6 +271,9 @@ S --> U: Reply · changed files · summary
 **Task header** shows **Needs you**, **Problem**, **Working**, **Done · unseen**, or **Idle**. Select **Needs you** or **Problem** to jump to the waiting request, failed turn, Agent Run, or Tars decision or report. The header works in Review too. Approvals and delegated requests open in the composer, and stage sign-offs open the stage in Review. Use the PR status control for check failures, conflicts and requested changes.
 
 **Approvals**: when the AI wants a tool that needs permission, a row with **Allow once**, **Always allow** and **Deny** appears above the composer. **Always allow** shows on every approval surface whenever the grant can be kept: by the provider itself, or as an entry in your trusted approvals. A saved Bash approval covers this command and added plain arguments. The row shows a risk the request reports, such as **Network access**. Its disclosure names a subagent that asked and adds **guide instead** and **Deny & guide**. Typing while an approval waits turns the send button into **Decline and steer**. Cmd/Ctrl+Enter allows the request once on the row, in an approval card and in Bridge and notification rows; a plain Enter never allows it, and Esc never denies it. If the provider does not confirm a sent decision within about 30 seconds while the request is still waiting, the row says **Couldn't confirm delivery** and offers the decisions again. A request nobody answers is denied automatically after a time limit, and the card and the row's disclosure say when (**Auto-denies at 16:24 if nobody answers**). After **Always allow**, the answered card shows **Trusted: <entry> · Remove**, and **Remove** takes the entry back out.
+
+If the command ends with an ellipsis, expand the row before deciding. The arguments wrap inside the details area. Scroll there to read the last line.
+
 Screens: [Approval request](https://github.com/sendbird/stave/blob/main/docs/screenshots/guide/en/approval.png)
 
 **Progress line**: while a turn runs, the line above its steps shows only the step in progress (for example **Reading search.ts**). Before a step is available, it shows **Thinking**. The activity icon is a 5×5 grid that stays still when reduced motion is on. The elapsed time remains in the message footer. Once the turn ends it becomes the turn's title. A turn that searched or fetched the web ends with **Sources** and a count under the answer; open it to list each page once.
@@ -280,6 +287,12 @@ Tool output, reasoning, and folded tool groups load their bodies on first open a
 **Quiet turns**: a running tool, provider retry or background task can keep a quiet turn open. Stave warns after 20 minutes without updates and stops it after 60 minutes of silence. If the provider reports no activity, Stave offers to continue from a new message after five minutes and stops the turn after 20 minutes. It keeps waiting while an approval or blocking question needs your answer. Open an earlier turn in the Task panel to see the decision and its reason.
 
 **Silent turns in a Run**: a turn that a Run or a delegated Agent started is also watched with no window open. After 5 minutes without a first response, or 10 minutes of silence while it runs, Stave nudges the agent once in its own conversation. After 5 more silent minutes it stops the turn and starts it again with the same instruction. After two restarts that stay silent, the stage becomes **Stuck** with **No response from the agent** (or **from the helper**), and you can use **Retry stage** or **Stop run**. Time is not counted while a tool runs, an approval or question waits, or the Run is paused or at a usage limit.
+
+**Drafts and recent models** beside the paperclip holds one draft per task until the window closes. Restore it into an empty composer or swap the two drafts, including attachments and staged comments. The menu also recalls up to three model and effort combinations for the current account in this window. A missing model or effort stays unavailable.
+
+Switching tasks preserves the selection and recent undo history for up to 12 nonempty drafts of 32,000 characters or fewer in the current window. The latest typing is included when the app saves on normal quit. The undo stack and the set-aside draft do not survive a restart.
+
+Use **Quote** on a reply to stage a selected passage or the whole reply. Repeat to collect excerpts in order, then remove individual entries or send them with your correction. On a supported child task, use the side-question action to preview and edit the quote before sending. On the conversation rail, mark a turn, step through marks or return to the previous turn. Marks last while the rail is open.
 
 **Queue**: messages sent while a turn runs wait on the shelf above the composer. When the turn finishes, the next queued message sends in the original task, even if you have switched to another task, workspace, or project. Stave can also send it when a workspace refresh recovers the completed turn and its reply. Each has **Steer** (fold it into the running turn), **Send**, **Edit** and **Delete**; **Clear all** empties the shelf. A queue restored after a restart waits until you select **Resume**. Select **Stop** to stop the turn.
 
@@ -458,6 +471,12 @@ edge run -> fleet dashed : needs a person
 @caption A conceptual diagram based on the app's agent model. An agent starts nothing by itself; a run exists once it is assigned.
 ```
 
+Select a turn's failed call count to inspect the original steps, including
+attempts that later succeeded on retry. Expand the activity header for all
+steps. On a subagent result, **Included in a parent turn** confirms that the
+parent sent this answer to its provider. **Task unread** refers to the child
+task and is independent of delivery.
+
 ## Create an agent
 
 Open **Agents** in the sidebar (Cmd/Ctrl+K then G). The tabs are **Agents**, **My standards** and **Performance**.
@@ -635,7 +654,11 @@ Reports from other work and other files say **Text only to** the selected work. 
 them directly in the execution task if it needs them. If opening a task fails,
 choose **Retry opening task** or **Close**. Leaving Tars cancels a pending open.
 
+If Codex has already rolled back, Stave retries only the local update once. If it still fails, Stave keeps the displayed messages and disconnects the changed session. Check the transcript before continuing.
+
 On narrow screens, open **More conversation actions** below a reply to fork or roll back. Expand consecutive approvals to see who decided each request and when beside the tool name. Pending requests keep their own allow and deny buttons.
+
+Select the plan count above the composer to see the steps without expanding the conversation history. An unfinished plan stays visible until the next prompt. A workflow can show both its stage track and the current plan. Active work labels animate unless you prefer reduced motion. An ellipsis marks a shortened command. Expand the tool call to read the full command before acting.
 
 To follow up on something a task said, choose **Draft in Tars** under the
 message. Tars opens a draft with an excerpt of it; above the message box,
@@ -1329,6 +1352,8 @@ An agent can hand part of its work to another agent. A delegated task is a real 
 The **Subagents** section in **Overview** shows whether each is running, waiting, needs you, completed or failed, and lets you view its progress, open the transcript, or stop it.
 **View progress** opens the **Agent** panel in the right rail beside the conversation: where the agent came from, its state and a fact row (kind, model, effort, elapsed time, steps), what it is doing now, then what it was asked, its steps as plain sentences such as `Reading src/main.tsx` and its answer. Consecutive tool calls fold into one block, while running and failed steps stay in view. A subagent it started opens in the same panel with a way back, and the panel follows new steps only while you are at the bottom. Agent rows in Turn Activity, **View progress** on a subagent card in the conversation and **View** on a composer review open the same panel.
 
+Skills listed in a saved agent store only their names. **What it received** marks them **Left out**. To attach a skill’s instructions to a message, select it with `$` in the composer.
+
 From Bridge, open the task and select a subagent. Comparison candidates with a task and Tars work cards with a linked Agent run offer **View progress**. Select **Timeline** under Steps to see when measured steps overlap. Select a step on the chart to read its details. Steps without a measured interval appear below the chart. Switch back to **List** to read messages, tool details and nested agent results. [Agent progress timeline](https://github.com/sendbird/stave/blob/main/docs/screenshots/guide/en/agent-progress-timeline.png)
 
 Open **Outputs** to preview files in the subagent’s assigned Scratch folder or files cited in its result. **Background** shows recorded commands and their available log output. Each tab appears when the selected agent has matching data. [Agent outputs](https://github.com/sendbird/stave/blob/main/docs/screenshots/guide/en/agent-progress-outputs.png)
@@ -1387,6 +1412,15 @@ When Stave reopens, requests that can no longer be answered move to history. Req
 
 - **Notifications** in the top bar collect questions, approvals and completions. The bell and Dock badges count tasks with a live action for you. An agent run notifies once each for a sign-off request, blocked, stuck and completed. Choose **Allow once** or **Deny** (Cmd/Ctrl+Enter or A, and D) for approvals; the row shows the request's summary and command first, and a risk-flagged or long request offers only **Deny** and **Open task**. Click a choice on a short question with up to four fixed options. Use **Open task** for longer questions, multi-step questions, multiple selections, typed answers, and persistent approvals. A sent answer is confirmed briefly before the row moves to History. Unavailable requests move to History without an answer, and delivery errors offer **Open task**. **Answer from notifications** in Desktop Notifications controls these shortcuts. New notices also show as toasts at the top-center. Branch status notices appear at the bottom-right, above the composer and the status bar.
 - **Issues** in the top bar lists the Crane and Jira issues assigned to you; **Assign to agent** opens Kickoff from the list, board or detail pane. You can edit the instruction before starting. Stave attaches the issue description, reproduction steps and linked PRs as reference material. If the list is newer, Stave refreshes the detail. If current detail is unavailable, it attaches the issue summary and any PR links available in the list. Connect them in **Settings > Integrations > Issues**. **Filter** opens one searchable list of source, status, priority, project and label values, and **Updated** beside it keeps tickets updated today or in the last 7, 30 or 90 days or this month; the applied filters show as chips you remove one at a time or with **Clear all**, beside the number of matching issues. For a bug with an existing fix PR, ask the agent to try the reporter’s original steps on the PR base and head and report both revisions and results.
+From the workspace row menu, choose **Pause completion alerts for 1 hour**.
+The bell keeps completed turns and agent runs. Pop-ups and sounds for those
+successes pause on this device. Questions, approvals, blockers and failures
+still notify you. Reopen the menu to check the end time or resume early.
+
+When you are already looking at the completed answer at the bottom of the
+active conversation, Stave skips that turn's in-app toast. Scrolling back,
+covering the answer, or switching to a different task keeps the toast.
+
 Screens: [Notification bell](https://github.com/sendbird/stave/blob/main/docs/screenshots/guide/en/notifications.png)
 
 ## Activity outside Stave
@@ -1553,6 +1587,8 @@ Screenshot links point at the `main` branch on GitHub. Once re-captured screensh
 ## Finding text and navigating views
 
 Press Cmd+F / Ctrl+F while focused in the conversation or its composer, or hover the transcript and choose the search button in its top-right corner. The find bar floats over the transcript and does not move messages. Enter at least two characters. It combines loaded messages, including unsaved streaming text and older inline snapshots, with local index hits for unloaded history and readable tool summaries. Each message appears once. Thinking and raw tool payloads are excluded. Selecting a match loads its history window automatically; **Load newer messages** moves forward again. Enter and Shift+Enter move between matching messages. The selected message stays selected after backfill completes. Sending a message or choosing **Back to latest** returns to the live transcript.
+
+In **All repositories**, filter by repository name or path and by the last 7 or 30 days. This limits task results by last activity and message matches by message time. Messages with no recorded time appear only under **Any time**. Commands remain available regardless of these filters.
 
 The command palette shows **In messages** after you type two characters, below
 title results. It searches user messages, assistant replies and readable tool
@@ -1763,6 +1799,14 @@ later; Mark as read clears its read indicators. The notification count
 follows the same mark. Reading does not approve requests or accept results.
 Output reading and task reading share the latest result's saved read mark,
 so they stay in sync after a restart.
+
+In **Repositories**, collapse a project to see how many tasks are waiting
+for an answer, approval or sign-off. Select the number to open the most
+urgent request. Two requests for the same task count once here. Expand the
+project to see its full set of alerts.
+
+A filled task pin keeps the task marked after you read it. Pinning does
+not change its execution or review status.
 
 Pin tasks in Task History or the sidebar. Task History lists pinned tasks
 first and otherwise uses recent activity. Drag a task or press Alt + Up/Down

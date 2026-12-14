@@ -272,6 +272,7 @@ export interface HostTaskTakeOverResult {
 }
 
 export interface HostTaskStopArgs {
+  expectedTurnId?: string;
   workspaceId: string;
   taskId: string;
 }

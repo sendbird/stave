@@ -2487,6 +2487,7 @@ export function releaseLocallyManagedTaskControl(args: {
 }
 
 export async function stopManagedTaskTurn(args: {
+  expectedTurnId?: string;
   workspaceId: string;
   taskId: string;
   /** Local MCP only: refuse a task no external client drives or a delegation owns; checked in the queue. */
@@ -2510,6 +2511,8 @@ export async function stopManagedTaskTurn(args: {
       throw new Error(`Task not found: ${args.taskId}`);
     }
     const activeTurnId = session.activeTurnIdsByTask[task.id];
+    if (args.expectedTurnId !== undefined && activeTurnId !== args.expectedTurnId)
+      return { workspaceId: args.workspaceId, taskId: task.id, stopped: false };
     const refusal = args.stalledTurnId ? (activeTurnId === args.stalledTurnId ? null : "notRunning") : managedTaskStopRefusal({ task, activeTurnId, externalOnly: args.externalOnly });
     if (refusal || !activeTurnId) return { workspaceId: args.workspaceId, taskId: task.id, stopped: false, ...(args.externalOnly ? { reason: refusal ?? "notRunning" } : {}) };
 

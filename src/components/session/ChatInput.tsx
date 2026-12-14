@@ -1069,6 +1069,7 @@ function BaseChatInput() {
       activeProvider={activeProvider}
       workspaceCwd={workspaceCwd}
       providerSelectionTarget={providerSelectionTarget}
+      accountProfileId={commandAccountId}
       isTurnActive={isTurnActive}
       managedTaskOwner={managedTaskOwner}
       sourceContexts={activeTask?.sourceContexts ?? []}

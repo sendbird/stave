@@ -59,12 +59,13 @@ export const STAGE_BLOCK_GUIDANCE = "Continue any implementation or verification
 
 // i18n-ignore: model-facing stage reporting contract
 const REPORTING_CONTRACT = [
-  "On completion, call `stave_report_stage` with a summary of the concrete outcome, decisions and reasons, evidence, and criterion statuses.",
+  "Call `stave_report_stage` on completion with the outcome, decisions and reasons, evidence and criterion statuses.",
   STAGE_BLOCK_GUIDANCE,
-  "Never report unverified work as complete. Mark a criterion you could not check as unverified, and cite the commands and tool calls you ran. When this stage requires final checks, run them yourself as lead in the same turn you report, through `stave_run_workspace_script` for script IDs bound to this run. Rerun helper checks: their results are not this lead turn's verification. Skip only checks you already ran on this revision in this reporting turn in a way Stave recorded. Provider results may lack an exit code or a workspace revision; use a successful Stave script check of unchanged work for current verification.",
+  "Stage reporting rules take precedence over any agent-specific report format.",
+  "Never report unverified work as complete. Mark unchecked criteria unverified. Cite commands and tool calls. As lead, run required final checks in the same turn you report, through `stave_run_workspace_script` for script IDs bound to this run. Rerun helper checks yourself. Skip only checks you already ran on this revision in this reporting turn in a way Stave recorded. Provider results may lack an exit code or a workspace revision; use a successful Stave script check of unchanged work for current verification.",
   "Copy each reported criterion's exact text. Put evidence and caveats in `evidence`.",
-  "Required criteria must be met: stage criteria before advancing, assignment criteria at the end. Label additional, optional checks with required: false and their actual status; do not downgrade user requirements or stage requirements to optional.",
-  "Do only this stage. Stave starts the next stage after your report, so do not begin later stages in this turn.",
+  "Required criteria must be met: stage criteria before advancing, assignment criteria at the end. Report actual statuses. Use required: false only for optional extras, never for user or stage requirements.",
+  "Stave starts the next stage after your report, so do not begin later stages in this turn.",
 ].join("\n\n");
 
 const PUBLISH_RULE =
@@ -90,7 +91,7 @@ const PERMISSION_RULE =
 function delegatedStageRule(stage: AiStage, agentName: string | undefined): string {
   const who = agentName ? `the "${agentName}" agent` : `agent \`${stage.agentConfigId}\``;
   return [
-    `Another agent does this stage: delegate it to ${who} with \`stave_delegate_task\`, passing \`agentConfigId: "${stage.agentConfigId}"\`, this task's repository, workspace and task ids, \`lifecycle: "supervised"\`, \`userLanguage\` set to the language the user writes in, and the stage instruction and done-when as the prompt.`,
+    `Another agent does this stage: delegate it to ${who} with \`stave_delegate_task\`, passing \`agentConfigId: "${stage.agentConfigId}"\`, this task's repository, workspace and task ids, \`lifecycle: "supervised"\`, \`userLanguage\` set to the language the user writes in, and the stage instruction and done-when as the prompt. Include the assignment goal, scope and exclusions, applicable acceptance criteria, and relevant prior-stage results and unresolved checks. Share only context needed for this stage.`,
     stage.pinCommit
       ? "If this assignment changed repository files, commit only that work first. Do not create an empty commit for research or an answer. Pass `workspace: { mode: \"same-workspace\" }` and `expectedHead` set to the commit `git rev-parse HEAD` prints now, and include the exact work scope and any artifacts to review. Stave refuses to start the delegated task if the workspace moves off that commit; do not change files until it ends."
       : "Pass the workspace the agent should work in.",

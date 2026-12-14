@@ -125,3 +125,7 @@
 - [Turn Activity](turn-activity.md)
 - [Conversation Context](conversation-context.md)
 - [Keyboard Shortcuts](keyboard-shortcuts.md)
+
+## Ask from a child task
+
+On a supported child task, select part of a reply and open the side-question action on that reply. The draft includes the task title, reply identifier and quoted text. With no selection it uses the whole reply. If it will not fit, select a shorter excerpt. Review the draft and send it yourself.

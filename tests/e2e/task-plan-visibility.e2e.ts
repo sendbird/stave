@@ -20,6 +20,14 @@ for (const width of [384, 760]) {
       await expect(run.getByTestId("composer-shelf-todo-progress")).toContainText("1/3");
       await expect(page.getByTestId("shelf-plan")).toHaveCount(0);
       await expect(shelf.locator("details")).toHaveCount(0);
+      const counter = run.getByRole("button", { name: /Show plan .*1 of 3/ });
+      await counter.focus();
+      await page.keyboard.press("Enter");
+      await expect(page.getByTestId("shelf-plan")).toBeVisible();
+      await expect(run.getByTestId("composer-shelf-todo-progress")).toBeVisible();
+      expect(await run.getByTestId("composer-shelf-todo-progress").locator("span").last().evaluate((el) => parseFloat(getComputedStyle(el).fontSize))).toBeGreaterThanOrEqual(14);
+      await run.getByRole("button", { name: /Hide plan .*1 of 3/ }).click();
+      await expect(page.getByTestId("shelf-plan")).toHaveCount(0);
       const toggle = run.getByRole("button", { name: "Show activity details", exact: true });
       await toggle.focus();
       await page.keyboard.press("Enter");

@@ -264,7 +264,7 @@ export interface DelegatedTaskHostPort {
     /** Persist the exact execution identity before waiting for completion. */
     onStarted?: (turnId: string) => void;
   }): Promise<{ turnId: string; responseText?: string }>;
-  stopTask(args: { workspaceId: string; taskId: string }): Promise<unknown>;
+  stopTask(args: { workspaceId: string; taskId: string; expectedTurnId: string }): Promise<unknown>;
   /**
    * Clears the `parentTaskId` stamped by `runTask`, so a detached child
    * re-enters ordinary workspace task listings. Without it the listing
@@ -559,20 +559,26 @@ function summaryFromTransition(
 function summaryFromAggregate(
   ledger: Pick<DelegatedTaskLedgerPort, "listRunReceipts">,
   aggregate: { run: RunRecord; step: RunStepRecord },
+  delivery?: DelegatedTaskAnswerStore,
 ): DelegatedTaskSummary | null {
   const receipts = ledger.listRunReceipts({ runId: aggregate.run.id });
-  return toDelegatedTaskSummary({
+  const resultReceipt = delegatedTaskResultReceipt(receipts, aggregate.step);
+  const summary = toDelegatedTaskSummary({
     run: aggregate.run,
     step: aggregate.step,
     acceptedReceipt: receipts.find(
       (receipt) => receipt.type === "accepted" && receipt.detail?.attempt === aggregate.step.attempt,
     ),
-    resultReceipt: delegatedTaskResultReceipt(receipts, aggregate.step),
+    resultReceipt,
     mcpAnswerAt: delegatedTaskMcpAnswerAt(receipts, aggregate.step),
     turnEndedAt: delegatedTaskTurnEndedAt(receipts, aggregate.step),
     waitingReason: delegatedTaskWaitingReason(receipts, aggregate.step),
     waitsForPerson: delegatedTaskWaitsForPerson(receipts, aggregate.step),
   });
+  if (summary && resultReceipt && delivery?.wasCarried) {
+    summary.resultCarried = delivery.wasCarried(aggregate.run.id, resultReceipt.sequence);
+  }
+  return summary;
 }
 
 function rejected(
@@ -1001,7 +1007,7 @@ export function createDelegatedTaskCoordinator(
               expectedTurnExecutionId: args.target.turnExecutionId,
             });
             if (current.step.status === "cancelled" && current.step.error !== DELEGATED_TASK_DETACHED_REASON)
-              void dependencies.host.stopTask({ workspaceId: args.target.workspaceId, taskId: args.target.taskId }).catch((error) => reportError(error, { scope: "cancel-started-child", runId: args.runId }));
+              void dependencies.host.stopTask({ workspaceId: args.target.workspaceId, taskId: args.target.taskId, expectedTurnId: turnId }).catch((error) => reportError(error, { scope: "cancel-started-child", runId: args.runId }));
             if (current.step.status === "cancelled" && current.step.error === DELEGATED_TASK_DETACHED_REASON)
               void dependencies.host.releaseTaskParent({ workspaceId: args.target.workspaceId, taskId: args.target.taskId }).catch((error) => reportError(error, { scope: "detach-started-child", runId: args.runId }));
           },
@@ -1394,6 +1400,24 @@ export function createDelegatedTaskCoordinator(
    * its chain drains so an idle parent leaves no state behind.
    */
   const stoppingTasks = new Set<string>();
+  // A stop can finish while admission is awaiting a provider or a workspace.
+  // Invalidate those requests without waiting on a lock held by the caller.
+  type Admission = { parentTaskId: string; stopped: boolean };
+  const pendingAdmissions = new Set<Admission>();
+  const trackAdmission = async (
+    parentTaskId: string,
+    submit: (ticket: Admission) => Promise<DelegatedTaskActionResponse>,
+  ) => {
+    if (stoppingTasks.has(parentTaskId)) return rejected("invalid-state", null, "parent-stopping");
+    const ticket = { parentTaskId, stopped: false };
+    pendingAdmissions.add(ticket);
+    try {
+      return await submit(ticket);
+    } finally {
+      pendingAdmissions.delete(ticket);
+    }
+  };
+
   const delegationLocksByParent = new Map<string, Promise<void>>();
   const withParentDelegationLock = <T>(
     parentTaskId: string,
@@ -1415,16 +1439,27 @@ export function createDelegatedTaskCoordinator(
     return run;
   };
 
+  // Display history is paginated. Admission and cancellation must see every
+  // active sibling, even after a long series of short-lived delegations.
+  const activeChildren = (ledger: DelegatedTaskLedgerPort, parentTaskId: string) =>
+    ledger.listActiveRunAggregatesByStepKind({ kind: DELEGATED_TASK_STEP_KIND })
+      .filter(({ run }) => run.origin.kind === "task" && run.origin.id === parentTaskId);
+
   const delegateChild = async (
     rawArgs: unknown,
     defaults: DelegationDefaults = {},
+    existingTicket?: Admission,
   ): Promise<DelegatedTaskActionResponse> => {
     const parsed = DelegateTaskArgsSchema.safeParse(rawArgs);
     if (!parsed.success) {
       return rejected("invalid-request", null, parsed.error.issues.map(issue => issue.message).join("; ").slice(0, 500));
     }
-    let args = parsed.data;
-    if (stoppingTasks.has(args.parentTaskId)) return rejected("invalid-state", null, "parent-stopping");
+    if (existingTicket) return prepareDelegation(parsed.data, defaults, existingTicket);
+    return trackAdmission(parsed.data.parentTaskId, (ticket) => prepareDelegation(parsed.data, defaults, ticket));
+  };
+
+  const prepareDelegation = async (requested: DelegateTaskArgs, defaults: DelegationDefaults, ticket: Admission) => {
+    let args = requested;
     let agentContentHash: string | null = null;
     let agentAssignment: { snapshot: AgentSnapshot; standards?: string } | undefined;
     if (args.agentConfigId) {
@@ -1446,9 +1481,9 @@ export function createDelegatedTaskCoordinator(
     const resourceRootRunId = await dependencies.readResourceRoot?.(args.parentTaskId);
     const effort = args.effort ?? defaults.inheritedEffort;
     return withParentDelegationLock(args.parentTaskId, () =>
-      stoppingTasks.has(args.parentTaskId)
+      ticket.stopped
         ? Promise.resolve(rejected("invalid-state", null, "parent-stopping"))
-        : admitDelegation(args, agentContentHash, agentAssignment, effort, resourceRootRunId, defaults, parsed.data),
+        : admitDelegation(ticket, args, agentContentHash, agentAssignment, effort, resourceRootRunId, defaults, requested),
     );
   };
 
@@ -1554,6 +1589,7 @@ export function createDelegatedTaskCoordinator(
    * changed effort still names the same delegation.
    */
   const admitDelegation = async (
+    ticket: Admission,
     args: DelegateTaskArgs,
     agentContentHash: string | null = null,
     agentAssignment?: { snapshot: AgentSnapshot; standards?: string },
@@ -1625,12 +1661,7 @@ export function createDelegatedTaskCoordinator(
     // Counted per parent task over live children only, and never against the
     // delegation being re-sent, so a retry of a finished child cannot be
     // blocked by its own row.
-    const others = ledger
-      .listRunAggregatesByOrigin({
-        originKind: "task",
-        originId: args.parentTaskId,
-        limit: DELEGATED_TASK_LIST_LIMIT,
-      })
+    const others = activeChildren(ledger, args.parentTaskId)
       .flatMap((aggregate) => {
         const summary = summaryFromAggregate(ledger, aggregate);
         return summary && summary.runId !== runId ? [summary] : [];
@@ -1700,6 +1731,7 @@ export function createDelegatedTaskCoordinator(
     if (args.expectedHead && args.workspace.mode !== "same-workspace") {
       return rejected("invalid-request", null, "A pinned commit needs the child to work in the same workspace.");
     }
+    if (ticket.stopped) return rejected("invalid-state", null, "parent-stopping");
     // A retry reuses the workspace the delegation already owns; only a first
     // attempt may cut a new worktree.
     const delegatedWorkspaceId =
@@ -1727,6 +1759,7 @@ export function createDelegatedTaskCoordinator(
       return rejected("agent-refused", existingSummary, "Supervised saved-Agent execution is unavailable. No one-turn fallback was started.");
     }
     const enqueueStart = (hold: DelegationQueueHold, expectedUnstartedExecutionId?: string) => {
+      if (ticket.stopped) return rejected("invalid-state", null, "parent-stopping");
       const reason = describeDelegationQueueHold(hold, new Date(now()));
       // Written once, and again only when the reason it waits for changed.
       if (expectedUnstartedExecutionId || !queuedRow || existingSummary?.reason !== reason) {
@@ -1784,6 +1817,7 @@ export function createDelegatedTaskCoordinator(
     // Only a supervised saved-Agent helper draws on the run's shared turn budget;
     // a one-turn or detached helper runs as it would outside a run.
     const resourceRootRunId = args.lifecycle === "supervised" ? parentResourceRoot : null;
+    if (ticket.stopped) return rejected("invalid-state", null, "parent-stopping");
     const transition = ledger.claimRunStep({
       run: createPendingRun({
         id: runId,
@@ -1945,7 +1979,7 @@ export function createDelegatedTaskCoordinator(
   ): Promise<DelegatedTaskActionResponse> => {
     const parsed = DelegateTaskToolInputSchema.safeParse(rawInput);
     if (!parsed.success) return rejected("invalid-request");
-    let input = parsed.data;
+    const input = parsed.data;
     if (input.server && !input.account)
       return rejected("invalid-request", null, "`server` requires `account`.");
     // A Stave turn acts for its own task: the host's grant names it, and an id
@@ -1958,6 +1992,13 @@ export function createDelegatedTaskCoordinator(
     const parentWorkspaceId = caller?.workspaceId ?? input.parentWorkspaceId?.trim();
     if (!parentTaskId || !parentWorkspaceId)
       return rejected("invalid-request", null, "Name the calling task and its workspace (parentTaskId, parentWorkspaceId).");
+    return trackAdmission(parentTaskId, (ticket) => prepareToolDelegation(input, parentTaskId, parentWorkspaceId, ticket, caller));
+  };
+
+  const prepareToolDelegation = async (
+    input: z.infer<typeof DelegateTaskToolInputSchema>, parentTaskId: string, parentWorkspaceId: string,
+    ticket: Admission, caller?: DelegateCaller,
+  ): Promise<DelegatedTaskActionResponse> => {
     // One level deep: a subagent's own work stays in its turn (`callerActsForDelegation`).
     // An unreadable ledger cannot show the caller is not a subagent, so nothing starts.
     if (caller) {
@@ -2062,6 +2103,7 @@ export function createDelegatedTaskCoordinator(
         targetAccountProfileId: mcpTarget?.targetAccountProfileId,
         ...(input.agentConfigId ? { agentConfigId: input.agentConfigId } : {}),
       });
+    if (ticket.stopped) return rejected("invalid-state", null, "parent-stopping");
     const response = await delegateChild(
       {
         repositoryPath,
@@ -2096,6 +2138,7 @@ export function createDelegatedTaskCoordinator(
         ...(input.agentConfigId && !input.workspace ? { useAgentWorkspace: true } : {}),
         usageCheck: { override: input.usageOverride === "user-request" },
       },
+      ticket,
     );
     const waitSeconds = resolveDelegatedTaskWaitSeconds(input.wait, input.access, Boolean(mcpTarget));
     // A queued subagent has not started: the call answers with why it waits.
@@ -2204,7 +2247,13 @@ export function createDelegatedTaskCoordinator(
       }
       const skippedDescendants: string[] = [];
       const requestId = resolved.step.executionId ? routingRequests.get(resolved.step.executionId) : undefined;
-      const target = resolved.step.target;
+      // The host may have acknowledged a start while ownership was checked.
+      // Never apply an old stop to a replacement attempt or follow-up.
+      const current = ledger.getRunAggregate({ runId, stepId });
+      if (!current || current.step.executionId !== resolved.step.executionId ||
+        current.step.target?.turnExecutionId !== resolved.step.target?.turnExecutionId)
+        return rejected("invalid-state", resolved.child);
+      const target = current.step.target;
       // Closing a detached helper whose turn already ended cancels nothing: its
       // finished work is recorded completed, with the closing words as the note.
       const finishedExecutionId = resolved.child.turnEndedAt && !inFlightByStepId.has(stepId) ? resolved.step.executionId : null;
@@ -2234,6 +2283,9 @@ export function createDelegatedTaskCoordinator(
       }
       clearMcpFollowUpExpiry(resolved.stepId);
       stoppingTasks.add(resolved.child.delegatedTaskId);
+      for (const ticket of pendingAdmissions) {
+        if (ticket.parentTaskId === resolved.child.delegatedTaskId) ticket.stopped = true;
+      }
       try {
         // A queued child never started: there is no task to stop.
         if (!transition.duplicate && target && !isQueuedDelegatedTask(resolved.child)) {
@@ -2241,18 +2293,19 @@ export function createDelegatedTaskCoordinator(
           // Cancelling the ledger row is the durable half; asking the delegated task
           // to stop is best effort, because a child that already ended is a
           // successful stop.
-          await (resolved.child.agentRunId && dependencies.host.stopAgentRun
-            ? dependencies.host.stopAgentRun({ agentRunId: resolved.child.agentRunId, workspaceId: target.workspaceId, taskId: target.taskId })
-            : dependencies.host.stopTask({
-              workspaceId: target.workspaceId,
-              taskId: target.taskId,
-            }))
-            .catch((error) => {
-              reportError(error, { scope: "stop-child", runId });
-              skippedDescendants.push(`${target.taskId}: ${String(error)}`);
-            });
+          try {
+            if (resolved.child.agentRunId && dependencies.host.stopAgentRun) {
+              await dependencies.host.stopAgentRun({ agentRunId: resolved.child.agentRunId, workspaceId: target.workspaceId, taskId: target.taskId });
+            } else if (target.turnId) {
+              // An unacknowledged start is stopped by onStarted instead.
+              await dependencies.host.stopTask({ workspaceId: target.workspaceId, taskId: target.taskId, expectedTurnId: target.turnId });
+            }
+          } catch (error) {
+            reportError(error, { scope: "stop-child", runId });
+            skippedDescendants.push(`${target.taskId}: ${String(error)}`);
+          }
         }
-        const descendants = ledger.listRunAggregatesByOrigin({ originKind: "task", originId: resolved.child.delegatedTaskId, limit: DELEGATED_TASK_LIST_LIMIT });
+        const descendants = activeChildren(ledger, resolved.child.delegatedTaskId);
         for (const aggregate of descendants) {
           const child = summaryFromAggregate(ledger, aggregate);
           if (!child || !isActiveDelegatedTaskPhase(child.phase)) continue;
@@ -2538,7 +2591,7 @@ export function createDelegatedTaskCoordinator(
           limit: DELEGATED_TASK_LIST_LIMIT,
         })
         .flatMap((aggregate) => {
-          const summary = summaryFromAggregate(ledger, aggregate);
+          const summary = summaryFromAggregate(ledger, aggregate, ledger.delegatedAnswers);
           return summary ? [summary] : [];
         })
         .filter(

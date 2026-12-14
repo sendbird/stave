@@ -14,7 +14,7 @@ async function installChatScrollHarness(
   } = {},
 ): Promise<ChatScrollHarness> {
   const providerTurnPrompts: string[] = [];
-  await page.route("http://127.0.0.1:3001/api/provider/turn", async (route) => {
+  await page.route("**/api/provider/turn", async (route) => {
     const request = route.request();
     if (request.method() === "OPTIONS") {
       await route.fulfill({
@@ -230,6 +230,8 @@ async function getDistanceFromBottom(message: Locator) {
       }
       parent = parent.parentElement;
     }
+    // The task may have remounted between resolving the locator and reading it.
+    if (!node.isConnected) return Number.POSITIVE_INFINITY;
     throw new Error("Unable to find the conversation scroll container.");
   });
 }
@@ -246,6 +248,21 @@ async function expectLatestMessageAtBottom(
   await expect
     .poll(() => getDistanceFromBottom(latestMessage))
     .toBeLessThanOrEqual(BOTTOM_THRESHOLD_PX);
+}
+
+async function waitForSettledList(scroller: Locator) {
+  // A wheel can reveal unmeasured rows. Sample the actual resting viewport
+  // after the virtual list has applied its scroll correction.
+  await scroller.evaluate(async (node) => {
+    let previous = "";
+    let stableFrames = 0;
+    while (stableFrames < 3) {
+      await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+      const position = `${node.scrollTop}/${node.scrollHeight}`;
+      stableFrames = previous === position ? stableFrames + 1 : 0;
+      previous = position;
+    }
+  });
 }
 
 interface ScrollAnchorSnapshot {
@@ -299,6 +316,7 @@ test("conversation turn rail previews, navigates, and explains provider capabili
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/");
 
+  await expectLatestMessageAtBottom(page, "task-alpha", 36);
   const rail = page.getByTestId("conversation-turn-rail");
   const preview = page.getByTestId("conversation-turn-preview");
   const firstTick = rail.locator(
@@ -447,6 +465,7 @@ test("submitting a new prompt restores the latest conversation position", async 
   const scrollContainer = page.getByTestId("conversation-scroll-task-alpha");
   await expectLatestMessageAtBottom(page, "task-alpha", 36);
 
+  await waitForSettledList(scrollContainer);
   await scrollContainer.hover();
   await page.mouse.wheel(0, -1_200);
   await expect
@@ -473,9 +492,13 @@ test("submitting a new prompt restores the latest conversation position", async 
     .toBeLessThanOrEqual(BOTTOM_THRESHOLD_PX);
 });
 
-test("inactive tabs use a borderless tint hover and compact top-bar controls stay aligned", async ({
-  page,
-}) => {
+for (const [density, height] of [["regular", 32], ["compact", 28]] as const) {
+  test(`inactive tabs use a borderless tint hover and top-bar controls stay aligned (${density})`, async ({ page }) => {
+    await checkTopBar(page, density, height);
+  });
+}
+
+async function checkTopBar(page: Page, density: "regular" | "compact", height: number) {
   await installChatScrollHarness(page);
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/");
@@ -486,6 +509,7 @@ test("inactive tabs use a borderless tint hover and compact top-bar controls sta
       "xpath=ancestor::*[contains(concat(' ', normalize-space(@class), ' '), ' dv-tab ')][1]",
     );
   await expect(inactiveTab).toHaveClass(/dv-inactive-tab/);
+  await page.evaluate((mode) => { document.documentElement.dataset.uiDensity = mode; }, density);
   await page.mouse.move(0, 0);
   const restingStyle = await inactiveTab.evaluate((element) => {
     const style = window.getComputedStyle(element);
@@ -585,7 +609,7 @@ test("inactive tabs use a borderless tint hover and compact top-bar controls sta
     };
   });
   expect(fileSearchChrome).toMatchObject({
-    height: "28px",
+    height: `${height}px`,
     borderTopWidth: "1px",
     borderRightWidth: "1px",
     borderBottomWidth: "1px",
@@ -612,7 +636,7 @@ test("inactive tabs use a borderless tint hover and compact top-bar controls sta
 
   const compactControlRects = await Promise.all([
     page
-      .getByRole("button", { name: "open-workspace-path-actions" })
+      .getByRole("button", { name: "Open workspace path actions" })
       .evaluate((element) => {
         const rect = element.getBoundingClientRect();
         return { height: rect.height, centerY: rect.y + rect.height / 2 };
@@ -640,7 +664,7 @@ test("inactive tabs use a borderless tint hover and compact top-bar controls sta
     }),
   ]);
   expect(compactControlRects.map(({ height }) => height)).toEqual([
-    28, 28, 28, 28,
+    height, height, height, height,
   ]);
   const compactControlCenterYs = compactControlRects.map(
     ({ centerY }) => centerY,
@@ -648,7 +672,7 @@ test("inactive tabs use a borderless tint hover and compact top-bar controls sta
   expect(
     Math.max(...compactControlCenterYs) - Math.min(...compactControlCenterYs),
   ).toBeLessThanOrEqual(0.5);
-});
+}
 
 test("split task panes keep both conversations visible across focus changes", async ({
   page,
@@ -724,9 +748,9 @@ test("task, workspace, and panel changes preserve reading position while explici
   await alphaScrollContainer.hover();
   await page.mouse.wheel(0, -1_200);
   await expect(
-    page.getByRole("button", { name: "scroll-to-bottom" }),
+    page.getByRole("button", { name: "Scroll to bottom" }),
   ).toBeVisible();
-  await page.getByRole("button", { name: "scroll-to-bottom" }).click();
+  await page.getByRole("button", { name: "Scroll to bottom" }).click();
   await expectLatestMessageAtBottom(page, "task-alpha", 36);
   await secondaryWorkspaceButton.click();
   await expectLatestMessageAtBottom(page, "task-gamma", 40);
@@ -754,29 +778,49 @@ test("task, workspace, and panel changes preserve reading position while explici
   await alphaScrollContainer.hover();
   await page.mouse.wheel(0, -1_200);
   await expect(
-    page.getByRole("button", { name: "scroll-to-bottom" }),
+    page.getByRole("button", { name: "Scroll to bottom" }),
   ).toBeVisible();
+  await waitForSettledList(alphaScrollContainer);
   const expectedAlphaAnchor = await getScrollAnchor(alphaScrollContainer);
   if (!expectedAlphaAnchor) {
     throw new Error("Unable to capture the scrolled Alpha task anchor.");
   }
+  // A fraction of the preceding row can peek in at the top after rounding.
+  // Track the same message and its signed offset, including after remeasurement.
+  const expectReadingPosition = async () => {
+    const error = () => alphaScrollContainer.evaluate((container, anchor) => {
+      const row = container.querySelector(`[data-message-id="${CSS.escape(anchor.messageId)}"]`);
+      if (!row) return Number.POSITIVE_INFINITY;
+      const view = container.getBoundingClientRect();
+      const rect = row.getBoundingClientRect();
+      if (rect.bottom <= view.top || rect.top >= view.bottom) return Number.POSITIVE_INFINITY;
+      return Math.abs(view.top - rect.top - anchor.offset);
+    }, expectedAlphaAnchor);
+    await expect.poll(error).toBeLessThanOrEqual(4);
+    await page.evaluate(async () => {
+      for (let i = 0; i < 10; i++) {
+        await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+      }
+    });
+    expect(await error()).toBeLessThanOrEqual(4);
+  };
 
   await betaTaskTab.click();
   await expectLatestMessageAtBottom(page, "task-beta", 44);
 
   await alphaTaskTab.click();
-  await expectScrollAnchor(alphaScrollContainer, expectedAlphaAnchor);
+  await expectReadingPosition();
   await expect(
-    page.getByRole("button", { name: "scroll-to-bottom" }),
+    page.getByRole("button", { name: "Scroll to bottom" }),
   ).toBeVisible();
 
   await secondaryWorkspaceButton.click();
   await expectLatestMessageAtBottom(page, "task-gamma", 40);
 
   await primaryWorkspaceButton.click();
-  await expectScrollAnchor(alphaScrollContainer, expectedAlphaAnchor);
+  await expectReadingPosition();
   await expect(
-    page.getByRole("button", { name: "scroll-to-bottom" }),
+    page.getByRole("button", { name: "Scroll to bottom" }),
   ).toBeVisible();
 
   await page
@@ -800,7 +844,7 @@ test("task, workspace, and panel changes preserve reading position while explici
     )
     .toBeGreaterThan(BOTTOM_THRESHOLD_PX);
   await expect(
-    page.getByRole("button", { name: "scroll-to-bottom" }),
+    page.getByRole("button", { name: "Scroll to bottom" }),
   ).toBeVisible();
 
   await page.keyboard.press("Control+Shift+P");
@@ -859,4 +903,104 @@ test("absolute top restores a signed message anchor below the load-older control
   await alphaTaskTab.click();
   await expectScrollAnchor(alphaScrollContainer, topAnchor!);
   await expect(loadOlderButton).toBeVisible();
+});
+
+test("task changes preserve a selection and parked drafts exchange without sending", async ({ page }) => {
+  const { providerTurnPrompts } = await installChatScrollHarness(page, { withThreadActionMetadata: true });
+  await page.setViewportSize({width:1280,height:860});
+  await page.goto("/");
+  const editor = page.locator("[data-prompt-lexical-editor]:visible").first();
+  await expect(editor).toBeVisible();
+  await editor.focus();
+  await page.keyboard.insertText("alpha");
+  await expect(editor).toHaveText("alpha");
+  await page.keyboard.press("Shift+ArrowLeft");
+  const selection = () => page.evaluate(() => document.getSelection()?.toString());
+  await expect.poll(selection).toBe("a");
+  const tab = (name:string) => page.locator('[data-pane-tab-chip="task:task-' + name + '"]').first();
+  await tab("beta").click();
+  await expect(editor).toHaveText("");
+  await editor.focus();
+  await page.keyboard.insertText("한글");
+  await tab("alpha").click();
+  await expect(editor).toHaveText("alpha");
+  // Switching panels leaves keyboard focus on the selected tab until the
+  // user returns to the editor.
+  await editor.focus();
+  await expect.poll(selection).toBe("a");
+  await page.keyboard.insertText("Z");
+  await expect(editor).toHaveText("alphZ");
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(editor).toHaveText("alpha");
+  const menu = page.getByRole("button",{name:"Drafts and recent models"});
+  await menu.click();
+  await page.getByText("Set aside until you close the window",{exact:true}).click();
+  await expect(editor).toHaveText("");
+  await editor.focus();
+  await page.keyboard.insertText("temporary");
+  await menu.click();
+  await page.getByText("Swap with saved draft",{exact:true}).click();
+  await expect(editor).toHaveText("alpha");
+  await menu.click();
+  await page.getByText("Swap with saved draft",{exact:true}).click();
+  await expect(editor).toHaveText("temporary");
+  await tab("beta").click();
+  await expect(editor).toHaveText("한글");
+  expect(providerTurnPrompts).toEqual([]);
+});
+
+test("a late image above the viewport leaves the reading line in place", async ({ page }) => {
+  await installChatScrollHarness(page);
+  await page.setViewportSize({ width: 1280, height: 860 });
+  await page.goto("/");
+  await expectLatestMessageAtBottom(page, "task-alpha", 36);
+  const scroller = page.getByTestId("conversation-scroll-task-alpha");
+  await scroller.hover();
+  await page.mouse.wheel(0, -1200);
+  await expect(page.getByRole("button", { name: "Scroll to bottom" })).toBeVisible();
+  // Let the wheel gesture settle and the virtual list finish measuring the
+  // new window before loading content into a previously measured row.
+  await waitForSettledList(scroller);
+  const anchor = await getScrollAnchor(scroller);
+  if (!anchor) throw new Error("Missing visible message");
+  await scroller.evaluate(async (container) => {
+    const top = container.getBoundingClientRect().top;
+    const previous = [...container.querySelectorAll("[data-message-id]")]
+      .filter((node) => node.getBoundingClientRect().bottom <= top).at(-1);
+    if (!previous) throw new Error("Expected a mounted message above the viewport");
+    const image = new Image();
+    previous.append(image);
+    image.src = "data:image/svg+xml," + encodeURIComponent(
+      '<svg xmlns="http://www.w3.org/2000/svg" width="240" height="160"></svg>',
+    );
+    await image.decode();
+    await new Promise<void>((resolve) =>
+      requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+    );
+  });
+  await expectScrollAnchor(scroller, anchor);
+});
+
+test("quoting passages keeps their source and selection order without sending", async ({ page }) => {
+  const { providerTurnPrompts } = await installChatScrollHarness(page);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/");
+  await expectLatestMessageAtBottom(page, "task-alpha", 36);
+  for (const number of [36, 34]) {
+    const row = page.locator(`[data-message-id="task-alpha-message-${number}"]`);
+    await row.hover();
+    await row.locator("p").first().evaluate((paragraph) => {
+      const node = paragraph.firstChild!;
+      document.getSelection()?.setBaseAndExtent(node, 0, node, "task-alpha".length);
+    });
+    await row.getByRole("button", { name: "Quote selection or full answer in the next message" }).click();
+  }
+  const quotes = page.locator('[title*="Alpha Task · Reply"]');
+  await expect(quotes).toHaveCount(2);
+  await expect(quotes.nth(0)).toHaveAttribute("title", "> Alpha Task · Reply task-alpha-message-36\n> task-alpha");
+  await expect(quotes.nth(1)).toHaveAttribute("title", "> Alpha Task · Reply task-alpha-message-34\n> task-alpha");
+  await quotes.first().getByRole("button").click();
+  await expect(quotes).toHaveCount(1);
+  await expect(quotes.first()).toHaveAttribute("title", /message-34/);
+  expect(providerTurnPrompts).toEqual([]);
 });

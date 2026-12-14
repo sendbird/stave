@@ -74,7 +74,7 @@ test("one ledger subscription links a child question to its task and updates its
     let calls = 0;
     let change: (event: { parentTaskId: string }) => void;
     window.api.runs = {
-      listDelegatedTasks: async () => { document.body.dataset.listCalls = String(++calls); return [child]; },
+      listDelegatedTasks: async () => { document.body.dataset.listCalls = String(++calls); return [{ ...child }]; },
       onDelegatedTasksChanged: (callback: typeof change) => { change = callback; return () => {}; },
     } as typeof window.api.runs;
     useAppStore.setState({
@@ -102,10 +102,17 @@ test("one ledger subscription links a child question to its task and updates its
     const settle = document.createElement("button");
     settle.textContent = "Fixture: return result";
     settle.onclick = () => {
-      Object.assign(child, { phase: "completed", result: "The redirect needs a guard.", completedAt: "2026-01-01T00:01:00.000Z" });
+      Object.assign(child, { phase: "completed", resultCarried: false, result: "The redirect needs a guard.", completedAt: "2026-01-01T00:01:00.000Z" });
       change({ parentTaskId: "parent" });
     };
     document.body.append(settle);
+    const deliver = document.createElement("button");
+    deliver.textContent = "Fixture: commit parent turn";
+    deliver.onclick = () => {
+      Object.assign(child, { resultCarried: true });
+      change({ parentTaskId: "parent" });
+    };
+    document.body.append(deliver);
     const fail = document.createElement("button");
     fail.textContent = "Fixture: fail child";
     fail.onclick = () => {
@@ -116,6 +123,7 @@ test("one ledger subscription links a child question to its task and updates its
   });
   const region = page.locator("#results-harness").getByTestId("message-subagents");
   await expect(region).toHaveCount(1);
+  await expect(page.locator("body")).toHaveAttribute("data-list-calls", "1");
   await expect(region).toContainText(/needs you/i);
   const liveRow = region.getByTestId("exchange-row");
   await expect(liveRow.locator('[data-motion="moving"]')).toHaveCount(0);
@@ -130,6 +138,10 @@ test("one ledger subscription links a child question to its task and updates its
   await expect(page.locator("body")).toHaveAttribute("data-opened-child", "child");
   await page.getByRole("button", { name: "Fixture: return result" }).click();
   await expect(region).toContainText("The redirect needs a guard.");
+  await expect(region).toContainText("Delivery to parent not confirmed");
+  await page.getByRole("button", { name: "Fixture: commit parent turn" }).click();
+  await expect(region).toContainText("Included in a parent turn");
+  await expect(region.getByTestId("exchange-row")).toHaveCount(1);
   await expect(region.getByRole("button", { name: "Answer in the subagent task" })).toHaveCount(0);
   await expect(liveRow.locator('[data-motion="moving"]')).toHaveCount(0);
   await liveRow.getByRole("button", { name: "View result" }).click();

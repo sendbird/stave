@@ -1,3 +1,5 @@
+import { truncateTranscript } from "./truncate-transcript";
+import type { TruncationBoundary } from "../../src/lib/task-context/conversation-truncation";
 import { SHARED_MCP_PROVIDERS, type SharedMcpOutcome, type SharedMcpStatus } from "../../src/lib/providers/shared-mcp";
 import { readMessageIdTurnId } from "../../src/lib/session/message-id";
 import { manageStoredTarsNotification } from "./tars-notification-policy";
@@ -1291,36 +1293,8 @@ export class SqliteStore {
     return rows.map((row) => this.mapTaskMessageRow({ ...args, row }));
   }
 
-  truncateTaskMessagesAfter(args: {
-    before?: true;
-    workspaceId: string;
-    taskId: string;
-    messageId: string;
-  }) {
-    const persistedMessageId = `${args.workspaceId}:${args.taskId}:${args.messageId}`;
-    const target = this.db
-      .prepare(
-        `
-        SELECT rowid
-        FROM messages
-        WHERE id = ? AND workspace_id = ? AND task_id = ?
-      `,
-      )
-      .get(persistedMessageId, args.workspaceId, args.taskId) as
-      { rowid: number } | undefined;
-    if (!target) {
-      return { ok: false, removedCount: 0 };
-    }
-
-    const result = this.db
-      .prepare(
-        `
-        DELETE FROM messages
-        WHERE workspace_id = ? AND task_id = ? AND rowid ${args.before ? ">=" : ">"} ?
-      `,
-      )
-      .run(args.workspaceId, args.taskId, target.rowid);
-    return { ok: true, removedCount: result.changes };
+  truncateTaskMessagesAfter(args: TruncationBoundary) {
+    return truncateTranscript(this.db, args);
   }
 
   listWorkspaceSummaries(): PersistenceWorkspaceSummary[] {

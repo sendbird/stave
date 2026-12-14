@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { describeChecks } from "../src/lib/agent-runs/briefing-evidence";
 import { createLocalMcpReachabilityProbe } from "../electron/host-service/supervision/local-mcp-reachability";
 import {
   AGENT_RUN_REPLY_LANGUAGE_RULE,
@@ -361,4 +362,45 @@ test("execution context includes current feedback without truncating role and bu
   expect(context).not.toContain("Remaining supervised turns");
   aggregate.stages[1]!.detail = "x".repeat(20_000);
   expect(describeAgentRunExecutionContext(aggregate)).toContain("Respect fixed models, role access and spending limits");
+});
+
+test("long check histories keep both a failure and the latest check as complete JSON", () => {
+  const run = atBuild();
+  const parts = Array.from({ length: 100 }, (_, i) => ({
+    type: "tool_use", toolUseId: "call-" + i, toolName: "Bash", state: "output-available",
+    input: JSON.stringify({ command: i === 99 ? "final " + "\u0001".repeat(990) : "bun test suite-" + i }),
+    exitCode: i === 0 ? 1 : 0,
+  }));
+  const facts = extractStageFacts({ messages: [{ turnId: "turn-1", parts }], turnIds: new Set(["turn-1"]),
+    diff: { filesChanged: 0, insertions: 0, deletions: 0 } });
+  run.stages[1] = AgentRunStageRecordSchema.parse({ ...run.stages[1], facts });
+  const context = describeAgentRunExecutionContext(run);
+  const observed = context.split("Observed checks: ")[1]!;
+  expect(observed.length).toBeLessThanOrEqual(3000);
+  const rows = JSON.parse(observed);
+  expect(rows[0]).toMatchObject({ toolCallId: "call-0", outcome: "failed" });
+  expect(rows.at(-1)).toMatchObject({ toolCallId: "call-99", outcome: "succeeded", excerpt: true });
+  expect(context).toContain(`Checks omitted: ${100 - rows.length}`);
+  expect(facts.commands).toHaveLength(100);
+});
+
+test("a large report still carries its verdict and criterion status in a readable excerpt", () => {
+  const run = atBuild();
+  const report = { ...COMPLETE_REPORT, reviewVerdict: "changes-requested" as const, summary: "검토 결과".repeat(800) };
+  run.stages[1] = { ...run.stages[1]!, report };
+  const text = describeAgentRunExecutionContext(run).split("Latest report: ")[1]!;
+  expect(text.length).toBeLessThanOrEqual(3000);
+  expect(JSON.parse(text)).toMatchObject({ excerpt: true, reviewVerdict: "changes-requested", criterionCounts: { unverified: 1 } });
+});
+
+test("a later successful retry is not lost behind an older failure", () => {
+  const retry = { command: "bun test retry", toolCallId: "retry", exitCode: 0 };
+  const rows = [
+    { ...retry, toolCallId: "failure", exitCode: 1 }, retry,
+    ...Array.from({ length: 90 }, (_, i) => ({ command: "bun test suite-" + i, toolCallId: null, exitCode: 0 })),
+  ];
+  const observed = JSON.parse(describeChecks(rows).split("Observed checks: ")[1]!);
+  expect(observed).toContainEqual(retry);
+  expect(observed.at(-1)).toEqual(rows.at(-1));
+  expect(describeChecks([retry])).toBe(`Observed checks: ${JSON.stringify([retry])}`);
 });

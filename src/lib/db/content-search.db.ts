@@ -14,12 +14,16 @@ export async function searchTaskContent(args: SearchTaskContentArgs): Promise<Se
     const parsed=SearchTaskContentArgsSchema.parse(args);
     const found=[];
     if(!parsed.statusOnly) for(const workspace of await listWorkspaceSummaries()) {
+      // Browser-only snapshots have no verified repository ownership.
+      if (parsed.repositoryPath) continue;
       if(parsed.workspaceId && parsed.workspaceId!==workspace.id) continue;
       const snapshot=await loadWorkspaceSnapshot({workspaceId:workspace.id});
       if(!snapshot) continue;
       for(const task of snapshot.tasks) {
         if(parsed.taskId && parsed.taskId!==task.id) continue;
-        const hits=mergeWholeTaskFindResults([],snapshot.messagesByTask[task.id] ?? [],parsed.query,task.id,workspace.id);
+        const messages = (snapshot.messagesByTask[task.id] ?? []).filter((message) =>
+          !parsed.since || Date.parse(message.startedAt ?? message.completedAt ?? "") >= Date.parse(parsed.since));
+        const hits=mergeWholeTaskFindResults([],messages,parsed.query,task.id,workspace.id);
         for(const hit of parsed.taskId ? hits : hits.slice(0,1)) found.push({...hit,title:task.title,provider:task.provider,workspaceName:workspace.name,updatedAt:task.updatedAt,state:task.archivedAt ? "archived" as const : "new" as const,matchCount:parsed.taskId ? 1 : hits.length});
       }
     }

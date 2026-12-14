@@ -625,6 +625,8 @@ export function PromptInput(args: PromptInputProps) {
                       />
                     ) : null}
                     <PromptLexicalEditor
+                      key={args.editorHistoryScope}
+                      historyScope={args.editorHistoryScope}
                       ref={promptEditorRef}
                       plainText={plainText}
                       invalid={invalid} errorMessageId={invalid ? errorMessageId : undefined}
@@ -841,6 +843,7 @@ export function PromptInput(args: PromptInputProps) {
               />
             ) : null}
             <PromptInputActions
+              draftActions={args.draftActions}
               attachmentsEnabled={attachmentsEnabled}
               sideQuestionControl={toolbarFit.sideQuestion}
               contextMeter={contextMeter}

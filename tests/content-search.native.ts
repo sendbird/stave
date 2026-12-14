@@ -33,6 +33,14 @@ try {
   for (const mode of ["fts5-trigram","fts5","like"] as ContentSearchIndexMode[]) {
     const {db,source,task,message}=setup();task.run("w:t","Task","2026-11-16",null);
     const index=new ContentSearchStore(db,source,{mode,schedule:false});assert.equal(index.mode,mode);
+    const since = "2026-11-14T00:00:00.000Z";
+    message.run("w:t:old","t","earlyneedle",JSON.stringify({startedAt:"2026-11-10T00:00:00Z"}));
+    message.run("w:t:new","t","laterneedle",JSON.stringify({startedAt:"2026-11-15T00:00:00Z"}));
+    assert.equal(results(index,"earlyneedle",{since}).results.length,0);
+    assert.equal(results(index,"laterneedle",{since,repositoryPath:"/tmp/project"}).results.length,1);
+    assert.equal(results(index,"laterneedle",{repositoryPath:"/tmp/parent-project"}).results.length,0);
+    assert.equal(results(index,"laterneedle",{since,taskId:"t",workspaceId:"w"}).results.length,1);
+    db.exec("DELETE FROM messages");
     message.run("w:t:m","t","내보내기 재시도 export retry",null);
     assert.equal(results(index,"내보내").results.length,1);assert.equal(results(index,"보내").results.length,1);assert.equal(results(index,"xpor").results.length,1);
     assert.equal(results(index,"export").results[0]?.parentTaskId,"parent");

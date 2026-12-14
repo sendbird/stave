@@ -52,7 +52,7 @@ export function summarizeApprovalRequest(
 ): string {
   const input = part.input?.trim() ?? "";
   const summary = input
-    ? deriveTraceToolSummary({ toolName: part.toolName, input })
+    ? deriveTraceToolSummary({ toolName: part.toolName, input, surface: "approval" })
     : null;
   if (summary?.text) {
     return summary.text;

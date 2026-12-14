@@ -747,6 +747,7 @@
     "finished": "완료",
     "workedFor": "{{time}} 동안 작업",
     "foldedSteps_other": "{{steps}}개 단계",
+    "failedTools_other": "실패한 호출 {{count}}건",
     "title": "시스템",
     "title2": "시스템",
     "baseTitle": "하위 에이전트",
@@ -788,6 +789,9 @@
     "openChild": "작업 열기",
     "noResult": "기록된 결과 없음",
     "resultReceived": "결과 도착",
+    "carried": "부모 작업에 전달됨",
+    "unconfirmed": "부모 작업에 전달됐는지 미확인",
+    "unreadChild": "{{receipt}} · 작업 안 읽음",
     "needsAnswer": "하위 작업에서 답변하기",
     "needsApproval": "하위 작업에서 승인 검토하기",
     "questionTitle": "질문"

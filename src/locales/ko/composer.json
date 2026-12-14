@@ -1,4 +1,32 @@
 {
+  "editing": {
+    "paused": "일시 정지됨",
+    "tools": "초안과 최근 모델",
+    "park": "창을 닫을 때까지 임시 보관",
+    "restore": "임시 보관한 초안 복원",
+    "swap": "임시 보관한 초안과 맞바꾸기",
+    "recent": "이 계정의 최근 모델",
+    "unavailable": "모델 또는 추론 강도 사용 불가",
+    "busy": "실행이 끝난 후 변경 가능",
+    "manual": "재시작 후 일시 정지됨. 직접 재개하세요.",
+    "automatic": "사용량 제한에 도달해 초기화 시 다시 시도합니다.",
+    "limit": "사용량 제한에 도달해 재개 시점을 선택해야 합니다.",
+    "source": "{{title}} · 답변 {{id}}",
+    "quote": "선택한 구절 또는 답변 전체를 다음 요청에 인용",
+    "ask": "이 하위 작업 답변에 관해 보조 질문",
+    "shorten": "더 짧은 구절을 선택하거나 보조 질문을 줄이세요.",
+    "mark": "이 지점 표시",
+    "unmark": "표시 해제",
+    "next": "다음 표시",
+    "back": "돌아가기",
+    "all": "전체 저장소",
+    "filter": "저장소 이름이나 경로 검색",
+    "empty": "일치하는 저장소가 없습니다",
+    "period": "메시지 시각과 작업 활동 기간",
+    "any": "전체 기간",
+    "week": "7일",
+    "month": "30일"
+  },
   "pastedText": {
     "label": "붙여넣은 텍스트 · {{size}}",
     "attachAsFile": "파일로 첨부",
@@ -821,6 +849,8 @@
     "recordNone": "이 작업에는 아직 인계 기록이 없습니다."
   },
   "shelfPlan": {
+    "remaining": "남은 계획",
+    "toggleProgress": "{{action}} (전체 {{total}}개 중 {{done}}개 완료)",
     "showDone_other": "완료 {{count}}개 보기",
     "hideDone": "완료 숨기기",
     "showPlan": "계획 보기",

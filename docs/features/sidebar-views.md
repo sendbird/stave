@@ -15,6 +15,14 @@ Above either view, the sidebar's top navigation holds **Bridge**,
 **Agents** with each agent at work and the number of things that need you (its
 **Performance** tab compares ended runs), and **AI usage**.
 
+In **Repositories**, collapse a project to see how many tasks are waiting
+for an answer, approval or sign-off. Select the number to open the most
+urgent request. Two requests for the same task count once here. Expand the
+project to see its full set of alerts.
+
+Pin an open task to return to it after reading it. A filled pin stays until
+you unpin the task. Pinning leaves unread, review and execution states alone.
+
 ## When To Use It
 
 - Use `Repositories` when you know where you are going — you want a specific

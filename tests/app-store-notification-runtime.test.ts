@@ -110,6 +110,44 @@ describe("the shared notification sound", () => {
     expect(playCustom).not.toHaveBeenCalled();
   });
 
+  test("a workspace pause keeps successful completions in history and alerts for every exception", async () => {
+    const native = mock(async () => ({ ok: true }));
+    const storage = new Map<string, string>();
+    globalThis.window = {
+      localStorage: {
+        getItem: (key: string) => storage.get(key) ?? null,
+        setItem: (key: string, value: string) => storage.set(key, value),
+        removeItem: (key: string) => storage.delete(key),
+      },
+      dispatchEvent: () => true,
+      api: { notifications: { showNative: native } },
+    } as unknown as Window & typeof globalThis;
+    const { setCompletionPause, completionPauseUntil } = await import("@/lib/notifications/completion-pause");
+    const expiry = setCompletionPause("ws-1", true);
+    expect(completionPauseUntil("ws-1", expiry - 1)).toBe(expiry);
+    expect(completionPauseUntil("ws-1", expiry)).toBe(0);
+    const subject = runtime({ nativeNotificationsEnabled: true });
+    const send = async (kind: AppNotificationCreateInput["kind"], workspaceId = "ws-1") => {
+      await subject.persistNotifications([{ ...notification(kind), workspaceId }]);
+    };
+    await send("task.turn_completed");
+    await send("agent_run.completed");
+    expect(subject.readState().notifications).toHaveLength(2);
+    expect(playPreset).not.toHaveBeenCalled();
+    expect(showToast).not.toHaveBeenCalled();
+    expect(native).not.toHaveBeenCalled();
+    await send("task.turn_completed", "ws-2");
+    await send("task.turn_failed");
+    await send("task.user_input_requested");
+    await send("task.approval_requested");
+    await send("agent_run.blocked");
+    setCompletionPause("ws-1", false);
+    await send("task.turn_completed");
+    expect(playPreset).toHaveBeenCalledTimes(6);
+    expect(showToast).toHaveBeenCalledTimes(6);
+    expect(native).toHaveBeenCalledTimes(6);
+  });
+
   test("a repeated agent-run notification is not announced again", async () => {
     const subject = runtime();
     await subject.persistNotifications([notification("agent_run.blocked")]);

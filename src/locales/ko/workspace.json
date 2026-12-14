@@ -1139,6 +1139,13 @@
     "saveMyVersion": "내 버전으로 저장"
   },
   "workspaceSidebarRows": {
+    "pauseCompletions": "완료 알림 1시간 쉬기",
+    "resumeCompletions": "완료 알림 다시 받기 ({{time}}까지 중지)",
+    "completionsPaused": "{{time}}까지 완료 알림을 쉽니다",
+    "pauseExceptions": "승인 요청, 질문, 실패는 계속 알립니다.",
+    "completionsResumed": "완료 알림을 다시 받습니다",
+    "pauseFailed": "완료 알림 설정을 바꾸지 못했습니다",
+    "openRequest_other": "{{name}}에서 응답을 기다리는 작업 {{count}}개. {{title}} 열기",
     "openingWorkspace": "워크스페이스 여는 중…",
     "default": "기본",
     "previewUnavailable": "미리 보기를 사용할 수 없습니다",

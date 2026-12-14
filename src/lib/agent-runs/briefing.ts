@@ -1,3 +1,4 @@
+import { describeChecks, describeReport } from "./briefing-evidence";
 import { i18n } from "@/i18n/runtime";
 /**
  * What an agent run tells the lead task's agent: the stage prompt, the reminder
@@ -294,8 +295,8 @@ export function describeAgentRunExecutionContext(aggregate: AgentRunAggregate): 
       ? [`${REVIEW_FOLLOW_UP} ${record.attemptContext.scope.slice(0, 2000)}`]
       : []),
     ...(record.feedback ? [`Requested changes: ${record.feedback.slice(0, 2000)}`] : []),
-    ...(record.report ? [`Latest report: ${JSON.stringify(record.report).slice(0, 3000)}`] : []),
-    ...(record.facts ? [`Observed checks: ${JSON.stringify(record.facts.commands).slice(0, 3000)}`] : []),
+    ...(record.report ? [`Latest report: ${describeReport(record.report)}`] : []),
+    ...(record.facts ? [describeChecks(record.facts.commands)] : []),
   ].join("\n");
 }
 

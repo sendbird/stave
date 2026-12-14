@@ -12,6 +12,7 @@ import { subagentCardStyles } from "./subagent-card.styles";
 import { GitBranch, PanelRight } from "lucide-react";
 import { openExchangeProgress } from "@/components/agent-progress/open-agent-progress";
 import { useAppStore } from "@/store/app.store";
+import { useTaskUnread } from "@/lib/task-read-state-client";
 import { selectMessageSubagents } from "@/lib/delegation/message-subagents";
 import { describeSubagentState, subagentResultLine, type SubagentMessage } from "@/lib/delegation/subagent-summary";
 import { useTranscriptDelegations } from "./transcript-delegations-context";
@@ -53,6 +54,14 @@ function ResultRow({ exchange, blockedKind, onViewProgress }: {
   const [error, setError] = useState<string>();
   const [opening, setOpening] = useState(false);
   const live = isDelegationExchangeLive(exchange);
+  const delivery = !live && onViewProgress ? exchange.ref.resultCarried : undefined;
+  const unread = useTaskUnread(
+    delivery === undefined ? "" : exchange.ref.delegatedWorkspaceId ?? "",
+    delivery === undefined ? "" : exchange.ref.delegatedTaskId ?? "",
+  );
+  const receipt = delivery === undefined ? undefined : delivery
+    ? i18n.t("session:assistantTrace.carried")
+    : i18n.t("session:assistantTrace.unconfirmed");
   const now = useNow(live && exchange.timing.observed !== false, 1_000);
   const status = exchange.outcome.status === "returned"
     ? i18n.t("session:assistantTrace.resultReceived") : describeSubagentState(exchange);
@@ -82,7 +91,8 @@ function ResultRow({ exchange, blockedKind, onViewProgress }: {
     {i18n.t("session:agentProgress.panel.viewProgress")}
   </Button> : null;
   return <SubagentExchangeCard exchange={exchange} nowMs={now} status={status}
-    preview={preview} statusNote={error}
+    preview={preview} statusNote={error ?? (receipt && unread
+      ? i18n.t("session:assistantTrace.unreadChild", { receipt }) : receipt)}
     extraActions={openChild || viewProgress ? <>{openChild}{viewProgress}</> : undefined}
   />;
 }

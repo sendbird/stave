@@ -44,6 +44,9 @@ export const ConversationTurnRail = forwardRef<
   const previewRef = useRef<HTMLElement>(null);
   const triggerRefs = useRef(new Map<string, HTMLElement>());
   const suppressNextFocusPreviewRef = useRef(false);
+  const [marks, setMarks] = useState<Set<string>>(() => new Set());
+  const [origin, setOrigin] = useState<string>();
+  useEffect(() => { setMarks(new Set()); setOrigin(undefined); }, [props.taskId]);
   const [railHovered, setRailHovered] = useState(false);
   const [hoveredMessageId, setHoveredMessageId] = useState<string | null>(null);
   const [focusedMessageId, setFocusedMessageId] = useState<string | null>(null);
@@ -358,6 +361,7 @@ export const ConversationTurnRail = forwardRef<
                   setPinnedMessageId((current) =>
                     current === item.messageId ? null : item.messageId,
                   );
+                  setOrigin((current) => current ?? activeMessageId);
                   props.onNavigate(item);
                 }}
                 onKeyDown={(event) => handleTriggerKeyDown(event, index)}
@@ -432,6 +436,34 @@ export const ConversationTurnRail = forwardRef<
                 }
               }}
             />
+            <div className={sx(styles.markActions)}>
+              <AuiButton size="sm" variant="quiet" aria-pressed={marks.has(renderedItem.messageId)}
+                onClick={() => setMarks((current) => {
+                  const next = new Set(current);
+                  if (!next.delete(renderedItem.messageId)) next.add(renderedItem.messageId);
+                  return next;
+                })}>
+                {marks.has(renderedItem.messageId) ? i18n.t("composer:editing.unmark") : i18n.t("composer:editing.mark")}
+              </AuiButton>
+              {marks.size > 0 ? <AuiButton size="sm" variant="quiet" onClick={() => {
+                const from = props.items.indexOf(renderedItem);
+                const next = [...props.items.slice(from + 1), ...props.items.slice(0, from + 1)]
+                  .find((item) => marks.has(item.messageId));
+                if (!next) return;
+                setOrigin((current) => current ?? activeMessageId);
+                focusItem(props.items.indexOf(next));
+                setHoveredMessageId(null);
+                props.onNavigate(next);
+              }}>{i18n.t("composer:editing.next")}</AuiButton> : null}
+              {origin && itemByMessageId.has(origin) ? <AuiButton size="sm" variant="quiet" onClick={() => {
+                const previous = itemByMessageId.get(origin);
+                if (!previous) return;
+                setOrigin(undefined);
+                setHoveredMessageId(null);
+                focusItem(props.items.indexOf(previous));
+                props.onNavigate(previous);
+              }}>{i18n.t("composer:editing.back")}</AuiButton> : null}
+            </div>
             <p className={sx(styles.previewHint)}>
               {i18n.t("session:conversationTurnRail.conversationTurnRail4")}</p>
           </div>

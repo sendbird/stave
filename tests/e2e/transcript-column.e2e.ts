@@ -28,7 +28,7 @@ async function seedConversation(page: Page) {
         { id: "u1", role: "user", model: "", providerId: "user", content: "Move the sidebar flag into the store.", parts: [{ type: "text", text: "Move the sidebar flag into the store." }] },
         { id: "a1", role: "assistant", model: "claude-sonnet-4-5", providerId: "claude-code", content: "", parts: [...toolParts, { type: "text", text: `Moved the sidebar flag into the window store so it survives workspace switches.\n\n${longList}` }] },
         { id: "u2", role: "user", model: "", providerId: "user", content: "Great. Now run the full e2e suite for the shell and fix anything that breaks.", parts: [{ type: "text", text: "Great. Now run the full e2e suite for the shell and fix anything that breaks." }] },
-        { id: "a2", role: "assistant", model: "claude-sonnet-4-5", providerId: "claude-code", content: "", startedAt: "2026-07-25T00:01:00.000Z", completedAt: "2026-07-25T00:01:42.000Z", parts: [...toolParts, { type: "text", text: "One spec asserted the old 280px sidebar width, so I updated the expectation and re-ran the suite." }] },
+        { id: "a2", turnId: "second", role: "assistant", model: "claude-sonnet-4-5", providerId: "claude-code", content: "", startedAt: "2026-07-25T00:01:00.000Z", completedAt: "2026-07-25T00:01:42.000Z", parts: [...toolParts, { type: "text", text: "One spec asserted the old 280px sidebar width, so I updated the expectation and re-ran the suite." }] },
       ];
       const snapshot = {
         activeTaskId: taskId,
@@ -163,4 +163,36 @@ test.describe("transcript column", () => {
     await page.waitForTimeout(450);
     expect(Math.abs((await trigger.boundingBox())!.y - before)).toBeLessThanOrEqual(1);
   });
+});
+
+test("only a visible completion in the active task can omit its toast", async ({ page }) => {
+  await seedConversation(page);
+  await openConversation(page, 1280);
+  await page.bringToFront();
+  const visible = () => page.evaluate(async (taskId) => {
+    const { isViewingCompletion } = await import("/src/lib/notifications/visible-completion.ts");
+    const { useAppStore } = await import("/src/store/app.store.ts");
+    const state = useAppStore.getState();
+    const item = { kind: "task.turn_completed", taskId, turnId: "second", workspaceId: "ws-main" };
+    return [
+      isViewingCompletion(state, item),
+      isViewingCompletion(state, { ...item, kind: "task.turn_failed" }),
+      isViewingCompletion(state, { ...item, kind: "task.user_input_requested" }),
+      isViewingCompletion(state, { ...item, taskId: "other" }),
+      isViewingCompletion(state, { ...item, workspaceId: "other" }),
+    ];
+  }, TASK_ID);
+  await expect.poll(visible).toEqual([true, false, false, false, false]);
+  await page.evaluate(() => {
+    const overlay = document.createElement("dialog");
+    overlay.style.cssText = "width:100vw;height:100vh";
+    document.body.append(overlay);
+    overlay.showModal();
+  });
+  expect((await visible())[0]).toBe(false);
+  await page.evaluate(() => {
+    document.querySelector("dialog")!.close();
+    document.querySelector("[data-transcript-scroller]")!.scrollTop = 0;
+  });
+  expect((await visible())[0]).toBe(false);
 });

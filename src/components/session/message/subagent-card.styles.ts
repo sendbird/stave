@@ -33,5 +33,5 @@ export const subagentCardStyles = stylex.create({
   historyItem: { display: "flex", alignItems: "flex-start", gap: vars["--aui-space-8"], minWidth: 0, paddingInline: vars["--aui-space-8"] },
   historyText: { minWidth: 0, overflowWrap: "anywhere" },
   detail: { backgroundColor: vars["--aui-color-surface"], border: `${vars["--aui-border-width-hairline"]} solid ${vars["--aui-color-border"]}`, borderRadius: vars["--aui-radius-panel"], padding: vars["--aui-space-12"], minWidth: 0 },
-  note: { fontSize: vars["--aui-font-size-caption"], color: vars["--aui-color-text-muted"], paddingInline: vars["--aui-space-8"], margin: 0 },
+  note: { fontSize: vars["--aui-font-size-body"], color: vars["--aui-color-text-muted"], paddingInline: vars["--aui-space-8"], margin: 0 },
 });
