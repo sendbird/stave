@@ -1427,6 +1427,7 @@ export async function createWorkspaceForLocalMcp(
 }
 
 export async function createWorkspace(args: {
+  origin?: import("../persistence/task-workspace-origins").WorkspaceOrigin;
   signal?: AbortSignal;
   /** Trusted Tars retry of a previously prepared, deterministic worktree. */
   recoverExistingWorktree?: boolean;
@@ -1463,10 +1464,7 @@ export async function createWorkspace(args: {
   const workspaceDisplayName = args.label?.trim() || baseName;
 
   const workspacePath = `${repositoryPath}/.stave/workspaces/${toWorkspaceFolderName({ branch: branchName, unique: true })}`;
-  const workspaceId = buildImportedWorktreeWorkspaceId({
-    repositoryPath,
-    worktreePath: workspacePath,
-  });
+  const workspaceId = buildImportedWorktreeWorkspaceId({ repositoryPath, worktreePath: workspacePath });
   const fromCommit = args.mode === "branch" ? args.fromCommit?.trim() : undefined;
   let baseBranch =
     fromCommit || args.fromBranch?.trim() ||
@@ -1561,10 +1559,16 @@ export async function createWorkspace(args: {
     }
   }
 
+  const store = ensureHostServicePersistenceReady();
+  const requestId = args.origin && !recovering
+    ? store.delegatedAnswers.origins.reserve({ ...args.origin, workspaceId, repositoryPath, path: workspacePath, branch: branchName }) : null;
   if (!recovering) {
     const failure = await createGitWorktree({ cwd: repositoryPath, branch: branchName, path: workspacePath, baseRef }, runGit);
     args.signal?.throwIfAborted();
-    if (failure) throw new WorktreeCreationError(failure);
+    if (failure) {
+      if (requestId) store.delegatedAnswers.origins.discard(requestId);
+      throw new WorktreeCreationError(failure);
+    }
     const seed = await seedWorktreeDependencies({ sourcePath: repositoryPath, workspacePath, skipRootNodeModules: useRootNodeModulesSymlink, signal: args.signal });
     if (seed.status === "fallback") notices.push({ level: "warning", message: i18n.t("workspace:dependencyCopyFallback") });
   }
@@ -1609,13 +1613,8 @@ export async function createWorkspace(args: {
 
   args.signal?.throwIfAborted();
 
-  const store = ensureHostServicePersistenceReady();
   const snapshot = createEmptyWorkspaceSnapshot();
-  store.upsertWorkspace({
-    id: workspaceId,
-    name: workspaceDisplayName,
-    snapshot: snapshot as never,
-  });
+  store.upsertWorkspace({ id: workspaceId, name: workspaceDisplayName, snapshot: snapshot as never });
   cacheWorkspaceSession(
     workspaceId,
     buildWorkspaceSessionState({ snapshot: snapshot as never }),
@@ -1629,7 +1628,7 @@ export async function createWorkspace(args: {
     }),
     result: undefined,
   }));
-  // Notify only after saving so a renderer refresh finds the new workspace.
+  if (requestId) store.delegatedAnswers.origins.registered(requestId);
   localMcpEventListener?.({ type: "workspace-changed", payload: { workspaceId, repositoryPath } });
 
   const notice = buildWorkspaceCreationNotice({ notices });
@@ -1775,6 +1774,7 @@ async function runTaskImpl(args: {
 
   if (!task) {
     const taskId = delegationTaskId ?? randomUUID();
+    if (args.spawnedBy && !delegationTaskId) ensureHostServicePersistenceReady().delegatedAnswers.origins.spawn(args.spawnedBy.taskId, args.workspaceId, taskId);
     task = {
       id: taskId,
       title: args.title?.trim() || buildTaskTitleFromPrompt(args.prompt),

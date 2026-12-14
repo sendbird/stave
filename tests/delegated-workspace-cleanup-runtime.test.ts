@@ -26,3 +26,7 @@ test("delegated child workspaces nest across a restart and are archived only onc
 test("unclaimed delegated checkouts are archived only when unowned and clean, keeping the branch", () => {
   runCleanupFixture("--unclaimed");
 }, 60_000);
+
+test("task wrap-up checks approval against live delegation, checkout, merge and task ownership", () => {
+  runCleanupFixture("--task");
+}, 60_000);

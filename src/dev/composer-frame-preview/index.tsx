@@ -1,4 +1,5 @@
 import { createPastedTextFileAccess, reconcilePastedTextPaths } from "@/components/session/chat-input.attachments";
+import { installCleanupFixture } from "../command-palette-preview/cleanup-fixture";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { applyAppLocale } from "@/i18n";
 import {
@@ -508,6 +509,13 @@ export function ComposerFramePreviewApp() {
   }, []);
   useLayoutEffect(() => {
     seedShelfCase({ caseId, placement, detailsOpen: previewParams.get("open") === "1" });
+    if (previewParams.has("cleanupPreview") && !window.api?.workspaceCleanup) {
+      window.api = { ...window.api, runs: { ...window.api?.runs,
+        listDelegatedTasks: async () => [],
+        taskWorkspaceSummary: async () => ({ ids: ["cleanup-one", "cleanup-dirty"], suggested: previewParams.get("cleanupPreview") === "1" }),
+      } } as typeof window.api;
+      installCleanupFixture();
+    }
     if (CHILD_REQUEST_SETTLED || CHILD_REQUEST_LIVE) seedChildRequest();
     if (previewParams.get("attachments") === "all") {
       // One chip of each context kind, so the shared chip shape can be compared.

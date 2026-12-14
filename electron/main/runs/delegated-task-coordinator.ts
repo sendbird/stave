@@ -215,6 +215,7 @@ export interface DelegatedTaskHostPort {
     workspaceId: string;
   }): Promise<DelegatedTaskWorkspaceLocation | null>;
   createWorkspace(args: {
+    origin: import("../../persistence/task-workspace-origins").WorkspaceOrigin;
     repositoryPath: string;
     name: string;
     fromBranch?: string;
@@ -1332,6 +1333,7 @@ export function createDelegatedTaskCoordinator(
   };
 
   const resolveChildWorkspace = async (args: {
+    parentTaskId: string;
     workspace: Extract<DelegateTaskArgs["workspace"], { mode: "new-worktree" }>;
     parentWorkspace: DelegatedTaskWorkspaceLocation;
     generatedName?: boolean;
@@ -1339,6 +1341,7 @@ export function createDelegatedTaskCoordinator(
     const { name, fromBranch } = args.workspace;
     const create = (name: string) => dependencies.host.createWorkspace({
       repositoryPath: args.parentWorkspace.repositoryPath, name, fromBranch,
+      origin: { source: "delegate", parentTaskId: args.parentTaskId, parentWorkspaceId: args.parentWorkspace.workspaceId },
     });
     try {
       return await create(name);
@@ -1778,7 +1781,7 @@ export function createDelegatedTaskCoordinator(
     let delegatedWorkspaceId = existingSummary?.delegatedWorkspaceId ?? parentWorkspace.workspaceId;
     if (!existingSummary && args.workspace.mode === "new-worktree") {
       try {
-        const workspace = await resolveChildWorkspace({ workspace: args.workspace, parentWorkspace, generatedName: defaults.generatedWorkspaceName });
+        const workspace = await resolveChildWorkspace({ parentTaskId: args.parentTaskId, workspace: args.workspace, parentWorkspace, generatedName: defaults.generatedWorkspaceName });
         ticket.prepared = { workspace, ledger, runId, stepId };
         delegatedWorkspaceId = workspace.workspaceId;
       } catch (error) {

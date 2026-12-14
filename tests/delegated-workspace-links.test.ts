@@ -124,3 +124,83 @@ describe("delegated workspace links from the run ledger", () => {
     expect(answers.listWorkspaceLinks()[0]!.phase).toBe("completed");
   });
 });
+
+describe("task workspace provenance", () => {
+  function setup() {
+    const fixture = open();
+    const { db, workspace, answers } = fixture;
+    db.exec(`
+      CREATE TABLE app_state (key TEXT PRIMARY KEY, value_json TEXT);
+      CREATE TABLE messages (workspace_id TEXT, task_id TEXT, role TEXT, message_json TEXT);
+    `);
+    workspace("parent", "top", "other", "helper");
+    workspace("draft", "draft-task");
+    workspace("nested");
+    workspace("separate");
+    const ids = ["parent", "draft", "nested", "separate"];
+    const checkout = (workspaceId: string) => ({
+      workspaceId, path: "/tmp/project/" + workspaceId, branch: workspaceId, repositoryPath: "/tmp/project",
+    });
+    db.prepare("INSERT INTO app_state VALUES ('project_registry', ?)").run(JSON.stringify([{
+      repositoryPath: "/tmp/project", workspaces: ids.map(id => ({ id })),
+      workspacePathById: Object.fromEntries(ids.map(id => [id, checkout(id).path])),
+      workspaceBranchById: Object.fromEntries(ids.map(id => [id, id])),
+    }]));
+    const reserve = (id: string, parentTaskId = "top", parentWorkspaceId = "parent", source: "independent" | "create" | "delegate" = "create") =>
+      answers.origins.reserve({ ...checkout(id), parentTaskId, parentWorkspaceId, source });
+    return { ...fixture, reserve, checkout };
+  }
+
+  test("a colliding attempt cannot erase an earlier checkout or enroll it in automatic cleanup", () => {
+    const { answers, db, reserve } = setup();
+    const first = reserve("nested");
+    expect(answers.taskWorkspaces("top")[0]?.protected).toBe(true);
+    answers.origins.registered(first);
+    const second = reserve("nested", "other");
+    answers.origins.discard(second);
+    const reopened = new DelegatedAnswerStore(db);
+    expect(reopened.taskWorkspaces("other")).toEqual([]);
+    expect(reopened.taskWorkspaces("top")).toMatchObject([{ workspaceId: "nested", protected: false }]);
+    expect(reopened.origins.sidebarLinks()).toMatchObject([{ parentTaskId: "top", childWorkspaceId: "nested", source: "creation" }]);
+    expect(reopened.listWorkspaceLinks()).toEqual([]);
+  });
+
+  test("walks through a same-workspace delegate and an archived ordinary handoff, excludes sibling work", () => {
+    const { db, answers, reserve, delegate } = setup();
+    delegate("top", "helper", "parent", "helper");
+    answers.origins.registered(reserve("draft", "helper"));
+    answers.origins.spawn("helper", "draft", "draft-task");
+    answers.origins.registered(reserve("nested", "draft-task", "draft"));
+    answers.origins.registered(reserve("separate", "other"));
+    db.exec("INSERT INTO workspace_archives (workspace_id,repository_path,path,branch,name,archived_at) VALUES ('draft','/tmp/project','/tmp/project/draft','draft','draft','now')");
+    expect(answers.taskWorkspaces("top")).toMatchObject([
+      { workspaceId: "draft", protected: false, depth: 1, archived: true },
+      { workspaceId: "nested", protected: false, depth: 2, archived: false },
+    ]);
+    expect(answers.taskWorkspaces("draft-task")).toMatchObject([{ workspaceId: "nested", protected: false, depth: 1 }]);
+  });
+
+  test("independent, detached and shared workspaces stay visible but protected", () => {
+    const { ledger, answers, reserve, delegate } = setup();
+    answers.origins.registered(reserve("separate", "top", "parent", "independent"));
+    answers.origins.registered(reserve("draft"));
+    answers.origins.registered(reserve("nested", "top", "parent", "delegate"));
+    const child = delegate("top", "detach", "nested");
+    ledger.cancelStep({ ...child, idempotencyKey: "stop", error: DELEGATED_TASK_DETACHED_REASON, now: NOW });
+    expect(answers.taskWorkspaces("top").map(item => item.protected)).toEqual([true, true, true]);
+    expect(answers.origins.sidebarLinks().map(link => link.childWorkspaceId)).toEqual(["draft"]);
+  });
+
+  test("old tool results require exact registered identity and never authorize an archive", () => {
+    const { db, answers, checkout } = setup();
+    const part = (id: string, workspacePath: string) => ({
+      type: "tool_use", state: "output-available", toolName: "mcp__stave_local__stave_create_workspace",
+      output: JSON.stringify([{ type: "text", text: JSON.stringify({ workspace: { ...checkout(id), workspacePath } }) }]),
+    });
+    db.prepare("INSERT INTO messages VALUES ('parent','top','assistant',?)").run(JSON.stringify({
+      parts: [part("draft", checkout("draft").path), part("nested", "/wrong"), part("parent", checkout("parent").path)],
+    }));
+    expect(answers.taskWorkspaces("top")).toMatchObject([{ workspaceId: "draft", protected: true }]);
+    expect(answers.origins.sidebarLinks()).toEqual([]);
+  });
+});

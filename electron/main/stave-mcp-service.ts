@@ -335,6 +335,7 @@ export async function registerRepository(args: {
 }
 
 export async function createWorkspace(args: {
+  origin?: import("../persistence/task-workspace-origins").WorkspaceOrigin;
   repositoryPath: string;
   name: string;
   label?: string;

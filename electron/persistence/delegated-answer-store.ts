@@ -5,6 +5,7 @@ import {
   type RunStepTarget,
 } from "../../src/lib/runs/run-domain";
 import { REVIEW_DELEGATION_KEY_PREFIX, buildDelegatedTaskRunId } from "../../src/lib/runs/delegated-task";
+import { TaskWorkspaceOrigins } from "./task-workspace-origins";
 import { listDelegatedWorkspaceLinks } from "./delegated-workspace-links";
 
 /**
@@ -53,9 +54,15 @@ const UNSETTLED = `step.target_json IS NOT NULL AND NOT EXISTS (SELECT 1 FROM de
 
 export class DelegatedAnswerStore {
   private readonly db: Database;
+  readonly origins: TaskWorkspaceOrigins;
+
+  taskWorkspaces(taskId: string) {
+    return this.origins.forTask(taskId);
+  }
 
   constructor(database: unknown, options: { now?: () => string } = {}) {
     this.db = database as Database;
+    this.origins = new TaskWorkspaceOrigins(this.db);
     this.db.exec(`
       CREATE TABLE IF NOT EXISTS delegated_answer_deliveries (
         run_id TEXT NOT NULL,

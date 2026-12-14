@@ -232,7 +232,8 @@ export function seedShelfCase(args: {
     },
   }));
   seedPreviewReviews(caseId);
-  const agentRun = agentRunFor(caseId);
+  const agentRun = caseId === "idle" && typeof window !== "undefined" && new URLSearchParams(window.location.search).get("cleanupPreview") === "agent"
+    ? buildAgentRunFixtures(new Date()).ready : agentRunFor(caseId);
   const key = agentRunTaskKey(PREVIEW_WORKSPACE_ID, PREVIEW_TASK_ID);
   useAgentRunsStore.setState({
     workspaceId: PREVIEW_WORKSPACE_ID,

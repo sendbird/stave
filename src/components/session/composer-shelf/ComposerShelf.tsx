@@ -1,5 +1,6 @@
 import { Button } from "@/components/aui/components/Button";
 import { ChevronDown, ChevronUp } from "lucide-react";
+import { TaskWrapUp, useTaskWrapUp } from "./TaskWrapUp";
 import { ShelfPlan } from "./ShelfPlan";
 import { i18n, useTranslation } from "@/i18n";
 import {
@@ -224,7 +225,8 @@ export const ComposerShelf = memo(function ComposerShelf(props: {
   const separateOpen = (Boolean(runRowSource) && detailOpenInline) || expandedPlan === planKey;
   const step = planItems.find((item) => item.status === "in_progress") ??
     planItems.find((item) => item.status === "pending");
-  const surfaceVisible = rows.length > 0 || separatePlan;
+  const wrapUp = useTaskWrapUp(taskId, !liveTurnId && !runLive && !queueCount && !cardOwnsFocus && !props.approvalShown && !limited);
+  const surfaceVisible = rows.length > 0 || separatePlan || Boolean(wrapUp);
   const shownBefore = useRef(false);
   useEffect(() => {
     shownBefore.current = surfaceVisible;
@@ -234,7 +236,7 @@ export const ComposerShelf = memo(function ComposerShelf(props: {
   }
   // Only the run line is left and it is on its way out: the whole shelf goes.
   const surfaceLeaving =
-    runSource === "turn" && turn.isLeaving && queueCount === 0 && !limited && reviewCount === 0 && !rows.includes("account");
+    !wrapUp && runSource === "turn" && turn.isLeaving && queueCount === 0 && !limited && reviewCount === 0 && !rows.includes("account");
 
   return (
     <section
@@ -351,6 +353,7 @@ export const ComposerShelf = memo(function ComposerShelf(props: {
           />
         </ShelfRow>
       ) : null}
+      {wrapUp && <ShelfRow joining={shownBefore.current}><TaskWrapUp model={wrapUp} /></ShelfRow>}
       {props.queue && queueCount > 0 ? (
         <ShelfRow joining={shownBefore.current}>
           <ShelfQueue {...props.queue} />

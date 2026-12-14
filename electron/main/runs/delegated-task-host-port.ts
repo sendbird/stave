@@ -51,6 +51,7 @@ export interface DelegatedTaskHostPortDependencies {
     }>
   >;
   createWorkspace: (args: {
+    origin: import("../../persistence/task-workspace-origins").WorkspaceOrigin;
     repositoryPath: string;
     name: string;
     mode: "branch";
@@ -226,8 +227,9 @@ export function createDelegatedTaskHostPort(
       return null;
     },
 
-    async createWorkspace({ repositoryPath, name, fromBranch }) {
+    async createWorkspace({ repositoryPath, name, fromBranch, origin }) {
       return dependencies.createWorkspace({
+        origin,
         repositoryPath,
         name,
         mode: "branch",

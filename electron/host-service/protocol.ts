@@ -567,7 +567,7 @@ export type HostAutomationAction =
 export interface HostServiceRequestMap {
   /** `runningAgentWorktrees` is added by main from Activity, never forwarded from the renderer. */
   "workspace.cleanup-preview": import("../../src/lib/workspace-cleanup-contract").WorkspaceCleanupPreviewArgs & { runningAgentWorktrees?: string[] };
-  "workspace.cleanup-list": { scanDisk?: boolean; requestId?: string; runningAgentWorktrees?: string[] };
+  "workspace.cleanup-list": { taskId?: string; scanDisk?: boolean; requestId?: string; runningAgentWorktrees?: string[] };
   "workspace.cleanup-cancel-list": { requestId: string };
   "workspace.cleanup-act": WorkspaceCleanupActArgs;
   "workspace.archive-unclaimed-delegation": import("../../src/lib/workspace-cleanup-contract").UnclaimedDelegationArchiveArgs;

@@ -1204,7 +1204,8 @@ contextBridge.exposeInMainWorld("api", {
       ipcRenderer.invoke("delegations:create", args, context),
     listDelegatedTasks: (args: DelegatedTaskListArgs): Promise<DelegatedTaskList> =>
       ipcRenderer.invoke("delegations:list", args),
-    listDelegatedWorkspaceLinks: (): Promise<import("../src/lib/workspace-delegation-tree").DelegatedWorkspaceLink[]> =>
+    taskWorkspaceSummary: (parentTaskId: string) => ipcRenderer.invoke("delegations:workspace-summary", { parentTaskId }),
+    listDelegatedWorkspaceLinks: (): Promise<import("../src/lib/workspace-delegation-tree").SidebarWorkspaceLink[]> =>
       ipcRenderer.invoke("delegations:list-workspace-links"),
     collectDelegatedTaskAnswers: (args: import("../src/lib/runs/delegated-task-answers").DelegatedTaskAnswersArgs): Promise<import("../src/lib/runs/delegated-task-answers").OwedDelegatedTaskAnswers> =>
       ipcRenderer.invoke("delegations:collect-answers", args),

@@ -1469,6 +1469,21 @@
       "mergedAndInactive": "PR 병합됨 · 푸시하지 않은 커밋 없음 · 14일 이상 활동 없음"
     }
   },
+  "wrapUp": {
+    "title": "작업 마무리",
+    "related_other": "관련 워크스페이스 {{count}}개",
+    "ready_other": "워크스페이스 {{total}}개 중 {{count}}개를 보관할 수 있어요",
+    "review": "대상 확인",
+    "later": "나중에",
+    "description": "이 작업에서 만든 워크스페이스 중 보관할 항목을 선택하세요. 현재 작업은 열린 채로 유지됩니다. 보관한 항목은 워크스페이스 정리에서 복원할 수 있습니다.",
+    "busy": "워크스페이스 확인 중…",
+    "error": "목록을 새로 불러오지 못했습니다. 결과를 확인한 후 계속하세요.",
+    "empty": "관련 워크스페이스가 없습니다.",
+    "done": "방금 보관함",
+    "close": "닫기",
+    "retry": "다시 시도",
+    "archive_other": "{{count}}개 보관"
+  },
   "cleanupCenter": {
     "archiveRefused": "워크스페이스를 보관하지 못했습니다. 워크스페이스 정리에서 정리를 막는 이유를 확인하세요.",
     "title": "워크스페이스 정리",
@@ -1597,6 +1612,8 @@
       "gitOperationInProgress": "이 워크트리에서 Git 작업이 진행 중입니다",
       "hiddenChanges": "Git 상태 검사에 표시되지 않는 추적 파일이 있습니다",
       "keptWorktree": "남겨 둔 파일을 제거하려면 먼저 워크스페이스를 복원하세요",
+      "taskProtected": "독립 작업이거나 공유 중이거나 소속을 확인할 수 없음",
+      "taskUnmerged": "상위 작업과 기본 브랜치에 반영되지 않은 변경 사항이 있음",
       "subagentActive": "하위 에이전트가 아직 작업 중입니다",
       "subagentRetryable": "하위 에이전트가 성공하지 못하고 끝났으며, 이 워크스페이스에서 다시 시도할 수 있습니다",
       "subagentResultPending": "상위 작업이 아직 결과를 받지 않았습니다",

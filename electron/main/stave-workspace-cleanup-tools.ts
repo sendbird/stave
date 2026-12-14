@@ -30,6 +30,7 @@ import { normalizeComparablePath } from "../../src/lib/source-control-worktrees"
 export const WORKSPACE_CLEANUP_TOOL_NAMES = ["stave_list_workspace_cleanup", "stave_archive_workspace", "stave_tidy_workspaces"] as const;
 
 export interface WorkspaceCleanupToolHandlers {
+  taskList?(suggest: boolean): Promise<unknown>;
   list(): Promise<unknown>;
   preview(args: WorkspaceCleanupPreviewArgs): Promise<unknown>;
   act(args: WorkspaceCleanupActArgs): Promise<unknown>;
@@ -82,12 +83,19 @@ export function registerWorkspaceCleanupTools(server: McpServer, handlers: Works
       description:
         "List the workspaces of registered projects with what blocks archiving each one and why it may be finished. Read only. Set preview=true to measure disk and show merge, dirty state and in-use blockers without taking any cleanup action. A workspace with no blockers can be archived with `stave_archive_workspace`. An active workspace a delegated subagent created, whose parent workspace is also active, carries `subagent` with its parent workspace and the reasons Stave keeps it (`kept`), such as an answer the parent has not received yet. Archived rows and children of an archived parent omit it, as does a row whose delegation could not be read, so a missing `subagent` does not mean no subagent created the workspace. `subAgentWorktrees` lists worktrees Claude Code sub-agents left under `.claude/worktrees` with their blockers; no tool removes them, so ask the user to remove them in Clean up workspaces, which keeps their branches.",
       inputSchema: {
+        taskOnly: z.boolean().optional().describe("List only workspaces created by this task and its descendants, including protected items. Uses task safety checks."),
+        suggestCleanup: z.boolean().optional().describe("When work is complete, offer this task's archive preview in the composer. Implies taskOnly. Never archives anything."),
         repositoryPath: z.string().min(1).optional().describe("Only this project's workspaces. Omit for every registered project."),
         includeArchived: z.boolean().optional().describe("Also list workspaces that are already archived."),
         preview: z.boolean().optional().describe("Read-only preview with bounded disk measurements and merge and dirty checks."),
       },
     },
-    async ({ repositoryPath, includeArchived, preview }) => {
+    async ({ repositoryPath, includeArchived, preview, taskOnly, suggestCleanup }) => {
+      if (taskOnly || suggestCleanup) {
+        if (!handlers.taskList) throw new Error("Task scope unavailable");
+        const result = WorkspaceCleanupListResultSchema.parse(await handlers.taskList(Boolean(suggestCleanup)));
+        return toStructuredResult({ workspaces: selectWorkspaceCleanupRows(result.rows, { repositoryPath, includeArchived }), subAgentWorktrees: [] });
+      }
       const result = WorkspaceCleanupListResultSchema.parse(await (preview
         ? handlers.preview(WorkspaceCleanupPreviewArgsSchema.parse({ repositoryPath, includeArchived }))
         : handlers.list()));
