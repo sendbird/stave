@@ -2,6 +2,7 @@ import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
 import remarkParse from "remark-parse";
 import { unified } from "unified";
+import { detailsDepthChange } from "./message-markdown-details";
 
 /**
  * Top-level Markdown blocks of a message, found with the same parser the
@@ -21,6 +22,8 @@ import { unified } from "unified";
  * - A link reference or footnote definition applies to the whole document. A
  *   message that contains one is rendered as a single block (see
  *   {@link markdownRenderBlocks}).
+ * - A `<details>` appendix and everything up to its `</details>` stay in one
+ *   block, so the appendix folds its whole body (`message-markdown-details.ts`).
  */
 export interface MarkdownSourceBlock {
   /** Offset of the first line of the block in the source. */
@@ -97,6 +100,7 @@ function lexBlocks(source: string, base: number): MarkdownSourceBlock[] {
   const tree = parser.parse(source);
   const starts: { start: number; hasDefinition: boolean }[] = [];
   let previous: { node: MarkdownNode; indentedCode: boolean } | null = null;
+  let detailsDepth = 0;
   for (const node of tree.children) {
     const startOffset = node.position?.start.offset;
     if (startOffset === undefined) {
@@ -109,10 +113,14 @@ function lexBlocks(source: string, base: number): MarkdownSourceBlock[] {
     const indentedCode =
       node.type === "code" && !FENCE_OPENING.test(source.slice(start));
     const current = starts.at(-1);
+    const insideDetails = detailsDepth > 0;
+    if (node.type === "html") {
+      detailsDepth = Math.max(0, detailsDepth + detailsDepthChange(node.value));
+    }
     if (
       current &&
       previous &&
-      !startsOwnBlock(source, previous, indentedCode, start)
+      (insideDetails || !startsOwnBlock(source, previous, indentedCode, start))
     ) {
       current.hasDefinition ||= hasDefinition;
     } else {

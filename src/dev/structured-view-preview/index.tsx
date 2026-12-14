@@ -1,4 +1,5 @@
 import { useLayoutEffect, useState } from "react";
+import { applyAppLocale } from "@/i18n";
 import * as stylex from "@stylexjs/stylex";
 import { vars } from "@/components/aui/tokens/tokens.stylex";
 import { sx } from "@/components/aui/utils/stylex";
@@ -38,12 +39,14 @@ const chartView = {
   type: "chart",
   title: "Turns per day",
   summary: "Claude and Codex turns over the last two weeks.",
+  unit: "turns",
   chart: {
     type: "series",
     data: Array.from({ length: 14 }, (_, index) => ({
       label: `11-${String(index + 10).padStart(2, "0")}`,
-      claude: 40 + ((index * 17) % 35),
-      codex: 18 + ((index * 11) % 28),
+      // One day without a reading (not 0) and one day with none at all (0).
+      claude: index === 4 ? 0 : 40 + ((index * 17) % 35),
+      codex: index === 2 ? null : 18 + ((index * 11) % 28),
     })),
     series: [
       { key: "claude", label: "Claude", kind: "bar" },
@@ -125,12 +128,13 @@ const parts = [
 
 /**
  * One finished reply with every structured view type, drawn from tool results
- * and fences. `theme=dark` switches theme; `only=<type>` keeps one view.
+ * and fences. `theme=dark` switches theme, `lang=ko` the language; `only=<type>` keeps one view.
  */
 export function StructuredViewPreview() {
   const [dark] = useState(() => params.get("theme") === "dark");
   const only = params.get("only");
   useLayoutEffect(() => {
+    applyAppLocale(params.get("lang"));
     applyCustomTheme({ theme: null });
     applyThemeClass({ enabled: dark });
   }, [dark]);

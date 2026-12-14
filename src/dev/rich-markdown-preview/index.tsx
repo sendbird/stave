@@ -1,4 +1,6 @@
 import { useLayoutEffect, useState } from "react";
+import { applyAppLocale } from "@/i18n";
+import { MessageFindQueryContext } from "@/components/ai-elements/markdown-details";
 import * as stylex from "@stylexjs/stylex";
 import { vars } from "@/components/aui/tokens/tokens.stylex";
 import { sx } from "@/components/aui/utils/stylex";
@@ -71,20 +73,61 @@ ${ESC}[35mmagenta${ESC}[0m ${ESC}[34mblue${ESC}[0m ${ESC}[90mgray${ESC}[0m ${ESC
 $ ls -la
 total 8
 \`\`\`
+
+A long diagram opens larger:
+
+\`\`\`mermaid
+flowchart LR
+${Array.from({ length: 14 }, (_, index) => `  step${index}[Step ${index + 1}] --> step${index + 1}[Step ${index + 2}]`).join("\n")}
+\`\`\`
+
+A broken diagram points at its line:
+
+\`\`\`mermaid
+flowchart TD
+  A --> B
+  B -->> C
+\`\`\`
+
+<details>
+<summary>Raw CI log <b>(appendix)</b></summary>
+
+| Step | Result |
+| --- | --- |
+| build | \`ok\` |
+| lint | ok |
+
+The needle line sits only in this appendix.
+
+</details>
+
+Inline <script>alert("not run")</script> markup stays text.
 `;
 
 /**
- * The transcript renderer on one finished reply with tables, math, JSON and
- * terminal output. `theme=dark` switches theme.
+ * The transcript renderer on one finished reply with tables, math, JSON,
+ * terminal output, Mermaid diagrams and a `<details>` appendix.
+ * `theme=dark` switches theme and `lang=ko` the language; the field at the
+ * top stands in for the transcript's find.
  */
 export function RichMarkdownPreview() {
   const [dark] = useState(() => params.get("theme") === "dark");
+  // Stands in for the transcript's find, which opens matching appendices.
+  const [find, setFind] = useState("");
   useLayoutEffect(() => {
+    applyAppLocale(params.get("lang"));
     applyCustomTheme({ theme: null });
     applyThemeClass({ enabled: dark });
   }, [dark]);
   return (
     <div className={sx(styles.page)}>
+      <input
+        aria-label="Preview find"
+        data-preview-find=""
+        value={find}
+        onChange={(event) => setFind(event.target.value)}
+      />
+      <MessageFindQueryContext.Provider value={find}>
       <div className={sx(styles.column)} data-preview-reply="">
         <AssistantMessageBody
           taskId="rich-markdown-preview"
@@ -100,6 +143,7 @@ export function RichMarkdownPreview() {
           }}
         />
       </div>
+      </MessageFindQueryContext.Provider>
     </div>
   );
 }

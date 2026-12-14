@@ -26,6 +26,8 @@ export const transcriptWideStyles = stylex.create({
    * panel from shrinking a block below the column.
    */
   breakout: {
+    // Anchors anything the block floats over its own edges, such as a table's copy button.
+    position: "relative",
     flexGrow: 0,
     flexShrink: 0,
     flexBasis: "auto",

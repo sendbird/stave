@@ -7,6 +7,7 @@ import { useTurnHasSnapshot } from "./turn-snapshot-catalog";
 import { SearchHighlight } from "@/components/system/SearchHighlight";
 import { useWholeTaskFind } from "./use-whole-task-find";
 import { TranscriptFind } from "@/components/system/TranscriptFind";
+import { MessageFindQueryContext } from "@/components/ai-elements/markdown-details";
 import { ConversationFindTrigger } from "./conversation-find";
 import { conversationFindMarker } from "./conversation-find.stylex";
 import { isConversationFindShortcut } from "./conversation-find-matching";
@@ -1666,7 +1667,8 @@ function ChatPanelMessageList(props: {
     });
   };
   return (
-    <>
+    // Find opens the `<details>` appendices that hold the query while it is open.
+    <MessageFindQueryContext.Provider value={finding ? findQuery : ""}>
       {finding ? (
         <TranscriptFind
           query={findQuery}
@@ -1973,7 +1975,7 @@ function ChatPanelMessageList(props: {
           }}
         />
       ) : null}
-    </>
+    </MessageFindQueryContext.Provider>
   );
 }
 

@@ -68,8 +68,16 @@ import { MathInline } from "./math-block";
 import {
   MarkdownTableBodyRows,
   SortableMarkdownTable,
+  markdownTableFrameXstyle,
   useMarkdownTableHeaderSort,
 } from "./markdown-sortable-table";
+import { remarkDetailsAppendix } from "./message-markdown-details";
+import {
+  MarkdownDetails,
+  MarkdownDetailsSummary,
+  MarkdownLongReplyContext,
+} from "./markdown-details";
+import { shouldCollapseResponse } from "./collapsible-response.utils";
 
 export interface MarkdownMessageProps extends HTMLAttributes<HTMLDivElement> {
   content: string;
@@ -360,6 +368,9 @@ const MarkdownRenderContext = createContext<MarkdownRenderContextValue>({
 /** True inside the block a streaming reply is still writing. */
 const MarkdownStreamingBlockContext = createContext(false);
 
+/** The Markdown of the block being rendered, which source positions point into. */
+const MarkdownBlockSourceContext = createContext<string | undefined>(undefined);
+
 const markdownComponents: Components = {
   hr: () => (
     <hr className={sx(styles.hr)} />
@@ -607,26 +618,29 @@ const markdownComponents: Components = {
     // A table the reply is still writing renders as written; it can sort
     // once its block is finished.
     const isStreamingBlock = useContext(MarkdownStreamingBlockContext);
+    const blockSource = useContext(MarkdownBlockSourceContext);
     const plainTable = useMemo(
       () => (isStreamingBlock || !node ? null : plainTableFromHast(node)),
       [isStreamingBlock, node],
     );
-    const renderTable = (content: ReactNode, toolbar?: ReactNode) => (
+    const renderTable = (content: ReactNode, toolbar?: ReactNode, overlay?: ReactNode) => (
       <TranscriptWideBlock xstyle={[
         styles.tableBlock,
+        markdownTableFrameXstyle,
         node?.properties[TABLE_AFTER_LIST_PARAGRAPH] === true && styles.tableAfterListParagraph,
       ]}>
         {toolbar}
+        {overlay}
         <Table xstyle={styles.table}>
           {content}
         </Table>
       </TranscriptWideBlock>
     );
-    if (!plainTable || !node) {
+    if (isStreamingBlock || !node) {
       return renderTable(children);
     }
     return (
-      <SortableMarkdownTable node={node} table={plainTable} renderTable={renderTable}>
+      <SortableMarkdownTable node={node} table={plainTable} source={blockSource} renderTable={renderTable}>
         {children}
       </SortableMarkdownTable>
     );
@@ -660,6 +674,8 @@ const markdownComponents: Components = {
       </TableHead>
     );
   },
+  details: MarkdownDetails,
+  summary: MarkdownDetailsSummary,
   td: ({ children }: { children?: ReactNode }) => (
     <MarkdownTableCellContext.Provider value>
       <TableCell xstyle={styles.tableCell}>
@@ -672,8 +688,8 @@ const markdownComponents: Components = {
 export type MarkdownLineBreaks = "line" | "paragraph";
 
 const remarkPlugins = {
-  line: [remarkGfm, remarkMath, remarkListTableSpacing],
-  paragraph: [remarkGfm, remarkMath, remarkLineParagraphs, remarkListTableSpacing],
+  line: [remarkGfm, remarkMath, remarkDetailsAppendix, remarkListTableSpacing],
+  paragraph: [remarkGfm, remarkMath, remarkDetailsAppendix, remarkLineParagraphs, remarkListTableSpacing],
 } satisfies Record<MarkdownLineBreaks, unknown[]>;
 
 /**
@@ -758,6 +774,7 @@ export function MarkdownMessage({
   previousSplit.current = split;
 
   const blocks = useMemo(() => markdownRenderBlocks(split), [split]);
+  const longReply = useMemo(() => shouldCollapseResponse(content), [content]);
   const streamingIndex = isStreaming ? blocks.length - 1 : -1;
   const streamingText = blocks[streamingIndex];
   const streamingElement = useMemo(
@@ -780,6 +797,7 @@ export function MarkdownMessage({
       {...props}
     >
       <MarkdownRenderContext.Provider value={renderContext}>
+      <MarkdownLongReplyContext.Provider value={longReply}>
         {blocks.map((text, index) => (
           // Blocks only grow at the end, so an index keeps each one mounted.
           <Fragment key={index}>
@@ -788,12 +806,15 @@ export function MarkdownMessage({
             <MarkdownStreamingBlockContext.Provider
               value={index === streamingIndex}
             >
-              {index === streamingIndex
-                ? streamingElement
-                : finishedBlockElement(text, lineBreaks)}
+              <MarkdownBlockSourceContext.Provider value={text}>
+                {index === streamingIndex
+                  ? streamingElement
+                  : finishedBlockElement(text, lineBreaks)}
+              </MarkdownBlockSourceContext.Provider>
             </MarkdownStreamingBlockContext.Provider>
           </Fragment>
         ))}
+      </MarkdownLongReplyContext.Provider>
       </MarkdownRenderContext.Provider>
     </div>
   );
