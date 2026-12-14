@@ -141,8 +141,8 @@ for (const locale of ["en", "ko"] as const) {
 
 test("the approval card's risk word and status word share a baseline", async ({ page }) => {
   await seed(page, { locale: "en", density: "regular" });
-  // The pending card lives in the reply's folded steps.
-  await page.getByRole("button", { name: /Finished|Ran/ }).first().click();
+  // A pending decision stays reachable while the activity history is folded.
+  await expect(page.locator('article button[data-trace-anchor="header"]')).toHaveAttribute("aria-expanded", "false");
   const card = page.locator('section[data-approval-request-id="geometry-1"]');
   await expect(card).toBeVisible();
   const delta = await card.evaluate((section) => {
@@ -161,7 +161,7 @@ test("the approval card's risk word and status word share a baseline", async ({ 
 for (const locale of ["en", "ko"] as const) {
   test(`approval keeps the whole title and status at narrow and wide widths in ${locale}`, async ({ page }) => {
     await seed(page, { locale, longTitle: true, density: locale === "en" ? "regular" : "compact" });
-    await page.getByRole("button", { name: /Finished|Ran|완료|실행/ }).first().click();
+    await expect(page.locator('article button[data-trace-anchor="header"]')).toHaveAttribute("aria-expanded", "false");
     const card = page.locator('section[data-approval-request-id="geometry-1"]');
     await expect(card).toBeVisible();
     for (const width of [320, 640]) {
