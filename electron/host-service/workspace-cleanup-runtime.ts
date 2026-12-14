@@ -603,8 +603,9 @@ export function createWorkspaceCleanupRuntime(ports: {
           // Compare-and-delete keeps a branch that moved after this restore created it.
           if (createdBranch) await git(row.repositoryPath, ["update-ref", "-d", `refs/heads/${row.branch}`, createdBranch]);
         };
-        if ((savedRef || archiveHead) && !branchExists) {
-          const recreated = await git(row.repositoryPath, ["branch", "--", row.branch, savedRef ? `${savedRef}^1` : archiveHead!]);
+        const recreateFrom = savedRef ? `${savedRef}^1` : options?.recreateArchivedBranch ? archiveHead : undefined;
+        if (recreateFrom && !branchExists) {
+          const recreated = await git(row.repositoryPath, ["branch", "--", row.branch, recreateFrom]);
           if (!recreated.ok) throw new Error("savedChangesRestoreGitFailed");
           const head = await git(row.repositoryPath, ["rev-parse", "--verify", `refs/heads/${row.branch}`]);
           createdBranch = head.ok ? head.stdout.trim() : null;
@@ -753,7 +754,7 @@ export function createWorkspaceCleanupRuntime(ports: {
                 if (!owner || (owner.workspaceBranchById[row.id] ?? "") !== row.branch || Boolean(linkedNow) !== Boolean(linked) ||
                     (confirmed && confirmed.linked !== Boolean(linked))) throw new Error("ownershipChanged");
                 archive = ports.store().archiveWorkspacePersistence({ workspaceId: row.id, repositoryPath: row.repositoryPath, path: row.path, branch: row.branch, name: row.name, savedChangesRef: savedRef,
-                creationOptions: { ...(original ?? { useRootNodeModulesSymlink: dependencyLink, initCommand: repository.newWorkspaceInitCommand }), linkedWorktree: Boolean(linked), ...(linked ? { linkedSymlinkNames } : {}), ...(keepWorktree ? { keepWorktree: true } : {}), ...(archivedTip ? detached ? { detachedHead: archivedTip } : { archiveHead: archivedTip } : {}) } }); }
+                creationOptions: { ...(original ?? { useRootNodeModulesSymlink: dependencyLink, initCommand: repository.newWorkspaceInitCommand }), linkedWorktree: Boolean(linked), ...(linked ? { linkedSymlinkNames } : {}), ...(keepWorktree ? { keepWorktree: true } : {}), ...(archivedTip ? detached ? { detachedHead: archivedTip } : { archiveHead: archivedTip, ...(args.action === "archive" && deleteBranch ? { recreateArchivedBranch: true } : {}) } : {}) } }); }
               catch (error) {
                 if (savedRef) await deleteSavedWorkspaceChanges(row.repositoryPath, savedRef);
                 await unpin();

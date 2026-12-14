@@ -75,10 +75,10 @@ recovery actions remain available. Run **Refresh checks** to select rows again.
 Manual archive removes a managed worktree and preserves its branch, including
 local-only commits, and all conversation history. It removes the workspace
 from the sidebar and Bridge.
-New managed archives keep the commit used to recreate the worktree and, if
-needed, its branch. A conflicting path or branch leaves the workspace archived.
-An older archive without a saved commit can open as read-only history if its
-branch is gone. Archiving a linked workspace removes only its saved link and
+New managed archives keep the commit used to recreate the worktree. Restore
+recreates a branch removed during cleanup. A conflicting path or branch leaves
+the workspace archived. If you delete a retained branch outside Stave and the
+archive has no saved changes, Restore opens the history read-only. Archiving a linked workspace removes only its saved link and
 registry entry, preserving the external worktree and branch. Restore reapplies
 the saved dependency link and initialization command; progress and failures
 are shown in the center. For older workspaces without saved creation options,

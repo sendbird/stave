@@ -1669,7 +1669,7 @@ last checked list and recovery actions remain visible. Run **Refresh checks**
 to select rows again. Select rows to archive, restore or delete.
 Manual archive removes a managed worktree while preserving its branch, local
 commits and history. Use Undo in the cleanup center or the Repositories view's
-Archived shelf to restore it. New archives of managed folders preserve the archived commit, so Restore can recreate a deleted branch. A conflicting branch or folder leaves the workspace archived. Older archives without a recorded commit may open history read-only.
+Archived shelf to restore it. Restore can recreate a branch removed during cleanup from the archived commit. A conflicting branch or folder leaves the workspace archived. If you delete a retained branch outside Stave and the archive has no saved changes, Restore opens the history read-only.
 
 A workspace checked out on a commit rather than a branch (detached HEAD) keeps
 that commit on a hidden Git reference, and Restore checks the same commit out

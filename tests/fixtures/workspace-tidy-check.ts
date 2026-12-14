@@ -208,6 +208,12 @@ async function main() {
       git(repo, "branch", "-d", "merged");
       assert.equal((await restore()).ok, true);
       assert.equal(tip(repo, "merged"), original.tip);
+      const kept = chosen("notes");
+      const retained = await runtime.tidy({ repositoryPath: repo, confirmed: [kept] });
+      assert.equal(retained.archived[0]?.workspaceId, "notes");
+      git(repo, "branch", "-D", "notes");
+      const history = await runtime.act({ repositoryPath: repo, workspaceId: "notes", action: "restore" });
+      assert.deepEqual([history.ok, history.readOnly, existsSync(paths.notes!)], [true, true, false]);
       return;
     }
 
