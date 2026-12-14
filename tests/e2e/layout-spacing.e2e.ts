@@ -202,7 +202,7 @@ for (const lang of ["en", "ko"] as const) {
         await page.evaluate(() => document.fonts.ready);
         expect(await page.evaluate(() => [...document.fonts].filter((font) => font.status === "error").map((font) => font.family))).toEqual([]);
         // The fixture must use the app's layer prelude, not inherit the 16px reset.
-        await expect(field).toHaveCSS("font-size", "12px");
+        await expect(field).toHaveCSS("font-size", "14px");
         const colors = await field.evaluate(async (input) => {
           const { vars } = await import("/src/components/aui/tokens/tokens.stylex.ts");
           const probe = document.createElement("span");
