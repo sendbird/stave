@@ -580,15 +580,16 @@ export function createWorkspaceCleanupRuntime(ports: {
           if (blocking.length) throw new Error(blocking.join(","));
           if (!branchExists) throw new Error("restorePathOccupied");
         }
-        if (archiveHead && branchExists && !row.keptWorktree) {
-          const head = await git(row.repositoryPath, ["rev-parse", "--verify", `refs/heads/${row.branch}^{commit}`]);
-          if (!head.ok || head.stdout.trim() !== archiveHead) throw new Error("archiveBranchMoved");
-        }
+        // A saved snapshot has its own conflict reason even when the archive also records a tip.
         if (savedRef && branchExists) {
           const head = await git(row.repositoryPath, ["rev-parse", `refs/heads/${row.branch}`]);
           const original = await git(row.repositoryPath, ["rev-parse", `${savedRef}^1`]);
           if (!head.ok || !original.ok) throw new Error("savedChangesRestoreGitFailed");
           if (head.stdout.trim() !== original.stdout.trim()) throw new Error("savedChangesRestoreBranchMoved");
+        }
+        if (archiveHead && branchExists && !row.keptWorktree) {
+          const head = await git(row.repositoryPath, ["rev-parse", "--verify", `refs/heads/${row.branch}^{commit}`]);
+          if (!head.ok || head.stdout.trim() !== archiveHead) throw new Error("archiveBranchMoved");
         }
         // A saved restore removes only what it created, so the archive and its ref stay retryable.
         let createdBranch: string | null = null;
