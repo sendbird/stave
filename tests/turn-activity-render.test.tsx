@@ -5,6 +5,7 @@ import { TurnActivitySurface } from "@/components/session/TurnActivity";
 import { turnActivityStyles } from "@/components/session/turn-activity.styles";
 import { sx } from "@/components/aui/utils/stylex";
 import { buildTaskExecutionSummary } from "@/lib/bridge/task-execution-summary";
+import { TaskExecutionSummarySurface } from "@/components/layout/TaskExecutionSummarySurface";
 import { buildAutoRoutingDecisionRecord } from "@/lib/routing/auto-routing";
 import { routeTraceEntryFromRecord } from "@/components/auto-routing";
 
@@ -78,17 +79,19 @@ describe("TurnActivity", () => {
     const metrics = panel.slice(panel.indexOf('data-summary-layout="panel"'));
     expect(metrics).toContain('data-metric="usage"');
 
-    const docked = renderToStaticMarkup(
-      createElement(TurnActivitySurface, {
-        ...baseProps,
-        variant: "docked",
-      }),
-    );
-    expect(docked).toContain('data-summary-layout="shelf"');
-    expect(docked).not.toContain('data-summary-layout="panel"');
-    expect(docked).not.toMatch(
-      /data-testid="turn-activity-list"[\s\S]*<\/div>\s*<section[^>]*data-summary-layout=/,
-    );
+    // The docked list and the floating card are the run's log: no tiles.
+    for (const variant of ["docked", "floating"] as const) {
+      for (const chrome of ["header", "list"] as const) {
+        const html = renderToStaticMarkup(
+          createElement(TurnActivitySurface, { ...baseProps, variant, chrome }),
+        );
+        expect(html).not.toContain("data-summary-layout");
+        expect(html).not.toContain("Task execution summary");
+        for (const label of ["Changes", "Verification", "Usage", "Headroom"]) {
+          expect(html).not.toContain(`>${label}<`);
+        }
+      }
+    }
   });
 
   test("swaps the header loader for an outcome glyph once the turn ends", () => {
@@ -149,7 +152,7 @@ describe("TurnActivity", () => {
     expect(failed).toContain('data-rest-mark="failed"');
   });
 
-  test("reuses the task execution summary in the expanded shelf", () => {
+  test("the summary tiles drop Elapsed and Agents and share one Headroom tile", () => {
     const executionSummary = buildTaskExecutionSummary({
       providerId: "codex",
       messages: [
@@ -175,22 +178,12 @@ describe("TurnActivity", () => {
       ],
     });
     const html = renderToStaticMarkup(
-      createElement(TurnActivitySurface, {
-        activeTurnId: "turn-summary",
-        activity: {
-          turnId: "turn-summary",
-          providerId: "codex",
-          startedAt: 1_000,
-          lastEventAt: 2_000,
-          stalledAt: null,
-          pendingInteraction: null,
-          workItemsById: {},
-          orderedWorkItemIds: [],
-        },
-        isPlanPreparing: false,
-        workItems: [],
-        todos: [],
-        executionSummary,
+      // The tiles the docked shelf used to show; the Task panel shows them now.
+      createElement(TaskExecutionSummarySurface, {
+        compact: true,
+        summary: executionSummary,
+        showLatestActivity: false,
+        omitKeys: ["elapsed", "agents"],
       }),
     );
 
@@ -260,22 +253,12 @@ describe("TurnActivity", () => {
       },
     });
     const html = renderToStaticMarkup(
-      createElement(TurnActivitySurface, {
-        activeTurnId: "turn-cursor",
-        activity: {
-          turnId: "turn-cursor",
-          providerId: "cursor",
-          startedAt: 1_000,
-          lastEventAt: 2_000,
-          stalledAt: null,
-          pendingInteraction: null,
-          workItemsById: {},
-          orderedWorkItemIds: [],
-        },
-        isPlanPreparing: false,
-        workItems: [],
-        todos: [],
-        executionSummary,
+      // The tiles the docked shelf used to show; the Task panel shows them now.
+      createElement(TaskExecutionSummarySurface, {
+        compact: true,
+        summary: executionSummary,
+        showLatestActivity: false,
+        omitKeys: ["elapsed", "agents"],
       }),
     );
 
@@ -423,6 +406,7 @@ describe("TurnActivity", () => {
         workItems: [],
         todos: [],
         executionSummary,
+        variant: "panel",
       }),
     );
 

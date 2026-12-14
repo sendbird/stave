@@ -356,11 +356,6 @@ export const turnActivityStyles = stylex.create({
     paddingInline: 6,
     paddingTop: vars["--aui-space-8"],
   },
-  childBlockPadded: {
-    paddingBottom: vars["--aui-space-4"],
-    paddingInline: 6,
-    paddingTop: vars["--aui-space-8"],
-  },
   // The backlink leads the list, so it takes the row inset without the gap a
   // block spends separating itself from the rows above.
   childBlockLead: {

@@ -1449,17 +1449,9 @@ export const TurnActivitySurface = memo(function TurnActivitySurface(
                   />
                 ) : null}
               </DelegationsBlock>
-              {/* Docked and floating keep the tiles in the scrolling list.
-                  The panel pins them to the rail floor below. */}
-              {variant !== "panel" && props.executionSummary ? (
-                <TaskExecutionSummarySurface
-                  compact
-                  summary={props.executionSummary}
-                  showLatestActivity={false}
-                  omitKeys={["elapsed", "agents"]}
-                  className={sx(styles.childBlockPadded)}
-                />
-              ) : null}
+              {/* The summary tiles belong to the Task panel, pinned to the rail
+                  floor below. The docked list and the floating card show the
+                  run itself: what needs the user is already one of its rows. */}
             </div>
           </div>
         ) : null}

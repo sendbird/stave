@@ -187,12 +187,10 @@ test("monitors active agents and tasks in a stacked composer shelf", async ({
     "data-loader-variant",
     "handoff",
   );
-  const executionSummary = activity.getByRole("region", {
-    name: "Task execution summary",
-  });
-  await expect(executionSummary).toBeVisible();
-  await expect(executionSummary).toContainText("Elapsed");
-  await expect(executionSummary).toContainText("Verification");
+  // The summary tiles live in the Task panel; the composer's activity is the log.
+  await expect(
+    activity.getByRole("region", { name: "Task execution summary" }),
+  ).toHaveCount(0);
   await expect(activity).toContainText("Inspect Lens diagnostics");
   await expect(activity).toContainText("2 running · 1 done");
   await expect(
