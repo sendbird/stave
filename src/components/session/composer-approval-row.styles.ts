@@ -12,6 +12,7 @@ import { vars } from "@/components/aui/tokens/tokens.stylex";
  */
 export const composerApprovalRowStyles = stylex.create({
   section: {
+    fontSize: vars["--aui-font-size-body"],
     backgroundColor: vars["--aui-color-canvas"],
     borderColor: vars["--aui-color-warning-border"],
     borderRadius: vars["--aui-radius-panel"],
@@ -63,7 +64,6 @@ export const composerApprovalRowStyles = stylex.create({
   // keeps its width for the command.
   requester: {
     color: vars["--aui-color-text-muted"],
-    fontSize: vars["--aui-font-size-caption"],
     lineHeight: vars["--aui-line-height-normal"],
     margin: 0,
     overflowWrap: "anywhere",
@@ -74,16 +74,17 @@ export const composerApprovalRowStyles = stylex.create({
   risk: {
     color: vars["--aui-color-text-muted"],
     flexShrink: 0,
-    fontSize: vars["--aui-font-size-caption"],
     lineHeight: vars["--aui-line-height-tight"],
     whiteSpace: "nowrap",
   },
-  summary: {
-    color: vars["--aui-color-text-muted"],
-    flex: "1 1 auto",
+  command: {
     fontFamily: vars["--aui-font-mono"],
-    fontSize: vars["--aui-font-size-caption"],
-    lineHeight: vars["--aui-line-height-tight"],
+    fontSize: vars["--aui-font-size-section"],
+    color: vars["--aui-color-text"],
+    lineHeight: vars["--aui-line-height-normal"],
+  },
+  summary: {
+    flex: "1 1 auto",
     minInlineSize: 0,
     overflow: "hidden",
     textOverflow: "ellipsis",
@@ -141,16 +142,11 @@ export const composerApprovalRowStyles = stylex.create({
   },
   argumentLabel: {
     color: vars["--aui-color-text-muted"],
-    fontSize: vars["--aui-font-size-caption"],
     margin: 0,
   },
   argumentValue: {
     backgroundColor: vars["--aui-color-canvas-subtle"],
     borderRadius: vars["--aui-radius-control"],
-    color: vars["--aui-color-text"],
-    fontFamily: vars["--aui-font-mono"],
-    fontSize: vars["--aui-font-size-caption"],
-    lineHeight: vars["--aui-line-height-normal"],
     margin: 0,
     overflowWrap: "anywhere",
     padding: vars["--aui-space-8"],
@@ -158,7 +154,7 @@ export const composerApprovalRowStyles = stylex.create({
   },
   guidanceField: {
     backgroundColor: vars["--aui-color-canvas"],
-    fontSize: vars["--aui-font-size-caption"],
+    fontSize: vars["--aui-font-size-body"],
     minBlockSize: 0,
     resize: "none",
   },

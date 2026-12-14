@@ -138,7 +138,7 @@ export const agentRunStyles = stylex.create({
   check: {
     display: "grid",
     gridTemplateColumns: "16px minmax(0, 1fr) auto",
-    alignItems: "baseline",
+    alignItems: "start",
     columnGap: vars["--aui-space-8"],
     fontSize: vars["--aui-font-size-body"],
     lineHeight: vars["--aui-line-height-normal"],
@@ -147,6 +147,7 @@ export const agentRunStyles = stylex.create({
   // The slot follows the first text line, even when the copy wraps or gains details.
   checkMark: { alignSelf: "start", alignItems: "center", blockSize: "1lh", display: "flex", width: 16, justifyContent: "center" },
   checkText: { minWidth: 0, overflowWrap: "anywhere" },
+  criterionState: { fontSize: "inherit" },
   checkDetail: { display: "block", marginBlockStart: 2, fontSize: vars["--aui-font-size-caption"], color: vars["--aui-color-text-muted"] },
   checkState: {
     fontSize: vars["--aui-font-size-caption"],
@@ -250,7 +251,8 @@ export const agentRunStyles = stylex.create({
     borderRadius: vars["--aui-radius-control"],
     backgroundColor: vars["--aui-color-danger-soft"],
     color: vars["--aui-color-text"],
-    fontSize: vars["--aui-font-size-caption"],
+    fontSize: vars["--aui-font-size-body"],
+    overflowWrap: "anywhere",
     lineHeight: vars["--aui-line-height-normal"],
   },
   calloutNeutral: { backgroundColor: vars["--aui-color-canvas-subtle"] },

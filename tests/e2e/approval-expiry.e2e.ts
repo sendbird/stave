@@ -44,7 +44,8 @@ async function seed(page: Page, locale: "en" | "ko") {
     applyAppLocale(locale);
     const { useAppStore } = await import("/src/store/app.store.ts");
     const approval = (requestId: string, description: string, expiresAt?: string) => ({
-      type: "approval" as const, requestId, toolName: "Bash", description, input: `echo ${requestId}`,
+      type: "approval" as const, requestId, toolName: "Bash", description,
+      input: `echo ${requestId} ${"x".repeat(160)}\necho end`,
       ...(expiresAt ? { expiresAt } : {}), state: "approval-requested" as const,
     });
     useAppStore.setState((state) => ({
@@ -72,7 +73,7 @@ async function seed(page: Page, locale: "en" | "ko") {
 
 /** The reply's steps are folded under its summary line; open them to reach the cards. */
 async function openReplySteps(page: Page) {
-  const summary = page.locator("button[aria-expanded]").filter({ hasText: /Finished|완료/ }).first();
+  const summary = page.locator('button[data-trace-anchor="header"]').first();
   await expect(summary).toBeVisible();
   if ((await summary.getAttribute("aria-expanded")) !== "true") await summary.click();
 }
@@ -106,5 +107,16 @@ for (const locale of ["en", "ko"] as const) {
     await expect(row.locator("[data-approval-expiry]")).toHaveCount(0);
     await row.getByTestId("composer-approval-details-toggle").click();
     await expect(row.locator("[data-approval-expiry]")).toHaveText(COPY[locale].line);
+    const command = row.locator("pre");
+    await expect(command).toContainText("echo end");
+    for (const width of [832, 420]) {
+      await row.evaluate((element, size) => { element.style.width = size + "px"; }, width);
+      await page.evaluate(() => document.fonts.ready);
+      for (const element of [row.locator("code").first(), command]) {
+        await expect(element).toHaveCSS("font-size", "15px");
+      }
+      expect(await command.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+      expect(await row.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+    }
   });
 }
