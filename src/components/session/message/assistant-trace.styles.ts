@@ -9,6 +9,13 @@ const traceRowIn = stylex.keyframes({
 });
 
 export const assistantTraceStyles = stylex.create({
+  traceControls: {
+    display: "grid",
+    alignItems: "center",
+    gridTemplateColumns: "minmax(0, 1fr) auto",
+    columnGap: vars["--aui-space-8"],
+    minWidth: 0,
+  },
   trace: {
     display: "grid",
     minWidth: 0,

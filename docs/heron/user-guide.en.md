@@ -458,6 +458,12 @@ edge run -> fleet dashed : needs a person
 @caption A conceptual diagram based on the app's agent model. An agent starts nothing by itself; a run exists once it is assigned.
 ```
 
+Select a turn's failed call count to inspect the original steps, including
+attempts that later succeeded on retry. Expand the activity header for all
+steps. On a subagent result, **Included in a parent turn** confirms that the
+parent sent this answer to its provider. **Task unread** refers to the child
+task and is independent of delivery.
+
 ## Create an agent
 
 Open **Agents** in the sidebar (Cmd/Ctrl+K then G). The tabs are **Agents**, **My standards** and **Performance**.

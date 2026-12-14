@@ -559,20 +559,26 @@ function summaryFromTransition(
 function summaryFromAggregate(
   ledger: Pick<DelegatedTaskLedgerPort, "listRunReceipts">,
   aggregate: { run: RunRecord; step: RunStepRecord },
+  delivery?: DelegatedTaskAnswerStore,
 ): DelegatedTaskSummary | null {
   const receipts = ledger.listRunReceipts({ runId: aggregate.run.id });
-  return toDelegatedTaskSummary({
+  const resultReceipt = delegatedTaskResultReceipt(receipts, aggregate.step);
+  const summary = toDelegatedTaskSummary({
     run: aggregate.run,
     step: aggregate.step,
     acceptedReceipt: receipts.find(
       (receipt) => receipt.type === "accepted" && receipt.detail?.attempt === aggregate.step.attempt,
     ),
-    resultReceipt: delegatedTaskResultReceipt(receipts, aggregate.step),
+    resultReceipt,
     mcpAnswerAt: delegatedTaskMcpAnswerAt(receipts, aggregate.step),
     turnEndedAt: delegatedTaskTurnEndedAt(receipts, aggregate.step),
     waitingReason: delegatedTaskWaitingReason(receipts, aggregate.step),
     waitsForPerson: delegatedTaskWaitsForPerson(receipts, aggregate.step),
   });
+  if (summary && resultReceipt && delivery?.wasCarried) {
+    summary.resultCarried = delivery.wasCarried(aggregate.run.id, resultReceipt.sequence);
+  }
+  return summary;
 }
 
 function rejected(
@@ -2538,7 +2544,7 @@ export function createDelegatedTaskCoordinator(
           limit: DELEGATED_TASK_LIST_LIMIT,
         })
         .flatMap((aggregate) => {
-          const summary = summaryFromAggregate(ledger, aggregate);
+          const summary = summaryFromAggregate(ledger, aggregate, ledger.delegatedAnswers);
           return summary ? [summary] : [];
         })
         .filter(

@@ -67,6 +67,7 @@ export type DelegatedTaskAnswersArgs = z.infer<typeof DelegatedTaskAnswersArgsSc
 
 /** `DelegatedAnswerStore` in `electron/persistence/delegated-answer-store.ts`. */
 export interface DelegatedTaskAnswerStore {
+  wasCarried?(runId: string, sequence: number): boolean;
   startTracking(args: { parentTaskId: string; settledThrough: string | null; now: string }): void;
   listOwed(args: { parentTaskId: string; limit: number; attachedTaskIds?: readonly string[] }): {
     rows: Array<{ receipt: RunReceiptRecord; target: RunStepTarget; stepExecutionId: string | null; resultArtifactRef: string | null }>;
