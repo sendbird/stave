@@ -128,3 +128,12 @@ test("delete turns to the danger tone under the pointer, and changed lines read 
   const changed = sent(page).nth(1).getByText("Sent · lines changed since");
   expect(await changed.evaluate((element) => getComputedStyle(element).color)).toBe(await tokenColor(page, "--aui-color-success-text"));
 });
+
+test("the unresolved comment count follows removals", async ({ page }) => {
+  await page.goto("/?stavePreview=review&comments=1&scope=branch&lang=en");
+  const comments = page.getByTestId("review-comments");
+  await comments.getByRole("button", { name: "Next unresolved comment" }).click();
+  await expect(comments.getByRole("status")).toHaveText("1 / 4");
+  await page.getByRole("button", { name: "Remove the comment on src/billing/billing-table.test.tsx:2" }).click();
+  await expect(comments.getByRole("status")).toContainText("/ 3");
+});

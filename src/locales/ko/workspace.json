@@ -1678,6 +1678,20 @@
     "alreadyPreparing": "{{name}} 워크스페이스를 아직 준비하고 있습니다. 끝날 때까지 기다리거나 사이드바에서 여세요."
   },
   "workspaceScratchPanel": {
+    "region": "영역 표시",
+    "regionHelp": "이미지에서 드래그하거나 원본 픽셀 좌표를 입력하세요.",
+    "coordinate": {
+      "x": "왼쪽",
+      "y": "위",
+      "width": "너비",
+      "height": "높이"
+    },
+    "zoomRegion": "두 배 확대",
+    "note": "영역 설명",
+    "copyRegion": "좌표와 설명 복사",
+    "copiedRegion": "설명을 복사했습니다",
+    "copyRegionError": "설명을 복사하지 못했습니다",
+    "logs": "같은 실행의 로그",
     "saveCopy": "사본 저장",
     "copyVerified": "사본을 저장하고 원본과 대조했습니다. {{path}}",
     "copyErrors": {

@@ -144,3 +144,23 @@ test("the file header keeps its comment action's full label in a narrow pane", a
   const clipped = await comment.evaluate((button) => [...button.querySelectorAll("*"), button].some((element) => element.scrollWidth > element.clientWidth + 1));
   expect(clipped).toBe(false);
 });
+
+test("changed row navigation wraps and preserves the decision", async ({ page }) => {
+  const review = await mountReview(page, "row-stepper", 1100);
+  const next = review.getByRole("button", { name: "Next changed row" });
+  const decision = review.getByRole("region", { name: "Decision" });
+  await expect(decision).toContainText("1 of 2 files read");
+  const initial = await decision.innerText();
+  const previous = review.getByRole("button", { name: "Previous changed row" });
+  await expect(next).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
+  await next.click();
+  const rows = review.locator("[data-diff-change]");
+  await expect(rows.first()).toBeFocused();
+  await previous.click();
+  await expect(rows.last()).toBeFocused();
+  await next.click();
+  await expect(rows.first()).toBeFocused();
+  expect(await next.evaluate(button => button.parentElement!.scrollWidth <= button.parentElement!.clientWidth + 1)).toBe(true);
+  expect(await decision.innerText()).toBe(initial);
+});

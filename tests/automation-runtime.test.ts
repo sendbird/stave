@@ -586,3 +586,14 @@ describe("automation host runtime", () => {
     );
   });
 });
+
+test("a manual run keeps a paused schedule paused", async () => {
+  const h = createHarness();
+  h.runtime.start();
+  try {
+    const paused = await h.runtime.create(createInput({ enabled: false }));
+    const run = await h.runtime.runNow({ id: paused.id });
+    expect(run.trigger).toBe("manual");
+    expect((await h.runtime.list()).automations.find(item => item.id === paused.id)?.enabled).toBe(false);
+  } finally { h.runtime.stop(); }
+});

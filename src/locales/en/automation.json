@@ -133,6 +133,8 @@
     "repeatInstead": "Repeat on a cadence instead"
   },
   "automationLatestRun": {
+    "sample": "Saved history · {{finished}} finished ({{failed}} failed) · {{skipped}} skipped",
+    "failure": "Latest failure · {{when}}",
     "latestRun": "Latest run",
     "noRunsYetUseRunNowOr": "No runs yet. Use Run now, or wait for the next scheduled occurrence.",
     "scheduled": "Scheduled",

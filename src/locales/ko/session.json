@@ -1400,6 +1400,9 @@
     }
   },
   "turnFiles": {
+    "nextPoint": "불러온 대화의 다음 복원 지점",
+    "recheck": "대화가 바뀌었습니다. 복원 미리보기를 다시 여세요.",
+    "rollbackCount_other": "파일 복원 및 대화 {{count}}턴 삭제",
     "restore": "이 턴 이전으로 파일 복원",
     "restoreShort": "파일 복원",
     "keep": "대화 유지 및 파일 복원",

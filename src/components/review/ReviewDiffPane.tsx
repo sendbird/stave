@@ -1,5 +1,6 @@
 import { i18n, useTranslation } from "@/i18n";
-import { useEffect, useRef } from "react";
+import { ReviewStepper } from "./ReviewStepper";
+import { useEffect, useRef, useState } from "react";
 import { MessageSquarePlus } from "lucide-react";
 import { Button } from "@/components/aui/components/Button";
 import { DiffViewer } from "@/components/aui/components/DiffViewer";
@@ -94,6 +95,21 @@ export function ReviewDiffPane(props: {
   }, [file.path, readContent]);
   const rootRef = useRef<HTMLDivElement>(null);
   const { reveal } = props;
+  const [position, setPosition] = useState({ index: -1, count: 0 });
+  const diff = content.state.status === "ready" ? content.state.data : null;
+  useEffect(() => {
+    const count = rootRef.current?.querySelectorAll("[data-diff-change]").length ?? 0;
+    setPosition({ index: -1, count });
+  }, [diff, layout.mode]);
+  const selectChange = (index: number) => {
+    const rows = rootRef.current?.querySelectorAll<HTMLElement>("[data-diff-change]");
+    const row = rows?.[index];
+    if (!row || !rows) return;
+    setPosition({ index, count: rows.length });
+    row.scrollIntoView({ block: "center" });
+    row.tabIndex = -1;
+    row.focus({ preventScroll: true });
+  };
   useEffect(() => {
     if (!reveal || !shown) return;
     const frame = window.requestAnimationFrame(() => {
@@ -130,6 +146,7 @@ export function ReviewDiffPane(props: {
           <FileChangeSummary path={file.path} kind={CHANGE_KIND[file.status]} directoryDepth={Infinity} {...(file.additions !== null ? { added: file.additions } : {})} {...(file.deletions !== null ? { removed: file.deletions } : {})} />
           {file.oldPath ? <span className={sx(styles.diffRenamed)} title={file.oldPath}>{i18n.t("review:diff.renamedFrom", { from: file.oldPath })}</span> : null}
         </div>
+        <ReviewStepper {...position} kind="diff" onSelect={selectChange} />
         <Button size="xs" variant="outlined" xstyle={styles.diffAction} disabled={content.state.status !== "ready"} onClick={() => void comment()}>
           <MessageSquarePlus aria-hidden />
           {i18n.t("review:diff.comment")}

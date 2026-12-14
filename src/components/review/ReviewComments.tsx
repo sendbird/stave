@@ -1,5 +1,7 @@
 import { i18n, Trans, useTranslation, type I18nKey } from "@/i18n";
-import { useId, useMemo } from "react";
+import { reviewStops } from "@/lib/review/review-navigation";
+import { ReviewStepper } from "./ReviewStepper";
+import { useId, useMemo, useState } from "react";
 import { ArrowUpRight, Trash2 } from "lucide-react";
 import { Button } from "@/components/aui/components/Button";
 import { focusRing } from "@/components/aui/recipes/focus-ring";
@@ -53,10 +55,18 @@ export function ReviewComments(props: {
   const pending = useAppStore((state) => state.reviewCommentsByTask[props.taskId] ?? NO_COMMENTS);
   const removeReviewComment = useAppStore((state) => state.removeReviewComment);
   const sent = useSentReviewCommentsStore((state) => state.byTask[props.taskId] ?? EMPTY_SENT_REVIEW_COMMENTS);
+  const [selected, setSelected] = useState<string | null>(null);
+  const stops = useMemo(() => reviewStops([...pending, ...sent.map(entry => entry.comment)]), [pending, sent]);
+  const jump = props.onJump ? (comment: ReviewComment) => {
+    setSelected(comment.id);
+    props.onJump?.(comment);
+  } : undefined;
   const resolve = useSentReviewCommentsStore((state) => state.resolve);
   return (
     <section className={sx(styles.section)} aria-label={i18n.t("review:comments.title")} data-testid="review-comments">
       <h3 className={sx(styles.sectionTitle)}>{i18n.t("review:comments.title")}</h3>
+      {jump ? <ReviewStepper kind="comments" index={stops.findIndex(comment => comment.id === selected)}
+        count={stops.length} onSelect={index => { const stop = stops[index]; if (stop) jump(stop); }} /> : null}
       {pending.length === 0 && sent.length === 0 ? <p className={sx(styles.note)}>{i18n.t("review:comments.none")}</p> : null}
       {pending.length ? (
         <>
@@ -64,7 +74,7 @@ export function ReviewComments(props: {
           <ul className={sx(styles.list)} data-testid="review-comments-pending">
             {pending.map((comment) => (
               <li key={comment.id} className={sx(styles.commentRow)}>
-                <CommentJump comment={comment} onJump={props.onJump} />
+                <CommentJump comment={comment} onJump={jump} />
                 <Button
                   size="xs"
                   variant="quiet"
@@ -90,7 +100,7 @@ export function ReviewComments(props: {
                 key={entry.comment.id}
                 entry={entry}
                 loadedFile={props.loadedFile ?? null}
-                onJump={props.onJump}
+                onJump={jump}
                 onResolve={() => resolve({ taskId: props.taskId, commentId: entry.comment.id })}
               />
             ))}

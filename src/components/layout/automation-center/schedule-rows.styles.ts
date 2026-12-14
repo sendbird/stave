@@ -47,7 +47,7 @@ export const scheduleRowStyles = stylex.create({
   name: {
     color: vars["--aui-color-text"],
     flexGrow: 1,
-    fontSize: vars["--aui-font-size-caption"],
+    fontSize: vars["--aui-font-size-body"],
     fontWeight: vars["--aui-font-weight-semibold"],
     minInlineSize: 0,
     overflow: "hidden",
@@ -57,17 +57,17 @@ export const scheduleRowStyles = stylex.create({
   state: {
     color: vars["--aui-color-text-muted"],
     flexShrink: 0,
-    fontSize: vars["--aui-font-size-caption"],
-    lineHeight: "14px",
+    fontSize: vars["--aui-font-size-body"],
+    lineHeight: vars["--aui-line-height-normal"],
   },
   meta: {
     color: vars["--aui-color-text-muted"],
     columnGap: vars["--aui-space-8"],
     display: "flex",
     flexWrap: "wrap",
-    fontSize: vars["--aui-font-size-caption"],
+    fontSize: vars["--aui-font-size-body"],
     inlineSize: "100%",
-    lineHeight: "14px",
+    lineHeight: vars["--aui-line-height-normal"],
     minInlineSize: 0,
     rowGap: 2,
   },
@@ -79,5 +79,5 @@ export const scheduleRowStyles = stylex.create({
     paddingBlockEnd: vars["--aui-space-4"],
     paddingInline: vars["--aui-space-8"],
   },
-  action: { blockSize: 40, flexShrink: 0, fontSize: vars["--aui-font-size-caption"], gap: 6 },
+  action: { blockSize: 40, flexShrink: 0, fontSize: vars["--aui-font-size-body"], gap: 6 },
 });

@@ -219,3 +219,29 @@ test("a continued interrupted turn loads as interrupted, not streaming", async (
   expect(h.sends).toHaveLength(1);
   expect(h.get().messagesByTask.t?.[0]?.isStreaming).toBe(false);
 });
+
+test("a blocked continuation can be retried manually after the live host recheck", async () => {
+  const h = harness();
+  await h.actions.recoverInterruptedTasks();
+  const send = h.get().sendUserMessage;
+  h.set({ sendUserMessage: async () => ({ status: "blocked" }) });
+  await h.actions.continueInterruptedTask({ taskId: "t" });
+  expect(h.get().interruptedTasks).toHaveLength(1);
+  h.set({ sendUserMessage: send });
+  h.host.live.push({ taskId: "t", turnId: "turn", providerId: "codex" });
+  await h.actions.continueInterruptedTask({ taskId: "t" });
+  expect(h.sends).toHaveLength(0);
+  h.host.live.length = 0;
+  await h.actions.continueInterruptedTask({ taskId: "t" });
+  expect(h.sends).toHaveLength(1);
+  expect(h.get().interruptedTasks).toHaveLength(0);
+});
+
+test("a failed outgoing bubble owns the only retry", async () => {
+  const h = harness();
+  await h.actions.recoverInterruptedTasks();
+  h.set({ sendUserMessage: async () => ({ status: "send-failed", taskId: "t", workspaceId: "w", failedSendId: "failed", message: "connection" }) });
+  await h.actions.continueInterruptedTask({ taskId: "t" });
+  expect(h.get().interruptedTasks).toHaveLength(0);
+  expect(h.get().restartRecovery.consumedTurnIds).toContain("turn");
+});

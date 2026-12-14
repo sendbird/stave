@@ -29,7 +29,7 @@ export const reviewStyles = stylex.create({
     gap: vars["--aui-space-4"],
     minWidth: 0,
     flex: "1 1 16rem",
-    fontSize: vars["--aui-font-size-caption"],
+    fontSize: vars["--aui-font-size-body"],
     color: vars["--aui-color-text-muted"],
   },
   /** The J / K keys and how many reviews wait, at the scope bar's end before Refresh. */
@@ -52,7 +52,7 @@ export const reviewStyles = stylex.create({
     flexDirection: "column",
     gap: vars["--aui-space-2"],
     listStyle: "none",
-    fontSize: vars["--aui-font-size-caption"],
+    fontSize: vars["--aui-font-size-body"],
     color: vars["--aui-color-text-muted"],
     borderBottomWidth: vars["--aui-border-width-hairline"],
     borderBottomStyle: "solid",
@@ -72,7 +72,7 @@ export const reviewStyles = stylex.create({
     gap: vars["--aui-space-8"],
     paddingBlock: vars["--aui-space-4"],
     paddingInline: vars["--aui-space-12"],
-    fontSize: vars["--aui-font-size-caption"],
+    fontSize: vars["--aui-font-size-body"],
     color: vars["--aui-color-text-muted"],
     backgroundColor: vars["--aui-color-canvas-subtle"],
     borderBottomWidth: vars["--aui-border-width-hairline"],
@@ -89,7 +89,7 @@ export const reviewStyles = stylex.create({
   region: { display: "flex", flexDirection: "column", gap: vars["--aui-space-8"], minHeight: 0, minWidth: 0, padding: vars["--aui-space-12"], overflowY: { default: "auto", "@container aui-workspace-layout (max-width: 980px)": "visible" } },
   regionTitle: { margin: 0, display: "flex", alignItems: "baseline", gap: vars["--aui-space-8"], fontSize: vars["--aui-font-size-body"], fontWeight: vars["--aui-font-weight-semibold"], color: vars["--aui-color-text"] },
   regionAside: { fontSize: vars["--aui-font-size-caption"], fontWeight: vars["--aui-font-weight-regular"], color: vars["--aui-color-text-muted"], fontVariantNumeric: "tabular-nums" },
-  note: { margin: 0, fontSize: vars["--aui-font-size-caption"], lineHeight: vars["--aui-line-height-normal"], color: vars["--aui-color-text-muted"] },
+  note: { margin: 0, fontSize: vars["--aui-font-size-body"], lineHeight: vars["--aui-line-height-normal"], color: vars["--aui-color-text-muted"] },
 
   /* Files ------------------------------------------------------------------ */
   group: { display: "flex", flexDirection: "column", gap: vars["--aui-space-2"], margin: 0, padding: 0, listStyle: "none" },
@@ -104,7 +104,7 @@ export const reviewStyles = stylex.create({
     color: vars["--aui-color-text-muted"],
   },
   fileName: { display: "flex", flexDirection: "column", minWidth: 0, flex: "1 1 auto", alignItems: "flex-start" },
-  fileBase: { maxWidth: "100%", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontSize: vars["--aui-font-size-caption"], color: vars["--aui-color-text"] },
+  fileBase: { maxWidth: "100%", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontSize: vars["--aui-font-size-body"], color: vars["--aui-color-text"] },
   fileDir: { maxWidth: "100%", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontSize: vars["--aui-font-size-caption"], color: vars["--aui-color-text-muted"] },
   fileCounts: { flexShrink: 0, fontFamily: vars["--aui-font-mono"], fontSize: vars["--aui-font-size-caption"], color: vars["--aui-color-text-muted"] },
   fileRead: { flexShrink: 0, width: 14, height: 14, color: vars["--aui-color-text-muted"] },
@@ -114,7 +114,7 @@ export const reviewStyles = stylex.create({
     padding: vars["--aui-space-8"],
     borderRadius: vars["--aui-radius-control"],
     backgroundColor: vars["--aui-color-canvas-subtle"],
-    fontSize: vars["--aui-font-size-caption"],
+    fontSize: vars["--aui-font-size-body"],
     lineHeight: vars["--aui-line-height-normal"],
     color: vars["--aui-color-text"],
     whiteSpace: "pre-wrap",
@@ -126,18 +126,19 @@ export const reviewStyles = stylex.create({
   /* Diff ------------------------------------------------------------------- */
   /* Sticks over the region's top padding so the diff never shows above it while scrolling; stacked, the
      layout scroller has no padding, so it sticks at its edge. */
-  diffHeader: { position: "sticky", top: { default: `calc(-1 * ${vars["--aui-space-12"]})`, "@container aui-workspace-layout (max-width: 980px)": 0 }, zIndex: localStack["--stave-stack-raised"], display: "flex", alignItems: "center", gap: vars["--aui-space-8"], minWidth: 0, marginBlockStart: `calc(-1 * ${vars["--aui-space-12"]})`, paddingBlock: vars["--aui-space-8"], backgroundColor: vars["--aui-color-canvas"], borderBottomWidth: vars["--aui-border-width-hairline"], borderBottomStyle: "solid", borderBottomColor: vars["--aui-color-border-subtle"] },
+  diffHeader: { flexWrap: "wrap", position: "sticky", top: { default: `calc(-1 * ${vars["--aui-space-12"]})`, "@container aui-workspace-layout (max-width: 980px)": 0 }, zIndex: localStack["--stave-stack-raised"], display: "flex", alignItems: "center", gap: vars["--aui-space-8"], minWidth: 0, marginBlockStart: `calc(-1 * ${vars["--aui-space-12"]})`, paddingBlock: vars["--aui-space-8"], backgroundColor: vars["--aui-color-canvas"], borderBottomWidth: vars["--aui-border-width-hairline"], borderBottomStyle: "solid", borderBottomColor: vars["--aui-color-border-subtle"] },
   // The header's one action keeps its full label; the path gives up its directory first.
+  stepper: { display: "inline-flex", alignItems: "center", flexShrink: 0, gap: vars["--aui-space-4"], fontSize: vars["--aui-font-size-body"], fontVariantNumeric: "tabular-nums" },
   diffAction: { flexShrink: 0 },
-  diffTitle: { display: "flex", flexDirection: "column", gap: vars["--aui-space-2"], flex: "1 1 auto", minWidth: 0 },
+  diffTitle: { flexBasis: "100%", display: "flex", flexDirection: "column", gap: vars["--aui-space-2"], minWidth: 0 },
   diffRenamed: { fontFamily: vars["--aui-font-mono"], fontSize: vars["--aui-font-size-body"], color: vars["--aui-color-text-muted"], overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
   diffBody: { minHeight: 0, minWidth: 0 },
 
   /* Inspector -------------------------------------------------------------- */
   section: { display: "flex", flexDirection: "column", gap: vars["--aui-space-8"], minWidth: 0 },
-  sectionTitle: { margin: 0, fontSize: vars["--aui-font-size-caption"], fontWeight: vars["--aui-font-weight-semibold"], color: vars["--aui-color-text-muted"], textTransform: "none" },
+  sectionTitle: { margin: 0, fontSize: vars["--aui-font-size-body"], fontWeight: vars["--aui-font-weight-semibold"], color: vars["--aui-color-text-muted"], textTransform: "none" },
   list: { display: "flex", flexDirection: "column", gap: vars["--aui-space-8"], margin: 0, padding: 0, listStyle: "none" },
-  comment: { display: "flex", flexDirection: "column", gap: vars["--aui-space-2"], minWidth: 0, fontSize: vars["--aui-font-size-caption"] },
+  comment: { display: "flex", flexDirection: "column", gap: vars["--aui-space-2"], minWidth: 0, fontSize: vars["--aui-font-size-body"] },
   /** A pending comment: the row that opens its line, and Remove beside it. */
   commentRow: { display: "flex", alignItems: "flex-start", gap: vars["--aui-space-4"], minWidth: 0 },
   /** A sent comment: the row, then whether its lines changed and Resolve. */
@@ -153,7 +154,7 @@ export const reviewStyles = stylex.create({
     paddingInline: vars["--aui-space-4"],
     marginInline: `calc(-1 * ${vars["--aui-space-4"]})`,
     borderRadius: vars["--aui-radius-control"],
-    fontSize: vars["--aui-font-size-caption"],
+    fontSize: vars["--aui-font-size-body"],
     textAlign: "start",
     backgroundColor: { default: "transparent", ":hover": vars["--aui-color-overlay-hover"] },
   },
@@ -191,7 +192,7 @@ export const reviewStyles = stylex.create({
   commentSentAt: { fontSize: vars["--aui-font-size-caption"], lineHeight: "16px", color: vars["--aui-color-text-muted"] },
   commentBody: { margin: 0, whiteSpace: "pre-wrap", overflowWrap: "anywhere", color: vars["--aui-color-text"] },
   commentSentRow: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: vars["--aui-space-8"], minWidth: 0 },
-  commentSentState: { fontSize: vars["--aui-font-size-caption"], fontWeight: vars["--aui-font-weight-medium"], color: vars["--aui-color-text-muted"] },
+  commentSentState: { fontSize: vars["--aui-font-size-body"], fontWeight: vars["--aui-font-weight-medium"], color: vars["--aui-color-text-muted"] },
   /** The editor's word for lines changed since sending, in the same ink. */
   commentSentStateChanged: { color: vars["--aui-color-success-text"] },
   // A pending comment's delete: quiet at rest, danger under the pointer and

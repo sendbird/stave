@@ -133,6 +133,8 @@
     "repeatInstead": "주기적으로 반복하기"
   },
   "automationLatestRun": {
+    "sample": "저장된 기록 · 종료 {{finished}}건 중 실패 {{failed}}건 · 건너뜀 {{skipped}}건",
+    "failure": "최근 실패 · {{when}}",
     "latestRun": "최신 실행",
     "noRunsYetUseRunNowOr": "실행이 없습니다. 즉시 실행을 사용하거나 다음 예약 시점을 기다립니다.",
     "scheduled": "예약됨",

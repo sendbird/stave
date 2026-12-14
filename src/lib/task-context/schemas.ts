@@ -954,6 +954,7 @@ const WorkspaceInformationSchema = z.object({
 });
 
 const ReviewCommentSchema = z.object({
+  baseRevision: z.string().optional(),
   id: z.string(),
   filePath: z.string(),
   line: z.number().int().positive().optional(),

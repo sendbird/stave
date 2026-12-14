@@ -66,6 +66,9 @@
     "rowRead": "{{path}}, {{status}}, read"
   },
   "diff": {
+    "previous": "Previous changed row",
+    "next": "Next changed row",
+    "position": "{{current}} / {{total}}",
     "title": "Diff",
     "comment": "Comment in editor",
     "ariaLabel": "Changes in {{path}}",
@@ -105,6 +108,11 @@
     }
   },
   "comments": {
+    "recheck": "Check comment locations before sending",
+    "recheckDetails": "These files changed or their original versions could not be verified. Line numbers may be out of date.",
+    "sendAnyway": "Send anyway",
+    "previous": "Previous unresolved comment",
+    "next": "Next unresolved comment",
     "title": "Diff comments",
     "none": "No comments yet. Use Comment on a file to add one.",
     "pending_one": "Not sent ({{count}})",

@@ -1466,6 +1466,10 @@
     }
   },
   "turnFiles": {
+    "nextPoint": "Next loaded restore point",
+    "recheck": "The conversation changed. Reopen the preview before restoring.",
+    "rollbackCount_one": "Restore files and remove {{count}} turn",
+    "rollbackCount_other": "Restore files and remove {{count}} turns",
     "restore": "Restore files to before this turn",
     "restoreShort": "Restore files",
     "keep": "Keep conversation, restore files",

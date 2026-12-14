@@ -23,7 +23,7 @@ export function TurnFileActions(props: { taskId: string; messageId: string; vari
   const catalog = useTurnSnapshotCatalogView(workspaceId, props.taskId);
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [canRollback, setCanRollback] = useState(false);
+  const [rollbackCount, setRollbackCount] = useState<number | null>(null);
   const [detail, setDetail] = useState("");
   const action = resolveTurnFileAction({ turnId, catalog });
   if (!workspaceId || action.kind === "none") return null;
@@ -42,6 +42,11 @@ export function TurnFileActions(props: { taskId: string; messageId: string; vari
       if (rollback) {
         const plan = await getRestoreConversationBeforeTurnPlan(props);
         if (!plan.ok) { setDetail(plan.detail); return; }
+        if (plan.numTurns !== rollbackCount || plan.turnId !== turnId) {
+          setDetail(i18n.t("session:turnFiles.recheck"));
+          setRollbackCount(null);
+          return;
+        }
       }
       const result = await window.api!.turnSnapshots!.restore({ workspaceId, taskId: props.taskId, turnId });
       if (!result.ok) { announceRestore(); setDetail(i18n.t(`session:turnFiles.${result.reason ?? "unavailable"}`)); return; }
@@ -74,9 +79,9 @@ export function TurnFileActions(props: { taskId: string; messageId: string; vari
       )}
       onClick={async () => {
         if (busy || running) return;
-        setOpen(true); setDetail(""); setCanRollback(false);
+        setOpen(true); setDetail(""); setRollbackCount(null);
         const plan = await getRestoreConversationBeforeTurnPlan(props);
-        setCanRollback(plan.ok);
+        setRollbackCount(plan.ok ? plan.numTurns : null);
       }}
     >
       <FileClock aria-hidden className={sx(styles.iconSm)} />
@@ -92,7 +97,7 @@ export function TurnFileActions(props: { taskId: string; messageId: string; vari
         <div className={sx(styles.fileChoices)}>
           <Button variant="outline" disabled={busy} onClick={() => setOpen(false)}>{i18n.t("common:actions.cancel")}</Button>
           <Button disabled={busy || running} onClick={() => { void restore(false); }}>{i18n.t("session:turnFiles.keep")}</Button>
-          {canRollback && <Button variant="destructive" disabled={busy || running} onClick={() => { void restore(true); }}>{i18n.t("session:turnFiles.rollback")}</Button>}
+          {rollbackCount !== null && <Button variant="destructive" disabled={busy || running} onClick={() => { void restore(true); }}>{i18n.t("session:turnFiles.rollbackCount", { count: rollbackCount })}</Button>}
         </div>
       </DialogContent>
     </Dialog>

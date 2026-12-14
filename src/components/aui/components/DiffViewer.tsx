@@ -247,6 +247,7 @@ export function DiffViewer({
                     return (
                       <div
                         {...revealProps(op)}
+                        data-diff-change={op.type === "equal" ? undefined : ""}
                         className={sx(
                           styles.row,
                           op === revealTarget && focusRing.ring,
@@ -300,6 +301,7 @@ export function DiffViewer({
                   {segment.rows.map((row) => (
                     <div
                       {...revealProps(row)}
+                      data-diff-change={row.left?.type === "remove" || row.right?.type === "add" ? "" : undefined}
                       className={sx(
                         styles.splitRow,
                         row === revealTarget && focusRing.ring,

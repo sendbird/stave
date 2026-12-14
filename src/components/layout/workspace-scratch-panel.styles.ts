@@ -145,6 +145,13 @@ export const scratchPanelStyles = stylex.create({
     lineHeight: vars["--aui-line-height-caption"],
     whiteSpace: "nowrap",
   },
+  runLogs: {
+    maxHeight: "34%",
+    overflow: "auto",
+    fontSize: vars["--aui-font-size-body"],
+    paddingInline: vars["--aui-space-12"],
+    paddingBlock: vars["--aui-space-4"],
+  },
   preview: {
     backgroundColor: vars["--aui-color-surface"],
     display: "flex",

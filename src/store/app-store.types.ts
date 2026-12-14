@@ -741,6 +741,7 @@ export interface AppState
     approved: boolean;
   }) => Promise<void>;
   addReviewComment: (args: {
+    baseRevision?: string;
     taskId: string;
     filePath: string;
     line?: number;

@@ -1719,6 +1719,20 @@
     "alreadyPreparing": "{{name}} is still being prepared. Wait for it to finish or open it from the sidebar."
   },
   "workspaceScratchPanel": {
+    "region": "Mark an area",
+    "regionHelp": "Drag on the image or enter the original pixel coordinates.",
+    "coordinate": {
+      "x": "Left",
+      "y": "Top",
+      "width": "Width",
+      "height": "Height"
+    },
+    "zoomRegion": "Zoom 2×",
+    "note": "Describe this area",
+    "copyRegion": "Copy feedback with coordinates",
+    "copiedRegion": "Feedback copied",
+    "copyRegionError": "Could not copy feedback",
+    "logs": "Logs from this run",
     "saveCopy": "Save a copy",
     "copyVerified": "Saved and verified a copy at {{path}}.",
     "copyErrors": {

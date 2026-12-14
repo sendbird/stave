@@ -15,6 +15,10 @@
     "newestFirst": "Newest first"
   },
   "compareRunPanel": {
+    "baseRevision": "Base {{revision}}",
+    "unknownBase": "Unknown base",
+    "lastCheck": "Latest task checks · {{ran}} ran · {{skipped}} skipped · {{failures}} failed",
+    "unknownCheck": "No task check record",
     "creating": "Creating",
     "kept": "Kept",
     "discarded": "Discarded",
