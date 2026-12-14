@@ -2,6 +2,7 @@ import { classifyProviderTurnStopReason } from "../../src/lib/providers/turn-sta
 import type { TurnTerminalReceipt } from "../persistence/turn-terminal-receipt";
 import type { BridgeEvent } from "../providers/types";
 import type { PersistedTurnStreamEvent } from "../persistence/turn-event-payload";
+import { hostTurnLiveness } from "./turn-liveness";
 
 const TURN_EVENT_FLUSH_MAX_PENDING = 64;
 /**
@@ -43,8 +44,11 @@ export function createLocalMcpTurnJournal(args: {
   now?: () => number;
   staleBufferMs?: number;
   maxBufferedTurns?: number;
+  /** Hears every event as it arrives, before buffering delays its write. */
+  liveness?: Pick<typeof hostTurnLiveness, "observe">;
 }) {
   const now = args.now ?? Date.now;
+  const liveness = args.liveness ?? hostTurnLiveness;
   const staleBufferMs = args.staleBufferMs ?? TURN_EVENT_STALE_BUFFER_MS;
   const maxBufferedTurns =
     args.maxBufferedTurns ?? TURN_EVENT_MAX_BUFFERED_TURNS;
@@ -105,6 +109,7 @@ export function createLocalMcpTurnJournal(args: {
     flush,
     append(input: PendingTurnEvent & { turnId: string }) {
       const timestamp = now();
+      liveness.observe(input.turnId, input.event, timestamp);
       const pending = pendingTurnEventsById.get(input.turnId) ?? {
         events: [],
         lastAppendedAt: timestamp,

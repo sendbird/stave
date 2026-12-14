@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-test("the Fleet table lists 100 tasks of 30 workspaces with the oldest approval first and the quiet turns one chip away", async ({
+test("Bridge lists 100 tasks of 30 workspaces with the oldest approval first and restores progress search", async ({
   page,
 }, testInfo) => {
   await page.addInitScript(() => {
@@ -177,20 +177,11 @@ test("the Fleet table lists 100 tasks of 30 workspaces with the oldest approval 
 
   await page
     .getByTestId("top-bar")
-    .getByRole("button", { name: "Open Fleet View" })
+    .getByRole("button", { name: "Open Bridge" })
     .click();
-  const layout = page.getByRole("radiogroup", { name: "Board layout" });
-  await layout.getByRole("radio", { name: "Table" }).click();
-  await expect(layout.getByRole("radio", { name: "Table" })).toHaveAttribute(
-    "aria-checked",
-    "true",
-  );
-
-  const table = page.getByRole("region", { name: "Open tasks" });
-  const rows = table.locator("[data-fleet-task-table-row]");
-  // The table windows its rows: all 100 count as rows (plus the header row),
-  // while only those near the view are in the DOM.
-  await expect(table.locator("table")).toHaveAttribute("aria-rowcount", "101");
+  const table = page.locator("[data-bridge]");
+  const rows = table.locator("[data-bridge-row]");
+  await expect(table.locator('[data-bridge-filter="all"]')).toContainText("100");
   await expect.poll(() => rows.count()).toBeLessThan(100);
   // The oldest approval leads without expanding anything.
   await expect(rows.first()).toContainText("Task 29.1");
@@ -199,19 +190,13 @@ test("the Fleet table lists 100 tasks of 30 workspaces with the oldest approval 
   await expect(rows.first()).toContainText("39m");
   await page.screenshot({ path: testInfo.outputPath("fleet-table.png") });
 
-  const filters = page.getByRole("radio", { name: "Needs answer" });
-  await filters.click();
+  await table.locator('[data-bridge-filter="attention"]').click();
   await expect(rows).toHaveCount(8);
-
-  await page.getByRole("radio", { name: "No updates", exact: true }).click();
-  await expect(rows).toHaveCount(2);
-  for (const title of ["Task 0.0", "Task 3.0"]) {
-    await expect(rows.filter({ hasText: title })).toContainText("No updates");
-  }
-
-  // Enter on a task's name opens it, in its own workspace.
-  await table.getByRole("button", { name: "Open Task 3.0 in lane-03" }).focus();
-  await page.keyboard.press("Enter");
+  await table.locator('[data-bridge-filter="progress"]').click();
+  await table.getByRole("textbox").first().fill("Task 3.0");
+  await expect(rows).toHaveCount(1);
+  await rows.first().press("Enter");
+  await table.getByRole("button", { name: "Open task", exact: true }).click();
   await expect(table).toBeHidden();
   await expect
     .poll(() =>
@@ -223,16 +208,7 @@ test("the Fleet table lists 100 tasks of 30 workspaces with the oldest approval 
     )
     .toEqual(["ws-table-3", "task-3-0"]);
 
-  // The choice is kept: Fleet reopens on the table.
-  await page
-    .getByTestId("top-bar")
-    .getByRole("button", { name: "Open Fleet View" })
-    .click();
-  await expect(layout.getByRole("radio", { name: "Table" })).toHaveAttribute(
-    "aria-checked",
-    "true",
-  );
-  await expect(page.getByRole("region", { name: "Open tasks" })).toBeVisible();
-  await layout.getByRole("radio", { name: "Cards" }).click();
-  await expect(page.getByRole("region", { name: "Open tasks" })).toHaveCount(0);
+  await page.getByTestId("task-back-to-fleet").click();
+  await expect(rows).toHaveCount(1);
+  await expect(rows.first()).toContainText("Task 3.0");
 });

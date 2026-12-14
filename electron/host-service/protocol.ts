@@ -272,6 +272,7 @@ export interface HostTaskTakeOverResult {
 }
 
 export interface HostTaskStopArgs {
+  expectedTurnId?: string;
   workspaceId: string;
   taskId: string;
 }
@@ -913,6 +914,7 @@ export interface HostServiceRequestMap {
   };
   "scm.stage-file": {
     path: string;
+    oldPath?: string;
     cwd?: string;
   };
   "scm.stage-files": {
@@ -921,14 +923,17 @@ export interface HostServiceRequestMap {
   };
   "scm.unstage-file": {
     path: string;
+    oldPath?: string;
     cwd?: string;
   };
   "scm.discard-file": {
     path: string;
+    oldPath?: string;
     cwd?: string;
   };
   "scm.diff": {
     path: string;
+    oldPath?: string;
     cwd?: string;
   };
   "scm.graph": {
@@ -1104,13 +1109,14 @@ export interface HostServiceRequestMap {
   "tars.confirm-proposal": import("../../src/lib/tars/conversation").ConfirmTarsProposalInput;
   /** A direct control, admitted on the same path as a proposed control. */
   "tars.act": import("../../src/lib/tars/conversation").TarsActInput;
-  "tars.undo-action": import("../../src/lib/tars/action-undo").TarsUndoActionInput;
+  "tars.undo-action": import("../../src/lib/tars/action-undo").TarsUndoActionInput & import("../../src/lib/tars/profile-id").TarsProfileScope;
   /** Main-only application of a saved, explicit PR review choice. */
   "tars.pr-review": { decisionId: string };
   /** One publish card's confirmation, from a word proposal or a click; the host admits and runs it. */
   "tars.publish": import("../../src/lib/tars/publication").TarsPublishInput;
   /** What a publish card shows; read only. */
   "tars.publish-preview": import("../../src/lib/tars/publication").TarsPublishPreviewInput;
+  "tars.remote-branch": import("../../src/lib/tars/publication").TarsPublishPreviewInput;
   "tars.reprioritize": import("../../src/lib/tars/conversation").TarsReprioritizeInput;
   "tars.brief": import("../../src/lib/tars/brief").TarsBriefInput;
   /** One bulk control or cleanup batch: preview, confirm (or Continue), decline or restore. */
@@ -1365,6 +1371,7 @@ export interface HostServiceResponseMap {
   "tars.pr-review": { ok: true };
   "tars.publish": import("../../src/lib/tars/publication").TarsPublishResult;
   "tars.publish-preview": import("../../src/lib/tars/publication").TarsPublishPreview;
+  "tars.remote-branch": import("../../src/lib/tars/publication").TarsRemoteWorkBranch;
   "tars.reprioritize": import("../../src/lib/tars/conversation").TarsActResult;
   "tars.brief": import("../../src/lib/tars/brief").TarsBrief;
   "tars.batch": import("../../src/lib/tars/batch").TarsBatchRecord;

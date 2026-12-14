@@ -83,6 +83,7 @@ import { AsyncBoundary, panelLoadState } from "@/components/system/AsyncBoundary
 import { useAppStore } from "@/store/app.store";
 import {
   openOrbitUrlWithLensPriority,
+  matchesRunnerEntry,
   partitionAutomationRuntimeEntries,
 } from "./workspace-scripts-panel.utils";
 
@@ -473,9 +474,8 @@ export function ScriptEntryRow(props: {
             <>
               <Tooltip content={tI18n("scripts:workspaceScriptsPanel.openInBrowser")}>
                 <Button
-                  size="icon"
+                  size="icon-sm"
                   variant="ghost"
-                  xstyle={toolStyles.iconButton}
                   onClick={() => openExternalUrl(state.orbitUrl ?? "")}
                   aria-label={tI18n("scripts:workspaceScriptsPanel.openOrbitUrlInBrowser")}
                 >
@@ -484,9 +484,8 @@ export function ScriptEntryRow(props: {
               </Tooltip>
               <Tooltip content={tI18n("scripts:workspaceScriptsPanel.copyUrl")}>
                 <Button
-                  size="icon"
+                  size="icon-sm"
                   variant="ghost"
-                  xstyle={toolStyles.iconButton}
                   onClick={() => void copyTextWithToasts(state.orbitUrl ?? "", i18n.t("common:clipboard.copied"))}
                   aria-label={tI18n("scripts:workspaceScriptsPanel.copyOrbitUrl")}
                 >
@@ -520,7 +519,12 @@ export function ScriptEntryRow(props: {
           </Button>
         </div>
       </div>
-      <Button size="xs" variant="ghost" onClick={props.onInspect} aria-pressed={props.selected}>{tI18n("scripts:workspaceScriptsPanel.viewOutput")}</Button>
+      {isRunning || isFinished || state?.log || state?.error ? (
+        <AuiButton size="xs" variant="quiet" onClick={props.onInspect} aria-pressed={props.selected}>
+          <History aria-hidden />
+          {tI18n(isRunning ? "scripts:workspaceScriptsPanel.recentOutput" : "scripts:workspaceScriptsPanel.viewOutput")}
+        </AuiButton>
+      ) : null}
     </div>
   );
 }
@@ -720,7 +724,7 @@ export function WorkspaceScriptsPanel(props: {
   );
   const detachedRunningCount = Math.max(
     0,
-    runningCount - runtimePartitions.running.length,
+    runningCount - runtimePartitions.running.filter(({ entry }) => entry.kind === "service").length,
   );
   const availableProcesses = useMemo(
     () =>
@@ -730,13 +734,14 @@ export function WorkspaceScriptsPanel(props: {
       ),
     [config?.services, runtime.entries, i18n.resolvedLanguage],
   );
-  const activityCount = runtimePartitions.activity.length;
+  const availableCommands = (config?.actions ?? []).filter(
+    (entry) => !runtime.entries[scriptEntryKey(entry.kind, entry.id)]?.running,
+  );
   const viewCounts: Record<WorkspaceToolsViewId, number> = {
-    commands: actionCount,
-    processes: runningCount > 0 ? runningCount : serviceCount,
-    triggers: hookCount,
-    runs: activityCount,
+    processes: actionCount + serviceCount,
+    runs: runtimePartitions.activity.length,
   };
+  const matches = search.trim() ? commandEntries.filter((entry) => matchesRunnerEntry(entry, search)) : [];
   const lensAvailable =
     typeof window !== "undefined" &&
     Boolean(window.api?.lens?.openSession && window.api?.lens?.navigate);
@@ -762,7 +767,7 @@ export function WorkspaceScriptsPanel(props: {
   const renderScriptEntry = (
     entry: ResolvedWorkspaceScript,
     state = runtime.entries[scriptEntryKey(entry.kind, entry.id)],
-  ) => !`${entry.label} ${entry.description}`.toLowerCase().includes(search.trim().toLowerCase()) ? null : (
+  ) => (
     <ScriptEntryRow
       key={scriptEntryKey(entry.kind, entry.id)}
       selected={selectedEntry === entry}
@@ -799,43 +804,6 @@ export function WorkspaceScriptsPanel(props: {
   }
 
   const viewContents: Record<WorkspaceToolsViewId, ReactNode> = {
-    commands: <div className={sx(toolStyles.view)}>
-        {runtime.configStatus === "loading" && !config ? (
-          <div className={sx(toolStyles.loading)}>
-            {tI18n("scripts:workspaceScriptsPanel.loadingCommands")}</div>
-        ) : null}
-
-        {runtime.configStatus === "ready" && actionCount === 0 ? (
-          <WorkspaceToolsEmptyState
-            icon={<Zap className={sx(toolStyles.sectionIcon)} />}
-            title={tI18n("scripts:workspaceScriptsPanel.noCommandsConfigured")}
-            description={tI18n("scripts:workspaceScriptsPanel.saveACheckBuildOrOtherCommand")}
-            action={activeWorkspaceId ? <div className={sx(toolStyles.quickAdd)}><WorkspaceToolQuickAdd key={`${activeWorkspaceId}:action`} kind="action" workspaceId={activeWorkspaceId} workspacePath={workspacePath} /></div> : null}
-          />
-        ) : null}
-
-        {runtime.configStatus === "error" && !config ? (
-          <div className={sx(toolStyles.setup)}>
-            <p className={sx(toolStyles.title)}>
-              {tI18n("scripts:workspaceScriptsPanel.commandsCouldNotBeLoaded")}</p>
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              xstyle={toolStyles.setupAction}
-              onClick={refresh}
-            >
-              {tI18n("scripts:workspaceScriptsPanel.tryAgain")}</Button>
-          </div>
-        ) : null}
-
-        {config && actionCount > 0 ? <div className={sx(toolStyles.addForm)}><WorkspaceToolQuickAdd key={`${activeWorkspaceId}:action`} kind="action" workspaceId={activeWorkspaceId} workspacePath={workspacePath} /></div> : null}
-        {config && actionCount > 0 ? (
-          <RuntimeSection title={tI18n("scripts:workspaceScriptsPanel.commands")} count={actionCount}>
-            {config.actions.map((entry) => renderScriptEntry(entry))}
-          </RuntimeSection>
-        ) : null}
-      </div>,
     processes: <div className={sx(toolStyles.view)}>
         {runtime.configStatus === "loading" && !config ? (
           <div className={sx(toolStyles.loading)}>
@@ -857,19 +825,6 @@ export function WorkspaceScriptsPanel(props: {
           </div>
         ) : null}
 
-        {runtime.configStatus === "ready" &&
-        serviceCount > 0 &&
-        activeWorkspaceId ? (
-          <div className={sx(toolStyles.addForm)}>
-            <WorkspaceToolQuickAdd
-                    key={`${activeWorkspaceId}:service`}
-                    kind="service"
-              workspaceId={activeWorkspaceId}
-              workspacePath={workspacePath}
-            />
-          </div>
-        ) : null}
-
         {config &&
         serviceCount > 0 &&
         runtimePartitions.running.length === 0 ? (
@@ -888,20 +843,24 @@ export function WorkspaceScriptsPanel(props: {
           </RuntimeSection>
         ) : null}
 
-        {props.visible && activeView === "processes" && !search.trim() && activeWorkspaceId && listListeningPorts ? (
-          <ListeningPortsSection
-            key={activeWorkspaceId}
-            workspaceId={activeWorkspaceId}
-            listListeningPorts={listListeningPorts}
-            lensAvailable={lensAvailable}
-            onOpenInLens={openWorkspaceUrlInLens}
-          />
+        {runtime.configStatus === "ready" &&
+        serviceCount > 0 &&
+        activeWorkspaceId ? (
+          <div className={sx(toolStyles.addForm)}>
+            <WorkspaceToolQuickAdd
+              key={`${activeWorkspaceId}:service`}
+              kind="service"
+              workspaceId={activeWorkspaceId}
+              workspacePath={workspacePath}
+            />
+          </div>
         ) : null}
 
         {runtime.configStatus === "ready" &&
         serviceCount === 0 &&
         detachedRunningCount === 0 ? (
           <WorkspaceToolsEmptyState
+            compact
             icon={<Play className={sx(toolStyles.sectionIcon)} />}
             title={tI18n("scripts:workspaceScriptsPanel.noProcessesConfigured")}
             description={tI18n("scripts:workspaceScriptsPanel.addALongRunningProcessSuchAs")}
@@ -940,30 +899,35 @@ export function WorkspaceScriptsPanel(props: {
             {availableProcesses.map((entry) => renderScriptEntry(entry))}
           </RuntimeSection>
         ) : null}
-      </div>,
-    triggers: <div className={sx(toolStyles.view)}>
-        {runtime.configStatus === "loading" && !config ? (
-          <div className={sx(toolStyles.loading)}>
-            {tI18n("scripts:workspaceScriptsPanel.loadingTriggers")}</div>
+        {runtime.configStatus === "ready" && actionCount === 0 ? (
+          <WorkspaceToolsEmptyState
+            compact
+            icon={<Zap className={sx(toolStyles.sectionIcon)} />}
+            title={tI18n("scripts:workspaceScriptsPanel.noCommandsConfigured")}
+            description={tI18n("scripts:workspaceScriptsPanel.saveACheckBuildOrOtherCommand")}
+            action={activeWorkspaceId ? <div className={sx(toolStyles.quickAdd)}><WorkspaceToolQuickAdd key={`${activeWorkspaceId}:action`} kind="action" workspaceId={activeWorkspaceId} workspacePath={workspacePath} /></div> : null}
+          />
         ) : null}
 
-        {runtime.configStatus === "error" && !config ? (
-          <div className={sx(toolStyles.setup)}>
-            <p className={sx(toolStyles.title)}>
-              {tI18n("scripts:workspaceScriptsPanel.triggersCouldNotBeLoaded")}</p>
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              xstyle={toolStyles.setupAction}
-              onClick={refresh}
-            >
-              {tI18n("scripts:workspaceScriptsPanel.tryAgain")}</Button>
-          </div>
+        {config && actionCount > 0 ? <div className={sx(toolStyles.addForm)}><WorkspaceToolQuickAdd key={`${activeWorkspaceId}:action`} kind="action" workspaceId={activeWorkspaceId} workspacePath={workspacePath} /></div> : null}
+        {availableCommands.length > 0 ? (
+          <RuntimeSection title={tI18n("scripts:workspaceScriptsPanel.commands")} count={availableCommands.length}>
+            {availableCommands.map((entry) => renderScriptEntry(entry))}
+          </RuntimeSection>
+        ) : null}
+        {props.visible && activeView === "processes" && !search.trim() && activeWorkspaceId && listListeningPorts ? (
+          <ListeningPortsSection
+            key={activeWorkspaceId}
+            workspaceId={activeWorkspaceId}
+            listListeningPorts={listListeningPorts}
+            lensAvailable={lensAvailable}
+            onOpenInLens={openWorkspaceUrlInLens}
+          />
         ) : null}
 
         {runtime.configStatus === "ready" && hookCount === 0 ? (
           <WorkspaceToolsEmptyState
+            compact
             icon={<Sparkles className={sx(toolStyles.sectionIcon)} />}
             title={tI18n("scripts:workspaceScriptsPanel.noTriggersConfigured")}
             description={tI18n("scripts:workspaceScriptsPanel.connectCommandsOrProcessesToTaskTurn")}
@@ -1008,6 +972,7 @@ export function WorkspaceScriptsPanel(props: {
           </RuntimeSection>
         ) : (
           <WorkspaceToolsEmptyState
+            compact
             icon={<History className={sx(toolStyles.sectionIcon)} />}
             title={tI18n("scripts:workspaceScriptsPanel.noRecentActivity")}
             description={tI18n("scripts:workspaceScriptsPanel.completedCommandsAndProcessesIncludingTheirOutput")}
@@ -1043,16 +1008,14 @@ export function WorkspaceScriptsPanel(props: {
       </header>
       {runtime.configError ? <p role="alert" className={sx(toolStyles.configError)}>{runtime.configError}</p> : null}
       {search.trim() ? <section aria-label={tI18n("scripts:workspaceScriptsPanel.toolSearchResults")} className={sx(toolStyles.search)}>
-        {commandEntries.some((entry) => `${entry.label} ${entry.description}`.toLowerCase().includes(search.trim().toLowerCase()))
-          ? commandEntries.map((entry) => renderScriptEntry(entry))
+        {matches.length > 0
+          ? matches.map((entry) => renderScriptEntry(entry))
           : <p role="status" className={sx(toolStyles.noResults)}>{tI18n("scripts:workspaceScriptsPanel.noMatchingCommandsOrProcesses")}</p>}
       </section> : null}
       <div className={sx(toolStyles.views, Boolean(search.trim()) && toolStyles.hidden)}>
       <SectionTabs
         fillHeight
         wrap
-        // A ~300px rail: four counted labels on the default rung measured 330px
-        // and wrapped onto a second row.
         size="xs"
         label={tI18n("scripts:workspaceScriptsPanel.workspaceToolsViews")}
         value={activeView}
@@ -1062,9 +1025,9 @@ export function WorkspaceScriptsPanel(props: {
         }}
         items={WORKSPACE_TOOLS_VIEWS.map((view) => ({
           id: view.id,
-          label: viewCounts[view.id] ? `${view.label} · ${viewCounts[view.id]}` : view.label,
+          label: `${view.label} · ${viewCounts[view.id]}`,
           content: viewContents[view.id],
-          keepMounted: view.id === "processes" || view.id === "commands",
+          keepMounted: view.id === "processes",
         }))}
       />
       </div>

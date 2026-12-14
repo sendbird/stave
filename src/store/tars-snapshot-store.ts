@@ -3,6 +3,7 @@ import { create } from "zustand";
 import type { TarsBridgeApi, TarsResponsibility, TarsSnapshot } from "@/lib/tars/types";
 import { findTarsResponsibility, toTarsOwner, type TarsOwner, type TarsOwnershipTarget } from "@/lib/tars/ownership";
 import { subscribeTarsNotifications } from "./tars-notification-sync";
+import { subscribeTarsProfiles } from "./tars-profiles-store";
 
 /**
  * The last Tars snapshot any surface read: the app-wide subscription's reads
@@ -88,7 +89,8 @@ export function useTarsChangeSubscription() {
     if (!bridge) return;
     const offNotifications = subscribeTarsNotifications();
     const offSnapshot = subscribeTarsSnapshot(bridge);
-    return () => { offNotifications(); offSnapshot(); };
+    const offProfiles = subscribeTarsProfiles(bridge);
+    return () => { offNotifications(); offSnapshot(); offProfiles(); };
   }, []);
 }
 

@@ -510,6 +510,7 @@ export function createSendUserMessageAction(args: {
     };
     // Decided synchronously: a Chat send must not pass an await before its draft is cleared.
     const agentRunStart = !usageLimitResume && prepareAgentRunForSend({ set, workspaceId: taskWorkspaceId, taskId: resolvedTaskId,
+      persistRecoveredDraft: (session) => persistWorkspaceSessionInBackground({ workspaceId: taskWorkspaceId, session }),
       resolveInitialContext: () => resolveAgentRunInitialContext({ getState: get, workspaceId: taskWorkspaceId, taskId: resolvedTaskId,
         prompt: promptContent, promptDraft, session: taskWorkspaceSession, fileContexts, imageContexts,
         includeLensCommentImages: state.settings.lensVisualCommentScreenshotsAsImageContext,

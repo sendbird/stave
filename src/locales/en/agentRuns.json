@@ -356,7 +356,7 @@
     "openDraftPr": "Stave commits what is left, pushes the branch and opens a draft pull request. An open pull request for the branch is reused.",
     "watchChecks": "Stave watches the pull request's checks. When one fails, the agent gets a repair turn and Stave pushes the fix.",
     "markPrReady": "Stave marks the draft pull request ready for review, which notifies reviewers.",
-    "runScript": "Stave runs an action from the workspace's scripts (Settings → Projects → Workspace Tools) and waits for it. It fails the stage when the script exits with an error; the last web address it prints, such as a preview URL, becomes evidence.",
+    "runScript": "Stave runs an action from the workspace's scripts (Settings → Projects → Runner) and waits for it. It fails the stage when the script exits with an error; the last web address it prints, such as a preview URL, becomes evidence.",
     "label": "Regular",
     "description": "An ordinary stage.",
     "label2": "Plans",
@@ -609,6 +609,7 @@
     "detail7": "You took over the lead task. Resume the run when you are done.",
     "extraCopy307": "This stage is done, but {{value1}} Cancel the run and finish the rest by hand.",
     "extraCopy308": "The lead task's workspace is not loaded right now.",
+    "workspaceDeleted": "The lead task's workspace was deleted.",
     "extraCopy309": "The lead task now runs on {{value1}}, not {{value2}}.",
     "providerRetriesSpent": "The provider kept failing: {{count}} retries ended with “{{message}}”. Retry when the provider is back.",
     "teamDetail": "This run and its helper Agents took {{value1}} turns together without finishing, so Stave stopped it as a likely loop.",
@@ -639,6 +640,8 @@
     "summary_other": "{{outcome}} · {{duration}} · {{count}} turns",
     "stagesHeading": "Stages",
     "criteriaHeading": "Acceptance criteria",
+    "notVerifiedNote_one": "{{count}} required criterion was not verified: the agent reported that it could not check it.",
+    "notVerifiedNote_other": "{{count}} required criteria were not verified: the agent reported that it could not check them.",
     "linksHeading": "Links",
     "leftBehindHeading": "Left behind",
     "unknownExit": "unknown",
@@ -817,7 +820,6 @@
   },
   "acceptance": {
     "extraCopy212": "Acceptance criterion remains unresolved: {{value1}}",
-    "criterionReportedUnverified": "The stage report marked this criterion unverified: {{value1}}",
     "criterionReportedUnmet": "The stage report marked this criterion unmet: {{value1}}",
     "criterionNotReported": "The stage report did not name this criterion by its exact text: {{value1}}",
     "extraCopy211": "The required workspace script check has no successful, current verification evidence."
@@ -920,9 +922,17 @@
   },
   "usageLimit": {
     "waitingUntil": "Waiting for usage reset at {{time}}. Stave resumes after checking this account.",
+    "missingReservation": "No automatic usage check is scheduled. Check the run before resuming.",
     "unknownReset": "Usage limit reached. The reset time is unknown. Stave checks again every five minutes and resumes when usage is available.",
     "resumeNow": "Resume now",
     "waitingUntilPool": "Every account in this run's pool is at its usage limit. The first reset is at {{time}}; Stave then resumes on the first account with usage left."
+  },
+  "stall": {
+    "noResponseHelper_one": "No response from the helper. Stave nudged it and started its turn again {{count}} time, and it stayed silent, so Stave stopped the turn. Retry the stage or stop the run.",
+    "noResponseHelper_other": "No response from the helper. Stave nudged it and started its turn again {{count}} times, and it stayed silent, so Stave stopped the turn. Retry the stage or stop the run.",
+    "noResponseAgent_one": "No response from the agent. Stave nudged it and started its turn again {{count}} time, and it stayed silent, so Stave stopped the turn. Retry the stage or stop the run.",
+    "noResponseAgent_other": "No response from the agent. Stave nudged it and started its turn again {{count}} times, and it stayed silent, so Stave stopped the turn. Retry the stage or stop the run.",
+    "restartedTurn": "{{name}} — started again after no response"
   },
   "accountPool": {
     "title": "Account pool",
@@ -1201,7 +1211,7 @@
     "startApp": "Start real app",
     "starting": "Starting…",
     "openApp": "Open real app",
-    "launchFailed": "The app could not start. Check Workspace Tools, login and backend availability. The saved comparison is still shown below.",
+    "launchFailed": "The app could not start. Check Runner, login and backend availability. The saved comparison is still shown below.",
     "missing": "The saved HTML is unavailable.",
     "loading": "Loading saved HTML…",
     "liveLink": "Live link · requires a running server",

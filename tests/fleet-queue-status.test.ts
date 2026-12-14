@@ -90,7 +90,7 @@ describe("resolveFleetQueueStatus", () => {
         itemCount: 0,
         resultReviews: settled,
         notifications: "ready",
-        snoozeError: "Could not load snoozed Fleet items.",
+        snoozeError: "Could not load snoozed Bridge items.",
       }),
     ).toBe("incomplete");
   });

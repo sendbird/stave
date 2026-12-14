@@ -14,17 +14,9 @@ export const WORKSPACE_TOOLS_PRESENTATION: {
   get label() { return i18n.t(WORKSPACE_TOOLS_LABEL_KEY); },
 };
 
-/**
- * User-facing views inside Workspace Tools.
- * Processes lead because the common case is a long-running server left up
- * while developing; commands, triggers, and run history stay one click away.
- * Keep these aligned with executable concepts instead of storage terms such
- * as "catalog" or adjacent product concepts such as Automation.
- */
+/** Service and command controls share the live view. Finished entries stay in history. */
 export const WORKSPACE_TOOLS_VIEWS = [
   { id: "processes", get label() { return i18n.t("scripts:workspaceToolsPresentation.processes"); }, get description() { return i18n.t("scripts:workspaceToolsPresentation.startADevServerOrOtherLong"); } },
-  { id: "commands", get label() { return i18n.t("scripts:workspaceToolsPresentation.commands"); }, get description() { return i18n.t("scripts:workspaceToolsPresentation.runASavedCheckBuildOrRepository"); } },
-  { id: "triggers", get label() { return i18n.t("scripts:workspaceToolsPresentation.triggers"); }, get description() { return i18n.t("scripts:workspaceToolsPresentation.chooseWhichCommandsRunWhenWorkStarts"); } },
   { id: "runs", get label() { return i18n.t("scripts:workspaceToolsPresentation.runs"); }, get description() { return i18n.t("scripts:workspaceToolsPresentation.reviewRecentOutputAndFailuresFromCommands"); } },
 ] as const;
 

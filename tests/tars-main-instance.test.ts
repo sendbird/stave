@@ -9,6 +9,7 @@ test("main service and existing runs IPC share one coordinator and preserve sele
     import { tmpdir } from "node:os";
     import path from "node:path";
     import { TarsConversationStore } from "./electron/persistence/tars-conversation-store";
+    import { TarsProfileStore } from "./electron/persistence/tars-profile-store";
     import { TarsStore } from "./electron/persistence/tars-store";
     import { RunLedgerStore } from "./electron/persistence/run-ledger-store";
     import { applyTarsDecision } from "./electron/host-service/tars-decisions";
@@ -17,7 +18,7 @@ test("main service and existing runs IPC share one coordinator and preserve sele
     const tars = new TarsStore(database); const ledger = new RunLedgerStore(database);
     const profile = mkdtempSync(path.join(tmpdir(), "stave-main-instance-"));
     const registry = [{ repositoryPath: "/tmp/project", repositoryName: "Project", workspaces: [{ id: "source", name: "Source", updatedAt: "2026-11-05T00:00:00.000Z" }] }];
-    const store = { tarsConversations, tars,
+    const store = { tarsConversations, tars, tarsProfiles: new TarsProfileStore(database),
       loadRepositoryRegistry: () => registry, loadWorkspaceShellSummary: () => null,
       agentRuns: { getLatestAgentRunForTask: () => null },
       getRunAggregate: ledger.getAggregate.bind(ledger), claimRunStep: ledger.claimStep.bind(ledger),
@@ -72,9 +73,10 @@ test("a failed conversation service start is retried by the next request instead
     import { tmpdir } from "node:os";
     import path from "node:path";
     import { TarsConversationStore } from "./electron/persistence/tars-conversation-store";
+    import { TarsProfileStore } from "./electron/persistence/tars-profile-store";
     import { TarsStore } from "./electron/persistence/tars-store";
     const database = new Database(":memory:");
-    const store = { tarsConversations: new TarsConversationStore(database), tars: new TarsStore(database) };
+    const store = { tarsConversations: new TarsConversationStore(database), tarsProfiles: new TarsProfileStore(database), tars: new TarsStore(database) };
     const profile = mkdtempSync(path.join(tmpdir(), "stave-main-retry-"));
     let attempts = 0;
     mock.module("electron", () => ({ webContents: { getAllWebContents: () => [] }, app: { getPath: () => profile }, ipcMain: { handle: () => {} } }));

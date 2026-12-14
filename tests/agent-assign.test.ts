@@ -145,6 +145,24 @@ describe("record-task", () => {
     expect(again.assignment).toBe("Do the work.");
   });
 
+  test("history ends at a direct handoff, even if the successor is hidden by the Tars filter", () => {
+    let time = 0;
+    const { runtime } = harness({ now: () => new Date(time++ * 1_000) });
+    const input = {
+      taskId: "task", workspaceId: "ws", repositoryPath: "/repo", providerId: "codex" as const,
+      model: null, assignment: "Check the change.", agent: getBuiltinAgent("implementer")!,
+    };
+    runtime.recordTaskAgent({ ...input, requestId: "first" });
+    const next = runtime.recordTaskAgent({
+      ...input, agent: getBuiltinAgent("researcher")!, requestId: "tars-00000000-0000-4000-8000-000000000001",
+    });
+    const [prior] = runtime.list({ excludeTars: true });
+    expect(prior?.endedAt).toBe(next.createdAt);
+    const released = runtime.releaseTaskAgent(input.taskId);
+    runtime.recordTaskAgent({ ...input, requestId: "third" });
+    expect(runtime.list({ agentConfigId: "researcher" })[0]?.endedAt).toBe(released?.endedAt);
+  });
+
   test("a later record switches the task's agent; releasing it returns the task to its own settings", () => {
     const { runtime } = harness();
     const base = {
@@ -159,6 +177,11 @@ describe("record-task", () => {
     // Same timestamp on purpose: the newest row still wins.
     runtime.recordTaskAgent({ ...base, requestId: "composer:2", agent: getBuiltinAgent("researcher")! });
     expect(runtime.taskAgent("task-7")?.agent.id).toBe("researcher");
+    // Filtering by the old agent must still see a replacement by a different one.
+    const prior = runtime.list({ agentConfigId: "implementer", limit: 1 })[0]!;
+    const current = runtime.list({ agentConfigId: "researcher", limit: 1 })[0]!;
+    expect(prior.endedAt).toBe(current.createdAt);
+    expect(current.endedAt).toBeFalsy();
     expect(runtime.agentForTask("task-7")?.permission).toBe("read-only");
 
     const ended = runtime.releaseTaskAgent("task-7");
@@ -245,4 +268,54 @@ test("budgeted primary turns cannot restore caller-supplied native helpers", () 
   expect(runtime.prepareTurn({ turnId: "one", taskId: "budgeted", providerId: "codex", prompt: "Go", runtimeOptions: {
     nativeSubagents: [{ name: "forged", label: "Forged", description: "", instructions: "" }],
   } })?.runtimeOptions.nativeSubagents).toEqual([]);
+});
+
+test("editing or replacing a callable agent cannot silently change an existing assignment", () => {
+  const worker = getBuiltinAgent("researcher")!;
+  const library = [worker];
+  const { runtime } = harness({ listAgents: () => library });
+  runtime.recordTaskAgent({
+    requestId: "workers", taskId: "lead", workspaceId: "ws", repositoryPath: "/tmp/repo",
+    agent: { ...getBuiltinAgent("implementer")!, canCall: [worker.id] },
+    providerId: "codex", model: null, assignment: "Check",
+  });
+  const prepare = (turnId: string) => runtime.prepareTurn({
+    turnId, taskId: "lead", providerId: "codex", prompt: "Continue",
+  })?.runtimeOptions.nativeSubagents;
+  expect(prepare("first")?.map((entry) => entry.name)).toEqual([worker.id]);
+  library[0] = { ...worker, instructions: "Different assignment." };
+  expect(prepare("second")).toBeUndefined();
+  library[0] = { ...worker, archived: true };
+  expect(prepare("third")).toBeUndefined();
+});
+
+test("a saved approval preference is not reported as an enforced main-agent ceiling", () => {
+  const { runtime } = harness();
+  runtime.recordTaskAgent({
+    requestId: "manual", taskId: "lead", workspaceId: "ws", repositoryPath: "/tmp/repo",
+    agent: { ...getBuiltinAgent("implementer")!, permission: "manual" },
+    providerId: "codex", model: null, assignment: "Check",
+  });
+  const permission = runtime.prepareTurn({
+    turnId: "first", taskId: "lead", providerId: "codex", prompt: "Continue",
+  })?.provenance.permission;
+  expect(permission).toMatchObject({ source: "agent-autonomy", agentLimit: "auto" });
+  for (const providerId of ["cursor", "kiro", "opencode"] as const) {
+    expect(runtime.prepareTurn({
+      turnId: providerId, taskId: "lead", providerId, prompt: "Continue",
+    })?.provenance.permission.support).toBe("provider");
+  }
+});
+
+test("an invalid generated configuration is refused before recording or replacing a task agent", () => {
+  const { runtime, store } = harness();
+  const args = {
+    requestId: "initial", taskId: "working", workspaceId: "ws-1", repositoryPath: "/tmp/repo",
+    agent: getBuiltinAgent("implementer")!, providerId: "codex" as const, model: null, assignment: "Check the build",
+  };
+  const original = runtime.recordTaskAgent(args);
+  const agent = { ...args.agent, instructions: "x".repeat(8000) + " extra rules" };
+  expect(() => runtime.recordTaskAgent({ ...args, requestId: "invalid", agent })).toThrow();
+  expect(store.getByRequestId("invalid")).toBeNull();
+  expect(runtime.agentForTask(args.taskId)).toEqual(original.agent);
 });

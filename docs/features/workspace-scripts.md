@@ -2,13 +2,13 @@
 
 ## Summary
 
-- Workspace Tools let Stave run one-shot commands, long-running processes such as dev servers, and lifecycle triggers from the right rail.
-- The editor lives under `Settings > Projects > Workspace Tools`. Its `Processes`, `Commands`, `Triggers`, and `Environments` tabs edit the shared `services`, `actions`, `hooks`, and `targets` in `.stave/scripts.json` without exposing a raw JSON editor.
+- Runner lets Stave run one-shot commands, long-running processes such as dev servers, and lifecycle triggers from the right rail.
+- The editor lives under `Settings > Projects > Runner`. Its `Processes`, `Commands`, `Triggers`, and `Environments` tabs edit the shared `services`, `actions`, `hooks`, and `targets` in `.stave/scripts.json` without exposing a raw JSON editor.
 - Script execution runs through the isolated desktop host-service child process, which keeps long-lived output and trigger churn off the Electron main-process event loop.
 
-![Workspace Tools panel showing processes, commands, and trigger wiring](../screenshots/scripts-panel.png)
+![Runner panel showing a running web app and saved commands](../screenshots/guide/en/workspace-tools.png)
 
-This rendered example shows the right-rail Workspace Tools panel with a running local docs preview process, a completed bootstrap command, and trigger wiring for the current workspace.
+The web app is running. You can open it in Lens, stop it or run a saved command from the same view.
 
 ## When To Use It
 
@@ -25,20 +25,20 @@ This rendered example shows the right-rail Workspace Tools panel with a running 
 
 ## Quick Start
 
-1. Open `Settings > Projects > Workspace Tools`.
+1. Open `Settings > Projects > Runner`.
 2. Pick the repository in the project picker at the top of the page.
 3. Choose `Repository` or `Workspace` under `Config Scope`. Use `Create config` if that file does not exist yet.
 4. Click `Add process` on the `Processes` tab or `Add command` on the `Commands` tab, fill in the label and commands, then click `Save changes`.
 5. On the `Triggers` tab, use `Assign command or process` under `Task Created`, `Task Archiving`, `Turn Started`, `Turn Completed`, `PR Before Open`, or `PR After Open` if the entry should run from that event (stored as `task.created`, `task.archiving`, `turn.started`, `turn.completed`, `pr.beforeOpen`, and `pr.afterOpen`).
-6. Open `Workspace Tools` in the right rail to run the entry and verify the merged runtime for the current workspace.
+6. Open `Runner` in the right rail to run the entry and verify the merged runtime for the current workspace.
 
 ## Interface Walkthrough
 
 ### Entry Points
 
-- Open `Settings > Projects > Workspace Tools`, pick a repository in the project picker, and edit the shared config in its tabs.
-- Open the right rail and select `Workspace Tools` to inspect the merged runtime for the active workspace.
-- The runtime panel has `Processes`, `Commands`, `Triggers`, and `Runs` views, shows which config each entry comes from, and links back to the settings.
+- Open `Settings > Projects > Runner`, pick a repository in the project picker, and edit the shared config in its tabs.
+- Open the right rail and select `Runner` to inspect the merged runtime for the active workspace.
+- Use `Services & commands` to search and run processes, commands and lifecycle triggers. Closing Runner leaves active processes running. `Command history` shows the latest output for finished services and commands.
 
 ### Key Controls
 
@@ -50,8 +50,8 @@ This rendered example shows the right-rail Workspace Tools panel with a running 
 - `Save changes`: writes the selected shared config file.
 - `Reload`: re-reads the selected config file from disk.
 - `Discard`: throws away unsaved changes and reloads the file.
-- `Open Workspace tools settings`: opens `Settings > Projects > Workspace Tools` from the right-rail panel.
-- `Refresh Workspace tools`: reloads the effective runtime for the active workspace.
+- `Open Runner settings`: opens `Settings > Projects > Runner` from the right-rail panel.
+- `Refresh Runner`: reloads the effective runtime for the active workspace.
 
 ## Common Workflows
 
@@ -60,13 +60,12 @@ This rendered example shows the right-rail Workspace Tools panel with a running 
 In the Stave checkout, copy the action you need from
 `config/workspace-check-candidates.json` into the existing `actions` object in
 `.stave/scripts.json`. If there is no configuration, use the version 2 file as
-a starting point. The candidates are opt-in. Run the command from **Workspace
-Tools**, then select it under **Workspace checks** in an AI stage. Select
+a starting point. The candidates are opt-in. Run the command from **Runner**, then select it under **Workspace checks** in an AI stage. Select
 **All must pass** if the stage requires both journeys.
 
 | Candidate | What success proves | What the check rejects |
 | --- | --- | --- |
-| `decision-journeys` | Electron persists a Tars decision across restart and archives and restores a Fleet task. Chromium opens the same Tars question from Fleet and the return summary | A stale undo and a refused Tars answer do not apply. An old workspace save cannot restore a permanently deleted task |
+| `decision-journeys` | Electron persists a Tars decision across restart and archives and restores a Bridge task. Chromium opens the same Tars question from Bridge and the return summary | A stale undo and a refused Tars answer do not apply. An old workspace save cannot restore a permanently deleted task |
 | `lens-capture-journey` | Concurrent Electron Lens captures preserve viewport and page state | A failed full-page capture must restore scroll and page styles |
 
 Both actions build the desktop app and use isolated Electron profiles.
@@ -77,23 +76,23 @@ covers the exercised paths on the tested revision.
 
 ### Create A Command
 
-1. Open `Settings > Projects > Workspace Tools`, select the `Commands` tab, and click `Add command`.
+1. Open `Settings > Projects > Runner`, select the `Commands` tab, and click `Add command`.
 2. Enter a `Label`. The `ID` is generated from it; open `Advanced` and click `Edit` next to the ID to set a stable id such as `bootstrap` or `test-ci`.
 3. Under `Advanced`, add a `Description` if the label is not enough.
 4. Under `Advanced`, choose an `Environment`:
    - `Workspace` runs inside the active workspace path.
    - `Repository` runs in the repository root.
 5. Enter one shell command per line in `Commands`.
-6. Click `Save changes`, then run the command from the `Commands` view in the right-rail `Workspace Tools` panel.
+6. Click `Save changes`, then run the command from the `Services & commands` view in the right-rail `Runner` panel.
 
 ### Create A Process
 
-1. Open `Settings > Projects > Workspace Tools`, select the `Processes` tab, and click `Add process`.
+1. Open `Settings > Projects > Runner`, select the `Processes` tab, and click `Add process`.
 2. Enter a label and one or more commands.
 3. Set `Restart on run` if Stave should replace an existing running process when you run it again.
 4. Under `Advanced`, enable `Use Orbit` when the process should run through `portless` and expose an Orbit URL.
 5. Optionally set `Orbit Name`, `Orbit Proxy Port`, or `Plain HTTP` for local routing preferences.
-6. Click `Save changes`, then start and stop the process from the `Processes` view in the right-rail `Workspace Tools` panel.
+6. Click `Save changes`, then start and stop the process from the `Services & commands` view in the right-rail `Runner` panel.
 
 Orbit works best when the process command is a direct dev-server command such as `yarn start`, `pnpm dev`, or `bun run dev`.
 For those commands, Stave passes the argv directly to `portless run`, which lets Portless assign an ephemeral app port and inject `--port` / `--host` flags for supported frameworks.
@@ -103,7 +102,7 @@ Use the localhost URL when a backend's CORS allowlist accepts only `localhost` o
 
 ### Open a listening port in Lens
 
-In the desktop app, open **Workspace Tools → Processes → Listening ports**.
+In the desktop app, open **Runner → Services & commands → Listening ports**.
 Stave lists TCP listeners associated with the current workspace, including
 servers started from a terminal or by an agent. Each row shows the bind
 address, port, process name, and how Stave determined its workspace.
@@ -116,23 +115,23 @@ address, port, process name, and how Stave determined its workspace.
 
 Select **Open in Lens** to open the address over HTTP. Wildcard binds open on
 loopback. A TCP listener can appear even if it serves a protocol other than HTTP.
-Discovery refreshes while the Processes tab is visible. It uses `lsof` on macOS
+Discovery refreshes while the Services & commands tab is visible. It uses `lsof` on macOS
 and Linux, and availability depends on the host's process visibility.
 
 ### Assign A Trigger
 
-1. Open `Settings > Projects > Workspace Tools` and select the `Triggers` tab.
+1. Open `Settings > Projects > Runner` and select the `Triggers` tab.
 2. Find the trigger you need.
 3. Click `Assign command or process` and pick the entry to run.
 4. Leave `Blocking` on when failures should stop the parent workflow, or turn it off for best-effort execution. `Remove assignment` unlinks the entry.
-5. Click `Save changes`, then test the trigger with `Run` in the `Triggers` view of the right-rail panel.
+5. Click `Save changes`, then test the trigger with `Run` in the `Services & commands` view of the right-rail panel.
 
 ### Verify The Runtime
 
-1. Save the changes in `Settings > Projects > Workspace Tools`.
-2. Open `Workspace Tools` in the right rail and use `Refresh Workspace tools`.
+1. Save the changes in `Settings > Projects > Runner`.
+2. Open `Runner` in the right rail and use `Refresh Runner`.
 3. Run the command, process, or trigger.
-4. Inspect the live status badge, error message, and log output in the panel; the `Runs` view keeps recent output.
+4. Inspect the live status badge, error message, and log output in the panel; the `Command history` view keeps recent output.
 
 ## Files And Data
 
@@ -193,17 +192,17 @@ Minimal shared config example:
 
 ## Troubleshooting
 
-### Workspace Tools Settings Show A File Error
+### Runner Settings Show A File Error
 
-- Symptom: `Settings > Projects > Workspace Tools` shows invalid JSON or schema errors.
+- Symptom: `Settings > Projects > Runner` shows invalid JSON or schema errors.
 - Cause: the existing config file is not valid `version: 2` scripts JSON.
 - Fix: correct the file manually, then click `Reload`.
 
 ### The Runtime View Does Not Change After Saving
 
-- Symptom: the right-rail `Workspace Tools` panel still shows older entries.
+- Symptom: the right-rail `Runner` panel still shows older entries.
 - Cause: a higher-priority workspace shared config is overriding the repository shared config for the current workspace.
-- Fix: check the selected `Config Scope` in `Settings > Projects > Workspace Tools`, then refresh the runtime panel.
+- Fix: check the selected `Config Scope` in `Settings > Projects > Runner`, then refresh the runtime panel.
 
 ### An Orbit Process Still Crashes With `port already in use`
 

@@ -199,8 +199,21 @@ export class ContentSearchStore {
       });
     }
     const words = args.query.toLowerCase().split(/\s+/).filter(Boolean);
-    const params: unknown[] = [JSON.stringify([...places.keys()])];
+    // Scope candidates before ranking and pagination, but retain parent
+    // metadata for a cross-repository child in the matching set.
+    const workspaceIds = [...places.values()].filter((place) =>
+      !args.repositoryPath || place.repositoryPath === args.repositoryPath,
+    ).map((place) => place.workspaceId);
+    if (!workspaceIds.length || (args.workspaceId && !workspaceIds.includes(args.workspaceId))) {
+      return {ok:true,results:[],nextOffset:null,indexing:this.status};
+    }
+    // An old message does not become recent when its task is renamed. Rows
+    // without a trustworthy timestamp remain available in the unfiltered view.
+    const recent = `CASE WHEN json_valid(m.message_json) THEN
+      julianday(coalesce(json_extract(m.message_json,'$.startedAt'),json_extract(m.message_json,'$.completedAt'))) >= julianday(?) ELSE 0 END`;
+    const params: unknown[] = [JSON.stringify(workspaceIds)];
     const predicates = ["d.workspace_id IN (SELECT value FROM json_each(?))", "CASE WHEN (d.rowid & 63)=0 THEN content_search_budget(d.rowid) ELSE 1 END=1"];
+    if (args.since) { predicates.push(recent); params.push(args.since); }
     if (args.workspaceId) { predicates.push("d.workspace_id=?"); params.push(args.workspaceId); }
     if (args.taskId) { predicates.push("d.task_id=?"); params.push(args.taskId); }
     for (const word of words) {predicates.push("d.text LIKE ? ESCAPE '\\'");params.push('%'+word.replace(/[\\%_]/g,"\\$&")+'%');}
@@ -212,16 +225,17 @@ export class ContentSearchStore {
     try {
       if(args.taskId) hits=this.db.prepare(sql).all(...params,limit+1,offset) as Hit[];
       else {
-        const taskCandidates=this.taskIndex.candidates({workspaceIds:[...places.keys()],workspaceId:args.workspaceId,words,checkBudget:()=>{if(performance.now()>this.queryDeadline) throw new Error("Content search time budget exceeded");}});
+        const taskCandidates=this.taskIndex.candidates({workspaceIds,workspaceId:args.workspaceId,words,checkBudget:()=>{if(performance.now()>this.queryDeadline) throw new Error("Content search time budget exceeded");}});
         const exactSql=`SELECT d.id,d.message_id,d.text,min(d.char_count) AS density,count(*) AS matches
-          FROM content_search_documents d WHERE d.workspace_id=? AND d.task_id=? AND content_search_budget(d.rowid)=1 AND ${words.map(()=>"d.text LIKE ? ESCAPE '\\'").join(" AND ")} HAVING count(*)>0`;
+          FROM content_search_documents d ${args.since ? "JOIN messages m ON m.id=d.id" : ""}
+          WHERE d.workspace_id=? AND d.task_id=? AND ${args.since ? recent + " AND " : ""}content_search_budget(d.rowid)=1 AND ${words.map(()=>"d.text LIKE ? ESCAPE '\\'").join(" AND ")} HAVING count(*)>0`;
         const exact=this.db.prepare(exactSql);
         const literals=words.map(word=>'%'+word.replace(/[\\%_]/g,"\\$&")+'%');
         hits=[];
         let matching=0;
         for(const candidate of taskCandidates) {
           if(performance.now()>this.queryDeadline) throw new Error("Content search time budget exceeded");
-          const match=exact.get(candidate.workspace_id,candidate.task_id,...literals) as {message_id:string;text:string;matches:number}|undefined;
+          const match=exact.get(candidate.workspace_id,candidate.task_id,...(args.since ? [args.since] : []),...literals) as {message_id:string;text:string;matches:number}|undefined;
           if(!match) continue;
           if(matching++<offset) continue;
           hits.push({...candidate,...match});

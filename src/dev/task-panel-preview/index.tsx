@@ -933,6 +933,25 @@ function seedStores(args: { task: string; pending: string | null; placement: str
   }
 
   const detail = agentRunDetail();
+  if (params.has("runHistory")) {
+    const host = window as unknown as { api?: Record<string, unknown> };
+    const earlier = {
+      ...detail.agentRun, id: "earlier-pagination", assignment: "Investigate pagination options",
+      state: "stopped", createdAt: "2026-08-07T10:00:00.000Z",
+    };
+    host.api = { ...host.api, agentRuns: {
+      list: async ({ offset = 0 }: { offset?: number } = {}) => offset === 0
+        ? { ok: true, agentRuns: [detail.agentRun], nextOffset: 200 }
+        : ({ ok: true, nextOffset: null, agentRuns: [
+        earlier,
+        { ...earlier, id: "wrong-task", leadTaskId: PLAIN_TASK_ID, assignment: "Different task" },
+        { ...earlier, id: "wrong-workspace", workspaceId: "other", assignment: "Different workspace" },
+      ] }),
+      get: async ({ agentRunId }: { agentRunId: string }) => ({
+        ok: true, agentRun: agentRunId === earlier.id ? { ...detail, agentRun: earlier } : null,
+      }),
+    } };
+  }
   useAgentRunsStore.setState({
     workspaceId: WORKSPACE_ID,
     loadedWorkspaceId: WORKSPACE_ID,

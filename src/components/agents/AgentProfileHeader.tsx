@@ -15,7 +15,7 @@ import { agentStyles } from "./agents.styles";
 /**
  * The profile head of an agent's detail: avatar, name, "Use when", and chips
  * for source, the model choice (once: "Auto", "Auto · prefers Codex" or the
- * pinned model) and, when it applies, "Read only". Permission and where it works are in Settings. Pure
+ * pinned model) and, when it applies, "Read only". The overview shows assignment terms. Pure
  * presentation of one agent; the surrounding detail owns the actions.
  */
 export function AgentProfileHeader(props: { agent: AgentConfig; status?: AgentAvatarStatus }) {
@@ -29,7 +29,8 @@ export function AgentProfileHeader(props: { agent: AgentConfig; status?: AgentAv
         : i18n.t("agents:agentProfileHeader.extraCopy24");
   const chips = [
     AGENT_SOURCE_LABELS[agent.source],
-    model,
+    ...(agent.archived ? [i18n.t("agents:overview.archived")] : []),
+    i18n.t("agents:overview.model", { name: model }),
     ...(agent.permission === "read-only" ? [AGENT_PERMISSION_LABELS["read-only"]] : []),
   ];
   return (

@@ -4,7 +4,7 @@ import { CountBadge } from "@/components/system/CountBadge";
 import { i18n, useTranslation } from "@/i18n";
 import * as stylex from "@stylexjs/stylex";
 import { useCallback, useMemo } from "react";
-import { Activity, Bot, Gauge, LayoutGrid } from "lucide-react";
+import { Activity, Bot, Gauge, ListChecks } from "lucide-react";
 import { TarsMark } from "@/components/tars/TarsMark";
 import { describeTarsNavLabel, TarsNavStatus, useTarsNavCounts } from "@/components/tars/TarsNavStatus";
 import { Button as AuiButton } from "@/components/aui/components/Button";
@@ -115,7 +115,7 @@ export function SidebarPrimaryNav(props: { showFleetView: boolean }) {
             surface === "fleet-view" ? repositorySidebarStyles.navButtonActive : repositorySidebarStyles.navButtonIdle,
           ]}
         >
-          <LayoutGrid className={sx(repositorySidebarStyles.iconMd)} />
+          <ListChecks className={sx(repositorySidebarStyles.iconMd)} />
           {i18n.t("shell:sidebarPrimaryNav.fleetView")}
         </AuiButton></AuiTooltip>
       ) : null}
@@ -228,7 +228,7 @@ export function SidebarPrimaryNavCollapsed(props: { showFleetView: boolean }) {
               <Button variant="ghost" size="sm" xstyle={railButton(surface === "fleet-view")} onClick={() => openFleetView()} aria-label={i18n.t("shell:sidebarPrimaryNav.openFleetView")} aria-current={surface === "fleet-view" ? "page" : undefined} />
             }
           >
-            <LayoutGrid className={sx(repositorySidebarStyles.iconMd)} />
+            <ListChecks className={sx(repositorySidebarStyles.iconMd)} />
           </TooltipTrigger>
           <TooltipContent side="right">{i18n.t("shell:sidebarPrimaryNav.fleetView")}{fleetShortcut}</TooltipContent>
         </Tooltip>

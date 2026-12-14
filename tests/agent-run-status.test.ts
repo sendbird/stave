@@ -424,31 +424,21 @@ test("usage wait is localized with its reset time, without Needs you or a blocke
   } finally { await i18n.changeLanguage(previous); }
 });
 
-test("an unknown usage reset halts, keeps Resume and notifies once per limited turn", async () => {
+test("a reservation without a reset time rechecks automatically, unlike a missing reservation", async () => {
   const previous = i18n.language;
   try {
     for (const language of ["en", "ko"]) {
       await i18n.changeLanguage(language);
       const unknown = runs.usageUnknown;
       const status = describeAgentRunStatus(unknown);
-      expect(status).toMatchObject({ badge: "halted", tone: "warning", recovery: null, reason: i18n.t("agentRuns:usageLimit.unknownReset") });
-      expect([status.label, status.subtitle]).toEqual(language === "en" ? ["Halted", "Usage limit"] : ["멈춤", "사용량 한도"]);
-      expect(describeAgentRunHeadline(unknown)).toMatchObject({ tone: "attention", text: status.reason });
-      expect(describeAgentRunStatusLine(unknown)).toMatchObject({ detail: status.reason });
-      expect(agentRunWorkQueueLane({ state: "paused", pauseReason: "usage-limit", currentStageStatus: "running", hasOpenPullRequestAwaitingReview: false, usageLimit: unknown.agentRun.usageLimit })).toBe("action-required");
-      expect(agentRunWorkQueueLane({ state: "paused", pauseReason: "usage-limit", currentStageStatus: "running", hasOpenPullRequestAwaitingReview: false })).toBe("action-required");
-      expect(agentRunLanesByWorkspace([unknown])[unknown.agentRun.workspaceId]).toBe("action-required");
-      const notification = describeAgentRunNotification(unknown, NOTIFICATION_CONTEXT)!;
-      expect(notification).toMatchObject({
-        kind: "agent_run.blocked",
-        title: i18n.t("agentRuns:notifications.title3", { value1: "Implementer" }),
-        payload: { detail: status.reason },
-        dedupeKey: `agent-run:${unknown.agentRun.id}:paused:usage-limit:${unknown.agentRun.usageLimit!.turnId}`,
-      });
-      // The same limited turn keeps its key, so it notifies once; a later limit is a new episode.
-      expect(describeAgentRunNotification(structuredClone(unknown), NOTIFICATION_CONTEXT)!.dedupeKey).toBe(notification.dedupeKey);
-      const later = structuredClone(unknown); later.agentRun.usageLimit!.turnId = "turn-9";
-      expect(describeAgentRunNotification(later, NOTIFICATION_CONTEXT)!.dedupeKey).not.toBe(notification.dedupeKey);
+      expect(status).toMatchObject({ waiting: true, reason: i18n.t("agentRuns:usageLimit.unknownReset") });
+      expect(describeAgentRunHeadline(unknown)).toMatchObject({ tone: "waiting", text: status.reason });
+      expect(agentRunLanesByWorkspace([unknown])[unknown.agentRun.workspaceId]).toBe("in-progress");
+      expect(describeAgentRunNotification(unknown, NOTIFICATION_CONTEXT)).toBeNull();
+      const missing = structuredClone(unknown);
+      delete missing.agentRun.usageLimit;
+      expect(agentRunLanesByWorkspace([missing])[missing.agentRun.workspaceId]).toBe("action-required");
+      expect(describeAgentRunNotification(missing, NOTIFICATION_CONTEXT)?.kind).toBe("agent_run.blocked");
     }
   } finally { await i18n.changeLanguage(previous); }
 });

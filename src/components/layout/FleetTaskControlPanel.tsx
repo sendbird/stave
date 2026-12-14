@@ -9,12 +9,14 @@ import {
   type KeyboardEvent,
 } from "react";
 import { useShallow } from "zustand/react/shallow";
-import { UserInputCard } from "@/components/ai-elements/user-input-card";
+import { createStore, useStore } from "zustand";
+import { UserInputCard, type UserInputDraft } from "@/components/ai-elements/user-input-card";
 import { TaskExecutionSummarySurface } from "@/components/layout/TaskExecutionSummarySurface";
 import {
   DelegatedTaskParentBacklink,
   useDelegatedTaskRowController,
 } from "@/components/session/DelegatedTaskRows";
+import { BridgeHostRequest } from "./BridgeHostRequest";
 import { FleetDelegationCards } from "./FleetDelegationCards";
 import { useDelegatedTasks } from "@/components/session/useDelegatedTasks";
 import {
@@ -32,7 +34,9 @@ import {
   type FleetTaskControlIdentity,
 } from "@/lib/fleet/control-plane";
 import {
+  isFleetRequestShown,
   isOtherRepositoryInteraction,
+  loadFleetRequestFromOlderMessages,
   loadFleetInteraction,
 } from "@/lib/fleet/interaction-load";
 import { fleetInteractionOutlivesTurn } from "@/lib/fleet/interaction-respond";
@@ -59,6 +63,14 @@ import { useFleetTaskRun } from "@/components/tars/fleet-tars-owner";
 import { useFleetAgentRunsStore } from "@/store/fleet-agent-runs-store";
 
 const EMPTY_MESSAGES: ChatMessage[] = [];
+
+/** Owned by the open Bridge, never persisted or shared with the task composer. */
+export function createFleetControlDrafts() {
+  return {
+    replies: createStore<Record<string, { text: string; sending?: "steer" | "queue" }>>(() => ({})),
+    questions: new Map<string, UserInputDraft>(),
+  };
+}
 
 export interface FleetTaskControlTarget extends FleetTaskControlIdentity {
   taskTitle?: string;
@@ -128,15 +140,36 @@ export function describeFleetTarsOutcome(outcome: Exclude<TarsOwnedControlOutcom
   return { tone: message.tone, text: i18n.t(message.key) };
 }
 
-export function FleetTaskControlPanel(args: {
+interface FleetTaskControlPanelProps {
   target: FleetTaskControlTarget;
+  drafts?: ReturnType<typeof createFleetControlDrafts>;
   expectedInteraction?: FleetTaskExpectedInteraction;
   /** Answer the pinned request without offering task navigation or execution controls. */
   interactionOnly?: boolean;
+  embedded?: boolean;
+  followUpTurnId?: string;
   returnFocusElementId?: string;
   onOpenTask: (target: FleetTaskControlTarget) => void;
   onClose: () => void;
-}) {
+}
+
+export function FleetTaskControlPanel(args: FleetTaskControlPanelProps) {
+  const elsewhere = useAppStore(state => state.repositoryPath !== args.target.repositoryPath);
+  const { repositoryPath, workspaceId, taskId, turnId } = args.target;
+  const { kind, messageId, requestId } = args.expectedInteraction ?? {};
+  const request = useMemo(() => kind && requestId
+    ? { repositoryPath, workspaceId, taskId, turnId, kind, messageId, requestId } : null,
+  [repositoryPath, workspaceId, taskId, turnId, kind, messageId, requestId]);
+  if (args.embedded && elsewhere) {
+    if (!request) return null;
+    const key = JSON.stringify([repositoryPath, workspaceId, taskId, turnId ?? null, messageId, requestId]);
+    return <BridgeHostRequest key={key} request={request} draftKey={key} drafts={args.drafts?.questions} />;
+  }
+  return <LocalTaskControls {...args} expectedIdentity={request} />;
+}
+
+function LocalTaskControls(args: FleetTaskControlPanelProps & { expectedIdentity: FleetInteractionControlIdentity | null }) {
+  const { expectedIdentity } = args;
   const { t: tI18n } = useTranslation(["fleet", "shell"]);
   const panelId = useId();
   const panelRef = useRef<HTMLElement | null>(null);
@@ -185,8 +218,7 @@ export function FleetTaskControlPanel(args: {
         ] as const,
     ),
   );
-  const [reply, setReply] = useState("");
-  const [busyAction, setBusyAction] = useState<FleetControlAction | null>(null);
+  const [localAction, setBusyAction] = useState<FleetControlAction | null>(null);
   const [status, setStatus] = useState<{
     tone: "neutral" | "success" | "error";
     text: string;
@@ -207,6 +239,12 @@ export function FleetTaskControlPanel(args: {
     tasks.find((candidate) => candidate.id === args.target.taskId) ?? null;
   const messages = messagesByTask[args.target.taskId] ?? EMPTY_MESSAGES;
   const activeTurnId = currentTurnIdsByTask[args.target.taskId] ?? null;
+  const [drafts] = useState(() => args.drafts ?? createFleetControlDrafts());
+  const taskScope = [args.target.repositoryPath, args.target.workspaceId, args.target.taskId];
+  const replyKey = JSON.stringify([...taskScope, activeTurnId ?? args.followUpTurnId]);
+  const draft = useStore(drafts.replies, (state) => state[replyKey]);
+  const reply = draft?.text ?? "";
+  const busyAction = draft?.sending ?? localAction;
   const expectedTurnId = args.target.turnId ?? activeTurnId;
   const managed = isTaskManaged(task);
   // A host-owned turn answers through the host, like a managed task.
@@ -230,9 +268,11 @@ export function FleetTaskControlPanel(args: {
       });
     }
     return findLatestPendingToolInteraction({ messages });
-  }, [args.expectedInteraction, messages, i18n.resolvedLanguage]);
+  }, [args.expectedInteraction, messages]);
   // As in the row: a question that did not pause its turn outlives it.
   const outlivesTurn = fleetInteractionOutlivesTurn(pendingInteraction?.part);
+  const questionKey = JSON.stringify([...taskScope, outlivesTurn ? null : activeTurnId,
+    pendingInteraction?.messageId, pendingInteraction?.part.requestId]);
   const interactionTurnMatches =
     outlivesTurn ||
     (!args.interactionOnly && managed) ||
@@ -251,45 +291,32 @@ export function FleetTaskControlPanel(args: {
       : null;
   // A request in a workspace nobody has opened yet is not "answered": its task
   // is read on demand (open repository only) before anything is judged stale.
+  const messageCount = useAppStore((state) => isActiveWorkspace
+    ? state.messageCountByTask[args.target.taskId]
+    : state.workspaceRuntimeCacheById[args.target.workspaceId]?.messageCountByTask[args.target.taskId]);
   const taskLoaded = Boolean(task) && messagesByTask[args.target.taskId] !== undefined;
   const otherRepository = isOtherRepositoryInteraction(args.target, {
     repositoryPath: activeRepositoryPath,
   });
-  const expectedIdentity = useMemo(
-    () =>
-      args.expectedInteraction
-        ? {
-            repositoryPath: args.target.repositoryPath,
-            workspaceId: args.target.workspaceId,
-            taskId: args.target.taskId,
-            turnId: args.target.turnId ?? null,
-            kind: args.expectedInteraction.kind,
-            requestId: args.expectedInteraction.requestId,
-            messageId: args.expectedInteraction.messageId ?? null,
-          }
-        : null,
-    [
-      args.expectedInteraction,
-      args.target.repositoryPath,
-      args.target.taskId,
-      args.target.turnId,
-      args.target.workspaceId,
-    ],
-  );
   const [requestLoad, setRequestLoad] = useState<{
     status: "idle" | "loading" | "failed";
     error?: string;
   }>({ status: "idle" });
-  const needsRequestLoad = Boolean(expectedIdentity) && !taskLoaded && !otherRepository;
+  const olderPages = Boolean(expectedIdentity && taskLoaded &&
+    messages.length < (messageCount ?? 0) && !isFleetRequestShown(messages, expectedIdentity));
+  const needsRequestLoad = Boolean(expectedIdentity) && (!taskLoaded || olderPages) && !otherRepository;
   useEffect(() => {
     if (!needsRequestLoad || !expectedIdentity) {
       return;
     }
     let active = true;
     setRequestLoad({ status: "loading" });
-    loadFleetInteraction(expectedIdentity).then(
-      () => {
-        if (active) setRequestLoad({ status: "idle" });
+    const load = taskLoaded
+      ? loadFleetRequestFromOlderMessages(expectedIdentity)
+      : loadFleetInteraction(expectedIdentity).then(() => true);
+    load.then(
+      (found) => {
+        if (active) setRequestLoad({ status: found ? "idle" : "failed" });
       },
       (cause: unknown) => {
         if (!active) return;
@@ -302,12 +329,13 @@ export function FleetTaskControlPanel(args: {
     return () => {
       active = false;
     };
-  }, [expectedIdentity, needsRequestLoad]);
+  }, [expectedIdentity, needsRequestLoad, taskLoaded]);
   const hasStaleExpectedInteraction =
     Boolean(args.expectedInteraction) &&
-    taskLoaded &&
+    taskLoaded && !olderPages && busyAction !== "approval" && busyAction !== "user-input" &&
+    status?.tone !== "success" &&
     (!pendingInteraction || !interactionTurnMatches || !interactionMessageMatches);
-  const requestNotice = !args.expectedInteraction || taskLoaded
+  const requestNotice = !args.expectedInteraction || (taskLoaded && !olderPages)
     ? null
     : otherRepository
       ? { tone: "neutral" as const, text: tI18n("fleet:inlineAnswer.otherRepository") }
@@ -323,7 +351,7 @@ export function FleetTaskControlPanel(args: {
     parentTaskId: args.target.taskId,
     parentWorkspaceId: args.target.workspaceId,
     repositoryPath: args.target.repositoryPath,
-    enabled: !args.interactionOnly,
+    enabled: !args.interactionOnly && !args.embedded,
   });
   const { children: delegatedTaskRows } = delegatedTasks;
   const delegationController = useDelegatedTaskRowController({ source: delegatedTasks, repositoryPath: args.target.repositoryPath });
@@ -363,8 +391,9 @@ export function FleetTaskControlPanel(args: {
     providerSupportsMidTurnSteering({
       providerId: task?.provider ?? "claude-code",
     });
+  const followUp = Boolean(args.followUpTurnId && !activeTurnId && !args.expectedInteraction && taskLoaded);
   const canQuickReply =
-    !args.interactionOnly && Boolean(activeTurnId) && Boolean(task) && !managed && !pendingPart;
+    !args.interactionOnly && (Boolean(activeTurnId) || followUp) && Boolean(task) && !managed && !pendingPart;
   // Work an active Tars responsibility holds: its stop and take-over go through
   // Tars, so the responsibility follows and the conversation records them.
   // Judged by the task's own active run, as the task view does: a run you started there is never Tars's.
@@ -375,11 +404,12 @@ export function FleetTaskControlPanel(args: {
   const tarsPauses = tarsOwner !== null && tarsOwner.state !== "paused";
 
   useEffect(() => {
+    if (args.embedded) return;
     const frameId = window.requestAnimationFrame(() => {
       panelRef.current?.focus({ preventScroll: true });
     });
     return () => window.cancelAnimationFrame(frameId);
-  }, []);
+  }, [args.embedded]);
 
   const closePanel = () => {
     args.onClose();
@@ -515,6 +545,7 @@ export function FleetTaskControlPanel(args: {
     } else {
       awaitingOutcome.current = expected.requestId;
       const settle = (outcome: Parameters<typeof fleetAnswerNotice>[0]) => {
+        if (outcome.status === "delivered") drafts.questions.delete(questionKey);
         if (awaitingOutcome.current === expected.requestId) awaitingOutcome.current = null;
         // Shown here only while the panel is open and its last request is still this one.
         const notice = fleetAnswerNotice(outcome, panelOpen.current && lastSentRequest.current === sentKey);
@@ -544,7 +575,7 @@ export function FleetTaskControlPanel(args: {
 
   const sendQuickReply = async (intent: "steer" | "queue") => {
     const content = reply.trim();
-    if (!content || busyAction || !activeTurnId) {
+    if (!content || busyAction || (!activeTurnId && !followUp) || drafts.replies.getState()[replyKey]?.sending) {
       return;
     }
     const expected = {
@@ -552,6 +583,10 @@ export function FleetTaskControlPanel(args: {
       turnId: activeTurnId,
     };
     const current = getFreshCurrentState();
+    if (current.turnId !== activeTurnId) {
+      setStatus({ tone: "error", text: tI18n("fleet:fleetTaskControlPanel.theTaskChangedBeforeTheReplyCould") });
+      return;
+    }
     const validation =
       intent === "steer"
         ? validateFleetTurnAction({ expected, current })
@@ -567,29 +602,28 @@ export function FleetTaskControlPanel(args: {
         : freshState.workspaceRuntimeCacheById[args.target.workspaceId]
             ?.promptDraftByTask[args.target.taskId]
       )?.runtimeOverrides;
-    setBusyAction(intent);
+    // Keep the lock on this exact turn even if the panel unmounts before the send settles.
+    drafts.replies.setState({ [replyKey]: { text: reply, sending: intent } });
     setStatus({
       tone: "neutral",
       text: intent === "steer" ? tI18n("fleet:fleetTaskControlPanel.steeringReply") : tI18n("fleet:fleetTaskControlPanel.queueingReply"),
     });
-    const result = await sendUserMessage({
-      taskId: args.target.taskId,
-      content,
-      submitIntent: intent,
-      turnOrigin: "conversation",
-      preservePromptDraft: true,
-      runtimeOverrides: targetRuntimeOverrides,
-    });
-    const nextStatus = resolveActionStatus(result);
-    setStatus(nextStatus);
-    setBusyAction(null);
-    if (
-      result.status === "steered" ||
-      result.status === "queued" ||
-      result.status === "started" ||
-      result.status === "run-started"
-    ) {
-      setReply("");
+    try {
+      const result = await sendUserMessage({
+        taskId: args.target.taskId,
+        expectedWorkspaceId: args.target.workspaceId,
+        content,
+        submitIntent: intent,
+        turnOrigin: "conversation",
+        preservePromptDraft: true,
+        runtimeOverrides: targetRuntimeOverrides,
+      });
+      const nextStatus = resolveActionStatus(result);
+      setStatus(nextStatus);
+      drafts.replies.setState({ [replyKey]: { text: nextStatus.tone === "success" ? "" : reply } });
+    } catch (error) {
+      drafts.replies.setState({ [replyKey]: { text: reply } });
+      setStatus({ tone: "error", text: error instanceof Error ? error.message : tI18n("fleet:fleetTaskControlPanel.theTaskChangedBeforeTheReplyCould") });
     }
   };
 
@@ -657,12 +691,12 @@ export function FleetTaskControlPanel(args: {
     <section
       ref={panelRef}
       id={panelId}
-      className={sx(styles.panel)}
+      className={sx(styles.panel, args.embedded && styles.embedded)}
       aria-label={tI18n("fleet:fleetTaskControlPanel.controlsForValue", { value1: task?.title || args.target.taskTitle || "task" })}
       tabIndex={-1}
       onKeyDown={handlePanelKeyDown}
     >
-      <div className={sx(styles.header)}>
+      {!args.embedded && <div className={sx(styles.header)}>
         <div className={sx(styles.headerText)}>
           <h3 className={sx(styles.title)}>
             {args.interactionOnly ? (args.expectedInteraction?.kind === "approval" ? tI18n("fleet:fleetTaskControlPanel.approvalRequested") : tI18n("fleet:fleetTaskControlPanel.question")) : task?.title || args.target.taskTitle || tI18n("fleet:fleetTaskControlPanel.taskControls")}
@@ -694,9 +728,9 @@ export function FleetTaskControlPanel(args: {
             </Button>
           </Tooltip>
         </div>
-      </div>
+      </div>}
 
-      {!args.interactionOnly ? <><TaskExecutionSummarySurface summary={summary} xstyle={styles.section} />
+      {!args.embedded && !args.interactionOnly ? <><TaskExecutionSummarySurface summary={summary} xstyle={styles.section} />
 
       <DelegatedTaskParentBacklink
         taskId={args.target.taskId}
@@ -742,7 +776,7 @@ export function FleetTaskControlPanel(args: {
           <ToolApprovalCard
             allowAlways={!answersThroughHost}
             busy={busyAction === "approval"}
-            density="compact"
+            density={args.embedded ? "default" : "compact"}
             disabled={busyAction != null}
             note={
               busyAction != null && busyAction !== "approval" ? (
@@ -766,7 +800,8 @@ export function FleetTaskControlPanel(args: {
 
       {pendingPart?.type === "user_input" ? (
         <div className={sx(styles.section)}>
-          <UserInputCard key={pendingPart.requestId}
+          <UserInputCard key={questionKey}
+            draft={{ key: questionKey, cache: drafts.questions }}
             toolName={pendingPart.toolName}
             questions={pendingPart.questions}
             state={pendingPart.state}
@@ -791,19 +826,19 @@ export function FleetTaskControlPanel(args: {
             htmlFor={`${panelId}-quick-reply`}
             className={sx(styles.replyLabel)}
           >
-            {tI18n("fleet:fleetTaskControlPanel.quickReply")}</label>
-          <p className={sx(styles.replyHint)}>
-            {tI18n("fleet:fleetTaskControlPanel.steerChangesTheActiveTurnNowQueue")}</p>
+            {followUp ? args.followUpTurnId === "idle" ? tI18n("fleet:bridge.continue") : tI18n("fleet:bridge.followUp") : tI18n("fleet:fleetTaskControlPanel.quickReply")}</label>
+          {!followUp && <p className={sx(styles.replyHint)}>
+            {tI18n("fleet:fleetTaskControlPanel.steerChangesTheActiveTurnNowQueue")}</p>}
           <Textarea
             id={`${panelId}-quick-reply`}
             value={reply}
             disabled={busyAction != null}
             xstyle={styles.replyInput}
             placeholder={tI18n("fleet:fleetTaskControlPanel.addACorrectionConstraintOrNextStep")}
-            onChange={(event) => setReply(event.target.value)}
+            onChange={(event) => drafts.replies.setState({ [replyKey]: { text: event.target.value } })}
           />
           <div className={sx(styles.replyActions)}>
-            <Button
+            {!followUp && <Button
               type="button"
               size="sm"
               xstyle={styles.action}
@@ -825,7 +860,7 @@ export function FleetTaskControlPanel(args: {
                   aria-hidden="true"
                 />
               )}
-              {tI18n("fleet:fleetTaskControlPanel.steerNow")}</Button>
+              {tI18n("fleet:fleetTaskControlPanel.steerNow")}</Button>}
             <Button
               type="button"
               size="sm"
@@ -839,15 +874,15 @@ export function FleetTaskControlPanel(args: {
               ) : (
                 <ListPlus className={sx(styles.actionIcon)} aria-hidden="true" />
               )}
-              {tI18n("fleet:fleetTaskControlPanel.queueNext")}</Button>
+              {followUp ? tI18n("fleet:bridge.send") : tI18n("fleet:fleetTaskControlPanel.queueNext")}</Button>
           </div>
         </div>
-      ) : !args.interactionOnly && managed && activeTurnId && !pendingPart ? (
+      ) : !args.interactionOnly && managed && (activeTurnId || followUp) && !pendingPart ? (
         <p className={sx(styles.managedNotice)}>
           {tI18n("fleet:fleetTaskControlPanel.thisTaskIsExternallyManagedOpenIt")}</p>
       ) : null}
 
-      {(activeTurnId || tarsOwner) && !args.interactionOnly ? (
+      {(activeTurnId || tarsOwner) && !args.interactionOnly && !args.embedded ? (
         <div className={sx(styles.turnFooter)}>
           <div className={sx(styles.headerText)}>
             {tarsOwner ? <p className={sx(styles.turnText)}>{tI18n(tarsOwner.observingUserRun ? "shell:tars.owner.observingHint" : "shell:tars.owner.fleetHint")}</p> : null}

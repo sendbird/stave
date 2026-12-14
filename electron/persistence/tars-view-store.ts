@@ -7,6 +7,8 @@ import {
 import { TARS_AWAY_INITIAL_STATE, TarsAwayStateSchema, mergeTarsAwayState, type TarsAwayState } from "../../src/lib/tars/away-state";
 import type { TarsResponsibility } from "../../src/lib/tars/types";
 import { TarsChangeSignal, type TarsChangeListener } from "./tars-changes";
+import { TARS_DEFAULT_PROFILE_ID } from "../../src/lib/tars/profile-id";
+import { ensureTarsProfileColumn, tarsProfileIdSql } from "./tars-profile-store";
 
 interface ViewDatabase {
   exec(sql: string): unknown;
@@ -65,9 +67,20 @@ function readSettings(db: ViewDatabase): TarsViewSettings {
   return parsed.success ? parsed.data : TARS_DEFAULT_VIEW_SETTINGS;
 }
 
-/** What is saved about the user's absence; nothing seen and no summary when none was saved or it is unreadable. */
-function readAway(db: ViewDatabase): TarsAwayState {
-  const parsed = TarsAwayStateSchema.safeParse(readRow(db).away);
+/**
+ * What is saved about the user's absence from one profile's conversation;
+ * nothing seen and no summary when none was saved or it is unreadable. The
+ * default profile's stays in the one view row, where it was saved before
+ * profiles; every other profile has its own row.
+ */
+function readAway(db: ViewDatabase, profileId: string): TarsAwayState {
+  let saved: unknown = undefined;
+  if (profileId === TARS_DEFAULT_PROFILE_ID) saved = readRow(db).away;
+  else if (tableExists(db, "tars_profile_away")) {
+    const row = db.prepare("SELECT body_json FROM tars_profile_away WHERE profile_id = ?").get(profileId) as Pick<StoredRow, "body_json"> | undefined;
+    try { saved = row ? JSON.parse(row.body_json) : undefined; } catch { saved = undefined; }
+  }
+  const parsed = TarsAwayStateSchema.safeParse(saved);
   return parsed.success ? parsed.data : TARS_AWAY_INITIAL_STATE;
 }
 
@@ -122,7 +135,11 @@ export class TarsViewStore {
         clear_request_id TEXT NOT NULL, archived_at TEXT NOT NULL, PRIMARY KEY (scope, responsibility_id)
       );
       CREATE INDEX IF NOT EXISTS idx_tars_archived_clear ON tars_archived(clear_request_id);
+      CREATE TABLE IF NOT EXISTS tars_profile_away (
+        profile_id TEXT PRIMARY KEY, body_json TEXT NOT NULL
+      );
     `);
+    ensureTarsProfileColumn(this.db, "tars_clears");
   }
 
   /** IMMEDIATE, as the other Tars stores: main and the host-service share this file and every unit reads before it writes. */
@@ -158,8 +175,8 @@ export class TarsViewStore {
   }
 
   /** When the user last saw the end of the conversation, and the "while you were away" summary on screen, if any. */
-  getAway(): TarsAwayState {
-    return readAway(this.db);
+  getAway(profileId: string = TARS_DEFAULT_PROFILE_ID): TarsAwayState {
+    return readAway(this.db, profileId);
   }
 
   /**
@@ -168,12 +185,15 @@ export class TarsViewStore {
    * dismissed summary stays dismissed. The same state again writes nothing,
    * and nothing is announced: no other surface reads it.
    */
-  saveAway(raw: unknown): TarsAwayState {
+  saveAway(raw: unknown, profileId: string = TARS_DEFAULT_PROFILE_ID): TarsAwayState {
     const incoming = TarsAwayStateSchema.parse(raw);
     return this.write(() => {
-      const saved = readAway(this.db);
+      const saved = readAway(this.db, profileId);
       const next = mergeTarsAwayState(saved, incoming);
-      if (next !== saved) this.saveRow({ away: next });
+      if (next === saved) return next;
+      if (profileId === TARS_DEFAULT_PROFILE_ID) this.saveRow({ away: next });
+      else this.db.prepare(`INSERT INTO tars_profile_away (profile_id, body_json) VALUES (?, ?)
+        ON CONFLICT(profile_id) DO UPDATE SET body_json = excluded.body_json`).run(profileId, JSON.stringify(next));
       return next;
     });
   }
@@ -186,45 +206,55 @@ export class TarsViewStore {
     return this.read(this.db.prepare("SELECT body_json FROM tars_clears WHERE request_id = ?").get(requestId));
   }
 
+  /** The profile whose view one clear changed; null when the clear is gone. */
+  profileIdOfClear(requestId: string): string | null {
+    const row = this.db.prepare(`SELECT ${tarsProfileIdSql()} AS profile_id FROM tars_clears WHERE request_id = ?`).get(requestId) as { profile_id: string } | undefined;
+    return row?.profile_id ?? null;
+  }
+
   /** An admitted reset may have controlled work already, so it cannot be dismissed midway, even after a restart. */
   hasClearIntent(requestId: string): boolean {
     return Boolean(this.db.prepare("SELECT 1 FROM tars_clear_intents WHERE request_id = ?").get(requestId));
   }
 
   /** Bind retry identity and membership before lifecycle I/O, including across restarts. */
-  reserveClear(rawInput: TarsClearInput, targets: readonly string[]): { input: TarsClearInput; targets: string[] } {
+  reserveClear(rawInput: TarsClearInput, targets: readonly string[], profileId: string = TARS_DEFAULT_PROFILE_ID): { input: TarsClearInput; targets: string[] } {
     const input = TarsClearInputSchema.parse(rawInput);
     const requestHash = hash(normalizeTarsClearScopes(input.scopes));
     return this.write(() => {
       const existing = this.db.prepare("SELECT request_hash, body_json FROM tars_clear_intents WHERE request_id = ?").get(input.requestId) as StoredRow | undefined;
       if (existing) {
         if (existing.request_hash !== requestHash) throw new Error("This request ID already names a different clear.");
-        return JSON.parse(existing.body_json) as { input: TarsClearInput; targets: string[] };
+        const intent = JSON.parse(existing.body_json) as { input: TarsClearInput; targets: string[]; profileId?: string };
+        const owner = this.profileIdOfClear(input.requestId) ?? intent.profileId ?? TARS_DEFAULT_PROFILE_ID;
+        if (owner !== profileId) throw new Error("This clear belongs to a different profile.");
+        return intent;
       }
-      const intent = { input, targets: [...targets] };
+      const intent = { input, targets: [...targets], profileId };
       this.db.prepare("INSERT INTO tars_clear_intents (request_id, request_hash, body_json) VALUES (?, ?, ?)")
         .run(input.requestId, requestHash, JSON.stringify(intent));
       return intent;
     });
   }
 
-  /** The newest applied conversation clear: the view and Tars's history start after its time. */
-  activeConversationClear(): TarsClearRecord | null {
-    return this.read(this.db.prepare(`SELECT body_json FROM tars_clears WHERE conversation = 1 AND status = 'applied'
-      ORDER BY created_at DESC, rowid DESC LIMIT 1`).get());
+  /** The newest applied clear of one profile's conversation: its view and Tars's history there start after its time. */
+  activeConversationClear(profileId: string = TARS_DEFAULT_PROFILE_ID): TarsClearRecord | null {
+    return this.read(this.db.prepare(`SELECT body_json FROM tars_clears WHERE conversation = 1 AND status = 'applied' AND ${tarsProfileIdSql()} = ?
+      ORDER BY created_at DESC, rowid DESC LIMIT 1`).get(profileId));
   }
 
-  /** Clears from `since` on (all when null), oldest first, at most `limit` of the newest. */
-  listClears(since: string | null, limit = 100): TarsClearRecord[] {
+  /** One profile's clears from `since` on (all when null), oldest first, at most `limit` of the newest. */
+  listClears(since: string | null, limit = 100, profileId: string = TARS_DEFAULT_PROFILE_ID): TarsClearRecord[] {
     if (!Number.isInteger(limit) || limit < 1 || limit > 1_000) throw new Error("The clear limit must be between 1 and 1000.");
-    return this.db.prepare(`SELECT body_json FROM tars_clears WHERE (? IS NULL OR created_at >= ?) ORDER BY created_at DESC, rowid DESC LIMIT ?`)
-      .all(since, since, limit).map((row) => this.read(row)!).reverse();
+    return this.db.prepare(`SELECT body_json FROM tars_clears WHERE (? IS NULL OR created_at >= ?) AND ${tarsProfileIdSql()} = ?
+      ORDER BY created_at DESC, rowid DESC LIMIT ?`)
+      .all(since, since, profileId, limit).map((row) => this.read(row)!).reverse();
   }
 
-  /** The newest applied clear of each tray lane that hid something, whatever its time, oldest first: what each lane's Undo restores. */
-  listTrayClears(): TarsClearRecord[] {
+  /** The newest applied clear of each of one profile's tray lanes that hid something, whatever its time, oldest first: what each lane's Undo restores. */
+  listTrayClears(profileId: string = TARS_DEFAULT_PROFILE_ID): TarsClearRecord[] {
     const newest = (scope: "done" | "outputs") => this.read(this.db.prepare(`SELECT body_json FROM tars_clears
-      WHERE status = 'applied' AND json_array_length(body_json, '$.${scope}') > 0 ORDER BY created_at DESC, rowid DESC LIMIT 1`).get());
+      WHERE status = 'applied' AND json_array_length(body_json, '$.${scope}') > 0 AND ${tarsProfileIdSql()} = ? ORDER BY created_at DESC, rowid DESC LIMIT 1`).get(profileId));
     const records = new Map([newest("done"), newest("outputs")].flatMap((record) => record ? [[record.requestId, record] as const] : []));
     return [...records.values()].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
   }
@@ -244,6 +274,8 @@ export class TarsViewStore {
     /** With the `work` scope: what the reset cancelled and kept before this record is written. */
     work?: TarsClearWork;
     proposal?: { messageId: string; actionIndex: number; settle: () => void };
+    /** The profile whose view the clear changes; `responsibilities` are then that profile's only. Absent: the default profile. */
+    profileId?: string;
   }): TarsClearRecord {
     const input = TarsClearInputSchema.parse(rawInput);
     const scopes = normalizeTarsClearScopes(input.scopes);
@@ -254,6 +286,9 @@ export class TarsViewStore {
       const existing = this.db.prepare("SELECT body_json, request_hash FROM tars_clears WHERE request_id = ?").get(input.requestId) as StoredRow | undefined;
       if (existing) {
         if (existing.request_hash !== requestHash) throw new Error("This request ID already names a different clear.");
+        if (this.profileIdOfClear(input.requestId) !== (context.profileId ?? TARS_DEFAULT_PROFILE_ID)) {
+          throw new Error("This clear belongs to a different profile.");
+        }
         return this.read(existing)!;
       }
       const tray = { responsibilities: context.responsibilities, archived: readArchived(this.db), retentionDays: readSettings(this.db).retentionDays,
@@ -269,8 +304,9 @@ export class TarsViewStore {
         ON CONFLICT(scope, responsibility_id) DO UPDATE SET clear_request_id = excluded.clear_request_id, archived_at = excluded.archived_at`);
       for (const id of done ?? []) archive.run("done", id, record.requestId, now);
       for (const id of outputs ?? []) archive.run("outputs", id, record.requestId, now);
-      this.db.prepare(`INSERT INTO tars_clears (request_id, request_hash, revision, status, conversation, created_at, body_json)
-        VALUES (?, ?, ?, 'applied', ?, ?, ?)`).run(record.requestId, requestHash, record.revision, scopes.includes("conversation") ? 1 : 0, now, JSON.stringify(record));
+      this.db.prepare(`INSERT INTO tars_clears (request_id, request_hash, revision, status, conversation, created_at, body_json, profile_id)
+        VALUES (?, ?, ?, 'applied', ?, ?, ?, ?)`).run(record.requestId, requestHash, record.revision, scopes.includes("conversation") ? 1 : 0, now, JSON.stringify(record),
+        context.profileId ?? TARS_DEFAULT_PROFILE_ID);
       context.proposal?.settle();
       this.changes.emit("conversation", "snapshot");
       return record;

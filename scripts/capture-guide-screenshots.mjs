@@ -665,7 +665,8 @@ const SHOTS = [
       await openPreview(page, locale, "turn-events&toolDetails");
       const trace = page.locator("#event-1");
       const json = trace.locator("[data-tool-json-detail]");
-      await json.locator("summary").filter({ hasText: '"records":' }).click();
+      await json.getByRole("button", { expanded: false }).filter({ hasText: "{…" }).click();
+      await json.getByText('"status": "ready",', { exact: true }).waitFor();
       await settle(page);
       await save(page, trace, file, { padding: 16 });
     },
@@ -818,7 +819,7 @@ const SHOTS = [
     name: "agent-run-panel",
     viewport: { width: 448, height: 900 },
     async capture({ page, locale, file }) {
-      // The run's steps sit under the Task panel's Steps tab.
+      // The Task panel uses the steps section for Overview.
       await openPreview(page, locale, "task-panel&task=agent-run&run=blocked-evidence&theme=dark&panelWidth=416");
       await openTaskSection(page, "steps");
       await settle(page);
@@ -839,17 +840,35 @@ const SHOTS = [
     name: "fleet",
     async capture({ page, locale, file, t }) {
       await openApp(page, locale, { approval: true, notifications: true, tarsQuestion: true });
+      await page.clock.setFixedTime(new Date(STAMP));
       await quietChrome(page);
       const openFleetLabel = await page.evaluate(async () => {
         const { i18n } = await import("/src/i18n/index.ts");
         return i18n.t("shell:topBarFleetAttention.openFleet");
       });
       await page.getByTestId("top-bar").getByRole("button", { name: openFleetLabel, exact: true }).click();
-      await page.locator("[data-fleet-view-root='true'] [data-tars-question-preview]").waitFor();
+      await page.locator('[data-bridge-filter="all"][aria-pressed="true"]').waitFor();
+      await page.locator("[data-bridge-detail]").waitFor();
       const notificationRegion = page.getByRole("region", { name: await t("ui:toastHost.notifications"), exact: true });
-      for (const region of await notificationRegion.all()) {
-        await region.evaluate((element) => { element.style.visibility = "hidden"; });
-      }
+      await notificationRegion.evaluateAll((regions) => {
+        for (const region of regions) region.style.visibility = "hidden";
+      });
+      await settle(page);
+      await save(page, null, file);
+    },
+  },
+  {
+    name: "bridge-attention",
+    async capture({ page, locale, file, t }) {
+      await openApp(page, locale, { approval: true });
+      await page.clock.setFixedTime(new Date(STAMP));
+      await quietChrome(page);
+      await page.getByTestId("sidebar-view-work-queue").click();
+      const label = await t("shell:topBarFleetAttention.openFleet");
+      await page.getByTestId("top-bar").getByRole("button", { name: label, exact: true }).click();
+      await page.locator('[data-bridge-filter="attention"]').click();
+      await page.locator("[data-bridge-row]").first().click();
+      await page.locator('[data-bridge-row][aria-pressed="true"]').waitFor();
       await settle(page);
       await save(page, null, file);
     },

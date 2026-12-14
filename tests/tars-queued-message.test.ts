@@ -154,6 +154,18 @@ function fixture(options: { queue?: boolean } = {}) {
 }
 
 describe("words for a work whose task is busy", () => {
+  test("a resolved stage command without its own prompt is never a receipt", async () => {
+    const f = fixture();
+    const { record } = await f.tell("Retry the missing check");
+    f.task.busy = false;
+    f.task.deliver = async () => "sent";
+    await f.tick();
+    f.restart();
+    await f.tick();
+    expect(f.record(record.requestId).delivery).toMatchObject({ status: "failed", reason: "runRefused" });
+    expect(f.task.turnIds).toHaveLength(0);
+  });
+
   test("are kept, shown as waiting, and said exactly once when the task's turn ends", async () => {
     const f = fixture();
     const before = f.current().revision;

@@ -404,9 +404,10 @@ describe("Stave Local MCP privilege holes", () => {
     expect(shouldAutoApproveStaveLocalMcpElicitation({ enabled: true, params: params("stave_respond_user_input") })).toBe(false);
   });
 
-  test("stave_run_task rejects permission options and keeps model and effort", () => {
+  test("stave_run_task rejects agent instructions and permission options and keeps model and effort", () => {
     expect(McpRunTaskRuntimeOptionsSchema.safeParse({ model: "sonnet", claudeEffort: "high", codexReasoningEffort: "low" }).success).toBe(true);
     for (const widening of [
+      { agentInstructions: "Host-owned instructions" },
       { claudePermissionMode: "bypassPermissions" }, { claudeAllowDangerouslySkipPermissions: true },
       { claudeSandboxEnabled: false }, { claudeAllowUnsandboxedCommands: true }, { claudeDisallowedTools: [] },
       { codexApprovalPolicy: "never" }, { codexFileAccess: "danger-full-access" }, { codexNetworkAccess: true },
@@ -531,4 +532,15 @@ test("Run auto-review gets the posture of Codex Auto: same floor, same Stave too
   // As with `never`, a read-only file setting makes it the read-only posture.
   expect(autonomyOfOptions("codex", { ...auto, codexFileAccess: "read-only" })).toBe("read-only");
   expect(autonomyOfOptions("codex", { codexApprovalPolicy: "on-request", codexApprovalsReviewer: "user" })).toBe("ask");
+});
+
+test("a helper restart keeps its recorded cap even after the parent becomes autonomous", async () => {
+  const { helperAutonomyPolicy } = await import("../electron/host-service/delegation-policy");
+  const { resolveDelegationPermissionPolicy } = await import("../src/lib/runs/delegation-policy");
+  const providerId = "codex";
+  const parent = { providerId: "claude-code" as const, options: { claudePermissionMode: "auto" as const } };
+  const settings = { codexApprovalPolicy: "untrusted" as const, codexFileAccess: "workspace-write" as const };
+  const recorded = resolveDelegationPermissionPolicy({ providerId, settings });
+  const limited = resolveDelegationPermissionPolicy({ providerId, settings, parent, recorded });
+  expect(helperAutonomyPolicy(providerId, parent, "inherit", limited).options.codexApprovalPolicy).toBe("untrusted");
 });

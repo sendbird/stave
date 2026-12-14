@@ -1,3 +1,5 @@
+import { ConversationMedia, GalleryMessage } from "@/components/ai-elements/conversation-media";
+import { taskMedia } from "./message/task-media";
 import { FeatureEnableHint } from "./FeatureEnableHint";
 import { TurnFileActions, UndoFileRestore } from "./TurnFileActions";
 import { canOfferClaudeFileRewind } from "./turn-file-action-availability";
@@ -25,6 +27,7 @@ import {
   memo,
   useId,
   useEffect,
+  useCallback,
   useMemo,
   useRef,
   useState,
@@ -111,9 +114,10 @@ import type { ChatMessage, MessagePart } from "@/types/chat";
 import type { PromptCacheTurnSnapshot } from "@/lib/providers/usage-cache";
 import type { ClaudeFileRewindResponse } from "@/lib/providers/provider.types";
 import { useShallow } from "zustand/react/shallow";
-import { CopyButton, toProviderWaveHueClass } from "./chat-panel-message-parts";
+import { CopyButton } from "./chat-panel-message-parts";
 import { ConversationTurnActions } from "./ConversationTurnActions";
 import { HandoffFollowUpAction } from "./HandoffFollowUpAction";
+import { QuoteActions } from "./QuoteActions";
 import { TarsFollowUpAction } from "./TarsFollowUpAction";
 import {
   MessageUsageSummary,
@@ -237,6 +241,7 @@ interface MessageRowProps {
   documentTurnId?: string;
   /** The tool step a Turn Activity jump is revealing in this message. */
   revealToolUseId?: string;
+  revealRequestId?: string;
   /** The indexed search match the transcript is revealing inside this message. */
   revealTraceEntryId?: string;
   searchMatch?: { query: string; snippet: string };
@@ -531,6 +536,7 @@ const MessageRow = memo(function MessageRow(args: MessageRowProps) {
         />
       ) : null}
       {/* A stage card is Stave's, so its turn sits on the agent's side. */}
+      <GalleryMessage.Provider value={message.id}>
       <Message
         from={promptLayout.stage ? "assistant" : message.role}
         style={
@@ -581,6 +587,7 @@ const MessageRow = memo(function MessageRow(args: MessageRowProps) {
                     traceExpansionMode={traceExpansionMode}
                     showInterimMessages={showInterimMessages}
                     revealToolUseId={args.revealToolUseId}
+                    revealRequestId={args.revealRequestId}
                     revealTraceEntryId={args.revealTraceEntryId}
                   />
                 </TranscriptWideScope>
@@ -646,17 +653,6 @@ const MessageRow = memo(function MessageRow(args: MessageRowProps) {
                     label={i18n.t("session:chatPanel.label")}
                     className={sx(styles.elapsedAction)}
                   >
-                    {showRespondingWave ? (
-                      <Loader
-                        aria-hidden
-                        className={toProviderWaveHueClass({
-                          providerId: message.providerId,
-                          model: message.model,
-                        })}
-                        size="xs"
-                        variant="pulse"
-                      />
-                    ) : null}
                     {elapsedLabel}
                   </MessageAction>
                 ) : null}
@@ -701,6 +697,9 @@ const MessageRow = memo(function MessageRow(args: MessageRowProps) {
                     nativeProviderSessionId={message.nativeProviderSessionId}
                     previousTurn={previousAssistantTurn}
                   />
+                ) : null}
+                {message.role === "assistant" && !message.isStreaming ? (
+                  <QuoteActions taskId={taskId} messageId={message.id} text={messageText} />
                 ) : null}
                 {message.role === "assistant" && !threadActionState ? (
                   <>
@@ -818,6 +817,7 @@ const MessageRow = memo(function MessageRow(args: MessageRowProps) {
           ) : null}
         </div>
       </Message>
+      </GalleryMessage.Provider>
       {args.returnSummary === "after" ? <ReturnSummaryCard taskId={taskId} /> : null}
     </div>
   );
@@ -952,6 +952,22 @@ function ChatPanelMessageList(props: {
   const virtuosoRef = useRef<VirtuosoHandle | null>(null);
   const manualScrollIntentRef =
     useRef<ConversationManualScrollIntentHandle | null>(null);
+  const readingLine = useRef<{
+    node: HTMLElement;
+    offset: number;
+    scrollTop: number;
+  } | null>(null);
+  const keepReadingLine = useCallback((container: HTMLDivElement) => {
+    const line = readingLine.current;
+    // A late image or tool row can grow above the reader. Only adjust the
+    // same mounted row when neither the reader nor the browser has moved it.
+    if (!line || container.scrollTop !== line.scrollTop ||
+        !container.contains(line.node) || Date.now() < suppressAnchorUntilRef.current) return;
+    const delta = line.node.getBoundingClientRect().top -
+      container.getBoundingClientRect().top + line.offset;
+    if (Math.abs(delta) > 1) container.scrollTop += delta;
+  }, []);
+  const requestedTurn = useRef<{ messageId: string; pendingUntil: number } | null>(null);
   const turnRailRef = useRef<ConversationTurnRailHandle | null>(null);
   const turnRailNavigationFrameRef = useRef<number | null>(null);
   const retainedScrollToLatestMessageNonceRef = useRef(0);
@@ -1679,6 +1695,7 @@ function ChatPanelMessageList(props: {
           onOpen={() => setFinding(true)}
         />
       )}
+      <ConversationMedia collect={() => taskMedia(visibleMessages)}>
       <ConversationContent
         data-transcript-scroller=""
         data-testid={`conversation-scroll-${taskId}`}
@@ -1691,7 +1708,26 @@ function ChatPanelMessageList(props: {
         restoreScrollPosition={restoreItemIndex != null}
         withInnerLayout={usesInnerLayout}
         onScrollPositionChange={({ atBottom, container }) => {
-          const nextActiveRailMessageId = atBottom
+          readingLine.current = null;
+          const navigation = requestedTurn.current;
+          const explicit = navigation?.messageId;
+          const target = explicit ? container.querySelector<HTMLElement>(
+            `[data-conversation-turn-id="${escapeAttributeSelectorValue(explicit)}"]`,
+          ) : null;
+          const bounds = target?.getBoundingClientRect();
+          const viewport = container.getBoundingClientRect();
+          if (navigation) {
+            // Ignore the outgoing rows until the virtual list first shows the
+            // destination. Once it arrives, ordinary scrolling wins immediately.
+            if (bounds && bounds.bottom > viewport.top && bounds.top < viewport.bottom) {
+              navigation.pendingUntil = 0;
+            } else if (Date.now() < navigation.pendingUntil) {
+              return;
+            } else {
+              requestedTurn.current = null;
+            }
+          }
+          const nextActiveRailMessageId = requestedTurn.current?.messageId ?? (atBottom
             ? turnRailItems.at(-1)?.messageId
             : findActiveConversationTurnMessageId({
                 turns: Array.from(
@@ -1714,7 +1750,7 @@ function ChatPanelMessageList(props: {
                 }),
                 viewportTop: container.getBoundingClientRect().top,
                 viewportHeight: container.clientHeight,
-              });
+              }));
           if (nextActiveRailMessageId) {
             turnRailRef.current?.setActiveMessageId(nextActiveRailMessageId);
           }
@@ -1728,7 +1764,7 @@ function ChatPanelMessageList(props: {
           if (Date.now() < suppressAnchorUntilRef.current) {
             return;
           }
-          const containerTop = container.getBoundingClientRect().top;
+          const containerTop = viewport.top;
           const anchorNode = Array.from(
             container.querySelectorAll<HTMLElement>("[data-message-id]"),
           ).find((node) => node.getBoundingClientRect().bottom > containerTop);
@@ -1736,15 +1772,15 @@ function ChatPanelMessageList(props: {
           if (!anchorNode || !messageId) {
             return;
           }
-          taskScrollAnchorCache.save(scrollContextKey, {
-            messageId,
-            // Preserve the signed offset. At the absolute top, the first
-            // message can sit below the container because "Load older" precedes
-            // the list, so clamping this value would lose the true top anchor.
-            offset: Math.round(
-              containerTop - anchorNode.getBoundingClientRect().top,
-            ),
-          });
+          // Keep a signed offset for the first row below "Load older".
+          const anchorTop = anchorNode.getBoundingClientRect().top;
+          const offset = Math.round(containerTop - anchorTop);
+          // During a fast wheel gesture the old virtual rows may remain mounted
+          // for a frame. Wait for an on-screen row before correcting resizes.
+          if (anchorTop < viewport.bottom) {
+            readingLine.current = { node: anchorNode, offset, scrollTop: container.scrollTop };
+          }
+          taskScrollAnchorCache.save(scrollContextKey, { messageId, offset });
         }}
       >
         {hasOlderMessages && visibleMessages.length > 0 ? (
@@ -1805,6 +1841,7 @@ function ChatPanelMessageList(props: {
             restoreItemIndex={restoreItemIndex}
             restoreItemId={restoreAnchor?.messageId}
             restoreItemOffset={restoreAnchor?.offset}
+            onReadingLayoutChange={keepReadingLine}
             itemKey={(_, message) => message.id}
             itemContent={(index, message) => (
               <MessageRow
@@ -1833,6 +1870,7 @@ function ChatPanelMessageList(props: {
                     ? revealedStep.toolUseId
                     : undefined
                 }
+                revealRequestId={revealedStep?.messageId === message.id ? revealedStep.requestId : undefined}
                 revealTraceEntryId={
                   revealedStep?.messageId === message.id
                     ? revealedStep.traceEntryId
@@ -1892,6 +1930,7 @@ function ChatPanelMessageList(props: {
           />
         </ConversationColumn>
       </ConversationContent>
+      </ConversationMedia>
       {showConversationTurnRail ? (
         <ConversationTurnRail
           ref={turnRailRef}
@@ -1906,14 +1945,16 @@ function ChatPanelMessageList(props: {
             turnRailNavigationFrameRef.current = window.requestAnimationFrame(
               () => {
                 turnRailNavigationFrameRef.current = null;
+                requestedTurn.current = {
+                  messageId: item.messageId,
+                  pendingUntil: Date.now() + TRANSCRIPT_STEP_ANCHOR_HOLD_MS,
+                };
+                readingLine.current = null;
                 virtuosoRef.current?.scrollToIndex({
                   index: item.messageIndex,
                   align: "center",
                   behavior: "auto",
                 });
-                // Virtuoso may synchronously report the pre-settled viewport
-                // while it measures the target row. Preserve the user's explicit
-                // choice until stable row geometry drives the next report.
                 turnRailRef.current?.setActiveMessageId(item.messageId);
               },
             );

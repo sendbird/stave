@@ -87,3 +87,13 @@ test("cleanup recommendations require recent merge evidence and no unpushed comm
     expect(workspaceCleanupRecommendation({ ...args, ...change })).toBeNull();
   }
 });
+
+test("Archive anyway is offered only when waiting or paused work alone refused the archive", async () => {
+  const { canForceWorkspaceArchive } = await import("../src/lib/workspace-cleanup-contract");
+  for (const reason of ["attention", "attention,publicationPending,responsibilityWaiting", "runPaused, runWaiting", "pullRequestOpen", "prStatusUnavailable", "responsibilityTakenOver,responsibilityPaused"])
+    expect(canForceWorkspaceArchive(reason)).toBe(true);
+  // Executing work, changes that would be lost and structural refusals are never overruled.
+  for (const reason of ["", "runningTurn", "runningRun", "responsibilityRunning", "changedFiles", "unpushedCommits", "terminalOpen", "scriptRunning", "currentWorkspace",
+    "defaultWorkspace", "checksUnavailable", "ownershipChanged", "attention,changedFiles", "responsibilityWaiting,runningRun", "unknownCode"])
+    expect(canForceWorkspaceArchive(reason)).toBe(false);
+});

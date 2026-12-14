@@ -1,3 +1,4 @@
+import { bridgePrMatches, bridgeRows } from "@/lib/fleet/bridge-rows";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -485,5 +486,57 @@ describe("the board layout choice", () => {
     expect(restore(JSON.parse(JSON.stringify(written.settings))).settings.fleetBoardLayout).toBe("table");
     expect(restore({ fleetBoardLayout: 3 }).settings.fleetBoardLayout).toBe("tree");
     expect(restore({}).settings.fleetBoardLayout).toBe("tree");
+  });
+});
+
+describe("Bridge conversation filters", () => {
+  test("workspace PRs respect the selected filter and the search", () => {
+    const failed = { ...need("docs", "ignored", "pr-checks-failed"), taskId: undefined,
+      source: "pr" as const, prUrl: "https://example.org/repository/pull/127" };
+    const ready = { ...failed, kind: "pr-ready-to-merge" as const };
+    expect(bridgePrMatches(failed, "attention", "")).toBeFalse();
+    expect(bridgePrMatches(failed, "progress", "docs")).toBeTrue();
+    expect(bridgePrMatches(failed, "problems", "127")).toBeTrue();
+    expect(bridgePrMatches(failed, "results", "other")).toBeFalse();
+    expect(bridgePrMatches(ready, "problems", "")).toBeFalse();
+    expect(bridgePrMatches(ready, "progress", "")).toBeFalse();
+    expect(bridgePrMatches(ready, "results", "project")).toBeTrue();
+    expect(bridgePrMatches(ready, "all", "")).toBeTrue();
+  });
+
+  test("the same conversation can require two answers, be running and have a result", () => {
+    const row = fixture().find((row) => row.task.id === "running")!;
+    const target = { workspaceId: row.workspaceId, taskId: row.task.id, repositoryPath: row.repositoryPath };
+    const result = { ...target, turnId: "previous", id: "result", repositoryName: "project", workspaceName: "ws",
+      taskTitle: "running", outcome: "completed" as const, summary: "Report", createdAt: minutesAgo(12), reviewedAt: minutesAgo(5) };
+    const args = { rows: [row], runs: {}, pauses: {}, results: [result], items: [
+      need(row.workspaceId, row.task.id, "approval", 3),
+      need(row.workspaceId, row.task.id, "user-input", 6),
+      { ...need(row.workspaceId, row.task.id, "run-failed"), repositoryPath: "/tmp/another" },
+    ] };
+    const entries = bridgeRows(args);
+    expect(entries).toHaveLength(1);
+    expect(entries[0]).toMatchObject({ attention: true, progress: true, results: true, problems: false,
+      state: "approval", waitingSince: minutesAgo(6) });
+    expect(entries[0]!.requests).toHaveLength(2);
+    expect(bridgeRows({ ...args, results: [{ ...result, markedReviewedAt: minutesAgo(1) }] })[0]!.results).toBeFalse();
+  });
+
+  test("problems and automatic waits stay in progress without requesting answers", () => {
+    const row = fixture().find((row) => row.task.id === "idle")!;
+    const args = { rows: [row], runs: {}, pauses: {}, results: [], items: [] };
+    for (const kind of ["agent-run-stuck", "run-failed", "agent-run-blocked"] as const) {
+      expect(bridgeRows({ ...args, items: [need(row.workspaceId, row.task.id, kind)] })[0])
+        .toMatchObject({ attention: false, progress: true, problems: true });
+    }
+    const pr = { ...need(row.workspaceId, row.task.id, "pr-checks-failed"), source: "pr" as const };
+    expect(bridgeRows({ ...args, items: [pr] })[0])
+      .toMatchObject({ attention: false, progress: true, problems: true, results: true });
+    const pause = { workspaceId: row.workspaceId, providerId: "codex" as const, stoppedTurn: true, pausedAt: NOW, resetsAt: null, autoResumeAt: NOW + 60000 };
+    expect(bridgeRows({ ...args, pauses: { idle: pause } })[0])
+      .toMatchObject({ attention: false, progress: true, problems: false, state: "waiting" });
+    expect(bridgeRows({ ...args, pauses: { idle: { ...pause, autoResumeAt: undefined } } })[0])
+      .toMatchObject({ attention: true, progress: true, problems: true });
+    expect(bridgeRows(args)[0]).toMatchObject({ attention: false, progress: false, problems: false, results: false });
   });
 });

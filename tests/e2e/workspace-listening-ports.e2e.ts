@@ -84,7 +84,7 @@ function observed(page: Page) {
   }).observedPorts);
 }
 
-test("polls only while the Processes view is visible and opens the wildcard endpoint through Lens", async ({ page }) => {
+test("polls only while the Services & commands view is visible and opens the wildcard endpoint through Lens", async ({ page }) => {
   await page.clock.install();
   const region = await mountPanel(page, "en", "dark", "regular");
   await region.getByRole("button", { name: "Open [::]:6006 in Lens", exact: true }).click();
@@ -104,9 +104,9 @@ test("polls only while the Processes view is visible and opens the wildcard endp
   await page.clock.runFor(3_100);
   expect(await countPolls()).toBe(first + 1);
 
-  await page.getByRole("tab", { name: /^Commands/ }).click();
+  await page.getByRole("tab", { name: /^Command history/ }).click();
   await expectPollingPaused();
-  await page.getByRole("tab", { name: /^Processes/ }).click();
+  await page.getByRole("tab", { name: /^Services & commands/ }).click();
   await expect(region).toBeVisible();
 
   const search = page.getByRole("textbox", { name: "Find a workspace tool" });

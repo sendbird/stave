@@ -1,4 +1,15 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
+
+/** The outputs are listed behind their button in the Work title bar; opens the list when it is closed. */
+async function openOutputs(page: Page) {
+  const panel = page.locator("[data-tars-outputs-panel]");
+  // The trigger's own state, not the panel's visibility: a list that is still closing reads as visible.
+  const trigger = page.locator("[data-tars-outputs-button]").locator("xpath=ancestor-or-self::button");
+  if (await trigger.getAttribute("aria-expanded") !== "true") await trigger.click();
+  await expect(trigger).toHaveAttribute("aria-expanded", "true");
+  await expect(panel).toBeVisible();
+  return panel;
+}
 
 
 for (const lang of ["en", "ko"]) for (const theme of ["light", "dark"]) for (const density of ["regular", "compact"]) test(`saved Tars outputs and report ${lang} ${theme} ${density}`, async ({ page }, testInfo) => {
@@ -6,11 +17,11 @@ for (const lang of ["en", "ko"]) for (const theme of ["light", "dark"]) for (con
   await page.setViewportSize({ width: 1440, height: 1000 });
   // Old reports have live links only. This is the actual report/output component's unchanged external-link branch.
   await page.goto(`/?stavePreview=tars&outputs=true&artifacts=before&lang=${lang}&theme=${theme}&density=${density}`);
-  await expect(page.locator('[data-tars-tray] [data-tars-output="link"]').filter({ hasText: "Original" })).toHaveAttribute("data-tars-output-opens", "external");
+  await expect((await openOutputs(page)).locator('[data-tars-output="link"]').filter({ hasText: "Original" })).toHaveAttribute("data-tars-output-opens", "external");
   await page.evaluate(() => document.fonts.ready);
   if (process.env.STAVE_COLLECT_HTML_EVIDENCE === "1" && density === "regular") await page.screenshot({ path: testInfo.outputPath(`before-${lang}-${theme}.png`) });
   await page.goto(`/?stavePreview=tars&outputs=true&artifacts=after&lang=${lang}&theme=${theme}&density=${density}`);
-  const original = page.locator('[data-tars-tray] [data-tars-output="link"]').filter({ hasText: "Original" });
+  const original = (await openOutputs(page)).locator('[data-tars-output="link"]').filter({ hasText: "Original" });
   await expect(original).toHaveAttribute("data-tars-output-opens", "saved");
   await original.getByRole("button").click();
   const dialog = page.getByRole("dialog");
@@ -35,7 +46,7 @@ for (const lang of ["en", "ko"]) for (const theme of ["light", "dark"]) for (con
   }
   await page.keyboard.press("Escape");
   await page.setViewportSize({ width: 1440, height: 1000 });
-  await page.locator('[data-tars-tray] [data-tars-output="link"]').filter({ hasText: "Revised" }).getByRole("button").click();
+  await (await openOutputs(page)).locator('[data-tars-output="link"]').filter({ hasText: "Revised" }).getByRole("button").click();
   await expect(dialog.frameLocator('iframe[title="Revised"]').getByRole("heading")).toHaveText("Revised example");
   await page.keyboard.press("Escape");
   // The completion card uses the shared saved opener as well.
@@ -43,14 +54,14 @@ for (const lang of ["en", "ko"]) for (const theme of ["light", "dark"]) for (con
   await expect(dialog.frameLocator('iframe[title="Original"]').getByRole("heading")).toHaveText("Original example");
   await page.keyboard.press("Escape");
   // The report uses the same saved opener as Outputs.
-  await page.locator('[data-tars-tray] [data-tars-output="report"]').filter({ hasText: "Show the saved card" }).getByRole("button").click();
+  await (await openOutputs(page)).locator('[data-tars-output="report"]').filter({ hasText: "Show the saved card" }).getByRole("button").click();
   await page.locator('[data-tars-report] [data-saved-html-open]').filter({ hasText: "Original" }).click();
   await expect(dialog.frameLocator('iframe[title="Original"]').getByRole("heading")).toHaveText("Original example");
 });
 
 test("live app process uses the existing scripts bridge only after a click, and start failure preserves the saved preview", async ({ page }) => {
   await page.goto("/?stavePreview=tars&outputs=true&artifacts=after");
-  await expect(page.locator('[data-tars-tray] [data-tars-output="link"]').filter({ hasText: "Original" })).toBeVisible();
+  await expect((await openOutputs(page)).locator('[data-tars-output="link"]').filter({ hasText: "Original" })).toBeVisible();
   await page.evaluate(async () => {
     const { useAppStore } = await import("/src/store/app.store.ts");
     useAppStore.setState({ recentRepositories: [{ repositoryPath: "/tmp/preview", repositoryName: "Preview", lastOpenedAt: "", defaultBranch: "main", activeWorkspaceId: "missing-execution-workspace", workspaces: [{ id: "missing-execution-workspace", name: "App preview", createdAt: "", updatedAt: "" }], workspacePathById: { "missing-execution-workspace": "/tmp/preview" }, workspaceBranchById: { "missing-execution-workspace": "main" }, workspaceDefaultById: {} }] });
@@ -61,7 +72,7 @@ test("live app process uses the existing scripts bridge only after a click, and 
       runEntry: async (args) => { facts.calls.push(args); return { ok: !facts.fail }; },
     } } as typeof window.api;
   });
-  await page.locator('[data-tars-tray] [data-tars-output="link"]').filter({ hasText: "Original" }).getByRole("button").click();
+  await (await openOutputs(page)).locator('[data-tars-output="link"]').filter({ hasText: "Original" }).getByRole("button").click();
   const dialog = page.getByRole("dialog");
   await expect(dialog.frameLocator('iframe[title="Original"]').getByRole("heading")).toBeVisible();
   expect(await page.evaluate(() => (window as unknown as { artifactLaunch: { calls: unknown[] } }).artifactLaunch.calls.length)).toBe(0);

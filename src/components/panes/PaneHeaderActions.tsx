@@ -57,7 +57,7 @@ export function PaneHeaderActions(props: IDockviewHeaderActionsProps) {
                 <Button
                   type="button"
                   variant="ghost"
-                  size="icon"
+                  size="icon-xs"
                   className={sx(styles.trigger)}
                   aria-label={i18n.t("panes:paneHeaderActions.paneOptions")}
                 />
@@ -94,9 +94,7 @@ const styles = stylex.create({
     borderRadius: vars["--aui-radius-mark"],
     color: vars["--aui-color-text-muted"],
     flexShrink: 0,
-    height: vars["--aui-control-height-xs"],
     padding: 0,
-    width: vars["--aui-control-height-xs"],
   },
   icon: { height: 16, width: 16 },
   options: { width: 176 },

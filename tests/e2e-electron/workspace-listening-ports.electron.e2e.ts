@@ -73,7 +73,7 @@ test("displays real macOS listeners and opens the manually started server in Len
     await expect.poll(() => readPort("script")).toMatch(/^\d+$/);
     const scriptPort = await readPort("script");
 
-    await page.getByRole("button", { name: /^Workspace Tools/ }).click();
+    await page.getByRole("button", { name: /^Runner/ }).click();
     const ports = page.getByRole("region", { name: "Listening ports", exact: true });
     const inferredAction = ports.getByRole("button", { name: `Open 127.0.0.1:${externalPort} in Lens` });
     const ownedAction = ports.getByRole("button", { name: `Open 127.0.0.1:${ptyPort} in Lens` });

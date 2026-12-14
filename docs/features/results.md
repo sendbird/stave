@@ -16,7 +16,7 @@ These screens used to share the name **Results**. Their scope and purpose differ
 ## Agent performance
 
 Open **Agents** from the left navigation and choose the **Performance** tab, or
-go straight to that tab from **Agent performance** in the Fleet header or the
+go straight to that tab from **Agent performance** in the Bridge header or the
 Stave menu, or **Open agent performance** in the command palette. Choose 7, 30
 or 90 days.
 Use **Refresh agent performance** to fetch the latest sample. If a period

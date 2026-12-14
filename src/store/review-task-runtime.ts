@@ -20,6 +20,7 @@ import {
   reviewFindingsToRecheck,
   type ReviewFindingsReport,
 } from "@/lib/reviews/review-findings";
+import { previousReviewWorkspaceCommit, type ReviewRevisionState } from "@/lib/reviews/review-revision";
 import type { DelegatedTaskSummary } from "@/lib/runs/delegated-task";
 import { resolveDelegatedTaskActionError } from "@/lib/runs/delegated-task-view";
 import { getEffectiveSkillEntries } from "@/lib/skills/catalog";
@@ -277,6 +278,7 @@ export async function recheckReviewTask(args: {
   getState: () => AppState;
   review: Parameters<typeof rerunReviewTask>[0]["review"];
   originalPrompt: string;
+  revision?: ReviewRevisionState | null;
   report: ReviewFindingsReport;
   title: string;
   now?: Date;
@@ -290,6 +292,7 @@ export async function recheckReviewTask(args: {
     review: args.review,
     prompt: buildReviewRecheckPrompt({
       originalPrompt: args.originalPrompt,
+      workspaceCommit: previousReviewWorkspaceCommit(args.revision),
       report: args.report,
     }),
     title: `Re-check · ${args.title.replace(/^Re-check · /, "")}`.slice(0, 200),

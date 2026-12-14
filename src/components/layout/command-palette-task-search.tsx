@@ -38,7 +38,7 @@ export type PaletteTaskSearch =
   | { status: "error"; results: TaskSearchResult[] };
 
 /** The tasks of every registered repository matching the query, while `enabled`. */
-export function usePaletteTaskSearch(args: { query: string; enabled: boolean }): PaletteTaskSearch {
+export function usePaletteTaskSearch(args: { query: string; enabled: boolean; repositoryPath?: string; since?: string }): PaletteTaskSearch {
   const [search, setSearch] = useState<PaletteTaskSearch>({ status: "idle" });
   const requestRef = useRef(0);
   useEffect(() => {
@@ -48,9 +48,9 @@ export function usePaletteTaskSearch(args: { query: string; enabled: boolean }):
       return;
     }
     const request = ++requestRef.current;
-    setSearch((current) => ({ status: "searching", results: current.status === "idle" ? [] : current.results }));
+    setSearch({ status: "searching", results: [] });
     const timer = window.setTimeout(() => {
-      void searchTasks({ query: args.query.trim(), limit: SEARCH_LIMIT })
+      void searchTasks({ query: args.query.trim(), limit: SEARCH_LIMIT, repositoryPath: args.repositoryPath, since: args.since })
         .then((response) => {
           if (requestRef.current !== request) return;
           setSearch(response.ok ? { status: "ready", results: response.results } : { status: "error", results: [] });
@@ -59,8 +59,8 @@ export function usePaletteTaskSearch(args: { query: string; enabled: boolean }):
           if (requestRef.current === request) setSearch({ status: "error", results: [] });
         });
     }, SEARCH_DELAY_MS);
-    return () => window.clearTimeout(timer);
-  }, [args.enabled, args.query]);
+    return () => { requestRef.current += 1; window.clearTimeout(timer); };
+  }, [args.enabled, args.query, args.repositoryPath, args.since]);
   return search;
 }
 

@@ -15,7 +15,7 @@
 
 - You switch back to a task you left running, or open Stave the next day.
 - You want to know whether the task needs you before reading the conversation.
-- For every task at once, use [Fleet](fleet-needs-me.md) instead.
+- For every task at once, use [Bridge](fleet-needs-me.md) instead.
 
 ## Before You Start
 
@@ -94,7 +94,7 @@ Tars** opens the exact waiting decision. The same applies to a choice about unve
 ## Files And Data
 
 - Nothing is stored for the summary. It is read from the loaded conversation,
-  the handoff record and Fleet's attention items. What you had seen when you
+  the handoff record and Bridge's attention items. What you had seen when you
   left a task, and whether you folded its card, is kept in memory for this
   app session.
 - Your last visit is when you left the task during this session. After a

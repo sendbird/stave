@@ -99,8 +99,8 @@ describe("resolveRoute", () => {
       low: { claude: [DEFAULT_CLAUDE_HAIKU_MODEL, "medium"], codex: ["gpt-6-luna", "medium"], rule: "bounded" },
       medium: { claude: [DEFAULT_CLAUDE_OPUS_MODEL, "medium"], codex: ["gpt-6.2-sol", "medium"], rule: "standard" },
       high: { claude: [DEFAULT_CLAUDE_OPUS_MODEL, "high"], codex: ["gpt-6.2-sol", "high"], rule: "complex" },
-      expert: { claude: [CLAUDE_FABLE_MODEL, "medium"], codex: ["gpt-6.2-astra", "medium"], rule: "expert" },
-      extreme: { claude: [CLAUDE_FABLE_MODEL, "high"], codex: ["gpt-6.2-astra", "high"], rule: "extreme" },
+      expert: { claude: [CLAUDE_FABLE_MODEL, "medium"], codex: ["gpt-6.3-astra", "medium"], rule: "expert" },
+      extreme: { claude: [CLAUDE_FABLE_MODEL, "high"], codex: ["gpt-6.3-astra", "high"], rule: "extreme" },
     } as const;
     for (const [complexity, route] of Object.entries(expected) as Array<[keyof typeof expected, (typeof expected)[keyof typeof expected]]>) {
       for (const taskClass of ["implement", "plan", "docs"] as const) {
@@ -156,14 +156,41 @@ describe("resolveRoute", () => {
     expect(stored.eligibleModelsByProvider.codex).toEqual(["gpt-6.2-sol", "gpt-6.1-terra"]);
   });
 
-  test("a stored allow list that names GPT-6.1 Sol or GPT-6 Astra moves onto the 6.2 models", () => {
+  test("a stored allow list that names GPT-6.1 Sol or an earlier Astra moves onto the current models", () => {
     const stored = validateProfile({
       ...balanced,
       eligibleModelsByProvider: { codex: ["gpt-6.1-sol", "gpt-6-astra", "gpt-6.2-sol", "gpt-6-luna"] },
     });
-    expect(stored.eligibleModelsByProvider.codex).toEqual(["gpt-6.2-sol", "gpt-6.2-astra", "gpt-6-luna"]);
+    expect(stored.eligibleModelsByProvider.codex).toEqual(["gpt-6.2-sol", "gpt-6.3-astra", "gpt-6-luna"]);
+    const astra62 = validateProfile({
+      ...balanced,
+      eligibleModelsByProvider: { codex: ["gpt-6.2-astra", "gpt-6.3-astra", "gpt-6.2-sol"] },
+    });
+    expect(astra62.eligibleModelsByProvider.codex).toEqual(["gpt-6.3-astra", "gpt-6.2-sol"]);
+    expect(resolveRouteTierForModel("gpt-6.3-astra")).toBe("frontier");
     expect(resolveRouteTierForModel("gpt-6.2-astra")).toBe("frontier");
     expect(resolveRouteTierForModel("gpt-6.2-sol")).toBe("flagship");
+  });
+
+  test("an upgraded allow list keeps a connection's previous same-rung model eligible", () => {
+    // The stored GPT-6.2 Astra became GPT-6.3 Astra; the connection still offers only 6.2.
+    const profile = validateProfile({ ...balanced, eligibleModelsByProvider: { codex: ["gpt-6.2-astra", "gpt-6.2-sol"] } });
+    const offered = ["openai/gpt-6.2-astra", "openai/gpt-6.2-sol"];
+    expect(listEligibleRouteModels({ profile, providerId: "codex", exclusiveModels: offered })).toEqual(offered);
+    const route = resolveRoute({
+      profile,
+      role: "primary",
+      exclusiveModelsByProvider: { codex: offered },
+      signals: signals({ complexity: "expert", currentProviderId: "codex", providerAvailability: { codex: true, "claude-code": false, cursor: false, kiro: false } }),
+    });
+    expect(route).toMatchObject({ providerId: "codex", model: "openai/gpt-6.2-astra" });
+    // A connection that offers the allowed model itself keeps only that one on the rung.
+    expect(listEligibleRouteModels({ profile, providerId: "codex", exclusiveModels: ["openai/gpt-6.3-astra", "openai/gpt-6.2-astra"] }))
+      .toEqual(["openai/gpt-6.3-astra"]);
+    // The same holds for a Claude connection that still offers Fable 5.1.
+    const claude = validateProfile({ ...balanced, eligibleModelsByProvider: { "claude-code": ["claude-fable-5-1"] } });
+    expect(listEligibleRouteModels({ profile: claude, providerId: "claude-code", exclusiveModels: ["anthropic/claude-fable-5.1"] }))
+      .toEqual(["anthropic/claude-fable-5.1"]);
   });
 
   test("Auto never picks Haiku 4.5 unless it is allowed explicitly", () => {
@@ -344,7 +371,7 @@ describe("resolveRoute", () => {
     });
     expect(advisor).toMatchObject({
       providerId: "codex",
-      model: "gpt-6.2-astra",
+      model: "gpt-6.3-astra",
       effort: "medium",
       ruleId: "advisor-default",
     });

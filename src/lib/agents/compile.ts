@@ -324,7 +324,7 @@ export function compileAgent(args: {
 
   const model = resolveModel(agent, providerId);
   const tools = toolSupport(agent, providerId, role);
-  const permissionLevel = role === "primary" ? agentPermissionSupport(agent.permission, providerId) : null;
+  const permissionLevel = role === "primary" && agent.permission === "read-only" ? agentPermissionSupport(agent.permission, providerId) : null;
   const support: AgentSupportEntry[] = [
     instructionsSupport(providerId, role),
     modelSupport(model),
@@ -341,7 +341,8 @@ export function compileAgent(args: {
   ];
   const received: AgentReceivedInstruction[] = [
     { sourceId: `agent:${agent.id}`, kind: "agent", hash: snapshot.contentHash, included: true },
-    ...agent.skills.map((skill) => ({ sourceId: `skill:${skill}`, kind: "skill" as const, included: true })),
+    // Preset skill names are metadata. No role injects their contents here.
+    ...agent.skills.map((skill) => ({ sourceId: `skill:${skill}`, kind: "skill" as const, included: false })),
     ...(standards
       ? [{ sourceId: "standards", kind: "standards" as const, hash: hashAgentContent(standards), included: true }]
       : []),

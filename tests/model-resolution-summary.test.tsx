@@ -24,6 +24,15 @@ test("run details name the sealed Agent and distinguish configured delivery from
   expect(html).not.toContain("Delivered");
   const historical = renderToStaticMarkup(createElement(ModelResolutionSummary, { actual: null }));
   expect(historical).not.toContain("Assigned main Agent");
+  const managed = renderToStaticMarkup(createElement(ModelResolutionSummary, {
+    actual: null,
+    agentProvenance: {
+      ...provenance, providerId: "cursor",
+      permission: { source: "agent-autonomy", agentLimit: "auto", support: "provider", applied: {} },
+    },
+  }));
+  expect(managed).toContain("Provider approval settings");
+  expect(managed).not.toContain("Agent autonomy");
   for (const [source, label] of [
     ["user-settings", "User settings"],
     ["delegation-policy", "Delegation policy"],

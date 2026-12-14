@@ -1,9 +1,10 @@
+import { TaskStageProgress, TaskCriteria } from "./TaskRunProgress";
 import { AgentRunPlan } from "./AgentRunPlan";
 import { useAgentRunProgress } from "./useAgentRunProgress";
 import { formatTime, formatDuration } from "@/i18n/format";
 import { StateMark } from "@/components/aui/components/StateMark";
 import { i18n, useTranslation } from "@/i18n";
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   CircleCheck,
   CircleDashed,
@@ -93,8 +94,7 @@ type AgentRunDetailViewProps = {
   decision?: AgentRunDecision | null;
   /**
    * The Task panel already states the run's state on its top line: drop the
-   * badge row (and a legacy run's stage track), so the stage list below is
-   * the only other place the progress shows.
+   * redundant badge row and retain the current stage and progress track.
    */
   stateShownAbove?: boolean;
 };
@@ -124,6 +124,7 @@ function LegacyWorkflowRunDetailView(props: AgentRunDetailViewProps) {
   const plan = useAgentRunProgress(props.detail);
   const { detail, now, onCommand } = props;
   const { agentRun } = detail;
+  const [expanded, setExpanded] = useState(true);
   const rows = useMemo(() => projectAgentRunStages(detail, new Date(now)), [detail, now, i18n.language]);
   const line = describeAgentRunStatusLine(detail);
   const badge = describeAgentRunStatus(detail, props.decision ?? null);
@@ -188,7 +189,7 @@ function LegacyWorkflowRunDetailView(props: AgentRunDetailViewProps) {
                     render: (
                       <TooltipTrigger
                         render={
-                          <Button variant="quiet" size="sm" iconOnly aria-label={i18n.t("agentRuns:agentRunPanel.ariaLabel2")} />
+                          <Button variant="quiet" size="xs" iconOnly aria-label={i18n.t("agentRuns:agentRunPanel.ariaLabel2")} />
                         }
                       />
                     ),
@@ -230,14 +231,23 @@ function LegacyWorkflowRunDetailView(props: AgentRunDetailViewProps) {
                 }}
               </ElapsedClock>
             </div>
-            {/* The track names the stage and the count; the Stages list below names them all. */}
-            <StageTrack
-              rows={rows}
-              size="md"
-              paused={agentRun.state === "paused"}
-              tone={agentRun.state === "stopped" ? "attention" : undefined}
-            />
           </>
+        )}
+        {props.stateShownAbove ? (
+          <TaskStageProgress
+            rows={rows}
+            paused={agentRun.state === "paused"}
+            stopped={agentRun.state === "stopped"}
+            expanded={expanded}
+            onToggle={() => setExpanded(!expanded)}
+          />
+        ) : (
+          <StageTrack
+            rows={rows}
+            size="md"
+            paused={agentRun.state === "paused"}
+            tone={agentRun.state === "stopped" ? "attention" : undefined}
+          />
         )}
         {agentRun.pauseReason === "runtime-changed" ? (
           <div className={sx(styles.callout, styles.calloutNeutral)}>
@@ -274,57 +284,61 @@ function LegacyWorkflowRunDetailView(props: AgentRunDetailViewProps) {
             <h3 className={sx(styles.sectionTitle)}>{i18n.t("agentRuns:agentRunPanel.legacyWorkflowRunDetailView6")}</h3>
             <span className={sx(styles.sectionAside)}>{i18n.t("agentRuns:agentRunPanel.sentence4", { value1: criteria.filter((criterion) => criterion.status === "met").length, value2: criteria.length })}</span>
           </div>
-          <ul className={sx(styles.checkList)}>
-            {criteria.map((criterion) => {
-              const presentation = CRITERION_PRESENTATION[criterion.status];
-              const Icon = presentation.icon;
-              const checks = describeCriterionChecks(detail, criterion.text);
-              return (
-                <li key={criterion.text} className={sx(styles.check)}>
-                  <span className={sx(styles.checkMark)}>
-                    <Icon aria-hidden className={sx(styles.icon, presentation.tone)} />
-                  </span>
-                  <span className={sx(styles.checkText)}>
-                    {criterion.text}
-                    {checks ? <CriterionChecksNote checks={checks} /> : null}
-                  </span>
-                  <span className={sx(styles.checkState, presentation.tone)}>{presentation.label}</span>
-                </li>
-              );
-            })}
-          </ul>
+          <TaskCriteria lines={criteria} compact={props.stateShownAbove}>
+            <ul className={sx(styles.checkList)}>
+              {criteria.map((criterion) => {
+                const presentation = CRITERION_PRESENTATION[criterion.status];
+                const Icon = presentation.icon;
+                const checks = describeCriterionChecks(detail, criterion.text);
+                return (
+                  <li key={criterion.text} className={sx(styles.check)}>
+                    <span className={sx(styles.checkMark)}>
+                      <Icon aria-hidden className={sx(styles.icon, presentation.tone)} />
+                    </span>
+                    <span className={sx(styles.checkText)}>
+                      {criterion.text}
+                      {checks ? <CriterionChecksNote checks={checks} /> : null}
+                    </span>
+                    <span className={sx(styles.checkState, presentation.tone)}>{presentation.label}</span>
+                  </li>
+                );
+              })}
+            </ul>
+          </TaskCriteria>
           {signedOffAt ? <p className={sx(styles.checkNote)}>{i18n.t("agentRuns:agentRunPanel.sentence5", { value1: formatClock(signedOffAt) })}</p> : null}
         </section>
       ) : null}
 
-      <section className={sx(styles.section, styles.sectionRule)} aria-label={i18n.t("agentRuns:agentRunPanel.ariaLabel4")}>
-        <div className={sx(styles.sectionHeader)}>
-          <ListOrdered aria-hidden className={sx(styles.sectionIcon)} />
-          <h3 className={sx(styles.sectionTitle)}>{i18n.t("agentRuns:agentRunPanel.legacyWorkflowRunDetailView10")}</h3>
-          <span className={sx(styles.sectionAside)}>{describeCheckIns(agentRun)}</span>
-        </div>
-        <StepRail density="compact" role="list">
-          {rows.map((row) => (
-            <StageCard
-              key={row.stage.id}
-              row={row}
-              last={row.index === rows.length - 1}
-              busy={props.busy}
-              onShowTool={props.onShowTool}
-              {...(row.current && identity
-                ? {
-                    onRetry: () => void onCommand("retryStage", identity),
-                    onSkip: () => void onCommand("skipStage", identity),
-                  }
-                : {})}
-            />
-          ))}
-        </StepRail>
-      </section>
+      {expanded || !props.stateShownAbove ? (
+        <section className={sx(styles.section, styles.sectionRule)} aria-label={i18n.t("agentRuns:agentRunPanel.ariaLabel4")}>
+          <div className={sx(styles.sectionHeader)}>
+            <ListOrdered aria-hidden className={sx(styles.sectionIcon)} />
+            <h3 className={sx(styles.sectionTitle)}>{i18n.t("agentRuns:agentRunPanel.legacyWorkflowRunDetailView10")}</h3>
+            <span className={sx(styles.sectionAside)}>{describeCheckIns(agentRun)}</span>
+          </div>
+          <StepRail density="compact" role="list">
+            {rows.map((row) => (
+              <StageCard
+                key={row.stage.id}
+                row={row}
+                last={row.index === rows.length - 1}
+                busy={props.busy}
+                onShowTool={props.onShowTool}
+                {...(row.current && identity
+                  ? {
+                      onRetry: () => void onCommand("retryStage", identity),
+                      onSkip: () => void onCommand("skipStage", identity),
+                    }
+                  : {})}
+              />
+            ))}
+          </StepRail>
+        </section>
+      ) : null}
 
-      <AgentRunDecisionLog detail={detail} />
+      {!props.stateShownAbove ? <AgentRunDecisionLog detail={detail} /> : null}
 
-      {detail.report ? (
+      {detail.report && !props.stateShownAbove ? (
         <AgentRunReportView report={detail.report} actions={props.reportActions} context="panel" />
       ) : null}
 

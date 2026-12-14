@@ -23,6 +23,8 @@ import { isTarsDefaultInstructions } from "@/lib/tars/default-instructions";
 import { tarsClearStyles as clearStyles } from "./tars-clear.styles";
 import { TarsAutonomySettings } from "./TarsAutonomySettings";
 import { TARS_DEFAULT_AUTONOMY } from "@/lib/tars/autonomy";
+import { tarsArchivesMergedWorkspaces } from "@/lib/tars/merge-archive";
+import { Switch } from "@/components/ui/switch";
 
 const PROVIDERS = TARS_EXECUTION_PROVIDERS;
 
@@ -53,6 +55,8 @@ export function TarsSettings({ identity, initial, busy, view: initialView = null
   const [saveFailed, setSaveFailed] = useState(false);
   const [activeTab, setActiveTab] = useState("general");
   const instructionsId = useId();
+  const archiveLabel = useId();
+  const archiveHint = useId();
   // The default in this language fills the field; one in either language counts as the default, so switching languages offers no needless reset.
   const isDefault = isTarsDefaultInstructions(instructions, ["en", "ko"].map((lng) => i18n.t("shell:tars.instructionsDefault", { lng })));
   const empty = !instructions.trim();
@@ -139,6 +143,15 @@ export function TarsSettings({ identity, initial, busy, view: initialView = null
             <label className={sx(styles.field)}>{t("shell:tars.execution.concurrency")}<Input type="number" min={0} step={1} required disabled={busy}
               value={settings.maxConcurrentResponsibilities ?? 0} onChange={(event) => setSettings({ ...settings, maxConcurrentResponsibilities: event.target.valueAsNumber })} /></label>
             <p className={sx(styles.text)}>{t("shell:tars.execution.concurrencyHint")}</p>
+            {/* On unless it was saved as off; the choice is saved with the rest of the form. */}
+            <div className={sx(styles.field)} data-tars-archive-merged={tarsArchivesMergedWorkspaces(settings) ? "on" : "off"}>
+              <div className={sx(layout.switchRow)}>
+                <span id={archiveLabel}>{t("shell:tars.settings.archiveMerged")}</span>
+                <Switch size="lg" checked={tarsArchivesMergedWorkspaces(settings)} disabled={busy} aria-labelledby={archiveLabel} aria-describedby={archiveHint}
+                  onCheckedChange={(archiveMergedWorkspaces) => setSettings({ ...settings, archiveMergedWorkspaces })} />
+              </div>
+              <p id={archiveHint} className={sx(styles.text)}>{t("shell:tars.settings.archiveMergedHint")}</p>
+            </div>
           </section>
         </div>
       </Tabs.Panel>

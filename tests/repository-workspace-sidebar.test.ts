@@ -708,6 +708,23 @@ describe("buildRepositorySidebarAttentionAlert", () => {
     ).toBeNull();
   });
 
+  test("counts waiting tasks once per workspace and opens the most urgent pending request", () => {
+    const alert = buildRepositorySidebarAttentionAlert({
+      workspaces: [{ id: "ws-1" }, { id: "ws-2" }],
+      attentionItemsByWorkspaceId: {
+        "ws-1": [
+          buildAttentionItem({ taskId: "same", kind: "approval" }),
+          buildAttentionItem({ taskId: "same", kind: "user-input" }),
+          buildAttentionItem({ taskId: "other", kind: "run-failed" }),
+          buildAttentionItem({ taskId: "done", kind: "result-ready" }),
+        ],
+        "ws-2": [buildAttentionItem({ workspaceId: "ws-2", taskId: "same", kind: "approval" })],
+      },
+    });
+    expect(alert?.pending).toMatchObject({ taskCount: 2, item: { workspaceId: "ws-1", kind: "user-input" } });
+    expect(alert?.attentionItemCount).toBe(4);
+  });
+
   test("raises an answer-needed alert when the AI is waiting on user input", () => {
     const alert = buildRepositorySidebarAttentionAlert({
       workspaces: [{ id: "ws-1" }],

@@ -12,7 +12,7 @@ import { expect, test, type Page } from "@playwright/test";
  * - the approval card's meta row: the risk word and the status word share a
  *   baseline.
  */
-async function seed(page: Page, args: { locale: "en" | "ko"; density: "regular" | "compact" }) {
+async function seed(page: Page, args: { locale: "en" | "ko"; density: "regular" | "compact"; longTitle?: boolean }) {
   await page.addInitScript(() => {
     const path = "/tmp/stave-geometry";
     const workspace = { id: "ws-geometry", name: "geometry", updatedAt: "2026-11-03T01:00:00.000Z" };
@@ -33,7 +33,7 @@ async function seed(page: Page, args: { locale: "en" | "ko"; density: "regular" 
   });
   await page.setViewportSize({ width: 1600, height: 960 });
   await page.goto("/");
-  await page.evaluate(async ({ locale, density }) => {
+  await page.evaluate(async ({ locale, density, longTitle }) => {
     const { applyAppLocale } = await import("/src/i18n/index.ts");
     applyAppLocale(locale);
     document.documentElement.dataset.uiDensity = density;
@@ -50,7 +50,7 @@ async function seed(page: Page, args: { locale: "en" | "ko"; density: "regular" 
       messagesByTask: { "task-geometry": [{
         id: "m-geometry", role: "assistant", model: "claude-sonnet-4-5", providerId: "claude-code", content: "", turnId: "turn-geometry",
         parts: [{
-          type: "approval", requestId: "geometry-1", toolName: "Bash", description: "Fetch the package index",
+          type: "approval", requestId: "geometry-1", toolName: longTitle ? "Read the workspace configuration file" : "Bash", description: "Fetch the package index",
           input: "curl https://registry.npmjs.org/react --header 'accept: application/json' --silent --show-error",
           supportsAllowAlways: true, trustedToolEntry: "bash:curl https://registry.npmjs.org/react", risk: "network-access",
           state: "approval-requested",
@@ -141,8 +141,8 @@ for (const locale of ["en", "ko"] as const) {
 
 test("the approval card's risk word and status word share a baseline", async ({ page }) => {
   await seed(page, { locale: "en", density: "regular" });
-  // The pending card lives in the reply's folded steps.
-  await page.getByRole("button", { name: /Finished|Ran/ }).first().click();
+  // A pending decision stays reachable while the activity history is folded.
+  await expect(page.locator('article button[data-trace-anchor="header"]')).toHaveAttribute("aria-expanded", "false");
   const card = page.locator('section[data-approval-request-id="geometry-1"]');
   await expect(card).toBeVisible();
   const delta = await card.evaluate((section) => {
@@ -156,4 +156,68 @@ test("the approval card's risk word and status word share a baseline", async ({ 
     return Math.abs(baseline(risk) - baseline(status));
   });
   expect(delta).toBeLessThanOrEqual(1);
+});
+
+for (const locale of ["en", "ko"] as const) {
+  test(`approval keeps the whole title and status at narrow and wide widths in ${locale}`, async ({ page }) => {
+    await seed(page, { locale, longTitle: true, density: locale === "en" ? "regular" : "compact" });
+    await expect(page.locator('article button[data-trace-anchor="header"]')).toHaveAttribute("aria-expanded", "false");
+    const card = page.locator('section[data-approval-request-id="geometry-1"]');
+    await expect(card).toBeVisible();
+    for (const width of [320, 640]) {
+      const layout = await card.evaluate(async (node, width) => {
+        node.style.width = width + "px";
+        node.style.maxWidth = "none";
+        const title = node.querySelector<HTMLElement>('[data-aui-slot="title"]')!;
+        await document.fonts.ready;
+        const text = title.getBoundingClientRect();
+        const status = node.querySelector('[data-aui-slot="status"]')!.getBoundingClientRect();
+        return { stacked: status.top >= text.bottom, overflow: status.right - node.getBoundingClientRect().right,
+          clipped: title.scrollWidth - title.clientWidth };
+      }, width);
+      expect(layout.stacked).toBe(width === 320);
+      expect(layout.overflow).toBeLessThanOrEqual(1);
+      expect(layout.clipped).toBeLessThanOrEqual(1);
+    }
+  });
+}
+
+test("the current plan stays available above an approval and after the turn, until the next request", async ({ page }) => {
+  await seed(page, { locale: "ko", density: "compact" });
+  await page.setViewportSize({ width: 760, height: 900 });
+  await page.evaluate(async () => {
+    const { useAppStore } = await import("/src/store/app.store.ts");
+    const taskId = "task-geometry";
+    const message = useAppStore.getState().messagesByTask[taskId]![0]!;
+    useAppStore.setState({ messagesByTask: { [taskId]: [{ ...message, parts: [
+      { type: "tool_use", toolUseId: "plan-a", toolName: "TodoWrite", state: "output-available",
+        input: JSON.stringify({ todos: [{ content: "A", status: "completed" }, { content: "B".repeat(150), status: "in_progress" }] }) },
+      ...message.parts!,
+    ] }] } } as never);
+  });
+  const shelf = page.getByTestId("composer-shelf");
+  const count = shelf.getByTestId("composer-shelf-todo-progress");
+  await expect(count).toContainText("1/2");
+  await count.click();
+  await expect(shelf.getByTestId("shelf-plan")).toBeVisible();
+  await expect(page.getByRole("region", { name: /Approval queue|승인 대기열/ })).toBeVisible();
+  expect(await shelf.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+  await page.evaluate(async () => {
+    const { useAppStore } = await import("/src/store/app.store.ts");
+    const taskId = "task-geometry";
+    const message = useAppStore.getState().messagesByTask[taskId]![0]!;
+    useAppStore.setState({ activeTurnIdsByTask: {}, messagesByTask: { [taskId]: [
+      { ...message, parts: message.parts!.slice(0, 1) },
+    ] } } as never);
+  });
+  await expect(shelf.getByText("남은 계획", { exact: true })).toBeVisible();
+  await page.evaluate(async () => {
+    const { useAppStore } = await import("/src/store/app.store.ts");
+    const taskId = "task-geometry";
+    useAppStore.setState({ messagesByTask: { [taskId]: [
+      ...useAppStore.getState().messagesByTask[taskId]!,
+      { id: "next", role: "user", providerId: "user", model: "user", content: "Next", parts: [] },
+    ] } } as never);
+  });
+  await expect(count).toHaveCount(0);
 });

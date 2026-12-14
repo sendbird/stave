@@ -58,9 +58,13 @@ const sessionId = randomUUID();
 const write = (message) => process.stdout.write(`${JSON.stringify(message)}\n`);
 const usage = { input_tokens: 10, output_tokens: 5, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 };
 
-// An Agent run turn carries its run key on Stave's MCP server; other turns (a
-// warm-up, a title) leave it empty. Only the key's presence is read.
-const runTurn = /"x-stave-agent-run-key":"[^"]+"/.test(args.join(" "));
+// Read config at startup, before the SDK host removes the private file.
+// Keep it in memory only. A local MCP grant distinguishes an Agent run turn.
+const configAt = args.indexOf("--mcp-config");
+const mcpConfigArg = configAt === -1 ? undefined : args[configAt + 1];
+const mcpConfig = mcpConfigArg ? JSON.parse(mcpConfigArg.startsWith("{") ? mcpConfigArg : fs.readFileSync(mcpConfigArg, "utf8")) : null;
+const agentRunServer = Object.values(mcpConfig?.mcpServers ?? {}).find((entry) => entry.headers?.["x-stave-agent-run-key"]);
+const runTurn = Boolean(agentRunServer);
 const progressToolIds = (process.env.FAKE_CLAUDE_TOOL_PROGRESS ?? "").split(",").filter(Boolean);
 const resumed = args.some((arg) => arg.startsWith("--resume"));
 
@@ -70,7 +74,8 @@ const promptMarkers = (process.env.FAKE_CLAUDE_PROMPT_MARKERS ?? "").split(",").
 function recordTurn(line) {
   const previous = fs.existsSync(turnsFile) ? fs.readFileSync(turnsFile, "utf8").split("\n").filter(Boolean).map((entry) => JSON.parse(entry)) : [];
   const markers = Object.fromEntries(promptMarkers.map((marker) => [marker, line.includes(marker)]));
-  fs.appendFileSync(turnsFile, `${JSON.stringify({ at: new Date().toISOString(), runTurn, resumed, markers })}\n`);
+  const mcpServerNames = Object.keys(mcpConfig?.mcpServers ?? {});
+  fs.appendFileSync(turnsFile, `${JSON.stringify({ at: new Date().toISOString(), runTurn, resumed, markers, mcpServerNames })}\n`);
   return runTurn ? previous.filter((entry) => entry.runTurn).length + 1 : 0;
 }
 
@@ -115,9 +120,7 @@ async function answerPermissionsTurn() {
 // Opt-in fixture tool reporting over the real grant-bearing MCP connection.
 // Never record the config or headers: they contain authentication metadata.
 async function reportArtifactFixture() {
-  const configAt = args.indexOf("--mcp-config");
-  const config = JSON.parse(args[configAt + 1]);
-  const server = Object.values(config.mcpServers).find((entry) => entry.headers?.["x-stave-agent-run-key"]);
+  const server = agentRunServer;
   if (!server?.url) throw new Error("Fixture stage connection missing");
   let id = 0;
   const call = async (name, input) => {

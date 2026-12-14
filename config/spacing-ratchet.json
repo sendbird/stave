@@ -1,7 +1,7 @@
 {
   "version": 2,
   "description": "Existing literal spacing declarations. New or changed declarations must use AUI space tokens or densityPad. Remove fixed entries; do not regenerate or expand this baseline to pass the gate.",
-  "total": 675,
+  "total": 671,
   "files": {
     "src/components/agent-runs/AgentRunSummary.tsx": {
       "styles.identityText.gap = 2": 1,
@@ -40,8 +40,7 @@
     "src/components/agents/agents.styles.ts": {
       "agentStyles.problem.gap = 2": 1,
       "agentStyles.tag.gap = 3": 1,
-      "agentStyles.refItem.gap = 2": 1,
-      "agentStyles.workRow.gap = 2": 1
+      "agentStyles.refItem.gap = 2": 1
     },
     "src/components/ai-elements/auto-routing-profile-list.styles.ts": {
       "autoRoutingProfileListStyles.headerIcon.marginBlockStart = \"0.125rem\"": 1,
@@ -395,11 +394,6 @@
       "attentionStyles.snoozedFooter.gap = 6": 1,
       "attentionStyles.snoozedFooter.paddingBlock = 6": 1,
       "attentionStyles.snoozedFooter.paddingInlineEnd = 6": 1
-    },
-    "src/components/layout/fleet-view.styles.ts": {
-      "fleetStyles.boardEmpty.paddingBlock = 48": 1,
-      "fleetStyles.repositoryHeader.gap = 6": 1,
-      "fleetStyles.repositoryHeader.paddingBlock = 6": 1
     },
     "src/components/layout/fleet-workspace-card.styles.ts": {
       "cardStyles.header.paddingTop = 10": 1,

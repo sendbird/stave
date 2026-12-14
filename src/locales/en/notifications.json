@@ -141,7 +141,12 @@
   "tars": {
     "decisionRequested": "Tars needs your decision: {{title}}",
     "resultReady": "Tars has a result for you: {{title}}",
-    "blocked": "Tars needs your help: {{title}}"
+    "blocked": "Tars needs your help: {{title}}",
+    "profile": {
+      "decisionRequested": "{{profile}} needs your decision: {{title}}",
+      "resultReady": "{{profile}} has a result for you: {{title}}",
+      "blocked": "{{profile}} needs your help: {{title}}"
+    }
   },
   "restart": {
     "title": "Continue interrupted work?",

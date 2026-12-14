@@ -148,7 +148,7 @@ test("icon-triggered menus keep a usable width and full-width rows", async ({
   await page.goto("/");
 
   const workspaceToolsIcon = page
-    .getByRole("button", { name: "Workspace Tools" })
+    .getByRole("button", { name: "Runner" })
     .locator("svg");
   const terminalIcon = page
     .getByRole("button", { name: "Terminal", exact: true })
@@ -157,7 +157,7 @@ test("icon-triggered menus keep a usable width and full-width rows", async ({
   await expect(terminalIcon).toHaveClass(/lucide-square-terminal/);
 
   const trigger = page.getByRole("button", {
-    name: "open-workspace-path-actions",
+    name: "Open workspace path actions",
   });
   await expect(trigger).toBeVisible();
   await trigger.click();
@@ -201,7 +201,14 @@ test("local change review keeps actions visible while its body scrolls", async (
   await page.setViewportSize({ width: 720, height: 640 });
   await page.goto("/");
 
-  await page.getByRole("button", { name: "Review local changes" }).click();
+  await page.evaluate(async () => {
+    const { useAppStore } = await import("/src/store/app.store.ts");
+    useAppStore.setState((state) => ({
+      providerAvailability: { ...state.providerAvailability, "claude-code": true },
+    }));
+  });
+  await page.getByRole("button", { name: /More composer controls/ }).click();
+  await page.getByRole("button", { name: "Request an AI review of local changes" }).click();
 
   const dialog = page.getByRole("dialog", { name: "Review local changes" });
   const scrollArea = dialog.locator(':scope > div[data-review-scroll="true"]');
@@ -245,16 +252,14 @@ test("workspace tools no-result views share one empty-state pattern", async ({
   await page.setViewportSize({ width: 960, height: 720 });
   await page.goto("/");
 
-  await page
-    .getByRole("button", { name: "Workspace Tools", exact: true })
-    .click();
-
-  const panel = page.getByRole("region", { name: "Workspace tools", exact: true });
-  // Workspace hydration may restore the initial pane after the first click.
-  await expect(async () => {
-    if (!await panel.isVisible()) await page.getByRole("button", { name: "Workspace Tools", exact: true }).click();
-    await expect(panel).toBeVisible();
-  }).toPass();
+  // Wait until pane restoration has finished before testing the first click.
+  await page.waitForFunction(async () => {
+    const { useAppStore } = await import("/src/store/app.store.ts");
+    return useAppStore.getState().hasHydratedWorkspaces;
+  });
+  await page.getByRole("button", { name: "Runner", exact: true }).click();
+  const panel = page.getByRole("region", { name: "Runner", exact: true });
+  await expect(panel).toBeVisible();
 
   const assertEmptyState = async (title: string, description: string) => {
     const emptyState = panel
@@ -284,16 +289,16 @@ test("workspace tools no-result views share one empty-state pattern", async ({
 
   const processStyle = await assertEmptyState(
     "No processes configured",
-    "Add a long-running process such as a dev server in Workspace Tools settings. Start it here and leave it running while you work.",
+    "Add a long-running process such as a dev server in Runner settings. Start it here and leave it running while you work.",
   );
 
-  await panel.getByRole("tab", { name: "Commands", exact: true }).click();
+  await expect(panel.getByRole("tab", { name: "Services & commands · 0" })).toHaveAttribute("aria-selected", "true");
   const commandStyle = await assertEmptyState(
     "No commands configured",
     "Save a check, build, or other command. Run it when you need it and keep its output here.",
   );
 
-  await panel.getByRole("tab", { name: "Runs", exact: true }).click();
+  await panel.getByRole("tab", { name: "Command history · 0", exact: true }).click();
   const runsStyle = await assertEmptyState(
     "No recent activity",
     "Completed commands and processes, including their output, appear here.",
@@ -332,10 +337,9 @@ test("composer focus and tab hover polish do not shift layout", async ({
       lineHeight: style.lineHeight,
     };
   });
-  expect(promptTypography.fontSize).toBe("18px");
-  expect(promptTypography.lineHeight).toBe("32px");
-  expect(placeholderTypography.fontSize).toBe("15px");
-  expect(placeholderTypography.lineHeight).toBe("24px");
+  // Both use the conversation body settings so typing never shifts the baseline.
+  expect(promptTypography).toEqual({ fontSize: "16px", lineHeight: "24.8px" });
+  expect(placeholderTypography).toEqual(promptTypography);
 
   // The composer is focused on first render. Establish a real resting state
   // before comparing its geometry and surface treatment.
@@ -409,11 +413,14 @@ test("composer focus and tab hover polish do not shift layout", async ({
     const pseudoStyle = getComputedStyle(element, "::after");
     return {
       outlineStyle: pseudoStyle.outlineStyle,
-      outlineWidth: pseudoStyle.outlineWidth,
+      display: pseudoStyle.display,
+      content: pseudoStyle.content,
     };
   });
   expect(activeTabFocusEdge.outlineStyle).toBe("none");
-  expect(activeTabFocusEdge.outlineWidth).toBe("0px");
+  // An ungenerated pseudo-element can still report the default medium outline width.
+  expect(activeTabFocusEdge.display).toBe("none");
+  expect(activeTabFocusEdge.content).toBe("none");
 
   const inactiveTab = page.locator(
     ".dockview-theme-stave .dv-tab.dv-inactive-tab",

@@ -7,7 +7,7 @@
   a cadence) and **Check back on a task** (see [Check-back schedules](wake-ups.md)).
 - Each row shows name, agent, cadence, last result and next run, with `Run now`
   and `Pause` on the row. A check-back has no `Run now`. The last result carries
-  the same state mark as Fleet and the task panel (for example a crossed circle
+  the same state mark as Bridge and the task panel (for example a crossed circle
   for a failed run and a dashed circle before the first run).
 - A start-a-task run creates a normal task conversation, so you can inspect the
   result, answer an approval request, or continue the work manually.
@@ -48,7 +48,7 @@
 
 ### Entry Points
 
-- Schedules is a full-window surface, like Fleet View. It replaces
+- Schedules is a full-window surface, like Bridge. It replaces
   the main content column while the sidebar, top bar, and right rail stay in
   place. `Escape` or the header `X` closes it.
 - Open it from the workflow icon in the global navigation bar, from the command

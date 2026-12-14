@@ -47,6 +47,7 @@ import { getScriptEntry } from "../../../src/lib/workspace-scripts/config";
 import { resolveScriptsForWorkspace, runScriptEntry } from "../../main/workspace-scripts";
 import { createScmAgentRunPort } from "./agent-run-scm";
 import { createAgentRunRuntime } from "./agent-run-runtime";
+import { createHostTurnStallPorts } from "./turn-stall-host";
 import { resolveTarsRunAttachments } from "../../../src/lib/tars/work-attachments";
 import {
   collectStageFacts,
@@ -192,6 +193,8 @@ export function createHostAgentRunRuntime(args: {
       }),
     agentNames: () => Object.fromEntries(hostAgents().map((agent) => [agent.id, agent.name])),
     getTaskSupervisionSnapshot: localMcpRuntime.getTaskSupervisionSnapshot,
+    // A run's own turn that goes silent is nudged, then stopped and started again.
+    ...createHostTurnStallPorts(),
     listRecentTurns: (turnArgs) => persistence.listTurns(turnArgs),
     hasTaskUserTurn: (args) => persistence.hasTaskUserTurn(args),
     runSupervisedTurn,
@@ -248,13 +251,13 @@ export function createHostAgentRunRuntime(args: {
       const updated = await updateScmPrBody({ cwd, body: merge(current.body) });
       return updated.ok ? { ok: true, url: current.url } : { ok: false, detail: updated.stderr };
     },
-    notifyAgentRunProblem: ({ agentRun, detail }) =>
+    notifyAgentRunProblem: ({ agentRun, detail, dedupeKey }) =>
       localMcpRuntime.notifySupervisorProblem({
         workspaceId: agentRun.workspaceId,
         taskId: agentRun.leadTaskId,
         body: detail,
         payload: { source: "agent-run", agentRunId: agentRun.id },
-        dedupeKey: `agentRun.turn_failed:${agentRun.id}:${detail}`,
+        dedupeKey,
       }),
     readTurnUsage: ({ workspaceId, taskId, turnId }) => {
       const [turn] = persistence.listTurns({ workspaceId, taskId, turnId });

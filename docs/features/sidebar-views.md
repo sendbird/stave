@@ -3,7 +3,7 @@
 ## Summary
 
 The left sidebar has two views and shows one at a time. `Repositories` is the
-repository → workspace tree: it sorts by where a workspace lives. `Work queue`
+repository → workspace tree: it sorts by where a workspace lives. `Radar`
 groups every workspace into attention lanes: it sorts by what the workspace
 wants from you. A toggle in the sidebar header swaps between them, and the
 sidebar reopens in whichever view you used last.
@@ -11,20 +11,28 @@ sidebar reopens in whichever view you used last.
 Both views list the same workspaces, so either one on its own is a complete way
 to navigate. Switching is a change of question, not a change of scope.
 
-Above either view, the sidebar's top navigation holds **Fleet View**,
+Above either view, the sidebar's top navigation holds **Bridge**,
 **Agents** with each agent at work and the number of things that need you (its
 **Performance** tab compares ended runs), and **AI usage**.
+
+In **Repositories**, collapse a project to see how many tasks are waiting
+for an answer, approval or sign-off. Select the number to open the most
+urgent request. Two requests for the same task count once here. Expand the
+project to see its full set of alerts.
+
+Pin an open task to return to it after reading it. A filled pin stays until
+you unpin the task. Pinning leaves unread, review and execution states alone.
 
 ## When To Use It
 
 - Use `Repositories` when you know where you are going — you want a specific
   repository's workspace, or you want to reorder, rename, or archive one.
-- Use `Work queue` when you want the app to tell you where to go — which agents
+- Use `Radar` when you want the app to tell you where to go — which agents
   are blocked, which are still running, which finished and are waiting for a
   look.
-- Use Fleet View, the Work queue's full view, when you want every workspace as a
-  card with its tasks, the attention rail and board filters. Open it from the
-  expand button in the sidebar header bar while `Work queue` is showing.
+- Use Bridge to answer requests and review results across projects. Each
+  conversation has one row. Open it from the expand button in the sidebar
+  header bar while `Radar` is showing.
 
 ## Before You Start
 
@@ -36,7 +44,7 @@ Above either view, the sidebar's top navigation holds **Fleet View**,
 
 1. Expand the left sidebar. The two-button toggle sits at the left of the bar
    above the search box.
-2. Click the checklist icon to switch to `Work queue`. Lane headings replace the
+2. Select `Radar`. Lane headings replace the
    repository tree.
 3. Click any row to open that workspace, switching repositories if needed.
 4. Click the folder-tree icon to go back to `Repositories`.
@@ -45,13 +53,12 @@ Above either view, the sidebar's top navigation holds **Fleet View**,
 
 ### Entry Points
 
-- Sidebar header bar: the `Repositories` / `Work queue` toggle.
-- Top navigation: **Fleet View** (the grid icon, the same at every Fleet entry
-  point), **Agents** and the agents at work (a count
+- Sidebar header bar: the `Repositories` / `Radar` toggle.
+- Top navigation: **Bridge** (the checklist icon), **Agents** and the agents at work (a count
   on each), and **AI usage**. Clicking an agent opens it in the Agents tab.
   Agents also has a **Performance** tab, which compares ended runs across
   workspaces; see [Agent performance and task outputs](results.md).
-- Work queue header bar: the expand button opens Fleet View, the queue's full view.
+- Radar header bar: the expand button opens the cross-project conversation list in Bridge.
 - `Settings → Appearance → Sidebar → Sidebar View`: the same two choices. Both
   controls write the same preference, so neither can disagree with the other.
 
@@ -96,13 +103,13 @@ permanent deletion removes the saved archive reference and sensitive copies. A s
 recreate its deleted branch and skips initialization commands during restore.
 
 The Repositories view includes an **Archived** shelf. Archived workspaces are
-absent from the active tree, queue and Fleet, but keep their task history. Use
+absent from the active tree, queue and Bridge, but keep their task history. Use
 **Restore** to recreate the worktree from its retained branch. If the branch
 is gone and there are no saved changes, read the history without execution and create a new workspace from
 it when needed. Repository menus also open **Clean up workspaces**, which
 covers every registered repository and provides the same restore actions.
 
-### Work Queue View
+### Radar View
 
 Every workspace, grouped into four lanes in fixed priority order:
 
@@ -116,10 +123,8 @@ Every workspace, grouped into four lanes in fixed priority order:
 - Inside a lane, rows are ordered: the workspace you are standing in first, then
   the most urgent attention item, then status, then most recently opened
   repository.
-- The same lanes and order are used by the Fleet View board (cards and the tasks
-  on each card, with a workspace's own last activity as the recency) and by the
-  Agents surface (agents at work in the sidebar, and each agent's Work list), so
-  what needs you is first everywhere.
+- Bridge puts conversations needing your attention first. Agents lists the
+  assignments and recent results of the selected agent.
 - A workspace appears in exactly one lane, and an empty lane renders no header.
 - After the lanes come two shelves for workspaces set aside: `Snoozed` and
   `Settled` (see [Settling](#settling)).
@@ -187,12 +192,12 @@ the queue exactly the way it narrows the tree.
 ## Limitations And Advanced Options
 
 - The collapsed icon rail shows one flat list regardless of view; the toggle is
-  an expanded-sidebar control. The rail keeps **Fleet View**, **Agents** and
+  an expanded-sidebar control. The rail keeps **Bridge**, **Agents** and
   **AI usage** as icons; a dot on Agents means an agent needs you.
 - Drag-to-reorder, rename in place, and the workspace `⋮` menu (task history,
   workspace settings, archive) exist only in `Repositories`. The queue's own `⋮`
   menu is for settling.
-- The `Work queue` lanes are derived from attention items and task state only.
+- The `Radar` lanes are derived from attention items and task state only.
   The last lane is `Idle`, not `Done`; a merged workspace moves to `Settled`
   through the merge rule instead.
 - Pull request status is read for the current repository's workspaces, so in
@@ -232,11 +237,11 @@ the queue exactly the way it narrows the tree.
 
 ## Related Docs
 
-- [Fleet Action Required](fleet-needs-me.md)
+- [Bridge Action Required](fleet-needs-me.md)
 
 ## Scale
 
-Workspace lists and Work queue lanes longer than 60 rows render a window of
+Workspace lists and Radar lanes longer than 60 rows render a window of
 rows; shorter lists render every row exactly as before. Counts and keyboard
 navigation still cover the complete expanded list; Home and End reveal the
 first and last workspace, and a focused row stays in place when you scroll away.

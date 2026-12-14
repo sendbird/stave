@@ -352,19 +352,22 @@ test("an image preview read names a message and position only, reaches the conve
     mock.module("./electron/main/host-service-client", () => ({ onHostServiceEvent: () => () => {}, invokeHostService: async () => { throw new Error("Image reads must use the main service"); } }));
     mock.module("./electron/main/tars-conversation-instance", () => ({ getTarsConversationService: async () => ({
       getAttachmentImage: (input) => { calls.push(input); return null; },
+      getAttachmentFile: (input, profileId) => { calls.push({ ...input, profileId }); return null; },
     }) }));
     const { registerTarsHandlers } = await import("./electron/main/ipc/tars"); registerTarsHandlers();
+    await handlers.get("tars:get-attachment-file")(null, { messageId: "message-1", index: 0 }, { profileId: "pulls" });
     const read = await handlers.get("tars:get-attachment-image")(null, { messageId: "message-1", index: 2 });
     let denied = 0;
     for (const invalid of [undefined, {}, { messageId: "message-1" }, { messageId: "", index: 0 }, { messageId: "message-1", index: 8 },
       { messageId: "message-1", index: 0.5 }, { messageId: "message-1", index: 0, workspaceId: "other" }]) {
+      try { await handlers.get("tars:get-attachment-file")(null, invalid); } catch { denied++; }
       try { await handlers.get("tars:get-attachment-image")(null, invalid); } catch { denied++; }
     }
     console.log(JSON.stringify({ read, denied, calls }));
   `;
   const result = Bun.spawnSync({ cmd: [process.execPath, "--eval", source], cwd: path.join(import.meta.dir, ".."), stdout: "pipe", stderr: "pipe" });
   expect(result.exitCode, result.stderr.toString()).toBe(0);
-  expect(JSON.parse(result.stdout.toString())).toEqual({ read: null, denied: 7, calls: [{ messageId: "message-1", index: 2 }] });
+  expect(JSON.parse(result.stdout.toString())).toEqual({ read: null, denied: 14, calls: [{ messageId: "message-1", index: 0, profileId: "pulls" }, { messageId: "message-1", index: 2 }] });
 
   const preload = `
     import { mock } from "bun:test";
@@ -384,13 +387,18 @@ test("an image preview read names a message and position only, reaches the conve
     for (const malformed of [{ type: "file_context", filePath: "notes.md", content: "secret", language: "md" }, { ...image, mimeType: "image/jpeg" }, { ...image, dataUrl: "https://example.com/x.png" }]) {
       reply = malformed; try { await api.tars.getAttachmentImage({ messageId: "message-1", index: 1 }); } catch { denied++; }
     }
-    console.log(JSON.stringify({ accepted, missing, denied, channels: calls.map(([channel]) => channel) }));
+    reply = image;
+    try { await api.tars.getAttachmentFile({ messageId: "message-1", index: 1 }); } catch { denied++; }
+    reply = { type: "file_context", filePath: "notes.md", content: "Sent", language: "md" };
+    const file = await api.tars.getAttachmentFile({ messageId: "message-1", index: 0 });
+    console.log(JSON.stringify({ accepted, missing, denied, file, channels: calls.map(([channel]) => channel) }));
   `;
   const exposed = Bun.spawnSync({ cmd: [process.execPath, "--eval", preload], cwd: path.join(import.meta.dir, ".."), stdout: "pipe", stderr: "pipe" });
   expect(exposed.exitCode, exposed.stderr.toString()).toBe(0);
   expect(JSON.parse(exposed.stdout.toString())).toEqual({
-    accepted: { type: "image_context", label: "screen.png", mimeType: "image/png", dataUrl: "data:image/png;base64,AQID" }, missing: null, denied: 4,
-    channels: Array(5).fill("tars:get-attachment-image"),
+    accepted: { type: "image_context", label: "screen.png", mimeType: "image/png", dataUrl: "data:image/png;base64,AQID" }, missing: null, denied: 5,
+    file: { type: "file_context", filePath: "notes.md", content: "Sent", language: "md" },
+    channels: [...Array(5).fill("tars:get-attachment-image"), "tars:get-attachment-file", "tars:get-attachment-file"],
   });
 });
 

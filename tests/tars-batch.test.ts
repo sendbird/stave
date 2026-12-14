@@ -1,3 +1,4 @@
+import { TarsProfileStore } from "../electron/persistence/tars-profile-store";
 import { createTarsRuntime } from "../electron/host-service/tars-runtime";
 import { actTars } from "../electron/host-service/tars-control";
 import { afterEach, expect, test } from "bun:test";
@@ -18,7 +19,7 @@ function fixture() {
   db.exec("CREATE TABLE app_state(key TEXT PRIMARY KEY, value_json TEXT, updated_at TEXT)");
   const responsibilities = new TarsStore(db);
   const conversations = new TarsConversationStore(db);
-  const make = (repositoryPath = "/tmp/repository") => responsibilities.create({ requestId: crypto.randomUUID(), workspaceId: "source", repositoryPath, title: "Work", instruction: "Verify work", acceptanceCriteria: ["Verified"], providerId: "codex" }, now);
+  const make = (repositoryPath = "/tmp/repository", profileId?: string) => responsibilities.create({ requestId: crypto.randomUUID(), workspaceId: "source", repositoryPath, title: "Work", instruction: "Verify work", acceptanceCriteria: ["Verified"], providerId: "codex", profileId }, now);
   return { db, responsibilities, conversations, make };
 }
 const actions: TarsDecisionAction[] = [
@@ -114,25 +115,33 @@ test("a user batch proposal settles its saved receipt once; follow-up origin is 
   }
 });
 
-test("one bulk record restores only controls with host-saved Undo evidence", async () => {
+test.each([false, true])("one bulk record restores controls in its own profile (legacy: %s)", async legacy => {
   const { undoTarsAction } = await import("../electron/host-service/tars-action-undo");
-  const f = fixture(); const row = f.make();
+  const f = fixture();
+  const profiles = new TarsProfileStore(f.db);
+  const { id: profileId } = profiles.create({ requestId: "other", name: "Other" }, now);
+  const row = f.make(undefined, profileId);
   const runtime = createTarsRuntime({ store: f.responsibilities, now: () => now, validateScope: async () => {}, prepareWorkspace: async () => "exec", prepareTask: async () => {}, findRun: async () => null,
     startRun: async current => `run-${current.id}`, observe: async () => ({ state: "running", detail: null }), controlRun: async () => {} });
   const batch = createTarsBatchRuntime({ conversations: () => f.conversations, responsibilities: () => f.responsibilities,
     cleanup: { list: async () => { throw new Error("Unexpected cleanup"); }, act: async () => { throw new Error("Unexpected cleanup"); } },
     control: input => actTars(input, { conversations: f.conversations, runtime, responsibilities: f.responsibilities }),
-    undo: (requestId, expectedRevision) => undoTarsAction({ requestId, expectedRevision }, { conversations: f.conversations, responsibilities: f.responsibilities,
+    undo: (requestId, expectedRevision, profileId) => undoTarsAction({ requestId, expectedRevision, profileId }, { conversations: f.conversations, responsibilities: f.responsibilities,
       readRegistry: () => [{ repositoryPath: row.repositoryPath, workspaces: [{ id: "source" }] }] as never,
       serialize: runtime.serializeUndo, control: runtime.act }) });
-  const preview = await batch.invoke({ operation: "preview", action: { kind: "bulkControl", operation: "pause", scope: { kind: "all" } } });
-  const applied = await batch.invoke({ operation: "confirm", id: preview.id });
+  const preview = await batch.invoke({ operation: "preview", action: { kind: "bulkControl", operation: "pause", scope: { kind: "all" } }, profileId });
+  const applied = await batch.invoke({ operation: "confirm", id: preview.id, profileId });
   expect(applied.items).toMatchObject([{ status: "applied", undoable: true }]);
-  const restored = await batch.invoke({ operation: "restore", id: preview.id });
+  if (legacy) {
+    const { profileId: _profileId, ...header } = applied;
+    f.conversations.writeBatchHeader(header);
+  }
+  await expect(batch.invoke({ operation: "restore", id: preview.id })).rejects.toThrow("belongs to another profile");
+  const restored = await batch.invoke({ operation: "restore", id: preview.id, profileId });
   expect(restored.state).toBe("restored");
   expect(f.responsibilities.get(row.id)!.state).toBe("queued");
   const revision = f.responsibilities.get(row.id)!.revision;
-  await batch.invoke({ operation: "restore", id: preview.id });
+  await batch.invoke({ operation: "restore", id: preview.id, profileId });
   expect(f.responsibilities.get(row.id)!.revision).toBe(revision);
   runtime.stop();
 });

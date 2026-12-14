@@ -7,6 +7,7 @@ import { sameAssistantTraceEntry } from "./assistant-trace-entry-equality";
 import { FileCode2 } from "lucide-react";
 import type { AgentStepState } from "@/components/aui/components/agent-state";
 import { StepRail } from "@/components/aui/components/StepRail";
+import { Button } from "@/components/aui/components/Button";
 import { ToolRun } from "@/components/aui/components/ToolRun";
 import { MessageResponse } from "@/components/ai-elements";
 import { TranscriptWideScope } from "@/components/ai-elements/transcript-wide";
@@ -47,7 +48,9 @@ import type {
 } from "@/types/chat";
 import {
   buildAssistantTrace,
+  getTraceToolStep,
   joinReasoningText,
+  traceHasDecision,
   traceHasToolStep,
   type AssistantTraceEntry,
 } from "./assistant-trace-builder";
@@ -56,7 +59,7 @@ import { foldAssistantTrace } from "./assistant-trace-folding";
 import { TraceScrollAnchor } from "./trace-scroll-anchor";
 import { TraceApproval, TraceClarification } from "./turn-event-decisions";
 import { TraceSystemNotice } from "./turn-event-notice";
-import { resolveTraceActivity } from "./trace-activity";
+import { resolveTraceSignal } from "./trace-activity";
 import { ReasoningRow, TurnSources } from "./turn-event-rows";
 import { collectTurnWebSources, toMeasuredDurationMs } from "./turn-event-state";
 import {
@@ -175,6 +178,8 @@ const AssistantTraceEntryView = memo(function AssistantTraceEntryView(args: {
   entry: AssistantTraceEntry;
   isStreaming: boolean;
   isLast: boolean;
+  previousApproval?: boolean;
+  nextApproval?: boolean;
   taskId: string;
   messageId: string;
   terminalStopReason?: string;
@@ -334,11 +339,13 @@ const AssistantTraceEntryView = memo(function AssistantTraceEntryView(args: {
     case "approval":
       return (
         <StepRail.Step
+          flushEnd={args.nextApproval}
           data-trace-anchor={entry.id}
           connector={!isLast}
           xstyle={[styles.railStep, styles.rowMotion]}
         >
           <TraceApproval
+            grouped={args.previousApproval || args.nextApproval}
             messageId={messageId}
             part={entry.part}
             requestedBy={entry.requestedBy}
@@ -499,6 +506,8 @@ export function AssistantMessageBody(args: {
   readOnly?: boolean;
   /** The tool step the transcript is jumping to: its trace opens to show it. */
   revealToolUseId?: string;
+  /** A decision linked from the return summary, including an answered approval. */
+  revealRequestId?: string;
   /** An indexed prose or tool-name match inside the trace. */
   revealTraceEntryId?: string;
 }) {
@@ -512,6 +521,7 @@ export function AssistantMessageBody(args: {
     showInterimMessages = false,
     readOnly = false,
     revealToolUseId,
+    revealRequestId,
     revealTraceEntryId,
   } = args;
   const isActivelyStreaming = Boolean(message.isStreaming);
@@ -539,7 +549,8 @@ export function AssistantMessageBody(args: {
     () => buildAssistantTrace({ message, translate: t }),
     [message, t],
   );
-  const { history, visible, stepCount } = useMemo(
+  const [inspectFailures, setInspectFailures] = useState(false);
+  const { history, visible: pinned, stepCount } = useMemo(
     () => foldAssistantTrace(trace.entries, {
       isRunning: isActivelyStreaming,
       hasTrailingResponse: trace.responseParts.length > 0,
@@ -547,14 +558,25 @@ export function AssistantMessageBody(args: {
     [isActivelyStreaming, trace.entries, trace.responseParts.length],
   );
   const revealsHistory =
+    (revealRequestId !== undefined && traceHasDecision(history, revealRequestId)) ||
     (revealToolUseId !== undefined && traceHasToolStep(history, revealToolUseId)) ||
     (revealTraceEntryId !== undefined && history.some((entry) => entry.id === revealTraceEntryId));
-  const revealing = revealToolUseId !== undefined || revealTraceEntryId !== undefined;
+  const revealing = revealRequestId !== undefined || revealToolUseId !== undefined || revealTraceEntryId !== undefined;
   const openByPreference = isStreaming
     ? traceExpansionMode === "auto"
     : showInterimMessages && !isActivelyStreaming &&
       trace.interimTextParts.length > 0 && history.some((entry) => entry.kind === "assistant_text");
   const historyOpen = revealsHistory || (historyOverride ?? openByPreference);
+  const failures = useMemo(() => history.filter((entry) =>
+    getTraceToolStep(entry)?.state === "output-error"), [history]);
+  // The short view keeps decisions and live work in place. A failed step
+  // remains inspectable even if a later attempt succeeded.
+  const failuresOpen = !historyOpen && inspectFailures && failures.length > 0;
+  const visible = useMemo(() => {
+    if (!failuresOpen) return pinned;
+    const shown = new Set([...pinned, ...failures]);
+    return history.filter((entry) => shown.has(entry));
+  }, [failuresOpen, failures, history, pinned]);
   useEffect(() => {
     if (revealsHistory) setHistoryOverride(true);
   }, [revealsHistory]);
@@ -564,7 +586,7 @@ export function AssistantMessageBody(args: {
     [isActivelyStreaming, message.parts],
   );
   const streamingActivity = useMemo(
-    () => isStreaming ? resolveTraceActivity(trace.entries, t) : null,
+    () => isStreaming ? resolveTraceSignal(trace.entries, t) : null,
     [isStreaming, trace.entries, t],
   );
   const allDiffParts = useMemo<CodeDiffPart[]>(
@@ -688,6 +710,8 @@ export function AssistantMessageBody(args: {
             entry={entry}
             isStreaming={isStreaming}
             isLast={index === entries.length - 1}
+            previousApproval={entry.kind === "approval" && entries[index - 1]?.kind === "approval"}
+            nextApproval={entry.kind === "approval" && entries[index + 1]?.kind === "approval"}
             taskId={taskId}
             messageId={messageId}
             terminalStopReason={message.terminalStopReason}
@@ -697,21 +721,32 @@ export function AssistantMessageBody(args: {
       </StepRail>
     </TranscriptWideScope>
   );
+  // Keep the newest interim paragraph at the response size until it joins history.
+  const liveNote = !historyOpen && isActivelyStreaming
+    ? visible.find((entry) => entry.kind === "assistant_text")
+    : undefined;
+  const noteIndex = liveNote ? visible.indexOf(liveNote) : visible.length;
+  const responseText = liveNote?.parts ?? trace.responseParts;
+  const approvalPending = trace.entries.some((entry) =>
+    entry.kind === "approval" && entry.part.state === "approval-requested");
+  const waiting = trace.entries.some((entry) => entry.kind === "user_input" &&
+    entry.part.state === "input-requested" && entry.part.delivery !== "async")
+    ? t("session:returnSummary.stopQuestion") : undefined;
   const responseBlock =
-    trace.responseParts.length > 0 ? (
+    responseText.length > 0 ? (
       <div
         data-trace-anchor="response"
         className={sx(
           styles.block,
-          (showTrace || (responseFollowsPinned && hasInlineBlocks)) && styles.spacedTop,
+          responseFollowsPinned && (showTrace || hasInlineBlocks) && styles.spacedTop,
           !responseFollowsPinned && hasPendingOrAnsweredQuestions && styles.spacedBottom,
         )}
       >
-        {trace.responseParts.map((part, index) => (
+        {responseText.map((part, index) => (
           <MessageResponse
             key={`${messageId}-response-${index}`}
             isStreaming={
-              isStreaming && index === trace.responseParts.length - 1
+              !liveNote && isStreaming && index === trace.responseParts.length - 1
             }
             tokenizePromptTokens={message.role === "user"}
           >
@@ -725,19 +760,42 @@ export function AssistantMessageBody(args: {
     <ReplyImageNumbersContext.Provider value={replyImageNumbers}>
       {showTrace ? (
         <div className={sx(styles.trace)}>
-          <AssistantTraceHeader
-            activity={streamingActivity}
-            isRunning={isStreaming}
-            runFailed={hasActionableCapacityFailure}
-            timing={message}
-            history={history.length > 0 ? {
-              id: historyId,
-              open: historyOpen,
-              toggle: () => setHistoryOverride(!historyOpen),
-              stepCount,
-            } : undefined}
-          />
-          {!historyOpen && visible.length > 0 ? renderRows(visible) : null}
+          <div className={sx(failures.length > 0 && !revealsHistory && styles.traceControls)}>
+            <AssistantTraceHeader
+              approvalPending={approvalPending}
+              activity={streamingActivity}
+              waiting={waiting}
+              isRunning={isStreaming}
+              runFailed={hasActionableCapacityFailure}
+              timing={message}
+              history={history.length > 0 ? {
+                id: historyId,
+                open: historyOpen,
+                toggle: () => {
+                  setInspectFailures(false);
+                  setHistoryOverride(!historyOpen);
+                },
+                stepCount,
+              } : undefined}
+            />
+            {failures.length > 0 && !revealsHistory ? (
+              <Button
+                variant="quiet"
+                size="sm"
+                data-failed-tools=""
+                aria-pressed={failuresOpen}
+                onClick={() => {
+                  setHistoryOverride(false);
+                  setInspectFailures(!failuresOpen);
+                }}
+              >
+                {t("session:assistantTrace.failedTools", { count: failures.length })}
+              </Button>
+            ) : null}
+          </div>
+          {!historyOpen && noteIndex > 0 ? renderRows(liveNote ? visible.slice(0, noteIndex) : visible) : null}
+          {!responseFollowsPinned && !historyOpen ? responseBlock : null}
+          {liveNote && visible.length > noteIndex + 1 ? renderRows(visible.slice(noteIndex + 1)) : null}
           {history.length > 0 ? (
             <div
               id={historyId}
@@ -751,7 +809,7 @@ export function AssistantMessageBody(args: {
         </div>
       ) : null}
 
-      {responseFollowsPinned ? null : responseBlock}
+      {!responseFollowsPinned && (!showTrace || historyOpen) ? responseBlock : null}
       <MessageSubagents message={message} taskId={taskId} readOnly={readOnly} />
       {trace.entries.filter((entry) => entry.kind === "user_input").map((entry) => (
         <TraceClarification readOnly={readOnly} key={entry.id} part={entry.part} taskId={taskId} messageId={messageId} />

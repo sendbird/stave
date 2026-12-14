@@ -62,11 +62,14 @@ async function main() {
       change.agentRun.state = "paused";
       change.agentRun.pauseReason = "paused-by-user";
       store.agentRuns.create(change, AGENT_RUN_NOW);
+      // A paused run holds the workspace as paused, not as active.
+      await refuses("runs", "runPaused");
+      db.prepare("UPDATE agent_runs SET state = 'running', pause_reason = NULL").run();
       await refuses("runs", "runningRun");
       db.prepare("UPDATE agent_runs SET state = 'completed'").run();
     }
     const row = (await runtime.list()).rows.find(row => row.id === "feature")!;
-    assert.ok(!row.blockers.some(reason => ["runningTurn", "runningRun"].includes(reason)), JSON.stringify(row.blockers));
+    assert.ok(!row.blockers.some(reason => ["runningTurn", "runningRun", "runPaused", "runWaiting"].includes(reason)), JSON.stringify(row.blockers));
   } finally { store.close(); rmSync(root, { recursive: true, force: true }); }
 }
 main().catch(error => { console.error(error); process.exitCode = 1; });

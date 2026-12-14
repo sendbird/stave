@@ -31,7 +31,8 @@ function deferred<T>() {
 const cleanup: Array<() => void> = [];
 afterEach(() => { for (const close of cleanup.splice(0).reverse()) close(); });
 
-function fixture(options: { configured?: boolean; filename?: string; answer?: (request: SecondaryProviderExecutionRequest) => Promise<string> } = {}) {
+function fixture(options: { configured?: boolean; filename?: string; answer?: (request: SecondaryProviderExecutionRequest) => Promise<string>;
+  failWith?: (request: SecondaryProviderExecutionRequest) => string | null; } = {}) {
   const database = new Database(options.filename ?? ":memory:");
   cleanup.push(() => { if (!database.closed) database.close(); });
   const conversations = new TarsConversationStore(database);
@@ -56,6 +57,9 @@ function fixture(options: { configured?: boolean; filename?: string; answer?: (r
       failRunStep: ledger.failStep.bind(ledger), cancelRunStep: ledger.cancelStep.bind(ledger), listRunReceipts: ledger.listReceipts.bind(ledger) }),
     executeHost: async (request) => {
       requests.push(request);
+      const failure = options.failWith?.(request);
+      if (failure) return { executionId: request.executionId, providerId: request.input.providerId, model: request.input.model,
+        status: "failed", text: "", truncated: false, eventCount: 1, collectedEventCount: 1, outputBytes: 0, stopReason: "runtime_failure", error: failure };
       const text = await (options.answer?.(request) ?? Promise.resolve(JSON.stringify(decision)));
       return { executionId: request.executionId, providerId: request.input.providerId, model: request.input.model,
         status: "completed", text, truncated: false, eventCount: 2, collectedEventCount: 2,
@@ -170,6 +174,21 @@ test("cancel persists before abort and a late model result cannot overwrite it o
   release.resolve(JSON.stringify(decision)); await f.service.whenIdle();
   expect(f.conversations.get(message.id)).toMatchObject({ state: "cancelled", decision: null });
   expect(f.applying()).toBe(0); expect(f.responsibilities.snapshot().responsibilities).toEqual([]);
+  await f.service.stop();
+});
+
+test("cancelling while the default model answers cancels that run too, not only the selected model's", async () => {
+  const entered = deferred<void>(); const release = deferred<string>();
+  const f = fixture({ failWith: (request) => request.input.model === "test-model" ? "The model `test-model` does not exist or you do not have access to it." : null,
+    answer: async () => { entered.resolve(); return release.promise; } });
+  f.service.start(); const message = f.service.sendMessage(input("cancel-default-model")); await entered.promise;
+  expect(f.requests.map((request) => request.runId)).toEqual([`tars-message:${message.id}`, `tars-message:${message.id}:default-model`]);
+  const current = f.conversations.get(message.id)!;
+  await f.service.cancelMessage({ messageId: current.id, expectedRevision: current.revision });
+  expect(f.cancelled).toEqual([f.requests[1]!.executionId]);
+  release.resolve(JSON.stringify(decision)); await f.service.whenIdle();
+  expect(f.conversations.get(message.id)).toMatchObject({ state: "cancelled", decision: null });
+  expect(f.applying()).toBe(0);
   await f.service.stop();
 });
 

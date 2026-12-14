@@ -9,6 +9,7 @@ import type { LocalMcpTaskTurnUpdate } from "@/lib/local-mcp/task-turn-update";
 import type { ApprovalRuleDecider } from "@/lib/approvals/approval-resolution";
 import type { UsageLimitPauseByTask } from "@/store/task-work-pause";
 import type { TaskMessagesLoadResult } from "@/store/app-store-workspace-action-types";
+import type { WorkspaceArchiveConfirmation } from "@/store/workspace-archive-cleanup";
 import type {
   AppNotification,
   NotificationsLoad,
@@ -434,9 +435,12 @@ export interface AppState
   }>;
   closeWorkspace: (args: {
     workspaceId: string;
+    confirmedArchive?: WorkspaceArchiveConfirmation;
     /** The user confirmed a manual archive that preserves local work. */
     preserveLocalWork?: boolean;
     keepWorktree?: boolean;
+    /** The user chose "Archive anyway" after a refusal that only named waiting or paused work. */
+    force?: boolean;
     /** Bulk cleanup must stop if the workspace becomes active or awaits input. */
     onlyIfInactive?: boolean;
     /** Resolves without a value when nothing was archived. */
@@ -985,6 +989,8 @@ export interface AppState
   openGitGraph: () => void;
   openFileFromTree: (args: {
     filePath: string;
+    /** Treat a workspace-relative file name as literal, including # and %. */
+    literalPath?: boolean;
     line?: number;
     column?: number;
     fallbackContent?: string;

@@ -7,8 +7,15 @@ import path from "node:path";
 import { createServer } from "node:http";
 import { launchStave, seedRepository } from "./harness/stave-app";
 
+/** Opens the list behind the tray's Outputs button, where the outputs live; the trigger's own state says whether it is open. */
+async function showOutputs(page: Page) {
+  const trigger = page.locator("[data-tars-outputs-button]").locator("xpath=ancestor-or-self::button");
+  if (await trigger.getAttribute("aria-expanded") !== "true") await trigger.click();
+  return page.locator("[data-tars-outputs-panel]");
+}
+
 async function openSaved(page: Page, title: string, surface: "outputs" | "report") {
-  const links = surface === "outputs" ? page.locator('[data-tars-tray] [data-tars-output="link"]') : page.locator('[data-tars-report] [data-saved-html-open]');
+  const links = surface === "outputs" ? (await showOutputs(page)).locator('[data-tars-output="link"]') : page.locator('[data-tars-report] [data-saved-html-open]');
   if (surface === "outputs") await links.filter({ hasText: title }).getByRole("button").click();
   else await links.filter({ hasText: title }).click();
   const dialog = page.getByRole("dialog");
@@ -83,7 +90,7 @@ test("real host grant/report receipt freezes HTML, main reads it, and Tars opens
     await openSaved(app.page, "Revised static export", "outputs");
     if (process.env.STAVE_COLLECT_HTML_EVIDENCE === "1") await app.page.screenshot({ path: testInfo.outputPath("revised-after-restart.png") });
     await app.page.keyboard.press("Escape");
-    await app.page.locator('[data-tars-tray] [data-tars-output="report"]').getByRole("button").click();
+    await (await showOutputs(app.page)).locator('[data-tars-output="report"]').getByRole("button").click();
     await openSaved(app.page, "Original static export", "report");
   } finally { if (hostErrors.length) await testInfo.attach("host-errors", { body: hostErrors.join("\n"), contentType: "text/plain" }); await app.close(); await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); }
 });

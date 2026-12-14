@@ -10,6 +10,8 @@ import { buildTarsPlannerPrompt, tarsPlannerGuard } from "../electron/main/tars-
 import { applyTarsDecision, confirmTarsProposal } from "../electron/host-service/tars-decisions";
 import { createTarsRuntime } from "../electron/host-service/tars-runtime";
 import { actTars } from "../electron/host-service/tars-control";
+import { tarsExecutionConsent } from "../electron/host-service/tars-execution";
+import { agentRunPermissionRuntimeOptions } from "../src/lib/agent-runs/briefing";
 import {
   TARS_IRREVERSIBLE_OPERATIONS, TarsActionReceiptSchema, TarsConversationSettingsSchema, tarsConfirmationRequestId,
   type TarsConversationSettings, type TarsDecision, type TarsDecisionAction, type TarsMessageOrigin,
@@ -80,10 +82,11 @@ function fixture(settings: Partial<TarsConversationSettings> = {}, replies: Tars
   service.start();
   let made = 0;
   const responsibility = (state: TarsState, patch: Partial<TarsResponsibility> = {}) => {
+    const { useConversationTools, ...observed } = patch;
     const row = responsibilities.create({ requestId: `responsibility-${made++}`, title: "Release check", instruction: "Verify the release.",
-      acceptanceCriteria: ["Checks pass"], workspaceId: "source", repositoryPath: "/tmp/billing", providerId: "codex" }, NOW);
+      acceptanceCriteria: ["Checks pass"], workspaceId: "source", repositoryPath: "/tmp/billing", providerId: "codex", useConversationTools }, NOW);
     return state === "queued" && !Object.keys(patch).length ? row
-      : responsibilities.patch(row.id, row.revision, { state, taskId: `tars-${row.id}`, executionWorkspaceId: "execution", agentRunId: `run-${row.id}`, ...patch }, NOW);
+      : responsibilities.patch(row.id, row.revision, { state, taskId: `tars-${row.id}`, executionWorkspaceId: "execution", agentRunId: `run-${row.id}`, ...observed }, NOW);
   };
   /** A saved, answered message with this decision, admitted by the host; `origin` makes it one Tars started by itself. */
   const admit = async (actions: TarsDecisionAction[], origin?: TarsMessageOrigin, text = "Do what I asked.") => {
@@ -110,12 +113,42 @@ const BEFORE_LEVELS: Readonly<Record<TarsActionKey, "auto" | "confirm">> = {
   show: "auto", workspaceEdit: "auto", workspaceReplace: "auto", delegate: "auto", reprioritize: "auto", startNow: "auto", pause: "auto", takeover: "auto", deny: "auto",
   resume: "confirm", retryStage: "confirm", handBack: "confirm", signOff: "confirm", answer: "confirm", message: "confirm",
   requestChanges: "confirm", clear: "confirm", cancel: "confirm", skipStage: "confirm", acceptCompletion: "confirm", approve: "confirm", publish: "confirm",
+  // Never a default: a merge has its own rule by origin, level and completion goal (`the merge policy` below).
+  merge: "confirm", autoMerge: "confirm",
 };
+const MERGE_KEYS: readonly TarsActionKey[] = ["merge", "autoMerge"];
 
 describe("the autonomy policy table", () => {
   test("covers every action the planner can propose", () => {
     // `extend` still parses in stored proposals but is no longer an act: runs have no turn limit.
-    expect([...TARS_ACTION_KEYS].sort()).toEqual([...TarsControlOperationSchema.options.filter((operation) => operation !== "extend"), "show", "delegate", "reprioritize", "publish", "clear", "workspaceEdit", "workspaceReplace"].sort());
+    expect([...TARS_ACTION_KEYS].sort()).toEqual([...TarsControlOperationSchema.options.filter((operation) => operation !== "extend"), "show", "delegate", "reprioritize", "publish", "merge", "autoMerge", "clear", "workspaceEdit", "workspaceReplace"].sort());
+  });
+
+  test("the merge policy: the user's request applies above careful; a follow-up never merges by itself and queues an auto-merge only for a merge goal at hands-off", () => {
+    for (const level of TARS_AUTONOMY_LEVELS) {
+      for (const key of MERGE_KEYS) expect(tarsActionMode(key, level, "user")).toBe(level === "careful" ? "confirm" : "auto");
+      for (const completionGoal of ["design", "implementation", "pullRequest", "merge", "confirmation"] as const) {
+        const context = { responsibility: { completionGoal, state: "resultReady" as const, agentRunId: "run", resultVerifiedRunId: "run" } };
+        expect(tarsActionMode("merge", level, "automatic", context)).toBe("confirm");
+        expect(tarsActionMode("autoMerge", level, "automatic", context)).toBe(level === "handsOff" && completionGoal === "merge" ? "auto" : "confirm");
+      }
+      // Without the work's goal as evidence, an automatic auto-merge asks first.
+      expect(tarsActionMode("autoMerge", level, "automatic")).toBe("confirm");
+    }
+    // A merge cannot be undone: no saved rule applies it, and none can be saved for it.
+    const allowRules = MERGE_KEYS.map((key) => ({ key, repositoryPath: null })) as never;
+    for (const key of MERGE_KEYS) {
+      expect(tarsActionMode(key, "careful", "user", { allowRules })).toBe("confirm");
+      expect(tarsActionMode(key, "handsOff", "automatic", { allowRules })).toBe("confirm");
+      expect(TarsConversationSettingsSchema.safeParse({ ...SETTINGS, allowRules: [{ key, repositoryPath: null }] }).success).toBe(false);
+    }
+    // One of the user's rules that names merging holds even their own request.
+    const matches = matchTarsNeverRules(["Never merge without asking me"], { key: "merge" });
+    expect(matches).toEqual([{ rule: "Never merge without asking me", why: "action", value: "merge" }]);
+    expect(tarsActionDisposition({ key: "merge", level: "handsOff", origin: "user", matches })).toBe("confirm");
+    expect(matchTarsNeverRules(["머지는 내가 한다"], { key: "autoMerge" })).toHaveLength(1);
+    // A run the user started in the work's task is theirs: nothing merges it without them.
+    expect(tarsActionMode("autoMerge", "handsOff", "automatic", { responsibility: { completionGoal: "merge", state: "running", agentRunId: "run", followedRunId: "run" } })).toBe("confirm");
   });
 
   test.each(TARS_AUTONOMY_LEVELS)("%s has the explicit policy for every action and origin", (level) => {
@@ -123,6 +156,7 @@ describe("the autonomy policy table", () => {
       const expected = level === "careful"
         ? ["delegate", "reprioritize", "startNow", "workspaceReplace"].includes(key) ? "confirm" : BEFORE_LEVELS[key]
         : ["resume", "retryStage", "message", "requestChanges"].includes(key) ? "auto" : BEFORE_LEVELS[key];
+      if (MERGE_KEYS.includes(key)) continue;
       expect(tarsActionMode(key, level, origin)).toBe(expected);
     }
     const summary = tarsAutonomySummary(level);
@@ -255,6 +289,45 @@ describe("host admission by autonomy level", () => {
     // A repeated confirmation, by the card or straight at the host, starts nothing more.
     await f.service.answerDecision({ decisionId: id, optionIndex: 0, source: "click" });
     expect(await confirmTarsProposal({ messageId: message.id, actionIndex: 0 }, f.ports)).toMatchObject({ status: "applied" });
+    expect(f.responsibilities.snapshot().responsibilities).toHaveLength(1);
+  });
+
+  test.each(["Look up OPS-123 in Jira.", "Summarize the incident thread in Slack."])(
+    "a conversation tool request waits for confirmation even in hands-off mode: %s", async (text) => {
+      const action = { ...delegate("Look up the source"), kind: "delegate" as const, instruction: text, useConversationTools: true as const };
+      const f = fixture({ autonomy: "handsOff" }, [{ reply: "Confirm the lookup.", actions: [action] }]);
+      const message = await f.send(text);
+      expect(f.prompts[0]).toContain("propose one delegate action with useConversationTools:true");
+      expect(f.conversations.listReceipts(message.id)).toMatchObject([{ status: "proposed", action: { useConversationTools: true } }]);
+      expect(f.responsibilities.snapshot().responsibilities).toHaveLength(0);
+
+      const decisionId = tarsConfirmationRequestId(message.id, 0);
+      expect(f.decisions().find((view) => view.id === decisionId)?.recommended).toBeNull();
+      expect(await f.service.answerDecision({ decisionId, optionIndex: 0, source: "words" })).toMatchObject({ refusal: "invalidOption" });
+      await f.service.answerDecision({ decisionId, optionIndex: 0, source: "click" });
+      await f.service.answerDecision({ decisionId, optionIndex: 0, source: "click" });
+      expect(f.responsibilities.snapshot().responsibilities).toMatchObject([
+        { useConversationTools: true, workspaceId: "source", instruction: expect.stringContaining(text) },
+      ]);
+      const consent = tarsExecutionConsent(f.responsibilities.snapshot().responsibilities[0]!);
+      expect(consent.authorizedEffectStageIds).toEqual([]);
+      expect(agentRunPermissionRuntimeOptions("codex", consent.permissionMode,
+        { codexApprovalPolicy: "on-request", codexApprovalsReviewer: "user" })).toEqual({ codexApprovalPolicy: "on-request", codexApprovalsReviewer: "user" });
+      expect(agentRunPermissionRuntimeOptions("claude-code", consent.permissionMode,
+        { claudePermissionMode: "default", claudeDisallowedTools: ["mcp__slack__send_message"] })).toEqual({
+        claudePermissionMode: "default", claudeDisallowedTools: ["mcp__slack__send_message"],
+      });
+      expect(tarsExecutionConsent({}).permissionMode).toBe("auto");
+    },
+  );
+
+  test("automatic follow-ups cannot create a conversation tool request", async () => {
+    const f = fixture({ autonomy: "handsOff" });
+    const work = f.responsibility("running");
+    const action = { ...delegate(), kind: "delegate" as const, useConversationTools: true as const };
+    const { receipts } = await f.admit([action], { kind: "followUp", reason: "stageAsksUser",
+      eventKey: "stage-question", responsibilityId: work.id, observedRevision: work.revision, summary: "Read Slack." });
+    expect(receipts).toMatchObject([{ status: "rejected", reason: "notByFollowUp" }]);
     expect(f.responsibilities.snapshot().responsibilities).toHaveLength(1);
   });
 
@@ -506,7 +579,9 @@ describe("the user's never-do rules", () => {
     expect(data.autonomy.waitsForConfirm).toEqual(expect.arrayContaining(["publish", "answer"]));
     expect([...data.autonomy.waitsForConfirm, ...data.autonomy.appliesAtOnce]).not.toContain("extend");
     expect(data.autonomy.appliesAtOnce).toEqual(expect.arrayContaining(["resume", "retryStage", "message", "requestChanges"]));
-    expect(data.autonomy.appliesAtOnce).toEqual(tarsAutonomySummary("balanced").auto);
+    // The same list as the user's own at Balanced, except merging: a follow-up never merges by itself.
+    expect(data.autonomy.appliesAtOnce).toEqual(tarsAutonomySummary("balanced").auto.filter((key) => !MERGE_KEYS.includes(key)));
+    expect(data.autonomy.waitsForConfirm).toEqual(expect.arrayContaining(["merge", "autoMerge"]));
   });
 });
 
@@ -602,6 +677,35 @@ test.each(["careful", "balanced", "handsOff"] as const)("%s handles only a compl
     expect(f.conversations.listActions(10)[0]).toMatchObject({ source: "automatic", action: { operation: "answer" } });
   }
 });
+
+test.each([["balanced", "stageAsksUser"], ["handsOff", "waitExpired"]] as const)(
+  "%s keeps a conversation tool question pending after %s until the user answers", async (autonomy, reason) => {
+    const f = fixture({ autonomy });
+    const row = f.responsibility("waiting", { useConversationTools: true, pendingRequests: [{
+      kind: "question", ref: "thread-choice", requestId: "request", messageId: "message",
+      taskId: "tool-task", workspaceId: "execution", toolName: "request_user_input", summary: "Slack thread selection",
+      questions: [{ key: "thread", question: "Which thread should I summarize?", options: ["Incident A", "Incident B"] }],
+    }] });
+    const action = { kind: "control" as const, responsibilityId: row.id, expectedRevision: row.revision, operation: "answer" as const,
+      input: { requestRef: "thread-choice", answers: { thread: "Incident B" } } };
+    const automatic = await f.admit([action], { kind: "followUp", responsibilityId: row.id, eventKey: "thread-choice-event",
+      reason, observedRevision: row.revision, summary: "The tool task is waiting for a thread choice." });
+    expect(automatic.receipts[0]).toMatchObject({ status: "rejected", reason: "notByFollowUp" });
+    expect(f.runControls).toEqual([]);
+    expect(f.responsibilities.get(row.id)?.pendingRequests).toEqual(row.pendingRequests);
+    expect(testContext(f.responsibilities, REGISTRY).observation.responsibilities).toMatchObject([
+      { useConversationTools: true, pendingRequests: [{ ref: "thread-choice" }] },
+    ]);
+
+    const user = await f.admit([action], undefined, "Summarize Incident B.");
+    expect(user.receipts[0]?.status).toBe("proposed");
+    expect(f.runControls).toEqual([]);
+    expect(await f.service.answerDecision({ decisionId: tarsConfirmationRequestId(user.message.id, 0), optionIndex: 0, source: "click" }))
+      .toMatchObject({ refusal: null, answer: { status: "applied" } });
+    expect(f.runControls).toEqual(["answer"]);
+    expect(f.responsibilities.get(row.id)?.pendingRequests).toBeUndefined();
+  },
+);
 
 test("a recoverable waiting helper receives guidance without parking it behind the busy lead", async () => {
   const f = fixture({ autonomy: "balanced" }, [], { messageQueue: true });

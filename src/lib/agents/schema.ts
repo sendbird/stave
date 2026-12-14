@@ -161,7 +161,7 @@ export const AGENT_SOURCES = ["builtin", "custom", "repository"] as const;
 export type AgentSource = (typeof AGENT_SOURCES)[number];
 
 export const AGENT_SOURCE_LABELS: Readonly<Record<AgentSource, string>> = {
-  builtin: "Built-in",
+  get builtin() { return i18n.t("agents:schema.builtin"); },
   get custom() { return i18n.t("agents:schema.custom"); },
   get repository() { return i18n.t("agents:schema.repository"); },
 };

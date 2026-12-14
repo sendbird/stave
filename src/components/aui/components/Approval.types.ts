@@ -107,7 +107,7 @@ export type ApprovalProps = Omit<React.ComponentProps<"section">, "title"> & {
    * clamped to a few lines. The decision set and its behavior are unchanged.
    * @default "default"
    */
-  density?: "default" | "compact";
+  density?: "default" | "compact" | "grouped";
   /** Initial scope when uncontrolled. @default the first of `scopes` */
   defaultScope?: string;
   denyLabel?: React.ReactNode;

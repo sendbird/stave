@@ -11,9 +11,11 @@ import { sx } from "@/components/aui/utils/stylex";
 import type { AgentAssignment } from "@/lib/agents/assign";
 import { duplicateAgent } from "@/lib/agents/library";
 import { BUILTIN_AGENTS, getBuiltinAgent } from "@/lib/agents/starters";
-import { applyCustomTheme, applyThemeClass } from "@/lib/themes/apply";
+import { EMPTY_FLEET_ATTENTION, useFleetAttentionStore } from "@/store/fleet-attention-store";
+import { applyCustomTheme, applyThemeClass, applyUiDensity } from "@/lib/themes/apply";
 import { BUILTIN_CUSTOM_THEMES } from "@/lib/themes/builtin-themes";
 import { useAppStore } from "@/store/app.store";
+import { indexAssignmentsByTask, useAgentAssignmentsStore } from "@/store/agent-assignments-store";
 import { useAgentsViewStore } from "@/store/agents-view-store";
 import { useAgentsUiStore } from "@/store/agents-ui-store";
 /**
@@ -23,7 +25,7 @@ import { useAgentsUiStore } from "@/store/agents-ui-store";
  * `&theme=dark` or `&theme=<built-in theme id>` renders under that theme;
  * `&surface=1` renders the whole Agents surface (Agents / Workflows / My
  * standards) instead of the tab. `&new=1` opens the New agent dialog,
- * `&edit=1` selects the custom agent so its sectioned editor shows, and
+ * `&edit=1` selects the custom agent, and
  * `&avatars=1` shows every avatar hue at each size (with and without the
  * provider mark), then every built-in agent's icon avatar the same way and an
  * unknown icon id falling back to initials, next to a round person mark, and
@@ -70,7 +72,9 @@ const PREVIEW_ASSIGNMENT_FAILED: AgentAssignment = {
   id: "assignment-preview-2",
   requestId: "assign:preview-2",
   assignment: "Rework the empty state.",
-  taskId: "preview-task-2",
+  taskId: null,
+  branch: null,
+  detail: "The worktree could not be created.",
   state: "failed",
   createdAt: "2026-09-27T09:00:00.000Z",
   updatedAt: "2026-09-27T09:00:30.000Z",
@@ -100,6 +104,17 @@ function installBridgeStubs() {
       scripts === "error"
         ? { ok: false, error: "scripts.json could not be parsed", config: null }
         : { ok: true, config: { actions: scripts === "empty" ? [] : PREVIEW_SCRIPT_ACTIONS } },
+  };
+  api.persistence = {
+    ...(api.persistence as object | undefined),
+    listResultReviews: async () => ({ ok: true, hasMore: false, total: 1, results: [{
+      repositoryPath: PREVIEW_ASSIGNMENT.repositoryPath, workspaceId: PREVIEW_ASSIGNMENT.workspaceId,
+      taskId: PREVIEW_ASSIGNMENT.taskId, turnId: "spacing-result", id: "spacing-result",
+      createdAt: "2026-09-28T09:11:00.000Z", taskTitle: "Settings sidebar", workspaceName: "Settings",
+      repositoryName: "preview-repo", outcome: "completed", reviewedAt: "2026-09-28T09:13:00.000Z",
+      markedReviewedAt: params.has("reviewed") ? "2026-09-28T09:14:00.000Z" : null,
+      summary: "Keyboard navigation passed. The narrow layout still needs a visual check.",
+    }] }),
   };
   api.agents = {
     recordTask: async () => ({ ok: true, value: PREVIEW_ASSIGNMENT }),
@@ -166,6 +181,14 @@ export function AgentsPreview() {
   useLayoutEffect(() => {
     if (params.get("lang")) applyAppLocale(params.get("lang"));
     installBridgeStubs();
+    applyUiDensity({ density: params.get("density") === "compact" ? "compact" : "regular" });
+    useFleetAttentionStore.setState({ snapshot: { ...EMPTY_FLEET_ATTENTION, items: [{
+      id: "spacing-request", kind: "user-input", priority: 1, source: "live",
+      repositoryPath: PREVIEW_ASSIGNMENT.repositoryPath, repositoryName: "preview-repo",
+      workspaceId: "preview-workspace", workspaceName: "Settings",
+      taskId: "preview-task", requestId: "spacing-choice", messageId: "spacing-message",
+      createdAt: "2026-09-28T09:12:00.000Z", detail: "Apply the tighter spacing to compact mode too?",
+    }] } });
     const custom = {
       ...duplicateAgent(getBuiltinAgent("implementer")!, []),
       id: "ui-maintainer",
@@ -173,6 +196,9 @@ export function AgentsPreview() {
       description: "Use for small UI fixes that must keep the design tokens and keyboard order.",
       appearance: { color: "violet" as const },
     };
+    const attention = useFleetAttentionStore.getState().snapshot;
+    useFleetAttentionStore.setState({ snapshot: { ...attention, blockingItems: attention.items } });
+    useAgentAssignmentsStore.setState({ byTaskId: indexAssignmentsByTask([{ ...PREVIEW_ASSIGNMENT, agent: custom }]), loaded: true });
     useAppStore.getState().updateSettings({
       patch: {
         customAgents: [

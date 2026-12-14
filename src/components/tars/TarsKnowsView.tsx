@@ -7,7 +7,7 @@ import { sx } from "@/components/aui/utils/stylex";
 import { MemoryRow } from "@/components/layout/WorkspaceMemorySection";
 import { REPOSITORY_MEMORY_INJECTION_MAX_ITEMS, type RepositoryMemory, type RepositoryMemorySourceTask } from "@/lib/repository-memory";
 import {
-  TARS_PLANNER_HISTORY_MESSAGES, TARS_PLANNER_MAX_REPOSITORIES, buildTarsKnowledge, groupTarsRepositoryMemories,
+  TARS_PLANNER_EARLIER_MESSAGES, TARS_PLANNER_HISTORY_MESSAGES, TARS_PLANNER_MAX_REPOSITORIES, buildTarsKnowledge, groupTarsRepositoryMemories,
   type TarsKnowledgeRepository, type TarsKnowledgeSource,
 } from "@/lib/tars/knowledge";
 import type { TarsConversationSettings } from "@/lib/tars/conversation";
@@ -177,7 +177,7 @@ export function TarsKnowsView({ identity, settings, agentNameOf, repositories, o
     </section>
     <section className={sx(styles.section)} data-tars-knows-scope="forgets">
       <h3 className={sx(styles.sectionTitle)}>{t("shell:tars.knows.forgets.title")}</h3>
-      <p className={sx(styles.note)}>{t("shell:tars.knows.forgets.body", { count: TARS_PLANNER_HISTORY_MESSAGES })}</p>
+      <p className={sx(styles.note)}>{t("shell:tars.knows.forgets.body", { count: TARS_PLANNER_HISTORY_MESSAGES, earlier: TARS_PLANNER_EARLIER_MESSAGES })}</p>
     </section>
   </div>;
 }

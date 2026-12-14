@@ -41,7 +41,14 @@ function textOf(node: ReactNode): string {
 /** Render the panel and keep its element tree, so a test presses the real handlers without a DOM. */
 function renderPanel() {
   const sink: { tree: ReactNode } = { tree: null };
-  function Capture() { sink.tree = FleetTaskControlPanel({ target: TARGET, onOpenTask() {}, onClose() {} }); return sink.tree; }
+  function Capture() {
+    // The panel now routes to local controls or a pinned request in another project.
+    // Capture the selected controls so the test still presses their real handlers.
+    const panel = FleetTaskControlPanel({ target: TARGET, onOpenTask() {}, onClose() {} });
+    if (!panel || typeof panel.type !== "function") throw new Error("Expected the local task controls");
+    sink.tree = panel.type(panel.props);
+    return sink.tree;
+  }
   const html = renderToStaticMarkup(createElement(Capture));
   const buttons: Array<{ label: string; onClick: () => void }> = [];
   const visit = (node: ReactNode): void => {
@@ -204,7 +211,7 @@ describe("Fleet controls on Tars-owned work", () => {
         initialSettings: { providerId: "codex", model: "test-model", maxTurns: 30 } }));
       expect(tarsRecordText(render())).toContain("Pause Verified result Applied");
       expect(tarsRecordText(render())).toContain("Take over Verified result Applied");
-      expect(render()).toContain('aria-label="You did this in Fleet"');
+      expect(render()).toContain('aria-label="You did this in Bridge"');
       applyAppLocale("ko"); await i18n.changeLanguage("ko");
       try { expect(tarsRecordText(render())).toContain("일시 정지 Verified result 적용됨"); } finally { applyAppLocale("en"); await i18n.changeLanguage("en"); }
     } finally { host.close(); }

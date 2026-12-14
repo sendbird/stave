@@ -1,5 +1,6 @@
 import { i18n, useTranslation } from "@/i18n";
 import { CircleCheck, CircleDashed, CircleX } from "lucide-react";
+import { typeRoles } from "@/components/aui/recipes/type-roles";
 import { sx } from "@/components/aui/utils/stylex";
 import type { AgentRunDoneWhenLine, DoneWhenStatus } from "@/lib/agent-runs/agent-run-status";
 import { describeWorkspaceCheckProgress, type WorkspaceCheckProgress } from "@/lib/agent-runs/workspace-check";
@@ -37,13 +38,13 @@ export function AgentRunDoneWhen({ lines, staveChecks = [] }: {
               {line.text}
               {line.checks ? <CriterionChecksNote checks={line.checks} /> : null}
             </span>
-            <span className={sx(styles.checkState, presentation.label)}>{line.label}</span>
+            <span className={sx(styles.checkState, styles.criterionState, presentation.label)}>{line.label}</span>
           </li>
         );
       })}
     </ul>
     {staveChecks.length > 0 ? (
-      <p className={sx(styles.checkNote, styles.inline)} aria-label={i18n.t("agentRuns:agentRunDoneWhen.ariaLabel2")}>
+      <p className={sx(styles.checkNote, typeRoles.prose, styles.inline)} aria-label={i18n.t("agentRuns:agentRunDoneWhen.ariaLabel2")}>
         <CircleCheck aria-hidden className={sx(styles.iconSm, styles.toneDone)} />
         {i18n.t("agentRuns:agentRunDoneWhen.agentRunDoneWhen")} {staveChecks.join(" · ")}
       </p>
@@ -62,7 +63,7 @@ export function CriterionChecksNote({ checks }: { checks: WorkspaceCheckProgress
   if (checks.total === 0) return null;
   const rule = checks.mode === "all" ? i18n.t("agentRuns:workspaceCheck.progressAllRequired") : i18n.t("agentRuns:workspaceCheck.progressAnyOne");
   return (
-    <span className={sx(styles.checkDetail)}>
+    <span className={sx(styles.checkDetail, typeRoles.prose)}>
       {describeWorkspaceCheckProgress(checks)}
       {checks.total > 1 ? ` · ${rule}` : null}
     </span>

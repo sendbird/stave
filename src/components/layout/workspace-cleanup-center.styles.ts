@@ -2,6 +2,14 @@ import * as stylex from "@stylexjs/stylex";
 import { vars } from "@/components/aui/tokens/tokens.stylex";
 
 export const cleanupStyles = stylex.create({
+  removeFolder: {
+    backgroundColor: {
+      default: "var(--destructive)",
+      ":hover": "color-mix(in oklab, var(--destructive-foreground) 8%, var(--destructive))",
+      ":active": "color-mix(in oklab, var(--destructive-foreground) 14%, var(--destructive))",
+    },
+    color: "var(--destructive-foreground)",
+  },
   dialog: { width: "min(68rem, 94vw)", maxWidth: "94vw", maxHeight: "90vh", display: "flex", flexDirection: "column", gap: vars["--aui-space-12"] },
   toolbar: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: vars["--aui-space-8"], flexWrap: "wrap" },
   actions: { display: "flex", alignItems: "center", gap: vars["--aui-space-8"], flexWrap: "wrap" },
@@ -36,6 +44,8 @@ export const cleanupStyles = stylex.create({
     borderRadius: vars["--aui-radius-control"], backgroundColor: vars["--aui-color-surface-tint"],
   },
   confirmItem: { display: "grid", gap: vars["--aui-space-2"], minWidth: 0 },
+  archiveDetail: { display: "flex", alignItems: "flex-start", gap: vars["--aui-space-8"], fontSize: vars["--aui-font-size-body"], lineHeight: vars["--aui-line-height-body"], overflowWrap: "anywhere" },
+  archiveIcon: { flexShrink: 0, width: vars["--aui-control-icon-size-sm"], height: vars["--aui-line-height-body"], color: vars["--aui-color-text-muted"] },
   confirmName: { fontSize: vars["--aui-font-size-body"], fontWeight: vars["--aui-font-weight-medium"], overflowWrap: "anywhere" },
   shelf: { display: "grid", gap: vars["--aui-space-4"], paddingInline: vars["--aui-space-8"], paddingBlock: vars["--aui-space-4"] },
   rule: { display: "flex", alignItems: "center", gap: vars["--aui-space-12"], flexWrap: "wrap" },

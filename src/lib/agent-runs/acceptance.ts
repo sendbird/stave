@@ -107,6 +107,23 @@ export function unreportedStageCriteria(aggregate: AgentRunAggregate, record: Ag
     .map(([, criterion]) => criterion.text);
 }
 
+/**
+ * What the latest report of a non-planning AI stage before the current one says
+ * of a criterion, or null when none names it. A planning stage records criteria
+ * for later stages without having worked on them, so its word is not a report.
+ */
+function lastWorkReportStatus(aggregate: AgentRunAggregate, text: string): AcceptanceCriterion["status"] | null {
+  const { workflow, currentStageIndex } = aggregate.agentRun;
+  for (let index = currentStageIndex - 1; index >= 0; index -= 1) {
+    const stage = workflow.stages[index]!;
+    if (stage.kind !== "ai" || stage.role === "plan") continue;
+    const report = aggregate.stages.filter((record) => record.stageId === stage.id).at(-1)?.report;
+    const named = report?.outcome === "complete" ? report.acceptanceCriteria?.find((entry) => entry.text.trim() === text) : undefined;
+    if (named) return named.status;
+  }
+  return null;
+}
+
 const COMPLETE_REPORT_SHELL: CompleteStageReport = { outcome: "complete", summary: "-", decisions: [], evidence: [], artifacts: [], reportedAt: new Date(0).toISOString(), turnId: null };
 
 /** Reports and successful children do not satisfy an unresolved explicit requirement. */
@@ -121,7 +138,12 @@ export function unmetStageAcceptance(aggregate: AgentRunAggregate, record: Agent
   if (unmetInherited) return unmetInherited;
   const verifiedInherited = new Set(goalCriteria.map((criterion) => criterion.text.trim()).filter((text) => inheritedChecks.has(text)));
   if (stage.kind === "action") {
-    const unresolved = goalCriteria.find((criterion) => criterion.status !== "met" && !verifiedInherited.has(criterion.text.trim()) && !explicit.some((current) => current.text.trim() === criterion.text.trim()));
+    // A criterion the working agent reported unverified stays in the report and does not hold the
+    // action. One only a plan recorded was never reported on, and one a Stave check has not
+    // confirmed is decided by that check: both still do.
+    const unresolved = goalCriteria.find((criterion) => criterion.status !== "met" && !verifiedInherited.has(criterion.text.trim()) &&
+      !(!inheritedChecks.has(criterion.text.trim()) && lastWorkReportStatus(aggregate, criterion.text.trim()) === "unverified") &&
+      !explicit.some((current) => current.text.trim() === criterion.text.trim()));
     if (unresolved) return i18n.t("agentRuns:acceptance.extraCopy212", { value1: unresolved.text });
     if (!explicit.length) return null;
     const action = record.facts?.action;
@@ -138,10 +160,26 @@ export function unmetStageAcceptance(aggregate: AgentRunAggregate, record: Agent
       continue;
     }
     const reported = report?.acceptanceCriteria?.find((entry) => entry.text.trim() === text);
-    // Say what the report said, so the user and Tars can tell an honest
-    // "unverified" from a criterion the report never named.
-    if (reported?.status !== "met") return i18n.t(reported?.status === "unmet" ? "agentRuns:acceptance.criterionReportedUnmet"
-      : reported ? "agentRuns:acceptance.criterionReportedUnverified" : "agentRuns:acceptance.criterionNotReported", { value1: text });
+    // A criterion the agent could not check does not block: it stays in the
+    // report as unverified and reads "Not verified" (`unverifiedStageCriteria`).
+    // One reported unmet, or never named, does, and the block says which.
+    if (reported?.status === "unverified") continue;
+    if (reported?.status !== "met") return i18n.t(reported ? "agentRuns:acceptance.criterionReportedUnmet" : "agentRuns:acceptance.criterionNotReported", { value1: text });
   }
   return null;
+}
+
+/**
+ * The required criteria the current AI stage's complete report marks
+ * unverified, in report order. They do not block the stage; the report receipt
+ * and the run's report name them so they are never dropped silently.
+ */
+export function unverifiedStageCriteria(aggregate: AgentRunAggregate, record: AgentRunStageRecord): string[] {
+  const stage = aggregate.agentRun.workflow.stages[aggregate.agentRun.currentStageIndex];
+  const report = record.report?.outcome === "complete" ? record.report : null;
+  if (!stage || stage.kind !== "ai" || !report) return [];
+  const required = requiredAiStageCriteria(aggregate, record, stage);
+  return (report.acceptanceCriteria ?? [])
+    .filter((criterion) => criterion.status === "unverified" && required.get(criterion.text.trim())?.verification !== "stave-check" && required.has(criterion.text.trim()))
+    .map((criterion) => criterion.text);
 }

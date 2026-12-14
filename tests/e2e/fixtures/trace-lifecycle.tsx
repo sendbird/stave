@@ -26,3 +26,32 @@ export function mountTraceLifecycle(providerId: ProviderId) {
   render(0);
   return { advance: () => render(1), complete: () => render(2) };
 }
+
+export function mountActivitySequence() {
+  document.getElementById("root")!.hidden = true;
+  const host = document.createElement("main");
+  host.dataset.activitySequence = "";
+  document.body.append(host);
+  const root = createRoot(host);
+  return (stage: "reasoning" | "search" | "approval" | "question" | "async") => {
+    const message: ChatMessage = {
+      id: "signal", role: "assistant", providerId: "codex", model: "test", content: "", isStreaming: true,
+      parts: [
+        ...(stage === "reasoning" ? [] : [{
+          type: "tool_use" as const, toolUseId: "search-1", toolName: "Grep",
+          input: JSON.stringify({ pattern: "target" }), state: "input-available" as const,
+        }]),
+        ...(stage === "approval" ? [{
+          type: "approval" as const, requestId: "grant", toolName: "Grep", description: "Search",
+          state: "approval-requested" as const,
+        }] : []),
+        ...(stage === "question" || stage === "async" ? [{
+          type: "user_input" as const, requestId: "ask", toolName: "AskUserQuestion",
+          state: "input-requested" as const, delivery: stage === "async" ? "async" as const : undefined,
+          questions: [{ header: "Location", question: "Where?", options: [] }],
+        }] : []),
+      ],
+    };
+    flushSync(() => root.render(<AssistantMessageBody message={message} taskId="signal" messageId={message.id} streamingEnabled traceExpansionMode="auto" />));
+  };
+}

@@ -746,3 +746,16 @@ test("an interrupted proposed reset cannot be dismissed after it failed or acros
   expect(restarted.conversations.getReceipt(message.id, 0)?.status).toBe("applied");
   await restarted.service.stop();
 });
+
+test("a retry cannot apply or read another profile's clear", () => {
+  const { view } = new TarsStore(database(), { now: () => at(60) });
+  const input = { requestId: "same-id", scopes: ["conversation"], source: "click" } as const;
+  const request = { ...input, scopes: [...input.scopes] };
+  view.reserveClear(request, [], "first");
+  expect(() => view.reserveClear(request, [], "second")).toThrow("different profile");
+  const context = { responsibilities: [], now: at(60), profileId: "first" };
+  const record = view.clear(request, context);
+  expect(view.clear(request, context)).toEqual(record);
+  expect(() => view.clear(request, { ...context, profileId: "second" })).toThrow("different profile");
+  expect(view.activeConversationClear("second")).toBeNull();
+});

@@ -267,6 +267,9 @@ export const promptInputStyles = stylex.create({
 
   composerShell: {
     position: "relative",
+    transitionProperty: "box-shadow",
+    transitionDuration: { default: vars["--aui-motion-duration-fast"], "@media (prefers-reduced-motion: reduce)": "0s" },
+    transitionTimingFunction: vars["--aui-motion-ease-standard"],
     zIndex: vars["--aui-z-index-panel"],
     borderRadius: vars["--aui-radius-panel"],
   },
@@ -528,7 +531,7 @@ export const promptInputStyles = stylex.create({
   badgeUpper: {
     height: 20,
     paddingInline: 6,
-    fontSize: vars["--aui-font-size-micro"],
+    fontSize: vars["--aui-font-size-body"],
     textTransform: "uppercase",
     letterSpacing: "0.025em",
   },
@@ -536,7 +539,7 @@ export const promptInputStyles = stylex.create({
     height: 20,
     flexShrink: 0,
     paddingInline: 6,
-    fontSize: vars["--aui-font-size-micro"],
+    fontSize: vars["--aui-font-size-body"],
     textTransform: "uppercase",
     letterSpacing: "0.025em",
   },
@@ -545,10 +548,10 @@ export const promptInputStyles = stylex.create({
     flexShrink: 0,
     paddingInline: 6,
     fontFamily: vars["--aui-font-mono"],
-    fontSize: vars["--aui-font-size-micro"],
+    fontSize: vars["--aui-font-size-body"],
     letterSpacing: "0.025em",
   },
-  badgePlain: { height: 20, paddingInline: 6, fontSize: vars["--aui-font-size-micro"] },
+  badgePlain: { height: 20, paddingInline: 6, fontSize: vars["--aui-font-size-body"] },
   itemDesc: {
     marginTop: vars["--aui-space-2"],
     fontSize: vars["--aui-font-size-caption"],

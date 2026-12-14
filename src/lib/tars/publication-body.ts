@@ -33,12 +33,21 @@ function describeSource(source: TarsCriterionSource) {
 // i18n-ignore: pull request text sent to GitHub
 export const TARS_UNVERIFIED_NOTE = "**Not verified by Stave.** The agent reported this work complete, but no check Stave ran and no independent review passed on the final revision. Review the change and its CI before relying on it.";
 
+/** The one sentence a pull request says when it targets the remote default because its intended base is not on the remote. */
+export function tarsBaseChangeNote(change: { base: string; sourceBase: string }) {
+  // i18n-ignore: pull request text sent to GitHub
+  return `Opened against ${inline(change.base)}, the remote default branch, because the intended base ${inline(change.sourceBase)} was not found on the remote.`;
+}
+
 export function buildTarsPublicationBody(args: { title: string; report: ReportPart | null; source?: TarsPublishSource;
+  /** Set when the pull request targets the remote default instead of the intended base, which is missing on the remote. */
+  baseChange?: { base: string; sourceBase: string } | null;
   /** The run reported the work complete, but no check Stave ran and no independent review passed on its final revision. */
   unverified?: boolean }): string {
   const { report } = args;
   // i18n-ignore: pull request body sent to GitHub
   const lines = ["## Summary", "", inline(args.title), ""];
+  if (args.baseChange) lines.push(tarsBaseChangeNote(args.baseChange), "");
   if (report && report.criteria.length) {
     // i18n-ignore: pull request body sent to GitHub
     lines.push("## Acceptance criteria", "");

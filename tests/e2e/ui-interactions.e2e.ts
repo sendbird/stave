@@ -1274,7 +1274,7 @@ test("scripts manager waits for default scope and keeps draft entries dirty", as
     .getByRole("button", { name: "Projects", exact: true })
     .click();
   await settingsDialog
-    .getByRole("tab", { name: "Workspace Tools", exact: true })
+    .getByRole("tab", { name: "Runner", exact: true })
     .click();
 
   await page.waitForTimeout(150);

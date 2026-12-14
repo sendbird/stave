@@ -35,6 +35,6 @@ describe("WorkspaceSettingsDialog", () => {
     );
     expect(html).toContain("feature-login");
     expect(html).toContain("Sync");
-    expect(html).toContain("Workspace Tools");
+    expect(html).toContain("Runner");
   });
 });

@@ -43,7 +43,8 @@ export function createPreviewPublishBridge(args: {
     await new Promise((resolve) => setTimeout(resolve, 150));
     const report = projectTarsReport(row, row.agentRunId ? args.runs[row.agentRunId] : undefined);
     return { responsibilityId: row.id, revision: row.revision, reason: row.state === "completed" ? null : "notCompleted", repository: "example/web",
-      repositoryUrl: "https://github.com/example/web", base: "main", head: tarsPublishHeadBranch(row), changedFiles: 2,
+      repositoryUrl: "https://github.com/example/web", base: "main", ...(args.failOnce ? { sourceBase: "int970" } : {}),
+      head: tarsPublishHeadBranch(row), changedFiles: 2,
       body: buildTarsPublicationBody({ title: row.title, report }), publication: row.publication ?? null };
   };
   const publish = async (input: TarsPublishInput): Promise<TarsPublishResult> => {

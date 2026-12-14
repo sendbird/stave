@@ -201,6 +201,14 @@
     "close": "닫기"
   },
   "imageLightbox": {
+    "download": "이미지 다운로드",
+    "loading": "이미지 불러오는 중…",
+    "unavailable": "이미지를 불러올 수 없습니다.",
+    "downloadFile": "파일 다운로드",
+    "previewFile": "{{name}} 미리 보기",
+    "loadingFile": "파일 불러오는 중…",
+    "fileUnavailable": "첨부 파일을 불러올 수 없습니다.",
+    "sentCopy": "보낸 사본",
     "imageFullScreenPreview": "이미지 전체 화면 미리 보기",
     "closePreview": "미리 보기 닫기"
   },
@@ -254,7 +262,11 @@
     "close": "닫기"
   },
   "serviceLinkBadge": {
-    "openIn": "{{service}}에서 열기 — {{href}}"
+    "openIn": "{{service}}에서 열기 — {{href}}",
+    "slackChannel": "Slack 채널",
+    "slackThread": "Slack 스레드",
+    "slackMessage": "Slack 메시지",
+    "slackCanvas": "Slack 캔버스"
   },
   "diffViewer": {
     "expandUnchanged_other": "변경되지 않은 줄 {{count}}개 펼치기"

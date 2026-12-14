@@ -67,7 +67,7 @@ still running says **Keep when finished**.
 - **Settings → Prompts & Skills → Prompts → Review Tasks** for the defaults.
 - **View** on the composer line opens the review in the
   [Agent panel](delegated-tasks.md#the-agent-panel) beside the task you are in.
-- The review task itself is listed in the task panel's **Subagents** tab,
+- The review task itself is listed in **Overview** > **Subagents** in the Task panel,
   where **View progress** opens it in the same panel. **Open task** in the
   panel, or the review's chip on a message, switches to the review task.
 - A finished review's notification names the task it reviewed and opens that
@@ -274,7 +274,10 @@ follow-up prompt attaches the findings only.
   the answer is ignored. Up to 50 findings are read; an unknown severity is
   treated as major.
 - **Check fixes** quotes the earlier findings and up to 12,000 characters of
-  the earlier instructions. The re-check repeats every unresolved finding with
+  the original review instructions. Repeated checks carry only outstanding findings.
+  When the workspace was at the same clean commit throughout the previous review,
+  the reviewer gets that commit as a starting point for checking repairs, including
+  uncommitted changes. If the history diverged, it checks the current files. The re-check repeats every unresolved finding with
   its original id, so the next **Check fixes** still includes it. Stave reads
   the requested IDs from the saved prompt, counts each once, and keeps
   missing or invalid checks as unchecked. Checks for unrequested IDs show a

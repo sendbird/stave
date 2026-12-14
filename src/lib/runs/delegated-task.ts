@@ -1,6 +1,7 @@
 import { i18n } from "@/i18n/runtime";
 import { z } from "zod";
 import {
+  RUN_QUEUED_CODE,
   RUN_RESPONSE_TEXT_MAX_CHARS,
   RunIdSchema,
   RunRecordSchema,
@@ -252,7 +253,7 @@ export const DelegateTaskToolInputSchema = z.object({
     "Optional reasoning-effort tier. Defaults to this task's effort when the child runs on the same provider, otherwise the automation default (`medium`). Clamped to what the child's provider and model accept (`ultra` is Codex-only; Claude steps it down to `max`).",
   ),
   lifecycle: DelegatedTaskLifecycleSchema.optional().describe(
-    "Omitted: saved-Agent assignments are supervised to accepted completion; model-only work is one-turn. Explicit `one-turn` ends after one turn; `detached` stays open for follow-ups. `supervised` requires agentConfigId and an assignment of at most 8000 characters. It can wait for usage resets and stop at its deadline or the loop ceiling.",
+    "Omitted: saved-Agent assignments are supervised to accepted completion; model-only work is one-turn. Explicit `one-turn` ends after one turn; `detached` stays open for follow-ups; once its turn ends its work counts as finished and needs no stop. `supervised` requires agentConfigId and an assignment of at most 8000 characters. It can wait for usage resets and stop at its deadline or the loop ceiling.",
   ),
   maxTurns: z.number().int().min(1).max(30).optional().describe("For supervised work only. Can cap the initial team reservation."),
   workspace: z
@@ -266,7 +267,7 @@ export const DelegateTaskToolInputSchema = z.object({
     ])
     .optional()
     .describe(
-      "Where the subagent runs. Defaults to a new worktree for a writer and this workspace for a read-only subagent or pinned work. A writer in this workspace is refused while another writing subagent runs here.",
+      "Where the subagent runs. Read-only or pinned work defaults to this workspace. Writers default to the saved agent's workspace setting, otherwise a new worktree. A writer in this workspace is refused while another writing subagent runs here.",
     ),
   title: z.string().optional().describe("Optional delegated task title."),
   delegationKey: z
@@ -286,7 +287,7 @@ export const DelegateTaskToolInputSchema = z.object({
     .literal("user-request")
     .optional()
     .describe(
-      "Set only when the user explicitly asked for this provider or model. Without it, a new subagent is refused on a provider whose account usage is exhausted, on a model whose own usage window is used up, and on a critical provider while the other one has room.",
+      "Set only when the user explicitly asked for this provider or model. It bypasses the usage queue for an exhausted account or model, or a critical account while the other provider has room. The daily usage ceiling still applies.",
     ),
   agentConfigId: z
     .string()
@@ -425,6 +426,13 @@ export const DELEGATED_TASK_STOPPED_REASON = ("Stopped from the parent task." /*
  */
 export const MCP_DELEGATION_FOLLOW_UP_WINDOW_MS = 24 * 60 * 60 * 1_000;
 export const MCP_DELEGATION_ANSWERED_CODE = "mcp-delegation-answered";
+/** A child turn ended: the receipt that completes a one-turn child and parks a detached one. */
+export const DELEGATED_TURN_COMPLETED_CODE = "child-turn-completed";
+/**
+ * How long a detached child whose turn ended stays open for a follow-up. After
+ * it the delegation is recorded completed, as a one-turn child is at once.
+ */
+export const DETACHED_FOLLOW_UP_WINDOW_MS = MCP_DELEGATION_FOLLOW_UP_WINDOW_MS;
 
 export const DelegatedTaskSummarySchema = z
   .object({
@@ -444,6 +452,8 @@ export const DelegatedTaskSummarySchema = z
     requestedModel: z.string().trim().min(1).max(200).optional(),
     requestedEffort: DelegatedTaskEffortSchema.optional(),
     mcpAnswerAt: z.string().datetime().optional(),
+    /** When a detached child's latest turn ended; absent while a turn runs. Kept once the open row is recorded completed. */
+    turnEndedAt: z.string().datetime().optional(),
     accountLabel: z.string().min(1).max(100).optional(),
     lifecycle: DelegatedTaskLifecycleSchema,
     phase: RunStatusSchema,
@@ -456,6 +466,8 @@ export const DelegatedTaskSummarySchema = z
     result: z.string().max(RUN_RESPONSE_TEXT_MAX_CHARS).optional(),
     /** When `result` was recorded; with `resultTurnId` it names that answer while the step moves on. */
     resultAt: z.string().datetime().optional(),
+    /** Only a recorded delivery to a parent turn confirms this exact answer. */
+    resultCarried: z.boolean().optional(),
     /** The child turn that produced `result`; absent on answers recorded before turns were kept. */
     resultTurnId: RunIdSchema.optional(),
     /** A supervised child whose run halted, paused or asked and waits for a person. */
@@ -508,8 +520,69 @@ export function delegatedTaskMcpAnswerAt(receipts: readonly RunReceiptRecord[], 
     delegatedTaskAnswerTurnId(receipt, step) === step.target?.turnId)?.timestamp ?? null;
 }
 
-export function isDelegatedTaskWorking(child: Pick<DelegatedTaskSummary, "phase" | "mcpAnswerAt">) {
-  return isActiveDelegatedTaskPhase(child.phase) && !child.mcpAnswerAt;
+/**
+ * When a detached child's latest turn ended, or null while one runs or is
+ * starting. A follow-up clears the step's turn id until its turn starts and
+ * the step then names the running turn, so only the turn that wrote the
+ * latest answer matches.
+ */
+export function delegatedTaskTurnEndedAt(receipts: readonly RunReceiptRecord[], step: RunStepRecord) {
+  if (!step.target?.turnId || (step.status !== "waiting" && step.status !== "completed")) return null;
+  return receipts.findLast((receipt) => receipt.type === "waiting" && receipt.executionId === step.executionId &&
+    receipt.detail?.code === DELEGATED_TURN_COMPLETED_CODE &&
+    delegatedTaskAnswerTurnId(receipt, step) === step.target?.turnId)?.timestamp ?? null;
+}
+
+/** When an open child answered its latest turn: its work is finished unless its parent follows up. */
+export function delegatedTaskFinishedAt(child: Pick<DelegatedTaskSummary, "mcpAnswerAt" | "turnEndedAt">) {
+  return child.mcpAnswerAt ?? child.turnEndedAt ?? null;
+}
+
+/**
+ * Work its parent still waits for. An open child whose turn ended (a detached
+ * helper between turns, an answered account delegation) is not: it neither
+ * holds a helper slot nor keeps its parent's stage from completing.
+ */
+export function isDelegatedTaskWorking(child: Pick<DelegatedTaskSummary, "phase" | "mcpAnswerAt" | "turnEndedAt">) {
+  return isActiveDelegatedTaskPhase(child.phase) && !delegatedTaskFinishedAt(child);
+}
+
+export { DelegationQueueHoldSchema, type DelegationQueueHold } from "../agent-runs/queue-hold";
+import type { DelegationQueueHold } from "../agent-runs/queue-hold";
+
+/** The reason a queued item shows while it waits, e.g. "Queued: the provider limit resets at 14:00." */
+export function describeDelegationQueueHold(hold: DelegationQueueHold, now: Date = new Date()): string {
+  switch (hold.kind) {
+    case "helper-slot": return i18n.t("workspace:delegatedTask.queuedHelperSlot");
+    case "run-paused": return i18n.t("workspace:delegatedTask.queuedRunPaused");
+    case "turn-in-progress": return i18n.t("workspace:delegatedTask.queuedTurnInProgress");
+    case "usage-limit": {
+      const at = hold.resetsAt ? new Date(hold.resetsAt) : null;
+      const limit = hold.scope === "account" ? i18n.t("workspace:delegatedTask.accountUsageLimit")
+        : hold.scope === "model" ? i18n.t("workspace:delegatedTask.modelUsageLimit")
+        : hold.scope === "daily" ? i18n.t("workspace:delegatedTask.dailyUsageLimit")
+        : null;
+      if (!at || Number.isNaN(at.getTime())) return limit
+        ? i18n.t("workspace:delegatedTask.queuedScopedLimitReset", { limit })
+        : i18n.t("workspace:delegatedTask.queuedLimitReset");
+      // The time alone when it is within a day, the day with it otherwise.
+      const time = at.toLocaleString(i18n.language, Math.abs(at.getTime() - now.getTime()) < 86_400_000
+        ? { hour: "2-digit", minute: "2-digit" } : { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+      return limit ? i18n.t("workspace:delegatedTask.queuedScopedLimitResetsAt", { limit, time })
+        : i18n.t("workspace:delegatedTask.queuedLimitResetsAt", { time });
+    }
+  }
+}
+
+/** A queued delegation's current reason: the latest queue receipt of a step that has not started. */
+function latestQueueReceipt(receipts: readonly RunReceiptRecord[], step: Pick<RunStepRecord, "executionId" | "status">) {
+  if (step.status !== "pending" || step.executionId) return null;
+  return receipts.findLast((receipt) => receipt.type === "waiting" && receipt.detail?.code === RUN_QUEUED_CODE) ?? null;
+}
+
+/** Whether a delegation waits in the queue: recorded, not started. */
+export function isQueuedDelegatedTask(child: Pick<DelegatedTaskSummary, "phase">) {
+  return child.phase === "pending";
 }
 
 /** A supervised child's run waits: for a person, or for a usage reset that resumes it on its own. */
@@ -522,7 +595,7 @@ function latestChildRunWait(receipts: readonly RunReceiptRecord[], step: Pick<Ru
 }
 
 export function delegatedTaskWaitingReason(receipts: readonly RunReceiptRecord[], step: Pick<RunStepRecord, "executionId" | "status">): string | null {
-  return latestChildRunWait(receipts, step)?.detail?.message ?? null;
+  return (latestChildRunWait(receipts, step) ?? latestQueueReceipt(receipts, step))?.detail?.message ?? null;
 }
 
 /** Whether a supervised child's run waits for a person rather than a usage reset. */
@@ -672,6 +745,8 @@ export function toDelegatedTaskSummary(args: {
   resultReceipt?: Pick<RunReceiptRecord, "timestamp" | "detail" | "type" | "idempotencyKey" | "executionId"> | null;
   waitingReason?: string | null;
   mcpAnswerAt?: string | null;
+  /** `delegatedTaskTurnEndedAt`. */
+  turnEndedAt?: string | null;
   /** `delegatedTaskWaitsForPerson`. */
   waitsForPerson?: boolean;
 }): DelegatedTaskSummary | null {
@@ -723,6 +798,7 @@ export function toDelegatedTaskSummary(args: {
     providerId: step.target.providerId,
     ...requested,
     ...(args.mcpAnswerAt ? { mcpAnswerAt: args.mcpAnswerAt } : {}),
+    ...(args.turnEndedAt ? { turnEndedAt: args.turnEndedAt } : {}),
     ...(acceptedDetail?.targetAccountLabel ? { accountLabel: acceptedDetail.targetAccountLabel } : {}),
     lifecycle: acceptedDetail?.agentRunId ? "supervised" : resolveDelegatedTaskLifecycle(run.policy),
     ...(acceptedDetail?.agentRunId ? { agentRunId: acceptedDetail.agentRunId } : {}),
@@ -839,9 +915,10 @@ export function describeDelegatedTaskRejection(reason: DelegatedTaskRejectionRea
 export function resolveDelegatedTaskControls(child: DelegatedTaskSummary) {
   const active = isActiveDelegatedTaskPhase(child.phase);
   return {
-    // A supervised child's Run that stopped for a person takes its manager's reply on that stage.
+    // A supervised child's Run that waits takes its manager's reply on that stage: at once when it stopped for a person and
+    // can take a turn, otherwise from the queue once its pause, its usage reset or its turn in progress has cleared.
     canFollowUp: child.phase === "waiting" && (child.lifecycle === "detached" || Boolean(child.mcpAnswerAt) ||
-      (child.lifecycle === "supervised" && child.waitsForPerson === true && Boolean(child.agentRunId))),
+      (child.lifecycle === "supervised" && Boolean(child.agentRunId))),
     canStop: active,
     canDetach: active && child.lifecycle !== "supervised",
     canRetry:

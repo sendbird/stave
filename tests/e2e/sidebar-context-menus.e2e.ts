@@ -64,17 +64,30 @@ test("right-clicking a workspace row offers the same actions as its row menu", a
   const openButton = workspaceRow.getByRole("button", { name: "Open workspace Default" });
   await openButton.click({ button: "right" });
   // The default workspace cannot be archived, so neither menu offers Archive.
-  await expect.poll(() => menuItems(page)).toEqual(["Task History", "Settings"]);
+  await expect.poll(() => menuItems(page)).toEqual(["Task History", "Pause completion alerts for 1 hour", "Settings"]);
   await captureMenu(page, "sidebar-workspace-context-menu");
   await page.keyboard.press("Escape");
   await expect(page.getByRole("menu")).toHaveCount(0);
   await workspaceRow.hover();
   await sidebar.getByTestId("workspace-actions-scale-workspace-0").click();
-  await expect.poll(() => menuItems(page)).toEqual(["Task History", "Settings"]);
+  await expect.poll(() => menuItems(page)).toEqual(["Task History", "Pause completion alerts for 1 hour", "Settings"]);
   await page.keyboard.press("Escape");
   await openButton.click({ button: "right" });
   await page.getByRole("menuitem", { name: "Settings" }).click();
   await expect(page.getByRole("dialog")).toBeVisible();
+});
+
+test("a completion pause can be resumed from either workspace menu", async ({ page }) => {
+  const { sidebar } = await seed(page);
+  const row = sidebar.locator('[data-workspace-item="scale-workspace-0"]');
+  await row.click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Pause completion alerts for 1 hour" }).click();
+  await expect(page.getByText("Approvals, questions and failures still notify you.")).toBeVisible();
+  await row.hover();
+  await sidebar.getByTestId("workspace-actions-scale-workspace-0").click();
+  await page.getByRole("menuitem", { name: /Resume completion alerts .*\d+:\d+/ }).click();
+  await row.click({ button: "right" });
+  await expect(page.getByRole("menuitem", { name: "Pause completion alerts for 1 hour" })).toBeVisible();
 });
 
 test("right-clicking an inline workspace name keeps the draft in the editor", async ({ page }) => {

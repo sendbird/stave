@@ -9,7 +9,7 @@ import { buildTarsInsightsFixtures } from "../src/dev/tars-preview/tars-insights
 import { buildTarsTrayFixtures } from "../src/dev/tars-preview/tars-fixtures";
 import { TARS_DEFAULT_BRANCH_NAMING_RULE } from "../src/lib/tars/branch-name";
 import { TARS_IDENTITY_UNSAVED_AT } from "../src/lib/tars/default-instructions";
-import { TARS_PLANNER_HISTORY_MESSAGES, buildTarsKnowledge } from "../src/lib/tars/knowledge";
+import { TARS_PLANNER_EARLIER_MESSAGES, TARS_PLANNER_HISTORY_MESSAGES, buildTarsKnowledge } from "../src/lib/tars/knowledge";
 import { aggregateTarsUsage, tarsUsageWindows, type TarsUsageReport } from "../src/lib/tars/usage";
 
 afterEach(() => applyAppLocale("en"));
@@ -78,7 +78,8 @@ describe("What Tars knows", () => {
     expect(html).toContain(">preview<");
     expect(html).toContain("/tmp/preview-docs");
     // The honest line carries the planner's own number.
-    expect(html).toContain(`only the last ${TARS_PLANNER_HISTORY_MESSAGES} messages of this conversation`);
+    expect(html).toContain(`excerpts from the last ${TARS_PLANNER_HISTORY_MESSAGES} messages of this conversation`);
+    expect(html).toContain(`preceding ${TARS_PLANNER_EARLIER_MESSAGES} messages`);
     expect(html).toContain("saves no memories from the conversation");
     // Both everywhere items offer the existing editor.
     expect(html.match(/data-tars-knows-edit="(instructions|agents)"/g)).toHaveLength(2);
@@ -160,6 +161,7 @@ describe("What Tars knows", () => {
     expect(html).toContain("저장소별");
     expect(html).toContain("Tars가 기억하지 않는 것");
     expect(html).toContain(`최근 메시지 ${TARS_PLANNER_HISTORY_MESSAGES}개`);
+    expect(html).toContain(`그 앞의 메시지 ${TARS_PLANNER_EARLIER_MESSAGES}개`);
     const memory = renderToStaticMarkup(createElement(TarsRepositoryMemoryPanel, { state: await memoriesOf(true), onReload: noop, onSave: saved, onRemove: saved }));
     expect(memory).toContain("사용 중인 메모리 3개");
     expect(memory).toContain("아직 사용하지 않음");

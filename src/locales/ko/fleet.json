@@ -1,4 +1,41 @@
 {
+  "bridge": {
+    "nextResult": "다음 결과",
+    "changed": "실행 상태가 바뀌었거나 재개하지 못했습니다. 현재 상태를 확인하세요.",
+    "continue": "대화 이어가기",
+    "switchProject": "브리지에서 프로젝트 전환",
+    "otherProject": "대화를 이어가려면 이 작업의 프로젝트로 전환하세요.",
+    "openForReply": "대화를 불러오지 못했습니다. 작업을 열어 이어서 요청하세요.",
+    "caughtUp": "이 목록에 남은 일이 없습니다.",
+    "resetHint": "다른 작업도 확인해 보세요.",
+    "start": "작업 공간에서 대화를 시작하면 여기에 표시됩니다.",
+    "next": "다음 요청",
+    "followUp": "결과에 이어서 요청하기",
+    "send": "후속 요청 보내기",
+    "noResume": "자동 재개 예약 없음",
+    "scheduled": "{{time}}에 자동 확인",
+    "retry": "일부 작업을 불러오지 못했습니다. 다시 시도",
+    "search": "대화, 브랜치, 프로젝트 검색",
+    "latest": "최근 결과 확인",
+    "previous": "이전 결과 보기",
+    "reviewed": "검토함",
+    "label": "상태별 대화",
+    "all": "전체 보기",
+    "attention": "내가 할 일",
+    "progress": "진행 상황",
+    "results": "확인할 결과",
+    "problems": "미해결 문제",
+    "back": "목록으로",
+    "show": "요청 보기",
+    "run": "실행 {{id}}",
+    "review": "검토 마침",
+    "checking": "확인 중…",
+    "empty": "일치하는 대화가 없습니다.",
+    "pick": "대화를 선택하면 요청과 진행 상황, 결과를 확인할 수 있습니다.",
+    "withPrs_other": "{{label}} {{conversations}} · PR {{count}}건",
+    "requests_other": "요청 {{count}}건",
+    "pullRequests_other": "연결된 대화가 없는 PR {{count}}건"
+  },
   "fleetAttentionInbox": {
     "markReviewed": "읽음 표시",
     "markRead": "읽음 표시",
@@ -60,8 +97,8 @@
     "reviewWasNotSavedRetry": "읽음 상태를 저장하지 못했습니다. 다시 시도하세요.",
     "snoozeWasNotSavedRetry": "알림 미루기를 저장하지 못했습니다. 다시 시도합니다.",
     "snoozedItemsWereNotRestoredRetry": "미룬 항목을 복원하지 못했습니다. 다시 시도합니다.",
-    "fleetView": "Fleet 보기",
-    "fullWorkQueue": "전체 작업 대기열, 사용자 조치가 필요한 항목부터",
+    "fleetView": "브리지",
+    "fullWorkQueue": "여러 작업 공간의 요청에 답하고 결과를 확인하세요.",
     "noAgentTurnsInFlight": "실행 중인 에이전트 턴 없음",
     "valueShown": " · {{visibleCount}}개 표시됨",
     "openNextItem": "다음 항목 열기",
@@ -70,7 +107,7 @@
     "checkingQueue": "확인 중…",
     "queueNotFullyChecked": "일부 확인 못 함",
     "results": "에이전트 성과",
-    "closeFleetView": "Fleet 보기 닫기",
+    "closeFleetView": "브리지 닫기",
     "retryResultReviews": "결과 검토 다시 시도",
     "findWorkspaceBranchOrTask": "작업 찾기",
     "searchWorkspacesBranchesOrTasks": "작업 찾기",
@@ -89,7 +126,7 @@
     "unusedDefaultsHidden_other": "미사용 기본 워크스페이스 {{count}}개 제외됨",
     "pendingResultsLimit": "안 읽은 결과 {{count}}개 중 최신 200개를 표시합니다. 전체 결과 기록을 보려면 작업을 여세요.",
     "accessibility": {
-      "closeFleetView": "Fleet 보기 닫기"
+      "closeFleetView": "브리지 닫기"
     },
     "expandRepository": "{{name}} 펼치기",
     "collapseRepository": "{{name}} 접기",
@@ -155,7 +192,7 @@
     "cumulativeUsageFromValuePersistedMessagevalue_other": "저장된 메시지 {{count}}개의 누적 사용량입니다."
   },
   "sidebarWorkQueue": {
-    "openFullView": "Fleet 보기에서 전체 작업 대기열 열기",
+    "openFullView": "브리지에서 대화 보기",
     "snoozed": "미뤄 둠",
     "settled": "정리됨"
   },
@@ -179,7 +216,7 @@
     "message32": "동작을 보내기 전에 턴이 변경되었습니다. 최신 작업 상태를 확인하세요.",
     "message33": "이 요청에 이미 응답했거나 요청이 만료되었습니다. 최신 작업 상태를 확인하세요.",
     "message34": "동작을 보내기 전에 요청 식별자가 변경되었습니다. 최신 작업 상태를 확인하세요.",
-    "message35": "미뤄 둔 Fleet 항목을 불러오지 못했습니다."
+    "message35": "미뤄 둔 브리지 항목을 불러오지 못했습니다."
   },
   "attention": {
     "agentRunPausedNeedsAttention": "실행이 일시 중지되어 결정이 필요합니다. Task에서 사유를 확인하고 계속해 주세요.",
@@ -413,7 +450,8 @@
     "openInTars": "Tars에서 열기",
     "openInTarsLabel": "Tars에서 {{title}} 열기",
     "ask": "Tars의 질문: {{question}}",
-    "unverifiedCompletion": "Stave가 이 작업의 완료를 확인하지 못했습니다. Tars에서 어떻게 할지 고르세요."
+    "unverifiedCompletion": "Stave가 이 작업의 완료를 확인하지 못했습니다. Tars에서 어떻게 할지 고르세요.",
+    "publishFailed": "이 결과를 게시하지 못했습니다: {{reason}} Tars에서 다시 시도해 주세요."
   },
   "owner": {
     "tars": "Tars",
@@ -430,7 +468,7 @@
     "labelWithValue": "담당: {{value}}"
   },
   "focus": {
-    "workspaceNotLoaded": "작업의 워크스페이스를 아직 불러오지 않아 Fleet에서 표시할 수 없습니다. 잠시 후 다시 시도하세요."
+    "workspaceNotLoaded": "작업의 워크스페이스를 아직 불러오지 않아 브리지에서 표시할 수 없습니다. 잠시 후 다시 시도하세요."
   },
   "selection": {
     "selectTask": "{{title}} 선택",

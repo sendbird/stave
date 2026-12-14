@@ -10,6 +10,8 @@ import type {
 
 /** Fewest and most options a question can have and still be answered in a row. */
 export const FLEET_SHORT_QUESTION_OPTIONS = { min: 2, max: 6 } as const;
+/** The same for the notification bell, and the most options the Tars dock offers for a question asked in a task. */
+export const BELL_SHORT_QUESTION_OPTIONS = { min: 1, max: 4 } as const;
 
 export interface FleetShortQuestionOption {
   label: string;

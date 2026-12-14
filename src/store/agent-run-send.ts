@@ -28,6 +28,7 @@ import {
   updatePendingAutoRoute,
 } from "@/store/pending-auto-routing-store";
 import { buildClearedPromptDraft, hasPromptDraftPayload } from "@/store/prompt-draft-state";
+import type { WorkspaceSessionState } from "@/store/workspace-session-state";
 import type { PromptDraft } from "@/types/chat";
 import { selectedProviderAccount, type ProviderAccountSelection } from "@/lib/providers/provider-account-selection";
 import { buildAgentRunAccountPool, isPoolableAccount } from "@/lib/agent-runs/account-pool";
@@ -55,8 +56,8 @@ export interface AgentRunBridge {
   } | null | undefined;
   /** Whether the run recorded the turn as the user's own (not one of its automatic turns). */
   isUserTurn?: (agentRunId: string, turnId: string) => boolean;
-  /** Resolve unknown workspace state before deciding whether to start a run. */
-  ensureWorkspaceLoaded?: (workspaceId: string) => Promise<void>;
+  /** Resolve unknown run state for the task, including in a background workspace. */
+  resolveActiveAgentRun?: (workspaceId: string, taskId: string) => Promise<ReturnType<AgentRunBridge["activeAgentRun"]>>;
   start: (input: AgentRunStartArgs) => Promise<AgentRunCommandResponse>;
   cancel: (agentRunId: string) => Promise<AgentRunCommandResponse>;
   /**
@@ -103,6 +104,7 @@ type AgentRunSendArgs = {
   queuedTurnId?: string;
   turnOrigin: "conversation" | "utility";
   preservePromptDraft?: boolean;
+  persistRecoveredDraft?: (session: WorkspaceSessionState) => void;
   /** The accounts this send runs on (a queued send's are captured at enqueue). */
   accounts?: ProviderAccountSelection;
   now?: Date;
@@ -155,6 +157,20 @@ type RecoveryState = Pick<
   | "workspaceRuntimeCacheById"
 >;
 
+function patchAgentRunDraft(state: RecoveryState, workspaceId: string, taskId: string, draft: PromptDraft): Partial<AppState> {
+  if (state.activeWorkspaceId === workspaceId) {
+    return { promptDraftByTask: { ...state.promptDraftByTask, [taskId]: draft } };
+  }
+  const cached = state.workspaceRuntimeCacheById[workspaceId];
+  if (!cached) return {};
+  return {
+    workspaceRuntimeCacheById: {
+      ...state.workspaceRuntimeCacheById,
+      [workspaceId]: { ...cached, promptDraftByTask: { ...cached.promptDraftByTask, [taskId]: draft } },
+    },
+  };
+}
+
 /**
  * Whether the task is still open in the app: listed and not archived where its
  * workspace's tasks are loaded, else still owned by the workspace (closing a
@@ -187,24 +203,18 @@ export function recoverUnsentAgentRunPrompt(
   },
 ): Partial<AppState> {
   if (!isTaskStillOpen(state, args.workspaceId, args.taskId)) return {};
-  const current = state.promptDraftByTask[args.taskId];
-  if (
-    args.submittedDraft &&
-    state.activeWorkspaceId === args.workspaceId &&
-    (!current || !hasPromptDraftPayload(current))
-  ) {
-    return {
-      promptDraftByTask: {
-        ...state.promptDraftByTask,
-        [args.taskId]: {
-          ...buildClearedPromptDraft(current ?? args.submittedDraft),
-          text: args.submittedDraft.text,
-          attachedFilePaths: args.submittedDraft.attachedFilePaths,
-          attachments: args.submittedDraft.attachments,
-          promptBatch: args.submittedDraft.promptBatch,
-        },
-      },
-    };
+  const drafts = state.activeWorkspaceId === args.workspaceId
+    ? state.promptDraftByTask
+    : state.workspaceRuntimeCacheById[args.workspaceId]?.promptDraftByTask;
+  const current = drafts?.[args.taskId];
+  if (args.submittedDraft && drafts && (!current || !hasPromptDraftPayload(current))) {
+    return patchAgentRunDraft(state, args.workspaceId, args.taskId, {
+      ...buildClearedPromptDraft(current ?? args.submittedDraft),
+      text: args.submittedDraft.text,
+      attachedFilePaths: args.submittedDraft.attachedFilePaths,
+      attachments: args.submittedDraft.attachments,
+      promptBatch: args.submittedDraft.promptBatch,
+    });
   }
   const recoveryDraft = args.recoveryDraft ?? args.submittedDraft;
   return {
@@ -266,13 +276,10 @@ export function prepareAgentRunForSend(
   let submittedDraft: PromptDraft | undefined;
   if (!args.preservePromptDraft && !args.queued) {
     args.set((state) => {
-      submittedDraft = state.promptDraftByTask[args.taskId];
-      return {
-        promptDraftByTask: {
-          ...state.promptDraftByTask,
-          [args.taskId]: buildClearedPromptDraft(state.promptDraftByTask[args.taskId]),
-        },
-      };
+      submittedDraft = state.activeWorkspaceId === args.workspaceId
+        ? state.promptDraftByTask[args.taskId]
+        : state.workspaceRuntimeCacheById[args.workspaceId]?.promptDraftByTask[args.taskId];
+      return patchAgentRunDraft(state, args.workspaceId, args.taskId, buildClearedPromptDraft(submittedDraft));
     });
   }
   // The row the run will write: the assignment, its instructions to come.
@@ -285,12 +292,25 @@ export function prepareAgentRunForSend(
   });
   const needsLoad = active === undefined;
   if (needsLoad) resolvingRunTasks.add(args.taskId);
+  const recoverPrompt = (reason: string | null) => {
+    let backgroundSession: WorkspaceSessionState | undefined;
+    args.set((state) => {
+      const patch = recoverUnsentAgentRunPrompt(state, {
+        workspaceId: args.workspaceId, taskId: args.taskId, prompt: args.prompt,
+        submittedDraft, recoveryDraft, reason,
+      });
+      backgroundSession = patch.workspaceRuntimeCacheById?.[args.workspaceId];
+      return patch.promptDraftByTask
+        ? { ...patch, promptDraftPersistenceVersion: state.promptDraftPersistenceVersion + 1 }
+        : patch;
+    });
+    if (backgroundSession) args.persistRecoveredDraft?.(backgroundSession);
+  };
   return async () => {
     const response = await Promise.resolve().then(async () => {
       if (needsLoad) {
         try {
-          await activeBridge.ensureWorkspaceLoaded?.(args.workspaceId);
-          const loaded = activeBridge.activeAgentRun(args.workspaceId, args.taskId);
+          const loaded = await activeBridge.resolveActiveAgentRun?.(args.workspaceId, args.taskId);
           if (loaded === undefined) throw new Error(i18n.t(UNSENT_RUN_REASON));
           if (loaded) {
             if (ownsRow) endPendingAutoRoute({ taskId: args.taskId, id: pendingId });
@@ -327,10 +347,7 @@ export function prepareAgentRunForSend(
     if (!response.ok || !response.agentRun) {
       if (ownsRow) endPendingAutoRoute({ taskId: args.taskId, id: pendingId });
       const message = response.message ?? i18n.t("agentRuns:agentRunSend.unsentReason");
-      args.set((state) => recoverUnsentAgentRunPrompt(state, {
-        workspaceId: args.workspaceId, taskId: args.taskId, prompt: args.prompt,
-        submittedDraft, recoveryDraft, reason: message,
-      }));
+      recoverPrompt(message);
       toast.warning(i18n.t("agentRuns:agentRunSend.copy"), { description: message });
       return { status: "blocked", message };
     }
@@ -348,16 +365,7 @@ export function prepareAgentRunForSend(
       activeBridge.watchFirstPrompt({ workspaceId: args.workspaceId, taskId: args.taskId, agentRunId }, (end) => {
         endPendingAutoRoute({ taskId: args.taskId, id: pendingId });
         if (end.outcome !== "ended") return;
-        args.set((state) =>
-          recoverUnsentAgentRunPrompt(state, {
-            workspaceId: args.workspaceId,
-            taskId: args.taskId,
-            prompt: args.prompt,
-            submittedDraft,
-            recoveryDraft,
-            reason: end.reason,
-          }),
-        );
+        recoverPrompt(end.reason);
       });
     }
     return { status: "run-started", taskId: args.taskId, workspaceId: args.workspaceId, agentRunId };

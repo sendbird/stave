@@ -4,7 +4,7 @@ import { expect, test, type Page } from "@playwright/test";
  * The Task panel on the preview, at rail width: the state on one line (one
  * status function decides it), what the user must do only while something
  * waits, the result or why it stopped, the conditions still open, and the
- * record views one tab at a time, Activity first. A past turn picked under
+ * record views one tab at a time, Overview first. A past turn picked under
  * Activity moves the state with it.
  */
 const COPY = {
@@ -65,6 +65,12 @@ for (const [lang, theme, density, width, label] of [
     await expect(evidence).toBeVisible();
     await expect(evidence).toContainText("The package registry returned HTTP 503");
     await page.evaluate(() => document.fonts.ready.then(() => undefined));
+    const actions = frame.getByTestId("agent-run-panel");
+    const size = density === "compact" ? "24px" : "28px";
+    const menu = actions.getByRole("button", { name: lang === "en" ? "More run actions" : "실행 추가 동작" });
+    await expect(menu).toHaveCSS("height", size);
+    await expect(menu).toHaveCSS("width", size);
+    await expect(actions.getByRole("button", { name: lang === "en" ? "Pause" : "일시 중지", exact: true })).toHaveCSS("height", size);
     expect(await evidence.evaluate((line) => line.scrollWidth)).toBeLessThanOrEqual(
       await evidence.evaluate((line) => line.clientWidth) + 1,
     );
@@ -77,7 +83,7 @@ for (const lang of ["en", "ko"] as const) {
     test(`a failed last turn reads Stopped with its reason and opens on that failure (${lang}, ${theme})`, async ({ page }) => {
       const frame = await open(page, `task=plain&lang=${lang}&theme=${theme}`);
       await expect(frame.getByRole("tablist")).toHaveCount(1);
-      await expect(frame.getByRole("tab")).toHaveCount(5);
+      await expect(frame.getByRole("tab")).toHaveCount(3);
       await expect(frame.locator("details[data-testid='task-details']")).toHaveCount(0);
       const state = frame.getByTestId("task-state");
       await expect(state).toContainText(copy.stopped);
@@ -86,7 +92,8 @@ for (const lang of ["en", "ko"] as const) {
       await expect(state).not.toContainText(copy.finished);
       const result = frame.getByRole("region", { name: copy.result });
       await expect(result).toContainText("Stream closed before the turn finished.");
-      // Opened on that failure: Activity is selected, on the failed turn's record.
+      await expect(frame.getByTestId("task-section-steps")).toHaveAttribute("aria-selected", "true");
+      await result.getByRole("button", { name: lang === "en" ? "View activity" : "활동 기록 보기" }).click();
       await expect(frame.getByTestId("task-section-activity")).toHaveAttribute("aria-selected", "true");
       await expect(frame.getByTestId("turn-record")).toBeVisible();
       // Removed: the list/timeline switch, the approval tallies and the record's internal notes.
@@ -104,23 +111,26 @@ for (const lang of ["en", "ko"] as const) {
     const result = frame.getByRole("region", { name: copy.result });
     await expect(result.getByRole("link", { name: new RegExp(copy.pr) })).toBeVisible();
     await expect(result.getByRole("button", { name: copy.showAnswer })).toBeVisible();
-    await expect(frame.getByTestId("task-section-activity")).toHaveAttribute("aria-selected", "true");
+    await expect(frame.getByTestId("task-section-steps")).toHaveAttribute("aria-selected", "true");
   });
 
-  test(`a running agent run lists only open conditions and shows its steps under Steps (${lang})`, async ({ page }) => {
+  test(`a running agent run lists only open conditions and shows its stages in Overview (${lang})`, async ({ page }) => {
     const frame = await open(page, `task=agent-run&lang=${lang}`);
     await expect(frame.getByTestId("task-state")).toContainText(copy.working);
     const remaining = frame.getByRole("region", { name: copy.remaining });
     await expect(remaining).toContainText("The default page size is documented");
     await expect(remaining).not.toContainText("/users accepts limit and offset");
     await expect(frame.getByRole("region", { name: copy.result })).toHaveCount(0);
-    // The live turn's steps are on screen without opening anything.
-    await expect(frame.getByRole("tabpanel").getByText("bun test tests/users", { exact: false }).first()).toBeVisible();
-    await expect(frame.getByTestId("agent-run-panel")).toHaveCount(0);
-    await frame.getByTestId("task-section-steps").click();
     await expect(frame.getByTestId("agent-run-panel")).toBeVisible();
-    // The run's stages are listed once: no badge row or stage track repeats the state.
-    await expect(frame.getByTestId("agent-run-panel").locator("[data-stage-track]")).toHaveCount(0);
+    await expect(frame.getByTestId("agent-run-panel").locator("[data-stage-track]")).toHaveCount(1);
+    const stages = frame.getByRole("button", { name: lang === "en" ? "Stage details" : "단계별 세부 정보", exact: true });
+    await expect(stages).toHaveAttribute("aria-expanded", "true");
+    await stages.click();
+    await expect(stages).toHaveAttribute("aria-expanded", "false");
+    await stages.click();
+    await frame.getByTestId("task-section-activity").click();
+    await expect(frame.getByTestId("agent-run-panel")).toHaveCount(0);
+    await expect(frame.getByRole("tabpanel").getByText("bun test tests/users", { exact: false }).first()).toBeVisible();
   });
 
   test(`a pending question puts the answer first (${lang})`, async ({ page }) => {
@@ -133,9 +143,14 @@ for (const lang of ["en", "ko"] as const) {
   test(`picking an earlier turn moves the title and state to that turn (${lang})`, async ({ page }) => {
     const frame = await open(page, `task=plain&lang=${lang}`);
     await expect(frame.getByTestId("task-state")).toContainText(copy.stopped);
+    await frame.getByTestId("task-section-activity").click();
     await frame.getByTestId("turn-history-bar").getByRole("combobox").click();
     await page.getByRole("option", { name: /Look at the settings sidebar spacing/ }).click();
     await expect(frame.getByTestId("task-state-title")).toContainText(copy.earlier);
+    await expect(frame.getByTestId("task-state")).toContainText(copy.finished);
+    await frame.getByTestId("task-section-steps").click();
+    await expect(frame.getByTestId("task-state")).toContainText(copy.stopped);
+    await frame.getByTestId("task-section-activity").click();
     await expect(frame.getByTestId("task-state")).toContainText(copy.finished);
     await frame.getByRole("button", { name: copy.latest }).click();
     await expect(frame.getByTestId("task-state-title")).toHaveCount(0);
@@ -191,7 +206,7 @@ for (const [lang, theme, panelWidth, density] of [["en", "light", 420, "regular"
     await page.goto(`/?stavePreview=task-panel&task=agent-run&background=1&panelWidth=${panelWidth}&lang=${lang}&theme=${theme}&density=${density}`);
     const frame = page.getByTestId("task-panel-frame");
     await frame.getByTestId("task-section-background").click();
-    const section = frame.getByRole("tabpanel", { name: lang === "en" ? "Background" : "백그라운드", exact: true });
+    const section = frame.getByRole("region", { name: lang === "en" ? "Background" : "백그라운드", exact: true });
     const rows = section.getByTestId("background-task-row");
     await expect(rows).toHaveCount(3);
     await expect(rows.nth(0)).toContainText(lang === "en" ? "Provider confirmed" : "프로바이더 확인");

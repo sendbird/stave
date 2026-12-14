@@ -76,6 +76,7 @@ export interface DelegatedTaskHostPortDependencies {
     runtimeOptions: ReturnType<typeof buildDelegatedTaskRuntimeOptions>;
   }) => Promise<{ turnId: string }>;
   stopTask: (args: {
+    expectedTurnId: string;
     workspaceId: string;
     taskId: string;
   }) => Promise<unknown>;

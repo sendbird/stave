@@ -4,6 +4,8 @@ import { parseAgentRunTurnStartFailure } from "@/lib/agent-runs/turn-start-failu
 import { TARS_MESSAGE_FAILURE_TEXT, TarsMessageFailureCodeSchema, type TarsMessage, type TarsMessageFailureCode } from "./conversation";
 import { TarsDetailCodeSchema, type TarsDetailCode, type TarsResponsibility } from "./types";
 import { hasEndedTarsExecution } from "./continuation";
+import { tarsMergeArchiveKeptReasons } from "./merge-archive";
+import { classifyTarsMessageFailure, type TarsMessageFailureKind } from "./message-failure";
 
 /** The fields a detail line reads; a responsibility and an activity entry both carry them. */
 export type TarsDetailFields = Pick<TarsResponsibility, "detail" | "detailCode" | "detailParams">;
@@ -35,7 +37,11 @@ const DETAIL_KEYS = {
   turnStartFailed: "shell:tars.detail.turnStartFailed",
   followingUserRun: "shell:tars.detail.followingUserRun",
   userRunEnded: "shell:tars.detail.userRunEnded",
+  userRunReportedCompletion: "shell:tars.detail.userRunReportedCompletion",
   finishedByUser: "shell:tars.detail.finishedByUser",
+  userRunAfterPublication: "shell:tars.detail.userRunAfterPublication",
+  userTurnInTask: "shell:tars.detail.userTurnInTask",
+  stoppedInTask: "shell:tars.detail.stoppedInTask",
 } as const satisfies Record<TarsDetailCode, I18nKey>;
 
 /** A run's own pause reason, more specific than the generic "paused" sentence. */
@@ -100,17 +106,33 @@ const FAILURE_KEYS = {
   agentsUnavailable: "shell:tars.messageFailure.agentsUnavailable",
 } as const satisfies Record<TarsMessageFailureCode, I18nKey>;
 
-/** A message saved before failure codes existed is recognized by its fixed English diagnostic. */
+/**
+ * A message saved before failure codes existed is recognized by its fixed
+ * English diagnostic; a reasoning failure's diagnostic continues with its cause.
+ */
 function legacyFailureCode(error: string): TarsMessageFailureCode | null {
   for (const code of TarsMessageFailureCodeSchema.options) if (TARS_MESSAGE_FAILURE_TEXT[code] === error) return code;
-  return null;
+  return error.startsWith(`${TARS_MESSAGE_FAILURE_TEXT.reasoningFailed} `) ? "reasoningFailed" : null;
 }
 
-/** The translated reason a conversation message failed, or null when it did not. */
+/** A reasoning failure says why it stopped and the way on that fits that cause (`classifyTarsMessageFailure`). */
+const REASONING_FAILURE_KEYS = {
+  tooLong: "shell:tars.messageFailure.tooLong",
+  unreadable: "shell:tars.messageFailure.unreadable",
+  signIn: "shell:tars.messageFailure.signIn",
+  usageLimit: "shell:tars.messageFailure.usageLimit",
+  modelUnavailable: "shell:tars.messageFailure.modelUnavailable",
+  unavailable: "shell:tars.messageFailure.unavailable",
+  refused: "shell:tars.messageFailure.refused",
+  other: "shell:tars.messageFailure.reasoningFailed",
+} as const satisfies Record<TarsMessageFailureKind, I18nKey>;
+
+/** The translated reason a conversation message failed, with what to do next, or null when it did not. */
 export function describeTarsMessageFailure(message: Pick<TarsMessage, "error" | "errorCode">): string | null {
   if (message.error === null) return null;
   const code = TarsMessageFailureCodeSchema.safeParse(message.errorCode);
   const known = code.success ? code.data : legacyFailureCode(message.error);
+  if (known === "reasoningFailed") return i18n.t(REASONING_FAILURE_KEYS[classifyTarsMessageFailure(message.error)]);
   return known ? i18n.t(FAILURE_KEYS[known]) : message.error;
 }
 
@@ -138,4 +160,32 @@ export function describeTarsQueueWait(row: Pick<TarsResponsibility, "state" | "q
   if (ended && wait?.code === "unknown") return null;
   if (wait?.code === "capacity") return i18n.t("shell:tars.queueWait.capacity", { active: wait.active, limit: wait.limit });
   return i18n.t(wait?.code === "storageBusy" ? "shell:tars.queueWait.storageBusy" : "shell:tars.queueWait.unknown");
+}
+
+const MERGE_ARCHIVE_REASON_KEYS = {
+  requesterWorkspace: "shell:tars.mergeArchive.reasons.requesterWorkspace",
+  sharedWithActiveWork: "shell:tars.mergeArchive.reasons.sharedWithActiveWork",
+  otherOpenTask: "shell:tars.mergeArchive.reasons.otherOpenTask",
+} as const satisfies Record<string, I18nKey>;
+
+/**
+ * Why Tars left a work's execution workspace open after its pull request
+ * merged, as a list of reasons; null unless the workspace was kept
+ * (`merge-archive.ts`). A cleanup blocker reads as Clean up workspaces names
+ * it; a code neither list knows reads as a failed check.
+ */
+export function describeTarsMergeArchiveReasons(row: Parameters<typeof tarsMergeArchiveKeptReasons>[0]): string | null {
+  const codes = tarsMergeArchiveKeptReasons(row);
+  if (!codes) return null;
+  const other = i18n.t("shell:tars.mergeArchive.reasons.other");
+  const reasons = codes.map((code) => Object.hasOwn(MERGE_ARCHIVE_REASON_KEYS, code)
+    ? i18n.t(MERGE_ARCHIVE_REASON_KEYS[code as keyof typeof MERGE_ARCHIVE_REASON_KEYS])
+    : i18n.t(`workspace:cleanupCenter.reasons.${code}`, { defaultValue: other }));
+  return [...new Set(reasons.length ? reasons : [other])].join(", ");
+}
+
+/** The same reasons as a sentence that also says where to archive the workspace by hand; the card's detail shows it. */
+export function describeTarsMergeArchiveNote(row: Parameters<typeof tarsMergeArchiveKeptReasons>[0]): string | null {
+  const reasons = describeTarsMergeArchiveReasons(row);
+  return reasons === null ? null : i18n.t("shell:tars.mergeArchive.kept", { reasons });
 }

@@ -593,7 +593,7 @@ export function describeQueueLine(args: {
     return {
       countLabel: i18n.t("session:remaining.presentationCopy339", { v1: args.items.length }),
       preview: summarizeQueuedTurnText(front),
-      pausedLabel: "paused",
+      pausedLabel: i18n.t("composer:editing.paused"),
       // The limit line above owns Resume; a second copy here would compete.
       frontAction: null,
       hint: i18n.t("composer:composerShelfUtils.hint2"),

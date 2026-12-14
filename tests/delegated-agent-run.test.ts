@@ -41,7 +41,7 @@ const request = (patch = {}) => ({ repositoryPath: "/tmp/stave", parentWorkspace
   delegationKey: "assignment", prompt: "Review and verify the change.", providerId: "codex", agentConfigId: agent.id,
   workspace: { mode: "same-workspace" }, access: "read-only", ...patch });
 
-function harness(providerId: "claude-code" | "codex" = "codex", options: { agent?: AgentConfig; adaptive?: boolean; accountProfileId?: string; routing?: boolean; explicitAuto?: boolean; pinnedRoot?: boolean; tarsRoot?: boolean; decisionMetadata?: boolean; beforeTaskCreated?: () => Promise<void>; workspacePath?: string } = {}) {
+function harness(providerId: "claude-code" | "codex" = "codex", options: { agent?: AgentConfig; adaptive?: boolean; accountProfileId?: string; routing?: boolean; explicitAuto?: boolean; pinnedRoot?: boolean; tarsRoot?: boolean; decisionMetadata?: boolean; beforeTaskCreated?: () => Promise<void>; workspacePath?: string; beforeTurnStart?: (prompt: string) => void; dailyUsageLimit?: () => string | null } = {}) {
   const savedAgent = options.agent ?? agent;
   const workspacePath = options.workspacePath ?? "/tmp/stave";
   const readHead = async () => options.workspacePath ? execFileSync("git", ["rev-parse", "HEAD"], { cwd: workspacePath, encoding: "utf8" }).trim() : "abc1234";
@@ -100,7 +100,7 @@ function harness(providerId: "claude-code" | "codex" = "codex", options: { agent
       ...(options.decisionMetadata ? { utility: { providerId: null, model: "moonshotai/jev", selectionReason: "explicit" as const, degraded: false, attempts: [],
         routing: { providerId: "gateway" as const, model: "moonshotai/jev", preferred: { mode: "gateway" as const, connectionId: "11111111-1111-4111-8111-111111111111", model: "moonshotai/jev" }, fallback: false, elapsedMs: 24, reportedCostUsd: 0.001 } } } : {}) }; } });
   const createRuntime = () => createAgentRunRuntime({
-    store: runs, delegatedAssignment: assignments.assignmentForTask,
+    store: runs, delegatedAssignment: assignments.assignmentForTask, dailyUsageLimit: options.dailyUsageLimit,
     ...(options.routing ? { routeConstrainedTurn: constrained } : {}),
     freezeResources,
     delegatedExecutionCurrent: (id, taskId, authority) => ledger.listAggregatesByOwnedTask({ taskId, limit: 50 }).some(({ run, step }) =>
@@ -115,9 +115,12 @@ function harness(providerId: "claude-code" | "codex" = "codex", options: { agent
         activeTurnId: options.adaptive && taskId === "parent" ? "parent-turn" : turns.find(t => !t.completedAt)?.id ?? null, pendingApprovalCount: 0, pendingUserInputCount: 0 };
     },
     listRecentTurns: () => [...turns].reverse(),
+    hasTaskUserTurn: ({ turnId }) => turns.some((turn) => turn.id === turnId),
+    completeInterruptedTurn: () => false,
     runSupervisedTurn: async args => {
       calls.push(args);
-      const turnId = `turn-${calls.length}`;
+      options.beforeTurnStart?.(args.prompt);
+      const turnId = args.turnId ?? `turn-${calls.length}`;
       clock = new Date(clock.getTime() + 1000);
       turns.push({ id: turnId, createdAt: clock.toISOString(), completedAt: null });
       if (args.agentRunStage) grants.set(turnId, { ...args.agentRunStage, turnId, taskId: args.taskId });
@@ -156,8 +159,9 @@ function harness(providerId: "claude-code" | "codex" = "codex", options: { agent
   };
   const createCoordinator = () => createDelegatedTaskCoordinator({
     ...(options.routing ? { resolveTurnRoute: constrained } : {}),
-    host, readHead, readResourceRoot: taskId => runtime.resourceRootForTask(taskId), concurrencyLimit: 3, getLedger: () => ({
-      getRunAggregate: a => ledger.getAggregate(a), claimRunStep: a => ledger.claimStep(a),
+    host, readHead, readResourceRoot: taskId => runtime.resourceRootForTask(taskId), readHelperHold: taskId => runtime.helperStartHoldForTask(taskId),
+    concurrencyLimit: 3, getLedger: () => ({
+      getRunAggregate: a => ledger.getAggregate(a), claimRunStep: a => ledger.claimStep(a), queueRunStep: a => ledger.queueStep(a),
       markRunStepWaiting: a => ledger.markStepWaiting(a), resumeRunStep: a => ledger.resumeStep(a),
       completeRunStep: a => ledger.completeStep(a), failRunStep: a => ledger.failStep(a), cancelRunStep: a => ledger.cancelStep(a),
       interruptRunStep: a => ledger.interruptStep(a), setRunStepTarget: a => ledger.setStepTarget(a),
@@ -182,7 +186,7 @@ function harness(providerId: "claude-code" | "codex" = "codex", options: { agent
   };
   const end = (id: string) => { clock = new Date(clock.getTime() + 1000); turns.find(t => t.id === id)!.completedAt = clock.toISOString(); grants.delete(id); };
   const report = async (id: string) => runtime.reportStage({ agentRunKey: id, report: { summary: "Reviewed and verified.", decisions: [], evidence: [], artifacts: [] } });
-  return { db, runs, assignments, ledger, get runtime() { return runtime; }, coordinator, createCoordinator, host, calls, policy, start, end, report, port,
+  return { db, runs, assignments, ledger, get runtime() { return runtime; }, coordinator, createCoordinator, host, calls, turns, policy, start, end, report, port,
     restartRuntime: () => { runtime.stop(); runtime = createRuntime(); }, setObservedModel: (model: string) => { observedModel = model; },
     get tasks() { return session.tasks; },
     get classified() { return classified; },
@@ -523,21 +527,26 @@ describe("supervised saved-Agent delegations", () => {
     await h.coordinator.stop({ parentTaskId: child.parentTaskId, delegationKey: child.delegationKey }); await h.coordinator.waitForInFlight();
   });
 
-  test("a child waiting for its usage reset does not need you, and needs you once the reset can no longer resume it", async () => {
+  test("a usage-paused child needs a person only when its automatic check reservation is missing", async () => {
     const h = harness(), child = await h.start(), read = h.host.readAgentRun;
     const live = await h.runtime.get({ agentRunId: child.agentRunId! });
     const sequence = live.events.at(-1)!.sequence;
     const limit = { turnId: "turn-1", resetsAt: "2026-09-26T11:00:00.000Z", accountProfileId: "system-default", fingerprint: live.agentRun.fingerprint };
-    h.host.readAgentRun = async () => ({ ...live, agentRun: { ...live.agentRun, state: "paused", pauseReason: "usage-limit", reasonDetail: "",
-      usageLimit: { ...limit, resumeAt: "2026-09-26T11:00:30.000Z" } }, events: [...live.events, { ...live.events.at(-1)!, sequence: sequence + 1 }] });
-    const restarted = h.createCoordinator(); await restarted.reconcile();
-    expect(await restarted.get(child)).toMatchObject({ phase: "waiting" });
-    expect((await restarted.get(child))?.waitsForPerson).toBeUndefined();
-    // The resume read found the account still exhausted with no reset time: the same words, now a wait for a person.
-    h.host.readAgentRun = async () => ({ ...live, agentRun: { ...live.agentRun, state: "paused", pauseReason: "usage-limit", reasonDetail: "",
-      usageLimit: { ...limit, resetsAt: null, resumeAt: null } }, events: [...live.events, { ...live.events.at(-1)!, sequence: sequence + 2 }] });
-    await restarted.reconcile();
-    expect((await restarted.get(child))?.waitsForPerson).toBe(true);
+    const restarted = h.createCoordinator();
+    const reservations = [
+      { ...limit, resumeAt: "2026-09-26T11:00:30.000Z" },
+      // On restart the host rechecks an older reservation even without a known reset time.
+      { ...limit, resetsAt: null, resumeAt: null },
+      undefined,
+    ];
+    for (const [index, usageLimit] of reservations.entries()) {
+      h.host.readAgentRun = async () => ({ ...live, agentRun: { ...live.agentRun, state: "paused", pauseReason: "usage-limit", reasonDetail: "", usageLimit },
+        events: [...live.events, { ...live.events.at(-1)!, sequence: sequence + index + 1 }] });
+      await restarted.reconcile();
+      const waiting = await restarted.get(child);
+      expect(waiting?.phase).toBe("waiting");
+      expect(waiting?.waitsForPerson).toBe(usageLimit ? undefined : true);
+    }
     h.host.readAgentRun = read;
     await h.coordinator.stop({ parentTaskId: child.parentTaskId, delegationKey: child.delegationKey }); await h.coordinator.waitForInFlight();
   });
@@ -805,4 +814,273 @@ for (const providerId of ["codex", "claude-code"] as const) test(`${providerId}:
     readHelpers: async () => [detail], readCurrent: id => h.runs.getAggregate(id), guardRoot: () => {}, reply: h.runtime.reply,
   })).rejects.toThrow("no longer waits");
   expect(h.calls).toHaveLength(2);
+});
+
+describe("a helper start or a reply that only has to wait is queued", () => {
+  const block = { kind: "input", missing: "Choose a target.", suggestedAction: "Reply in the child task." } as const;
+  const replyQueue = (h: ReturnType<typeof harness>, id: string) => h.runs.listEventsByKind(id, ["reply-queue"]).map((event) => event.detail);
+
+  test("a helper asked for while its parent's run is paused starts by itself once the run resumes", async () => {
+    const h = harness("codex", { adaptive: true });
+    await h.runtime.pause({ agentRunId: "root" });
+    expect(h.runtime.helperStartHoldForTask("parent")).toEqual({ kind: "run-paused" });
+    const queued = await h.coordinator.delegate(request({ model: "gpt-6-sol" }));
+    expect(queued).toMatchObject({ accepted: true, child: { phase: "pending", reason: "Queued: waiting for the paused run to resume." } });
+    await h.coordinator.processQueue();
+    expect(h.calls).toHaveLength(0);
+    expect(h.runs.readResources("root")).toMatchObject({ activeHelpers: 0, reserved: 0 });
+
+    await h.runtime.resume({ agentRunId: "root" });
+    expect(h.runtime.helperStartHoldForTask("parent")).toBeNull();
+    await h.coordinator.processQueue();
+    for (let i = 0; i < 100 && !h.calls.length; i++) await Bun.sleep(1);
+    expect(h.calls).toHaveLength(1);
+    const child = (await h.coordinator.get({ parentTaskId: "parent", delegationKey: "assignment" }))!;
+    expect(child).toMatchObject({ phase: "running", lifecycle: "supervised" });
+    await h.coordinator.stop({ parentTaskId: "parent", delegationKey: "assignment" }); await h.coordinator.waitForInFlight();
+  });
+
+  test("the run's helper cap holds one more helper in the queue instead of refusing it", async () => {
+    const h = harness("codex", { adaptive: true }), at = new Date("2026-10-09T00:00:00Z");
+    expect(h.runs.helperStartHold("parent")).toBeNull();
+    // Three helpers hold the run's three slots.
+    for (const key of ["a", "b", "c"]) h.runs.reserveChildResources({ parentTaskId: "parent", childRunId: `helper-${key}`, executionId: `execution-${key}`,
+      requestedTurns: 1, expectedRootRunId: "root", now: at });
+    expect(h.runs.readResources("root")).toMatchObject({ activeHelpers: 3 });
+    expect(h.runs.helperStartHold("parent")).toEqual({ kind: "helper-slot" });
+    const fourth = await h.coordinator.delegate(request({ model: "gpt-6-sol", delegationKey: "d", prompt: "Review part d." }));
+    expect(fourth).toMatchObject({ accepted: true, child: { phase: "pending", reason: "Queued: waiting for a free helper slot." } });
+    expect(h.calls).toHaveLength(0);
+    // A helper of a run that is not this task's is not held by it.
+    expect(h.runs.helperStartHold("another-task")).toBeNull();
+    await h.coordinator.stop({ parentTaskId: "parent", delegationKey: "d" });
+  });
+
+  test("a queued helper is dropped with the reason when its parent's run ends first", async () => {
+    const h = harness("codex", { adaptive: true });
+    await h.runtime.pause({ agentRunId: "root" });
+    await h.coordinator.delegate(request({ model: "gpt-6-sol" }));
+    await h.runtime.cancel({ agentRunId: "root" });
+    await h.coordinator.processQueue();
+    expect(await h.coordinator.get({ parentTaskId: "parent", delegationKey: "assignment" }))
+      .toMatchObject({ phase: "cancelled", reason: "Dropped from the queue: the run ended before this could go ahead." });
+    expect(h.calls).toHaveLength(0);
+  });
+
+  test("a follow-up to a paused helper is queued with the reason and delivered once, also across a restart, when it resumes", async () => {
+    const h = harness(), child = await h.start(), id = child.agentRunId!;
+    await h.runtime.blockStage({ agentRunKey: "turn-1", block });
+    h.end("turn-1"); await h.runtime.requestTick();
+    await h.runtime.pause({ agentRunId: id });
+    await h.coordinator.reconcile();
+    const followUp = { parentTaskId: child.parentTaskId, delegationKey: child.delegationKey, prompt: "Use CSV.",
+      expected: { delegatedTaskId: child.delegatedTaskId, delegatedWorkspaceId: child.delegatedWorkspaceId, attempt: child.attempt } };
+    const queued = await h.coordinator.followUp(followUp);
+    expect(queued.accepted).toBe(true);
+    expect(queued.message).toStartWith("Queued: waiting for the paused run to resume.");
+    expect(replyQueue(h, id)).toMatchObject([{ operation: "queued", feedback: "Use CSV.", reason: "Queued: waiting for the paused run to resume." }]);
+    await h.runtime.requestTick();
+    expect(h.calls).toHaveLength(1);
+
+    h.restartRuntime();
+    await h.runtime.resume({ agentRunId: id });
+    await h.runtime.requestTick();
+    expect(h.calls).toHaveLength(2);
+    expect((h.calls[1] as { prompt?: string }).prompt).toContain("Use CSV.");
+    expect(replyQueue(h, id).map((detail) => detail.operation)).toEqual(["queued", "delivered"]);
+    // Delivered once: the turn it started finishes the stage and nothing is sent again.
+    await h.report(h.turns[1]!.id); h.end(h.turns[1]!.id); await h.runtime.requestTick(); await h.coordinator.waitForInFlight();
+    expect(h.calls).toHaveLength(2);
+    expect((await h.coordinator.get(child))?.phase).toBe("completed");
+  });
+
+  test("a reply held by the daily usage limit waits for the limit to clear", async () => {
+    let limited = false;
+    const h = harness("codex", { dailyUsageLimit: () => limited ? "Daily limit reached." : null });
+    const child = await h.start(), id = child.agentRunId!;
+    await h.runtime.blockStage({ agentRunKey: "turn-1", block });
+    h.end("turn-1");
+    await h.runtime.requestTick();
+
+    limited = true;
+    const { stageId, attempt } = (await h.runtime.get({ agentRunId: id })).stages[0]!;
+    await h.runtime.reply({ agentRunId: id, stageId, attempt, feedback: "Use CSV." });
+    await h.runtime.requestTick();
+    expect(replyQueue(h, id)).toMatchObject([{ operation: "queued", reason: expect.stringContaining("daily usage limit resets at") }]);
+    expect(h.calls).toHaveLength(1);
+
+    limited = false;
+    await h.runtime.requestTick();
+    expect(h.calls).toHaveLength(2);
+    expect(replyQueue(h, id).map((detail) => detail.operation)).toEqual(["queued", "delivered"]);
+    await h.report(h.turns[1]!.id);
+    h.end(h.turns[1]!.id);
+    await h.runtime.requestTick();
+    await h.coordinator.waitForInFlight();
+  });
+
+  test("a run paused at the daily ceiling resumes and delivers queued replies in order", async () => {
+    let limited = false;
+    const h = harness("codex", { dailyUsageLimit: () => limited ? "Daily limit reached." : null });
+    const child = await h.start(), id = child.agentRunId!;
+    limited = true;
+    h.end("turn-1");
+    await h.runtime.requestTick();
+    const paused = await h.runtime.get({ agentRunId: id });
+    expect(paused.agentRun).toMatchObject({ state: "paused", pauseReason: "usage-limit", dailyUsageLimit: true });
+    const { stageId, attempt } = paused.stages[0]!;
+    const feedback = ["Use CSV.", "Keep the header."];
+    for (const text of feedback) await h.runtime.reply({ agentRunId: id, stageId, attempt, feedback: text });
+    await h.runtime.requestTick();
+    expect(replyQueue(h, id).map((detail) => detail.operation)).toEqual(["queued", "queued"]);
+    expect(h.calls).toHaveLength(1);
+
+    limited = false;
+    await h.runtime.requestTick();
+    expect((await h.runtime.get({ agentRunId: id })).agentRun).toMatchObject({ state: "running", pauseReason: null });
+    expect(h.calls).toHaveLength(2);
+    await h.runtime.requestTick();
+    expect(h.calls).toHaveLength(2);
+    h.end(h.turns[1]!.id);
+    await h.runtime.requestTick();
+    expect(h.calls).toHaveLength(3);
+    for (const [index, text] of feedback.entries()) {
+      expect((h.calls[index + 1] as { prompt?: string }).prompt).toContain(text);
+    }
+    expect(replyQueue(h, id).map((detail) => detail.operation)).toEqual(["queued", "queued", "delivered", "delivered"]);
+
+    await h.runtime.cancel({ agentRunId: id });
+    await h.coordinator.waitForInFlight();
+  });
+
+  test("a reply returns to the queue if the daily ceiling fills during preparation", async () => {
+    let readsBeforeLimit = Infinity;
+    const h = harness("codex", { dailyUsageLimit: () => readsBeforeLimit-- <= 0 ? "Daily limit reached." : null });
+    const child = await h.start(), id = child.agentRunId!;
+    await h.runtime.blockStage({ agentRunKey: "turn-1", block });
+    h.end("turn-1");
+    await h.runtime.requestTick();
+    const { stageId, attempt } = (await h.runtime.get({ agentRunId: id })).stages[0]!;
+    readsBeforeLimit = 1;
+    await h.runtime.reply({ agentRunId: id, stageId, attempt, feedback: "Use CSV." });
+    expect(h.calls).toHaveLength(1);
+    expect(replyQueue(h, id)).toMatchObject([{ operation: "queued", feedback: "Use CSV." }]);
+
+    readsBeforeLimit = Infinity;
+    await h.runtime.requestTick();
+    await h.runtime.requestTick();
+    expect(h.calls).toHaveLength(2);
+    expect((h.calls[1] as { prompt?: string }).prompt).toContain("Use CSV.");
+    expect(replyQueue(h, id).map((detail) => detail.operation)).toEqual(["queued", "delivered"]);
+    await h.runtime.cancel({ agentRunId: id });
+    await h.coordinator.waitForInFlight();
+  });
+
+  test.each(["next tick", "restart"])("a failed delivery transaction does not dispatch the same queued reply twice (%s)", async (recovery) => {
+    const feedback = "Use CSV.";
+    const h = harness(), child = await h.start(), id = child.agentRunId!;
+    await h.runtime.blockStage({ agentRunKey: "turn-1", block });
+    h.end("turn-1");
+    await h.runtime.requestTick();
+    await h.runtime.pause({ agentRunId: id });
+    const { stageId, attempt } = (await h.runtime.get({ agentRunId: id })).stages[0]!;
+    await h.runtime.reply({ agentRunId: id, stageId, attempt, feedback });
+    h.db.run(`CREATE TRIGGER fail_reply_delivery BEFORE INSERT ON agent_run_events
+      WHEN NEW.kind = 'reply-queue' AND json_extract(NEW.detail_json, '$.operation') = 'delivered'
+      BEGIN SELECT RAISE(ABORT, 'Reply delivery write failed'); END`);
+
+    await h.runtime.resume({ agentRunId: id });
+    await h.runtime.whenIdle();
+    expect(h.turns).toHaveLength(2);
+    expect(h.runs.listEventsByKind(id, ["turn-linked"])).toHaveLength(1);
+    expect(replyQueue(h, id).map((detail) => detail.operation)).toEqual(["queued"]);
+    h.db.run("DROP TRIGGER fail_reply_delivery");
+
+    const replyTurnId = h.turns[1]!.id;
+    h.end(replyTurnId);
+    if (recovery === "restart") {
+      h.restartRuntime();
+      h.runtime.start();
+    }
+    await h.runtime.requestTick();
+    expect(h.calls.filter((call) => (call as { prompt?: string }).prompt?.includes(feedback))).toHaveLength(1);
+    expect(h.runs.listEventsByKind(id, ["turn-linked"]).filter((event) => event.detail.turnId === replyTurnId)).toHaveLength(1);
+    expect(replyQueue(h, id).map((detail) => detail.operation)).toEqual(["queued", "delivered"]);
+
+    await h.runtime.cancel({ agentRunId: id });
+    h.runtime.stop();
+    await h.coordinator.waitForInFlight();
+  });
+
+  test("a queued reply survives a failed turn start and is delivered once after retrying", async () => {
+    const feedback = "Use CSV.";
+    let fail = true;
+    const h = harness("codex", { beforeTurnStart: (prompt) => {
+      if (fail && prompt.includes(feedback)) throw new Error("Prompt could not be saved.");
+    } });
+    const child = await h.start(), id = child.agentRunId!;
+    await h.runtime.blockStage({ agentRunKey: "turn-1", block });
+    h.end("turn-1");
+    await h.runtime.requestTick();
+    await h.runtime.pause({ agentRunId: id });
+    const { stageId, attempt } = (await h.runtime.get({ agentRunId: id })).stages[0]!;
+    await h.runtime.reply({ agentRunId: id, stageId, attempt, feedback });
+
+    await h.runtime.resume({ agentRunId: id });
+    await h.runtime.whenIdle();
+    expect(h.calls).toHaveLength(2);
+    expect(h.runs.listEventsByKind(id, ["turn-failed"])).toHaveLength(1);
+    expect(replyQueue(h, id).map((detail) => detail.operation)).toEqual(["queued"]);
+
+    fail = false;
+    await Promise.all([h.runtime.requestTick(), h.runtime.requestTick()]);
+    expect(h.calls).toHaveLength(3);
+    expect(h.turns).toHaveLength(2);
+    expect((h.calls[2] as { prompt?: string }).prompt).toContain(feedback);
+    expect(replyQueue(h, id).map((detail) => detail.operation)).toEqual(["queued", "delivered"]);
+
+    await h.report(h.turns[1]!.id);
+    h.end(h.turns[1]!.id);
+    await h.runtime.requestTick();
+    await h.coordinator.waitForInFlight();
+    expect(h.calls).toHaveLength(3);
+  });
+
+  test("a reply for a helper whose parent's run is paused waits for the parent, and is dropped with the reason if the helper ends first", async () => {
+    const h = harness("codex", { adaptive: true }), child = await h.start({ model: "gpt-6-sol", maxTurns: 5 }), id = child.agentRunId!;
+    await h.runtime.blockStage({ agentRunKey: "turn-1", block });
+    h.end("turn-1"); await h.runtime.requestTick();
+    await h.runtime.pause({ agentRunId: "root" });
+    const record = (await h.runtime.get({ agentRunId: id })).stages[0]!;
+    const reply = { agentRunId: id, stageId: record.stageId, attempt: record.attempt };
+    await h.runtime.reply({ ...reply, feedback: "Use CSV." });
+    await h.runtime.reply({ ...reply, feedback: "And keep the header row." });
+    await h.runtime.requestTick();
+    expect(h.calls).toHaveLength(1);
+
+    await h.runtime.resume({ agentRunId: "root" });
+    await h.runtime.requestTick();
+    expect(h.calls).toHaveLength(2);
+    expect((h.calls[1] as { prompt?: string }).prompt).toContain("Use CSV.");
+    // The second reply waits behind the turn the first one started, then loses its run.
+    await h.runtime.cancel({ agentRunId: id });
+    expect(replyQueue(h, id).map((detail) => [detail.operation, detail.feedback ?? detail.reason])).toEqual([
+      ["queued", "Use CSV."], ["queued", "And keep the header row."], ["delivered", ""],
+      ["dropped", "Dropped from the queue: the run ended before this could go ahead."],
+    ]);
+    await h.coordinator.waitForInFlight();
+  });
+
+  test("a reply that waiting cannot help is still refused, with the run's reason", async () => {
+    const h = harness(), child = await h.start(), id = child.agentRunId!;
+    await h.runtime.blockStage({ agentRunKey: "turn-1", block });
+    h.end("turn-1"); await h.runtime.requestTick();
+    await h.coordinator.reconcile();
+    const refused = await h.coordinator.followUp({ parentTaskId: child.parentTaskId, delegationKey: child.delegationKey, prompt: "x".repeat(2_001),
+      expected: { delegatedTaskId: child.delegatedTaskId, delegatedWorkspaceId: child.delegatedWorkspaceId, attempt: child.attempt } });
+    expect(refused).toMatchObject({ accepted: false, reason: "stale-execution" });
+    expect(refused.message).toContain("bounded guidance");
+    expect(replyQueue(h, id)).toHaveLength(0);
+    await h.coordinator.stop({ parentTaskId: child.parentTaskId, delegationKey: child.delegationKey }); await h.coordinator.waitForInFlight();
+  });
 });

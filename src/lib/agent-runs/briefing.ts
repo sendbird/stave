@@ -1,3 +1,4 @@
+import { describeChecks, describeReport } from "./briefing-evidence";
 import { i18n } from "@/i18n/runtime";
 /**
  * What an agent run tells the lead task's agent: the stage prompt, the reminder
@@ -69,6 +70,8 @@ const TURN_REASON_LINES: Record<AgentRunTurnReason, string> = {
     "A usage limit stopped the previous turn, so Stave continues this run on another of the user's accounts in a separate provider conversation. Inspect the workspace and the conversation so far, keep completed work, and finish only the remaining assignment without repeating completed side effects.",
   "resume-after-restart":
     "Stave stopped while the previous turn of this stage ran, so this turn resumes the stage. Check what that turn already did before you continue.",
+  "restart-after-stall":
+    "The previous turn of this stage stopped responding, so Stave stopped it and started the stage's turn again with the same instruction. Check what that turn already did before you continue, and do not repeat completed side effects.",
   "resume-after-event":
     "The outside event this run waited for happened, so Stave started this turn. The message says what it observed.",
   "resume-after-wait-expired":
@@ -292,8 +295,8 @@ export function describeAgentRunExecutionContext(aggregate: AgentRunAggregate): 
       ? [`${REVIEW_FOLLOW_UP} ${record.attemptContext.scope.slice(0, 2000)}`]
       : []),
     ...(record.feedback ? [`Requested changes: ${record.feedback.slice(0, 2000)}`] : []),
-    ...(record.report ? [`Latest report: ${JSON.stringify(record.report).slice(0, 3000)}`] : []),
-    ...(record.facts ? [`Observed checks: ${JSON.stringify(record.facts.commands).slice(0, 3000)}`] : []),
+    ...(record.report ? [`Latest report: ${describeReport(record.report)}`] : []),
+    ...(record.facts ? [describeChecks(record.facts.commands)] : []),
   ].join("\n");
 }
 

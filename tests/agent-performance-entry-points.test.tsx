@@ -86,13 +86,14 @@ describe("Agent performance lives on the Agents surface", () => {
     expect(entry?.group).toBe("navigation");
   });
 
-  test("the Stave menu and the Fleet header route through openAgentPerformance", () => {
-    // Both render inside portals or behind heavy state, so assert the wiring.
-    for (const file of ["src/components/layout/StaveAppMenuButton.tsx", "src/components/layout/FleetView.tsx"]) {
-      const source = readFileSync(path.join(repoRoot, file), "utf8");
-      expect(source).toContain("openAgentPerformance");
-      expect(source).not.toContain("openResults");
-    }
+  test("performance stays in the Stave menu and Agents, and retired board actions are absent", () => {
+    const menu = readFileSync(path.join(repoRoot, "src/components/layout/StaveAppMenuButton.tsx"), "utf8");
+    expect(menu).toContain("openAgentPerformance");
+    expect(menu).not.toContain("openResults");
+    const view = readFileSync(path.join(repoRoot, "src/components/layout/FleetView.tsx"), "utf8");
+    expect(view).toContain("<FleetBridge");
+    expect(view).not.toContain("openAgentPerformance");
+    expect(getCommandPaletteCoreCommands().some((entry) => entry.id.startsWith("fleet.bulk."))).toBe(false);
   });
 
   test("the store exposes no separate Results surface", () => {

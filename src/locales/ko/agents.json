@@ -1,4 +1,39 @@
 {
+  "overview": {
+    "model": "모델 {{name}}",
+    "place": "배정 위치",
+    "savedPermission": "저장한 권한",
+    "scope": "실제 승인 방식은 제공자와 실행 설정에 따라 달라집니다.",
+    "helperScope": "호출한 작업의 권한 범위에서 실행합니다.",
+    "helperDone": "맡은 부분을 마치고 호출한 작업에 결과를 돌려줍니다.",
+    "readScope": "읽기 전용의 적용 방식은 제공자에 따라 달라집니다.",
+    "range": "최근 배정 100건 기준",
+    "attention": "확인 필요",
+    "running": "진행 중",
+    "restore": "초안으로 다시 열기",
+    "reviewed": "검토 완료",
+    "pending": "검토 전",
+    "backToAgents": "에이전트로 돌아가기",
+    "settings": "에이전트 설정",
+    "back": "작업 현황",
+    "role": "역할",
+    "done": "완료 조건",
+    "always": "작업을 검증하고 리뷰 지적 사항까지 해결합니다.",
+    "noReview": "맡긴 작업을 마치고 검증합니다.",
+    "conditional": "작업을 검증한 뒤 담당 에이전트가 리뷰 필요 여부를 판단합니다.",
+    "loading": "맡긴 작업을 불러오는 중…",
+    "failed": "맡긴 작업을 불러오지 못했습니다.",
+    "empty": "아직 맡긴 작업이 없습니다.",
+    "noMatch": "일치하는 에이전트가 없습니다.",
+    "ended": "담당 종료",
+    "results": "최근 결과",
+    "more": "맡긴 작업 모두 보기",
+    "fewer": "접기",
+    "resultError": "최근 결과를 불러오지 못했습니다.",
+    "completed": "완료",
+    "failedResult": "실패",
+    "archived": "보관됨"
+  },
   "agentActivity": {
     "activitySummary": "실행 중",
     "ariaLabel": "활동",
@@ -16,7 +51,7 @@
     "started": "시작됨",
     "failed": "시작하지 못함",
     "interrupted": "중단됨",
-    "sentence9": "응답 필요 {{value1}}개",
+    "needsYou_other": "확인 필요 {{count}}건",
     "sentence10": "최근 사용 {{value1}}",
     "assignments_other": "배정 {{count}}개",
     "extraCopy23": "{{value1}}개 시작하지 못함",
@@ -109,7 +144,7 @@
     "reviewBehaviorChanges": "동작이 바뀔 때",
     "reviewAlways": "항상",
     "reviewOff": "안 함",
-    "reviewBehaviorChangesHint": "에이전트가 검증한 결과를 보고 리뷰 필요 여부를 판단합니다. 위험이 낮은 작업은 작업 단계에서 끝낼 수 있고, 독립 검토가 필요하면 Reviewer에게 넘깁니다.",
+    "reviewBehaviorChangesHint": "소스와 설정 변경은 독립 리뷰를 거칩니다. 파일 변경이 없거나 위험이 낮은 문서·미리보기만 변경하면 검증 후 작업 단계에서 끝낼 수 있습니다.",
     "reviewAlwaysHint": "실행이 검증한 변경을 커밋하면 Reviewer가 모든 커밋을 리뷰하고(가능하면 다른 제공사), Agent가 지적을 고칩니다.",
     "reviewOffHint": "작업을 마치고 검증하면 리뷰 없이 실행을 끝냅니다.",
     "agentWorkflowFieldWithReview": "단계를 직접 계획하는 하나의 단계로 실행하고, 아래 리뷰가 켜져 있으면 리뷰를 거칩니다. 고정된 순서로 작업하려면 단계를 추가하세요."
@@ -169,6 +204,7 @@
     "extraCopy29": "Stave가 이 에이전트를 저장하지 못했습니다. 필드를 확인한 후 다시 시도하세요."
   },
   "agentsView": {
+    "autoRouting": "자동 라우팅",
     "agentsView": "에이전트",
     "agentsView2": "저장된 에이전트에 작업을 지정하고 모든 에이전트가 따를 기준을 설정하세요.",
     "title": "에이전트 닫기",
@@ -189,7 +225,7 @@
     "detail2": "제외됨{{value1}}",
     "extraCopy30": "에이전트",
     "extraCopy31": "내 기준",
-    "extraCopy32": "작업을 지정할 저장된 에이전트입니다. 워크플로가 있는 에이전트는 단계별로 작업합니다.",
+    "extraCopy32": "에이전트를 선택해 내 결정이 필요한 작업과 최근 결과를 확인하세요.",
     "extraCopy33": "켜져 있으면 각 에이전트의 지침에 개인 규칙을 추가합니다.",
     "performanceTab": "성과",
     "extraCopy327": "작업 시작 후 {{value1}} 에이전트가 편집되었습니다. 이후 턴도 사용 중인 버전을 유지합니다. 편집한 버전을 사용하려면 다시 지정하세요.",
@@ -325,7 +361,7 @@
     "message3": "위임 작업은 {{value2}} 대신 {{value1}}에서 실행됩니다.",
     "extraCopy350": "에이전트가 {{value1}} 모델을 고정했지만 프로바이더 기본값을 사용합니다.",
     "extraCopy351": "이 에이전트의 도구 제한 일부를 여기서는 강제하지 않아 지침으로 전달합니다.",
-    "extraCopy352": "위임 시작 프롬프트에서 에이전트 지침을 전달합니다.",
+    "extraCopy352": "위임한 작업의 매 턴에 담당 에이전트의 지침을 전달합니다.",
     "extraCopy353": "이 프로바이더에는 Stave가 제어하는 지침 채널이 없어 첫 메시지 앞에 지침을 추가합니다.",
     "extraCopy360": "Kiro는 읽기 전용 모드를 지원하지 않아 매 도구 실행 전에 확인합니다."
   },
@@ -430,6 +466,7 @@
     "message2": "사용 안 됨: {{value1}} 파일에 “{{value2}}” ID의 에이전트가 이미 정의되어 있습니다."
   },
   "schema": {
+    "builtin": "기본 제공",
     "primary": "주 에이전트",
     "worker": "턴 내 하위 에이전트",
     "delegate": "작업으로 실행하는 하위 에이전트",
@@ -506,7 +543,7 @@
     },
     "shipper": {
       "name": "배포자",
-      "description": "완료된 변경 사항의 커밋, 푸시, 풀 리퀘스트, 자동 병합, CI를 처리합니다. 완료된 변경 사항을 반영할 때 사용합니다.",
+      "description": "현재 워크스페이스에서 변경 사항을 검증하고 커밋과 푸시를 거쳐 초안 PR을 열고 CI를 확인합니다.",
       "avoidWhen": "변경 사항이 미완료이거나 로컬 검증을 마치지 않았을 때."
     },
     "patchHand": {

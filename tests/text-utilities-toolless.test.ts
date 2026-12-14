@@ -13,6 +13,8 @@ type ThreadStart = { config?: Record<string, unknown> } & Record<string, unknown
 type Listener = (message: { method?: string; params?: unknown }) => void;
 
 const threadStarts: ThreadStart[] = [];
+/** What the stub App Server's `model/list` advertises; null answers with no catalog. */
+let advertisedModels: string[] | null = null;
 const claudeOptions: Array<Record<string, unknown>> = [];
 
 const readOnlyModule = await import("../electron/providers/codex-read-only-prompt");
@@ -29,6 +31,7 @@ mock.module("../electron/providers/codex-read-only-prompt", () => ({
         // The user has an MCP server configured; an isolated thread must switch it off.
         if (method === "config/read") return { config: { mcp_servers: { figma: { command: "figma-mcp" } } } } as T;
         if (method === "mcpServerStatus/list") return { data: [] } as T;
+        if (method === "model/list" && advertisedModels) return { data: advertisedModels.map((id) => ({ id })), nextCursor: null } as T;
         if (method === "thread/start") {
           threadStarts.push(params as ThreadStart);
           return { thread: { id: "utility-thread" } } as T;
@@ -77,6 +80,7 @@ const claudeRuntime = await import("../electron/providers/claude-sdk-runtime");
 
 afterAll(() => mock.restore());
 beforeEach(() => {
+  advertisedModels = null;
   threadStarts.length = 0;
   claudeOptions.length = 0;
 });
@@ -130,6 +134,14 @@ describe("Codex text utilities run without shell or tools", () => {
     await utility.suggestUtilityTaskName({ ...CODEX, prompt: "Add CSV export" });
     expect(threadStarts).toHaveLength(1);
     expectToolless(threadStarts[0]);
+  });
+
+  test("task naming reports the model it ran on when GPT-6.3 Astra is not listed yet", async () => {
+    advertisedModels = ["gpt-6.2-astra"];
+    const result = await utility.suggestUtilityTaskName({ ...CODEX, utilityModel: "gpt-6.3-astra", prompt: "Add CSV export" });
+    expect(threadStarts.map((start) => start.model)).toEqual(["gpt-6.2-astra"]);
+    expect(result.utility?.model).toBe("gpt-6.2-astra");
+    expect(result.utility?.attempts?.map((attempt) => attempt.model)).toEqual(["gpt-6.2-astra"]);
   });
 
   test("commit message generation", async () => {

@@ -1,4 +1,4 @@
-import { GitPullRequestDraft } from "lucide-react";
+import { GitPullRequest } from "lucide-react";
 import { useTranslation } from "@/i18n";
 import { Button, ExternalAnchor } from "@/components/ui";
 import { sx } from "@/components/aui/utils/stylex";
@@ -10,8 +10,8 @@ import { tarsPublishStyles as publishStyles } from "./tars-publish.styles";
 
 /**
  * Where completed work leads to publishing, on its tray card and in its
- * report: its open draft pull request, a publish underway or stopped, and
- * "Create draft PR", which only opens the confirmation card. Nothing else.
+ * report: its open pull request, a publish underway or stopped, and
+ * "Create PR", which only opens the confirmation card.
  */
 export function TarsPublishEntry({ row, onPublish }: { row: TarsResponsibility; onPublish?: (row: TarsResponsibility) => void }) {
   const { t } = useTranslation(["shell"]);
@@ -29,7 +29,7 @@ export function TarsPublishEntry({ row, onPublish }: { row: TarsResponsibility; 
   return <>
     {failed ? <span className={sx(styles.text, styles.error)} data-tars-publish-entry="failed">{t(verifiedPrFailure ? "shell:tars.publish.status.verifiedPrFailed" : "shell:tars.publish.status.failed")}</span> : null}
     {canPublish ? <Button type="button" variant="ghost" size="xs" title={t("shell:tars.publish.openHint")} data-tars-publish-open={row.id} onClick={() => onPublish(row)}>
-      <GitPullRequestDraft aria-hidden />{t(failed ? "shell:tars.publish.retryPublication" : "shell:tars.publish.open")}</Button> : null}
+      <GitPullRequest aria-hidden />{t(failed ? "shell:tars.publish.retryPublication" : "shell:tars.publish.open")}</Button> : null}
   </>;
 }
 

@@ -11,7 +11,8 @@ import { admitTarsControl } from "../electron/host-service/tars-control";
 import { isTarsPublishable } from "../src/lib/tars/publish-model";
 import { tarsUnverifiedOptions } from "../src/lib/tars/decisions";
 import { tarsGoalNext } from "../src/lib/tars/completion";
-import { collectTarsAttention, tarsLaneOf } from "../src/lib/tars/attention";
+import { collectTarsAttention } from "../src/lib/tars/attention";
+import { tarsLaneOf } from "../src/lib/tars/next-step";
 import { CreateTarsResponsibilityInputSchema } from "../src/lib/tars/types";
 import { TarsDecisionActionSchema } from "../src/lib/tars/conversation";
 
@@ -127,7 +128,7 @@ test("repeated result checks retain the goal and identities and invalidate old e
     expect(row).toMatchObject({ id: original.id, completionGoal: "pullRequest", instruction: original.instruction, branchName: "feat/search", taskId: "same-task", executionWorkspaceId: "same-workspace" });
     expect(isTarsPublishable(row)).toBe(true);
     expect(tarsGoalNext(row)).toBe("publish");
-    expect(tarsLaneOf(row, new Set([row.id]))).toBe("needsYou");
+    expect(tarsLaneOf(row, [])).toBe("needsYou");
     expect(collectTarsAttention(store.snapshot())).toHaveLength(1);
     expect(() => admitTarsControl(row, { responsibilityId: row.id, expectedRevision: row.revision, operation: "acceptCompletion" })).toThrow("unobserved");
   }

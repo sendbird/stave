@@ -1,10 +1,15 @@
+import { WorkspaceFileIcon } from "@/components/layout/explorer-entry-icon";
+import { WORKSPACE_SCRATCH_DIRECTORY } from "@/lib/workspace-scratch";
 import { i18n, useTranslation } from "@/i18n";
 import { Button as AuiButton } from "@/components/aui/components/Button";
 import { DiffViewer } from "@/components/aui/components/DiffViewer";
 import { FileChangeSummary } from "@/components/aui/components/FileChangeSummary";
-import { useMemo, useState } from "react";
-import { ChevronDown, ChevronRight, GitCompareArrows } from "lucide-react";
-import { Badge, Button, Card, ImageLightbox } from "@/components/ui";
+import { useContext, useMemo, useState } from "react";
+import { downloadSnapshot } from "@/components/ai-elements/download-snapshot";
+import { ChevronDown, ChevronRight, Download, GitCompareArrows } from "lucide-react";
+import { GalleryMessage, MediaGroup, useLaunchMedia, type GalleryItem } from "@/components/ai-elements/conversation-media";
+import { attachedImage } from "./message/task-media";
+import { Badge, Button, Card } from "@/components/ui";
 import {
   CodeBlock,
   CodeBlockActions,
@@ -22,6 +27,7 @@ import { openTaskReview } from "@/components/panes/task-surface-entry";
 import { chatDiffTabId } from "@/lib/editor/snapshot-diff-tabs";
 import {
   formatWorkspaceFilePathForDisplay,
+  isLiteralWorkspaceFilePath,
   resolveWorkspaceRelativeFilePath,
 } from "@/lib/workspace-file-path";
 import { toBaseName } from "@/lib/message-file-links";
@@ -500,6 +506,15 @@ export function FileChangeToolBlock(args: { input: string }) {
   return <FileChangeSummaryBlock rows={rows} />;
 }
 
+function DownloadFileCopy({ part, filename }: { part: FileContextPart; filename: string }) {
+  const { t } = useTranslation("ui");
+  const record = useAttachmentDelivery(part.filePath);
+  if (part.language === "image" || !part.content || (record && record.delivery !== "content")) return null;
+  return <Button type="button" size="sm" variant="ghost" onClick={() => downloadSnapshot(filename, { text: part.content })}>
+    <Download aria-hidden />{t("imageLightbox.downloadFile")}
+  </Button>;
+}
+
 function ReferencedFileDelivery(args: { filePath: string }) {
   const record = useAttachmentDelivery(args.filePath);
   return record ? <AttachmentDeliveryBadge record={record} /> : null;
@@ -527,13 +542,15 @@ export function ReferencedFilesBlock(args: {
   const [openRows, setOpenRows] = useState<number[]>([]);
   const resolvedParts = useMemo(
     () =>
-      parts.map((part) => ({
-        part,
-        ...resolveChatBlockFilePath({
-          filePath: part.filePath,
-          workspacePath: workspaceCwd,
-        }),
-      })),
+      parts.map((part) => {
+        // An imported Scratch path is literal, not a link with fragments or line numbers.
+        const path = part.filePath;
+        const scratch = path.startsWith(WORKSPACE_SCRATCH_DIRECTORY + "/") && isLiteralWorkspaceFilePath(path);
+        const paths = scratch
+          ? { displayFilePath: path, openFilePath: path }
+          : resolveChatBlockFilePath({ filePath: path, workspacePath: workspaceCwd });
+        return { part, scratch, ...paths };
+      }),
     [parts, workspaceCwd],
   );
 
@@ -563,15 +580,17 @@ export function ReferencedFilesBlock(args: {
             if (!firstPath) {
               return;
             }
-            void openFileFromTree({ filePath: firstPath });
+            void openFileFromTree({ filePath: firstPath, literalPath: resolvedParts[0]?.scratch });
           }}
           disabled={parts.length === 0}
         >
           {i18n.t("session:chatPanelFileBlocks.referencedFilesBlock3")}</Button>
       </div>
       <div className={sx(styles.divideList)}>
-        {resolvedParts.map(({ part, displayFilePath, openFilePath }, index) => {
+        {resolvedParts.map(({ part, scratch, displayFilePath, openFilePath }, index) => {
           const isOpen = openRows.includes(index);
+          const slash = displayFilePath.lastIndexOf("/");
+          const filename = displayFilePath.slice(slash + 1);
           return (
             <div
               key={`${openFilePath}-${index}`}
@@ -584,13 +603,23 @@ export function ReferencedFilesBlock(args: {
                 layout="host"
                 type="button"
                 xstyle={styles.rowButton}
+                title={displayFilePath}
+                aria-expanded={isOpen}
                 onClick={() => toggleRow(index)}
               >
-                <span className={sx(styles.filePath)}>{displayFilePath}</span>
+                {scratch ? (
+                  <>
+                    <WorkspaceFileIcon fileName={filename} />
+                    <span className={sx(styles.scratchFile)}>
+                      <span>{filename}</span>
+                      <span className={sx(styles.scratchFolder)}>{displayFilePath.slice(0, slash)}</span>
+                    </span>
+                  </>
+                ) : <span className={sx(styles.filePath)}>{displayFilePath}</span>}
                 <ReferencedFileDelivery filePath={part.filePath} />
-                <Badge variant="outline" className={sx(styles.shrink0)}>
+                {!scratch && <Badge variant="outline" className={sx(styles.shrink0)}>
                   {part.language || toBaseName(openFilePath)}
-                </Badge>
+                </Badge>}
                 {isOpen ? (
                   <ChevronDown className={sx(styles.chevron)} />
                 ) : (
@@ -619,11 +648,12 @@ export function ReferencedFilesBlock(args: {
                     </div>
                   ) : null}
                   <div className={sx(styles.actionBar)}>
+                    <DownloadFileCopy part={part} filename={filename} />
                     <Button
                       size="sm"
                       variant="outline"
                       onClick={() =>
-                        void openFileFromTree({ filePath: openFilePath })
+                        void openFileFromTree({ filePath: openFilePath, literalPath: scratch })
                       }
                     >
                       {i18n.t("session:chatPanelFileBlocks.copy5")}</Button>
@@ -658,40 +688,35 @@ export function ReferencedFilesBlock(args: {
 }
 
 export function ImageAttachmentBlock(args: { parts: ImageContextPart[] }) {
-  useTranslation();
-  const [previewSrc, setPreviewSrc] = useState<{
-    dataUrl: string;
-    label: string;
-  } | null>(null);
+  const messageId = useContext(GalleryMessage);
+  const collect = () => args.parts.map(part => attachedImage(messageId, part));
+  return <MediaGroup collect={collect}><AttachedImages parts={args.parts} collect={collect} /></MediaGroup>;
+}
 
+function AttachedImages(args: { parts: ImageContextPart[]; collect: () => GalleryItem[] }) {
+  useTranslation();
+  const launch = useLaunchMedia();
+  const messageId = useContext(GalleryMessage);
   return (
-    <>
-      <div className={sx(styles.imageGrid)}>
-        {args.parts.map((part, index) => (
-          <div key={index} className={sx(styles.imageCard)}>
-            <AuiButton
-              layout="host"
-              nativeButton={false}
-              render={<img src={part.dataUrl} alt={part.label} />}
-              xstyle={styles.image}
-              title={i18n.t("session:chatPanelFileBlocks.title")}
-              aria-label={i18n.t("session:chatPanelFileBlocks.openImage", {
-                label: part.label,
-              })}
-              onClick={() =>
-                setPreviewSrc({ dataUrl: part.dataUrl, label: part.label })
-              }
-            />
-            <p className={sx(styles.imageLabel)}>{part.label}</p>
-          </div>
-        ))}
-      </div>
-      <ImageLightbox
-        open={Boolean(previewSrc)}
-        imageSrc={previewSrc?.dataUrl ?? ""}
-        alt={previewSrc?.label ?? i18n.t("session:chatPanelFileBlocks.alt")}
-        onClose={() => setPreviewSrc(null)}
-      />
-    </>
+    <div className={sx(styles.imageGrid)}>
+      {args.parts.map((part, index) => (
+        <div key={index} className={sx(styles.imageCard)}>
+          <AuiButton
+            layout="host"
+            nativeButton={false}
+            render={<img src={part.dataUrl} alt={part.label} />}
+            xstyle={styles.image}
+            title={i18n.t("session:chatPanelFileBlocks.title")}
+            aria-label={i18n.t("session:chatPanelFileBlocks.openImage", {
+              label: part.label,
+            })}
+            onClick={() =>
+              launch?.(attachedImage(messageId, part), args.collect)
+            }
+          />
+          <p className={sx(styles.imageLabel)}>{part.label}</p>
+        </div>
+      ))}
+    </div>
   );
 }

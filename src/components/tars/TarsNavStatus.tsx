@@ -3,7 +3,7 @@ import { i18n, useTranslation } from "@/i18n";
 import { StateMark } from "@/components/aui/components/StateMark";
 import { sx } from "@/components/aui/utils/stylex";
 import { CountBadge } from "@/components/system/CountBadge";
-import { countTarsWorkNeedingUser } from "@/lib/tars/attention";
+import { countTarsWorkNeedingUser } from "@/lib/tars/next-step";
 import { isTarsWorkRunning } from "@/lib/tars/live-progress";
 import { useFleetAttentionStore } from "@/store/fleet-attention-store";
 import { useTarsResponsibilities } from "@/store/tars-snapshot-store";

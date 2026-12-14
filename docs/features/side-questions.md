@@ -95,6 +95,10 @@
   Claude gets none, and Codex runs with its shell, command, app and image
   tools switched off. No MCP servers, plugins, network or secrets bound to the
   task reach it.
+- On Codex, a model the runtime does not list yet or reports as unavailable
+  (for example GPT-6.3 Astra while it is still rolling out) answers on the
+  previous model of the same rung, GPT-6.2 Astra in that case. On an API
+  connection, the models the connection pins decide which one runs.
 - Side questions are kept only while Stave is open, up to the 20 newest per
   task. It is not saved to the task, and it does not appear in the task's
   history, Activity or turn records.
@@ -121,3 +125,7 @@
 - [Turn Activity](turn-activity.md)
 - [Conversation Context](conversation-context.md)
 - [Keyboard Shortcuts](keyboard-shortcuts.md)
+
+## Ask from a child task
+
+On a supported child task, select part of a reply and open the side-question action on that reply. The draft includes the task title, reply identifier and quoted text. With no selection it uses the whole reply. If it will not fit, select a shorter excerpt. Review the draft and send it yourself.

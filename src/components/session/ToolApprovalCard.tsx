@@ -229,7 +229,7 @@ export type ToolApprovalCardProps = {
   part: ApprovalPart;
   onDecide: (decision: ToolApprovalDecision) => void;
   /** `compact` outside the transcript: the composer, a child slot, Fleet. */
-  density?: "default" | "compact";
+  density?: "default" | "compact" | "grouped";
   /** Controlled in-flight state; omit to let the card track its own. */
   busy?: boolean;
   /**
@@ -273,10 +273,22 @@ export type ToolApprovalCardProps = {
   | "part"
 >;
 
+function approvalInput(input: string) {
+  // Keep the entire payload whenever an approval has scope beyond the command.
+  try {
+    const args: unknown = JSON.parse(input);
+    if (args && typeof args === "object" && Object.keys(args).length === 1 &&
+      "command" in args && typeof args.command === "string" && args.command.trim()) return args.command;
+  } catch {
+    // Already plain text.
+  }
+  return input;
+}
+
 /**
  * The one approval card: a tool approval part drawn with AUI `Approval`
  * wherever it is answered — the transcript, a delegated child's slot and
- * Fleet. Every surface shows the same title, description and input and the
+ * Bridge. Every surface shows the same title, description and input and the
  * same decision words ("Allow once", "Always allow" wherever the runtime
  * honors it and the answer goes straight to it, "Deny"), answers Cmd/Ctrl+Enter
  * as "Allow once" while the card holds focus, and blocks the decision set from
@@ -381,7 +393,7 @@ export function ToolApprovalCard(props: ToolApprovalCardProps) {
               {
                 id: "input",
                 label: i18n.t("session:turnEventDecisions.label"),
-                value: part.input,
+                value: approvalInput(part.input),
               },
             ]
           : undefined
@@ -426,7 +438,7 @@ const styles = stylex.create({
   },
   actionNote: {
     color: vars["--aui-color-text-muted"],
-    fontSize: vars["--aui-font-size-caption"],
+    fontSize: vars["--aui-font-size-body"],
     lineHeight: vars["--aui-line-height-normal"],
     overflowWrap: "anywhere",
   },

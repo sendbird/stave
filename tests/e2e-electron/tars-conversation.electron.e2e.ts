@@ -17,7 +17,9 @@ test("global conversation works without a workspace, admits one decision, and su
     await Promise.all([mkdir(repositoryPath), mkdir(profileDir), mkdir(fakeDir)]);
     execFileSync("git", ["init", "-b", "main"], { cwd: repositoryPath });
     await writeFile(path.join(repositoryPath, "README.md"), "Conversation integration fixture.\n");
-    execFileSync("git", ["add", "README.md"], { cwd: repositoryPath });
+    const fixtureServers = { "fixture-jira": { type: "http", url: "http://127.0.0.1:1/jira" }, "fixture-slack": { type: "http", url: "http://127.0.0.1:1/slack" } };
+    await writeFile(path.join(repositoryPath, ".mcp.json"), JSON.stringify({ mcpServers: fixtureServers }));
+    execFileSync("git", ["add", "README.md", ".mcp.json"], { cwd: repositoryPath });
     execFileSync("git", ["-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-m", "test: initialize"], { cwd: repositoryPath });
     const turnsFile = path.join(fakeDir, "turns.jsonl");
     const replyFile = path.join(fakeDir, "reply.json");
@@ -67,6 +69,7 @@ test("global conversation works without a workspace, admits one decision, and su
     const recorded = (await readFile(turnsFile, "utf8")).split("\n").filter(Boolean).map((line) => JSON.parse(line)).find((entry) => entry.markers?.currentMessage);
     expect(recorded.markers["tars-attachment-proof"]).toBe(true);
     expect(recorded.markers.c2NyZWVu).toBe(true);
+    expect(recorded.mcpServerNames).toEqual([]);
     await expect(conversationView.locator("[data-tars-message-attachments]")).toContainText("notes.txt");
     await expect(conversationView.getByText("We can discuss before starting work.", { exact: true })).toBeVisible();
 
@@ -75,13 +78,23 @@ test("global conversation works without a workspace, admits one decision, and su
       const registry = await window.api!.persistence!.loadRepositoryRegistry!();
       return registry.repositories.some((entry) => (entry as { repositoryPath: string }).repositoryPath === repository);
     }, repositoryPath)).toBe(true);
-    await writeFile(replyFile, JSON.stringify({ reply: "I propose one bounded work unit.", actions: [{ kind: "delegate",
+    await stave.page.getByRole("button", { name: "Tars", exact: true }).click();
+    await writeFile(replyFile, JSON.stringify({ reply: "Confirm a Jira and Slack lookup.", actions: [{ kind: "delegate", useConversationTools: true,
       workspaceId: E2E_WORKSPACE_ID,
-      title: "Inspect the fixture", instruction: "[hold] Inspect README.md and report the result.",
-      acceptanceCriteria: ["README.md was inspected."], priority: 60, branchName: "chore/inspect fixture" }] }));
+      title: "Inspect the fixture", instruction: "[hold] Look up Jira OPS-123 and read the Slack thread with the attached notes.",
+      acceptanceCriteria: ["The issue and thread were checked."], priority: 60, branchName: "chore/inspect fixture" }] }));
     // The same screenshot and notes again: the work this message delegates carries them to its run's first turn.
-    const delegation = { requestId: "delegation", text: "Inspect README.md within the registered repository.", attachments: discussion.attachments };
+    const delegation = { requestId: "delegation", text: "Look up Jira OPS-123 and summarize the Slack thread.", attachments: discussion.attachments };
     const delegated = await stave.page.evaluate((input) => window.api!.tars!.sendMessage!(input), delegation);
+    await expect.poll(() => stave!.page.evaluate(async (id) =>
+      (await window.api!.tars!.getConversation!()).receipts.find((row) => row.messageId === id)?.status, delegated.id), { timeout: 60_000 }).toBe("proposed");
+    expect((await stave.page.evaluate(() => window.api!.tars!.get())).responsibilities).toHaveLength(0);
+    await conversationView.locator(`[data-tars-waiting-record="confirm:${delegated.id}:0"]`).getByRole("button").click();
+    const card = conversationView.locator('[data-tars-decision-dock] [data-tars-decision-kind="confirm"]');
+    const startWork = card.getByRole("button", { name: /^Start work/ });
+    await expect(startWork).toBeVisible();
+    await expect(card.getByRole("button", { name: "Always allow", exact: true })).toHaveCount(0);
+    await startWork.click();
     await expect.poll(() => stave!.page.evaluate(async (id) =>
       (await window.api!.tars!.getConversation!()).receipts.find((row) => row.messageId === id)?.status, delegated.id), { timeout: 60_000 }).toBe("applied");
     await expect.poll(() => stave!.page.evaluate(async () => {
@@ -90,7 +103,9 @@ test("global conversation works without a workspace, admits one decision, and su
     }), { timeout: 90_000 }).toEqual({ state: "running", hasRun: true });
     const responsibilities = (await stave.page.evaluate(() => window.api!.tars!.get())).responsibilities;
     expect(responsibilities).toHaveLength(1);
-    expect(responsibilities[0]).toMatchObject({ title: "Inspect the fixture", maxTurns: 4, providerId: "claude-code" });
+    expect(responsibilities[0]).toMatchObject({ title: "Inspect the fixture", maxTurns: 4, providerId: "claude-code", useConversationTools: true });
+    const detail = (await stave.page.evaluate((agentRunId) => window.api!.agentRuns!.get({ agentRunId }), responsibilities[0]!.agentRunId!)).agentRun;
+    expect(detail?.agentRun.consent).toMatchObject({ permissionMode: "manual", authorizedEffectStageIds: [] });
     // The execution workspace's branch is the planner's proposal, made git-safe, with a unique suffix.
     expect(responsibilities[0]!.branchName).toMatch(/^chore\/inspect-fixture-[0-9a-f]{8}$/);
     expect(execFileSync("git", ["worktree", "list", "--porcelain"], { cwd: repositoryPath, encoding: "utf8" }))
@@ -100,7 +115,9 @@ test("global conversation works without a workspace, admits one decision, and su
     const runTurns = async () => (await readFile(turnsFile, "utf8")).split("\n").filter(Boolean).map((line) => JSON.parse(line))
       .filter((entry) => entry.runTurn && !entry.fixture);
     await expect.poll(async () => (await runTurns()).length, { timeout: 60_000 }).toBeGreaterThan(0);
-    expect((await runTurns())[0]!.markers).toEqual({ currentMessage: false, "tars-attachment-proof": true, c2NyZWVu: true });
+    const [firstRunTurn] = await runTurns();
+    expect(firstRunTurn!.markers).toEqual({ currentMessage: false, "tars-attachment-proof": true, c2NyZWVu: true });
+    expect(firstRunTurn!.mcpServerNames).toEqual(expect.arrayContaining(Object.keys(fixtureServers)));
     // The work keeps their names for its request view; no snapshot a window reads holds their content.
     const brief = await stave.page.evaluate((id) => window.api!.tars!.getBrief!({ responsibilityId: id }), responsibilities[0]!.id);
     expect(brief.attachments).toEqual(first.attachments);

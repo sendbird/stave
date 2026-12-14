@@ -6,7 +6,7 @@ import { TarsConversationStore, TarsStorageBusyError } from "../electron/persist
 import { TarsStore } from "../electron/persistence/tars-store";
 import { RunLedgerStore } from "../electron/persistence/run-ledger-store";
 import { createSecondaryRunCoordinator } from "../electron/main/runs/secondary-run-coordinator";
-import { parseTarsDecisionOutput, processTarsMessage, TARS_PLANNER_MAX_EVENTS } from "../electron/main/tars-planner";
+import { parseTarsDecisionOutput, processTarsMessage, readTarsDecisionOutput, TARS_PLANNER_MAX_EVENTS } from "../electron/main/tars-planner";
 import { executeSecondaryProviderRun } from "../electron/providers/secondary-run-executor";
 import type { SecondaryProviderExecutionRequest } from "../src/lib/runs/secondary-run";
 
@@ -144,7 +144,9 @@ test("a paid reply survives a Markdown fence, an over-long reply and an extra to
   const messages = outputs.map((_, index) => f.create(`tolerant-${index}`));
   for (const message of messages) await processTarsMessage(message.id, f.ports);
   const [fenced, truncated, extra] = messages.map((message) => f.conversations.get(message.id)!);
-  expect(fenced).toMatchObject({ state: "answered", reply: "Fenced reply.", decision: { reply: "Fenced reply.", actions: [action] } });
+  // Text around the object makes the whole output prose, shown as written: an explanation quoting an example looks the same.
+  expect(fenced).toMatchObject({ state: "answered", reply: outputs[0], decision: { reply: outputs[0], actions: [] } });
+  expect(fenced?.decision?.dropped).toBeUndefined();
   expect(truncated?.state).toBe("answered");
   expect(truncated?.reply).toHaveLength(8_000);
   expect(truncated?.reply?.startsWith("가".repeat(7_000))).toBe(true);
@@ -152,14 +154,108 @@ test("a paid reply survives a Markdown fence, an over-long reply and an extra to
   expect(extra?.decision).toEqual({ reply: "Extra key.", actions: [action] });
   expect(f.requests[0]?.input.prompt).toContain("reply (string, at most 8000 characters)");
   const prompt = f.requests[0]!.input.prompt;
-  expect(prompt).toContain("user's language and at most 4 short lines");
   // On an automatic follow-up the current message is not the user's: their own latest message decides.
   expect(prompt).toContain("when currentMessage carries answer or automaticFollowUp, latestUserMessage");
-  expect(prompt).toContain("done / not working / needs you / next");
-  expect(prompt).toContain("localized in the reply language; omit empty items");
-  expect(prompt).toContain("one plain sentence per item");
   expect(prompt).toContain("No commands, commit hashes, ids, file paths or stack traces unless the user asks for details");
   f.database.close();
+});
+
+test("the planner talks like a colleague who owns the work: intent first, no status template, never only a refusal", async () => {
+  const f = fixture(async () => JSON.stringify({ reply: "ok", actions: [] }));
+  await processTarsMessage(f.create().id, f.ports);
+  const prompt = f.requests[0]!.input.prompt;
+  // The fixed four-line status form made every answer read the same; length now follows the question.
+  expect(prompt).not.toContain("at most 4 short lines");
+  expect(prompt).not.toContain("done / not working / needs you / next");
+  expect(prompt).not.toContain("one plain sentence per item");
+  expect(prompt).toContain("Fit the length to the question");
+  expect(prompt).toContain("not as a form, a log or a status template with labels");
+  // Intent is read before the reply, and a short message is resolved from the conversation.
+  expect(prompt).toContain("Read for intent before you answer");
+  expect(prompt).toContain("Resolve short or elliptical messages");
+  expect(prompt).toContain("The stricter targeting rules for actions below still apply");
+  // An impossible request or a missing observation still gets the reason and the closest way on.
+  expect(prompt).toContain("Never leave the user with only a refusal");
+  expect(prompt).toContain("give the closest useful path");
+  // It owns delegated outcomes and ends status answers with the next step, without promising checks no event starts.
+  expect(prompt).toContain("Own the work you were given");
+  expect(prompt).toContain("End a status or result answer with the next step");
+  expect(prompt).toContain("never promise a check at a set time");
+  // General questions are answered, not deflected.
+  expect(prompt).toContain("answered directly from what you know, at the depth the question needs");
+  // The output contract comes first and asks for the object even when it cannot help.
+  expect(prompt.indexOf("Return only one JSON object")).toBeLessThan(prompt.indexOf("Allowed actions:"));
+  expect(prompt).toContain("still return that object with your whole answer in reply");
+  // The last instruction keeps the conversational voice inside reply, so actions stay readable.
+  expect(prompt.split("\n\n{")[0]!.trimEnd().endsWith("never to the output format.")).toBe(true);
+  // The authority rules that follow are unchanged.
+  expect(prompt).toContain("Delegate only when the user's current natural-language mandate explicitly commissions bounded work");
+  // Merging is an action; what has no direct action is delegated to a task instead of refused.
+  expect(prompt).toContain("{kind:'merge',responsibilityId,expectedRevision,mode:'merge'|'autoMerge'}");
+  expect(prompt).not.toContain("Never propose merging");
+  expect(prompt).not.toContain("Stave never merges");
+  expect(prompt).not.toContain("merge remains unavailable");
+  expect(prompt).toContain("do not refuse and do not say Stave cannot do it");
+  expect(prompt).toContain("delegate it as work to a task");
+  expect(prompt).toContain("Say it is unavailable only when it truly needs the user's own credentials, payment or approval");
+  expect(prompt).toContain("Never propose force-pushing or deleting branches, worktrees or tasks except through the cleanup card");
+  expect(prompt).toContain("Never propose approve on your own initiative");
+  // No fallback note unless the answer runs on the default model.
+  expect(prompt).not.toContain("modelFallback:");
+  f.database.close();
+});
+
+test("a model that answers outside the decision object still answers: its reply is kept and grants nothing", () => {
+  // Prose instead of the object, as some models do after the user switches to them.
+  expect(readTarsDecisionOutput("검색 작업은 아직 검토 단계입니다. 끝나면 결과를 알려 드리겠습니다.")).toEqual({ format: "prose",
+    decision: { reply: "검색 작업은 아직 검토 단계입니다. 끝나면 결과를 알려 드리겠습니다.", actions: [] } });
+  // Braces inside prose are not a decision attempt.
+  expect(readTarsDecisionOutput("The {search} work is still in review.").format).toBe("prose");
+  // A decision object that is not valid JSON keeps its reply; its actions are never read, and the reply says so in dropped.
+  const broken = String.raw`{"reply": "Starting the \"search\" fix.", "actions": [{kind:'delegate', workspaceId:'source'}]}`;
+  expect(readTarsDecisionOutput(broken)).toEqual({ format: "replyOnly", decision: { reply: 'Starting the "search" fix.', actions: [],
+    dropped: [{ index: 0, kind: null, reason: "invalid", detail: "The decision was not a valid JSON object, so only its reply was kept and none of its actions were read." }] } });
+  // Without actions there is nothing to say was dropped.
+  expect(readTarsDecisionOutput(`{"reply": "Done for today.", "actions": [] trailing}`).decision).toEqual({ reply: "Done for today.", actions: [] });
+  // The contract still wins when it is met, fenced or not.
+  expect(readTarsDecisionOutput(JSON.stringify({ reply: "Fine.", actions: [action] }))).toEqual({ format: "json", decision: { reply: "Fine.", actions: [action] } });
+  // A decision attempt with no reply, and an empty answer, still fail: there is nothing to show.
+  expect(() => parseTarsDecisionOutput(`{"actions": [], "note": "no reply"}`)).toThrow();
+  expect(() => parseTarsDecisionOutput("```json\n{\"reply\": ")).toThrow("not readable");
+  expect(() => parseTarsDecisionOutput("   ")).toThrow("empty answer");
+  // An over-long prose answer is cut like any reply.
+  const long = readTarsDecisionOutput("가".repeat(9_000)).decision.reply;
+  expect(long).toHaveLength(8_000);
+  expect(long.endsWith("\n\n[…]")).toBe(true);
+});
+
+test("only output that is entirely one decision object can carry actions; any text around it makes it prose", () => {
+  const example = JSON.stringify({ reply: "Opening it.", actions: [{ kind: "open", responsibilityId: "r1" }] });
+  // Whether the explanation comes before the example, after it, or both, the output is prose shown as written, and the example's action is never proposed.
+  for (const explained of [
+    `Tars answers with one object, for example:\n\n\`\`\`json\n${example}\n\`\`\`\n\nThe reply is shown and each action waits for its card.`,
+    `For example:\n\`\`\`json\n${example}\n\`\`\``,
+    `\`\`\`json\n${example}\n\`\`\`\n\nThis is only an example of the format.`,
+    `${example}\nThat is the shape of a decision.`,
+    `Here it is: ${example}`,
+  ]) expect(readTarsDecisionOutput(explained)).toEqual({ format: "prose", decision: { reply: explained, actions: [] } });
+  // Naming a field in prose is not a broken decision.
+  expect(readTarsDecisionOutput('Use the field "reply": it holds the response.')).toMatchObject({ format: "prose", decision: { reply: 'Use the field "reply": it holds the response.' } });
+  // Only the object's own reply is kept from a broken decision, never a nested one.
+  expect(() => readTarsDecisionOutput(`{"example": {"reply": "Not the answer."}, "actions": [}`)).toThrow("not readable");
+  expect(readTarsDecisionOutput(`{"example": {"reply": "Not the answer."}, "reply": "The answer.", "actions": [}`).decision.reply).toBe("The answer.");
+  // The bare object, fenced or not, and one cut short before its closing fence, is the decision.
+  expect(readTarsDecisionOutput(`\`\`\`json\n${JSON.stringify({ reply: "Fine.", actions: [action] })}\n\`\`\``)).toEqual({ format: "json", decision: { reply: "Fine.", actions: [action] } });
+  expect(readTarsDecisionOutput(`\`\`\`json\n${JSON.stringify({ reply: "Fenced.", actions: [] })}`).format).toBe("json");
+  // Raw line breaks a model leaves inside a broken decision's reply are kept.
+  expect(readTarsDecisionOutput('{"reply": "First line.\nSecond line.", "actions": [oops]}').decision).toMatchObject({ reply: "First line.\nSecond line.", actions: [] });
+});
+
+test("a reply that declines is still an answer; the conversation adds the way on when it gives none", () => {
+  for (const decline of ["I could not decide.", "I can’t help with that.", "죄송하지만 답변하기 어렵습니다."]) {
+    expect(readTarsDecisionOutput(decline)).toEqual({ format: "prose", decision: { reply: decline, actions: [] } });
+    expect(readTarsDecisionOutput(JSON.stringify({ reply: decline, actions: [] })).decision.reply).toBe(decline);
+  }
 });
 
 test("a null, empty or overlong branch proposal is dropped or cut, never failing the reply", () => {
@@ -208,7 +304,9 @@ test("an unexpected action field drops only that action: the reply and the valid
     expect(parseTarsDecisionOutput(JSON.stringify({ reply: "ok", actions: [{ ...action, ...extra }] })))
       .toMatchObject({ reply: "ok", actions: [], dropped: [{ index: 0, kind: "delegate", reason: "invalid" }] });
   }
-  expect(() => parseTarsDecisionOutput("I could not decide.")).toThrow("JSON decision");
+  // Prose without a decision object is kept as the reply, with nothing to admit.
+  expect(parseTarsDecisionOutput("I could not decide which workspace you meant; tell me the repository and I will start.")).toEqual({
+    reply: "I could not decide which workspace you meant; tell me the repository and I will start.", actions: [] });
   const f = fixture(async () => `\`\`\`json\n${JSON.stringify({ reply: "Use this path.", actions: [{ ...action, repositoryPath: "/tmp/unrelated" }, action] })}\n\`\`\``);
   const message = f.create(); await processTarsMessage(message.id, f.ports);
   const saved = f.conversations.get(message.id)!;
@@ -401,4 +499,130 @@ test("a planner cannot supply a saved revision reference for a control", () => {
   const plan = parseTarsDecisionOutput(JSON.stringify({ reply: "Use it.", actions: [control] }));
   expect(plan.actions).toEqual([]);
   expect(plan.dropped?.[0]).toMatchObject({ kind: "control", reason: "invalid" });
+});
+
+test("past the short history only recent user excerpts and current choices survive, never revoked settings or other profiles", async () => {
+  const f = fixture(async () => JSON.stringify({ reply: "Reviewed.", actions: [] }));
+  const { TarsProfileStore } = await import("../electron/persistence/tars-profile-store");
+  const foreign = new TarsProfileStore(f.database).create({ requestId: "other-profile", name: "Other" }, NOW).id;
+  let sequence = 0;
+  function answered(text: string, profileId?: string, choice?: { question: string; previous: string }) {
+    const requestId = "history-" + sequence++;
+    const origin = choice && { kind: "answer" as const, decisionId: tarsAskDecisionId(choice.previous, 0), optionIndex: 0,
+      source: "click" as const, question: choice.question, rationale: "Suggested by the planner." };
+    if (origin) f.conversations.recordAnswer({ decisionId: origin.decisionId, optionIndex: 0, label: text,
+      source: "click", effect: { kind: "reply" }, actRequestId: null }, NOW);
+    const message = f.conversations.create({ requestId, text }, NOW, 32, origin, profileId);
+    if (origin) f.conversations.settleAnswer(origin.decisionId, { status: "applied", messageId: message.id }, NOW);
+    const claimed = f.conversations.claim(message.id, message.revision, NOW);
+    return f.conversations.answer(message.id, claimed.revision, { reply: "Noted.", actions: [] }, NOW);
+  }
+  async function plan(cleared = false) {
+    const current = f.create("inspect-" + sequence++);
+    const reopened = new TarsConversationStore(f.database);
+    await processTarsMessage(current.id, { ...f.ports, conversations: reopened, historyAfter: () => cleared ? { at: NOW, keep: [] } : null });
+    const prompt = f.requests.at(-1)!.input.prompt;
+    return JSON.parse(prompt.split("\n\n").at(-1)!);
+  }
+  const question = "Which files must remain unchanged?";
+  f.conversations.configure({ ...SETTINGS, neverDo: ["Never change dependency versions"] });
+  answered("Keep schema.sql", undefined, { question, previous: answered("Choose scope").id });
+  answered("Foreign answer", foreign, { question, previous: answered("Other scope", foreign).id });
+  answered("Preserve the original API");
+  for (let i = 0; i < 32; i++) answered("Progress check " + i);
+  const first = await plan();
+  expect(first.history).toHaveLength(8);
+  expect(first.omittedHistory).toBe(27);
+  expect(first.earlierUserMessages).toContainEqual({ textExcerpt: "Preserve the original API" });
+  expect(first.answeredQuestions).toMatchObject([{ question, choice: "Keep schema.sql" }]);
+  expect(first.hardConstraints).toEqual(["Never change dependency versions"]);
+  expect(JSON.stringify(first)).not.toContain("Foreign answer");
+  f.conversations.configure(SETTINGS);
+  answered("Keep schema.sql", undefined, { question, previous: answered("Check scope").id });
+  answered("Remove that restriction", undefined, { question, previous: answered("Change scope").id });
+  const immediately = await plan();
+  expect(immediately.answeredQuestions).toMatchObject([{ question, choice: "Remove that restriction" }]);
+  expect(JSON.stringify(immediately)).not.toContain("Keep schema.sql");
+  for (let i = 0; i < 48; i++) answered("Next check " + i);
+  const later = await plan();
+  expect(later.omittedHistory).toBe(81);
+  expect(later.answeredQuestions).toMatchObject([{ question, choice: "Remove that restriction" }]);
+  expect(JSON.stringify(later)).not.toContain("Keep schema.sql");
+  expect(later.hardConstraints).toBeUndefined();
+  const cleared = await plan(true);
+  expect(cleared.answeredQuestions).toEqual([]);
+  expect(cleared.history).toEqual([]);
+  expect(cleared.earlierUserMessages).toEqual([]);
+  expect(cleared.omittedHistory).toBe(0);
+  f.database.close();
+});
+
+test("selected work and automatic follow-ups keep only their own founding request and later corrections outside the chat window", async () => {
+  const f = fixture(async () => JSON.stringify({ reply: "Understood.", actions: [] }));
+  const { TarsProfileStore } = await import("../electron/persistence/tars-profile-store");
+  const owner = new TarsProfileStore(f.database).create({ requestId: "owner", name: "Owner" }, NOW).id;
+  let sequence = 0;
+  function save(text: string, responsibilityId?: string, profileId = owner) {
+    const message = f.conversations.create({ requestId: "note-" + sequence++, text,
+      ...(responsibilityId ? { target: { responsibilityId } } : {}) }, NOW, 32, undefined, profileId);
+    const claimed = f.conversations.claim(message.id, message.revision, NOW);
+    return f.conversations.answer(message.id, claimed.revision, { reply: "Noted.", actions: [] }, NOW);
+  }
+  function work(text: string, profileId = owner, source = save(text, undefined, profileId)) {
+    return f.responsibilities.create({ requestId: "tars-message:" + source.id + ":0", title: "Fix search", instruction: "Verify search",
+      acceptanceCriteria: ["Search works"], workspaceId: "source", repositoryPath: "/tmp/project", providerId: "codex", profileId,
+      request: { messageId: source.id, text: source.text, sentAt: NOW } }, NOW);
+  }
+  const origin = { kind: "answer" as const, decisionId: tarsAskDecisionId("start-question", 0), optionIndex: 0,
+    source: "click" as const, question: "Start new work?", rationale: "Suggested by the planner." };
+  const choice = "Start the audit";
+  f.conversations.recordAnswer({ decisionId: origin.decisionId, optionIndex: 0, label: choice,
+    source: "click", effect: { kind: "reply" }, actRequestId: null }, NOW);
+  const answer = f.conversations.create({ requestId: "start-by-answer", text: choice }, NOW, 32, origin, owner);
+  f.conversations.settleAnswer(origin.decisionId, { status: "applied", messageId: answer.id }, NOW);
+  const claimed = f.conversations.claim(answer.id, answer.revision, NOW);
+  const byAnswer = work(choice, owner, f.conversations.answer(answer.id, claimed.revision, { reply: "Started.", actions: [] }, NOW));
+  const selected = work("Keep the legacy table unchanged");
+  const other = work("Other task only");
+  const foreign = work("Other profile only", "default");
+  async function inspect(row: typeof selected, automatic = false, cleared = false) {
+    const current = f.conversations.create({ requestId: "probe-" + sequence++, text: "Review progress.",
+      ...(automatic ? {} : { target: { responsibilityId: row.id } }) }, NOW, 32, automatic
+        ? { kind: "followUp", eventKey: "blocked:" + row.id, responsibilityId: row.id, reason: "blocked", observedRevision: row.revision, summary: "Blocked" }
+        : undefined, row.profileId);
+    await processTarsMessage(current.id, { ...f.ports, historyAfter: () => cleared ? { at: NOW, keep: [] } : null });
+    return JSON.parse(f.requests.at(-1)!.input.prompt.split("\n\n").at(-1)!);
+  }
+  for (let i = 0; i < 32; i++) save("Review progress");
+  const fromAnswer = await inspect(byAnswer, true);
+  expect(fromAnswer.workInstructions.original.textExcerpt).toBe(choice);
+  expect(fromAnswer.workInstructions.omittedEarlierUpdates).toBe(false);
+  expect(JSON.stringify(await inspect(byAnswer, true, true))).not.toContain(choice);
+  const first = await inspect(selected);
+  expect(first.workInstructions.original.textExcerpt).toBe("Keep the legacy table unchanged");
+  expect(JSON.stringify(first)).not.toContain("Other task only");
+  expect(JSON.stringify(first)).not.toContain("Other profile only");
+  save("Withdraw the old table restriction", selected.id);
+  for (let i = 0; i < 45; i++) save("Review progress", selected.id);
+  save("Other task correction", other.id);
+  save("Foreign correction", foreign.id, "default");
+  for (const automatic of [true, false]) {
+    const next = await inspect(selected, automatic);
+    expect(next.workInstructions.original.textExcerpt).toBe("Keep the legacy table unchanged");
+    expect(next.workInstructions.updates.map((item: { textExcerpt: string }) => item.textExcerpt)).toContain("Withdraw the old table restriction");
+    expect(next.workInstructions.omittedEarlierUpdates).toBe(false);
+    expect(JSON.stringify(next)).not.toContain("Other task correction");
+    expect(JSON.stringify(next)).not.toContain("Foreign correction");
+  }
+  expect(JSON.stringify(await inspect(other))).not.toContain("legacy table");
+  expect(JSON.stringify(await inspect(foreign))).not.toContain("old table restriction");
+  const cleared = await inspect(selected, false, true);
+  expect(cleared.workInstructions.original).toBeNull();
+  expect(JSON.stringify(cleared)).not.toContain("Keep the legacy table unchanged");
+  expect(cleared.workInstructions.updates).toEqual([]);
+  expect(cleared.workInstructions.omittedEarlierUpdates).toBe(true);
+  const auto = await inspect(selected, true, true);
+  expect(auto.workInstructions.omittedEarlierUpdates).toBe(true);
+  expect(JSON.stringify(auto)).not.toContain("Withdraw the old table restriction");
+  f.database.close();
 });

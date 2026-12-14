@@ -2,9 +2,9 @@ import { expect, test } from "@playwright/test";
 
 /**
  * A question that did not pause its turn can be answered after the turn
- * ended. A Fleet row answers it then, and its expanded panel must too.
+ * ended. Bridge must keep the original choices available.
  */
-test("a Fleet panel answers a question that outlived its turn, as its row does", async ({ page }) => {
+test("Bridge answers a question that outlived its turn", async ({ page }) => {
   await page.addInitScript(() => {
     const repositoryPath = "/tmp/stave-fleet-async";
     const workspaces = [
@@ -99,6 +99,20 @@ test("a Fleet panel answers a question that outlived its turn, as its row does",
       archivedAt: null,
     };
     useAppStore.setState({
+      resolveUserInput: async (answer: unknown) => {
+        Object.assign(window, { bridgeAnswer: answer });
+        // The store records a response before the provider outcome settles.
+        const cache = useAppStore.getState().workspaceRuntimeCacheById;
+        const owner = cache["ws-async"]!;
+        const messages = owner.messagesByTask["task-async"]!.map(message => ({
+          ...message,
+          parts: message.parts.map(part => part.type === "user_input" ? { ...part, state: "input-responded" as const } : part),
+        }));
+        useAppStore.setState({ workspaceRuntimeCacheById: {
+          ...cache, "ws-async": { ...owner, messagesByTask: { "task-async": messages } },
+        } });
+        return { status: "delivered" };
+      },
       workspaces: [
         { id: "ws-async-open", name: "open", updatedAt: "2026-10-22T01:00:00.000Z" },
         { id: "ws-async", name: "guide", updatedAt: "2026-10-22T01:00:00.000Z" },
@@ -150,18 +164,25 @@ test("a Fleet panel answers a question that outlived its turn, as its row does",
 
   await page
     .getByTestId("top-bar")
-    .getByRole("button", { name: "Open Fleet View" })
+    .getByRole("button", { name: "Open Bridge" })
     .click();
-  const needs = page.getByRole("region", { name: "Action required" });
-  const row = needs.locator('[data-inbox-entry^="interaction:user-input"]');
+  const row = page.locator("[data-bridge-row]").filter({ hasText: "Rewrite the setup guide" });
   await expect(row).toHaveCount(1);
-  // The row offers the answers without the turn.
-  await expect(row.getByRole("button", { name: /Maintainers/ })).toBeVisible();
-
-  await row.locator("[data-inbox-trigger]").click();
-  const panel = page.getByRole("region", { name: "Controls for Rewrite the setup guide" });
-  await expect(panel).toBeVisible();
+  await row.click();
+  const panel = page.locator("[data-bridge-detail]");
+  const option = panel.getByRole("radio", { name: /Maintainers/ });
+  await expect(option).toBeVisible({ timeout: 10_000 });
   await expect(panel).toContainText("Which audience should the guide target?");
   await expect(panel).not.toContainText("already answered or expired");
-  await expect(panel.getByText("Maintainers").first()).toBeVisible();
+  await panel.getByText("Maintainers", { exact: true }).click();
+  await expect(option).toBeChecked();
+  await panel.getByRole("button", { name: "Continue", exact: true }).click();
+  await expect.poll(() => page.evaluate(() => (window as unknown as { bridgeAnswer: unknown }).bridgeAnswer))
+    .toMatchObject({
+      taskId: "task-async", messageId: "m-async", requestId: "question-async",
+      answers: { "Which audience should the guide target?": "Maintainers" },
+    });
+  await expect(option).toHaveCount(0);
+  await expect(panel).toContainText("Response delivered. The task can continue.");
+  await expect(panel).not.toContainText("already answered or expired");
 });

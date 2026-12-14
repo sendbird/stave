@@ -22,6 +22,8 @@ export const WorkspaceCleanupTrashResultSchema = z.object({ ok: z.boolean(), rea
 export type WorkspaceCleanupTrashArgs = z.infer<typeof WorkspaceCleanupTrashArgsSchema>;
 export const WorkspaceCleanupActArgsSchema = z.object({
   action: z.enum(["archive", "delete", "restore", "deleteBranch", "removeWorktree"]),
+  /** The checkout shown in a manual confirmation must still be the one being archived. */
+  confirmedCheckout: z.object({ path: z.string().max(4096), branch: z.string().max(4096), linked: z.boolean() }).strict().optional(),
   /** Refuse if a concurrent Restore made the workspace active before execution. */
   archivedOnly: z.boolean().optional(),
   /** For confirmed manual archives: keep local-only commits on the retained branch. */
@@ -29,9 +31,28 @@ export const WorkspaceCleanupActArgsSchema = z.object({
   /** Archive the history without modifying the existing checkout. */
   keepWorktree: z.boolean().optional(),
   saveChanges: z.boolean().optional(),
+  /** For a manual archive the user confirmed again after a refusal: see `WORKSPACE_ARCHIVE_FORCEABLE_REASONS`. */
+  force: z.boolean().optional(),
   workspaceId: Id, repositoryPath: Id, deleteBranch: z.boolean().optional(), forceDeleteBranch: z.boolean().optional(),
 }).strict();
 export type WorkspaceCleanupActArgs = z.infer<typeof WorkspaceCleanupActArgsSchema>;
+/**
+ * The archive refusals a person may overrule with "Archive anyway": work that
+ * waits for them, is paused, or whose pull request is open or unreadable.
+ * Nothing is lost by overruling one: an archive keeps the branch and the
+ * history, the waiting work keeps its record, and Restore brings the checkout
+ * back. Work that is executing, uncommitted or unpushed changes, an open
+ * terminal and failed safety checks are never overruled here.
+ */
+export const WORKSPACE_ARCHIVE_FORCEABLE_REASONS: ReadonlySet<string> = new Set([
+  "attention", "publicationPending", "responsibilityWaiting", "responsibilityPaused", "responsibilityTakenOver",
+  "runWaiting", "runPaused", "pullRequestOpen", "prStatusUnavailable",
+]);
+/** Whether every code of a refusal (`a,b,c`) can be overruled, so "Archive anyway" would succeed. */
+export function canForceWorkspaceArchive(reason: string): boolean {
+  const codes = reason.split(",").map(code => code.trim()).filter(Boolean);
+  return codes.length > 0 && codes.every(code => WORKSPACE_ARCHIVE_FORCEABLE_REASONS.has(code));
+}
 /** One folder's measured disk use. `partial` means the count stopped early or skipped unreadable folders, so it is a lower bound. */
 export const WorkspaceDiskMeasurementSchema = z.object({
   bytes: z.number().nonnegative().nullable(), partial: z.boolean(),
@@ -47,6 +68,7 @@ const WorkspaceCleanupPreviewSchema = z.object({
 export type WorkspaceCleanupPreview = z.infer<typeof WorkspaceCleanupPreviewSchema>;
 export const WorkspaceCleanupRowSchema = z.object({
   id: Id, repositoryPath: Id, repositoryName: z.string(), name: z.string(), path: z.string(), branch: z.string(),
+  linkedWorktree: z.boolean().optional(),
   savedChanges: z.boolean().optional(), canSaveChanges: z.boolean().optional(), keptWorktree: z.boolean().optional(), leftoverFiles: z.boolean().optional(),
   archived: z.boolean(), branchOnly: z.boolean(), readOnly: z.boolean(), archivedAt: z.string().nullable(),
   lastActive: z.string().nullable(), blockers: z.array(z.string()), reasons: z.array(z.string()),

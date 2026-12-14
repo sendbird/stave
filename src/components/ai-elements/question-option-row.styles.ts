@@ -127,7 +127,12 @@ export const questionOptionRowStyles = stylex.create({
   textIcon: { width: 14, height: 14 },
 
   // ── Body ─────────────────────────────────────────────────────
-  body: { minWidth: 0, flex: 1 },
+  body: {
+    minWidth: 0,
+    flex: 1,
+    overflowWrap: "anywhere",
+    fontSize: vars["--aui-font-size-body"],
+  },
   labelRow: {
     display: "flex",
     minWidth: 0,
@@ -142,9 +147,7 @@ export const questionOptionRowStyles = stylex.create({
   description: {
     marginTop: vars["--aui-space-2"],
     display: "block",
-    fontSize: vars["--aui-font-size-caption"],
-    lineHeight: "18px",
-    color: vars["--aui-color-text-muted"],
+    lineHeight: vars["--aui-line-height-normal"],
   },
 
   // ── Trailing key ─────────────────────────────────────────────

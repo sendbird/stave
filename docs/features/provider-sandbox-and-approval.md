@@ -2,6 +2,10 @@
 
 Stave lets you choose how much freedom Claude or Codex gets before a turn starts.
 
+When a command is shortened above the composer, expand the approval row and
+scroll through the wrapped arguments before deciding. The details have their
+own scroll area so a long command leaves the conversation in view.
+
 ![Settings dialog showing Claude runtime controls such as permission mode, sandbox, and effort](../screenshots/provider-controls-claude.png)
 
 This example shows the Claude runtime controls inside Settings.
@@ -181,7 +185,7 @@ focuses the request in its answering surface.
 ### Always allow
 
 **Always allow** follows one rule on every surface (the composer row, the
-approval card in the conversation and the Fleet panel): it appears whenever
+approval card in the conversation and the Bridge panel): it appears whenever
 the grant is honored on later calls, and nowhere else.
 
 - **Claude and Codex** keep it in **Settings > Providers > Trusted
@@ -213,7 +217,7 @@ Claude turn already running keeps the list it started with until it ends.
 ### Keys, risk and who asked
 
 - **Cmd/Ctrl+Enter** allows a request once on every approval surface: the
-  composer's approval row, an approval card holding focus, and a focused Fleet
+  composer's approval row, an approval card holding focus, and a focused Bridge
   or notification row (where **A** and **D** also allow and deny). A plain
   **Enter** never allows a request. **Esc** never denies one.
 - A sent decision blocks the controls until the provider records it. If that

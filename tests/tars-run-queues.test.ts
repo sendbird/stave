@@ -105,7 +105,10 @@ function fixture() {
       await agentRuns.replyAsUser({ agentRunId: run.id, prompt: text, turnId }, guardFor(row));
       return "sent";
     },
-    hasUserTurn: (agentRunId, turnId) => runs.hasUserTurn(agentRunId, turnId),
+    hasUserTurn: (agentRunId, turnId) => {
+      const run = runs.getAgentRun(agentRunId);
+      return Boolean(run && turnsOf(run.leadTaskId).some((turn) => turn.id === turnId));
+    },
   });
   closers.push(() => tars.stop());
 

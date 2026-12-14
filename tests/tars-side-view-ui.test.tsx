@@ -3,9 +3,9 @@ import { tarsRecordText } from "./tars-record-text";
 import { createElement, isValidElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { applyAppLocale, i18n } from "@/i18n";
-import { TarsTrayCard, TarsOutputList, describeTarsTrayCounts, type TarsTrayActions } from "../src/components/tars/TarsTray";
+import { TarsTrayCard, TarsOutputList, TarsOutputsButton, describeTarsTrayCounts, type TarsTrayActions } from "../src/components/tars/TarsTray";
 import { TarsCardPrimaryAction } from "../src/components/tars/TarsWorkCard";
-import { tarsCardPrimary, tarsCardStatus } from "../src/lib/tars/card-view";
+import { tarsNextAction } from "../src/lib/tars/card-view";
 import type { TarsTrayCard as TarsTrayCardModel } from "../src/lib/tars/tray-model";
 import { TarsFlowStageNode, tarsFlowStageTarget } from "../src/components/tars/TarsFlowBlock";
 import { TarsBlockedNextSteps } from "../src/components/tars/TarsBlockedNextSteps";
@@ -57,9 +57,8 @@ function actionsRecording() {
 
 /** The card's one action as the card renders it, so a test can press it without a DOM. */
 function primaryOf(card: TarsTrayCardModel, actions: TarsTrayActions) {
-  const status = tarsCardStatus(card);
-  const primary = tarsCardPrimary(card, status, { answer: Boolean(actions.onAnswer), report: Boolean(actions.onOpenSide) })!;
-  return capture(() => TarsCardPrimaryAction({ row: card.row, primary, status, actions }));
+  const next = tarsNextAction(card, { answer: Boolean(actions.onAnswer), report: Boolean(actions.onOpenSide) });
+  return capture(() => TarsCardPrimaryAction({ row: card.row, next, actions }));
 }
 
 describe("blocked work navigation (A6)", () => {
@@ -104,14 +103,14 @@ describe("blocked work navigation (A6)", () => {
     const search = f.responsibilities.find((row) => row.id === "search")!;
     const { actions, acted, fleet } = actionsRecording();
     const view = capture(() => TarsBlockedNextSteps({ row: search, decision: undefined, actions }));
-    expect(view.labels).toEqual(["Resume", "Take over", "Cancel work", "Open task", "Show in Fleet"]);
+    expect(view.labels).toEqual(["Resume", "Take over", "Cancel work", "Open task", "Show in Bridge"]);
     view.press("Resume");
-    view.press("Show in Fleet");
+    view.press("Show in Bridge");
     expect(acted).toEqual(["resume"]);
     expect(fleet).toEqual([{ workspaceId: "exec-search", taskId: "task-search" }]);
     // An unverified completion answers through its decision card, never a bare Resume.
     const unverified = { ...search, detailCode: "unverifiedCompletion" as const };
-    expect(capture(() => TarsBlockedNextSteps({ row: unverified, decision: undefined, actions })).labels).toEqual(["Open task", "Show in Fleet"]);
+    expect(capture(() => TarsBlockedNextSteps({ row: unverified, decision: undefined, actions })).labels).toEqual(["Open task", "Show in Bridge"]);
     // Work that is not blocked has no next steps here.
     expect(renderToStaticMarkup(createElement(TarsBlockedNextSteps, { row: { ...search, state: "running" }, decision: undefined, actions }))).toBe("");
   });
@@ -142,12 +141,16 @@ describe("blocked work navigation (A6)", () => {
 });
 
 describe("tray outputs", () => {
-  test("the indicator counts outputs only when there are some; needs you keeps its own count", async () => {
+  test("the indicator counts work only; the outputs are counted on their own button in the tray's title bar", async () => {
     await applyAppLocale("en");
-    expect(describeTarsTrayCounts({ needsYou: 1, inProgress: 0, running: 0, done: 1 }, "ready", 6)).toBe("1 needs you · 1 done · 6 outputs");
-    expect(describeTarsTrayCounts({ needsYou: 1, inProgress: 0, running: 0, done: 1 }, "ready", 0)).toBe("1 needs you · 1 done");
+    const f = fixtures();
+    const outputs = buildTarsOutputs({ responsibilities: f.responsibilities, runs: f.runs });
+    expect(outputs.length).toBeGreaterThan(0);
+    expect(describeTarsTrayCounts({ needsYou: 1, inProgress: 0, running: 0, done: 1 }, "ready")).toBe("1 needs you · 1 done");
+    expect(renderToStaticMarkup(createElement(TarsOutputsButton, { outputs }))).toContain(`Outputs (${outputs.length})`);
     await applyAppLocale("ko");
-    expect(describeTarsTrayCounts({ needsYou: 0, inProgress: 1, running: 1, done: 0 }, "ready", 2)).toBe("진행 중 1 · 산출물 2");
+    expect(describeTarsTrayCounts({ needsYou: 0, inProgress: 1, running: 1, done: 0 }, "ready")).toBe("진행 중 1");
+    expect(renderToStaticMarkup(createElement(TarsOutputsButton, { outputs }))).toContain(`산출물 (${outputs.length})`);
     await applyAppLocale("en");
   });
 

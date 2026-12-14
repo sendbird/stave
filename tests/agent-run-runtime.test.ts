@@ -161,6 +161,7 @@ function createHarness(options: {
   const grants = new Map<string, AgentRunStageGrant>();
   const runCalls: Array<Parameters<AgentRunRuntimeDependencies["runSupervisedTurn"]>[0]> = [];
   const factCalls: Array<Parameters<AgentRunRuntimeDependencies["collectStageFacts"]>[0]> = [];
+  const notificationKeys: string[] = [];
   const notifications: string[] = [];
   const changes: AgentRunChangedEvent[] = [];
   const closedTurns: string[] = [];
@@ -220,7 +221,8 @@ function createHarness(options: {
     ...(options.performAction ? { performAction: options.performAction } : {}),
     ...(options.updatePullRequestBody ? { updatePullRequestBody: options.updatePullRequestBody } : {}),
     ...(options.userPermissionOptions ? { userPermissionOptions: options.userPermissionOptions } : {}),
-    notifyAgentRunProblem: ({ agentRun, detail }) => {
+    notifyAgentRunProblem: ({ agentRun, detail, dedupeKey }) => {
+      notificationKeys.push(dedupeKey);
       notifications.push(detail);
       log.push(`notify:${agentRun.leadTaskId}`);
     },
@@ -240,7 +242,7 @@ function createHarness(options: {
     runtime,
     runCalls,
     factCalls,
-    notifications,
+    notificationKeys, notifications,
     changes,
     closedTurns,
     log,
@@ -311,17 +313,19 @@ test("daily usage refuses new Runs, pauses at the next stage boundary and resume
   expect(harness.aggregate(id).agentRun).toMatchObject({ state: "paused", pauseReason: "usage-limit", dailyUsageLimit: true, reasonDetail: reason, turnCount: 1 });
   expect(harness.aggregate(id).agentRun.usageLimit).toBeUndefined();
   expect(harness.runCalls).toHaveLength(1);
-  // A restart preserves the pause, even if the local day has since rolled over.
-  const restored = createHarness({ store: harness.store, turns: harness.turns, extra: { dailyUsageLimit: () => null } });
+  const restored = createHarness({ store: harness.store, turns: harness.turns, extra: { dailyUsageLimit: () => limited ? reason : null } });
   await restored.tick();
   expect(restored.aggregate(id).agentRun.state).toBe("paused");
   expect(restored.runCalls).toHaveLength(0);
   limited = false;
-  await harness.runtime.resume({ agentRunId: id });
-  await harness.tick();
-  expect(harness.aggregate(id).agentRun.state).toBe("running");
-  expect(harness.aggregate(id).agentRun.dailyUsageLimit).toBeUndefined();
-  expect(harness.runCalls).toHaveLength(2);
+  await restored.tick();
+  expect(restored.aggregate(id).agentRun.state).toBe("running");
+  expect(restored.aggregate(id).agentRun.dailyUsageLimit).toBeUndefined();
+  expect(restored.runCalls).toHaveLength(1);
+  await restored.runtime.pause({ agentRunId: id });
+  await restored.tick();
+  expect(restored.aggregate(id).agentRun.pauseReason).toBe("paused-by-user");
+  expect(restored.runCalls).toHaveLength(1);
 });
 
 test("a report that paraphrases a required criterion is refused in the turn instead of halting the run", async () => {
@@ -346,14 +350,30 @@ test("a report that paraphrases a required criterion is refused in the turn inst
   expect(h.current(id).stageId).toBe("polish");
 });
 
-test("an honest unverified criterion is still recorded and halts with what the report said", async () => {
+test("an honest unverified criterion is recorded, does not halt the stage, and stays visible as not verified", async () => {
   const readable = "Tars text keeps a readable size and hierarchy without clipping.";
   const h = createHarness();
   const id = await startedAgentRun(h, startInput({ workflow: workflow([{ ...DRAFT, acceptanceCriteria: [{ text: readable }] }, POLISH]) }));
-  await h.runtime.reportStage({ agentRunKey: "key-turn-1", report: { ...COMPLETE, acceptanceCriteria: [{ text: readable, status: "unverified" }] } });
+  const receipt = await h.runtime.reportStage({ agentRunKey: "key-turn-1", report: { ...COMPLETE, acceptanceCriteria: [{ text: readable, status: "unverified" }] } });
+  // The agent is told at once that the criterion is recorded as not verified and must be named to the user.
+  expect(receipt.note).toContain(`Reported unverified: ${JSON.stringify([readable])}. This does not hold the stage.`);
   h.endTurn("turn-1");
   await h.tick();
-  expect(h.current(id)).toMatchObject({ stageId: "draft", status: "blocked", blockReason: "acceptance-unmet", detail: `The stage report marked this criterion unverified: ${readable}` });
+  expect(h.aggregate(id).agentRun.state).toBe("running");
+  expect(h.current(id)).toMatchObject({ stageId: "polish", status: "running" });
+  // The next stage's prompt carries it with its status, and the run's Done when reads "Not verified".
+  expect(h.runCalls.at(-1)!.prompt).toContain(`- [unverified] ${readable}`);
+  expect(describeDoneWhen(await h.runtime.get({ agentRunId: id }))).toContainEqual({ text: readable, status: "unverified", label: "Not verified" });
+});
+
+test("a criterion reported unmet still halts with what the report said", async () => {
+  const readable = "Tars text keeps a readable size and hierarchy without clipping.";
+  const h = createHarness();
+  const id = await startedAgentRun(h, startInput({ workflow: workflow([{ ...DRAFT, acceptanceCriteria: [{ text: readable }] }, POLISH]) }));
+  await h.runtime.reportStage({ agentRunKey: "key-turn-1", report: { ...COMPLETE, acceptanceCriteria: [{ text: readable, status: "unmet" }] } });
+  h.endTurn("turn-1");
+  await h.tick();
+  expect(h.current(id)).toMatchObject({ stageId: "draft", status: "blocked", blockReason: "acceptance-unmet", detail: `The stage report marked this criterion unmet: ${readable}` });
 });
 
 test.each(["valid", "changed-after-report", "changed-before-report", "missing-delegation", "different-verdict"] as const)("independent review completion binds its receipt and skip to the completed review (%s)", async (variant) => {
@@ -423,14 +443,15 @@ test.each([
   ["documentation", "skip", true],
   ["uncommitted proposal", "skip", true],
   ["plan and preview", "skip", true],
-  ["source comment only", "skip", true],
+  ["source comment only", "skip", false],
   ["source behavior change", "review", false],
+  ["source behavior change", "skip", false],
   ["standalone HTML", "skip", true],
-  ["mixed change", "review", false],
-  ["product HTML", "review", false],
-  ["agent instructions", "review", false],
-  ["rename out of code", "review", false],
-  ["code staged with original worktree bytes", "review", false],
+  ["mixed change", "skip", false],
+  ["product HTML", "skip", false],
+  ["agent instructions", "skip", false],
+  ["rename out of code", "skip", false],
+  ["code staged with original worktree bytes", "skip", false],
   ["documentation edited after report", "skip", false],
 ] as const)("automatic review applies the assessment to the verified workspace (%s)", async (variant, recommendation, shouldSkip) => {
   const cwd = mkdtempSync(join(tmpdir(), "stave-review-scope-"));
@@ -1030,6 +1051,18 @@ describe("run runtime: failures and restarts", () => {
     expect(harness.runCalls).toHaveLength(1);
   });
 
+  test("a retry with the same failure gets a distinct notification without using provider prose as its key", async () => {
+    const harness = createHarness();
+    harness.setRunError(new Error("provider unavailable"));
+    const agentRunId = await startedAgentRun(harness);
+    await harness.runtime.retryStage({ agentRunId, stageId: "draft", attempt: 1 });
+    await harness.tick();
+    expect(harness.notifications).toHaveLength(2);
+    expect(harness.notifications[0]).toBe(harness.notifications[1]);
+    expect(new Set(harness.notificationKeys).size).toBe(2);
+    for (const key of harness.notificationKeys) expect(key).not.toContain("provider unavailable");
+  });
+
   test("a restart reports a start it interrupted and never replays it", async () => {
     const store = new AgentRunStore(new Database(":memory:"));
     const crashed = createHarness({ store, hangTurnStarts: true });
@@ -1275,6 +1308,95 @@ describe("run runtime: failures and restarts", () => {
       "Branch feature/csv is pushed.",
       "Draft PR #7 is still open: https://github.com/acme/app/pull/7",
     ]);
+  });
+});
+
+describe("run runtime: a stopped run and the run that follows it", () => {
+  test("a stop closes the stage it was on, and a new run on the same task starts from its first stage", async () => {
+    const harness = createHarness();
+    const stoppedId = await startedAgentRun(harness);
+    harness.endTurn("turn-1");
+    harness.setSnapshot({ archived: true });
+    await harness.tick();
+    expect(harness.aggregate(stoppedId).agentRun).toMatchObject({ state: "stopped", stopReason: "task-unavailable" });
+    expect(harness.aggregate(stoppedId).stages).toHaveLength(1);
+    expect(harness.current(stoppedId)).toMatchObject({ stageId: "draft", attempt: 1, status: "cancelled",
+      detail: "The lead task was archived.", endedAt: harness.aggregate(stoppedId).agentRun.updatedAt });
+    // A stopped run has ended: it takes no Resume or Retry, and no tick moves it again.
+    await expect(harness.runtime.resume({ agentRunId: stoppedId })).rejects.toMatchObject({ code: "not-active" });
+    await expect(harness.runtime.retryStage({ agentRunId: stoppedId, stageId: "draft", attempt: 1 })).rejects.toMatchObject({ code: "not-active" });
+    await harness.tick();
+    expect(harness.runCalls).toHaveLength(1);
+
+    // Its recovery is a new run on the task: the closed stage holds nothing back.
+    harness.setSnapshot({ archived: false });
+    const nextId = await startedAgentRun(harness);
+    expect(nextId).not.toBe(stoppedId);
+    expect(harness.runCalls).toHaveLength(2);
+    expect(harness.aggregate(nextId).agentRun).toMatchObject({ state: "running", currentStageIndex: 0, turnCount: 1 });
+    expect(harness.current(nextId)).toMatchObject({ stageId: "draft", attempt: 1, status: "running" });
+    // The new run completes its stage through its own report; the stopped run's row stays closed.
+    await harness.runtime.reportStage({ agentRunKey: "key-turn-2", report: COMPLETE });
+    harness.endTurn("turn-2");
+    await harness.tick();
+    expect(harness.aggregate(nextId).agentRun.currentStageIndex).toBe(1);
+    expect(harness.current(stoppedId).status).toBe("cancelled");
+    expect(harness.aggregate(stoppedId).agentRun.state).toBe("stopped");
+  });
+});
+
+describe("run runtime: a workspace that is unreadable, archived or deleted", () => {
+  const unlisted = { repositoryPath: null, exists: false, providerId: null, model: null } as const;
+
+  test("an unlisted workspace pauses the run and it resumes when the workspace is back", async () => {
+    const harness = createHarness();
+    const agentRunId = await startedAgentRun(harness);
+    harness.endTurn("turn-1");
+    // What a failed read and an archived workspace both look like.
+    harness.setSnapshot(unlisted);
+    await harness.tick();
+    await harness.tick();
+    expect(harness.aggregate(agentRunId).agentRun).toMatchObject({ state: "paused", pauseReason: "task-identity-changed" });
+    expect(harness.current(agentRunId)).toMatchObject({ status: "running", endedAt: null });
+    expect(harness.store.listEventsByKind(agentRunId, ["paused"])).toHaveLength(1);
+    harness.setSnapshot({ repositoryPath: "/tmp/repo", exists: true, providerId: "claude-code", model: "sonnet" });
+    await harness.tick();
+    expect(harness.aggregate(agentRunId).agentRun.state).toBe("running");
+    expect(harness.store.listEventsByKind(agentRunId, ["resumed"])).toHaveLength(1);
+  });
+
+  test("a deleted workspace stops the run and closes its stage, on the tick and at the next start", async () => {
+    const store = new AgentRunStore(new Database(":memory:"));
+    const turns: AgentRunTurnRow[] = [];
+    const harness = createHarness({ store, turns });
+    const liveId = await startedAgentRun(harness);
+    harness.endTurn("turn-1");
+    harness.setSnapshot({ ...unlisted, workspaceGone: true });
+    await harness.tick();
+    expect(harness.aggregate(liveId).agentRun).toMatchObject({ state: "stopped", stopReason: "task-unavailable",
+      reasonDetail: "The lead task's workspace was deleted." });
+    expect(harness.current(liveId)).toMatchObject({ status: "cancelled", endedAt: harness.aggregate(liveId).agentRun.updatedAt });
+    expect(harness.store.listEventsByKind(liveId, ["agent-run-ended"]).at(-1)?.detail).toEqual({ outcome: "stopped", reason: "task-unavailable" });
+    expect(harness.runCalls).toHaveLength(1);
+
+    // A row left paused by an earlier version, whose workspace was deleted since: the next
+    // host start ends it through the same evaluation, with no turn and no second ending.
+    const orphaned = createHarness({ store: new AgentRunStore(new Database(":memory:")) });
+    const orphanId = await startedAgentRun(orphaned, startInput({ leadTaskId: "task-1" }));
+    orphaned.endTurn("turn-1");
+    orphaned.setSnapshot(unlisted);
+    await orphaned.tick();
+    expect(orphaned.aggregate(orphanId).agentRun).toMatchObject({ state: "paused", pauseReason: "task-identity-changed" });
+    const restarted = createHarness({ store: orphaned.store, turns: orphaned.turns, turnPrefix: "restarted" });
+    restarted.setSnapshot({ ...unlisted, workspaceGone: true });
+    restarted.runtime.start();
+    await restarted.tick();
+    await restarted.tick();
+    expect(restarted.aggregate(orphanId).agentRun).toMatchObject({ state: "stopped", stopReason: "task-unavailable" });
+    expect(restarted.current(orphanId).status).toBe("cancelled");
+    expect(restarted.store.listActiveAgentRuns()).toEqual([]);
+    expect(restarted.store.listEventsByKind(orphanId, ["agent-run-ended"])).toHaveLength(1);
+    expect(restarted.runCalls).toHaveLength(0);
   });
 });
 
@@ -2013,6 +2135,9 @@ test("active runs remain in bounded history responses", async () => {
 });
 
 test("Fleet loads pending expired runs outside the history limit and within the requested workspace", async () => {
+  expect(AgentRunListArgsSchema.safeParse({ workspaceId: "ws", leadTaskId: "task", offset: 200 }).success).toBe(true);
+  expect(AgentRunListArgsSchema.safeParse({ leadTaskId: "task" }).success).toBe(false);
+  expect(AgentRunListArgsSchema.safeParse({ workspaceId: "ws", offset: 100 }).success).toBe(false);
   expect(AgentRunListArgsSchema.safeParse({ includeAttention: true }).success).toBe(true);
   expect(AgentRunListArgsSchema.safeParse({ includeAttention: "true" }).success).toBe(false);
   const h = createHarness();
@@ -2807,6 +2932,51 @@ describe("run runtime: persisted usage-limit reservation", () => {
     expect(h.runtime.readUsage({ agentRunId: id })?.costUsd).toBe(0.5);
     expect(h.store.listEventsByKind(id, ["resumed"])).toHaveLength(1);
     await h.tick(); expect(h.runCalls).toHaveLength(2);
+  });
+
+  test("a due reset resumes during the user's turn: helpers are admitted, and the next run turn waits for it", async () => {
+    const policy = { version: 1 as const, profile: "balanced" as const, providerId: "claude-code" as const,
+      allowedModels: ["sonnet"], modelLocked: true, effortLocked: true, initialEffort: "medium", accountProfileId: account, teamTurns: 30,
+      concurrentHelpers: 2 as const, totalHelpers: 4 as const, parentReserve: 1 as const, maxChanges: 2 as const, cooldownTurns: 2 as const };
+    let current = quota(5);
+    let reads = 0;
+    const h = limitedHarness(async () => { reads += 1; return current; }, { freezeResources: () => policy });
+    const id = await startedAgentRun(h, startInput({ origin: "agent" }));
+    const reserve = (childRunId: string) => h.store.reserveChildResources({ parentTaskId: "task-1", expectedRootRunId: id,
+      childRunId, executionId: `${childRunId}-execution`, requestedTurns: 2, now: new Date(START) });
+    current = quota(100);
+    h.endTurn("turn-1"); await h.tick();
+    expect(h.aggregate(id).agentRun).toMatchObject({ state: "paused", pauseReason: "usage-limit", usageLimit: { resumeAt: "2026-09-26T11:01:00.000Z" } });
+    expect(() => reserve("helper-early")).toThrow("Resume the parent Run before starting a helper.");
+
+    // The user talks in the task across the reset, with a card of that turn open.
+    h.userTurn("user-1");
+    h.setSnapshot({ activeTurnId: "user-1", pendingApprovalCount: 1 });
+    await h.tick();
+    expect(h.aggregate(id).agentRun.state).toBe("paused");
+    current = quota(5); h.advance(61 * 60_000);
+    const readsBefore = reads;
+    await Promise.all([h.tick(), h.tick()]);
+    expect(h.aggregate(id).agentRun).toMatchObject({ state: "running", pauseReason: null, turnCount: 1 });
+    expect(h.store.listEventsByKind(id, ["resumed"])).toHaveLength(1);
+    expect(reads).toBe(readsBefore + 1);
+    // Nothing else starts on the task while the user's turn runs, on this tick or later ones.
+    await h.tick(); await h.tick();
+    expect(h.runCalls).toHaveLength(1);
+    expect(reads).toBe(readsBefore + 1);
+    expect(h.current(id)).toMatchObject({ status: "running", attempt: 1, nudged: false });
+    // The helpers the pause refused are admitted again and can take a turn.
+    const admitted = reserve("helper-1")!;
+    expect(admitted.link).toMatchObject({ rootRunId: id });
+    expect(h.store.readResources(id)).toMatchObject({ activeHelpers: 1 });
+
+    // When the user's turn ends, the run continues on one turn.
+    h.setSnapshot({ activeTurnId: null, pendingApprovalCount: 0 });
+    h.endTurn("user-1");
+    await Promise.all([h.tick(), h.tick()]);
+    expect(h.runCalls).toHaveLength(2);
+    expect(h.store.listEventsByKind(id, ["turn-started"]).at(-1)?.detail).toMatchObject({ reason: "continue-after-user" });
+    expect(h.aggregate(id).agentRun).toMatchObject({ state: "running", turnCount: 2 });
   });
 
   test("the resumed turn keeps the limited turn's effort, at the due reset and on manual Resume", async () => {

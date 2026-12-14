@@ -1,3 +1,5 @@
+import { truncateTranscript } from "./truncate-transcript";
+import type { TruncationBoundary } from "../../src/lib/task-context/conversation-truncation";
 import { SHARED_MCP_PROVIDERS, type SharedMcpOutcome, type SharedMcpStatus } from "../../src/lib/providers/shared-mcp";
 import { readMessageIdTurnId } from "../../src/lib/session/message-id";
 import { manageStoredTarsNotification } from "./tars-notification-policy";
@@ -20,7 +22,7 @@ import { DelegationPolicyStore } from "./delegation-policy-store";
 import { DailyUsageStore } from "./daily-usage-store";
 import { keepUnseenWorkspaces } from "./repository-registry-merge";
 import { TarsStore } from "./tars-store";
-import { TarsConversationStore } from "./tars-conversation-store";
+import { TarsConversationStore } from "./tars-conversation-store"; import { TarsProfileStore } from "./tars-profile-store";
 import {
   insertTurnEventWithReceipt,
   finalizeTurnReceipt,
@@ -222,7 +224,7 @@ export class SqliteStore {
   readonly agentRuns: AgentRunStore;
   readonly agentAssignments: AgentAssignmentStore;
   readonly tars: TarsStore;
-  readonly tarsConversations: TarsConversationStore;
+  readonly tarsConversations: TarsConversationStore; readonly tarsProfiles: TarsProfileStore;
   private _closed = false;
   private readonly runMaintenance: boolean;
   private maintenanceStart: NodeJS.Immediate | null = null;
@@ -302,7 +304,7 @@ export class SqliteStore {
     this.repositoryMemories = new RepositoryMemoryStore(this.db);
     this.agentAssignments = new AgentAssignmentStore(this.db);
     this.tars = new TarsStore(this.db);
-    this.tarsConversations = new TarsConversationStore(this.db);
+    this.tarsConversations = new TarsConversationStore(this.db); this.tarsProfiles = new TarsProfileStore(this.db);
     this.workspaceInformation = new WorkspaceInformationStore(this.db);
     this.automationState = new AutomationStateStore(this.db);
     if (args.recoverInterruptedTaskNotifications) recoverInterruptedTaskNotifications(this, this.notifications);
@@ -1291,36 +1293,8 @@ export class SqliteStore {
     return rows.map((row) => this.mapTaskMessageRow({ ...args, row }));
   }
 
-  truncateTaskMessagesAfter(args: {
-    before?: true;
-    workspaceId: string;
-    taskId: string;
-    messageId: string;
-  }) {
-    const persistedMessageId = `${args.workspaceId}:${args.taskId}:${args.messageId}`;
-    const target = this.db
-      .prepare(
-        `
-        SELECT rowid
-        FROM messages
-        WHERE id = ? AND workspace_id = ? AND task_id = ?
-      `,
-      )
-      .get(persistedMessageId, args.workspaceId, args.taskId) as
-      { rowid: number } | undefined;
-    if (!target) {
-      return { ok: false, removedCount: 0 };
-    }
-
-    const result = this.db
-      .prepare(
-        `
-        DELETE FROM messages
-        WHERE workspace_id = ? AND task_id = ? AND rowid ${args.before ? ">=" : ">"} ?
-      `,
-      )
-      .run(args.workspaceId, args.taskId, target.rowid);
-    return { ok: true, removedCount: result.changes };
+  truncateTaskMessagesAfter(args: TruncationBoundary) {
+    return truncateTranscript(this.db, args);
   }
 
   listWorkspaceSummaries(): PersistenceWorkspaceSummary[] {
@@ -1771,7 +1745,7 @@ export class SqliteStore {
   claimRunStep(args: Parameters<RunLedgerStore["claimStep"]>[0]) {
     return this.runLedger.claimStep(args);
   }
-
+  queueRunStep(args: Parameters<RunLedgerStore["queueStep"]>[0]) { return this.runLedger.queueStep(args); }
   markRunStepWaiting(args: Parameters<RunLedgerStore["markStepWaiting"]>[0]) {
     return this.runLedger.markStepWaiting(args);
   }

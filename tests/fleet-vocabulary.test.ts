@@ -32,19 +32,19 @@ describe("Fleet vocabulary", () => {
   });
 
   test("the top bar counts what blocks and names review items separately", () => {
-    expect(describeFleetAttentionCounts({ blockingCount: 0, reviewCount: 0 })).toBe("Fleet");
+    expect(describeFleetAttentionCounts({ blockingCount: 0, reviewCount: 0 })).toBe("Bridge");
     expect(describeFleetAttentionCounts({ blockingCount: 1, reviewCount: 0 })).toBe(
-      "Fleet · 1 action required",
+      "Bridge · 1 action required",
     );
     expect(describeFleetAttentionCounts({ blockingCount: 2, reviewCount: 3 })).toBe(
-      "Fleet · 2 actions required · 3 in review",
+      "Bridge · 2 actions required · 3 in review",
     );
     expect(describeFleetAttentionCounts({ blockingCount: 0, reviewCount: 1 })).toBe(
-      "Fleet · 1 in review",
+      "Bridge · 1 in review",
     );
     applyAppLocale("ko");
     expect(describeFleetAttentionCounts({ blockingCount: 2, reviewCount: 3 })).toBe(
-      "Fleet 보기 · 조치 필요 2개 · 리뷰 대기 3개",
+      "브리지 · 조치 필요 2개 · 리뷰 대기 3개",
     );
   });
 

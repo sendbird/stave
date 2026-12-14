@@ -5,10 +5,6 @@ import { createGitWorktree } from "../electron/shared/git-worktree-create";
 import { randomUUID } from "node:crypto";
 import path from "node:path";
 import { parseWorktreePathByBranch } from "../src/lib/source-control-worktrees";
-import {
-  buildSourceControlDiffPreview,
-  resolveSourceControlDiffPaths,
-} from "../src/lib/source-control-diff";
 import type {
   BridgeEvent,
   ProviderResponderResult,
@@ -33,6 +29,10 @@ import {
   getScmCommitDetails,
   getScmCommitDiff,
   getScmCommitFiles,
+  diffSourceControlFile,
+  discardSourceControlPath,
+  stageSourceControlFile,
+  unstageSourceControlFile,
   getScmGraph,
   getScmStatus,
   mergeScmBranch,
@@ -168,71 +168,6 @@ async function runCommand(args: {
       stderr: String(error),
     };
   }
-}
-
-function toGitPathspecArg(paths: string[]) {
-  return paths.map((filePath) => JSON.stringify(filePath)).join(" ");
-}
-
-async function readGitHeadFile(args: { cwd?: string; filePath: string }) {
-  const result = await runCommand({
-    cmd: `git show HEAD:${JSON.stringify(args.filePath)}`,
-    cwd: args.cwd,
-  });
-  return result.ok ? result.stdout : "";
-}
-
-async function readWorkingTreeFile(args: { cwd?: string; filePath: string }) {
-  const rootPath = path.resolve(args.cwd ?? process.cwd());
-  const absolutePath = path.resolve(rootPath, args.filePath);
-  const relative = path.relative(rootPath, absolutePath);
-  if (relative.startsWith("..") || path.isAbsolute(relative)) {
-    return "";
-  }
-
-  const file = Bun.file(absolutePath);
-  if (!(await file.exists())) {
-    return "";
-  }
-
-  try {
-    return await file.text();
-  } catch {
-    return "";
-  }
-}
-
-async function discardSourceControlPath(args: { cwd?: string; path: string }) {
-  const paths = resolveSourceControlDiffPaths({ rawPath: args.path });
-  const pathspecArg = toGitPathspecArg(paths.pathspecs);
-  const restoreResult = await runCommand({
-    cmd: `git restore -- ${pathspecArg}`,
-    cwd: args.cwd,
-  });
-
-  if (restoreResult.ok) {
-    return restoreResult;
-  }
-
-  const cleanResult = await runCommand({
-    cmd: `git clean -f -- ${pathspecArg}`,
-    cwd: args.cwd,
-  });
-  if (cleanResult.ok) {
-    return cleanResult;
-  }
-
-  return {
-    ok: false,
-    code: cleanResult.code,
-    stdout: [restoreResult.stdout, cleanResult.stdout]
-      .filter(Boolean)
-      .join("\n"),
-    stderr: [restoreResult.stderr, cleanResult.stderr]
-      .filter(Boolean)
-      .join("\n")
-      .trim(),
-  };
 }
 
 const server = Bun.serve({
@@ -496,61 +431,23 @@ const server = Bun.serve({
     }
 
     if (url.pathname === "/api/scm/stage-file" && req.method === "POST") {
-      const body = await readJson<{ cwd?: string; path: string }>(req);
-      const paths = resolveSourceControlDiffPaths({ rawPath: body.path });
-      return json(
-        await runCommand({
-          cmd: `git add -- ${toGitPathspecArg(paths.pathspecs)}`,
-          cwd: body.cwd,
-        }),
-      );
+      const body = await readJson<{ cwd?: string; path: string; oldPath?: string }>(req);
+      return json(await stageSourceControlFile(body));
     }
 
     if (url.pathname === "/api/scm/unstage-file" && req.method === "POST") {
-      const body = await readJson<{ cwd?: string; path: string }>(req);
-      const paths = resolveSourceControlDiffPaths({ rawPath: body.path });
-      return json(
-        await runCommand({
-          cmd: `git restore --staged -- ${toGitPathspecArg(paths.pathspecs)}`,
-          cwd: body.cwd,
-        }),
-      );
+      const body = await readJson<{ cwd?: string; path: string; oldPath?: string }>(req);
+      return json(await unstageSourceControlFile(body));
     }
 
     if (url.pathname === "/api/scm/discard-file" && req.method === "POST") {
-      const body = await readJson<{ cwd?: string; path: string }>(req);
-      return json(
-        await discardSourceControlPath({ path: body.path, cwd: body.cwd }),
-      );
+      const body = await readJson<{ cwd?: string; path: string; oldPath?: string }>(req);
+      return json(await discardSourceControlPath(body));
     }
 
     if (url.pathname === "/api/scm/diff" && req.method === "POST") {
-      const body = await readJson<{ cwd?: string; path: string }>(req);
-      const paths = resolveSourceControlDiffPaths({ rawPath: body.path });
-      const pathspecArg = toGitPathspecArg(paths.pathspecs);
-      const [staged, unstaged, oldContent, newContent] = await Promise.all([
-        runCommand({
-          cmd: `git diff --cached -- ${pathspecArg}`,
-          cwd: body.cwd,
-        }),
-        runCommand({ cmd: `git diff -- ${pathspecArg}`, cwd: body.cwd }),
-        readGitHeadFile({ cwd: body.cwd, filePath: paths.headPath }),
-        readWorkingTreeFile({ cwd: body.cwd, filePath: paths.workingTreePath }),
-      ]);
-      const content = buildSourceControlDiffPreview({
-        stagedPatch: staged.stdout,
-        unstagedPatch: unstaged.stdout,
-      });
-      return json({
-        ok: staged.ok || unstaged.ok,
-        content,
-        oldContent,
-        newContent,
-        stderr: [staged.stderr, unstaged.stderr]
-          .filter(Boolean)
-          .join("\n")
-          .trim(),
-      });
+      const body = await readJson<{ cwd?: string; path: string; oldPath?: string }>(req);
+      return json(await diffSourceControlFile(body));
     }
 
     if (url.pathname === "/api/scm/graph" && req.method === "POST") {

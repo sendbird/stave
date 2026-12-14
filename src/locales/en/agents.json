@@ -1,4 +1,39 @@
 {
+  "overview": {
+    "model": "Model · {{name}}",
+    "place": "Workspace",
+    "savedPermission": "Saved permission",
+    "scope": "Approval prompts depend on the provider and run settings.",
+    "helperScope": "The calling task limits the permissions available to this agent.",
+    "helperDone": "Finish the assigned part and return the result to the calling task.",
+    "readScope": "Read-only enforcement depends on the provider.",
+    "range": "Latest 100 assignments",
+    "attention": "Needs you",
+    "running": "Running",
+    "restore": "Reopen as draft",
+    "reviewed": "Reviewed",
+    "pending": "Not reviewed",
+    "backToAgents": "Back to Agents",
+    "settings": "Agent settings",
+    "back": "Work overview",
+    "role": "Role",
+    "done": "Done when",
+    "always": "Verify the assignment, then review and resolve findings.",
+    "noReview": "Complete and verify the assignment.",
+    "conditional": "After verification, the agent decides whether to request a review.",
+    "loading": "Loading assignments…",
+    "failed": "Could not load assignments.",
+    "empty": "No assignments yet.",
+    "noMatch": "No matching agents.",
+    "ended": "Assignment ended",
+    "results": "Recent results",
+    "more": "Show all assignments",
+    "fewer": "Show fewer",
+    "resultError": "Could not load recent results.",
+    "completed": "Completed",
+    "failedResult": "Failed",
+    "archived": "Archived"
+  },
   "agentActivity": {
     "activitySummary": "running",
     "ariaLabel": "Activity",
@@ -16,7 +51,8 @@
     "started": "Started",
     "failed": "Couldn't start",
     "interrupted": "Interrupted",
-    "sentence9": "{{value1}} need you",
+    "needsYou_one": "{{count}} needs you",
+    "needsYou_other": "{{count}} need you",
     "sentence10": "Last used {{value1}}",
     "assignments_one": "{{count}} assignment",
     "assignments_other": "{{count}} assignments",
@@ -110,7 +146,7 @@
     "reviewBehaviorChanges": "When behavior changes",
     "reviewAlways": "Always",
     "reviewOff": "Off",
-    "reviewBehaviorChangesHint": "The agent assesses the verified result. Low-risk work can finish in Work, and changes that need independent review go to the Reviewer.",
+    "reviewBehaviorChangesHint": "Source and configuration changes go to independent review. Verified low-risk work with no file changes or only documentation and previews can finish in Work.",
     "reviewAlwaysHint": "A run commits its verified change, then the Reviewer reviews every commit, on the other provider when it can, and the agent fixes what it found.",
     "reviewOffHint": "A run ends when the work is done and verified, without a review.",
     "agentWorkflowFieldWithReview": "Runs as one stage that plans its own steps, then the review below when it is on. Add stages to work in a fixed order."
@@ -170,6 +206,7 @@
     "extraCopy29": "Stave could not save this agent. Check the fields and try again."
   },
   "agentsView": {
+    "autoRouting": "Auto-routing",
     "agentsView": "Agents",
     "agentsView2": "Assign work to a saved agent and set the standards every agent follows.",
     "title": "Close Agents",
@@ -190,7 +227,7 @@
     "detail2": "Left out{{value1}}",
     "extraCopy30": "Agents",
     "extraCopy31": "My standards",
-    "extraCopy32": "Saved agents to assign work to. An agent with a workflow works in stages.",
+    "extraCopy32": "Choose an agent, see what needs you and review recent results.",
     "extraCopy33": "Your own rules, added after every agent's instructions when on.",
     "performanceTab": "Performance",
     "extraCopy327": "{{value1}} was edited after this task started. Later turns keep the version used; assign again to use the edit.",
@@ -326,7 +363,7 @@
     "message3": "Delegated tasks run on {{value1}}, not {{value2}}.",
     "extraCopy350": "The agent pins {{value1}}; the provider default is used instead.",
     "extraCopy351": "Some of this agent's tool limits are not enforced here; they are stated in the instructions.",
-    "extraCopy352": "Delegated tasks receive the agent instructions at the start of the delegation prompt.",
+    "extraCopy352": "Stave supplies the assigned agent's instructions on each delegated turn.",
     "extraCopy353": "This provider has no instruction channel Stave controls; instructions precede the first message.",
     "extraCopy360": "Kiro has no read-only mode; it asks before every tool."
   },
@@ -433,6 +470,7 @@
     "message2": "Not used: {{value1}} already defines an agent with the id \"{{value2}}\"."
   },
   "schema": {
+    "builtin": "Built-in",
     "primary": "Main agent",
     "worker": "Subagent in a turn",
     "delegate": "Subagent as a task",
@@ -509,7 +547,7 @@
     },
     "shipper": {
       "name": "Shipper",
-      "description": "Takes a finished change through commit, push, pull request, auto-merge and CI. Use when the change is done and needs to land.",
+      "description": "Checks the change in this workspace, commits and pushes it, opens a draft pull request and monitors CI.",
       "avoidWhen": "The change is not finished or not verified locally."
     },
     "patchHand": {

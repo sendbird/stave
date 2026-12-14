@@ -1,6 +1,7 @@
 import { i18n } from "@/i18n";
 import type {
   GraphCommitDetailsResult,
+  GraphFileChange,
   GraphResult,
 } from "@/lib/git-graph/types";
 
@@ -69,7 +70,10 @@ export async function loadWorkingTree(cwd: string) {
   return api({ cwd });
 }
 
-export async function loadWorkingTreeDiff(cwd: string, path: string) {
+export async function loadWorkingTreeDiff(
+  cwd: string,
+  { path, oldPath }: Pick<GraphFileChange, "path" | "oldPath">,
+) {
   const api = window.api?.sourceControl?.getDiff;
   if (!api) {
     return {
@@ -80,7 +84,7 @@ export async function loadWorkingTreeDiff(cwd: string, path: string) {
       stderr: i18n.t("gitGraph:gitGraphActions.unavailable"),
     };
   }
-  return api({ cwd, path });
+  return api({ cwd, path, oldPath });
 }
 
 export async function loadCommitDiff(

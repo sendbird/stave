@@ -1246,7 +1246,11 @@ compaction:
   assistant turn, creating a new Stave task while leaving workspace files and
   the source task unchanged.
 - Codex can roll its App Server thread back to a recorded turn. Stave removes
-  later task messages only after the native rollback succeeds. Claude exposes
+  later task messages only after the native rollback succeeds. Current App
+  Server has no `thread/rollback`, so Stave lists the thread's turns
+  (`thread/turns/list`, newest first) and calls `thread/revert` before the
+  oldest turn to remove; a runtime without those methods gets
+  `thread/rollback`. Claude exposes
   no equivalent in-place rollback API, so the UI keeps the action visible but
   explains why it is unavailable.
 - Manual task rename updates every linked Claude session and Codex thread. The
@@ -1359,7 +1363,7 @@ When a task switches from one Codex model to another, Stave does not attempt to 
 
 - Codex App Server transport: a user-installed local `codex app-server`; Stave does not bundle or require one global CLI version.
 - Latest schema verification: `0.165.0` (verified October 29, 2026, including experimental notifications). This is a schema check, not a minimum supported version or evidence of a live model turn. Individual features retain their verified capability floors.
-- Current Stave-supported Codex model IDs: `gpt-6.2-astra`, `gpt-6.2-sol`, `gpt-6.1-terra`, `gpt-6-luna` (default: `gpt-6.2-sol`; `gpt-6.1-sol` is the fallback when Sol 6.2 is unavailable, and `gpt-6-sol` the fallback for a pinned Sol 6.1; `gpt-6.1-terra` is the balanced tier and `gpt-5.6-terra` its fallback; `gpt-6.2-astra` is the frontier tier and `gpt-6-astra` its fallback). The 6.2 models were verified in the Codex CLI 0.168.0 `model/list` catalog on November 18, 2026.
+- Current Stave-supported Codex model IDs: `gpt-6.3-astra`, `gpt-6.2-sol`, `gpt-6.1-terra`, `gpt-6-luna` (default: `gpt-6.2-sol`; `gpt-6.1-sol` is the fallback when Sol 6.2 is unavailable, and `gpt-6-sol` the fallback for a pinned Sol 6.1; `gpt-6.1-terra` is the balanced tier and `gpt-5.6-terra` its fallback; `gpt-6.3-astra` is the frontier tier and `gpt-6.2-astra` its fallback, and `gpt-6-astra` the fallback for a pinned Astra 6.2). The 6.2 models were verified in the Codex CLI 0.168.0 `model/list` catalog on November 18, 2026. GPT-6.3 Astra was announced for Codex on December 11, 2026; on December 12, 2026 it was not yet listed by the Codex CLI 0.170.0 `model/list` catalog for the verifying account or bundled in Codex CLI 0.177.1. Codex CLI 0.177.3 lists it (verified December 12, 2026, with a completed turn on a ChatGPT account) with runtime default effort `low` and efforts `low` through `ultra` plus a new `persistent` effort that Stave does not offer yet; Stave keeps its own `medium` default.
 
 ### Default-effort ladder
 
@@ -1368,7 +1372,7 @@ model; smaller models are not handed a deeper budget to compensate:
 
 | Rung     | Claude         | Codex         | Default effort |
 | -------- | -------------- | ------------- | -------------- |
-| frontier | Fable 5.2      | GPT-6.2 Astra | `medium`       |
+| frontier | Fable 5.2      | GPT-6.3 Astra | `medium`       |
 | flagship | Opus 5.5 (+1M) | GPT-6.2 Sol   | Opus `medium`; Sol 6.2 `high` |
 | balanced | Sonnet 5.5 (+1M) | GPT-6.1 Terra | Sonnet `high`; Terra 6.1 `xhigh` |
 | light    | Haiku 5.5      | GPT-6 Luna    | Haiku `medium`; Luna `xhigh` |
@@ -1385,14 +1389,15 @@ Sonnet 5.5's composer default is `high`. Its list price is half of Opus 5.5,
 so ordinary Auto routes use the balanced rung at `high`. GPT-6.2 Sol lists at
 the same price as GPT-6.1 Sol and keeps the same composer default, `high`,
 although Codex CLI 0.168.0 recommends `medium`. GPT-6.1 Sol and GPT-6 Sol
-remain available as fallbacks and keep `high`. GPT-6.2 Astra keeps GPT-6
-Astra's `medium` default although Codex CLI 0.168.0 recommends `low`, so moving
-an Astra selection to 6.2 does not change its effort. Terra sits one step
+remain available as fallbacks and keep `high`. GPT-6.3 Astra and GPT-6.2
+Astra keep GPT-6 Astra's `medium` default although Codex CLI 0.168.0
+recommends `low` for 6.2, so moving an Astra selection to 6.2 or 6.3 does not
+change its effort. Terra sits one step
 higher, at `xhigh`: GPT-6.1 Terra keeps GPT-5.6 Terra's default although Codex
 CLI 0.164.0 recommends `low`, so moving a Terra selection to 6.1 does not
 change its effort. Luna's composer default is `xhigh`, and Auto's bounded
 route uses that same effort. A turn sends the effort stored in Stave. Every
-GPT-6.x Sol, GPT-6.2 Astra, both Terra generations, and Luna keep those Stave
+GPT-6.x Sol, GPT-6.3 and GPT-6.2 Astra, both Terra generations, and Luna keep those Stave
 defaults after the App Server catalog is fetched.
 Other Codex models still follow that catalog's
 `defaultReasoningEffort` when the stored effort is still the previous
@@ -1438,10 +1443,11 @@ One knock-on effect worth knowing:
   `xhigh` on the same rule. A later step moves a selected GPT-6 Sol to
   GPT-6.1 Sol and leaves the stored effort unchanged. Another step moves a
   selected GPT-5.6 Terra, including one stored on a shortcut or task preset,
-  to GPT-6.1 Terra and leaves the stored effort unchanged. The latest step
-  (v8) moves a selected GPT-6.1 Sol to GPT-6.2 Sol and a selected GPT-6 Astra
-  to GPT-6.2 Astra, including ones stored on a shortcut or task preset, and
-  leaves the stored effort unchanged.
+  to GPT-6.1 Terra and leaves the stored effort unchanged. Another step (v8)
+  moves a selected GPT-6.1 Sol to GPT-6.2 Sol and a selected GPT-6 Astra to
+  GPT-6.2 Astra, including ones stored on a shortcut or task preset, and
+  leaves the stored effort unchanged. The latest step (v9) moves a selected
+  GPT-6.2 Astra to GPT-6.3 Astra on the same rule.
 
 Stave requires a user-installed Codex CLI. Users must have Codex CLI available in their PATH or configured via `runtimeOptions.codexBinaryPath` / `STAVE_CODEX_CLI_PATH`. A user-configured binary path still takes precedence over auto-discovery. Stave does not currently enforce a semantic-version floor, so controls for newly adopted features must be capability-gated for older executables.
 
@@ -1754,8 +1760,15 @@ clears and re-reads only the provider whose account changed
 
 ## September 2026 model catalog
 
-The primary Codex catalog includes GPT-6.2 Astra, GPT-6.2 Sol, GPT-6.1 Terra
+The primary Codex catalog includes GPT-6.3 Astra, GPT-6.2 Sol, GPT-6.1 Terra
 (the balanced tier), and GPT-6 Luna. New tasks default to GPT-6.2 Sol.
+GPT-6.3 Astra (December 2026) succeeds GPT-6.2 Astra on the frontier rung at
+the same list price ($8 / $40 per million tokens). When it is unavailable on
+the installed runtime or plan, or not yet listed by the runtime's model
+catalog, Stave starts the turn on GPT-6.2 Astra instead; a pinned GPT-6.2
+Astra still falls back to GPT-6 Astra. GPT-6.2 Astra stays
+resolvable for history and explicit selections. No GPT-6.3 Sol, Terra or Luna
+was announced, so those rungs are unchanged.
 GPT-6.2 Sol and GPT-6.2 Astra (November 2026) succeed GPT-6.1 Sol and GPT-6
 Astra on the flagship and frontier rungs. Sol keeps its list price ($2 / $10
 per million tokens below 272K input tokens); Astra drops to $8 / $40 from
@@ -1774,9 +1787,9 @@ starts the turn on GPT-5.6 Terra instead. GPT-5.6 Terra stays resolvable for
 history and explicit selections.
 Utility inference and light-tier routing use GPT-6 Luna. Codex Sol supports
 Low through Ultra, while Luna caps at Max. Every GPT-6.x Sol starts at High
-and GPT-6.2 Astra at Medium. Luna and Terra start at Extra High. GPT-6.2 Sol
-and GPT-6.2 Astra were present in the Codex CLI 0.168.0 `model/list` catalog;
-no minimum client version is assigned. See the [Codex model guide](https://learn.chatgpt.com/docs/models).
+and GPT-6.3 and GPT-6.2 Astra at Medium. Luna and Terra start at Extra High.
+GPT-6.2 Sol and GPT-6.2 Astra were present in the Codex CLI 0.168.0
+`model/list` catalog; no minimum client version is assigned. See the [Codex model guide](https://learn.chatgpt.com/docs/models).
 
 Claude defaults to `claude-opus-5-5` at Medium effort. The existing 1M variant
 and Opus 4.8 overload fallback remain available. Opus 5.5 rejects disabled or
@@ -1804,7 +1817,7 @@ selected GPT-5.6 Terra, including one stored on a shortcut, task preset, or
 Auto allow list, moves to GPT-6.1 Terra with its effort unchanged. A selected
 GPT-6.1 Sol or GPT-6 Astra, including one stored on a shortcut, task preset,
 or Auto allow list, moves to GPT-6.2 Sol or GPT-6.2 Astra with its effort
-unchanged.
+unchanged. A selected GPT-6.2 Astra then moves to GPT-6.3 Astra the same way.
 Other selected models, tuned efforts, and historical turns keep their saved
 values. Cursor and
 Kiro continue to use their own runtime-advertised catalogs. Provider account
@@ -1821,17 +1834,38 @@ changes are also surfaced when the CLI omits a fallback event; in that case,
 the cause is explicitly unknown. The response model label follows the actual
 model. This fallback observation is specific to Claude.
 
-When Codex reports that GPT-6.2 Sol, GPT-6.2 Astra, GPT-6.1 Sol or GPT-6.1
-Terra is unavailable, Stave retries the thread once on the previous model of
-the same rung (GPT-6.1 Sol, GPT-6 Astra, GPT-6 Sol or GPT-5.6 Terra) and
-records that substitution. Codex also surfaces model
+When Codex reports that GPT-6.2 Sol, GPT-6.3 Astra, GPT-6.2 Astra, GPT-6.1 Sol
+or GPT-6.1 Terra is unavailable, Stave retries the thread once on the previous
+model of the same rung (GPT-6.1 Sol, GPT-6.2 Astra, GPT-6 Astra, GPT-6 Sol or
+GPT-5.6 Terra) and
+records that substitution. A model the runtime can refuse only once a turn
+runs is covered twice. Before the thread starts, when the runtime's
+`model/list` (hidden entries included, read at most once a minute per App
+Server client) does not list one of those models but does list its
+predecessor, the turn starts on the predecessor and records the same
+substitution; on an API connection the connection's pinned models decide
+instead, because `model/list` describes the sign-in account. An unreadable
+catalog, or one that lists neither, starts the requested model as before.
+When a listed model is still refused once the turn runs (App Server reports
+`codexErrorInfo: "modelNotFound"`, as codex-cli 0.177.3 does for a model the
+account cannot use) and the turn produced no text, tool or approval yet, the
+refusal is not shown: Stave removes the refused turn from the thread and
+reruns the same prompt once on the predecessor, recording the substitution.
+Current App Server removes it with `thread/revert` before that turn; a runtime
+without `thread/revert` uses `thread/rollback` only after `thread/read` shows
+the refused turn is the last one. When neither is possible the refusal is
+reported as before. The client then starts that model on its predecessor for
+ten minutes without asking again. Read-only prompts such as side questions
+follow the same rules, retrying a new read-only thread once on the
+predecessor; the refused thread is deleted, and a resumed session is not
+retried. Codex also surfaces model
 changes from `thread/start` and `thread/resume`
 responses and `model/rerouted` notifications, updating the response model label.
 Notifications are scoped to the active thread and turn. Recognized reroute reasons
 are shown without treating policy routing as a version failure. Unsupported-model
 and outdated-client errors retain the provider's message (including any minimum
 version) and add installation-specific update guidance. No unverified minimum
-version is assigned to GPT-6.2 Sol, GPT-6.2 Astra, GPT-6.1 Sol, GPT-6 Sol,
+version is assigned to GPT-6.2 Sol, GPT-6.3 Astra, GPT-6.2 Astra, GPT-6.1 Sol, GPT-6 Sol,
 GPT-6.1 Terra, or Luna. See the [CLI installation guide](https://learn.chatgpt.com/docs/codex/cli).
 
 Model selection remains non-blocking when runtime support is unknown. Codex

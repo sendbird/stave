@@ -21,12 +21,23 @@ answer remain available. Restoring an existing notification is silent.
 
 Stave keeps the 50 most recent notifications and deletes older ones automatically. Approval and input requests that are still waiting for you are never deleted by this limit, no matter how old they are. Neither is the notification for an agent run that is still stopped for you, so restarting or updating Stave never raises the same stop again as a new "Needs you". A stop that began before this launch comes back quietly and already read, including a run that expired during an earlier session. A stop that begins while Stave starts up, such as a run that expired or lost its workspace while Stave was closed, still makes a sound and a banner, and so does a stop whose start Stave can no longer find in the run's recent history.
 
+## Pause Routine Completions
+
+From the workspace row menu, choose **Pause completion alerts for 1 hour**.
+The bell keeps completed turns and agent runs. Pop-ups and sounds for those
+successes pause on this device. Questions, approvals, blockers and failures
+still notify you. Reopen the menu to check the end time or resume early.
+
+When you are already looking at the completed answer at the bottom of the
+active conversation, Stave skips that turn's in-app toast. Scrolling back,
+covering the answer, or switching to a different task keeps the toast.
+
 ## Open The Center
 
 - Click the bell icon in the top bar.
 - A badge shows how many unread items you have.
-- The bell holds the same inbox as [Fleet View](fleet-needs-me.md), drawn with
-  the same rows: every request, failure, result and pull request item Fleet
+- The bell holds the same inbox as [Bridge](fleet-needs-me.md), drawn with
+  the same rows: every request, failure, result and pull request item Bridge
   lists, plus notifications that no longer have an item behind them. An item
   reads and is read the same in both places.
 - `All` lists the whole inbox, `Unread` the items you have not opened, and
@@ -37,7 +48,7 @@ Stave keeps the 50 most recent notifications and deletes older ones automaticall
   are settled, since Stave would raise them again when it next starts. When
   History holds only those, `Clear history` is unavailable, and the message
   after clearing says how many stayed.
-- Opening an item reads it, in the bell or in Fleet. `Mark read` reads it
+- Opening an item reads it, in the bell or in Bridge. `Mark read` reads it
   without opening, and `Mark all read` reads everything.
 - With a row focused, `ArrowUp` and `ArrowDown` move between rows and `Enter`
   opens one.
@@ -165,7 +176,7 @@ notification, not one per agent run.
 
 ## Related Docs
 
-- [Fleet Action Required](fleet-needs-me.md)
+- [Bridge Action Required](fleet-needs-me.md)
 - [Runtime Safety Controls](provider-sandbox-and-approval.md)
 - [Latest Turn Summary](workspace-latest-turn-summary.md)
 - [Command Palette](command-palette.md)

@@ -342,7 +342,7 @@ export function ChatInputApprovalQueue(args: ChatInputApprovalQueueProps) {
           <ShieldAlert aria-hidden className={sx(styles.statusIcon)} />
           <span className={sx(styles.tool)}>{toolTitle}</span>
           {summary ? (
-            <code className={sx(styles.summary)} title={summary}>
+            <code className={sx(styles.command, styles.summary)} title={summary}>
               {summary}
             </code>
           ) : null}
@@ -458,7 +458,7 @@ export function ChatInputApprovalQueue(args: ChatInputApprovalQueueProps) {
               <p className={sx(styles.argumentLabel)}>
                 {i18n.t("session:turnEventDecisions.label")}
               </p>
-              <pre className={sx(styles.argumentValue)}>{part.input}</pre>
+              <pre className={sx(styles.command, styles.argumentValue)}>{part.input}</pre>
             </div>
           ) : null}
           {/* "Always allow" sits beside Allow once on the row, as on the card. */}

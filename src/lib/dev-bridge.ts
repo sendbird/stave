@@ -173,13 +173,13 @@ export function installDevApiBridge() {
         postJson({ path: "/api/scm/unstage-all", body: args }),
       commit: (args: import("./scm-pr-source").ScmCommitArgs) =>
         postJson({ path: "/api/scm/commit", body: args }),
-      stageFile: (args: { path: string; cwd?: string }) =>
+      stageFile: (args: { path: string; oldPath?: string; cwd?: string }) =>
         postJson({ path: "/api/scm/stage-file", body: args }),
-      unstageFile: (args: { path: string; cwd?: string }) =>
+      unstageFile: (args: { path: string; oldPath?: string; cwd?: string }) =>
         postJson({ path: "/api/scm/unstage-file", body: args }),
-      discardFile: (args: { path: string; cwd?: string }) =>
+      discardFile: (args: { path: string; oldPath?: string; cwd?: string }) =>
         postJson({ path: "/api/scm/discard-file", body: args }),
-      getDiff: (args: { path: string; cwd?: string }) =>
+      getDiff: (args: { path: string; oldPath?: string; cwd?: string }) =>
         postJson({ path: "/api/scm/diff", body: args }),
       getGraph: (args: {
         cwd?: string;

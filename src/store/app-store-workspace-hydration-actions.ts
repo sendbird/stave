@@ -30,6 +30,7 @@ import type {
 import {
   beginWorkspaceIdentityRequest,
   isCurrentWorkspaceIdentityRequest,
+  runWorkspaceHydration,
 } from "@/store/app-store-workspace-management-actions";
 import { resolveEditorDiffMode } from "@/store/layout.utils";
 import {
@@ -386,12 +387,18 @@ export function createWorkspaceHydrationActions(args: {
         activeRepositoryPath: state.repositoryPath,
       });
     },
-    hydrateWorkspaces: async () => {
+    hydrateWorkspaces: () => runWorkspaceHydration(get().repositoryPath, async (requestedRepositoryPath) => {
       const pendingAtStart = new Set(getPendingWorkspaceCheckouts());
       const workspaceIdentityRequestToken = beginWorkspaceIdentityRequest();
       await get().hydrateRepositoryRegistry();
       let initialRows = await listWorkspaceSummaries();
       const stateBeforeHydrate = get();
+      if (
+        !isCurrentWorkspaceIdentityRequest(workspaceIdentityRequestToken) ||
+        (requestedRepositoryPath && stateBeforeHydrate.repositoryPath !== requestedRepositoryPath)
+      ) {
+        return;
+      }
       const currentRepository = stateBeforeHydrate.repositoryPath
         ? (stateBeforeHydrate.recentRepositories.find(
             (repository) => repository.repositoryPath === stateBeforeHydrate.repositoryPath,
@@ -796,6 +803,12 @@ export function createWorkspaceHydrationActions(args: {
         activeRepositoryFiles: stateBeforeHydrate.repositoryFiles,
         workspaceFileCacheByPath: stateBeforeHydrate.workspaceFileCacheByPath,
       });
+      if (
+        !isCurrentWorkspaceIdentityRequest(workspaceIdentityRequestToken) ||
+        normalizeComparablePath(get().repositoryPath) !== normalizeComparablePath(repositoryPath)
+      ) {
+        return;
+      }
       if (preferredWorkspacePath) {
         await workspaceFsAdapter.setRoot?.({
           rootPath: preferredWorkspacePath,
@@ -972,7 +985,7 @@ export function createWorkspaceHydrationActions(args: {
         });
       }
       void claimRestoredQueuedTurns(get);
-    },
+    }),
     refreshWorkspaces: async () => {
       const state = get();
       const pendingAtStart = new Set(getPendingWorkspaceCheckouts());

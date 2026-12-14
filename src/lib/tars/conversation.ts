@@ -17,12 +17,14 @@ import {
 } from "./types";
 import { TarsEventSchema, TarsFollowUpReasonSchema } from "./events";
 import { TarsPublishActionSchema, TarsPublishReasonSchema, TarsPublishRecordSchema } from "./publication";
+import { TarsMergeActionSchema, TarsMergeReasonSchema } from "./merge";
 import { TarsClearActionSchema, TarsClearRecordSchema, TarsConversationViewSchema } from "./clearing";
 import {
   TARS_CONFIRMED_OPERATIONS, TARS_IRREVERSIBLE_OPERATIONS, TarsAutonomyLevelSchema, TarsNeverRuleMatchSchema, TarsNeverRulesSchema, TarsAllowRulesSchema, tarsActionKey,
 } from "./autonomy";
 
 import { TarsActionUndoSchema, TarsUndoActionRefusalSchema } from "./action-undo";
+import { TarsProfileIdSchema } from "./profile-id";
 
 const IdSchema = z.string().trim().min(1).max(256);
 const RevisionSchema = z.number().int().min(1);
@@ -90,6 +92,11 @@ export const TarsConversationSettingsSchema = z.object({
   neverDo: TarsNeverRulesSchema.optional(),
   /** Standing permissions, read from current settings at admission so removal takes effect immediately. */
   allowRules: TarsAllowRulesSchema.optional(),
+  /**
+   * Whether Tars archives a work's execution workspace once its pull request merged (`merge-archive.ts`).
+   * Absent: on. Read when the archive runs, so turning it off takes effect at once.
+   */
+  archiveMergedWorkspaces: z.boolean().optional(),
 }).strict();
 export type TarsConversationSettings = z.infer<typeof TarsConversationSettingsSchema>;
 
@@ -143,10 +150,12 @@ export const TarsDelegateReasonSchema = z.enum([
   "workingChangesUnavailable",
   // Tars gave the unit an attachment position the message does not have.
   "attachmentUnknown",
+  // The target repository is outside the profile's scope, and the user's own message did not ask for it there.
+  "outOfProfileScope",
 ]);
 export type TarsDelegateReason = z.infer<typeof TarsDelegateReasonSchema>;
-/** A publish proposal refused when it was made carries a `TarsPublishReason`. */
-export const TarsActionReasonSchema = z.union([TarsSelectionReasonSchema, TarsControlReasonSchema, TarsDelegateReasonSchema, TarsPublishReasonSchema]);
+/** A publish proposal refused when it was made carries a `TarsPublishReason`; a refused or failed merge a `TarsMergeReason`. */
+export const TarsActionReasonSchema = z.union([TarsSelectionReasonSchema, TarsControlReasonSchema, TarsDelegateReasonSchema, TarsPublishReasonSchema, TarsMergeReasonSchema]);
 export type TarsActionReason = z.infer<typeof TarsActionReasonSchema>;
 
 /** Fixed across the host boundary: a saved agent cannot be judged until the renderer syncs the catalog. */
@@ -281,6 +290,15 @@ export type TarsWithdrawAction = z.infer<typeof TarsWithdrawActionSchema>;
 export const TarsWorkActionSchema = z.discriminatedUnion("kind", [
   z.object({
     kind: z.literal("delegate"),
+    /** A request to run conversation tools in a task, held for explicit confirmation. */
+    useConversationTools: z.literal(true).optional(),
+    /**
+     * The user's own message asked for this work in a repository outside the
+     * profile's scope. It grants nothing: the host accepts it only from a
+     * message the user wrote and always holds the work for their confirmation.
+     * Anything but `true` is dropped, so a stray value never fails the reply.
+     */
+    outsideProfileScope: z.preprocess((value) => value === true ? true : undefined, z.literal(true).optional()),
     workspaceId: IdSchema,
     title: z.string().trim().min(1).max(120),
     instruction: z.string().trim().min(1).max(8_000),
@@ -320,6 +338,7 @@ export const TarsWorkActionSchema = z.discriminatedUnion("kind", [
   TarsOpenActionSchema,
   TarsWithdrawActionSchema,
   TarsPublishActionSchema,
+  TarsMergeActionSchema,
   TarsClearActionSchema,
   TarsBulkControlActionSchema,
   TarsCleanupActionSchema,
@@ -366,6 +385,8 @@ export const TarsDecisionSchema = z.object({
     // i18n-ignore: schema diagnostic, not user-facing copy
     .refine((actions) => actions.filter((action) => action.kind === "publish").length <= 1, "A reply proposes at most one publish.")
     // i18n-ignore: schema diagnostic, not user-facing copy
+    .refine((actions) => actions.filter((action) => action.kind === "merge").length <= 1, "A reply proposes at most one merge.")
+    // i18n-ignore: schema diagnostic, not user-facing copy
     .refine((actions) => actions.filter((action) => action.kind === "clear").length <= 1, "A reply proposes at most one clear."),
   /** Optional so earlier decisions still parse; absent when every action the model returned was kept. */
   dropped: z.array(TarsDroppedActionSchema).max(64).optional(),
@@ -392,9 +413,11 @@ export const TARS_MESSAGE_FAILURE_TEXT: Readonly<Record<TarsMessageFailureCode, 
 /**
  * Why a planner turn is tried once more by itself: the provider timed out,
  * cut its output short, or failed in a way that passes (rate limit, overload,
- * a dropped connection). Never for a refusal or a malformed decision.
+ * a dropped connection), or the selected conversation model could not be used
+ * and the provider's default model answers instead (`model`). Never for a
+ * refusal or a malformed decision.
  */
-export const TarsRetryCauseSchema = z.enum(["timeout", "truncated", "provider"]);
+export const TarsRetryCauseSchema = z.enum(["timeout", "truncated", "provider", "model"]);
 export type TarsRetryCause = z.infer<typeof TarsRetryCauseSchema>;
 
 /**
@@ -450,6 +473,8 @@ export const TarsMessageStateSchema = z.enum(["queued", "reasoning", "answered",
 const messageFields = {
   ...TarsConversationSettingsSchema.shape,
   id: IdSchema,
+  /** The profile whose conversation holds the message; absent is the default profile. Set once, never changed. */
+  profileId: TarsProfileIdSchema.optional(),
   state: TarsMessageStateSchema,
   revision: RevisionSchema,
   reply: z.string().max(TARS_REPLY_MAX_CHARS).nullable(),
@@ -461,6 +486,11 @@ const messageFields = {
   origin: TarsMessageOriginSchema.optional(),
   /** The one automatic retry of its planner turn, once it started; absent when the first attempt was the only one. */
   retry: z.object({ attempt: z.literal(2), cause: TarsRetryCauseSchema, at: TimestampSchema }).strict().optional(),
+  /**
+   * The provider's default model that took over when the selected conversation model could not be used.
+   * Kept apart from `retry`, which a later round's own retry replaces, so the answer always says which model wrote it.
+   */
+  defaultModel: z.object({ model: z.string().min(1).max(200), at: TimestampSchema }).strict().optional(),
   /** Only on a queued message: why it has not started yet (`TarsQueueWaitReason`). */
   waiting: z.object({ reason: TarsQueueWaitReasonSchema, since: TimestampSchema }).strict().optional(),
   /** Read status only; inspected content stays in the host. */
@@ -563,6 +593,7 @@ export const TarsActionReceiptSchema = z.preprocess(closeRetiredExtend, z.object
   const coded = receipt.reason === null || (receipt.status === "rejected" && (receipt.reason === "notByFollowUp" || TarsSelectionReasonSchema.safeParse(receipt.reason).success || (receipt.action.kind === "control" || receipt.action.kind === "ask" || receipt.action.kind === "show" || receipt.action.kind === "open" || receipt.action.kind === "reprioritize" || receipt.action.kind === "withdraw"
     ? TarsControlReasonSchema.safeParse(receipt.reason).success
     : receipt.action.kind === "publish" ? TarsPublishReasonSchema.safeParse(receipt.reason).success
+    : receipt.action.kind === "merge" ? TarsMergeReasonSchema.safeParse(receipt.reason).success
       : receipt.action.kind === "delegate" && TarsDelegateReasonSchema.safeParse(receipt.reason).success)));
   const valid = coded &&
     (receipt.status === "proposed" || receipt.status === "pending" ? receipt.responsibilityId === null && receipt.error === null &&
@@ -721,7 +752,7 @@ export const TarsActionRecordSchema = z.object({
   if (rejected !== (record.error !== null) || rejected !== (record.reason !== null)) context.addIssue({ code: "custom", message: "Record status and outcome fields disagree." });
   if (record.undo && (record.status !== "applied" || (record.undo.kind === "workspace" ? record.action.kind !== "workspace" : record.undo.kind === "queue" ? record.action.kind !== "move"
     : record.undo.kind === "run" ? record.action.kind !== "control" || (record.action.operation !== "resume" && record.action.operation !== "retryStage")
-    : record.undo.kind === "delivery" ? record.action.kind !== "control" || !["message", "requestChanges", "retryStage"].includes(record.action.operation) || !record.delivery
+    : record.undo.kind === "delivery" ? record.action.kind !== "control" || !["message", "requestChanges", "retryStage", "resume"].includes(record.action.operation) || !record.delivery
       : record.action.kind !== "control" || (record.action.operation !== "pause" && record.action.operation !== "takeover"))))
     // i18n-ignore: persisted-state integrity diagnostic
     context.addIssue({ code: "custom", message: "Only reversible applied actions retain prior state." });
@@ -729,7 +760,7 @@ export const TarsActionRecordSchema = z.object({
   if ((record.source === "drag" && !move) || (record.priority !== undefined && !(move && record.status === "applied")))
     // i18n-ignore: persisted-state integrity diagnostic, not user-facing copy
     context.addIssue({ code: "custom", message: "Only an applied queue move records a priority, and only a queue move comes from a drag." });
-  if (record.delivery && !(record.status === "applied" && record.action.kind === "control" && ["message", "requestChanges", "retryStage"].includes(record.action.operation)))
+  if (record.delivery && !(record.status === "applied" && record.action.kind === "control" && ["message", "requestChanges", "retryStage", "resume"].includes(record.action.operation)))
     // i18n-ignore: persisted-state integrity diagnostic, not user-facing copy
     context.addIssue({ code: "custom", message: "Only an applied message to a run waits for delivery." });
 });

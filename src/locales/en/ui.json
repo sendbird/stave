@@ -201,6 +201,14 @@
     "close": "Close"
   },
   "imageLightbox": {
+    "download": "Download image",
+    "loading": "Loading image…",
+    "unavailable": "This image is unavailable.",
+    "downloadFile": "Download file",
+    "previewFile": "Preview {{name}}",
+    "loadingFile": "Loading file…",
+    "fileUnavailable": "This attachment is unavailable.",
+    "sentCopy": "Sent copy",
     "imageFullScreenPreview": "Image full screen preview",
     "closePreview": "Close preview"
   },
@@ -254,7 +262,11 @@
     "close": "Close"
   },
   "serviceLinkBadge": {
-    "openIn": "Open in {{service}} — {{href}}"
+    "openIn": "Open in {{service}} — {{href}}",
+    "slackChannel": "Slack channel",
+    "slackThread": "Slack thread",
+    "slackMessage": "Slack message",
+    "slackCanvas": "Slack canvas"
   },
   "diffViewer": {
     "expandUnchanged_one": "Expand {{count}} unchanged line",

@@ -100,8 +100,8 @@ test("the rail has one Task entry: the summary on top, then one tab per record v
   expect(RIGHT_RAIL_PANEL_TITLES.task).toBe("Task");
   const html = render();
   expect(html.match(/role="tablist"/g)).toHaveLength(1);
-  expect(html.match(/role="tab"/g)).toHaveLength(5);
-  for (const label of ["Activity", "Steps", "Subagents", "Background", "Outputs"]) expect(html).toContain(label);
+  expect(html.match(/role="tab"/g)).toHaveLength(3);
+  for (const label of ["Overview", "Outputs", "Activity", "Subagents", "Background"]) expect(html).toContain(label);
   expect(html).not.toContain("<details");
   expect(html).not.toContain("Handoff");
   // One bar with the panel's title; the caption follows it.
@@ -120,22 +120,22 @@ test("a caption under the bar names the task and its workspace", () => {
   expect(other).not.toContain("Add CSV export");
 });
 
-test("the panel opens on Activity and mounts only that view", () => {
+test("the panel opens on Overview and mounts only that view", () => {
   const html = render({ repositoryPath: "/tmp/repo", agentRun: agentRun() });
-  expect(html).toMatch(/role="tab"[^>]*aria-selected="true"[^>]*>Activity/);
-  expect(html).toContain('data-testid="turn-activity-panel-idle"');
-  expect(html).not.toContain('data-testid="agent-run-panel"');
+  expect(html).toMatch(/role="tab"[^>]*aria-selected="true"[^>]*>Overview/);
+  expect(html).not.toContain('data-testid="turn-activity-panel-idle"');
+  expect(html).toContain('data-testid="agent-run-panel"');
   expect(html).not.toContain('aria-label="Flow"');
 });
 
-test("a request to focus the run opens Steps on it", () => {
+test("a request to focus the run opens Overview on it", () => {
   const detail = agentRun();
   const html = render({
     repositoryPath: "/tmp/repo",
     agentRun: detail,
     runFocus: { taskId: TASK_ID, agentRunId: detail.agentRun.id, nonce: 1 } as never,
   });
-  expect(html).toMatch(/role="tab"[^>]*aria-selected="true"[^>]*>Steps/);
+  expect(html).toMatch(/role="tab"[^>]*aria-selected="true"[^>]*>Overview/);
   expect(html).toContain('data-testid="agent-run-panel"');
   expect(html).not.toContain('data-testid="turn-activity-panel-idle"');
 });
@@ -467,4 +467,30 @@ test("working says, on its line, what the live turn is doing now", async () => {
   expect(summary(working, null)).not.toContain('data-testid="task-state-activity"');
   // Only Working carries it.
   expect(summary(status({}), words)).not.toContain('data-testid="task-state-activity"');
+});
+
+test("an earlier run is read-only, and a missing link never opens the active run", () => {
+  const latest = agentRun();
+  const linkedRun = agentRun();
+  linkedRun.agentRun = { ...linkedRun.agentRun, id: "previous", assignment: "Earlier assignment" };
+  const runFocus = { taskId: TASK_ID, agentRunId: "previous", nonce: 1 };
+  const html = render({ agentRun: latest, linkedRun, runFocus });
+  expect(html).toContain("Earlier run · previous · Read only");
+  expect(html).toContain("Earlier assignment");
+  expect(html).not.toContain('data-testid="agent-run-panel"');
+  expect(html).not.toContain(">Pause<");
+  const missing = render({ agentRun: latest, linkedRun: null, runFocus });
+  expect(missing).toContain("The linked run could not be found.");
+  expect(missing).not.toContain('data-testid="agent-run-panel"');
+  expect(missing).not.toContain("Earlier assignment");
+});
+
+test("only a link to the same task in the same workspace may show a run", async () => {
+  const { matchesTaskRun } = await import("@/components/session/TaskRunHistory");
+  const detail = agentRun();
+  const { workspaceId, leadTaskId, id } = detail.agentRun;
+  expect(matchesTaskRun(detail, workspaceId, leadTaskId, id)).toBe(true);
+  expect(matchesTaskRun(detail, workspaceId, "other", id)).toBe(false);
+  expect(matchesTaskRun(detail, "other", leadTaskId, id)).toBe(false);
+  expect(matchesTaskRun(detail, workspaceId, leadTaskId, "other")).toBe(false);
 });

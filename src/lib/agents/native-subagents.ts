@@ -27,7 +27,7 @@ export interface NativeSubagentDefinition {
 export const MAX_NATIVE_SUBAGENTS = 8;
 /** At most this many in-turn subagents run at once. */
 export const MAX_CONCURRENT_NATIVE_SUBAGENTS = 4;
-const BRIEFING_INSTRUCTIONS_MAX_CHARS = 2_000;
+
 
 export function compileNativeSubagents(args: {
   lead: AgentConfig;
@@ -35,12 +35,15 @@ export function compileNativeSubagents(args: {
   providerId: ProviderId;
   standards?: string | null;
 }): NativeSubagentDefinition[] {
-  const allowed = args.lead.canCall ? new Set(args.lead.canCall) : null;
+  // Explicit callers choose which workers get the limited slots.
+  const byId = new Map(args.library.map((agent) => [agent.id, agent]));
+  const candidates = args.lead.canCall
+    ? Array.from(new Set(args.lead.canCall), (id) => byId.get(id))
+    : args.library;
   const definitions: NativeSubagentDefinition[] = [];
-  for (const agent of args.library) {
+  for (const agent of candidates) {
     if (definitions.length >= MAX_NATIVE_SUBAGENTS) break;
-    if (agent.archived || agent.id === args.lead.id || !isUsableAs(agent, "worker")) continue;
-    if (allowed && !allowed.has(agent.id)) continue;
+    if (!agent || agent.archived || agent.id === args.lead.id || !isUsableAs(agent, "worker")) continue;
     const compiled = compileAgent({
       snapshot: snapshotAgent(agent), role: "worker", providerId: args.providerId,
       ...(args.standards ? { standards: args.standards } : {}),
@@ -49,10 +52,6 @@ export function compileNativeSubagents(args: {
     definitions.push(compiled.compiled.subagent);
   }
   return definitions;
-}
-
-function bounded(text: string, max: number) {
-  return text.length > max ? `${text.slice(0, max - 1)}…` : text;
 }
 
 /**
@@ -72,7 +71,7 @@ export function buildNativeSubagentBriefing(definitions: readonly NativeSubagent
         ...(definition.model ? [`Model: ${definition.model}. Pass this model when spawning; do not silently replace a fixed model.`] : []),
         ...(definition.effort ? [`Reasoning effort: ${definition.effort}. Pass this effort when the selected model supports it.`] : []),
         "Instructions:",
-        bounded(definition.instructions, BRIEFING_INSTRUCTIONS_MAX_CHARS),
+        definition.instructions,
       ].join("\n"),
     ),
   ].join("\n\n");

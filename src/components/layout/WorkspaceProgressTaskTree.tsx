@@ -2,7 +2,7 @@ import { TaskUnreadDot, TaskReadMenu, withUnreadName } from "@/components/sessio
 import { useTaskUnread, useUnreadTaskIds } from "@/lib/task-read-state-client";
 import { ensureFleetWorkspace } from "@/lib/fleet/archive-client";
 import { toast } from "@/lib/notifications/toast";
-import { Pin, PinOff } from "lucide-react";
+import { Pin } from "lucide-react";
 import { i18n, useTranslation } from "@/i18n";
 import { Button as AuiButton } from "@/components/aui/components/Button";
 import {
@@ -71,15 +71,16 @@ function TaskProviderMark(args: {
 function SidebarTaskPin(args: { taskId: string; title: string; workspaceId: string; pinned: boolean }) {
   useTranslation();
   const label = i18n.t(args.pinned ? "panes:taskHistoryDrawer.unpinTask" : "panes:taskHistoryDrawer.pinTask", { title: args.title });
-  return <AuiButton layout="host" type="button" xstyle={styles.pinControl}
+  return <AuiButton size="xs" variant="quiet" iconOnly type="button" xstyle={styles.pinControl}
     title={label}
+    aria-pressed={args.pinned}
     aria-label={label}
     onClick={() => {
       void ensureFleetWorkspace({ workspaceId: args.workspaceId })
         .then(() => useAppStore.getState().pinTask({ taskId: args.taskId, workspaceId: args.workspaceId, pinned: !args.pinned }))
         .catch(() => toast(i18n.t("panes:taskHistoryDrawer.pinFailed")));
     }}>
-    {args.pinned ? <PinOff className={sx(styles.pinIcon)} aria-hidden /> : <Pin className={sx(styles.pinIcon)} aria-hidden />}
+    <Pin className={sx(styles.pinIcon)} fill={args.pinned ? "currentColor" : "none"} aria-hidden />
   </AuiButton>;
 }
 

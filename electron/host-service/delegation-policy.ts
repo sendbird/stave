@@ -89,7 +89,9 @@ export function helperAutonomyPolicy(
   const marker = providerId === "claude-code" ? { claudeAgentTurn: true } : { codexAgentTurn: true };
   const marked = isAgentModeOptions(parent.options) && !isAgentModeOptions(policy.options)
     ? { ...policy, options: permissionOptions(providerId, { ...policy.options, ...marker }) } : policy;
-  return liftHelperAutonomy(providerId, parent, profile, marked);
+  // Restart resolution already intersected the saved cap with current settings.
+  // Keep inherited guardrails, but never lift that intersection back to auto.
+  return marked.source === "recorded-delegation" ? marked : liftHelperAutonomy(providerId, parent, profile, marked);
 }
 
 function liftHelperAutonomy(

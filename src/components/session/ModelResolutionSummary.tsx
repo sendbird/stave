@@ -123,7 +123,8 @@ export function ModelResolutionSummary(props: {
           </dd>
           <dt className={sx(styles.muted)}>{i18n.t("session:modelResolutionSummary.modelResolutionSummary5")}</dt>
           <dd className={sx(styles.modelReason)}>
-            {props.agentProvenance.permission.source === "delegation-policy" ? i18n.t("session:modelResolutionSummary.modelResolutionSummary6")
+            {props.agentProvenance.permission.support === "provider" ? i18n.t("session:modelResolutionSummary.providerApprovals")
+              : props.agentProvenance.permission.source === "delegation-policy" ? i18n.t("session:modelResolutionSummary.modelResolutionSummary6")
               : props.agentProvenance.permission.source === "agent-ceiling" ? i18n.t("session:modelResolutionSummary.modelResolutionSummary7")
               : props.agentProvenance.permission.source === "agent-autonomy" ? i18n.t("session:modelResolutionSummary.modelResolutionSummary8") : i18n.t("session:modelResolutionSummary.modelResolutionSummary9")}
             {props.agentProvenance.permission.source === "agent-ceiling"

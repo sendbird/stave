@@ -14,6 +14,7 @@ import { i18n } from "@/i18n/runtime";
  * Selectors must stay row-local and return stored references only (see
  * `docs/developer/zustand-selector-stability.md`).
  */
+import { useFleetAgentRunsStore } from "./fleet-agent-runs-store";
 import { useEffect } from "react";
 import { create } from "zustand";
 import type {
@@ -261,7 +262,7 @@ export const useAgentRunsStore = create<AgentRunsState>()((set, get) => {
       // and the run never disagree about who holds it (Stop does the same in
       // `agent-run-send.ts`). Extend stays the run's own: it grants turns, not authority.
       if (command === "resume" || command === "takeOver") {
-        const detail = get().details[agentRunId];
+        const detail = get().details[agentRunId] ?? useFleetAgentRunsStore.getState().details[agentRunId];
         if (detail) {
           const outcome = await routeTarsOwnedIntent({
             target: tarsTaskTarget(detail.agentRun.leadTaskId, detail.agentRun.workspaceId, detail),
@@ -315,6 +316,14 @@ export const useAgentRunsStore = create<AgentRunsState>()((set, get) => {
   };
 });
 
+function projectActiveAgentRun(agentRun: AgentRun | undefined) {
+  return agentRun && isActiveAgentRunState(agentRun.state) ? {
+    id: agentRun.id, agentOrigin: hasAgentOrigin(agentRun), workflowId: agentRun.workflow.id,
+    providerId: hasAgentOrigin(agentRun) && (agentRun.state === "running" || agentRun.pauseReason === "wait-expired")
+      ? agentRun.fingerprint.providerId : undefined,
+  } : null;
+}
+
 /** The send path and Stop reach agent runs through this bridge (`agent-run-send.ts`). */
 export const agentRunsStoreBridge: AgentRunBridge = {
   activeAgentRun: (workspaceId, taskId) => {
@@ -322,32 +331,39 @@ export const agentRunsStoreBridge: AgentRunBridge = {
     if (state.loadedWorkspaceId !== workspaceId) return undefined;
     const id = state.agentRunIdByTask[agentRunTaskKey(workspaceId, taskId)];
     const agentRun = id ? state.details[id]?.agentRun : undefined;
-    return agentRun && isActiveAgentRunState(agentRun.state) ? {
-      id: agentRun.id, agentOrigin: hasAgentOrigin(agentRun), workflowId: agentRun.workflow.id,
-      providerId: hasAgentOrigin(agentRun) && (agentRun.state === "running" || agentRun.pauseReason === "wait-expired")
-        ? agentRun.fingerprint.providerId : undefined,
-    } : null;
+    return projectActiveAgentRun(agentRun);
   },
   isUserTurn: (agentRunId, turnId) => isRecordedUserTurn(useAgentRunsStore.getState().details[agentRunId]?.events, turnId),
-  ensureWorkspaceLoaded: async (workspaceId) => {
-    const store = useAgentRunsStore.getState();
-    if (store.loadedWorkspaceId === workspaceId) return;
-    // Do not switch the run mirror back to a workspace the user has left.
-    if (useAppStore.getState().activeWorkspaceId !== workspaceId) return;
-    await store.loadWorkspace(workspaceId);
+  resolveActiveAgentRun: async (workspaceId, taskId) => {
+    if (useAppStore.getState().activeWorkspaceId === workspaceId) {
+      await useAgentRunsStore.getState().loadWorkspace(workspaceId);
+      if (useAppStore.getState().activeWorkspaceId === workspaceId) {
+        return agentRunsStoreBridge.activeAgentRun(workspaceId, taskId);
+      }
+    }
+    // Kickoff can send into a new worktree while the user stays elsewhere.
+    // Ask for its task's runs without replacing the visible workspace mirror.
+    const listed = await agentRunsApi()?.list({ workspaceId, leadTaskId: taskId, includeActive: true });
+    if (!listed?.ok) return undefined;
+    return projectActiveAgentRun(listed.agentRuns.find((run) =>
+      run.workspaceId === workspaceId && run.leadTaskId === taskId && isActiveAgentRunState(run.state),
+    ));
   },
   start: (input) => useAgentRunsStore.getState().startAgentRun(input),
   cancel: (agentRunId) => useAgentRunsStore.getState().runCommand("cancel", { agentRunId }),
-  watchFirstPrompt: ({ taskId, agentRunId }, onEnd) => {
+  watchFirstPrompt: ({ workspaceId, taskId, agentRunId }, onEnd) => {
     // Both stores notify synchronously, so the pending row ends in the same
     // render the run's row arrives in. Unchanged inputs skip the scan.
     let lastMessages: unknown = null;
     let lastDetail: unknown = null;
+    let backgroundDetail: AgentRunDetail | undefined;
     let done = false;
     const check = () => {
       if (done) return;
-      const messages = useAppStore.getState().messagesByTask[taskId] ?? NO_MESSAGES;
-      const detail = useAgentRunsStore.getState().details[agentRunId];
+      const session = getWorkspaceSessionForState({ state: useAppStore.getState(), workspaceId });
+      const messages = session?.messagesByTask[taskId] ?? NO_MESSAGES;
+      const mirrored = useAgentRunsStore.getState().details[agentRunId];
+      const detail = mirrored && !isOlderAgentRunDetail(mirrored, backgroundDetail) ? mirrored : backgroundDetail;
       if (messages === lastMessages && detail === lastDetail) return;
       lastMessages = messages;
       lastDetail = detail;
@@ -356,6 +372,7 @@ export const agentRunsStoreBridge: AgentRunBridge = {
       done = true;
       stopApp();
       stopAgentRuns();
+      stopBackground?.();
       onEnd(
         state === "landed"
           ? { outcome: "landed" }
@@ -364,7 +381,23 @@ export const agentRunsStoreBridge: AgentRunBridge = {
     };
     const stopApp = useAppStore.subscribe(check);
     const stopAgentRuns = useAgentRunsStore.subscribe(check);
+    const api = agentRunsApi();
+    const readBackgroundDetail = () => {
+      // The workspace mirror only refreshes the workspace on screen.
+      if (done || !api?.get || useAgentRunsStore.getState().workspaceId === workspaceId) return;
+      void api.get({ agentRunId }).then((response) => {
+        const detail = response.ok ? response.agentRun : null;
+        if (!done && detail && !isOlderAgentRunDetail(detail, backgroundDetail)) {
+          backgroundDetail = detail;
+          check();
+        }
+      }).catch(() => {});
+    };
+    const stopBackground = api?.subscribeChanged?.((event) => {
+      if (event.workspaceId === workspaceId && event.agentRunId === agentRunId) readBackgroundDetail();
+    });
     check();
+    readBackgroundDetail();
   },
 };
 registerAgentRunBridge(agentRunsStoreBridge);

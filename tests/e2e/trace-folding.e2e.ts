@@ -51,6 +51,21 @@ async function openTranscript(page: Page) {
   return page.locator(`[data-message-id="${messageId}"]`);
 }
 
+test("failed calls can be inspected separately and in context", async ({ page }) => {
+  const message = await openTranscript(page);
+  const failures = message.getByRole("button", { name: "1 failed call" });
+  const header = message.locator('button[data-trace-anchor="header"]');
+  await failures.click();
+  await expect(failures).toHaveAttribute("aria-pressed", "true");
+  await expect(message.locator("[data-tool-use-id]")).toHaveCount(1);
+  await expect(message.locator('[data-tool-use-id="failed"]')).toBeVisible();
+  await header.click();
+  await expect(message.locator("[data-tool-use-id]")).toHaveCount(24);
+  await expect(failures).toHaveAttribute("aria-pressed", "false");
+  await header.click();
+  await expect(message.locator("[data-tool-use-id]")).toHaveCount(0);
+});
+
 test("Activity reveals and focuses the exact step inside collapsed history", async ({ page }) => {
   const message = await openTranscript(page);
   // A failed tool step does not turn the summary into a failure.
@@ -157,8 +172,8 @@ for (const { locale, theme, density, width } of [
     const running = page.locator("#running").locator("..");
     const header = running.locator('button[data-trace-anchor="header"]');
     await expect(header).toHaveAttribute("aria-expanded", "false");
-    const mark = header.locator('[data-loader-variant="matrix"] [data-aui-loader-mark]');
-    await expect(mark.locator(":scope > span")).toHaveCount(25);
+    const mark = header.locator('[data-stage="command"]');
+    await expect(mark.locator(":scope > path")).toHaveCount(2);
     const bounds = await mark.evaluate((element) => {
       const box = element.getBoundingClientRect();
       return {
@@ -175,6 +190,13 @@ for (const { locale, theme, density, width } of [
     const finished = page.locator("#finished-with-failure").locator("..").locator('button[data-trace-anchor="header"]');
     await expect(finished).toHaveAttribute("aria-expanded", "false");
     await expect(finished.locator(".lucide-brain")).toHaveCount(1);
+    const failedCalls = finished.locator("..").locator("[data-failed-tools]");
+    await expect(failedCalls).toBeVisible();
+    const headerBox = (await finished.boundingBox())!;
+    const filterBox = (await failedCalls.boundingBox())!;
+    expect(filterBox.x).toBeGreaterThanOrEqual(headerBox.x + headerBox.width - 0.5);
+    expect(filterBox.x + filterBox.width).toBeLessThanOrEqual(width);
+    expect(Math.abs(headerBox.y + headerBox.height / 2 - filterBox.y - filterBox.height / 2)).toBeLessThanOrEqual(0.5);
     for (const node of [header, finished]) {
       const geometry = await node.evaluate((element) => {
         const boxes = Array.from(element.children, (child) => child.getBoundingClientRect());
@@ -201,28 +223,86 @@ for (const { locale, theme, density, width } of [
 }
 
 
-test("the live trace matrix changes its lit cells and holds still under reduced motion", async ({ page }) => {
+test("the live command cursor repeats and holds still under reduced motion", async ({ page }) => {
   await page.goto("/?stavePreview=trace-folding");
   const mark = page.locator("#running").locator("..").locator(
-    '[data-trace-anchor="header"] [data-aui-loader-mark]',
+    '[data-trace-anchor="header"] [data-stage="command"]',
   );
-  await expect(mark.locator(":scope > span")).toHaveCount(25);
+  await expect(mark.locator(":scope > path")).toHaveCount(2);
   const frames = await mark.evaluate(async (element) => {
     const animations = element.getAnimations({ subtree: true });
     for (const animation of animations) animation.pause();
     await Promise.all(animations.map((animation) => animation.ready));
-    return [0, 800].map((time) => {
+    return [0, 120, 2000, 2120].map((time) => {
       for (const animation of animations) animation.currentTime = time;
-      return Array.from(element.querySelectorAll(":scope > span > span"), (cell) =>
+      return Array.from(element.querySelectorAll(":scope > path"), (cell) =>
         Number(getComputedStyle(cell).opacity),
       );
     });
   });
   expect(frames[0]).not.toEqual(frames[1]);
+  expect(frames.slice(0, 2)).toEqual(frames.slice(2));
 
   await page.emulateMedia({ reducedMotion: "reduce" });
   await expect.poll(() => mark.evaluate((element) =>
     element.getAnimations({ subtree: true }).length,
   )).toBe(0);
-  await expect(mark.locator(":scope > span")).toHaveCount(25);
+  await expect(mark.locator(":scope > path")).toHaveCount(2);
 });
+
+for (const [lang, theme, width] of [["ko", "dark", 320], ["en", "light", 800]] as const) {
+  test(`consecutive approval boundaries and draft actions at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 1050 });
+    await page.goto(`/tests/e2e/fixtures/conversation-time.html?lang=${lang}&theme=${theme}`);
+    await page.evaluate(() => {
+      const store = window.__contentSearchFixtureStore;
+      const messages = store.getState().messagesByTask["conversation-time"];
+      const reply = messages[1];
+      const parts = ["git status", "git diff", "git push"].map((input, index) => ({
+        type: "approval" as const, toolName: "Bash", description: "Review command", input, requestId: String(index),
+        state: index === 2 ? "output-denied" as const : "approval-responded" as const,
+        resolution: { decision: index === 2 ? "denied" as const : "allowed" as const, source: "user" as const,
+          scope: "once" as const, decidedAt: "2026-01-02T00:00:02.000Z" },
+      }));
+      store.setState({ messagesByTask: { "conversation-time": [messages[0], {
+        ...reply, parts: [...parts, { type: "text", text: reply.content }],
+      }] }, messageCountByTask: { "conversation-time": 2 } });
+    });
+    const row = page.locator('[data-message-id="assistant-first"]');
+    const history = row.locator("[data-folded-trace-history]");
+    await expect(history).toHaveCount(1);
+    if (await history.isHidden()) await row.locator(`[aria-controls="${await history.getAttribute("id")}"]`).click();
+    const cards = row.locator("[data-approval-request-id]");
+    await expect(cards).toHaveCount(3);
+    await page.evaluate(() => document.fonts.ready);
+    const gaps = await cards.evaluateAll(nodes => nodes.slice(1).map((node, i) => {
+      const previous = nodes[i]!;
+      const css = getComputedStyle(node);
+      const padding = parseFloat(css.getPropertyValue("--aui-space-8")) * parseFloat(getComputedStyle(document.documentElement).fontSize);
+      const gap = node.firstElementChild!.getBoundingClientRect().top - previous.lastElementChild!.getBoundingClientRect().bottom;
+      return { gap, expected: 2 * padding + parseFloat(css.borderTopWidth), overflow: node.scrollWidth - node.clientWidth };
+    }));
+    for (const { gap, expected, overflow } of gaps) {
+      expect(Math.abs(gap - expected)).toBeLessThan(1);
+      expect(overflow).toBeLessThanOrEqual(1);
+    }
+    await expect(cards.first().locator('[data-aui-slot="audit"]')).toHaveCount(1);
+    await row.hover();
+    const draft = row.locator('[data-conversation-turn-action="tars-follow-up"]');
+    await expect(draft).toHaveText(lang === "ko" ? "Tars 초안 작성" : "Draft in Tars");
+    const fork = row.locator('[data-conversation-turn-action="fork"]');
+    const more = row.getByRole("button", { name: lang === "ko" ? "대화 기록 동작 더보기" : "More conversation actions" });
+    if (width === 320) {
+      await expect(fork).toBeHidden();
+      await expect(more).toBeVisible();
+      expect(Math.abs((await more.boundingBox())!.y - (await draft.boundingBox())!.y)).toBeLessThan(1);
+      await more.click();
+      await expect(page.getByRole("menuitem")).toHaveCount(2);
+      await page.keyboard.press("Escape");
+      await expect(more).toBeFocused();
+    } else {
+      await expect(fork).toBeVisible();
+      await expect(more).toBeHidden();
+    }
+  });
+}

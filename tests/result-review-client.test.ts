@@ -122,3 +122,19 @@ test("latest-per-task reaches the desktop bridge unchanged and rejects a nonbool
   expect(() => listResultReviews({ latestPerTask: "true" } as never)).toThrow();
   expect(calls).toHaveLength(1);
 });
+
+test("browser scopes results before paging and excludes the assignment's end instant", async () => {
+  const start = notification.createdAt;
+  const end = "2026-09-06T00:00:00Z";
+  captureBrowserResult({ ...notification, id: "first", turnId: "first" });
+  captureBrowserResult({ ...notification, id: "prior", turnId: "prior", createdAt: "2026-09-04T00:00:00Z" });
+  captureBrowserResult({ ...notification, id: "second", turnId: "second", createdAt: end });
+  captureBrowserResult({ ...notification, id: "wrong", repositoryPath: "/other" });
+  const latestForAssignments = [{
+    repositoryPath: scope.repositoryPath, workspaceId: scope.workspaceId, taskId: scope.taskId,
+    start, end,
+  }];
+  expect((await listResultReviews({ latestForAssignments, limit: 1 })).results.map((row) => row.id)).toEqual(["first"]);
+  expect((await listResultReviews({ latestForAssignments: [] })).total).toBe(0);
+  expect(() => listResultReviews({ latestForAssignments: Array(101).fill(latestForAssignments[0]) })).toThrow();
+});

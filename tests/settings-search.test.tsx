@@ -20,6 +20,18 @@ function renderResults(query: string, includePages: boolean) {
 }
 
 describe("resolveSettingsSearch", () => {
+  test("Korean search terms point to the same sidebar and update controls", () => {
+    for (const query of ["브리지", "브릿지", "플릿", "레이더", "Bridge"]) {
+      expect(resolveSettingsSearch(query, HIDDEN_DEVELOPER).fields.some(field => field.key === "sidebarNavView")).toBe(true);
+    }
+    expect(resolveSettingsSearch("업데이트", HIDDEN_DEVELOPER).pages)
+      .toContainEqual({ pageId: "changelog", sectionId: "changelog" });
+    for (const query of ["백업", "backup"]) {
+      expect(renderResults(query, false)).toContain("Save a copy");
+      expect(renderResults(query, true)).toContain("Save a copy");
+    }
+  });
+
   test("finds a setting that lives in another section", () => {
     const search = resolveSettingsSearch("  usage limit ", HIDDEN_DEVELOPER);
     expect(search.query).toBe("usage limit");

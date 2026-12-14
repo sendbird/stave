@@ -10,6 +10,8 @@ function fakeClient(args: {
   const reloads: boolean[] = [];
   const client = {
     async request<T>(method: string, params: unknown): Promise<T> {
+      // No catalog: every model starts as requested (see codex-model-availability.test.ts).
+      if (method === "model/list") return {} as T;
       const model =
         params && typeof params === "object" && "model" in params
           && typeof params.model === "string"
@@ -102,6 +104,17 @@ describe("Codex same-rung model fallback", () => {
     expect(calls.map((call) => call.model)).toEqual(["gpt-6.1-terra", "gpt-5.6-terra"]);
     expect(started.fallbackModel).toBe("gpt-5.6-terra");
     expect(started.resolvedModel).toBe("gpt-5.6-terra");
+  });
+
+  test("retries an unavailable GPT-6.3 Astra once on GPT-6.2 Astra", async () => {
+    const { calls, client } = fakeClient({
+      fail: (call) =>
+        call.model === "gpt-6.3-astra" ? "model gpt-6.3-astra is not available with this account" : undefined,
+    });
+    const started = await start("astra-63-fallback", "gpt-6.3-astra", client);
+    expect(calls.map((call) => call.model)).toEqual(["gpt-6.3-astra", "gpt-6.2-astra"]);
+    expect(started.fallbackModel).toBe("gpt-6.2-astra");
+    expect(started.resolvedModel).toBe("gpt-6.2-astra");
   });
 
   test("does not retry a second time or a different model", async () => {

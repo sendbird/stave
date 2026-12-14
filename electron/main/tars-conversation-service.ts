@@ -15,25 +15,29 @@ import {
 import { admitTarsFollowUps, claimTarsMessage, releaseTarsFollowUpStart, supersedeStaleTarsFollowUp, tarsAutomaticStartDeferral } from "./tars-follow-up";
 import type { TarsStore } from "../persistence/tars-store";
 import { SaveTarsComposerDraftInputSchema } from "../../src/lib/tars/composer-draft";
-import { TarsAttachmentImageInputSchema } from "../../src/lib/tars/attachment-image";
+import { TarsAttachmentInputSchema } from "../../src/lib/tars/attachment-image";
 import { isTarsStorageBusy, type TarsConversationStore } from "../persistence/tars-conversation-store";
 import type { createSecondaryRunCoordinator } from "./runs/secondary-run-coordinator";
 import { processTarsMessage, tarsMessageRunIdentity, type TarsPlannerContext } from "./tars-planner";
 import { isTarsAgentCatalogPending, TarsAgentCatalogPendingError } from "../../src/lib/tars/agents";
 import {
   TarsClearInputSchema, TarsUndoClearInputSchema, TarsViewSettingsSchema, normalizeTarsClearScopes, parseTarsClearProposalRequestId, tarsClearWorkRequestId,
-  tarsWorkResetPlan, TARS_CLEAR_MAX_ITEMS, type TarsClearInput, type TarsClearSource, type TarsClearWork,
+  tarsWorkResetPlan, TARS_CLEAR_MAX_ITEMS, type TarsClearSource, type TarsClearWork,
 } from "../../src/lib/tars/clearing";
 import { isTarsResponsibilityTerminal } from "../../src/lib/tars/attention";
 import { isTarsPublicationUnfinished } from "../../src/lib/tars/publication";
 import { filterTarsConversationView, tarsClearKeeps } from "../../src/lib/tars/clear-view";
 import { TarsAwayStateSchema } from "../../src/lib/tars/away-state";
+import { TARS_DEFAULT_PROFILE_ID, tarsProfileIdOf } from "../../src/lib/tars/profile-id";
+import type { TarsProfileStore } from "../persistence/tars-profile-store";
 
 type Coordinator = ReturnType<typeof createSecondaryRunCoordinator>;
 interface ConversationPorts {
   conversations: TarsConversationStore;
   coordinator: Coordinator;
   responsibilities: Pick<TarsStore, "listActivity" | "snapshot" | "get" | "patch" | "events" | "view">;
+  /** The saved profiles. Absent (a service opened without them), everything is the default profile's. */
+  profiles?: Pick<TarsProfileStore, "list">;
   context: (message: TarsMessage) => Promise<TarsPlannerContext>;
   inspect?: TarsInspectionReader;
   readCi?: (url: string) => ReturnType<typeof readTarsCi>;
@@ -162,8 +166,9 @@ export function createTarsConversationService(ports: ConversationPorts) {
   }
 
   async function abort(messageId: string) {
-    for (let round = 0; round <= TARS_INSPECTION_ROUNDS; round++) {
-      const identity = tarsMessageRunIdentity(messageId, round);
+    // Each round runs on the selected model and, after a fallback, as its own run on the default model.
+    for (let round = 0; round <= TARS_INSPECTION_ROUNDS; round++) for (const defaultModel of [false, true]) {
+      const identity = tarsMessageRunIdentity(messageId, round, defaultModel);
       const aggregate = await ports.coordinator.get(identity);
       if (aggregate?.step.executionId && aggregate.step.status !== "completed") await ports.coordinator.cancel({ ...identity,
         expectedExecutionId: aggregate.step.executionId, idempotencyKey: `${identity.runId}:cancel` });
@@ -198,11 +203,34 @@ export function createTarsConversationService(ports: ConversationPorts) {
     }
   }
 
-  /** The saved state every decision is projected from, read by exact identity where the window could miss it. */
-  function decisions(sources = readDecisionMessages()) {
+  /** One profile's responsibilities: its portfolio. */
+  function profileRows(profileId: string) {
+    return ports.responsibilities.snapshot().responsibilities.filter((row) => tarsProfileIdOf(row) === profileId);
+  }
+
+  /** Every profile whose conversation may hold a decision, archived ones included: their history still answers. */
+  function profileIds(): string[] {
+    const ids = ports.profiles?.list({ includeArchived: true }).map((profile) => profile.id) ?? [];
+    return ids.includes(TARS_DEFAULT_PROFILE_ID) ? ids : [TARS_DEFAULT_PROFILE_ID, ...ids];
+  }
+
+  /** The profile a decision belongs to: its message's, or its work's for Stave's own unverified-completion choice. */
+  function decisionProfile(decisionId: string): string {
+    const parsed = parseTarsDecisionId(decisionId);
+    if (parsed?.kind === "unverifiedCompletion") return tarsProfileIdOf(ports.responsibilities.get(parsed.responsibilityId));
+    return (parsed ? ports.conversations.profileIdOf(parsed.messageId) : null) ?? TARS_DEFAULT_PROFILE_ID;
+  }
+
+  /**
+   * The saved state one profile's decisions are projected from, read by exact
+   * identity where the window could miss it. A profile's decisions are about
+   * its own messages and its own work only.
+   */
+  function decisions(profileId: string = TARS_DEFAULT_PROFILE_ID, sources = readDecisionMessages(profileId)) {
     const { messages, receipts } = sources;
-    const snapshot = ports.responsibilities.snapshot();
-    const activity = ports.responsibilities.listActivity(DECISION_WINDOW);
+    const snapshot = { responsibilities: profileRows(profileId) };
+    const owned = new Set(snapshot.responsibilities.map((row) => row.id));
+    const activity = ports.responsibilities.listActivity(DECISION_WINDOW).filter((event) => owned.has(event.responsibilityId));
     const ids = [
       ...receipts.flatMap((receipt) => receipt.action.kind === "ask" ? [tarsAskDecisionId(receipt.messageId, receipt.actionIndex)]
         : receipt.action.kind === "control" || isTarsWorkProposal(receipt) ? [tarsConfirmationRequestId(receipt.messageId, receipt.actionIndex)] : []),
@@ -217,20 +245,25 @@ export function createTarsConversationService(ports: ConversationPorts) {
   }
 
   /** Decisions read words, receipts and origins: never attachment content. */
-  function readDecisionMessages() {
-    const messages = ports.conversations.listViews(DECISION_WINDOW);
+  function readDecisionMessages(profileId: string) {
+    const messages = ports.conversations.listViews(DECISION_WINDOW, profileId);
     return { messages, receipts: messages.flatMap((message) => ports.conversations.listReceipts(message.id)) };
   }
 
-  /** What a conversation clear keeps in view, from every saved decision rather than the cleared view. */
-  function clearKeeps() {
-    const sources = readDecisionMessages();
-    return { keeps: tarsClearKeeps({ decisions: decisions(sources), receipts: sources.receipts, answers: ports.conversations.listAnswers(DECISION_WINDOW) }), messages: sources.messages };
+  /** Every profile's decisions together: what the automatic follow-ups read, whichever profile is on screen. */
+  function allDecisions() {
+    return profileIds().flatMap((profileId) => decisions(profileId));
   }
 
-  /** When the active conversation clear happened; the view and Tars's recent history start after it. */
-  function clearedAt() {
-    return ports.responsibilities.view.activeConversationClear()?.createdAt ?? null;
+  /** What a conversation clear keeps in view, from every saved decision of its profile rather than the cleared view. */
+  function clearKeeps(profileId: string) {
+    const sources = readDecisionMessages(profileId);
+    return { keeps: tarsClearKeeps({ decisions: decisions(profileId, sources), receipts: sources.receipts, answers: ports.conversations.listAnswers(DECISION_WINDOW) }), messages: sources.messages };
+  }
+
+  /** When the profile's active conversation clear happened; its view and Tars's recent history there start after it. */
+  function clearedAt(profileId: string) {
+    return ports.responsibilities.view.activeConversationClear(profileId)?.createdAt ?? null;
   }
 
   /**
@@ -242,10 +275,10 @@ export function createTarsConversationService(ports: ConversationPorts) {
    * their targets have actually stopped, never when cancellation is refused. A control whose outcome is not known yet fails the clear
    * before its record is written, and the user's retry finishes it.
    */
-  async function resetWork(clearRequestId: string, source: TarsClearSource, targets: readonly string[]): Promise<TarsClearWork> {
+  async function resetWork(clearRequestId: string, source: TarsClearSource, targets: readonly string[], profileId: string): Promise<TarsClearWork> {
     if (!ports.act) throw new Error("The host control path is unavailable.");
-    const plan = tarsWorkResetPlan(ports.responsibilities.snapshot().responsibilities);
-    const questions = decisions().filter((view) => view.state === "waiting" || (view.state === "invalid" && view.why === "targetEnded"));
+    const plan = tarsWorkResetPlan(profileRows(profileId));
+    const questions = decisions(profileId).filter((view) => view.state === "waiting" || (view.state === "invalid" && view.why === "targetEnded"));
     const cancelled: string[] = [];
     const kept = [...plan.kept, ...plan.stop.filter((id) => !targets.includes(id)).map((responsibilityId) => ({ responsibilityId, reason: "refused" as const }))];
     const requestIds = (id: string) => [tarsClearWorkRequestId(clearRequestId, id), `${tarsClearWorkRequestId(clearRequestId, id)}:retry`];
@@ -272,14 +305,14 @@ export function createTarsConversationService(ports: ConversationPorts) {
         kept.push({ responsibilityId: id, reason: "refused" });
     }
     // A retry after an interrupted reset: work it already cancelled has ended and is no longer in the plan, but its cancellation is this reset's.
-    for (const row of ports.responsibilities.snapshot().responsibilities) {
+    for (const row of profileRows(profileId)) {
       if (!cancelled.includes(row.id) && isTarsResponsibilityTerminal(row) && requestIds(row.id).some((requestId) => ports.conversations.getAction(requestId)?.status === "applied"))
         cancelled.push(row.id);
     }
     const stopped = new Set(cancelled);
     // Natural completion also makes a question obsolete, including completion
     // while another cancellation awaited the host. It is not this reset's cancel.
-    const finalRows = ports.responsibilities.snapshot().responsibilities;
+    const finalRows = profileRows(profileId);
     const ended = new Set(finalRows
       .filter(row => isTarsResponsibilityTerminal(row) && !isTarsPublicationUnfinished(row.publication)).map(row => row.id));
     const noUnfinishedWork = finalRows.every(row => ended.has(row.id));
@@ -292,37 +325,39 @@ export function createTarsConversationService(ports: ConversationPorts) {
 
   let clearing: Promise<void> = Promise.resolve();
   const clearingProposals = new Set<string>();
-  async function applyClear(rawInput: unknown) {
+  async function applyClear(rawInput: unknown, requestedProfileId: string) {
     if (!started || stopped) throw new Error("The representative conversation service is unavailable.");
     let input = TarsClearInputSchema.parse(rawInput);
     const proposal = parseTarsClearProposalRequestId(input.requestId);
     // A saved clear answers its retry as it is (or refuses other scopes); its reset never runs twice.
     if (proposal && !ports.responsibilities.view.getClear(input.requestId)) ports.conversations.checkClearProposal(proposal, input.scopes);
-    const rows = ports.responsibilities.snapshot().responsibilities;
+    // A clear Tars proposed clears the conversation that proposed it, whichever profile is on screen when it is confirmed.
+    const profileId = (proposal ? ports.conversations.profileIdOf(proposal.messageId) : null) ?? requestedProfileId;
+    const rows = profileRows(profileId);
     const workScope = normalizeTarsClearScopes(input.scopes).includes("work");
     // Refuse before effects: scope/counts and the persisted outcome must describe every item.
     if (workScope && !ports.responsibilities.view.getClear(input.requestId) && rows.length > TARS_CLEAR_MAX_ITEMS) throw new Error("Too many work items to reset at once.");
-    const intent = ports.responsibilities.view.reserveClear(input, workScope ? tarsWorkResetPlan(rows).stop : []);
+    const intent = ports.responsibilities.view.reserveClear(input, workScope ? tarsWorkResetPlan(rows).stop : [], profileId);
     input = intent.input;
     const work = workScope && !ports.responsibilities.view.getClear(input.requestId)
-      ? await resetWork(input.requestId, input.source, intent.targets) : undefined;
+      ? await resetWork(input.requestId, input.source, intent.targets, profileId) : undefined;
     const at = now();
-    const previous = clearedAt();
-    return ports.responsibilities.view.clear(input, { responsibilities: ports.responsibilities.snapshot().responsibilities, now: at,
+    const previous = clearedAt(profileId);
+    return ports.responsibilities.view.clear(input, { responsibilities: profileRows(profileId), now: at, profileId,
       hiddenMessages: () => {
-        const { keeps, messages } = clearKeeps();
+        const { keeps, messages } = clearKeeps(profileId);
         const kept = messages.filter((message) => keeps.messageIds.has(message.id) && message.createdAt <= at && (!previous || message.createdAt > previous)
           && message.state !== "queued" && message.state !== "reasoning").length;
-        return ports.conversations.countSettledBetween(previous, at) - kept;
+        return ports.conversations.countSettledBetween(previous, at, profileId) - kept;
       },
-      inProgress: () => ports.conversations.listInProgressIds(),
+      inProgress: () => ports.conversations.listInProgressIds(profileId),
       ...(work ? { work } : {}),
       ...(proposal ? { proposal: { ...proposal, settle: () => { ports.conversations.settleClearProposal(proposal, input.scopes, at); } } } : {}) });
   }
 
-  /** Tars's history boundary: the active clear's time and the messages it kept because they were under way. */
-  function historyAfter() {
-    const active = ports.responsibilities.view.activeConversationClear();
+  /** Tars's history boundary in one profile: its active clear's time and the messages it kept because they were under way. */
+  function historyAfter(profileId: string) {
+    const active = ports.responsibilities.view.activeConversationClear(profileId);
     return active ? { at: active.createdAt, keep: active.inProgress ?? [] } : null;
   }
 
@@ -390,7 +425,7 @@ export function createTarsConversationService(ports: ConversationPorts) {
    */
   function noteInvalidatedDecisions() {
     const rows = new Map(ports.responsibilities.snapshot().responsibilities.map((row) => [row.id, row]));
-    for (const view of decisions().filter(reaskable)) {
+    for (const view of allDecisions().filter(reaskable)) {
       const row = view.targets.map((target) => rows.get(target.responsibilityId)).find(Boolean);
       if (row) ports.responsibilities.events.record({ responsibilityId: row.id, kind: "decisionInvalidated", episode: view.id,
         observedRevision: row.revision, observedState: row.state, attempt: null }, now());
@@ -401,7 +436,7 @@ export function createTarsConversationService(ports: ConversationPorts) {
   function admitFollowUps() {
     const { nextWindowAt } = admitTarsFollowUps({ events: ports.responsibilities.events, conversations: ports.conversations,
       responsibilities: ports.responsibilities, now,
-      reaskable: () => new Map(decisions().filter(reaskable).map((view) => [view.id, view])) });
+      reaskable: () => new Map(allDecisions().filter(reaskable).map((view) => [view.id, view])) });
     wakeAt(nextWindowAt);
   }
 
@@ -511,7 +546,8 @@ export function createTarsConversationService(ports: ConversationPorts) {
       blockedSince.delete(`catalog:${message.id}`);
       activeMessageId = message.id;
       try {
-        await processTarsMessage(message.id, { ...ports, isStopped: () => stopped, historyAfter,
+        const profileId = tarsProfileIdOf(message);
+        await processTarsMessage(message.id, { ...ports, isStopped: () => stopped, historyAfter: () => historyAfter(profileId),
           supersedeStale: (id) => supersedeStaleTarsFollowUp({ events: ports.responsibilities.events, conversations: ports.conversations,
             responsibilities: ports.responsibilities, now }, id),
           claim: (id, revision, at) => claimTarsMessage({ events: ports.responsibilities.events, conversations: ports.conversations, responsibilities: ports.responsibilities }, id, revision, at),
@@ -561,11 +597,12 @@ export function createTarsConversationService(ports: ConversationPorts) {
       started = true;
       requestWork();
     },
-    sendMessage(rawInput: unknown) {
+    /** `profileId`: the profile whose conversation the message joins; absent, the selected work's profile, else the default one. */
+    sendMessage(rawInput: unknown, profileId?: string) {
       if (!started || stopped) throw new Error("The representative conversation service is unavailable.");
       const input = TarsMessageInputSchema.parse(rawInput);
       if (isTarsReservedMessageRequestId(input.requestId)) throw new Error("This request ID is reserved for answers and follow-ups.");
-      const message = ports.conversations.create(input, now(), 32);
+      const message = ports.conversations.create(input, now(), 32, undefined, profileId);
       requestWork();
       return message;
     },
@@ -573,82 +610,110 @@ export function createTarsConversationService(ports: ConversationPorts) {
       if (!started || stopped) throw new Error("The representative conversation service is unavailable.");
       return ports.conversations.configure(TarsConversationSettingsSchema.parse(rawInput));
     },
-    getConversation(rawInput: unknown = {}) {
+    /**
+     * One profile's conversation (the default profile's when none is named):
+     * its messages, and the activity, records, answers, notices and
+     * publications of its own work. The settings are the global ones.
+     */
+    getConversation(rawInput: unknown = {}, profileId: string = TARS_DEFAULT_PROFILE_ID) {
       const { limit, activityLimit } = GetTarsConversationInputSchema.parse(rawInput);
       // A window reads this on every change: attachment summaries only, the content stays for the planner.
-      const messages = ports.conversations.listViews(limit);
+      const messages = ports.conversations.listViews(limit, profileId);
       const view = ports.responsibilities.view;
-      const active = view.activeConversationClear();
+      const active = view.activeConversationClear(profileId);
+      // Rows that belong to work are read wide, then cut to this profile's newest: another profile's work never crowds them out.
+      const shared = profileIds().length > 1;
+      const wide = (count: number) => shared ? 1_000 : count;
+      const owned = new Set(profileRows(profileId).map((row) => row.id));
       const conversation = { settings: ports.conversations.getSettings(),
-        activity: ports.responsibilities.listActivity(activityLimit), messages,
+        activity: ports.responsibilities.listActivity(wide(activityLimit)).filter((event) => owned.has(event.responsibilityId)).slice(-activityLimit), messages,
         receipts: messages.flatMap((message) => ports.conversations.listReceipts(message.id)),
-        records: ports.conversations.listActions(limit), answers: ports.conversations.listAnswers(limit),
-        events: ports.responsibilities.events.listRecent(activityLimit), publications: ports.conversations.listPublishes(limit),
-        clears: view.listClears(active?.createdAt ?? null, limit), trayClears: view.listTrayClears(),
+        records: ports.conversations.listActions(wide(limit)).filter((record) => record.action.kind === "workspace"
+          ? ports.conversations.actionProfileId(record) === profileId : owned.has(record.action.responsibilityId)).slice(-limit),
+        answers: ports.conversations.listAnswers(wide(limit)).filter((answer) => decisionProfile(answer.decisionId) === profileId).slice(-limit),
+        events: ports.responsibilities.events.listRecent(wide(activityLimit)).filter((event) => owned.has(event.responsibilityId)).slice(-activityLimit),
+        publications: ports.conversations.listPublishes(wide(limit)).filter((record) => owned.has(record.responsibilityId)).slice(-limit),
+        clears: view.listClears(active?.createdAt ?? null, limit, profileId), trayClears: view.listTrayClears(profileId),
         view: { retentionDays: view.getSettings().retentionDays, clearedAt: active?.createdAt ?? null, clearRequestId: active?.requestId ?? null } };
       // A cleared conversation hides what came before, never what still needs the user.
-      return TarsConversationSchema.parse(active ? filterTarsConversationView(conversation, { clearedAt: active.createdAt, inProgress: active.inProgress ?? [], keeps: clearKeeps().keeps }) : conversation);
+      return TarsConversationSchema.parse(active ? filterTarsConversationView(conversation, { clearedAt: active.createdAt, inProgress: active.inProgress ?? [], keeps: clearKeeps(profileId).keeps }) : conversation);
     },
     /**
      * Applies one clear from a button or a confirmed Tars proposal
      * (`clear:<message>:<index>`, settled with it). Hides, never deletes; the
      * same request id returns the saved record.
      */
-    clear(rawInput: unknown) {
+    clear(rawInput: unknown, profileId: string = TARS_DEFAULT_PROFILE_ID) {
       const input = TarsClearInputSchema.parse(rawInput);
       const result = clearing.then(async () => {
         clearingProposals.add(input.requestId);
-        try { return await applyClear(input); }
+        try { return await applyClear(input, profileId); }
         finally { clearingProposals.delete(input.requestId); }
       });
       clearing = result.then(() => {}, () => {});
       return result;
     },
-    undoClear(rawInput: unknown) {
+    /** `profileId`: when named, a clear of another profile is refused. */
+    undoClear(rawInput: unknown, profileId?: string) {
       if (!started || stopped) throw new Error("The representative conversation service is unavailable.");
-      return ports.responsibilities.view.undo(TarsUndoClearInputSchema.parse(rawInput).requestId, now());
+      const { requestId } = TarsUndoClearInputSchema.parse(rawInput);
+      const owner = ports.responsibilities.view.profileIdOfClear(requestId);
+      if (profileId && owner && owner !== profileId) throw new Error("This clear belongs to another profile.");
+      return ports.responsibilities.view.undo(requestId, now());
     },
     configureView(rawInput: unknown) {
       if (!started || stopped) throw new Error("The representative conversation service is unavailable.");
       return ports.responsibilities.view.configure(TarsViewSettingsSchema.parse(rawInput));
     },
     /** When the user last saw the conversation and the summary on screen: view state, readable and writable while the service is stopped. */
-    getAway() {
-      return ports.responsibilities.view.getAway();
+    getAway(profileId: string = TARS_DEFAULT_PROFILE_ID) {
+      return ports.responsibilities.view.getAway(profileId);
     },
-    saveAway(rawInput: unknown) {
-      return ports.responsibilities.view.saveAway(TarsAwayStateSchema.parse(rawInput));
+    saveAway(rawInput: unknown, profileId: string = TARS_DEFAULT_PROFILE_ID) {
+      return ports.responsibilities.view.saveAway(TarsAwayStateSchema.parse(rawInput), profileId);
     },
     /** The composer draft is the user's words, not reasoning work: it stays readable and writable while the service is stopped. */
-    getDraft() {
-      return ports.conversations.getDraft();
+    getDraft(profileId: string = TARS_DEFAULT_PROFILE_ID) {
+      return ports.conversations.getDraft(profileId);
     },
-    saveDraft(rawInput: unknown) {
-      ports.conversations.saveDraft(SaveTarsComposerDraftInputSchema.parse(rawInput).draft);
+    saveDraft(rawInput: unknown, profileId: string = TARS_DEFAULT_PROFILE_ID) {
+      ports.conversations.saveDraft(SaveTarsComposerDraftInputSchema.parse(rawInput).draft, profileId);
     },
     /** One saved image for its preview in the conversation: the user's own attachment, readable while the service is stopped. */
-    getAttachmentImage(rawInput: unknown) {
-      const { messageId, index } = TarsAttachmentImageInputSchema.parse(rawInput);
+    getAttachmentImage(rawInput: unknown, profileId: string = TARS_DEFAULT_PROFILE_ID) {
+      const { messageId, index } = TarsAttachmentInputSchema.parse(rawInput);
+      const owner = ports.conversations.profileIdOf(messageId);
+      if (owner !== profileId) return null;
       return ports.conversations.attachmentImageOf(messageId, index);
+    },
+    getAttachmentFile(rawInput: unknown, profileId: string = TARS_DEFAULT_PROFILE_ID) {
+      const { messageId, index } = TarsAttachmentInputSchema.parse(rawInput);
+      if (ports.conversations.profileIdOf(messageId) !== profileId) return null;
+      return ports.conversations.attachmentFileOf(messageId, index);
     },
     /**
      * Answers one option of a waiting decision. The option is read from saved
      * state, never from the caller. The first answer wins: the same option
      * again joins it, a different one is refused with `alreadyAnswered`.
      */
-    async answerDecision(rawInput: unknown): Promise<TarsAnswerResult> {
+    async answerDecision(rawInput: unknown, profileId?: string): Promise<TarsAnswerResult> {
       if (!started || stopped) throw new Error("The representative conversation service is unavailable.");
       const input = TarsAnswerInputSchema.parse(rawInput);
+      // A decision is answered in its own profile: one named from another profile is not waiting there.
+      const owner = decisionProfile(input.decisionId);
+      if (profileId && profileId !== owner) return { answer: null, refusal: "notWaiting" };
       const existing = ports.conversations.getAnswer(input.decisionId);
       // Dismissed or withdrawn: it chose no option, so no option can join it.
       if (existing && isTarsDecisionClosure(existing)) return { answer: null, refusal: "notWaiting" };
       // A refusal that leaves the decision open lets the user retry or choose another option.
       if (existing && !isTarsAnswerRetryable(existing)) return existing.optionIndex === input.optionIndex
         ? { answer: await startAnswer(existing), refusal: null } : { answer: existing, refusal: "alreadyAnswered" };
-      const view = decisions().find((candidate) => candidate.id === input.decisionId);
+      const view = decisions(owner).find((candidate) => candidate.id === input.decisionId);
       if (view?.state === "answered") return { answer: view.answer, refusal: "alreadyAnswered" };
       if (!view || view.state !== "waiting" || !view.checked) return { answer: null, refusal: "notWaiting" };
       const option = view.options[input.optionIndex];
+      if (input.source === "words" && option?.kind === "proposal" && option.action.kind === "delegate" && option.action.useConversationTools)
+        return { answer: null, refusal: "invalidOption" };
       if (!option || option.kind === "verify" || (option.kind === "control" && !ports.act) || (option.kind === "proposal" && !ports.confirmProposal) || (option.kind === "prReview" && (!ports.confirmPrReview || input.source === "words")))
         return { answer: null, refusal: "invalidOption" };
       const recorded = ports.conversations.recordAnswer({ decisionId: view.id, optionIndex: input.optionIndex, source: input.source,
@@ -665,9 +730,11 @@ export function createTarsConversationService(ports: ConversationPorts) {
      * same dismissal again returns the saved one; an answered decision is
      * refused. Stave's unverified-completion choice leaves its work blocked.
      */
-    dismissDecision(rawInput: unknown): TarsAnswerResult {
+    dismissDecision(rawInput: unknown, profileId?: string): TarsAnswerResult {
       if (!started || stopped) throw new Error("The representative conversation service is unavailable.");
       const input = TarsDismissInputSchema.parse(rawInput);
+      const owner = decisionProfile(input.decisionId);
+      if (profileId && profileId !== owner) return { answer: null, refusal: "notWaiting" };
       // A reset in flight, or one admitted before it failed or the app restarted, may already have cancelled work: only its retry may settle it.
       const clearId = input.decisionId.replace(/^confirm:/, "clear:");
       if (clearingProposals.has(clearId) || (clearId !== input.decisionId && ports.responsibilities.view.hasClearIntent(clearId)))
@@ -679,13 +746,15 @@ export function createTarsConversationService(ports: ConversationPorts) {
       const receipt = proposal ? ports.conversations.getReceipt(proposal.messageId, proposal.actionIndex) : null;
       if (receipt?.action.kind === "clear" && receipt.status === "proposed")
         return ports.conversations.closeDecision(input.decisionId, { kind: "dismiss", source: input.source }, now());
-      const view = decisions().find((candidate) => candidate.id === input.decisionId);
+      const view = decisions(owner).find((candidate) => candidate.id === input.decisionId);
       if (view?.state === "answered") return { answer: view.answer, refusal: "alreadyAnswered" };
       if (view?.state !== "waiting") return { answer: null, refusal: "notWaiting" };
       return ports.conversations.closeDecision(view.id, { kind: "dismiss", source: input.source }, now());
     },
-    async cancelMessage(rawInput: unknown) {
+    async cancelMessage(rawInput: unknown, profileId?: string) {
       const input = CancelTarsMessageInputSchema.parse(rawInput);
+      const owner = ports.conversations.profileIdOf(input.messageId);
+      if (profileId && owner && owner !== profileId) throw new Error("This message belongs to another profile.");
       const message = ports.conversations.cancel(input.messageId, input.expectedRevision, now());
       // CAS is durable before provider cancellation can yield or fail.
       await abort(message.id);

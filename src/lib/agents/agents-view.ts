@@ -22,7 +22,7 @@ export function describeAgent(agent: AgentConfig): string {
       ? (agent.model.model ?? agent.model.providerId)
       : agent.model.preferredProvider
         ? i18n.t("agents:agentsView.autoRoutingPrefers", { value1: preferredProviderInlineLabel(agent.model.preferredProvider) })
-        : "Auto-routing";
+        : i18n.t("agents:agentsView.autoRouting");
   return [model, AGENT_WORKSPACE_LABELS[agent.workspace], AGENT_PERMISSION_LABELS[agent.permission]].join(" · ");
 }
 
@@ -135,7 +135,8 @@ export function describeAssignmentReceived(args: {
           : entry.kind === "standards"
             ? i18n.t("agents:agentsView.label")
             : i18n.t("agents:agentsView.label2", { value1: entry.sourceId.replace(/^skill:/, "") }),
-      detail: entry.included ? i18n.t("agents:agentsView.detail") : i18n.t("agents:agentsView.detail2", { value1: entry.reason ? `: ${entry.reason}` : "" }),
+      // Older assignments counted a configured name as delivered instructions.
+      detail: entry.kind !== "skill" && entry.included ? i18n.t("agents:agentsView.detail") : i18n.t("agents:agentsView.detail2", { value1: entry.reason ? `: ${entry.reason}` : "" }),
     })),
     ...args.support.map((entry) => ({
       label: RECEIVED_FIELD_LABELS[entry.field],

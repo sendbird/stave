@@ -24,8 +24,10 @@ import { EMPTY_FLEET_ATTENTION, useFleetAttentionStore } from "@/store/fleet-att
 import { useFleetAgentRunsStore } from "@/store/fleet-agent-runs-store";
 import { useFleetFocusStore } from "@/store/fleet-focus-store";
 import { publishTarsSnapshot } from "@/store/tars-snapshot-store";
+import { subscribeTarsProfiles } from "@/store/tars-profiles-store";
 import { buildTarsTrayFixtures } from "./tars-fixtures";
-import { addTarsCardCases } from "./tars-card-fixtures";
+import { addTarsAgentRequestFixtures, isTarsAgentRequestPreview, previewTarsRequestAnswer } from "./tars-agent-request-fixtures";
+import { addTarsCardCases, addTarsMergeArchiveCases } from "./tars-card-fixtures";
 import { buildTarsBriefFixtures } from "./tars-brief-fixtures";
 import { buildTarsSideViewFixtures } from "./tars-side-fixtures";
 import { buildTarsFollowUpFixtures } from "./tars-follow-up-fixtures";
@@ -39,6 +41,7 @@ import { tarsClearWorkRequestId, tarsWorkResetPlan } from "@/lib/tars/clearing";
 import { buildTarsInsightsFixtures } from "./tars-insights-fixtures";
 import { buildTarsStartRepositoryFixtures } from "./tars-start-fixtures";
 import { TARS_IDENTITY_UNSAVED_AT } from "@/lib/tars/default-instructions";
+import { addTarsProfileSuggestionFixtures, assignTarsProfileFixtures, withTarsProfileFixtures } from "./tars-profile-fixtures";
 import { buildTarsAwayFixtures, createPreviewAwayBridge, syncTarsAwayPreview, TARS_AWAY_PREVIEW_GAP_MS } from "./tars-away-fixtures";
 
 /** UI-only fixture: session storage simulates reload, never real provider or host execution. */
@@ -107,6 +110,9 @@ export function TarsPreview() {
     }
     // `cardStates=true`: work on hold, waiting on a helper's approval, running under review-only Fleet rows, asked about a ready result, and still being prepared (`tars-card-fixtures.ts`).
     if (fixtures && params.get("cardStates") === "true") addTarsCardCases(fixtures, new Date(now), params.get("lang") === "ko");
+    // `mergeArchive=true`: work whose pull request merged, one archived by Tars (with its record in the conversation) and one kept with its reason.
+    const mergeArchived = fixtures && params.get("mergeArchive") === "true" ? addTarsMergeArchiveCases(fixtures, new Date(now)) : null;
+    if (mergeArchived && !sessionStorage.getItem("tars-preview-batches")) sessionStorage.setItem("tars-preview-batches", JSON.stringify([mergeArchived]));
     // `workingChanges=true`: the running fix started from the user's working changes; queued work asked for them but there were none.
     if (fixtures && params.get("workingChanges") === "true") for (const row of fixtures.responsibilities) {
       if (row.id === "billing") row.workingChanges = { kind: "snapshot", commit: "3fa9c1d2e4b5a6978877665544332211aabbccdd", ref: "refs/stave/tars/message-delegate/0f1e2d3c4b5a6978" };
@@ -170,6 +176,21 @@ export function TarsPreview() {
       const ended = new Date().toISOString();
       snapshot = { ...snapshot, responsibilities: snapshot.responsibilities.map((row) => row.state === "completed" ? { ...row, updatedAt: ended } : row) };
     }
+    // `requests=…`: approvals and questions the agents of Tars-owned work ask the user (`tars-agent-request-fixtures.ts`).
+    // `profiles=true`: three profiles, each with its own work, conversation and draft (`tars-profile-fixtures.ts`).
+    // `profiles=suggest` adds a habit of fixes for the New profile dialog to suggest from.
+    const profilesMode = params.get("profiles") === "true" || params.get("profiles") === "suggest";
+    if (profilesMode) snapshot = assignTarsProfileFixtures(snapshot);
+    if (params.get("profiles") === "suggest") snapshot = addTarsProfileSuggestionFixtures(snapshot);
+    const requestMode = params.get("requests");
+    if (isTarsAgentRequestPreview(requestMode) && !sessionStorage.getItem(identityKey))
+      snapshot = addTarsAgentRequestFixtures(snapshot, requestMode, { start: new Date(now), korean: params.get("lang") === "ko" });
+    // `requestArrives=approval` (with `requestDelay` ms, default 1500): another work's request arrives while the page is in use.
+    const arriving = params.get("requestArrives");
+    if (isTarsAgentRequestPreview(arriving)) window.setTimeout(() => {
+      snapshot = addTarsAgentRequestFixtures(snapshot, arriving, { start: new Date(now), korean: params.get("lang") === "ko" });
+      publishTarsSnapshot(structuredClone(snapshot));
+    }, Number(params.get("requestDelay") ?? 1500));
     // `decision=unverified`: the run reported success Stave could not verify, so Stave's own decision waits.
     if (params.get("decision") === "unverified" && !sessionStorage.getItem(identityKey)) {
       snapshot = { ...snapshot, responsibilities: snapshot.responsibilities.map((row) => row.id !== "preview-responsibility" ? row
@@ -261,10 +282,27 @@ export function TarsPreview() {
       { id: "activity-blocked", responsibilityId: "preview-responsibility", revision: 2, title: "Verify the release candidate", state: "blocked", detail: "Waiting for independent review.", createdAt: now });
     let reads = 0;
     let briefReads = 0;
-    async function act({ requestId, responsibilityId, expectedRevision, operation, source }: TarsActInput) {
+    let requestAnswers = 0;
+    async function act(actInput: TarsActInput) {
+      const { requestId, responsibilityId, expectedRevision, operation, source } = actInput;
       const existing = conversation.records.find((record) => record.requestId === requestId);
       if (existing) return { record: structuredClone(existing), snapshot: structuredClone(snapshot) };
       const row = snapshot.responsibilities.find((candidate) => candidate.id === responsibilityId);
+      // An answer to an agent's request (the dock's Approve once, Deny, Answer): the request leaves its work and one record is kept.
+      const answered = previewTarsRequestAnswer(actInput, row);
+      if (answered) {
+        // `requestFailure=once`: the first answer's reply is lost, so the item stays with a retry. `requestFailure=refused`: the host refuses.
+        if (params.get("requestFailure") === "once" && requestAnswers++ === 0) throw new Error("Preview answer was not confirmed.");
+        const refusal = params.get("requestFailure") === "refused" ? "resumeFirst" as const : row && row.revision !== expectedRevision ? "stale" as const : answered.reason;
+        const next = answered.next;
+        if (!refusal && next) snapshot = { ...snapshot, responsibilities: snapshot.responsibilities.map((candidate) => candidate.id === next.id ? next : candidate) };
+        const createdAt = new Date(clockBase() + (conversation.messages.length + conversation.records.length + 1) * 1000).toISOString();
+        const record = { requestId, source, requestHash: "e".repeat(64), action: { kind: "control" as const, responsibilityId, expectedRevision, operation, input: actInput.input },
+          status: refusal ? "rejected" as const : "applied" as const, error: refusal ? "Preview answer is not admissible." : null, reason: refusal, revision: 2, createdAt, updatedAt: createdAt };
+        conversation.records.push(record);
+        saveConversation();
+        return { record: structuredClone(record), snapshot: structuredClone(snapshot) };
+      }
       const takenOver = row?.state === "takenOver";
       const reason = !row ? "notOwned" as const : row.revision !== expectedRevision ? "stale" as const
         : operation === "handBack" && !takenOver ? "notTakenOver" as const : operation === "takeover" && takenOver ? "alreadyTakenOver" as const
@@ -318,7 +356,7 @@ export function TarsPreview() {
     }
     if (params.get("suggestions") !== "noSettings") conversation.settings ??= { providerId: "codex", model: "preview-model", maxTurns: 6 };
     const bridge: TarsBridgeApi = {
-      ...(params.get("batch") === "true" ? createPreviewBatchBridge(snapshot, () => { for (const listener of changeListeners) listener({ scope: "conversation" }); }, { failOnce: params.get("batchFailure") === "once", missingWorkspace: params.get("batchMissing") === "true" }) : {}),
+      ...(params.get("batch") === "true" || mergeArchived ? createPreviewBatchBridge(snapshot, () => { for (const listener of changeListeners) listener({ scope: "conversation" }); }, { failOnce: params.get("batchFailure") === "once", missingWorkspace: params.get("batchMissing") === "true" }) : {}),
       undoAction: previewTarsActionUndo({ conversation, deliveryOutcome: params.get("withdrawal") === "pending" ? "pending" : params.get("withdrawal") === "started" ? "started" : undefined, getSnapshot: () => snapshot,
         setSnapshot: (next) => { snapshot = next; publishTarsSnapshot(structuredClone(next)); },
         changed: () => { saveConversation(); for (const listener of changeListeners) listener({ scope: "conversation" }); } }),
@@ -347,6 +385,10 @@ export function TarsPreview() {
         const row = snapshot.responsibilities.find((candidate) => candidate.id === responsibilityId);
         if (!row) throw new Error("The responsibility was not found.");
         return buildTarsBrief(row);
+      },
+      getAttachmentFile: async ({ messageId, index }) => {
+        const part = conversation.messages.find((message) => message.id === messageId)?.attachments?.[index];
+        return part?.type === "file_context" ? structuredClone(part) : null;
       },
       // As the host: one image of a saved message, read from its full snapshot; `imagePreview=missing` reads none, so previews fall back to file chips.
       getAttachmentImage: async ({ messageId, index }) => {
@@ -536,7 +578,10 @@ export function TarsPreview() {
         Object.assign(message, { state: "cancelled", revision: message.revision + 1 }); saveConversation(); return tarsMessageView(structuredClone(message));
       },
     };
-    window.api = { ...window.api, tars: insights ? { ...bridge, getUsage: insights.getUsage } : bridge, ...(insights ? { repositoryMemory: insights.repositoryMemory } : {}), ...(side ? { sourceControl: { ...window.api?.sourceControl,
+    const shared = profilesMode ? withTarsProfileFixtures(bridge, { now, korean: params.get("lang") === "ko", getSnapshot: () => snapshot }) : bridge;
+    // The app subscribes once for every surface (`useTarsChangeSubscription`); this preview mounts the view alone.
+    if (profilesMode) subscribeTarsProfiles(shared);
+    window.api = { ...window.api, tars: insights ? { ...shared, getUsage: insights.getUsage } : shared, ...(insights ? { repositoryMemory: insights.repositoryMemory } : {}), ...(side ? { sourceControl: { ...window.api?.sourceControl,
       getReviewDiff: async () => structuredClone(side.diff), getReviewFileDiff: async ({ path }: { path: string }) => side.fileDiff(path) } } : {}) } as typeof window.api;
     // "Show in Fleet" leaves this preview's only surface; record where it would land.
     useFleetFocusStore.subscribe(({ request }) => { if (request) document.documentElement.dataset.previewFleetFocus = `${request.workspaceId}/${request.taskId}`; });
@@ -546,6 +591,7 @@ export function TarsPreview() {
     useAppStore.setState({ providerAvailability: { ...useAppStore.getState().providerAvailability, codex: true, "claude-code": true }, repositoryPath: empty ? null : "/tmp/preview", activeWorkspaceId: params.get("workspace") ?? "preview-workspace",
       // Named so a confirmation card can say where the work runs.
       workspaces: empty ? [] : [{ id: "preview-workspace", name: "Release check", updatedAt: now },
+        ...(params.get("proposal") === "cancel" ? [{ id: "preview-execution-workspace", name: "Release check execution", updatedAt: now }] : []),
         ...Object.entries(gallery?.workspaceNames ?? {}).map(([id, name]) => ({ id, name, updatedAt: now }))], workspacePathById: empty ? {} : { "preview-workspace": "/tmp/preview", ...side?.workspacePaths }, repositoryFiles: empty ? [] : ["src/example.ts"],
       // `insights=true` registers the repositories its views list; `start=true` registers more than the start screen lists.
       recentRepositories: insights?.repositories ?? (!empty && params.get("start") === "true" ? buildTarsStartRepositoryFixtures(now) : []), openFileFromTree: async ({ filePath }) => { document.documentElement.dataset.previewOpenedFile = filePath; } });

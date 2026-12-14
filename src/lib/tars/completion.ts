@@ -35,8 +35,20 @@ export function tarsGoalNext(row: Pick<TarsResponsibility, "state" | "completion
   return "confirm";
 }
 
-/** The host and the UI use the same eligibility for accepting a reported completion. */
+/** The user's run ended and only the user can decide whether its result finished this work. */
+export function isTarsUserRunCompletionPending(row: Pick<TarsResponsibility, "state" | "detailCode">): boolean {
+  return row.state === "blocked" && (row.detailCode === "userRunEnded" || row.detailCode === "userRunReportedCompletion");
+}
+
+/**
+ * The host and the UI use the same eligibility for accepting a reported
+ * completion. Work waiting for a decision about the user's own run
+ * can be accepted for any goal: the user says what they did there finished
+ * it, and the record keeps it as finished by them, never as Tars's verification.
+ */
 export function canAcceptTarsCompletion(row: Pick<TarsResponsibility, "state" | "detailCode" | "completionGoal" | "executionPending">) {
-  return !row.executionPending && row.completionGoal !== "pullRequest" && row.completionGoal !== "merge" &&
+  if (row.executionPending) return false;
+  if (isTarsUserRunCompletionPending(row)) return true;
+  return row.completionGoal !== "pullRequest" && row.completionGoal !== "merge" &&
     (row.state === "resultReady" || (row.state === "blocked" && row.detailCode === "unverifiedCompletion"));
 }

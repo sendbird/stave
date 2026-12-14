@@ -9,12 +9,9 @@ test("plain fences bypass syntax grammars", () => {
   expect(resolveCodeBlockLanguage(" TypeScript ")).toBe("typescript");
 });
 
-test("composer follows reader size, panel cap and proportional mono size", () => {
+test("composer follows reader size and proportional mono size", () => {
   for (const size of [12, 16, 20, 24]) {
-    for (const scale of ["conversation", "panel"] as const) {
-      const effective = scale === "panel" ? Math.min(size, 14) : size;
-      expect(composerFontSize(scale, size, false)).toBe(effective);
-      expect(composerFontSize(scale, size, true)).toBe(effective * 15 / 16);
-    }
+    expect(composerFontSize(size, false)).toBe(size);
+    expect(composerFontSize(size, true)).toBe(size * 15 / 16);
   }
 });

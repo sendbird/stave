@@ -170,7 +170,7 @@ const ACTIVE_CASES: Array<[string, AgentRunDetail, ChatMessage[], AgentRunStatus
   ["paused, a card left open", runs.paused, [assistant([approval("a1")])], "paused"],
   ["halted, blocked", runs.blocked, [], "halted"],
   ["halted, stuck", runs.stuck, [], "halted"],
-  ["halted, usage limit", runs.usageUnknown, [], "halted"],
+  ["waiting, usage limit", runs.usageUnknown, [], "running"],
   ["halted, wait expired", runs.waitExpired, [], "halted"],
   ["halted, recovery needed", runs.recovery, [], "halted"],
 ];

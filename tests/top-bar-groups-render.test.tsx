@@ -89,7 +89,7 @@ describe("top bar groups", () => {
     expect(search).toContain('aria-label="Keyboard shortcut ⌘ P"');
 
     const views = groupMarkup(html, "Views");
-    for (const name of ["Open Fleet View", "Open Issues", "Open schedules", "Standalone CLI"]) {
+    for (const name of ["Open Bridge", "Open Issues", "Open schedules", "Standalone CLI"]) {
       expect(views).toContain(name);
     }
     const app = groupMarkup(html, "App");
@@ -132,7 +132,7 @@ describe("right rail toolbar", () => {
       "Source Control",
       "Information",
       "Skills",
-      "Workspace Tools",
+      "Runner",
       "Task",
       "Scratch",
       "Lens",

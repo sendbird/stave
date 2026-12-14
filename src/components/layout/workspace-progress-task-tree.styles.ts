@@ -9,8 +9,6 @@ export const workspaceProgressTaskTreeStyles = stylex.create({
   pinControl: {
     flexShrink: 0,
     color: vars["--aui-color-text-muted"],
-    padding: vars["--aui-space-4"],
-    borderRadius: vars["--aui-radius-control"],
   },
   list: {
     display: "flex",

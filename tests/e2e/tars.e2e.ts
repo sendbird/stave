@@ -1,8 +1,8 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
-/** Opens a work card's detail (its title is the disclosure), where everything but the card's three lines is. */
+/** Opens a work card's detail (the chevron beside its title is the disclosure), where everything but the card's three lines is. */
 async function openCardDetail(card: Locator) {
-  const title = card.locator("[data-tars-card-title]");
+  const title = card.locator("[data-tars-card-details]");
   if (await title.getAttribute("aria-expanded") !== "true") await title.click();
   await expect(card.locator("[data-tars-card-detail]")).toBeVisible();
 }
@@ -39,8 +39,9 @@ for (const theme of ["light", "dark"]) for (const lang of ["en", "ko"]) for (con
       const message = await view.locator("[data-tars-message]").evaluate((node) => ({ client: node.clientWidth, scroll: node.scrollWidth }));
       expect(message.scroll).toBeLessThanOrEqual(message.client + 1);
       // The indicator: a popover anchored under it when narrow, the pinned tray beside the conversation when wide.
-      // The indicator says the lane's own name and number, so the In progress lane's header reads the same; the indicator is the one holding its label.
-      const indicator = view.getByRole("button", { name: lang === "ko" ? "진행 중 1" : "1 in progress", exact: true }).filter({ has: page.locator("[data-tars-tray-indicator]") });
+      // Folding the pinned tray replaces the counts with the latest work.
+      const indicator = view.getByRole("button").filter({ has: page.locator("[data-tars-tray-indicator]") });
+      await expect(indicator).toHaveAccessibleName(lang === "ko" ? "진행 중 1" : "1 in progress");
       if (width < 1088) {
         await indicator.click();
         await expect(page.getByRole("dialog").locator("[data-tars-card]").first()).toBeVisible();
@@ -53,6 +54,7 @@ for (const theme of ["light", "dark"]) for (const lang of ["en", "ko"]) for (con
         expect(conversation).toBeGreaterThanOrEqual(440);
         await indicator.click();
         await expect(page.getByRole("complementary")).toHaveCount(0);
+        await expect(indicator).toContainText("Verify the release candidate");
         await indicator.click();
       }
     }
@@ -127,7 +129,7 @@ test("receipts are accepted actions, not a claim that work is completed", async 
   // An applied delegation reads as its flow, the record of what was handed over; its card says where the work stands, never "Completed" on acceptance.
   await expect(message.locator('[data-tars-flow="preview-responsibility"]')).toBeVisible();
   await expect(message).not.toContainText("Completed");
-  await expect(page.locator('[data-tars-card="preview-responsibility"] [data-tars-card-state]')).toHaveText("Working");
+  await expect(page.locator('[data-tars-card="preview-responsibility"] [data-tars-next-who]')).toHaveText("Tars");
 });
 
 test("global reply paths cannot open a file from the active workspace", async ({ page }) => {
@@ -144,11 +146,15 @@ test("global reply paths cannot open a file from the active workspace", async ({
   await expect(page).toHaveURL(/stavePreview=tars&fileLinks=true/);
 });
 
-test("plain conversation sends task-like syntax as text without palettes or chips", async ({ page }) => {
+test("plain conversation keeps literal syntax after dismissing a work mention", async ({ page }) => {
   await page.goto("/?stavePreview=tars");
   await expect(composer(page)).not.toContainText("Use / for commands");
   for (const text of ["!", "!Assign", "@Information", "/help", "$review"]) {
     await editor(page).fill(text);
+    if (text === "@Information") {
+      await expect(page.getByRole("listbox")).toContainText("No matching work");
+      await editor(page).press("Escape");
+    }
     await expect(page.getByRole("listbox")).toHaveCount(0);
     await expect(page.locator("[data-palette-index]")).toHaveCount(0);
     await expect(editor(page).locator('[contenteditable="false"]')).toHaveCount(0);
@@ -509,8 +515,10 @@ test("decision keys answer only while the card has focus; the composer keeps its
   // The pause went through the host's control path: the work is held now, and its card offers Resume.
   const paused = page.getByRole("complementary").locator('[data-tars-card="preview-responsibility"]');
   await expect(paused).toHaveAttribute("data-tars-state", "paused");
-  // A pause the user chose is not a problem: the card waits in the neutral state.
-  await expect(paused).toHaveAttribute("data-task-user-state", "on-hold");
+  // A pause the user chose is not a problem: the card stays in progress and waits in the neutral state.
+  await expect(paused).toHaveAttribute("data-tars-lane", "running");
+  await expect(paused).toHaveAttribute("data-tars-next", "pausedByYou");
+  await expect(paused).toHaveAttribute("data-tars-next-actor", "waiting");
   await expect(paused.locator('[data-tars-card-primary="resume"]')).toBeVisible();
   // Focus stays on the folded record instead of falling to the page.
   await expect(answered.locator('[data-tars-record-state][tabindex="-1"]')).toBeFocused();
@@ -575,7 +583,7 @@ test("the tray shows where work stands and a delegated flow keeps its record, wi
   // The indicator says each lane's own number: the running fix and the work the user took over are both in progress.
   await expect(view.getByRole("button", { name: "1 needs you · 2 in progress · 1 done", exact: true })).toBeVisible();
   const billing = tray.locator('[data-tars-card="billing"]');
-  await expect(billing).toHaveAttribute("data-task-user-state", "working");
+  await expect(billing).toHaveAttribute("data-tars-next-actor", "tars");
   await openCardDetail(billing);
   // The detail names who holds the work and its helpers; it counts no turns left.
   await expect(billing).toContainText("Owner: Tars · 2 helpers working");
@@ -593,7 +601,7 @@ test("the tray shows where work stands and a delegated flow keeps its record, wi
   await expect(view.locator("[data-tars-side-view]")).toHaveCount(0);
   await expect(stage).toBeFocused();
   await flow.getByRole("button", { name: "More for Cause", exact: true }).click();
-  await page.getByRole("menuitem", { name: "Show in Fleet", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Show in Bridge", exact: true }).click();
   await expect(page.locator("html")).toHaveAttribute("data-preview-fleet-focus", "exec-billing/task-billing");
   const release = tray.locator('[data-tars-card="release"]');
   // Confirm is the card's one action; Resume is not offered beside it, folded or in the detail.
@@ -618,12 +626,12 @@ for (const lang of ["en", "ko"]) for (const width of [1280, 420]) {
     for (const card of await cards.all()) {
       if (!(await card.isVisible())) continue;
       await openCardDetail(card);
-      // The state and the one action share a line; the detail's controls are one main control, Open task and one menu at most.
+      // At most one action under the line, on one row with the shortcuts; the detail's controls are one main control, Follow up and one menu at most.
       const geometry = await card.evaluate((node) => {
-        const line = node.querySelector("[data-tars-card-state]")!.parentElement!;
+        const line = node.querySelector("[data-tars-card-foot]") ?? node.querySelector("[data-tars-card-next]")!;
         const row = node.querySelector("[data-tars-card-actions]");
         const tallest = (root: Element) => Math.max(0, ...[...root.querySelectorAll("button, a")].map((button) => button.getBoundingClientRect().height));
-        return { line: line.getBoundingClientRect().height, lineControl: tallest(line), lineActions: line.querySelectorAll("button, a").length,
+        return { line: line.getBoundingClientRect().height, lineControl: tallest(line), lineActions: line.querySelectorAll("[data-tars-card-primary]").length,
           row: row ? { height: row.getBoundingClientRect().height, control: tallest(row), buttons: row.querySelectorAll("button").length } : null };
       });
       expect(geometry.lineActions).toBeLessThanOrEqual(1);
@@ -673,10 +681,12 @@ test("an output in the tray opens the frozen report beside the conversation; Esc
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto("/?stavePreview=tars&outputs=true");
   const view = page.getByTestId("tars-view");
-  // The indicator counts outputs only because there are some; needs you keeps Fleet's rule.
-  await expect(view.getByRole("button", { name: "1 needs you · 1 done · 6 outputs", exact: true })).toBeVisible();
+  // The indicator counts work only; the outputs have their own button in the Work title bar, which says how many there are.
+  await expect(view.getByRole("button", { name: "1 needs you · 1 done", exact: true })).toBeVisible();
   const tray = page.getByRole("complementary");
-  const output = tray.locator('[data-tars-output="report"]').filter({ hasText: "saved card" }).getByRole("button");
+  await expect(tray.locator('[data-tars-tray-lane="outputs"], [data-tars-tray] [data-tars-output]')).toHaveCount(0);
+  await tray.getByRole("button", { name: "Outputs (6)", exact: true }).click();
+  const output = page.locator('[data-tars-outputs-panel] [data-tars-output="report"]').filter({ hasText: "saved card" }).getByRole("button");
   await output.click();
   const side = sideView(page);
   await expect(side).toHaveAttribute("data-tars-side-view", "report");
@@ -702,14 +712,16 @@ test("an output in the tray opens the frozen report beside the conversation; Esc
   await page.keyboard.press("Escape");
   await expect(side).toHaveCount(0);
   await expect(page.getByRole("complementary")).toBeVisible();
-  await expect(page.getByRole("complementary").locator('[data-tars-output="report"]').filter({ hasText: "saved card" }).getByRole("button")).toBeFocused();
+  // The output's row went away with its list, so focus returns to the list's button.
+  await expect(page.getByRole("complementary").getByRole("button", { name: "Outputs (6)", exact: true })).toBeFocused();
 });
 
 test("selected diff lines are quoted into the composer as context and nothing is sent", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto("/?stavePreview=tars&outputs=true");
   const view = page.getByTestId("tars-view");
-  await page.getByRole("complementary").locator('[data-tars-output="changes"]').filter({ hasText: "saved card" }).getByRole("button").click();
+  await page.locator("[data-tars-outputs-button]").click();
+  await page.locator('[data-tars-outputs-panel] [data-tars-output="changes"]').filter({ hasText: "saved card" }).getByRole("button").click();
   const side = sideView(page);
   await expect(side).toHaveAttribute("data-tars-side-view", "changes");
   // The diff is the workspace now, not frozen with the report, and can be read again.
@@ -806,8 +818,9 @@ for (const lang of ["en", "ko"] as const) {
     const view = page.getByTestId("tars-view");
     const korean = lang === "ko";
     // Marked as Tars's own follow-up with its reason, never shown as the user's words.
-    await expect(view.locator('[data-tars-follow-up="blocked"]')).toContainText(korean ? "Tars 후속 확인 · 진행할 수 없음: Fix the flaky upload test"
-      : "Tars follow-up · Work cannot continue: Fix the flaky upload test");
+    const record = view.locator('[data-tars-follow-up="blocked"]');
+    await expect(record).toContainText(korean ? "자동 확인 · 진행 중단" : "Auto-check · Blocked");
+    await expect(record).toContainText("Fix the flaky upload test");
     await expect(view.getByText("Judge what it needs next", { exact: false })).toHaveCount(0);
     await expect(view.locator('[data-tars-message="message-follow-up"]')).toContainText(korean ? "업로드 테스트가 CI에서 계속 실패해" : "The upload test still fails on CI");
     // Ended work Tars stopped continuing (its continuations kept ending with the same result) says so once, in the conversation.
@@ -863,7 +876,7 @@ test("a confirmation card names its effect, marks what cannot be undone, and Esc
   await expect(card.locator('[data-tars-decision-row="workspace"]')).toBeHidden();
   await details.click();
   await expect(card.locator("[data-tars-decision-rows]")).toHaveAttribute("data-tars-decision-rows", "repository,workspace");
-  await expect(card.locator('[data-tars-decision-row="workspace"]')).toContainText("Release check");
+  await expect(card.locator('[data-tars-decision-row="workspace"] dd')).toHaveText("Release check execution");
   // Cancelling can't be undone: the main action is the primary button in the danger tone, named by its verb.
   const confirm = card.locator("[data-tars-decision-option='0']");
   await expect(confirm).toHaveAttribute("data-variant", "primary");
@@ -930,25 +943,35 @@ for (const theme of ["light", "dark"]) for (const lang of ["en", "ko"]) {
     await card.locator("[data-tars-publish-message]").fill("fix(checkout): show the saved card first");
     await card.locator("[data-tars-publish-message]").press("Enter");
     const line = view.locator("[data-tars-publish-record='applied']");
-    await expect(line).toContainText(lang === "ko" ? /Draft PR #12 열림.*PR #12/ : /Draft PR #12 opened.*PR #12/);
+    await expect(line).toContainText(lang === "ko" ? /PR #12 열림.*PR #12/ : /PR #12 opened.*PR #12/);
     await expect(line).toHaveAttribute("data-tars-record-source", "key");
     await expect(view.locator("[data-tars-publish-card^='publish:']")).toHaveCount(0);
-    // The pull request is an output of the work: the pinned tray lists it beside the conversation.
-    await expect(view.locator("[data-tars-output='pullRequest']")).toContainText(lang === "ko" ? "Draft PR #12 보기" : "Draft PR #12");
+    // The pull request is an output of the work: the outputs list has it, and the work's card links to it.
+    await view.locator("[data-tars-outputs-button]").click();
+    await expect(page.locator("[data-tars-outputs-panel] [data-tars-output='pullRequest']")).toContainText(lang === "ko" ? "PR #12 보기" : "PR #12");
+    await page.keyboard.press("Escape");
+    await expect(page.locator("[data-tars-outputs-panel]")).toBeHidden();
     if (process.env.STAVE_PUBLISH_SCREENSHOTS) await view.screenshot({ path: `${process.env.STAVE_PUBLISH_SCREENSHOTS}/published-view-${theme}-${lang}-1280.png` });
     const saved = await page.evaluate(() => JSON.parse(sessionStorage.getItem("stave-preview-conversation")!));
     expect(saved.publications[0]).toMatchObject({ commitMessage: "fix(checkout): show the saved card first", source: "key", status: "applied" });
-    // Esc declines a proposal; the report's Create draft PR then opens the same card, and Esc closes it without closing the report.
+    // Esc declines a proposal; the report's Create PR then opens the same card, and Esc closes it without closing the report.
     // The preview keeps its conversation in session storage across loads; start this one fresh.
     await page.evaluate(() => sessionStorage.clear());
     await page.goto(`/?stavePreview=tars&publish=failed&theme=${theme}&lang=${lang}`);
     await page.setViewportSize({ width: 1280, height: 1000 });
     const proposal = view.locator("[data-tars-publish-card^='publish:']");
     await expect(proposal).toHaveAttribute("data-tars-publish-state", "waiting");
+    const fallback = proposal.locator("[data-tars-publish-base-fallback]");
+    await expect(fallback).toContainText(lang === "ko" ? "원격 기본 브랜치 main입니다" : "main, the remote default");
+    await page.setViewportSize({ width: 420, height: 1000 });
+    const fallbackGeometry = await fallback.evaluate((node) => ({ client: node.clientWidth, scroll: node.scrollWidth }));
+    expect(fallbackGeometry.scroll).toBeLessThanOrEqual(fallbackGeometry.client + 1);
+    await page.setViewportSize({ width: 1280, height: 1000 });
     await proposal.locator("[data-tars-publish-title]").focus();
     await page.keyboard.press("Escape");
     await expect(view.locator("[data-tars-publish-proposal='declined']")).toBeVisible();
-    await view.locator("[data-tars-output='report']").filter({ hasText: "Show the saved card first at checkout" }).getByRole("button").click();
+    await view.locator("[data-tars-outputs-button]").click();
+    await page.locator("[data-tars-outputs-panel] [data-tars-output='report']").filter({ hasText: "Show the saved card first at checkout" }).getByRole("button").click();
     await view.locator("[data-tars-report-publish] [data-tars-publish-open]").click();
     const opened = view.locator("[data-tars-publish-card^='publish-click:']");
     await expect(opened).toHaveAttribute("data-tars-publish-state", "waiting");
@@ -975,11 +998,12 @@ test("a failed publish folds to its reason with Retry, which reopens the card an
   await failed.locator("[data-tars-publish-retry]").click();
   const retry = view.locator("[data-tars-publish-card^='publish-click:']");
   await expect(retry).toHaveAttribute("data-tars-publish-state", "waiting");
+  await expect(retry.locator("[data-tars-publish-base-fallback]")).toContainText("because int970 was unavailable on origin");
   await expect(retry.locator("[data-tars-publish-message]")).toHaveJSProperty("readOnly", true);
   await expect(retry.locator("[data-tars-publish-title]")).toBeFocused();
   await expect(retry.locator("[data-tars-publish-row='resume']")).toContainText("Push");
   await page.keyboard.press("Enter");
-  await expect(view.locator("[data-tars-publish-record='applied']")).toContainText(/Draft PR #12 opened.*PR #12/);
+  await expect(view.locator("[data-tars-publish-record='applied']")).toContainText(/PR #12 opened.*PR #12/);
   await expect(view.locator("[data-tars-publish-record='applied']")).toHaveAttribute("data-tars-record-source", "key");
   await expect(view.locator("[data-tars-publish-card]")).toHaveCount(0);
 });
@@ -993,7 +1017,8 @@ test("queued work without a run shows the user's message, Tars's instruction and
   await expect(queued).toHaveAttribute("data-tars-lane", "running");
   // Queued: no task, no run and no timeline yet, but its request opens from its detail.
   await openCardDetail(queued);
-  await expect(queued.getByRole("button", { name: "Open task", exact: true })).toHaveCount(0);
+  await expect(queued.locator('[data-tars-card-title="plain"]')).toHaveText("Rotate the staging auth keys");
+  await expect(queued.locator("[data-tars-open-task]")).toHaveCount(0);
   await expect(queued.locator("[data-tars-monitor-timeline]")).toHaveCount(0);
   await queued.getByRole("button", { name: "Open task request for Rotate the staging auth keys" }).click();
   const side = sideView(page);
@@ -1043,11 +1068,13 @@ test("running work says what Stave observed on its card and in the timeline; the
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto("/?stavePreview=tars&tray=true&live=true");
   const view = page.getByTestId("tars-view");
-  // The card's sentence is the turn's current step, from the relayed turn; its detail lists the run's recent progress.
+  // The card's line says who works on which stage; its detail holds the turn's current step, from the relayed turn, and the run's recent progress.
   const card = page.getByRole("complementary").locator('[data-tars-card="billing"]');
-  await expect(card.locator('[data-tars-card-sentence] [data-tars-live-freshness="live"]')).toContainText("Running the tests");
+  await expect(card.locator("[data-tars-card-next] p")).toHaveText("Tars: on stage Cause, attempt 2");
   await openCardDetail(card);
-  await expect(card.locator("[data-tars-recent-entry]")).toHaveCount(0);
+  await expect(card.locator('[data-tars-card-detail] [data-tars-live-freshness="live"]')).toContainText("Running the tests");
+  await expect(card.locator("[data-tars-recent-entry]")).toHaveCount(3);
+  await expect(card.locator("[data-tars-recent-entry]").first()).toBeVisible();
   // The observation is said once: the detail does not repeat the card's sentence.
   await expect(card.locator("[data-tars-live-line]")).toHaveCount(1);
   // Taken-over work gets no live line.
@@ -1083,7 +1110,11 @@ test("running work Stave has not observed for a while is marked out of date on i
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto("/?stavePreview=tars&tray=true&live=stale&lang=ko");
   const view = page.getByTestId("tars-view");
-  const stale = page.locator('[data-tars-card="billing"] [data-tars-card-sentence] [data-tars-live-freshness="stale"]');
+  // The card's line says how long nothing was seen; the detail keeps the observation's own words.
+  await expect(page.locator('[data-tars-card="billing"]')).toHaveAttribute("data-tars-next", "working");
+  await expect(page.locator('[data-tars-card="billing"] [data-tars-card-next] p')).toContainText("째 관찰된 활동 없음");
+  await openCardDetail(page.locator('[data-tars-card="billing"]'));
+  const stale = page.locator('[data-tars-card="billing"] [data-tars-card-detail] [data-tars-live-freshness="stale"]');
   await expect(stale).toContainText("14분 동안 업데이트 없음 · 진행 정보가 오래됐을 수 있습니다");
   await expect(stale).not.toContainText("테스트 실행 중");
   // The composer's one status line says so too.

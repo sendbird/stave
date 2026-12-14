@@ -189,3 +189,13 @@ describe("the palette's task scope", () => {
     expect(none).toContain("“zzz”");
   });
 });
+
+test("applies repository and activity bounds before limiting and keeps exact Korean titles first", () => {
+  expect(searchTasks(SOURCE, {query:"login",repositoryPath:"/repos/docs",limit:1}).map(r => r.taskId)).toEqual(["t4"]);
+  expect(searchTasks(SOURCE, {query:"login",since:"2026-10-21T00:00:00.000Z"}).map(r => r.taskId)).toEqual(["t2"]);
+  expect(SearchTasksArgsSchema.safeParse({query:"",since:"tomorrow"}).success).toBe(false);
+  const source = {...SOURCE, listWorkspaceTasks: ({workspaceId}:{workspaceId:string}) => workspaceId === "ws-shop" ? [
+    task("a","로그인오류","2026-01-01"),task("b","로그인 오류","2026-01-02"),task("c","로그인오류 수정","2026-01-03"),
+  ] : []};
+  expect(searchTasks(source,{query:"로그인오류".normalize("NFD")}).map(r=>r.taskId)).toEqual(["a","c","b"]);
+});

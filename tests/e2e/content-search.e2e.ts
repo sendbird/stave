@@ -30,7 +30,7 @@ for (const [locale, theme] of [["en", "light"], ["ko", "dark"]] as const) {
     await expect(page.locator("html")).toHaveAttribute("lang", locale === "en" ? "en-US" : "ko-KR");
     if (theme === "dark") await expect(page.locator("html")).toHaveClass(/dark/);
     else await expect(page.locator("html")).not.toHaveClass(/dark/);
-    await page.screenshot({ path: `/tmp/orchestration-workbench/palette/palette-${locale}-${theme}.png` });
+    await page.screenshot({ path: test.info().outputPath(`palette-${locale}-${theme}.png`) });
     await page.setViewportSize({ width: 480, height: 800 });
     await page.evaluate(() => document.fonts.ready);
     expect(await result.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
@@ -38,23 +38,24 @@ for (const [locale, theme] of [["en", "light"], ["ko", "dark"]] as const) {
     await expect.poll(() => page.evaluate(() => (window as unknown as { __stavePalettePreview: { openedMessages: string[] } }).__stavePalettePreview.openedMessages)).toEqual(["m-export-retry"]);
   });
 
-  test(`Fleet includes message matches with snippets only when enabled in ${locale}/${theme}`, async ({ page }) => {
+  test(`Bridge finds conversations by title and branch without matching message bodies in ${locale}/${theme}`, async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto(`/tests/e2e/fixtures/content-search.html?lang=${locale}&theme=${theme}`, { waitUntil: "domcontentloaded" });
-    const query = page.locator("[data-fleet-filter-input]");
+    const bridge = page.locator("[data-bridge]");
+    const query = bridge.getByRole("textbox").first();
+    const rows = bridge.locator("[data-bridge-row]");
+    await expect(rows).toHaveCount(1);
+    await query.fill("review tests");
+    await expect(rows).toHaveText(/Review tests/);
     await query.fill(locale === "en" ? "export retry" : "내보내기");
-    await expect(page.locator("[data-fleet-content-results]")).toHaveCount(0);
-    await page.getByTestId("fleet-include-message-text").click();
-    const results = page.locator("[data-fleet-content-results]");
-    await expect(results).toContainText("Investigate delivery");
-    await expect(page.getByText(locale === "en" ? "No tasks match this filter." : "이 필터에 맞는 작업이 없습니다.", { exact: true })).toHaveCount(0);
-    await expect(results.locator("mark").first()).toBeVisible();
-    await page.evaluate(() => document.fonts.ready);
-    await page.screenshot({ path: `/tmp/content-search/after/fleet-${locale}-${theme}.png` });
-    await results.getByRole("button").first().click();
-    await expect.poll(() => page.evaluate(() => (window as unknown as { __contentSearchOpened: Array<{ messageId: string }> }).__contentSearchOpened[0]?.messageId)).toBe("message-export-retry");
-    await page.getByTestId("fleet-include-message-text").click();
-    await expect(results).toHaveCount(0);
+    await expect(rows).toHaveCount(0);
+    await expect(page.locator("[data-content-search-result]")).toHaveCount(0);
+    await query.fill("main");
+    await expect(rows).toHaveText(/Review tests/);
+    await query.fill("other-branch");
+    await expect(rows).toHaveCount(0);
+    await query.clear();
+    await expect(rows).toHaveCount(1);
   });
 }
 
@@ -65,4 +66,20 @@ test("new palette queries invalidate old message results", async ({ page }) => {
   await input.fill("not-found");
   await expect(page.locator("[data-content-search-result]")).toHaveCount(0);
   await expect(page.getByRole("status").filter({ hasText: "No matching messages." })).toBeVisible();
+});
+
+test("repository and time filters fit the narrow palette without clipping the query", async ({ page }) => {
+  await page.goto("/?stavePreview=command-palette&lang=en&theme=light");
+  await page.getByTestId("task-scope-all").click();
+  await page.evaluate(() => document.fonts.ready);
+  for (const width of [480, 1250]) {
+    await page.setViewportSize({width,height:800});
+    const control = page.getByText("7 days",{exact:true});
+    await control.click();
+    const box = await control.boundingBox();
+    expect(box).not.toBeNull();
+    expect(box!.x).toBeGreaterThan(0);
+    expect(box!.x+box!.width).toBeLessThan(width);
+    await page.getByText("Any time",{exact:true}).click();
+  }
 });

@@ -1,5 +1,5 @@
 import { i18n, useTranslation } from "@/i18n";
-import { LayoutGrid } from "lucide-react";
+import { ListChecks } from "lucide-react";
 import type { CSSProperties } from "react";
 import * as stylex from "@stylexjs/stylex";
 import { useShallow } from "zustand/react/shallow";
@@ -67,7 +67,7 @@ export function TopBarFleetAttention(props: { noDragStyle: CSSProperties }) {
           ) : null
         }
       >
-        <LayoutGrid {...stylex.props(layoutShellStyles.icon16)} />
+        <ListChecks {...stylex.props(layoutShellStyles.icon16)} />
       </Button>
     </Tooltip>
   );

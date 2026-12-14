@@ -245,14 +245,14 @@
       "title": "Sidebar",
       "description": "Choose which workspace navigation surfaces appear in the left sidebar.",
       "fleetView": {
-        "title": "Fleet View shortcut",
-        "description": "Show the Fleet View entry in the sidebar header area."
+        "title": "Bridge shortcut",
+        "description": "Show the Bridge entry in the sidebar header area."
       },
       "view": {
         "title": "Sidebar view",
-        "description": "Repositories lists workspaces by where they live; Work queue groups every workspace by what it wants from you. The toggle in the sidebar header changes this too, so the sidebar reopens in whichever view you used last.",
+        "description": "Repositories lists workspaces by where they live; Radar groups every workspace by what it wants from you. The toggle in the sidebar header changes this too, so the sidebar reopens in whichever view you used last.",
         "repositories": "Repositories",
-        "workQueue": "Work queue"
+        "workQueue": "Radar"
       },
       "agents": {
         "title": "Agents shortcut",
@@ -265,7 +265,7 @@
       "settle": {
         "onMerge": {
           "title": "Settle after the PR merges",
-          "description": "Move a workspace to the Work queue's Settled section when its pull request merges after your last message there. Its worktree, branch, and conversation stay as they are, and a new message brings it back."
+          "description": "Move a workspace to Settled in Radar when its pull request merges after your last message there. Its worktree, branch, and conversation stay as they are, and a new message brings it back."
         },
         "afterDays": {
           "title": "Settle when inactive",
@@ -1038,6 +1038,7 @@
       "label": "Search settings",
       "clear": "Clear settings search",
       "results": "Search results",
+      "scratchBackup": "To keep a Scratch file before archiving, select it in Scratch and choose Save a copy. This saves only that file.",
       "noMatches": "No settings match \"{{query}}\"."
     },
     "noRepositories": "No repositories yet",
@@ -1071,7 +1072,7 @@
       "description": "Configure a repository and how its new workspaces start."
     },
     "scripts": {
-      "label": "Workspace Tools",
+      "label": "Runner",
       "description": "Set up dev servers and commands, and choose when they run."
     },
     "theme": {

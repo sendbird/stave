@@ -100,7 +100,7 @@ export function registerScmHandlers() {
 
   ipcMain.handle(
     "scm:stage-file",
-    (_event, args: { path: string; cwd?: string }) =>
+    (_event, args: { path: string; oldPath?: string; cwd?: string }) =>
       invokeHostService("scm.stage-file", args),
   );
 
@@ -114,17 +114,17 @@ export function registerScmHandlers() {
 
   ipcMain.handle(
     "scm:unstage-file",
-    (_event, args: { path: string; cwd?: string }) =>
+    (_event, args: { path: string; oldPath?: string; cwd?: string }) =>
       invokeHostService("scm.unstage-file", args),
   );
 
   ipcMain.handle(
     "scm:discard-file",
-    (_event, args: { path: string; cwd?: string }) =>
+    (_event, args: { path: string; oldPath?: string; cwd?: string }) =>
       invokeHostService("scm.discard-file", args),
   );
 
-  ipcMain.handle("scm:diff", (_event, args: { path: string; cwd?: string }) =>
+  ipcMain.handle("scm:diff", (_event, args: { path: string; oldPath?: string; cwd?: string }) =>
     invokeHostService("scm.diff", args),
   );
 

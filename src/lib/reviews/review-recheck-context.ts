@@ -1,7 +1,6 @@
 import { z } from "zod";
-import { parseReviewFindings, type ReviewFinding, type ParsedReviewFindings } from "./review-findings";
+import { REVIEW_RECHECK_START, parseReviewFindings, type ReviewFinding, type ParsedReviewFindings } from "./review-findings";
 
-const RECHECK_START = "Re-check an earlier review of this workspace. Do not review from scratch.";
 const EarlierFindingsSchema = z.array(z.object({
   id: z.string().regex(/^[A-Za-z0-9_-]{1,24}$/),
   severity: z.enum(["critical", "major", "minor"]),
@@ -15,7 +14,7 @@ const EarlierFindingsSchema = z.array(z.object({
 export function readReviewRecheckFindings(prompt: string | null | undefined):
   { ok: true; findings: ReviewFinding[] } | { ok: false } | null {
   const text = prompt?.trim().replace(/\r\n?/g, "\n");
-  if (!text?.startsWith(RECHECK_START)) return null;
+  if (!text?.startsWith(REVIEW_RECHECK_START)) return null;
   const block = /^Earlier findings \(JSON\):\n```json\n([\s\S]*?)\n```(?:\n|$)/m.exec(text);
   if (!block) return { ok: false };
   try {

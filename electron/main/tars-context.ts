@@ -8,6 +8,8 @@ import type { TarsMessage } from "../../src/lib/tars/conversation";
 import { isTarsResponsibilityTerminal } from "../../src/lib/tars/attention";
 import { tarsExecutionScope } from "../../src/lib/tars/continuation";
 import { tarsWorkflowId } from "../../src/lib/tars/ownership";
+import { tarsProfileIdOf } from "../../src/lib/tars/profile-id";
+import { tarsProfileCoversRepository, type TarsProfile } from "../../src/lib/tars/profiles";
 
 const MAX_REPOSITORIES = TARS_PLANNER_MAX_REPOSITORIES;
 const MAX_WORKSPACES = 24;
@@ -144,9 +146,20 @@ function observeWorkOutcome(row: TarsResponsibility, runs: ObservationPorts["age
   } catch { return {}; /* Run outcomes are optional context. */ }
 }
 
+/**
+ * `profile`: the profile the message belongs to. The observation then holds
+ * that profile's portfolio only (its work, the decisions and follow-ups about
+ * it, the requests that admitted it), and every repository outside its scope
+ * is marked. Absent, everything saved is the one portfolio.
+ */
 export function observeTarsContext(store: ObservationPorts,
-  observedAt: string, focus?: TarsContextFocus) {
-  const snapshot = store.tars.snapshot();
+  observedAt: string, focus?: TarsContextFocus, profile?: Pick<TarsProfile, "id" | "name" | "repositoryScope">) {
+  const saved = store.tars.snapshot();
+  const portfolio = profile ? saved.responsibilities.filter((row) => tarsProfileIdOf(row) === profile.id) : saved.responsibilities;
+  const owned = new Set(portfolio.map((row) => row.id));
+  const snapshot = profile ? { ...saved, identity: { ...saved.identity, name: profile.name }, responsibilities: portfolio,
+    pendingDecisions: saved.pendingDecisions.filter((decision) => owned.has(decision.responsibilityId)),
+    followUps: saved.followUps.filter((entry) => owned.has(entry.responsibilityId)) } : saved;
   const asked = observeRequests(snapshot.responsibilities, store.tarsConversations ? (id) => store.tarsConversations!.workRequestOf(id) : undefined);
   // Words the user confirmed for a busy task, still waiting to be said there; an unreadable queue shows none.
   const waitingWords = new Map<string, Array<{ textExcerpt: string; status: string; queuedAt: string }>>();
@@ -168,6 +181,7 @@ export function observeTarsContext(store: ObservationPorts,
       try { summary = store.loadWorkspaceShellSummary({ workspaceId: workspace.id }); }
       catch { /* An unavailable summary must not prevent global discussion. */ }
       return { id: workspace.id, name: workspace.name.slice(0, 200), updatedAt: workspace.updatedAt,
+        ...(repository.workspaceDefaultById?.[workspace.id] ? { isDefault: true } : {}),
         source: "persisted-workspace-shell-summary", available: summary !== null,
         tasks: (summary?.tasks ?? []).slice(0, 3).map((task) => ({ id: task.id, title: task.title.slice(0, 200),
           updatedAt: task.updatedAt, archived: Boolean(task.archivedAt), controlOwner: task.controlOwner ?? "unknown" })),
@@ -175,6 +189,8 @@ export function observeTarsContext(store: ObservationPorts,
     });
     const rule = typeof repository.kickoffBranchNamingRule === "string" ? repository.kickoffBranchNamingRule.trim() : "";
     return { repositoryPath: repository.repositoryPath, name: repository.repositoryName.slice(0, 200),
+      // Work starts there only when the user's own message asks for it in this profile and they confirm it.
+      ...(profile && !tarsProfileCoversRepository(profile, repository.repositoryPath) ? { outsideProfileScope: true as const } : {}),
       branchNamingRule: rule ? rule.slice(0, MAX_BRANCH_RULE_CHARS) : TARS_DEFAULT_BRANCH_NAMING_RULE, workspaces };
   });
   // The planner can only act on work it sees, so new and live work is kept ahead of old ended work.
@@ -209,6 +225,7 @@ export function observeTarsContext(store: ObservationPorts,
       ...(row.stageAsksUser && row.stageWait ? { stageWait: row.stageWait } : {}),
       // The user's words kept until the work's busy task finishes its turn, then said there once.
       ...(waitingWords.has(row.id) ? { queuedMessages: waitingWords.get(row.id)! } : {}),
+      ...(row.useConversationTools ? { useConversationTools: true } : {}),
       // Requests waiting in the work's task or a helper's task; their text is the tool's own words, untrusted.
       ...(row.pendingRequests?.length ? { pendingRequests: row.pendingRequests.map(({ workspaceId: _workspace, ...request }) => request) } : {}),
       execution: owned ? { source: "persisted-agent-run", id: owned.id, state: owned.state, updatedAt: owned.updatedAt,

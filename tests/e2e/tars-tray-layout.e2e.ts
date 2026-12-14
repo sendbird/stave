@@ -76,15 +76,15 @@ async function checkCards(page: Page) {
   for (const card of await cards.all()) {
     if (!(await card.isVisible())) continue;
     await card.scrollIntoViewIfNeeded();
-    const opener = card.locator("[data-tars-card-title]");
+    const opener = card.locator("[data-tars-card-details]");
     if (await opener.getAttribute("aria-expanded") !== "true") await opener.click();
     await expect(card.locator("[data-tars-card-detail]")).toBeVisible();
     // The chevron's box is wider than itself while it turns, so it is measured once it has.
-    await card.locator("[data-tars-card-title] svg").evaluate((node) => Promise.all(node.getAnimations().map((animation) => animation.finished)));
+    await card.locator("[data-tars-card-details] svg").evaluate((node) => Promise.all(node.getAnimations().map((animation) => animation.finished)));
     const geometry = await card.evaluate((node) => {
       const box = (element: Element) => element.getBoundingClientRect();
-      const title = node.querySelector("[data-tars-card-title] span")!;
-      const chevron = node.querySelector("[data-tars-card-title] svg")!;
+      const title = node.querySelector("[data-tars-card-title]")!;
+      const chevron = node.querySelector("[data-tars-card-details]")!;
       const rows = [...node.querySelectorAll("[data-tars-attention]")].map((row) => {
         const [head, text] = [row.firstElementChild!, row.lastElementChild!];
         // A Tars decision is one marked line: its mark on the text's first line, the text running to the row's end or its risk tag.
@@ -188,7 +188,10 @@ for (const lang of ["en", "ko"]) for (const width of [1280, 390]) {
     // The reviewed checkout work: verdict, findings and the evidence the reviewer cited, each its own part.
     await side.locator("[data-tars-side-bar] button").click();
     if (width < POPOVER_BELOW) await view.locator("[data-tars-tray-indicator]").click();
-    await page.locator('[data-tars-output="review"] button').first().click();
+    await page.locator("[data-tars-outputs-button]").click();
+    await page.locator('[data-tars-outputs-panel] [data-tars-output="review"] button').first().click();
+    // Following an output leaves the list.
+    await expect(page.locator("[data-tars-outputs-panel]")).toBeHidden();
     for (const gap of await sectionGaps(side.locator(VIEW_ROOT.review), "review")) expect(Math.abs(gap - rhythm), "review section gap").toBeLessThanOrEqual(0.5);
   });
 }
@@ -232,67 +235,54 @@ async function settleGallery(page: Page, { lang, theme, width }: { lang: string;
 }
 
 for (const [lang, theme] of [["en", "light"], ["ko", "dark"]] as const) for (const width of [1440, 390]) {
-  test(`tray lanes: chevron state, sticky headers, empty lanes and one count rule (${lang}/${theme}/${width})`, async ({ page }) => {
+  test(`tray list: visible work, sticky headers and one count rule (${lang}/${theme}/${width})`, async ({ page }) => {
     test.setTimeout(60_000);
     const view = await openGallery(page, { lang, theme, width });
     const gap = await tokenPx(page, "--aui-space-8");
     const heads = page.locator("[data-tars-lane-head]");
-    // Every header: the chevron leads the label on the label's gap and turns with aria-expanded.
     const readHeads = () => heads.evaluateAll((nodes) => nodes.map((head) => {
-      const trigger = head.querySelector("button[aria-expanded]")!;
-      const chevron = head.querySelector("[data-tars-lane-chevron]")!;
-      const title = head.querySelector("[data-tars-lane-count]")!.parentElement!;
-      return { lane: head.getAttribute("data-tars-lane-head"), expanded: trigger.getAttribute("aria-expanded"), transform: getComputedStyle(chevron).transform,
-        gap: title.getBoundingClientRect().left - chevron.getBoundingClientRect().right, count: Number(head.querySelector("[data-tars-lane-count]")!.textContent),
-        titleColor: getComputedStyle(title).color, height: head.getBoundingClientRect().height,
-        itemHeight: head.closest("[data-tars-tray-lane]")!.getBoundingClientRect().height };
+      const title = head.querySelector("h3")!;
+      const count = head.querySelector("[data-tars-lane-count]")!;
+      return { lane: head.getAttribute("data-tars-lane-head"), name: title.firstChild!.textContent!.trim(), count: Number(count.textContent),
+        gap: parseFloat(getComputedStyle(title).columnGap), end: count.getBoundingClientRect().right,
+        limit: head.getBoundingClientRect().right };
     }));
     for (const head of await readHeads()) {
-      expect(head.transform === "none" ? "false" : "true", head.lane!).toBe(head.expanded);
       expect(Math.abs(head.gap - gap)).toBeLessThanOrEqual(0.5);
+      expect(head.end).toBeLessThanOrEqual(head.limit + 0.5);
     }
-    // Opening the folded Done lane turns its chevron; folding it turns it back.
-    const done = page.locator('[data-tars-lane-head="done"] button[aria-expanded]');
-    await done.click();
-    await expect(done).toHaveAttribute("aria-expanded", "true");
-    await expect.poll(() => page.locator('[data-tars-lane-head="done"] [data-tars-lane-chevron]').evaluate((node) => getComputedStyle(node).transform)).not.toBe("none");
-    await done.click();
-    await expect(done).toHaveAttribute("aria-expanded", "false");
+    await expect(heads.locator("button[aria-expanded]")).toHaveCount(0);
+    await expect(page.locator('[data-tars-tray-lane="done"] [data-tars-card]').first()).toBeVisible();
 
-    // Retired proposals no longer move their work into Needs you. Lanes follow Fleet's live attention, and each header counts the cards under it:
-    // work with several of Fleet's rows is still one card.
+    // The tray has exactly three groups, in this order; the outputs are not one of them.
+    expect((await readHeads()).map((head) => head.lane)).toEqual(["needsYou", "running", "done"]);
+    // A card's group is who its line names, and each header counts the cards under it: work with several of Fleet's rows is still one card.
     const lanes = await readHeads();
-    const expected = await page.evaluate(async () => {
-      const { useTarsSnapshotStore } = await import("/src/store/tars-snapshot-store.ts");
-      const { useFleetAttentionStore } = await import("/src/store/fleet-attention-store.ts");
-      const rows = useTarsSnapshotStore.getState().snapshot!.responsibilities;
-      const live = rows.filter((row) => row.state !== "completed" && row.state !== "cancelled");
-      const byTask = new Map([
-        ...live.flatMap((row) => row.state === "waiting" && row.waitingTaskId ? [[row.waitingTaskId, row.id] as const] : []),
-        ...live.flatMap((row) => row.taskId ? [[row.taskId, row.id] as const] : []),
-      ]);
-      const attention = useFleetAttentionStore.getState().snapshot.items.flatMap((item) => {
-        const id = item.tarsResponsibilityId ?? (item.taskId ? byTask.get(item.taskId) : undefined);
-        return id ? [id] : [];
-      });
-      return { rows: attention.length, needsYou: rows.filter((row) => attention.includes(row.id)).length, running: live.filter((row) => !attention.includes(row.id)).length };
-    });
-    expect(expected.rows).toBeGreaterThan(expected.needsYou);
-    expect(lanes.find((head) => head.lane === "needsYou")!.count).toBe(expected.needsYou);
-    await expect(page.locator('[data-tars-tray-lane="needsYou"] [data-tars-card]')).toHaveCount(expected.needsYou);
-    expect(lanes.find((head) => head.lane === "running")!.count).toBe(expected.running);
-    expect(expected.running).toBeGreaterThan(0);
-    await expect(page.locator('[data-tars-tray-lane="running"] [data-tars-card]')).toHaveCount(expected.running);
+    expect(await page.locator("[data-tars-card]").evaluateAll((nodes) => nodes.filter((node) => {
+      const actor = node.getAttribute("data-tars-next-actor"), lane = node.closest("[data-tars-tray-lane]")!.getAttribute("data-tars-tray-lane");
+      return (actor === "you" ? "needsYou" : actor === "done" ? "done" : "running") !== lane;
+    }).map((node) => node.getAttribute("data-tars-card")))).toEqual([]);
+    // Read the preview host directly. A dynamic store import can create another instance after hot reload.
+    const work = await page.evaluate(async () => (await window.api.tars.get()).responsibilities
+      .map((row) => ({ id: row.id, requests: row.pendingRequests?.length ?? 0 })));
+    const multi = work.find((row) => row.requests > 1)!;
+    expect(multi).toBeDefined();
+    await expect(page.locator(`[data-tars-tray-lane="needsYou"] [data-tars-card="${multi.id}"]`)).toHaveCount(1);
+    expect(await page.locator("[data-tars-card]").evaluateAll((cards) => cards.map((card) => card.getAttribute("data-tars-card")).sort()))
+      .toEqual(work.map((row) => row.id).sort());
+    const needsYou = lanes.find((head) => head.lane === "needsYou")!.count, inProgress = lanes.find((head) => head.lane === "running")!.count;
+    expect(needsYou).toBeGreaterThan(0);
+    await expect(page.locator('[data-tars-tray-lane="needsYou"] [data-tars-card]')).toHaveCount(needsYou);
+    expect(inProgress).toBeGreaterThan(0);
+    await expect(page.locator('[data-tars-tray-lane="running"] [data-tars-card]')).toHaveCount(inProgress);
+    // Every piece of work is in exactly one group.
+    expect(lanes.reduce((sum, head) => sum + head.count, 0)).toBe(work.length);
 
     // The indicator says each lane's header number under the lane's own name, and nothing the lanes do not show.
     const chip = (await view.locator("[data-tars-tray-indicator]").textContent())!;
-    const names = await page.evaluate(async () => {
-      const { i18n } = await import("/src/i18n/index.ts");
-      return Object.fromEntries(["needsYou", "running", "done", "outputs"].map((lane) => [lane, i18n.t(`shell:tars.tray.lanes.${lane}`)]));
-    });
     const parts = chip.split(" · ");
     for (const head of lanes) {
-      const part = parts.find((value) => lang === "ko" ? value.startsWith(`${names[head.lane!]} `) : value.includes(head.lane === "running" ? "in progress" : head.lane === "needsYou" ? "need" : head.lane!));
+      const part = parts.find((value) => lang === "ko" ? value.startsWith(`${head.name} `) : value.includes(head.lane === "running" ? "in progress" : head.lane === "needsYou" ? "need" : head.lane!));
       if (head.count === 0) expect(part, head.lane!).toBeUndefined();
       else expect(part?.match(/\d+/)?.[0], head.lane!).toBe(String(head.count));
     }
@@ -313,25 +303,41 @@ for (const [lang, theme] of [["en", "light"], ["ko", "dark"]] as const) for (con
     await expect(page.locator('[data-tars-group-projects]')).toBeVisible();
     expect(sticky.inHead).toBe(true);
     expect(sticky.background).toBe(sticky.surface);
-    // Clear stays in the Outputs header row.
-    await expect(page.locator('[data-tars-lane-head="outputs"] [data-tars-lane-clear="outputs"]')).toHaveCount(1);
+    // The outputs open from their button beside the grouping control, which says how many there are; Clear is in that list's own header.
+    const outputsButton = page.locator("[data-tars-outputs-button]");
+    const listed = Number(await outputsButton.getAttribute("data-tars-outputs-button"));
+    expect(listed).toBeGreaterThan(0);
+    await expect(outputsButton).toHaveText(lang === "ko" ? `산출물 (${listed})` : `Outputs (${listed})`);
+    expect(await page.locator("[data-tars-group-projects]").evaluate((node, button) => {
+      const a = node.getBoundingClientRect(), b = button!.closest("button")!.getBoundingClientRect();
+      return { level: Math.abs((a.top + a.bottom) / 2 - (b.top + b.bottom) / 2) <= 1, before: b.right <= a.left, sameHeight: Math.abs(a.height - b.height) <= 0.5 };
+    }, await outputsButton.elementHandle())).toEqual({ level: true, before: true, sameHeight: true });
+    await outputsButton.click();
+    const panel = page.locator("[data-tars-outputs-panel]");
+    await expect(panel.locator("[data-tars-output]")).toHaveCount(listed);
+    await expect(page.locator('[data-tars-lane-clear="outputs"]')).toHaveCount(1);
+    // The list stays inside the window and scrolls by itself when it is long: its last row can be brought into view and hit.
+    const last = panel.locator("[data-tars-output]").last();
+    await last.scrollIntoViewIfNeeded();
+    expect(await last.evaluate((node) => {
+      const box = node.getBoundingClientRect();
+      return { inside: box.left >= 0 && box.right <= innerWidth + 0.5 && box.bottom <= innerHeight + 0.5,
+        hit: document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2)?.closest("[data-tars-output]") === node };
+    })).toEqual({ inside: true, hit: true });
+    expect(await panel.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
+    await page.keyboard.press("Escape");
+    await expect(panel).toBeHidden();
+    // Closing the list leaves the tray open, and focus goes back to the button.
+    await expect(page.locator("[data-tars-tray]")).toBeVisible();
+    await expect(outputsButton.locator("xpath=ancestor-or-self::button")).toBeFocused();
 
     // A profile with no waiting work supplies a genuinely empty lane, independently of the gallery's cases.
     await page.goto(`/?stavePreview=tars&lang=${lang}&theme=${theme}`);
     await expect(view.locator("[data-tars-tray-indicator]")).toBeVisible();
     await page.evaluate(() => document.fonts.ready);
     if (width < POPOVER_BELOW) await view.locator("[data-tars-tray-indicator]").click();
-    const empty = (await readHeads()).find((head) => head.lane === "needsYou")!;
-    expect(empty.count).toBe(0);
-    expect(empty.expanded).toBe("false");
-    expect(Math.abs(empty.itemHeight - empty.height)).toBeLessThanOrEqual(0.5);
-    expect(empty.titleColor).not.toBe((await readHeads()).find((head) => head.lane === "running")!.titleColor);
-    const emptyTrigger = page.locator('[data-tars-lane-head="needsYou"] button[aria-expanded]');
-    await emptyTrigger.click();
-    await expect(emptyTrigger).toHaveAttribute("aria-expanded", "true");
-    await expect(page.locator('[data-tars-tray-lane="needsYou"] p').first()).toBeVisible();
-    await emptyTrigger.click();
-    await expect(emptyTrigger).toHaveAttribute("aria-expanded", "false");
+    await expect(page.locator('[data-tars-tray-lane="needsYou"]')).toHaveCount(0);
+    await expect(page.locator('[data-tars-tray-lane="running"] [data-tars-card]').first()).toBeVisible();
   });
 }
 
@@ -340,18 +346,25 @@ for (const [lang, theme] of [["en", "light"], ["ko", "dark"]] as const) for (con
     test.setTimeout(90_000);
     await openGallery(page, { lang, theme, width });
     const [decision, secondary] = [await tokenPx(page, "--aui-control-height-sm"), await tokenPx(page, "--aui-control-height-xs")];
-    // Cards in a folded lane are out of layout. Every visible card opens its detail, where its other controls are.
-    for (const title of await page.locator("[data-tars-card-title]").all()) if (await title.isVisible()) await title.click();
+    // Every visible card opens its detail, where its other controls are.
+    for (const details of await page.locator("[data-tars-card-details]").all()) if (await details.isVisible()) await details.click();
     // Layout heights, so no entering transform skews them.
     const cards = await page.locator("[data-tars-card]").evaluateAll((nodes) => nodes.filter((node) => node.checkVisibility()).map((node) => ({
-      id: node.getAttribute("data-tars-card"), waiting: node.getAttribute("data-task-user-state") === "waiting",
+      id: node.getAttribute("data-tars-card"), waiting: node.getAttribute("data-tars-next-actor") === "you",
+      shortcuts: [...node.querySelectorAll<HTMLElement>("[data-tars-shortcut]")].map((shortcut) => ({ height: shortcut.offsetHeight, label: (shortcut.textContent ?? "").trim(), icon: shortcut.querySelectorAll("svg").length })),
       primaries: [...node.querySelectorAll<HTMLElement>("[data-tars-card-primary]")].map((primary) => primary.offsetHeight),
       others: [...node.querySelectorAll<HTMLElement>("[data-tars-card-actions] button")].map((button) => ({ height: button.offsetHeight, confirm: button.getAttribute("data-tars-action") === "confirm",
         name: button.getAttribute("aria-label") ?? button.textContent ?? "" })),
     })));
     expect(cards.length).toBeGreaterThan(4);
     for (const card of cards) {
-      // One action beside the state: the decision rung while it waits on the user, the in-surface rung otherwise.
+      // Shortcuts are labelled controls on the in-surface rung, each with one leading icon.
+      for (const shortcut of card.shortcuts) {
+        expect(Math.abs(shortcut.height - secondary), card.id!).toBeLessThanOrEqual(0.5);
+        expect(shortcut.label.length, card.id!).toBeGreaterThan(0);
+        expect(shortcut.icon, card.id!).toBe(1);
+      }
+      // At most one action under the line: the decision rung while it waits on the user, the in-surface rung otherwise.
       expect(card.primaries.length, card.id!).toBeLessThanOrEqual(1);
       for (const height of card.primaries) expect(Math.abs(height - (card.waiting ? decision : secondary)), card.id!).toBeLessThanOrEqual(0.5);
       for (const other of card.others) {
@@ -377,7 +390,8 @@ for (const [lang, theme] of [["en", "light"], ["ko", "dark"]] as const) for (con
     test.setTimeout(60_000);
     await openGallery(page, { lang, theme, width });
     const secondary = await tokenPx(page, "--aui-control-height-2xs");
-    const rows = page.locator("[data-tars-output]");
+    await page.locator("[data-tars-outputs-button]").click();
+    const rows = page.locator("[data-tars-outputs-panel] [data-tars-output]");
     const rowsSeen = await rows.count();
     expect(rowsSeen).toBeGreaterThan(0);
     for (let index = 0; index < rowsSeen; index += 1) {
@@ -413,17 +427,51 @@ test("the tray keeps its own type sizes whatever the conversation's text size", 
   expect(await sizes()).toBe(before);
 });
 
-test("a lane header shows a hover wash and the keyboard focus ring", async ({ page }) => {
-  await openGallery(page, { lang: "en", theme: "light", width: 1440 });
-  const trigger = page.locator('[data-tars-lane-head="done"] button[aria-expanded]');
-  const rest = await trigger.evaluate((node) => getComputedStyle(node).backgroundColor);
-  await trigger.hover();
-  await expect.poll(() => trigger.evaluate((node) => getComputedStyle(node).backgroundColor)).not.toBe(rest);
-  await page.mouse.move(0, 0);
-  await page.locator('[data-tars-lane-head="needsYou"] button[aria-expanded]').focus();
+test("a card and the one-line tray open the request they name", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/?stavePreview=tars&requests=queue&lang=en");
+  const billing = page.locator('[data-tars-card="requests-billing"]');
+  await expect(billing.locator("[data-tars-request-count]")).toHaveAttribute("data-tars-request-count", "3");
+  await expect(billing.locator("[data-tars-card-next]")).toContainText("Which base branch should the fix target?");
+  await billing.locator('[data-tars-card-primary="answer"]').click();
+  const current = page.locator("[data-tars-dock-item]:not([hidden])");
+  await expect(current).toContainText("Which base branch should the fix target?");
+  await page.locator("[data-tars-collapse]").click();
+  const jump = page.locator("[data-tars-quick-answer]");
+  await expect(jump).toContainText("Answer 4");
+  await jump.click();
+  await expect(current).toContainText("Migrate the invoices table");
+  await expect(page.locator("[data-tars-action-record]")).toHaveCount(0);
+});
+
+test("with no questions, compact mode shows the last changed work and keeps the header contained", async ({ page }) => {
+  await page.setViewportSize({ width: 1120, height: 900 });
+  await page.goto("/?stavePreview=tars&lang=ko&theme=dark");
+  await page.locator("[data-tars-collapse]").click();
+  const latest = page.locator("[data-tars-latest-work]");
+  await expect(latest).toHaveAttribute("data-tars-latest-work", "preview-responsibility");
+  await expect(latest).toContainText("·");
+  expect(await latest.evaluate((node) => node.getBoundingClientRect().right <= innerWidth && getComputedStyle(node).textOverflow === "ellipsis")).toBe(true);
+});
+
+test("compact mode takes focus back to the opener and opens the pending request without approving it", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/?stavePreview=tars&requests=approval&lang=en");
+  const tray = page.locator("[data-tars-tray-panel]");
+  const indicator = page.locator("[data-tars-tray-indicator]").locator("xpath=ancestor::button");
+  await tray.locator("[data-tars-collapse]").click();
+  await expect(tray).toBeHidden();
+  await expect(indicator).toBeFocused();
   await page.keyboard.press("Tab");
-  await page.keyboard.press("Shift+Tab");
-  await expect.poll(() => page.locator('[data-tars-lane-head="needsYou"] button[aria-expanded]').evaluate((node) => getComputedStyle(node).outlineStyle)).toBe("solid");
+  const jump = page.locator("[data-tars-quick-answer]");
+  await expect(jump).toBeFocused();
+  await expect.poll(() => jump.evaluate((node) => getComputedStyle(node).outlineStyle)).toBe("solid");
+  await page.keyboard.press("Enter");
+  await expect(page.locator("[data-tars-agent-request]")).toHaveAttribute("data-tars-agent-request-state", "waiting");
+  await expect(page.locator("[data-tars-action-record]")).toHaveCount(0);
+  await indicator.click();
+  await expect(tray).toBeVisible();
+  await expect(jump).toHaveCount(0);
 });
 
 for (const lang of ["en", "ko"]) for (const theme of ["light", "dark"]) for (const width of [1440, 390]) {
@@ -493,13 +541,13 @@ for (const lang of ["en", "ko"]) for (const theme of ["light", "dark"]) for (con
     await expect.poll(() => toggle.evaluate((node) => getComputedStyle(node).backgroundColor)).toBe(idle);
     await expect(page.locator('[data-tars-project]')).toHaveCount(0);
     expect(await page.locator("[data-tars-card]").evaluateAll((nodes) => nodes.map((node) => node.getAttribute("data-tars-card")).sort())).toEqual(before);
-    // Closing and reopening starts the tray's view option fresh, as before the control moved.
+    // A one-line pinned tray remembers grouping. A dismissed popover starts fresh.
     await page.keyboard.press('Space');
     await expect(toggle).toHaveAttribute('aria-pressed', 'true');
     await page.locator('[data-tars-tray-indicator]').click();
     await expect(toggle).toHaveCount(0);
     await page.locator('[data-tars-tray-indicator]').click();
-    await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+    await expect(toggle).toHaveAttribute('aria-pressed', width < POPOVER_BELOW ? 'false' : 'true');
   });
 }
 
@@ -515,7 +563,7 @@ test("project grouping keeps global queue moves, output ownership and clearing t
     const clientModule = await import(moduleUrl("react-dom_client"));
     const { createRoot } = clientModule.default ?? clientModule;
     // @ts-expect-error browser imports use Vite's served source URLs
-    const { TarsTray, TarsTrayGroupingButton } = await import("/src/components/tars/TarsTray.tsx");
+    const { TarsTray, TarsTrayGroupingButton, TarsOutputsButton } = await import("/src/components/tars/TarsTray.tsx");
     // @ts-expect-error browser imports use Vite's served source URLs
     const { buildTarsTray } = await import("/src/lib/tars/tray-model.ts");
     // @ts-expect-error browser imports use Vite's served source URLs
@@ -543,13 +591,15 @@ test("project grouping keeps global queue moves, output ownership and clearing t
     const log = (value: string) => { host.dataset.action = value; };
     const renderTray = (grouped: boolean) => createElement(TarsTray, { grouped,
       model: buildTarsTray({ responsibilities: rows.filter((row) => (!filtered || row.id !== "a") && (!cleared || row.id !== "done")), attentionItems: [], runs: {} }),
-      outputs: [{ kind: "changes", responsibilityId: "a", title: "Owned output", files: 1 }, { kind: "changes", responsibilityId: "missing", title: "Unknown output", files: 2 }],
       actions: { busy: false, onAct: (_row: unknown, op: string) => log(op), onMove: (row: { id: string }, move: { direction: string }) => log(`${row.id}:${move.direction}`),
         onConfirm: () => {}, onOpenTask: () => {}, onShowInFleet: () => {}, onOpenSide: (target: { responsibilityId: string }) => log(target.responsibilityId) },
       clearing: { busy: false, done: { clearable: cleared ? 0 : 1, hidden: cleared ? 1 : 0, onUndo: cleared ? () => { cleared = false; render(); } : null }, outputs: { clearable: 0, hidden: 0, onUndo: null },
         onClear: () => { cleared = true; render(); } },
     });
+    const outputs = [{ kind: "changes", responsibilityId: "a", title: "Owned output", files: 1 }, { kind: "changes", responsibilityId: "missing", title: "Unknown output", files: 2 }];
     const render = () => root.render(createElement(Fragment, null,
+      createElement(TarsOutputsButton, { outputs, grouped, onOpenSide: (target: { responsibilityId: string }) => log(target.responsibilityId),
+        pathOf: (output: { responsibilityId: string }) => rows.find((row) => row.id === output.responsibilityId)?.repositoryPath }),
       createElement(TarsTrayGroupingButton, { grouped, onChange: (next: boolean) => { grouped = next; render(); } }), renderTray(grouped)));
     const filter = document.createElement("button");
     filter.textContent = "Apply fixture filter";
@@ -566,10 +616,12 @@ test("project grouping keeps global queue moves, output ownership and clearing t
   await page.locator('[data-tars-queue-grip="q2"]').focus();
   await page.keyboard.press("Alt+ArrowUp");
   await expect(page.locator('[data-action]')).toHaveAttribute("data-action", "q2:earlier");
-  await page.locator('[data-tars-output]').first().locator('button').click();
+  // The outputs list groups by project too, and an output whose work is gone sits under the unknown project.
+  await page.locator("[data-tars-outputs-button]").click();
+  await expect(page.locator('[data-tars-outputs-panel] [data-tars-project="unknown"]')).toContainText('Unknown project');
+  await page.locator('[data-tars-outputs-panel] [data-tars-output]').first().locator('button').click();
   await expect(page.locator('[data-action]')).toHaveAttribute("data-action", "a");
-  await expect(page.locator('[data-tars-tray-lane="outputs"] [data-tars-project="unknown"]')).toContainText('Unknown project');
-  await page.locator('[data-tars-lane-head="done"] button[aria-expanded]').click();
+  await expect(page.locator("[data-tars-outputs-panel]")).toBeHidden();
   await expect(page.locator('[data-tars-card="done"]')).toBeVisible();
   await page.locator('[data-tars-lane-clear="done"]').click();
   await expect(page.locator('[data-tars-card="done"]')).toHaveCount(0);
@@ -592,7 +644,7 @@ for (const theme of ["light", "dark"]) for (const lang of ["en", "ko"]) for (con
       if (width < 1088) await page.locator("[data-tars-tray-indicator]").click();
       const card = page.locator('[data-tars-card="billing"]');
       // The model is in the card's detail, under its branch.
-      await card.locator("[data-tars-card-title]").click();
+      await card.locator("[data-tars-card-details]").click();
       const model = card.locator("[data-tars-model-selection]");
       await expect(model).toContainText("GPT-6.1 Sol");
       await expect(model).toContainText(" · ");

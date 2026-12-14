@@ -55,7 +55,8 @@ export function filterTarsConversationView(conversation: TarsConversation, args:
     activity: conversation.activity.filter((entry) => after(entry.createdAt)
       || (entry.detailCode === "unverifiedCompletion" && keeps.decisionIds.has(tarsUnverifiedDecisionId(entry.responsibilityId, entry.revision)))),
     ...(conversation.events ? { events: conversation.events.filter((event) => after(event.processedAt ?? event.createdAt)) } : {}),
-    ...(conversation.publications ? { publications: conversation.publications.filter((record) => after(record.createdAt) || record.status === "pending") } : {}),
+    ...(conversation.publications ? { publications: conversation.publications.filter((record) => after(record.createdAt) || record.status === "pending"
+      || (record.status === "awaitingConfirmation" && record.proposal && kept.has(record.proposal.messageId))) } : {}),
     ...(conversation.clears ? { clears: conversation.clears.filter((record) => record.createdAt >= clearedAt) } : {}),
   };
 }

@@ -61,7 +61,7 @@ export function AgentsView(props: {
 
   return (
     <div className={sx(centerStyles.root)}>
-      <GlobalPageHeader title={i18n.t("agents:agentsView.agentsView")} description={i18n.t("agents:agentsView.agentsView2")} titleIcon={<Bot />} actions={
+      <GlobalPageHeader title={i18n.t("agents:agentsView.agentsView")} titleIcon={<Bot />} actions={
         <div className={sx(centerStyles.headerActions)}>
           <Tooltip content={i18n.t("agents:agentsView.title")}>
             <Button
@@ -84,7 +84,7 @@ export function AgentsView(props: {
           onValueChange={setActiveTab}
           options={TABS.map(([id, label]) => ({ value: id, label: i18n.t(label) }))}
         />
-        <p className={sx(centerStyles.toolbarNote)}>{TAB_NOTES[activeTab]}</p>
+        {activeTab !== "agents" && <p className={sx(centerStyles.toolbarNote)}>{TAB_NOTES[activeTab]}</p>}
       </div>
 
       {activeTab === "agents" ? (

@@ -474,6 +474,24 @@ describe("kickoff records the task's agent before its first turn", () => {
     expect(staged?.text).toBe(buildKickoffFirstTaskPrompt(draft));
   });
 
+  test("a known unsent prompt keeps its failed message recovery and reports the failure reason", async () => {
+    let draftUpdates = 0;
+    const result = await runWorkspaceKickoff({
+      input: { proposal: proposal(), startFirstTask: true },
+      getState: () => ({
+        createWorkspace: async () => ({ ok: true as const, taskId: "t1", workspaceId: "w1" }),
+        updatePromptDraft: () => { draftUpdates++; },
+        sendUserMessage: async () => ({
+          status: "send-failed" as const, taskId: "t1", workspaceId: "w1",
+          failedSendId: "send-1", message: "Failed to prepare message",
+        }),
+      }),
+    });
+    expect(result).toMatchObject({ ok: true, startup: "blocked", noticeLevel: "warning" });
+    expect(result.message).toContain("Failed to prepare message");
+    expect(draftUpdates).toBe(0);
+  });
+
   test("with a staged task (no start) the record still runs", async () => {
     const order: string[] = [];
     const result = await runWorkspaceKickoff({

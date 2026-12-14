@@ -1,4 +1,5 @@
-import { expect, test, type Locator } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
+import { openBridge, seedFleetScale } from "./fleet-scale.fixture";
 
 async function measureTextContrast(locator: Locator) {
   return locator.evaluate((element) => {
@@ -203,234 +204,40 @@ test("Fleet keeps durable needs actionable across cold workspace state", async (
   await page.goto("/");
   await page
     .getByTestId("top-bar")
-    .getByRole("button", { name: "Open Fleet View" })
+    .getByRole("button", { name: "Open Bridge" })
     .click();
 
-  const needs = page.getByRole("region", { name: "Action required" });
-  // The rail is layout-level, so it stays mounted regardless of board filter.
-  await expect(needs).toBeVisible();
-  // Blocking needs lead; a completed-turn result is only "in review" and
-  // stays folded so it cannot crowd out the item an agent is stalled on.
-  const items = needs.getByRole("listitem");
-  await expect(items).toHaveCount(1);
-  await expect(items.nth(0)).toContainText("Approve deployment");
-  await expect(
-    items.nth(0).getByRole("button", { name: "Dismiss" }),
-  ).toBeVisible();
-
-  const reviewToggle = needs.getByRole("button", { name: /In review/ });
-  await expect(reviewToggle).toHaveAttribute("aria-expanded", "false");
-  await reviewToggle.click();
-  await expect(items).toHaveCount(2);
-  await expect(items.nth(1)).toContainText("Review summary");
-  await reviewToggle.click();
-  await expect(items).toHaveCount(1);
-
-  // Fleet opens on the Tree layout; the workspace cards are one choice away.
-  const layout = page.getByRole("radiogroup", { name: "Board layout" });
-  await expect(layout.getByRole("radio", { name: "Tree" })).toHaveAttribute("aria-checked", "true");
-  await layout.getByRole("radio", { name: "Cards" }).click();
-
-  // The cards board renders the workspace as a card, not a full-width row.
-  const workspaceCard = page.getByRole("article", {
-    name: /fleet-needs workspace in stave-fleet-needs/,
-  });
-  await expect(workspaceCard).toBeVisible();
-  await expect(workspaceCard).toContainText("Fleet fixture");
-  await expect(
-    workspaceCard.getByRole("button", { name: "Open fleet-needs workspace" }),
-  ).toBeVisible();
-
-  // The attention rail stacks above the board on a phone-width viewport, and
-  // the auto-fill card minimum must shrink instead of forcing horizontal
-  // clipping behind the app chrome.
-  await page.setViewportSize({ width: 375, height: 800 });
-  await expect(workspaceCard).toBeVisible();
-  const narrowLayout = await workspaceCard.evaluate((cardElement) => {
-    const root = cardElement.closest<HTMLElement>(
-      '[data-fleet-view-root="true"]',
-    );
-    if (!root) {
-      throw new Error("Fleet layout root was not found");
-    }
-    const board = root.querySelector<HTMLElement>(
-      '[data-fleet-board-scroll="true"]',
-    );
-    const boardRect = board?.getBoundingClientRect();
-    const cardRect = cardElement.getBoundingClientRect();
-    return {
-      rootClientWidth: root.clientWidth,
-      rootScrollWidth: root.scrollWidth,
-      boardClientWidth: board?.clientWidth ?? 0,
-      boardScrollWidth: board?.scrollWidth ?? 0,
-      cardLeft: cardRect.left,
-      cardRight: cardRect.right,
-      boardLeft: boardRect?.left ?? 0,
-      boardRight: boardRect?.right ?? 0,
-    };
-  });
-  expect(narrowLayout.rootScrollWidth).toBeLessThanOrEqual(
-    narrowLayout.rootClientWidth + 1,
-  );
-  expect(narrowLayout.boardScrollWidth).toBeLessThanOrEqual(
-    narrowLayout.boardClientWidth + 1,
-  );
-  expect(narrowLayout.cardLeft).toBeGreaterThanOrEqual(
-    narrowLayout.boardLeft - 1,
-  );
-  expect(narrowLayout.cardRight).toBeLessThanOrEqual(
-    narrowLayout.boardRight + 1,
-  );
+  const bridge = page.locator("[data-bridge]");
+  await expect(bridge.locator('[data-bridge-filter="all"]')).toContainText("2");
+  await expect(bridge.locator('[data-bridge-filter="attention"]')).toContainText("1");
+  await expect(bridge.locator('[data-bridge-filter="results"]')).toContainText("1");
+  await bridge.locator('[data-bridge-filter="attention"]').click();
+  const approval = bridge.locator("[data-bridge-row]").filter({ hasText: "Fleet fixture" });
+  await approval.click();
+  const detail = bridge.locator("[data-bridge-detail]");
+  await expect(detail).toContainText("This request was already answered or expired.");
+  await expect(detail.getByRole("button", { name: "Allow once" })).toHaveCount(0);
+  await expect(detail).toBeVisible();
+  await expect(approval).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath("bridge-details.png") });
+  await page.setViewportSize({ width: 400, height: 800 });
+  await expect(approval).toBeHidden();
+  await expect(detail).toBeVisible();
+  expect(await detail.evaluate((node) => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(1);
+  await detail.getByRole("button", { name: "Back to list" }).click();
+  await expect(approval).toBeFocused();
+  await bridge.locator('[data-bridge-filter="results"]').click();
+  await expect(bridge.locator("[data-bridge-row]").filter({ hasText: "Review summary" })).toBeVisible();
+  await expect(approval).toHaveCount(0);
+  await expect(bridge.getByRole("button", { name: "Back to board" })).toHaveCount(0);
+  await expect(page.getByRole("radiogroup", { name: "Board layout" })).toHaveCount(0);
   await page.setViewportSize({ width: 1440, height: 900 });
-
-  const approvalTrigger = items.nth(0).getByRole("button", {
-    name: /Open approval for .+ in fleet-needs/,
-  });
-  await approvalTrigger.click();
-  const controls = page.getByRole("region", {
-    name: "Controls for Fleet fixture",
-  });
-  await expect(controls).toBeVisible();
-  await expect(controls).toBeFocused();
-  await expect(
-    controls.getByRole("region", { name: "Task execution summary" }),
-  ).toBeVisible();
-  await expect(controls).toContainText(
-    "Run the production deployment after the verification checks pass.",
-  );
-  await expect(controls).toContainText(
-    "This request was already answered or expired.",
-  );
-  await expect(
-    controls.getByRole("button", { name: "Allow once" }),
-  ).toHaveCount(0);
-  await expect(controls.getByRole("button", { name: "Deny" })).toHaveCount(0);
-  await page.screenshot({
-    path: testInfo.outputPath("fleet-action-required.png"),
-    fullPage: true,
-  });
-  await page.keyboard.press("Escape");
-  await expect(controls).toBeHidden();
-  await expect(approvalTrigger).toBeFocused();
-
-  await page.evaluate(async () => {
-    const storeModule = await import("/src/store/app.store.ts");
-    const turnStatus = await import("/src/lib/providers/turn-status.ts");
-    const store = storeModule.useAppStore;
-    const state = store.getState();
-    const taskId = "task-fleet-needs";
-    const turnId = "turn-approval";
-    store.setState({
-      activeTurnIdsByTask: {
-        ...state.activeTurnIdsByTask,
-        [taskId]: turnId,
-      },
-      // The runtime's own constructor, so the snapshot carries its work graph.
-      providerTurnActivityByTask: turnStatus.startProviderTurnActivity({
-        activityByTask: state.providerTurnActivityByTask,
-        taskId,
-        turnId,
-        providerId: "codex",
-        pendingInteraction: "approval",
-        now: Date.now() - 12_000,
-      }),
-    });
-  });
-  await expect(
-    items.nth(0).getByRole("button", { name: "Dismiss" }),
-  ).toHaveCount(0);
-  await approvalTrigger.click();
-  await expect(controls).toBeVisible();
-  await expect(controls).toBeFocused();
-  await expect(controls).not.toContainText(
-    "This request was already answered or expired.",
-  );
-  await expect(
-    controls.getByRole("button", { name: "Allow once" }),
-  ).toBeVisible();
-  await expect(controls.getByRole("button", { name: "Deny" })).toBeVisible();
-  await expect(controls.getByRole("button", { name: "Stop" })).toBeVisible();
-  const approvalButton = controls.getByRole("button", { name: "Allow once" });
-  await expect
-    .poll(() => measureTextContrast(approvalButton))
-    .toBeGreaterThanOrEqual(4.5);
-  await page.screenshot({
-    path: testInfo.outputPath("fleet-live-approval-controls.png"),
-    fullPage: true,
-  });
-  const darkPanelBackground = await controls.evaluate(
-    (element) => window.getComputedStyle(element).backgroundColor,
-  );
-  await page.evaluate(async () => {
-    const storeModule = await import("/src/store/app.store.ts");
-    storeModule.useAppStore.getState().updateSettings({
-      patch: { themeMode: "light", customThemeId: null },
-    });
-  });
-  const lightPanelBackground = await controls.evaluate(
-    (element) => window.getComputedStyle(element).backgroundColor,
-  );
-  expect(lightPanelBackground).not.toBe(darkPanelBackground);
-  await expect
-    .poll(() => measureTextContrast(approvalButton))
-    .toBeGreaterThanOrEqual(4.5);
-  await page.screenshot({
-    path: testInfo.outputPath("fleet-live-approval-controls-light.png"),
-    fullPage: true,
-  });
-  await page.evaluate(async () => {
-    const storeModule = await import("/src/store/app.store.ts");
-    storeModule.useAppStore.getState().updateSettings({
-      patch: { themeMode: "dark", customThemeId: null },
-    });
-  });
-  await page.keyboard.press("Escape");
-  await expect(controls).toBeHidden();
-  await expect(approvalTrigger).toBeFocused();
-
-  // Remove the blocking interaction so the header's "Review queue" action
-  // selects the folded result. The first disclosure click must then really
-  // close it and clear that hidden selection; previously this click was a no-op.
-  await page.evaluate(async () => {
-    const storeModule = await import("/src/store/app.store.ts");
-    const store = storeModule.useAppStore;
-    const state = store.getState();
-    const taskId = "task-fleet-needs";
-    const nextActiveTurnIdsByTask = { ...state.activeTurnIdsByTask };
-    const nextProviderTurnActivityByTask = {
-      ...state.providerTurnActivityByTask,
-    };
-    delete nextActiveTurnIdsByTask[taskId];
-    delete nextProviderTurnActivityByTask[taskId];
-    store.setState({
-      activeTurnIdsByTask: nextActiveTurnIdsByTask,
-      providerTurnActivityByTask: nextProviderTurnActivityByTask,
-      messagesByTask: { ...state.messagesByTask, [taskId]: [] },
-      notifications: state.notifications.filter(
-        (notification) => notification.id !== "notification-approval",
-      ),
-    });
-  });
-  await page.getByRole("button", { name: "Review queue" }).click();
-  await expect(reviewToggle).toHaveAttribute("aria-expanded", "true");
-  await expect(items).toHaveCount(1);
-  await reviewToggle.click();
-  await expect(reviewToggle).toHaveAttribute("aria-expanded", "false");
-  await expect(items).toHaveCount(0);
-
-  // Marking the completed-turn result reviewed clears it from the rail, and the
-  // "In review" group disappears with its last member.
-  await reviewToggle.click();
-  await items.nth(0).getByRole("button", { name: "Mark read" }).click();
-  await expect(items).toHaveCount(0);
-  await expect(needs).not.toContainText("Review summary");
-  await expect(reviewToggle).toHaveCount(0);
-  await expect(needs).toContainText("No action required");
+  await expect(detail).toContainText("Review summary");
+  await expect(detail.getByRole("button", { name: "Mark reviewed" })).toBeVisible();
+  expect(await measureTextContrast(detail.locator("h2"))).toBeGreaterThanOrEqual(4.5);
 });
 
-test("answers a question and two approvals across three workspaces from Fleet rows with the keyboard", async ({
-  page,
-}, testInfo) => {
+async function openBridgeRequests(page: Page) {
   await page.addInitScript(() => {
     const repositoryPath = "/tmp/stave-fleet-rows";
     const workspaces = ["ws-rows-one", "ws-rows-two", "ws-rows-three"].map(
@@ -503,6 +310,7 @@ test("answers a question and two approvals across three workspaces from Fleet ro
 
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/");
+  await page.getByTestId("top-bar").waitFor();
   // One request per workspace, each in a running turn: the open workspace's
   // own session, and two workspaces another surface already loaded.
   await page.evaluate(async () => {
@@ -552,7 +360,7 @@ test("answers a question and two approvals across three workspaces from Fleet ro
             requestId: "approval-deploy",
             toolName: "Bash",
             description: "Publish the release build",
-            input: "bun run release",
+            input: "bun run lint &&\nbun run typecheck &&\nbun test &&\nbun run build &&\nbun run release",
             state: "approval-requested",
           }),
         ],
@@ -605,49 +413,151 @@ test("answers a question and two approvals across three workspaces from Fleet ro
   });
   await page
     .getByTestId("top-bar")
-    .getByRole("button", { name: "Open Fleet View" })
+    .getByRole("button", { name: "Open Bridge" })
     .click();
 
-  const needs = page.getByRole("region", { name: "Action required" });
-  const rows = needs.locator("[data-fleet-attention-row]");
-  await expect(rows).toHaveCount(3);
-  // Each request is answerable in its row: two approval cards and one question.
-  await expect(needs.locator('[data-fleet-inline-answer="approval"]')).toHaveCount(2);
-  await expect(
-    needs.locator('[data-fleet-inline-answer="short-question"]'),
-  ).toHaveCount(1);
-  await page.screenshot({
-    path: testInfo.outputPath("fleet-inline-answers.png"),
-    fullPage: true,
+}
+
+test("Bridge exposes the whole approval command even with larger text", async ({ page }) => {
+  await openBridgeRequests(page);
+  const bridge = page.locator("[data-bridge]");
+  await bridge.locator("[data-bridge-row]").filter({ hasText: "Ship the release" }).click();
+  const command = bridge.locator("[data-bridge-detail] dd").filter({ hasText: "bun run release" });
+  await page.evaluate(() => { document.documentElement.style.fontSize = "125%"; });
+  for (const width of [1440, 760]) {
+    await page.setViewportSize({ width, height: 850 });
+    await expect(command).toBeVisible();
+    await expect(command).toHaveCSS("white-space", "pre-wrap");
+    const geometry = await command.evaluate((node) => ({
+      lines: node.textContent?.split("\n").length,
+      clipped: node.scrollHeight - node.clientHeight,
+      overflow: node.scrollWidth - node.clientWidth,
+    }));
+    expect(geometry.lines).toBe(5);
+    expect(geometry.clipped).toBeLessThanOrEqual(1);
+    expect(geometry.overflow).toBeLessThanOrEqual(1);
+    await expect(bridge.getByRole("button", { name: "Allow once" })).toBeVisible();
+  }
+});
+
+test("Bridge keeps an answer with the original request across rows and filters", async ({ page }) => {
+  await openBridgeRequests(page);
+  const bridge = page.locator("[data-bridge]");
+  const docs = bridge.locator("[data-bridge-row]").filter({ hasText: "Rewrite the setup guide" });
+  const detail = bridge.locator("[data-bridge-detail]");
+  await bridge.locator('[data-bridge-filter="attention"]').click();
+  await docs.click();
+  const audience = detail.getByRole("radio", { name: /Maintainers/ });
+  await detail.getByText("Maintainers", { exact: true }).click();
+  await bridge.locator("[data-bridge-row]").filter({ hasText: "Ship the release" }).click();
+  await expect(audience).toHaveCount(0);
+  await bridge.locator('[data-bridge-filter="all"]').click();
+  await docs.click();
+  await expect(audience).toBeChecked();
+});
+
+test("Bridge filters workspace PRs without counting them as requests or showing an empty match", async ({ page }) => {
+  await openBridgeRequests(page);
+  await page.evaluate(async () => {
+    const { useAppStore } = await import("/src/store/app.store.ts");
+    useAppStore.setState({
+      workspacePrInfoById: {
+        "ws-rows-one": { pr: null, derived: "checks_failed", lastFetched: Date.now() },
+        "ws-rows-two": { pr: null, derived: "ready_to_merge", lastFetched: Date.now() },
+      },
+    });
   });
-  // Decisions on top, bounded; the board's toolbar and cards below them.
-  const band = await page.locator("[data-fleet-inbox-band]").boundingBox();
-  const boardFilter = await page.getByRole("radio", { name: "Working", exact: true }).boundingBox();
-  expect(band).not.toBeNull();
-  expect(boardFilter).not.toBeNull();
-  expect(band!.y + band!.height).toBeLessThanOrEqual(boardFilter!.y);
-  expect(band!.height).toBeLessThanOrEqual(900 * 0.42 + 1);
+  const bridge = page.locator("[data-bridge]");
+  const prs = bridge.locator('[data-bridge-source="pr"]');
+  await bridge.locator('[data-bridge-filter="results"]').click();
+  await expect(prs).toHaveCount(2);
+  const empty = bridge.getByText("No conversations match.");
+  await expect(empty).toHaveCount(0);
+  await bridge.locator('[data-bridge-filter="attention"]').click();
+  await expect(prs).toHaveCount(0);
+  await bridge.locator('[data-bridge-filter="problems"]').click();
+  await expect(prs).toHaveCount(1);
+  await expect(prs).toContainText("Checks failed");
+  await expect(prs).toContainText("deploy");
+  await bridge.getByRole("textbox").fill("docs");
+  await expect(prs).toHaveCount(0);
+  await expect(empty).toBeVisible();
+  await bridge.getByRole("textbox").fill("DEPLOY");
+  await expect(prs).toBeVisible();
+  await expect(empty).toHaveCount(0);
+});
 
-  const rowFor = (title: string) =>
-    rows.filter({ hasText: title }).getByRole("button", { name: new RegExp(title) }).first();
+test("Bridge quick replies belong to one task and turn", async ({ page }) => {
+  await openBridgeRequests(page);
+  await page.evaluate(async () => {
+    const { useAppStore } = await import("/src/store/app.store.ts");
+    useAppStore.setState({ messagesByTask: { "task-deploy": [] } });
+  });
+  const bridge = page.locator("[data-bridge]");
+  await bridge.locator('[data-bridge-filter="all"]').click();
+  const deploy = bridge.locator("[data-bridge-row]").filter({ hasText: "Ship the release" });
+  const input = bridge.locator("[data-bridge-detail] textarea");
+  await deploy.click();
+  await input.fill("Verify staging before deploying");
+  await bridge.locator("[data-bridge-row]").filter({ hasText: "Tune the search index" }).click();
+  await deploy.click();
+  await expect(input).toHaveValue("Verify staging before deploying");
+  await page.evaluate(async () => {
+    const { useAppStore } = await import("/src/store/app.store.ts");
+    useAppStore.setState({ activeTurnIdsByTask: { "task-deploy": "turn-next" } });
+  });
+  await expect(input).toHaveValue("");
+});
 
-  // Keyboard only: focus a row, answer it, and focus moves on to the next.
-  await rowFor("Rewrite the setup guide").focus();
-  await page.keyboard.press("2");
-  await expect(rows).toHaveCount(2);
-  await expect(rows.filter({ hasText: "Rewrite the setup guide" })).toHaveCount(0);
-  await expect
-    .poll(() => page.evaluate(() => document.activeElement?.id ?? ""))
-    .toMatch(/^fleet-attention-trigger-interaction:approval:/);
+test("returning to Bridge during a pending quick reply cannot submit it twice", async ({ page }) => {
+  await openBridgeRequests(page);
+  await page.evaluate(async () => {
+    const { useAppStore } = await import("/src/store/app.store.ts");
+    useAppStore.setState({
+      messagesByTask: { "task-deploy": [] },
+      sendUserMessage: () => new Promise((resolve) => {
+        window.addEventListener("finish-queue", () => resolve({ status: "queued", taskId: "task-deploy", workspaceId: "ws-rows-one" }), { once: true });
+      }),
+    });
+  });
+  const bridge = page.locator("[data-bridge]");
+  await bridge.locator('[data-bridge-filter="all"]').click();
+  const deploy = bridge.locator("[data-bridge-row]").filter({ hasText: "Ship the release" });
+  const input = bridge.locator("[data-bridge-detail] textarea");
+  await deploy.click();
+  await input.fill("Verify staging before deploying");
+  const queue = bridge.getByRole("button", { name: "Queue next" });
+  await queue.click();
+  await expect(input).toBeDisabled();
+  await bridge.locator("[data-bridge-row]").filter({ hasText: "Tune the search index" }).click();
+  await deploy.click();
+  await expect(input).toBeDisabled();
+  await expect(queue).toBeDisabled();
+  await page.evaluate(() => window.dispatchEvent(new Event("finish-queue")));
+  await expect(input).toBeEnabled();
+  await expect(input).toHaveValue("");
+});
 
-  await rowFor("Ship the release").focus();
-  await page.keyboard.press("a");
-  await expect(rows).toHaveCount(1);
-  await rowFor("Tune the search index").focus();
-  await page.keyboard.press("d");
-  await expect(rows).toHaveCount(0);
-  await expect(needs).toContainText("No action required");
-
+test("Bridge answers three workspaces in place without switching tasks", async ({ page }) => {
+  await openBridgeRequests(page);
+  const bridge = page.locator("[data-bridge]");
+  const detail = bridge.locator("[data-bridge-detail]");
+  const rows = bridge.locator("[data-bridge-row]");
+  await expect(bridge.locator('[data-bridge-filter="all"]')).toHaveAttribute("aria-pressed", "true");
+  await expect(rows).toHaveCount(3);
+  await expect(detail).toBeVisible();
+  await expect(detail.locator("[data-task-execution-summary]")).toHaveCount(0);
+  await rows.filter({ hasText: "Rewrite the setup guide" }).click();
+  await detail.getByText("Maintainers", { exact: true }).click();
+  await detail.getByRole("button", { name: "Continue" }).click();
+  await expect(bridge.locator('[data-bridge-filter="attention"]')).toContainText("2");
+  await rows.filter({ hasText: "Ship the release" }).click();
+  await detail.getByRole("button", { name: "Allow once" }).click();
+  await expect(bridge.locator('[data-bridge-filter="attention"]')).toContainText("1");
+  await detail.getByRole("button", { name: "Next request" }).click();
+  await expect(detail).toContainText("Tune the search index");
+  await detail.getByRole("button", { name: "Deny" }).click();
+  await expect(bridge.locator('[data-bridge-filter="attention"]')).toContainText("0");
   const sent = await page.evaluate(
     () => (window as unknown as { __fleetAnswers: unknown[] }).__fleetAnswers,
   );
@@ -682,7 +592,7 @@ test("answers a question and two approvals across three workspaces from Fleet ro
   });
 });
 
-test("the bell and Fleet share one inbox: one read state, and ten requests answered from the keyboard", async ({
+test("Bridge advances through ten distinct approvals without leaving the list", async ({
   page,
 }) => {
   await page.addInitScript(() => {
@@ -758,6 +668,7 @@ test("the bell and Fleet share one inbox: one read state, and ten requests answe
 
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/");
+  await page.getByTestId("top-bar").waitFor();
   // Ten tasks, each blocked on an approval in a running turn.
   await page.evaluate(async () => {
     const { useAppStore } = await import("/src/store/app.store.ts");
@@ -799,116 +710,137 @@ test("the bell and Fleet share one inbox: one read state, and ten requests answe
       activeTurnIdsByTask: Object.fromEntries(ids.map((index) => [`task-${index}`, `turn-${index}`])),
     } as never);
   });
-  await page.getByTestId("top-bar").getByRole("button", { name: "Open Fleet View" }).click();
-  const needs = page.getByRole("region", { name: "Action required" });
-  const rows = needs.locator("[data-fleet-attention-row]");
+  await page.getByTestId("top-bar").getByRole("button", { name: "Open Bridge" }).click();
+  const bridge = page.locator("[data-bridge]");
+  const filter = bridge.locator('[data-bridge-filter="attention"]');
+  await expect(filter).toContainText("10");
+  await filter.click();
+  const rows = bridge.locator("[data-bridge-row]");
   await expect(rows).toHaveCount(10);
-
-  // One read state: unread in Fleet and in the bell, read in both after the bell.
-  const reviewToggle = needs.getByRole("button", { name: /In review/ });
-  await reviewToggle.click();
-  const fleetResult = needs.locator('[data-inbox-entry^="turn:result-ready"]');
-  await expect(fleetResult).toHaveAttribute("data-unread", "true");
-  await page.getByRole("button", { name: "notifications" }).click();
-  const bell = page.getByRole("dialog").filter({ hasText: "Notifications" });
-  const bellResult = bell.locator('[data-inbox-entry^="turn:result-ready"]');
-  await expect(bellResult).toHaveAttribute("data-unread", "true");
-  await bellResult.getByRole("button", { name: "Mark read" }).click();
-  await expect(fleetResult).toHaveCount(0);
-  await page.keyboard.press("Escape");
-
-  // Keyboard only: focus the first row, then Down / Up move between rows and
-  // A allows each request once; focus moves on after every answer.
-  const triggerIds = await rows.evaluateAll((elements) =>
-    elements.map((element) => element.querySelector("[data-inbox-trigger]")?.id ?? ""),
-  );
-  const focusedId = () => page.evaluate(() => document.activeElement?.id ?? "");
-  await rows.first().locator("[data-inbox-trigger]").focus();
+  await rows.first().focus();
   await page.keyboard.press("ArrowDown");
-  await expect.poll(focusedId).toBe(triggerIds[1]);
+  await expect(rows.nth(1)).toBeFocused();
   await page.keyboard.press("ArrowUp");
-  await expect.poll(focusedId).toBe(triggerIds[0]);
+  await expect(rows.first()).toBeFocused();
+  const detail = bridge.locator("[data-bridge-detail]");
   for (let answered = 0; answered < 10; answered += 1) {
-    await page.keyboard.press("a");
-    await expect(rows).toHaveCount(9 - answered);
+    await detail.getByRole("button", { name: "Allow once" }).press("Enter");
+    await expect(filter).toHaveText("Attention " + (9 - answered));
+    if (answered < 9) await detail.getByRole("button", { name: "Next request" }).press("Enter");
   }
-  await expect(needs).toContainText("No action required");
   const sent = await page.evaluate(
-    () => (window as unknown as { __fleetAnswers: unknown[] }).__fleetAnswers,
+    () => (window as unknown as { __fleetAnswers: { requestId: string }[] }).__fleetAnswers,
   );
   expect(sent).toHaveLength(10);
+  expect(new Set(sent.map((answer) => answer.requestId)).size).toBe(10);
 });
 
-test("Clear all on In review says what it will do before it does it", async ({ page }) => {
-  await page.addInitScript(() => {
-    const repositoryPath = "/tmp/stave-fleet-bulk";
-    const workspace = { id: "ws-bulk", name: "bulk", updatedAt: "2026-10-22T01:00:00.000Z" };
-    window.localStorage.setItem(
-      "stave:workspace-fallback:v1",
-      JSON.stringify([{ ...workspace, snapshot: { activeTaskId: "", tasks: [], messagesByTask: {} } }]),
-    );
-    window.localStorage.setItem(
-      "stave-store",
-      JSON.stringify({
-        state: {
-          repositoryPath,
-          repositoryName: "stave-fleet-bulk",
-          workspaces: [workspace],
-          activeWorkspaceId: workspace.id,
-          workspaceBranchById: { [workspace.id]: "main" },
-          workspacePathById: { [workspace.id]: repositoryPath },
-          workspaceDefaultById: { [workspace.id]: true },
-        },
-        version: 0,
-      }),
-    );
-    // Two finished turns, read through notifications (the browser build keeps
-    // no durable result store).
-    window.localStorage.setItem(
-      "stave:notifications-fallback:v1",
-      JSON.stringify(
-        [1, 2].map((index) => ({
-          id: `notification-result-${index}`,
-          kind: "task.turn_completed",
-          title: `Result ${index}`,
-          body: "The provider turn completed.",
-          repositoryPath,
-          repositoryName: "stave-fleet-bulk",
-          workspaceId: workspace.id,
-          workspaceName: workspace.name,
-          taskId: `task-${index}`,
-          taskTitle: `Result ${index}`,
-          turnId: `turn-${index}`,
-          providerId: "codex",
-          action: null,
-          payload: {},
-          createdAt: "2026-10-22T00:50:00.000Z",
-          readAt: null,
-          resolvedAt: null,
-          expiresAt: null,
-        })),
-      ),
-    );
-    (window as unknown as { api?: Record<string, unknown> }).api = {
-      provider: { streamTurn: async () => [] },
-      terminal: { runCommand: async () => ({ ok: true, code: 0, stdout: "", stderr: "" }) },
-      sourceControl: {
-        getStatus: async () => ({ ok: true, branch: "main", items: [], hasConflicts: false, stderr: "" }),
-        getHistory: async () => ({ ok: true, items: [], stderr: "" }),
-      },
-    };
+test("a read result past the first 200 retains its evidence and sends one follow-up to its own task", async ({ page }) => {
+  await seedFleetScale(page, { workspaces: 2, tasksPerWorkspace: 102 });
+  await page.evaluate(async () => {
+    const { useAppStore } = await import("/src/store/app.store.ts");
+    const data = Array.from({ length: 204 }, (_, i) => {
+      const id = "scale-" + String(i).padStart(4, "0");
+      const repository = Math.floor(i / 102);
+      const createdAt = new Date(1700000000000 + i * 1000).toISOString();
+      return { id, repositoryPath: "/tmp/fleet-scale/repository-" + repository, repositoryName: "Project",
+        workspaceId: "scale-workspace-" + repository, workspaceName: "Review", taskId: id, taskTitle: id,
+        turnId: "turn-" + i, outcome: "completed", createdAt, reviewedAt: createdAt,
+        summary: "Summary " + i, evidence: { messageId: "m-" + i, providerId: "codex", model: "test",
+          answer: "Verified evidence for " + id, answerTruncated: false, files: [], filesTruncated: false } };
+    });
+    localStorage.setItem("stave:result-reviews:v1", JSON.stringify(data));
+    const sends: unknown[] = [];
+    Object.assign(window, { bridgeTestSends: sends });
+    useAppStore.setState({ messagesByTask: { "scale-0000": [] }, sendUserMessage: async (args) => {
+      sends.push(args);
+      return { status: "started" };
+    } });
   });
-  await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto("/");
-  await page.getByTestId("top-bar").getByRole("button", { name: "Open Fleet View" }).click();
-  const needs = page.getByRole("region", { name: "Action required" });
-  await needs.getByRole("button", { name: "Clear all 2 items in review" }).click();
-  const menu = page.getByRole("menu");
-  await expect(menu).toContainText("Clear In review");
-  const readItem = menu.getByRole("menuitem", { name: "Mark 2 notifications read (can't be undone)" });
-  await expect(readItem).toBeVisible();
-  await readItem.click();
-  await expect(page.getByText("Cleared 2 items.")).toBeVisible();
-  await expect(page.getByText("Notification reads can't be undone.")).toBeVisible();
-  await expect(needs.getByRole("button", { name: /In review/ })).toHaveCount(0);
+  const { bridge, search, detail, rows } = await openBridge(page, 204);
+  const results = bridge.locator('[data-bridge-filter="results"]');
+  await expect(results).toHaveText("Results 204");
+  await results.click();
+  await expect(detail.getByRole("button", { name: "Next result" })).toBeVisible();
+  await search.fill("Scale task 0000");
+  await rows.first().click();
+  await expect(detail).toContainText("Verified evidence for scale-0000");
+  await detail.getByRole("button", { name: "Mark reviewed" }).click();
+  await expect(results).toHaveText("Results 203");
+  await expect(detail).toContainText("Reviewed");
+  await detail.getByRole("textbox").fill("Recheck with slow networking.");
+  await detail.getByRole("button", { name: "Send follow-up" }).click();
+  expect(await page.evaluate(() => (window as unknown as { bridgeTestSends: unknown[] }).bridgeTestSends))
+    .toEqual([expect.objectContaining({ taskId: "scale-0000", expectedWorkspaceId: "scale-workspace-0",
+      content: "Recheck with slow networking.", preservePromptDraft: true })]);
+});
+
+test("Bridge can resume an unscheduled wait and continue a conversation before its first saved result", async ({ page }) => {
+  await seedFleetScale(page, { workspaces: 2, tasksPerWorkspace: 1 });
+  await page.evaluate(async () => {
+    const { useAppStore } = await import("/src/store/app.store.ts");
+    const id = "scale-0000";
+    const events: unknown[] = [];
+    Object.assign(window, { bridgeResume: events });
+    useAppStore.setState({ messagesByTask: { [id]: [] }, usageLimitPauseByTask: { [id]: {
+      workspaceId: "scale-workspace-0", providerId: "codex", stoppedTurn: true, pausedAt: Date.now(), resetsAt: null,
+    } }, resumePausedTaskWork: async ({ taskId }) => {
+      events.push(taskId);
+      useAppStore.setState({ usageLimitPauseByTask: {} });
+    }, sendUserMessage: async (args) => { events.push(args); return { status: "started" }; } });
+  });
+  const { bridge, detail } = await openBridge(page, 2);
+  await expect(bridge.locator('[data-bridge-filter="attention"]')).toHaveText(/1$/);
+  await detail.getByRole("button", { name: "Resume now" }).click();
+  await expect(bridge.locator('[data-bridge-filter="attention"]')).toHaveText(/0$/);
+  await detail.getByRole("textbox").fill("Run the checks.");
+  await detail.getByRole("button", { name: "Send follow-up" }).click();
+  expect(await page.evaluate(() => (window as unknown as { bridgeResume: unknown[] }).bridgeResume))
+    .toEqual(["scale-0000", expect.objectContaining({ taskId: "scale-0000", expectedWorkspaceId: "scale-workspace-0",
+      content: "Run the checks.", preservePromptDraft: true })]);
+});
+
+test("switching projects keeps the selected conversation in Bridge and sends nothing on its own", async ({ page }) => {
+  await seedFleetScale(page, { workspaces: 2, tasksPerWorkspace: 1 });
+  const { detail, rows } = await openBridge(page, 2);
+  await rows.filter({ hasText: "Scale task 0001" }).click();
+  await detail.getByRole("button", { name: "Switch project and stay in Bridge" }).click();
+  await expect(detail).toContainText("Scale task 0001");
+  await expect(detail.getByRole("textbox")).toBeVisible();
+  expect(await page.evaluate(async () => {
+    const { useAppStore } = await import("/src/store/app.store.ts");
+    const state = useAppStore.getState();
+    return [state.repositoryPath, state.activeWorkspaceId, state.activeTurnIdsByTask["scale-0001"] ?? null];
+  })).toEqual(["/tmp/fleet-scale/repository-1", "scale-workspace-1", null]);
+});
+
+test("resuming a cold workspace restores its task before releasing the pause and sending exactly once", async ({ page }) => {
+  await seedFleetScale(page, { workspaces: 2, tasksPerWorkspace: 1 });
+  await page.evaluate(async () => {
+    const { useAppStore } = await import("/src/store/app.store.ts");
+    const taskId = "scale-0001";
+    const workspaceId = "scale-workspace-1";
+    const sends: unknown[] = [];
+    Object.assign(window, { coldResumes: sends });
+    // Put the second persisted workspace in the active project, but leave
+    // its session out of the renderer cache as it is after a restart.
+    const state = useAppStore.getState();
+    const [primary, other] = state.recentRepositories;
+    const workspaces = [...state.workspaces, ...other.workspaces];
+    useAppStore.setState({ workspaces, recentRepositories: [{ ...primary, workspaces }],
+      workspacePathById: { ...state.workspacePathById, [workspaceId]: state.repositoryPath },
+      workspaceRuntimeCacheById: {}, usageLimitPauseByTask: { [taskId]: {
+      workspaceId, providerId: "codex", stoppedTurn: true, pausedAt: Date.now(), resetsAt: null,
+    } }, sendUserMessage: async (args) => {
+      const restored = useAppStore.getState().workspaceRuntimeCacheById[workspaceId];
+      sends.push([args.taskId, restored?.tasks[0]?.id, restored?.messagesByTask[taskId]?.length]);
+      return { status: "started" };
+    } });
+  });
+  const { detail, rows } = await openBridge(page, 2);
+  await rows.filter({ hasText: "Scale task 0001" }).click();
+  await detail.getByRole("button", { name: "Resume now" }).click();
+  await expect.poll(() => page.evaluate(() => (window as unknown as { coldResumes: unknown[] }).coldResumes))
+    .toEqual([["scale-0001", "scale-0001", 0]]);
+  await expect(detail.getByRole("button", { name: "Resume now" })).toHaveCount(0);
 });

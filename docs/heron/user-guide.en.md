@@ -29,7 +29,7 @@ Install | Install and first setup | Install the app and sign in to an AI CLI. | 
 Concepts | Core concepts | See how repositories, workspaces, tasks and turns relate. | #concepts
 Work | Everyday flow | Open a task, approve, review, and get to a PR. | #everyday
 Hand off | Agents and runs | Hand a goal to an agent and walk away. | #agents
-Automate | Schedules and Fleet | Start work on a schedule and see only what needs you. | #automation
+Automate | Schedules and Bridge | Start work on a schedule and see only what needs you. | #automation
 Tools | Workspace tools | Use the terminal, command palette, Lens and Information panel. | #tools
 ```
 
@@ -39,10 +39,10 @@ Heron documents cannot embed images, so each section's **Screens** link opens th
 Screens: [Whole window](https://github.com/sendbird/stave/blob/main/docs/screenshots/guide/en/overview.png)
 
 ```diagram architecture "Regions of the Stave window"
-box sidebar 1,1 | Sidebar | Repositories and workspaces | Tars · Fleet View · Agents · AI usage · Activity
+box sidebar 1,1 | Sidebar | Repositories and workspaces | Tars · Bridge · Agents · AI usage · Activity
 box topbar 2,1 | Top bar | Path · branch · Create PR | Go to file · Schedules · Notifications
 box center 2,2 primary | Work area | Task · terminal · Lens tabs | Composer at the bottom
-box rail 3,2 | Right panels | Explorer · Source Control · Information | Skills · Workspace Tools · Task · Scratch
+box rail 3,2 | Right panels | Explorer · Source Control · Information | Skills · Runner · Task · Scratch
 edge sidebar -> center : pick a workspace
 edge topbar -> center dashed : navigate and PR
 edge rail -> center dashed : context and tools
@@ -51,10 +51,10 @@ edge rail -> center dashed : context and tools
 
 | Region       | What is there                                                                                                                         |
 | ------------ | ------------------------------------------------------------------------------------------------------------------------------------- |
-| Sidebar      | **Tars**, **Fleet View**, **Agents**, **AI usage** and **Activity** at the top; repositories and workspaces below. The list has two views: **Repositories** and **Work queue** |
-| Top bar      | Workspace path and branch, **Commit graph**, **Create PR**, go to file (Cmd/Ctrl+P), Fleet, Issues, Schedules, Standalone CLI, notifications, app update |
+| Sidebar      | **Tars**, **Bridge**, **Agents**, **AI usage** and **Activity** at the top; repositories and workspaces below. The list has two views: **Repositories** and **Radar** |
+| Top bar      | Workspace path and branch, **Commit graph**, **Create PR**, go to file (Cmd/Ctrl+P), Bridge, Issues, Schedules, Standalone CLI, notifications, app update |
 | Work area    | Tasks (conversations), terminals, CLI sessions, editors and Lens open as tabs. The composer for writing messages sits under a task tab |
-| Right panels | **Explorer**, **Source Control**, **Information**, **Skills**, **Workspace Tools**, **Task**, **Scratch**, Lens and **Terminal** buttons. They stay disabled until a repository is open |
+| Right panels | **Explorer**, **Source Control**, **Information**, **Skills**, **Runner**, **Task**, **Scratch**, Lens and **Terminal** buttons. They stay disabled until a repository is open |
 | Status bar   | Account and usage per provider                                                                                                        |
 
 @page install | Getting started | Install and first setup | guide
@@ -113,7 +113,7 @@ Screens: [Settings > Providers](https://github.com/sendbird/stave/blob/main/docs
 | Group    | Pages                                                                   | What you do there                                                                |
 | -------- | ----------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
 | App      | General, Appearance, Chat, Editor & Terminal, Keyboard & Commands, Browser | Language, theme, chat display and conversation width, shortcuts, Lens and `@web` scope |
-| Projects | Projects (Repository, Workspace Tools, Memory)                          | Repository instructions, post-create command, saved commands and processes, repository memory |
+| Projects | Projects (Repository, Runner, Memory)                          | Repository instructions, post-create command, saved commands and processes, repository memory |
 | Agents   | Accounts, Providers, Models, Presets & Macros, Prompts & Skills, MCP, Integrations, Secrets | Sign-in accounts, permission presets, default models and Auto, skills, MCP servers, Jira and Crane, secrets |
 | System   | Developer (Developer mode only), Changelog                              | Diagnostics and release notes                                                    |
 
@@ -168,9 +168,9 @@ When the work is done and the PR is merged, archive the workspace and, if you li
 | ------------------- | ----------- | --------------------------------------------------------------------------------------------------------------------------------- |
 | Information panel   | Workspace   | Shared instructions, summary, todos, notes, memory, documents, PR, Jira, Slack and Figma links, custom fields. What you write here reaches this workspace's tasks as context |
 | Workspace documents | Workspace   | Plans and reports that agents write and revise, stored in `.stave/context/plans/` with every revision recorded                    |
-| Task panel          | Task        | One screen: state, what you need to do, result, conditions still open, then tabs (Activity, Steps, Subagents, Background, Outputs) |
+| Task panel          | Task        | One screen: state, what you need to do, result, conditions still open, then tabs (Overview, Outputs, Activity) |
 | Agent               | Whole app   | A saved worker with instructions, model, permissions and stages. Assigning one to a task starts a run                             |
-| Fleet View          | Whole app   | Where everything that needs you, across all workspaces, comes together                                                            |
+| Bridge          | Whole app   | Where everything that needs you, across all workspaces, comes together                                                            |
 | Schedule            | Repository or task | Starts a new task, or wakes an existing one, at a set time                                                                 |
 
 @page everyday | Working | Everyday flow | guide
@@ -216,7 +216,11 @@ To start from existing material such as a Jira issue, a PR or a report, use **Ki
 Paste a link or a description and select **Resolve source**: Stave reads it and proposes the branch, label, Information panel links, and the first task's model and prompt. Edit anything before creating.
 **Skip AI** proposes the same from the link and text alone, without an AI.
 In **Who**, pick **Me** or a saved agent. In **Where**, pick a new workspace or the **Current workspace**. Confirm Kickoff to close the dialog and follow preparation in a toast. With **Start now** on, Stave sends the prompt in its assigned workspace after setup. Turn **Start now** off to keep it as a draft. Choose **Open** on the completion toast to see the task.
+
 If the workspace is created but saving it to the list fails, the first prompt is held. The preparation steps show the failed row with **Retry**; once a retry saves it, the same task sends its first prompt once. If that prompt already started meanwhile, it is not sent again.
+
+If an agent run cannot start, open the task from the warning to review its saved draft. If a failed message appears in the conversation, you can retry it there.
+
 Screens: [Kick off workspace](https://github.com/sendbird/stave/blob/main/docs/screenshots/guide/en/kickoff.png)
 
 ## 2. Open a task and send a request
@@ -243,6 +247,8 @@ The composer has four trigger characters.
 
 ## 3. While a turn runs
 
+Five lines indicate thinking. During search, file reads, edits and commands, the icon repeats a short movement. A blocking question or approval pauses the movement. With reduced motion, read the status text next to the static icon. Expand the steps to revisit progress messages. The final answer stays outside the folded history.
+
 ```sequence "What happens in one turn"
 participant U You | composer
 participant S Stave | desktop app
@@ -260,11 +266,14 @@ S --> U: Reply · changed files · summary
 @caption A simplified turn. The approval step may not appear, depending on the permission preset.
 ```
 
-**Reading and composing**: code blocks without a language have no syntax colors. In a finished reply, a table of plain text sorts when you select a column header and gets a **Filter rows** field past 10 rows; `$…$`, `$$` blocks and `math` fences are typeset as math; `json` fences show a folding tree with **Show code**; and `ansi`, `console`, `terminal` and `output` fences show terminal colors. The composer follows the conversation reading size, including the smaller Task panel size; the minimal composer scales its monospace text and caret together.
+**Reading and composing**: code blocks without a language have no syntax colors. In a finished reply, a table of plain text sorts when you select a column header and gets a **Filter rows** field past 10 rows; `$…$`, `$$` blocks and `math` fences are typeset as math; `json` fences show a folding tree with **Show code**; and `ansi`, `console`, `terminal` and `output` fences show terminal colors. The composer follows the conversation reading size. Side chat answers, run prompts and quoted answers in panels follow your message and code sizes. The minimal composer scales its monospace text and caret together.
 
 **Task header** shows **Needs you**, **Problem**, **Working**, **Done · unseen**, or **Idle**. Select **Needs you** or **Problem** to jump to the waiting request, failed turn, Agent Run, or Tars decision or report. The header works in Review too. Approvals and delegated requests open in the composer, and stage sign-offs open the stage in Review. Use the PR status control for check failures, conflicts and requested changes.
 
-**Approvals**: when the AI wants a tool that needs permission, a row with **Allow once**, **Always allow** and **Deny** appears above the composer. **Always allow** shows on every approval surface whenever the grant can be kept: by the provider itself, or as an entry in your trusted approvals. A saved Bash approval covers this command and added plain arguments. The row shows a risk the request reports, such as **Network access**. Its disclosure names a subagent that asked and adds **guide instead** and **Deny & guide**. Typing while an approval waits turns the send button into **Decline and steer**. Cmd/Ctrl+Enter allows the request once on the row, in an approval card and in Fleet and notification rows; a plain Enter never allows it, and Esc never denies it. If the provider does not confirm a sent decision within about 30 seconds while the request is still waiting, the row says **Couldn't confirm delivery** and offers the decisions again. A request nobody answers is denied automatically after a time limit, and the card and the row's disclosure say when (**Auto-denies at 16:24 if nobody answers**). After **Always allow**, the answered card shows **Trusted: <entry> · Remove**, and **Remove** takes the entry back out.
+**Approvals**: when the AI wants a tool that needs permission, a row with **Allow once**, **Always allow** and **Deny** appears above the composer. **Always allow** shows on every approval surface whenever the grant can be kept: by the provider itself, or as an entry in your trusted approvals. A saved Bash approval covers this command and added plain arguments. The row shows a risk the request reports, such as **Network access**. Its disclosure names a subagent that asked and adds **guide instead** and **Deny & guide**. Typing while an approval waits turns the send button into **Decline and steer**. Cmd/Ctrl+Enter allows the request once on the row, in an approval card and in Bridge and notification rows; a plain Enter never allows it, and Esc never denies it. If the provider does not confirm a sent decision within about 30 seconds while the request is still waiting, the row says **Couldn't confirm delivery** and offers the decisions again. A request nobody answers is denied automatically after a time limit, and the card and the row's disclosure say when (**Auto-denies at 16:24 if nobody answers**). After **Always allow**, the answered card shows **Trusted: <entry> · Remove**, and **Remove** takes the entry back out.
+
+If the command ends with an ellipsis, expand the row before deciding. The arguments wrap inside the details area. Scroll there to read the last line.
+
 Screens: [Approval request](https://github.com/sendbird/stave/blob/main/docs/screenshots/guide/en/approval.png)
 
 **Progress line**: while a turn runs, the line above its steps shows only the step in progress (for example **Reading search.ts**). Before a step is available, it shows **Thinking**. The activity icon is a 5×5 grid that stays still when reduced motion is on. The elapsed time remains in the message footer. Once the turn ends it becomes the turn's title. A turn that searched or fetched the web ends with **Sources** and a count under the answer; open it to list each page once.
@@ -276,6 +285,14 @@ Tool output, reasoning, and folded tool groups load their bodies on first open a
 **Questions**: when the AI asks a question with choices, the number keys pick an option. A Claude option can carry a preview, such as a code snippet; it shows under the options while that option has focus or the pointer. Its space stays reserved while you browse, including choices without a preview, so the question and choices stay in place. While you answer an open question, incoming turn events preserve your text and choices. A new request starts with its own answers. Once you answer, the question folds to one line under the reply that names your answer (**Question · Density: Compact · Answered**); select the line to see the original question with every option and your picks marked.
 
 **Quiet turns**: a running tool, provider retry or background task can keep a quiet turn open. Stave warns after 20 minutes without updates and stops it after 60 minutes of silence. If the provider reports no activity, Stave offers to continue from a new message after five minutes and stops the turn after 20 minutes. It keeps waiting while an approval or blocking question needs your answer. Open an earlier turn in the Task panel to see the decision and its reason.
+
+**Silent turns in a Run**: a turn that a Run or a delegated Agent started is also watched with no window open. After 5 minutes without a first response, or 10 minutes of silence while it runs, Stave nudges the agent once in its own conversation. After 5 more silent minutes it stops the turn and starts it again with the same instruction. After two restarts that stay silent, the stage becomes **Stuck** with **No response from the agent** (or **from the helper**), and you can use **Retry stage** or **Stop run**. Time is not counted while a tool runs, an approval or question waits, or the Run is paused or at a usage limit.
+
+**Drafts and recent models** beside the paperclip holds one draft per task until the window closes. Restore it into an empty composer or swap the two drafts, including attachments and staged comments. The menu also recalls up to three model and effort combinations for the current account in this window. A missing model or effort stays unavailable.
+
+Switching tasks preserves the selection and recent undo history for up to 12 nonempty drafts of 32,000 characters or fewer in the current window. The latest typing is included when the app saves on normal quit. The undo stack and the set-aside draft do not survive a restart.
+
+Use **Quote** on a reply to stage a selected passage or the whole reply. Repeat to collect excerpts in order, then remove individual entries or send them with your correction. On a supported child task, use the side-question action to preview and edit the quote before sending. On the conversation rail, mark a turn, step through marks or return to the previous turn. Marks last while the rail is open.
 
 **Queue**: messages sent while a turn runs wait on the shelf above the composer. When the turn finishes, the next queued message sends in the original task, even if you have switched to another task, workspace, or project. Stave can also send it when a workspace refresh recovers the completed turn and its reply. Each has **Steer** (fold it into the running turn), **Send**, **Edit** and **Delete**; **Clear all** empties the shelf. A queue restored after a restart waits until you select **Resume**. Select **Stop** to stop the turn.
 
@@ -293,13 +310,13 @@ Tool output, reasoning, and folded tool groups load their bodies on first open a
 
 Screens: [Queue and usage limit](https://github.com/sendbird/stave/blob/main/docs/screenshots/guide/en/queue-usage-limit.png)
 
-**Task panel**: the right rail's Task panel is one screen. Its first line is the task's state, one of **Working** (followed by the step it runs now, such as `Run command · bun test`), **Waiting** (a run waits for a usage reset, PR checks or a set time; nobody has to act, and the panel says when it resumes), **Waiting for you**, **Blocked**, **Finished** or **Stopped**. Below it: what you need to do (only while a question, approval or sign-off waits, with **Answer** or **Review request**), the result (the pull request, the files changed with **Review changes**, which opens the same files the count names, and **Show answer**) or why it stopped, and the completion conditions still open. Five tabs follow, one view at a time: **Activity** (the turn's steps with the **Turn** picker), **Steps** (the run's stages), **Subagents**, **Background** and **Outputs**. The panel opens on **Activity**, so a failure is on screen without opening anything, and the tabs stay at the top while the view scrolls. Picking an earlier turn moves the state to that turn; **Back to latest** returns. The **Agent tree** folds branch by branch and moves with the arrow keys. In the conversation, a tool call's arguments and output each have **Copy**, and long output scrolls inside a fixed height with a line count under it.
+**Task panel**: the right rail's Task panel is one screen. Its first line is the task's state, one of **Working** (followed by the step it runs now, such as `Run command · bun test`), **Waiting** (a run waits for a usage reset, PR checks or a set time; nobody has to act, and the panel says when it resumes), **Waiting for you**, **Blocked**, **Finished** or **Stopped**. Below it: what you need to do (only while a question, approval or sign-off waits, with **Answer** or **Review request**), the result (the pull request, the files changed with **Review changes**, which opens the same files the count names, and **Show answer**) or why it stopped, and the completion conditions still open. The panel opens on **Overview** with the plan or run stages and completion criteria. Expand **Subagents** or **Background** here. **Outputs** holds saved results. Use the **Turn** picker in **Activity** to inspect an earlier turn without changing the run in the other two tabs. Requests stay above the tabs. The **Agent tree** folds branch by branch and moves with the arrow keys. In the conversation, a tool call's arguments and output each have **Copy**, and long output scrolls inside a fixed height with a line count under it.
 
 Expand a tool call in the conversation to inspect its result. **Read** shows the path and any reported range. Select the path to open the file at the reported starting line. **Grep** and **Glob** turn recognized results into file links and count matches beyond the first 50. Results in other formats stay as text. Expand JSON objects and arrays to inspect their fields, or choose **Copy raw output** to copy the recorded JSON. Bash output and its copy omit terminal control sequences.
 
 Screens: [Expanded tool details](https://github.com/sendbird/stave/blob/main/docs/screenshots/guide/en/tool-details.png)
 
-Task panel > **Background** shows work Claude reported for the current turn or the most recently finished turn in this session. Each row shows the provider, a description, when Stave first saw it, elapsed time, and whether the provider confirmed the status. Expand **Recent output** to follow the tail when available. **Stop** appears while the provider can stop that individual task.
+Task panel > **Overview** > **Background** shows work Claude reported for the current turn or the most recently finished turn in this session. Each row shows the provider, a description, when Stave first saw it, elapsed time, and whether the provider confirmed the status. Expand **Recent output** to follow the tail when available. **Stop** appears while the provider can stop that individual task.
 
 ## 4. Check the changes and open a PR
 
@@ -354,7 +371,7 @@ when the PR merges or closes. Merged work is eligible for the cleanup center's
 **PR merged** rule.
 
 For related branches, choose **Create stacked PR** in the creation dialog.
-The top-bar PR area and Fleet show the stack position and parent/child links.
+The top-bar PR area and Bridge show the stack position and parent/child links.
 Long-lived branches such as `develop`, `release/*` and `staging` (editable in
 **Settings → Prompts → PR Completion → Long-lived branches**) never count as a
 stack parent. After a parent merges, **Retarget children…** lists each of your
@@ -382,6 +399,8 @@ When a repository already has 50 memory candidates, a new candidate replaces the
 one least recently confirmed. Promoted memories and records of forgotten
 memories are preserved.
 
+Select an image you sent or a screenshot under a reply. Use the arrows to browse images in loaded messages, Home and End to jump, and **Download image** to save the current image. Escape closes the viewer. For a text file with content, expand it and choose **Download file** to save the text shown in the message. **Open in editor** opens the current workspace file.
+
 In a sent message's file list, each file says in text and an icon how it reached the AI. **Content included** means its text went into the message. **Image included** means an image went to the model as an image: Claude always takes PNG, JPEG, GIF and WebP this way, and Codex does when the selected model accepts images. **Path only** means only its path went, because it was too large, binary, an image the model cannot take, or a pasted preview. **Excluded from send** means Stave could not find it when you sent. Hover the label for the reason. Agent first runs and scheduled sends carry no labels.
 
 ```callout note "For the Information panel to reach the AI"
@@ -395,7 +414,7 @@ The Information panel, task context and the latest turn summary are attached to 
 - **Welcome back**: after you have been away for more than 15 minutes, a card in the conversation, right after the last message you had seen, lists what waits on you, each turn that finished and the last decision, one action each. For a failed turn, **View failed message** jumps to that turn's failed reply; when no reply matches, the button reads **Open task panel** instead. **Got it** folds it into a one-line divider at the same place; click the divider to open it again.
 - **Handoff**: the Task panel no longer has a Handoff tab. A handoff record saved earlier is kept, and a provider still receives it first when it starts on or returns to the task. For a resume, it states the last verified source state and the first check needed. If files changed during the interruption, it reruns their affected checks before relying on the recorded results. It acts on remaining work only when your current request calls for it.
   On a task with a saved handoff record, the newest reply's action row offers **New task from handoff**. Check the goal, decisions, verified results or remaining work you need and review the preview: Stave creates a task in the same workspace whose draft holds only those items and a link to the source task. It does not send, and the source conversation is not included. If the record changed after you opened the dialog, nothing is created and you are asked to reopen it. Fork is unchanged.
-- **Enhance prompt**: the wand icon in the composer rewrites your request. In **Settings > Models > Background AI > Prompt enhancement > Rewrite depth**, **Clarify** (the default) improves wording and structure. **Sharpen** keeps the same scope and adds how to investigate and verify the work. When a vague symptom could mean different things, it asks the agent what to check before choosing a target. The **Prompt enhanced** toast offers **Undo** and **View changes**, which shows removed words struck through and added words underlined, with **Keep** and **Revert to original**. Before sending, check that the rewrite keeps your language and scope, and preserves paths and `$skill` tokens exactly.
+- **Enhance prompt**: the wand icon in the composer rewrites your request. In **Settings > Models > Background AI > Prompt enhancement > Rewrite depth**, **Clarify** (the default) improves wording and structure. **Sharpen** keeps the same scope and adds how to investigate and verify the work. For wording-only tasks such as translating a button label, it keeps the requested output format. When a vague symptom could mean different things, it asks the agent what to check before choosing a target. The **Prompt enhanced** toast offers **Undo** and **View changes**, which shows removed words struck through and added words underlined, with **Keep** and **Revert to original**. Before sending, check that the rewrite keeps your language and scope, and preserves paths and `$skill` tokens exactly.
 - **Context meter**: in the composer, shows how full the conversation is and the tokens left. For Claude, **Composition** lists what fills it (system prompt, tools, MCP tools, memory files, skills and an estimated conversation); other providers report only the total. **Compact context** shortens a long conversation. Wide composers show used / limit tokens; narrow composers show the percentage. During compaction, the notice shows elapsed time when known; inactive restored messages stop counting.
 - **Macros**: in the composer toolbar, opens your saved macros with a search over name, `!slug` and description.
 
@@ -443,7 +462,7 @@ box task 2,1 | Task | A conversation with an assigned agent | One run at a time
 box run 3,1 primary | Run | Goes through the stages in order | Done when · team limits
 box stage 4,1 | Stage | An AI stage or a Stave action | Draft PR · watch checks · script
 box sub 3,2 | Delegated task | A subagent | A reviewer, for example
-box fleet 4,2 | Fleet View | When you are needed | Answer · approve · sign off
+box fleet 4,2 | Bridge | When you are needed | Answer · approve · sign off
 edge agent -> task main : assign
 edge task -> run main : starts
 edge run -> stage main : in order
@@ -452,21 +471,27 @@ edge run -> fleet dashed : needs a person
 @caption A conceptual diagram based on the app's agent model. An agent starts nothing by itself; a run exists once it is assigned.
 ```
 
+Select a turn's failed call count to inspect the original steps, including
+attempts that later succeeded on retry. Expand the activity header for all
+steps. On a subagent result, **Included in a parent turn** confirms that the
+parent sent this answer to its provider. **Task unread** refers to the child
+task and is independent of delivery.
+
 ## Create an agent
 
 Open **Agents** in the sidebar (Cmd/Ctrl+K then G). The tabs are **Agents**, **My standards** and **Performance**.
 Select **New agent**, use **Draft agent** to draft one from a description, then edit it.
 Agents come from three sources: built-in, custom, and from the repository (files such as `.claude/agents/`).
-The detail view offers **Assign…**, **Duplicate** and **Archive**.
+Select an agent to see its model, workspace, saved permission, completion criteria and recent results. Select the **Needs you** count to see requests, then select it again to restore the list. The list covers the latest 100 assignments. Use the failed filter to find work that never started. **Reopen as draft** lets you check the request before starting a new assignment. Use **Agent settings** to edit the configuration.
 Screens: [Agents](https://github.com/sendbird/stave/blob/main/docs/screenshots/guide/en/agents.png)
 
 Main settings under **How it runs**:
 
 | Setting              | Choices                                        | Meaning                                                   |
 | -------------------- | ---------------------------------------------- | --------------------------------------------------------- |
-| Permission           | Auto and others                                | Anything other than Auto stops the run at each approval card |
+| Permission           | Auto and others                                | Saved settings alone do not predict approval prompts. Check the provider and execution mode. |
 | Check in with me     | Only when stuck (default), Before publishing, Every stage | When the run waits for your confirmation between stages |
-| Review before done   | When behavior changes (default), Always, Off   | The default uses the agent's assessment of the verified result to decide whether to run Review |
+| Review before done   | When behavior changes (default), Always, Off   | Source and configuration changes go to independent review. Verified low-risk work with no file changes or only documentation and previews can finish in Work. |
 
 ## Stages of a run
 
@@ -475,8 +500,10 @@ Work | Does the work against the instructions and done-when conditions.
 Review | Another agent reviews the changes read-only.
 Fix | Fixes what the review found. A fix that changed files goes back to Review once. A confirmed first independent review limits the scope to the fixes. Otherwise the Reviewer checks the original work too.
 ! Done check | Stave runs the workspace check command itself and confirms it passes.
-@caption With When behavior changes, the Work agent assesses the result. Stave can skip Review for verified low-risk work after checking the revision and remaining requirements.
+@caption Source and configuration changes go to independent review. Verified low-risk work with no file changes or only documentation and previews can finish in Work.
 ```
+
+New assignments select up to eight in-turn agents in the configured order. Editing a worker’s behavior or archiving it removes it from later turns. Reassign to use a new version. Unless you choose another workspace, Shipper validates the current workspace, opens a draft PR and watches CI. Request review readiness and auto-merge separately.
 
 Implementer, Lead, Supervisor, Debugger and UI Polisher each own a single Work
 stage. Debugger reproduces, diagnoses and verifies the fix in that stage. UI
@@ -502,6 +529,11 @@ for findings. The Run checks the assignment's completion criteria at the end.
 Only an AI stage followed by another AI stage may leave criteria it adds for
 later stages. The stage before a Stave action must meet the criteria it adds.
 Each stage still reports its result and meets its own configured requirements.
+A criterion the agent reports **Not verified**, because it could not check it,
+does not block a stage. It stays in the report and shows as **Not verified**
+under **Done when** and in the result report. A criterion reported **Not
+met**, a required criterion missing from the report, and the checks Stave runs
+itself block as before.
 
 The result card at the end of the task conversation shows what the run did,
 including the original work, any repair, the latest review outcome and the
@@ -534,29 +566,31 @@ edge halted -> stopped dashed : stop
 | ----------------- | ---------------------------------------------------------------------------------- | ----------------------------------------- |
 | Running           | Working. A waiting reason such as PR checks or a usage limit may be shown; waiting uses no turns | Wait                         |
 | Needs your answer | A question or approval card is open, or the next stage waits for your sign-off     | Answer the card                           |
-| Paused            | You paused it, or you have taken control                                           | **Resume** in Task panel > Steps          |
+| Paused            | You paused it, or you have taken control                                           | **Resume** in Task panel > Overview          |
 | Halted            | Blocked, recovery needed, wait expired, usage limit, or limit reached (earlier versions) | Continue with the run line buttons below  |
 | Completed         | The done-when conditions are met                                                   | Read the run report in Outputs            |
 | Stopped           | Cancelled, or ended with a reason card                                             | **Retry** or **Take control**             |
 
-A run's time is its **Active for** time: pauses, waits for your answer or sign-off, and the time Stave was closed are not counted. Each stage in Task panel > **Steps** shows what its turns spent: a cost for Claude, tokens for Codex.
+A run's time is its **Active for** time: pauses, waits for your answer or sign-off, and the time Stave was closed are not counted. Each stage in Task panel > **Overview** shows what its turns spent: a cost for Claude, tokens for Codex.
 
 An agent reports a block when a specific prerequisite prevents progress. For an environment or external service problem, Stave requires the agent to describe what failed or which dependency was unavailable. The blocked stage card shows the agent's evidence, and Tars can use it when deciding what to check next.
 
-The run line above the composer shows the buttons that fit: **Retry**, **Resume**, **Resume now**, **Continue**, **Stop**, and **Take control** (ends the run and continues as a normal chat on the same model). On a run Tars holds, marked **Tars**, **Stop** (here, in the composer or with Esc) pauses the work in Tars instead of cancelling the run, and **Take control** is Tars's take over, which keeps the run paused for you.
-The Task panel's top shows the run's state and the **Done when** lines still open; its **Steps** tab shows **What this run does**, **Done when**, **Team limits** and stage cards (**Retry stage**, **Skip stage**).
+The run line above the composer shows the buttons that fit: **Retry**, **Resume**, **Resume now**, **Continue**, **Stop**, and **Take control** (ends the run and continues as a normal chat on the same model). On a run Tars holds, marked **Tars**, **Stop** (here, in the composer or with Esc) halts that turn and holds the run instead of cancelling it; Tars still owns the work and goes on after your next turn in the task, or when you resume. **Take control** is Tars's take over, the only control that hands the work to you; it keeps the run paused for you.
+The Task panel's top shows the run's state and the **Done when** lines still open; its **Overview** tab shows **What this run does**, **Done when**, **Team limits** and stage cards (**Retry stage**, **Skip stage**).
 Each done-when condition shows **Met · checked by Stave**, **Met · agent reported**, **Not met** or **Not verified**.
+In Overview, select the stage indicator to expand its details. With four or more completion criteria, the panel summarizes how many are met, unmet and unverified. Search earlier runs of this task and open one in a read-only view. Select **Current task** to return.
+
 Screens: [Run in the Task panel](https://github.com/sendbird/stave/blob/main/docs/screenshots/guide/en/agent-run-panel.png) · [Stage sign-off card](https://github.com/sendbird/stave/blob/main/docs/screenshots/guide/en/run-sign-off.png)
 
 ## Hand off a goal and walk away
 
 1. In the agent's **How it runs**, set the permission to **Auto**.
-2. Add a check command (for example `bun run typecheck && bun test`) in **Settings > Projects > Workspace Tools**. A run that changed files ends only when Stave runs this command itself and it passes.
+2. Add a check command (for example `bun run typecheck && bun test`) in **Settings > Projects > Runner**. A run that changed files ends only when Stave runs this command itself and it passes.
 3. Keep **Review before done** at **When behavior changes** to review implementation changes. The agent checks standalone HTML previews, proposals, and plans during Work and can get targeted feedback there when needed. Choose **Always** to send those results through independent Review as well, or define your own stages.
 4. Turn on **Settings > MCP > Local MCP Server**, and run `gh auth login` if you use PR stages.
 5. In the agent's detail view select **Assign…**, write the outcome and how to prove it, pick **Where**, and assign. Picking the agent in the composer and sending also works.
 6. Walk away. The run handles safe approvals, waits for PR checks and reviews, and waits for usage resets on its own.
-7. Come back when Fleet View's **Action required** or a notification points at the run, then answer the card or continue with the run line buttons.
+7. Come back when Bridge's **Attention** or a notification points at the run, then answer the card or continue with the run line buttons.
 8. At the end, add the run report from Outputs to the PR description or share it to Slack.
 
 In the run report, choose **More** > **Save decisions to memory** to save up to
@@ -566,15 +600,21 @@ if any were skipped.
 
 ## Keep responsibilities with Tars
 
+Ask Tars to look up a Jira issue, summarize a Slack thread, or use another tool configured for Claude or Codex. Include the issue key, link, or search terms. Tars proposes a task in a registered workspace and asks which workspace to use if needed. Select **Start work** to start it, even in **Hands-off** mode. The task uses your provider's tool and permission settings. Answer any tool approvals or questions as usual, then open the work's report for the result or access error.
+
 From a pull request's menu, choose **Summarize CI failures in Tars**, or paste its GitHub PR link into Tars and send it. The reply identifies the checked commit and failed checks. If GitHub provides logs, use the linked checks to inspect the evidence. If access is missing or the commit changes during the read, the reply explains what to do next. Reading CI leaves the branch and checks untouched. When a check failed, choose **Draft a fix request** under that reply to prepare a follow-up for the same PR. Review the request before sending it.
 
-In a task Tars started, choose **Open original Tars request** in the task header to read what you asked for and find related work. A pending decision opens the proposal with its full context. If the request was refused before a task was created, open **Activity**, expand the request and edit its text to try again. If the changes were verified and only draft PR creation failed, choose **Retry publishing** to continue from that step.
+In a task Tars started, choose **Open original Tars request** in the task header to read what you asked for and find related work. A pending decision opens the proposal with its full context. If the request was refused before a task was created, open **Activity**, expand the request and edit its text to try again. If the changes were verified and only PR creation failed, choose **Retry publishing** to continue from that step. Until publishing succeeds, the work stays in **Needs you** with the reason it failed.
+
+If the original base branch is missing from origin, Tars opens the PR against origin's default branch without asking, whether it publishes automatically or you confirmed the card. The publishing record and the PR description say which branch was missing. If origin has no default branch Tars can use, publishing fails with that reason. You can also ask Tars whether the work branch reached origin to see its current remote commit, even before a PR exists.
 
 Screens: [Original request in a task](https://github.com/sendbird/stave/blob/main/docs/screenshots/guide/en/tars-task-request.png)
 
 For work Tars still owns, **Needs you** or a blocked helper first goes to Tars for judgment. Under **Balanced** and **Hands-off**, Tars can answer a complete ordinary task question from the original mandate or project evidence and return bounded instructions to a blocked or stuck helper in the same Run. Recovery keeps the helper's permissions, account and model constraints. A changed report or stage invalidates older guidance. **Careful** still asks for confirmation. Tool approvals, explicit stage sign-offs, credentials, new authority and choices that only you can make remain yours; Tars asks when the mandate cannot resolve them. Paused, taken-over and cancelled work is not resumed this way.
 
-You can continue a task Tars delegated yourself (for example "implement it and open the PR"). The work stays open and follows the task: within a few seconds it follows the run you started, which keeps your own permission, and the work's state, report and outputs, including a PR that run opened, follow it. This also works after the work ended. Tars follows only runs in that task, in its own workspace and repository. Tars observes your run and does not act in it: it does not answer its questions, control it, send it queued follow-ups or publish its work by itself. If something should be done there, Tars asks on a card and only your confirmation applies it; a control approved before you started a newer run is refused without effect. When your run produces what the goal asks for (for a PR goal, a PR in the work's own repository from the work's branch to its base, carrying its commits), the work is recorded as finished by you, without Tars's verification; otherwise it stays open. **Pause**, **Take over** (or **Take control** in the task) and **Cancel** work as before; releasing or changing the task's agent also removes Tars.
+Working in a task Tars delegated does not take the work from Tars. A message you send there, or a **Stop**, applies to that turn only; only **Take over** (or **Take control** in the task) hands the work to you. While your own turn runs in the task, the work reads **Working** with "You are working in this task", and Tars starts nothing there: a resume or stage command is refused as busy until your turn ends, and then Tars carries on. After a **Stop** the run is held and the work reads **Paused**; Tars resumes it once your next turn in the task has ended, or when you press **Resume**.
+
+You can also continue the task yourself after Tars's run ended (for example "implement it and open the PR"). The work stays open and follows the task: within a few seconds it follows the run you started, which keeps your own permission, and the work's state, report and outputs, including a PR that run opened, follow it. Tars follows only runs in that task, in its own workspace and repository. While your run is going Tars observes it and does not act in it: it does not answer its questions, control it, send it queued follow-ups or publish its work by itself. If something should be done there, Tars asks on a card and only your confirmation applies it; a control approved before you started a newer run is refused without effect. When your run ends, Tars still owns the work. If your run opened the PR the goal asks for (in the work's own repository, from the work's branch, carrying its commits), the work is recorded as finished by you, without Tars's verification. If your run reports completion, choose **Accept as done** when it finished the original work, **Resume** to have Tars check and continue, or **Cancel work**. A result ready for a PR or merge stays ready. Tars asks before publishing it and asks separately before merging it or enabling auto-merge. If you cancelled or stopped your run, the work is never cancelled with it: work whose PR was already open stays finished with that PR, and otherwise the work is **Blocked** with **Resume** (a new run in the same task checks what is there and finishes the request), **Accept as done** and **Cancel work**. A PR Tars already opened stays on the work throughout. Releasing or changing the task's agent also removes Tars.
 
 
 Automatic execution reads usage for the captured Claude and Codex accounts before assigning new work. It prefers a provider with confirmed room when the current one is low, critical, exhausted or unknown; an unknown reading never counts as room. Explicit model pins and fixed-agent provider constraints stay in place. Each admitted Run keeps its provider and accounts, and refreshes missing or expired usage before starting another turn.
@@ -587,9 +627,11 @@ In **Issues**, **Ask Tars** drafts a GitHub, Jira or Crane issue's title, link a
 In a Markdown editor's **More** menu, **Ask Tars** attaches the current document, including `.stave/context/plans/*.md` (32 KB total text). To share a document by link, paste the link into your message. Existing draft text and files stay; edit your direction and send to start. Pasted Slack thread links tell the execution lead to read with your Slack tools read-only, or ask for pasted text if unavailable; no Slack token setup is needed.
 
 
-Tars keeps status replies to four short lines: Done, Not working, Needs you and Next, omitting empty items. Results show a one-line headline; open Full summary for the original text, criteria, evidence and diagnostics. Long record lines show their full text on hover.
+Tars answers in plain, complete sentences sized to the question, reads short follow-ups such as "why?" from the conversation, puts what needs you first and ends a status answer with the next step. When it cannot do something, it says what stops it and offers the closest alternative. Results show a one-line headline; open Full summary for the original text, criteria, evidence and diagnostics. Long record lines show their full text on hover.
 
 While Stave has work it continues without you (a turn in progress, a running agent run or Tars execution, or a run waiting for a usage reset or an outside event such as pull request checks), it keeps the Mac from idle sleep. Once everything left waits for you (an approval, a question, a secret request, a sign-off or a pause only you can lift), the Mac may sleep again. The screen may turn off; a closed lid can still put a Mac to sleep. Unattended work can continue through long turns and wait for a provider usage reset on its own. A run can end at its deadline or at the 200-turn ceiling it shares with its supervised helpers. The lead integrates changes, commits them and runs final checks itself in the reporting turn, using Stave workspace check scripts when configured. Helpers must not push or open pull requests.
+
+When a helper cannot start yet, or a reply to a helper cannot be delivered yet, for a reason that clears by itself (an account, model or daily usage limit holds a new helper, the run waits for a usage reset or is paused, as many helpers as may run at once are running, a turn is in progress), Stave queues it instead of refusing it. The list shows **Queued** with the reason, such as "the provider limit resets at 14:00", and Stave starts or delivers it by itself, in the order queued, once the reason is gone. The queue survives a restart. If the run ends or is stopped first, what still waits is dropped with the reason recorded. A spent total helper budget or team turn ceiling, a stopped run, a missing workspace and a model or provider that is not allowed are refused with the reason, as before.
 
 When Tars proposes work, its summary of recent work can include the assigned agent, how many times reviewers requested changes during a run and whether you requested changes. Review feedback can help Tars adjust the agent, instructions or work split in its next proposal.
 
@@ -612,7 +654,13 @@ Reports from other work and other files say **Text only to** the selected work. 
 them directly in the execution task if it needs them. If opening a task fails,
 choose **Retry opening task** or **Close**. Leaving Tars cancels a pending open.
 
-To follow up on something a task said, choose **Tars follow-up** under the
+If Codex has already rolled back, Stave retries only the local update once. If it still fails, Stave keeps the displayed messages and disconnects the changed session. Check the transcript before continuing.
+
+On narrow screens, open **More conversation actions** below a reply to fork or roll back. Expand consecutive approvals to see who decided each request and when beside the tool name. Pending requests keep their own allow and deny buttons.
+
+Select the plan count above the composer to see the steps without expanding the conversation history. An unfinished plan stays visible until the next prompt. A workflow can show both its stage track and the current plan. Active work labels animate unless you prefer reduced motion. An ellipsis marks a shortened command. Expand the tool call to read the full command before acting.
+
+To follow up on something a task said, choose **Draft in Tars** under the
 message. Tars opens a draft with an excerpt of it; above the message box,
 **Context from:** names the task it came from and **Sends to:** the work it
 goes to. If they differ, nothing is sent until you choose **Keep target**,
@@ -633,7 +681,7 @@ Open **How Tars works** in the header for three steps: give a task, follow progr
 
 Running work cards show the selected model and effort below the branch, including while an Agent Run answers a user reply, for example **GPT-6.1 Sol · High**. Effort is omitted when unreported; **Checking model** means the current turn selection is unavailable. This is the execution lead’s routing selection, not confirmation from the provider or the helpers’ models. Paused, queued and ended work does not show a current model.
 
-Beside the Work tray title, the **Group by project** icon adds folding project groups and card/output counts within each lane. Its tooltip names the option, and it highlights while on. Names come from registered projects or repository folders; missing ownership says **Unknown project**. Queued work keeps its order across all projects outside the groups. Drag and earlier/later actions still change that global queue. Clear and Undo apply to the whole lane. The grouping choice lasts while the tray is open.
+Beside the Work tray title, the **Group by project** icon adds project groups and card/output counts within each lane. Its tooltip names the option, and it highlights while on. Names come from registered projects or repository folders; missing ownership says **Unknown project**. Queued work keeps its order across all projects outside the groups. Drag and earlier/later actions still change that global queue. Clear and Undo apply to the whole lane. The grouping choice lasts while the tray is open.
 
 The Work tray and result report show the requested completion goal separately from an execution ending. A PR goal stays **Result ready** until Stave records that execution’s PR under the autonomy policy. Stave reuses an open PR only when its base branch, head branch and commit match the publication. A failed publish remains unfinished. A PR link does not confirm CI or merge; merge completion is not observed here. If the endpoint is unclear, confirm it before closing the goal. Older saved work without an endpoint keeps its history and appears as result ready until checked or explicitly accepted. For further edits, ask Tars to correct the same work (Careful asks you to confirm its message card). A completed or result-ready execution continues as a new run in the existing task, workspace and branch. The original goal, earlier reports, artifacts and PR links stay available; historical reports open their own execution. Each new run needs fresh verification; publication follows the autonomy policy. Follow-ups survive restart. Messages cannot restart paused, cancelled or taken-over work.
 
@@ -648,7 +696,7 @@ setup form; an unclear execution target is resolved in the conversation.
 Switching workspaces keeps the same history, and you can chat before adding a
 repository.
 
-Use **Attach files** beside **Send**, or drop or paste text files and PNG, JPEG, GIF or WebP images. Files can be outside a workspace. Attach up to eight files: text up to 32 KB total; images up to 4 MB each and 6 MB total. Files with the same name stay separate, with a number added to distinguish them. Before you send, each image shows as a small preview and each text file as a chip; use its remove button to leave it out. Unsupported or oversized selections show an error and preserve your draft. Stave saves the selected contents with the message for the conversation model, and the attachments remain visible after restart. A sent message shows its images as the same previews and its text files as chips with their name, type and size. Select an image, or press Enter or Space on it, to open it full size; use the arrow keys or the viewer's buttons for the message's other images, and Escape or the close button to return to the image. Each preview reads only its own image when it is shown; an image that cannot be read shows as a chip. Otherwise the contents are read only when Tars reasons about that message and when the work it delegates starts, not on every refresh. You can discuss attachments on their own; to start delegated work, write what you want Tars to do along with the files.
+Use **Attach files** beside **Send**, or drop or paste text files and PNG, JPEG, GIF or WebP images. Files can be outside a workspace. Attach up to eight files: text up to 32 KB total; images up to 4 MB each and 6 MB total. Files with the same name stay separate, with a number added to distinguish them. Before you send, each image shows as a small preview and each text file as a chip; use its remove button to leave it out. Unsupported or oversized selections show an error and preserve your draft. Stave saves the selected contents with the message for the conversation model, and the attachments remain visible after restart. A sent message shows its images as the same previews and its text files as chips with their name, type and size. Open a sent image to browse the images in the loaded conversation with the arrow keys or buttons. Choose **Download image** to save the current image. Escape returns to the original thumbnail. Draft images stay separate. Select a sent text file to view its saved copy and choose **Download file**. If the copy is unavailable, Stave will not substitute a current file. Select a web link to open it, or select the work name above a targeted message to see details. Its arrow opens the task when available. You can discuss attachments on their own; to start delegated work, write what you want Tars to do along with the files.
 
 The attachments also go to the work the message delegates, so you can send a screenshot with "fix this" and the agent doing the work sees it. The work's run receives them with its first turn, as attached files and images, and does not send them again on later turns; its helpers get only what the lead passes on. When one message starts several works, each gets every attachment unless Tars gives a work only the ones it needs, such as one screenshot per bug. Queued work keeps them through a restart. If the saved attachments cannot be read when the work starts, its first turn waits with the reason instead of running without them. The work's **Request** view lists them by name.
 
@@ -701,21 +749,24 @@ turn ceiling cannot be extended, and a run that reached it has stopped; a run
 paused at the turn limit of an earlier version resumes only when you confirm. Each action leaves a visible record. Resume and
 retry offer **Undo** to pause that execution; already sent instructions and
 consumed turns cannot be undone.
-Work that changes repository files ends at a draft PR unless you named another
+Work that changes repository files ends at a PR unless you named another
 endpoint or said not to publish. A result with a PR or merge goal opens a
-**draft PR** automatically at Balanced or Hands-off. When no check Stave ran and
-no independent review passed on the final revision, the draft still opens and
+**PR** automatically at Balanced or Hands-off. Verified work opens ready for review. When no check Stave ran and
+no independent review passed on the final revision, the PR opens as a draft and
 its description says **Not verified by Stave**, so you can judge it from its CI
 and review. Other publication asks
 "Open a PR?"; Careful always asks. The host rechecks the revision and branches,
-never pushes the default branch and never force-pushes. Tars never merges or
-deploys. Cancel, skip, accept completion, approve a tool request, hand back
+never pushes the default branch and never force-pushes. Tars does not deploy.
+When you ask it to merge the pull request it published, Careful asks first
+and Balanced and Hands-off merge at once; a follow-up Tars starts by itself
+always asks before merging, except that Hands-off turns on auto-merge for work
+whose goal is a merge. Cancel, skip, accept completion, approve a tool request, hand back
 work you took over, sign off, answer for you and clear always need confirmation.
 Pause, take over and deny always apply immediately. Automatic follow-ups never
 start new work or reclaim work you paused or took over.
 **Always allow** on an eligible confirmation applies the action and saves a rule
 for its repository (up to 24). Balanced and Hands-off skip that confirmation
-for user requests and automatic follow-ups, including eligible draft PRs.
+for user requests and automatic follow-ups, including eligible PRs.
 Careful, always-confirmed actions and matching Never-do rules keep asking.
 The record's **Undo** and Settings' **Remove** delete only the saved rule;
 they do not revert the action.
@@ -734,8 +785,7 @@ repository memory. Tars does not read the memories itself: the tasks it starts
 in that repository receive the relevant ones, at most 6 per turn. Each item's
 **Edit** opens the editor that already owns it (**Conversation settings** or
 **Settings > Repository**), and a memory is edited or forgotten on its own row.
-The view also says what Tars does not remember: it rereads only the last 8
-messages of the conversation with each message and saves no memories from it.
+Tars consults the last 8 messages, excerpts of earlier user instructions, the selected work’s original request and follow-ups, and recent choices for that work. After you clear the conversation, Tars leaves earlier messages out of planning and is prompted to confirm the scope if instructions are missing. This includes corrections and withdrawals. History has length limits. Save lasting rules in settings.
 **Usage** shows what the work Tars started spent for **Today**, **7 days** and
 **30 days** in your local time: tokens, turns and time working, by work and by
 model, and each work's title opens that work. A cost appears only when a
@@ -752,8 +802,8 @@ local start date; limits reset at local midnight. Only reported usage counts;
 Tars conversation replies are excluded. At the limit, new work on that
 provider is refused. Active turns finish, then the run pauses before its next
 stage; concurrent turns may exceed the limit. **Change daily limit** opens
-Settings. Raise or disable it, or wait for tomorrow, then resume. Daily pauses
-stay paused across restart and do not resume automatically.
+Settings. A Run paused at the daily limit resumes automatically when the limit
+clears, including at local midnight or after an app restart.
 
 New queue-move records offer **Undo**, which restores the earlier priorities,
 including any neighboring work that the move renumbered. A pause or takeover
@@ -764,7 +814,7 @@ run controls, starts, task replies, completion decisions and publication have
 no Undo. Clearing keeps its separate Undo.
 
 To tidy up, use **⋯ → Clear conversation** in the header or **Clear**
-in the tray's **Done** and **Outputs** sections, or ask, such as "clear the
+in the tray's **Done** group and in the **Outputs** list, or ask, such as "clear the
 chat" or "done 정리해줘"; Tars then shows a card, and only your **Clear**
 (Enter) applies it. Clearing hides and never deletes: every clear leaves a
 record with **Undo** (**Restore** for the conversation) and stays after a
@@ -773,8 +823,8 @@ conversation memory starts fresh, but a message still being answered, a
 decision or clear card still waiting for you and words waiting for a task stay
 in view, and **Done** and **Outputs** keep their **Undo**. Only
 ended work leaves **Done** and **Outputs**; running, waiting, blocked and
-taken-over work, and work whose draft PR is unfinished or waits for your
-confirmation, stay. Hidden work stays in Fleet and in its task.
+taken-over work, and work whose PR is unfinished or waits for your
+confirmation, stay. Hidden work stays in Bridge and in its task.
 
 In the **Clear conversation** dialog, **Also reset Work** also empties the Work
 panel (In Progress, Needs You and Done). Before you confirm it lists how many
@@ -784,7 +834,7 @@ the normal **Cancel**, so each run stops, and Tars's questions waiting on that
 work close instead of being asked again. Questions whose targets have all
 finished also close, including targets that finish during the reset; natural
 completion is not reported as cancellation. Work you took over or paused, and work
-still publishing a draft PR, stays as it is; a refused cancel keeps that work
+still publishing a PR, stays as it is; a refused cancel keeps that work
 and the record names it as kept; its waiting question stays visible. Retrying a
 failed reset keeps the original scope and work membership. A reset with more
 than 1,000 work items is refused before any cancellation. Asking "reset Work" or "In Progress 정리해줘"
@@ -830,7 +880,7 @@ shows retained actions and work events, newest first and grouped by day. Filter
 by **All**, **Done by Tars** or **Needs you**. Each row shows the time, work,
 what happened and who initiated it. **Undo** appears only for actions the host
 can safely reverse; it refuses changed work. Cleared and expired history is
-not included. You can also ask “Open Fleet”, “Open Activity”, or ask to open
+not included. You can also ask “Open Bridge”, “Open Activity”, or ask to open
 a task Tars owns or a registered workspace. Opening a screen is recorded and
 applies immediately; it grants no permission and changes no work.
 If opening a task fails, choose **Retry opening task** to open the same task.
@@ -841,37 +891,50 @@ headers show; running work that needs you is counted under **Needs you**.
 Each number is the cards in that lane: work with several things waiting on
 you is one card and counts once.
 Select it to open the work tray; on a wide window the tray stays open
-beside the conversation. The tray lists **Needs you**, **In progress** and **Done**
-(folded). A lane header stays at the top of the tray while you scroll its
-cards, and an empty lane stays folded to its header with 0. Each card reads in three lines:
-its title; one sentence saying what the work is doing now, what it needs from
-you, or what came out; and its state with one action. The state is one of six,
-the same words the Task panel uses: **Working** (it has started; only work
-that actually runs has the moving mark), **Waiting** (nothing is wrong and
-nobody has to act: it is queued, its workspace is being prepared, it waits for
-a usage reset, PR checks or a set time, it is paused, or you took it over;
-the card says what it waits for), **Waiting for you**, **Blocked** (Tars could
-not finish it, or it stopped on an error), **Finished** and **Stopped**. The one action fits the state: **Confirm
-resume** and the like when Tars proposes something and waits for you,
-**Answer** when Tars asks a question (it shows the decision card above the
-message box), **Open task** when a question or an approval waits in a task
-(it opens the task that asks, a helper's task included), **Open report** for
-blocked work or a result to check, **Resume** for paused work, **Hand back**
-for work you took over, **Start now** for queued work, **Open task** for
-running work, and **Open PR #12** or **Open report** for finished work. A card
-that needs nothing from you shows no action: work that waits for a usage
-reset, PR checks or a set time, and work still being prepared, whose task
-does not exist yet. A pull request that is
-ready to merge or a turn that has been quiet for a while does not change the
-state; the card's detail lists it.
-Work you continued in its task keeps the state of your run and says whose run
-it is: **Working** with a sentence saying that you continued it and that Tars
-only follows your run, **Finished** with a note that Tars did not verify it,
-or **Blocked** with **Open task** when your run ended before the goal. The
-expanded card offers **Cancel work** and identifies you as the owner. The
-run's badge says **Tars observing**, and Fleet lists the task under **You**.
-Select a card's title (or press Enter or Space on it) to open its detail under
-the three lines; select it again to fold it. The detail holds the rest: the
+beside the conversation. The tray lists **Needs you**, **In progress** and **Done** together. On wide screens, collapse the tray to a single line. Use the answer button to open a pending request. When nothing needs you, the line shows the most recently updated work. A lane header stays at the top of the tray while you scroll its
+cards, and an empty lane shows its header with 0. Each card reads top to bottom:
+its title; one line that says who has to do what next; and shortcuts with at
+most one button. The title is a link that opens the work's task. Work that has
+no task yet (queued, or its workspace is still being prepared) shows the title
+as plain text. The history or chevron button at the end of the title's line opens the
+card's detail.
+The line reads "who: what", and its first word is one of four: **You** (such
+as "You: answer the request waiting in the task" or "You: check the result
+and accept it"), **Tars** ("Tars: on stage Cause, attempt 2"), **Waiting**
+(nobody has to act: "Waiting: a free slot — 1 of 1 running", "Waiting: provider
+limit resets 3:00 PM", "Waiting: paused by you", "Waiting: you took this
+over") and **Done** ("Done: PR #12 open"). That word decides the group: a
+**You** card is under **Needs you**, **Tars** and **Waiting** cards are under
+**In progress**, and **Done** cards are under **Done**. Work you paused or
+took over is under **In progress**, since it goes on when you say.
+The shortcuts lead to what the work made: **PR #12** opens the pull request in
+the browser, **3 changed files** opens the changes beside the conversation,
+and **Workspace** switches to the work's workspace. A shortcut whose target
+does not exist is left out. The one button is the step the line calls for:
+**Confirm resume** and the like when Tars proposes something and waits for
+you, **Answer** when Tars asks a question (it shows the decision card above
+the message box), **Open task** when a question or an approval waits in a task
+(it opens the task that asks, a helper's task included), **Review** for a
+stage sign-off, **Open report** for a result to check or work that stopped
+short, **Publish** when a result waits to become a pull request, **Resume**
+for paused work, **Hand back** for work you took over, **Start now** for
+queued work, **Retry stage**, **Change limit**, **Follow up** or **Cancel
+work** where the line says so, and **Open PR #12** or **Open report** for
+finished work. A card whose next step is not yours shows no button: Tars is
+working, or the work waits for a usage reset, PR checks or a set time. A pull
+request that is ready to merge or a turn that has been quiet for a while does
+not move the card; the card's detail lists it.
+Work you are working on in its task says so: "Waiting: you are working in
+the task — Tars continues when you finish"; "Waiting: your next message in the
+task, or resume" with **Resume** after you stopped a turn there; "Done:
+finished by you in the task — not verified by Tars" when your run opened the
+pull request; or "You: resume so Tars can check what your run did" with
+**Resume** when your run ended and Tars cannot tell whether the work is done.
+That last card's more-actions menu also offers **Accept as done** and
+**Cancel work**. While a run you started goes on, the run's
+badge says **Tars observing** and Bridge lists the task under **You**.
+Select the chevron button beside a card's title to open its detail under
+the card; select it again to fold it. The detail holds the rest: the
 owner with the helpers working when Stave knows them, the
 work's branch, the selected model while it runs, the stage it is on (such as
 "Now: Cause, attempt 2") with how long it has been on it, one segment per
@@ -884,8 +947,8 @@ not observed says "No progress information yet". When work stops or its step
 could not start, the card says so in your language and the detail keeps the
 tool's own message under **Technical details**. The detail also has the other
 controls: the state's own (such as **Pause** or **Resume**), **Open task**,
-**Follow up**, **Create draft PR** where the work can be published, and a
-more-actions menu with **Take over**, **Show in Fleet** and **Cancel work**.
+**Follow up**, **Create PR** where the work can be published, and a
+more-actions menu with **Take over**, **Show in Bridge** and **Cancel work**.
 The step count such as "2/3" and the **Request** and **Timeline** icon
 buttons, named by their tooltips, close the detail; **Timeline** opens the
 run's timeline at that stage. Queued work follows the work that started, in
@@ -896,23 +959,23 @@ with the new priority. The conversation has a **While you were away** card: when
 come back ten minutes or more after you last saw the end of the conversation and
 something happened meanwhile, one card sits where you left. It counts and names
 the decisions waiting for you, work that is blocked or failed, work that
-finished and draft PRs that opened, each with a link to its report, timeline or
+finished and PRs that opened, each with a link to its report, timeline or
 decision. **Jump to first new item** moves to the first new entry, and
 **Dismiss** removes the card for good, also after a restart; the records under
 it stay as they are. Before the first read the tray says it is checking, and it
 never reports "no work" unless the read succeeded. The tray counts
-the same rows Fleet View shows for Tars work, so the two always agree. When Tars
+the same rows Bridge shows for Tars work, so the two always agree. When Tars
 delegates work, its message carries a work flow: request, Tars's decision,
 each stage of the run and completion. It is folded to the work's title; where
 the work stands now is on its card, so the conversation does not repeat it.
 Open it and select the request to see what
 the work was handed, a stage to see it on the run timeline, the review stage to
-see the review, or completion to see the result report; **Show in Fleet** is in
+see the review, or completion to see the result report; **Show in Bridge** is in
 each stage's more menu.
 While work runs, one status line above the message box says "2 running now",
 and adds "1 not updated recently" when Stave has observed nothing from a
 piece of work for a while. Select it to open the work tray on the running
-work's card (its project group opens too when the tray is grouped by project). Where a
+work's card. Where a
 reply Tars is still writing will appear, **Thinking** shimmers beside the moving
 mark. Replies have no name line. A thin rule names each day, and a message's
 clock time shows beside your bubble only while you hover or focus it; records
@@ -930,17 +993,18 @@ The detail header counts confirmed criteria; agent-only results say **2/2 report
 **Evidence & review** unfolds sources and stage-wide checks, with **Open review**.
 Only checks or reviews of the final version confirm an item. More space above
 Completed separates it from the preceding result. The card and **Report** open with a short final summary and the recorded output links. Expand the details for the full stage summaries, criteria, sources, revisions and evidence. Missing summaries are labeled explicitly. Unmet or unverified criteria, remaining work and explicit limitations in the summary stay visible, including completion accepted without a Stave check. Earlier-stage limitations appear as stage-labeled historical notes that may have changed later, rather than current unresolved warnings. Stop or cancellation reasons appear before the summary. Result text follows your chat font size; Report uses the panel font size. The card also shows **Open report**, the changed files with **View changes**,
-the review's result and the draft pull request. Blocked or failed work adds the reason,
+the review's result and the pull request. Blocked or failed work adds the reason,
 the tool's own message under **Technical details** and the controls it admits, such as
 **Resume**. A cancel stays one line. Updates arrive as soon as Tars saves them, without
 waiting for a refresh.
 
-The tray's fourth section, **Outputs**, lists what work produced: the
+The **Outputs** button in the tray's title bar, such as "Outputs (4)", opens
+a list of what work produced: the
 **Result report** once a run ended, **Changes** when it changed files, the
 **Review** once the reviewer reported, and links the report recorded, such as a
 pull request (which opens in the browser). Each output shows its kind's icon,
-and at its end whether it opens beside the conversation or in the browser. The header adds the outputs count,
-such as "1 done · 4 outputs", only when there are some. An output, or
+and at its end whether it opens beside the conversation or in the browser. The button shows only when
+there is something to list, and the header's counts are about work only. An output, or
 the **Request** icon at the bottom of any work card, opens the side view beside the
 conversation; on a wide window it takes the tray's place at the tray's width, so
 the conversation does not move, and the tray folds to its header until you close
@@ -993,28 +1057,32 @@ conversation.
   has not started yet or the work ended before one started.
 - **Review**: the reviewer's verdict and findings in its own words.
 
-Completed work that Stave verified can become a draft pull request. Choose
-**Create draft PR** in the detail of its card in **Done** or in its report, or ask Tars
-("open a draft PR for it"). At Balanced or Hands-off, a verified PR or merge
-goal opens a draft PR automatically. Otherwise a confirmation card shows the repository, the base
+Completed work that Stave verified can open a PR ready for review. Choose
+**Create PR** in the detail of its card in **Done** or in its report, or ask Tars
+("open a PR for it"). At Balanced or Hands-off, a verified PR or merge
+goal opens a PR automatically. Otherwise a confirmation card shows the repository, the base
 and head branch, the changed files, the commit message and pull request title
 (you can edit both and change the commit type) and the body built from the
 report, rendered as markdown; **Raw text** shows exactly what is sent. **Open
-draft PR** or Enter publishes; **Decline** or Esc publishes
-nothing. Stave then pushes the verified commit to the work's branch and opens a draft pull
-request; it never merges, deploys or force-pushes. After opening the PR,
+PR** or Enter publishes. An existing pull request uses **Update PR** and keeps
+its current review status. **Decline** or Esc publishes
+nothing. Stave then pushes the verified commit to the work's branch and opens a pull
+request. If creation reports an error, Tars checks GitHub for a PR matching
+the repository, branches and commit before asking you to retry. Publishing never merges, deploys or force-pushes. After opening the PR,
 Tars watches its checks for up to three hours, with one-to-five-minute intervals.
 At Balanced or Hands-off, it can continue the same work to fix CI at most twice
-and update the same PR after verification. Further failures ask you. When all
-reported checks pass, choose **Mark ready for review** or **Keep as draft**;
-marking ready always requires your choice. If GitHub CLI is unavailable,
-Tars says so once and stops monitoring. The card folds to a record row such as "Draft PR #12 opened · the work · click", and the pull
+and update the same PR after verification. Further failures ask you. For a draft PR, when all
+reported checks pass, choose **Mark ready for review** or **Keep as draft**.
+A PR already ready for review receives a notice without a decision. If GitHub CLI is unavailable,
+Tars says so once and stops monitoring. The card folds to a record row such as "PR #12 opened · the work · click", and the pull
 request appears in **Outputs** and the report. If a step fails, **Retry** opens
 the card again and continues from that step.
 
 Current-head unresolved code comments and changes-requested reviews wake Tars once per review round. At Balanced or Hands-off it continues the same work, branch and PR, then republishes only after verification; Careful asks first. Review rounds have a separate limit of two per PR across restarts and new heads, then Tars asks you. Approvals and reviews without requested changes only leave a short notice. Reads follow the same bounded PR-watch window; Tars does not post review replies on GitHub.
 
-Tars publishes only a clean workspace matching its verified revision. Commit and verify changed work again. PR monitoring retries temporary errors; when monitoring stops, choose **Keep watching** in its notice to watch for another three hours without resetting automatic fix limits. A merge goal finishes when Tars observes the PR merged; Tars never merges it.
+Tars publishes only a clean workspace matching its verified revision. Commit and verify changed work again. PR monitoring retries temporary errors; when monitoring stops, choose **Keep watching** in its notice to watch for another three hours without resetting automatic fix limits. A merge goal finishes when Tars observes the PR merge at the published commit. If a different commit merged, the work card appears in **Needs you** with a link to the PR.
+
+To merge a PR Tars published, ask for it ("merge it") or ask for auto-merge ("merge it once the checks pass"). Tars merges only the open PR it published, only while its head is still the commit Tars published, and with the repository's default merge method. Merging now needs GitHub to report the PR mergeable with every reported check passed; Tars never overrides a failing check. Auto-merge lets GitHub merge once the required checks pass. A draft PR is marked ready for review first, and the remote branch is kept. When Tars cannot merge, the record says why: no PR, closed or already merged, head moved, not mergeable, checks not passed, or auto-merge unavailable. A merge cannot be undone, so its card has no **Always allow**. The work completes when Tars observes the merge.
 
 A blocked card in the tray shows why and offers **Open report** (at the end of
 its **Blocked** line when the card lists the block), which opens
@@ -1045,12 +1113,13 @@ quitting offers to keep Stave open, retry saving or quit without saving. **Pause
 over**, **Hand back** and **Cancel work** control owned work. You can
 also ask in words, such as "stop it" or "I'll take it from here"; both go
 through the same check, and each click leaves a record row in the
-conversation. Work Tars holds shows a **Tars** label in Fleet View and on the
-task's run line. **Pause** and **Take over** in a Fleet row's panel, **Take
+conversation. Work Tars holds shows a **Tars** label in Bridge and on the
+task's run line. **Pause** and **Take over** in Tars, **Take
 control** on the run line, and every **Stop** of its turn (composer, Esc,
-command palette, run line) go through Tars too: the run is paused rather than
+command palette, run line) go through Tars too: the run is held rather than
 cancelled, and the record names where you pressed it, such as "Pause ·
-Verified result · Fleet · Applied" or "… · task view · Applied". Once Tars has paused the work, **Stop** ends only your
+Verified result · Bridge · Applied" or "… · task view · Applied". A **Stop** in the task ends that turn only: Tars
+keeps the work and resumes the run after your next turn there. Once Tars has paused the work, **Stop** ends only your
 own turn. Take the work over before changing its agent in the composer. Asking Tars to run queued work now ("바로 실행해") starts it at once. Resume, hand back and cancel asked in words wait for you as a
 decision card whose button says what it does, such as **Resume** or **Cancel work**. So do words you ask Tars to pass to running work ("tell it to go ahead"). If its task is in the middle of a turn, Stave keeps them and says them there once that turn ends: the card shows **Waiting for the run's current turn to end**, then **Said in the task after its turn ended**, or that they were not said because you took the work over, cancelled it or explicitly accepted its unverified completion first. Automatic, verified completion instead continues queued follow-ups in the same task, subject to the configured concurrent-work limit. A stopped run, incomplete report or stale or missing verification leaves the words unsent with a reason; the record keeps their text. Words confirmed while earlier ones for the same work still wait are said after them, in order, and are not said after you hand the work back. They survive a restart and are never said twice, and they grant no permission. Work you take over stays yours until you hand it back, and Tars
 verifies handed-back work again before completing it. A run reporting its
@@ -1069,10 +1138,22 @@ returns to the message box when it is the only item. History keeps the question
 with **Review above message box**, then its settled record. Long cards scroll
 inside the dock while the message box stays reachable.
 
+Approvals and questions from the agents of work Tars owns wait in the same
+queue, oldest first, so you can answer them without opening the task. Each
+card names who asks and the work, with **Open source task**. An approval shows
+the request and **Deny** / **Approve once**; no key approves it. A question
+shows up to four options (and **Other answer** when the agent accepts your own
+words) or a text field, where **Enter** adds a line and **Cmd/Ctrl+Enter**
+sends. A request with more than four options, several choices at once or a
+typed value is answered in its task. After the answer is delivered the card
+leaves and a record line stays in the conversation. If delivery fails, the
+card stays with the reason and **Retry**. A request answered elsewhere, or
+whose work ended, leaves the queue by itself.
+
 When Tars needs you to choose, it shows a decision card above the message box:
 a question with two to four options, each with a short reason, and a
 recommended option when Tars has one. When Tars cites an earlier observation,
-**Prior evidence** shows the source and result it cited. Fleet and the task's
+**Prior evidence** shows the source and result it cited. Bridge and the task's
 return summary show the same choices, reasons, recommendation and evidence.
 Choose **Open in Tars** to answer that decision. These summaries also show the choices for an unverified completion.
 
@@ -1108,13 +1189,12 @@ could not apply your choice for another reason, the card stays open. If the work
 changes before you answer, the card says it is no longer valid and Tars asks
 again once by itself. Every waiting card also has **Dismiss**: it closes the
 card for good without choosing, applies nothing and removes the decision from
-**Needs you** and Fleet; the card folds to a "Dismissed" record. Dismissing
+**Needs you** and Bridge; the card folds to a "Dismissed" record. Dismissing
 Stave's check for an unverified completion leaves the work blocked in the tray
 with its own controls. A question or a proposed control also stops waiting
 when a newer request addresses that same work ("the conversation moved on"), and Tars can
 withdraw one of its own earlier cards that no longer fits ("Withdrawn by
-Tars"). Decision cards also wait in **Needs you** and in Fleet
-View; cards with several options open Tars from Fleet. In **Agents**, the
+Tars"). Decision cards also wait in **Needs you** and in Bridge. Cards with several options open Tars from Bridge. In **Agents**, the
 Supervisor's work list hides what Tars delegated; turn on **Show Tars work** to
 include it. **Cancel message**, the icon button beside **Thinking** or
 **Queued**, stops unfinished reasoning; it does not undo admitted work. A
@@ -1122,7 +1202,14 @@ message Tars could not answer, including interrupted reasoning, shows a notice
 in its reply's place; **Edit and resend** puts its words back in the message box
 to send as a new message. A timeout (five minutes per attempt), a cut-short
 answer or a passing model problem is retried once by itself, and the message
-says it is trying once more; anything else, or a second failure, is not retried.
+says it is trying once more. If the selected conversation model cannot be used,
+Tars answers once on the provider's default model, and a note under the answer
+says so. A reply the model writes as plain prose, or with any text around its
+structured reply, is kept as written, without proposals. A short reply that
+only declines, with no reason or next step, gets a note suggesting you add
+details or choose another conversation model. Anything
+else, or a second failure, is not retried, and the notice says why and what to
+do next, such as checking the account or choosing another conversation model.
 Before a Codex model turn starts, temporary workspace-routing discovery failures
 get up to two short retries. If starting still fails, Stave shows a short error
 so you can try again. An executing turn is never replayed by this recovery.
@@ -1151,7 +1238,7 @@ its run or one of its helpers stopped its stage (followed up at once), its compl
 it waited an hour without change (a run you paused, a usage-limit pause, or
 an approval or question you answer in its task), or a question Tars asked
 became invalid. The message
-reads **Tars follow-up ·** with its reason and the work's title, and
+reads **Auto-check ·** with its reason and the work's title, and
 heads Tars's reply to it, so the two read as one item Tars wrote by itself. A stage
 whose agent asks for your input or permission, or that waits for your
 sign-off, reads **Needs your answer or approval**, and Tars gets the agent's question
@@ -1209,12 +1296,26 @@ completed-work checks and final confirmation.
 
 Full details: https://github.com/sendbird/stave/blob/main/docs/features/tars.md
 
+### Keep several Tars profiles
+
+A profile is a Tars of its own, with its own conversation, work, instructions and message draft. Every profile's work keeps running whichever one you are looking at.
+
+1. Select the title of the Tars header (the profile's name) to open the switcher. Each profile shows what runs and what needs you in it; the title shows an amber count when another profile needs you.
+2. Choose **New profile…**, pick a starting point under **Start from** (**General**, **Bug fixer**, **PR finisher**, **Researcher**, **Docs keeper** or **UI polisher**), change any field and select **Create**. Nothing is created before that.
+   When your recent work with the default profile shows a habit (for example mostly bug fixes, or mostly one repository), **Suggested for you** at the top offers up to three profiles with the count behind each. **Use** fills the form and creates nothing; the X hides a suggestion for good. This is counted on your device from the last 60 days of work, from eight pieces of work on.
+3. Under **Repositories**, keep **All repositories** or pick the ones the profile works in. Asked for work elsewhere, it says so and names a profile that covers it; it starts there only when you ask in your own message and confirm.
+4. Choose a profile in the switcher to change the conversation, the Work tray and where the message box sends. What you typed stays with its profile.
+5. **Manage profiles…** reorders, pins, edits, archives and restores. A profile with unfinished work cannot be archived; the list names what is left. The default profile cannot be archived.
+
+**Tars settings** are shared by all profiles. The default profile uses the same name in Settings and **Manage profiles…**. A profile's own autonomy level, reasoning model, concurrent work limit and **Always allow** rules apply only to it. With more than one profile, notifications name the profile, and opening one shows it.
 
 ## Tars bulk control and cleanup
 
 Ask Tars to "stop everything", "pause all running work", resume all, or explicitly cancel many responsibilities. Limit the request to one repository or a list of responsibilities when needed. One card lists only the work the action can apply to, with each skipped item's reason; ended work is counted on one line instead of being listed. Confirmation is always required, regardless of autonomy. Pause and resume apply to the work's current state when you confirm; cancel skips work that changed since the card appeared, and never cancels work you took over. Cancellation cannot be undone and has no default Enter shortcut.
 
-Ask to "clean up the finished work" or choose **Clean up finished work** in Done. Cleanup archives execution workspaces and does not remove Work cards (use Clear for that). Ended work without a workspace is listed as **No workspace to archive**; when nothing can be archived, the card says why and offers only **Close** instead of a disabled action. Only completed or cancelled work with no running activity, pending/open PR, dirty files or unpushed commits can be archived; unfinished work is counted on one line. The host checks each workspace again when confirmed. When pull request status is unavailable, every item is skipped and one line says to sign in to GitHub CLI or use the cleanup center. The result record offers **Restore** for archives; an archive whose branch was deleted comes back read-only. If Stave stops while a cleanup or bulk control runs, its record shows what ran and offers **Continue** for the rest. Branch deletion and permanent deletion of already archived workspaces require an explicit request and cannot be undone; force deletion is never used.
+Ask to "clean up the finished work" or choose **Clean up finished work** in Done. Each profile has its own preview, and confirmation applies to the items that preview showed. Cleanup archives execution workspaces and does not remove Work cards (use Clear for that). Ended work without a workspace is listed as **No workspace to archive**; when nothing can be archived, the card says why and offers only **Close** instead of a disabled action. Only completed or cancelled work with no running activity, pending/open PR, dirty files or unpushed commits can be archived; unfinished work is counted on one line. The host checks each workspace again when confirmed. When pull request status is unavailable, every item is skipped and one line says to sign in to GitHub CLI or use the cleanup center. The result record offers **Restore** for archives; an archive whose branch was deleted comes back read-only. If Stave stops while a cleanup or bulk control runs, its record shows what ran and offers **Continue** for the rest. Branch deletion and permanent deletion of already archived workspaces require an explicit request and cannot be undone; force deletion is never used.
+
+When the pull request of finished work merges at the commit Tars published, Tars archives the workspace it created for that work by itself. This includes work whose goal was to open the pull request: after the first three hours, eligible work is checked again after 30 minutes, one hour, two hours and then every four hours. If access fails on four retries, use **Keep watching**. These checks do not restart automatic CI fixes. Nothing is deleted: the branch and the remote branch stay, and the record this leaves in the conversation, **Archived the workspace after the merge**, offers **Restore**. Turn this off with **Archive the workspace after a merge** in Tars settings, on the **Work** tab. Tars does not archive a workspace you made a request from, one that other unfinished work or another open task of yours uses, or one with changed files, unpushed commits, a running turn, an open terminal or a request waiting for you. It retries for a few minutes while something is still running; otherwise the work's card in Done reads **Done: PR merged — the workspace was kept:** with the reason, and you archive it with **Clean up finished work** when it is ready. Work you accepted or finished yourself, and work without a pull request, is not archived automatically.
 
 
 @page review | Hand off | Review and delegation | guide
@@ -1224,7 +1325,7 @@ Ask to "clean up the finished work" or choose **Clean up finished work** in Done
 | -------------- | ------------------------------------------------------------------------- | --------------------------------------------------------------------- |
 | Review mode    | The **Conversation / Review** switch, **Review** on a changed-files card, Cmd/Ctrl+Alt+R | Diff, line comments, **Sign off** or **Ask for changes** |
 | AI review      | **Request AI review** in the composer → **Start review**                  | A read-only child task reviews in one turn and returns a verdict      |
-| Delegated task | An agent creates a child task, or a stage names another agent             | Watch and stop it in Task panel > **Subagents**                       |
+| Delegated task | An agent creates a child task, or a stage names another agent             | Watch and stop it in Task panel > **Overview** > **Subagents**                       |
 | Outputs        | Task panel > **Outputs**                                                  | Saved answers, changed files, run reports, newest first |
 
 Screens: [Review mode](https://github.com/sendbird/stave/blob/main/docs/screenshots/guide/en/review.png) · [Outputs](https://github.com/sendbird/stave/blob/main/docs/screenshots/guide/en/results.png)
@@ -1237,32 +1338,34 @@ Screens: [Review mode](https://github.com/sendbird/stave/blob/main/docs/screensh
 
 Review's **Diff comments** list opens each comment's line when selected. Remove a comment before sending it; a sent one says whether its lines changed since and offers **Resolve**. Sent comments stay after a restart until you resolve them.
 
-**Mark reviewed** shows a notice with **Undo** for a moment. Once a review is decided, the main button becomes **Next review**, the next result or sign-off waiting in Fleet View; in Review, J and K move to the next and previous waiting review.
+**Mark reviewed** shows a notice with **Undo** for a moment. Once a review is decided, the main button becomes **Next review**, the next result or sign-off waiting in Bridge; in Review, J and K move to the next and previous waiting review.
 
 ## AI review
 
 An AI review runs as a read-only child task in the same workspace for one turn, and returns approve, approve with changes, or request changes.
-Its progress shows on the shelf. When it is done, attach or view the result, run it again, or select **Check fixes** after fixing.
+Its progress shows on the shelf. When it is done, attach or view the result, run it again, or select **Check fixes** after fixing. Subsequent fix checks keep the original scope and outstanding findings. When the previous review ran on a stable clean commit, the reviewer uses it to locate the repairs.
 The agent receives a review's answer only with the message you attach it to.
 
 ## Delegated tasks
 
 An agent can hand part of its work to another agent. A delegated task is a real task under the parent task.
-The Task panel's **Subagents** tab shows whether each is running, waiting, needs you, completed or failed, and lets you view its progress, open the transcript, or stop it.
+The **Subagents** section in **Overview** shows whether each is running, waiting, needs you, completed or failed, and lets you view its progress, open the transcript, or stop it.
 **View progress** opens the **Agent** panel in the right rail beside the conversation: where the agent came from, its state and a fact row (kind, model, effort, elapsed time, steps), what it is doing now, then what it was asked, its steps as plain sentences such as `Reading src/main.tsx` and its answer. Consecutive tool calls fold into one block, while running and failed steps stay in view. A subagent it started opens in the same panel with a way back, and the panel follows new steps only while you are at the bottom. Agent rows in Turn Activity, **View progress** on a subagent card in the conversation and **View** on a composer review open the same panel.
 
-From Fleet, select a subagent card. Comparison candidates with a task and Tars work cards with a linked Agent run offer **View progress**. Select **Timeline** under Steps to see when measured steps overlap. Select a step on the chart to read its details. Steps without a measured interval appear below the chart. Switch back to **List** to read messages, tool details and nested agent results. [Agent progress timeline](https://github.com/sendbird/stave/blob/main/docs/screenshots/guide/en/agent-progress-timeline.png)
+Skills listed in a saved agent store only their names. **What it received** marks them **Left out**. To attach a skill’s instructions to a message, select it with `$` in the composer.
+
+From Bridge, open the task and select a subagent. Comparison candidates with a task and Tars work cards with a linked Agent run offer **View progress**. Select **Timeline** under Steps to see when measured steps overlap. Select a step on the chart to read its details. Steps without a measured interval appear below the chart. Switch back to **List** to read messages, tool details and nested agent results. [Agent progress timeline](https://github.com/sendbird/stave/blob/main/docs/screenshots/guide/en/agent-progress-timeline.png)
 
 Open **Outputs** to preview files in the subagent’s assigned Scratch folder or files cited in its result. **Background** shows recorded commands and their available log output. Each tab appears when the selected agent has matching data. [Agent outputs](https://github.com/sendbird/stave/blob/main/docs/screenshots/guide/en/agent-progress-outputs.png)
 **Needs you** means it asked a question or an approval and waits for a person; **Waiting** means it sits between turns on its own.
-The counts above the list are filters (**All**, **Needs you**, **Failed**, **Running**, **Done**), and **Retry failed (N)** retries every failed delegated task with one set of instructions.
+The counts above the list are filters (**All**, **Needs you**, **Failed**, **Running**, **Done**), and **Retry failed (N)** requests another attempt with the same instructions for each failed delegated task. At the concurrency limit, the queue keeps your revised instructions.
 When two or more children write in their own worktrees, **Shared files** lists the files more than one of them changed, who changed each, and opens each worktree's diff. It compares files, not lines.
 When a delegated agent waits for a person, the shelf tells you; answer in that task or with Reply to the delegated Agent.
 A delegated task's approval or question also appears above the parent task's composer. **Continue** and **Decline to answer** close the question once the child accepts the response. If delivery fails and the question is still pending, the card shows the reason and lets you retry. A request already answered elsewhere or expired can be removed with **Close** (×).
 
 The parent receives each subagent answer once, including after a restart. Each answer arrives whole; one longer than 4,000 characters arrives as its beginning with a reference to the full answer. An answer that does not fit the turn arrives whole in the next one. An answer counts as received once the provider accepts a parent turn that carried it, even if you stop that turn; a turn that never started leaves it for the next turn. If Stave cannot record that the parent received an answer, it sends the answer again with the next turn; after three failed tries it stops, tells you once on the task, and you can read the answer in the **Subagents** tab.
 
-A writing subagent works in its own new workspace. In the sidebar's Repositories view that workspace is indented under the workspace that delegated it; a subagent's own subagent is indented under it. The parent row shows the number of nested workspaces; select it to hide or show them. A nested row's status mark shows the subagent's state (working, waiting, done, failed or stopped) unless a request needs you. Open, rename and archive a nested row as usual. A detached subagent's workspace becomes an ordinary row; one whose parent is archived returns to the top level.
+Unless you choose a workspace, a writing subagent uses its saved workspace preference or gets a new workspace if none is set. In the sidebar's Repositories view a new workspace is indented under the workspace that delegated it; a subagent's own subagent is indented under it. The parent row shows the number of nested workspaces; select it to hide or show them. A nested row's status mark shows the subagent's state (working, waiting, done, failed or stopped) unless a request needs you. Open, rename and archive a nested row as usual. A detached subagent's workspace becomes an ordinary row; one whose parent is archived returns to the top level.
 
 When you archive a workspace that has nested workspaces, the confirmation lists them with **Also archive N subagent workspaces** (on by default). Each one is archived first with the same checks; if one cannot be archived, the dialog names it and the parent stays.
 
@@ -1272,8 +1375,8 @@ The calling message also shows **Subagent results** above the answer. Each subag
 
 Screens: [Subagent results](https://github.com/sendbird/stave/blob/main/docs/screenshots/guide/en/subagent-results.png)
 
-@page automation | Automation | Schedules, check-backs and Fleet | guide
-@lead Put repeating work on a schedule and work to revisit on a check-back. Whatever needs your hand, across all workspaces, gathers in Fleet View.
+@page automation | Automation | Schedules, check-backs and Bridge | guide
+@lead Put repeating work on a schedule and work to revisit on a check-back. Whatever needs your hand, across all workspaces, gathers in Bridge.
 
 ## Schedules and check-backs
 
@@ -1288,73 +1391,20 @@ Screens: [Subagent results](https://github.com/sendbird/stave/blob/main/docs/scr
 Cmd/Ctrl+K then A also opens Schedules. Start-a-task schedules that an agent creates through MCP start Off; check them, then choose **Turn on**. A schedule an agent sets up can also run once at a date and time, shown as **Once on …**, after which it turns itself off.
 Screens: [Schedules](https://github.com/sendbird/stave/blob/main/docs/screenshots/guide/en/schedules.png)
 
-## Fleet View
+## Bridge
 
-Fleet and long sidebar lists render the rows around the viewport. Selection and keyboard navigation still cover the complete filtered, expanded list.
+Open **Bridge** in the sidebar or top bar. Work that needs you comes first. Each conversation shows its title, request or current activity, project and branch. Look for the filled row with a right chevron to find the selected conversation. A clock shows how long a request has waited. On wide windows the first conversation opens beside the list. On narrow windows select a conversation and use **Back to list**.
 
+1. In **Attention**, check a command and its permission scope or answer a question. Use **Show request** to inspect another request in the same conversation.
+2. Choose **Next request** or press N. In the list, move with the arrow keys or J and K. Answers stay with their requests across filters and a visit to the task in the same window.
+3. Check **Progress** for active work and scheduled checks. A run paused at a usage limit without a reservation also needs your attention. **Problems** shows failures and blockers.
+4. In **Results**, check the answer and evidence and choose **Mark reviewed**. Reading the conversation leaves the review pending. Use **Next result** or send a follow-up in the same conversation. You can also continue an idle conversation before its first result. **Switch project and stay in Bridge** opens the selected task without sending a message.
 
-Select tasks with their checkboxes, Cmd/Ctrl-click or Shift-click. With a row
-focused, **X** toggles selection, **Shift+Arrow** extends it, **Cmd/Ctrl+A**
-selects the visible tasks and **Esc** clears it. The selected count is announced.
-The one-line selection toolbar appears only with a selection. It shows the
-selected count and a clear button with an Esc hint, followed by **Stop** and
-**Archive**. **Snooze** offers 1h, 4h, 1d and 1w. **More** contains **Mark read**,
-**Mark reviewed**, **Open** for one task, and **Delete permanently**. On narrow
-widths primary actions move into More. Actions with no eligible items are hidden;
-counts and confirmations match the tasks the action can change. Skipped tasks
-include reasons. Archive and Snooze offer **Undo** in the toast and Cmd/Ctrl+Z.
+Depending on the blocker, resume the run, retry the stage or review the runtime change. In another project, you can approve once, deny or answer a blocking question after the host verifies the request. **Reload** checks an uncertain delivery without sending the response again. Switch project to answer an asynchronous question.
 
-**Stop** stops the parent turn before its running children. Finished children
-remain untouched. Owned work pauses through its owner or is skipped, including
-its children when the owner refuses. **Stop all** is a separate header button
-visible while work is running. Stop previews the affected turns, children, runs
-and owned work before confirmation. The palette also offers a repository-scoped
-stop, **Archive ended tasks in this workspace** and **Mark all read**. Mark all
-read asks for confirmation because it cannot be undone. Collapsed groups are
-excluded from Select all; selection shortcuts do not act through dialogs or menus.
+A conversation can count in several views. Unlinked PRs and Tars requests blocked before task creation have their own rows. You can answer across repositories when the host can verify the request. If delivery is uncertain, check the task before retrying.
 
-**Archive** excludes live turns, pending approvals or questions, running children
-and running runs. Archive and Undo preserve the workspace you are viewing.
-**Delete permanently** requires archiving first, so Archive's Undo is available
-before deletion. Only archived tasks without live work or pending requests can
-be deleted. Protected tasks are skipped. The confirmation names the eligible
-count and warns that deletion cannot be undone; Cancel receives focus. Ended
-children retain their content as independent tasks. Deleting a child preserves
-its parent's history. In **Task History**, select multiple tasks to **Restore
-(n)** or **Delete permanently (n)** together.
-
-Tree and Table optionally **Group by status**: **Needs you**, **Working**,
-**Ready for review**, **Idle**, then **Ended**. Finished work with unread results
-or open pull-request states is ready for review. Group headers show counts and
-select their visible tasks. The grouping choice is saved; repository grouping
-stays the default.
-
-
-Fleet View collects tasks from every workspace in the order you should act on them. The sidebar's **Work queue** view uses the same order.
-In the Work queue, right-click a workspace row or open its **⋮** menu to settle, snooze, or bring the workspace back to the queue.
-
-```pipeline "What to look at first"
-! Action required | Things you must answer: questions, approvals, failures, stage sign-offs
-In progress | The AI is working, or a run is waiting
-In review | A result is ready, or there is a PR
-Idle | Tasks with nothing to do right now
-@caption This is a priority order, not a flow. Fleet View and the Work queue list lanes top to bottom in this order.
-```
-
-| Lane            | What lands there                                                     |
-| --------------- | -------------------------------------------------------------------- |
-| Action required | Questions, approvals, failed runs, stage sign-offs, blocked or stuck runs |
-| In progress     | Tasks whose turn is running or whose run is waiting                  |
-| In review       | Tasks with a ready result, a PR, or no updates for a while           |
-| Idle            | Tasks with nothing to do                                             |
-
-Approve right in the row with **Allow** and **Deny** (Cmd/Ctrl+Enter or A, and D), and answer short questions by picking an option. **Always allow** is in the expanded panel. Work Tars holds is marked **Tars**; its expanded panel offers **Pause** and **Take over**, which go through Tars and are recorded in the Tars conversation, and shows why if Tars refuses. Tars work that waits on you also gets its own rows in **Action required**: **Tars decision** for a decision waiting on you (confirm a single proposal in the row; a question or an unverified completion has **Open in Tars**), and **Tars blocked** when Tars could not finish the work, which stays until it is resolved. The **Table** view has an **Owner** column (Tars, Agent run or You), and the **Owner** menu in the toolbar narrows Tree and Table to one owner. **Show in Fleet** from Tars opens this view on that task with its panel expanded, clearing only a filter that hid it. Rows also offer Open, Mark read, Dismiss, Open PR and Snooze. When a row leaves after one of these, focus moves to the next row, and the **Action required** count reads as a sentence such as "2 waiting on you". J and K move between rows like the arrow keys. A wait's age turns to the warning color after an hour and the failed color after a day.
-Below the band, the activity filter and the **Tree** / **Cards** / **Table** switch each take one Tab stop and change with the arrow keys. While a filter or search narrows the board, its chips appear under the toolbar; remove one, or use **Clear all**.
-
-Below that band, the board opens on **Tree**. Each open task is an agent card with its status, model, the tools it used and what it is doing, under a line that counts agents, running ones, the ones that need you, and the reported cost. A task whose subagents you opened in the Task panel also counts the files its subagents changed in common. Select a card (or press Enter) to see its subagents beside it, or below it in a narrow window. A waiting subagent offers **Answer** and a failed one **Open**; both open its own task. **Cards** shows one card per workspace and **Table** one row per task. When a workspace's Run waits for PR checks and Stave has read that pull request, its card offers **Open PR #128 checks in browser**, which opens that pull request's Checks page from the repository Stave read it in; select a column header to sort by it (again to reverse, a third time for the Work queue order). If you used Cards before, Fleet switches to Tree once after the update; the layout you pick after that is kept.
-Each pending question or approval gets its own row and counts separately in **Action required**, even when several come from the same task.
-
-Screens: [Fleet View](https://github.com/sendbird/stave/blob/main/docs/screenshots/guide/en/fleet.png)
+Screens: [Bridge](https://github.com/sendbird/stave/blob/main/docs/screenshots/guide/en/fleet.png) · [Review an approval in Radar and Bridge](https://github.com/sendbird/stave/blob/main/docs/screenshots/guide/en/bridge-attention.png)
 
 ## Notifications and issues
 
@@ -1362,6 +1412,15 @@ When Stave reopens, requests that can no longer be answered move to history. Req
 
 - **Notifications** in the top bar collect questions, approvals and completions. The bell and Dock badges count tasks with a live action for you. An agent run notifies once each for a sign-off request, blocked, stuck and completed. Choose **Allow once** or **Deny** (Cmd/Ctrl+Enter or A, and D) for approvals; the row shows the request's summary and command first, and a risk-flagged or long request offers only **Deny** and **Open task**. Click a choice on a short question with up to four fixed options. Use **Open task** for longer questions, multi-step questions, multiple selections, typed answers, and persistent approvals. A sent answer is confirmed briefly before the row moves to History. Unavailable requests move to History without an answer, and delivery errors offer **Open task**. **Answer from notifications** in Desktop Notifications controls these shortcuts. New notices also show as toasts at the top-center. Branch status notices appear at the bottom-right, above the composer and the status bar.
 - **Issues** in the top bar lists the Crane and Jira issues assigned to you; **Assign to agent** opens Kickoff from the list, board or detail pane. You can edit the instruction before starting. Stave attaches the issue description, reproduction steps and linked PRs as reference material. If the list is newer, Stave refreshes the detail. If current detail is unavailable, it attaches the issue summary and any PR links available in the list. Connect them in **Settings > Integrations > Issues**. **Filter** opens one searchable list of source, status, priority, project and label values, and **Updated** beside it keeps tickets updated today or in the last 7, 30 or 90 days or this month; the applied filters show as chips you remove one at a time or with **Clear all**, beside the number of matching issues. For a bug with an existing fix PR, ask the agent to try the reporter’s original steps on the PR base and head and report both revisions and results.
+From the workspace row menu, choose **Pause completion alerts for 1 hour**.
+The bell keeps completed turns and agent runs. Pop-ups and sounds for those
+successes pause on this device. Questions, approvals, blockers and failures
+still notify you. Reopen the menu to check the end time or resume early.
+
+When you are already looking at the completed answer at the bottom of the
+active conversation, Stave skips that turn's in-app toast. Scrolling back,
+covering the answer, or switching to a different task keeps the toast.
+
 Screens: [Notification bell](https://github.com/sendbird/stave/blob/main/docs/screenshots/guide/en/notifications.png)
 
 ## Activity outside Stave
@@ -1385,16 +1444,18 @@ Screens: [Notification bell](https://github.com/sendbird/stave/blob/main/docs/sc
 | Command palette   | Cmd/Ctrl+Shift+P                                           | Search app actions, tasks and settings. Scope: **This workspace** or **All repositories** |
 | Go to file        | Cmd/Ctrl+P                                                 | Open a workspace file by name                                                         |
 | Search in files | Cmd/Ctrl+Shift+F | Search the current workspace for literal text or a pasted multiline block. Editing or clearing the query stops the previous search. Switching workspaces clears the search. **Result limit reached** means some matches or preview text were omitted. |
-| Workspace Tools   | **Workspace Tools** in the right panels, Cmd/Ctrl+K then S | Saved commands, processes such as dev servers, and triggers, stored in `.stave/scripts.json` |
+| Runner   | **Runner** in the right panels, Cmd/Ctrl+K then S | Saved commands, processes such as dev servers, and triggers, stored in `.stave/scripts.json` |
 | Lens              | Lens in the right panels, Cmd/Ctrl+K then L                | A built-in browser tab. **Pick element** and **Visual comments** add page context to the task draft |
 | Information panel | **Information** in the right panels, Cmd/Ctrl+K then I     | Todos, notes, links, documents, memory. **Create task** from a link row               |
-| Scratch           | **Scratch** in the right panels                            | Results shows HTML, images, Markdown and files in `artifacts/`. Choose a type or select **All files** for screenshots, logs, command output and JSON an agent saved to `.stave/scratch/`, newest first, with a live preview. Lens screenshots land in `.stave/scratch/lens/`; sub-agents' files are grouped under **Sub-agent <id>**. For Claude sub-agents, Stave names the scratch folder using the agent type and a short hash. A dot on the button means files arrived that you have not seen. Expand the preview for more space or zoom into an image. Read long Markdown in sections and open larger HTML on demand (up to 10 MiB). A log over 256 KB shows only its end; **Open in editor** shows all of it. Right-click a row or use the paperclip for **Attach to message**. In a project's main checkout, files older than 30 days are removed automatically |
+| Scratch           | **Scratch** in the right panels                            | On desktop, **Save a copy** saves the full file outside the workspace before archival. File icons identify types in the list and preview. Use **Hide file list** for more room. If the selected file disappears, another file will not be attached in its place. Results shows HTML, images, Markdown and files in `artifacts/`. Choose a type or select **All files** for screenshots, logs, command output and JSON an agent saved to `.stave/scratch/`, newest first, with a live preview. Lens screenshots land in `.stave/scratch/lens/`; sub-agents' files are grouped under **Sub-agent <id>**. For Claude sub-agents, Stave names the scratch folder using the agent type and a short hash. A dot on the button means files arrived that you have not seen. Expand the preview for more space or zoom into an image. Read long Markdown in sections and open larger HTML on demand (up to 10 MiB). A log over 256 KB shows only its end; **Open in editor** shows all of it. Right-click a row or use the paperclip for **Attach to message**. In a project's main checkout, files older than 30 days are removed automatically If you switch tasks or workspaces while a file is being attached, Stave cancels the attachment. Select the file again in the intended task. Sent Scratch files show the filename above its folder. |
 | Inline HTML pages | Shown by an agent in the conversation                      | See charts, tables and mockups in the chat; **View source**, **Save as HTML file**    |
 | Data views        | Shown by an agent in the conversation                      | Tables, charts, stat tiles, timelines and heatmaps drawn in your theme; sort, **Filter rows**, page and **Export CSV** a table |
 | Standalone CLI    | **Open Standalone CLI** in the top bar                     | Opens a CLI outside any workspace; set its folder in Settings > General              |
 | MCP               | Settings > MCP                                             | **Shared with all providers** for Stave sessions. **Add server** for provider files. **Local MCP Server** for Stave tools. |
 
 To start a new piece of work in the same workspace, open the section menu at the top of the Information panel (**Configure information panel sections**) and choose **Reset panel…**. Every section that has content starts checked, with its item count: **Shared instructions** (including an unsaved draft), todos, notes, each kind of link, custom fields and **Plans**. Clear a box to keep that section. **Reset** clears the checked sections. Plan files are not deleted: they move to `.stave/context/plans/archive/<timestamp>/` and leave the list. Select **Undo** in the notice that follows to put the contents and the plan files back; a plan file you recreated with the same name in the meantime is kept. An agent can do the same reset with the `stave_reset_workspace_information` tool. It asks for your approval unless the provider's Mode Preset lets the AI act without asking, and its reset has no **Undo**.
+
+To copy part of a table in a reply, choose **Select cells** and pick the first cell. Shift-click another cell or press Shift with an arrow key to extend the range, then use the copy button. Sorting, searching or changing pages clears the selection.
 
 Agents show a data view without being asked when a reply holds a table, numbers across groups or over time, headline metrics or a schedule, and an inline HTML page when it explains a flow, architecture or layout or needs a bespoke or interactive page. A data view holds its data inline (up to 256 KB; a table up to 500 rows, 10 per page) and runs nothing; a `stave-view` code block in a reply draws the same view. Page text starts at 14 pixels, the size of the reply around it. A tool from an MCP server you added can show its own view in its tool row; **Show text result** in the view's header opens the tool's plain text result with **Copy**, and it opens by itself when the view has no data to draw, such as after a failed call. Inline HTML pages accept up to 5,120,000 characters, including the agent’s pre-display check. Workspace `.html` and `.htm` file previews accept up to 10 MiB (10,485,760 bytes) without a dev server; the editable limit for other text files is 1 MiB.
 
@@ -1430,7 +1491,7 @@ While drafting a visual comment, use Cmd/Ctrl+click to select up to eight elemen
 
 An empty Lens lists **Running in this workspace**, the servers this workspace's own processes listen on; select one to open it. A reopened Lens tab whose page did not load offers **Try the original address again** in the same tab. When you compare sent feedback at a different page size, **Match W×H and check again** resizes to a preset width first. In Review, a saved Lens check offers **Show comparison** for the earlier record and **Check the current screen again**, which opens the page in Lens only while this workspace's own server serves that address; otherwise it says why, and the earlier verdict never applies to the new screen. A visual comment stays with the task you made it in, even if you switch tasks before its capture finishes.
 
-Screens: [Command palette](https://github.com/sendbird/stave/blob/main/docs/screenshots/guide/en/command-palette.png) · [Workspace Tools](https://github.com/sendbird/stave/blob/main/docs/screenshots/guide/en/workspace-tools.png) · [Information panel](https://github.com/sendbird/stave/blob/main/docs/screenshots/guide/en/information-panel.png) · [Lens toolbar](https://github.com/sendbird/stave/blob/main/docs/screenshots/guide/en/lens.png) · [Settings > MCP](https://github.com/sendbird/stave/blob/main/docs/screenshots/guide/en/settings-mcp.png)
+Screens: [Command palette](https://github.com/sendbird/stave/blob/main/docs/screenshots/guide/en/command-palette.png) · [Runner](https://github.com/sendbird/stave/blob/main/docs/screenshots/guide/en/workspace-tools.png) · [Information panel](https://github.com/sendbird/stave/blob/main/docs/screenshots/guide/en/information-panel.png) · [Lens toolbar](https://github.com/sendbird/stave/blob/main/docs/screenshots/guide/en/lens.png) · [Settings > MCP](https://github.com/sendbird/stave/blob/main/docs/screenshots/guide/en/settings-mcp.png)
 
 ```callout tip "Keep the Local MCP Server on"
 The AI can use Stave features such as the Information panel, workspace documents, schedules and Lens only while **Settings > MCP > Local MCP Server** is on. Agent runs need it too.
@@ -1440,9 +1501,11 @@ In **Settings > Browser > Lens > Site tools (WebMCP)**, allow agents to run tool
 With Lens CDP tools enabled, loopback addresses and active Orbit service hosts for the current workspace skip approval by default. Change this in **Settings > Browser > Lens > Developer Mode > Advanced options** under **Skip CDP prompts for local development**. When prompted, **Allow once** grants access in that workspace for 15 minutes after the last CDP action on that host.
 ```
 
-In the Stave checkout, you can copy the decision and Lens journey commands from `config/workspace-check-candidates.json` into Workspace Tools and select them as workspace checks. They run the desktop app with local fixtures and check both successful behavior and recovery or refusal.
+In the Stave checkout, you can copy the decision and Lens journey commands from `config/workspace-check-candidates.json` into Runner and select them as workspace checks. They run the desktop app with local fixtures and check both successful behavior and recovery or refusal.
 
-In the desktop app, **Workspace Tools > Processes > Listening ports** shows local servers associated with the workspace, even when an agent or terminal started them directly. Check the bind address and process name, then select **Open in Lens**. **Owned by Stave** identifies a registered terminal or script. **Inferred** uses the process's working directory or a parent process.
+In **Runner**, use **Services & commands** to search for and run a service or command. Closing the panel leaves it running. **Command history** shows the latest output of finished entries.
+
+In the desktop app, **Runner > Services & commands > Listening ports** shows local servers associated with the workspace, even when an agent or terminal started them directly. Check the bind address and process name, then select **Open in Lens**. **Owned by Stave** identifies a registered terminal or script. **Inferred** uses the process's working directory or a parent process.
 
 Lens opens only in the desktop app. Closing a CLI tab ends its process.
 
@@ -1527,12 +1590,14 @@ Screenshot links point at the `main` branch on GitHub. Once re-captured screensh
 
 Press Cmd+F / Ctrl+F while focused in the conversation or its composer, or hover the transcript and choose the search button in its top-right corner. The find bar floats over the transcript and does not move messages. Enter at least two characters. It combines loaded messages, including unsaved streaming text and older inline snapshots, with local index hits for unloaded history and readable tool summaries. Each message appears once. Thinking and raw tool payloads are excluded. Selecting a match loads its history window automatically; **Load newer messages** moves forward again. Enter and Shift+Enter move between matching messages. The selected message stays selected after backfill completes. Sending a message or choosing **Back to latest** returns to the live transcript.
 
+In **All repositories**, filter by repository name or path and by the last 7 or 30 days. This limits task results by last activity and message matches by message time. Messages with no recorded time appear only under **Any time**. Commands remain available regardless of these filters.
+
 The command palette shows **In messages** after you type two characters, below
 title results. It searches user messages, assistant replies and readable tool
 summaries across registered repositories, with Korean and partial-word matching.
 Results include highlighted snippets, match counts, last activity and labels for
 archived and delegated tasks. Enter opens the matching message, even in older
-history. Archived tasks remain read-only with an **Archived · Restore** banner until you restore them. In Fleet, enable **Include message text** to search the same content.
+history. Archived tasks remain read-only with an **Archived · Restore** banner until you restore them.
 An indexing progress notice appears while existing history is being prepared.
 Content stays local and is never sent to a provider by search.
 
@@ -1540,7 +1605,7 @@ In a terminal, Cmd+F / Ctrl+F searches the retained terminal buffer. Enter and S
 
 If a terminal or CLI view stops responding during heavy output, the command can continue running. The view shows a notice that some live output may be missing.
 
-Closing Fleet, Agents, Schedules, Issues, or AI usage returns to the previous view. F6 and Shift+F6 cycle window regions. The sidebar view switch has text labels. Fleet without repositories offers Open repository.
+Closing Bridge, Agents, Schedules, Issues, or AI usage returns to the previous view. F6 and Shift+F6 cycle window regions. The sidebar view switch has text labels. Bridge without repositories offers Open repository.
 
 When saving conflicts with a file changed on disk, use Compare, Keep mine, or Reload from disk in the editor banner. Saving again does not overwrite disk silently. Chat and Review diffs follow your diff display setting and collapse unchanged lines. Settings aligns short controls at the end of each row, and older changelog releases are collapsed. Markdown previews wrap paragraphs normally and offer highlighted code with copying.
 
@@ -1564,7 +1629,7 @@ workspace, stays a link to the original.
 The preview states whether the agent reported actual component rendering,
 example data, a capture, or no source. This label is not independent verification.
 A saved comparison does not need a server and cannot access a backend. If an
-existing Workspace Tools process was linked, use **Start real app**, then
+existing Runner process was linked, use **Start real app**, then
 **Open real app** to visit its URL. Login, backend and workspace availability
 still matter; starting a process does not prove the app is ready. If it fails,
 continue viewing the saved comparison. Stave never starts the process merely
@@ -1586,8 +1651,7 @@ and in-use blockers. A merged PR counts only when its head commit matches the
 current local branch tip. An unknown status stays unknown, and a partial size
 is a lower bound. The preview changes no worktrees, files or branches.
 
-Open **Clean up workspaces** from the command palette, a repository menu or
-the Fleet header. Review all repositories, suggested workspaces and branches,
+Open **Clean up workspaces** from the command palette or a repository menu. Review all repositories, suggested workspaces and branches,
 blockers and optional disk sizes. The dialog shows when it is checking
 workspaces or scanning disk usage. Choose **Cancel checks**, **Cancel scan**,
 or close the dialog to stop the read. During a batch action, choose **Stop
@@ -1679,7 +1743,7 @@ workspaces**. Turn on **Tidy automatically** in the same menu or in **Settings
 default. Pull request evidence needs the GitHub CLI; without it, Tidy uses Git
 evidence only.
 
-Archived workspace history remains available in message search. Archived hits open read-only; Restore restores the workspace before editing. Bulk task archive skips archived workspaces until restored. Cleanup refuses work with unfinished turns, running children or active runs.
+Archived workspace history remains available in message search. Archived hits open read-only; Restore restores the workspace before editing. Bulk task archive skips archived workspaces until restored. Cleanup refuses work with unfinished turns, running children or active runs, and names what holds a workspace: work that is executing, waiting for you, paused or taken over, an open pull request, or a publish that did not finish. After the workspace's pull request merges the commit its branch is on, waiting or paused work and a failed publish no longer hold it. When only waiting or paused work refuses an archive, **Archive anyway** archives it and keeps the branch, the history and the work's record; it never overrules executing work, unsaved or unpushed changes or an open terminal.
 
 **Left by sub-agents** lists the worktrees Claude Code sub-agents left at
 `<project>/.claude/worktrees/agent-<id>`: "Worktrees left by Claude Code
@@ -1710,7 +1774,7 @@ workspace cleanup dialog.
 ### Global agent turn limit
 
 Settings → Providers → **Run at most N agent turns at once** is off by default.
-Enable it and choose 1–16. Tasks and Fleet show the queue position while waiting.
+Enable it and choose 1–16. Tasks and Bridge show the queue position while waiting.
 User messages go before automatic starts; starts within each group stay in order.
 Stop removes a queued start. After a restart, a message you sent returns to its
 composer queue as **Waiting to send (restored)** for you to send or discard;
@@ -1722,7 +1786,7 @@ Existing feature limits still apply.
 ## Find tools and return to unread tasks
 
 The command palette includes Compare models, Schedules, Clean up workspaces,
-Fleet View, Agents, Performance, Resource Manager and Secret requests, with
+Bridge, Agents, Performance, Resource Manager and Secret requests, with
 short descriptions. Resource Manager also opens from Settings > General
 without Developer mode.
 
@@ -1731,13 +1795,20 @@ mid-turn steering. It stays off until you enable it.
 Close a hint with its × button and it stays closed. Settings > General >
 Feature tips turns all hints off.
 
-A dot on a task tab, sidebar task or Fleet row means there is unseen completion,
+A dot on a task tab or sidebar task means there is unseen completion,
 failure or attention. Open the task to read it. Mark as unread keeps it for
-later; Mark as read clears its read indicators. Fleet can apply these actions
-to the selected tasks from the selection's More menu. The notification count
+later; Mark as read clears its read indicators. The notification count
 follows the same mark. Reading does not approve requests or accept results.
 Output reading and task reading share the latest result's saved read mark,
 so they stay in sync after a restart.
+
+In **Repositories**, collapse a project to see how many tasks are waiting
+for an answer, approval or sign-off. Select the number to open the most
+urgent request. Two requests for the same task count once here. Expand the
+project to see its full set of alerts.
+
+A filled task pin keeps the task marked after you read it. Pinning does
+not change its execution or review status.
 
 Pin tasks in Task History or the sidebar. Task History lists pinned tasks
 first and otherwise uses recent activity. Drag a task or press Alt + Up/Down
@@ -1749,4 +1820,4 @@ also says how many and whether they are paused, for example "2 queued ·
 paused", and the task's row shows its count once expanded. Task pins and tab
 pins are separate.
 
-If an independent review is blocked, Tars can send recovery guidance to that review while preserving its model, permissions and remaining budget. A provider usage limit saves a resume reservation. If the reset time is unknown, Stave checks usage every five minutes and resumes only when headroom is confirmed. Your manual pauses, takeovers, approvals and daily limits still require your action.
+If an independent review is blocked, Tars can send recovery guidance to that review while preserving its model, permissions and remaining budget. A provider usage limit saves a resume reservation. If the reset time is unknown, Stave checks usage every five minutes and resumes only when headroom is confirmed. A Run paused at the daily limit also resumes once the limit clears. Your manual pauses, takeovers and approvals still require your action.

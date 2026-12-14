@@ -24,6 +24,11 @@ export const enhancementFixtures = [
     draft: "검색 결과가 늦게 떠. 디바운스와 요청 취소 중 뭘 할지 비교하고 추천해줘. 로딩 표시 방식은 내가 결정할게.",
     context: {},
   },
+  {
+    id: "ko-review-label", language: "ko",
+    draft: "‘리뷰 다시 실행’을 영어 버튼 이름으로 번역해 줘. 버튼 문구만 줘.",
+    context: {},
+  },
 ] as const;
 
 export const enhancementRubric = [
@@ -31,6 +36,7 @@ export const enhancementRubric = [
   "Clarity: makes the outcome and any requested steps easy to understand.",
   "Method: where appropriate, points to first-hand evidence, a fitting technique and an independently observable check.",
   "Decision ownership: separates choices that evidence can settle from choices reserved for the user.",
+  "For a wording-only request, mark added implementation or review steps as a faithfulness failure. Extra length earns no credit.",
   "For each candidate score each dimension 0 (violated), 1 (partial), 2 (meets), or N/A. Cite the output. Record scores before opening the key.",
 ];
 

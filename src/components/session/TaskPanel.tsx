@@ -1,3 +1,8 @@
+import { ChevronDown, ChevronRight, Network, Terminal } from "lucide-react";
+import { Button } from "@/components/aui/components/Button";
+import { AgentRunDecisionLog } from "@/components/agent-runs/AgentRunDecisionLog";
+import { TaskRunHistory, useLinkedTaskRun } from "./TaskRunHistory";
+import { TaskRunPicker } from "./TaskRunPicker";
 import { TaskTurnPlan } from "./TaskTurnPlan";
 import { i18n, useTranslation } from "@/i18n";
 import * as stylex from "@stylexjs/stylex";
@@ -59,7 +64,7 @@ export function selectTaskPanelSettled(taskId: string, followsSettledTurn: boole
 }
 
 /** The record views under the summary, in the order their tabs are drawn. */
-export const TASK_PANEL_SECTIONS = ["activity", "steps", "subagents", "background", "outputs"] as const;
+export const TASK_PANEL_SECTIONS = ["steps", "outputs", "activity"] as const;
 export type TaskPanelSection = (typeof TASK_PANEL_SECTIONS)[number];
 
 function isTaskPanelSection(value: unknown): value is TaskPanelSection {
@@ -72,10 +77,6 @@ function taskPanelSectionLabel(section: TaskPanelSection) {
       return i18n.t("session:taskPanel.activity");
     case "steps":
       return i18n.t("session:taskPanel.steps");
-    case "subagents":
-      return i18n.t("session:taskPanel.subagents");
-    case "background":
-      return i18n.t("session:backgroundTasks.title");
     case "outputs":
       return i18n.t("session:taskPanel.outputs");
   }
@@ -85,8 +86,8 @@ function taskPanelSectionLabel(section: TaskPanelSection) {
  * The right rail's Task panel, one scrolling column read top to bottom: where
  * the task stands (one line, from the one status function), what the user
  * must do when something waits on them, the result or why it stopped, the
- * conditions still open, then the record views (activity, steps, subagents,
- * background work and outputs) one tab at a time. A caption under the bar
+ * conditions still open, then the record views (overview, outputs and
+ * activity) one tab at a time. A caption under the bar
  * names the task and its workspace, so switching tasks never leaves the panel
  * ambiguous.
  */
@@ -103,7 +104,7 @@ export function TaskPanel() {
   const runFocus = useAppStore((state) => state.focusAgentRunRequest?.taskId === taskId ? state.focusAgentRunRequest : null);
   const localRun = useAgentRunsStore((state) => runFocus ? state.details[runFocus.agentRunId] : undefined);
   const fleetRun = useFleetAgentRunsStore((state) => runFocus ? state.details[runFocus.agentRunId] : undefined);
-  const agentRun = localRun ?? fleetRun ?? latestAgentRun;
+  const linked = useLinkedTaskRun(workspaceId, taskId, runFocus, localRun ?? fleetRun ?? (latestAgentRun?.agentRun.id === runFocus?.agentRunId ? latestAgentRun : undefined));
   if (!workspaceId || !taskId || !task) {
     return <TaskPanelEmpty hasWorkspace={Boolean(workspaceId)} />;
   }
@@ -116,8 +117,9 @@ export function TaskPanel() {
       managed={isTaskManaged(task)}
       taskTitle={untitledTaskTitle(task.title)}
       workspaceLabel={workspaceLabel}
-      agentRun={agentRun}
-      runFocus={runFocus?.agentRunId === agentRun?.agentRun.id ? runFocus : null}
+      agentRun={latestAgentRun}
+      runFocus={runFocus}
+      linkedRun={linked}
     />
   );
 }
@@ -137,13 +139,10 @@ export function selectTaskPanelWorkspaceLabel(
   });
 }
 
-/**
- * The panel for one task. It owns the turn the panel follows: picking an
- * earlier turn under Activity moves the title and the state to that turn. It
- * opens on Activity, so a task whose last work failed shows that failure; a
- * request to focus a run moves it to Steps. Only the selected tab's view is
- * mounted, so each record view reads its own records while it is on screen.
- */
+// Session-only choices, bounded independently of the workspace history.
+const lastSections = new Map<string, TaskPanelSection>();
+
+/** The turn picker belongs to Activity. It never changes the run in Overview or Outputs. */
 export function TaskPanelView(props: {
   workspaceId: string;
   taskId: string;
@@ -154,13 +153,22 @@ export function TaskPanelView(props: {
   taskTitle: string;
   workspaceLabel: string;
   agentRun: AgentRunDetail | undefined;
+  linkedRun?: AgentRunDetail | null;
   runFocus?: AppState["focusAgentRunRequest"];
 }) {
   useTranslation();
   const { workspaceId, taskId, repositoryPath, agentRun } = props;
   const history = useTaskTurnHistory(workspaceId, taskId);
   const [selectedTurnId, setSelectedTurnId] = useState<string | null>(null);
-  const [section, setSection] = useState<TaskPanelSection>("activity");
+  const taskKey = JSON.stringify([workspaceId, taskId]);
+  const [section, setSection] = useState<TaskPanelSection>(() => lastSections.get(taskKey) ?? "steps");
+  const [expanded, setExpanded] = useState({ subagents: false, background: false });
+  const { runFocus, linkedRun } = props;
+  const historical = Boolean(runFocus && runFocus.agentRunId !== agentRun?.agentRun.id);
+  const [openedFor, setOpenedFor] = useState<AppState["focusAgentRunRequest"]>();
+  const focusingRun = Boolean(runFocus && runFocus !== openedFor);
+  const shownSection = focusingRun ? "steps" : section;
+  const turnSelection = shownSection === "activity" && !historical ? selectedTurnId : null;
   const liveTurnId = useAppStore((state) => state.activeTurnIdsByTask[taskId] ?? null);
   const prInfo = useAppStore((state) => state.workspacePrInfoById[workspaceId]);
   // Strings and a primitive: equal across text deltas, so they re-render nothing.
@@ -176,7 +184,7 @@ export function TaskPanelView(props: {
     describeTaskActivityNow(state.providerTurnActivityByTask[taskId], state.activeTurnIdsByTask[taskId] ?? null),
   );
   const [messages, activity, retained] = useAppStore(
-    useShallow(selectTaskPanelSettled(taskId, selectedTurnId !== null)),
+    useShallow(selectTaskPanelSettled(taskId, turnSelection !== null)),
   );
   const pending = useMemo(() => parseTaskPendingRequests(pendingKey), [pendingKey]);
   const now = useNow(Boolean(agentRun && isActiveAgentRunState(agentRun.agentRun.state)));
@@ -190,28 +198,42 @@ export function TaskPanelView(props: {
       history: turns,
       agentRun,
       prInfo,
-      selectedTurnId,
+      selectedTurnId: turnSelection,
       now,
       pending,
       livePending,
     }),
     // The state's reasons and labels are translated.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [messages, liveTurnId, activity, retained, turns, agentRun, prInfo, selectedTurnId, now, pending, livePending, i18n.language],
+    [messages, liveTurnId, activity, retained, turns, agentRun, prInfo, turnSelection, now, pending, livePending, i18n.language],
   );
   const runDetailsRef = useRef<HTMLDivElement>(null);
-  const [openedForNonce, setOpenedForNonce] = useState<number | undefined>();
-  const { runFocus } = props;
-  const focusingRun = Boolean(runFocus && runFocus.nonce !== openedForNonce);
-  const shownSection = focusingRun ? "steps" : section;
   useEffect(() => {
-    if (!focusingRun || !runFocus || !runDetailsRef.current) return;
-    setOpenedForNonce(runFocus.nonce);
+    if (!focusingRun || !runFocus || !runDetailsRef.current || (historical && linkedRun === undefined)) return;
+    setOpenedFor(runFocus);
     setSection("steps");
     runDetailsRef.current.scrollIntoView({ block: "nearest" });
     runDetailsRef.current.focus({ preventScroll: true });
-    if (runFocus.notificationId) void useAppStore.getState().markNotificationRead({ id: runFocus.notificationId });
-  }, [focusingRun, runFocus]);
+    if (runFocus.notificationId && (!historical || linkedRun)) {
+      void useAppStore.getState().markNotificationRead({ id: runFocus.notificationId });
+    }
+  }, [focusingRun, runFocus, historical, linkedRun]);
+  function choose(next: TaskPanelSection) {
+    setSection(next);
+    lastSections.delete(taskKey);
+    lastSections.set(taskKey, next);
+    if (lastSections.size > 100) lastSections.delete(lastSections.keys().next().value!);
+  }
+  function selectRun(agentRunId: string | null) {
+    const state = useAppStore.getState();
+    if (state.activeTaskId !== taskId || state.activeWorkspaceId !== workspaceId) return;
+    setSelectedTurnId(null);
+    choose("steps");
+    useAppStore.setState({
+      focusAgentRunRequest: agentRunId ? { taskId, agentRunId, nonce: (state.focusAgentRunRequest?.nonce ?? 0) + 1 } : null,
+    });
+  }
+  const older = linkedRun && historical ? <TaskRunHistory key={linkedRun.agentRun.id} detail={linkedRun} section={shownSection} /> : null;
   return (
     <div className={sx(styles.root)}>
       <RightRailPanelHeader>
@@ -236,16 +258,42 @@ export function TaskPanelView(props: {
           workspaceId={workspaceId}
           taskId={taskId}
           view={view}
+          historical={historical}
           activityNow={activityNow}
           agentRun={agentRun}
           onShowLatest={() => setSelectedTurnId(null)}
+          onShowHistory={!historical && shownSection !== "activity" ? () => {
+            setSelectedTurnId(null);
+            choose("activity");
+          } : undefined}
         />
+        <TaskRunPicker
+          workspaceId={workspaceId}
+          taskId={taskId}
+          current={agentRun}
+          selected={historical ? runFocus?.agentRunId : undefined}
+          linked={linkedRun}
+          onSelect={selectRun}
+        />
+        {historical && runFocus ? (
+          <div ref={runDetailsRef} tabIndex={-1} className={sx(styles.linked)} data-testid="task-linked-run">
+            <p role="status" className={sx(styles.notice)}>
+              {linkedRun ? i18n.t("session:taskPanel.pastRun", { id: runFocus.agentRunId })
+                : linkedRun === null ? i18n.t("session:taskPanel.missingRun") : i18n.t("session:taskResultReviews.taskResultReviews5")}
+            </p>
+            <Button size="xs" variant="secondary" onClick={() => {
+              if (useAppStore.getState().focusAgentRunRequest === runFocus) {
+                selectRun(null);
+              }
+            }}>{i18n.t("session:taskPanel.currentTask")}</Button>
+          </div>
+        ) : null}
         <Tabs
           variant="line"
           size="xs"
           value={shownSection}
           onValueChange={(value) => {
-            if (isTaskPanelSection(value)) setSection(value);
+            if (isTaskPanelSection(value)) choose(value);
           }}
           xstyle={styles.tabs}
           data-testid="task-sections"
@@ -257,43 +305,66 @@ export function TaskPanelView(props: {
               </TabsTrigger>
             ))}
           </TabsList>
-          <TabsContent value="activity" xstyle={styles.section}>
-            <TurnActivityHistory
-              workspaceId={workspaceId}
-              taskId={taskId}
-              history={history}
-              selected={selectedTurnId}
-              onSelect={setSelectedTurnId}
-            />
-          </TabsContent>
           <TabsContent value="steps" xstyle={[styles.section, styles.sectionPadded]}>
-            {agentRun ? (
-              <div ref={runDetailsRef} tabIndex={-1}><AgentRunPanel taskId={taskId} detail={agentRun} /></div>
-            ) : (
+            {historical ? older : (
               <>
-                <TaskTurnPlan taskId={taskId} />
-                <FlowPanel workspaceId={workspaceId} taskId={taskId} repositoryPath={repositoryPath} />
+                {agentRun ? (
+                  <div ref={runDetailsRef} tabIndex={-1}><AgentRunPanel key={agentRun.agentRun.id} taskId={taskId} detail={agentRun} /></div>
+                ) : (
+                  <>
+                    <TaskTurnPlan taskId={taskId} />
+                    <FlowPanel workspaceId={workspaceId} taskId={taskId} repositoryPath={repositoryPath} />
+                  </>
+                )}
+                <WakeUpSection workspaceId={workspaceId} taskId={taskId} />
+                {(["subagents", "background"] as const).map((name) => {
+                  const open = expanded[name];
+                  const Mark = name === "background" ? Terminal : Network;
+                  const Chevron = open ? ChevronDown : ChevronRight;
+                  const label = name === "background" ? i18n.t("session:backgroundTasks.title") : i18n.t("session:taskPanel.subagents");
+                  return (
+                    <div className={sx(styles.group)} key={name}>
+                      <Button
+                        variant="quiet"
+                        size="xs"
+                        xstyle={styles.disclosure}
+                        data-testid={`task-section-${name}`}
+                        aria-expanded={open}
+                        onClick={() => setExpanded((previous) => ({ ...previous, [name]: !previous[name] }))}
+                      >
+                        <Mark aria-hidden />{label}<Chevron aria-hidden />
+                      </Button>
+                      {open ? (
+                        <section aria-label={label}>
+                          {name === "background" ? (
+                            <BackgroundTasksSection workspaceId={workspaceId} taskId={taskId} />
+                          ) : repositoryPath ? (
+                            <SubagentsSection workspaceId={workspaceId} taskId={taskId} repositoryPath={repositoryPath} readOnly={props.managed} />
+                          ) : <p className={sx(styles.notice)}>{i18n.t("session:taskPanel.taskPanelView")}</p>}
+                        </section>
+                      ) : null}
+                    </div>
+                  );
+                })}
               </>
             )}
-            <WakeUpSection workspaceId={workspaceId} taskId={taskId} />
-          </TabsContent>
-          <TabsContent value="subagents" xstyle={[styles.section, styles.sectionPadded]}>
-            {repositoryPath ? (
-              <SubagentsSection
-                workspaceId={workspaceId}
-                taskId={taskId}
-                repositoryPath={repositoryPath}
-                readOnly={props.managed}
-              />
-            ) : (
-              <p className={sx(styles.notice)}>{i18n.t("session:taskPanel.taskPanelView")}</p>
-            )}
-          </TabsContent>
-          <TabsContent value="background" xstyle={[styles.section, styles.sectionPadded]}>
-            <BackgroundTasksSection workspaceId={workspaceId} taskId={taskId} />
           </TabsContent>
           <TabsContent value="outputs" xstyle={[styles.section, styles.sectionPadded]}>
-            <TaskResultReviews workspaceId={workspaceId} taskId={taskId} />
+            {historical ? older : <TaskResultReviews workspaceId={workspaceId} taskId={taskId} />}
+          </TabsContent>
+          <TabsContent value="activity" xstyle={[styles.section, historical && styles.sectionPadded]}>
+            {historical ? older : (
+              <>
+                <TurnActivityHistory
+                  workspaceId={workspaceId}
+                  taskId={taskId}
+                  history={history}
+                  selected={selectedTurnId}
+                  onSelect={setSelectedTurnId}
+                />
+                {agentRun && !turnSelection ? <AgentRunDecisionLog key={agentRun.agentRun.id} detail={agentRun} /> : null}
+              </>
+            )}
           </TabsContent>
         </Tabs>
       </div>
@@ -343,6 +414,16 @@ const styles = stylex.create({
     overflow: "hidden",
     textOverflow: "ellipsis",
   },
+  linked: {
+    display: "flex",
+    flexDirection: "column",
+    alignItems: "flex-start",
+    paddingInline: vars["--aui-space-12"],
+    gap: vars["--aui-space-8"],
+    overflowWrap: "anywhere",
+  },
+  group: { display: "flex", flexDirection: "column", minWidth: 0, gap: vars["--aui-space-8"] },
+  disclosure: { justifyContent: "flex-start", paddingInline: 0, width: "100%" },
   notice: {
     margin: 0,
     fontSize: vars["--aui-font-size-caption"],
@@ -355,7 +436,7 @@ const styles = stylex.create({
     gridTemplateColumns: "minmax(0, 1fr)",
   },
   // The strip stays at the top of the column while the selected view scrolls
-  // under it. A rail narrower than the five labels scrolls the strip sideways
+  // under it. A rail narrower than the three labels scrolls the strip sideways
   // instead of clipping Outputs. Like the Changes panel's view bar, a line
   // strip gets air above it and none below: its baseline is the divider
   // between the summary and the selected view.

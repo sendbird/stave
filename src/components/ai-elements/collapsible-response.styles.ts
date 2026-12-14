@@ -12,8 +12,7 @@ export const collapsibleResponseStyles = stylex.create({
   // The body owns the width so a fenced block scrolls inside it instead of
   // widening the panel.
   body: { alignSelf: "stretch", minWidth: 0, maxWidth: "100%" },
-  // Under eleven body lines at the panel scale; `collapsible-response.utils`
-  // only collapses answers that are always taller than this.
+  // The preview occupies a fixed amount of space even at larger reading sizes.
   bodyCollapsed: {
     maxBlockSize: "16rem",
     overflow: "hidden",

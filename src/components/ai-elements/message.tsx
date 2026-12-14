@@ -49,12 +49,7 @@ import { MathBlock } from "./math-block";
 import { RichCodeBlock } from "./rich-code-block";
 import { codeBlockLanguageLabel } from "./code-block-language";
 import { MESSAGE_BODY_LINE_HEIGHT } from "./message-styles";
-import {
-  scaleMessageCodeFontSize,
-  chatTypeScaleVars,
-  scaleMessageFontSize,
-  useMessageTextScale,
-} from "./message-text-scale";
+import { chatTypeScaleVars } from "./message-text-scale";
 import { PromptTokenChip } from "./prompt-token-chip";
 import { parsePromptTokenSegments } from "@/lib/prompt-token-chips";
 
@@ -179,8 +174,8 @@ export function MessageResponse({
   useTranslation();
   const [
     openFileFromTree,
-    settingsMessageFontSize,
-    settingsMessageCodeFontSize,
+    messageFontSize,
+    messageCodeFontSize,
     workspaceCwd,
   ] = useAppStore(
     useShallow(
@@ -195,15 +190,6 @@ export function MessageResponse({
         ] as const,
     ),
   );
-  const textScale = useMessageTextScale();
-  const messageFontSize = scaleMessageFontSize(
-    textScale,
-    settingsMessageFontSize,
-  );
-  const messageCodeFontSize = scaleMessageCodeFontSize(
-    textScale,
-    settingsMessageCodeFontSize,
-  );
   const content = typeof children === "string" ? children : "";
   const tokenSegments = useMemo(
     () =>
@@ -215,8 +201,10 @@ export function MessageResponse({
         : [],
     [content, tokenizePromptTokens],
   );
+  // Link tokens alone keep markdown: its link renderer already draws service
+  // badges, and switching to raw text would drop lists, emphasis and code.
   const hasPromptTokenSegments = tokenSegments.some(
-    (segment) => segment.type === "token",
+    (segment) => segment.type === "token" && segment.descriptor.kind !== "link",
   );
 
   function resolveFileLink(args: {

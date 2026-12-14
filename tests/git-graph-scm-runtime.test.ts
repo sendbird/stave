@@ -506,6 +506,18 @@ describe("commit detail runtime", () => {
 });
 
 describe("commit diff runtime", () => {
+  test("reads both sides of a rename without stripping filename whitespace", async () => {
+    const { calls, runCommand } = createRunner(() => ({ stdout: "contents" }));
+    await getScmCommitDiff(
+      { hash: HEAD_HASH, path: " new.ts ", oldPath: "old.ts " },
+      { runCommand },
+    );
+    expect(calls.map((call) => call.commandArgs)).toEqual([
+      ["show", `${HEAD_HASH}: new.ts `],
+      ["show", `${HEAD_HASH}^:old.ts `],
+    ]);
+  });
+
   test("accepts added or deleted files when one side of the diff exists", async () => {
     const { calls, runCommand } = createRunner((call) =>
       call.commandArgs[1]?.startsWith(`${HEAD_HASH}^:`)

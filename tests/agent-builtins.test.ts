@@ -68,8 +68,18 @@ describe("built-in agents", () => {
       "Validate",
       "Open draft PR",
       "Watch checks",
-      "Ready for review",
     ]);
+  });
+
+  test("Shipper stops at a draft and works on the change in its own workspace", () => {
+    const shipper = getBuiltinAgent("shipper")!;
+    // Assigning Shipper authorizes every stage it lists, so none of them may
+    // mark the pull request ready or merge it without a separate request.
+    const actions = shipper.workflow!.flatMap((stage) => stage.kind === "action" ? [stage.action.type] : []);
+    expect(actions).toEqual(["open-draft-pr", "watch-checks"]);
+    expect(shipper.workspace).toBe("same-workspace");
+    expect(shipper.description).not.toMatch(/auto-merge/i);
+    expect(shipper.instructions).toContain("Leave the pull request a draft.");
   });
 });
 

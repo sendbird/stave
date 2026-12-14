@@ -163,7 +163,7 @@
   },
   "sidebarPrimaryNav": {
     "globalViews": "전역 보기",
-    "fleetView": "Fleet 보기",
+    "fleetView": "브리지",
     "agentsAtWork": "에이전트, {{value1}}개 작업 중",
     "agents": "에이전트",
     "agent": "에이전트 {{value1}}{{value2}}",
@@ -172,7 +172,7 @@
     "agentsAtWork2": "에이전트 · {{value1}}개 작업 중",
     "needYou": ", {{value1}}개에 사용자 응답 필요",
     "atWork": ", {{value1}}개 작업 중",
-    "openFleetView": "Fleet 보기 열기"
+    "openFleetView": "브리지 열기"
   },
   "statusBarAccountSection": {
     "accountForNewTurns": "새 턴에 사용할 계정",
@@ -346,7 +346,7 @@
     "workspaceFiles": "워크스페이스 파일 ({{value1}}개)"
   },
   "topBarFleetAttention": {
-    "closeFleetView": "Fleet 보기 닫기"
+    "closeFleetView": "브리지 닫기"
   },
   "topBarIssues": {
     "closeIssues": "이슈 닫기",
@@ -525,9 +525,9 @@
     "goToLatestCompletedTurnTask": "최근 완료된 턴의 작업으로 이동",
     "jumpToTheTaskWithTheMost": "모든 워크스페이스에서 가장 최근 완료된 턴의 작업으로 이동합니다.",
     "jumpToTheNewestCompletedTaskRun": "최근 완료된 작업 실행으로 이동합니다.",
-    "openFleetView": "Fleet 보기 열기",
-    "openTheCrossWorkspaceAgentStatusView": "워크스페이스 전체 에이전트 상태 보기를 엽니다.",
-    "showAgentStatusAcrossWorkspaces": "모든 워크스페이스의 에이전트 상태를 표시합니다.",
+    "openFleetView": "브리지 열기",
+    "openTheCrossWorkspaceAgentStatusView": "여러 프로젝트의 대화를 열어 요청에 답하고 결과를 검토합니다.",
+    "showAgentStatusAcrossWorkspaces": "여러 프로젝트의 요청에 답하고 결과를 검토합니다.",
     "openSchedules": "일정 열기",
     "openWorkThatRunsOnItsOwn": "자동으로 실행되는 작업과 실행 기록을 엽니다.",
     "workThatRunsOnItsOwnAnd": "자동으로 실행되는 작업과 최근 결과.",
@@ -729,8 +729,8 @@
   "appShortcuts": {
     "goHome": "홈으로 이동",
     "clearTheActiveTaskSelectionAndReturn": "활성 작업 선택을 해제하고 홈 화면으로 돌아갑니다.",
-    "openFleetView": "Fleet 보기 열기",
-    "openTheCrossWorkspaceAgentStatusView": "워크스페이스 전체 에이전트 상태 보기를 엽니다.",
+    "openFleetView": "브리지 열기",
+    "openTheCrossWorkspaceAgentStatusView": "여러 프로젝트의 대화를 열어 요청에 답하고 결과를 검토합니다.",
     "openSchedules": "일정 열기",
     "openWorkThatRunsOnItsOwn": "자동으로 실행되는 작업과 실행 기록을 엽니다.",
     "openIssues": "이슈 열기",
@@ -833,8 +833,8 @@
   },
   "topBarAutomations.closeSchedules": "일정 닫기",
   "topBarAutomations.openSchedules": "일정 열기",
-  "topBarFleetAttention.closeFleet": "Fleet 보기 닫기",
-  "topBarFleetAttention.openFleet": "Fleet 보기 열기",
+  "topBarFleetAttention.closeFleet": "브리지 닫기",
+  "topBarFleetAttention.openFleet": "브리지 열기",
   "topBarBranchDropdown.switchBranch": "브랜치 전환",
   "workspaceAccountLimitIcon.limit": "{{provider}} 계정 한도에 도달함",
   "keybindings": {
@@ -867,7 +867,7 @@
     "entries": {
       "back": {
         "title": "뒤로 가기",
-        "description": "워크스페이스를 넘나들며 직전에 보던 작업, 파일, Lens 탭 또는 Fleet 같은 화면으로 돌아갑니다."
+        "description": "워크스페이스를 넘나들며 직전에 보던 작업, 파일, Lens 탭 또는 브리지 같은 화면으로 돌아갑니다."
       },
       "forward": {
         "title": "앞으로 가기",
@@ -903,15 +903,15 @@
       },
       "undo": {
         "title": "정리 또는 미루기 실행 취소",
-        "description": "실행 취소 알림이 아직 표시된 작업 대기열 변경을 되돌립니다. 텍스트 입력란은 자체 실행 취소를 유지합니다."
+        "description": "실행 취소 알림이 아직 표시된 레이더 변경을 되돌립니다. 텍스트 입력란은 자체 실행 취소를 유지합니다."
       },
       "fleetNext": {
         "title": "나를 기다리는 다음 항목",
-        "description": "Fleet 보기에서 나를 기다리는 다음 항목을 엽니다."
+        "description": "브리지에서 나를 기다리는 다음 항목을 엽니다."
       },
       "fleetClose": {
-        "title": "Fleet 보기 닫기",
-        "description": "한 단계씩 되돌아갑니다. 열린 패널을 닫고, 포커스된 행에서 나오고, 검색을 지운 뒤 Fleet 보기를 닫습니다."
+        "title": "브리지 닫기",
+        "description": "목록으로 돌아가고, 검색을 지운 뒤 브리지를 닫습니다."
       },
       "issuesNext": {
         "title": "다음 이슈",
@@ -1007,27 +1007,23 @@
       },
       "fleetRowAllow": {
         "title": "요청 한 번 허용",
-        "description": "승인 요청이 있는 Fleet 행이나 알림 행에 포커스가 있을 때 한 번 허용합니다."
+        "description": "승인 요청이 있는 알림 행에 포커스가 있을 때 한 번 허용합니다."
       },
       "fleetRowDeny": {
         "title": "요청 거부",
-        "description": "승인 요청이 있는 Fleet 행이나 알림 행에 포커스가 있을 때 거부합니다."
-      },
-      "fleetRowChoose": {
-        "title": "Fleet 질문에 응답",
-        "description": "짧은 질문이 있는 Fleet 행에 포커스가 있을 때 해당 번호의 옵션을 선택합니다."
+        "description": "승인 요청이 있는 알림 행에 포커스가 있을 때 거부합니다."
       },
       "fleetRowNext": {
-        "title": "다음 받은 항목 행",
-        "description": "Fleet 받은 항목이나 알림 목록의 다음 행으로 이동합니다."
+        "title": "다음 행",
+        "description": "브리지 대화 목록이나 알림 목록의 다음 행으로 이동합니다."
       },
       "fleetRowPrevious": {
-        "title": "이전 받은 항목 행",
-        "description": "Fleet 받은 항목이나 알림 목록의 이전 행으로 이동합니다."
+        "title": "이전 행",
+        "description": "브리지 대화 목록이나 알림 목록의 이전 행으로 이동합니다."
       },
       "fleetRowOpen": {
-        "title": "받은 항목 행 열기",
-        "description": "포커스된 행을 엽니다. Fleet에서는 제어 패널을, 알림 목록에서는 작업을 엽니다."
+        "title": "행 열기",
+        "description": "포커스된 행을 엽니다. 브리지에서는 대화를, 알림 목록에서는 작업을 엽니다."
       },
       "toggleTaskReview": {
         "title": "대화와 검토 전환",
@@ -1055,7 +1051,7 @@
       },
       "reviewNext": {
         "title": "다음 리뷰",
-        "description": "검토 화면에서 리뷰를 기다리는 다음 결과나 단계를 Fleet 순서대로 엽니다."
+        "description": "검토 화면에서 리뷰를 기다리는 다음 결과나 단계를 브리지 순서대로 엽니다."
       },
       "reviewPrevious": {
         "title": "이전 리뷰",
@@ -1063,19 +1059,19 @@
       },
       "fleetSelectionToggle": {
         "title": "포커스한 작업 선택 전환",
-        "description": "Fleet 또는 작업 기록에서 작업 행에 포커스가 있을 때 사용합니다."
+        "description": "작업 기록에서 작업 행에 포커스가 있을 때 사용합니다."
       },
       "fleetSelectionExtend": {
         "title": "작업 선택 범위 확장",
-        "description": "Fleet 또는 작업 기록에서 작업 행에 포커스가 있을 때 사용합니다."
+        "description": "작업 기록에서 작업 행에 포커스가 있을 때 사용합니다."
       },
       "fleetSelectionAll": {
         "title": "보이는 작업 모두 선택",
-        "description": "Fleet 또는 작업 기록에서 작업 행에 포커스가 있을 때 사용합니다."
+        "description": "작업 기록에서 작업 행에 포커스가 있을 때 사용합니다."
       },
       "fleetSelectionClear": {
         "title": "작업 선택 해제",
-        "description": "Fleet 또는 작업 기록에서 작업 행에 포커스가 있을 때 사용합니다."
+        "description": "작업 기록에서 작업 행에 포커스가 있을 때 사용합니다."
       }
     },
     "ui": {
@@ -1086,7 +1082,7 @@
       "settingsCardDescription": "모든 단축키를 한 목록에서 확인합니다. 목록은 읽기 전용이며, 아래의 Cmd/Ctrl+K 키는 직접 바꿀 수 있습니다.",
       "scope": {
         "workspace": "워크스페이스",
-        "fleet": "Fleet",
+        "fleet": "브리지",
         "tars": "Tars",
         "issues": "이슈",
         "schedules": "일정",
@@ -1172,7 +1168,7 @@
         "open": {
           "needsYou": "맡긴 일 목록의 확인 필요를 엽니다.",
           "running": "맡긴 일 목록의 진행 중을 엽니다.",
-          "finishedToday": "맡긴 일 목록의 끝남을 엽니다."
+          "finishedToday": "맡긴 일 목록에서 끝난 일을 봅니다."
         }
       },
       "examples": {
@@ -1227,13 +1223,17 @@
           "label": "끝난 작업 Draft PR 열기",
           "prompt": "date-picker 작업 Draft PR 올려 줘."
         },
+        "merge": {
+          "label": "Tars가 올린 PR 병합",
+          "prompt": "date-picker PR 검사 통과하면 병합해 줘."
+        },
         "clearConversation": {
           "label": "이 대화 정리",
           "prompt": "이 대화 정리해 줘."
         },
         "clearDone": {
           "label": "완료 목록 비우기",
-          "prompt": "끝남 목록의 끝난 일을 정리해 줘."
+          "prompt": "맡긴 일 목록에서 끝난 일을 정리해 줘."
         },
         "workspace": {
           "label": "할 일 기록하기",
@@ -1392,7 +1392,9 @@
           "workspace": "정보 수정됨",
           "open": "화면 열림",
           "bulkControl": "일괄 제어됨",
-          "cleanup": "정리됨"
+          "cleanup": "정리됨",
+          "merge": "병합됨",
+          "autoMerge": "자동 병합 켜짐"
         }
       },
       "delegateAgent": "에이전트: {{name}}",
@@ -1430,8 +1432,11 @@
       "retrying": {
         "timeout": "첫 시도가 너무 오래 걸렸습니다. Tars가 한 번 더 시도합니다.",
         "truncated": "첫 답변이 중간에 잘렸습니다. Tars가 한 번 더 시도합니다.",
-        "provider": "모델에 일시적인 문제가 있었습니다. Tars가 한 번 더 시도합니다."
+        "provider": "모델에 일시적인 문제가 있었습니다. Tars가 한 번 더 시도합니다.",
+        "model": "선택한 대화 모델을 쓸 수 없어 Tars가 프로바이더의 기본 모델로 답하는 중입니다."
       },
+      "answeredOnDefaultModel": "선택한 대화 모델을 쓸 수 없어 이 답은 프로바이더의 기본 모델이 썼습니다. Tars 설정에서 다른 대화 모델을 고를 수 있습니다.",
+      "noNextStep": "Tars가 이유나 다른 방법을 말하지 않았습니다. 내용을 더 적어 다시 보내거나 Tars 설정에서 다른 대화 모델을 고르세요.",
       "waiting": {
         "earlierAction": "이전 작업의 결과를 기다리는 중입니다. 늦어도 1분 안에 시작합니다.",
         "earlierAnswer": "이전 답변이 전달되기를 기다리고 있어요. 전달 여부와 관계없이 1분 안에 이 메시지를 시작합니다.",
@@ -1449,6 +1454,7 @@
     },
     "record": {
       "status": {
+        "awaitingConfirmation": "확인 대기 중",
         "applied": "적용됨",
         "pending": "처리 중",
         "rejected": "적용하지 않음"
@@ -1459,7 +1465,7 @@
           "click": "Tars에서 직접 한 일입니다",
           "key": "Tars에서 키보드로 직접 한 일입니다",
           "words": "대화에서 직접 답한 일입니다",
-          "fleet": "Fleet에서 직접 한 일입니다",
+          "fleet": "브리지에서 직접 한 일입니다",
           "task": "작업 화면에서 직접 한 일입니다",
           "drag": "대기열에서 직접 끌어 옮긴 일입니다"
         },
@@ -1521,7 +1527,9 @@
         "withdrawDone": "요청 철회됨",
         "started": "이미 시작된 요청입니다. 현재 실행의 제어 버튼을 사용하세요.",
         "withdrawUncertain": "시작 여부를 확인할 수 없습니다. 철회 여부를 확인할 때까지 요청을 보류합니다."
-      }
+      },
+      "merge": "PR 병합",
+      "autoMerge": "PR 자동 병합 켜기"
     },
     "execution": {
       "model": "실행 모델",
@@ -1552,14 +1560,16 @@
       "agentModelConflict": "이 에이전트는 지정한 실행 모델에서 실행할 수 없습니다. Tars 설정에서 자동이나 맞는 모델을 선택한 뒤 다시 요청하세요.",
       "agentOverCap": "이 에이전트는 Tars가 맡기는 작업에 허용된 권한보다 넓은 권한으로 실행되므로 이 작업을 시작하지 않았습니다.",
       "workingChangesUnavailable": "작업 중 변경 사항의 사본을 저장하지 못해 이 작업을 시작하지 않았습니다. 워크스페이스를 확인한 뒤 다시 요청하세요.",
-      "attachmentUnknown": "Tars가 메시지에 없는 첨부를 이 작업에 지정해 작업을 시작하지 않았습니다."
+      "attachmentUnknown": "Tars가 메시지에 없는 첨부를 이 작업에 지정해 작업을 시작하지 않았습니다.",
+      "outOfProfileScope": "이 저장소는 이 프로필의 범위 밖이라 작업을 시작하지 않았습니다. 이 저장소를 맡는 프로필에서 요청하거나, 여기서 이 프로필로 진행해 달라고 요청하세요."
     },
     "owner": {
       "label": "Tars",
       "observing": "Tars 관찰 중",
-      "observingHint": "직접 시작한 실행입니다. Tars는 실행을 지켜보고 Tars를 통해 적용한 조작을 기록합니다.",
+      "observingHint": "직접 시작한 실행입니다. Tars는 실행을 지켜보다가 실행이 끝나면 작업을 이어 갑니다.",
       "observingTakeControlHint": "내 실행을 일시 정지하고 Tars가 작업을 따라가지 않도록 합니다.",
-      "title": "Tars가 맡은 작업입니다. 멈추거나 직접 맡으면 Tars를 거쳐 Tars 대화에 기록됩니다.",
+      "title": "Tars가 맡은 작업입니다. 중지는 실행 중인 턴만 멈추고, 직접 맡으면 Tars를 거쳐 Tars 대화에 기록됩니다.",
+      "turnStopped": "턴을 멈췄습니다. 작업은 계속 Tars가 맡고, 이 Task에 다음 메시지를 보낸 뒤나 재개하면 이어 갑니다.",
       "withModel": "Tars · {{model}}",
       "fleetHint": "Tars가 맡은 작업입니다. 일시 정지와 직접 맡기는 Tars를 거쳐 Tars 대화에 기록됩니다.",
       "paused": "Tars가 이 작업을 일시 정지했습니다. Tars 대화에 기록됩니다.",
@@ -1573,6 +1583,13 @@
       "agentLockedHint": "에이전트를 바꾸면 Tars의 실행이 끝나므로 먼저 작업을 직접 맡으세요."
     },
     "tray": {
+      "compact": "한 줄로 보기",
+      "latest": "{{title}} · {{state}}",
+      "answerWork": "{{title}} 요청에 답하기",
+      "answers_other": "답하기 {{count}}건",
+      "requests_other": "요청 {{count}}건",
+      "toReview_other": "검토 대기 {{count}}건",
+      "recentDetails": "최근 활동과 세부 정보",
       "modelSelection": "선택된 모델과 추론 강도",
       "modelPending": "모델 확인 중",
       "title": "맡긴 일",
@@ -1580,19 +1597,17 @@
         "running_other": "실행 {{count}}",
         "needsYou_other": "확인 필요 {{count}}",
         "inProgress_other": "진행 중 {{count}}",
-        "done_other": "끝남 {{count}}",
+        "done_other": "끝난 일 {{count}}",
         "empty": "맡긴 일",
         "show": "맡긴 일 보기",
         "hide": "맡긴 일 숨기기",
         "checking": "맡긴 일 확인 중…",
-        "unavailable": "맡긴 일을 불러오지 못함",
-        "outputs_other": "산출물 {{count}}"
+        "unavailable": "맡긴 일을 불러오지 못함"
       },
       "lanes": {
         "needsYou": "확인 필요",
         "running": "진행 중",
-        "done": "끝남",
-        "outputs": "산출물"
+        "done": "끝난 일"
       },
       "emptyLane": {
         "needsYou": "지금 확인할 일이 없습니다.",
@@ -1636,7 +1651,7 @@
         "requestChanges": "Tars가 대기 중인 단계에 변경을 요청하자고 제안합니다."
       },
       "blockedDetail": "Tars가 이 작업을 끝내지 못했습니다. 확인한 뒤 어떻게 할지 정하세요.",
-      "showInFleet": "Fleet에서 보기",
+      "showInFleet": "브리지에서 보기",
       "controls": "{{title}} 제어",
       "body": {
         "checking": "Tars가 맡은 일을 읽는 중입니다…",
@@ -1724,6 +1739,27 @@
         "toggle": "프로젝트별로 묶기",
         "unknown": "알 수 없는 프로젝트",
         "queue": "대기 중 · 모든 프로젝트의 실행 순서"
+      },
+      "details": "자세히",
+      "detailsOf": "{{title}} 자세히",
+      "openTaskNamed": "작업 열기: {{title}}",
+      "noTaskYet": "작업이 시작되면 열 수 있습니다.",
+      "shortcuts": {
+        "label": "{{title}} 바로가기",
+        "pullRequest": "PR #{{number}}",
+        "pullRequestUnnumbered": "PR 보기",
+        "openPullRequest": "PR #{{number}} 열기",
+        "openPullRequestUnnumbered": "PR 열기",
+        "changes_other": "변경 파일 {{count}}개",
+        "changesUncounted": "변경 사항",
+        "openChanges_other": "변경 사항 열기(파일 {{count}}개)",
+        "openChangesUncounted": "변경 사항 열기",
+        "workspace": "워크스페이스",
+        "openWorkspace": "워크스페이스 열기"
+      },
+      "outputsButton": {
+        "label_other": "산출물 ({{count}})",
+        "title": "산출물"
       }
     },
     "flow": {
@@ -1736,7 +1772,7 @@
       "attempt": "{{attempt}}회 시도",
       "stagesPending": "실행이 시작되면 단계가 표시됩니다.",
       "stagesUnavailable": "여기서는 단계 세부 정보를 더 이상 볼 수 없습니다.",
-      "openStage": "Fleet에서 {{title}} 보기",
+      "openStage": "브리지에서 {{title}} 보기",
       "completion": "완료",
       "criteriaMet": "기준 {{total}}개 중 {{met}}개 충족",
       "notFinished": "아직 끝나지 않음",
@@ -1825,7 +1861,6 @@
       "admissionWithdrawn": "실행이 시작되기 전에 작업이 일시 정지되거나 취소되었습니다.",
       "observationFailed": "Tars가 이 작업의 진행 상황을 확인하지 못했습니다.",
       "preparationFailed": "워크스페이스 준비에 실패했거나 제한 시간을 넘겼습니다. 생성 후 실행 명령을 확인한 뒤 작업을 재개해 다시 시도하세요.",
-      "preparingWorkspace": "워크스페이스를 준비하고 있습니다. 준비되면 작업을 시작합니다.",
       "pauseReason": {
         "pausedByUser": "작업이 일시 정지되었습니다. 계속하려면 재개하세요.",
         "takenOver": "이 작업을 직접 맡았습니다. Tars가 이어서 하려면 다시 맡기세요.",
@@ -1848,15 +1883,26 @@
       "turnStartFailed": "현재 단계를 시작하지 못했습니다. Tars에게 다시 시도해 달라고 하거나 작업을 열어 확인하세요.",
       "diagnostic": "기술 정보",
       "dailyUsageLimit": "일일 한도에 도달했습니다. 설정 > 프로바이더에서 한도를 변경한 뒤 재개하세요.",
-      "followingUserRun": "이 작업을 Task에서 직접 이어 하셨습니다. Tars는 그 실행을 지켜보며, 확인하실 때만 조치합니다.",
-      "userRunEnded": "Task에서 직접 진행한 실행이 목표에 이르지 못하고 끝났습니다. Tars가 검증하지 않았습니다. Task에서 이어 하거나 이 작업을 취소하세요.",
+      "followingUserRun": "이 Task에서 직접 작업하고 계십니다. Tars는 그 실행을 지켜보다가 실행이 끝나면 작업을 이어 갑니다.",
+      "userRunEnded": "Task에서 직접 진행한 실행이 끝났지만 Tars가 작업이 끝났는지 판단하지 못했습니다. 재개해 Tars가 확인하고 이어 가게 하거나, 완료로 인정하거나, 이 작업을 취소하세요.",
+      "userRunReportedCompletion": "직접 시작한 실행이 완료를 보고했습니다. 이 작업이 끝났다면 완료로 인정하세요. 재개해 Tars가 확인하고 이어 가게 하거나 작업을 취소할 수도 있습니다.",
+      "userRunAfterPublication": "이 Task에서 나중에 직접 진행한 실행은 Tars가 읽을 수 있는 결과 없이 끝났습니다. 작업의 PR은 그대로 유지되며, 그 실행이 바꾼 내용은 Tars가 검증하지 않았습니다.",
+      "userTurnInTask": "이 Task에서 직접 작업하고 계십니다. 턴이 끝나면 Tars가 이어 갑니다.",
+      "stoppedInTask": "이 Task에서 턴을 멈추셨습니다. 이 Task에 다음 메시지를 보낸 뒤나 재개하면 Tars가 이어 갑니다.",
       "finishedByUser": "이 작업을 Task에서 직접 마치셨습니다. Tars가 검증하지 않았습니다.",
       "finishedByUserPullRequest": "이 작업을 Task에서 직접 마치셨습니다. 직접 진행한 실행에서 PR #{{number}}이(가) 열렸습니다. Tars가 검증하지 않았습니다."
     },
     "messageFailure": {
       "interrupted": "답변이 저장되기 전에 Tars가 멈췄습니다. 메시지를 다시 보내세요.",
-      "reasoningFailed": "다시 보내기 전에 작업 상태를 확인하세요.",
-      "agentsUnavailable": "저장된 에이전트를 제때 불러오지 못해 이 메시지를 Tars에 보내지 않았습니다. 다시 보내세요."
+      "reasoningFailed": "Tars가 이 메시지에 답하지 못했고, 이 메시지로 시작한 작업은 없습니다. 다시 보내 보고, 계속 실패하면 Tars 설정에서 다른 대화 모델을 고르세요.",
+      "agentsUnavailable": "저장된 에이전트를 제때 불러오지 못해 이 메시지를 Tars에 보내지 않았습니다. 다시 보내세요.",
+      "tooLong": "메시지와 첨부, 최근 대화가 Tars가 한 번에 읽을 수 있는 양을 넘었습니다. 요청을 나누거나 첨부를 줄이거나 대화를 정리한 뒤 다시 보내세요.",
+      "unreadable": "대화 모델이 Tars가 읽을 수 없는 형식으로 답해서 이 메시지로 시작한 작업은 없습니다. 다시 보내 보고, 반복되면 Tars 설정에서 다른 대화 모델을 고르세요.",
+      "signIn": "대화 모델 계정에 로그인되어 있지 않거나 접근 권한이 없습니다. 설정에서 계정을 확인하거나 Tars 설정에서 다른 계정이나 모델을 고른 뒤 다시 보내세요.",
+      "usageLimit": "대화 모델 계정이 사용량 한도에 도달했습니다. 한도가 초기화된 뒤 다시 보내거나, Tars 설정에서 다른 프로바이더의 모델을 고르세요.",
+      "modelUnavailable": "지금 이 계정에서는 대화 모델을 쓸 수 없습니다. Tars 설정에서 다른 대화 모델을 고른 뒤 다시 보내세요.",
+      "unavailable": "대화 모델이 제때 응답하지 않았습니다. 잠시 후 다시 보내거나 Tars 설정에서 다른 대화 모델을 고르세요.",
+      "refused": "대화 모델이 이 메시지에 답하지 않았습니다. 표현을 바꿔 다시 보내거나 Tars 설정에서 다른 대화 모델을 고르세요."
     },
     "acceptCompletion": "완료로 인정",
     "decision": {
@@ -2196,14 +2242,15 @@
     },
     "followUp": {
       "line": {
-        "resultReady": "Tars 후속 확인 · 결과 준비됨, 다음 단계: {{title}}",
-        "blocked": "Tars 후속 확인 · 진행할 수 없음: {{title}}",
-        "unverifiedCompletion": "Tars 후속 확인 · 완료 보고, 아직 확인 안 됨: {{title}}",
-        "verificationFailed": "Tars 후속 확인 · 완료 확인이 끝나지 않음: {{title}}",
-        "stageAsksUser": "Tars 후속 확인 · 답변이나 승인 필요: {{title}}",
-        "limitReached": "Tars 후속 확인 · 실행 턴 한도에 도달함: {{title}}",
-        "stageGate": "Tars 후속 확인 · Stave 검사에서 멈춤: {{title}}",
-        "waitExpired": "Tars 후속 확인 · 기다리는 동안 업데이트 없음: {{title}}",
+        "withTitle": "{{reason}}: {{title}}",
+        "resultReady": "자동 확인 · 결과 준비됨, 다음 단계",
+        "blocked": "자동 확인 · 진행 중단",
+        "unverifiedCompletion": "자동 확인 · 완료 보고, 아직 확인 안 됨",
+        "verificationFailed": "자동 확인 · 완료 확인이 끝나지 않음",
+        "stageAsksUser": "자동 확인 · 답변이나 승인 필요",
+        "limitReached": "자동 확인 · 실행 턴 한도에 도달함",
+        "stageGate": "자동 확인 · Stave 검사에서 멈춤",
+        "waitExpired": "자동 확인 · 기다리는 동안 업데이트 없음",
         "ciFailed": "{{title}}의 CI가 실패했습니다",
         "ciPassed": "{{title}}의 PR 검사가 끝났습니다",
         "ciUnavailable": "{{title}}의 PR 검사를 확인할 수 없습니다",
@@ -2221,13 +2268,13 @@
         "waiting_other": "결정을 기다리는 일 {{count}}건",
         "blocked_other": "진행할 수 없거나 실패한 작업 {{count}}건",
         "finished_other": "끝난 작업 {{count}}건",
-        "pullRequests_other": "새로 열린 Draft PR {{count}}건"
+        "pullRequests_other": "새로 열린 PR {{count}}건"
       },
       "trouble": {
         "blocked": "진행 불가",
         "cancelled": "끝내지 못하고 종료됨",
         "followUpLimit": "Tars가 후속 확인을 멈춤",
-        "publishFailed": "Draft PR을 열지 못함"
+        "publishFailed": "PR을 열지 못함"
       },
       "link": {
         "report": "결과 보고서 열기",
@@ -2257,7 +2304,7 @@
       "step3Text": "보고서와 변경 사항을 대화 옆에서 확인하세요.",
       "detailsTitle": "작업 실행에 대해 더 보기",
       "examplesTitle": "이렇게 요청하세요",
-      "limit1": "균형 있게·맡겨 두기에서는 PR이 목표인 작업의 초안 PR을 자동으로 엽니다. Stave가 확인하지 못한 결과는 PR 설명에 그렇게 적습니다. 그 밖의 게시는 저장한 허용 규칙이 없으면 먼저 묻습니다. Tars는 병합하거나 배포하지 않습니다.",
+      "limit1": "균형 있게·맡겨 두기에서는 PR이 목표인 작업의 PR을 자동으로 엽니다. 검증된 작업은 리뷰 가능한 상태로 열고, 미검증 결과는 그 사실을 적은 초안으로 엽니다. 그 밖의 게시는 저장한 허용 규칙이 없으면 먼저 묻습니다. Tars는 요청받았을 때만 자신이 게시한 PR을 병합하고, 배포는 하지 않습니다.",
       "limit2": "Stave를 켜 두고 컴퓨터가 깨어 있어야 합니다.",
       "limit3": "여러 작업을 동시에 진행할 수 있습니다. 설정에서 개수를 제한하며, 0이면 별도 한도가 없습니다.",
       "limit4": "선택한 워크스페이스의 브랜치에서 시작합니다. 아직 커밋하지 않은 수정도 가져오려면 작업 중인 변경 포함을 켜세요. Git에서 제외한 파일은 복사하지 않습니다.",
@@ -2271,13 +2318,17 @@
       "exampleLabel3": "멈추고 변경 보기"
     },
     "publish": {
-      "open": "Draft PR 만들기",
+      "open": "PR 만들기",
       "retryPublication": "게시 다시 시도",
       "openHint": "확인 카드를 엽니다. 확인하기 전에는 커밋하거나 푸시하지 않습니다.",
       "card": {
-        "title": "Draft PR을 만들까요?",
-        "description": "Tars가 이 작업을 커밋하고 브랜치를 푸시한 뒤 Draft PR을 엽니다. 병합하거나 배포하지는 않습니다.",
-        "draftTag": "Draft PR(초안)",
+        "title": "PR을 만들까요?",
+        "description": "Tars가 이 작업을 커밋하고 브랜치를 푸시한 뒤 PR을 엽니다. 병합하거나 배포하지는 않습니다.",
+        "updateTitle": "PR을 갱신할까요?",
+        "updateDescription": "Tars가 검증한 커밋을 기존 PR 브랜치에 푸시하고 현재 리뷰 상태를 유지합니다.",
+        "baseFallback": "origin에 {{source}} 브랜치가 없습니다. PR의 새 기준은 원격 기본 브랜치 {{base}}입니다.",
+        "draftTag": "초안 PR",
+        "readyTag": "리뷰 준비 완료",
         "risk": "되돌릴 수 없음",
         "details": "게시할 내용",
         "rows": {
@@ -2296,11 +2347,12 @@
         "unknown": "알 수 없음",
         "loading": "워크스페이스를 읽는 중…",
         "previewFailed": "Stave가 워크스페이스를 읽지 못했습니다. 카드를 닫고 다시 시도해 주세요.",
-        "publish": "Draft PR 열기",
+        "publish": "PR 열기",
+        "update": "PR 갱신",
         "decline": "거절",
         "enterKey": "Enter",
         "escKey": "Esc",
-        "keysHint": "Enter로 커밋·푸시·Draft PR 만들기를 확인하고, Esc로 취소합니다.",
+        "keysHint": "Enter로 게시를 확인하고 Esc로 취소합니다.",
         "bodyHint": "작업이 끝났을 때 저장한 보고서로 만든 PR 설명입니다. 이 내용 그대로 게시합니다.",
         "bodyView": {
           "label": "PR 본문 보기 방식",
@@ -2311,7 +2363,7 @@
         "resumeStep": {
           "commit": "커밋",
           "push": "푸시",
-          "pr": "Draft PR 열기"
+          "pr": "PR 열기"
         },
         "failed": "Stave가 확인을 보내지 못했습니다. 다시 시도해 주세요."
       },
@@ -2323,9 +2375,10 @@
         "noWorkspace": "작업의 워크스페이스를 더 이상 찾을 수 없습니다.",
         "noChanges": "게시할 내용이 없습니다. 커밋하지 않은 변경도, 기준 브랜치보다 앞선 커밋도 없습니다.",
         "noRemote": "저장소에 origin이라는 GitHub 원격 저장소가 없습니다.",
+        "baseUnavailable": "PR 기준 브랜치를 읽을 수 없습니다. origin을 확인하고 기준 브랜치를 가져온 뒤 다시 시도하세요.",
         "ghUnavailable": "GitHub CLI를 사용할 수 없습니다. 설치한 뒤 터미널에서 gh auth login을 실행하고 다시 시도하세요.",
         "wrongBranch": "워크스페이스가 작업 브랜치에 있지 않거나, 작업 브랜치가 기준 브랜치와 같습니다.",
-        "alreadyPublished": "이미 Draft PR이 열려 있습니다.",
+        "alreadyPublished": "이미 PR이 열려 있습니다.",
         "inProgress": "게시나 후속 작업이 진행 중이거나 대기 중입니다. 끝난 뒤 다시 시도해 주세요.",
         "publishFailed": "게시 단계 하나가 실패했습니다.",
         "notByFollowUp": "자동 후속 확인은 게시를 제안할 수 없습니다. 직접 요청하실 때만 제안합니다.",
@@ -2336,7 +2389,7 @@
           "pending": "게시하는 중…",
           "committing": "게시하는 중 · 커밋",
           "committed": "게시하는 중 · 브랜치 푸시",
-          "pushed": "게시하는 중 · Draft PR 열기",
+          "pushed": "게시하는 중 · PR 열기",
           "opened": "게시하는 중 · 마무리",
           "failed": "게시 중단됨"
         },
@@ -2344,28 +2397,29 @@
         "retry": "다시 시도",
         "view": "GitHub에서 열기",
         "outcome": {
-          "opened": "Draft PR #{{number}} 열림",
-          "openedUnnumbered": "Draft PR 열림",
-          "existing": "Draft PR #{{number}} 이미 열려 있음",
-          "existingUnnumbered": "Draft PR 이미 열려 있음",
+          "opened": "PR #{{number}} 열림",
+          "openedUnnumbered": "PR 열림",
+          "existing": "PR #{{number}} 이미 열려 있음",
+          "existingUnnumbered": "PR 이미 열려 있음",
           "rejected": "게시하지 않음"
         },
+        "baseChanged": "{{source}} 브랜치가 원격에 없어 원격 기본 브랜치 {{base}}를 기준으로 PR을 열었습니다.",
         "pullRequest": "PR #{{number}}"
       },
       "proposal": {
-        "invalid": "작업이 바뀌어 이 게시 제안은 더 이상 유효하지 않습니다. Tars에게 다시 요청하거나 Draft PR 만들기를 눌러 주세요.",
+        "invalid": "작업이 바뀌어 이 게시 제안은 더 이상 유효하지 않습니다. Tars에게 다시 요청하거나 PR 만들기를 눌러 주세요.",
         "declined": "거절했습니다. 아무것도 게시하지 않았습니다."
       },
       "status": {
-        "opened": "Draft PR #{{number}} 열림",
-        "openedUnnumbered": "Draft PR 열림",
-        "verifiedPrFailed": "수정 검증 완료 · 초안 PR 생성 실패",
+        "opened": "PR #{{number}} 열림",
+        "openedUnnumbered": "PR 열림",
+        "verifiedPrFailed": "수정 검증 완료 · PR 생성 실패",
         "failed": "게시가 멈췄습니다",
         "running": "게시하는 중…"
       },
       "outputs": {
-        "pullRequest": "Draft PR #{{number}} 보기",
-        "pullRequestUnnumbered": "Draft PR 보기"
+        "pullRequest": "PR #{{number}} 보기",
+        "pullRequestUnnumbered": "PR 보기"
       }
     },
     "workingChanges": {
@@ -2393,14 +2447,14 @@
     "instructionsEmptyHint": "상시 지침이 없으면 Tars는 기본 규칙만 따릅니다. 기본값을 출발점으로 삼아 고칠 수 있습니다.",
     "retention": {
       "label": "끝난 작업을 패널에 두는 기간",
-      "hint": "선택한 기간이 지나면 끝난 작업을 패널에서 숨깁니다. Fleet과 작업에는 남으며, Draft PR 처리가 끝나지 않은 작업은 계속 표시합니다.",
+      "hint": "선택한 기간이 지나면 끝난 작업을 패널에서 숨깁니다. 브리지와 작업에는 남으며, PR 게시가 끝나지 않은 작업은 계속 표시합니다.",
       "never": "직접 정리할 때까지",
       "days_other": "{{count}}일"
     },
     "clear": {
       "scope": {
         "conversation": "대화",
-        "done": "끝남",
+        "done": "끝난 일",
         "outputs": "산출물",
         "work": "작업"
       },
@@ -2438,7 +2492,7 @@
         "confirm": "정리",
         "declined": "정리하지 않음",
         "subtitleWork": "Tars가 맡은 진행 중인 작업을 취소하고 실행을 멈춥니다. 삭제되는 내용은 없으며, 숨긴 카드는 남는 기록에서 다시 보이게 할 수 있습니다.",
-        "keptWork": "직접 맡았거나 일시정지한 작업, 초안 PR을 게시 중인 작업은 그대로 둡니다. 복원하면 카드는 돌아오지만 취소한 실행은 다시 시작되지 않습니다.",
+        "keptWork": "직접 맡았거나 일시정지한 작업, PR을 게시 중인 작업은 그대로 둡니다. 복원하면 카드는 돌아오지만 취소한 실행은 다시 시작되지 않습니다.",
         "closeEmpty": "닫기",
         "confirmWork": "정리하고 취소",
         "keptLabel": "유지"
@@ -2460,7 +2514,7 @@
       },
       "lane": {
         "clear": "정리",
-        "clearDone": "끝남에서 끝난 작업 정리",
+        "clearDone": "끝난 일 목록 정리",
         "clearOutputs": "끝난 작업의 산출물 정리",
         "hidden_other": "끝난 작업 {{count}}개 숨김(정리했거나 보관 기간 지남)"
       }
@@ -2497,8 +2551,8 @@
         "prompt_other": "대기 중인 작업 {{count}}개 모두 지금 시작해 줘."
       },
       "publish": {
-        "label": "{{title}} Draft PR 열기",
-        "prompt": "“{{title}}” Draft PR 올려 줘."
+        "label": "{{title}} PR 열기",
+        "prompt": "“{{title}}” PR 올려 줘."
       },
       "report": {
         "label": "{{title}} 보고서 보기",
@@ -2523,7 +2577,7 @@
         },
         "balanced": {
           "label": "균형 있게",
-          "description": "기본값. 맡긴 작업은 예산 안에서 이어가고, 요청한 초안 PR은 검증 후 엽니다."
+          "description": "기본값. 맡긴 작업은 예산 안에서 이어가고, 요청한 PR은 검증 후 엽니다."
         },
         "handsOff": {
           "label": "맡겨 두기",
@@ -2563,19 +2617,20 @@
         "skipStage": "단계 건너뛰기",
         "acceptCompletion": "Stave가 확인하지 못한 완료 수락",
         "approve": "도구 요청 승인",
-        "publish": "커밋, 푸시, 초안 풀 리퀘스트 열기",
+        "publish": "커밋, 푸시, 풀 리퀘스트 열기",
         "workspaceEdit": "워크스페이스 정보 수정",
-        "workspaceReplace": "메모 교체 및 정보 삭제"
+        "workspaceReplace": "메모 교체 및 정보 삭제",
+        "merge": "요청받았을 때 Tars가 게시한 PR 병합하기",
+        "autoMerge": "요청받았을 때 Tars가 게시한 PR의 자동 병합 켜기"
       },
       "unavailable": {
-        "merge": "병합",
         "deploy": "배포",
         "forcePush": "강제 푸시",
         "deleteBranches": "브랜치·워크트리·작업 삭제",
         "spendMoney": "비용 지출",
         "contactOthers": "다른 사람에게 메시지 보내기"
       },
-      "footnote": "균형 있게와 맡겨 두기는 자동 후속 확인에도 적용됩니다. 저장한 허용 규칙이 없으면 검증된 PR 목표가 없는 게시는 먼저 묻고, 이전 버전의 턴 한도에서 멈춘 실행은 항상 내 재개를 기다립니다. 허용 규칙이 있어도 하지 말 것 규칙과 항상 확인이 필요한 동작이 우선합니다. 재개와 재시도는 실행을 일시정지하는 되돌리기를 제공합니다. 이미 보낸 지시는 되돌릴 수 없습니다.",
+      "footnote": "균형 있게와 맡겨 두기는 자동 후속 확인에도 적용됩니다. 저장한 허용 규칙이 없으면 검증된 PR 목표가 없는 게시는 먼저 묻고, 이전 버전의 턴 한도에서 멈춘 실행은 항상 내 재개를 기다립니다. 허용 규칙이 있어도 하지 말 것 규칙과 항상 확인이 필요한 동작이 우선합니다. 재개와 재시도는 실행을 일시정지하는 되돌리기를 제공합니다. 이미 보낸 지시는 되돌릴 수 없습니다. 병합은 되돌릴 수 없으므로 저장한 허용 규칙으로는 실행되지 않습니다. Tars가 스스로 시작한 후속 확인은 혼자 병합하지 않고 먼저 묻습니다. 다만 맡겨 두기에서는 목표가 병합인 작업의 자동 병합을 켭니다.",
       "never": {
         "title": "하지 말 것",
         "hint": "피해야 할 일을 적으세요. 규칙과 겹치는 제안은 먼저 확인하며, 자동으로 차단하지는 않습니다.",
@@ -2600,22 +2655,30 @@
         "title": {
           "delegate": "이 작업을 시작할까요?",
           "reprioritize": "이 작업의 우선순위를 바꿀까요?",
-          "workspace": "워크스페이스 정보를 수정할까요?"
+          "workspace": "워크스페이스 정보를 수정할까요?",
+          "merge": "이 PR을 병합할까요?",
+          "autoMerge": "이 PR의 자동 병합을 켤까요?"
         },
         "effect": {
           "delegate": "Tars가 이 작업을 대기열에 넣고 자리가 나면 시작합니다.",
           "reprioritize": "작업이 대기열에서 우선순위 {{priority}}(으)로 이동합니다.",
-          "workspace": "로컬 정보 패널을 수정하고 되돌리기 기록을 남깁니다. 이후 정보가 변경되면 되돌릴 수 없습니다."
+          "workspace": "로컬 정보 패널을 수정하고 되돌리기 기록을 남깁니다. 이후 정보가 변경되면 되돌릴 수 없습니다.",
+          "merge": "Tars가 게시한 커밋 그대로 PR을 지금 병합합니다. Draft PR은 먼저 리뷰 가능 상태로 바꿉니다. 병합은 되돌릴 수 없습니다.",
+          "autoMerge": "필수 검사가 통과하면 GitHub가 Tars가 게시한 커밋 그대로 PR을 병합합니다. Draft PR은 먼저 리뷰 가능 상태로 바꿉니다."
         },
         "subject": {
           "delegate": "{{title}} 시작",
           "reprioritize": "{{title}} 우선순위 변경",
-          "workspace": "{{title}}의 정보 수정"
+          "workspace": "{{title}}의 정보 수정",
+          "merge": "{{title}}의 PR 병합",
+          "autoMerge": "{{title}}의 PR 자동 병합 켜기"
         },
         "action": {
           "delegate": "작업 시작",
           "reprioritize": "우선순위 변경",
-          "workspace": "수정 확인"
+          "workspace": "수정 확인",
+          "merge": "병합",
+          "autoMerge": "자동 병합 켜기"
         }
       },
       "detailsTitle": "동작별 실행·확인 기준",
@@ -2689,7 +2752,7 @@
       },
       "forgets": {
         "title": "Tars가 기억하지 않는 것",
-        "body_other": "Tars는 메시지마다 이 대화의 최근 메시지 {{count}}개와 작업의 현재 상태만 다시 읽습니다. 그보다 오래된 메시지는 화면에 남아 있어도 다시 읽지 않으며, 대화 내용을 메모리로 저장하지 않습니다."
+        "body_other": "Tars는 최근 메시지 {{count}}개와 그 앞의 메시지 {{earlier}}개에서 사용자가 한 요청을 발췌해 읽습니다. 특정 작업을 다룰 때는 그 작업을 맡긴 요청과 이후에 보낸 지시, 최근 선택한 답변도 참고합니다. 대화 내용은 메모리로 저장하지 않습니다. 계속 지켜야 할 규칙은 설정의 ‘하지 말 것’에 저장하세요."
       }
     },
     "usage": {
@@ -2738,12 +2801,44 @@
       "previous": "이전 대기 항목",
       "next": "다음 대기 항목"
     },
+    "request": {
+      "approvalTitle": "이 요청을 허용할까요?",
+      "questionsTitle_other": "답할 질문 {{count}}개",
+      "source": {
+        "approval": {
+          "agent": "{{agent}}의 승인 요청 · {{title}}",
+          "work": "이 작업 에이전트의 승인 요청 · {{title}}",
+          "helper": "보조 Task의 승인 요청 · {{title}}"
+        },
+        "question": {
+          "agent": "{{agent}}의 질문 · {{title}}",
+          "work": "이 작업 에이전트의 질문 · {{title}}",
+          "helper": "보조 Task의 질문 · {{title}}"
+        }
+      },
+      "openSource": "요청한 작업 열기",
+      "onceHint": "이 요청만 승인합니다. 이후 요청에는 적용되지 않습니다.",
+      "approveOnce": "이번만 승인",
+      "deny": "거절",
+      "otherAnswer": "다른 답변",
+      "answerLabel": "답변할 질문: {{question}}",
+      "answerPlaceholder": "답변을 입력하세요…",
+      "answerKeysHint": "Command 또는 Control과 Enter를 함께 누르면 답변을 보냅니다. Escape를 누르면 대기 상태로 둡니다.",
+      "approvalKeysHint": "거절 또는 이번만 승인 버튼으로 선택하세요. Escape를 누르면 대기 상태로 둡니다.",
+      "modifierKey": "⌘/Ctrl",
+      "taskOnly": "이 질문은 작업에서만 답할 수 있습니다.",
+      "sending": "답변을 보내는 중…",
+      "notDelivered": "답변이 전달되지 않았습니다",
+      "retry": "다시 시도"
+    },
     "settings": {
       "tabsLabel": "Tars 설정 분류",
       "general": "기본",
       "models": "모델",
       "work": "작업 방식",
-      "limits": "작업 한도"
+      "limits": "작업 한도",
+      "archiveMerged": "병합 후 워크스페이스 보관",
+      "archiveMergedHint": "작업의 PR이 병합되면 Tars가 그 작업을 실행한 워크스페이스를 보관합니다. 아무것도 삭제하지 않으며, 저장하지 않은 변경이나 열려 있는 다른 작업이 있으면 그대로 둡니다."
     },
     "completion": {
       "noSummary": "기록된 최종 요약이 없습니다. 상세에서 보고된 결과를 확인하세요.",
@@ -2767,10 +2862,11 @@
         "execution": "실행 상황은 별도로 표시됩니다",
         "complete": "요청한 목표를 완료했습니다",
         "confirm": "실행 결과가 준비됐습니다. 완료 범위를 확인해 주세요",
-        "publish": "결과가 준비됐습니다. 게시를 확인하면 Draft PR을 만듭니다",
+        "publish": "결과가 준비됐습니다. 게시를 확인하면 PR을 만듭니다.",
         "publishFailed": "게시하지 못했습니다. 확인 카드에서 다시 시도해 주세요",
+        "publishFailedBecause": "게시하지 못했습니다: {{reason}} 게시를 다시 시도하거나 이 작업을 취소해 주세요.",
         "mergeUnknown": "PR은 기록됐습니다. CI와 머지는 확인하지 않았습니다",
-        "publishing": "Draft PR 게시 중입니다. 실제 결과를 기다리고 있습니다"
+        "publishing": "PR을 게시하고 GitHub의 확인을 기다리고 있습니다."
       }
     },
     "workspaceAction": {
@@ -2807,6 +2903,7 @@
     },
     "prChecks": {
       "stoppedUnavailable": "접근할 수 없어 PR 감시 중단",
+      "mergedDifferentHead": "PR에서 다른 커밋이 병합됨",
       "leaveStopped": "감시 중단 유지",
       "leaveStoppedHint": "PR은 직접 검토할 수 있도록 그대로 둡니다.",
       "expired": "PR 감시 기간 만료",
@@ -2877,7 +2974,7 @@
       "open": {
         "task": "작업 화면 열기",
         "workspace": "워크스페이스 열기",
-        "fleet": "Fleet 열기",
+        "fleet": "브리지 열기",
         "activity": "활동 열기"
       },
       "checks": {
@@ -2909,6 +3006,15 @@
         "keep": "대상 유지",
         "chooseAgain": "다시 선택",
         "cancel": "가져오기 취소"
+      }
+    },
+    "mergeArchive": {
+      "kept": "병합되었습니다. 워크스페이스는 보관하지 않았습니다: {{reasons}}. 보관하려면 끝난 일 정리를 사용하세요.",
+      "reasons": {
+        "requesterWorkspace": "이 워크스페이스에서 요청한 일이 있음",
+        "sharedWithActiveWork": "다른 일이 진행 중",
+        "otherOpenTask": "다른 Task가 열려 있음",
+        "other": "안전 확인을 통과하지 못함"
       }
     },
     "batch": {
@@ -2977,7 +3083,8 @@
         "cleanup": "보관할 수 있는 항목이 없습니다. Work에서 이 카드를 없애려면 Tars 상단의 정리에서 Work를 포함하세요.",
         "control": "지금 바꿀 수 있는 항목이 없습니다."
       },
-      "close": "닫기"
+      "close": "닫기",
+      "mergeArchiveLead": "병합 후 워크스페이스를 보관했습니다"
     },
     "selection": {
       "choose": "작업 선택",
@@ -2997,6 +3104,276 @@
         "targetUnavailable": "선택한 작업을 확인할 수 없습니다. 기존 작업을 다시 선택하거나 선택을 해제해 주세요."
       },
       "hint": "@ 뒤에 입력해 작업을 검색하세요. 방향키와 Enter로 선택하고 Escape로 닫습니다."
+    },
+    "merge": {
+      "reason": {
+        "notOwned": "Tars가 맡고 있는 작업이 아닙니다.",
+        "notCompleted": "실행 결과가 나오고 PR이 열려 있는 작업만 병합할 수 있습니다.",
+        "inProgress": "이 작업의 후속 작업, 게시 또는 다른 병합이 진행 중입니다. 끝난 뒤 다시 시도해 주세요.",
+        "stale": "병합을 요청한 뒤 작업의 게시 결과가 바뀌었습니다. 현재 PR을 병합하려면 다시 요청해 주세요.",
+        "noPullRequest": "Tars가 이 작업의 PR을 아직 열지 않았습니다. 먼저 게시해 주세요.",
+        "resultNotPublished": "PR에 이 작업의 이전 결과가 올라가 있습니다. 현재 결과를 게시한 뒤 병합해 주세요.",
+        "pullRequestClosed": "PR이 병합되지 않고 닫혔습니다.",
+        "alreadyMerged": "PR이 이미 병합되었습니다.",
+        "headMoved": "PR이 Tars가 검증하고 게시한 커밋을 더 이상 가리키지 않습니다. 현재 작업을 검증하고 게시한 뒤 병합해 주세요.",
+        "notMergeable": "GitHub가 이 PR을 병합 가능하다고 보고하지 않습니다. 충돌, 필수 리뷰 또는 브랜치 규칙 때문일 수 있습니다.",
+        "checksNotPassed": "검사가 실패했거나 아직 실행 중입니다. Tars는 이를 건너뛰고 병합하지 않습니다. 검사가 통과하면 병합되도록 자동 병합을 켜 보세요.",
+        "autoMergeUnavailable": "이 저장소는 자동 병합을 허용하지 않습니다. 대신 PR 병합을 요청해 주세요.",
+        "ghUnavailable": "GitHub CLI를 사용할 수 없습니다. 설치한 뒤 터미널에서 gh auth login을 실행하고 다시 시도하세요.",
+        "mergeFailed": "GitHub가 병합을 거부했습니다.",
+        "notByFollowUp": "자동 후속 확인은 이 병합을 제안할 수 없습니다.",
+        "unknown": "PR을 병합하지 못했습니다."
+      }
+    },
+    "next": {
+      "actor": {
+        "you": "나",
+        "tars": "Tars",
+        "waiting": "대기",
+        "done": "끝남"
+      },
+      "confirm": {
+        "pause": "나: Tars의 일시 정지 제안 확인",
+        "resume": "나: Tars의 재개 제안 확인",
+        "cancel": "나: Tars의 취소 제안 확인",
+        "takeover": "나: Tars의 직접 맡기 제안 확인",
+        "handBack": "나: Tars의 다시 맡기기 제안 확인",
+        "acceptCompletion": "나: Tars의 검증 없이 완료 인정 제안 확인",
+        "startNow": "나: Tars의 지금 시작 제안 확인",
+        "extend": "나: Tars의 턴 추가 제안 확인",
+        "retryStage": "나: Tars의 단계 다시 시도 제안 확인",
+        "skipStage": "나: Tars의 단계 건너뛰기 제안 확인",
+        "signOff": "나: Tars의 대기 중인 단계 승인 제안 확인",
+        "approve": "나: Tars의 작업의 요청 승인 제안 확인",
+        "deny": "나: Tars의 작업의 요청 거절 제안 확인",
+        "answer": "나: Tars의 작업의 질문 답변 제안 확인",
+        "message": "나: Tars의 작업에 내 말 전달 제안 확인",
+        "requestChanges": "나: Tars의 대기 중인 단계 변경 요청 제안 확인"
+      },
+      "answer": "나: 질문에 답변 — “{{question}}”",
+      "askBare": "나: Tars의 질문에 답변",
+      "unverified": "나: 완료로 인정할지 결정 — 확인된 검사 없음",
+      "approval": "나: {{request}} 승인 여부 결정",
+      "requestBare": "나: 작업에서 기다리는 요청에 답변",
+      "signOff": "나: {{stage}} 단계 승인",
+      "signOffBare": "나: 대기 중인 단계 승인",
+      "repeatedQuestion": "나: 직접 답변 — 같은 질문이 반복됨",
+      "resultConfirm": "나: 결과 확인 후 완료 인정",
+      "resultPublish": "나: PR을 열도록 게시 확인",
+      "resultPublishing": "Tars: PR 여는 중",
+      "resultPublishFailed": "나: 다시 게시 — {{reason}}",
+      "mergedDifferentHead": "나: PR 확인 — 다른 커밋이 병합됨",
+      "resultReview": "나: PR #{{number}} 리뷰",
+      "resultReviewUnnumbered": "나: PR 리뷰",
+      "resultFollowUpQueued": "대기: 자리가 나면 후속 요청 시작",
+      "repeatedResult": "나: 어떻게 이어갈지 결정 — 같은 결과가 반복됨",
+      "unmet": "나: 충족하지 못한 기준 확인",
+      "loop": "나: 결과 확인 — 반복으로 보고 멈춤",
+      "expired": "나: 결과 확인 — 너무 오래 걸려 멈춤",
+      "stopped": "나: 멈춘 이유 확인",
+      "taskGone": "나: 취소 후 다시 요청 — 작업을 쓸 수 없음",
+      "scopeGone": "나: 취소 후 다시 요청 — 원본 워크스페이스가 프로젝트에 없음",
+      "notVerified": "나: 검증되지 않은 항목 확인",
+      "userRunEnded": "나: 재개 — Tars가 직접 실행한 결과를 확인",
+      "staleVerification": "나: Tars에게 다시 확인 요청 — 마지막 확인이 오래됨",
+      "preparationFailed": "나: 생성 후 실행 명령 확인 뒤 재개",
+      "workingChangesGone": "나: 취소 후 다시 요청 — 저장해 둔 변경 사항이 없음",
+      "taskChanged": "나: Tars에게 다시 시작 요청 — 작업이 바뀜",
+      "agentUnavailable": "나: Supervisor 에이전트를 사용할 수 있게 한 뒤 재개",
+      "unreadable": "나: 작업 확인 — Tars가 읽지 못함",
+      "controlledElsewhere": "나: 작업에서 계속 — 이제 그쪽에서 맡고 있음",
+      "turnStartFailed": "나: 단계 다시 시도 — 시작하지 못함",
+      "noReport": "나: 단계 다시 시도 — 보고가 오지 않음",
+      "actionFailed": "나: 실패한 내용 확인",
+      "blocker": "나: 막힌 원인 해결 — “{{missing}}”",
+      "blockerBare": "나: 막힌 원인 해결",
+      "dailyLimit": "나: 일일 한도를 올리거나 초기화를 기다림",
+      "pausedTaskChanged": "나: 작업 확인 뒤 재개",
+      "pausedRuntimeChanged": "나: 재개 — 새 프로바이더 설정으로 계속",
+      "pausedWaitExpired": "나: 재개하거나 Tars에게 지시 — 기다리던 일이 일어나지 않음",
+      "pausedLimitReached": "나: 재개 — 이전 턴 한도를 넘어 계속",
+      "queueCapacity": "대기: 빈 자리 — {{limit}}개 중 {{active}}개 실행 중",
+      "queueStorageBusy": "대기: Stave가 다른 변경을 저장 중 — 곧 시작",
+      "queueTurn": "대기: 대기열 순서",
+      "pausedByYou": "대기: 직접 일시 정지함",
+      "stoppedInTask": "대기: 작업에 다음 메시지를 보내거나 재개",
+      "takenOver": "대기: 직접 맡은 작업",
+      "providerLimit": "대기: {{time}}에 프로바이더 한도 초기화",
+      "dailyReset": "대기: 일일 한도가 초기화되면 자동으로 이어갑니다",
+      "missingReservation": "나: 한도 확인 예약이 없어 실행 확인이 필요합니다",
+      "providerLimitBare": "대기: 프로바이더 한도 초기화",
+      "eventWait": "대기: {{event}}",
+      "eventWaitBare": "대기: 외부 이벤트",
+      "yourTurn": "대기: 작업에서 직접 진행 중 — 끝나면 Tars가 이어감",
+      "nextCheck": "대기: {{time}}에 Tars가 다시 확인",
+      "preparing": "Tars: 워크스페이스 준비 중",
+      "stage": "Tars: {{title}} 단계 진행 중",
+      "stageAttempt": "Tars: {{title}} 단계 진행 중, {{attempt}}회 시도",
+      "working": "Tars: 작업 중 — 아직 보고된 진행 없음",
+      "stale": "Tars: 작업 중 — {{duration}}째 관찰된 활동 없음",
+      "helper": "Tars: 헬퍼가 끝나기를 기다리는 중",
+      "checkingExisting": "Tars: 이 작업에 이미 있는 진행을 확인 중",
+      "followingUp": "Tars: 최근 변화 확인 중",
+      "donePullRequest": "끝남: PR #{{number}} 열림",
+      "donePullRequestUnnumbered": "끝남: PR 열림",
+      "doneMerged": "끝남: PR #{{number}} 병합됨",
+      "doneMergedUnnumbered": "끝남: PR 병합됨",
+      "doneSummary": "끝남: {{summary}}",
+      "doneVerified": "끝남: 요청한 목표 완료",
+      "doneAccepted": "끝남: 검증 없이 직접 완료로 인정",
+      "doneFinishedByUser": "끝남: 작업에서 직접 마침 — Tars 검증 없음",
+      "doneLaterRun": "끝남: PR #{{number}} 열림 — 이후 직접 실행은 결과 없음",
+      "doneLaterRunUnnumbered": "끝남: PR 열림 — 이후 직접 실행은 결과 없음",
+      "doneCancelled": "끝남: 취소됨 — 이미 만든 변경은 남음",
+      "publishReason": {
+        "notOwned": "Tars가 맡은 작업이 아님",
+        "notCompleted": "실행이 아직 끝나지 않음",
+        "notVerified": "워크스페이스가 검증한 리비전과 다름",
+        "stale": "카드를 연 뒤 작업이 바뀜",
+        "noWorkspace": "워크스페이스를 찾을 수 없음",
+        "noChanges": "게시할 변경이 없음",
+        "noRemote": "origin이라는 GitHub 원격 저장소가 없음",
+        "baseUnavailable": "기준 브랜치를 읽지 못함",
+        "ghUnavailable": "GitHub CLI를 사용할 수 없음",
+        "wrongBranch": "워크스페이스가 작업 브랜치에 있지 않음",
+        "alreadyPublished": "PR이 이미 열려 있음",
+        "inProgress": "다른 게시가 진행 중",
+        "publishFailed": "게시 단계 실패",
+        "notByFollowUp": "자동 후속 확인은 게시할 수 없음",
+        "unknown": "게시하지 못함"
+      },
+      "button": {
+        "review": "검토",
+        "publish": "게시",
+        "changeLimit": "한도 변경",
+        "followUp": "이어서 요청"
+      },
+      "doneMergedKept": "끝남: PR 병합됨 — 워크스페이스 보관 안 함: {{reasons}}"
+    },
+    "profiles": {
+      "switcher": {
+        "label": "프로필: {{name}}",
+        "labelWithStatus": "프로필: {{name}}, {{status}}",
+        "group": "프로필",
+        "new": "새 프로필…",
+        "manage": "프로필 관리…",
+        "edit": "이 프로필 편집…"
+      },
+      "dialog": {
+        "createTitle": "새 프로필",
+        "createDescription": "프로필은 대화, 맡긴 일, 지침을 따로 가지는 또 하나의 Tars입니다. 만들기를 누르기 전에는 아무것도 만들어지지 않습니다.",
+        "editTitle": "프로필 편집",
+        "editDescription": "바꾼 내용은 이 프로필의 다음 메시지와 다음 일부터 적용됩니다.",
+        "template": "시작할 템플릿",
+        "templateHint": "템플릿을 고르면 아래 항목이 채워집니다. 프로필을 만들기 전에 어느 항목이든 바꿀 수 있습니다.",
+        "name": "이름",
+        "purpose": "목적",
+        "purposePlaceholder": "이 프로필이 무엇을 하는지 한 줄로 적어 주세요",
+        "instructions": "지침",
+        "instructionsHint": "Tars의 기본 지침 뒤에 덧붙어, 이 프로필의 대화와 맡긴 일에 적용됩니다.",
+        "scope": "저장소",
+        "scopeAll": "모든 저장소",
+        "scopeHint": "고른 저장소 밖의 일은 범위 밖이라고 알리고, 그 저장소를 맡는 프로필을 알려 드립니다. 메시지에서 직접 요청하고 확인한 경우에만 그곳에서 일을 시작합니다.",
+        "scopeEmpty": "등록된 저장소가 아직 없어 이 프로필은 모든 저장소에서 일합니다.",
+        "scopeNone": "저장소를 하나 이상 고르거나 모든 저장소를 켜 주세요.",
+        "autonomy": "스스로 진행하는 정도",
+        "autonomyInherit": "Tars 설정과 같게 ({{level}})",
+        "model": "판단 모델",
+        "modelInherit": "Tars 설정과 같게",
+        "modelInheritDescription": "Tars 설정에서 고른 판단 모델을 씁니다.",
+        "modelHint": "다른 제공자의 모델을 고르면 그 제공자의 기본 계정을 씁니다.",
+        "concurrent": "동시에 진행할 일",
+        "concurrentOption_other": "{{count}}개",
+        "concurrentNone": "프로필 자체 제한 없음",
+        "concurrentHint": "넘치는 일은 이 프로필의 대기열에서 기다립니다. Tars 설정의 전체 프로필 제한도 그대로 적용됩니다.",
+        "create": "만들기",
+        "save": "저장",
+        "cancel": "취소",
+        "refusal": {
+          "nameTaken": "같은 이름의 프로필이 이미 있습니다.",
+          "unknownRepository": "더 이상 등록되어 있지 않은 저장소가 있습니다. 다시 골라 주세요.",
+          "tooMany": "프로필이 너무 많습니다. 보관한 프로필을 복원해 써 주세요.",
+          "archived": "이 프로필을 바꾸려면 먼저 복원해 주세요.",
+          "notFound": "이 프로필은 더 이상 없습니다.",
+          "defaultProfile": "기본 프로필은 보관할 수 없습니다.",
+          "unfinishedWork": "이 프로필에 끝나지 않은 일이 있습니다.",
+          "failed": "프로필을 저장하지 못했습니다. 다시 시도해 주세요."
+        }
+      },
+      "manage": {
+        "title": "프로필",
+        "description": "프로필마다 대화와 맡긴 일을 따로 가집니다. 보관하면 프로필이 숨겨지고 기록은 모두 남습니다.",
+        "default": "기본",
+        "current": "보는 중",
+        "archivedHeading": "보관됨",
+        "open": "열기",
+        "edit": "편집",
+        "archive": "보관",
+        "restore": "복원",
+        "moveUp": "{{name}} 위로 옮기기",
+        "moveDown": "{{name}} 아래로 옮기기",
+        "pin": "{{name}} 맨 위에 고정",
+        "unpin": "{{name}} 고정 해제",
+        "archivedNotice": "{{name}} 프로필을 보관했습니다. 대화와 맡긴 일은 그대로 남아 있습니다.",
+        "undo": "실행 취소",
+        "unfinishedTitle": "{{name}} 프로필은 아직 보관할 수 없습니다",
+        "unfinishedWork_other": "끝나지 않은 일이 {{count}}개 있습니다:",
+        "unfinishedMessages_other": "아직 답하는 중이거나 확인을 기다리는 메시지가 {{count}}개 있습니다.",
+        "unfinishedMore_other": "외 {{count}}개",
+        "unfinishedHint": "이 프로필에서 일을 끝내거나 중지한 뒤 보관해 주세요.",
+        "scopeAll": "모든 저장소",
+        "scopeCount_other": "저장소 {{count}}개",
+        "failed": "변경을 저장하지 못했습니다. 다시 시도해 주세요.",
+        "close": "닫기"
+      },
+      "suggestions": {
+        "title": "추천 프로필",
+        "hint": "최근 60일 동안 Tars에 맡긴 일을 이 기기에서 세어 추천합니다. 어디로도 전송되지 않습니다.",
+        "use": "사용",
+        "useLabel": "{{name}} 추천 사용",
+        "dismiss": "{{name}} 추천 닫기",
+        "evidence": {
+          "bugFixer": "최근 60일 동안 맡긴 일 {{total}}건 중 {{matched}}건이 버그 수정이었습니다.",
+          "prFinisher": "최근 60일 동안 맡긴 일 {{total}}건 중 {{matched}}건이 PR과 리뷰에 관한 일이었습니다.",
+          "researcher": "최근 60일 동안 맡긴 일 {{total}}건 중 {{matched}}건이 조사였습니다.",
+          "docsKeeper": "최근 60일 동안 맡긴 일 {{total}}건 중 {{matched}}건이 문서에 관한 일이었습니다.",
+          "uiPolisher": "최근 60일 동안 맡긴 일 {{total}}건 중 {{matched}}건이 화면에 관한 일이었습니다.",
+          "repository": "최근 60일 동안 맡긴 일 {{total}}건 중 {{matched}}건이 {{repository}} 저장소의 일이었습니다."
+        }
+      },
+      "settingsNote": "이 설정은 모든 프로필에 적용됩니다. \"{{name}}\" 프로필의 이름, 지침, 저장소, 스스로 진행하는 정도, 판단 모델은 이 프로필 편집에서 바꿉니다.",
+      "templates": {
+        "general": {
+          "name": "일반",
+          "purpose": "어느 저장소의 어떤 요청이든 맡습니다.",
+          "instructions": "어느 저장소에서든 요청한 일을 진행합니다.\n- 시작하기 전에 결과를 한 문장으로 말하고, 어느 저장소의 일인지 알립니다.\n- 한 번에 검토할 수 있는 크기로 일을 나눕니다. 큰 요청은 여러 개로 나눕니다.\n- 요청이 두 가지로 읽히면 시작하기 전에 묻습니다."
+        },
+        "bugFixer": {
+          "name": "버그 수정",
+          "purpose": "보고된 버그를 재현하고 원인을 고칩니다.",
+          "instructions": "보고된 버그를 고칩니다.\n- 먼저 버그를 재현하고, 재현한 내용을 실패하는 테스트로 남깁니다.\n- 증상이 아니라 원인을 고치고, 원인이 무엇이었는지 알립니다.\n- 같은 실수가 다른 곳에도 있는지 찾아 고치거나 목록으로 알립니다.\n- 버그를 고치는 동안 리팩터링하거나 기능을 추가하지 않습니다.\n- 테스트가 통과하는 것을 확인하고, 실행한 명령과 함께 마칩니다."
+        },
+        "prFinisher": {
+          "name": "PR 마무리",
+          "purpose": "열려 있는 풀 리퀘스트를 병합할 수 있는 상태로 만듭니다.",
+          "instructions": "이미 열려 있는 풀 리퀘스트를 마무리합니다.\n- 무엇이든 바꾸기 전에 리뷰 댓글과 실패한 검사를 읽습니다.\n- 해결되지 않은 댓글은 모두 처리합니다. 코드를 바꾸거나, 그대로 두는 이유를 답합니다.\n- 실패한 검사는 원인을 고칩니다. 검사를 건너뛰거나 끄거나 약하게 만들지 않습니다.\n- 풀 리퀘스트의 범위를 지키고, 범위 밖의 일은 후속 작업으로 제안합니다.\n- 제 확인 없이 병합하지 않습니다."
+        },
+        "researcher": {
+          "name": "조사",
+          "purpose": "질문을 조사해 코드를 바꾸지 않고 결과를 보고합니다.",
+          "instructions": "코드, 기록, 문서를 읽고 질문에 답합니다.\n- 파일을 바꾸지 않고 풀 리퀘스트도 열지 않습니다.\n- 결론을 먼저 말하고, 근거를 파일 경로와 줄 번호와 함께 보입니다.\n- 확인한 사실과 추론을 구분하고, 확인하지 못한 것을 알립니다.\n- 선택지가 있으면 비교하고 하나를 권합니다."
+        },
+        "docsKeeper": {
+          "name": "문서 관리",
+          "purpose": "문서를 코드와 맞게 유지합니다.",
+          "instructions": "문서를 정확하게 유지합니다.\n- 문장을 쓰기 전에 지금 코드와 맞는지 하나씩 확인합니다.\n- 이미 그 주제를 다루는 문서가 있으면 새 문서를 만들지 않고 그 문서를 고칩니다.\n- 쉬운 말로 완결된 문장을 쓰고, 예제는 실행되는 상태로 둡니다.\n- 문서만 바꿉니다. 코드에서 찾은 결함은 고치지 않고 보고합니다.\n- 저장소에 있는 문서 검사를 실행합니다."
+        },
+        "uiPolisher": {
+          "name": "UI 다듬기",
+          "purpose": "디자인 시스템으로 레이아웃, 간격, 시각 결함을 고칩니다.",
+          "instructions": "화면과 레이아웃의 결함을 고칩니다.\n- 제품의 디자인 시스템 컴포넌트와 토큰을 씁니다. 한 번만 쓰는 값을 만들지 않습니다.\n- 코드만 보지 않고 실제 화면에서 정렬, 간격, 말줄임, 포커스 순서를 확인합니다.\n- 밝은 테마와 어두운 테마, 좁은 창과 넓은 창, 제품이 지원하는 모든 언어에서 확인합니다.\n- 바꾸기 전과 후의 화면을 보입니다.\n- 겉모습만 바꾸고 동작은 그대로 둡니다."
+        }
+      }
     }
   },
   "contentSearch": {

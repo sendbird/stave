@@ -98,6 +98,15 @@ describe("Tars settings agent allowlist", () => {
     expect(automatic).not.toContain("Changes apply to new messages and work");
     expect(automatic).toContain("These instructions guide Tars; they do not give it extra permissions.");
     expect(automatic).toContain('data-tars-agent-allowlist=""');
+    // Archiving after a merge is on unless it was saved as off, and the row says what it does.
+    expect(automatic).toContain('data-tars-archive-merged="on"');
+    expect(automatic).toContain("Archive the workspace after a merge");
+    expect(automatic).toContain("Nothing is deleted");
+    const kept = renderToStaticMarkup(createElement(TarsSettings, { identity, busy: false, onSave: async () => true,
+      initial: { providerId: "codex", model: "gpt-6.1-sol", maxTurns: 30, archiveMergedWorkspaces: false } }));
+    expect(kept).toContain('data-tars-archive-merged="off"');
+    expect(kept.match(/<[^>]*role="switch"[^>]*>/)?.[0]).toContain('aria-checked="false"');
+    expect(automatic.match(/<[^>]*role="switch"[^>]*>/)?.[0]).toContain('aria-checked="true"');
     const pinned = renderToStaticMarkup(createElement(TarsSettings, { identity, busy: false, onSave: async () => true,
       initial: { providerId: "codex", model: "gpt-6.1-sol", maxTurns: 30, executionModel: { providerId: "claude-code", model: "claude-sonnet-5-5" }, allowedAgentIds: ["release-notes"] } }));
     expect(pinned).toContain("All work and helpers use this model.");
@@ -109,6 +118,7 @@ describe("Tars settings agent allowlist", () => {
     const korean = renderToStaticMarkup(createElement(TarsSettings, { identity, busy: false, onSave: async () => true,
       initial: { providerId: "codex", model: "gpt-6.1-sol", maxTurns: 30 } }));
     expect(korean).toContain("작업과 리뷰에 사용할 모델을 Stave가 고릅니다.");
+    expect(korean).toContain("병합 후 워크스페이스 보관");
   });
 
   test("a refused agent shows its translated reason and the chosen agent's name, never the host diagnostic", async () => {

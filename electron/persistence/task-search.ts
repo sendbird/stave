@@ -22,7 +22,7 @@ export interface TaskSearchSource {
 const DEFAULT_LIMIT = 20;
 
 function normalize(value: string) {
-  return value.toLocaleLowerCase();
+  return value.normalize("NFC").toLocaleLowerCase();
 }
 
 function resolveState(task: PersistenceTaskRow, latest: PersistenceTurnSummary | undefined): TaskSearchState {
@@ -44,9 +44,11 @@ function resolveState(task: PersistenceTaskRow, latest: PersistenceTurnSummary |
  */
 export function searchTasks(source: TaskSearchSource, args: SearchTasksArgs): TaskSearchResult[] {
   const limit = Math.max(1, Math.min(TASK_SEARCH_MAX_LIMIT, args.limit ?? DEFAULT_LIMIT));
-  const words = normalize(args.query).split(/\s+/).filter(Boolean);
-  const matches: Array<{ result: Omit<TaskSearchResult, "state">; task: PersistenceTaskRow; titleMatch: boolean }> = [];
+  const query = normalize(args.query).trim();
+  const words = query.split(/\s+/).filter(Boolean);
+  const matches: Array<{ result: Omit<TaskSearchResult, "state">; task: PersistenceTaskRow; titleMatch: number }> = [];
   for (const repository of source.loadRepositoryRegistry()) {
+    if (args.repositoryPath && args.repositoryPath !== repository.repositoryPath) continue;
     const defaultWorkspaceId = resolveCurrentRepositoryDefaultWorkspaceId({
       repositoryPath: repository.repositoryPath,
       workspaces: repository.workspaces,
@@ -57,15 +59,17 @@ export function searchTasks(source: TaskSearchSource, args: SearchTasksArgs): Ta
       const branch = repository.workspaceBranchById?.[workspace.id] ?? null;
       const place = normalize([workspace.name, branch ?? "", repository.repositoryName].join(" "));
       for (const task of source.listWorkspaceTasks({ workspaceId: workspace.id })) {
+        if (args.since && !(Date.parse(task.updatedAt) >= Date.parse(args.since))) continue;
         if (task.archivedAt && !args.includeArchived) continue;
         // A delegated child is reached through its parent, not as a peer.
         if (isDelegatedTask(task)) continue;
         const title = normalize(task.title);
-        if (!words.every((word) => title.includes(word) || place.includes(word))) continue;
+        const compactMatch = query.length > 0 && title.replace(/\s+/g, "").includes(query.replace(/\s+/g, ""));
+        if (!compactMatch && !words.every((word) => title.includes(word) || place.includes(word))) continue;
         const isDefaultWorkspace = workspace.id === defaultWorkspaceId;
         matches.push({
           task,
-          titleMatch: words.length > 0 && words.every((word) => title.includes(word)),
+          titleMatch: !query ? 0 : title === query ? 3 : words.every((word) => title.includes(word)) ? 2 : compactMatch ? 1 : 0,
           result: {
             repositoryPath: repository.repositoryPath,
             repositoryName: repository.repositoryName,

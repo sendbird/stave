@@ -74,6 +74,8 @@ export interface PromptInputProps {
    * Defaults to Enter=queue, Tab=steer.
    */
   steerQueueEnterAction?: SteerQueueEnterAction;
+  draftActions?: ReactNode;
+  editorHistoryScope?: string;
   focusToken?: string;
   selectedModel: ModelSelectorOption;
   modelOptions: readonly ModelSelectorOption[];

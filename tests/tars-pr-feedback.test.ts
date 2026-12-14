@@ -30,7 +30,7 @@ function fixture(filename = ":memory:") {
   if (!get().publication) responsibilities.patch(id, get().revision, { state: "completed", taskId: "task", executionWorkspaceId: "execution", agentRunId: "run",
     publication: { state: "opened", agentRunId: "run", failedStep: null, commit: SHA, branch: "tars/work", base: "main", commitMessage: "fix: work", title: "fix: work",
       url: "https://github.com/example/repo/pull/7", number: 7, error: null, reason: null, updatedAt: now() } }, now());
-  const live = { state: "OPEN", isDraft: true, headRefName: "tars/work", headRefOid: SHA, statusCheckRollup: [] };
+  const live = { state: "OPEN", number: 7, url: get().publication!.url, baseRefName: "main", isCrossRepository: false, isDraft: true, headRefName: "tars/work", headRefOid: SHA, statusCheckRollup: [] };
   const reviews: Array<Record<string, unknown>> = [];
   const threads: Array<Record<string, unknown>> = [];
   let failRead = false;

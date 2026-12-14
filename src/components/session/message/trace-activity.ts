@@ -10,8 +10,8 @@ import { traceToolCategory, type TraceCategory } from "./trace-summary";
  * What a streaming turn is doing right now, in one short line for the trace
  * header: the title of the newest step still in progress. A step that has
  * finished, failed or waits on the user is not "in progress", so a turn
- * between steps has no activity and the header shows only its status phrase
- * and clock.
+ * between steps falls back to the generic thinking indicator
+ * until a specific activity or a blocking request arrives.
  */
 
 const ACTIVITY_KEYS = {
@@ -53,14 +53,26 @@ function entryActivity(entry: AssistantTraceEntry, t: AppTFunction): string | nu
   }
 }
 
+export interface TraceSignal {
+  label: string;
+  kind: TraceCategory | "subagent" | "todo" | "reasoning";
+}
+
 /** The newest in-progress step's title, or null when nothing is in progress. */
-export function resolveTraceActivity(
+export function resolveTraceSignal(
   entries: readonly AssistantTraceEntry[],
   t: AppTFunction,
-): string | null {
+): TraceSignal | null {
   for (let index = entries.length - 1; index >= 0; index -= 1) {
     const activity = entryActivity(entries[index]!, t)?.replace(/\s+/g, " ").trim();
-    if (activity) return activity;
+    if (activity) {
+      const entry = entries[index]!;
+      return { label: activity, kind: entry.kind === "tool" ? traceToolCategory(entry.part.toolName) : entry.kind === "subagent" || entry.kind === "todo" ? entry.kind : "reasoning" };
+    }
   }
   return null;
+}
+
+export function resolveTraceActivity(entries: readonly AssistantTraceEntry[], t: AppTFunction) {
+  return resolveTraceSignal(entries, t)?.label ?? null;
 }

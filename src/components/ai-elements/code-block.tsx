@@ -12,10 +12,6 @@ import { resolveCodeBlockLanguage } from "./code-block-language";
 import { createHighlightCache } from "./code-block-highlight-cache";
 import { useAppStore } from "@/store/app.store";
 import { codeBlockStyles as styles } from "./code-block.styles";
-import {
-  scaleMessageCodeFontSize,
-  useMessageTextScale,
-} from "./message-text-scale";
 
 // ---------------------------------------------------------------------------
 // Context
@@ -146,9 +142,8 @@ export const CodeBlockContent = memo(function CodeBlockContent({ code, language,
   // A cache hit always matches the current code; while streaming, anything
   // else would be the highlight of an older, shorter version.
   const html = cached ?? (isStreaming ? null : highlightedHtml);
-  const textScale = useMessageTextScale();
   const settingsCodeFontSize = useAppStore((state) => state.settings.messageCodeFontSize);
-  const messageCodeFontSize = fontSize ?? scaleMessageCodeFontSize(textScale, settingsCodeFontSize);
+  const messageCodeFontSize = fontSize ?? settingsCodeFontSize;
   const scrollHost = useRef<HTMLDivElement & HTMLPreElement>(null);
   useCodeScrollRegion(scrollHost, html ?? code, i18n.t("composer:message.codeScrollRegion"));
 

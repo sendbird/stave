@@ -107,6 +107,8 @@ test("run check marks stay on the first line when criteria wrap and when details
       element.style.maxWidth = `${width}px`;
     }, width);
     for (const row of await rows.all()) {
+      await expect(row.locator('[class*="checkState"]')).toHaveCSS("font-size", "14px");
+      expect(await row.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
       expect(Math.abs(await firstLineDelta(row, "svg", '[class*="checkText"]'))).toBeLessThanOrEqual(0.5);
     }
   }

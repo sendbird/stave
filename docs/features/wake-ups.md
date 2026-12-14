@@ -109,13 +109,13 @@ history was just deleted — would consume every old receipt still in the feed
 window as a burst of wake-ups. Updating a wake-up keeps its `createdAt`, so
 an update never re-opens old work either.
 
-**Detached children signal on ending, not between turns.** A `detached`
-delegation parks in `waiting` while its delegated task stays open, and `waiting` is
-an active phase — so a detached child's individual turns never appear in the
-completion feed. The delegation becomes a signal only when it settles into a
-terminal status (the parent stops it, it fails, or it is interrupted). A parent
-that wants to be woken per turn of a detached child should use a schedule
-trigger instead.
+**A detached child signals when its turn ends.** A `detached` delegation stays
+open in `waiting` for follow-ups, but once its turn has ended its work is
+finished: it appears in the completion feed as completed at that instant. The
+signal is the same before and after the delegation is recorded completed, so
+closing it, or the end of its follow-up window, never wakes the parent a second
+time. A later follow-up turn of the same attempt does not signal again; a parent
+that wants to be woken per follow-up turn should use a schedule trigger instead.
 
 **A batch is one wake-up.** Three children finishing together consume three
 completions and start one turn. Stacking three unattended turns onto a task is

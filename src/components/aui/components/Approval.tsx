@@ -1,8 +1,9 @@
+import { ShieldCheck } from "lucide-react";
 import { i18n, useTranslation } from "@/i18n";
 import * as stylex from "@stylexjs/stylex";
 import * as React from "react";
 
-import { agentStatusWord, agentSurface } from "../recipes/agent-surface";
+import { agentSurface } from "../recipes/agent-surface";
 import { focusRing } from "../recipes/focus-ring";
 import { transition } from "../recipes/transition";
 import { themeProps, themeSlotProps } from "../theming/theme-props";
@@ -142,6 +143,9 @@ function TranscriptApproval({
 
   const theme = themeProps("approval");
   const compact = density === "compact";
+  const grouped = density === "grouped";
+  // Keep explanatory notes underneath the command. Only short metadata moves.
+  const inlineAudit = grouped && audit && outcome.note == null;
   const shortcutLive =
     allowOnceShortcut != null && !resolved && !busy && onDecide != null;
 
@@ -173,7 +177,7 @@ function TranscriptApproval({
       {...themeSlotProps("approval", "status")}
       className={sx(
         styles.status,
-        resolved ? decisionTone[outcome.decision] : agentStatusWord.warning,
+        resolved ? decisionTone[outcome.decision] : styles.pending,
         focusRing.ring,
         transition.colors,
       )}
@@ -200,16 +204,16 @@ function TranscriptApproval({
       aria-busy={busy || undefined}
       aria-labelledby={titleId}
       className={cx(
-        sx(agentSurface.decision, compact && styles.compactRoot, xstyle),
+        sx(agentSurface.decision, compact && styles.compactRoot, grouped && styles.grouped, grouped && resolved && styles.history, xstyle),
         theme.className,
         className,
       )}
-      data-density={compact ? "compact" : undefined}
+      data-density={density === "default" ? undefined : density}
       // `group`, not `region`: a transcript can hold a dozen of these, and a
       // dozen landmarks is a landmark list nobody can use.
       role="group"
     >
-      <div className={sx(agentSurface.metaRow)}>
+      <div className={sx(agentSurface.metaRow, styles.header, inlineAudit && styles.historyHeader)}>
         <span
           {...themeSlotProps("approval", "title")}
           className={sx(agentSurface.metaRowLabel, styles.title)}
@@ -217,6 +221,7 @@ function TranscriptApproval({
         >
           {title}
         </span>
+        {inlineAudit ? <ApprovalAudit id={auditId} outcome={outcome} xstyle={styles.inlineAudit} /> : null}
         {risk == null ? (
           statusWord
         ) : (
@@ -248,10 +253,11 @@ function TranscriptApproval({
             agentSurface.well,
             styles.arguments,
             compact && styles.compactArguments,
+            grouped && resolved && styles.historyArguments,
           )}
         >
           {argumentRows.map((row) => (
-            <div className={sx(agentSurface.metaRow)} key={row.id}>
+            <div className={sx(agentSurface.metaRow, styles.header)} key={row.id}>
               <dt className={sx(agentSurface.metaRowLabel, styles.term)}>
                 {row.label}
               </dt>
@@ -270,7 +276,7 @@ function TranscriptApproval({
       )}
 
       {resolved ? (
-        audit ? (
+        audit && !inlineAudit ? (
           <ApprovalAudit id={auditId} outcome={outcome} />
         ) : null
       ) : (
@@ -309,6 +315,7 @@ function TranscriptApproval({
             size="sm"
             variant="primary"
           >
+            <ShieldCheck aria-hidden />
             {allowOnceLabel}
             {shortcutLive ? allowOnceShortcut.hint : null}
           </Button>
@@ -339,6 +346,15 @@ function TranscriptApproval({
 }
 
 const styles = stylex.create({
+  grouped: { paddingBlock: vars["--aui-space-8"] },
+  history: { gap: vars["--aui-space-4"] },
+  historyHeader: { columnGap: vars["--aui-space-8"] },
+  inlineAudit: { marginInlineStart: "auto", maxInlineSize: "100%" },
+  historyArguments: { paddingBlock: vars["--aui-space-8"] },
+  header: {
+    flexWrap: "wrap",
+    rowGap: vars["--aui-space-4"],
+  },
   // The title wraps (overriding `metaRowLabel`'s single-line truncation):
   // a narrow rail cut "Human takeover s…" beside the status word.
   title: {
@@ -363,14 +379,15 @@ const styles = stylex.create({
   },
   risk: {
     color: vars["--aui-color-text-muted"],
-    fontSize: vars["--aui-font-size-caption"],
+    fontSize: vars["--aui-font-size-body"],
     lineHeight: vars["--aui-line-height-tight"],
     whiteSpace: "nowrap",
   },
+  pending: { color: vars["--aui-color-warning-text"] },
   status: {
     borderRadius: vars["--aui-radius-mark"],
     flex: "0 0 auto",
-    fontSize: vars["--aui-font-size-caption"],
+    fontSize: vars["--aui-font-size-body"],
     fontWeight: vars["--aui-font-weight-medium"],
     lineHeight: vars["--aui-line-height-tight"],
     whiteSpace: "nowrap",
@@ -394,14 +411,17 @@ const styles = stylex.create({
     textOverflow: "clip",
     whiteSpace: "normal",
     color: vars["--aui-color-text-muted"],
-    fontSize: vars["--aui-font-size-caption"],
+    fontSize: vars["--aui-font-size-body"],
     lineHeight: vars["--aui-line-height-normal"],
   },
   value: {
     // The `<dd>` UA sheet ships a 40px inline indent; the metaRow owns spacing.
     marginInlineStart: 0,
     overflowWrap: "anywhere",
-    textAlign: "end",
+    fontSize: vars["--aui-font-size-section"],
+    color: vars["--aui-color-text"],
+    flex: "1 1 auto",
+    textAlign: "start",
     whiteSpace: "pre-wrap",
   },
   actions: {

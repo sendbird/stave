@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import * as stylex from "@stylexjs/stylex";
-import { Brain } from "lucide-react";
+import { Brain, CirclePause, History } from "lucide-react";
 import { Button } from "@/components/aui/components/Button";
 import { InlineDisclosureIcon } from "@/components/aui/components/inline-disclosure-icon";
 import { controlHeights, controlIconSizes } from "@/components/aui/recipes/control-metrics";
@@ -9,22 +9,26 @@ import { focusRing } from "@/components/aui/recipes/focus-ring";
 import { inlineDisclosure } from "@/components/aui/recipes/inline-disclosure";
 import { vars } from "@/components/aui/tokens/tokens.stylex";
 import { sx } from "@/components/aui/utils/stylex";
-import { Loader } from "@/components/ui/loader";
+import { textShimmer } from "@/components/aui/recipes/text-shimmer";
+import { TraceActivityIcon } from "./TraceActivityIcon";
+import type { TraceSignal } from "./trace-activity";
 import { useTranslation } from "@/i18n";
 import { formatDuration, formatNumber } from "@/i18n/format";
 import type { ChatMessage } from "@/types/chat";
 import { getTraceElapsedMs } from "./assistant-trace-folding";
 
 /**
- * The chain-of-thought header: the matrix loader and the current activity
+ * The chain-of-thought header: the activity mark and the current activity
  * while the turn runs, a Brain mark and a one-line work summary once it ends.
  * Agents retry failed tool calls routinely, so a tool failure does not change
  * the header; it stays marked on its own row inside the history.
  */
 export function AssistantTraceHeader({
-  activity, isRunning, runFailed, history, timing,
+  approvalPending, activity, isRunning, waiting, runFailed, history, timing,
 }: {
-  activity: string | null;
+  approvalPending?: boolean;
+  activity: TraceSignal | null;
+  waiting?: string;
   isRunning: boolean;
   runFailed: boolean;
   history?: { id: string; open: boolean; toggle: () => void; stepCount: number };
@@ -33,10 +37,12 @@ export function AssistantTraceHeader({
   const { t } = useTranslation(["session", "ui"]);
   const elapsed = useElapsed(timing, isRunning);
   const glyph = isRunning
-    ? <Loader aria-hidden cadence="reduced" size="xs" variant="matrix" />
+    ? waiting
+      ? <CirclePause className={sx(styles.waiting)} aria-hidden size={controlIconSizes.md} />
+      : <TraceActivityIcon kind={activity?.kind} />
     : <Brain aria-hidden size={controlIconSizes.md} />;
   const label = isRunning
-    ? activity ?? t("ui:thinking.thinking")
+    ? waiting ?? activity?.label ?? t("ui:thinking.thinking")
     : runFailed
       ? t("session:assistantTrace.completionLabel")
       : elapsed !== undefined
@@ -45,18 +51,21 @@ export function AssistantTraceHeader({
   const steps = history && history.stepCount > 0
     ? t("session:assistantTrace.foldedSteps", { count: history.stepCount, steps: formatNumber(history.stepCount) })
     : null;
+  if (approvalPending && !history) return null;
   const content = (
     <>
-      <InlineDisclosureIcon disclosure={Boolean(history)} open={history?.open ?? false}>{glyph}</InlineDisclosureIcon>
+      <InlineDisclosureIcon disclosure={Boolean(history)} open={history?.open ?? false}>
+        {approvalPending ? <History aria-hidden size={controlIconSizes.md} /> : glyph}
+      </InlineDisclosureIcon>
       <span
-        className={sx(styles.label, isRunning && styles.running)}
-        title={label}
+        className={sx(styles.label, isRunning && !waiting && !approvalPending && !runFailed && textShimmer.sweep)}
+        title={approvalPending ? undefined : label}
         data-trace-streaming-part={isRunning ? "activity" : undefined}
         data-trace-streaming-label={isRunning ? "" : undefined}
       >
-        {label}
+        {approvalPending ? (steps ?? t("session:taskPanel.activity")) : label}
       </span>
-      {steps && !isRunning ? <span className={sx(styles.meta)}>{steps}</span> : null}
+      {steps && !isRunning && !approvalPending ? <span className={sx(styles.meta)}>{steps}</span> : null}
     </>
   );
   if (!history) {
@@ -92,10 +101,11 @@ function useElapsed(timing: Pick<ChatMessage, "startedAt" | "completedAt">, isRu
 }
 
 const styles = stylex.create({
+  waiting: { color: vars["--aui-color-warning-text"] },
   header: {
     color: vars["--aui-color-text"],
     flexWrap: "nowrap",
-    fontSize: "0.875em",
+    fontSize: `max(0.9375em, ${vars["--aui-font-size-body"]})`,
     minWidth: 0,
   },
   static: {
@@ -110,12 +120,9 @@ const styles = stylex.create({
     textOverflow: "ellipsis",
     whiteSpace: "nowrap",
   },
-  running: {
-    color: vars["--aui-color-text-muted"],
-  },
   meta: {
     color: vars["--aui-color-text-muted"],
-    fontSize: vars["--aui-font-size-caption"],
+    fontSize: `max(0.9em, ${vars["--aui-font-size-body"]})`,
     fontVariantNumeric: "tabular-nums",
     marginInlineStart: "auto",
     whiteSpace: "nowrap",

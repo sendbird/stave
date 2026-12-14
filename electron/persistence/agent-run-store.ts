@@ -13,6 +13,7 @@
  */
 import { inWriteSavepoint, type WriteSavepointDatabase } from "./write-savepoint";
 import { randomUUID } from "node:crypto";
+import { dailyUsageWindow } from "../../src/lib/usage/daily-limit";
 import { TEAM_LIMITS, helperKeepsParentProvider, projectResourceBudget, readRunResourceConfig, type ResourceLink, type AgentResourceSnapshot } from "../../src/lib/agent-runs/resources";
 import {
   AGENT_RUN_LIMITS,
@@ -29,6 +30,7 @@ import {
 } from "../../src/lib/agent-runs/domain";
 import { SECOND_AGENT_RUN_REFUSAL } from "../../src/lib/supervision/automatic-turn-owner";
 import { AGENT_RUN_CLOCK_EVENT_KINDS } from "../../src/lib/agent-runs/active-time";
+import type { DelegationQueueHold } from "../../src/lib/agent-runs/queue-hold";
 
 interface AgentRunStatement {
   get: (...params: unknown[]) => unknown;
@@ -562,13 +564,21 @@ export class AgentRunStore {
     return parseEach(rows, parseAgentRunRow, "agent run");
   }
 
-  listAgentRunsForWorkspace(workspaceId: string, limit = 50): AgentRun[] {
+  listAgentRunsForWorkspace(workspaceId: string, limit = 50, leadTaskId?: string, offset = 0): AgentRun[] {
+    return this.workspaceRunPage(workspaceId, limit, leadTaskId, offset).agentRuns;
+  }
+
+  workspaceRunPage(workspaceId: string, limit = 50, leadTaskId?: string, offset = 0) {
+    const count = Math.max(1, Math.min(limit, 200));
+    const scope = leadTaskId ? "workspace_id = ? AND lead_task_id = ?" : "workspace_id = ?";
     const rows = this.db
-      .prepare(
-        "SELECT * FROM agent_runs WHERE workspace_id = ? ORDER BY created_at DESC LIMIT ?",
-      )
-      .all(workspaceId, Math.max(1, Math.min(limit, 200))) as AgentRunRow[];
-    return parseEach(rows, parseAgentRunRow, "agent run");
+      .prepare(`SELECT * FROM agent_runs WHERE ${scope} ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?`)
+      .all(workspaceId, ...(leadTaskId ? [leadTaskId] : []), count + 1, offset) as AgentRunRow[];
+    // The cursor counts physical rows. An unreadable run must never truncate
+    // access to earlier pages or cause the same row to be read twice.
+    return { agentRuns: parseEach(rows.slice(0, count), parseAgentRunRow, "agent run"),
+      nextOffset: rows.length > count ? offset + count : null };
+
   }
 
   /** The newest agent runs across every workspace, for surfaces that span them. */
@@ -692,6 +702,28 @@ export class AgentRunStore {
         detail: { operation: "reserve", reservationId, executionId: args.executionId, childRunId: args.childRunId, capacity } }, args.now);
       return { policy: config.policy, link: { rootRunId: parent.id, reservationId, executionId: args.executionId } as ResourceLink, capacity };
     });
+  }
+
+  /**
+   * Why the run of this task cannot start one more helper now although it will
+   * be able to later: it is paused, or as many helpers as may run at once are
+   * running. Null when it can, and when the reason does not clear by itself
+   * (`reserveChildResources` refuses that one).
+   */
+  helperStartHold(parentTaskId: string, now = new Date()): DelegationQueueHold | null {
+    const parent = this.getActiveAgentRunForTask(parentTaskId);
+    const config = parent ? this.resourceConfig(parent.id) : null;
+    if (!parent || !config || config.link) return null;
+    if (parent.state === "paused" && parent.pauseReason === "usage-limit" && parent.dailyUsageLimit) {
+      return { kind: "usage-limit", scope: "daily", resetsAt: dailyUsageWindow(now).to };
+    }
+    if (parent.state === "paused") return parent.pauseReason === "usage-limit"
+      ? { kind: "usage-limit", resetsAt: parent.usageLimit?.resumeAt ?? null } : { kind: "run-paused" };
+    if (parent.state !== "running") return null;
+    const snapshot = this.readResources(parent.id)!;
+    const keptForStages = parent.workflow.stages.slice(parent.currentStageIndex + 1).filter((stage) => stage.kind === "ai" && stage.agentConfigId).length;
+    if (snapshot.helpersLaunched >= config.policy.totalHelpers - keptForStages) return null;
+    return snapshot.activeHelpers >= config.policy.concurrentHelpers ? { kind: "helper-slot" } : null;
   }
 
   /**

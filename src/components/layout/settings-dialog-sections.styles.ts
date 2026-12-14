@@ -697,13 +697,13 @@ export const settingsSectionsStyles = stylex.create({
   },
   importHelp: {
     color: vars["--aui-color-text-muted"],
-    fontSize: vars["--aui-font-size-caption"],
+    fontSize: vars["--aui-font-size-body"],
     lineHeight: "18px",
   },
   code: {
     backgroundColor: vars["--aui-color-canvas-subtle"],
     borderRadius: vars["--aui-radius-mark"],
-    fontSize: vars["--aui-font-size-micro"],
+    fontSize: vars["--aui-font-size-body"],
     paddingBlock: vars["--aui-space-2"],
     paddingInline: vars["--aui-space-4"],
   },

@@ -106,6 +106,14 @@ export function listBrowserResultReviews(input: ListResultReviewsArgs = {}): Res
       return true;
     });
   }
+  if (args.latestForAssignments) {
+    const selected = new Set(args.latestForAssignments.map((assignment) => rows.find((row) =>
+      row.repositoryPath === assignment.repositoryPath && row.workspaceId === assignment.workspaceId &&
+      row.taskId === assignment.taskId && row.createdAt >= assignment.start &&
+      (assignment.end === null || row.createdAt < assignment.end),
+    )?.id));
+    rows = rows.filter((row) => selected.has(row.id));
+  }
   rows = rows.filter(
     (row) =>
       (!args.workspaceIds || args.workspaceIds.includes(row.workspaceId)) &&

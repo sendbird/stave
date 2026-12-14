@@ -1,5 +1,10 @@
 # Delegated Tasks
 
+In a conversation, a returned result and its delivery to the parent are
+separate events. **Included in a parent turn** means a parent turn carrying
+that answer reached its provider. A missing confirmation does not mean the
+answer was lost. **Task unread** describes the child task independently.
+
 ## Summary
 
 A task can hand work to a **subagent**. The durable kind is a **delegated
@@ -48,7 +53,7 @@ the work should recur rather than be handed off once.
 
 ## Before You Start
 
-- The **Subagents** tab of the right rail's Task panel lists every subagent the
+- The **Subagents** section in Task → **Overview** lists every subagent the
   task called, durable or in-turn. Delegation requires the Stave Local MCP
   server (Settings → MCP → Local MCP Server).
 - The parent task's workspace must belong to a registered repository. A delegation
@@ -88,7 +93,7 @@ Ask the agent in the parent task to delegate, for example:
 
 The agent calls `stave_delegate_task`. A read-only call waits for the answer
 (up to two minutes by default, three at most) and returns it as `child.result`.
-A writing subagent starts in its own worktree and the call returns at once.
+For a writer, the call returns at once. Unless you specify a location, Stave uses the saved agent’s workspace setting or creates a new worktree for an unnamed writer.
 Either way, an answer that arrives later is part of the parent's next turn
 under **Subagent results**, once, and whole. Stave keeps up to 4,000
 characters of an answer; a longer one arrives as that beginning with a
@@ -102,7 +107,7 @@ with the answers it carries and records exactly those when it runs after the
 restart. If Stave cannot record that a turn carried an answer, the next turn
 carries it again; after three failed records in a row it stops resending that
 answer and tells you once on the task, and the answer stays readable in the
-Subagents tab. A child attached to the message still brings its new answers under
+Subagents section in Overview. A child attached to the message still brings its new answers under
 **Subagent results**, because the attachment is read separately and may be
 empty. A composer review is addressed to the user: until the user attaches
 it, Subagent results count it without its answer, and it arrives whole in the
@@ -113,7 +118,7 @@ message it is attached to.
 ### Entry Points
 
 The composer's **Request AI review** button starts a read-only, one-turn delegation in the
-same workspace; see [Review Tasks](review-tasks.md). The task and Fleet
+same workspace; see [Review Tasks](review-tasks.md). The task and Bridge
 collaboration panels use the same coordinator as these Local MCP tools:
 
 - `stave_delegate_task` — create (or re-report) a delegated task.
@@ -145,7 +150,7 @@ Agents block in Turn Activity and the agent tree:
 | --- | --- | --- |
 | **Needs you** (확인 필요) | Hand | It asked a question or an approval, or its run waits for a person. It goes nowhere until someone answers. |
 | **Waiting** (대기 중) | Clock | It sits between turns on its own (an outside event, a usage reset) and carries on without you. |
-| **Running** / **Queued** | Moving ring / dashed circle | It is working, or about to start. |
+| **Running** / **Queued** | Moving ring / dashed circle | It is working, or it waits in the queue to start and shows why. |
 | **Returned** | Check | It finished and sent its answer back. |
 | **Failed** / **Timed out** | Cross | It ended without an answer. |
 | **Cancelled** | Square | It was stopped. |
@@ -187,7 +192,7 @@ Turn Activity retains its compact child rows with follow-up, retry and release
 controls. Settings → Providers → Delegated tasks documents provider availability,
 per-call parameters and how many helper Agents one Agent run can call ([team limits](./agents.md#team-limits)).
 
-A child does not appear as a peer in workspace task lists, counts, or Fleet
+A child does not appear as a peer in workspace task lists, counts, or Bridge
 roll-ups — it is shown under its parent instead, so one delegated unit of work is
 never counted twice.
 
@@ -195,9 +200,9 @@ never counted twice.
 
 **View progress** on a subagent opens it in the **Agent** panel of the right
 rail, beside the conversation, so following it never leaves the task. The same
-panel opens from the Subagents tab (delegated tasks and in-turn subagents), an
+panel opens from the Subagents section in Overview (delegated tasks and in-turn subagents), an
 agent row in Turn Activity or its agent tree, **View progress** on a subagent
-card in the conversation, and **View** on a composer review. You can also open the panel from a Fleet subagent, a comparison candidate with a task, or a Tars work card with a linked Agent run.
+card in the conversation, and **View** on a composer review. You can also open the panel from a Bridge subagent, a comparison candidate with a task, or a Tars work card with a linked Agent run.
 
 - The header says where the agent came from (**Sub-agent of <task>**, which
   brings that task forward and shows the call that started it), its name and
@@ -236,9 +241,13 @@ allows:
 | --- | --- |
 | Open | Always. Navigates to the delegated task, across workspaces if needed. |
 | Follow-up | The delegation is `detached` and waiting, or `supervised` and its Run stopped for a person. Sends one more turn; a supervised child continues its waiting stage. |
-| Stop | The child is still active. Ends the child's work. |
+| Stop | The child is still active. Ends the child's work. Closing a detached child whose turn already ended cancels nothing, so it is recorded **Completed**, not Stopped. |
 | Detach | A one-turn or detached child is still active. Releases the parent's claim and leaves the child running as an ordinary task. Supervised Agent work retains its delegation authority. |
 | Retry | The delegation ended without succeeding and has attempts left. Starts a new attempt on the same child. |
+
+When a failed or interrupted delegation is retried while a slot or usage
+window is unavailable, the retry keeps its revised instructions in the queue.
+It uses the original child workspace and spends its next attempt when it starts.
 
 A follow-up and retry reuse the recorded child permission policy and requested
 model/effort. Newly tightened settings and saved-agent restrictions still apply.
@@ -260,6 +269,15 @@ attempt, the phase changed, the child's turn ended — the action is refused wit
 `stale-identity` reason and a sentence explaining it, instead of applying to
 whatever replaced it.
 
+A detached child whose turn has ended reads **Finished, open for follow-up**.
+Its work is done: it no longer counts as a running child, does not hold one of
+the parent's helper slots, does not keep the parent run's stage from
+completing, and reaches the parent as a completed result. It needs no Stop. The
+row stays open for a follow-up for 24 hours after that turn ended and is then
+recorded **Completed**; a follow-up turn makes it running work again until that
+turn ends. A detached child whose turn is still running, or that waits on an
+approval or a question, is still counted and still holds the stage.
+
 `stave_delegate_task` needs only a `prompt` inside a Stave turn. Everything else
 is optional:
 
@@ -269,13 +287,13 @@ is optional:
 | `provider` | `claude-code` or `codex`. Defaults, in order, to the named agent's Fixed provider, its preferred provider (`The other provider` is the one the parent is not on), the [Provider switching](auto-routing.md#provider-switching) strength-table choice for the agent's task class when that table is on, then the parent task's provider; a parent on another provider must name one. A preferred or strength provider whose CLI Stave cannot find falls back to the parent's provider; a provider that is installed but not signed in still fails on its own. A `provider` that contradicts a Fixed agent is refused rather than silently running the agent without its model. |
 | `account`, `server` | Delegate an unavailable MCP step from Claude or Codex to a signed-in Claude account with [MCP delegation enabled](accounts-and-gateways.md#mcp-options-for-a-claude-account). Name the account and optionally the server. The child uses the target account. Omit `provider` and `agentConfigId`. |
 | `model` | Optional child model override. When `account` is set, choose a Claude model. Sonnet is the default for account MCP delegation. |
-| `lifecycle` | A saved Agent (`agentConfigId`) defaults to `supervised`: its existing Run continues toward accepted completion and can stop at its deadline or the loop ceiling. Model-only work defaults to `one-turn`. Explicit `one-turn` ends after the first turn; `detached` stays open for parent follow-ups until stopped. |
-| `workspace` | `new-worktree` (default for a writer) with a name and optional base branch, or `same-workspace` (default for a read-only subagent or work pinned with `expectedHead`). A writer in the same workspace is refused while another writing subagent is live there. |
+| `lifecycle` | A saved Agent (`agentConfigId`) defaults to `supervised`: its existing Run continues toward accepted completion and can stop at its deadline or the loop ceiling. Model-only work defaults to `one-turn`. Explicit `one-turn` ends after the first turn; `detached` stays open for parent follow-ups for 24 hours after its latest turn ended, then is recorded completed. |
+| `workspace` | `new-worktree` (default for a writer without a saved workspace preference) with a name and optional base branch, or `same-workspace` (default for a read-only subagent or work pinned with `expectedHead`). A writer in the same workspace is refused while another writing subagent is live there. |
 | `wait` | `true` waits up to 120 seconds for the answer and returns it as `child.result`; a number waits that many seconds (max 180); `false` returns at once. Defaults to `true` for read-only and `false` otherwise. The subagent keeps running when the wait ends. |
 | `delegationKey` | Idempotency key, unique within the parent task. The same key always names the same child. Omitted, it is derived from the parent task, the resolved provider, model, prompt and agent, so sending the same call again returns the same child. |
 | `retry` | Start a new attempt on a delegation that already ended without succeeding. |
 | `userLanguage` | The language you write in, as the calling agent names it. Stave adds it to the subagent's brief, so an answer you may read comes back in your language whatever language the brief is in. Omitted, a subagent with no other signal answers in the language of its brief. |
-| `usageOverride` | `user-request`, only when you asked for this provider or model. It starts the subagent even where the account usage check below would refuse it. |
+| `usageOverride` | `user-request`, only when you asked for this provider or model. It bypasses the account and model usage checks below. |
 
 `permissionProfile` is no longer offered to agents. A call from an older client
 that still sends it is accepted: `inherit` and `auto` mean `inherit`, and
@@ -333,6 +351,24 @@ the reply continues the same stage with the admitted permissions and turn
 limit. A paused Run must be resumed first. **Take Over** cancels delegated
 supervision and gives you direct task control. To supervise that work again,
 start a new delegation; a retry cannot reclaim the task silently.
+
+A helper that goes silent is handled without you. When its turn produces
+nothing for 5 minutes after it starts, or for 10 minutes while it runs, Stave
+nudges it once in its own conversation. After 5 more silent minutes Stave
+stops the turn and starts it again with the same instruction. After two
+restarts that also stay silent, the helper's stage becomes **Stuck** with
+**No response from the helper**: you get one notification and can use
+**Retry stage** or **Stop run** on the child task, and a parent waiting on
+delegated work wakes once with the same sentence. Time is not counted while a
+tool runs, an approval or question waits, or the Run is paused or at a usage
+limit. See
+[When a turn goes silent](agent-runs.md#when-a-turn-goes-silent).
+
+One-turn and detached delegations are not watched this way. They are plain
+task turns with no Run behind them, so there is no stage to restart and no
+record to keep the steps in. A turn of theirs that goes quiet is handled by
+the quiet-turn check of the window that shows it, and every turn ends at the
+provider turn timeout.
 
 A delegation may name a saved agent (`agentConfigId`). The agent's
 instructions go ahead of the prompt and the agent's permission is a ceiling on
@@ -428,7 +464,7 @@ working there. It appears in these places:
 - **Notifications.** The item reads as the root task, with the delegated task
   named in its detail. Opening it focuses the root task rather than the
   child's workspace.
-- **Fleet.** Fleet keeps the request on the delegated task.
+- **Bridge.** Bridge keeps the request on the delegated task.
 
 A request answered in any of these places, in the child itself, by the agent
 through `stave_respond_approval`, or auto-denied, disappears from all of them.
@@ -494,7 +530,13 @@ after the upgrade. The run ledger itself is unchanged, so earlier versions still
 read the database.
 
 Set `STAVE_DELEGATED_TASK_CONCURRENCY` to change how many children one parent task
-may have running at once (default 3, maximum 16).
+may have running at once (default 3, maximum 16). One more is not refused: it
+is queued with the reason `Queued: waiting for a free helper slot.` and starts
+by itself, in the order queued, when a child finishes. A queued child is a
+ledger row that has not started, with its request saved on its queue receipt,
+so the queue survives a restart. See
+[Queued helpers and replies](agent-runs.md#queued-helpers-and-replies) for the
+other reasons a helper or a reply waits and for when a queued one is dropped.
 
 ## Limitations And Advanced Options
 
@@ -522,7 +564,7 @@ is kept for the session, like a repository's. The collapsed rail and the
 Cmd/Ctrl+Shift+1–9 shortcuts follow the same order and skip hidden rows. Only
 top-level rows reorder; a nested row follows its parent. A nested row's status
 mark shows the delegation's phase (queued, working, waiting, done, failed,
-stopped) when no attention item or running turn says more. The Work queue view
+stopped) when no attention item or running turn says more. The Radar view
 stays ranked by status and does not nest.
 
 The relationship is read from rows that already exist, so it survives a
@@ -591,21 +633,20 @@ not release it. That check runs again inside the archive.
   access, or the full Claude read-only posture) never count as writers.
   Permission profile names do not establish read-only tool access.
 
-### The delegation was refused with `usage-limited`
+### The delegation is waiting for a usage limit
 
-- Symptom: `stave_delegate_task` returns `accepted: false`,
-  `reason: "usage-limited"`, and the message names both providers' usage.
-- Cause: before a model's new subagent (or a retry) starts, Stave checks the
-  account usage it already holds for the calling turn's accounts (see
-  [Team limits](agents.md#team-limits)). It refuses the start when the target
-  provider's account is exhausted, when the requested model's own window is
-  used up, or when the provider is critical (85% or more of its tightest
-  window) while the other provider is below that. Re-sending a running child's
-  key, follow-ups, the composer's Review and workflow stages are not checked,
-  and usage Stave has not read recently never refuses.
-- Fix: start the subagent on the other provider or another model, wait for the
-  reset the message names, or pass `usageOverride: "user-request"` when you
-  asked for that provider.
+A new helper waits when its provider account or requested model is exhausted,
+or when the target account is critical and the other provider has headroom.
+An explicitly selected MCP account also waits when it is critical. A daily
+usage ceiling holds new helpers until it clears. The queue shows which limit
+applies and its reset time when known. Stave rechecks the limit and starts
+the helper automatically in queue order. A helper already waiting for a slot
+keeps its place when a usage limit applies.
+
+The account and model checks use the latest readings Stave already holds.
+An explicit `usageOverride: "user-request"` bypasses those checks. New helpers
+with an override still wait in the queue at the daily ceiling. A helper returns
+to the queue if the daily ceiling is reached while its turn is being prepared.
 
 ### The delegation was refused with `invalid-ownership`
 
@@ -619,10 +660,22 @@ not release it. That check runs again inside the archive.
 
 ### The delegation was refused with `concurrency-limit-reached`
 
-- Symptom: a new delegation is rejected while earlier ones still run.
-- Cause: the parent already has the maximum number of live children.
+- Symptom: a retry of a child that already ran is rejected while other children
+  still run. A new delegation in the same situation is queued, not refused.
+- Cause: the parent already has the maximum number of live children, and only a
+  first start is queued.
 - Fix: stop a child, wait for one to finish, or raise
-  `STAVE_DELEGATED_TASK_CONCURRENCY`.
+  `STAVE_DELEGATED_TASK_CONCURRENCY`, then retry.
+
+### A queued delegation ended as stopped
+
+- Symptom: a child listed as **Queued** shows **Stopped** with a reason that
+  starts with `Dropped from the queue:`.
+- Cause: the run that asked for it ended or was stopped before a slot was free,
+  or starting it was refused for a reason that waiting does not clear. The
+  reason names which.
+- Fix: delegate it again under a new key if the work is still needed. A stopped
+  key cannot be started again.
 
 ### A control was refused with `stale-identity`
 

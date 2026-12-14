@@ -1,0 +1,95 @@
+import { localStack } from "@/lib/ui-layers.stylex";
+import * as stylex from "@stylexjs/stylex";
+import { vars } from "@/components/aui/tokens/tokens.stylex";
+
+const narrow = "@container (max-width: 47rem)";
+export const bridge = stylex.create({
+  root: { minWidth: 0, containerType: "inline-size", display: "flex", flexDirection: "column" },
+  open: { flexGrow: 1, minHeight: 0 },
+  bar: {
+    borderBottomColor: vars["--aui-color-border"],
+    borderBottomStyle: "solid",
+    borderBottomWidth: vars["--aui-border-width-hairline"],
+    display: "flex",
+    alignItems: "center",
+    gap: vars["--aui-space-4"],
+    paddingInline: vars["--aui-space-16"],
+    paddingBlock: vars["--aui-space-8"],
+    flexWrap: "wrap",
+    flexShrink: 0,
+  },
+  count: { fontVariantNumeric: "tabular-nums", fontWeight: vars["--aui-font-weight-semibold"] },
+  action: { flexShrink: 0, whiteSpace: "nowrap" },
+  split: { display: "flex", minHeight: 0, flexGrow: 1 },
+  list: {
+    paddingInline: vars["--aui-space-8"],
+    width: { default: "min(43%, 28rem)", [narrow]: "100%" },
+    borderInlineEndColor: vars["--aui-color-border"],
+    borderInlineEndStyle: "solid",
+    borderInlineEndWidth: vars["--aui-border-width-hairline"],
+    overflowY: "auto",
+    overscrollBehavior: "contain",
+    flexShrink: 0,
+  },
+  hideSmall: { display: { default: "block", [narrow]: "none" } },
+  pane: { flexGrow: 1, minWidth: 0, overflow: "hidden" },
+  mobile: { display: { default: "none", [narrow]: "inline-flex" } },
+  spacer: { flexGrow: 1 },
+  heading: { width: "100%", fontSize: vars["--aui-font-size-title"], color: vars["--aui-color-text"], fontWeight: vars["--aui-font-weight-semibold"] },
+  evidence: { width: "100%", minWidth: 0 },
+  status: {
+    display: "inline-flex", alignItems: "center", gap: vars["--aui-space-4"],
+    fontSize: vars["--aui-font-size-body"], maxWidth: "9rem", overflowWrap: "anywhere",
+  },
+  hidden: { visibility: "hidden" },
+  reason: {
+    gridColumn: "2 / -1", overflow: "hidden", whiteSpace: "normal", overflowWrap: "anywhere",
+    display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical",
+    fontSize: vars["--aui-font-size-section"],
+  },
+  activity: { fontSize: vars["--aui-font-size-section"] },
+  detail: { height: "100%", paddingBlock: vars["--aui-space-12"], paddingInline: vars["--aui-space-16"], minWidth: 0, overflowY: "auto", overscrollBehavior: "contain" },
+  row: {
+    borderRadius: vars["--aui-radius-control"],
+    width: "100%",
+    textAlign: "start",
+    display: "grid",
+    gridTemplateColumns: "auto minmax(0, 1fr) auto",
+    alignItems: "center",
+    columnGap: vars["--aui-space-8"],
+    rowGap: vars["--aui-space-4"],
+    // The list and row split the shared 16px surface inset.
+    paddingInline: vars["--aui-space-8"],
+    paddingBlock: vars["--aui-space-12"],
+    fontSize: vars["--aui-font-size-body"],
+    color: vars["--aui-color-text"],
+    backgroundColor: { default: vars["--aui-color-canvas"], ":hover": vars["--aui-color-surface-raised"] },
+  },
+  selected: { backgroundColor: { default: vars["--aui-color-selection-fill-strong"], ":hover": vars["--aui-color-selection-fill-strong-hover"] } },
+  title: {
+    overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap",
+    fontSize: vars["--aui-font-size-lead"], fontWeight: vars["--aui-font-weight-semibold"],
+  },
+  meta: {
+    gridColumn: "2 / -1", color: vars["--aui-color-text-muted"], fontSize: vars["--aui-font-size-body"],
+    display: "flex", flexWrap: "wrap", alignItems: "center", gap: vars["--aui-space-8"],
+  },
+  selectedMeta: { color: vars["--aui-color-text"] },
+  source: { flex: "1 1 7rem", overflow: "hidden", whiteSpace: "nowrap", textOverflow: "ellipsis" },
+  age: {
+    display: "inline-flex", alignItems: "center", gap: vars["--aui-space-4"],
+    fontVariantNumeric: "tabular-nums", marginInlineStart: "auto",
+  },
+  location: { display: "grid", gridTemplateColumns: "auto minmax(0, 1fr)", alignItems: "center", gap: vars["--aui-space-8"] },
+  content: {
+    display: "flex", flexWrap: "wrap", alignItems: "center", gap: vars["--aui-space-8"],
+    paddingBlock: vars["--aui-space-8"],
+    color: vars["--aui-color-text-muted"], fontSize: vars["--aui-font-size-body"], overflowWrap: "anywhere",
+  },
+  resultLabel: { color: vars["--aui-color-text"], fontSize: vars["--aui-font-size-lead"] },
+  summary: { fontSize: vars["--aui-font-size-lead"], lineHeight: vars["--aui-line-height-relaxed"], color: vars["--aui-color-text"], width: "100%", whiteSpace: "pre-wrap" },
+  search: {
+    backgroundColor: vars["--aui-color-canvas"], position: "sticky", top: 0, zIndex: localStack["--stave-stack-overlay"],
+    paddingBlock: vars["--aui-space-8"],
+  },
+});

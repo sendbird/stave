@@ -7,6 +7,9 @@ import { isTarsStorageBusy, TarsStorageBusyError } from "../persistence/tars-con
 import type { TarsStore } from "../persistence/tars-store";
 import type { PersistenceRepositoryRegistryEntry } from "../persistence/types";
 import { assertTarsSource } from "../main/tars-scope";
+import { TARS_DEFAULT_PROFILE_ID, tarsProfileIdOf, TarsProfileScopeSchema } from "../../src/lib/tars/profile-id";
+
+const ScopedUndoSchema = TarsUndoActionInputSchema.extend(TarsProfileScopeSchema.shape);
 
 interface UndoPorts extends TarsRunUndoPorts {
   conversations: TarsConversationStore;
@@ -22,8 +25,10 @@ interface UndoPorts extends TarsRunUndoPorts {
 
 /** Uses only host-saved prior values; never resumes a run or sends a compensating external command. */
 export async function undoTarsAction(rawInput: unknown, ports: UndoPorts): Promise<TarsUndoActionResult> {
-  const input = TarsUndoActionInputSchema.parse(rawInput);
+  const { profileId = TARS_DEFAULT_PROFILE_ID, ...input } = ScopedUndoSchema.parse(rawInput);
   const initial = ports.conversations.getAction(input.requestId);
+  // Check before any replay, delivery withdrawal or run control. A record can contain private text and prior workspace contents.
+  if (initial && ports.conversations.actionProfileId(initial) !== profileId) return { record: null, refusal: "outOfScope" };
   if (initial?.undo?.kind === "run") return undoTarsRun(input, initial, ports);
   if (initial && isTarsDeliveryAction(initial)) return ports.withdrawDelivery?.(input) ?? { record: initial, refusal: "unsupported" };
   if (!initial || initial.status !== "applied" || !initial.undo) return { record: initial, refusal: "unsupported" };
@@ -37,6 +42,7 @@ export async function undoTarsAction(rawInput: unknown, ports: UndoPorts): Promi
         const scope = (id: string, revision: number) => {
           const row = store.get(id);
           if (!row || row.revision !== revision) throw new TarsUndoActionRefused("stale");
+          if (tarsProfileIdOf(row) !== profileId) throw new TarsUndoActionRefused("outOfScope");
           try { assertTarsSource(row, registry); }
           catch { throw new TarsUndoActionRefused("outOfScope"); }
           return row;
@@ -47,7 +53,7 @@ export async function undoTarsAction(rawInput: unknown, ports: UndoPorts): Promi
           restoreTarsWorkspace(current.action, undo, ports.workspace, registry, now);
         } else if (undo.kind === "queue") {
           // New work, a started neighbor or any intervening edit invalidates the original position.
-          const queue = store.snapshot().responsibilities.filter((row) => row.state === "queued");
+          const queue = store.snapshot().responsibilities.filter((row) => row.state === "queued" && tarsProfileIdOf(row) === profileId);
           const expected = new Map(undo.queue.map((row) => [row.id, row.revision]));
           if (queue.length !== expected.size || queue.some((row) => expected.get(row.id) !== row.revision)) throw new TarsUndoActionRefused("stale");
           for (const prior of undo.priorities) {

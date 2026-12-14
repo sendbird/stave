@@ -61,6 +61,7 @@ describe("buildPromptEnhancementInferencePrompt", () => {
     expect(prompt).toContain("Do not add links or citations.");
     expect(prompt).toContain("Add no features, files, APIs, or deliverables");
     expect(prompt).toContain("A question stays a question.");
+    expect(prompt).toContain("For wording-only tasks, preserve the requested output format");
     expect(prompt).toContain("Do not invent those tokens");
     // The clarify-only ban on added steps does not apply to sharpen.
     expect(prompt).not.toContain(

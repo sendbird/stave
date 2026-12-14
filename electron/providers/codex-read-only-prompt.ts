@@ -7,6 +7,12 @@ import {
   resolveCodexIsolationConfigOverrides,
   type CodexConfigOverrides,
 } from "./codex-app-server-params";
+import { isCodexModelUnavailableError } from "./codex-app-server-errors";
+import {
+  noteCodexModelRefused,
+  resolveCodexModelRetryFallback,
+  resolveUnadvertisedCodexModelFallback,
+} from "./codex-model-availability";
 
 type UsageEvent = Extract<BridgeEvent, { type: "usage" }>;
 type RuntimeOptions = StreamTurnArgs["runtimeOptions"];
@@ -109,7 +115,11 @@ export const CODEX_TOOLLESS_CONFIG_OVERRIDES: CodexConfigOverrides = {
 export type CodexReadOnlyPromptResult = {
   ok: boolean;
   text?: string;
-  /** Model reported by App Server for the isolated thread. */
+  /**
+   * Model the isolated thread ran on: as App Server reported it, or the
+   * same-rung predecessor Stave started it on when the requested model was
+   * not listed or not available.
+   */
   model?: string;
   usage?: UsageEvent;
   nativeSessionId?: string;
@@ -174,25 +184,87 @@ async function waitForCleanup(args: {
   }
 }
 
+type CodexReadOnlyPromptClientArgs = Omit<CodexReadOnlyPromptArgs, "cwd"> & {
+  runtimeCwd: string;
+  request: Request;
+  /**
+   * Answers server->client requests raised on this ephemeral thread. Without
+   * it an approval or elicitation request for the read-only thread is never
+   * answered: the primary turn's subscriber does not own this thread, so the
+   * call would simply hang until the caller's deadline.
+   */
+  respond?: Respond;
+  subscribe: (listener: (message: JsonRpcMessage) => void) => () => void;
+  /** The client's whole-turn usage (`CodexThreadTokenUsage.read`). */
+  readTurnUsage: (threadId: string, turnId: string) => CodexNormalizedTokenUsage | null;
+  buildThreadStartParams: BuildThreadStartParams;
+  buildThreadResumeParams?: BuildThreadResumeParams;
+  buildTurnStartParams: BuildTurnStartParams;
+  cleanupTimeoutMs?: number;
+  /** Caches the runtime's model catalog per App Server client. */
+  modelCatalogOwner?: object;
+  /** Pinned models of the selected API connection; undefined for a sign-in account. */
+  connectionModels?: readonly string[];
+};
+
+/**
+ * Runs a read-only prompt on the requested model. A model the runtime's
+ * catalog does not list yet starts on its listed same-rung predecessor, and a
+ * new thread whose model the runtime reports as unavailable is retried once on
+ * that predecessor: the failed thread is read-only and is deleted, so nothing
+ * it did survives the retry. A resumed session is not retried, because its
+ * history already holds the prompt.
+ */
 export async function runCodexReadOnlyPromptWithClient(
-  args: Omit<CodexReadOnlyPromptArgs, "cwd"> & {
-    runtimeCwd: string;
-    request: Request;
-    /**
-     * Answers server->client requests raised on this ephemeral thread. Without
-     * it an approval or elicitation request for the read-only thread is never
-     * answered: the primary turn's subscriber does not own this thread, so the
-     * call would simply hang until the caller's deadline.
-     */
-    respond?: Respond;
-    subscribe: (listener: (message: JsonRpcMessage) => void) => () => void;
-    /** The client's whole-turn usage (`CodexThreadTokenUsage.read`). */
-    readTurnUsage: (threadId: string, turnId: string) => CodexNormalizedTokenUsage | null;
-    buildThreadStartParams: BuildThreadStartParams;
-    buildThreadResumeParams?: BuildThreadResumeParams;
-    buildTurnStartParams: BuildTurnStartParams;
-    cleanupTimeoutMs?: number;
-  },
+  args: CodexReadOnlyPromptClientArgs,
+): Promise<CodexReadOnlyPromptResult> {
+  const requestedModel = args.model?.trim() || args.runtimeOptions?.model?.trim();
+  if (args.signal?.aborted || !requestedModel) {
+    return runCodexReadOnlyPromptOnce(args);
+  }
+  const withModel = (model: string): CodexReadOnlyPromptClientArgs => ({
+    ...args,
+    model,
+    runtimeOptions: { ...args.runtimeOptions, model },
+  });
+  const catalogOwner = args.modelCatalogOwner ?? args.request;
+  const reportModel = (result: CodexReadOnlyPromptResult, model: string) =>
+    result.ok && !result.model ? { ...result, model } : result;
+  const unadvertisedFallback = await resolveUnadvertisedCodexModelFallback({
+    model: requestedModel,
+    request: args.request,
+    connectionModels: args.connectionModels,
+    owner: catalogOwner,
+  });
+  if (unadvertisedFallback) {
+    return reportModel(
+      await runCodexReadOnlyPromptOnce(withModel(unadvertisedFallback)),
+      unadvertisedFallback,
+    );
+  }
+  const result = await runCodexReadOnlyPromptOnce(args);
+  if (
+    result.ok ||
+    result.aborted ||
+    args.signal?.aborted ||
+    !isCodexModelUnavailableError(result.detail ?? "")
+  ) {
+    return result;
+  }
+  noteCodexModelRefused({ owner: catalogOwner, model: requestedModel });
+  const fallbackModel = resolveCodexModelRetryFallback({
+    model: requestedModel,
+    connectionModels: args.connectionModels,
+  });
+  if (!fallbackModel || args.resumeSessionId?.trim()) return result;
+  return reportModel(
+    await runCodexReadOnlyPromptOnce(withModel(fallbackModel)),
+    fallbackModel,
+  );
+}
+
+async function runCodexReadOnlyPromptOnce(
+  args: CodexReadOnlyPromptClientArgs,
 ): Promise<CodexReadOnlyPromptResult> {
   const label = args.label?.trim() || DEFAULT_READ_ONLY_PROMPT_LABEL;
   if (args.signal?.aborted) {

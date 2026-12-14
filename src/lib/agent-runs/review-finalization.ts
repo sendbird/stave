@@ -1,6 +1,6 @@
 import { REVIEW_AGENT_ID } from "../agents/review-before-done";
 import type { AiStage, WorkflowStage } from "../workflows/schema";
-import { unmetInheritedWorkspaceChecks } from "./acceptance";
+import { unmetInheritedWorkspaceChecks, unverifiedStageCriteria } from "./acceptance";
 import { collectAcceptanceCriteria } from "./briefing";
 import { currentStageRecord, latestStageRecord, type AgentRun, type AgentRunAggregate, type CompleteStageReport } from "./domain";
 import { admittedWorkspaceScripts, latestWorkspaceScriptResults } from "./workspace-check";
@@ -82,6 +82,10 @@ export function describeStageReportReceipt(aggregate: AgentRunAggregate): string
   } else {
     lines.push("No matching host script pass for this stage's report revision. Cite direct checks separately.");
   }
+  const unverified = unverifiedStageCriteria(aggregate, current);
+  if (unverified.length) {
+    lines.push(`Reported unverified: ${JSON.stringify(unverified)}. This does not hold the stage. Each stays in the report, later stages and the user see it as not verified, and your reply to the user must name it as not verified.`);
+  }
   if (review) {
     lines.push(`Latest independent review report: ${review.verdict}; pinned commit: ${review.revision.cleanCommit}.`);
     const completedReviews = stages.filter((record) => record.stageId === reviewRecord?.stageId && record.report?.outcome === "complete");
@@ -94,6 +98,7 @@ export function describeStageReportReceipt(aggregate: AgentRunAggregate): string
   const workReview = skippableWorkReviewStage(agentRun);
   const mayFinishAfterWork = workReview?.useWorkReviewAssessment
     ? current.report?.outcome === "complete" && current.report.reviewAssessment?.recommendation === "skip"
+      && (!current.facts || workReviewSkipReason(aggregate) !== null)
     : workReview?.skipIfWorkUnchanged;
   // There may be no later AI turn, even when the workflow lists more stages.
   if (agentRun.workflow.stages.slice(agentRun.currentStageIndex + 1).every((next) => next.kind === "action") ||
@@ -140,6 +145,13 @@ export function canFinishAfterReview(aggregate: AgentRunAggregate): boolean {
 
 export type WorkReviewSkipReason = "work-unchanged" | "work-assessment";
 
+// A worker recommendation cannot waive review of executable or unknown changes.
+// Git reports both names of a rename and changes in the index and working tree.
+function isReviewOptionalDocument(path: string): boolean {
+  if (/(^|\/)(agents|claude|gemini|skill|copilot-instructions)\.md$/i.test(path)) return false;
+  return /^(?:README\.md|CHANGELOG\.md|(?:docs|\.stave\/(?:context\/plans|scratch))\/.+\.(?:md|txt|html))$/.test(path);
+}
+
 /** The workspace must still match the report and have met every required check. Sign-offs are the caller's. */
 export function workReviewSkipReason(aggregate: AgentRunAggregate): WorkReviewSkipReason | null {
   const { agentRun } = aggregate;
@@ -153,7 +165,8 @@ export function workReviewSkipReason(aggregate: AgentRunAggregate): WorkReviewSk
       unmetInheritedWorkspaceChecks(aggregate, record) !== null ||
       collectAcceptanceCriteria(aggregate, true).some((criterion) => criterion.required !== false && criterion.status !== "met")) return null;
   if (review.useWorkReviewAssessment) {
-    return record.report.reviewAssessment?.recommendation === "skip" ? "work-assessment" : null;
+    return record.report.reviewAssessment?.recommendation === "skip" && facts.changedPaths.every(isReviewOptionalDocument)
+      ? "work-assessment" : null;
   }
   return review.skipIfWorkUnchanged && facts.changedPaths.length === 0 ? "work-unchanged" : null;
 }

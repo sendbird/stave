@@ -173,7 +173,7 @@ test("the return summary sits where you left off, leads to what it names, and fo
   await page.screenshot({ path: testInfo.outputPath("decision-focused.png") });
 });
 
-test("Fleet and the real return summary show matching Tars question context", async ({ page }) => {
+test("Bridge and the real return summary show matching Tars question context", async ({ page }) => {
   test.setTimeout(90_000);
   await seedConversation(page, true);
   await page.setViewportSize({ width: 1280, height: 800 });
@@ -193,18 +193,23 @@ test("Fleet and the real return summary show matching Tars question context", as
   await expect(decision.locator("[data-tars-prior-evidence]")).toHaveText(evidence);
   await expect(decision.getByRole("radio")).toHaveCount(2);
   await page.getByRole("button", { name: "Close Tars", exact: true }).click();
-  await page.getByTestId("top-bar").getByRole("button", { name: "Open Fleet View" }).click();
-  const fleet = page.locator("[data-fleet-view-root] [data-tars-question-preview]");
-  await expect(fleet.locator("[data-tars-prior-evidence]")).toHaveText(evidence);
-  await expect(fleet.getByText("What should happen to the release?", { exact: true })).toBeVisible();
-  await expect(fleet.locator("xpath=ancestor::*[@data-inbox-entry]")).not.toContainText("Tars asks:");
-  expect(await fleet.getByRole("listitem").allTextContents()).toEqual(choices);
-  await expect(fleet.getByRole("radio")).toHaveCount(0);
+  await page.getByTestId("top-bar").getByRole("button", { name: "Open Bridge" }).click();
+  const row = page.locator("[data-bridge-row]").filter({ hasText: "Return summary" });
+  await expect(row).toHaveCount(1);
+  await row.click();
+  const details = page.locator("[data-bridge-detail]");
+  const preview = details.locator("[data-tars-question-preview]");
+  await expect(preview.locator("[data-tars-prior-evidence]")).toHaveText(evidence);
+  await expect(preview.getByText("What should happen to the release?", { exact: true })).toBeVisible();
+  await expect(details).not.toContainText("Tars asks:");
+  expect(await preview.getByRole("listitem").allTextContents()).toEqual(choices);
+  await expect(preview.getByRole("radio")).toHaveCount(0);
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
   for (const width of [820, 1280]) {
     await page.setViewportSize({ width, height: 800 });
-    await expect.poll(() => fleet.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+    await expect(preview).toBeVisible();
+    await expect.poll(() => preview.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
   }
-  await fleet.locator("xpath=ancestor::*[@data-inbox-entry]").getByRole("button", { name: "Open Return summary in Tars" }).click();
+  await details.getByRole("button", { name: "Open Return summary in Tars" }).click();
   await expect(decision).toBeVisible();
 });

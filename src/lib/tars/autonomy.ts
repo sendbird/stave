@@ -1,5 +1,6 @@
 import { tarsCanUpdatePublication, tarsResultStanding } from "./publication";
-import { isTarsObservingUserRun } from "./ownership";
+import { isTarsFollowedRun, isTarsObservingUserRun } from "./ownership";
+import { tarsMergeActionKey } from "./merge";
 import { z } from "zod";
 import type { TarsControlOperation, TarsResponsibility } from "./types";
 
@@ -12,6 +13,10 @@ import type { TarsControlOperation, TarsResponsibility } from "./types";
  * - `balanced` and `handsOff`: reversible controls of admitted work apply for
  *   user messages and automatic follow-ups. Budgets and publication need
  *   host-owned evidence; no level bypasses ownership or publication guards.
+ * - Merging a published pull request (`merge`, `autoMerge`) applies when the
+ *   user asked for it and the level is not `careful`. A follow-up Tars started
+ *   by itself never merges on its own: only `autoMerge` applies, at `handsOff`,
+ *   for work whose completion goal is `merge` (`tarsMergeMode`).
  */
 export const TARS_AUTONOMY_LEVELS = ["careful", "balanced", "handsOff"] as const;
 export const TarsAutonomyLevelSchema = z.enum(TARS_AUTONOMY_LEVELS);
@@ -53,14 +58,15 @@ export const TARS_ACTION_KEYS = [
   "show", "workspaceEdit", "workspaceReplace",
   "delegate", "reprioritize", "startNow", "pause", "takeover", "deny",
   "resume", "retryStage", "handBack", "signOff", "answer", "message", "requestChanges", "clear",
-  "cancel", "skipStage", "acceptCompletion", "approve", "publish",
+  "cancel", "skipStage", "acceptCompletion", "approve", "publish", "merge", "autoMerge",
 ] as const;
 export type TarsActionKey = (typeof TARS_ACTION_KEYS)[number];
 
 /** Saved standing permission; null scopes it to every repository. */
 export const TARS_ALLOW_RULES_MAX = 24;
 export const TarsAllowRuleSchema = z.object({
-  key: z.enum(TARS_ACTION_KEYS),
+  // i18n-ignore: schema diagnostic, not user-facing copy
+  key: z.enum(TARS_ACTION_KEYS).refine((key) => key !== "merge" && key !== "autoMerge", "A merge cannot be undone, so no standing rule allows it."),
   repositoryPath: z.string().trim().min(1).max(4_096).nullable(),
   /** When the user saved it from a card: its record sits there in the transcript. Settings-made rules have none. */
   savedAt: z.string().datetime().optional(),
@@ -89,8 +95,21 @@ const REVERSIBLE_APPLIED: ReadonlySet<TarsActionKey> = new Set(["resume", "retry
 /** Only reduce what Tars does (or refuse a tool request): never delayed, at any level or for any rule. */
 const TARS_REDUCING: ReadonlySet<TarsActionKey> = new Set(["pause", "takeover", "deny"]);
 
+/** Merging cannot be undone: a saved allow rule never applies it, and it is never a card's default option. */
+export const TARS_MERGE_KEYS: ReadonlySet<TarsActionKey> = new Set(["merge", "autoMerge"]);
+
+/**
+ * How a merge is admitted. The user's own request applies it unless the level
+ * is `careful`. An automatic follow-up never merges now by itself; it may
+ * queue an auto-merge only at `handsOff` for work the user gave a `merge` goal.
+ */
+function tarsMergeMode(key: TarsActionKey, level: TarsAutonomyLevel, origin: TarsActionOrigin, context: TarsActionContext): TarsActionMode {
+  if (origin === "user") return level === "careful" ? "confirm" : "auto";
+  return key === "autoMerge" && level === "handsOff" && context.responsibility?.completionGoal === "merge" ? "auto" : "confirm";
+}
+
 function defaultMode(key: TarsActionKey): TarsActionMode {
-  if (key === "publish" || key === "clear") return "confirm";
+  if (key === "publish" || key === "clear" || key === "merge" || key === "autoMerge") return "confirm";
   if (key === "workspaceEdit" || key === "workspaceReplace") return "auto";
   if (key === "show" || key === "delegate" || key === "reprioritize") return "auto";
   return TARS_CONFIRMED_OPERATIONS.has(key) ? "confirm" : "auto";
@@ -111,12 +130,13 @@ export function tarsHasAllowRule(key: TarsActionKey, context: TarsActionContext)
 }
 
 /**
- * The PR endpoint authorizes a draft PR for this exact execution's ended result: one Stave verified, or one the
+ * The PR endpoint authorizes opening a PR for this exact execution's ended result: one Stave verified, or one the
  * run reported complete that Stave could not verify, whose pull request body says so (`tarsResultStanding`).
  */
 export function tarsCanAutoPublish(row: TarsActionContext["responsibility"]): boolean {
-  // The user's run is the user's work: no publication goal Tars was given covers it.
-  return Boolean(row && !isTarsObservingUserRun(row) && (row.completionGoal === "pullRequest" || row.completionGoal === "merge")
+  // A run the user started in the task was not assigned by Tars, and its report answers the user's own request:
+  // its result is published only when the user confirms, during the run and after it ended.
+  return Boolean(row && !isTarsFollowedRun(row) && (row.completionGoal === "pullRequest" || row.completionGoal === "merge")
     && row.state === "resultReady" && tarsResultStanding(row) !== null
     && row.executionWorkspaceId && !row.executionPending && row.detailCode !== "acceptedWithoutVerification"
     && (row.publication?.state !== "opened" || tarsCanUpdatePublication(row)));
@@ -130,7 +150,10 @@ export function tarsCanAutoPublish(row: TarsActionContext["responsibility"]): bo
 export function tarsActionMode(key: TarsActionKey, level: TarsAutonomyLevel | null | undefined,
   origin: TarsActionOrigin = "user", context: TarsActionContext = {}): TarsActionMode {
   if (isTarsObservingUserRun(context.responsibility)) return origin === "user" && (key === "pause" || key === "takeover") ? "auto" : "confirm";
+  // The result of a run the user started needs separate confirmation for publication and merge.
+  if ((key === "publish" || TARS_MERGE_KEYS.has(key)) && isTarsFollowedRun(context.responsibility)) return "confirm";
   const chosen = TarsAutonomyLevelSchema.safeParse(level).success ? level! : TARS_DEFAULT_AUTONOMY;
+  if (TARS_MERGE_KEYS.has(key)) return tarsMergeMode(key, chosen, origin, context);
   if (key === "answer" && chosen !== "careful" && context.ownedQuestion) return "auto";
   if (TARS_ALWAYS_CONFIRMED.has(key)) return "confirm";
   // A run paused at the turn limit of an earlier version may have waited for days: only the user's own Resume continues it.
@@ -144,7 +167,8 @@ export function tarsActionMode(key: TarsActionKey, level: TarsAutonomyLevel | nu
 }
 
 /** The policy key of a decision action; null for a question, which is never applied by itself. */
-export function tarsActionKey(action: { kind: string; operation?: string }): TarsActionKey | null {
+export function tarsActionKey(action: { kind: string; operation?: string; mode?: string }): TarsActionKey | null {
+  if (action.kind === "merge") return tarsMergeActionKey(action.mode);
   if (action.kind === "workspace") return ["replaceNotes", "removeTodo", "removeField", "removeResource"].includes(action.operation ?? "") ? "workspaceReplace" : "workspaceEdit";
   if (action.kind === "control") return (TARS_ACTION_KEYS as readonly string[]).includes(action.operation ?? "") ? action.operation as TarsActionKey : null;
   return action.kind === "ask" ? null : (TARS_ACTION_KEYS as readonly string[]).includes(action.kind) ? action.kind as TarsActionKey : null;
@@ -164,7 +188,7 @@ export function tarsEffectiveAutonomy(saved: TarsAutonomyLevel | null | undefine
 }
 
 /** What Stave offers no action for, so Tars cannot do it at any level. */
-export const TARS_UNAVAILABLE_ACTIONS = ["merge", "deploy", "forcePush", "deleteBranches", "spendMoney", "contactOthers"] as const;
+export const TARS_UNAVAILABLE_ACTIONS = ["deploy", "forcePush", "deleteBranches", "spendMoney", "contactOthers"] as const;
 export type TarsUnavailableAction = (typeof TARS_UNAVAILABLE_ACTIONS)[number];
 
 /** What Settings shows for a level: read from `tarsActionMode`, the same function the host admits with. */
@@ -197,6 +221,8 @@ const ACTION_WORDS: Readonly<Partial<Record<TarsActionKey, readonly string[]>>> 
   acceptCompletion: ["accept", "완료 처리"],
   approve: ["approve", "approval", "승인"],
   publish: ["publish", "pull request", "pr", "push", "commit", "푸시", "커밋", "게시"],
+  merge: ["merge", "pull request", "pr", "머지", "병합"],
+  autoMerge: ["merge", "auto-merge", "automerge", "pull request", "pr", "머지", "병합"],
 };
 
 /** Why a rule matched: it names the action, the repository or a branch of the target. */

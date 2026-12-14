@@ -1,3 +1,66 @@
+## [0.37.1](https://github.com/sendbird/stave/compare/v0.37.0...v0.37.1) (2026-12-13)
+
+### Changes
+
+- Bridge opens on a conversation list with requests first. Answer questions, handle approvals, review results and resume paused tasks from the same view.
+- Open an agent's work overview to see assignment details, filter requests that need you and reopen a failed start as a draft. Recent results stay with the assignment that produced them.
+- The default agent workflow requires independent review for source changes. Shipper follows the saved workspace preference and stops after opening a draft pull request and checking CI.
+- Delegated work keeps its approval limits across restarts. Tasks retain the versions of callable workers and pass their full instructions to the provider.
+- Tars keeps queue changes and undo actions within the active profile and rechecks merged pull requests before archiving workspaces.
+- Task activity icons move during active steps and stop for approvals and questions. Expand the activity record to read interim messages after the final reply.
+- Scratch keeps your selection when new files arrive. Image previews align zoom and close controls, and adjacent toolbar actions share a height in both display densities.
+
+[Changes in #1151](https://github.com/sendbird/stave/pull/1151)
+
+## [0.37.0](https://github.com/sendbird/stave/compare/v0.36.11...v0.37.0) (2026-12-13)
+
+### Changes
+
+- Use Radar to group workspaces by status and Bridge to answer requests, follow progress and review results across repositories. Unsent answers stay with their questions while you switch rows.
+- Follow conversations and agent runs in the same Overview, Outputs and Activity tabs. Consecutive approvals show who decided each request and when, with individual controls for pending requests.
+- Keep separate conversations and assignments in Tars profiles. Your saved Tars name carries over to the default profile. Answer agent requests in Tars and distinguish automatic checks from drafts you send yourself.
+- Browse images across loaded messages and save the original attachments available in Task and Tars. Image titles stay clear of macOS window controls. Scratch keeps pending attachments tied to the original task and Runner brings service and command controls together.
+- Agent runs recover from silent turns and recheck usage limits even when the reset time is unknown. Delegated work can wait in a queue, and the host verifies delivery before it counts a reply as sent.
+- Review a published pull request in Tars and request a merge. Stave rechecks the published revision before merging and can archive the execution workspace after the merge.
+- Preview what archiving a workspace will affect. Stave checks live blockers and checkout ownership again before proceeding. File operations preserve literal paths containing special characters.
+
+[Changes in #1149](https://github.com/sendbird/stave/pull/1149)
+
+## [0.36.11](https://github.com/sendbird/stave/compare/v0.36.10...v0.36.11) (2026-12-12)
+
+### Changes
+
+- GPT-6.3 Astra is the frontier Codex model in the model picker, Alt+4 and Auto's Expert and Extreme tiers; settings that chose GPT-6.2 Astra move to GPT-6.3 Astra once and keep their effort.
+- While GPT-6.3 Astra rolls out, a Codex runtime that does not list it or refuses it for the account runs the turn on GPT-6.2 Astra with a visible model-change notice instead of failing; API connections that pin GPT-6.3 Astra keep using it.
+- Rolling a Codex conversation back to an earlier turn works again on current Codex App Server versions.
+- Tars answers in natural, intent-first replies, falls back once to the provider's default model when the chosen one is unavailable, and explains why a failed message stopped and what to do next.
+- Tars can run confirmed requests with the user's configured conversation tools, and recovers pull requests from a missing base, a deleted remote branch or a lost create response; verified work opens ready for review.
+- Repeated fix reviews carry the original assignment once and only the findings still open.
+- The agent run mark on task tabs is centered with the title and the marks beside it.
+
+### References
+
+- [PR #1143](https://github.com/sendbird/stave/pull/1143)
+- [PR #1144](https://github.com/sendbird/stave/pull/1144)
+- [PR #1145](https://github.com/sendbird/stave/pull/1145)
+- [PR #1146](https://github.com/sendbird/stave/pull/1146)
+- [PR #1147](https://github.com/sendbird/stave/pull/1147)
+## [0.36.10](https://github.com/sendbird/stave/compare/v0.36.9...v0.36.10) (2026-12-10)
+
+### Changes
+
+- Lens offers responsive viewport controls, clearer visual feedback, and safer agent actions with user takeover, sensitive-content masking, download approval and scoped dialog handling.
+- MCP servers can be shared across provider sessions; MCP Apps and commented HTML renders stay connected to their task context.
+- The composer labels common work links and other URLs while preserving their original text when sent, with more predictable keyboard editing and selection.
+- Task workflows handle queued-message recovery, approval delivery, saved Tars follow-ups and workspace setup failures more clearly.
+- Local MCP clients can list workspace tasks and stop only turns they started, with ownership and approval checks.
+
+### References
+
+- [PR #1137](https://github.com/sendbird/stave/pull/1137)
+- [PR #1138](https://github.com/sendbird/stave/pull/1138)
+- [PR #1139](https://github.com/sendbird/stave/pull/1139)
+- [PR #1140](https://github.com/sendbird/stave/pull/1140)
 ## [0.36.9](https://github.com/sendbird/stave/compare/v0.36.8...v0.36.9) (2026-12-08)
 
 ### Changes

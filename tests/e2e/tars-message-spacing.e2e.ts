@@ -253,3 +253,21 @@ for (const theme of ["light", "dark"] as const)
       }
     });
   }
+
+for (const [lang, theme, width, density] of [["ko", "dark", 320, "compact"], ["en", "light", 800, "regular"]] as const) {
+  test(`automatic checks show the task title at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto(`/?stavePreview=tars&followUp=true&lang=${lang}&theme=${theme}&density=${density}`);
+    const row = page.locator('[data-tars-follow-up="blocked"]');
+    const title = row.getByText("Fix the flaky upload test", { exact: true });
+    await expect(title).toBeVisible();
+    await page.evaluate(() => document.fonts.ready);
+    const reason = row.locator("[data-tars-record-subject]");
+    const a = (await reason.boundingBox())!;
+    const b = (await title.boundingBox())!;
+    if (width === 320) expect(b.y).toBeGreaterThanOrEqual(a.y + a.height - 1);
+    else expect(Math.abs(a.y - b.y)).toBeLessThan(1);
+    expect(await title.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+    expect(await row.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+  });
+}

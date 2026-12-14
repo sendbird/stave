@@ -54,6 +54,52 @@ test("invalid fields reveal their category, and closing does not save a draft", 
   await expect(limit).toHaveValue("3");
 });
 
+for (const [lang, width] of [["en", 1280], ["ko", 390]] as const) {
+  test(`archiving after a merge is on until it is saved as off, and a closed draft changes nothing (${lang} ${width})`, async ({ page }) => {
+    const text = copy[lang];
+    const name = lang === "ko" ? "병합 후 워크스페이스 보관" : "Archive the workspace after a merge";
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto(`/?stavePreview=tars&lang=${lang}`);
+    const open = page.getByRole("button", { name: text.settings, exact: true });
+    await open.click();
+    const sheet = page.getByRole("dialog");
+    const work = sheet.getByRole("tab", { name: text.work, exact: true });
+    await work.click();
+    const toggle = sheet.getByRole("switch", { name, exact: true });
+    await expect(toggle).toBeChecked();
+    await expect(toggle).toHaveAccessibleDescription(lang === "ko" ? /아무것도 삭제하지 않으며/ : /Nothing is deleted/);
+    // The row keeps its name and its switch inside the sheet, on one line.
+    const row = sheet.locator("[data-tars-archive-merged]");
+    await expect(row).toHaveAttribute("data-tars-archive-merged", "on");
+    expect(await row.evaluate((node) => {
+      const box = (element: Element) => element.getBoundingClientRect();
+      const control = node.querySelector('[role="switch"]')!, label = node.querySelector("span")!;
+      return { inside: box(control).right <= box(node).right + 0.5 && box(label).left >= box(node).left - 0.5 && box(label).right <= box(control).left,
+        level: Math.abs((box(control).top + box(control).bottom) / 2 - (box(label).top + box(label).bottom) / 2) <= 1.5, scroll: node.scrollWidth - node.clientWidth };
+    })).toEqual({ inside: true, level: true, scroll: 0 });
+    // A draft that is closed is not saved.
+    await toggle.click();
+    await expect(toggle).not.toBeChecked();
+    await page.keyboard.press("Escape");
+    await expect(sheet).toHaveCount(0);
+    await open.click(); await work.click();
+    await expect(toggle).toBeChecked();
+    // By keyboard, then Save: the choice is still off when the sheet opens again.
+    await toggle.focus();
+    await page.keyboard.press("Space");
+    await expect(toggle).not.toBeChecked();
+    await sheet.getByRole("button", { name: text.save, exact: true }).click();
+    await expect(sheet).toHaveCount(0);
+    await open.click(); await work.click();
+    await expect(toggle).not.toBeChecked();
+    await expect(row).toHaveAttribute("data-tars-archive-merged", "off");
+    await toggle.click();
+    await sheet.getByRole("button", { name: text.save, exact: true }).click();
+    await open.click(); await work.click();
+    await expect(toggle).toBeChecked();
+  });
+}
+
 for (const lang of ["en", "ko"] as const) for (const theme of ["light", "dark"] as const) for (const density of ["regular", "compact"] as const) {
   test(`Tars settings categories keep controls and Save reachable (${lang} ${theme} ${density})`, async ({ page }, testInfo) => {
     const text = copy[lang];

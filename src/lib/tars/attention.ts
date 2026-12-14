@@ -1,5 +1,6 @@
 import { canAcceptTarsCompletion } from "./completion";
 import { tarsAskDecisionId, tarsUnverifiedDecisionId, tarsConfirmationRequestId } from "./decision-ids";
+import type { TarsPublishReason } from "./publication";
 import type { TarsControlOperation, TarsPendingDecision, TarsQuestionPreview, TarsResponsibility, TarsSnapshot } from "./types";
 
 /**
@@ -11,8 +12,10 @@ import type { TarsControlOperation, TarsPendingDecision, TarsQuestionPreview, Ta
  *   proposed (Confirm), Stave's unverified-completion choice or a question
  *   the model asked. The last two offer several options and are answered in Tars.
  * - `tars-blocked`: the responsibility is blocked (for example its run ended
- *   without meeting the criteria). Fleet drops it when another attention row
- *   already speaks for the same task, so one fact is one row.
+ *   without meeting the criteria), or its result is ready but publishing it
+ *   failed (`isTarsPublicationFailed`), which only the user can get past.
+ *   Fleet drops it when another attention row already speaks for the same
+ *   task, so one fact is one row.
  */
 export type TarsAttentionKind = "tars-decision" | "tars-blocked" | "result-ready";
 
@@ -32,7 +35,19 @@ export interface TarsAttentionSignal {
   /** Set on a single-action decision (a proposed control): what Confirm applies. */
   decision?: { messageId: string; actionIndex: number; operation: TarsControlOperation; expectedRevision: number };
   /** Set on a decision with several options; it is answered in the Tars conversation. */
-  prompt?: { kind: "unverifiedCompletion"; revision: number; goal: TarsResponsibility["completionGoal"] } | { kind: "ask"; question: string; preview?: TarsQuestionPreview } | { kind: "resultReady"; canAcceptCompletion: boolean; notificationId?: string };
+  prompt?: { kind: "unverifiedCompletion"; revision: number; goal: TarsResponsibility["completionGoal"] } | { kind: "ask"; question: string; preview?: TarsQuestionPreview } | { kind: "resultReady"; canAcceptCompletion: boolean; notificationId?: string }
+    /** The result is ready but its publication failed; `reason` is the host's code for why. */
+    | { kind: "publishFailed"; reason: TarsPublishReason | null };
+}
+
+/**
+ * A ready result whose publication failed. It needs the user (retry, or
+ * cancel) until the publication opens, an observed merge settles it, or the
+ * work is cancelled or accepted: each of those changes the state or the
+ * publication, so the row then stops being one.
+ */
+export function isTarsPublicationFailed(row: Pick<TarsResponsibility, "state" | "publication">) {
+  return row.state === "resultReady" && row.publication?.state === "failed";
 }
 
 /** Fleet's row id for a pending decision; a proposal keeps the id it had before decision kinds existed. */
@@ -104,35 +119,32 @@ export function collectTarsAttention(
   });
   // Work blocked on an unverified completion is said by its decision row: one fact, one row.
   const decided = new Set(decisions.filter((signal) => signal.prompt?.kind === "unverifiedCompletion").map((signal) => signal.responsibilityId));
-  const blocked = snapshot.responsibilities.filter((row) => (row.state === "blocked" || row.state === "resultReady") && !decided.has(row.id)).map((row): TarsAttentionSignal => ({
-    id: tarsStateSignalId(row),
-    kind: row.state === "resultReady" ? (canAcceptTarsCompletion(row) ? "tars-decision" : "result-ready") : "tars-blocked",
-    ...(row.state === "resultReady" ? { prompt: {
-      kind: "resultReady" as const,
-      canAcceptCompletion: canAcceptTarsCompletion(row),
-      notificationId: row.agentRunId ? tarsResultNotificationId(row.id, row.agentRunId) : undefined,
-    } } : {}),
-    ...place(row),
-    since: row.updatedAt,
-  }));
+  const blocked = snapshot.responsibilities.filter((row) => (row.state === "blocked" || row.state === "resultReady") && !decided.has(row.id)).map((row): TarsAttentionSignal => {
+    // A result the user can accept already waits as their decision; any other one whose publication failed is a stop, not a result to read later.
+    const publishFailed = isTarsPublicationFailed(row) && !canAcceptTarsCompletion(row);
+    return {
+      id: tarsStateSignalId(row),
+      kind: row.state !== "resultReady" || publishFailed ? "tars-blocked" : canAcceptTarsCompletion(row) ? "tars-decision" : "result-ready",
+      ...(publishFailed ? { prompt: { kind: "publishFailed" as const, reason: row.publication?.reason ?? null } }
+        : row.state === "resultReady" ? { prompt: {
+          kind: "resultReady" as const,
+          canAcceptCompletion: canAcceptTarsCompletion(row),
+          notificationId: row.agentRunId ? tarsResultNotificationId(row.id, row.agentRunId) : undefined,
+        } } : {}),
+      ...place(row),
+      since: row.updatedAt,
+    };
+  });
   return [...decisions, ...blocked];
 }
 
-/** Where a responsibility sits in the tray. */
+/** Where a responsibility sits in the tray; `tarsLaneOf` (`next-step.ts`) decides it from the work's next step. */
 export type TarsLane = "needsYou" | "running" | "done";
-
-/**
- * Any attention row on a responsibility (Fleet's own kinds on its task, or
- * Tars's kinds) puts it in "needs you"; otherwise ended work is done and the
- * rest, including paused and user-held work, is running.
- */
-export function tarsLaneOf(row: TarsResponsibility, attentionResponsibilityIds: ReadonlySet<string>): TarsLane {
-  if (attentionResponsibilityIds.has(row.id)) return "needsYou";
-  return isTarsResponsibilityTerminal(row) || row.state === "resultReady" ? "done" : "running";
-}
 
 /** The fields of a Fleet attention row this rule reads. */
 export interface TarsAttentionRowLike {
+  /** Fleet's row id; a Tars decision's id says which decision it is (`tarsDecisionSignalId`). */
+  id?: string;
   kind?: string;
   taskId?: string;
   tarsResponsibilityId?: string;
@@ -147,7 +159,7 @@ export interface TarsAttentionRowLike {
 export function selectTarsAttentionRows<T extends TarsAttentionRowLike>(
   items: readonly T[],
   responsibilities: readonly TarsResponsibility[],
-): { rows: T[]; responsibilityIds: Set<string> } {
+): { rows: T[]; responsibilityIds: Set<string>; byResponsibility: Map<string, T[]> } {
   const live = responsibilities.filter((row) => !isTarsResponsibilityTerminal(row));
   const byTask = new Map([
     ...live.flatMap((row) => row.state === "waiting" && row.waitingTaskId ? [[row.waitingTaskId, row.id] as const] : []),
@@ -156,23 +168,14 @@ export function selectTarsAttentionRows<T extends TarsAttentionRowLike>(
   ]);
   const rows: T[] = [];
   const responsibilityIds = new Set<string>();
+  const byResponsibility = new Map<string, T[]>();
   for (const item of items) {
     if (item.tarsResponsibilityId && item.kind === "result-ready") continue;
     const id = item.tarsResponsibilityId ?? (item.taskId ? byTask.get(item.taskId) : undefined);
     if (!id) continue;
     rows.push(item);
     responsibilityIds.add(id);
+    byResponsibility.set(id, [...(byResponsibility.get(id) ?? []), item]);
   }
-  return { rows, responsibilityIds };
-}
-
-/**
- * How many pieces of Tars work need the user: the cards the tray's "needs
- * you" lane holds, one per piece of work however many rows Fleet lists for it
- * (a card's detail lists its rows). The lane header, the tray's indicator and
- * the sidebar's Tars entry all say this number.
- */
-export function countTarsWorkNeedingUser(items: readonly TarsAttentionRowLike[], responsibilities: readonly TarsResponsibility[]): number {
-  const { responsibilityIds } = selectTarsAttentionRows(items, responsibilities);
-  return responsibilities.filter((row) => responsibilityIds.has(row.id)).length;
+  return { rows, responsibilityIds, byResponsibility };
 }

@@ -37,7 +37,7 @@ export function offersReviewBeforeDone(agent: Partial<Pick<AgentConfig, "permiss
 
 // i18n-ignore: model-facing stage text; the stage titles are localized for display by `stage-display.ts`.
 const COMMIT_FOR_REVIEW: Record<Exclude<ReviewBeforeDone, "off">, string> = {
-  "behavior-changes": "Commit only the assignment's repository changes, run final checks on that commit this turn, and report starting and final commits. Do not create an empty commit. In the stage report, set reviewAssessment with recommendation (review or skip) and reason. Judge the result and verification regardless of file type. Recommend review when required, for behavior or contract changes, material risk, or uncertainty. A no-file result can still warrant review. Recommend skip only for verified low-risk work and explain why.",
+  "behavior-changes": "Commit only the assignment's repository changes, run final checks on that commit this turn, and report starting and final commits. Do not create an empty commit. In the stage report, set reviewAssessment with recommendation (review or skip) and reason. Review source, settings, agent instructions, behavior changes and uncertain work. A no-file result can still warrant review. Only skip verified low-risk answers, documentation or previews.",
   always: "If this assignment changes repository files, commit only its changes, then run the final checks on that commit yourself in the reporting turn (later commits make checks stale), and name the actual starting commit and the resulting commits in your report. For research or an answer, identify the conclusions, sources and artifacts to review; do not create an empty commit. A Reviewer checks the assignment's result next.",
 };
 

@@ -40,11 +40,15 @@ export const AgentRunIdArgsSchema = z
 export const AgentRunListArgsSchema = z
   .object({
     workspaceId: IdSchema.optional(),
+    leadTaskId: IdSchema.optional(),
+    offset: z.number().int().min(0).max(1_000_000).optional(),
     limit: z.number().int().min(1).max(200).optional(),
     includeActive: z.boolean().optional(),
     includeAttention: z.boolean().optional(),
   })
-  .strict() satisfies z.ZodType<AgentRunListArgs>;
+  .strict()
+  .refine((args) => (!args.leadTaskId || Boolean(args.workspaceId)) &&
+    (args.offset === undefined || Boolean(args.leadTaskId))) satisfies z.ZodType<AgentRunListArgs>;
 
 export const AgentRunStageRefSchema = z
   .object({

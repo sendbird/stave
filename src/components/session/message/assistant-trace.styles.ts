@@ -9,6 +9,13 @@ const traceRowIn = stylex.keyframes({
 });
 
 export const assistantTraceStyles = stylex.create({
+  traceControls: {
+    display: "grid",
+    alignItems: "center",
+    gridTemplateColumns: "minmax(0, 1fr) auto",
+    columnGap: vars["--aui-space-8"],
+    minWidth: 0,
+  },
   trace: {
     display: "grid",
     minWidth: 0,
@@ -23,7 +30,7 @@ export const assistantTraceStyles = stylex.create({
   diffSummary: {
     alignItems: "center",
     display: "inline-flex",
-    fontSize: `max(0.8em, ${vars["--aui-font-size-caption"]})`,
+    fontSize: `max(0.8em, ${vars["--aui-font-size-body"]})`,
     gap: 6,
     lineHeight: 1,
     marginLeft: vars["--aui-space-4"],
@@ -55,7 +62,7 @@ export const assistantTraceStyles = stylex.create({
   assistantTextRow: {
     color: vars["--aui-color-text-muted"],
     display: "flex",
-    fontSize: "0.875em",
+    fontSize: "inherit",
     gap: "0.7em",
   },
   /**
@@ -65,7 +72,7 @@ export const assistantTraceStyles = stylex.create({
    * track the row is indented against.
    */
   railStep: {
-    fontSize: "0.875em",
+    fontSize: "inherit",
   },
 
   /**
@@ -95,7 +102,7 @@ export const assistantTraceStyles = stylex.create({
   // Empty-state and stacking spacers.
   noResponse: {
     color: vars["--aui-color-text-muted"],
-    fontSize: "0.875em",
+    fontSize: "inherit",
     fontStyle: "italic",
   },
   block: {

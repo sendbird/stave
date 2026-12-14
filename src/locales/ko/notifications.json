@@ -138,7 +138,12 @@
   "tars": {
     "decisionRequested": "Tars가 결정을 기다립니다: {{title}}",
     "resultReady": "Tars가 결과를 준비했습니다: {{title}}",
-    "blocked": "Tars에게 도움이 필요합니다: {{title}}"
+    "blocked": "Tars에게 도움이 필요합니다: {{title}}",
+    "profile": {
+      "decisionRequested": "{{profile}} 프로필이 결정을 기다립니다: {{title}}",
+      "resultReady": "{{profile}} 프로필이 결과를 준비했습니다: {{title}}",
+      "blocked": "{{profile}} 프로필에 도움이 필요합니다: {{title}}"
+    }
   },
   "restart": {
     "title": "중단된 작업을 이어갈까요?",

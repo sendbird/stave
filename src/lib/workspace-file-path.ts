@@ -57,6 +57,12 @@ export function normalizeRelativeWorkspaceFilePath(args: { filePath: string; all
   return parts.join("/");
 }
 
+/** A workspace file already selected by name, not a URL or a line-number link. */
+export function isLiteralWorkspaceFilePath(path: string): boolean {
+  return !/^[a-z]:/i.test(path) && !path.includes("\0") && !path.includes("\\") &&
+    path.split("/").every((part) => part !== "" && part !== "." && part !== "..");
+}
+
 export function resolveWorkspaceRelativeFilePath(args: {
   filePath: string;
   workspacePath?: string;

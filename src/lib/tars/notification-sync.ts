@@ -1,10 +1,13 @@
 import type { AppNotification, AppNotificationCreateInput } from "@/lib/notifications/notification.types";
 import { isTarsNotificationKind } from "@/lib/notifications/notification.types";
 import { describeTarsNotifications } from "./notifications";
+import type { TarsProfile } from "./profiles";
 import type { TarsSnapshot } from "./types";
 
 export interface TarsNotificationSyncDeps {
   getSnapshot: () => TarsSnapshot | null;
+  /** The saved profiles, so a notification can name the one its work belongs to; absent, none is named. */
+  getProfiles?: () => readonly Pick<TarsProfile, "id" | "name" | "archivedAt">[];
   getNotifications: () => readonly AppNotification[];
   notificationsReady: () => boolean;
   persist: (notifications: AppNotificationCreateInput[]) => Promise<void>;
@@ -60,7 +63,7 @@ export function createTarsNotificationSync(deps: TarsNotificationSyncDeps) {
         // A failed or unfinished read cannot withdraw a live request.
         if (!snapshot || !deps.notificationsReady()) continue;
         if (snapshot !== failedUnder) failedReads.clear();
-        const drafts = describeTarsNotifications(snapshot);
+        const drafts = describeTarsNotifications(snapshot, deps.getProfiles?.() ?? []);
         // Completed history is not a new result when Stave first hydrates.
         if (!primed) {
           for (const draft of drafts) if (draft.payload.tarsCompletion === true) seen.add(draft.id);
