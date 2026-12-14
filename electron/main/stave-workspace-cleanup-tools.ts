@@ -28,6 +28,7 @@ import {
   type WorkspaceCleanupRow,
 } from "../../src/lib/workspace-cleanup-contract";
 import { normalizeComparablePath } from "../../src/lib/source-control-worktrees";
+import type { StaveMcpCaller } from "./stave-mcp-caller";
 
 export const WORKSPACE_CLEANUP_TOOL_NAMES = ["stave_list_workspace_cleanup", "stave_archive_workspace", "stave_restore_workspace", "stave_tidy_workspaces"] as const;
 
@@ -35,6 +36,7 @@ export interface WorkspaceCleanupToolHandlers {
   list(): Promise<unknown>;
   preview(args: WorkspaceCleanupPreviewArgs): Promise<unknown>;
   act(args: WorkspaceCleanupActArgs): Promise<unknown>;
+  resolveCaller(): Promise<StaveMcpCaller>;
   restore(args: WorkspaceCleanupTarget): Promise<unknown>;
   tidy(args: WorkspaceTidyArgs): Promise<unknown>;
 }
@@ -129,6 +131,10 @@ export function registerWorkspaceCleanupTools(server: McpServer, handlers: Works
       annotations: { idempotentHint: true, destructiveHint: false },
     },
     async (args) => {
+      const caller = await handlers.resolveCaller();
+      if (caller.kind === "turn" && caller.grant.autonomy === "read-only") {
+        throw new Error("Read-only turns cannot restore workspaces.");
+      }
       const result = WorkspaceCleanupResultSchema.parse(await handlers.restore(args));
       return toStructuredResult({
         restored: result.ok, workspaceId: result.workspaceId, workspaceName: result.workspaceName ?? null,

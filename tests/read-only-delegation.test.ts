@@ -179,6 +179,7 @@ describe("read-only delegation access", () => {
       "electron/main/stave-workspace-cleanup-tools.ts",
       "electron/main/stave-pr-tools.ts",
       "electron/main/stave-task-tools.ts",
+      "electron/main/stave-agent-discovery-tools.ts",
     ].map((file) => readFileSync(file, "utf8")).join("\n");
     const registered = new Set([
       ...[...sources.matchAll(/registerTool\(\s*"(stave_[a-z_]+)"/g)].map((match) => match[1]!),
@@ -190,7 +191,7 @@ describe("read-only delegation access", () => {
     // Read, record or denied: exactly one, for every registered tool.
     expect(READ_ONLY_STAVE_METADATA_TOOLS.filter((tool) => (READ_ONLY_DELEGATION_STAVE_TOOLS as readonly string[]).includes(tool))).toEqual([]);
     for (const tool of registered) expect([tool, allowed.has(tool) !== denied.has(tool)]).toEqual([tool, true]);
-    for (const tool of [...allowed, ...denied]) expect(registered.has(tool)).toBe(true);
+    for (const tool of [...allowed, ...denied]) expect([tool, registered.has(tool)]).toEqual([tool, true]);
     const allowRules = new Set(CLAUDE_READ_ONLY_DELEGATION_ALLOWED_TOOLS);
     expect(CLAUDE_READ_ONLY_DELEGATION_DISALLOWED_TOOLS.filter((rule) => allowRules.has(rule))).toEqual([]);
   });

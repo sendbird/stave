@@ -73,7 +73,7 @@ test("archive and restore preserve history across restart, missing branches stay
       store.upsertWorkspace({id:"base",name:"Default",snapshot:{activeTaskId:"",tasks:[],messagesByTask:{}}});
       for(const id of ids){
         const taskId="task-"+id;
-        store.upsertWorkspace({id,name:id,snapshot:{activeTaskId:taskId,tasks:[{id:taskId,title:"Preserved task",provider:"codex",updatedAt,unread:false,archivedAt:null}],
+        store.upsertWorkspace({id,name:id,...(id === "restore-history" ? {creationOptions:{initCommand:"exit 66"}} : {}),snapshot:{activeTaskId:taskId,tasks:[{id:taskId,title:"Preserved task",provider:"codex",updatedAt,unread:false,archivedAt:null}],
           messagesByTask:{[taskId]:[{id:"message-"+id,role:"user",model:"user",providerId:"user",content:"History "+id,isStreaming:false,parts:[]}]}}});
         repository.workspaces.push({id,name:id,updatedAt});
         repository.workspacePathById[id]=worktrees[id];repository.workspaceBranchById[id]=id;repository.workspaceDefaultById[id]=false;
@@ -163,8 +163,14 @@ test("archive and restore preserve history across restart, missing branches stay
     expect(restored.isError, restored.text).toBe(false);
     expect(restored.structuredContent).toMatchObject({ restored: true, readOnly: false });
     expect(existsSync(worktrees["restore-branch"]!)).toBe(true);
+    const historyTarget = { workspaceId: "restore-history", repositoryPath };
+    const needsSetup = await callStaveMcpTool(restoredMcp, "stave_restore_workspace", historyTarget);
+    expect(needsSetup.structuredContent).toMatchObject({ restored: false, reason: "preparationRequiresUser" });
+    expect(existsSync(worktrees["restore-history"]!)).toBe(false);
     git(repositoryPath, "branch", "-d", "restore-history");
-    expect(await act(stave.page, { action: "restore", workspaceId: "restore-history", repositoryPath })).toMatchObject({ ok: true, readOnly: true });
+    const restoredHistory = await callStaveMcpTool(restoredMcp, "stave_restore_workspace", historyTarget);
+    expect(restoredHistory.isError, restoredHistory.text).toBe(false);
+    expect(restoredHistory.structuredContent).toMatchObject({ restored: true, readOnly: true });
     expect(existsSync(worktrees["restore-history"]!)).toBe(false);
     expect(await messages(stave.page, "restore-history")).toEqual(["History restore-history"]);
     await stave.close();

@@ -1504,7 +1504,7 @@ Screens: [Command palette](https://github.com/sendbird/stave/blob/main/docs/scre
 ```callout tip "Keep the Local MCP Server on"
 The AI can use Stave features such as the Information panel, workspace documents, schedules and Lens only while **Settings > MCP > Local MCP Server** is on. Agent runs need it too.
 
-In chat, ask the AI to find a past task by title or project, list saved agents, check recent agent runs, or restore an archived workspace. If a workspace needs its saved setup command to run, restore it yourself in **Clean up workspaces**.
+In chat, ask the AI to find a past task by title or project, list saved agents, check recent agent runs, or restore an archived workspace. If the branch is missing, Stave can reopen the history in read-only mode without running setup. If recreating the checkout requires a saved setup command, restore the workspace yourself in **Clean up workspaces**.
 
 In **Settings > Browser > Lens > Site tools (WebMCP)**, allow agents to run tools that the current page registers. The setting is off by default. Reload an open page after enabling it. Site Access and agent pause still apply, and a tool can change the page using the site’s current session.
 

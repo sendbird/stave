@@ -746,13 +746,8 @@ function createToolServer(options?: {
     list: () => invokeHostService("workspace.cleanup-list", { runningAgentWorktrees: runningExternalAgentWorktrees() }),
     preview: (args) => invokeHostService("workspace.cleanup-preview", { ...args, runningAgentWorktrees: runningExternalAgentWorktrees() }),
     act: (args) => invokeHostService("workspace.cleanup-act", args),
-    restore: async (args) => {
-      const caller = await resolveStaveMcpCaller(turnGrants);
-      if (caller.kind === "turn" && caller.grant.autonomy === "read-only") {
-        throw new Error("Read-only turns cannot restore workspaces.");
-      }
-      return invokeHostService("workspace.cleanup-restore-from-mcp", args);
-    },
+    resolveCaller: () => resolveStaveMcpCaller(turnGrants),
+    restore: (args) => invokeHostService("workspace.cleanup-restore-from-mcp", args),
     tidy: (args) => invokeHostService("workspace.cleanup-tidy", args),
   });
 
