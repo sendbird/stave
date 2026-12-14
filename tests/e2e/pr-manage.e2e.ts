@@ -236,16 +236,18 @@ for (const pointer of ["fine", "coarse"] as const) {
   test.describe(`Top bar with a ${pointer} pointer`, () => {
     test.use({ hasTouch: pointer === "coarse" });
 
-    for (const { lang, theme, density, statusMenu, merged, graph, pathActions, fileSearch } of [
+    for (const { lang, theme, density, statusMenu, merged, graph, pathActions, fileSearch, views, app, closeWindow } of [
       {
         lang: "en", theme: "light", density: "regular",
         statusMenu: "Open PR status menu", merged: "Merged", graph: "Commit graph",
-        pathActions: "Open workspace path actions", fileSearch: "Go to file",
+        pathActions: "Open workspace path actions", fileSearch: "Go to file", views: "Views", app: "App",
+        closeWindow: "Close window",
       },
       {
         lang: "ko", theme: "dark", density: "compact",
         statusMenu: "PR 상태 메뉴 열기", merged: "병합됨", graph: "커밋 그래프",
-        pathActions: "워크스페이스 경로 동작 열기", fileSearch: "파일로 이동",
+        pathActions: "워크스페이스 경로 동작 열기", fileSearch: "파일로 이동", views: "보기", app: "앱",
+        closeWindow: "창 닫기",
       },
     ]) {
       test(`Merged shares its neighbors' frame (${lang}, ${theme}, ${density})`, async ({ page }) => {
@@ -285,6 +287,27 @@ for (const pointer of ["fine", "coarse"] as const) {
             await expect.soft(search).toHaveCSS("width", `${controlSize}px`);
             await expect.soft(search).toHaveCSS("height", `${controlSize}px`);
             expect.soft(graphBox.width).toBe(controlSize);
+          }
+
+          const searchControl = width === 880
+            ? topBar.getByRole("button", { name: fileSearch })
+            : topBar.locator('[data-slot="command-input-wrapper"]:visible');
+          const searchBox = (await searchControl.boundingBox())!;
+          const actionButtons = topBar.getByRole("group", { name: views, exact: true })
+            .or(topBar.getByRole("group", { name: app, exact: true })).getByRole("button");
+          expect(await actionButtons.count()).toBeGreaterThanOrEqual(5);
+          expect.soft(searchBox.height).toBe(controlSize);
+          expect.soft((await searchControl.locator("svg").first().boundingBox())!.width).toBe(16);
+          const windowClose = (await topBar.getByRole("button", { name: closeWindow }).boundingBox())!;
+          expect.soft(windowClose.height).toBe(controlSize);
+          expect.soft(windowClose.x + windowClose.width).toBeLessThanOrEqual(width);
+          for (const action of await actionButtons.all()) {
+            const box = (await action.boundingBox())!;
+            expect.soft(box.height).toBe(controlSize);
+            expect.soft(Math.abs(box.y - searchBox.y)).toBeLessThanOrEqual(0.5);
+            expect.soft(box.x).toBeGreaterThanOrEqual(searchBox.x + searchBox.width);
+            expect.soft(box.x + box.width).toBeLessThanOrEqual(width);
+            expect.soft((await action.locator("svg").first().boundingBox())!.width).toBe(16);
           }
         }
       });

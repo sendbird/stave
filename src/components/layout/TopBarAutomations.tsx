@@ -6,7 +6,7 @@ import { useShallow } from "zustand/react/shallow";
 import { Tooltip } from "@/components/aui/components/Tooltip";
 import { Button } from "@/components/ui";
 import { useShortcutHint } from "@/components/system/ShortcutKeys";
-import { layoutShellStyles } from "./layout-shell.styles";
+import { layoutShellStyles, topBarActionIconSize } from "./layout-shell.styles";
 import { useAppStore } from "@/store/app.store";
 
 export function TopBarAutomations(props: { noDragStyle: CSSProperties }) {
@@ -36,6 +36,7 @@ export function TopBarAutomations(props: { noDragStyle: CSSProperties }) {
         type="button"
         variant="ghost"
         size="sm"
+        iconSize={topBarActionIconSize}
         xstyle={[
           layoutShellStyles.topBarButton,
           isAutomationCenterActive && layoutShellStyles.topBarButtonActive,

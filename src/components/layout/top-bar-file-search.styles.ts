@@ -78,7 +78,12 @@ export const fileSearchStyles = stylex.create({
     borderColor: vars["--aui-color-border-focus"],
     boxShadow: `0 0 0 3px ${vars["--aui-color-accent-soft"]}`,
   },
-  searchIcon: { color: vars["--aui-color-text-subtle"], flexShrink: 0, height: 14, width: 14 },
+  searchIcon: {
+    color: vars["--aui-color-text-subtle"],
+    flexShrink: 0,
+    blockSize: vars["--aui-control-icon-size-md"],
+    inlineSize: vars["--aui-control-icon-size-md"],
+  },
   input: {
     appearance: "none",
     backgroundColor: "transparent",

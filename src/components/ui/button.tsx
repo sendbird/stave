@@ -24,6 +24,7 @@ const variants = { default: "primary", outline: "outlined", secondary: "secondar
 const sizes = { default: "md", "2xs": "2xs", xs: "xs", sm: "sm", lg: "lg", icon: "md", "icon-2xs": "2xs", "icon-xs": "xs", "icon-sm": "sm", "icon-lg": "lg" } as const;
 type Options = {
   xstyle?: StyleXValue;
+  iconSize?: ButtonBaseProps["iconSize"];
   /**
    * Forwarded to AUI `Button indicator` — the corner overlay slot (a count
    * pill, an attention dot). Typed here because this wrapper's props are

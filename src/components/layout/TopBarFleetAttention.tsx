@@ -9,7 +9,7 @@ import { Button } from "@/components/ui";
 import { CountBadge } from "@/components/system/CountBadge";
 import { useShortcutHint } from "@/components/system/ShortcutKeys";
 import { describeFleetAttentionCounts } from "@/lib/fleet/fleet-vocabulary";
-import { layoutShellStyles } from "./layout-shell.styles";
+import { layoutShellStyles, topBarActionIconSize } from "./layout-shell.styles";
 import { useAppStore } from "@/store/app.store";
 
 export function TopBarFleetAttention(props: { noDragStyle: CSSProperties }) {
@@ -50,6 +50,7 @@ export function TopBarFleetAttention(props: { noDragStyle: CSSProperties }) {
         type="button"
         variant="ghost"
         size="sm"
+        iconSize={topBarActionIconSize}
         xstyle={[
           layoutShellStyles.topBarButton,
           blockingCount > 0 && layoutShellStyles.topBarButtonWarning,

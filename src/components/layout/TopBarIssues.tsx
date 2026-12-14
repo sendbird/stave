@@ -8,7 +8,7 @@ import { Button } from "@/components/ui";
 import { useTrackerIssuesAttention } from "@/lib/tracker-issues/client-state";
 import { CountBadge } from "@/components/system/CountBadge";
 import { useShortcutHint } from "@/components/system/ShortcutKeys";
-import { layoutShellStyles } from "./layout-shell.styles";
+import { layoutShellStyles, topBarActionIconSize } from "./layout-shell.styles";
 import { useAppStore } from "@/store/app.store";
 
 export function TopBarIssues(props: { noDragStyle: CSSProperties }) {
@@ -41,6 +41,7 @@ export function TopBarIssues(props: { noDragStyle: CSSProperties }) {
         type="button"
         variant="ghost"
         size="sm"
+        iconSize={topBarActionIconSize}
         xstyle={[
           layoutShellStyles.topBarButton,
           attentionCount > 0 && layoutShellStyles.topBarButtonWarning,
