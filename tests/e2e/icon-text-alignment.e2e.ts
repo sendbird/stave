@@ -279,3 +279,29 @@ test("agent branches keep both marks aligned when text is enlarged", async ({ pa
   await expectMarks(branch, "[data-work-graph-disclosure] svg", "p > span");
   await expectMarks(branch, "[data-state]", "p > span");
 });
+
+// These rows can grow below their title. Check the painted glyph, not the
+// full-height button or an enclosing tile that could hide a baseline gap.
+for (const [preview, row, mark, label] of [
+  ["task-panel&return=idle", 'h2:has(> [class*="headerIcon"]):has(> span)', "svg", "span"],
+  ["turn-events", '[class*="noticeContent"]', "[data-aui-inline-disclosure-icon]", '[class*="noticeTitle"]'],
+  ["agent-progress", '[data-step-id]:has([class*="childTitle"])', ".lucide-bot", '[class*="childTitle"]'],
+  ["github-pr-activity", 'button:has([class*="inboxRowRepo"])', ".lucide-git-pull-request", '[class*="inboxRowRepo"] > span'],
+  ["information-rows", '[class*="linkRowBody"]:has(> [class*="linkRowMark"] svg)', "svg", '[class*="linkRowTitleLine"] button'],
+  ["aui-regressions", '[class*="boardCardKeyGroup"]', "svg", '[class*="boardCardKey "]'],
+  ["lens-review", 'p[role="status"][class*="verdict"]', "svg", "span"],
+  ["tars&requests=approval", '[data-tars-agent-request] [class*="confirmHeader"]', "svg", "p"],
+  ["kickoff", '[class*="headerRow"]:has(.lucide-rocket)', ".lucide-rocket", "h2"],
+] as const) {
+  for (const [width, lang, theme, density] of [[1200, "en", "light", "regular"], [400, "ko", "dark", "compact"]] as const) {
+    test(`leading marks stay on the first line in ${preview} (${lang}, ${theme})`, async ({ page }) => {
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      await page.setViewportSize({ width, height: 980 });
+      await page.goto(`/?stavePreview=${preview}&lang=${lang}&theme=${theme}&density=${density}`);
+      const rows = page.locator(row).filter({ visible: true });
+      await expect(rows.first()).toBeVisible();
+      await page.evaluate(() => document.fonts.ready);
+      await expectMarks(rows, mark, label);
+    });
+  }
+}

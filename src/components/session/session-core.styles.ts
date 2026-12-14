@@ -18,7 +18,7 @@ export const sessionCoreStyles = stylex.create({
   branchIcon: { width: 12, height: 12, flexShrink: 0 },
   monoTruncate: { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontFamily: vars["--aui-font-mono"] },
   macroInitial: { display: "flex", width: 16, height: 16, flexShrink: 0, alignItems: "center", justifyContent: "center", borderRadius: "0.25rem", backgroundColor: vars["--aui-color-surface-tint"], fontSize: vars["--aui-font-size-micro"], lineHeight: 1, fontWeight: vars["--aui-font-weight-semibold"], textTransform: "uppercase" },
-  statusIcon: { marginTop: vars["--aui-space-2"], width: 14, height: 14, flexShrink: 0 },
+  statusIcon: { width: 14, height: "1lh", flexShrink: 0 },
   pass: { color: vars["--aui-color-success-text"] }, fail: { color: vars["--aui-color-danger-text"] }, muted: { color: vars["--aui-color-text-muted"] }, mutedSoft: { color: vars["--aui-color-text-muted"], opacity: 0.6 },
   spinning: {
     animationDuration: {

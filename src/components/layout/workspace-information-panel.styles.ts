@@ -169,13 +169,21 @@ export const workspaceInformationPanelStyles = stylex.create({
     justifyContent: "center",
     width: 24,
   },
-  linkRowBody: { flex: 1, minWidth: 0 },
+  linkRowBody: {
+    alignItems: "center",
+    columnGap: vars["--aui-space-8"],
+    display: "grid",
+    flex: 1,
+    gridTemplateColumns: "auto minmax(0, 1fr)",
+    minWidth: 0,
+  },
   linkRowTitleLine: {
     alignItems: "center",
     display: "flex",
     gap: vars["--aui-space-8"],
   },
   linkRowTitle: {
+    lineHeight: vars["--aui-line-height-normal"],
     color: { default: vars["--aui-color-text"], ":hover": vars["--aui-color-accent"] },
     fontSize: vars["--aui-font-size-body"],
     fontWeight: vars["--aui-font-weight-medium"],
@@ -186,6 +194,7 @@ export const workspaceInformationPanelStyles = stylex.create({
     whiteSpace: "nowrap",
   },
   linkRowSublabel: {
+    gridColumn: "2",
     color: vars["--aui-color-text-muted"],
     fontSize: vars["--aui-font-size-caption"],
     overflow: "hidden",

@@ -28,7 +28,7 @@ export const subagentCardStyles = stylex.create({
   summary: { margin: 0, fontSize: vars["--aui-font-size-body"], lineHeight: vars["--aui-line-height-relaxed"], display: "-webkit-box", WebkitBoxOrient: "vertical", WebkitLineClamp: 3, overflow: "hidden", overflowWrap: "anywhere" },
   tileIcon: { width: vars["--aui-control-icon-size-sm"], height: vars["--aui-control-icon-size-sm"] },
   chevron: { width: vars["--aui-control-icon-size-xs"], height: vars["--aui-control-icon-size-xs"] },
-  icon: { width: vars["--aui-control-icon-size-sm"], height: vars["--aui-control-icon-size-sm"], flexShrink: 0, marginBlockStart: vars["--aui-space-2"] },
+  icon: { width: vars["--aui-control-icon-size-sm"], height: "1lh", flexShrink: 0 },
   history: { margin: 0, padding: 0, listStyle: "none", display: "flex", flexDirection: "column", gap: vars["--aui-space-8"], minWidth: 0, color: vars["--aui-color-text-muted"], fontSize: vars["--aui-font-size-caption"], lineHeight: vars["--aui-line-height-caption"] },
   historyItem: { display: "flex", alignItems: "flex-start", gap: vars["--aui-space-8"], minWidth: 0, paddingInline: vars["--aui-space-8"] },
   historyText: { minWidth: 0, overflowWrap: "anywhere" },

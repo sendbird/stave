@@ -38,11 +38,12 @@ export const reviewsStyles = stylex.create({
     flexShrink: 0,
     blockSize: vars["--aui-control-height-xs"],
     justifyContent: "center",
-    marginBlockStart: vars["--aui-space-2"],
     inlineSize: vars["--aui-control-height-xs"],
   },
   inboxRowBody: { flex: 1, minInlineSize: 0 },
   inboxRowRepo: {
+    minBlockSize: vars["--aui-control-height-xs"],
+    lineHeight: vars["--aui-line-height-normal"],
     alignItems: "center",
     color: vars["--aui-color-text-muted"],
     display: "flex",

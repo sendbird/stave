@@ -12,7 +12,7 @@ import { sx } from "@/components/aui/utils/stylex";
 export const panelBarStyles = stylex.create({
   bar: { height: 46 },
   headerTitle: {
-    alignItems: "center",
+    alignItems: "flex-start",
     color: vars["--aui-color-text"],
     display: "inline-flex",
     fontFamily: vars["--aui-font-sans"],
@@ -22,8 +22,9 @@ export const panelBarStyles = stylex.create({
     lineHeight: 1,
   },
   headerIcon: {
+    flexShrink: 0,
     color: vars["--aui-color-text-muted"],
-    height: vars["--aui-control-icon-size-md"],
+    height: "1lh",
     width: vars["--aui-control-icon-size-md"],
   },
 });

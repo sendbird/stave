@@ -67,7 +67,12 @@ export function TraceSystemNotice(args: {
   });
 
   const summary = (
-    <>
+    <span className={sx(styles.noticeContent)}>
+      <span className={sx(styles.noticeMark)}>
+        <InlineDisclosureIcon disclosure={hasPayload} open={open}>
+          <Info size={controlIconSizes.md} />
+        </InlineDisclosureIcon>
+      </span>
       <span className={sx(agentSurface.rowLabel, styles.noticeTitle)}>
         {title}
       </span>
@@ -75,17 +80,14 @@ export function TraceSystemNotice(args: {
         <span className={sx(styles.noticeStatus, agentStatusWord.danger)}>
           {i18n.t("session:turnEventNotice.summary")}</span>
       ) : null}
-    </>
+    </span>
   );
-
-  const glyph = <Info size={controlIconSizes.md} />;
 
   /* A notice with nothing behind it is a line, not a disclosure: a chevron
      that opens an empty panel is an affordance that does nothing. */
   if (!hasPayload) {
     return (
       <div className={sx(agentSurface.row, styles.notice)}>
-        <InlineDisclosureIcon disclosure={false}>{glyph}</InlineDisclosureIcon>
         {summary}
       </div>
     );
@@ -111,7 +113,6 @@ export function TraceSystemNotice(args: {
           "atelier-inline-disclosure-trigger",
         )}
       >
-        <InlineDisclosureIcon open={open}>{glyph}</InlineDisclosureIcon>
         {summary}
       </CollapsibleTrigger>
       <CollapsiblePanel

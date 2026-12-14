@@ -295,8 +295,8 @@ export function InlineLinkRow(props: {
   const { t: tI18n } = useTranslation(["workspace"]);
   return (
     <div className={sx(styles.linkRow)}>
-      <span className={sx(styles.linkRowMark)}>{props.icon}</span>
       <div className={sx(styles.linkRowBody)}>
+        <span className={sx(styles.linkRowMark)}>{props.icon}</span>
         <div className={sx(styles.linkRowTitleLine)}>
           <AuiButton
             layout="host"

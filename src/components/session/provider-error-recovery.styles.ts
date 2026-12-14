@@ -23,8 +23,7 @@ export const providerErrorRecoveryStyles = stylex.create({
   },
   messageIcon: {
     flexShrink: 0,
-    height: vars["--aui-control-icon-size-sm"],
-    marginTop: vars["--aui-space-2"],
+    height: "1lh",
     width: vars["--aui-control-icon-size-sm"],
   },
   message: {

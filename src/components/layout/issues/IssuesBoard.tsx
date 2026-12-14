@@ -236,7 +236,7 @@ const IssuesBoardCard = memo(function IssuesBoardCard(props: {
       >
         <div className={sx(taskLayoutStyles.boardCardTop)}>
           <span className={sx(taskLayoutStyles.boardCardKeyGroup)}>
-            <span title={TRACKER_SOURCE_LABELS[task.source]}>
+            <span className={sx(taskLayoutStyles.boardCardSource)} title={TRACKER_SOURCE_LABELS[task.source]}>
               <TrackerSourceIcon
                 source={task.source}
                 className={sx(trackerVisualStyles.icon)}

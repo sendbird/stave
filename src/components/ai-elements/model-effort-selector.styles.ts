@@ -322,9 +322,8 @@ export const modelEffortSelectorStyles = stylex.create({
   },
   noticeAlignStart: { alignItems: "flex-start" },
   noticeIcon: {
-    marginBlockStart: "0.125rem",
     width: "0.875rem",
-    height: "0.875rem",
+    height: "1lh",
     flexShrink: 0,
     color: vars["--aui-color-danger"],
   },
