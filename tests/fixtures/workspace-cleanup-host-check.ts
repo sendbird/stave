@@ -144,7 +144,11 @@ try {
   assert.ok(changed.length > previousChanges);
   assert.throws(() => workspaceExecutionGate.acquire({ workspaceId: "feature", cwd: path }), /archived/);
   git(repo, "worktree", "unlock", path);
-  assert.equal((await act("restore")).ok, true);
+  const restoreFromMcp = () => runtime.restoreFromMcp({ workspaceId, repositoryPath: repo });
+  assert.equal((await runtime.restoreFromMcp({ workspaceId, repositoryPath: remote })).reason, "ownershipChanged");
+  const restored = await Promise.all([restoreFromMcp(), restoreFromMcp()]);
+  assert.equal(restored[0]?.ok, true);
+  assert.equal(restored[1]?.reason, "notArchived");
   assert.equal(store.listArchivedWorkspacesPersistence().length, 0);
   assert.equal(store.loadWorkspaceSnapshot({ workspaceId: "feature" })!.messagesByTask.task![0]!.content, "Keep history");
   const linkedShelfRoot = join(repo, ".stave", "workspaces");
@@ -177,6 +181,10 @@ try {
   assert.equal(existsSync(path), false);
   assert.equal(git(repo, "branch", "--list", "feature").trim(), "feature");
   assert.equal(store.loadWorkspaceSnapshot({ workspaceId: "feature" })!.messagesByTask.task![0]!.content, "Keep history");
+  assert.equal((await restoreFromMcp()).reason, "preparationRequiresUser");
+  assert.equal(existsSync(path), false, "MCP must refuse before recreating the checkout");
+  assert.equal(existsSync(initMarker), false, "MCP must not run the setup command");
+  assert.ok(store.listArchivedWorkspacesPersistence().some(record => record.workspaceId === workspaceId));
   mkdirSync(path);
   writeFileSync(join(path, "unrelated.txt"), "unrelated directory");
   assert.equal((await act("restore")).ok, false);

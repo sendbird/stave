@@ -570,6 +570,7 @@ export interface HostServiceRequestMap {
   "workspace.cleanup-list": { scanDisk?: boolean; requestId?: string; runningAgentWorktrees?: string[] };
   "workspace.cleanup-cancel-list": { requestId: string };
   "workspace.cleanup-act": WorkspaceCleanupActArgs;
+  "workspace.cleanup-restore-from-mcp": import("../../src/lib/workspace-cleanup-contract").WorkspaceCleanupTarget;
   "workspace.subagent-worktree-remove": SubAgentWorktreeRemoveArgs & { runningAgentWorktrees?: string[] };
   "workspace.cleanup-configure": WorkspaceCleanupPolicy;
   "workspace.cleanup-run": Record<string, never>;
@@ -1143,6 +1144,7 @@ export interface HostServiceResponseMap {
   "workspace.cleanup-list": Awaited<ReturnType<WorkspaceCleanupApi["list"]>>;
   "workspace.cleanup-cancel-list": { ok: true };
   "workspace.cleanup-act": Awaited<ReturnType<WorkspaceCleanupApi["act"]>>;
+  "workspace.cleanup-restore-from-mcp": Awaited<ReturnType<WorkspaceCleanupApi["act"]>>;
   "workspace.subagent-worktree-remove": SubAgentWorktreeRemoveResult;
   "workspace.cleanup-configure": WorkspaceCleanupPolicy;
   "workspace.cleanup-run": Awaited<ReturnType<WorkspaceCleanupApi["runNow"]>>;

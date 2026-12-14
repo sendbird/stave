@@ -1504,6 +1504,8 @@ Screens: [Command palette](https://github.com/sendbird/stave/blob/main/docs/scre
 ```callout tip "Keep the Local MCP Server on"
 The AI can use Stave features such as the Information panel, workspace documents, schedules and Lens only while **Settings > MCP > Local MCP Server** is on. Agent runs need it too.
 
+In chat, ask the AI to find a past task by title or project, list saved agents, check recent agent runs, or restore an archived workspace. If a workspace needs its saved setup command to run, restore it yourself in **Clean up workspaces**.
+
 In **Settings > Browser > Lens > Site tools (WebMCP)**, allow agents to run tools that the current page registers. The setting is off by default. Reload an open page after enabling it. Site Access and agent pause still apply, and a tool can change the page using the site’s current session.
 
 With Lens CDP tools enabled, loopback addresses and active Orbit service hosts for the current workspace skip approval by default. Change this in **Settings > Browser > Lens > Developer Mode > Advanced options** under **Skip CDP prompts for local development**. When prompted, **Allow once** grants access in that workspace for 15 minutes after the last CDP action on that host.

@@ -14,7 +14,7 @@ import { TurnAdmissionWaitResultSchema } from "./host-service/turn-admission";
 import { createTarsBatchRuntime } from "./host-service/tars-batch";
 import { createHostTarsMergeArchiver } from "./host-service/tars-merge-archive";
 import { createWorkspaceCleanupRuntime } from "./host-service/workspace-cleanup-runtime";
-import { WorkspaceCleanupListArgsSchema, WorkspaceCleanupRequestIdSchema, WorkspaceCleanupPreviewArgsSchema, WorkspaceCleanupActArgsSchema, WorkspaceCleanupPolicySchema, WorkspaceDiskUsageArgsSchema, SubAgentWorktreeRemoveArgsSchema, RunningAgentWorktreesSchema, WorkspaceTidyArgsSchema, WorkspaceAutomaticTidyArgsSchema } from "../src/lib/workspace-cleanup-contract";
+import { WorkspaceCleanupListArgsSchema, WorkspaceCleanupRequestIdSchema, WorkspaceCleanupPreviewArgsSchema, WorkspaceCleanupActArgsSchema, WorkspaceCleanupTargetSchema, WorkspaceCleanupPolicySchema, WorkspaceDiskUsageArgsSchema, SubAgentWorktreeRemoveArgsSchema, RunningAgentWorktreesSchema, WorkspaceTidyArgsSchema, WorkspaceAutomaticTidyArgsSchema } from "../src/lib/workspace-cleanup-contract";
 import { z as cleanupZ } from "zod";
 import { undoTarsAction } from "./host-service/tars-action-undo";
 import { setRunQuestionAnswerer } from "./host-service/run-question-answer";
@@ -1873,6 +1873,8 @@ async function handleAccountRequest(request: AnyHostServiceRequestEnvelope) {
     }
     case "workspace.cleanup-act":
       await respond(request.id, await workspaceCleanupRuntime.act(WorkspaceCleanupActArgsSchema.parse(request.params))); return;
+    case "workspace.cleanup-restore-from-mcp":
+      await respond(request.id, await workspaceCleanupRuntime.restoreFromMcp(WorkspaceCleanupTargetSchema.parse(request.params))); return;
     case "workspace.cleanup-configure":
       await respond(request.id, workspaceCleanupRuntime.configure(WorkspaceCleanupPolicySchema.parse(request.params))); return;
     case "workspace.disk-usage":

@@ -2,8 +2,8 @@
  * Workspace cleanup tools for agents: the same archive the cleanup center and
  * Tars's "Clean up finished work" run, through the host's cleanup runtime, so
  * an agent cannot skip a check the user's own click goes through. Archive is
- * reversible: Stave keeps the workspace's tasks and history under Archived and
- * the user restores it from the cleanup center. Tidy runs that archive for
+ * reversible: Stave keeps the workspace's tasks and history under Archived.
+ * MCP can restore it without running a saved preparation command. Tidy runs that archive for
  * every workspace of one project the host finds finished, and keeps their
  * branches. Nothing here deletes a
  * workspace permanently or forces a branch deletion. Worktrees Claude Code
@@ -16,6 +16,8 @@ import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import {
   WorkspaceCleanupListResultSchema,
+  WorkspaceCleanupTargetSchema,
+  type WorkspaceCleanupTarget,
   WorkspaceCleanupResultSchema,
   WorkspaceTidyReportSchema,
   type WorkspaceTidyArgs,
@@ -27,12 +29,13 @@ import {
 } from "../../src/lib/workspace-cleanup-contract";
 import { normalizeComparablePath } from "../../src/lib/source-control-worktrees";
 
-export const WORKSPACE_CLEANUP_TOOL_NAMES = ["stave_list_workspace_cleanup", "stave_archive_workspace", "stave_tidy_workspaces"] as const;
+export const WORKSPACE_CLEANUP_TOOL_NAMES = ["stave_list_workspace_cleanup", "stave_archive_workspace", "stave_restore_workspace", "stave_tidy_workspaces"] as const;
 
 export interface WorkspaceCleanupToolHandlers {
   list(): Promise<unknown>;
   preview(args: WorkspaceCleanupPreviewArgs): Promise<unknown>;
   act(args: WorkspaceCleanupActArgs): Promise<unknown>;
+  restore(args: WorkspaceCleanupTarget): Promise<unknown>;
   tidy(args: WorkspaceTidyArgs): Promise<unknown>;
 }
 
@@ -112,6 +115,24 @@ export function registerWorkspaceCleanupTools(server: McpServer, handlers: Works
       return toStructuredResult({
         archived: result.ok, workspaceId: result.workspaceId, workspaceName: result.workspaceName ?? null,
         // Comma-separated blocker or failure codes when it was refused.
+        reason: result.reason,
+      });
+    },
+  );
+
+  server.registerTool(
+    "stave_restore_workspace",
+    {
+      description:
+        "Restore an archived workspace through Stave's cleanup center rules. Find its IDs with stave_list_workspace_cleanup and includeArchived. If restoration needs a saved setup command, ask the user to restore it in Stave. A missing branch can result in a read-only workspace.",
+      inputSchema: WorkspaceCleanupTargetSchema,
+      annotations: { idempotentHint: true, destructiveHint: false },
+    },
+    async (args) => {
+      const result = WorkspaceCleanupResultSchema.parse(await handlers.restore(args));
+      return toStructuredResult({
+        restored: result.ok, workspaceId: result.workspaceId, workspaceName: result.workspaceName ?? null,
+        ...(result.readOnly === undefined ? {} : { readOnly: result.readOnly }),
         reason: result.reason,
       });
     },

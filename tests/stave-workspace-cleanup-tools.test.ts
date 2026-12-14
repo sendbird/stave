@@ -29,6 +29,7 @@ function setup(rows: WorkspaceCleanupRow[], result: { ok: boolean; reason: strin
     list,
     preview: async (args) => { previewRequests.push(args); return list(); },
     act: async (args) => { acts.push(args); return { ...result, workspaceId: args.workspaceId, action: args.action, workspaceName: "Fix search" }; },
+    restore: async (args) => { acts.push({ ...args, action: "restore" }); return { ...result, workspaceId: args.workspaceId, action: "restore", readOnly: false }; },
     tidy: async (args) => { tidies.push(args); return tidyReport; },
   });
   return { tools: server.tools, acts, previewRequests, tidies };
@@ -74,10 +75,10 @@ describe("workspace cleanup MCP tools", () => {
   });
 
   test("reading is allowed everywhere; archiving and tidying ask for approval and are denied to read-only runs", () => {
-    expect([...WORKSPACE_CLEANUP_TOOL_NAMES]).toEqual(["stave_list_workspace_cleanup", "stave_archive_workspace", "stave_tidy_workspaces"]);
+    expect([...WORKSPACE_CLEANUP_TOOL_NAMES]).toEqual(["stave_list_workspace_cleanup", "stave_archive_workspace", "stave_restore_workspace", "stave_tidy_workspaces"]);
     expect(isAlwaysAllowedStaveLocalMcpTool("stave_list_workspace_cleanup")).toBe(true);
     expect(READ_ONLY_DELEGATION_STAVE_TOOLS).toContain("stave_list_workspace_cleanup");
-    for (const tool of ["stave_archive_workspace", "stave_tidy_workspaces"]) {
+    for (const tool of ["stave_archive_workspace", "stave_restore_workspace", "stave_tidy_workspaces"]) {
       expect(isAlwaysAllowedStaveLocalMcpTool(tool)).toBe(false);
       // Tidy follows archive in every permission mode, including the read-only one that denies both.
       for (const mode of ["auto", "dontAsk"] as const) expect(isPromptFreeStaveLocalMcpTool(tool, mode)).toBe(isPromptFreeStaveLocalMcpTool("stave_archive_workspace", mode));
@@ -85,6 +86,13 @@ describe("workspace cleanup MCP tools", () => {
       expect(DENIED_READ_ONLY_DELEGATION_STAVE_TOOLS).toContain(tool);
       expect(READ_ONLY_DELEGATION_STAVE_TOOLS as readonly string[]).not.toContain(tool);
     }
+  });
+
+  test("returns the host refusal for a restore with a saved setup command", async () => {
+    const { tools, acts } = setup([row({ archived: true })], { ok: false, reason: "preparationRequiresUser" });
+    const restored = await tools.get("stave_restore_workspace")!.handler({ repositoryPath: REPO, workspaceId: "w1" });
+    expect(restored.structuredContent).toMatchObject({ restored: false, workspaceId: "w1", reason: "preparationRequiresUser" });
+    expect(acts).toEqual([{ action: "restore", repositoryPath: REPO, workspaceId: "w1" }]);
   });
 
   test("tidy asks the host once for the whole project and returns its report", async () => {

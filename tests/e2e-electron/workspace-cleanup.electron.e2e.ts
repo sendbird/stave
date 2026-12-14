@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 import { launchStave, type StaveApp } from "./harness/stave-app";
+import { callStaveMcpTool, waitForStaveMcpEndpoint } from "./harness/stave-mcp";
 import type { WorkspaceCleanupActArgs } from "../../src/lib/workspace-cleanup-contract";
 
 // Setup writes fixture history through real persistence. All cleanup operations
@@ -84,6 +85,23 @@ test("archive and restore preserve history across restart, missing branches stay
     execFileSync(require("electron"), [fixtureBundle], { env: { ...process.env, ELECTRON_RUN_AS_NODE: "1", NODE_PATH: path.dirname(path.dirname(require.resolve("better-sqlite3/package.json"))) }, stdio: "pipe" });
     stave = await launchStave({ userDataDir: profile });
     await workspaceShellReady(stave.page);
+    const mcp = await waitForStaveMcpEndpoint(stave.userDataDir);
+    const search = await callStaveMcpTool(mcp, "stave_search_tasks", { query: "preserved", limit: 10 });
+    expect(search.isError, search.text).toBe(false);
+    expect(search.structuredContent).toEqual(JSON.parse(search.text));
+    expect((search.structuredContent as { tasks: Array<{ taskId: string }> }).tasks.map(task => task.taskId).sort())
+      .toEqual(ids.map(id => `task-${id}`).sort());
+    const scope = await callStaveMcpTool(mcp, "stave_search_tasks", { query: "preserved", repositoryPath: remote });
+    expect(scope.structuredContent).toEqual({ tasks: [] });
+    const agents = await callStaveMcpTool(mcp, "stave_list_agents", {});
+    expect(agents.isError, agents.text).toBe(false);
+    expect(agents.structuredContent).toMatchObject({ agents: expect.arrayContaining([
+      expect.objectContaining({ id: expect.any(String), source: "builtin", usableAs: expect.any(Array) }),
+    ]) });
+    expect(agents.text).not.toContain('"instructions":');
+    const runs = await callStaveMcpTool(mcp, "stave_list_agent_runs", { workspaceId: "base" });
+    expect(runs.isError, runs.text).toBe(false);
+    expect(runs.structuredContent).toEqual({ runs: [] });
     // Send cancel over the real preload/main/host boundary and verify that a
     // fresh request can still read the repository immediately afterwards.
     expect(await stave.page.evaluate(async () => {
@@ -137,7 +155,13 @@ test("archive and restore preserve history across restart, missing branches stay
     expect((await stave.page.evaluate(() => window.api.workspaceCleanup!.list())).rows.filter(row => row.archived).map(row => row.id).sort()).toEqual(["restore-branch", "restore-history"]);
     await expectArchivedExecutionDenied(stave.page, "restore-branch", worktrees["restore-branch"]!, repositoryPath);
     expect(await messages(stave.page, "restore-branch")).toEqual(["History restore-branch"]);
-    expect(await act(stave.page, { action: "restore", workspaceId: "restore-branch", repositoryPath })).toMatchObject({ ok: true, readOnly: false });
+    const restoredMcp = await waitForStaveMcpEndpoint(stave.userDataDir);
+    const rejected = await callStaveMcpTool(restoredMcp, "stave_restore_workspace", { workspaceId: "restore-branch", repositoryPath, force: true });
+    expect(rejected.isError, rejected.text).toBe(true);
+    expect(existsSync(worktrees["restore-branch"]!)).toBe(false);
+    const restored = await callStaveMcpTool(restoredMcp, "stave_restore_workspace", { workspaceId: "restore-branch", repositoryPath });
+    expect(restored.isError, restored.text).toBe(false);
+    expect(restored.structuredContent).toMatchObject({ restored: true, readOnly: false });
     expect(existsSync(worktrees["restore-branch"]!)).toBe(true);
     git(repositoryPath, "branch", "-d", "restore-history");
     expect(await act(stave.page, { action: "restore", workspaceId: "restore-history", repositoryPath })).toMatchObject({ ok: true, readOnly: true });
