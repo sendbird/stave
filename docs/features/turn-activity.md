@@ -141,8 +141,14 @@ your review decision. To undo edits, select **Restore files** in the completed t
   from other MCP tools when the provider kept them (Codex does; Claude Code drops
   them before Stave sees them).
 - **Mermaid diagrams** in a reply (a fenced `mermaid` code block) are drawn once
-  the reply finishes, in the current light or dark theme. **Show code** switches
-  to the source; a diagram that cannot be drawn shows its source instead.
+  the reply finishes, in the current light or dark theme. Select **Enlarge
+  diagram**, then drag or use the arrow keys to move around. Press + or −
+  to zoom, 0 to fit or 1 for actual size. **Show source** opens the text.
+  If drawing fails, the source stays readable and the error identifies the
+  line when available.
+- **Appendices** marked with `<details>` start folded in long replies unless
+  the author marked them open. Find opens matching sections while you search.
+  Closing Find restores the section state you chose.
 - **Arguments and output** of a tool call each have a **Copy** button. Long
   arguments, output or error text stop at a fixed height and scroll inside the
   step, with a fade at the cut and a line count under it (`42 lines · scroll
