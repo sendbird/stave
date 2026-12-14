@@ -281,6 +281,12 @@ Tool output, reasoning, and folded tool groups load their bodies on first open a
 
 **Silent turns in a Run**: a turn that a Run or a delegated Agent started is also watched with no window open. After 5 minutes without a first response, or 10 minutes of silence while it runs, Stave nudges the agent once in its own conversation. After 5 more silent minutes it stops the turn and starts it again with the same instruction. After two restarts that stay silent, the stage becomes **Stuck** with **No response from the agent** (or **from the helper**), and you can use **Retry stage** or **Stop run**. Time is not counted while a tool runs, an approval or question waits, or the Run is paused or at a usage limit.
 
+**Drafts and recent models** beside the paperclip holds one draft per task until the window closes. Restore it into an empty composer or swap the two drafts, including attachments and staged comments. The menu also recalls up to three model and effort combinations for the current account in this window. A missing model or effort stays unavailable.
+
+Switching tasks preserves the selection and recent undo history for up to 12 nonempty drafts of 32,000 characters or fewer in the current window. The latest typing is included when the app saves on normal quit. The undo stack and the set-aside draft do not survive a restart.
+
+Use **Quote** on a reply to stage a selected passage or the whole reply. Repeat to collect excerpts in order, then remove individual entries or send them with your correction. On a supported child task, use the side-question action to preview and edit the quote before sending. On the conversation rail, mark a turn, step through marks or return to the previous turn. Marks last while the rail is open.
+
 **Queue**: messages sent while a turn runs wait on the shelf above the composer. When the turn finishes, the next queued message sends in the original task, even if you have switched to another task, workspace, or project. Stave can also send it when a workspace refresh recovers the completed turn and its reply. Each has **Steer** (fold it into the running turn), **Send**, **Edit** and **Delete**; **Clear all** empties the shelf. A queue restored after a restart waits until you select **Resume**. Select **Stop** to stop the turn.
 
 **Transcript**: messages you send back to back, such as steers, stack together with one note under the last (**Steered into active turn · 3**); hover any of them for its own copy and time actions. When a reply ran on a different provider, model or effort than the reply before it, a line above it names the change (**Claude Sonnet 4.6 · Medium → Claude Opus 4.8 · High**).
@@ -1553,6 +1559,8 @@ Screenshot links point at the `main` branch on GitHub. Once re-captured screensh
 ## Finding text and navigating views
 
 Press Cmd+F / Ctrl+F while focused in the conversation or its composer, or hover the transcript and choose the search button in its top-right corner. The find bar floats over the transcript and does not move messages. Enter at least two characters. It combines loaded messages, including unsaved streaming text and older inline snapshots, with local index hits for unloaded history and readable tool summaries. Each message appears once. Thinking and raw tool payloads are excluded. Selecting a match loads its history window automatically; **Load newer messages** moves forward again. Enter and Shift+Enter move between matching messages. The selected message stays selected after backfill completes. Sending a message or choosing **Back to latest** returns to the live transcript.
+
+In **All repositories**, filter by repository name or path and by the last 7 or 30 days. This limits task results by last activity and message matches by message time. Messages with no recorded time appear only under **Any time**. Commands remain available regardless of these filters.
 
 The command palette shows **In messages** after you type two characters, below
 title results. It searches user messages, assistant replies and readable tool

@@ -211,3 +211,7 @@ Message search also includes archived workspaces. These hits show Archived and o
 ## Discover existing tools
 
 Search for **Compare models**, **Schedules**, **Clean up workspaces**, **Bridge**, **Agents**, **Performance**, **Resource Manager**, or **Secret requests**. Each entry explains its destination. Resource Manager is available without Developer mode; developer diagnostics keep their existing visibility rules.
+
+## Narrow a search
+
+In **All repositories**, filter by repository name or path and by the last 7 or 30 days. This limits task results by last activity and message matches by message time. Messages with no recorded time appear only under **Any time**. Commands remain available regardless of these filters.

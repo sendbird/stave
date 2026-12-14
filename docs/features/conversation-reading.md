@@ -27,3 +27,11 @@ The task chat and Tars share one width for their messages and their message box.
 An area narrower than its step uses its full width, less its margins.
 
 Everything in a reply ends on the message column's edges: code blocks scroll sideways inside it, long links and unbroken words wrap, and cards, lists and quotes stay inside it. A table whose columns need more room than the column grows past it on both sides equally, up to 128px wider than the column and never past the conversation's margins; a table that fits keeps the column's edges.
+
+## Keep a draft or a reading position
+
+**Drafts and recent models** beside the paperclip holds one draft per task until the window closes. Restore it into an empty composer or swap the two drafts, including attachments and staged comments. The menu also recalls up to three model and effort combinations for the current account in this window. A missing model or effort stays unavailable.
+
+Switching tasks preserves the selection and recent undo history for up to 12 nonempty drafts of 32,000 characters or fewer in the current window. The latest typing is included when the app saves on normal quit. The undo stack and the set-aside draft do not survive a restart.
+
+Use **Quote** on a reply to stage a selected passage or the whole reply. Repeat to collect excerpts in order, then remove individual entries or send them with your correction. On a supported child task, use the side-question action to preview and edit the quote before sending. On the conversation rail, mark a turn, step through marks or return to the previous turn. Marks last while the rail is open.

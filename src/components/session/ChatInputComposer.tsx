@@ -1,5 +1,7 @@
+import { ComposerDraftMenu } from "./ComposerDraftMenu";
 import { FeatureEnableHint } from "./FeatureEnableHint";
 import { i18n, useTranslation } from "@/i18n";
+import { registerComposerFlush } from "@/store/composer-flush";
 import { PromptInput } from "@/components/ai-elements";
 import { ComposerContextDock } from "@/components/session/ComposerContextDock";
 import { useComposerRunAccountPool } from "./use-run-account-pool";
@@ -175,6 +177,7 @@ interface ChatInputComposerProps {
   activeProvider: ModelSelectorOption["providerId"];
   workspaceCwd?: string;
   providerSelectionTarget: string;
+  accountProfileId?: string | null;
   isTurnActive: boolean;
   managedTaskOwner: TaskControlOwner | null;
   sourceContexts: readonly TaskSourceContext[];
@@ -236,6 +239,7 @@ interface ChatInputComposerProps {
 }
 
 export function ChatInputComposer(args: ChatInputComposerProps) {
+  const workspaceId = useAppStore((state) => state.activeWorkspaceId);
   const runAccountPool = useComposerRunAccountPool(args.activeTaskId, args.activeProvider);
   useTranslation();
   const [focusNonce, setFocusNonce] = useState(0);
@@ -1080,6 +1084,7 @@ export function ChatInputComposer(args: ChatInputComposerProps) {
       useAppStore.getState().holdQueuedTurnForEdit({ taskId, queuedTurnId: itemId }),
     onEditEnd: (itemId, taskId) =>
       useAppStore.getState().releaseQueuedTurnEditHold({ taskId, queuedTurnId: itemId }),
+    autoResume: usageLimitPause?.autoResumeAt != null,
     pause: queuePause,
     onResume: () => void resumePausedTaskWork({ taskId: args.activeTaskId }),
     onClearAll: () => removeQueuedTurnsWithUndo("all"),
@@ -1168,6 +1173,12 @@ export function ChatInputComposer(args: ChatInputComposerProps) {
       return;
     }
     if (promptDraft.text !== syncedDraft.text) {
+      // A late hydrate may fill a pristine editor but must not replace input
+      // typed since the last sync, including a composing syllable.
+      if (draftSaveTimerRef.current !== null || draftSaveIdleRef.current !== null) {
+        commitCurrentDraftText();
+        return;
+      }
       adoptPromptDraftText({
         taskId: args.providerSelectionTarget,
         text: promptDraft.text,
@@ -1247,8 +1258,14 @@ export function ChatInputComposer(args: ChatInputComposerProps) {
         text: draftTextRef.current,
       });
     };
+    const unregister = registerComposerFlush(() => {
+      if (draftSaveTimerRef.current !== null || draftSaveIdleRef.current !== null) flushDraftText();
+    });
     window.addEventListener("beforeunload", flushDraftText);
-    return () => window.removeEventListener("beforeunload", flushDraftText);
+    return () => {
+      unregister();
+      window.removeEventListener("beforeunload", flushDraftText);
+    };
   }, []);
 
   const handleApprovalKey = useComposerApprovalShortcuts({
@@ -1348,12 +1365,31 @@ export function ChatInputComposer(args: ChatInputComposerProps) {
         {useFramedComposer ? null : composerShelf}
         <PromptInput
           runAccountPool={runAccountPool}
+          draftActions={args.activeTaskId ? <ComposerDraftMenu
+            key={args.activeTaskId}
+            scope={JSON.stringify([workspaceId, args.activeTaskId])}
+            account={JSON.stringify([args.activeProvider, args.accountProfileId])}
+            draft={promptDraft}
+            text={draftText}
+            selected={args.selectedModelOption}
+            effort={args.effortValue}
+            options={args.accountModelOptions ?? args.modelOptions}
+            disabled={composerDisabled || promptEnhancementPending || promptEnhancementRevealing}
+            locked={args.isTurnActive}
+            onSelect={agentChoice.selectModel}
+            onChange={(copy) => {
+              cancelPendingDraftSave();
+              adoptPromptDraftText({ taskId: args.providerSelectionTarget, text: copy.text });
+              updatePromptDraft({ taskId: args.providerSelectionTarget, patch: copy });
+            }}
+          /> : null}
+          editorHistoryScope={args.activeTaskId ? JSON.stringify([workspaceId, args.activeTaskId]) : undefined}
           attachmentScopeId={args.providerSelectionTarget}
           framed={useFramedComposer}
           frameTop={useFramedComposer ? composerShelf : undefined}
           frameBottom={useFramedComposer ? <ComposerWorkspaceBar /> : undefined}
           focusToken={`${args.providerSelectionTarget}:${focusNonce}`}
-          value={draftText}
+          value={syncedDraftRef.current.taskId === args.providerSelectionTarget ? draftText : promptDraft.text}
           onEnhancePrompt={handleEnhancePrompt}
           promptEnhancementPending={promptEnhancementPending}
           promptEnhancementRevealing={promptEnhancementRevealing}

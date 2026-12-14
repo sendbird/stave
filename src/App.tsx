@@ -20,6 +20,7 @@ import { useLensSessionPresentationRequests } from "@/components/panes/useLensSe
 import { TooltipProvider } from "@/components/ui";
 import type { LensSecurityConfig } from "@/lib/lens/lens.types";
 import { useAppStore } from "@/store/app.store";
+import { flushComposers } from "@/store/composer-flush";
 import { flushTarsDraftForQuit } from "@/store/tars-draft-store";
 import {
   flushAppStorePersistence,
@@ -436,6 +437,7 @@ export default function App() {
         try {
           success = await flushPersistenceForQuit({
             flushStores: async () => {
+              flushComposers();
               const tarsDraft = flushTarsDraftForQuit();
               await Promise.all([
                 useAppStore.getState().flushActiveWorkspaceSnapshot(),

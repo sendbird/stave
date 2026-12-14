@@ -27,6 +27,7 @@ import {
   memo,
   useId,
   useEffect,
+  useCallback,
   useMemo,
   useRef,
   useState,
@@ -116,6 +117,7 @@ import { useShallow } from "zustand/react/shallow";
 import { CopyButton } from "./chat-panel-message-parts";
 import { ConversationTurnActions } from "./ConversationTurnActions";
 import { HandoffFollowUpAction } from "./HandoffFollowUpAction";
+import { QuoteActions } from "./QuoteActions";
 import { TarsFollowUpAction } from "./TarsFollowUpAction";
 import {
   MessageUsageSummary,
@@ -696,6 +698,9 @@ const MessageRow = memo(function MessageRow(args: MessageRowProps) {
                     previousTurn={previousAssistantTurn}
                   />
                 ) : null}
+                {message.role === "assistant" && !message.isStreaming ? (
+                  <QuoteActions taskId={taskId} messageId={message.id} text={messageText} />
+                ) : null}
                 {message.role === "assistant" && !threadActionState ? (
                   <>
                     <TurnFileActions taskId={taskId} messageId={message.id} />
@@ -947,6 +952,22 @@ function ChatPanelMessageList(props: {
   const virtuosoRef = useRef<VirtuosoHandle | null>(null);
   const manualScrollIntentRef =
     useRef<ConversationManualScrollIntentHandle | null>(null);
+  const readingLine = useRef<{
+    node: HTMLElement;
+    offset: number;
+    scrollTop: number;
+  } | null>(null);
+  const keepReadingLine = useCallback((container: HTMLDivElement) => {
+    const line = readingLine.current;
+    // A late image or tool row can grow above the reader. Only adjust the
+    // same mounted row when neither the reader nor the browser has moved it.
+    if (!line || container.scrollTop !== line.scrollTop ||
+        !container.contains(line.node) || Date.now() < suppressAnchorUntilRef.current) return;
+    const delta = line.node.getBoundingClientRect().top -
+      container.getBoundingClientRect().top + line.offset;
+    if (Math.abs(delta) > 1) container.scrollTop += delta;
+  }, []);
+  const requestedTurn = useRef<string | null>(null);
   const turnRailRef = useRef<ConversationTurnRailHandle | null>(null);
   const turnRailNavigationFrameRef = useRef<number | null>(null);
   const retainedScrollToLatestMessageNonceRef = useRef(0);
@@ -1687,7 +1708,17 @@ function ChatPanelMessageList(props: {
         restoreScrollPosition={restoreItemIndex != null}
         withInnerLayout={usesInnerLayout}
         onScrollPositionChange={({ atBottom, container }) => {
-          const nextActiveRailMessageId = atBottom
+          readingLine.current = null;
+          const explicit = requestedTurn.current;
+          const target = explicit ? container.querySelector<HTMLElement>(
+            `[data-conversation-turn-id="${escapeAttributeSelectorValue(explicit)}"]`,
+          ) : null;
+          const bounds = target?.getBoundingClientRect();
+          const viewport = container.getBoundingClientRect();
+          if (!bounds || bounds.bottom <= viewport.top || bounds.top >= viewport.bottom) {
+            requestedTurn.current = null;
+          }
+          const nextActiveRailMessageId = requestedTurn.current ?? (atBottom
             ? turnRailItems.at(-1)?.messageId
             : findActiveConversationTurnMessageId({
                 turns: Array.from(
@@ -1710,7 +1741,7 @@ function ChatPanelMessageList(props: {
                 }),
                 viewportTop: container.getBoundingClientRect().top,
                 viewportHeight: container.clientHeight,
-              });
+              }));
           if (nextActiveRailMessageId) {
             turnRailRef.current?.setActiveMessageId(nextActiveRailMessageId);
           }
@@ -1724,7 +1755,7 @@ function ChatPanelMessageList(props: {
           if (Date.now() < suppressAnchorUntilRef.current) {
             return;
           }
-          const containerTop = container.getBoundingClientRect().top;
+          const containerTop = viewport.top;
           const anchorNode = Array.from(
             container.querySelectorAll<HTMLElement>("[data-message-id]"),
           ).find((node) => node.getBoundingClientRect().bottom > containerTop);
@@ -1732,15 +1763,15 @@ function ChatPanelMessageList(props: {
           if (!anchorNode || !messageId) {
             return;
           }
-          taskScrollAnchorCache.save(scrollContextKey, {
-            messageId,
-            // Preserve the signed offset. At the absolute top, the first
-            // message can sit below the container because "Load older" precedes
-            // the list, so clamping this value would lose the true top anchor.
-            offset: Math.round(
-              containerTop - anchorNode.getBoundingClientRect().top,
-            ),
-          });
+          // Keep a signed offset for the first row below "Load older".
+          const anchorTop = anchorNode.getBoundingClientRect().top;
+          const offset = Math.round(containerTop - anchorTop);
+          // During a fast wheel gesture the old virtual rows may remain mounted
+          // for a frame. Wait for an on-screen row before correcting resizes.
+          if (anchorTop < viewport.bottom) {
+            readingLine.current = { node: anchorNode, offset, scrollTop: container.scrollTop };
+          }
+          taskScrollAnchorCache.save(scrollContextKey, { messageId, offset });
         }}
       >
         {hasOlderMessages && visibleMessages.length > 0 ? (
@@ -1801,6 +1832,7 @@ function ChatPanelMessageList(props: {
             restoreItemIndex={restoreItemIndex}
             restoreItemId={restoreAnchor?.messageId}
             restoreItemOffset={restoreAnchor?.offset}
+            onReadingLayoutChange={keepReadingLine}
             itemKey={(_, message) => message.id}
             itemContent={(index, message) => (
               <MessageRow
@@ -1912,6 +1944,7 @@ function ChatPanelMessageList(props: {
                 // Virtuoso may synchronously report the pre-settled viewport
                 // while it measures the target row. Preserve the user's explicit
                 // choice until stable row geometry drives the next report.
+                requestedTurn.current = item.messageId;
                 turnRailRef.current?.setActiveMessageId(item.messageId);
               },
             );

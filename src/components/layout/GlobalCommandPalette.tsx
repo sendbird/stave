@@ -9,6 +9,7 @@ import {
 } from "react";
 import { ArrowUpDown, CornerDownLeft, Pin, PinOff } from "lucide-react";
 import { VisuallyHidden } from "@/components/aui/components/VisuallyHidden";
+import { SearchablePicker } from "./settings-searchable-picker";
 import { SegmentedControl } from "@/components/system/SegmentedControl";
 import { SearchHighlight } from "@/components/system/SearchHighlight";
 import { cx, sx } from "@/components/aui/utils/stylex";
@@ -78,8 +79,13 @@ export function GlobalCommandPalette(args: GlobalCommandPaletteProps) {
   const scopeLabelId = useId();
   const [pinAnnouncement, setPinAnnouncement] = useState("");
   const [taskScope, setTaskScope] = useState<PaletteTaskScope>("workspace");
-  const contentSearch = useContentSearch({ query, enabled: args.open });
-  const taskSearch = usePaletteTaskSearch({ query, enabled: args.open && taskScope === "all" });
+  const [repository, setRepository] = useState("");
+  const [period, setPeriod] = useState("0");
+  const since = useMemo(() => period === "0" ? undefined :
+    new Date(Date.now() - Number(period) * 86400000).toISOString(), [period]);
+  const filters = taskScope === "all" ? { repositoryPath: repository || undefined, since } : {};
+  const contentSearch = useContentSearch({ query, enabled: args.open, ...filters });
+  const taskSearch = usePaletteTaskSearch({ query, ...filters, enabled: args.open && taskScope === "all" });
   const sections = useMemo(
     () => buildCommandPaletteGroups(args.runtimeContext),
     [args.runtimeContext, i18n.language],
@@ -171,6 +177,8 @@ export function GlobalCommandPalette(args: GlobalCommandPaletteProps) {
     if (args.open) {
       return;
     }
+    setRepository("");
+    setPeriod("0");
     setQuery("");
     setSelectedActionId("");
     setPinAnnouncement("");
@@ -341,6 +349,33 @@ export function GlobalCommandPalette(args: GlobalCommandPaletteProps) {
             ]}
           />
         </div>
+        {taskScope === "all" ? (
+          <div className={sx(commandPaletteStyles.scopeRow, commandPaletteStyles.filters)}>
+            {window.api?.persistence?.searchTaskContent ? <div className={sx(commandPaletteStyles.repository)}>
+              <SearchablePicker value={repository || "*"} size="sm"
+                aria-label={i18n.t("composer:editing.filter")}
+                placeholder={i18n.t("composer:editing.all")}
+                searchPlaceholder={i18n.t("composer:editing.filter")}
+                emptyText={i18n.t("composer:editing.empty")}
+                options={[
+                  { value: "*", label: i18n.t("composer:editing.all") },
+                  ...repositories.map((item) => ({
+                    value: item.repositoryPath, label: item.repositoryName, detail: item.repositoryPath,
+                  })),
+                ]}
+                onSelect={(value) => setRepository(value === "*" ? "" : value)}
+              />
+            </div> : null}
+            <SegmentedControl aria-label={i18n.t("composer:editing.period")}
+              value={period} onValueChange={setPeriod} keepFocusOnPointer
+              options={[
+                { value: "0", label: i18n.t("composer:editing.any") },
+                { value: "7", label: i18n.t("composer:editing.week") },
+                { value: "30", label: i18n.t("composer:editing.month") },
+              ]}
+            />
+          </div>
+        ) : null}
         <CommandList className={sx(commandPaletteStyles.list)}>
           {/*
             Gated on this palette's own result count. `Command.Empty` wraps Base

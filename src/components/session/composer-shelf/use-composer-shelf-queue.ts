@@ -43,6 +43,7 @@ export function useComposerShelfQueue(
     canSteerQueuedTurn: boolean;
     selectedModel: ModelSelectorOption;
     modelOptions: readonly ModelSelectorOption[];
+    autoResume?: boolean;
     pause: QueuePauseReason | null;
   },
 ): ComposerShelfQueueProps | null {
@@ -96,8 +97,9 @@ export function useComposerShelfQueue(
             selectedModel,
             modelOptions,
             pause,
+            autoResume: args.autoResume,
             ...handlers,
           },
-    [canSend, canSteer, handlers, isTurnActive, items, listId, modelOptions, pause, selectedModel],
+    [args.autoResume, canSend, canSteer, handlers, isTurnActive, items, listId, modelOptions, pause, selectedModel],
   );
 }

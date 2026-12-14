@@ -14,7 +14,7 @@ async function installChatScrollHarness(
   } = {},
 ): Promise<ChatScrollHarness> {
   const providerTurnPrompts: string[] = [];
-  await page.route("http://127.0.0.1:3001/api/provider/turn", async (route) => {
+  await page.route("**/api/provider/turn", async (route) => {
     const request = route.request();
     if (request.method() === "OPTIONS") {
       await route.fulfill({
@@ -724,9 +724,9 @@ test("task, workspace, and panel changes preserve reading position while explici
   await alphaScrollContainer.hover();
   await page.mouse.wheel(0, -1_200);
   await expect(
-    page.getByRole("button", { name: "scroll-to-bottom" }),
+    page.getByRole("button", { name: "Scroll to bottom" }),
   ).toBeVisible();
-  await page.getByRole("button", { name: "scroll-to-bottom" }).click();
+  await page.getByRole("button", { name: "Scroll to bottom" }).click();
   await expectLatestMessageAtBottom(page, "task-alpha", 36);
   await secondaryWorkspaceButton.click();
   await expectLatestMessageAtBottom(page, "task-gamma", 40);
@@ -754,7 +754,7 @@ test("task, workspace, and panel changes preserve reading position while explici
   await alphaScrollContainer.hover();
   await page.mouse.wheel(0, -1_200);
   await expect(
-    page.getByRole("button", { name: "scroll-to-bottom" }),
+    page.getByRole("button", { name: "Scroll to bottom" }),
   ).toBeVisible();
   const expectedAlphaAnchor = await getScrollAnchor(alphaScrollContainer);
   if (!expectedAlphaAnchor) {
@@ -767,7 +767,7 @@ test("task, workspace, and panel changes preserve reading position while explici
   await alphaTaskTab.click();
   await expectScrollAnchor(alphaScrollContainer, expectedAlphaAnchor);
   await expect(
-    page.getByRole("button", { name: "scroll-to-bottom" }),
+    page.getByRole("button", { name: "Scroll to bottom" }),
   ).toBeVisible();
 
   await secondaryWorkspaceButton.click();
@@ -776,7 +776,7 @@ test("task, workspace, and panel changes preserve reading position while explici
   await primaryWorkspaceButton.click();
   await expectScrollAnchor(alphaScrollContainer, expectedAlphaAnchor);
   await expect(
-    page.getByRole("button", { name: "scroll-to-bottom" }),
+    page.getByRole("button", { name: "Scroll to bottom" }),
   ).toBeVisible();
 
   await page
@@ -800,7 +800,7 @@ test("task, workspace, and panel changes preserve reading position while explici
     )
     .toBeGreaterThan(BOTTOM_THRESHOLD_PX);
   await expect(
-    page.getByRole("button", { name: "scroll-to-bottom" }),
+    page.getByRole("button", { name: "Scroll to bottom" }),
   ).toBeVisible();
 
   await page.keyboard.press("Control+Shift+P");
@@ -859,4 +859,103 @@ test("absolute top restores a signed message anchor below the load-older control
   await alphaTaskTab.click();
   await expectScrollAnchor(alphaScrollContainer, topAnchor!);
   await expect(loadOlderButton).toBeVisible();
+});
+
+test("task changes preserve a selection and parked drafts exchange without sending", async ({ page }) => {
+  const { providerTurnPrompts } = await installChatScrollHarness(page, { withThreadActionMetadata: true });
+  await page.setViewportSize({width:1280,height:860});
+  await page.goto("/");
+  const editor = page.locator("[data-prompt-lexical-editor]:visible").first();
+  await expect(editor).toBeVisible();
+  await editor.focus();
+  await page.keyboard.insertText("alpha");
+  await page.keyboard.press("Shift+ArrowLeft");
+  const selection = () => page.evaluate(() => document.getSelection()?.toString());
+  await expect.poll(selection).toBe("a");
+  const tab = (name:string) => page.locator('[data-pane-tab-chip="task:task-' + name + '"]').first();
+  await tab("beta").click();
+  await expect(editor).toHaveText("");
+  await editor.focus();
+  await page.keyboard.insertText("한글");
+  await tab("alpha").click();
+  await expect(editor).toHaveText("alpha");
+  // Switching panels leaves keyboard focus on the selected tab until the
+  // user returns to the editor.
+  await editor.focus();
+  await expect.poll(selection).toBe("a");
+  await page.keyboard.insertText("Z");
+  await expect(editor).toHaveText("alphZ");
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(editor).toHaveText("alpha");
+  const menu = page.getByRole("button",{name:"Drafts and recent models"});
+  await menu.click();
+  await page.getByText("Set aside until you close the window",{exact:true}).click();
+  await expect(editor).toHaveText("");
+  await editor.focus();
+  await page.keyboard.insertText("temporary");
+  await menu.click();
+  await page.getByText("Swap with saved draft",{exact:true}).click();
+  await expect(editor).toHaveText("alpha");
+  await menu.click();
+  await page.getByText("Swap with saved draft",{exact:true}).click();
+  await expect(editor).toHaveText("temporary");
+  await tab("beta").click();
+  await expect(editor).toHaveText("한글");
+  expect(providerTurnPrompts).toEqual([]);
+});
+
+test("a late image above the viewport leaves the reading line in place", async ({ page }) => {
+  await installChatScrollHarness(page);
+  await page.setViewportSize({ width: 1280, height: 860 });
+  await page.goto("/");
+  await expectLatestMessageAtBottom(page, "task-alpha", 36);
+  const scroller = page.getByTestId("conversation-scroll-task-alpha");
+  await scroller.hover();
+  await page.mouse.wheel(0, -1200);
+  await expect(page.getByRole("button", { name: "Scroll to bottom" })).toBeVisible();
+  // Let the wheel gesture settle and the virtual list finish measuring the
+  // new window before loading content into a previously measured row.
+  await page.waitForTimeout(250);
+  const anchor = await getScrollAnchor(scroller);
+  if (!anchor) throw new Error("Missing visible message");
+  await scroller.evaluate(async (container) => {
+    const top = container.getBoundingClientRect().top;
+    const previous = [...container.querySelectorAll("[data-message-id]")]
+      .filter((node) => node.getBoundingClientRect().bottom <= top).at(-1);
+    if (!previous) throw new Error("Expected a mounted message above the viewport");
+    const image = new Image();
+    previous.append(image);
+    image.src = "data:image/svg+xml," + encodeURIComponent(
+      '<svg xmlns="http://www.w3.org/2000/svg" width="240" height="160"></svg>',
+    );
+    await image.decode();
+    await new Promise<void>((resolve) =>
+      requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+    );
+  });
+  await expectScrollAnchor(scroller, anchor);
+});
+
+test("quoting passages keeps their source and selection order without sending", async ({ page }) => {
+  const { providerTurnPrompts } = await installChatScrollHarness(page);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/");
+  await expectLatestMessageAtBottom(page, "task-alpha", 36);
+  for (const number of [36, 34]) {
+    const row = page.locator(`[data-message-id="task-alpha-message-${number}"]`);
+    await row.hover();
+    await row.locator("p").first().evaluate((paragraph) => {
+      const node = paragraph.firstChild!;
+      document.getSelection()?.setBaseAndExtent(node, 0, node, "task-alpha".length);
+    });
+    await row.getByRole("button", { name: "Quote selection or full answer in the next message" }).click();
+  }
+  const quotes = page.locator('[title*="Alpha Task · Reply"]');
+  await expect(quotes).toHaveCount(2);
+  await expect(quotes.nth(0)).toHaveAttribute("title", "> Alpha Task · Reply task-alpha-message-36\n> task-alpha");
+  await expect(quotes.nth(1)).toHaveAttribute("title", "> Alpha Task · Reply task-alpha-message-34\n> task-alpha");
+  await quotes.first().getByRole("button").click();
+  await expect(quotes).toHaveCount(1);
+  await expect(quotes.first()).toHaveAttribute("title", /message-34/);
+  expect(providerTurnPrompts).toEqual([]);
 });
