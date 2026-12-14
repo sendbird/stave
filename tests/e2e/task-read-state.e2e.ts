@@ -101,7 +101,12 @@ test("task tab and sidebar read controls share the unread state without nesting 
   await sidebarTasks.screenshot({ path: test.info().outputPath("sidebar-expanded.png") });
   const row = sidebarTasks.locator('[data-workspace-progress-task="read-2"]');
   await expect(row.locator("button")).toHaveCount(0);
+  await sidebarTasks.getByRole("button", { name: "Pin Read task 2", exact: true }).click();
+  const pin = sidebarTasks.getByRole("button", { name: "Unpin Read task 2", exact: true });
+  await expect(pin).toHaveAttribute("aria-pressed", "true");
+  await expect(tab.locator('[data-task-unread="read-2"]')).toBeVisible();
   await sidebarTasks.getByRole("button", { name: "Read actions for Read task 2", exact: true }).click();
   await page.getByRole("menuitem", { name: "Mark as read", exact: true }).click();
   await expect(tab.locator('[data-task-unread="read-2"]')).toHaveCount(0);
+  await expect(pin).toHaveAttribute("aria-pressed", "true");
 });

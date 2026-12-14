@@ -1,3 +1,6 @@
+import { formatTime } from "@/i18n/format";
+import { setCompletionPause, useCompletionPause } from "@/lib/notifications/completion-pause";
+import { toast } from "@/lib/notifications/toast";
 import { MoreHorizontal, MoreVertical } from "lucide-react";
 import { createContext, useContext, useState, type ReactElement, type ReactNode } from "react";
 import { i18n, useTranslation } from "@/i18n";
@@ -145,11 +148,32 @@ export function WorkspaceRowMenuScope(args: {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const [contextOpen, setContextOpen] = useState(false);
+  const until = useCompletionPause(args.workspaceId, dropdownOpen || contextOpen);
   const entries: SidebarRowMenuEntry[] = [
     {
       key: "task-history",
       label: t("workspace:workspaceSidebarRows.taskHistory"),
       onSelect: () => dispatchOpenTaskHistory({ workspaceId: args.workspaceId, repositoryPath: args.repositoryPath }),
+    },
+    {
+      key: "completion-pause",
+      label: until
+        ? t("workspace:workspaceSidebarRows.resumeCompletions", { time: formatTime(until) })
+        : t("workspace:workspaceSidebarRows.pauseCompletions"),
+      onSelect: () => {
+        try {
+          const expiry = setCompletionPause(args.workspaceId, !until);
+          if (expiry) {
+            toast(t("workspace:workspaceSidebarRows.completionsPaused", { time: formatTime(expiry) }), {
+              description: t("workspace:workspaceSidebarRows.pauseExceptions"),
+            });
+          } else {
+            toast(t("workspace:workspaceSidebarRows.completionsResumed"));
+          }
+        } catch {
+          toast.error(t("workspace:workspaceSidebarRows.pauseFailed"));
+        }
+      },
     },
     "separator",
     { key: "settings", label: t("workspace:workspaceSidebarRows.settings"), onSelect: () => setSettingsOpen(true) },
