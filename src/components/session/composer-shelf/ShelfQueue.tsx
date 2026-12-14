@@ -31,7 +31,7 @@ import {
 } from "@/components/ai-elements/focus-restore";
 import type { ModelSelectorOption } from "@/components/ai-elements/model-selector.utils";
 import { ShortcutKeys } from "@/components/system/ShortcutKeys";
-import { Textarea } from "@/components/ui";
+import { PromptTextarea } from "@/components/ai-elements/PromptTextarea";
 import {
   SortableDropIndicator,
   useSortableListMonitor,
@@ -449,7 +449,7 @@ function QueueItem(
           <span className={sx(styles.itemIndex)}>{index + 1}</span>
         </span>
         <div className={sx(styles.editArea)}>
-          <Textarea
+          <PromptTextarea controlOnly
             value={props.editingContent}
             aria-label={i18n.t("composer:shelfQueue.ariaLabel8", { value1: index + 1 })}
             aria-describedby={canSave ? undefined : hintId}

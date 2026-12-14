@@ -52,7 +52,7 @@ const shipWorkflow: NonNullable<Workflow["stages"]> = [
 
 afterEach(() => applyAppLocale("en"));
 
-const unconfirmedAuto = "unless your organization turns automatic review off";
+const unconfirmedAuto = "If your organization disables review, it proceeds without asking.";
 
 /** A Codex Auto run's header over these lead-task messages; `turn` builds a turn row with its provenance. */
 function codexRunHeader() {
@@ -101,64 +101,93 @@ describe("run contract", () => {
     });
     expect(contract.where).toBe("billing-fix · stave/billing-fix · its own worktree");
     expect(contract.change).toEqual([
-      "Edits files and runs commands. Auto mode decides each action and asks you when it can't.",
-      "Always asks first: writes outside the repository, credential files and irreversible remote actions.",
+      "Auto reviews edits and commands. It asks when unsure.",
+      "Asks first for writes outside the repo, credential files and irreversible remote actions.",
     ]);
-    expect(contract.done[0]).toBe("When each of its 3 stages reports done: Work → Review → Fix review findings");
-    expect(contract.done).toContain("Stave also runs lint or test before it finishes; one passing script is enough.");
+    expect(contract.done[0]).toBe("All 3 stages report completion: Work → Review → Fix review findings");
+    expect(contract.done).toContain("One Stave check must pass: lint or test");
     expect(contract.comesBack).toEqual([
-      "Only when it is stuck or needs an answer.",
-      "At a usage limit it waits for the reset and continues on its own.",
+      "Only for blockers or questions.",
+      "Resumes when usage resets.",
     ]);
   });
 
   test("a read-only agent changes nothing and gets no default check; unknown scripts are said as unknown", () => {
     const readOnly = contractFor(startFor({ name: "Researcher", workflow: undefined, checkIns: undefined, permission: "read-only" }), { permission: "read-only", defaultCheck: { applies: false, scriptIds: null } });
-    expect(readOnly.change).toEqual(["Reads files and runs read-only commands; it changes nothing."]);
-    expect(readOnly.done.join(" ")).not.toContain("Stave also runs");
+    expect(readOnly.change).toEqual(["Reads files and runs read-only commands."]);
+    expect(readOnly.done.join(" ")).not.toContain("Stave check");
     const unknown = contractFor(startFor({ name: "Implementer", workflow: undefined, checkIns: undefined, permission: "manual", reviewBeforeDone: "off" }), { defaultCheck: { applies: true, scriptIds: null } });
-    expect(unknown.done).toEqual(["The assignment is complete and verified.", "If the workspace has action scripts, one of them must pass before it finishes."]);
+    expect(unknown.done).toEqual(["Work completed and verified.", "If the workspace has scripts, one must pass."]);
     expect(unknown.change[0]).toBe("Edits files and runs commands without asking.");
     expect(contractFor(startFor({ name: "x", workflow: undefined, checkIns: undefined }), { workspace: { ...workspace, worktree: false, branch: null } }).where).toBe("billing-fix · repository folder");
   });
 
   test("before a run, Codex Auto does not promise its reviewer: an organization's policy can still turn it off", () => {
     const start = startFor({ name: "Implementer", workflow: undefined, checkIns: undefined, permission: "auto" });
-    const unconfirmed = "Edits files and runs commands. Codex's automatic review decides each action and asks you when unsure, unless your organization turns automatic review off; then it edits without asking.";
+    const unconfirmed = "Codex reviews edits and commands and asks when unsure. If your organization disables review, it proceeds without asking.";
     expect(contractFor(start, { permission: "auto", providerId: "codex", codexAutoReview: true }).change[0]).toBe(unconfirmed);
     expect(contractFor(start, { permission: "auto", providerId: "codex", codexAutoReview: null }).change[0]).toBe(unconfirmed);
   });
 
   test("during a run, the line follows the approvals the runtime confirmed for its current turn", () => {
     const start = startFor({ name: "Implementer", workflow: undefined, checkIns: undefined, permission: "auto" });
-    const auto = "Edits files and runs commands. Auto mode decides each action and asks you when it can't.";
+    const auto = "Auto reviews edits and commands. It asks when unsure.";
     // A managed policy turned the reviewer off: the runtime ran the turn with approvals `never`.
     expect(contractFor(start, { permission: "auto", providerId: "codex", codexAutoReview: true, confirmedApprovals: { codexApprovalPolicy: "never", codexApprovalsReviewer: "user" } }).change[0])
-      .toBe("Edits files and runs commands without asking: Codex's automatic review is off for this run, so its approvals are off.");
+      .toBe("Codex review is off for this run. Edits and commands run without asking.");
     expect(contractFor(start, { permission: "auto", providerId: "codex", codexAutoReview: true, confirmedApprovals: { codexApprovalPolicy: "on-request", codexApprovalsReviewer: "auto_review" } }).change[0]).toBe(auto);
   });
 
   test("Auto says what the run applies: a Codex without its reviewer runs with approvals off", () => {
     const start = startFor({ name: "Implementer", workflow: undefined, checkIns: undefined, permission: "auto" });
-    const auto = "Edits files and runs commands. Auto mode decides each action and asks you when it can't.";
+    const auto = "Auto reviews edits and commands. It asks when unsure.";
     // The runtime falls back from on-request + auto_review to `never` when Codex has no reviewer.
     expect(resolveRunApprovalOptions({ providerId: "codex", permission: "auto", codexAutoReview: false })).toMatchObject({ codexApprovalPolicy: "never" });
     expect(contractFor(start, { permission: "auto", providerId: "codex", codexAutoReview: false }).change[0])
-      .toBe("Edits files and runs commands without asking: this Codex has no reviewer for Auto, so its approvals are off.");
+      .toBe("Codex has no Auto reviewer. Edits and commands run without asking.");
     // Claude's Auto does not depend on Codex's reviewer.
     expect(contractFor(start, { permission: "auto", providerId: "claude-code", codexAutoReview: false }).change[0]).toBe(auto);
   });
 
   test("checks name their rule, and publishing asks first unless the agent checks in only when stuck", () => {
     const asks = contractFor(startFor({ name: "Shipper", workflow: shipWorkflow, checkIns: "plan-and-publishing", permission: "auto" }), { permission: "auto" });
-    expect(asks.done).toContain("Stave runs lint and test itself; every one must pass.");
-    expect(asks.change).toContain("Outside the workspace it may also: Open draft PR, after you sign off.");
-    expect(asks.comesBack).toContain("Asks you before: Open draft PR.");
+    expect(asks.done).toContain("Stave checks must all pass: lint and test");
+    expect(asks.change).toContain("External actions after approval: Open draft PR");
+    expect(asks.comesBack).toContain("Approval before Open draft PR.");
     const free = contractFor(startFor({ name: "Shipper", workflow: shipWorkflow, checkIns: "when-stuck", permission: "auto" }), { permission: "auto" });
-    expect(free.change).toContain("Outside the workspace it may also: Open draft PR, without asking.");
-    expect(free.comesBack.join(" ")).not.toContain("Asks you before");
+    expect(free.change).toContain("External actions without approval: Open draft PR");
+    expect(free.comesBack.join(" ")).not.toContain("Approval before");
     const legacy = shipWorkflow.map((stage) => stage.kind === "ai" ? { ...stage, acceptanceCriteria: stage.acceptanceCriteria!.map(({ mode: _mode, ...criterion }) => criterion) } : stage);
-    expect(contractFor(startFor({ name: "Shipper", workflow: legacy, checkIns: "when-stuck" })).done).toContain("Stave runs lint or test itself; one passing script is enough.");
+    expect(contractFor(startFor({ name: "Shipper", workflow: legacy, checkIns: "when-stuck" })).done).toContain("One Stave check must pass: lint or test");
+  });
+
+  test("the panel counts stages without repeating their names and keeps checks and approval gates", () => {
+    const start = startFor({ name: "Shipper", workflow: shipWorkflow, checkIns: "plan-and-publishing", permission: "auto" });
+    const beforeSending = contractFor(start, { permission: "auto" });
+    const inPanel = contractFor(start, { permission: "auto", stagesShown: true });
+    expect(beforeSending.done[0]).toContain("Implement → Open draft PR");
+    expect(inPanel.done[0]).toBe(`All ${start.workflow.stages.length} stages report completion.`);
+    expect(inPanel.done.slice(1)).toEqual(beforeSending.done.slice(1));
+    expect(inPanel.change).toEqual(beforeSending.change);
+    expect(inPanel.comesBack).toEqual(beforeSending.comesBack);
+  });
+
+  test("folding common guidance leaves external effects, approvals and required checks visible", () => {
+    for (const checkIns of ["plan-and-publishing", "when-stuck"] as const) {
+      const start = startFor({ name: "Shipper", workflow: shipWorkflow, checkIns, permission: "auto" });
+      const input: RunContractInput = {
+        workspace, permission: "auto", workflow: start.workflow,
+        authorizedEffectStageIds: start.consent.authorizedEffectStageIds,
+      };
+      const full = buildRunContract(input);
+      const folded = buildRunContract(input, { includeGuidance: false });
+      expect(folded.done).toEqual(full.done);
+      expect(folded.change).toEqual([full.change[0], full.change[2]]);
+      expect(folded.change[1]).toContain("Open draft PR");
+      expect(folded.comesBack).toEqual(checkIns === "when-stuck"
+        ? [full.comesBack[0]]
+        : [full.comesBack[0], "Approval before Open draft PR."]);
+    }
   });
 
   test("a Codex run's header states what its turns applied, and is unconfirmed before a turn ran", () => {
@@ -166,8 +195,8 @@ describe("run contract", () => {
     expect(header([])).toContain(unconfirmedAuto);
     // Before Codex was checked its capabilities are only defaults: still unconfirmed, never "has no reviewer".
     expect(header([], false)).toContain(unconfirmedAuto);
-    expect(header([turn({ codexApprovalPolicy: "never", codexApprovalsReviewer: "user" })])).toContain("automatic review is off for this run");
-    expect(header([turn({ codexApprovalPolicy: "on-request", codexApprovalsReviewer: "auto_review" })])).toContain("Auto mode decides each action");
+    expect(header([turn({ codexApprovalPolicy: "never", codexApprovalsReviewer: "user" })])).toContain("Codex review is off for this run");
+    expect(header([turn({ codexApprovalPolicy: "on-request", codexApprovalsReviewer: "auto_review" })])).toContain("Auto reviews edits and commands");
   });
 
   test("a Codex run's header stays unconfirmed until the runtime confirms its current turn's approvals", () => {
@@ -189,7 +218,7 @@ describe("run contract", () => {
     // Run A's turn ran with the reviewer; a later turn on the same task (another run, or a plain Agent turn) ran without it.
     const ownTurn = turn({ codexApprovalPolicy: "on-request", codexApprovalsReviewer: "auto_review" }, { turnId: "turn-a" });
     const laterTurn = turn({ codexApprovalPolicy: "never", codexApprovalsReviewer: "user" }, { turnId: "turn-b" });
-    expect(header([ownTurn, laterTurn])).toContain("Auto mode decides each action");
+    expect(header([ownTurn, laterTurn])).toContain("Auto reviews edits and commands");
     // A turn the run never linked says nothing about it, however recent.
     expect(header([laterTurn])).toContain(unconfirmedAuto);
   });
@@ -198,7 +227,7 @@ describe("run contract", () => {
     const { header, turn, link } = codexRunHeader();
     const earlier = turn({ codexApprovalPolicy: "never", codexApprovalsReviewer: "user" }, { turnId: "turn-a" });
     link("turn-a");
-    expect(header([earlier])).toContain("automatic review is off for this run");
+    expect(header([earlier])).toContain("Codex review is off for this run");
     link("turn-a", "turn-b");
     // Turn B started: its row is there, its provenance has not arrived yet.
     const placeholder = { ...turn({}, { turnId: "turn-b" }), agentProvenance: undefined };
@@ -216,14 +245,14 @@ describe("run contract", () => {
       replayProviderEventsToTaskState({ taskId: "lead", provider: "codex", model: "gpt", turnId: "turn-a", events, messages: [] }).messages;
     expect(header(replay([{ type: "agent_provenance", provenance: requested }]))).toContain(unconfirmedAuto);
     expect(header(replay([{ type: "agent_provenance", provenance: requested }, { type: "agent_provenance", provenance: confirmed }])))
-      .toContain("automatic review is off for this run");
+      .toContain("Codex review is off for this run");
   });
 
   test("the run's header shows the contract it started with, in English and Korean", () => {
     const detail = buildAgentRunFixtures(NOW).working;
     const html = renderToStaticMarkup(createElement(AgentRunOverview, { detail, now: NOW.getTime() }));
     expect(html).toContain('data-testid="run-contract-header"');
-    for (const label of ["Works in", "Can do", "Done when", "Checks with you"]) expect(html).toContain(label);
+    for (const label of ["Works in", "Can do", "Done when", "Your input"]) expect(html).toContain(label);
     applyAppLocale("ko");
     const korean = renderToStaticMarkup(createElement(AgentRunOverview, { detail, now: NOW.getTime() }));
     expect(korean).toContain("이 실행이 하는 일");
@@ -310,9 +339,9 @@ describe("run-start line before a send", () => {
       expect(open).toContain("Keeps 2 attachments");
       for (const label of ["Can do", "Attachments"]) expect(open).toContain(label);
       expect(open).toContain("Work → Review → Fix review findings");
-      expect(open).not.toContain("The assignment is complete and verified.");
+      expect(open).not.toContain("Work completed and verified.");
       // Only what the line does not say: the workspace is the bar under the composer, the check-in is the line.
-      for (const repeated of ["Works in", "billing-fix · main", "Checks with you", "Only when it is stuck"]) expect(open).not.toContain(repeated);
+      for (const repeated of ["Works in", "billing-fix · main", "Your input", "Only for blockers"]) expect(open).not.toContain(repeated);
       // No turn cap anywhere: time and provider usage bound the run.
       for (const html of [closed, open]) expect(html).not.toMatch(/Up to \d+ turns|Pauses after/);
       // A check-in that is not "only when stuck" leaves something the line does not say: where questions go.
@@ -320,10 +349,10 @@ describe("run-start line before a send", () => {
       const everyStage = render(true);
       // Stages and checks are more than the default, so Done when shows them.
       expect(everyStage).toContain("Done when");
-      expect(everyStage).toContain("Stave runs lint and test itself; every one must pass.");
+      expect(everyStage).toContain("Stave checks must all pass: lint and test");
       expect(everyStage).toContain("Sign-off before each stage");
-      expect(everyStage).toContain("Checks with you");
-      expect(everyStage).toContain("Questions it cannot settle come to you.");
+      expect(everyStage).toContain("Your input");
+      expect(everyStage).toContain("Asks about unresolved questions.");
       assignments.byTaskId = indexAssignmentsByTask([row]);
       // Files attached by path are read from disk: the line says so.
       expect(render(false, { filePaths: 1, context: 1 })).toContain("Reads saved copies of attached files");

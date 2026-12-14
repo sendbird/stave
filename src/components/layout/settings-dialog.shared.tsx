@@ -1,3 +1,4 @@
+import { PromptTextarea } from "@/components/ai-elements/PromptTextarea";
 import { I18N_NAMESPACES, useTranslation } from "@/i18n";
 import {
   createContext,
@@ -64,12 +65,14 @@ type DraftTextareaProps = Omit<
 > & {
   value: string;
   onCommit: (value: string) => void;
+  prompt?: boolean;
 };
 
 export const DraftTextarea = memo(function DraftTextarea(
   args: DraftTextareaProps,
 ) {
-  const { value, onCommit, onBlur, ...textareaProps } = args;
+  const { value, onCommit, onBlur, prompt, ...textareaProps } = args;
+  const Field = prompt ? PromptTextarea : Textarea;
   const [draft, setDraft] = useState(value);
 
   useEffect(() => {
@@ -77,7 +80,8 @@ export const DraftTextarea = memo(function DraftTextarea(
   }, [value]);
 
   return (
-    <Textarea
+    <Field
+      {...(prompt && { controlOnly: true })}
       {...textareaProps}
       value={draft}
       onChange={(event) => setDraft(event.target.value)}

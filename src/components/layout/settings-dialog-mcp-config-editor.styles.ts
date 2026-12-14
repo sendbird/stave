@@ -222,12 +222,12 @@ export const mcpConfigEditorStyles = stylex.create({
   },
   monoAreaTall: {
     fontFamily: vars["--aui-font-mono"],
-    fontSize: vars["--aui-font-size-caption"],
+    fontSize: vars["--aui-font-size-body"],
     minBlockSize: "6rem",
   },
   monoAreaShort: {
     fontFamily: vars["--aui-font-mono"],
-    fontSize: vars["--aui-font-size-caption"],
+    fontSize: vars["--aui-font-size-body"],
     minBlockSize: "5rem",
   },
   protectedNote: {

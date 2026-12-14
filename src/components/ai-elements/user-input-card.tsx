@@ -10,7 +10,8 @@ import {
   type ReactNode,
 } from "react";
 import { Check, CircleHelp, ExternalLink } from "lucide-react";
-import { Button, Input, Kbd, Textarea } from "@/components/ui";
+import { Button, Input, Kbd } from "@/components/ui";
+import { PromptTextarea } from "@/components/ai-elements/PromptTextarea";
 import {
   encodeUserInputSelection,
   getUserInputAnswerKey,
@@ -856,7 +857,7 @@ export function UserInputCard(args: UserInputCardProps) {
                           }
                         />
                       ) : (
-                        <Textarea
+                        <PromptTextarea controlOnly
                           ref={registerCustomField}
                           value={selection.custom}
                           disabled={disabled}

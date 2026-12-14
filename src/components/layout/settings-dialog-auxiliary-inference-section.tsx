@@ -11,7 +11,8 @@ import {
   PROMPT_ENHANCEMENT_STYLE_PROFILE_CHARS,
   type PromptEnhancementDepth,
 } from "@/lib/providers/prompt-enhancement-context";
-import { Button, Textarea } from "@/components/ui";
+import { Button } from "@/components/ui";
+import { PromptTextarea } from "@/components/ai-elements/PromptTextarea";
 import { useAppStore } from "@/store/app.store";
 import type { SectionId } from "./settings-dialog.schema";
 import { AUX_LANE_COPY_KEYS } from "./settings-dialog-auxiliary-inference-lanes";
@@ -138,7 +139,7 @@ function PromptEnhancementCard() {
         title={t("settingsProviders:auxiliaryInference.promptEnhancement.style.title")}
         description={t("settingsProviders:auxiliaryInference.promptEnhancement.style.description")}
       >
-        <Textarea
+        <PromptTextarea controlOnly
           id="settings-field-prompt-enhancement"
           value={styleProfile}
           maxLength={PROMPT_ENHANCEMENT_STYLE_PROFILE_CHARS}

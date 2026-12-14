@@ -59,12 +59,12 @@ export const secretsStyles = stylex.create({
     marginBlockStart: vars["--aui-space-4"],
   },
   fieldControl: {
-    fontSize: vars["--aui-font-size-caption"],
+    fontSize: vars["--aui-font-size-body"],
     blockSize: vars["--aui-control-height-sm"],
   },
   fieldControlMono: {
     fontFamily: vars["--aui-font-mono"],
-    fontSize: vars["--aui-font-size-caption"],
+    fontSize: vars["--aui-font-size-body"],
     blockSize: vars["--aui-control-height-sm"],
   },
   valueRow: {
@@ -93,7 +93,7 @@ export const secretsStyles = stylex.create({
     paddingInline: vars["--aui-space-4"],
   },
   descriptionArea: {
-    fontSize: vars["--aui-font-size-caption"],
+    fontSize: vars["--aui-font-size-body"],
     minBlockSize: vars["--aui-space-64"],
   },
   formActions: {

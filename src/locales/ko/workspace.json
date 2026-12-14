@@ -1100,12 +1100,13 @@
     "name": "이름",
     "devServer": "개발 서버",
     "checkTheRepository": "저장소 검사",
+    "commandLabel": "명령",
     "command": "명령",
     "cancel": "취소",
     "saving": "저장 중…",
     "saveValue": "{{noun}} 저장",
     "process": "프로세스",
-    "savedGuidance": "이 워크스페이스에 저장하며 실행 시점은 직접 선택합니다. 고급 대상, 환경과 트리거는 설정에서 구성합니다."
+    "savedGuidance": "직접 실행하거나 설정에서 트리거를 지정하세요."
   },
   "workspaceTurnSummary": {
     "details": "세부 정보",

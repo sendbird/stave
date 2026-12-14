@@ -1130,12 +1130,13 @@
     "name": "Name",
     "devServer": "Dev server",
     "checkTheRepository": "Check the repository",
+    "commandLabel": "Command",
     "command": "command",
     "cancel": "Cancel",
     "saving": "Saving…",
     "saveValue": "Save {{noun}}",
     "process": "process",
-    "savedGuidance": "Saved to this workspace. You choose when to run it. Advanced targets, environment and triggers are available in settings."
+    "savedGuidance": "Run manually. Set triggers in Settings."
   },
   "workspaceTurnSummary": {
     "details": "Details",

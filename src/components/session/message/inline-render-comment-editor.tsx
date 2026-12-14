@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import * as stylex from "@stylexjs/stylex";
 import { Button } from "@/components/aui/components/Button";
-import { Textarea } from "@/components/aui/components/Textarea";
+import { PromptTextarea } from "@/components/ai-elements/PromptTextarea";
 import { vars } from "@/components/aui/tokens/tokens.stylex";
 import { sx } from "@/components/aui/utils/stylex";
 import { useTranslation } from "@/i18n";
@@ -53,7 +53,7 @@ export function InlineRenderCommentEditor(props: {
       <div className={sx(styles.target)} title={target}>
         {t("inlineRender.commentTarget", { target })}
       </div>
-      <Textarea
+      <PromptTextarea
         ref={inputRef}
         aria-label={t("inlineRender.commentText")}
         placeholder={t("inlineRender.commentText")}

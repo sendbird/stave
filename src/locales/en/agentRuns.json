@@ -153,17 +153,19 @@
     "extraCopy8": "Spent"
   },
   "agentRunResultCard": {
+    "openPullRequest": "Open PR #{{number}}",
+    "collapseSummary": "Collapse summary",
+    "fullSummary": "Full summary",
+    "metCriteria": "Met criteria ({{count}})",
     "agentRunOutcome": "PR #",
-    "agentRunOutcome3": "Open PR",
-    "agentRunResultCardView": "Done when",
     "agentRunResultCardView2": "Retry",
     "agentRunResultCardView3": "Take control",
     "reviewPassed": "Review passed",
     "reviewChangesRequested": "Review requested changes",
-    "reviewedFinalCommit": "Final commit {{reviewed}} received an independent review.",
-    "finalCommitUnreviewed": "Last independent review: {{reviewed}}. Final commit {{final}} is outside that review.",
-    "finalChangesUnreviewed": "Last independent review: {{reviewed}}. Later workspace changes are outside that review.",
-    "finalReviewUnknown": "Last independent review: {{reviewed}}. Review coverage of the final workspace is unknown."
+    "reviewedFinalCommit": "Independent review · final commit {{reviewed}}",
+    "finalCommitUnreviewed": "Reviewed {{reviewed}} · Final commit {{final}} not reviewed",
+    "finalChangesUnreviewed": "Reviewed {{reviewed}} · Later changes not reviewed",
+    "finalReviewUnknown": "Reviewed {{reviewed}} · Final review coverage unknown"
   },
   "agentRunSubagents": {
     "ariaLabel": "Subagents",
@@ -228,7 +230,7 @@
     "label": "Instruction",
     "label2": "What Stave does",
     "text": "{{value1}}\n\nDone when: {{value2}}",
-    "sentence8": "In progress{{value1}}. The stage report appears here when the agent reports it done.",
+    "elapsed": "In progress for {{duration}}",
     "extraCopy11": "asks you first",
     "extraCopy13": "no repairs",
     "extraCopy12_one": "up to {{value1}} repair",
@@ -875,7 +877,6 @@
   "remaining": {
     "presentationCopy0": "{{v1}} tokens",
     "presentationCopy4": "attempt {{v1}}",
-    "presentationCopy6": " for {{v1}}",
     "presentationCopy7": "Stave action: {{v1}}",
     "presentationCopy402": "{{v1}} again",
     "presentationCopy414": "{{v1}} · running",
@@ -1125,13 +1126,15 @@
       "hideDetails": "Hide"
     },
     "header": {
+      "show": "Show rules",
+      "hide": "Hide rules",
       "title": "What this run does"
     },
     "label": {
       "where": "Works in",
       "change": "Can do",
       "done": "Done when",
-      "comesBack": "Checks with you",
+      "comesBack": "Your input",
       "attachments": "Attachments"
     },
     "where": {
@@ -1142,33 +1145,35 @@
       "withoutBranch": "{{workspace}} · {{place}}"
     },
     "change": {
-      "readOnly": "Reads files and runs read-only commands; it changes nothing.",
-      "auto": "Edits files and runs commands. Auto mode decides each action and asks you when it can't.",
-      "autoUnconfirmed": "Edits files and runs commands. Codex's automatic review decides each action and asks you when unsure, unless your organization turns automatic review off; then it edits without asking.",
-      "autoWithoutReviewer": "Edits files and runs commands without asking: this Codex has no reviewer for Auto, so its approvals are off.",
-      "autoReviewOff": "Edits files and runs commands without asking: Codex's automatic review is off for this run, so its approvals are off.",
+      "readOnly": "Reads files and runs read-only commands.",
+      "auto": "Auto reviews edits and commands. It asks when unsure.",
+      "autoUnconfirmed": "Codex reviews edits and commands and asks when unsure. If your organization disables review, it proceeds without asking.",
+      "autoWithoutReviewer": "Codex has no Auto reviewer. Edits and commands run without asking.",
+      "autoReviewOff": "Codex review is off for this run. Edits and commands run without asking.",
       "edits": "Edits files and runs commands without asking.",
-      "guardrails": "Always asks first: writes outside the repository, credential files and irreversible remote actions.",
-      "effectsAllowed": "Outside the workspace it may also: {{effects}}, without asking.",
-      "effectsAsk": "Outside the workspace it may also: {{effects}}, after you sign off."
+      "guardrails": "Asks first for writes outside the repo, credential files and irreversible remote actions.",
+      "effectsAllowed": "External actions without approval: {{effects}}",
+      "effectsAsk": "External actions after approval: {{effects}}"
     },
     "done": {
-      "default": "The assignment is complete and verified.",
+      "default": "Work completed and verified.",
       "when": "{{doneWhen}}",
       "stages_one": "When its stage reports done: {{stages}}",
-      "stages_other": "When each of its {{count}} stages reports done: {{stages}}",
-      "checkAll": "Stave runs {{scripts}} itself; every one must pass.",
-      "checkAny": "Stave runs {{scripts}} itself; one passing script is enough.",
-      "defaultCheck": "Stave also runs {{scripts}} before it finishes; one passing script is enough.",
-      "defaultCheckUnknown": "If the workspace has action scripts, one of them must pass before it finishes."
+      "allStages_one": "One stage reports completion.",
+      "allStages_other": "All {{count}} stages report completion.",
+      "stages_other": "All {{count}} stages report completion: {{stages}}",
+      "checkAll": "Stave checks must all pass: {{scripts}}",
+      "checkAny": "One Stave check must pass: {{scripts}}",
+      "defaultCheck": "One Stave check must pass: {{scripts}}",
+      "defaultCheckUnknown": "If the workspace has scripts, one must pass."
     },
     "comesBack": {
-      "everyStage": "For your sign-off before each stage after the first.",
-      "planAndPublishing": "For your sign-off after planning and before publishing.",
-      "whenStuck": "Only when it is stuck or needs an answer.",
-      "asksBefore": "Asks you before: {{stages}}.",
-      "questions": "Questions it cannot settle come to you.",
-      "usage": "At a usage limit it waits for the reset and continues on its own."
+      "everyStage": "Approval before each stage after the first.",
+      "planAndPublishing": "Approval after planning and before publishing.",
+      "whenStuck": "Only for blockers or questions.",
+      "asksBefore": "Approval before {{stages}}.",
+      "questions": "Asks about unresolved questions.",
+      "usage": "Resumes when usage resets."
     },
     "summary": {
       "permission": {

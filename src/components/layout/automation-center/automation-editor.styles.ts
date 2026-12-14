@@ -101,23 +101,22 @@ export const editorStyles = stylex.create({
     gap: vars["--aui-space-8"],
     gridTemplateColumns: "minmax(0,1fr) minmax(0,1.5fr)",
   },
-  compactControl: { blockSize: 32, fontSize: vars["--aui-font-size-caption"] },
+  compactControl: { blockSize: 32, fontSize: vars["--aui-font-size-body"] },
   timeControl: {
     blockSize: 32,
-    fontSize: vars["--aui-font-size-caption"],
+    fontSize: vars["--aui-font-size-body"],
     inlineSize: 160,
   },
   concurrencyControl: {
     blockSize: 32,
-    fontSize: vars["--aui-font-size-caption"],
+    fontSize: vars["--aui-font-size-body"],
     inlineSize: 112,
   },
   promptControl: {
-    fontSize: vars["--aui-font-size-caption"],
     minBlockSize: 112,
     resize: "vertical",
   },
-  repositorySelect: { blockSize: 36, fontSize: vars["--aui-font-size-caption"] },
+  repositorySelect: { blockSize: 36, fontSize: vars["--aui-font-size-body"] },
 
   weekdayGroup: { display: "grid", gap: 6 },
   weekdayRow: { display: "flex", flexWrap: "wrap", gap: vars["--aui-space-4"] },

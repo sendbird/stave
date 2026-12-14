@@ -4,7 +4,7 @@ import { useTranslation } from "@/i18n";
 import { Button } from "@/components/aui/components/Button";
 import { vars } from "@/components/aui/tokens/tokens.stylex";
 import { sx } from "@/components/aui/utils/stylex";
-import { Textarea } from "@/components/ui/textarea";
+import { PromptTextarea } from "@/components/ai-elements/PromptTextarea";
 import { AGENT_RUN_LIMITS, currentStageRecord } from "@/lib/agent-runs/domain";
 import { useAppStore } from "@/store/app.store";
 import { useAgentRunsStore, useAgentRunFailure, agentRunStageKey } from "@/store/agent-runs-store";
@@ -35,7 +35,7 @@ export function DelegatedAgentReplyCard(props: { busy: boolean; failure?: string
     if (!props.busy && feedback.trim()) void props.onReply(feedback.trim()).then(ok => { if (ok) setFeedback(""); }); }}>
     <label htmlFor={id}>{t("delegatedReply.label")}</label>
     <p className={sx(styles.hint)}>{t("delegatedReply.hint")}</p>
-    <Textarea id={id} value={feedback} maxLength={AGENT_RUN_LIMITS.maxFeedbackChars} rows={3}
+    <PromptTextarea controlOnly id={id} value={feedback} maxLength={AGENT_RUN_LIMITS.maxFeedbackChars} rows={3}
       disabled={props.busy} onChange={event => setFeedback(event.target.value)} />
     <Button type="submit" size="sm" disabled={props.busy || !feedback.trim()}>{t("delegatedReply.send")}</Button>
     {props.failure ? <p role="alert">{props.failure}</p> : null}
@@ -47,5 +47,5 @@ const styles = stylex.create({
     padding: vars["--aui-space-12"], marginBottom: vars["--aui-space-12"], borderWidth: vars["--aui-border-width-hairline"],
     borderStyle: "solid", borderColor: vars["--aui-color-border"], borderRadius: vars["--aui-radius-panel"],
     backgroundColor: vars["--aui-color-canvas"], color: vars["--aui-color-text"], fontSize: vars["--aui-font-size-body"] },
-  hint: { margin: 0, color: vars["--aui-color-text-muted"], fontSize: vars["--aui-font-size-caption"] },
+  hint: { margin: 0, color: vars["--aui-color-text-muted"], fontSize: vars["--aui-font-size-body"] },
 });

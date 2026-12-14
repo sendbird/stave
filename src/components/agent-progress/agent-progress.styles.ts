@@ -90,7 +90,7 @@ export const agentProgressStyles = stylex.create({
   nowLabel: {
     color: vars["--aui-color-text-muted"],
     flexShrink: 0,
-    fontSize: vars["--aui-font-size-caption"],
+    fontSize: vars["--aui-font-size-row"],
     fontWeight: vars["--aui-font-weight-medium"],
   },
   // Two lines at most, so a long path still shows its file name and verb.
@@ -110,7 +110,7 @@ export const agentProgressStyles = stylex.create({
   },
   actionError: {
     color: vars["--aui-color-danger-text"],
-    fontSize: vars["--aui-font-size-caption"],
+    fontSize: vars["--aui-font-size-body"],
     margin: 0,
   },
   tabRoot: { flex: "1 1 0", gap: 0, gridTemplateRows: "auto minmax(0, 1fr)", minHeight: 0 },
@@ -153,7 +153,7 @@ export const agentProgressStyles = stylex.create({
   },
   sectionLabel: {
     color: vars["--aui-color-text-muted"],
-    fontSize: vars["--aui-font-size-caption"],
+    fontSize: vars["--aui-font-size-row"],
     fontWeight: vars["--aui-font-weight-medium"],
     lineHeight: vars["--aui-line-height-caption"],
     margin: 0,
@@ -170,7 +170,7 @@ export const agentProgressStyles = stylex.create({
   stepItem: { minWidth: 0 },
   muted: {
     color: vars["--aui-color-text-muted"],
-    fontSize: vars["--aui-font-size-caption"],
+    fontSize: vars["--aui-font-size-body"],
     lineHeight: vars["--aui-line-height-normal"],
     margin: 0,
   },
@@ -202,7 +202,7 @@ export const agentProgressStyles = stylex.create({
     alignItems: "flex-start",
     color: vars["--aui-color-text-muted"],
     display: "flex",
-    fontSize: vars["--aui-font-size-caption"],
+    fontSize: vars["--aui-font-size-body"],
     gap: vars["--aui-space-8"],
     lineHeight: vars["--aui-line-height-normal"],
     margin: 0,
@@ -213,7 +213,7 @@ export const agentProgressStyles = stylex.create({
     alignItems: "center",
     display: "flex",
     flexShrink: 0,
-    height: `calc(${vars["--aui-font-size-caption"]} * ${vars["--aui-line-height-normal"]})`,
+    height: "1lh",
   },
   noteText: { minWidth: 0, overflowWrap: "anywhere" },
   // A subagent this one started: one row that opens it in the panel.
@@ -251,8 +251,8 @@ export const agentProgressStyles = stylex.create({
   },
   childSentence: {
     color: vars["--aui-color-text-muted"],
-    fontSize: vars["--aui-font-size-caption"],
-    lineHeight: vars["--aui-line-height-caption"],
+    fontSize: vars["--aui-font-size-body"],
+    lineHeight: vars["--aui-line-height-normal"],
     overflow: "hidden",
     textOverflow: "ellipsis",
     whiteSpace: "nowrap",

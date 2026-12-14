@@ -325,14 +325,28 @@ for (const [width, lang, theme] of [[420, "ko", "dark"], [1200, "en", "light"]] 
     await expect(result.getByText(lang === "ko" ? "리뷰 통과" : "Review passed", { exact: true })).toBeVisible();
     const reviewedCommit = result.getByTestId("agent-run-review-coverage");
     await expect(reviewedCommit).toHaveText(lang === "ko"
-      ? "최종 커밋 aaaaaaaaaaaa의 독립 리뷰가 기록됐습니다."
-      : "Final commit aaaaaaaaaaaa received an independent review.");
+      ? "독립 리뷰 완료 · 최종 커밋 aaaaaaaaaaaa"
+      : "Independent review · final commit aaaaaaaaaaaa");
+
+    await expect(reviewedCommit).toHaveCSS("font-size", "14px");
+    await expect(work).toHaveCSS("font-size", "16px");
+    await page.evaluate(async () => {
+      const { useAppStore } = await import("/tests/e2e/prompt-field-runtime.ts");
+      useAppStore.setState((state) => ({ settings: { ...state.settings, messageFontSize: 20 } }));
+    });
+    await expect(work).toHaveCSS("font-size", "20px");
+    await expect(review).toHaveCSS("font-size", "20px");
+    const criteria = result.locator("details");
+    await expect(result.getByText("The invoice table has the same fix")).toBeVisible();
+    await expect(criteria.getByText("bun run typecheck passes")).toBeHidden();
+    await criteria.locator("summary").press("Enter");
+    await expect(criteria.getByText("bun run typecheck passes")).toBeVisible();
 
     const repaired = page.locator('[data-preview-case="Agent run result after final repair"]').getByTestId("agent-run-result");
     const reviewGap = repaired.getByTestId("agent-run-review-coverage");
     await expect(reviewGap).toHaveText(lang === "ko"
-      ? "마지막 독립 리뷰 커밋은 aaaaaaaaaaaa입니다. 최종 커밋 bbbbbbbbbbbb은 이 리뷰 범위에 포함되지 않습니다."
-      : "Last independent review: aaaaaaaaaaaa. Final commit bbbbbbbbbbbb is outside that review.");
+      ? "aaaaaaaaaaaa 리뷰 완료 · 최종 커밋 bbbbbbbbbbbb 미검토"
+      : "Reviewed aaaaaaaaaaaa · Final commit bbbbbbbbbbbb not reviewed");
     await page.evaluate(() => document.fonts.ready);
     expect(await reviewGap.evaluate((node) => node.scrollWidth - node.clientWidth)).toBeLessThanOrEqual(1);
     const [bounds, workBox, reviewBox] = await Promise.all([result.boundingBox(), work.boundingBox(), review.boundingBox()]);
@@ -343,3 +357,175 @@ for (const [width, lang, theme] of [[420, "ko", "dark"], [1200, "en", "light"]] 
     expect(reviewBox!.x + reviewBox!.width).toBeLessThan(bounds!.x + bounds!.width);
   });
 }
+
+for (const [width, lang, dark, density] of [[320, "ko", true, "compact"], [720, "en", false, "regular"]] as const) {
+  test(`the run label centers on the loader and a short Lens starts at the top (${lang}, ${width}px)`, async ({ page }) => {
+    await page.goto("/?stavePreview=aui-regressions");
+    await expect(page.locator("main svg").first()).toBeVisible();
+    await page.evaluate(async ({ width, lang, dark, density }) => {
+      const { React, createRoot } = await import("/tests/e2e/segmented-runtime.ts");
+      const { AgentRunSummary } = await import("/src/components/agent-runs/AgentRunSummary.tsx");
+      const { buildAgentRunFixtures } = await import("/src/dev/agent-run-preview/agent-run-fixtures.ts");
+      const { LensPreviewSurface } = await import("/src/components/panes/surfaces/lens/LensPreviewSurface.tsx");
+      const { TurnRunLine } = await import("/src/components/session/composer-shelf/TurnRunLine.tsx");
+      const { ComposerShelfSurface } = await import("/src/components/session/composer-shelf/ComposerShelf.tsx");
+      const { StaveDesignProvider } = await import("/src/components/system/StaveDesignProvider.tsx");
+      const { applyAppLocale } = await import("/src/i18n/index.ts");
+      const { applyThemeClass, applyUiDensity } = await import("/src/lib/themes/apply.ts");
+      applyAppLocale(lang);
+      applyThemeClass({ enabled: dark });
+      applyUiDensity({ density });
+      document.getElementById("root")!.style.display = "none";
+      const host = document.createElement("div");
+      host.style.width = width + "px";
+      document.body.append(host);
+      const noop = () => {};
+      const h = React.createElement;
+      const run = buildAgentRunFixtures(new Date()).ready;
+      createRoot(host).render(h(StaveDesignProvider, null,
+        h(ComposerShelfSurface, null, h(TurnRunLine, {
+          surface: { activeTurnId: "run", todos: [], workItems: [], activity: { providerId: "codex", startedAt: new Date().toISOString() } },
+          steering: false, panel: null, detail: null,
+        })),
+        h("div", { style: { height: 220, position: "relative" } }, h(LensPreviewSurface, {
+          placeholderRef: noop, chromeLayer: null, hasLensApi: true, isLoading: false, lastLoadError: null,
+          isBlank: true, onEnterAddress: noop, onOpenTools: noop,
+        })),
+        h("div", { id: "run-figures" }, h(AgentRunSummary, {
+          agentRun: run.agentRun, active: false, now: Date.now(), formatClock: () => "12:00",
+          usage: { ...run.usage, turns: 10, measuredTurns: 1 },
+        })),
+      ));
+    }, { width, lang, dark, density });
+    const label = page.getByTestId("shelf-run-text");
+    await expect(label).toHaveText(lang === "ko" ? "작업 중" : "Working");
+    await page.evaluate(() => document.fonts.ready);
+    const note = page.locator("#run-figures li");
+    await expect(note).toHaveCSS("font-size", "14px");
+    const delta = await note.evaluate((row) => {
+      const link = row.querySelector("svg")!.getBoundingClientRect();
+      return link.y + link.height / 2 - row.getBoundingClientRect().y - parseFloat(getComputedStyle(row).lineHeight) / 2;
+    });
+    // The icon occupies exactly the first line, even if the note wraps.
+    expect(Math.abs(delta)).toBeLessThanOrEqual(0.5);
+    const mark = page.getByTestId("turn-activity-loader").locator("[data-aui-loader-mark]");
+    const [text, icon] = await Promise.all([label.boundingBox(), mark.boundingBox()]);
+    // The label's line box and the mark share one control line, independent of the moving bars.
+    expect(Math.abs(text!.y + text!.height / 2 - icon!.y - icon!.height / 2)).toBeLessThan(0.5);
+    expect(text!.height).toBe(icon!.height);
+    const blank = page.getByRole("region", { name: lang === "ko" ? "Lens 시작하기" : "Get started with Lens" });
+    await expect(blank.getByRole("button")).toHaveCount(2);
+    const top = await blank.evaluate(e => e.querySelector("svg")!.getBoundingClientRect().top - e.getBoundingClientRect().top);
+    expect(top).toBeGreaterThanOrEqual(0);
+    await expect(blank.getByRole("button").last()).toBeInViewport();
+  });
+}
+
+for (const [lang, density, theme, width] of [
+  ["en", "regular", "light", 1216],
+  ["ko", "compact", "dark", 680],
+] as const) {
+  test(`Kickoff keeps prompt text at the conversation size through review · ${lang} ${density}`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 860 });
+    await page.goto("/?stavePreview=kickoff&agent=1");
+    const source = page.locator("#kickoff-source");
+    await expect(source).toBeVisible({ timeout: 30_000 });
+    const size = await page.evaluate(async ({ lang, density, theme }) => {
+      const { useAppStore, applyAppLocale, applyThemeClass, applyUiDensity } = await import("/tests/e2e/prompt-field-runtime.ts");
+      applyAppLocale(lang);
+      applyThemeClass({ enabled: theme === "dark" });
+      applyUiDensity({ density });
+      await document.fonts.ready;
+      return useAppStore.getState().settings.messageFontSize;
+    }, { lang, density, theme });
+    await expect(source).toHaveCSS("font-size", `${size}px`);
+    await page.evaluate(async () => {
+      const { useAppStore } = await import("/tests/e2e/prompt-field-runtime.ts");
+      useAppStore.setState((state) => ({ settings: { ...state.settings, messageFontSize: 24 } }));
+    });
+    await expect(source).toHaveCSS("font-size", "24px");
+    await expect(source).toBeFocused();
+    await expect(source).toHaveValue(/Tighten/);
+    await page.getByRole("button", { name: lang === "ko" ? "AI 건너뛰기" : "Skip AI" }).click();
+    const prompts = page.locator('[aria-labelledby="kickoff-task-heading"] textarea');
+    await expect(prompts.first()).toBeVisible();
+    expect(await prompts.count()).toBeGreaterThanOrEqual(2);
+    for (const prompt of await prompts.all()) {
+      await expect(prompt).toHaveCSS("font-size", "24px");
+      expect(await prompt.evaluate((field) => field.scrollWidth - field.clientWidth)).toBeLessThanOrEqual(1);
+    }
+  });
+}
+
+test("the auto-growing agent prompt measures the same text it displays and technical inputs keep body type", async ({ page }) => {
+  await page.goto("/?stavePreview=aui-regressions&theme=light");
+  await expect(page.locator("main svg").first()).toBeVisible({ timeout: 30_000 });
+  await page.evaluate(async () => {
+    const { React, createRoot } = await import("/tests/e2e/segmented-runtime.ts");
+    const { useAppStore, MyStandardsPanel, WorkspaceToolQuickAdd, StaveDesignProvider } = await import("/tests/e2e/prompt-field-runtime.ts");
+    useAppStore.setState((state) => ({ settings: { ...state.settings, messageFontSize: 20 } }));
+    document.getElementById("root")!.style.display = "none";
+    const host = document.createElement("div");
+    host.id = "input-sizing";
+    host.style.width = "372px";
+    document.body.append(host);
+    createRoot(host).render(React.createElement(StaveDesignProvider, null,
+      React.createElement("div", { id: "technical" },
+        React.createElement(WorkspaceToolQuickAdd, { kind: "action", workspaceId: "test", workspacePath: "/tmp/workspace" })),
+      React.createElement(MyStandardsPanel)));
+    await document.fonts.ready;
+  });
+  const prompt = page.locator("#input-sizing textarea");
+  await expect(prompt).toHaveCSS("font-size", "20px");
+  await prompt.fill("One\nTwo\nThree\nFour\nFive\nSix");
+  // The six lines are within the eight-line cap. Allow integer scroll rounding only.
+  await expect.poll(() => prompt.evaluate((field) => field.scrollHeight - field.clientHeight)).toBeLessThanOrEqual(1);
+  const heading = page.getByRole("heading", { name: "My standards", exact: true });
+  const toggle = page.getByRole("switch", { name: "Use my standards" });
+  const [left, right] = await Promise.all([heading.boundingBox(), toggle.boundingBox()]);
+  // Allow fractional font rounding around the shared center line.
+  expect(Math.abs(left!.y + left!.height / 2 - right!.y - right!.height / 2)).toBeLessThanOrEqual(0.5);
+  const note = page.getByText("Active runs keep their original rules.");
+  await expect(note).toBeHidden();
+  await page.getByText("How rules apply").press("Enter");
+  await expect(note).toBeVisible();
+  const technical = page.locator("#technical");
+  await technical.getByRole("button").click();
+  await expect(technical.locator("textarea")).toHaveCSS("font-size", "14px");
+  await expect(technical.locator("input")).toHaveCSS("font-size", "14px");
+});
+
+test("long report preview and full text follow the reader's message size", async ({ page }) => {
+  await page.goto("/?stavePreview=aui-regressions");
+  await expect(page.locator("main svg").first()).toBeVisible();
+  await page.evaluate(async () => {
+    const { React, createRoot } = await import("/tests/e2e/segmented-runtime.ts");
+    const { useAppStore, StaveDesignProvider } = await import("/tests/e2e/prompt-field-runtime.ts");
+    const { AgentRunResultCardView } = await import("/src/components/agent-runs/AgentRunResultCard.tsx");
+    const { buildAgentRunFixtures } = await import("/src/dev/agent-run-preview/agent-run-fixtures.ts");
+    const detail = buildAgentRunFixtures(new Date()).ready;
+    const report = detail.stages.find((stage) => stage.report?.outcome === "complete")?.report;
+    if (report?.outcome !== "complete") throw new Error("Expected a completed stage in the ready fixture");
+    report.summary = "A readable report.\nSecond line.\nThird line.\nLast line.";
+    useAppStore.setState((state) => ({ settings: { ...state.settings, messageFontSize: 20 } }));
+    document.getElementById("root")!.style.display = "none";
+    const host = document.createElement("div");
+    host.style.width = "320px";
+    document.body.append(host);
+    createRoot(host).render(React.createElement(StaveDesignProvider, null,
+      React.createElement(AgentRunResultCardView, { detail, now: Date.now() })));
+    await document.fonts.ready;
+  });
+  const report = page.getByTestId("agent-run-result");
+  const text = report.getByText("A readable report.", { exact: false });
+  await expect(text).toHaveCSS("font-size", "20px");
+  const height = () => text.evaluate(node => node.clientHeight / parseFloat(getComputedStyle(node).lineHeight));
+  expect(await height()).toBeCloseTo(2, 1);
+  const expand = report.getByRole("button", { name: "Full summary" });
+  await expect(expand).toHaveAttribute("aria-controls", await text.evaluate((node) => node.id));
+  await expand.press("Enter");
+  await expect(text).toHaveCSS("font-size", "20px");
+  expect(await height()).toBeGreaterThanOrEqual(4);
+  await report.getByRole("button", { name: "Collapse summary" }).press("Space");
+  expect(await height()).toBeCloseTo(2, 1);
+});

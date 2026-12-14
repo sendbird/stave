@@ -19,7 +19,7 @@ import {
 import { getToolTitle } from "@/components/session/message/assistant-trace.utils";
 import { Loader } from "@/components/ui/loader";
 import { Kbd } from "@/components/ui/kbd";
-import { Textarea } from "@/components/ui/textarea";
+import { PromptTextarea } from "@/components/ai-elements/PromptTextarea";
 import { sx } from "@/components/aui/utils/stylex";
 import { composerApprovalRowStyles as styles } from "@/components/session/composer-approval-row.styles";
 import {
@@ -482,7 +482,7 @@ export function ChatInputApprovalQueue(args: ChatInputApprovalQueueProps) {
 
       {live && onDraftGuidance && guidanceOpen ? (
         <div className={sx(styles.details)}>
-          <Textarea
+          <PromptTextarea controlOnly
             ref={guidanceTextareaRef}
             value={guidanceText}
             rows={2}

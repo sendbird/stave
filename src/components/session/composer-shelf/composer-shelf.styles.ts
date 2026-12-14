@@ -159,6 +159,7 @@ export const shelfStyles = stylex.create({
   },
   markIcon: { width: 14, height: 14 },
   text: {
+    display: "block",
     flex: "1 1 auto",
     minWidth: 0,
     margin: 0,
@@ -166,7 +167,7 @@ export const shelfStyles = stylex.create({
     textOverflow: "ellipsis",
     whiteSpace: "nowrap",
     fontSize: vars["--aui-font-size-body"],
-    lineHeight: "1.25rem",
+    lineHeight: vars["--aui-line-height-control"],
     color: vars["--aui-color-text-muted"],
   },
   label: {
