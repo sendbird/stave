@@ -1156,6 +1156,10 @@ function ChatPanelMessageList(props: {
     () => findLatestPendingToolInteraction({ messages: visibleMessages }),
     [visibleMessages],
   );
+  const pendingInteractionIndex = pendingInteraction
+    ? messageIndexById.get(pendingInteraction.messageId)
+    : undefined;
+  const pendingInteractionId = pendingInteraction?.part.requestId;
 
   useEffect(() => {
     return () => {
@@ -1182,35 +1186,36 @@ function ChatPanelMessageList(props: {
   }, [restoreAnchor, restoreItemIndex, scrollContextKey, taskMessagesLoading]);
 
   useEffect(() => {
+    const request = focusPendingInteractionRequest;
     if (
-      !focusPendingInteractionRequest ||
-      focusPendingInteractionRequest.taskId !== taskId ||
-      focusPendingInteractionRequest.exact ||
-      !pendingInteraction
+      !request ||
+      request.taskId !== taskId ||
+      request.exact ||
+      request.handled ||
+      pendingInteractionIndex == null ||
+      !pendingInteractionId
     ) {
-      return;
-    }
-
-    const messageIndex = visibleMessages.findIndex(
-      (message) => message.id === pendingInteraction.messageId,
-    );
-    if (messageIndex < 0) {
       return;
     }
 
     manualScrollIntentRef.current?.markManualScrollIntent();
     virtuosoRef.current?.scrollToIndex({
-      index: messageIndex,
+      index: pendingInteractionIndex,
       align: "center",
       behavior: "smooth",
     });
 
-    const requestId = pendingInteraction.part.requestId;
     let secondFrame = 0;
     const firstFrame = window.requestAnimationFrame(() => {
       secondFrame = window.requestAnimationFrame(() => {
+        if (useAppStore.getState().focusPendingInteractionRequest !== request) {
+          return;
+        }
+        // Retain the nonce for the next request, but don't replay this one
+        // when the transcript changes or the task pane remounts.
+        useAppStore.setState({ focusPendingInteractionRequest: { ...request, handled: true } });
         const node = document.querySelector<HTMLElement>(
-          `[data-pending-interaction-request-id="${escapeAttributeSelectorValue(requestId)}"]`,
+          `[data-pending-interaction-request-id="${escapeAttributeSelectorValue(pendingInteractionId)}"]`,
         );
         node?.scrollIntoView({ block: "center", behavior: "smooth" });
         node?.focus({ preventScroll: true });
@@ -1226,8 +1231,8 @@ function ChatPanelMessageList(props: {
   }, [
     taskId,
     focusPendingInteractionRequest,
-    pendingInteraction,
-    visibleMessages,
+    pendingInteractionId,
+    pendingInteractionIndex,
   ]);
 
   // A Turn Activity row asked to be shown in the conversation. Same two-step as

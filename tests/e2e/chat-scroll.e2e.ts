@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import type { ChatMessage } from "../../src/types/chat";
 
 const BOTTOM_THRESHOLD_PX = 32;
 
@@ -10,6 +11,7 @@ async function installChatScrollHarness(
   page: Page,
   options: {
     alphaTotalMessageCount?: number;
+    historicalQuestion?: boolean;
     withThreadActionMetadata?: boolean;
   } = {},
 ): Promise<ChatScrollHarness> {
@@ -43,12 +45,12 @@ async function installChatScrollHarness(
   });
 
   await page.addInitScript(
-    ({ alphaTotalMessageCount, withThreadActionMetadata }) => {
+    ({ alphaTotalMessageCount, historicalQuestion, withThreadActionMetadata }) => {
       const buildMessages = (
         taskId: string,
         count: number,
         providerId: "claude-code" | "codex",
-      ) =>
+      ): ChatMessage[] =>
         Array.from({ length: count }, (_, index) => {
           const role = index % 2 === 0 ? "user" : "assistant";
           const messageProviderId = withThreadActionMetadata
@@ -101,6 +103,22 @@ async function installChatScrollHarness(
         "task-alpha": buildMessages("task-alpha", 36, "claude-code"),
         "task-beta": buildMessages("task-beta", 44, "codex"),
       };
+      if (historicalQuestion) {
+        messagesByTask["task-alpha"][25].parts.push({
+          type: "user_input",
+          requestId: "historical-question",
+          toolName: "AskUserQuestion",
+          state: "input-requested",
+          questions: [{
+            header: "Confirm",
+            question: "Which option?",
+            options: [
+              { label: "Continue", description: "Continue the example" },
+              { label: "Stop", description: "Stop the example" },
+            ],
+          }],
+        });
+      }
       const secondaryMessagesByTask = {
         "task-gamma": buildMessages("task-gamma", 40, "codex"),
       };
@@ -213,6 +231,7 @@ async function installChatScrollHarness(
     },
     {
       alphaTotalMessageCount: options.alphaTotalMessageCount ?? 36,
+      historicalQuestion: options.historicalQuestion ?? false,
       withThreadActionMetadata: options.withThreadActionMetadata ?? false,
     },
   );
@@ -859,6 +878,104 @@ test("task, workspace, and panel changes preserve reading position while explici
     .click();
   await expect(commandPalette).toBeHidden();
   await expectLatestMessageAtBottom(page, "task-alpha", 36);
+});
+
+test("a handled pending question is not focused again after task switches and message updates", async ({ page }) => {
+  await installChatScrollHarness(page, { historicalQuestion: true });
+  await page.addInitScript(() => {
+    const scrollIntoView = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = function (options) {
+      if (this.getAttribute("data-pending-interaction-request-id") === "historical-question") {
+        const root = document.documentElement;
+        root.dataset.questionScrolls = String(Number(root.dataset.questionScrolls ?? 0) + 1);
+      }
+      scrollIntoView.call(this, options);
+    };
+  });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/");
+
+  const alphaTab = page.locator('[data-pane-tab-chip="task:task-alpha"]');
+  const betaTab = page.locator('[data-pane-tab-chip="task:task-beta"]');
+  const transcript = page.getByTestId("conversation-scroll-task-alpha");
+  const root = page.locator("html");
+  const requestQuestionFocus = () => page.evaluate(async () => {
+    const { useAppStore } = await import("/src/store/app.store.ts");
+    await useAppStore.getState().focusTaskAttention({ taskId: "task-alpha", workspaceId: "ws-main" });
+  });
+
+  await betaTab.click();
+  await expectLatestMessageAtBottom(page, "task-beta", 44);
+  await requestQuestionFocus();
+  await expect(root).toHaveAttribute("data-question-scrolls", "1");
+
+  await betaTab.click();
+  await expectLatestMessageAtBottom(page, "task-beta", 44);
+  await alphaTab.click();
+  await expectLatestMessageAtBottom(page, "task-alpha", 36);
+
+  await page.evaluate(async () => {
+    const { useAppStore } = await import("/src/store/app.store.ts");
+    useAppStore.setState((state) => ({
+      messagesByTask: {
+        ...state.messagesByTask,
+        "task-alpha": state.messagesByTask["task-alpha"].map((message) =>
+          message.id === "task-alpha-message-36"
+            ? { ...message, parts: [{ type: "text", text: "Updated latest message" }] }
+            : message,
+        ),
+      },
+    }));
+  });
+  await expect(transcript.getByText("Updated latest message")).toBeVisible();
+  await waitForSettledList(transcript);
+  await expect(root).toHaveAttribute("data-question-scrolls", "1");
+
+  await requestQuestionFocus();
+  await expect(root).toHaveAttribute("data-question-scrolls", "2");
+});
+
+test("a scrollbar gesture that starts near the bottom preserves the reading position across task switches", async ({ page }) => {
+  await installChatScrollHarness(page);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/");
+
+  const transcript = page.getByTestId("conversation-scroll-task-alpha");
+  await expectLatestMessageAtBottom(page, "task-alpha", 36);
+  await waitForSettledList(transcript);
+  const firstGap = await transcript.evaluate(async (node) => {
+    // Model one scrollbar press followed by browser scroll events. The
+    // headless browser need not render a native scrollbar thumb.
+    node.dispatchEvent(new PointerEvent("pointerdown", {
+      clientX: node.getBoundingClientRect().right - 2,
+      pointerType: "mouse",
+      bubbles: true,
+    }));
+    const step = (pixels: number) => new Promise<number>((resolve) => {
+      node.addEventListener("scroll", () => {
+        const gap = node.scrollHeight - node.clientHeight - node.scrollTop;
+        requestAnimationFrame(() => resolve(gap));
+      }, { once: true });
+      node.scrollTop -= pixels;
+    });
+    const gap = await step(1);
+    await step(900);
+    return gap;
+  });
+  expect(firstGap).toBeGreaterThan(0);
+  expect(firstGap).toBeLessThan(BOTTOM_THRESHOLD_PX);
+  await expect(page.getByRole("button", { name: "Scroll to bottom" })).toBeVisible();
+  await waitForSettledList(transcript);
+  const anchor = await getScrollAnchor(transcript);
+  if (!anchor) throw new Error("Unable to capture the scrollbar reading position.");
+
+  await page.setViewportSize({ width: 1440, height: 840 });
+  await waitForSettledList(transcript);
+  await expectScrollAnchor(transcript, anchor);
+  await page.locator('[data-pane-tab-chip="task:task-beta"]').click();
+  await expectLatestMessageAtBottom(page, "task-beta", 44);
+  await page.locator('[data-pane-tab-chip="task:task-alpha"]').click();
+  await expectScrollAnchor(transcript, anchor);
 });
 
 test("absolute top restores a signed message anchor below the load-older control", async ({

@@ -623,14 +623,16 @@ export function ConversationContent(props: ConversationContentProps) {
           target.scrollHeight - target.scrollTop - target.clientHeight;
         const nextAtBottom = distance < AT_BOTTOM_THRESHOLD;
         setAtBottom(nextAtBottom);
-        if (nextAtBottom) {
+        if (distance <= 0) {
           userScrollIntentUntilRef.current = 0;
           setStickToBottom(true);
         } else if (Date.now() <= userScrollIntentUntilRef.current) {
           // Layout measurement and programmatic restoration also emit trusted
           // scroll events. Only an actual wheel/touch/scrollbar/keyboard gesture
-          // may opt the conversation out of following the latest message.
+          // may stop following, even before it crosses the button threshold.
           setStickToBottom(false);
+        } else if (nextAtBottom) {
+          setStickToBottom(true);
         }
 
         if (onScrollPositionChange) {
