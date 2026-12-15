@@ -64,6 +64,9 @@ const SCROLL_DEBUG_STORAGE_KEY = "stave:debug:conversation-scroll";
 // Threshold must exceed the bottom gap so the padding zone is always considered
 // "at bottom" — otherwise auto-scroll disengages while still in the gap area.
 const AT_BOTTOM_THRESHOLD = Math.max(32, VIRTUAL_LIST_BOTTOM_GAP + 8);
+// Zoom can leave up to two CSS pixels between rounded dimensions and the
+// browser's clamped scroll offset.
+const BOTTOM_ROUNDING_TOLERANCE_PX = 2;
 
 function isConversationScrollDebugEnabled() {
   if (typeof window === "undefined") {
@@ -259,6 +262,7 @@ interface ScrollPositionChangeArgs {
   scrollTop: number;
   container: HTMLDivElement;
   atBottom: boolean;
+  followingLatest: boolean;
 }
 
 type ScrollPositionChangeHandler = (args: ScrollPositionChangeArgs) => void;
@@ -317,24 +321,26 @@ export function ConversationContent(props: ConversationContentProps) {
     scope?: string | number;
     scrollTop: number;
     atBottom: boolean;
+    followingLatest: boolean;
   }>({
     scope: undefined,
     scrollTop: Number.NaN,
     atBottom: true,
+    followingLatest: true,
   });
   const scrollThrottleRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const scrollReportFrameRef = useRef<number | null>(null);
   const pendingScrollReportRef = useRef<{
     scope?: string | number;
     handler: ScrollPositionChangeHandler;
-    args: ScrollPositionChangeArgs;
+    args: Omit<ScrollPositionChangeArgs, "followingLatest">;
   } | null>(null);
   const emitScrollPositionChange = useCallback(
     (
       report: {
         scope?: string | number;
         handler: ScrollPositionChangeHandler;
-        args: ScrollPositionChangeArgs;
+        args: Omit<ScrollPositionChangeArgs, "followingLatest">;
       },
       force = false,
     ) => {
@@ -348,11 +354,13 @@ export function ConversationContent(props: ConversationContentProps) {
           }
         : report.args;
       const previous = lastReportedScrollRef.current;
+      const followingLatest = stickToBottomRef.current;
       if (
         !force &&
         report.scope === previous.scope &&
         currentArgs.scrollTop === previous.scrollTop &&
-        currentArgs.atBottom === previous.atBottom
+        currentArgs.atBottom === previous.atBottom &&
+        followingLatest === previous.followingLatest
       ) {
         return;
       }
@@ -360,10 +368,11 @@ export function ConversationContent(props: ConversationContentProps) {
         scope: report.scope,
         scrollTop: currentArgs.scrollTop,
         atBottom: currentArgs.atBottom,
+        followingLatest,
       };
-      report.handler(currentArgs);
+      report.handler({ ...currentArgs, followingLatest });
     },
-    [],
+    [stickToBottomRef],
   );
   const flushPendingScrollReport = useCallback(
     (clear = true) => {
@@ -394,7 +403,9 @@ export function ConversationContent(props: ConversationContentProps) {
     scope: forceScrollScopeKey,
     key: forceScrollKey,
   });
+  const lastScrollTopRef = useRef(0);
   const markUserScrollIntent = () => {
+    lastScrollTopRef.current = containerRef.current?.scrollTop ?? 0;
     userScrollIntentUntilRef.current = Date.now() + 1_500;
   };
   const disclosureAnchorFrameRef = useRef<number | null>(null);
@@ -612,26 +623,33 @@ export function ConversationContent(props: ConversationContentProps) {
       }}
       onScroll={(event) => {
         const target = event.currentTarget;
-        const distance =
-          target.scrollHeight - target.scrollTop - target.clientHeight;
+        if (!isMeasurableScrollContainer(target)) return;
+        const scrollTop = target.scrollTop;
+        const movedUp = scrollTop < lastScrollTopRef.current;
+        lastScrollTopRef.current = scrollTop;
+        const distance = getDistanceFromBottom(target);
+        const hasUserScrollIntent = Date.now() <= userScrollIntentUntilRef.current;
         const nextAtBottom = distance < AT_BOTTOM_THRESHOLD;
         setAtBottom(nextAtBottom);
-        if (nextAtBottom) {
+        // Use the rounding allowance when arriving at the bottom. Movement
+        // away from it during a gesture can also be this small.
+        if (distance <= BOTTOM_ROUNDING_TOLERANCE_PX && !(hasUserScrollIntent && movedUp)) {
           userScrollIntentUntilRef.current = 0;
           setStickToBottom(true);
-        } else if (Date.now() <= userScrollIntentUntilRef.current) {
+        } else if (hasUserScrollIntent) {
           // Layout measurement and programmatic restoration also emit trusted
           // scroll events. Only an actual wheel/touch/scrollbar/keyboard gesture
-          // may opt the conversation out of following the latest message.
+          // may stop following, even before it crosses the button threshold.
           setStickToBottom(false);
+        } else if (nextAtBottom) {
+          setStickToBottom(true);
         }
-
         if (onScrollPositionChange) {
           const report = {
             scope: scrollScopeKey,
             handler: onScrollPositionChange,
             args: {
-              scrollTop: target.scrollTop,
+              scrollTop,
               container: target,
               atBottom: nextAtBottom,
             },

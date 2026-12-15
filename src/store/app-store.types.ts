@@ -283,6 +283,8 @@ export interface AppState
   focusAgentRunRequest: { taskId: string; agentRunId: string; notificationId?: string; nonce: number } | null;
   focusPendingInteractionRequest: {
     exact?: Extract<TaskAttentionTarget, { kind: "approval" | "delegated" }>;
+    /** The conversation has handled this request, including across pane remounts. */
+    handled?: true;
     taskId: string;
     nonce: number;
   } | null;
