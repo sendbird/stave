@@ -404,6 +404,10 @@ export function ConversationContent(props: ConversationContentProps) {
     key: forceScrollKey,
   });
   const lastScrollTopRef = useRef(0);
+  const scrollbarPointerRef = useRef<{
+    id: number;
+    releaseFrame?: number;
+  } | null>(null);
   const markUserScrollIntent = () => {
     lastScrollTopRef.current = containerRef.current?.scrollTop ?? 0;
     userScrollIntentUntilRef.current = Date.now() + 1_500;
@@ -558,6 +562,25 @@ export function ConversationContent(props: ConversationContentProps) {
   ]);
 
   useEffect(() => {
+    const clearScrollbarPointer = () => {
+      const releaseFrame = scrollbarPointerRef.current?.releaseFrame;
+      if (releaseFrame !== undefined) cancelAnimationFrame(releaseFrame);
+      scrollbarPointerRef.current = null;
+    };
+    const releaseScrollbarPointer = (event: PointerEvent) => {
+      const pointer = scrollbarPointerRef.current;
+      if (!pointer || pointer.id !== event.pointerId) return;
+      if (event.type === "pointercancel") {
+        clearScrollbarPointer();
+      } else if (pointer.releaseFrame === undefined) {
+        // The browser can deliver the final thumb scroll after pointerup.
+        pointer.releaseFrame = requestAnimationFrame(() => {
+          if (scrollbarPointerRef.current === pointer) {
+            scrollbarPointerRef.current = null;
+          }
+        });
+      }
+    };
     const flushBeforeNavigation = () => {
       if (pendingScrollReportRef.current) {
         // Pointer and keyboard navigation can hide the active Dockview pane
@@ -568,10 +591,17 @@ export function ConversationContent(props: ConversationContentProps) {
     };
     document.addEventListener("pointerdown", flushBeforeNavigation, true);
     document.addEventListener("keydown", flushBeforeNavigation, true);
+    window.addEventListener("pointerup", releaseScrollbarPointer, true);
+    window.addEventListener("pointercancel", releaseScrollbarPointer, true);
+    window.addEventListener("blur", clearScrollbarPointer);
 
     return () => {
       document.removeEventListener("pointerdown", flushBeforeNavigation, true);
       document.removeEventListener("keydown", flushBeforeNavigation, true);
+      window.removeEventListener("pointerup", releaseScrollbarPointer, true);
+      window.removeEventListener("pointercancel", releaseScrollbarPointer, true);
+      window.removeEventListener("blur", clearScrollbarPointer);
+      clearScrollbarPointer();
       if (scrollThrottleRef.current !== null) {
         clearTimeout(scrollThrottleRef.current);
         scrollThrottleRef.current = null;
@@ -601,8 +631,14 @@ export function ConversationContent(props: ConversationContentProps) {
       onPointerDownCapture={(event) => {
         const bounds = event.currentTarget.getBoundingClientRect();
         const scrollbarHit =
-          event.pointerType === "mouse" && event.clientX >= bounds.right - 18;
-        if (event.pointerType === "touch" || scrollbarHit) {
+          event.pointerType === "mouse" &&
+          event.button === 0 &&
+          event.target === event.currentTarget &&
+          event.clientX >= bounds.right - 18;
+        if (scrollbarHit) {
+          scrollbarPointerRef.current = { id: event.pointerId };
+          lastScrollTopRef.current = event.currentTarget.scrollTop;
+        } else if (event.pointerType === "touch") {
           markUserScrollIntent();
         }
       }}
@@ -628,7 +664,9 @@ export function ConversationContent(props: ConversationContentProps) {
         const movedUp = scrollTop < lastScrollTopRef.current;
         lastScrollTopRef.current = scrollTop;
         const distance = getDistanceFromBottom(target);
-        const hasUserScrollIntent = Date.now() <= userScrollIntentUntilRef.current;
+        const hasUserScrollIntent =
+          scrollbarPointerRef.current !== null ||
+          Date.now() <= userScrollIntentUntilRef.current;
         const nextAtBottom = distance < AT_BOTTOM_THRESHOLD;
         setAtBottom(nextAtBottom);
         // A layout or anchor restore can report the same geometry as a user
