@@ -1,3 +1,4 @@
+import { forgetWorkspacePins } from "@/store/workspace-sidebar-pins";
 import { runWorkspaceCleanupAction } from "@/lib/workspace-cleanup-activity";
 import { continueWorkspaceOnNewBranch } from "@/store/workspace-continue-here";
 import { i18n } from "@/i18n/runtime";
@@ -913,6 +914,7 @@ export function createWorkspaceCreateActions(args: {
           ...(isExternalWorktree ? { linkedWorkspacePathsToAdd: [worktreeRoot] } : {}),
         });
         const registration = {
+          ...(project.workspaces === nextWorkspaces ? {} : forgetWorkspacePins(state.settings, new Set([workspaceId]))),
           recentRepositories,
           ...(state.repositoryPath === repositoryPath ? projectPatch : {}),
         };

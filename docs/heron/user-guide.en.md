@@ -192,7 +192,8 @@ In **Repositories**, open a workspace’s **⋮** or right-click menu and choose
 repositories with a pinned workspace move above the others. On the collapsed
 icon rail, pinned workspaces appear first across repositories. Pins stay
 after a restart. Choose **Unpin workspace** to return the item to its regular
-order. Radar still sorts by attention.
+order. Reordering pinned rows keeps their regular positions. Archiving a
+workspace clears its pin. Radar still sorts by attention.
 
 Hover a repository row in the sidebar for **New workspace**, **Kick off workspace** and the **⋯** menu. Open **Repository settings** from **⋯** or from the row's right-click menu.
 In the **New workspace** dialog, enter the **Workspace Branch Prefix** and the optional **Workspace Label**, then pick how to create it.

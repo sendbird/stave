@@ -101,8 +101,8 @@ describe("delegated workspace nesting", () => {
     const workspaces = items("default", "parent", "child", "other");
     const tree = buildDelegatedWorkspaceTree({ workspaceIds: workspaces.map((item) => item.id), links: [link("child", "parent")] });
     const entries = flattenDelegatedWorkspaceTree({ items: workspaces.map((item) => ({ ...item, name: item.id, isDefault: item.id === "default" })), tree, collapsedById: {} });
-    expect(topLevelReorderSteps({ entries, workspaces, workspaceId: "other", direction: "up" })).toEqual({ steps: 2, position: 2, total: 3 });
-    expect(topLevelReorderSteps({ entries, workspaces, workspaceId: "parent", direction: "down" })).toEqual({ steps: 2, position: 3, total: 3 });
+    expect(topLevelReorderSteps({ entries, workspaces, workspaceId: "other", direction: "up" })).toEqual({ targetId: "parent", steps: 2, position: 2, total: 3 });
+    expect(topLevelReorderSteps({ entries, workspaces, workspaceId: "parent", direction: "down" })).toEqual({ targetId: "other", steps: 2, position: 3, total: 3 });
     expect(topLevelReorderSteps({ entries, workspaces, workspaceId: "default", direction: "up" })).toBeNull();
   });
 

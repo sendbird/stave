@@ -224,10 +224,12 @@ for (const mode of [
     await expect(pinMarker).toBeVisible();
     await page.evaluate(async () => { await document.fonts.ready; });
     const icon = (await pinMarker.boundingBox())!;
-    const row = (await workspace.locator("[data-workspace-row-focus]").boundingBox())!;
-    expect(Math.abs((icon.y + icon.height / 2) - (row.y + row.height / 2))).toBeLessThanOrEqual(1);
-    // Keyboard reordering cannot move the pinned workspace below an unpinned row.
-    await workspace.locator("[data-workspace-row-focus]").press("Alt+ArrowDown");
+    const rowBox = (await workspace.locator("[data-workspace-row-focus]").boundingBox())!;
+    expect(Math.abs((icon.y + icon.height / 2) - (rowBox.y + rowBox.height / 2))).toBeLessThanOrEqual(1);
+    // A lone pin has no reorder counterpart.
+    const row = workspace.locator("[data-workspace-row-focus]");
+    await expect(row).not.toHaveAttribute("aria-keyshortcuts", /Alt/);
+    await row.press("Alt+ArrowDown");
     await expect.poll(workspaceOrder).toEqual(["3", "2", "0"]);
     await sidebar.getByTestId("collapse-project-list").click();
     await expect(sidebar.locator('[data-testid^="collapsed-workspace-"]').first()).toHaveAttribute(
@@ -246,3 +248,31 @@ for (const mode of [
     await expect(pinMarker).toHaveCount(0);
   });
 }
+
+test("reordering pinned workspaces preserves their positions in the regular list", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 860 });
+  await seedBridgeScale(page, { workspaces: 6, tasksPerWorkspace: 1 });
+  const sidebar = page.getByTestId("project-workspace-sidebar");
+  const row = (id: string) => sidebar.locator(`[data-workspace-item="scale-workspace-${id}"] [data-workspace-row-focus]`);
+  const order = () => sidebar.locator('[data-workspace-item]').evaluateAll((items) =>
+    items.map((item) => item.getAttribute("data-workspace-item")?.slice(-1)).filter((id) => id === "3" || id === "4" || id === "5"),
+  );
+  await expect.poll(order).toEqual(["3", "4", "5"]);
+  for (const id of ["3", "5"]) {
+    await row(id).click({ button: "right" });
+    await page.getByRole("menuitem", { name: "Pin workspace", exact: true }).click();
+  }
+  await expect.poll(order).toEqual(["3", "5", "4"]);
+  await expect(row("5")).toHaveAttribute("aria-keyshortcuts", "Alt+ArrowUp Alt+ArrowDown");
+  await row("5").press("Alt+ArrowUp");
+  await expect.poll(order).toEqual(["5", "3", "4"]);
+  await row("5").dragTo(row("4"));
+  await expect.poll(order).toEqual(["5", "3", "4"]);
+  const targetBox = (await row("3").boundingBox())!;
+  await row("5").dragTo(row("3"), { targetPosition: { x: 100, y: targetBox.height - 1 } });
+  await expect.poll(order).toEqual(["3", "5", "4"]);
+  await row("5").press("Alt+ArrowUp");
+  await row("5").click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Unpin workspace", exact: true }).click();
+  await expect.poll(order).toEqual(["3", "4", "5"]);
+});

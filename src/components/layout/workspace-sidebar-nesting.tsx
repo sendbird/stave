@@ -86,7 +86,7 @@ export function topLevelReorderSteps(args: {
   workspaces: readonly { id: string }[];
   workspaceId: string;
   direction: "up" | "down";
-}): { steps: number; position: number; total: number } | null {
+}): { targetId: string; steps: number; position: number; total: number } | null {
   const topLevel = args.entries.filter((entry) => entry.depth === 0);
   const index = topLevel.findIndex((entry) => entry.item.id === args.workspaceId);
   const neighbour = topLevel[index + (args.direction === "up" ? -1 : 1)];
@@ -94,7 +94,7 @@ export function topLevelReorderSteps(args: {
   const from = args.workspaces.findIndex((workspace) => workspace.id === args.workspaceId);
   const to = args.workspaces.findIndex((workspace) => workspace.id === neighbour.item.id);
   if (from < 0 || to < 0) return null;
-  return { steps: Math.abs(to - from), position: index + (args.direction === "up" ? 0 : 2), total: topLevel.length };
+  return { targetId: neighbour.item.id, steps: Math.abs(to - from), position: index + (args.direction === "up" ? 0 : 2), total: topLevel.length };
 }
 
 /** The delegation's phase in the shared state vocabulary, for a nested row's status mark. */

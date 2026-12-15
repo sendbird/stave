@@ -1,3 +1,4 @@
+import { forgetWorkspacePins } from "@/store/workspace-sidebar-pins";
 import type { StoreApi } from "zustand";
 import type { PersistedTurnSummary } from "@/lib/db/turns.db";
 import { loadWorkspaceShellSummary } from "@/lib/db/workspaces.db";
@@ -681,8 +682,10 @@ export function createRepositoryActions(args: {
           ? { turnVerificationByWorkspace: nextTurnVerificationByWorkspace }
           : {};
 
+        const pinPatch = forgetWorkspacePins(state.settings, workspaceIds);
         if (!isCurrentRepository) {
           return {
+            ...pinPatch,
             recentRepositories: nextRecentRepositories,
             workspaceRuntimeCacheById: nextRuntimeCacheById,
             workspaceFileCacheByPath: nextWorkspaceFileCacheByPath,
@@ -696,6 +699,7 @@ export function createRepositoryActions(args: {
           snapshot: null,
         });
         return {
+          ...pinPatch,
           ...turnRuntimePatch,
           ...turnVerificationPatch,
           hasHydratedWorkspaces: false,

@@ -27,7 +27,8 @@ pinned workspaces first across repositories. A pinned nested workspace appears
 at the repository’s top level and returns to its parent when unpinned.
 
 Pins are saved across restarts. Choose **Unpin workspace** to return the item
-to its regular order. Drag or use Alt + Up/Down to reorder within a group.
+to its regular order. Reordering pinned rows keeps their regular positions.
+Archiving a workspace clears its pin, so a restored workspace starts unpinned.
 Radar keeps its attention-based ordering. To pin an individual task in
 its history, use **Task History**.
 

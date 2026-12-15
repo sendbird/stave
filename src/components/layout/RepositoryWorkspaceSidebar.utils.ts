@@ -66,8 +66,28 @@ export function prioritizePinned<T>(items: readonly T[], isPinned: (item: T) => 
   return [...pinned, ...unpinned];
 }
 
-export function hasPinnedWorkspace(repository: RepositorySidebarCollapsedRepositoryView): boolean {
-  return repository.workspaces.some((workspace) => workspace.pinned);
+export function orderSidebarRepositoriesByPins(
+  repositories: RepositorySidebarCollapsedRepositoryView[],
+  pinnedIds: readonly string[],
+): RepositorySidebarCollapsedRepositoryView[] {
+  if (pinnedIds.length === 0) return repositories;
+  const rank = new Map(pinnedIds.map((id, index) => [id, index]));
+  const projected = repositories.map((repository) => {
+    const pinned = repository.workspaces.filter((workspace) => rank.has(workspace.id));
+    if (pinned.length === 0) return { repository, priority: Number.MAX_SAFE_INTEGER };
+    pinned.sort((a, b) => rank.get(a.id)! - rank.get(b.id)!);
+    return {
+      repository: {
+        ...repository,
+        workspaces: [
+          ...pinned.map((workspace) => ({ ...workspace, pinned: true })),
+          ...repository.workspaces.filter((workspace) => !rank.has(workspace.id)),
+        ],
+      },
+      priority: rank.get(pinned[0]!.id)!,
+    };
+  });
+  return projected.sort((a, b) => a.priority - b.priority).map(({ repository }) => repository);
 }
 
 export const WORKSPACE_SHORTCUT_COUNT = 9;
@@ -691,7 +711,7 @@ export function buildWorkspaceProgressTaskItems(args: {
         updatedAt: task.updatedAt,
       };
     })
-    // Status and attention lead; a pin only lifts a task within its status.
+    // Status and attention lead; most recent activity comes next.
     // Task History's manual order never applies here.
     .sort((left, right) => {
       const statusOrder = compareBridgeTaskStatus(left.status, right.status);
