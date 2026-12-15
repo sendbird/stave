@@ -1,3 +1,17 @@
+## [0.37.3](https://github.com/sendbird/stave/compare/v0.37.2...v0.37.3) (2026-12-15)
+
+### Changes
+
+- Keep the latest message visible when switching tasks. Preserve reading positions close to the bottom, and resume following new output when a long scrollbar drag returns to the bottom.
+- Fold completed chat activity while keeping active work and pending requests visible. Keep all plan steps in a collapsible panel, open published outputs in order, inspect charts and diagrams, and copy or export table selections with signed values intact.
+- Read task reports, prompts and wrapped messages more easily. Keep background command logs in place, align top-bar controls, and use Bridge to work through questions, approvals and blockers across workspaces.
+- Preview workspace cleanup, choose which workspaces to archive, and restore managed worktrees at the archived commit. Local MCP callers can search tasks across projects, list agents and recent runs, and restore eligible archives.
+- Keep delayed attachments in the originating draft, restore conversations with less work, and open pending questions or approvals directly. Codex users can opt into one idle context compaction and queue follow-ups while it runs.
+- Keep workspace guidance separate from user messages on supported Claude and Codex turns. Show Claude save warnings without turning successful replies into failures, and use Codex's reported tool timings when available.
+- Skip automatic reviews when merged-work evidence is verified, keep unresolved subagent progress visible, and use the bilingual guides to configure a shared skill folder.
+
+References: [#1166](https://github.com/sendbird/stave/pull/1166), [#1167](https://github.com/sendbird/stave/pull/1167), [#1168](https://github.com/sendbird/stave/pull/1168), [#1169](https://github.com/sendbird/stave/pull/1169), [#1170](https://github.com/sendbird/stave/pull/1170), [#1171](https://github.com/sendbird/stave/pull/1171), [#1172](https://github.com/sendbird/stave/pull/1172), [#1173](https://github.com/sendbird/stave/pull/1173), [#1174](https://github.com/sendbird/stave/pull/1174), [#1175](https://github.com/sendbird/stave/pull/1175), [#1176](https://github.com/sendbird/stave/pull/1176), [#1177](https://github.com/sendbird/stave/pull/1177), [#1178](https://github.com/sendbird/stave/pull/1178), [#1179](https://github.com/sendbird/stave/pull/1179), [#1180](https://github.com/sendbird/stave/pull/1180)
+
 ## [0.37.2](https://github.com/sendbird/stave/compare/v0.37.1...v0.37.2) (2026-12-14)
 
 ### Changes
