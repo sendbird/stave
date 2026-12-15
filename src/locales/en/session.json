@@ -821,7 +821,7 @@
       "command": "Running {{target}}",
       "search": "Searching {{target}}",
       "web": "Looking up {{target}}",
-      "tool": "Using {{tool}}"
+      "tool": "Using {{target}}"
     },
     "subagents": "Subagent results",
     "openChild": "Open task",

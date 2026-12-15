@@ -9,7 +9,7 @@ import {
   ChainOfThoughtTrigger,
 } from "@/components/ai-elements/chain-of-thought";
 import type { AssistantTraceEntry } from "@/components/session/message/assistant-trace-builder";
-import { resolveTraceActivity } from "@/components/session/message/trace-activity";
+import { resolveTraceActivity, resolveTraceSignal } from "@/components/session/message/trace-activity";
 import type { ToolUsePart } from "@/types/chat";
 
 const t = i18n.getFixedT("en") as AppTFunction;
@@ -84,8 +84,12 @@ describe("resolveTraceActivity", () => {
 
   test("a streaming thought, a running subagent and a running plan update count too", () => {
     expect(
-      resolveTraceActivity([{ kind: "reasoning", id: "r", parts: [], isStreaming: true }], t),
-    ).toBe("Thinking");
+      resolveTraceSignal([{ kind: "reasoning", id: "r", parts: [], isStreaming: true }], t),
+    ).toEqual({
+      kind: "reasoning",
+      label: "Thinking",
+      parts: [{ kind: "action", text: "Thinking" }],
+    });
     expect(
       resolveTraceActivity([{ kind: "reasoning", id: "r", parts: [], isStreaming: false }], t),
     ).toBeNull();
@@ -100,7 +104,9 @@ describe("resolveTraceActivity", () => {
         state: "input-available",
       },
     };
-    expect(resolveTraceActivity([subagent], t)).toBe("Map trace motion call sites");
+    expect(resolveTraceSignal([subagent], t)?.parts).toEqual([
+      { kind: "detail", text: "Map trace motion call sites" },
+    ]);
   });
 
   test("speaks Korean when the display language is Korean", () => {

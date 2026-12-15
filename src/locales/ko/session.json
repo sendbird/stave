@@ -784,7 +784,7 @@
       "command": "{{target}} 실행 중",
       "search": "{{target}} 검색 중",
       "web": "{{target}} 조회 중",
-      "tool": "{{tool}} 사용 중"
+      "tool": "{{target}} 사용 중"
     },
     "subagents": "하위 작업 결과",
     "openChild": "작업 열기",

@@ -363,6 +363,12 @@ for (const { locale, theme, density, width } of [
     const running = page.locator("#running").locator("..");
     const header = running.locator('button[data-trace-anchor="header"]');
     await expect(header).toHaveAttribute("aria-expanded", "false");
+    const command = "bun run test:ui-layout";
+    const action = locale === "ko" ? "실행 중" : "Running";
+    await expect(header).toHaveAccessibleName(locale === "ko" ? `${command} ${action}` : `${action} ${command}`);
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await expect(header.getByText(action, { exact: true })).not.toHaveCSS("animation-name", "none");
+    await expect(header.getByText(command, { exact: true })).toHaveCSS("animation-name", "none");
     const mark = header.locator('[data-stage="command"]');
     await expect(mark.locator(":scope > path")).toHaveCount(2);
     const bounds = await mark.evaluate((element) => {
