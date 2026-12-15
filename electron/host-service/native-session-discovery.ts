@@ -1,4 +1,3 @@
-import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
 import { resolveCommandCwd } from "../main/utils/command";
@@ -358,9 +357,7 @@ export function createNativeSessionDiscovery(args: {
     }
 
     const sessionsRoot = path.join(args.codexHome || path.join(homedir(), ".codex"), "sessions");
-    if (!existsSync(sessionsRoot)) {
-      return;
-    }
+    // The CLI may create its sessions directory after the first poll.
 
     const targetCwd = normalizeSessionCwd(args.cwd);
     let disposed = false;
