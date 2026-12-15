@@ -78,6 +78,28 @@ describe("conversation turn rail items", () => {
     });
   });
 
+  test("distinguishes an exact fit from overflow beyond a long whitespace run", () => {
+    const padding = " \t\n\u00a0".repeat(200);
+    const exact = "가".repeat(140);
+    expect(toConversationTurnPreviewText(exact + padding)).toBe(exact);
+    expect(toConversationTurnPreviewText(exact + padding + "끝")).toBe(
+      "가".repeat(139) + "…",
+    );
+    expect(toConversationTurnPreviewText(padding + "one" + padding + "two")).toBe(
+      "one two",
+    );
+    expect(toConversationTurnPreviewText(padding)).toBe("");
+  });
+
+  test("keeps a complete emoji at the truncation boundary or drops it entirely", () => {
+    for (const length of [137, 138]) {
+      const prefix = "a".repeat(length);
+      expect(toConversationTurnPreviewText(prefix + "😀" + "z".repeat(500))).toBe(
+        prefix + (length === 137 ? "😀…" : "…"),
+      );
+    }
+  });
+
   test("normalizes long previews without splitting a surrogate pair", () => {
     const preview = toConversationTurnPreviewText(
       `${"word ".repeat(27)}😀 trailing text`,

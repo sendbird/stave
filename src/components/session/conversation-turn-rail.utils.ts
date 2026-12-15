@@ -18,7 +18,18 @@ export interface ConversationTurnRailItem {
 export function toConversationTurnPreviewText(
   value: string | undefined,
 ): string {
-  const normalized = value?.replace(/\s+/g, " ").trim() ?? "";
+  if (!value) return "";
+
+  // Once the normalized prefix overflows, later text cannot change the preview.
+  // Long whitespace runs can hide the first visible characters beyond the cut.
+  const prefixLength = TURN_PREVIEW_MAX_LENGTH * 2;
+  let normalized = value.slice(0, prefixLength).replace(/\s+/g, " ").trim();
+  if (
+    normalized.length <= TURN_PREVIEW_MAX_LENGTH &&
+    value.length > prefixLength
+  ) {
+    normalized = value.replace(/\s+/g, " ").trim();
+  }
   if (normalized.length <= TURN_PREVIEW_MAX_LENGTH) {
     return normalized;
   }
