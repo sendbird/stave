@@ -26,6 +26,7 @@ const tool = (id: string, state: ToolUsePart["state"] = "output-available"): Too
 const secondInterim = "The retry path writes twice.";
 
 async function openTranscript(page: Page, options: {
+  activeTool?: ToolUsePart;
   /** Settings applied before the message arrives. */
   settings?: { showInterimMessages?: boolean; chatStreamingEnabled?: boolean };
   /** A second interim message between the reads and the late step. */
@@ -58,6 +59,7 @@ async function openTranscript(page: Page, options: {
       ...(options.secondInterim ? [{ type: "text" as const, text: secondInterim }] : []),
       tool("late", "input-available"),
       tool("failed", "output-error"),
+      ...(options.activeTool ? [options.activeTool] : []),
       { type: "text", text: options.writeLoss ? answer : `${answer}\n\n${"Result detail. ".repeat(600)}` },
       ...(options.writeLoss ? [{ type: "system_event" as const, content: "Claude transcript writes lost." }] : []),
     ],
@@ -450,6 +452,50 @@ for (const { locale, theme, density, width } of [
   });
 }
 
+
+for (const { kind, toolName, input, label } of [
+  {
+    kind: "subagent",
+    toolName: "Task",
+    input: { description: "Check narrow layouts", subagent_type: "Explore" },
+    label: "Check narrow layouts",
+  },
+  {
+    kind: "todo",
+    toolName: "TodoWrite",
+    input: { todos: [{ content: "Check narrow layouts", status: "in_progress" }] },
+    label: "Plan",
+  },
+]) {
+  test(`a live ${kind} signals progress without animating its title`, async ({ page }) => {
+    const message = await openTranscript(page, {
+      running: true,
+      activeTool: { type: "tool_use", toolName, toolUseId: kind, input: JSON.stringify(input), state: "input-available" },
+    });
+    const header = message.locator('[data-trace-anchor="header"]');
+    const activityLabel = header.locator("[data-trace-streaming-label]");
+    const icon = header.locator(`[data-stage="${kind}"]`);
+    await expect(activityLabel).toHaveText(label);
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await expect(icon).not.toHaveCSS("animation-name", "none");
+    expect(await activityLabel.evaluate((element) => element.getAnimations({ subtree: true }).length)).toBe(0);
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await expect(icon).toHaveCSS("animation-name", "none");
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await page.evaluate((id) => {
+      const store = window.__contentSearchFixtureStore;
+      const { activeTaskId, messagesByTask } = store.getState();
+      store.setState({ messagesByTask: {
+        ...messagesByTask,
+        [activeTaskId]: messagesByTask[activeTaskId].map((message) => message.id === id
+          ? { ...message, isStreaming: false, completedAt: "2026-11-22T10:01:30Z" }
+          : message),
+      } });
+    }, messageId);
+    await expect(icon).toHaveCount(0);
+    await expect(header.locator(".lucide-brain")).toBeVisible();
+  });
+}
 
 test("the live command cursor repeats and holds still under reduced motion", async ({ page }) => {
   await page.goto("/?stavePreview=trace-folding");

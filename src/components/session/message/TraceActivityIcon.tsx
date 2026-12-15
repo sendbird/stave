@@ -53,7 +53,9 @@ export function TraceActivityIcon({ kind = "reasoning" }: { kind?: TraceSignal["
   if (kind !== "search" && kind !== "read" && kind !== "edit" && kind !== "command") {
     const Icon = kind === "web" ? Globe : kind === "todo" ? ListChecks :
       kind === "subagent" || kind === "agent" ? Users : CircleDashed;
-    return <Icon {...props} size={controlIconSizes.md} />;
+    // These stages show a description or plan title, so the glyph carries the live cue.
+    const pulse = kind === "subagent" || kind === "todo";
+    return <Icon {...props} className={sx(styles.icon, pulse && styles.repeat, pulse && styles.line)} size={controlIconSizes.md} />;
   }
   return (
     <svg {...props} viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.25" strokeLinecap="round" strokeLinejoin="round">
