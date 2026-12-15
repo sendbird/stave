@@ -9,6 +9,7 @@ import { vars } from "@/components/aui/tokens/tokens.stylex";
 import { sx } from "@/components/aui/utils/stylex";
 import { applyCustomTheme, applyThemeClass, applyUiDensity } from "@/lib/themes/apply";
 import { BUILTIN_CUSTOM_THEMES } from "@/lib/themes/builtin-themes";
+import { buildAgentRunWorkflow } from "@/lib/agent-runs/agent-run";
 import type { AgentRunDetail } from "@/lib/agent-runs/api";
 import {
   createAgentRun,
@@ -57,6 +58,7 @@ import { PREVIEW_ANSWERED_APPROVAL, PREVIEW_HANDOFF_PROPOSAL, stubTaskHandoff, s
  * - `pending=approval|user_input` makes the live turn wait on the user.
  * - `older=question` (with `task=agent-run`) leaves an earlier turn's async
  *   question open while the live turn asks for an approval.
+ * - `run=automatic|reviewing` uses the built-in Agent workflow before or after Work reports.
  * - `run=usage-wait` (with `task=agent-run`) pauses the run for a usage limit
  * - `run=blocked-evidence` shows a stage blocked on an external dependency.
  *   that resets in two hours, with no live turn: the panel reads on hold.
@@ -92,6 +94,7 @@ const SHARED = params.get("shared");
 /** `older=question`, `run=usage-wait`, `restored=1`: see above. */
 const OLDER_QUESTION = params.get("older") === "question";
 const USAGE_WAIT = params.get("run") === "usage-wait";
+const AUTOMATIC = params.get("run") === "automatic" || params.get("run") === "reviewing";
 const BLOCKED_EVIDENCE = params.get("run") === "blocked-evidence";
 const RESTORED = params.get("restored") === "1";
 const CHANGELOG_WORKSPACE_ID = "task-panel-preview-ws-changelog";
@@ -399,7 +402,10 @@ const at = (minutes: number) => new Date(AGENT_RUN_START.getTime() + minutes * 6
 
 /** A real agent run from the request-to-PR starter, two stages in, so every surface reads it. */
 function agentRunDetail(): AgentRunDetail {
-  const workflow = createWorkflowFromStarter(findWorkflowStarter("request-to-pr")!, {
+  const working = params.get("run") === "automatic";
+  const workflow = AUTOMATIC ? buildAgentRunWorkflow({
+    agent: { name: "Implementer", permission: "auto" }, now: AGENT_RUN_START,
+  }) : createWorkflowFromStarter(findWorkflowStarter("request-to-pr")!, {
     now: AGENT_RUN_START,
     id: "workflow_task_panel_preview",
   });
@@ -409,6 +415,7 @@ function agentRunDetail(): AgentRunDetail {
       workspaceId: WORKSPACE_ID,
       leadTaskId: AGENT_RUN_TASK_ID,
       workflow,
+      ...(AUTOMATIC ? { origin: "agent" as const } : {}),
       assignment: "Add pagination to the /users API endpoint and open a PR.",
       consent: {
         checkIns: "plan-and-publishing",
@@ -430,7 +437,7 @@ function agentRunDetail(): AgentRunDetail {
   return {
     agentRun: {
       ...created.agentRun,
-      currentStageIndex: 1,
+      currentStageIndex: working ? 0 : 1,
       turnCount: 3,
       ...(USAGE_WAIT
         ? {
@@ -446,7 +453,7 @@ function agentRunDetail(): AgentRunDetail {
           }
         : {}),
     },
-    stages: [
+    stages: working ? [record(first!.id, { status: "running", startedAt: at(0) })] : [
       record(first!.id, {
         status: "completed",
         startedAt: at(0),
@@ -459,6 +466,7 @@ function agentRunDetail(): AgentRunDetail {
           evidence: [{ label: "Typecheck", kind: "check", command: "bun run typecheck" }],
           artifacts: [],
           acceptanceCriteria: [
+            ...(AUTOMATIC && first?.kind === "ai" ? [{ text: first.doneWhen, status: "met" as const }] : []),
             { text: "/users accepts limit and offset", status: "met" },
             { text: "The default page size is documented", status: "unverified" },
           ],
@@ -816,7 +824,7 @@ function seedStores(args: { task: string; pending: string | null; placement: str
     activeTaskId,
     ...(params.has("attention") ? { hasHydratedWorkspaces: true, activeSurface: { kind: "task", taskId: activeTaskId } } : {}),
     // Named like a real worktree, so the panel's caption reads as it does in the app.
-    workspaces: [{ id: WORKSPACE_ID, name: "sidebar-spacing", updatedAt: "2026-09-29T09:04:00.000Z" }],
+    workspaces: [{ id: WORKSPACE_ID, name: AUTOMATIC ? "users-api" : "sidebar-spacing", updatedAt: "2026-09-29T09:04:00.000Z" }],
     workspaceBranchById: { [WORKSPACE_ID]: "feat/sidebar-spacing" },
     workspaceDefaultById: { [WORKSPACE_ID]: false },
     workspacePathById: {
@@ -962,7 +970,7 @@ function seedStores(args: { task: string; pending: string | null; placement: str
 
   useWakeUpsStore.setState({
     workspaceId: WORKSPACE_ID,
-    byTask: {
+    byTask: AUTOMATIC ? {} : {
       [wakeUpTaskKey(WORKSPACE_ID, AGENT_RUN_TASK_ID)]: {
         wakeUp: {
           id: "wake-task-panel",

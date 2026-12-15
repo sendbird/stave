@@ -4,7 +4,7 @@
 
 When you assign work to an agent, one owner carries it through a **Work**
 stage. By default, Implementer, Lead, Supervisor, Debugger and UI Polisher get
-an independent review if they change files. A saved **workflow** defines its
+an independent review for unmerged source changes. A saved **workflow** defines its
 own stages, including any Stave actions such as opening a draft pull request
 or watching its checks. The run checks in at the points you choose under
 **Check in with me**, or when it needs you.
@@ -69,9 +69,14 @@ setting (Agents → the agent → **Workflow**, on **When behavior changes** by
 default) adds Work → Review → Fix review findings. Under **When behavior
 changes**, the Work agent assesses the verified result in its stage report
 and may recommend skipping independent review for verified low-risk answers,
-documentation and standalone previews. Source files, settings and agent
-instructions still require review. It recommends review when required, for changes that affect
-behavior or contracts, or when the result or verification is uncertain.
+documentation and standalone previews. Work can also recommend skipping
+Review and Fix when the whole result has already merged. Stave checks that
+the clean commit is in the history of the local tracking ref for the remote
+default branch. For squash or rebase merges it can also confirm a merged
+GitHub PR from the same repository and branch to that default branch with
+the exact same head commit. A push, pending merge or later edit does not
+qualify. Work recommends review for other source, settings, agent instruction
+or behavior changes, explicit review requests and uncertain results.
 Stave keeps Review if the assessment is missing, the workspace revision no
 longer matches, or required checks or sign-offs remain. After an independent review passes
 on the final revision, Stave skips the repair if no required checks or
@@ -176,9 +181,8 @@ its helpers on its own provider.
 2. Type the outcome, for example
    `Fix the billing table overflow on narrow screens.`, and send.
 3. The run starts at once. With more than one stage, the status line above the
-   composer shows the stage track and the Task panel's **Overview** tab names the
-   workflow (`Workflow: Work → Review → Fix review findings`) and lists each stage and its
-   report. A one-stage run shows the agent's own plan instead: its latest to-do
+   composer shows the stage track. Open **Overview → Run details** in the
+   Task panel for each stage and its report. A one-stage run shows the agent's own plan instead: its latest to-do
    list (Claude's to-do tool, Codex's plan updates) as **Plan 3/5 · Now: Run
    the checks** on the status line and Bridge, between turns too. Until the
    first plan arrives the line says **Planning…**. A single step counts.
@@ -229,8 +233,8 @@ and what still needs your sign-off, when the run counts as done (when that is
 more than the default "complete and verified"), the stages that ask first, and
 how attachments travel. The workspace is already in the
 bar under the composer. Details stays open or closed for every task until you
-change it, also after a restart. The Run panel keeps the current permissions, external actions,
-approval gates and completion checks visible. Select **Show rules** under
+change it, also after a restart. Open **Run details** in the Task panel for current permissions,
+external actions, approval gates and completion checks. Select **Show rules** under
 **What this run does** to see general approval and usage-reset guidance.
 **Hide rules** folds that guidance again. The four parts are
 
@@ -384,16 +388,17 @@ the turns used of the limit and what the agent run has spent, such as
 
 ### Agent run in the Task panel
 
-![Overview of a blocked run with stage progress, completion criteria and failure evidence](../screenshots/guide/en/agent-run-panel.png)
+![Task overview with the current command, an open condition and a decision with its reason](../screenshots/guide/en/agent-run-panel.png)
 
-The right rail's Task panel, while the task has an agent run. Its top says
-where the run stands in one line, what you need to do when it waits on you,
-the result or why it stopped, and the **Done when** lines still not met or not
-verified (**Still open**). Its **Overview** tab holds the steps (a task
-without a run shows its flow there):
+The Task panel shows the current action when available, requests for your
+input, results or blockers. **Still open** lists outstanding task conditions
+and checks. Routine instructions for Work, Review and Fix stay hidden unless
+the agent reports the condition as unmet or unverified.
 
-- The goal and the run's commands. The state and progress are not repeated:
-  the panel's top line states them and the stage list below names each stage.
+- **Overview** shows the assignment, plan and reported decisions with their
+  reasons. **Met criteria** expands to show completed checks.
+- **Run details** holds the run rules, stages, team limits and usage. A
+  blocked or stuck stage exposes recovery actions without opening this section.
 - **Done when**: the acceptance criteria, each **Met · checked by Stave** (a
   workspace check Stave ran and saw pass on the final work), **Met · agent
   reported**, **Not met** or **Not verified**. A workspace check criterion

@@ -89,6 +89,7 @@ export function AgentRunReportView({
   // A one-stage run's steps are its plan; a workflow's are its stages.
   const planItems = report.stages.length === 1 ? report.stages[0]!.plan : null;
   const plan = planItems && planItems.length > 0 ? planItems : null;
+  // Saved reports contain actual results, never pending stage placeholders.
   const open = report.acceptanceCriteria.filter((criterion) => criterion.status !== "met");
   const completedStages = report.stages.filter((stage) => stage.status === "completed").length;
   const duration = formatDuration(reportDurationMs(report));

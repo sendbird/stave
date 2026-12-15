@@ -472,6 +472,7 @@
     "sections": "Task records",
     "activity": "Activity",
     "steps": "Overview",
+    "runDetails": "Run details",
     "stageList": "Stage details",
     "criteriaList": "Completion criteria",
     "criteria": "{{met}} met · {{unmet}} unmet · {{unverified}} unverified",

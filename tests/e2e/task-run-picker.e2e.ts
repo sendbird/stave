@@ -29,3 +29,21 @@ for (const [lang, width, theme] of [["en", 320, "light"], ["ko", 384, "dark"]] a
     await expect(page.getByTestId("agent-run-panel")).toBeVisible();
   });
 }
+
+test("an earlier Agent run shows each decision once, including when its stage is expanded", async ({ page }) => {
+  await page.goto("/?stavePreview=task-panel&task=agent-run&run=reviewing&runHistory=1&lang=en");
+  await page.getByTestId("task-run-picker").getByRole("combobox").click();
+  await page.getByPlaceholder("Search by assignment or run ID").fill("earlier-pagination");
+  await page.getByRole("option").click();
+  await expect(page.getByTestId("task-linked-run")).toContainText("earlier-pagination");
+  const panel = page.getByRole("tabpanel");
+  await panel.getByRole("button", { name: "Run details" }).click();
+  for (const section of ["steps", "activity"]) {
+    if (section === "activity") await page.getByTestId("task-section-activity").click();
+    const work = panel.locator('button[aria-controls="agent-run-stage-work"]');
+    await work.click();
+    await expect(work).toHaveAttribute("aria-expanded", "true");
+    await expect(panel.getByText("Offset pagination", { exact: true })).toHaveCount(1);
+    await expect(panel.getByText("The client already sends page numbers.", { exact: true })).toHaveCount(1);
+  }
+});

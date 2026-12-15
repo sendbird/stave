@@ -462,6 +462,7 @@
     "sections": "작업 기록",
     "activity": "활동 기록",
     "steps": "작업 현황",
+    "runDetails": "실행 세부 정보",
     "stageList": "단계별 세부 정보",
     "criteriaList": "완료 조건 상세",
     "criteria": "{{met}}개 충족 · {{unmet}}개 미충족 · {{unverified}}개 미확인",

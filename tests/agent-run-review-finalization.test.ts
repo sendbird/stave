@@ -312,8 +312,20 @@ test("Work's receipt follows the review recommendation before the host observes 
   if (record.report?.outcome !== "complete") throw new Error("Expected report");
   record.facts!.changedPaths = ["src/main.ts"];
   expect(describeStageReportReceipt(aggregate)).not.toContain("Write a final reply");
-  record.facts = null;
+  const commit = "e".repeat(40);
+  record.report.workspaceRevision = { status: "known", revision: "published", cleanCommit: commit };
+  const expectPending = () => {
+    const receipt = describeStageReportReceipt(aggregate);
+    expect(receipt).not.toContain("Write a final reply");
+    expect(receipt).toContain("review decision is pending");
+  };
+  expectPending();
+  record.facts!.workspaceRevision = record.report.workspaceRevision;
+  expectPending();
+  record.facts!.mergedWorkCommit = commit;
   expect(describeStageReportReceipt(aggregate)).toContain("Write a final reply");
+  record.facts = null;
+  expectPending();
   record.report = { ...record.report, reviewAssessment: { recommendation: "review", reason: "Behavior changed." } };
   expect(describeStageReportReceipt(aggregate)).not.toContain("Write a final reply");
 });

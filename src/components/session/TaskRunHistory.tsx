@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { StepRail } from "@/components/aui/components/StepRail";
 import { AgentRunDecisionLog } from "@/components/agent-runs/AgentRunDecisionLog";
 import { AgentRunReportView } from "@/components/agent-runs/AgentRunReportView";
+import { TaskRunDecisions, TaskRunDetails } from "@/components/agent-runs/TaskRunProgress";
 import { StageCard } from "@/components/agent-runs/StageCard";
 import { StageTrack } from "@/components/agent-runs/StageTrack";
 import { useTranslation } from "@/i18n";
@@ -56,6 +57,7 @@ export function TaskRunHistory({ detail, section }: { detail: AgentRunDetail; se
     return report ? <AgentRunReportView report={report} agentOrigin={hasAgentOrigin(agentRun)} />
       : <span>{t("taskPanel.noReport")}</span>;
   }
+  const agentOverview = section === "steps" && hasAgentOrigin(agentRun);
   const rows = projectAgentRunStages(detail, new Date(agentRun.updatedAt));
   const status = describeAgentRunStatus(detail, null);
   return (
@@ -64,12 +66,15 @@ export function TaskRunHistory({ detail, section }: { detail: AgentRunDetail; se
         <>
           <strong>{agentRun.assignment}</strong>
           <span>{[status.label, status.reason, formatDateTime(agentRun.updatedAt)].filter(Boolean).join(" · ")}</span>
-          <StageTrack rows={rows} paused={agentRun.state === "paused"} size="md" showPercent={false} />
+          {agentOverview ? <TaskRunDecisions detail={detail} /> : null}
         </>
       ) : <AgentRunDecisionLog detail={detail} />}
-      <StepRail density="compact" role="list">
-        {rows.map((row) => <StageCard key={row.stage.id} row={row} last={row.index === rows.length - 1} />)}
-      </StepRail>
+      <TaskRunDetails required={!agentOverview}>
+        {section === "steps" ? <StageTrack rows={rows} paused={agentRun.state === "paused"} size="md" showPercent={false} /> : null}
+        <StepRail density="compact" role="list">
+          {rows.map((row) => <StageCard key={row.stage.id} row={row} decisionsShownAbove={agentOverview} last={row.index === rows.length - 1} />)}
+        </StepRail>
+      </TaskRunDetails>
     </>
   );
 }

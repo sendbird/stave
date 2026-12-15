@@ -617,6 +617,7 @@
     "teamDetail": "This run and its helper Agents took {{value1}} turns together without finishing, so Stave stopped it as a likely loop.",
     "helperTeamDetail": "Stave stopped this helper to keep a turn for the parent run to integrate results.",
     "reviewPassed": "Skipped: the independent review passed, the workspace is unchanged, and no required verification remains.",
+    "workMerged": "Skipped after required checks. Commit {{commit}} has already merged into the default branch.",
     "workUnchanged": "Skipped: the work changed no files, so there was no change for the independent review to check, and no required verification remains.",
     "workAssessment": "Skipped after required verification. Work's review assessment: {{reason}}",
     "publicationNeedsCurrentCheck": "Required workspace checks no longer verify the current files. Stave stopped before the next remote update. Restore the checked work before retrying, or start a new run to verify the changed work.",

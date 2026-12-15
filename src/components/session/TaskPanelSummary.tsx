@@ -9,6 +9,8 @@ import { StateMark } from "@/components/aui/components/StateMark";
 import { vars } from "@/components/aui/tokens/tokens.stylex";
 import { sx } from "@/components/aui/utils/stylex";
 import { focusRing } from "@/components/aui/recipes/focus-ring";
+import { hasAgentOrigin } from "@/lib/agent-runs/agent-run";
+import { agentRunStyles } from "@/components/agent-runs/agent-runs.styles";
 import { AgentRunDoneWhen } from "@/components/agent-runs/AgentRunDoneWhen";
 import { describeSignOffQuestion } from "@/components/agent-runs/SignOffCard";
 import type { AgentRunDetail } from "@/lib/agent-runs/api";
@@ -41,6 +43,9 @@ export function TaskPanelSummary(props: {
   useTranslation();
   const { view, taskId, workspaceId } = props;
   const status = view.status;
+  const agentWorking = status?.state === "working" && !view.pastTurnAt && hasAgentOrigin(props.agentRun?.agentRun);
+  const activity = status?.state === "working" && !view.pastTurnAt && props.activityNow !== TASK_USER_STATE_LABELS.working
+    ? props.activityNow : null;
   return (
     <div className={sx(styles.root)}>
       {props.historical ? <strong className={sx(styles.text)}>{i18n.t("session:taskPanel.currentTask")}</strong> : null}
@@ -56,23 +61,23 @@ export function TaskPanelSummary(props: {
           </Button>
         </div>
       ) : null}
-      <p className={sx(styles.state)} data-testid="task-state" data-task-state={status?.state}>
+      <p className={sx(styles.state, agentWorking && !activity && agentRunStyles.visuallyHidden)} data-testid="task-state" data-task-state={status?.state}>
         {/* Only the state is announced; the step beside it changes too often to read out. */}
         <span role="status" className={sx(styles.stateWord)}>
           {status ? (
             <StateMark
               state={taskUserStateToWorkState(status)}
               size="md"
-              showLabel
+              showLabel={!agentWorking}
               label={TASK_USER_STATE_LABELS[status.state]}
             />
           ) : (
             <span className={sx(styles.muted)}>{i18n.t("session:taskPanel.notStarted")}</span>
           )}
         </span>
-        {status?.state === "working" && props.activityNow && !view.pastTurnAt ? (
-          <span className={sx(styles.activityNow)} data-testid="task-state-activity" title={props.activityNow}>
-            {props.activityNow}
+        {activity ? (
+          <span className={sx(styles.activityNow)} data-testid="task-state-activity" title={activity}>
+            {activity}
           </span>
         ) : null}
       </p>

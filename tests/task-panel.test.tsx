@@ -5,6 +5,9 @@ import { selectTaskPanelWorkspaceLabel, TaskPanel, TaskPanelView } from "@/compo
 import { TaskPanelEmpty } from "@/components/session/TaskPanelEmpty";
 import { buildTaskPanelStatus } from "@/components/session/task-panel-state";
 import { openTaskInspection } from "@/components/session/task-inspection-navigation";
+import { AGENT_RUN_DEFAULT_DONE_WHEN, buildAgentRunWorkflow } from "@/lib/agent-runs/agent-run";
+import type { AgentRunDoneWhenLine } from "@/lib/agent-runs/agent-run-status";
+import { taskPanelCriteria } from "@/lib/agent-runs/task-panel-criteria";
 import type { AgentRunDetail } from "@/lib/agent-runs/api";
 import type { TurnHistoryEntry } from "@/lib/providers/turn-history";
 import { untitledTaskTitle } from "@/lib/task-context/attached-task-context";
@@ -15,7 +18,9 @@ import {
 } from "@/lib/right-rail-panels";
 import { useAppStore } from "@/store/app.store";
 import type { ChatMessage } from "@/types/chat";
-import { agentRunDetail, agentRunFixture } from "./fixtures/agent-run-fixtures";
+import { TaskRunHistory } from "@/components/session/TaskRunHistory";
+import { buildAgentRunReport } from "@/lib/agent-runs/report";
+import { AGENT_RUN_NOW, COMPLETE_REPORT, agentRunDetail, agentRunFixture } from "./fixtures/agent-run-fixtures";
 
 const WORKSPACE_ID = "ws-1";
 const TASK_ID = "task-1";
@@ -493,4 +498,61 @@ test("only a link to the same task in the same workspace may show a run", async 
   expect(matchesTaskRun(detail, workspaceId, "other", id)).toBe(false);
   expect(matchesTaskRun(detail, "other", leadTaskId, id)).toBe(false);
   expect(matchesTaskRun(detail, workspaceId, leadTaskId, "other")).toBe(false);
+});
+
+test("Agent overview keeps task conditions and recovery actions visible without the routine checklist", () => {
+  const workflow = buildAgentRunWorkflow({
+    agent: { name: "Lead", permission: "auto" }, now: new Date(), doneWhen: "CSV export handles quotes",
+  });
+  const detail = agentRunDetail(agentRunFixture({ workflow }));
+  detail.agentRun.origin = "agent";
+  const record = detail.stages[0]!;
+  record.status = "running";
+  expect(status({ agentRun: detail }).remaining.map(line => line.text)).toEqual(["CSV export handles quotes"]);
+  const overview = render({ agentRun: detail, repositoryPath: "/tmp/repo" });
+  expect(overview).not.toContain("task-section-subagents");
+  expect(overview).not.toContain("task-section-background");
+  expect(overview).not.toContain("Retry stage");
+  record.status = "blocked";
+  record.blockReason = "agent-blocked";
+  record.detail = "Provide a sample billing file";
+  const blocked = render({ agentRun: detail });
+  expect(blocked).toContain("Provide a sample billing file");
+  expect(blocked).toContain("Retry stage");
+  expect(blocked).toContain("Skip stage");
+});
+
+test("a built-in condition stays visible for failures, checks and explicit requirements", () => {
+  const workflow = buildAgentRunWorkflow({ agent: { name: "Lead", permission: "auto" }, now: new Date() });
+  const { agentRun } = agentRunFixture({ workflow });
+  const pending: AgentRunDoneWhenLine = { text: AGENT_RUN_DEFAULT_DONE_WHEN, status: "unverified", label: "Not verified", stageFallback: true };
+  expect(taskPanelCriteria(agentRun, [pending])).toEqual([pending]);
+  agentRun.origin = "agent";
+  const failed: AgentRunDoneWhenLine = { ...pending, status: "unmet" };
+  const checked: AgentRunDoneWhenLine = { ...pending, checks: { passed: [], scripts: ["test"], total: 1, mode: "all" } };
+  expect(taskPanelCriteria(agentRun, [pending, failed, checked])).toEqual([failed, checked]);
+  agentRun.workflow.stages[0]!.acceptanceCriteria = [{ text: pending.text, required: true }];
+  expect(taskPanelCriteria(agentRun, [pending])).toEqual([pending]);
+});
+
+test("an unverified default condition is visible in the task and its saved report only after it is reported", () => {
+  const workflow = buildAgentRunWorkflow({ agent: { name: "Lead", permission: "read-only" }, now: AGENT_RUN_NOW });
+  const detail = agentRunDetail(agentRunFixture({ workflow }));
+  detail.agentRun.origin = "agent";
+  expect(status({ agentRun: detail }).remaining).toEqual([]);
+  detail.agentRun.state = "completed";
+  detail.stages[0]!.status = "completed";
+  detail.stages[0]!.report = {
+    ...COMPLETE_REPORT,
+    acceptanceCriteria: [{ text: AGENT_RUN_DEFAULT_DONE_WHEN, status: "unverified", required: true }],
+  };
+  detail.report = buildAgentRunReport({
+    aggregate: detail, endedAt: AGENT_RUN_NOW,
+    workspace: { branch: null, branchPushed: false, openPullRequest: null },
+  });
+  expect(status({ agentRun: detail }).remaining).toMatchObject([
+    { text: AGENT_RUN_DEFAULT_DONE_WHEN, status: "unverified" },
+  ]);
+  const outputs = renderToStaticMarkup(createElement(TaskRunHistory, { detail, section: "outputs" }));
+  expect(outputs).toContain(AGENT_RUN_DEFAULT_DONE_WHEN);
 });

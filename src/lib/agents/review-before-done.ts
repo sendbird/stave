@@ -5,7 +5,7 @@
  * It is one Agent setting, not a workflow the user has to assemble:
  * `buildAgentRunWorkflow` (`src/lib/agent-runs/agent-run.ts`) composes the
  * three stages when the run starts. Under `behavior-changes`, Work assesses
- * the result, and verified low-risk work can finish without review and repair.
+ * the result. Verified low-risk or merged work can finish without review and repair.
  */
 import type { AgentConfig, ReviewBeforeDone } from "./schema";
 import type { WorkflowStage } from "@/lib/workflows/schema";
@@ -37,7 +37,7 @@ export function offersReviewBeforeDone(agent: Partial<Pick<AgentConfig, "permiss
 
 // i18n-ignore: model-facing stage text; the stage titles are localized for display by `stage-display.ts`.
 const COMMIT_FOR_REVIEW: Record<Exclude<ReviewBeforeDone, "off">, string> = {
-  "behavior-changes": "Commit only the assignment's repository changes, run final checks on that commit this turn, and report starting and final commits. Do not create an empty commit. In the stage report, set reviewAssessment with recommendation (review or skip) and reason. Review source, settings, agent instructions, behavior changes and uncertain work. A no-file result can still warrant review. Only skip verified low-risk answers, documentation or previews.",
+  "behavior-changes": "Commit only the assignment's repository changes, run final checks on that commit this turn, and report starting and final commits. Do not create an empty commit. In the report set reviewAssessment (review or skip) with a reason. If review is explicitly requested or work is uncertain, recommend review. Otherwise skip verified low-risk answers, docs or previews, or work fully merged into the default branch (cite merge and commit). Review other source, settings, agent instruction and behavior changes. A no-file result can still warrant review.",
   always: "If this assignment changes repository files, commit only its changes, then run the final checks on that commit yourself in the reporting turn (later commits make checks stale), and name the actual starting commit and the resulting commits in your report. For research or an answer, identify the conclusions, sources and artifacts to review; do not create an empty commit. A Reviewer checks the assignment's result next.",
 };
 

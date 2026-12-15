@@ -6,7 +6,7 @@ import { TaskRunPicker } from "./TaskRunPicker";
 import { TaskTurnPlan } from "./TaskTurnPlan";
 import { i18n, useTranslation } from "@/i18n";
 import * as stylex from "@stylexjs/stylex";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { vars } from "../aui/tokens/tokens.stylex";
 import { sx } from "../aui/utils/stylex";
@@ -26,7 +26,8 @@ import { useAppStore } from "@/store/app.store";
 import type { AppState } from "@/store/app-store.types";
 import { useBridgeAgentRunsStore } from "@/store/bridge-agent-runs-store";
 import { useAgentRunsStore, useTaskAgentRun } from "@/store/agent-runs-store";
-import { BackgroundTasksSection } from "./BackgroundTasksSection";
+import { hasAgentOrigin } from "@/lib/agent-runs/agent-run";
+import { BackgroundTasksSection, useTaskBackground } from "./BackgroundTasksSection";
 import { TaskResultReviews } from "./TaskResultReviews";
 import { SubagentsSection } from "./SubagentsSection";
 import { TaskPanelEmpty } from "./TaskPanelEmpty";
@@ -159,6 +160,9 @@ export function TaskPanelView(props: {
   useTranslation();
   const { workspaceId, taskId, repositoryPath, agentRun } = props;
   const history = useTaskTurnHistory(workspaceId, taskId);
+  const hasBackground = useTaskBackground(taskId).rows.length > 0;
+  const agentMode = hasAgentOrigin(agentRun?.agentRun);
+  const workspaceLabel = agentMode && props.workspaceLabel === props.taskTitle ? "" : props.workspaceLabel;
   const [selectedTurnId, setSelectedTurnId] = useState<string | null>(null);
   const taskKey = JSON.stringify([workspaceId, taskId]);
   const [section, setSection] = useState<TaskPanelSection>(() => lastSections.get(taskKey) ?? "steps");
@@ -242,15 +246,15 @@ export function TaskPanelView(props: {
       <div className={sx(styles.body)} data-testid="task-panel-scroll">
         <p
           className={sx(styles.caption)}
-          title={[props.taskTitle, props.workspaceLabel].filter(Boolean).join(" · ")}
+          title={[props.taskTitle, workspaceLabel].filter(Boolean).join(" · ")}
         >
           <span className={sx(styles.captionTitle)}>{props.taskTitle}</span>
-          {props.workspaceLabel ? (
+          {workspaceLabel ? (
             <>
               {" "}
               <span aria-hidden="true" className={sx(styles.captionSeparator)}>·</span>
               {" "}
-              <span className={sx(styles.captionWorkspace)}>{props.workspaceLabel}</span>
+              <span className={sx(styles.captionWorkspace)}>{workspaceLabel}</span>
             </>
           ) : null}
         </p>
@@ -318,11 +322,12 @@ export function TaskPanelView(props: {
                 )}
                 <WakeUpSection workspaceId={workspaceId} taskId={taskId} />
                 {(["subagents", "background"] as const).map((name) => {
+                  if (agentMode && (name === "background" ? !hasBackground : !repositoryPath)) return null;
                   const open = expanded[name];
                   const Mark = name === "background" ? Terminal : Network;
                   const Chevron = open ? ChevronDown : ChevronRight;
                   const label = name === "background" ? i18n.t("session:backgroundTasks.title") : i18n.t("session:taskPanel.subagents");
-                  return (
+                  const group = (content: ReactNode) => (
                     <div className={sx(styles.group)} key={name}>
                       <Button
                         variant="quiet"
@@ -334,17 +339,16 @@ export function TaskPanelView(props: {
                       >
                         <Mark aria-hidden />{label}<Chevron aria-hidden />
                       </Button>
-                      {open ? (
-                        <section aria-label={label}>
-                          {name === "background" ? (
-                            <BackgroundTasksSection workspaceId={workspaceId} taskId={taskId} />
-                          ) : repositoryPath ? (
-                            <SubagentsSection workspaceId={workspaceId} taskId={taskId} repositoryPath={repositoryPath} readOnly={props.managed} />
-                          ) : <p className={sx(styles.notice)}>{i18n.t("session:taskPanel.taskPanelView")}</p>}
-                        </section>
-                      ) : null}
+                      {open ? <section aria-label={label}>{content}</section> : null}
                     </div>
                   );
+                  if (name === "background") return group(<BackgroundTasksSection workspaceId={workspaceId} taskId={taskId} />);
+                  if (!repositoryPath) return group(<p className={sx(styles.notice)}>{i18n.t("session:taskPanel.taskPanelView")}</p>);
+                  const agents = (
+                    <SubagentsSection key={name} workspaceId={workspaceId} taskId={taskId} repositoryPath={repositoryPath}
+                      readOnly={props.managed} renderGroup={agentMode ? group : undefined} />
+                  );
+                  return agentMode ? agents : group(agents);
                 })}
               </>
             )}

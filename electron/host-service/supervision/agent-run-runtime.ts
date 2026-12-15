@@ -6,7 +6,7 @@ import { REPLY_QUEUE_EVENT_KIND, pendingQueuedReplies, replyQueueEvent, type Que
 import { describeDelegationQueueHold, type DelegationQueueHold } from "../../../src/lib/runs/delegated-task";
 import { buildTarsRunCommand } from "../tars-ownership";
 import { hasInheritedWorkspaceChecks, unmetInheritedWorkspaceChecks, unreportedStageCriteria } from "../../../src/lib/agent-runs/acceptance";
-import { describeStageReportReceipt, isPinnedReviewerStage, matchingIndependentReview, skippableWorkReviewStage } from "../../../src/lib/agent-runs/review-finalization";
+import { describeStageReportReceipt, isPinnedReviewerStage, matchingIndependentReview, skippableWorkReviewStage, workMergeCandidate } from "../../../src/lib/agent-runs/review-finalization";
 import type { IndependentReview } from "../../../src/lib/agent-runs/domain";
 import type { RunQuestionAnswer } from "../run-question-answer";
 import { admitWorkspaceCheck } from "./workspace-check-admission";
@@ -319,6 +319,7 @@ export interface AgentRunRuntimeDependencies extends WorkspaceCheckDependencies,
     taskId: string;
     cwd: string | null;
     startHeadSha: string | null;
+    checkMergedCommit?: string;
     turnIds: ReadonlySet<string>;
     currentTurnId?: string;
   }) => Promise<StageFacts>;
@@ -1321,6 +1322,7 @@ export function createAgentRunRuntime(deps: AgentRunRuntimeDependencies): AgentR
     try {
       const cwd = await prepareRunTurn(signal, () => deps.resolveWorkspacePath(agentRun.workspaceId));
       facts = await prepareRunTurn(signal, () => deps.collectStageFacts({
+        checkMergedCommit: workMergeCandidate(aggregate),
         workspaceId: agentRun.workspaceId,
         taskId: agentRun.leadTaskId,
         cwd,

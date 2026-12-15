@@ -294,7 +294,8 @@ is cut short; hover the line to read all of it.
    run waits for a usage reset, PR checks or a set time, needs nobody and
    resumes on its own), `Waiting for you`, `Blocked`, `Finished` or `Stopped`.
    While it works, the same line adds the step the turn is running now, such
-   as `Run command · bun test`, cut short when long. One function decides the
+   as `Run command · bun test`, cut short when long. Agent mode shows the
+   current action when available and keeps the Working label for screen readers. One function decides the
    state from the live turn, an open question or approval, the
    [agent run](agent-runs.md) and how the last turn ended, so the panel never
    shows a finished run next to a failed turn. With no live turn it follows the
@@ -313,11 +314,12 @@ is cut short; hover the line to read all of it.
    it stopped, why; when blocked, why it cannot go on; while `Waiting`, what it
    waits for and when it resumes.
 4. **Still open**: the run's completion conditions that are not met or not
-   verified yet. Met ones are not repeated here.
+   verified yet. Routine Agent instructions are hidden unless reported as
+   unmet or unverified. Met conditions are omitted.
 5. Three tabs: **Overview**, **Outputs** and **Activity**.
 
-**Overview** opens first. It shows the task plan or run stages and completion
-criteria. Expand **Subagents** or **Background** to see their work. Use
+**Overview** opens first. It shows the task plan and reported decisions
+with their reasons. Open **Run details** for Agent stages and rules. Expand **Subagents** or **Background** to see their work. Use
 **Outputs** for saved results. The **Turn** picker in **Activity** lets you
 inspect earlier turns without changing the run in **Overview** or **Outputs**.
 Outstanding requests remain above the tabs.

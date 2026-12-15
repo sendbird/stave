@@ -19,7 +19,7 @@ import { useNow } from "./useAgentRun";
 import { agentRunResultStyles as styles } from "./agent-run-result.styles";
 import { agentRunStyles } from "./agent-runs.styles";
 
-function ResultChecks({ result }: { result: AgentRunResult }) {
+export function ResultChecks({ result }: { result: Pick<AgentRunResult, "doneWhen" | "staveChecks"> }) {
   useTranslation();
   const met: AgentRunResult["doneWhen"] = [];
   const pending: AgentRunResult["doneWhen"] = [];

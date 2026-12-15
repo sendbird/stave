@@ -316,7 +316,7 @@ Use **Next loaded restore point** in a turn preview to visit saved snapshots. Th
 
 Screens: [Queue and usage limit](https://github.com/sendbird/stave/blob/main/docs/screenshots/guide/en/queue-usage-limit.png)
 
-**Task panel**: the right rail's Task panel is one screen. Its first line is the task's state, one of **Working** (followed by the step it runs now, such as `Run command · bun test`), **Waiting** (a run waits for a usage reset, PR checks or a set time; nobody has to act, and the panel says when it resumes), **Waiting for you**, **Blocked**, **Finished** or **Stopped**. Below it: what you need to do (only while a question, approval or sign-off waits, with **Answer** or **Review request**), the result (the pull request, the files changed with **Review changes**, which opens the same files the count names, and **Show answer**) or why it stopped, and the completion conditions still open. The panel opens on **Overview** with the plan or run stages and completion criteria. Expand **Subagents** or **Background** here. **Outputs** holds saved results. Use the **Turn** picker in **Activity** to inspect an earlier turn without changing the run in the other two tabs. Requests stay above the tabs. The **Agent tree** folds branch by branch and moves with the arrow keys. In the conversation, a tool call's arguments and output each have **Copy**, and long output scrolls inside a fixed height with a line count under it.
+**Task panel**: the right rail's Task panel is one screen. Its first line is the task's state, one of **Working** (followed by the step it runs now, such as `Run command · bun test`), **Waiting** (a run waits for a usage reset, PR checks or a set time; nobody has to act, and the panel says when it resumes), **Waiting for you**, **Blocked**, **Finished** or **Stopped**. Below it: what you need to do (only while a question, approval or sign-off waits, with **Answer** or **Review request**), the result (the pull request, the files changed with **Review changes**, which opens the same files the count names, and **Show answer**) or why it stopped, and the completion conditions still open. In Agent mode, the current action replaces the visible **Working** label. **Overview** shows the assignment, plan and decisions with their reasons. Expand **Subagents** or **Background** here. **Outputs** holds saved results. Use the **Turn** picker in **Activity** to inspect an earlier turn without changing the run in the other two tabs. Requests stay above the tabs. The **Agent tree** folds branch by branch and moves with the arrow keys. In the conversation, a tool call's arguments and output each have **Copy**, and long output scrolls inside a fixed height with a line count under it.
 
 Tool icons indicate the action. A browser window marks a page check and a folder marks a workspace lookup. Expand a tool call in the conversation to inspect its result. **Read** shows the path and any reported range. Select the path to open the file at the reported starting line. **Grep** and **Glob** turn recognized results into file links and count matches beyond the first 50. Results in other formats stay as text. Expand JSON objects and arrays to inspect their fields, or choose **Copy raw output** to copy the recorded JSON. Bash output and its copy omit terminal control sequences.
 
@@ -500,7 +500,7 @@ Main settings under **How it runs**:
 | -------------------- | ---------------------------------------------- | --------------------------------------------------------- |
 | Permission           | Auto and others                                | Saved settings alone do not predict approval prompts. Check the provider and execution mode. |
 | Check in with me     | Only when stuck (default), Before publishing, Every stage | When the run waits for your confirmation between stages |
-| Review before done   | When behavior changes (default), Always, Off   | Source and configuration changes go to independent review. Verified low-risk work with no file changes or only documentation and previews can finish in Work. |
+| Review before done   | When behavior changes (default), Always, Off   | Source and settings changes get reviewed unless Stave confirms they already merged into the default branch. Verified low-risk answers, docs and previews can also finish in Work. |
 
 ## Stages of a run
 
@@ -509,7 +509,7 @@ Work | Does the work against the instructions and done-when conditions.
 Review | Another agent reviews the changes read-only.
 Fix | Fixes what the review found. A fix that changed files goes back to Review once. A confirmed first independent review limits the scope to the fixes. Otherwise the Reviewer checks the original work too.
 ! Done check | Stave runs the workspace check command itself and confirms it passes.
-@caption Source and configuration changes go to independent review. Verified low-risk work with no file changes or only documentation and previews can finish in Work.
+@caption Source and settings changes get reviewed unless Stave confirms they already merged into the default branch. Verified low-risk answers, docs and previews can also finish in Work.
 ```
 
 New assignments select up to eight in-turn agents in the configured order. Editing a worker’s behavior or archiving it removes it from later turns. Reassign to use a new version. Unless you choose another workspace, Shipper validates the current workspace, opens a draft PR and watches CI. Request review readiness and auto-merge separately.
@@ -533,8 +533,7 @@ For a code flow, Researcher can show the normal and failure paths with sources a
 
 To compare two UI proposals, ask UI Polisher for interactive previews with the same example data and one task to try in both, such as finding a pending decision. Its recommendation should explain what you can find or do in each preview.
 
-By default a change to files gets an independent review, with a fix stage
-for findings. The Run checks the assignment's completion criteria at the end.
+Under the default setting, Work can recommend skipping Review and Fix for merged changes. Stave checks the exact clean commit against the remote default branch or a merged GitHub PR. New changes, uncertain merge status or outstanding checks or approvals keep the review in place. The Run checks the assignment's completion criteria at the end.
 Only an AI stage followed by another AI stage may leave criteria it adds for
 later stages. The stage before a Stave action must meet the criteria it adds.
 Each stage still reports its result and meets its own configured requirements.
@@ -587,12 +586,12 @@ An agent reports a block when a specific prerequisite prevents progress. For an 
 The run line above the composer shows the buttons that fit: **Retry**, **Resume**, **Resume now**, **Continue**, **Stop**, and **Take control** (ends the run and continues as a normal chat on the same model). On a run Tars holds, marked **Tars**, **Stop** (here, in the composer or with Esc) halts that turn and holds the run instead of cancelling it; Tars still owns the work and goes on after your next turn in the task, or when you resume. **Take control** is Tars's take over, the only control that hands the work to you; it keeps the run paused for you.
 The result summary uses your chat message font size, including the preview and expanded text. The result card below the conversation shows unmet and unverified conditions. Expand **Met criteria** to see the evidence for completed checks. Select **Full summary** to read a long stage summary.
 
-The Task panel's top shows the run's state and the **Done when** lines still open; its **Overview** tab shows **What this run does**, **Done when**, **Team limits** and stage cards (**Retry stage**, **Skip stage**).
+The Task panel lists outstanding task conditions under **Still open**. Default conditions appear only when the agent reports them as unmet or unverified. Under **Overview**, expand **Met criteria** to check the evidence or **Run details** to inspect stages, permissions, team limits and usage. Blocked and stuck stages show recovery actions directly.
 
-Select **Show rules** under **What this run does** for general approval rules and usage resets. The current permissions and required approvals stay visible.
+Select **Show rules** under **What this run does** for general approval rules and usage resets.
 
 Each done-when condition shows **Met · checked by Stave**, **Met · agent reported**, **Not met** or **Not verified**.
-In Overview, select the stage indicator to expand its details. With four or more completion criteria, the panel summarizes how many are met, unmet and unverified. Search earlier runs of this task and open one in a read-only view. Select **Current task** to return.
+Search earlier runs of this task and open one in a read-only view. Select **Current task** to return.
 
 Screens: [Run in the Task panel](https://github.com/sendbird/stave/blob/main/docs/screenshots/guide/en/agent-run-panel.png) · [Stage sign-off card](https://github.com/sendbird/stave/blob/main/docs/screenshots/guide/en/run-sign-off.png)
 
