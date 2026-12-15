@@ -64,6 +64,9 @@ const SCROLL_DEBUG_STORAGE_KEY = "stave:debug:conversation-scroll";
 // Threshold must exceed the bottom gap so the padding zone is always considered
 // "at bottom" — otherwise auto-scroll disengages while still in the gap area.
 const AT_BOTTOM_THRESHOLD = Math.max(32, VIRTUAL_LIST_BOTTOM_GAP + 8);
+// Zoom can leave up to two CSS pixels between rounded dimensions and the
+// browser's clamped scroll offset.
+const BOTTOM_ROUNDING_TOLERANCE_PX = 2;
 
 function isConversationScrollDebugEnabled() {
   if (typeof window === "undefined") {
@@ -400,7 +403,9 @@ export function ConversationContent(props: ConversationContentProps) {
     scope: forceScrollScopeKey,
     key: forceScrollKey,
   });
+  const lastScrollTopRef = useRef(0);
   const markUserScrollIntent = () => {
+    lastScrollTopRef.current = containerRef.current?.scrollTop ?? 0;
     userScrollIntentUntilRef.current = Date.now() + 1_500;
   };
   const disclosureAnchorFrameRef = useRef<number | null>(null);
@@ -619,14 +624,19 @@ export function ConversationContent(props: ConversationContentProps) {
       onScroll={(event) => {
         const target = event.currentTarget;
         if (!isMeasurableScrollContainer(target)) return;
-        const distance =
-          target.scrollHeight - target.scrollTop - target.clientHeight;
+        const scrollTop = target.scrollTop;
+        const movedUp = scrollTop < lastScrollTopRef.current;
+        lastScrollTopRef.current = scrollTop;
+        const distance = getDistanceFromBottom(target);
+        const hasUserScrollIntent = Date.now() <= userScrollIntentUntilRef.current;
         const nextAtBottom = distance < AT_BOTTOM_THRESHOLD;
         setAtBottom(nextAtBottom);
-        if (distance <= 0) {
+        // Use the rounding allowance when arriving at the bottom. Movement
+        // away from it during a gesture can also be this small.
+        if (distance <= BOTTOM_ROUNDING_TOLERANCE_PX && !(hasUserScrollIntent && movedUp)) {
           userScrollIntentUntilRef.current = 0;
           setStickToBottom(true);
-        } else if (Date.now() <= userScrollIntentUntilRef.current) {
+        } else if (hasUserScrollIntent) {
           // Layout measurement and programmatic restoration also emit trusted
           // scroll events. Only an actual wheel/touch/scrollbar/keyboard gesture
           // may stop following, even before it crosses the button threshold.
@@ -634,13 +644,12 @@ export function ConversationContent(props: ConversationContentProps) {
         } else if (nextAtBottom) {
           setStickToBottom(true);
         }
-
         if (onScrollPositionChange) {
           const report = {
             scope: scrollScopeKey,
             handler: onScrollPositionChange,
             args: {
-              scrollTop: target.scrollTop,
+              scrollTop,
               container: target,
               atBottom: nextAtBottom,
             },

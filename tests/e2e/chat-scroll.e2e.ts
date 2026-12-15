@@ -978,6 +978,27 @@ test("a scrollbar gesture that starts near the bottom preserves the reading posi
   await expectScrollAnchor(transcript, anchor);
 });
 
+test("streamed growth follows a return to the bottom at 110% zoom", async ({ page }) => {
+  await page.goto("/tests/e2e/fixtures/conversation-scroll-zoom.html");
+  const transcript = page.getByTestId("zoomed-transcript");
+  const bottomGap = () => transcript.evaluate(
+    (node) => node.scrollHeight - node.clientHeight - node.scrollTop,
+  );
+
+  await expect.poll(bottomGap).toBeLessThanOrEqual(2);
+  await transcript.hover();
+  await page.mouse.wheel(0, -80);
+  await expect.poll(bottomGap).toBeGreaterThan(BOTTOM_THRESHOLD_PX);
+  await page.mouse.wheel(0, 1_000);
+  await expect.poll(bottomGap).toBeLessThanOrEqual(2);
+  // The browser has clamped the offset at a fractional CSS pixel.
+  expect(await bottomGap()).toBeGreaterThan(0);
+
+  await page.getByRole("button", { name: "Grow output" }).click();
+  await expect(transcript.getByText("Additional output")).toBeVisible();
+  await expect.poll(bottomGap).toBeLessThanOrEqual(2);
+});
+
 test("absolute top restores a signed message anchor below the load-older control", async ({
   page,
 }) => {
