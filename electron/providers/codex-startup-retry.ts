@@ -1,6 +1,8 @@
 import { setTimeout as delay } from "node:timers/promises";
 import { CodexAppServerRpcError, isCodexRoutingDiscoveryFailure, toErrorMessage } from "./codex-app-server-errors";
 import { buildCodexMcpAppInitializeCapabilities } from "./codex-mcp-app-views";
+import { isRecord } from "./codex-app-server-json";
+import { supportsCodexStructuredContext } from "../../src/lib/providers/runtime-capabilities";
 
 export const CODEX_INITIALIZE_TIMEOUT_MS = 20_000;
 const BACKOFF_MS = [500, 1_500] as const;
@@ -35,9 +37,17 @@ export async function retryCodexStartup<T>(action: () => Promise<T>, options: {
 export async function initializeCodexAppServer(request: (method: string, params: unknown,
   options: { timeoutMs: number }) => Promise<unknown>) {
   const capabilities = buildCodexMcpAppInitializeCapabilities();
-  await request("initialize", {
+  const response = await request("initialize", {
     clientInfo: { name: "stave", version: "0.1.0" },
     capabilities: { experimentalApi: true, ...capabilities },
   }, { timeoutMs: CODEX_INITIALIZE_TIMEOUT_MS });
-  return Boolean(capabilities.extensions);
+  // The running App Server identifies itself as "<originator>/<version>".
+  // The executable on disk may have changed while this child was running.
+  const version = isRecord(response) && typeof response.userAgent === "string"
+    ? response.userAgent.match(/^[^\s/]+\/(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)(?:\s|$)/)?.[1]
+    : undefined;
+  return {
+    mcpAppExtensionAdvertised: Boolean(capabilities.extensions),
+    structuredContextSupported: version !== undefined && supportsCodexStructuredContext(version),
+  };
 }

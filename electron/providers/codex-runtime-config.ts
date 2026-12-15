@@ -269,10 +269,10 @@ export function buildCodexThreadKey(args: {
 export const CODEX_INSTRUCTION_REFRESH_HEADER = "[Stave Instructions Update]";
 
 /**
- * One-time prompt block that carries changed developer instructions into a
- * resumed thread. Codex does not re-render `developer_instructions` on
- * `thread/resume`; the block is prepended to the next user turn only, so the
- * model sees the current contract without the thread being restarted.
+ * Carries changed developer instructions into a resumed thread. Codex does
+ * not re-render `developer_instructions` on the first resumed turn. The
+ * adapter sends this block as active application context when available, or
+ * prepends it to the next legacy prompt.
  */
 export function buildCodexInstructionRefreshBlock(
   developerInstructions: string,

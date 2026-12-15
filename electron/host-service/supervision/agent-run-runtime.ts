@@ -42,7 +42,7 @@ import { withRequestAccountScope } from "../../provider-accounts/runtime-scope";
 import { ProviderAccountSelectionSchema } from "../../../src/lib/providers/provider-accounts";
 import type { ProviderAccountSelection } from "../../../src/lib/providers/provider-account-selection";
 import { AdaptiveRunPolicySchema, AgentResourceRequestSchema, AgentResourceRequestObjectSchema, constrainHelperResources, supportsAdaptiveEffort, type AdaptiveRunPolicy, type AdaptiveRoutingIntent, type ResourceLink } from "../../../src/lib/agent-runs/resources";
-import { teamLimitsContextPart } from "./team-limits-context";
+import { buildTeamLimitsInstructions, teamLimitsContextPart } from "./team-limits-context";
 import { readTeamProviderUsage } from "./provider-usage-context";
 import { selectAdaptiveRoute, type AgentRunReplyComposer, type AgentRunReplyRouteNote } from "../../../src/lib/agent-runs/adaptive-route";
 import { randomUUID } from "node:crypto";
@@ -82,9 +82,11 @@ import {
 import { TaskCompletionSignalSchema, type TaskCompletionSignal } from "../../../src/lib/supervision/wake-up-policy";
 import {
   AGENT_RUN_CONTEXT_SOURCE_ID,
+  AGENT_RUN_REPLY_CLOSING,
   AGENT_RUN_REPLY_LANGUAGE_RULE,
   buildAgentRunBriefing,
   buildAgentRunTurnContextPart,
+  buildAgentRunHostPromptInstructions,
   buildEventWakePrompt,
   buildStageNudgePrompt,
   buildChecksRepairPrompt,
@@ -277,6 +279,7 @@ export interface AgentRunRuntimeDependencies extends WorkspaceCheckDependencies,
     fingerprint: AgentRunFingerprint;
     runtimeOptions: ProviderRuntimeOptions;
     retrievedContextParts: CanonicalRetrievedContextPart[];
+    hostPromptInstructions?: string;
     initialContext?: AgentRunInitialContext;
     /** Absent for a turn a Stave action asked for: it reports no stage. */
     agentRunStage?: AgentRunStageRef;
@@ -443,7 +446,7 @@ export interface AgentRunRuntime {
   /** Forwarded when a host-run turn finishes, so the agent run reacts at once. */
   notifyTaskTurnFinished: (args: { taskId: string }) => void;
   answerQuestion: (args: { workspaceId: string; taskId: string; stage: AgentRunStageIdentity; prompt: string; questionAnswer: RunQuestionAnswer }) => Promise<void>;
-  prepareUserTurn: (args: { taskId: string; workspaceId?: string; turnId: string; providerId?: string; prompt?: string; composer?: AgentRunReplyComposer }) => { agentRunStage: AgentRunStageIdentity; managedTask: boolean; context: CanonicalRetrievedContextPart; runtimeOptions?: ProviderRuntimeOptions; runtimeOptionsMode?: "routing" | "delegation";
+  prepareUserTurn: (args: { taskId: string; workspaceId?: string; turnId: string; providerId?: string; prompt?: string; composer?: AgentRunReplyComposer }) => { agentRunStage: AgentRunStageIdentity; managedTask: boolean; context: CanonicalRetrievedContextPart; hostPromptInstructions: string; runtimeOptions?: ProviderRuntimeOptions; runtimeOptionsMode?: "routing" | "delegation";
     /** Set when the reply runs on another model than the composer sent, so its route line can say so. */
     routeNote?: AgentRunReplyRouteNote } | null;
   resourceRootForTask: (taskId: string) => string | null;
@@ -1857,6 +1860,10 @@ export function createAgentRunRuntime(deps: AgentRunRuntimeDependencies): AgentR
         workspaceId: agentRun.workspaceId, taskId: agentRun.leadTaskId, turnId: pinned.turnId,
       }) ?? isContinuation) ? pinned : undefined;
       const turnId = replyTurnId ?? requestedTurnId ?? initialFiles?.turnId;
+      const hostPromptInstructions = [
+        buildAgentRunHostPromptInstructions(started, reason),
+        ...(resources ? [buildTeamLimitsInstructions(resources.policy, true)] : []),
+      ].join("\n\n");
       const turn = await deps.runSupervisedTurn({
         ...(turnId ? { turnId } : {}),
         ...(resetContinuation || deps.prepareGatewayCredentials ? { gatewayCredentials: gatewayCredentials ?? {} } : {}),
@@ -1873,6 +1880,7 @@ export function createAgentRunRuntime(deps: AgentRunRuntimeDependencies): AgentR
         } } : {}),
         fingerprint: routed?.fingerprint ?? agentRun.fingerprint,
         runtimeOptions,
+        hostPromptInstructions,
         retrievedContextParts: [buildAgentRunTurnContextPart({ aggregate: started, reason }), ...(resources ? [teamLimitsContextPart(resources.policy, store.readResources?.(agentRun.id) ?? null, turnKey,
           readTeamProviderUsage({ accounts: runAccountOptions(agentRun, resources), now: now().getTime(),
             ...(observedAccount ? { runAccount: { providerId: resources.policy.providerId, accountProfileId: observedAccount } } : {}) }))] : [])],
@@ -2614,7 +2622,8 @@ export function createAgentRunRuntime(deps: AgentRunRuntimeDependencies): AgentR
         ...(selection && selection.model !== "pinned" && selection.requestedModel && adaptive.model !== selection.requestedModel
           ? { cause: adaptive.cause ?? "route" } : {}),
       } : undefined;
-      return { agentRunStage, managedTask: authority != null, runtimeOptionsMode: authority ? "delegation" : "routing", ...(routeNote ? { routeNote } : {}), ...(authority ? { runtimeOptions: { ...accountOptions, ... buildDelegatedTaskRuntimeOptions({
+      return { agentRunStage, managedTask: authority != null, hostPromptInstructions: `${AGENT_RUN_REPLY_LANGUAGE_RULE}\n${AGENT_RUN_REPLY_CLOSING}`,
+        runtimeOptionsMode: authority ? "delegation" : "routing", ...(routeNote ? { routeNote } : {}), ...(authority ? { runtimeOptions: { ...accountOptions, ... buildDelegatedTaskRuntimeOptions({
         providerId: run.fingerprint.providerId, model: adaptive?.model ?? run.fingerprint.model, effort: AgentResourceRequestObjectSchema.shape.effort.parse(adaptive?.runtimeOptions.claudeEffort ?? adaptive?.runtimeOptions.codexReasoningEffort ?? authority.effort), permissionPolicy: authority.permissionPolicy,
       }) } } : { runtimeOptions: { ...accountOptions,
         // The reply is a turn of the run: the run's consent, not the composer's settings alone.
@@ -2622,7 +2631,7 @@ export function createAgentRunRuntime(deps: AgentRunRuntimeDependencies): AgentR
         ...(browserRequested ? { providerBrowserAlwaysOn: true } : {}),
         ...(adaptive ? { model: adaptive.model, ...adaptive.runtimeOptions } : {}) } }), context: {
         type: "retrieved_context", sourceId: AGENT_RUN_CONTEXT_SOURCE_ID, title: "Agent stage reply",
-        content: `${AGENT_RUN_REPLY_LANGUAGE_RULE}\n${describeAgentRunExecutionContext(aggregate)}\n${endedWait ? `Your wait for ${endedWait.kind}${endedWait.target ? ` on ${endedWait.target}` : ""} ended without the event, and the user's reply continues the run.\n` : ""}This is the user's reply in the current stage. Handle it once and report the stage using the reporting tools. If it is only a clarification, answer it and keep the stage blocked on the missing decision. Do not restart or repeat the original assignment.`,
+        content: `${AGENT_RUN_REPLY_LANGUAGE_RULE}\n${describeAgentRunExecutionContext(aggregate)}\n${endedWait ? `Your wait for ${endedWait.kind}${endedWait.target ? ` on ${endedWait.target}` : ""} ended without the event, and the user's reply continues the run.\n` : ""}${AGENT_RUN_REPLY_CLOSING}`,
       } };
     },
     resourceRootForTask: (taskId) => {

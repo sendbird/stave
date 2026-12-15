@@ -19,6 +19,8 @@ import type { SkillPromptContext } from "@/lib/skills/types";
 import {
   STAVE_LATEST_TURN_SUMMARY_SOURCE_ID,
   STAVE_WORKSPACE_GUIDANCE_SOURCE_ID,
+  STAVE_WORKSPACE_GUIDANCE_TITLE,
+  STAVE_WORKSPACE_GUIDANCE_CONTENT,
 } from "@/lib/task-context/current-task-awareness";
 import type {
   CanonicalConversationMessage,
@@ -397,12 +399,37 @@ export function buildLegacyPromptFromCanonicalRequest(
  * measurement reads the same bounded-history plan the prompt is built from,
  * so it describes the request exactly and never changes it.
  */
-export function buildLegacyPromptWithHistoryReplay(args: {
+export function buildLegacyPromptWithHistoryReplay(
+  args: Parameters<typeof buildCanonicalPromptSections>[0],
+): { prompt: string; historyReplay: ProviderHistoryReplay } {
+  const { sections, historyReplay } = buildCanonicalPromptSections(args);
+  return { prompt: joinCanonicalPromptSections(sections), historyReplay };
+}
+
+type CanonicalPromptSection =
+  | { kind: "workspace" | "input"; text: string }
+  | { kind: "context"; text: string; group: "handoff" | "history" | "evidence"; identity: string; retrieved?: CanonicalRetrievedContextPart };
+
+export function hasSafeWorkspaceIds(request: CanonicalConversationRequest) {
+  return [request.workspaceId, request.taskId].every((id) => !id || /^[a-zA-Z0-9:._-]+$/.test(id));
+}
+
+export function isFixedWorkspaceGuidance(part?: CanonicalRetrievedContextPart) {
+  return part?.sourceId === STAVE_WORKSPACE_GUIDANCE_SOURCE_ID &&
+    part.title === STAVE_WORKSPACE_GUIDANCE_TITLE && part.content === STAVE_WORKSPACE_GUIDANCE_CONTENT;
+}
+
+export function joinCanonicalPromptSections(sections: CanonicalPromptSection[]) {
+  return sections.map(({ text }) => text).join("\n\n");
+}
+
+export function buildCanonicalPromptSections(args: {
   request: CanonicalConversationRequest;
   includeHistory?: boolean;
   includeSkillContext?: boolean;
   includeImageData?: boolean;
-}): { prompt: string; historyReplay: ProviderHistoryReplay } {
+  includeWorkspaceGuidance?: boolean;
+}): { sections: CanonicalPromptSection[]; historyReplay: ProviderHistoryReplay } {
   const includeWorkspaceGuidance = args.includeHistory !== false;
   const historyPlan =
     args.includeHistory !== false
@@ -431,37 +458,49 @@ export function buildLegacyPromptWithHistoryReplay(args: {
       part.skills.length > 0 &&
       args.includeSkillContext !== false,
   );
-  const sections = [
-    ...(args.request.workspaceId || args.request.taskId
-      ? [
-          "[Stave Workspace Context]",
-          [
-            args.request.workspaceId
-              ? `workspaceId: ${args.request.workspaceId}`
-              : null,
-            args.request.taskId ? `taskId: ${args.request.taskId}` : null,
-            ...(includeWorkspaceGuidance
-              ? [
-                  "workspacePlanDirectory: .stave/context/plans",
-                  "newWorkspacePlanFiles: .stave/context/plans/<taskIdPrefix>_<timestamp>.md",
-                  "handoffConvention: write plan files (not workspace notes) when handing off to a new workspace; notes carry only a pointer to the plan file, and the source workspace's plan/notes/todos must not be copied verbatim into the target.",
-                  "workspaceDocuments: when the user asks for a plan, spec, report, or proposal they can revise, write it to .stave/context/plans/<descriptive-name>.md and edit that same file on later changes. Your reply must still stand on its own: state the conclusion, the recommended actions, and any decision the user has to make, then give the document's path; never reply with only a path. Answer a question or analysis that needs no revising in chat, without a document. Stave records each revision and tells you when the user edits one of your documents between turns.",
-                  "decisionCheckpoints: before a change that is hard to reverse or has several reasonable directions, ask the user instead of choosing silently.",
-                ]
-              : []),
-          ]
-            .filter(Boolean)
-            .join("\n"),
-        ]
-      : []),
-    // The handoff record travels with the excerpt, ahead of it: a provider
-    // starting or coming back reads what the task settled before the
-    // conversation that led there.
-    ...(sendsHandoffRecord && handoffRecordPart
-      ? ["[Task Handoff Record]", handoffRecordPart.content]
-      : []),
-    ...(historyPlan ? ["[Task Shared Context]", historyPlan.text] : []),
-  ];
+  const sections: CanonicalPromptSection[] = [];
+  const append = (kind: "workspace" | "input", ...lines: string[]) => {
+    sections.push({ kind, text: lines.join("\n\n") });
+  };
+  const appendEvidence = (identity: string, ...lines: string[]) => {
+    sections.push({ kind: "context", group: "evidence", identity, text: lines.join("\n\n") });
+  };
+  if (args.request.workspaceId || args.request.taskId) {
+    append(
+      "workspace",
+      "[Stave Workspace Context]",
+      [
+        args.request.workspaceId
+          ? `workspaceId: ${args.request.workspaceId}`
+          : null,
+        args.request.taskId ? `taskId: ${args.request.taskId}` : null,
+        ...((args.includeWorkspaceGuidance ?? includeWorkspaceGuidance)
+          ? [
+              "workspacePlanDirectory: .stave/context/plans",
+              "newWorkspacePlanFiles: .stave/context/plans/<taskIdPrefix>_<timestamp>.md",
+              "handoffConvention: write plan files (not workspace notes) when handing off to a new workspace; notes carry only a pointer to the plan file, and the source workspace's plan/notes/todos must not be copied verbatim into the target.",
+              "workspaceDocuments: when the user asks for a plan, spec, report, or proposal they can revise, write it to .stave/context/plans/<descriptive-name>.md and edit that same file on later changes. Your reply must still stand on its own: state the conclusion, the recommended actions, and any decision the user has to make, then give the document's path; never reply with only a path. Answer a question or analysis that needs no revising in chat, without a document. Stave records each revision and tells you when the user edits one of your documents between turns.",
+              "decisionCheckpoints: before a change that is hard to reverse or has several reasonable directions, ask the user instead of choosing silently.",
+            ]
+          : []),
+      ].filter(Boolean).join("\n"),
+    );
+  }
+  // The handoff record travels with the excerpt, ahead of it: a provider
+  // starting or coming back reads what the task settled before the
+  // conversation that led there.
+  if (sendsHandoffRecord && handoffRecordPart) {
+    sections.push({
+      kind: "context", group: "handoff", identity: "handoff",
+      // i18n-ignore: model-facing conversation replay marker
+      text: `[Task Handoff Record]\n\n${handoffRecordPart.content}`,
+    });
+  }
+  if (historyPlan) sections.push({
+    kind: "context", group: "history", identity: "history",
+    // i18n-ignore: model-facing conversation replay marker
+    text: `[Task Shared Context]\n\n${historyPlan.text}`,
+  });
 
   args.request.contextParts.forEach((part) => {
     if (part === handoffRecordPart) {
@@ -470,13 +509,16 @@ export function buildLegacyPromptWithHistoryReplay(args: {
     if (
       !includeWorkspaceGuidance &&
       part.type === "retrieved_context" &&
-      FIRST_TURN_ONLY_RETRIEVED_CONTEXT_SOURCE_IDS.has(part.sourceId)
+      FIRST_TURN_ONLY_RETRIEVED_CONTEXT_SOURCE_IDS.has(part.sourceId) &&
+      // Separate system/context fields are rebuilt even on a synced resume.
+      !(args.includeWorkspaceGuidance && isFixedWorkspaceGuidance(part))
     ) {
       return;
     }
 
     if (part.type === "file_context") {
-      sections.push(
+      appendEvidence(
+        `file:${part.filePath}`,
         "[Selected File Context]",
         `file: ${part.filePath}`,
         `language: ${part.language}`,
@@ -489,7 +531,8 @@ export function buildLegacyPromptWithHistoryReplay(args: {
     }
 
     if (part.type === "image_context") {
-      sections.push(
+      appendEvidence(
+        `image:${part.label}`,
         "[Image Attachment]",
         `label: ${part.label}`,
         "The label is a display name, not a filesystem path. Do not resolve it against the working directory or search for a file with that name. Inspect the supplied image input; if unavailable, report that instead of substituting a local file.",
@@ -505,13 +548,15 @@ export function buildLegacyPromptWithHistoryReplay(args: {
       if (args.includeSkillContext === false || part.skills.length === 0) {
         return;
       }
-      sections.push(
+      appendEvidence(
+        "skill_invocation",
         "[Activated Skills]",
         "These skills are already activated by Stave via `$skill` tokens.",
         "Run their instructions directly in this turn instead of calling provider-native Skill tools for the same slug.",
       );
       for (const skill of part.skills) {
-        sections.push(
+        appendEvidence(
+          `skill:${skill.id}`,
           `name: ${skill.name}`,
           `slug: ${skill.slug}`,
           `scope: ${skill.scope}`,
@@ -523,28 +568,28 @@ export function buildLegacyPromptWithHistoryReplay(args: {
       return;
     }
 
-    sections.push(
-      "[Retrieved Context]",
-      `source: ${part.sourceId}`,
-      part.title ? `title: ${part.title}` : "title: (none)",
-      part.content,
-    );
+    sections.push({
+      kind: "context", group: "evidence", identity: `retrieved:${part.sourceId}`, retrieved: part,
+      text: ["[Retrieved Context]", `source: ${part.sourceId}`, part.title ? `title: ${part.title}` : "title: (none)", part.content].join("\n\n"),
+    });
   });
 
   const trimmedInput = args.request.input.content.trim();
-  sections.push(
+  append(
+    "input",
     "[Current User Input]",
     trimmedInput.length > 0 ? args.request.input.content : "(none)",
   );
   if (trimmedInput.length === 0 && hasVisibleSkillContext) {
-    sections.push(
+    append(
+      "input",
       "[Skill Invocation]",
       "The user intentionally activated one or more skills without additional text. Follow the activated skill instructions.",
     );
   }
 
   return {
-    prompt: sections.join("\n\n"),
+    sections,
     // An empty history still sends a placeholder line; it is not conversation.
     historyReplay:
       historyPlan && historyPlan.totalMessages > 0

@@ -77,6 +77,10 @@ export class RetrievedContextDedupStore {
     }
   }
 
+  delete(key: string) {
+    this.hashes.delete(key);
+  }
+
   clearTask(taskId: string) {
     const prefix = `${taskId}:`;
     for (const key of [...this.hashes.keys()]) {
@@ -92,6 +96,19 @@ export class RetrievedContextDedupStore {
 }
 
 const sharedStore = new RetrievedContextDedupStore();
+
+/** Structured context can be compacted or retired separately from inline text. */
+export function invalidateInlineContextForSession(args: {
+  taskId?: string | null;
+  activeResumeSessionId?: string | null;
+}) {
+  const taskId = args.taskId?.trim();
+  const sessionId = args.activeResumeSessionId?.trim();
+  if (!taskId || !sessionId) return;
+  for (const sourceId of DEDUPABLE_RETRIEVED_CONTEXT_SOURCE_IDS) {
+    sharedStore.delete(`${taskId}:${sessionId}:${sourceId}`);
+  }
+}
 
 function hashContent(content: string) {
   return createHash("sha1").update(content).digest("hex");

@@ -917,6 +917,8 @@ Claude turns are handled in `electron/providers/claude-sdk-runtime.ts`.
 
 Current baseline: exact pin `@anthropic-ai/claude-agent-sdk@0.3.346` with bundled Claude Code `2.1.346` support. The published native binary is used without modification; custom executable overrides remain independently versioned.
 
+For primary Claude turns with text and valid workspace or task IDs, the runtime appends the workspace header and exact built-in workspace guidance to the dynamic system prompt after the cache boundary. It rebuilds them on resume. Retrieved data, file contents, skill instructions and history keep their user role. Native commands, secondary requests, malformed IDs and context-only turns retain their existing input path.
+
 The bundled CLI accepts inline settings during initialization. An external executable keeps command-line settings because its version may predate 2.1.327. A `session_writes_lost` notice can follow a successful result. Stave reports affected transcript or global settings writes once in the primary conversation without changing the result or replaying the request.
 
 High-level flow:
@@ -1457,6 +1459,8 @@ One knock-on effect worth knowing:
 Stave requires a user-installed Codex CLI. Users must have Codex CLI available in their PATH or configured via `runtimeOptions.codexBinaryPath` / `STAVE_CODEX_CLI_PATH`. A user-configured binary path still takes precedence over auto-discovery. Stave does not currently enforce a semantic-version floor, so controls for newly adopted features must be capability-gated for older executables.
 
 The Codex App Server adapter advertises the `experimentalApi` capability during initialization for App Server features that require it. Thread and turn request payloads are checked against the generated `0.177.4` protocol surface, with capability downgrades for older executables. Optional response fields do not require raising the minimum supported version.
+
+On Codex CLI 0.177.3 and later, primary task turns with a canonical request use the separately verified `turn/start.additionalContext` field. The text input is the authored message. Stave-generated workspace rules, host-authored rules for the current turn, and refreshed developer instructions use `application`. Conversation replay and supporting data, including dynamic run reports, use `untrusted`. A retrieved source ID grants no instruction authority. The adapter uses stable keys so Codex can deduplicate active values and retain them through compaction. Older executables and inputs that need the complete inline prompt keep using the previous transport. Native slash commands and steering use the normal provider input. The distinct user message does not remove the context from native session files.
 
 Codex initialization has a 20-second deadline and shares one pending start per client. Before a model turn, explicit workspace-routing discovery failures during initialization, account reads and thread start/resume retry at most twice, after 500 ms and 1.5 seconds. Failed initialization retires its process before retrying; initialization timeouts also retry with a fresh process. Account and thread requests have a 30-second deadline; an ambiguous thread timeout never retries. Exhaustion ends the turn with a short localized error. This applies to primary and secondary read-only turns without changing cwd, trust, permissions or MCP isolation. Authentication failures and model turns are not replayed. This mitigation is Codex-specific; Claude has no App Server routing-discovery phase.
 

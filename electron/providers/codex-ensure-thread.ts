@@ -34,9 +34,13 @@ import {
 } from "./codex-thread-session";
 import type { StreamTurnArgs } from "./types";
 
-// Instruction profile each live thread last saw; a change becomes a one-time
-// refresh block on the next turn instead of rotating the thread (in-memory).
-const instructionProfileByThreadKey = new Map<string, string>();
+// Remember the profile only once the native thread receives it. A structured
+// refresh stays active on future turns so compaction can retain the update.
+const instructionProfileByThreadKey = new Map<string, {
+  threadId: string;
+  profile: string;
+  structuredRefresh: boolean;
+}>();
 const freshCodexThreadExecutables = new Set<string>();
 const mcpProfileByThreadKey = new Map<
   string,
@@ -57,6 +61,7 @@ export type CodexEnsuredThread = {
   resumedThreadId: string | null;
   releaseThread: () => void;
   instructionRefresh: string | null;
+  commitInstructionRefresh: (structured: boolean) => void;
   fallbackModel: string | undefined;
   /** The reviewer the thread response reports; absent on servers without it. */
   approvalsReviewer?: unknown;
@@ -122,6 +127,7 @@ export async function ensureCodexThread(args: {
   hasStaveLocalMcp?: boolean;
   mcpDelegationPrompt?: string | null;
   turnGrants?: StreamTurnArgs["staveTurnGrants"];
+  structuredContext?: boolean;
   /** Set on the one retry that substitutes the previous same-rung model (GPT-6 Sol, GPT-5.6 Terra) for an unavailable current one. */
   modelFallbackAttempted?: boolean;
 }): Promise<CodexEnsuredThread> {
@@ -241,6 +247,13 @@ export async function ensureCodexThread(args: {
     const threadId = response.thread.id;
     releaseThread ??= await args.client.threadLifetime.acquire(threadId);
     let instructionRefresh: string | null = null;
+    const commitInstructionRefresh = (structured: boolean) => {
+      if (!args.ephemeral) instructionProfileByThreadKey.set(threadKey, {
+        threadId,
+        profile: instructionProfile,
+        structuredRefresh: structured,
+      });
+    };
     if (!args.ephemeral) {
       if (mcpProfile !== undefined) {
         mcpProfileByThreadKey.set(threadKey, {
@@ -254,13 +267,16 @@ export async function ensureCodexThread(args: {
         executablePath: providerAccountKey("codex", args.executablePath),
         turnGrants: args.turnGrants,
       });
+      const previous = instructionProfileByThreadKey.get(threadKey);
       instructionRefresh = resolveCodexInstructionRefresh({
         resumed: Boolean(resumeThreadId),
-        previousProfile: instructionProfileByThreadKey.get(threadKey),
+        previousProfile: previous?.threadId === threadId && !(args.structuredContext && previous.structuredRefresh)
+          ? previous.profile
+          : undefined,
         currentProfile: instructionProfile,
         developerInstructions,
       });
-      instructionProfileByThreadKey.set(threadKey, instructionProfile);
+      if (!resumeThreadId) commitInstructionRefresh(false);
     }
     return {
       threadId,
@@ -269,6 +285,7 @@ export async function ensureCodexThread(args: {
       resumedThreadId: resumeThreadId ?? null,
       releaseThread,
       instructionRefresh,
+      commitInstructionRefresh,
       fallbackModel: args.modelFallbackAttempted
         ? args.runtimeOptions?.model
         : undefined,

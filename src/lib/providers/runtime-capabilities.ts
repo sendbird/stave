@@ -47,6 +47,13 @@ function isReleaseAtLeast(version: ParsedVersion | null, minimum: ParsedVersion)
   return !(sameRelease && version!.prerelease);
 }
 
+// First release verified by Stave to preserve structured context across
+// compaction, with the matching App Server schema and size limit.
+export function supportsCodexStructuredContext(versionText: string) {
+  const version = parseVersion(versionText);
+  return !version?.prerelease && isAtLeast(version, { major: 0, minor: 177, patch: 3 });
+}
+
 export function createEmptyProviderRuntimeCapabilities(): ProviderRuntimeCapabilities {
   return {
     approval: {

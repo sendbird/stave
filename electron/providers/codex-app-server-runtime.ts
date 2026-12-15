@@ -520,6 +520,7 @@ class CodexAppServerClient {
   private initialized = false;
   /** Whether this process declared the MCP Apps UI extension; null until started. */
   mcpAppExtensionAdvertised: boolean | null = null;
+  structuredContextSupported = false;
   private lastErrorMessage: string | null = null;
   constructor(
     private readonly executablePath: string,
@@ -749,7 +750,9 @@ class CodexAppServerClient {
       );
     });
 
-    this.mcpAppExtensionAdvertised = await initializeCodexAppServer(this.sendRequest.bind(this));
+    const features = await initializeCodexAppServer(this.sendRequest.bind(this));
+    this.mcpAppExtensionAdvertised = features.mcpAppExtensionAdvertised;
+    this.structuredContextSupported = features.structuredContextSupported;
     this.writeToProcessStdin(child, {
       jsonrpc: "2.0",
       method: "initialized",
@@ -915,6 +918,7 @@ class CodexAppServerClient {
     this.process = null;
     this.processStartedAt = null;
     this.initialized = false;
+    this.structuredContextSupported = false;
     this.lastErrorMessage = message;
     if (current && !current.killed) {
       current.kill();
@@ -1941,12 +1945,14 @@ export async function streamCodexWithAppServer(
       ? await codexMcpManagement.delegationPrompt(client, runtimeCwd) : null;
 
     const requestedModel = runtimeOptions?.model;
+    const structuredContext = !secondaryReadOnly && client.structuredContextSupported;
     let resolvedModel: string | undefined;
     let fallbackModel: string | undefined;
     let threadId: string;
     let resumedThreadId: string | null;
     let releaseThread: () => void;
     let instructionRefresh: string | null;
+    let commitInstructionRefresh: (structured: boolean) => void;
     let threadApprovalsReviewer: unknown;
     let autoReviewRejected: true | undefined;
     try {
@@ -1955,6 +1961,7 @@ export async function streamCodexWithAppServer(
         resumedThreadId,
         releaseThread,
         instructionRefresh,
+        commitInstructionRefresh,
         resolvedModel,
         fallbackModel,
         approvalsReviewer: threadApprovalsReviewer,
@@ -1967,6 +1974,7 @@ export async function streamCodexWithAppServer(
           taskId: args.taskId,
           cwd: runtimeCwd,
           conversation: args.conversation,
+          structuredContext,
           runtimeOptions,
           ephemeral: secondaryReadOnly,
           ...(args.freshSession ? { fresh: true } : {}),
@@ -2099,6 +2107,9 @@ export async function streamCodexWithAppServer(
         providerId: args.providerId,
         prompt: args.prompt,
         conversation: args.conversation,
+        structuredContext,
+        instructionRefresh,
+        hostPromptInstructions: args.hostPromptInstructions,
         activeResumeSessionId: resumedThreadId,
         taskId: args.taskId,
         hasEmbeddedStaveLocalMcp,
@@ -3164,9 +3175,8 @@ export async function streamCodexWithAppServer(
           buildCodexTurnStartParams({
             threadId,
             cwd: runtimeCwd,
-            prompt: instructionRefresh
-              ? `${instructionRefresh}\n\n${providerPrompt}`
-              : providerPrompt,
+            prompt: turnInput.turnPrompt,
+            additionalContext: turnInput.additionalContext,
             runtimeOptions,
             nativeImageItems: turnInput.nativeImageItems,
           }),
@@ -3209,6 +3219,7 @@ export async function streamCodexWithAppServer(
           }
 
           appServerTurnId = turnResponse.turn.id;
+          if (turnInput.instructionRefreshTransport) commitInstructionRefresh(turnInput.instructionRefreshTransport === "structured");
           emitBridgeEvents(modelResolution.flush(appServerTurnId));
           if (!promptAccepted) { promptAccepted = true; turnInput.commitRetrievedContextDedup(); args.onPromptAccepted?.(); } // The host records the subagent answers this prompt carries; a rerun carries the same prompt.
           emitBridgeEvent({

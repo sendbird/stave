@@ -1649,7 +1649,7 @@ export async function runTask(args: Parameters<typeof runTaskImpl>[0]) {
   try { return await runTaskImpl(args, session); } finally { session.leave(); release(); }
 }
 
-async function runTaskImpl(args: {
+async function runTaskImpl(args: Pick<import("../providers/types").StreamTurnArgs, "hostPromptInstructions"> & {
   workspaceId: string;
   prompt: string;
   taskId?: string;
@@ -2011,7 +2011,6 @@ async function runTaskImpl(args: {
   sessionHold.leave();
 
   taskControlGate.assertCurrent(task.id, controlGeneration);
-  // Edits made since the last turn are not this turn's work.
   await recordTurnWorkspaceDocuments({ workspaceId: args.workspaceId, workspacePath, author: "external" });
   const started = hostTaskSteers.startTurn(
     { turnId, workspaceId: args.workspaceId, workspaceName, taskId: task.id, provider, model },
@@ -2020,6 +2019,7 @@ async function runTaskImpl(args: {
       turnId,
       providerId: provider,
       admissionOwner: "host-task",
+      hostPromptInstructions: provider === "codex" ? args.hostPromptInstructions : undefined,
       admissionPriority: args.admissionPriority ?? (args.automaticStart || args.agentRunStage || args.unattendedAutomation || args.spawnedBy || args.parentTaskId ? "automatic" : "user"),
       prompt: args.prompt,
       conversation,

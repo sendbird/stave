@@ -57,6 +57,8 @@
 
 ## Files And Data
 
+- Claude receives workspace IDs and fixed workspace guidance in its system prompt on regular Stave turns. Files, retrieved notes and replayed messages can still appear alongside your text in Claude.
+- Messages sent with Codex CLI 0.177.3 or later usually show only your text and supported images when you open the conversation in another Codex client. Codex receives the workspace guidance and supporting context separately and keeps it in its local session records. Earlier messages stay as saved. Older runtimes and turns that need the full inline prompt, such as a Stave skill invocation or very large context, still show the combined text.
 - The meter reads the latest assistant message usage for the selected provider, not another provider's usage from the same task.
 - Codex uses the last token-usage snapshot and the reported model window. Claude uses the latest primary API message's input, cache, and output counts with that model's reported window. Multi-call billing totals are not context-window occupancy.
 - It does not add a new settings key or persist a separate counter.

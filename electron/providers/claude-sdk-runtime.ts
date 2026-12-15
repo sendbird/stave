@@ -64,11 +64,11 @@ import type {
   StreamTurnArgs,
 } from "./types";
 import {
-  buildProviderTurnPromptWithHistoryReplay,
   isProviderNativeSlashCommandInput,
   filterPromptRetrievedContext,
   resolveProviderResumeSessionId,
 } from "../../src/lib/providers/provider-request-translators";
+import { buildClaudeTurnPrompt } from "./claude-turn-context";
 import { measureTurnRequest, withTurnRequestMeasurement } from "./turn-request-measurement";
 import {
   MAX_PROVIDER_APPROVAL_DESCRIPTION_CHARS,
@@ -3222,13 +3222,15 @@ export async function streamClaudeWithSdk(
         },
       );
     }
-    const { prompt: providerPrompt, historyReplay } = buildProviderTurnPromptWithHistoryReplay({
+    const { prompt: providerPrompt, historyReplay, workspaceRules } = buildClaudeTurnPrompt({
+      secondaryReadOnly,
       providerId: args.providerId,
       prompt: args.prompt,
       conversation: promptConversation,
       activeResumeSessionId: existingSessionId ?? null,
       includeImageData: nativeImageCollection.unresolvedInlineImageCount > 0,
     });
+    if (workspaceRules) claudeSystemPrompt.push(workspaceRules);
     // Recorded on this turn's usage; it reads the request, never changes it.
     const turnRequest = measureTurnRequest({ resumed: Boolean(existingSessionId), historyReplay });
     const activatedSkillSlugs = collectClaudeActivatedSkillSlugs({

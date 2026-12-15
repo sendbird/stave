@@ -56,6 +56,7 @@ test("Codex keeps its thread and refreshes MCP instructions once when candidates
   const begin = await ensureCodexThread({ ...args, mcpDelegationPrompt: "MCP candidates: Reports" });
   const stable = await ensureCodexThread({ ...args, mcpDelegationPrompt: "MCP candidates: Reports" });
   const changed = await ensureCodexThread({ ...args, mcpDelegationPrompt: "MCP candidates: Documents" });
+  changed.commitInstructionRefresh(false);
   const refreshed = await ensureCodexThread({ ...args, mcpDelegationPrompt: "MCP candidates: Documents" });
   const disabled = await ensureCodexThread(args);
   expect(calls.map((call) => call.method)).toEqual(["thread/start", "thread/resume", "thread/resume", "thread/resume", "thread/resume"]);
@@ -68,6 +69,22 @@ test("Codex keeps its thread and refreshes MCP instructions once when candidates
   expect(refreshed.instructionRefresh).toBeNull();
   expect(disabled.instructionRefresh).toBeTruthy();
   expect(disabled.instructionRefresh).not.toContain("MCP candidates");
+});
+
+test("Codex keeps acknowledged structured instructions active through the next turn", async () => {
+  const { client } = fakeClient({ fail: () => undefined });
+  const args = {
+    client, executablePath: "/tmp/fake-codex", cwd: "/repo",
+    taskId: "structured-instructions", structuredContext: true,
+  };
+  await ensureCodexThread({ ...args, mcpDelegationPrompt: "Original instructions" });
+  const next = { ...args, mcpDelegationPrompt: "Current instructions" };
+  const unsent = await ensureCodexThread(next);
+  expect(unsent.instructionRefresh).toContain("Current instructions");
+  const accepted = await ensureCodexThread(next);
+  expect(accepted.instructionRefresh).toBe(unsent.instructionRefresh);
+  accepted.commitInstructionRefresh(true);
+  expect((await ensureCodexThread(next)).instructionRefresh).toBe(accepted.instructionRefresh);
 });
 
 test("Codex reloads the same thread when shared MCP entries are added or removed", async () => {

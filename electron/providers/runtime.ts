@@ -731,7 +731,7 @@ export function getProviderDecisionRequestId(event: BridgeEvent) {
   return null;
 }
 
-let agentRunUserTurnResolver: ((args: { taskId: string; workspaceId?: string; turnId: string; providerId?: string; prompt?: string; composer?: import("../../src/lib/agent-runs/adaptive-route").AgentRunReplyComposer }) => { agentRunStage: NonNullable<StreamTurnArgs["agentRunStage"]>; managedTask: boolean; context: import("../../src/lib/providers/provider.types").CanonicalRetrievedContextPart; runtimeOptions?: StreamTurnArgs["runtimeOptions"]; runtimeOptionsMode?: "routing" | "delegation"; routeNote?: import("../../src/lib/agent-runs/adaptive-route").AgentRunReplyRouteNote } | null) | null = null;
+let agentRunUserTurnResolver: ((args: { taskId: string; workspaceId?: string; turnId: string; providerId?: string; prompt?: string; composer?: import("../../src/lib/agent-runs/adaptive-route").AgentRunReplyComposer }) => { agentRunStage: NonNullable<StreamTurnArgs["agentRunStage"]>; managedTask: boolean; context: import("../../src/lib/providers/provider.types").CanonicalRetrievedContextPart; hostPromptInstructions?: string; runtimeOptions?: StreamTurnArgs["runtimeOptions"]; runtimeOptionsMode?: "routing" | "delegation"; routeNote?: import("../../src/lib/agent-runs/adaptive-route").AgentRunReplyRouteNote } | null) | null = null;
 export function setAgentRunUserTurnResolver(resolver: typeof agentRunUserTurnResolver) {
   agentRunUserTurnResolver = resolver;
 }
@@ -836,6 +836,7 @@ async function runProviderTurn(rawArgs: StreamTurnArgs & { onEvent?: (event: Bri
           ...(requestedEffort ? { requestedEffort } : {}) } } : {}) });
       routeNote = stage?.routeNote;
       if (stage) rawArgs = { ...rawArgs, agentRunStage: stage.agentRunStage, managedTask: stage.managedTask,
+        ...(rawArgs.providerId === "codex" ? { hostPromptInstructions: stage.hostPromptInstructions } : {}),
         ...(stage.runtimeOptions ? { runtimeOptions: stage.runtimeOptionsMode === "routing" ? { ...rawArgs.runtimeOptions, ...stage.runtimeOptions } : delegatedReplyRuntimeOptions(rawArgs.runtimeOptions, stage.runtimeOptions) } : {}),
         conversation: { ...rawArgs.conversation, contextParts: [...rawArgs.conversation.contextParts, stage.context] } };
     }

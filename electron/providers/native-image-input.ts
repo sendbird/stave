@@ -15,7 +15,8 @@ import {
   nativeImageMimeTypeFromPath,
   type NativeImageMimeType,
 } from "../../src/lib/providers/native-image-capability";
-import { dedupeRetrievedContextForSession } from "./retrieved-context-dedup";
+import { dedupeRetrievedContextForSession, invalidateInlineContextForSession } from "./retrieved-context-dedup";
+import { buildCodexStructuredTurnPrompt } from "./codex-turn-context";
 
 // The renderer labels a sent image with the same checks (attachment delivery).
 export { codexModelCatalogSupportsImages, type NativeImageMimeType };
@@ -386,6 +387,9 @@ export async function prepareCodexImageAwareTurnInput(args: {
   activeResumeSessionId?: string | null;
   taskId?: string | null;
   hasEmbeddedStaveLocalMcp: boolean;
+  structuredContext?: boolean;
+  instructionRefresh?: string | null;
+  hostPromptInstructions?: string;
   model?: string;
   request: (method: string, params: unknown) => Promise<unknown>;
 }) {
@@ -397,6 +401,38 @@ export async function prepareCodexImageAwareTurnInput(args: {
           : [...STAVE_MCP_SCOPED_RETRIEVED_CONTEXT_SOURCE_IDS],
       })
     : undefined;
+  const imageInput = await prepareCodexNativeImageInput({
+    cwd: args.cwd,
+    conversation: filteredConversation,
+    model: args.model ?? filteredConversation?.target.model,
+    request: args.request,
+  });
+  const structured = args.structuredContext && filteredConversation
+    ? buildCodexStructuredTurnPrompt({
+        conversation: filteredConversation,
+        activeResumeSessionId: args.activeResumeSessionId,
+        includeImageData: imageInput.includeImageData,
+        instructionRefresh: args.instructionRefresh,
+        hostPromptInstructions: args.hostPromptInstructions,
+      })
+    : null;
+  if (structured) {
+    // App Server tracks identical context itself. Keep the actual values
+    // active so compaction can retain the data instead of a Stave pointer.
+    return {
+      ...structured,
+      turnPrompt: structured.prompt,
+      instructionRefreshTransport: args.instructionRefresh && structured.additionalContext ? "structured" as const : null,
+      nativeImageItems: imageInput.nativeImageItems,
+      commitRetrievedContextDedup: () => {
+        if (structured.additionalContext) invalidateInlineContextForSession({
+          taskId: args.taskId?.trim() || filteredConversation?.taskId,
+          activeResumeSessionId: args.activeResumeSessionId,
+        });
+      },
+    };
+  }
+
   // Collapse live-state blocks that came out identical to what this thread was
   // already given. `commitRetrievedContextDedup` must run only once the turn
   // was accepted by the app server, otherwise a failed dispatch would make the
@@ -406,22 +442,20 @@ export async function prepareCodexImageAwareTurnInput(args: {
     activeResumeSessionId: args.activeResumeSessionId,
     taskId: args.taskId,
   });
-  const conversation = retrievedContextDedup.conversation;
-  const imageInput = await prepareCodexNativeImageInput({
-    cwd: args.cwd,
-    conversation,
-    model: args.model ?? conversation?.target.model,
-    request: args.request,
-  });
   const { prompt, historyReplay } = buildProviderTurnPromptWithHistoryReplay({
     providerId: args.providerId,
     prompt: args.prompt,
-    conversation,
+    conversation: retrievedContextDedup.conversation,
     activeResumeSessionId: args.activeResumeSessionId,
     includeImageData: imageInput.includeImageData,
   });
   return {
     prompt,
+    turnPrompt: args.instructionRefresh ? `${args.instructionRefresh}\n\n${prompt}` : prompt,
+    // Retire previously active structured context when this turn must send
+    // the full legacy prompt. Codex keeps the earlier transcript entries.
+    additionalContext: args.structuredContext && filteredConversation ? {} : undefined,
+    instructionRefreshTransport: args.instructionRefresh ? "inline" as const : null,
     historyReplay,
     nativeImageItems: imageInput.nativeImageItems,
     commitRetrievedContextDedup: retrievedContextDedup.commit,
