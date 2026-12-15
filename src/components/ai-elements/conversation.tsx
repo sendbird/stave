@@ -413,14 +413,13 @@ export function ConversationContent(props: ConversationContentProps) {
     userScrollIntentUntilRef.current = Date.now() + 1_500;
   };
   const disclosureAnchorFrameRef = useRef<number | null>(null);
-  useEffect(
-    () => () => {
-      if (disclosureAnchorFrameRef.current !== null) {
-        cancelAnimationFrame(disclosureAnchorFrameRef.current);
-      }
-    },
-    [],
-  );
+  const cancelDisclosureAnchorHold = useCallback(() => {
+    if (disclosureAnchorFrameRef.current !== null) {
+      cancelAnimationFrame(disclosureAnchorFrameRef.current);
+      disclosureAnchorFrameRef.current = null;
+    }
+  }, []);
+  useEffect(() => cancelDisclosureAnchorHold, [cancelDisclosureAnchorHold]);
   // Runs in the capture phase, before the trigger's own handler toggles it,
   // so the trigger's position is read while the panel is still unchanged.
   const anchorDisclosureToggle = (target: EventTarget | null) => {
@@ -429,9 +428,7 @@ export function ConversationContent(props: ConversationContentProps) {
     if (!container || !trigger) {
       return;
     }
-    if (disclosureAnchorFrameRef.current !== null) {
-      cancelAnimationFrame(disclosureAnchorFrameRef.current);
-    }
+    cancelDisclosureAnchorHold();
     const anchorTopBefore = trigger.getBoundingClientRect().top;
     const wasAtBottom = getDistanceFromBottom(container) < AT_BOTTOM_THRESHOLD;
     const scrollIntentBefore = userScrollIntentUntilRef.current;
@@ -636,6 +633,8 @@ export function ConversationContent(props: ConversationContentProps) {
           event.target === event.currentTarget &&
           event.clientX >= bounds.right - 18;
         if (scrollbarHit) {
+          // Stop pending anchor correction before it can undo the thumb movement.
+          cancelDisclosureAnchorHold();
           scrollbarPointerRef.current = { id: event.pointerId };
           lastScrollTopRef.current = event.currentTarget.scrollTop;
         } else if (event.pointerType === "touch") {
